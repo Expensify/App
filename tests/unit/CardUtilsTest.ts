@@ -81,6 +81,7 @@ import {
     isBrokenConnectionPastDismissThreshold,
     isCardAlreadyAssigned,
     isCardConnectionBroken,
+    isCardDetailsLoadingError,
     isCardFrozen,
     isLastScrapePastDismissThreshold,
     isCSVFeedOrExpensifyCard,
@@ -6119,5 +6120,17 @@ describe('canResolveTransactionCard', () => {
 
         // Then it cannot, since a move the backend refuses costs the whole batch
         expect(canResolve).toBe(false);
+    });
+});
+
+describe('isCardDetailsLoadingError', () => {
+    it.each([
+        ['cardPage.cardDetailsLoadingFailure', true],
+        ['cardPage.unexpectedError', true],
+        ['validateCodeForm.error.incorrectSecurityCode', false],
+        ['validateCodeForm.error.tooManyAttempts', false],
+    ] as const)('%s returns %s', (error, expected) => {
+        // Given the error a card reveal failed with, then only a card loading error lets the same code be sent again
+        expect(isCardDetailsLoadingError(error)).toBe(expected);
     });
 });
