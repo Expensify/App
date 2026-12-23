@@ -29,7 +29,6 @@ import {setDraftValues} from '@userActions/FormActions';
 import {openExternalLink} from '@userActions/Link';
 import {
     prepareNewBankAccountSetup,
-    requestResetBankAccount,
     resetReimbursementAccount,
     setBankAccountSubStep,
     setReimbursementAccountOptionPressed,
@@ -224,7 +223,7 @@ function VerifiedBankAccountFlowEntryPoint({
         Navigation.goBack(isCurrentUserPolicyAdmin ? ROUTES.SETTINGS_BANK_ACCOUNT_PURPOSE : ROUTES.SETTINGS_WALLET);
     };
 
-    useResetBankAccountModal({
+    const showResetBankAccountModal = useResetBankAccountModal({
         reimbursementAccount,
         isNonUSDWorkspace,
         setShouldShowContinueSetupButton,
@@ -302,7 +301,7 @@ function VerifiedBankAccountFlowEntryPoint({
                                     sentryLabel={CONST.SENTRY_LABEL.REIMBURSEMENT_ACCOUNT.ENTRY_POINT_START_OVER}
                                     title={translate('workspace.bankAccount.startOver')}
                                     icon={expensifyIcons.RotateLeft}
-                                    onPress={requestResetBankAccount}
+                                    onPress={showResetBankAccountModal}
                                     isDisabled={!!pendingAction || (!isEmptyObject(errors) && !reimbursementAccount?.maxAttemptsReached)}
                                 />
                             </OfflineWithFeedback>
