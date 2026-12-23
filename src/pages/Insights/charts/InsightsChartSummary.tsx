@@ -106,36 +106,18 @@ function InsightsChartSummary({summary, stages, currency, shouldShowChange}: Ins
     const {translate, numberFormat} = useLocalize();
     const {convertToDisplayString} = useCurrencyListActions();
     const styles = useThemeStyles();
-    const theme = useTheme();
     const {cardPaddingHorizontal, shouldUseNarrowLayout} = useLayoutSpacing();
     const {current, previous} = summary;
     const formatDuration = (value: number) => DateUtils.formatAverageDuration(value, translate, numberFormat);
     let headline: SummaryNumber;
-    let breakdown: Array<SummaryNumber & {key: string}>;
     let value: number;
     let previousValue: number | undefined;
     let isDuration = false;
+    let currentStages: ReturnType<typeof getEfficiencyHeadlineStages> = [];
     if ('total' in current) {
         value = current.total;
         previousValue = previous && 'total' in previous ? previous.total : undefined;
         headline = {formattedValue: convertToDisplayString(value, currency), value};
-        breakdown = [
-            {
-                key: 'expenseCount',
-                getSentence: (formattedCount) => translate('iou.expenseCount', {count: current.expenseCount, formattedCount}),
-                formattedValue: numberFormat(current.expenseCount),
-                value: current.expenseCount,
-            },
-        ];
-        if (current.expenseCount > 0) {
-            const averageExpense = current.total / current.expenseCount;
-            breakdown.push({
-                key: 'averageExpense',
-                getSentence: (amount) => translate('insightsPage.headline.averageExpense', amount),
-                formattedValue: convertToDisplayString(averageExpense, currency),
-                value: averageExpense,
-            });
-        }
     } else if ('violations' in current) {
         value = current.violations;
         previousValue = previous && 'violations' in previous ? previous.violations : undefined;
@@ -144,16 +126,8 @@ function InsightsChartSummary({summary, stages, currency, shouldShowChange}: Ins
             formattedValue: numberFormat(value),
             value,
         };
-        breakdown = [
-            {
-                key: 'flaggedExpenses',
-                getSentence: (formattedCount) => translate('insightsPage.headline.flaggedExpenses', {count: current.flaggedExpenses, formattedCount}),
-                formattedValue: numberFormat(current.flaggedExpenses),
-                value: current.flaggedExpenses,
-            },
-        ];
     } else {
-        const currentStages = getEfficiencyHeadlineStages(current, stages);
+        currentStages = getEfficiencyHeadlineStages(current, stages);
         const average = getEfficiencyHeadlineAverage(currentStages);
         if (average === undefined) {
             return null;
@@ -166,12 +140,6 @@ function InsightsChartSummary({summary, stages, currency, shouldShowChange}: Ins
         }
         isDuration = true;
         headline = {formattedValue: formatDuration(value), value};
-        breakdown = currentStages.map(({workflowStage, duration}) => ({
-            key: workflowStage,
-            getSentence: (formattedDuration) => translate(stageLabels[workflowStage], formattedDuration),
-            formattedValue: formatDuration(duration),
-            value: duration,
-        }));
     }
 
     const difference = previousValue === undefined ? 0 : value - previousValue;
@@ -209,29 +177,73 @@ function InsightsChartSummary({summary, stages, currency, shouldShowChange}: Ins
                 )}
             </View>
             <View style={[styles.flexRow, styles.flexWrap]}>
-                {breakdown.map((item, index) => (
-                    <React.Fragment key={item.key}>
-                        {index > 0 && (
-                            <Text
-                                variant="label"
-                                color={theme.textSupporting}
-                                aria-hidden
-                            >
-                                {` ${CONST.DOT_SEPARATOR} `}
-                            </Text>
+                {'total' in current && (
+                    <>
+                        <InsightsChartSummaryBreakdownItem
+                            getSentence={(formattedCount) => translate('iou.expenseCount', {count: current.expenseCount, formattedCount})}
+                            formattedValue={numberFormat(current.expenseCount)}
+                            value={current.expenseCount}
+                        />
+                        {current.expenseCount > 0 && (
+                            <>
+                                <InsightsChartSummarySeparator />
+                                <InsightsChartSummaryBreakdownItem
+                                    getSentence={(amount) => translate('insightsPage.headline.averageExpense', amount)}
+                                    formattedValue={convertToDisplayString(current.total / current.expenseCount, currency)}
+                                    value={current.total / current.expenseCount}
+                                />
+                            </>
                         )}
-                        <InsightsRollingSentence
-                            getSentence={item.getSentence}
-                            formattedValue={item.formattedValue}
-                            value={item.value}
-                            variant="label"
-                            color={theme.textSupporting}
-                            delay={FOLLOW_UP_DELAY}
+                    </>
+                )}
+                {'violations' in current && (
+                    <InsightsChartSummaryBreakdownItem
+                        getSentence={(formattedCount) => translate('insightsPage.headline.flaggedExpenses', {count: current.flaggedExpenses, formattedCount})}
+                        formattedValue={numberFormat(current.flaggedExpenses)}
+                        value={current.flaggedExpenses}
+                    />
+                )}
+                {currentStages.map(({workflowStage, duration}, index) => (
+                    <React.Fragment key={workflowStage}>
+                        {index > 0 && <InsightsChartSummarySeparator />}
+                        <InsightsChartSummaryBreakdownItem
+                            getSentence={(formattedDuration) => translate(stageLabels[workflowStage], formattedDuration)}
+                            formattedValue={formatDuration(duration)}
+                            value={duration}
                         />
                     </React.Fragment>
                 ))}
             </View>
         </View>
+    );
+}
+
+/** Number in the breakdown under the headline */
+function InsightsChartSummaryBreakdownItem({getSentence, formattedValue, value}: SummaryNumber) {
+    const theme = useTheme();
+    return (
+        <InsightsRollingSentence
+            getSentence={getSentence}
+            formattedValue={formattedValue}
+            value={value}
+            variant="label"
+            color={theme.textSupporting}
+            delay={FOLLOW_UP_DELAY}
+        />
+    );
+}
+
+/** Dot between two numbers of the breakdown */
+function InsightsChartSummarySeparator() {
+    const theme = useTheme();
+    return (
+        <Text
+            variant="label"
+            color={theme.textSupporting}
+            aria-hidden
+        >
+            {` ${CONST.DOT_SEPARATOR} `}
+        </Text>
     );
 }
 
