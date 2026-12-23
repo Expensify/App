@@ -117,4 +117,4 @@ type AddressSearchProps = ForwardedFSClassProps & {
 
 type IsCurrentTargetInsideContainerType = (event: FocusEvent | BlurEvent, containerRef: RefObject<ComponentRef<typeof View> | HTMLElement | null>) => boolean;
 
-export type {CurrentLocationButtonProps, AddressSearchProps, IsCurrentTargetInsideContainerType, StreetValue, PredefinedPlace, PickedAddress};
+export type {CurrentLocationButtonProps, AddressSearchProps, IsCurrentTargetInsideContainerType, PredefinedPlace, PickedAddress};

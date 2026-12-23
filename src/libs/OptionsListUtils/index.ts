@@ -2555,7 +2555,7 @@ function getValidOptions(
     const {includeP2P = true, shouldBoldTitleByDefault = true, includeDomainEmail = false, shouldShowGBR = false, ...getValidReportsConfig} = config;
 
     // Get valid recent reports:
-    let recentReportOptions: Array<SearchOption<Report>> = [];
+    let recentReportOptions: SearchOptionData[] = [];
     let workspaceChats: Array<SearchOption<Report>> = [];
     let selfDMChat: SearchOptionData | undefined;
     let hasMore = false;
@@ -2626,8 +2626,9 @@ function getValidOptions(
         const comparator = activePolicyID ? (report: SearchOption<Report>) => `${isDefaultWorkspaceChat(report) ? 1 : 0}_${recentReportComparator(report)}` : recentReportComparator;
 
         let selfDMChats: Array<SearchOption<Report>>;
+        let recentReports: Array<SearchOption<Report>>;
         const groupedOptions = optionsOrderAndGroupBy([isSelfDMChat, isWorkspaceChat], options.reports, comparator, maxElements, filteringFunction);
-        [selfDMChats, workspaceChats, recentReportOptions] = groupedOptions.options;
+        [selfDMChats, workspaceChats, recentReports] = groupedOptions.options;
 
         hasMore = hasMore || groupedOptions.hasMore;
 
@@ -2666,10 +2667,10 @@ function getValidOptions(
         }
 
         if (maxRecentReportElements) {
-            recentReportOptions = recentReportOptions.splice(0, maxRecentReportElements);
+            recentReports = recentReports.splice(0, maxRecentReportElements);
         }
         recentReportOptions = prepareReportOptionsForDisplay(
-            recentReportOptions,
+            recentReports,
             policiesCollection,
             isOfflineNetworkState,
             {
@@ -2737,8 +2738,7 @@ function getValidOptions(
             recentReportOptions = recentReportOptions.filter((report) => !report.reportID || !reportIDsToExclude.has(report.reportID));
         }
     } else if (recentAttendees && recentAttendees?.length > 0) {
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- recent attendees are attendee options, not report options, but Options has one list type for both; splitting it changes every consumer of Options
-        recentReportOptions = filterReports(recentAttendees as SearchOptionData[], searchTerms, translate) as Array<SearchOption<Report>>;
+        recentReportOptions = filterReports(recentAttendees, searchTerms, translate);
 
         // Only cap the recent attendees when there's no active search. During a search we surface every match, since
         // all recent attendees are excluded from "Contacts" and capped-off matches would otherwise vanish from the list.

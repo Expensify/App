@@ -1579,7 +1579,7 @@ const ContextMenuActions: ContextMenuAction[] = [
                     setClipboardText(translate('violations.resolvedDuplicates'));
                 } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.EXPORTED_TO_INTEGRATION)) {
                     const integrationName = getOriginalMessage(reportAction)?.label;
-                    setClipboardMessage(getExportIntegrationMessageHTML(translate, reportAction, integrationName));
+                    setClipboardMessage(getExportIntegrationMessageHTML(translate, reportAction, integrationName, false, originalReport));
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.ROOM_CHANGE_LOG.UPDATE_ROOM_DESCRIPTION) {
                     setClipboardMessage(getUpdateRoomDescriptionMessage(translate, reportAction), reportIDToName);
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.ROOM_CHANGE_LOG.UPDATE_ROOM_AVATAR) {
@@ -2059,9 +2059,12 @@ const ContextMenuActions: ContextMenuAction[] = [
         icon: 'ThreeDots',
         shouldShow: ({isMini}) => isMini,
         onPress: (closePopover, {openOverflowMenu, event, openContextMenu, anchorRef}) => {
-            // Keyboard presses reach this action too. openOverflowMenu's type leaves them out, but the popover handles them: it finds no pointer position and anchors to the menu button.
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
-            openOverflowMenu(event as GestureResponderEvent | MouseEvent, anchorRef ?? {current: null});
+            // The mini menu is web-only, and its button turns Enter and Space into a click.
+            // A missing or raw key event, which this button never sends, keeps the menu closed.
+            if (!event || 'key' in event) {
+                return;
+            }
+            openOverflowMenu(event, anchorRef ?? {current: null});
             openContextMenu();
         },
         getDescription: () => {},

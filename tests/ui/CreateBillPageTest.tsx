@@ -1,12 +1,12 @@
-import {fireEvent, render, screen, waitFor} from '@testing-library/react-native';
+import {act, fireEvent, render, screen, waitFor} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
+import {CurrencyListContextProvider} from '@components/CurrencyListContextProvider';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import PersonalDetailsByLoginProvider from '@components/PersonalDetailsByLoginProvider';
 
-import type * as BillPayActions from '@libs/actions/BillPay';
-import {createBill} from '@libs/actions/BillPay';
+import * as BillPay from '@libs/actions/BillPay';
 import Navigation from '@libs/Navigation/Navigation';
 import type * as ValidateAttachmentFileModule from '@libs/validateAttachmentFile';
 import validateAttachmentFile from '@libs/validateAttachmentFile';
@@ -16,15 +16,112 @@ import CreateBillPage from '@pages/bills/CreateBillPage';
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
 import ONYXKEYS from '@src/ONYXKEYS';
+import type SCREENS from '@src/SCREENS';
 import type {Domain} from '@src/types/onyx';
 import type {FileObject} from '@src/types/utils/Attachment';
+import type {HardwareBackPressEvent} from '@src/types/utils/ReactNativeCompat';
+
+import type * as ReactNavigation from '@react-navigation/native';
 
 import React from 'react';
+import {BackHandler} from 'react-native';
 import Onyx from 'react-native-onyx';
+
+import type * as MockUseConfirmModalUtil from '../utils/mockUseConfirmModal';
 
 import createRandomPolicy from '../utils/collections/policies';
 import createMock from '../utils/createMock';
+import {MockModalActions, mockShowConfirmModal, resetMockConfirmModal, resolveShowConfirmModal} from '../utils/mockUseConfirmModal';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
+
+type MockNavigationAction = {type: string; source?: string; target?: string};
+type MockBeforeRemoveEvent = {data: {action: MockNavigationAction}};
+type HardwareBackHandler = (event: HardwareBackPressEvent) => boolean | null | undefined;
+
+const mockHardwareBackPressEvent: HardwareBackPressEvent = {
+    type: 'hardwareBackPress',
+    timeStamp: 0,
+};
+const mockCreatedReportID = '999';
+const mockRootKey = 'root';
+const mockRHPRouteKey = 'rhp-route';
+const mockPreventRemoveFlags: boolean[] = [];
+let mockLastPreventRemoveCallback: ((e: MockBeforeRemoveEvent) => void) | undefined;
+
+const mockNavigationDispatch = jest.fn();
+
+jest.mock('@react-navigation/native', () => {
+    const actual = jest.requireActual<typeof ReactNavigation>('@react-navigation/native');
+    const react = jest.requireActual<{
+        useEffect: (effect: () => undefined | (() => void), deps: unknown[]) => void;
+    }>('react');
+    const screensMock = jest.requireActual<{default: typeof SCREENS}>('@src/SCREENS').default;
+    return {
+        ...actual,
+        useIsFocused: () => true,
+        useNavigation: () => ({
+            navigate: jest.fn(),
+            goBack: jest.fn(),
+            isFocused: () => true,
+            addListener: jest.fn(() => jest.fn()),
+            getState: () => ({
+                type: 'stack',
+                key: 'money-request-stack',
+                index: 0,
+                routes: [{key: 'create-bill-route'}],
+            }),
+            getParent: () => ({isFocused: () => true}),
+        }),
+        useRoute: () => ({
+            key: 'create-bill-route',
+            name: screensMock.MONEY_REQUEST.CREATE_BILL,
+            params: {},
+        }),
+        useFocusEffect: (callback: () => undefined | (() => void)) => {
+            react.useEffect(callback, [callback]);
+        },
+        usePreventRemove: (shouldPreventRemove: boolean, callback: (e: MockBeforeRemoveEvent) => void) => {
+            mockPreventRemoveFlags.push(shouldPreventRemove);
+            mockLastPreventRemoveCallback = callback;
+        },
+    };
+});
+
+jest.mock('@hooks/useConfirmModal', () => {
+    const {default: mockUseConfirmModal} = jest.requireActual<typeof MockUseConfirmModalUtil>('../utils/mockUseConfirmModal');
+    return mockUseConfirmModal;
+});
+
+jest.mock('@components/Modal/Global/ModalContext', () => {
+    const {createMockModalContextModule} = jest.requireActual<typeof MockUseConfirmModalUtil>('../utils/mockUseConfirmModal');
+    return createMockModalContextModule();
+});
+
+jest.mock('@libs/Navigation/navigationRef', () => {
+    const screensMock = jest.requireActual<{default: typeof SCREENS}>('@src/SCREENS').default;
+    return {
+        __esModule: true,
+        default: {
+            get current() {
+                return {
+                    dispatch: mockNavigationDispatch,
+                    goBack: jest.fn(),
+                    getCurrentRoute: () => ({
+                        name: screensMock.MONEY_REQUEST.CREATE_BILL,
+                        params: {},
+                    }),
+                };
+            },
+            isReady: () => true,
+            getRootState: () => ({key: mockRootKey, routes: [{key: mockRHPRouteKey}]}),
+            getCurrentRoute: () => ({name: screensMock.MONEY_REQUEST.CREATE_BILL, params: {}}),
+        },
+    };
+});
+
+jest.mock('@libs/actions/BillPay', () => ({
+    createBill: jest.fn(() => mockCreatedReportID),
+}));
 
 let mockPickedFiles: FileObject[] = [];
 
@@ -32,11 +129,6 @@ jest.mock('@components/AttachmentPicker', () => ({
     __esModule: true,
     default: ({children}: {children: (props: {openPicker: (options: {onPicked: (files: FileObject[]) => void}) => void}) => React.ReactNode}) =>
         children({openPicker: ({onPicked}) => onPicked(mockPickedFiles)}),
-}));
-
-jest.mock('@libs/actions/BillPay', () => ({
-    ...jest.requireActual<typeof BillPayActions>('@libs/actions/BillPay'),
-    createBill: jest.fn(() => '999'),
 }));
 
 jest.mock('@libs/validateAttachmentFile', () => {
@@ -53,7 +145,7 @@ const RECEIVER_DISPLAY_NAME = 'Receiver Contact';
 
 function renderCreateBillPage() {
     return render(
-        <ComposeProviders components={[OnyxListItemProvider, PersonalDetailsByLoginProvider, LocaleContextProvider]}>
+        <ComposeProviders components={[OnyxListItemProvider, CurrencyListContextProvider, PersonalDetailsByLoginProvider, LocaleContextProvider]}>
             <CreateBillPage />
         </ComposeProviders>,
     );
@@ -66,6 +158,23 @@ function fillRequiredBillFields() {
 }
 
 describe('CreateBillPage', () => {
+    let backHandlerSpy: jest.SpyInstance;
+    let dismissModalWithReportSpy: jest.SpyInstance;
+    let hardwareBackListeners: HardwareBackHandler[] = [];
+
+    const pressHardwareBack = (): boolean => {
+        let handled = false;
+        act(() => {
+            for (let i = hardwareBackListeners.length - 1; i >= 0; i--) {
+                if (hardwareBackListeners[i]?.(mockHardwareBackPressEvent)) {
+                    handled = true;
+                    break;
+                }
+            }
+        });
+        return handled;
+    };
+
     beforeAll(async () => {
         Onyx.init({keys: ONYXKEYS});
         await IntlStore.load(CONST.LOCALES.EN);
@@ -75,6 +184,25 @@ describe('CreateBillPage', () => {
         jest.clearAllMocks();
         jest.mocked(validateAttachmentFile).mockImplementation(jest.requireActual<typeof ValidateAttachmentFileModule>('@libs/validateAttachmentFile').default);
         mockPickedFiles = [];
+        // Earlier tests restore the createBill spy, which clears its implementation.
+        jest.mocked(BillPay.createBill).mockReturnValue(mockCreatedReportID);
+        resetMockConfirmModal();
+        mockPreventRemoveFlags.length = 0;
+        mockLastPreventRemoveCallback = undefined;
+        hardwareBackListeners = [];
+        backHandlerSpy = jest.spyOn(BackHandler, 'addEventListener').mockImplementation((_event, handler) => {
+            hardwareBackListeners.push(handler);
+            return {
+                remove: () => {
+                    const index = hardwareBackListeners.indexOf(handler);
+                    if (index !== -1) {
+                        hardwareBackListeners.splice(index, 1);
+                    }
+                },
+            };
+        });
+        dismissModalWithReportSpy = jest.spyOn(Navigation, 'dismissModalWithReport').mockImplementation(() => {});
+
         await Onyx.clear();
         await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.NEW_DOT_BILL_PAY]);
         await Onyx.set(ONYXKEYS.SESSION, {
@@ -96,6 +224,10 @@ describe('CreateBillPage', () => {
                 technicalContactEmail: RECEIVER_EMAIL,
             }),
         );
+        await Onyx.set(ONYXKEYS.CURRENCY_LIST, {
+            [CONST.CURRENCY.USD]: {symbol: '$', decimals: 2, name: 'US Dollar'},
+            [CONST.CURRENCY.EUR]: {symbol: '€', decimals: 2, name: 'Euro'},
+        });
         await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {
             [RECEIVER_ACCOUNT_ID]: {
                 accountID: RECEIVER_ACCOUNT_ID,
@@ -104,6 +236,11 @@ describe('CreateBillPage', () => {
             },
         });
         await waitForBatchedUpdatesWithAct();
+    });
+
+    afterEach(() => {
+        backHandlerSpy.mockRestore();
+        dismissModalWithReportSpy.mockRestore();
     });
 
     it('renders the technical contact name and email in the To row', async () => {
@@ -142,9 +279,363 @@ describe('CreateBillPage', () => {
         expect(screen.getAllByText('This field is required')).toHaveLength(1);
     });
 
+    it('shows the discard changes modal on device back after entering an amount and stops prompting once cleared', async () => {
+        // Given the Create bill page where the user enters an amount
+        renderCreateBillPage();
+        await waitForBatchedUpdatesWithAct();
+
+        mockPreventRemoveFlags.length = 0;
+        fireEvent.changeText(screen.getByLabelText('Amount'), '25');
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the native removal guard arms during render
+        expect(mockPreventRemoveFlags.some(Boolean)).toBe(true);
+
+        // When the user presses the device back button
+        expect(pressHardwareBack()).toBe(true);
+
+        // Then the discard changes modal opens
+        expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
+
+        await act(async () => {
+            resolveShowConfirmModal({action: MockModalActions.CLOSE});
+        });
+
+        // When the user clears the amount back to empty
+        mockPreventRemoveFlags.length = 0;
+        fireEvent.changeText(screen.getByLabelText('Amount'), '');
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the discard guard disarms and device back passes through
+        expect(mockPreventRemoveFlags.some(Boolean)).toBe(false);
+        expect(pressHardwareBack()).toBe(false);
+    });
+
+    it('shows the discard changes modal on device back after editing vendor email or merchant', async () => {
+        // Given the Create bill page where the user enters a vendor email
+        renderCreateBillPage();
+        await waitForBatchedUpdatesWithAct();
+
+        fireEvent.changeText(screen.getByLabelText('Vendor email'), 'vendor@example.com');
+        await waitForBatchedUpdatesWithAct();
+
+        // When the user presses the device back button
+        expect(pressHardwareBack()).toBe(true);
+
+        // Then the discard changes modal opens
+        expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
+
+        await act(async () => {
+            resolveShowConfirmModal({action: MockModalActions.CLOSE});
+        });
+
+        // When the user clears vendor email and instead enters a merchant
+        fireEvent.changeText(screen.getByLabelText('Vendor email'), '');
+        fireEvent.changeText(screen.getByLabelText('Merchant'), 'Acme Corp');
+        await waitForBatchedUpdatesWithAct();
+
+        // Then device back still opens the discard changes modal
+        expect(pressHardwareBack()).toBe(true);
+        expect(mockShowConfirmModal).toHaveBeenCalledTimes(2);
+    });
+
+    it('shows the discard changes modal on device back after changing currency and stops prompting once reverted to USD', async () => {
+        // Given the Create bill page with the default USD currency
+        renderCreateBillPage();
+        await waitForBatchedUpdatesWithAct();
+
+        // When the user opens the currency picker and selects EUR
+        fireEvent.press(screen.getByLabelText(`Currency, ${CONST.CURRENCY.USD}`));
+        await waitForBatchedUpdatesWithAct();
+        fireEvent.press(screen.getByText(`${CONST.CURRENCY.EUR} - €`));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then device back opens the discard changes modal
+        expect(pressHardwareBack()).toBe(true);
+        expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
+
+        await act(async () => {
+            resolveShowConfirmModal({action: MockModalActions.CLOSE});
+        });
+
+        // When the user changes the currency back to USD
+        fireEvent.press(screen.getByLabelText(`Currency, ${CONST.CURRENCY.EUR}`));
+        await waitForBatchedUpdatesWithAct();
+        mockPreventRemoveFlags.length = 0;
+        fireEvent.press(screen.getByText(`${CONST.CURRENCY.USD} - $`));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the discard guard disarms and device back does not open the discard changes modal again.
+        // Under Jest, ReanimatedModal never finishes its hide animation, so its own BackHandler listener still consumes the event.
+        expect(mockPreventRemoveFlags.some(Boolean)).toBe(false);
+        pressHardwareBack();
+        expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
+    });
+
+    it('shows the discard changes modal on device back after clearing the date', async () => {
+        // Given the Create bill page with the default date filled in
+        renderCreateBillPage();
+        await waitForBatchedUpdatesWithAct();
+
+        // When the user clears the date field
+        fireEvent.press(screen.getByLabelText('Clear Date'));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then device back opens the discard changes modal
+        expect(pressHardwareBack()).toBe(true);
+        expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
+    });
+
+    it('shows the discard changes modal on device back after attaching a PDF and stops prompting once it is removed', async () => {
+        // Given the Create bill page where the user attaches a PDF and changes nothing else
+        renderCreateBillPage();
+        await waitForBatchedUpdatesWithAct();
+
+        mockPickedFiles = [
+            {
+                name: 'invoice.pdf',
+                type: CONST.RECEIPT_ALLOWED_FILE_TYPES.PDF,
+                size: 1024,
+                uri: 'file:///tmp/invoice.pdf',
+            },
+        ];
+        fireEvent.press(screen.getByRole('button', {name: 'Attach PDF'}));
+        await waitFor(() => {
+            expect(screen.getByText('invoice.pdf')).toBeOnTheScreen();
+        });
+
+        // When the user presses the device back button
+        expect(pressHardwareBack()).toBe(true);
+
+        // Then the discard changes modal opens
+        expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
+
+        await act(async () => {
+            resolveShowConfirmModal({action: MockModalActions.CLOSE});
+        });
+
+        // When the user removes the attached PDF
+        fireEvent.press(screen.getByRole('button', {name: 'Remove'}));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then device back passes through
+        expect(pressHardwareBack()).toBe(false);
+    });
+
+    it('suppresses the discard changes modal when submitting a valid bill', async () => {
+        // Given the Create bill page with valid inputs filled in
+        renderCreateBillPage();
+        await waitForBatchedUpdatesWithAct();
+
+        fireEvent.changeText(screen.getByLabelText('Amount'), '42');
+        fireEvent.changeText(screen.getByLabelText('Vendor email'), 'vendor@example.com');
+        fireEvent.changeText(screen.getByLabelText('Merchant'), 'Acme Corp');
+        await waitForBatchedUpdatesWithAct();
+
+        // When the user submits the form and navigation removes the screen
+        fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Create bill'}));
+        await waitForBatchedUpdatesWithAct();
+
+        const dismissAction: MockNavigationAction = {type: CONST.NAVIGATION.ACTION_TYPE.GO_BACK};
+        act(() => {
+            mockLastPreventRemoveCallback?.({data: {action: dismissAction}});
+        });
+
+        // Then the bill is created, the modal dismisses, and the discard changes modal is not shown
+        expect(BillPay.createBill).toHaveBeenCalledTimes(1);
+        expect(dismissModalWithReportSpy).toHaveBeenCalledWith({reportID: mockCreatedReportID});
+        expect(mockShowConfirmModal).not.toHaveBeenCalled();
+        expect(mockNavigationDispatch).toHaveBeenCalledWith(dismissAction);
+    });
+
+    it('clears the discard guard when access is lost and stays clean when access returns', async () => {
+        // Given the Create bill page where the policy admin enters an amount
+        renderCreateBillPage();
+        await waitForBatchedUpdatesWithAct();
+
+        fireEvent.changeText(screen.getByLabelText('Amount'), '25');
+        await waitForBatchedUpdatesWithAct();
+        expect(pressHardwareBack()).toBe(true);
+        expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
+
+        await act(async () => {
+            resolveShowConfirmModal({action: MockModalActions.CLOSE});
+        });
+
+        // When the user loses policy admin access so the Not Found view replaces the form
+        mockPreventRemoveFlags.length = 0;
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}1`, {role: CONST.POLICY.ROLE.USER});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then going back from Not Found does not show the discard changes modal
+        expect(screen.getByTestId('FullPageNotFoundView')).toBeOnTheScreen();
+        expect(mockPreventRemoveFlags.some(Boolean)).toBe(false);
+        expect(pressHardwareBack()).toBe(false);
+        expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
+
+        // When the user regains policy admin access and the empty form remounts
+        mockPreventRemoveFlags.length = 0;
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}1`, {role: CONST.POLICY.ROLE.ADMIN});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the remounted empty form does not report stale unsaved changes
+        expect(screen.getByLabelText('Amount')).toBeOnTheScreen();
+        expect(mockPreventRemoveFlags.some(Boolean)).toBe(false);
+        expect(pressHardwareBack()).toBe(false);
+        expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
+    });
+
+    it('closes the whole RHP when discarding changes after clicking outside the RHP', async () => {
+        // Given the Create bill page where the user enters an amount
+        renderCreateBillPage();
+        await waitForBatchedUpdatesWithAct();
+
+        fireEvent.changeText(screen.getByLabelText('Amount'), '25');
+        await waitForBatchedUpdatesWithAct();
+
+        // When a click outside the RHP triggers a root-sourced go back and the user confirms discarding changes
+        const outsideRHPAction: MockNavigationAction = {
+            type: CONST.NAVIGATION.ACTION_TYPE.GO_BACK,
+            source: mockRHPRouteKey,
+        };
+        act(() => {
+            mockLastPreventRemoveCallback?.({data: {action: outsideRHPAction}});
+        });
+        expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
+
+        await act(async () => {
+            resolveShowConfirmModal({action: MockModalActions.CONFIRM});
+        });
+
+        // Then the replayed navigation targets the root navigator so the entire RHP closes
+        expect(mockNavigationDispatch).toHaveBeenCalledWith({...outsideRHPAction, target: mockRootKey});
+    });
+
+    it.each([
+        CONST.TRANSACTION.PARTIAL_TRANSACTION_MERCHANT,
+        ` ${CONST.TRANSACTION.PARTIAL_TRANSACTION_MERCHANT} `,
+        CONST.TRANSACTION.DEFAULT_MERCHANT,
+        ` ${CONST.TRANSACTION.DEFAULT_MERCHANT} `,
+    ])('rejects reserved merchant value "%s" without creating a bill or navigating', async (invalidMerchant) => {
+        const createBillSpy = jest.spyOn(BillPay, 'createBill').mockReturnValue('bill-report-1');
+        const dismissModalSpy = jest.spyOn(Navigation, 'dismissModalWithReport').mockImplementation(() => {});
+
+        try {
+            // Given the Create bill page with valid amount and vendor email and a reserved merchant value
+            renderCreateBillPage();
+            await waitForBatchedUpdatesWithAct();
+
+            fireEvent.changeText(screen.getByLabelText('Amount'), '25');
+            fireEvent.changeText(screen.getByLabelText('Vendor email'), 'vendor@example.com');
+            fireEvent.changeText(screen.getByLabelText('Merchant'), invalidMerchant);
+
+            // When the user submits the form
+            fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Create bill'}));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the merchant field shows the invalid merchant error and submission is blocked
+            expect(screen.getByText('Please enter a valid merchant')).toBeOnTheScreen();
+            expect(createBillSpy).not.toHaveBeenCalled();
+            expect(dismissModalSpy).not.toHaveBeenCalled();
+        } finally {
+            createBillSpy.mockRestore();
+            dismissModalSpy.mockRestore();
+        }
+    });
+
+    it('rejects a merchant longer than the maximum byte limit without creating a bill', async () => {
+        const createBillSpy = jest.spyOn(BillPay, 'createBill').mockReturnValue('bill-report-1');
+        const dismissModalSpy = jest.spyOn(Navigation, 'dismissModalWithReport').mockImplementation(() => {});
+
+        try {
+            // Given the Create bill page with valid amount and vendor email and an overlong merchant
+            renderCreateBillPage();
+            await waitForBatchedUpdatesWithAct();
+
+            const overlongMerchant = 'a'.repeat(CONST.MERCHANT_NAME_MAX_BYTES + 1);
+            fireEvent.changeText(screen.getByLabelText('Amount'), '25');
+            fireEvent.changeText(screen.getByLabelText('Vendor email'), 'vendor@example.com');
+            fireEvent.changeText(screen.getByLabelText('Merchant'), overlongMerchant);
+
+            // When the user submits the form
+            fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Create bill'}));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the merchant field shows the length limit error and submission is blocked
+            expect(screen.getByText(`Character limit exceeded (${CONST.MERCHANT_NAME_MAX_BYTES + 1}/${CONST.MERCHANT_NAME_MAX_BYTES})`)).toBeOnTheScreen();
+            expect(createBillSpy).not.toHaveBeenCalled();
+            expect(dismissModalSpy).not.toHaveBeenCalled();
+        } finally {
+            createBillSpy.mockRestore();
+            dismissModalSpy.mockRestore();
+        }
+    });
+
+    it('rejects a merchant with HTML tags without creating a bill', async () => {
+        const createBillSpy = jest.spyOn(BillPay, 'createBill').mockReturnValue('bill-report-1');
+        const dismissModalSpy = jest.spyOn(Navigation, 'dismissModalWithReport').mockImplementation(() => {});
+
+        try {
+            // Given the Create bill page with valid amount and vendor email and a merchant containing HTML tags
+            renderCreateBillPage();
+            await waitForBatchedUpdatesWithAct();
+
+            fireEvent.changeText(screen.getByLabelText('Amount'), '25');
+            fireEvent.changeText(screen.getByLabelText('Vendor email'), 'vendor@example.com');
+            fireEvent.changeText(screen.getByLabelText('Merchant'), '<✓>');
+
+            // When the user submits the form
+            fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Create bill'}));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the merchant field shows the invalid character error and submission is blocked
+            expect(screen.getByText('Invalid character')).toBeOnTheScreen();
+            expect(createBillSpy).not.toHaveBeenCalled();
+            expect(dismissModalSpy).not.toHaveBeenCalled();
+        } finally {
+            createBillSpy.mockRestore();
+            dismissModalSpy.mockRestore();
+        }
+    });
+
+    it('creates a bill and navigates when a valid merchant is entered', async () => {
+        const createBillSpy = jest.spyOn(BillPay, 'createBill').mockReturnValue('bill-report-1');
+        const dismissModalSpy = jest.spyOn(Navigation, 'dismissModalWithReport').mockImplementation(() => {});
+
+        try {
+            // Given the Create bill page with valid amount, vendor email, and an ordinary merchant surrounded by whitespace
+            renderCreateBillPage();
+            await waitForBatchedUpdatesWithAct();
+
+            fireEvent.changeText(screen.getByLabelText('Amount'), '25');
+            fireEvent.changeText(screen.getByLabelText('Vendor email'), 'vendor@example.com');
+            fireEvent.changeText(screen.getByLabelText('Merchant'), '  Acme Supplies  ');
+
+            // When the user submits the form
+            fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Create bill'}));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then createBill runs with the trimmed merchant and the modal dismisses to the new bill report
+            expect(createBillSpy).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    merchant: 'Acme Supplies',
+                    submitterEmail: 'vendor@example.com',
+                    amount: 2500,
+                }),
+            );
+            expect(dismissModalSpy).toHaveBeenCalledWith({reportID: 'bill-report-1'});
+        } finally {
+            createBillSpy.mockRestore();
+            dismissModalSpy.mockRestore();
+        }
+    });
+
     it('submits a bill without a PDF attachment when none is selected', async () => {
         // Given the Create bill page filled out with valid required fields and no attached PDF
-        const dismissModalSpy = jest.spyOn(Navigation, 'dismissModalWithReport').mockImplementation(() => {});
         renderCreateBillPage();
         await waitForBatchedUpdatesWithAct();
         fillRequiredBillFields();
@@ -154,7 +645,7 @@ describe('CreateBillPage', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then createBill runs without a file and navigates to the optimistic bill report
-        expect(createBill).toHaveBeenCalledWith(
+        expect(BillPay.createBill).toHaveBeenCalledWith(
             expect.objectContaining({
                 domain: 'receiver.com',
                 submitterEmail: 'vendor@vendor.com',
@@ -165,13 +656,11 @@ describe('CreateBillPage', () => {
                 file: undefined,
             }),
         );
-        expect(dismissModalSpy).toHaveBeenCalledWith({reportID: '999'});
-        dismissModalSpy.mockRestore();
+        expect(dismissModalWithReportSpy).toHaveBeenCalledWith({reportID: '999'});
     });
 
     it('attaches and replaces a PDF before submitting', async () => {
         // Given the Create bill page filled out with valid required fields
-        const dismissModalSpy = jest.spyOn(Navigation, 'dismissModalWithReport').mockImplementation(() => {});
         const firstPDF: FileObject = {
             name: 'invoice-first.pdf',
             type: CONST.RECEIPT_ALLOWED_FILE_TYPES.PDF,
@@ -207,13 +696,11 @@ describe('CreateBillPage', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then createBill receives the replacement PDF file
-        expect(createBill).toHaveBeenCalledWith(expect.objectContaining({file: secondPDF}));
-        dismissModalSpy.mockRestore();
+        expect(BillPay.createBill).toHaveBeenCalledWith(expect.objectContaining({file: secondPDF}));
     });
 
     it('removes an attached PDF before submitting', async () => {
         // Given the Create bill page with valid required fields and an attached PDF
-        const dismissModalSpy = jest.spyOn(Navigation, 'dismissModalWithReport').mockImplementation(() => {});
         const attachedPDF: FileObject = {
             name: 'invoice.pdf',
             type: CONST.RECEIPT_ALLOWED_FILE_TYPES.PDF,
@@ -240,8 +727,7 @@ describe('CreateBillPage', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then createBill runs without a file
-        expect(createBill).toHaveBeenCalledWith(expect.objectContaining({file: undefined}));
-        dismissModalSpy.mockRestore();
+        expect(BillPay.createBill).toHaveBeenCalledWith(expect.objectContaining({file: undefined}));
     });
 
     it('rejects non-PDF, oversized, and undersized files while keeping a valid attached PDF', async () => {
@@ -423,7 +909,6 @@ describe('CreateBillPage', () => {
 
     it('blocks submission while PDF validation is pending and submits once validation settles', async () => {
         // Given the Create bill page filled out with valid required fields and a pending PDF validation
-        const dismissModalSpy = jest.spyOn(Navigation, 'dismissModalWithReport').mockImplementation(() => {});
         let resolveValidation!: (result: Awaited<ReturnType<typeof validateAttachmentFile>>) => void;
         const pendingValidation = new Promise<Awaited<ReturnType<typeof validateAttachmentFile>>>((resolve) => {
             resolveValidation = resolve;
@@ -452,8 +937,8 @@ describe('CreateBillPage', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then createBill does not run and the modal stays open
-        expect(createBill).not.toHaveBeenCalled();
-        expect(dismissModalSpy).not.toHaveBeenCalled();
+        expect(BillPay.createBill).not.toHaveBeenCalled();
+        expect(dismissModalWithReportSpy).not.toHaveBeenCalled();
 
         // When validation resolves with the valid PDF and the user submits
         resolveValidation({isValid: true, file: pendingPDF});
@@ -466,14 +951,12 @@ describe('CreateBillPage', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then createBill runs with the validated PDF and dismisses the modal
-        expect(createBill).toHaveBeenCalledWith(expect.objectContaining({file: pendingPDF}));
-        expect(dismissModalSpy).toHaveBeenCalledWith({reportID: '999'});
-        dismissModalSpy.mockRestore();
+        expect(BillPay.createBill).toHaveBeenCalledWith(expect.objectContaining({file: pendingPDF}));
+        expect(dismissModalWithReportSpy).toHaveBeenCalledWith({reportID: '999'});
     });
 
     it('blocks keyboard submission from a text input while PDF validation is pending', async () => {
         // Given the Create bill page filled out with valid required fields and a pending PDF validation
-        const dismissModalSpy = jest.spyOn(Navigation, 'dismissModalWithReport').mockImplementation(() => {});
         let resolveValidation!: (result: Awaited<ReturnType<typeof validateAttachmentFile>>) => void;
         const pendingValidation = new Promise<Awaited<ReturnType<typeof validateAttachmentFile>>>((resolve) => {
             resolveValidation = resolve;
@@ -500,15 +983,14 @@ describe('CreateBillPage', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then createBill does not run and the modal stays open
-        expect(createBill).not.toHaveBeenCalled();
-        expect(dismissModalSpy).not.toHaveBeenCalled();
+        expect(BillPay.createBill).not.toHaveBeenCalled();
+        expect(dismissModalWithReportSpy).not.toHaveBeenCalled();
 
         // Clean up the pending promise before the test finishes
         resolveValidation({isValid: true, file: pendingPDF});
         await waitFor(() => {
             expect(screen.getByText('pending-keyboard.pdf')).toBeOnTheScreen();
         });
-        dismissModalSpy.mockRestore();
     });
 
     it('re-enables submission when pending validation is superseded by removal, a non-PDF, or a validation failure', async () => {
@@ -593,120 +1075,5 @@ describe('CreateBillPage', () => {
 
         // Then the button does not stay disabled
         expect(screen.getByRole('button', {name: 'Create bill'})).toBeEnabled();
-    });
-
-    it.each([
-        CONST.TRANSACTION.PARTIAL_TRANSACTION_MERCHANT,
-        ` ${CONST.TRANSACTION.PARTIAL_TRANSACTION_MERCHANT} `,
-        CONST.TRANSACTION.DEFAULT_MERCHANT,
-        ` ${CONST.TRANSACTION.DEFAULT_MERCHANT} `,
-    ])('rejects reserved merchant value "%s" without creating a bill or navigating', async (invalidMerchant) => {
-        jest.mocked(createBill).mockReturnValueOnce('bill-report-1');
-        const dismissModalSpy = jest.spyOn(Navigation, 'dismissModalWithReport').mockImplementation(() => {});
-
-        try {
-            // Given the Create bill page with valid amount and vendor email and a reserved merchant value
-            renderCreateBillPage();
-            await waitForBatchedUpdatesWithAct();
-
-            fireEvent.changeText(screen.getByLabelText('Amount'), '25');
-            fireEvent.changeText(screen.getByLabelText('Vendor email'), 'vendor@example.com');
-            fireEvent.changeText(screen.getByLabelText('Merchant'), invalidMerchant);
-
-            // When the user submits the form
-            fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Create bill'}));
-            await waitForBatchedUpdatesWithAct();
-
-            // Then the merchant field shows the invalid merchant error and submission is blocked
-            expect(screen.getByText('Please enter a valid merchant')).toBeOnTheScreen();
-            expect(createBill).not.toHaveBeenCalled();
-            expect(dismissModalSpy).not.toHaveBeenCalled();
-        } finally {
-            dismissModalSpy.mockRestore();
-        }
-    });
-
-    it('rejects a merchant longer than the maximum byte limit without creating a bill', async () => {
-        jest.mocked(createBill).mockReturnValueOnce('bill-report-1');
-        const dismissModalSpy = jest.spyOn(Navigation, 'dismissModalWithReport').mockImplementation(() => {});
-
-        try {
-            // Given the Create bill page with valid amount and vendor email and an overlong merchant
-            renderCreateBillPage();
-            await waitForBatchedUpdatesWithAct();
-
-            const overlongMerchant = 'a'.repeat(CONST.MERCHANT_NAME_MAX_BYTES + 1);
-            fireEvent.changeText(screen.getByLabelText('Amount'), '25');
-            fireEvent.changeText(screen.getByLabelText('Vendor email'), 'vendor@example.com');
-            fireEvent.changeText(screen.getByLabelText('Merchant'), overlongMerchant);
-
-            // When the user submits the form
-            fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Create bill'}));
-            await waitForBatchedUpdatesWithAct();
-
-            // Then the merchant field shows the length limit error and submission is blocked
-            expect(screen.getByText(`Character limit exceeded (${CONST.MERCHANT_NAME_MAX_BYTES + 1}/${CONST.MERCHANT_NAME_MAX_BYTES})`)).toBeOnTheScreen();
-            expect(createBill).not.toHaveBeenCalled();
-            expect(dismissModalSpy).not.toHaveBeenCalled();
-        } finally {
-            dismissModalSpy.mockRestore();
-        }
-    });
-
-    it('rejects a merchant with HTML tags without creating a bill', async () => {
-        jest.mocked(createBill).mockReturnValueOnce('bill-report-1');
-        const dismissModalSpy = jest.spyOn(Navigation, 'dismissModalWithReport').mockImplementation(() => {});
-
-        try {
-            // Given the Create bill page with valid amount and vendor email and a merchant containing HTML tags
-            renderCreateBillPage();
-            await waitForBatchedUpdatesWithAct();
-
-            fireEvent.changeText(screen.getByLabelText('Amount'), '25');
-            fireEvent.changeText(screen.getByLabelText('Vendor email'), 'vendor@example.com');
-            fireEvent.changeText(screen.getByLabelText('Merchant'), '<✓>');
-
-            // When the user submits the form
-            fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Create bill'}));
-            await waitForBatchedUpdatesWithAct();
-
-            // Then the merchant field shows the invalid character error and submission is blocked
-            expect(screen.getByText('Invalid character')).toBeOnTheScreen();
-            expect(createBill).not.toHaveBeenCalled();
-            expect(dismissModalSpy).not.toHaveBeenCalled();
-        } finally {
-            dismissModalSpy.mockRestore();
-        }
-    });
-
-    it('creates a bill and navigates when a valid merchant is entered', async () => {
-        jest.mocked(createBill).mockReturnValueOnce('bill-report-1');
-        const dismissModalSpy = jest.spyOn(Navigation, 'dismissModalWithReport').mockImplementation(() => {});
-
-        try {
-            // Given the Create bill page with valid amount, vendor email, and an ordinary merchant surrounded by whitespace
-            renderCreateBillPage();
-            await waitForBatchedUpdatesWithAct();
-
-            fireEvent.changeText(screen.getByLabelText('Amount'), '25');
-            fireEvent.changeText(screen.getByLabelText('Vendor email'), 'vendor@example.com');
-            fireEvent.changeText(screen.getByLabelText('Merchant'), '  Acme Supplies  ');
-
-            // When the user submits the form
-            fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Create bill'}));
-            await waitForBatchedUpdatesWithAct();
-
-            // Then createBill runs with the trimmed merchant and the modal dismisses to the new bill report
-            expect(createBill).toHaveBeenCalledWith(
-                expect.objectContaining({
-                    merchant: 'Acme Supplies',
-                    submitterEmail: 'vendor@example.com',
-                    amount: 2500,
-                }),
-            );
-            expect(dismissModalSpy).toHaveBeenCalledWith({reportID: 'bill-report-1'});
-        } finally {
-            dismissModalSpy.mockRestore();
-        }
     });
 });

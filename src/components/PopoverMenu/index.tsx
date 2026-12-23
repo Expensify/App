@@ -31,6 +31,7 @@ import {isSafari} from '@libs/Browser';
 import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
 import getPlatform from '@libs/getPlatform';
 import {addKeyDownPressListener, removeKeyDownPressListener} from '@libs/KeyboardShortcut/KeyDownPressListener';
+import {hasOwnKey} from '@libs/ObjectUtils';
 
 import variables from '@styles/variables';
 
@@ -41,7 +42,7 @@ import type {AnchorPosition} from '@src/styles';
 import type {Errors, PendingAction} from '@src/types/onyx/OnyxCommon';
 import type AnchorAlignment from '@src/types/utils/AnchorAlignment';
 import type IconAsset from '@src/types/utils/IconAsset';
-import type {PressEvent, WebElement} from '@src/types/utils/PlatformTypes';
+import type {PressEvent, WebElement, WebKeyboardEvent} from '@src/types/utils/PlatformTypes';
 import type WithSentryLabel from '@src/types/utils/SentryLabel';
 import type {WithRequiredSentryLabel} from '@src/types/utils/SentryLabel';
 
@@ -536,7 +537,7 @@ function BasePopoverMenu({
         if (!isVisible || !isRadioButtonMode) {
             return;
         }
-        const handleKeyDown = (e: KeyboardEvent) => {
+        const handleKeyDown = (e: WebKeyboardEvent) => {
             // Native Tab focus must finish before a searchable menu updates its logical focus.
             // Otherwise, focus synchronization moves to the selected row first and the browser advances past it.
             if (isSearchEnabled && e.key === CONST.KEYBOARD_SHORTCUTS.TAB.shortcutKey) {
@@ -651,7 +652,14 @@ function BasePopoverMenu({
         } = item;
         // Only an interactive item handles presses, and its type requires a label. Its own onPress wins over selecting it.
         const pressProps = interactive === false ? {} : {sentryLabel, onPress: onPress ?? ((event: PressEvent) => selectItem(menuIndex, event)), onSecondaryInteraction};
-        const icon = typeof item.icon === 'string' ? expensifyIcons[item.icon as keyof typeof expensifyIcons] : item.icon;
+        let icon: Exclude<PopoverMenuItem['icon'], string>;
+        if (typeof item.icon !== 'string') {
+            icon = item.icon;
+        } else if (hasOwnKey(expensifyIcons, item.icon)) {
+            icon = expensifyIcons[item.icon];
+        } else {
+            icon = undefined;
+        }
 
         const reactKey = shouldIgnoreKeyForRendering ? `${item.text}_${menuIndex}` : (key ?? `${item.text}_${menuIndex}`);
         // In radio-button mode, suppress visual focus highlight until the user starts keyboard navigation.

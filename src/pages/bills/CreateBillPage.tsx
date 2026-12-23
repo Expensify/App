@@ -19,6 +19,7 @@ import Tooltip from '@components/Tooltip';
 import UploadedFileChip from '@components/UploadFile/components/UploadedFileChip';
 
 import useBillReceiverEmail from '@hooks/useBillReceiverEmail';
+import useDiscardChangesConfirmation from '@hooks/useDiscardChangesConfirmation';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
@@ -61,20 +62,28 @@ function revokeBlobURI(uri: string | undefined) {
     URL.revokeObjectURL(uri);
 }
 
-function CreateBillPage() {
+type CreateBillPageContentProps = {
+    receiverEmail: string;
+};
+
+function CreateBillPageContent({receiverEmail}: CreateBillPageContentProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
     const theme = useTheme();
     const icons = useMemoizedLazyExpensifyIcons(['ReceiptPlus']);
     const [email] = useOnyx(ONYXKEYS.SESSION, {selector: emailSelector});
-    const receiverEmail = useBillReceiverEmail();
     const receiverAccountID = usePersonalDetailByLogin(receiverEmail, (personalDetails) => personalDetails?.accountID);
     const receiverDisplayName = usePersonalDetailByLogin(receiverEmail, (personalDetails) => personalDetails?.displayName);
-    const receiverTitle = receiverDisplayName || receiverEmail || '';
-    const receiverDescription = receiverEmail && receiverEmail !== receiverTitle ? receiverEmail : undefined;
+    const receiverTitle = receiverDisplayName || receiverEmail;
+    const receiverDescription = receiverEmail !== receiverTitle ? receiverEmail : undefined;
     const [currency, setCurrency] = useState<string>(CONST.CURRENCY.USD);
     const [isCurrencyPickerVisible, setIsCurrencyPickerVisible] = useState(false);
     const [defaultDate] = useState(() => format(new Date(), CONST.DATE.FNS_FORMAT_STRING));
+    const [amount, setAmount] = useState('');
+    const [vendorEmail, setVendorEmail] = useState('');
+    const [merchant, setMerchant] = useState('');
+    const [date, setDate] = useState(defaultDate);
+
     const [attachment, setAttachment] = useState<FileObject | undefined>(undefined);
     const [attachmentError, setAttachmentError] = useState('');
     const [isValidatingAttachment, setIsValidatingAttachment] = useState(false);
@@ -154,6 +163,13 @@ function CreateBillPage() {
         setAttachmentError('');
     };
 
+    const hasUnsavedChanges = amount !== '' || currency !== CONST.CURRENCY.USD || vendorEmail !== '' || merchant !== '' || date !== defaultDate || !!attachment;
+
+    const {suppressDiscardPrompt} = useDiscardChangesConfirmation({
+        getHasUnsavedChanges: () => hasUnsavedChanges,
+        shouldCloseRHPOnDiscard: true,
+    });
+
     const validate = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.CREATE_BILL_FORM>) => {
         const errors: FormInputErrors<typeof ONYXKEYS.FORMS.CREATE_BILL_FORM> = {};
         if (!values.amount.trim()) {
@@ -162,10 +178,10 @@ function CreateBillPage() {
             errors.amount = translate('common.error.invalidAmount');
         }
 
-        const vendorEmail = values.vendorEmail.trim();
-        if (!vendorEmail) {
+        const trimmedVendorEmail = values.vendorEmail.trim();
+        if (!trimmedVendorEmail) {
             errors.vendorEmail = translate('common.error.fieldRequired');
-        } else if (!isValidEmailWithTLD(vendorEmail)) {
+        } else if (!isValidEmailWithTLD(trimmedVendorEmail)) {
             errors.vendorEmail = translate('common.error.email');
         }
 
@@ -187,6 +203,7 @@ function CreateBillPage() {
         if (isValidatingAttachmentRef.current) {
             return;
         }
+        suppressDiscardPrompt();
         const reportID = createBill({
             // Classic sends the bill to the bill intake of the user's own email domain.
             domain: Str.extractEmailDomain(email ?? '').toLowerCase(),
@@ -204,138 +221,154 @@ function CreateBillPage() {
     const attachButtonLabel = translate(attachment ? 'billPay.replacePDF' : 'billPay.attachPDF');
 
     return (
+        <>
+            <HeaderWithBackButtonAndTitle
+                title={translate('billPay.createBill')}
+                onBackButtonPress={() => Navigation.goBack()}
+            />
+            <FormProvider
+                formID={ONYXKEYS.FORMS.CREATE_BILL_FORM}
+                style={[styles.flexGrow1, styles.ph5]}
+                validate={validate}
+                onSubmit={submit}
+                submitButtonText={translate('billPay.createBill')}
+                isSubmitDisabled={isValidatingAttachment}
+                enabledWhenOffline
+                shouldUseStrictHtmlTagValidation
+            >
+                <View style={styles.mhn5}>
+                    <Text style={[styles.ph5, styles.pv1, styles.textLabelSupporting]}>{translate('common.to')}</Text>
+                    <MenuItem.Root accessibilityLabel={[translate('common.to'), receiverTitle, receiverDescription].filter(Boolean).join(', ')}>
+                        <MenuItem.Row>
+                            <MenuItem.Leading>
+                                <AccountAvatar
+                                    accountID={receiverAccountID ?? CONST.DEFAULT_NUMBER_ID}
+                                    accountEmail={receiverEmail}
+                                    fallbackDisplayName={receiverTitle}
+                                />
+                            </MenuItem.Leading>
+                            <MenuItem.Content>
+                                <MenuItem.Title>{receiverTitle}</MenuItem.Title>
+                                {!!receiverDescription && <MenuItem.Description>{receiverDescription}</MenuItem.Description>}
+                            </MenuItem.Content>
+                        </MenuItem.Row>
+                    </MenuItem.Root>
+                </View>
+                <View style={styles.sectionDividerLine} />
+                <View style={[styles.gap4, styles.pv5]}>
+                    <View>
+                        <View style={[styles.flexRow, styles.gap2]}>
+                            <View style={styles.flex1}>
+                                <InputWrapper
+                                    InputComponent={AmountFormInline}
+                                    inputID={INPUT_IDS.AMOUNT}
+                                    valueType="string"
+                                    onValueChange={setAmount}
+                                    label={translate('iou.amount')}
+                                    currency={currency}
+                                    shouldShowCurrencyButton
+                                    currencyButtonAccessibilityLabel={`${translate('common.currency')}, ${currency}`}
+                                    onCurrencyButtonPress={() => setIsCurrencyPickerVisible(true)}
+                                />
+                            </View>
+                            <AttachmentPicker
+                                acceptedFileTypes={ALLOWED_BILL_ATTACHMENT_EXTENSIONS}
+                                shouldSkipAttachmentTypeModal
+                                fileLimit={1}
+                            >
+                                {({openPicker}) => (
+                                    <Tooltip text={attachButtonLabel}>
+                                        <PressableWithFeedback
+                                            accessibilityLabel={attachButtonLabel}
+                                            role={CONST.ROLE.BUTTON}
+                                            style={styles.moneyRequestAddReceiptButton}
+                                            hoverStyle={styles.buttonHoveredBG}
+                                            onPress={() =>
+                                                openPicker({
+                                                    onPicked: (files) => {
+                                                        attachPDF(files);
+                                                    },
+                                                })
+                                            }
+                                            sentryLabel={CONST.SENTRY_LABEL.CREATE_BILL.ATTACH_PDF_BUTTON}
+                                        >
+                                            <Icon
+                                                src={icons.ReceiptPlus}
+                                                fill={theme.icon}
+                                                width={variables.iconSizeNormal}
+                                                height={variables.iconSizeNormal}
+                                            />
+                                        </PressableWithFeedback>
+                                    </Tooltip>
+                                )}
+                            </AttachmentPicker>
+                        </View>
+                        {!!attachment && (
+                            <UploadedFileChip
+                                key={attachment.uri ?? attachment.name}
+                                file={attachment}
+                                onRemove={removeAttachment}
+                                shouldExtendRemoveTouchArea
+                            />
+                        )}
+                        {!!attachmentError && (
+                            <DotIndicatorMessage
+                                style={[styles.formError, styles.mt3]}
+                                type="error"
+                                messages={{attachmentError}}
+                            />
+                        )}
+                    </View>
+                    <InputWrapper
+                        InputComponent={TextInput}
+                        inputID={INPUT_IDS.VENDOR_EMAIL}
+                        valueType="string"
+                        onValueChange={setVendorEmail}
+                        label={translate('billPay.vendorEmail')}
+                        accessibilityLabel={translate('billPay.vendorEmail')}
+                        role={CONST.ROLE.PRESENTATION}
+                        inputMode={CONST.INPUT_MODE.EMAIL}
+                        autoCapitalize="none"
+                    />
+                    <InputWrapper
+                        InputComponent={TextInput}
+                        inputID={INPUT_IDS.MERCHANT}
+                        valueType="string"
+                        onValueChange={setMerchant}
+                        label={translate('common.merchant')}
+                        accessibilityLabel={translate('common.merchant')}
+                        role={CONST.ROLE.PRESENTATION}
+                    />
+                    <InputWrapper
+                        InputComponent={DatePicker}
+                        inputID={INPUT_IDS.DATE}
+                        valueType="string"
+                        onValueChange={setDate}
+                        label={translate('common.date')}
+                        defaultValue={defaultDate}
+                    />
+                </View>
+            </FormProvider>
+            <IOURequestStepCurrencyModal
+                isPickerVisible={isCurrencyPickerVisible}
+                hidePickerModal={() => setIsCurrencyPickerVisible(false)}
+                headerText={translate('common.currency')}
+                value={currency}
+                onInputChange={setCurrency}
+            />
+        </>
+    );
+}
+
+function CreateBillPage() {
+    const receiverEmail = useBillReceiverEmail();
+
+    return (
         <ScreenWrapper
             testID="CreateBillPage"
             shouldEnableMaxHeight
         >
-            <FullPageNotFoundView shouldShow={!receiverEmail}>
-                <HeaderWithBackButtonAndTitle
-                    title={translate('billPay.createBill')}
-                    onBackButtonPress={() => Navigation.goBack()}
-                />
-                <FormProvider
-                    formID={ONYXKEYS.FORMS.CREATE_BILL_FORM}
-                    style={[styles.flexGrow1, styles.ph5]}
-                    validate={validate}
-                    onSubmit={submit}
-                    submitButtonText={translate('billPay.createBill')}
-                    isSubmitDisabled={isValidatingAttachment}
-                    enabledWhenOffline
-                    shouldUseStrictHtmlTagValidation
-                >
-                    <View style={styles.mhn5}>
-                        <Text style={[styles.ph5, styles.pv1, styles.textLabelSupporting]}>{translate('common.to')}</Text>
-                        <MenuItem.Root accessibilityLabel={[translate('common.to'), receiverTitle, receiverDescription].filter(Boolean).join(', ')}>
-                            <MenuItem.Row>
-                                <MenuItem.Leading>
-                                    <AccountAvatar
-                                        accountID={receiverAccountID ?? CONST.DEFAULT_NUMBER_ID}
-                                        accountEmail={receiverEmail}
-                                        fallbackDisplayName={receiverTitle}
-                                    />
-                                </MenuItem.Leading>
-                                <MenuItem.Content>
-                                    <MenuItem.Title>{receiverTitle}</MenuItem.Title>
-                                    {!!receiverDescription && <MenuItem.Description>{receiverDescription}</MenuItem.Description>}
-                                </MenuItem.Content>
-                            </MenuItem.Row>
-                        </MenuItem.Root>
-                    </View>
-                    <View style={styles.sectionDividerLine} />
-                    <View style={[styles.gap4, styles.pv5]}>
-                        <View>
-                            <View style={[styles.flexRow, styles.gap2]}>
-                                <View style={styles.flex1}>
-                                    <InputWrapper
-                                        InputComponent={AmountFormInline}
-                                        inputID={INPUT_IDS.AMOUNT}
-                                        label={translate('iou.amount')}
-                                        currency={currency}
-                                        shouldShowCurrencyButton
-                                        currencyButtonAccessibilityLabel={`${translate('common.currency')}, ${currency}`}
-                                        onCurrencyButtonPress={() => setIsCurrencyPickerVisible(true)}
-                                    />
-                                </View>
-                                <AttachmentPicker
-                                    acceptedFileTypes={ALLOWED_BILL_ATTACHMENT_EXTENSIONS}
-                                    shouldSkipAttachmentTypeModal
-                                    fileLimit={1}
-                                >
-                                    {({openPicker}) => (
-                                        <Tooltip text={attachButtonLabel}>
-                                            <PressableWithFeedback
-                                                accessibilityLabel={attachButtonLabel}
-                                                role={CONST.ROLE.BUTTON}
-                                                style={styles.moneyRequestAddReceiptButton}
-                                                hoverStyle={styles.buttonHoveredBG}
-                                                onPress={() =>
-                                                    openPicker({
-                                                        onPicked: (files) => {
-                                                            attachPDF(files);
-                                                        },
-                                                    })
-                                                }
-                                                sentryLabel={CONST.SENTRY_LABEL.CREATE_BILL.ATTACH_PDF_BUTTON}
-                                            >
-                                                <Icon
-                                                    src={icons.ReceiptPlus}
-                                                    fill={theme.icon}
-                                                    width={variables.iconSizeNormal}
-                                                    height={variables.iconSizeNormal}
-                                                />
-                                            </PressableWithFeedback>
-                                        </Tooltip>
-                                    )}
-                                </AttachmentPicker>
-                            </View>
-                            {!!attachment && (
-                                <UploadedFileChip
-                                    key={attachment.uri ?? attachment.name}
-                                    file={attachment}
-                                    onRemove={removeAttachment}
-                                    shouldExtendRemoveTouchArea
-                                />
-                            )}
-                            {!!attachmentError && (
-                                <DotIndicatorMessage
-                                    style={[styles.formError, styles.mt3]}
-                                    type="error"
-                                    messages={{attachmentError}}
-                                />
-                            )}
-                        </View>
-                        <InputWrapper
-                            InputComponent={TextInput}
-                            inputID={INPUT_IDS.VENDOR_EMAIL}
-                            label={translate('billPay.vendorEmail')}
-                            accessibilityLabel={translate('billPay.vendorEmail')}
-                            role={CONST.ROLE.PRESENTATION}
-                            inputMode={CONST.INPUT_MODE.EMAIL}
-                            autoCapitalize="none"
-                        />
-                        <InputWrapper
-                            InputComponent={TextInput}
-                            inputID={INPUT_IDS.MERCHANT}
-                            label={translate('common.merchant')}
-                            accessibilityLabel={translate('common.merchant')}
-                            role={CONST.ROLE.PRESENTATION}
-                        />
-                        <InputWrapper
-                            InputComponent={DatePicker}
-                            inputID={INPUT_IDS.DATE}
-                            label={translate('common.date')}
-                            defaultValue={defaultDate}
-                        />
-                    </View>
-                </FormProvider>
-                <IOURequestStepCurrencyModal
-                    isPickerVisible={isCurrencyPickerVisible}
-                    hidePickerModal={() => setIsCurrencyPickerVisible(false)}
-                    headerText={translate('common.currency')}
-                    value={currency}
-                    onInputChange={setCurrency}
-                />
-            </FullPageNotFoundView>
+            <FullPageNotFoundView shouldShow={!receiverEmail}>{!!receiverEmail && <CreateBillPageContent receiverEmail={receiverEmail} />}</FullPageNotFoundView>
         </ScreenWrapper>
     );
 }
