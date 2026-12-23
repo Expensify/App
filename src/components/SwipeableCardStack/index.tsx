@@ -128,6 +128,7 @@ function SwipeableCardStack({topCard, nextCard, topCardIndex, cardsBehindCount, 
 
     // The horizontal offsets let a vertical drag that starts on the card fall through to the page's scroll.
     const panGesture = usePanGesture({
+        testID: 'swipeableCardStack',
         activeOffsetX: [-CONST.SWIPEABLE_CARD_STACK.SWIPE_ACTIVATION_OFFSET, CONST.SWIPEABLE_CARD_STACK.SWIPE_ACTIVATION_OFFSET],
         failOffsetY: [-CONST.SWIPEABLE_CARD_STACK.SWIPE_ACTIVATION_OFFSET, CONST.SWIPEABLE_CARD_STACK.SWIPE_ACTIVATION_OFFSET],
         onActivate: () => {
@@ -144,12 +145,14 @@ function SwipeableCardStack({topCard, nextCard, topCardIndex, cardsBehindCount, 
             if (isTopCardMoving()) {
                 return;
             }
+            // A drag the system cancels, for example when the app goes to the background, springs back instead of saving or ignoring.
+            const translationX = event.canceled ? 0 : event.translationX;
             const threshold = stackWidth.get() * CONST.SWIPEABLE_CARD_STACK.SWIPE_THRESHOLD_RATIO;
-            if (canSwipeRight && event.translationX > threshold) {
+            if (canSwipeRight && translationX > threshold) {
                 flyOff(CONST.SWIPE_DIRECTION.RIGHT);
                 return;
             }
-            if (event.translationX < -threshold) {
+            if (translationX < -threshold) {
                 flyOff(CONST.SWIPE_DIRECTION.LEFT);
                 return;
             }
