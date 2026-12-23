@@ -8587,7 +8587,7 @@ Le forfait Control commence à 9 $ par Membre actif et par mois.`,
             }),
             tagVisibilityRequiredModal: {
                 title: 'Les membres doivent avoir au moins un tag',
-                description: (tagListName: string) => `Sélectionnez au moins un tag ${tagListName} que ce membre peut utiliser.`,
+                description: (tagListName: string) => `Sélectionnez au moins 1 ${tagListName} que ce membre peut utiliser.`,
             },
             changeOfficeLocation: 'Modifier le lieu de travail',
             changeWorkArrangement: 'Modifier l’organisation du travail',

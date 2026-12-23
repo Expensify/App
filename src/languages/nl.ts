@@ -8497,7 +8497,7 @@ Het Control-abonnement begint bij $9 per actieve deelnemer per maand.`,
             }),
             tagVisibilityRequiredModal: {
                 title: 'Leden moeten ten minste één tag hebben',
-                description: (tagListName: string) => `Selecteer minstens één ${tagListName}-tag die dit lid kan gebruiken.`,
+                description: (tagListName: string) => `Dit lid moet minstens één ${tagListName} kunnen gebruiken.`,
             },
             changeOfficeLocation: 'Locatie kantoor wijzigen',
             changeWorkArrangement: 'Werkregeling wijzigen',

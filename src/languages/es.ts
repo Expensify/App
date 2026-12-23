@@ -8493,7 +8493,7 @@ El plan Controlar empieza en 9 $ por miembro activo al mes.`,
             }),
             tagVisibilityRequiredModal: {
                 title: 'Los miembros deben tener al menos una etiqueta',
-                description: (tagListName: string) => `Selecciona al menos una etiqueta de ${tagListName} que esta persona pueda usar.`,
+                description: (tagListName: string) => `Selecciona al menos 1 ${tagListName} que esta persona pueda usar.`,
             },
             changeOfficeLocation: 'Cambiar ubicación de la oficina',
             changeWorkArrangement: 'Cambiar modalidad de trabajo',

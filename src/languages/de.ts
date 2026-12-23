@@ -8573,7 +8573,7 @@ Der Control-Tarif beginnt bei 9 $ pro aktivem Mitglied und Monat.`,
             }),
             tagVisibilityRequiredModal: {
                 title: 'Mitglieder müssen mindestens einen Tag haben',
-                description: (tagListName: string) => `Wählen Sie mindestens einen ${tagListName}-Tag aus, den dieses Mitglied verwenden kann.`,
+                description: (tagListName: string) => `Dieses Mitglied muss mindestens 1 ${tagListName} verwenden können.`,
             },
             changeOfficeLocation: 'Bürostandort ändern',
             changeWorkArrangement: 'Arbeitsvereinbarung ändern',

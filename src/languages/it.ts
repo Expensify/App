@@ -8507,7 +8507,7 @@ Il piano Control parte da 9 $ al mese per ogni membro attivo.`,
             }),
             tagVisibilityRequiredModal: {
                 title: 'I membri devono avere almeno un tag',
-                description: (tagListName: string) => `Seleziona almeno un tag ${tagListName} che questo membro può usare.`,
+                description: (tagListName: string) => `Seleziona almeno 1 ${tagListName} che questo membro può usare.`,
             },
             changeOfficeLocation: 'Cambia sede dell’ufficio',
             changeWorkArrangement: 'Modifica modalità di lavoro',

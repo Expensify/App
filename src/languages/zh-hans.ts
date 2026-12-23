@@ -8178,7 +8178,7 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
             }),
             tagVisibilityRequiredModal: {
                 title: '成员必须至少有一个标签',
-                description: (tagListName: string) => `请选择该成员可使用的至少一个${tagListName}标签。`,
+                description: (tagListName: string) => `请选择该成员可使用的至少一个${tagListName}。`,
             },
             changeOfficeLocation: '更改办公室位置',
             changeWorkArrangement: '更改工作安排',
