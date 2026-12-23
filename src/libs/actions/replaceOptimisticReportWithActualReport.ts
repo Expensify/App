@@ -35,6 +35,7 @@ import {openReport, saveReportDraftComment} from './Report';
  * 2. Redirect the user to the preexisting report (if they're currently viewing the optimistic one)
  * 3. Transfer any draft comment from the optimistic report to the preexisting report
  * 4. Clean up associated data like parent report actions for money request reports
+ * 5. Point the stored self-DM ID at the preexisting report if the optimistic one was the self-DM
  *
  */
 
@@ -54,6 +55,15 @@ Onyx.connectWithoutView({
     key: ONYXKEYS.SESSION,
     callback: (value) => {
         sessionAccountID = value?.accountID;
+    },
+});
+
+let storedSelfDMReportID: string | undefined;
+// The stored ID is only compared with replaced reports; no UI subscribes, so connectWithoutView() is used.
+Onyx.connectWithoutView({
+    key: ONYXKEYS.SELF_DM_REPORT_ID,
+    callback: (value) => {
+        storedSelfDMReportID = value;
     },
 });
 
@@ -115,6 +125,11 @@ function replaceOptimisticReportWithActualReport(report: Report, draftReportComm
 
     if (!reportID || !preexistingReportID) {
         return;
+    }
+
+    // Tracked expenses are sent to the stored self-DM, and the server only knows the preexisting one
+    if (reportID === storedSelfDMReportID) {
+        Onyx.set(ONYXKEYS.SELF_DM_REPORT_ID, preexistingReportID);
     }
 
     // Handle cleanup of stale optimistic IOU report and its report preview separately

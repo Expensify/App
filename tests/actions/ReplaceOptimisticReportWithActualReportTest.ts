@@ -137,6 +137,36 @@ describe('replaceOptimisticReportWithActualReport', () => {
         expect(updatedReport?.preexistingReportID).toBeFalsy();
     });
 
+    it('should point the stored self-DM ID at the preexisting self-DM', async () => {
+        // Given an optimistic self-DM whose ID is stored as the self-DM ID, next to the real self-DM the server already had
+        const optimisticSelfDMReportID = '1';
+        const selfDMReportID = '2';
+        await Onyx.set(ONYXKEYS.SELF_DM_REPORT_ID, optimisticSelfDMReportID);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${selfDMReportID}`, {...createRandomReport(2, CONST.REPORT.CHAT_TYPE.SELF_DM), reportID: selfDMReportID});
+        await waitForBatchedUpdates();
+
+        // When the server answers that the optimistic self-DM duplicates the real one
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${optimisticSelfDMReportID}`, {reportID: optimisticSelfDMReportID, preexistingReportID: selfDMReportID});
+        await waitForBatchedUpdates();
+
+        // Then the stored ID is the real one, because the next tracked expense sends it to the server as an existing chat
+        expect(await getOnyxValue(ONYXKEYS.SELF_DM_REPORT_ID)).toBe(selfDMReportID);
+    });
+
+    it('should leave the stored self-DM ID alone when another chat is replaced', async () => {
+        // Given a stored self-DM ID that belongs to the real self-DM
+        const selfDMReportID = '3';
+        await Onyx.set(ONYXKEYS.SELF_DM_REPORT_ID, selfDMReportID);
+        await waitForBatchedUpdates();
+
+        // When an unrelated optimistic DM is replaced with the chat the server already had
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}1`, {reportID: '1', preexistingReportID: '2'});
+        await waitForBatchedUpdates();
+
+        // Then the self-DM ID is unchanged, because tracked expenses must not move to the other chat
+        expect(await getOnyxValue(ONYXKEYS.SELF_DM_REPORT_ID)).toBe(selfDMReportID);
+    });
+
     it('should clean up stale optimistic IOU report and its report preview', async () => {
         // Given an optimistic IOU report with parent report info
         const parentReportID = '10';
