@@ -1,4 +1,4 @@
-/** Stand-in for usePDFWorker, whose download usePDFWorkerTest covers. Set the status with setMockPDFWorkerStatus. */
+/** Stand-in for usePDFWorker, whose download usePDFWorkerTest covers. Pass mockPDFWorkerModule to jest.mock and set the status with setMockPDFWorkerStatus. */
 import type {PDFWorkerStatus} from '@hooks/usePDFWorker/types';
 
 import {useEffect} from 'react';
@@ -20,5 +20,6 @@ function useMockPDFWorker(source: string, onLoadError?: () => void): PDFWorkerSt
     return status;
 }
 
-export {setMockPDFWorkerStatus};
-export default useMockPDFWorker;
+const mockPDFWorkerModule = {__esModule: true, default: useMockPDFWorker};
+
+export {mockPDFWorkerModule, setMockPDFWorkerStatus};

@@ -8,7 +8,7 @@ import type {ComponentType, ReactNode} from 'react';
 
 import React from 'react';
 
-import {setMockPDFWorkerStatus} from '../../utils/mockUsePDFWorker';
+import {mockPDFWorkerModule, setMockPDFWorkerStatus} from '../../utils/mockUsePDFWorker';
 
 jest.mock('react-pdf', () => {
     const {Text: MockText} = jest.requireActual<{Text: ComponentType<{children: ReactNode}>}>('react-native');
@@ -38,7 +38,7 @@ jest.mock('@components/LoadingIndicator', () => {
     return () => <MockText>loading</MockText>;
 });
 
-jest.mock('@hooks/usePDFWorker', () => jest.requireActual<Record<string, unknown>>('../../utils/mockUsePDFWorker'));
+jest.mock('@hooks/usePDFWorker', () => mockPDFWorkerModule);
 
 const {default: PDFThumbnail} = jest.requireActual<{default: ComponentType<PDFThumbnailProps>}>('@components/PDFThumbnail/index.web.tsx');
 const {default: PDFView} = jest.requireActual<{default: ComponentType<PDFViewProps>}>('@components/PDFView/index.web.tsx');

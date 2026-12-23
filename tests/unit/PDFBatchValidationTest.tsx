@@ -7,7 +7,7 @@ import type {ComponentType} from 'react';
 
 import React from 'react';
 
-import {setMockPDFWorkerStatus} from '../utils/mockUsePDFWorker';
+import {mockPDFWorkerModule, setMockPDFWorkerStatus} from '../utils/mockUsePDFWorker';
 
 type BatchModule = {PDFBatchValidation: ComponentType<PDFThumbnailProps>};
 type DocumentProps = {
@@ -39,7 +39,7 @@ jest.mock('react-pdf', () => ({
 jest.mock('react-native-pdf', () => (props: NativePDFProps) => mockNativePDF(props));
 jest.mock('@components/PDFThumbnail/PDFThumbnailError', () => () => null);
 
-jest.mock('@hooks/usePDFWorker', () => jest.requireActual<Record<string, unknown>>('../utils/mockUsePDFWorker'));
+jest.mock('@hooks/usePDFWorker', () => mockPDFWorkerModule);
 
 const {PDFBatchValidation: NativeValidator} = jest.requireActual<BatchModule>('@components/PDFThumbnail/index.native.tsx');
 const {PDFBatchValidation: WebValidator} = jest.requireActual<BatchModule>('@components/PDFThumbnail/index.web.tsx');

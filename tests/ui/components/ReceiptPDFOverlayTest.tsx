@@ -9,7 +9,7 @@ import type {ComponentType, ReactNode} from 'react';
 
 import React from 'react';
 
-import {setMockPDFWorkerStatus} from '../../utils/mockUsePDFWorker';
+import {mockPDFWorkerModule, setMockPDFWorkerStatus} from '../../utils/mockUsePDFWorker';
 
 type MockThumbnailProps = {
     pageNumber: number;
@@ -61,7 +61,7 @@ jest.mock('@components/PDFThumbnail', () => {
     return {Document: MockDocument, Thumbnail: MockThumbnail};
 });
 
-jest.mock('@hooks/usePDFWorker', () => jest.requireActual<Record<string, unknown>>('../../utils/mockUsePDFWorker'));
+jest.mock('@hooks/usePDFWorker', () => mockPDFWorkerModule);
 
 jest.mock('@userActions/CanvasSize', () => ({
     retrieveMaxCanvasArea: jest.fn(),
