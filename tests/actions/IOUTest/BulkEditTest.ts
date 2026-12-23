@@ -1536,7 +1536,7 @@ describe('actions/IOU/BulkEdit', () => {
                 }
             }
             const canEditFieldSpy = jest.spyOn(require('@libs/ReportUtils'), 'canEditFieldOfMoneyRequest').mockReturnValue(true);
-            // eslint-disable-next-line rulesdir/no-multiple-api-calls
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls -- the test spies on API.write to inspect the request sent for each expense
             const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
 
             // When the first tag level is edited on all of them at once

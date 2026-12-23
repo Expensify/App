@@ -299,6 +299,8 @@ describe('ReportUtils', () => {
     });
 
     test('[ReportUtils] pushTransactionViolationsOnyxData on 300 expenses and 10k tags when toggling a category', async () => {
+        // Given 300 expenses where only one uses the toggled category, because in a real workspace most expenses use other categories,
+        // and 10k tags, because scanning a large tag list again for every expense is what made the toggle freeze
         const policyID = '2';
         const reports = Object.values(getMockedReports(100)).map((report) => ({
             ...report,
@@ -339,6 +341,9 @@ describe('ReportUtils', () => {
             }, {}),
         };
 
+        // When that category is disabled
+        // Then the measured time should not grow with the number of tags times the number of expenses, because the tag list is scanned once and
+        // expenses in other categories are skipped
         await measureFunction(() => {
             const onyxData: OnyxData<typeof ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS> = {
                 optimisticData: [],
