@@ -1,5 +1,5 @@
 /**
- * Starters for the expense-creation flows: the add-expense dropdown options, the draft-transaction/participant-selector flow, and the draft-workspace confirmation flow.
+ * Starters for the expense-creation flows: the add-expense dropdown options, the draft-transaction/participant-selector flow, the draft-workspace confirmation flow, and the per diem workspace flow.
  */
 import type {DropdownOption} from '@components/ButtonWithDropdownMenu/types';
 import type {LocalizedTranslate} from '@components/LocaleContextProvider';
