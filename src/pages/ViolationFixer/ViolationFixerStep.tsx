@@ -21,15 +21,16 @@ import TodoStackFooter from '@pages/TodoStack/TodoStackFooter';
 import CONST from '@src/CONST';
 
 import type {ComponentRef} from 'react';
-import type {View} from 'react-native';
 
 import React, {useRef, useState} from 'react';
-import {scrollTo, useAnimatedRef} from 'react-native-reanimated';
+import {View} from 'react-native';
+import Animated, {scrollTo, useAnimatedRef} from 'react-native-reanimated';
 
 import type {ViolationFixerDraft} from './useSaveViolationFixerDraft';
-import type {ViolationFixerCardProps} from './ViolationFixerCard';
 
 import {hasEditableFix, VIOLATION_FIX_TYPE} from './getViolationFixes';
+import useBlurComposerOnKeyboardHide from './useBlurComposerOnKeyboardHide';
+import useKeepComposerInView from './useKeepComposerInView';
 import useSaveAndAdvanceViolationFixerCard from './useSaveAndAdvanceViolationFixerCard';
 import useViolationFixerCardData from './useViolationFixerCardData';
 import ViolationFixerCard from './ViolationFixerCard';
@@ -55,8 +56,6 @@ type ViolationFixerStepProps = ExpenseIDs & {
     /** How many expenses follow this one in the queue, which sets how many cards show behind it */
     expensesAfterCount: number;
 
-    isLastCard: boolean;
-
     /** Moves past the card once it is saved, dropping the given expenses from the cards still to come */
     onSaved: (settledTransactionIDs: string[]) => void;
 
@@ -64,20 +63,7 @@ type ViolationFixerStepProps = ExpenseIDs & {
     onSkipped: (settledTransactionIDs: string[]) => void;
 };
 
-type ViolationFixerQueueCardProps = ExpenseIDs & Omit<ViolationFixerCardProps, 'data'>;
-
-/** A card in the stack, which reads its own expense, so it stays the same component as it moves from behind the top card to the top */
-function ViolationFixerQueueCard({transactionID, reportID, ...cardProps}: ViolationFixerQueueCardProps) {
-    const data = useViolationFixerCardData(transactionID, reportID);
-    return (
-        <ViolationFixerCard
-            data={data}
-            {...cardProps}
-        />
-    );
-}
-
-function ViolationFixerStep({transactionID, reportID, nextExpense, currentIndex, expensesAfterCount, isLastCard, onSaved, onSkipped}: ViolationFixerStepProps) {
+function ViolationFixerStep({transactionID, reportID, nextExpense, currentIndex, expensesAfterCount, onSaved, onSkipped}: ViolationFixerStepProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const data = useViolationFixerCardData(transactionID, reportID);
@@ -88,24 +74,33 @@ function ViolationFixerStep({transactionID, reportID, nextExpense, currentIndex,
     const cardStackRef = useRef<SwipeableCardStackHandle>(null);
     const scrollViewRef = useAnimatedRef<KeyboardScrollable>();
     const scrollWithKeyboard = useKeyboardDrivenScroll(scrollViewRef);
-    const isComposerFocusedRef = useRef(false);
+    const cardEndRef = useAnimatedRef<Animated.View>();
+    const isTouchScreen = canUseTouchScreen();
+    // The composer's focus belongs to the card it was made on, like the draft
+    const [focusedComposerTransactionID, setFocusedComposerTransactionID] = useState<string>();
+    const isComposerFocused = focusedComposerTransactionID === transactionID;
+    const isWritingOnTouchScreen = isComposerFocused && isTouchScreen;
+    const {scrollToComposer, ...scrollViewProps} = useKeepComposerInView({scrollViewRef, cardEndRef, isComposerFocused});
+    useBlurComposerOnKeyboardHide(isWritingOnTouchScreen);
+
+    const updateComposerFocus = (isFocused: boolean) => {
+        setFocusedComposerTransactionID(isFocused ? transactionID : undefined);
+        if (!isFocused) {
+            return;
+        }
+        scrollToComposer();
+    };
 
     // Scrolls the focused field to the top of the card's scroll view as the keyboard opens, so the keyboard can't cover it.
     // Without a touch screen no on-screen keyboard opens, so the card stays where the user clicked.
     const scrollToInput = (inputContainer: ComponentRef<typeof View> | null) => {
         const content = scrollViewRef.current?.getInnerViewRef();
-        if (!inputContainer || !content || !canUseTouchScreen()) {
+        if (!inputContainer || !content || !isTouchScreen) {
             return;
         }
         inputContainer.measureLayout(content, (x, y) => scrollWithKeyboard(y - EXTRA_SCROLL_PADDING));
     };
 
-    const scrollToComposer = () => {
-        if (!isComposerFocusedRef.current) {
-            return;
-        }
-        scrollViewRef.current?.scrollToEnd();
-    };
     // The page scrolls back to the top while the card flies off, so the card behind moves up into view rather than jumping
     // there once it is the current card.
     const scrollToTop = () => {
@@ -114,27 +109,17 @@ function ViolationFixerStep({transactionID, reportID, nextExpense, currentIndex,
         scrollTo(scrollViewRef, 0, 0, true);
     };
 
-    // The next card starts with its composer not focused yet.
-    const moveToNextCard = () => {
-        isComposerFocusedRef.current = false;
-    };
-
     const {saveAndAdvance, ignoreAndAdvance, isResolved, canSave} = useSaveAndAdvanceViolationFixerCard({
         transactionID,
         data,
         draft,
         resetDraft: () => setCardDraft({transactionID, draft: {}}),
-        onSaved: (settledTransactionIDs) => {
-            moveToNextCard();
-            onSaved(settledTransactionIDs);
-        },
-        onSkipped: (settledTransactionIDs) => {
-            moveToNextCard();
-            onSkipped(settledTransactionIDs);
-        },
+        onSaved,
+        onSkipped,
     });
     const shouldShowSkipHint = !isResolved && !hasEditableFix(data.fixes);
-    const isReadOnly = data.fixes.some((fix) => fix.type === VIOLATION_FIX_TYPE.READ_ONLY);
+    // Any other row can be fixed on the full expense, so the hint says only an admin can help when every row is admin-only.
+    const isAdminOnly = data.fixes.every((fix) => fix.type === VIOLATION_FIX_TYPE.READ_ONLY);
 
     const updateDraft = (changes: Partial<ViolationFixerDraft>) =>
         setCardDraft((previous) => ({transactionID, draft: {...(previous.transactionID === transactionID ? previous.draft : {}), ...changes}}));
@@ -153,70 +138,74 @@ function ViolationFixerStep({transactionID, reportID, nextExpense, currentIndex,
                 ref={scrollViewRef}
                 contentContainerStyle={[styles.ph3, styles.pt1]}
                 keyboardShouldPersistTaps="handled"
-                // The comment composer sits at the end of the card, so while it's focused the view follows the
-                // keyboard shrinking the screen and new comments growing the card, and keeps the composer in sight.
-                onLayout={scrollToComposer}
-                onContentSizeChange={scrollToComposer}
+                {...scrollViewProps}
             >
-                <SwipeableCardStack
-                    ref={cardStackRef}
-                    topCardIndex={currentIndex}
-                    cardsBehindCount={expensesAfterCount}
-                    canSwipeRight={canSave}
-                    onSwipeRight={saveAndAdvance}
-                    onSwipeLeft={ignoreAndAdvance}
-                    onTopCardLeave={scrollToTop}
-                    topCard={{
-                        id: transactionID,
-                        content: (
-                            <ViolationFixerQueueCard
-                                transactionID={transactionID}
-                                reportID={reportID}
-                                draft={draft}
-                                onDraftChange={updateDraft}
-                                onLayout={endOpenSpan}
-                                onComposerFocusChange={(isFocused) => {
-                                    isComposerFocusedRef.current = isFocused;
-                                    scrollToComposer();
-                                }}
-                                onInputFocus={scrollToInput}
-                            />
-                        ),
-                    }}
-                    nextCard={
-                        nextExpense && {
-                            id: nextExpense.transactionID,
+                {/* Not flattened, so the card's end view stays at index 1 */}
+                <View collapsable={false}>
+                    <SwipeableCardStack
+                        ref={cardStackRef}
+                        topCardIndex={currentIndex}
+                        cardsBehindCount={expensesAfterCount}
+                        canSwipeRight={canSave}
+                        onSwipeRight={saveAndAdvance}
+                        onSwipeLeft={ignoreAndAdvance}
+                        onTopCardLeave={scrollToTop}
+                        topCard={{
+                            id: transactionID,
                             content: (
-                                <ViolationFixerQueueCard
-                                    transactionID={nextExpense.transactionID}
-                                    reportID={nextExpense.reportID}
-                                    draft={{}}
+                                <ViolationFixerCard
+                                    transactionID={transactionID}
+                                    reportID={reportID}
+                                    draft={draft}
+                                    onDraftChange={updateDraft}
+                                    onLayout={endOpenSpan}
+                                    onComposerFocusChange={updateComposerFocus}
+                                    onInputFocus={scrollToInput}
                                 />
                             ),
+                        }}
+                        nextCard={
+                            nextExpense && {
+                                id: nextExpense.transactionID,
+                                content: (
+                                    <ViolationFixerCard
+                                        transactionID={nextExpense.transactionID}
+                                        reportID={nextExpense.reportID}
+                                        draft={{}}
+                                    />
+                                ),
+                            }
                         }
-                    }
+                    />
+                </View>
+                <Animated.View
+                    ref={cardEndRef}
+                    collapsable={false}
                 />
             </ScrollView>
-            <TodoStackFooter hint={shouldShowSkipHint ? translate(isReadOnly ? 'violationFixer.adminOnlyHint' : 'violationFixer.openExpenseHint') : undefined}>
-                <Button
-                    style={styles.flex1}
-                    size={CONST.BUTTON_SIZE.LARGE}
-                    onPress={() => cardStackRef.current?.swipe('left')}
-                    sentryLabel={CONST.SENTRY_LABEL.VIOLATION_FIXER.IGNORE_BUTTON}
-                >
-                    <Button.Text>{translate('todoStack.ignoreForNow')}</Button.Text>
-                </Button>
-                <Button
-                    style={styles.flex1}
-                    size={CONST.BUTTON_SIZE.LARGE}
-                    variant={CONST.BUTTON_VARIANT.SUCCESS}
-                    onPress={() => cardStackRef.current?.swipe('right')}
-                    isDisabled={!canSave}
-                    sentryLabel={CONST.SENTRY_LABEL.VIOLATION_FIXER.NEXT_BUTTON}
-                >
-                    <Button.Text>{translate(isLastCard ? 'common.done' : 'common.next')}</Button.Text>
-                </Button>
-            </TodoStackFooter>
+            {/* While the user writes on a touch screen, the keyboard takes the footer's room and the composer sits right above it */}
+            {!isWritingOnTouchScreen && (
+                <TodoStackFooter hint={shouldShowSkipHint ? translate(isAdminOnly ? 'violationFixer.adminOnlyHint' : 'violationFixer.openExpenseHint') : undefined}>
+                    <Button
+                        style={styles.flex1}
+                        size={CONST.BUTTON_SIZE.LARGE}
+                        onPress={() => cardStackRef.current?.swipe(CONST.SWIPE_DIRECTION.LEFT)}
+                        sentryLabel={CONST.SENTRY_LABEL.VIOLATION_FIXER.IGNORE_BUTTON}
+                    >
+                        <Button.Text>{translate('todoStack.ignoreForNow')}</Button.Text>
+                    </Button>
+                    <Button
+                        style={styles.flex1}
+                        size={CONST.BUTTON_SIZE.LARGE}
+                        variant={CONST.BUTTON_VARIANT.SUCCESS}
+                        onPress={() => cardStackRef.current?.swipe(CONST.SWIPE_DIRECTION.RIGHT)}
+                        isDisabled={!canSave}
+                        sentryLabel={CONST.SENTRY_LABEL.VIOLATION_FIXER.NEXT_BUTTON}
+                    >
+                        <Button.Text>{translate(!nextExpense ? 'common.done' : 'common.next')}</Button.Text>
+                    </Button>
+                </TodoStackFooter>
+            )}
         </>
     );
 }

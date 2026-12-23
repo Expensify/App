@@ -2,7 +2,7 @@ import getViolationFixes, {hasEditableFix, isFixResolvedByValue, VIOLATION_FIX_T
 import type {ViolationFix} from '@pages/ViolationFixer/getViolationFixes';
 
 import CONST from '@src/CONST';
-import type {TransactionViolation} from '@src/types/onyx';
+import type {PolicyCategories, TransactionViolation} from '@src/types/onyx';
 
 const NO_PERMISSIONS = {
     canRemoveHold: false,
@@ -171,6 +171,29 @@ describe('hasEditableFix', () => {
         // When the footer decides whether Next can save
         // Then Next is enabled only when some fix holds an edit
         expect(hasEditableFix(fixes)).toBe(expected);
+    });
+});
+
+describe('isFixResolvedByValue for a category', () => {
+    const policyCategories: PolicyCategories = {
+        Meals: {name: 'Meals', enabled: true},
+        Old: {name: 'Old', enabled: false},
+    };
+
+    it.each<[string, TransactionViolation['name'], string | undefined, boolean]>([
+        ['no category picked', CONST.VIOLATIONS.MISSING_CATEGORY, undefined, false],
+        ['a category picked for a missing one', CONST.VIOLATIONS.MISSING_CATEGORY, 'Meals', true],
+        ['a disabled category picked for one out of policy', CONST.VIOLATIONS.CATEGORY_OUT_OF_POLICY, 'Old', false],
+        ['an enabled category picked for one out of policy', CONST.VIOLATIONS.CATEGORY_OUT_OF_POLICY, 'Meals', true],
+    ])('decides the category row is fixed with %s', (_, violationName, pickedCategory, expected) => {
+        // Given a category row showing a violation about the expense's category
+        const fix: ViolationFix = {type: VIOLATION_FIX_TYPE.CATEGORY, violations: [violation(violationName)]};
+
+        // When the user picks a category on the row
+        const isFixed = isFixResolvedByValue(fix, pickedCategory, {policyCategories});
+
+        // Then the row stops showing the violation only for a category the workspace allows
+        expect(isFixed).toBe(expected);
     });
 });
 

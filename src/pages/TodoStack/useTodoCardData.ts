@@ -1,7 +1,9 @@
 /**
  * Reads what every to-do card about one expense shows: the expense, its report, thread and policy, and which of the
- * expense's fields the user may change. Every read is a single member key, so writes to other reports don't re-render the card.
+ * expense's fields the user may change. The expense's own data is read by member key, so writes to other reports don't
+ * re-render the card. The expense rules are read whole, since they decide which fields can still be changed.
  */
+import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 
@@ -16,6 +18,8 @@ import type {Policy, Report, ReportAction, Transaction} from '@src/types/onyx';
 import type {OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
+import {hasOnceLoadedReportActionsSelector} from '@selectors/ReportMetaData';
+
 import useEnsureTransactionThread from './useEnsureTransactionThread';
 
 type TodoCardData = {
@@ -25,6 +29,9 @@ type TodoCardData = {
 
     /** The expense report's action for the expense, which its thread hangs off */
     iouAction: OnyxEntry<ReportAction>;
+
+    /** Whether the IOU action may still arrive, because the expense report's actions haven't loaded since the app started */
+    isIOUActionLoading: boolean;
 
     /** The thread's ID, which can be known before the thread report itself has loaded */
     transactionThreadReportID: string | undefined;
@@ -46,6 +53,10 @@ function useTodoCardData(transactionID: string, reportID: string): TodoCardData 
     const iouAction = getIOUActionForTransactionID(Object.values(expenseReportActions ?? {}), transactionID);
     // The thread is the child report of the expense's IOU action. The transaction only records it when it came from a search snapshot.
     const transactionThreadReportID = iouAction?.childReportID ?? transaction?.transactionThreadReportID;
+    const [hasLoadedExpenseReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${reportID}`, {selector: hasOnceLoadedReportActionsSelector});
+    // Offline the actions can't load, so nothing waits for them.
+    const {isOffline} = useNetwork();
+    const isIOUActionLoading = !iouAction && !hasLoadedExpenseReportActions && !isOffline;
     const [transactionThreadReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(transactionThreadReportID)}`);
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(expenseReport?.policyID)}`);
 
@@ -80,6 +91,7 @@ function useTodoCardData(transactionID: string, reportID: string): TodoCardData 
         expenseReport,
         transactionThreadReport,
         iouAction,
+        isIOUActionLoading,
         transactionThreadReportID,
         policy,
         canEditField,

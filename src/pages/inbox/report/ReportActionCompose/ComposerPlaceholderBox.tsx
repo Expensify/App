@@ -1,28 +1,22 @@
+/**
+ * A static copy of the composer's input box: the same box and icons as ComposerBox with the action button, emoji picker
+ * and send button around the input, without any of their hooks, Onyx reads or handlers. It stands in for a composer that
+ * isn't mounted yet, and the caller draws the input's hint in the middle.
+ *
+ * If the real composer box changes its layout or icon set, update this copy to match.
+ */
 import Icon from '@components/Icon';
-import Text from '@components/Text';
 
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import variables from '@styles/variables';
+import type {PropsWithChildren} from 'react';
 
 import React from 'react';
 import {View} from 'react-native';
 
-type ComposerPlaceholderBoxProps = {
-    /** Hint shown in the input. Left out where the real composer will pick a different hint, so no text changes when it mounts. */
-    placeholder?: string;
-};
-
-/**
- * A static copy of the composer's input box: the same box and icons as ComposerBox with the action button, input,
- * emoji picker and send button, without any of their hooks, Onyx reads or handlers. It stands in for a composer that
- * isn't mounted yet.
- *
- * If the real composer box changes its layout or icon set, update this copy to match.
- */
-function ComposerPlaceholderBox({placeholder}: ComposerPlaceholderBoxProps) {
+function ComposerPlaceholderBox({children}: PropsWithChildren) {
     const theme = useTheme();
     const styles = useThemeStyles();
     const icons = useMemoizedLazyExpensifyIcons(['Plus', 'Emoji', 'Send']);
@@ -33,19 +27,6 @@ function ComposerPlaceholderBox({placeholder}: ComposerPlaceholderBoxProps) {
         styles.flexShrink0,
         styles.justifyContentCenter,
         styles.alignItemsCenter,
-    ];
-
-    const textInputStyle = [styles.textInputComposeSpacing, {paddingVertical: 0}];
-
-    const placeholderTextStyle = [
-        styles.textNormal,
-        {
-            color: theme.placeholderText,
-            lineHeight: styles.textInputCompose.lineHeight,
-            paddingRight: variables.avatarChatSpacing,
-            paddingLeft: variables.composerTextInputPaddingLeft,
-            alignSelf: 'center' as const,
-        },
     ];
 
     return (
@@ -59,7 +40,7 @@ function ComposerPlaceholderBox({placeholder}: ComposerPlaceholderBoxProps) {
                     fill={theme.icon}
                 />
             </View>
-            <View style={textInputStyle}>{!!placeholder && <Text style={placeholderTextStyle}>{placeholder}</Text>}</View>
+            {children}
             <View style={[styles.chatItemEmojiButton, styles.justifyContentCenter]}>
                 <Icon
                     src={icons.Emoji}

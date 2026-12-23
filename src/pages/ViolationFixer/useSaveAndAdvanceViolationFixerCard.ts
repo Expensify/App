@@ -156,20 +156,35 @@ function useSaveAndAdvanceViolationFixerCard({transactionID, data, draft, resetD
                 return false;
             }
         }
-        const [settledTransactionIDs, isStillFlagged] = await Promise.all([getSettledDuplicateTransactionIDs(), needsReview(transactionID)]);
-        if (isStillFlagged) {
-            onSkipped(settledTransactionIDs);
-        } else {
-            onSaved(settledTransactionIDs);
+        try {
+            const [settledTransactionIDs, isStillFlagged] = await Promise.all([getSettledDuplicateTransactionIDs(), needsReview(transactionID)]);
+            if (isStillFlagged) {
+                onSkipped(settledTransactionIDs);
+            } else {
+                onSaved(settledTransactionIDs);
+            }
+            return true;
+        } catch (error) {
+            // The save already went out, so the card leaves as skipped rather than coming back to send it again.
+            Log.warn('[ViolationFixer] Checking a saved card failed', {
+                error: String(error),
+            });
+            onSkipped([]);
+            return true;
         }
-        return true;
     };
 
     const ignoreAndAdvance = async () => {
         if (!startLeaving()) {
             return;
         }
-        onSkipped(await getSettledDuplicateTransactionIDs());
+        const settledTransactionIDs = await getSettledDuplicateTransactionIDs();
+        // A card whose violations are already gone doesn't stay in the to-dos, so it counts as done however it leaves.
+        if (isResolved) {
+            onSaved(settledTransactionIDs);
+            return;
+        }
+        onSkipped(settledTransactionIDs);
     };
 
     return {saveAndAdvance, ignoreAndAdvance, isResolved, canSave};

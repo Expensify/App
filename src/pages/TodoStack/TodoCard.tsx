@@ -60,13 +60,8 @@ type TodoCardProps = PropsWithChildren<{
     /** Called when the comment composer gains or loses focus, so the screen can keep it above the keyboard */
     onComposerFocusChange?: (isFocused: boolean) => void;
 
-    /** Label of the link to the full expense */
     openExpenseSentryLabel: SentryLabel;
-
-    /** Label of the empty receipt */
     receiptPlaceholderSentryLabel: SentryLabel;
-
-    /** Label of the toggle for the older comments */
     togglePreviousCommentsSentryLabel: SentryLabel;
 }>;
 

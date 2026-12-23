@@ -1,6 +1,10 @@
-import type {ReactNode} from 'react';
+import type CONST from '@src/CONST';
 
-type SwipeDirection = 'left' | 'right';
+import type {ReactNode} from 'react';
+import type {SharedValue} from 'react-native-reanimated';
+import type {ValueOf} from 'type-fest';
+
+type SwipeDirection = ValueOf<Pick<typeof CONST.SWIPE_DIRECTION, 'LEFT' | 'RIGHT'>>;
 
 type SwipeableCardStackHandle = {
     /** Flies the top card off in the given direction, then runs that direction's handler */
@@ -14,4 +18,14 @@ type SwipeableCard = {
     content: ReactNode;
 };
 
-export type {SwipeableCard, SwipeableCardStackHandle, SwipeDirection};
+/** Measured content height of each card, by its place in the queue */
+type CardHeights = Record<number, number>;
+
+type StackLayout = {
+    /** The queue place the stack has reached: the top card's place at rest, one more once the top card has left */
+    progress: SharedValue<number>;
+
+    cardHeights: SharedValue<CardHeights>;
+};
+
+export type {CardHeights, StackLayout, SwipeableCard, SwipeableCardStackHandle, SwipeDirection};

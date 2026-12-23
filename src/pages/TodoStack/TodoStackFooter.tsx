@@ -1,3 +1,4 @@
+/** The footer of a to-do stack: an optional hint, then the card's buttons side by side. */
 import FixedFooter from '@components/FixedFooter';
 import Icon from '@components/Icon';
 import Text from '@components/Text';
@@ -18,7 +19,6 @@ type TodoStackFooterProps = PropsWithChildren<{
     hint?: string;
 }>;
 
-/** The footer of a to-do stack: an optional hint, then the card's buttons side by side. */
 function TodoStackFooter({hint, children}: TodoStackFooterProps) {
     const styles = useThemeStyles();
     const theme = useTheme();

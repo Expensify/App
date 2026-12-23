@@ -14,7 +14,6 @@ import React from 'react';
 import type ViolationFixProps from './fixes/types';
 import type {ViolationFix} from './getViolationFixes';
 import type {ViolationFixerDraft} from './useSaveViolationFixerDraft';
-import type {ViolationFixerCardData} from './useViolationFixerCardData';
 
 import AmountFix from './fixes/AmountFix';
 import AttendeesFix from './fixes/AttendeesFix';
@@ -30,9 +29,11 @@ import TagFix from './fixes/TagFix';
 import TaxFix from './fixes/TaxFix';
 import {VIOLATION_FIX_TYPE} from './getViolationFixes';
 import useTransactionWithDraft from './useTransactionWithDraft';
+import useViolationFixerCardData from './useViolationFixerCardData';
 
 type ViolationFixerCardProps = {
-    data: ViolationFixerCardData;
+    transactionID: string;
+    reportID: string;
 
     /** The card's unsaved edits */
     draft: ViolationFixerDraft;
@@ -102,7 +103,9 @@ function getFixKey(fix: ViolationFix) {
     return `${fix.type}_${fix.tagListIndex ?? ''}`;
 }
 
-function ViolationFixerCard({data, draft, onDraftChange, onLayout, onComposerFocusChange, onInputFocus}: ViolationFixerCardProps) {
+/** Reads its own expense, so it stays the same component as it moves from behind the top card to the top */
+function ViolationFixerCard({transactionID, reportID, draft, onDraftChange, onLayout, onComposerFocusChange, onInputFocus}: ViolationFixerCardProps) {
+    const data = useViolationFixerCardData(transactionID, reportID);
     // The summary shows the expense as Next will save it, with the amount and merchant a picked distance rate gives.
     const summaryTransaction = useTransactionWithDraft(data, draft);
 
@@ -133,4 +136,3 @@ function ViolationFixerCard({data, draft, onDraftChange, onLayout, onComposerFoc
 }
 
 export default ViolationFixerCard;
-export type {ViolationFixerCardProps};

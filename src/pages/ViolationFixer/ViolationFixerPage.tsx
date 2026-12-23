@@ -14,11 +14,10 @@ import {cancelSpan} from '@libs/telemetry/activeSpans';
 
 import TodoStackDoneView from '@pages/TodoStack/TodoStackDoneView';
 import TodoStackHeader from '@pages/TodoStack/TodoStackHeader';
-import TodoStackLoadedThreadsContext from '@pages/TodoStack/TodoStackLoadedThreadsContext';
 
 import CONST from '@src/CONST';
 
-import React, {useEffect, useState} from 'react';
+import React, {useEffect} from 'react';
 
 import useViolationFixerQueue from './useViolationFixerQueue';
 import ViolationFixerStep from './ViolationFixerStep';
@@ -27,11 +26,11 @@ function ViolationFixerPage() {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const {isBetaEnabled} = usePermissions();
-    const {queue, currentIndex, skippedCount, advance, advanceSkipped} = useViolationFixerQueue();
+    const isViolationFixerEnabled = isBetaEnabled(CONST.BETAS.VIOLATION_FIXER);
+    const {queue, currentIndex, skippedCount, advance, advanceSkipped} = useViolationFixerQueue(isViolationFixerEnabled);
     const currentExpense = queue?.at(currentIndex);
     const nextExpense = queue?.at(currentIndex + 1);
     const isDone = !!queue && !currentExpense;
-    const [loadedThreadReportIDs] = useState(() => new Set<string>());
 
     // The span ends when the first card lays out; leaving before that, or with nothing to review, drops it.
     useEffect(() => () => cancelSpan(CONST.TELEMETRY.SPAN_OPEN_VIOLATION_FIXER), []);
@@ -60,7 +59,6 @@ function ViolationFixerPage() {
                 nextExpense={nextExpense}
                 currentIndex={currentIndex}
                 expensesAfterCount={queue.length - currentIndex - 1}
-                isLastCard={!nextExpense}
                 onSaved={advance}
                 onSkipped={advanceSkipped}
             />
@@ -74,12 +72,12 @@ function ViolationFixerPage() {
             shouldEnableMaxHeight
         >
             {/* The route can be opened by URL, so it shows not found to anyone without the beta. */}
-            <FullPageNotFoundView shouldShow={!isBetaEnabled(CONST.BETAS.VIOLATION_FIXER)}>
+            <FullPageNotFoundView shouldShow={!isViolationFixerEnabled}>
                 <TodoStackHeader
                     title={translate('violationFixer.title')}
                     remainingCount={!!queue && !isDone ? queue.length - currentIndex : undefined}
                 />
-                <TodoStackLoadedThreadsContext value={loadedThreadReportIDs}>{renderContent()}</TodoStackLoadedThreadsContext>
+                {renderContent()}
             </FullPageNotFoundView>
         </ScreenWrapper>
     );

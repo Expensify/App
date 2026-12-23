@@ -1,8 +1,9 @@
+/** One comment on a to-do card: its author's avatar and name, when it was posted, and its text. */
 import UserAvatar from '@components/Avatar/UserAvatar';
-import {usePersonalDetails} from '@components/OnyxListItemProvider';
 import Text from '@components/Text';
 
 import useLocalize from '@hooks/useLocalize';
+import {usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {getDisplayNameForParticipant} from '@libs/ReportUtils';
@@ -23,11 +24,10 @@ type TodoCardCommentProps = {
     comment: ThreadComment;
 };
 
-/** One comment on a to-do card: its author's avatar and name, when it was posted, and its text. */
 function TodoCardComment({comment}: TodoCardCommentProps) {
     const styles = useThemeStyles();
     const {translate, datetimeToCalendarTime, formatPhoneNumber} = useLocalize();
-    const personalDetails = usePersonalDetails();
+    const [personalDetails] = usePersonalDetailsByIDs([comment.actorAccountID]);
     const actorDetails = comment.actorAccountID ? personalDetails?.[comment.actorAccountID] : undefined;
 
     return (

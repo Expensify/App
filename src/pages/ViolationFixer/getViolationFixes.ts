@@ -1,8 +1,8 @@
-import type {MileageRate} from '@libs/DistanceRequestUtils';
 /**
  * Maps a flagged expense's violations to the fixes its violation fixer card offers. Each fix groups the violations
  * that one control resolves, so two violations on the category show one picker.
  */
+import type {MileageRate} from '@libs/DistanceRequestUtils';
 import {isBrokenConnectionViolation, isPendingRTERViolation} from '@libs/TransactionUtils';
 import type ViolationFixParams from '@libs/Violations/types';
 import {getIsViolationFixed} from '@libs/Violations/ViolationsUtils';

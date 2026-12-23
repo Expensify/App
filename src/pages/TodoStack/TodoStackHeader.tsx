@@ -1,3 +1,4 @@
+/** The header of a to-do stack: back, the stack's title and how many cards are left. */
 import Header from '@components/Header';
 import Text from '@components/Text';
 
@@ -15,7 +16,6 @@ type TodoStackHeaderProps = {
     remainingCount?: number;
 };
 
-/** The header of a to-do stack: back, the stack's title and how many cards are left. */
 function TodoStackHeader({title, remainingCount}: TodoStackHeaderProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();

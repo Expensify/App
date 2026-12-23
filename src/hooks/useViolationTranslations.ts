@@ -2,10 +2,8 @@ import ViolationsUtils, {filterReceiptViolations} from '@libs/Violations/Violati
 import type {ViolationTranslationParams} from '@libs/Violations/ViolationsUtils';
 
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {CardList, TransactionViolation} from '@src/types/onyx';
+import type {TransactionViolation} from '@src/types/onyx';
 import type {ViolationName} from '@src/types/onyx/TransactionViolation';
-
-import type {OnyxEntry} from 'react-native-onyx';
 
 import {useCurrencyListActions} from './useCurrencyList';
 import useLocalize from './useLocalize';
@@ -26,24 +24,23 @@ type ViolationTranslation = {
 function useViolationTranslations(violations: TransactionViolation[], context: ViolationTranslationContext): ViolationTranslation[] {
     const {translate, dateFnsLocale} = useLocalize();
     const {convertToDisplayString} = useCurrencyListActions();
+    const [cardList] = useOnyx(ONYXKEYS.CARD_LIST);
     const filteredViolations = filterReceiptViolations(violations);
-    const cardIDs = filteredViolations.map((violation) => violation.data?.cardID);
-    // Picks only the cards the violations name, one per violation, so writes to other cards don't re-render the messages.
-    const [cards] = useOnyx(ONYXKEYS.CARD_LIST, {
-        selector: (cardList: OnyxEntry<CardList>) => (cardIDs.some(Boolean) ? cardIDs.map((cardID) => (cardID ? cardList?.[cardID] : undefined)) : undefined),
-    });
 
-    return filteredViolations.map((violation, index) => ({
-        name: violation.name,
-        message: ViolationsUtils.getViolationTranslation({
-            ...context,
-            violation,
-            translate,
-            dateFnsLocale,
-            convertToDisplayString,
-            card: cards?.[index],
-        }),
-    }));
+    return filteredViolations.map((violation) => {
+        const cardID = violation.data?.cardID;
+        return {
+            name: violation.name,
+            message: ViolationsUtils.getViolationTranslation({
+                ...context,
+                violation,
+                translate,
+                dateFnsLocale,
+                convertToDisplayString,
+                card: cardID ? cardList?.[cardID] : undefined,
+            }),
+        };
+    });
 }
 
 export default useViolationTranslations;

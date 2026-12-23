@@ -17,9 +17,9 @@ import DateUtils from '@libs/DateUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {getReportActionMessageText, getSortedReportActions, isAddCommentAction, isDeletedAction} from '@libs/ReportActionsUtils';
 
-import {useComposerState} from '@pages/inbox/report/ReportActionCompose/ComposerContext';
 import ComposerInputArea from '@pages/inbox/report/ReportActionCompose/ComposerInputArea';
 import ComposerPlaceholderBox from '@pages/inbox/report/ReportActionCompose/ComposerPlaceholderBox';
+import ComposerPlaceholderInput from '@pages/inbox/report/ReportActionCompose/ComposerPlaceholderInput';
 import ComposerProvider from '@pages/inbox/report/ReportActionCompose/ComposerProvider';
 import useComposerPlaceholder, {getAIPlaceholderKeyForReport} from '@pages/inbox/report/ReportActionCompose/useComposerPlaceholder';
 
@@ -33,14 +33,13 @@ import type {SentryLabel} from '@src/types/utils/SentryLabel';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
-import React, {use, useEffect, useRef, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 
 import type {ThreadComment} from './TodoCardComment';
 import type {TodoCardData} from './useTodoCardData';
 
 import TodoCardComment from './TodoCardComment';
-import TodoStackLoadedThreadsContext from './TodoStackLoadedThreadsContext';
 
 /** How many of the thread's latest comments show before the user asks for the older ones. Comments posted after the card opened show on top of these. */
 const LATEST_COMMENT_COUNT = 2;
@@ -62,22 +61,6 @@ function selectThreadComments(reportActions: OnyxEntry<ReportActions>): ThreadCo
     }));
 }
 
-type ComposerFocusObserverProps = {
-    onFocusChange: (isFocused: boolean) => void;
-};
-
-/** Reports the chat composer's focus, which it keeps in its own state, so the card can keep the composer above the keyboard */
-function ComposerFocusObserver({onFocusChange}: ComposerFocusObserverProps) {
-    const {isFocused} = useComposerState();
-
-    // The composer exposes its focus only through context, so the change is passed up after it renders.
-    useEffect(() => {
-        onFocusChange(isFocused);
-    }, [isFocused, onFocusChange]);
-
-    return null;
-}
-
 type TodoCardCommentsProps = {
     data: TodoCardData;
 
@@ -85,8 +68,6 @@ type TodoCardCommentsProps = {
     isPreview: boolean;
 
     onComposerFocusChange?: (isFocused: boolean) => void;
-
-    /** Label of the toggle for the older comments */
     togglePreviousCommentsSentryLabel: SentryLabel;
 };
 
@@ -96,15 +77,18 @@ function TodoCardComments({data, isPreview, onComposerFocusChange, togglePreviou
     const {translate} = useLocalize();
     const icons = useMemoizedLazyExpensifyIcons(['DownArrow', 'UpArrow']);
     const openReport = useOpenReport();
-    const {transactionThreadReportID, ensureThread} = data;
+    const {expenseReport, isIOUActionLoading, transactionThreadReportID, ensureThread} = data;
+    const hasTransactionThreadReport = !!data.transactionThreadReport;
     const [comments = getEmptyArray<ThreadComment>()] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(transactionThreadReportID)}`, {
         selector: selectThreadComments,
     });
     const [isShowingAllComments, setIsShowingAllComments] = useState(false);
     // Comments posted after the card opened add to the visible ones instead of pushing an earlier one behind the toggle.
     const [openedAt] = useState(() => DateUtils.getDBTime());
-    const loadedThreadReportIDs = use(TodoStackLoadedThreadsContext);
     const hasCreatedThreadRef = useRef(false);
+    const hasOpenedExpenseReportRef = useRef(false);
+    // The thread this card opened or created. The card stays mounted as it moves up, so the thread isn't opened again.
+    const openedThreadReportIDRef = useRef<string | undefined>(undefined);
     const shouldShowComposer = !isPreview && !!transactionThreadReportID;
     const [isComposerDrawn, setIsComposerDrawn] = useState(false);
     const composerDrawnTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -118,19 +102,35 @@ function TodoCardComments({data, isPreview, onComposerFocusChange, togglePreviou
     // stored after the thread was opened.
     useEffect(() => {
         if (!transactionThreadReportID) {
+            // The IOU action names the thread the expense already has, so a new one is only made once the expense report's
+            // actions have loaded without it.
+            if (isIOUActionLoading) {
+                if (hasOpenedExpenseReportRef.current || !expenseReport?.reportID) {
+                    return;
+                }
+                hasOpenedExpenseReportRef.current = true;
+                openReport({reportID: expenseReport.reportID, hasReportActions: false, shouldMarkAsRead: false, shouldKeepManualUnreadMarker: true});
+                return;
+            }
             if (isPreview || hasCreatedThreadRef.current) {
                 return;
             }
             hasCreatedThreadRef.current = true;
+            // Creating the thread already opens it
+            openedThreadReportIDRef.current = ensureThread();
+            return;
+        }
+        // A comment posts only to a thread that is stored, so the top card stores a thread it hasn't fetched yet before the
+        // user can write.
+        if (!isPreview && !hasTransactionThreadReport) {
             ensureThread();
+        }
+        if (openedThreadReportIDRef.current === transactionThreadReportID) {
             return;
         }
-        if (loadedThreadReportIDs.has(transactionThreadReportID)) {
-            return;
-        }
-        loadedThreadReportIDs.add(transactionThreadReportID);
+        openedThreadReportIDRef.current = transactionThreadReportID;
         openReport({reportID: transactionThreadReportID, hasReportActions: true, shouldMarkAsRead: false, shouldKeepManualUnreadMarker: true});
-    }, [isPreview, transactionThreadReportID, loadedThreadReportIDs, openReport, ensureThread]);
+    }, [isPreview, isIOUActionLoading, expenseReport?.reportID, transactionThreadReportID, hasTransactionThreadReport, openReport, ensureThread]);
 
     useEffect(() => () => clearTimeout(composerDrawnTimeoutRef.current), []);
 
@@ -192,8 +192,8 @@ function TodoCardComments({data, isPreview, onComposerFocusChange, togglePreviou
                         <ComposerProvider
                             reportID={transactionThreadReportID}
                             aiPlaceholderKey={aiPlaceholderKey}
+                            onFocusChange={onComposerFocusChange}
                         >
-                            {!!onComposerFocusChange && <ComposerFocusObserver onFocusChange={onComposerFocusChange} />}
                             <ComposerInputArea />
                         </ComposerProvider>
                     </View>
@@ -202,7 +202,9 @@ function TodoCardComments({data, isPreview, onComposerFocusChange, togglePreviou
                     when the card moves up. It takes no touches, so the real composer works from the start. */}
                 {(!shouldShowComposer || !isComposerDrawn) && (
                     <View style={shouldShowComposer && [styles.pAbsolute, styles.t0, styles.l0, styles.r0]}>
-                        <ComposerPlaceholderBox placeholder={composerPlaceholder} />
+                        <ComposerPlaceholderBox>
+                            <ComposerPlaceholderInput placeholder={composerPlaceholder} />
+                        </ComposerPlaceholderBox>
                     </View>
                 )}
             </View>

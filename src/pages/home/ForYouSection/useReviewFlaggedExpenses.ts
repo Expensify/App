@@ -217,14 +217,23 @@ function getFlaggedExpenses(
             continue;
         }
 
-        flaggedExpenses.push({
-            transactionID: transaction.transactionID,
-            reportID: transaction.reportID,
-        });
+        flaggedExpenses.push({transactionID: transaction.transactionID, reportID: transaction.reportID});
     }
 
     return flaggedExpenses;
 }
+
+const ownExpenseReportsSelector = (isFocused: boolean, currentUserAccountID: number) => (reports: OnyxCollection<Report>) =>
+    isFocused ? pickOwnExpenseReports(reports, currentUserAccountID) : undefined;
+
+const transactionsOnReportsSelector = (isFocused: boolean, reports: OnyxCollection<Report>) => (transactions: OnyxCollection<Transaction>) =>
+    isFocused ? pickTransactionsOnReports(transactions, reports) : undefined;
+
+const violationsForTransactionsSelector = (transactions: OnyxCollection<Transaction>) => (violations: OnyxCollection<TransactionViolations>) =>
+    pickViolationsForTransactions(violations, transactions);
+
+const focusedForwardedSinceLastSubmitReportIDsSelector = (isFocused: boolean) => (reportActions: OnyxCollection<ReportActions>) =>
+    isFocused ? forwardedSinceLastSubmitReportIDsSelector(reportActions) : undefined;
 
 /**
  * Scans the current user's OPEN expense reports for flagged transactions. Home's row and the violation fixer both read
@@ -239,22 +248,12 @@ function useFlaggedExpenses(isFocused: boolean): FlaggedExpense[] | undefined {
     const [session] = useOnyx(ONYXKEYS.SESSION);
     const currentUserAccountID = session?.accountID ?? CONST.DEFAULT_NUMBER_ID;
     // Narrowed to what the scan can accept, so writes to other reports and expenses don't re-render Home.
-    const [allReports] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {
-        selector: (reports: OnyxCollection<Report>) => (isFocused ? pickOwnExpenseReports(reports, currentUserAccountID) : undefined),
-    });
-    const [allTransactions] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION, {
-        selector: (transactions: OnyxCollection<Transaction>) => (isFocused ? pickTransactionsOnReports(transactions, allReports) : undefined),
-    });
-    const [allTransactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS, {
-        selector: (violations: OnyxCollection<TransactionViolations>) => pickViolationsForTransactions(violations, allTransactions),
-    });
-    const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {
-        selector: (policies: OnyxCollection<Policy>) => (isFocused ? policies : undefined),
-    });
+    const [allReports] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {selector: ownExpenseReportsSelector(isFocused, currentUserAccountID)});
+    const [allTransactions] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION, {selector: transactionsOnReportsSelector(isFocused, allReports)});
+    const [allTransactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS, {selector: violationsForTransactionsSelector(allTransactions)});
+    const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
     // Catches a forward that lands via REPORT_ACTIONS alone, with no report write to trigger a re-render.
-    const [forwardedSinceLastSubmitReportIDs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_ACTIONS, {
-        selector: (reportActions: OnyxCollection<ReportActions>) => (isFocused ? forwardedSinceLastSubmitReportIDsSelector(reportActions) : undefined),
-    });
+    const [forwardedSinceLastSubmitReportIDs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_ACTIONS, {selector: focusedForwardedSinceLastSubmitReportIDsSelector(isFocused)});
 
     // While focused the reports selector always returns an object, so the reports are undefined only until Onyx has
     // loaded its data.
