@@ -79,14 +79,9 @@ function adoptChangedRequests(diskRequests: AnyRequest[]) {
     if (isClientTheLeader()) {
         return;
     }
-    persistedRequests = persistedRequests.map((request) => {
-        const requestIndex = getClientRequestIndex(request);
-        const reportActionID = request.data?.reportActionID;
-        if (requestIndex == null || !reportActionID) {
-            return request;
-        }
-        return diskRequests.find((r) => getClientRequestIndex(r) === requestIndex && r.data?.reportActionID === reportActionID) ?? request;
-    });
+    const getKey = (request: AnyRequest) => `${getClientRequestIndex(request)}_${String(request.data?.reportActionID)}`;
+    const diskRequestsByKey = new Map(diskRequests.filter((r) => !!r.data?.reportActionID).map((r) => [getKey(r), r]));
+    persistedRequests = persistedRequests.map((request) => diskRequestsByKey.get(getKey(request)) ?? request);
 }
 
 function adoptLeaderDeletions(diskRequests: AnyRequest[]) {
