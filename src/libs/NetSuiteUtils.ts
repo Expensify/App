@@ -219,9 +219,24 @@ function getNameFromNetSuiteCustomField(customField: NetSuiteCustomList | NetSui
 }
 
 function isNetSuiteCustomFieldPropertyEditable(customField: NetSuiteCustomList | NetSuiteCustomSegment, fieldName: string) {
-    const fieldsAllowedToEdit = isNetSuiteCustomSegmentRecord(customField) ? [INPUT_IDS.SEGMENT_NAME, INPUT_IDS.INTERNAL_ID, INPUT_IDS.SCRIPT_ID, INPUT_IDS.MAPPING] : [INPUT_IDS.MAPPING];
-    const fieldKey = fieldName as keyof typeof customField;
-    return fieldsAllowedToEdit.includes(fieldKey);
+    const fieldsAllowedToEdit: readonly string[] = isNetSuiteCustomSegmentRecord(customField)
+        ? [INPUT_IDS.SEGMENT_NAME, INPUT_IDS.INTERNAL_ID, INPUT_IDS.SCRIPT_ID, INPUT_IDS.MAPPING]
+        : [INPUT_IDS.MAPPING];
+    return fieldsAllowedToEdit.includes(fieldName);
+}
+
+/**
+ * Returns whether NetSuite syncs set the workspace's approvers once they import employees, which they do in every
+ * approval mode but Configure manually.
+ */
+function doesNetSuiteApprovalModeSetApprovers(policy: Policy | undefined): boolean {
+    const syncOptions = policy?.connections?.netsuite?.options?.config?.syncOptions;
+    return !!syncOptions?.syncApprovalWorkflow || !!syncOptions?.setFinalApprover;
+}
+
+/** Returns whether NetSuite syncs set the workspace's approvers, so they own its approval workflow. */
+function doesNetSuiteSetApprovers(policy: Policy | undefined): boolean {
+    return !!policy?.connections?.netsuite?.options?.config?.syncOptions?.syncPeople && doesNetSuiteApprovalModeSetApprovers(policy);
 }
 
 /** A change to one field of a custom segment or custom list. Every field other than the mapping is a plain string. */
@@ -257,6 +272,8 @@ function getNetSuiteCustomFieldMappingLabel(mapping: string, translate: Localize
 }
 
 export {
+    doesNetSuiteApprovalModeSetApprovers,
+    doesNetSuiteSetApprovers,
     getNetSuiteVendorOptions,
     getNetSuitePayableAccountOptions,
     getNetSuiteCreditCardAccountOptions,

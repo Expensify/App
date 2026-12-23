@@ -7,6 +7,7 @@
 import {renderHook} from '@testing-library/react-native';
 
 import CardUnsubmittedTransactionsPrompt from '@components/CardUnsubmittedTransactionsPrompt';
+import {useDelegateNoAccessState} from '@components/DelegateNoAccessModalProvider';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
 import type {ModalStateChangePayload} from '@components/Modal/Global/ModalContext';
 import useWorkspaceCompanyCardsBulkActions from '@components/Tables/WorkspaceCompanyCardsTable/useWorkspaceCompanyCardsBulkActions';
@@ -23,6 +24,12 @@ import React from 'react';
 import createRandomCard from '../utils/collections/card';
 
 const mockShowConfirmModal = jest.fn<Promise<ModalStateChangePayload>, [{prompt: React.ReactNode}]>();
+const mockShowDelegateNoAccessModal = jest.fn();
+
+jest.mock('@components/DelegateNoAccessModalProvider', () => ({
+    useDelegateNoAccessState: jest.fn(),
+    useDelegateNoAccessActions: () => ({showDelegateNoAccessModal: mockShowDelegateNoAccessModal}),
+}));
 
 jest.mock('@components/CardUnsubmittedTransactionsPrompt', () => () => null);
 
@@ -80,6 +87,7 @@ function renderBulkActions(selectedCards: WorkspaceCompanyCardTableItemData[]) {
 describe('useWorkspaceCompanyCardsBulkActions', () => {
     beforeEach(() => {
         jest.clearAllMocks();
+        jest.mocked(useDelegateNoAccessState).mockReturnValue({isActingAsDelegate: false, isDelegateAccessRestricted: false});
         mockShowConfirmModal.mockResolvedValue({action: ModalActions.CLOSE});
     });
 
@@ -131,8 +139,25 @@ describe('useWorkspaceCompanyCardsBulkActions', () => {
         expect(clearCardSelection).not.toHaveBeenCalled();
     });
 
-    it('still unassigns the selected cards only after explicit confirmation', async () => {
+    it.each([[123], [123, 456]])('blocks Limited Copilot unassignment without changing selected cards: %j', async (...cardIDs) => {
+        // Given one or multiple assigned cards selected by a Limited Copilot
+        jest.mocked(useDelegateNoAccessState).mockReturnValue({isActingAsDelegate: true, isDelegateAccessRestricted: true});
+        const selectedCards = cardIDs.map((cardID) => buildCard({isAssigned: true, assignedCard: createRandomCard(cardID)}));
+        const {clearCardSelection, getOption} = renderBulkActions(selectedCards);
+
+        // When unassignment is requested from either table action surface
+        await getOption('unassign')?.onSelected?.();
+
+        // Then only the no-access modal appears, with no destructive confirmation or mutation
+        expect(mockShowDelegateNoAccessModal).toHaveBeenCalledTimes(1);
+        expect(mockShowConfirmModal).not.toHaveBeenCalled();
+        expect(unassignWorkspaceCompanyCard).not.toHaveBeenCalled();
+        expect(clearCardSelection).not.toHaveBeenCalled();
+    });
+
+    it.each([false, true])('still unassigns only after explicit confirmation for an owner or Full Copilot (delegate: %s)', async (isActingAsDelegate) => {
         // Given one selected assigned card and an explicit confirmation result
+        jest.mocked(useDelegateNoAccessState).mockReturnValue({isActingAsDelegate, isDelegateAccessRestricted: false});
         const card = createRandomCard(123);
         const selectedCards = [buildCard({isAssigned: true, assignedCard: card})];
         mockShowConfirmModal.mockResolvedValueOnce({action: ModalActions.CONFIRM});

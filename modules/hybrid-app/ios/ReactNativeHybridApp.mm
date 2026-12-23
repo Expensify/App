@@ -1,5 +1,8 @@
 #import "ReactNativeHybridApp.h"
 
+// Package.swift defines IS_HYBRID_APP in HybridApp builds, which link OldDot's own class with this name.
+#ifndef IS_HYBRID_APP
+
 @implementation ReactNativeHybridApp
 RCT_EXPORT_MODULE()
 
@@ -70,3 +73,5 @@ RCT_EXPORT_MODULE()
 }
 
 @end
+
+#endif // IS_HYBRID_APP
