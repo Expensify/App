@@ -280,8 +280,6 @@ function PrivatePersonalDetailsPage() {
                                 <InputWrapper
                                     InputComponent={DatePicker}
                                     inputID={INPUT_IDS.DATE_OF_BIRTH}
-                                    // The picker's own vertical margin would add to the field gap
-                                    wrapperStyle={styles.mv0}
                                     label={translate('common.date')}
                                     defaultValue={dob}
                                     shouldSaveDraft

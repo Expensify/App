@@ -57,9 +57,9 @@ function DateInputField({transaction, updateParams, duplicates, isTrackExpense, 
     };
 
     return (
-        // `DatePicker` carries the vertical margin every field has, so this only adds the side margins.
         <View style={styles.mh4}>
             <DatePicker
+                wrapperStyle={styles.mv2}
                 inputID={INPUT_IDS.MONEY_REQUEST_CREATED}
                 value={savedDate}
                 label={label}

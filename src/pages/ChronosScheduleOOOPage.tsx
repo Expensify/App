@@ -243,6 +243,7 @@ function ChronosScheduleOOOPage({route}: ChronosScheduleOOOPageProps) {
                 <View style={styles.mb4}>
                     <InputWrapper
                         InputComponent={DatePicker}
+                        wrapperStyle={styles.mv2}
                         inputID={INPUT_IDS.DATE}
                         valueType="string"
                         label={translate('chronos.date')}
@@ -264,6 +265,7 @@ function ChronosScheduleOOOPage({route}: ChronosScheduleOOOPageProps) {
                     <View style={styles.mb4}>
                         <InputWrapper
                             InputComponent={DatePicker}
+                            wrapperStyle={styles.mv2}
                             inputID={INPUT_IDS.END_DATE}
                             valueType="string"
                             label={translate('chronos.endDate')}

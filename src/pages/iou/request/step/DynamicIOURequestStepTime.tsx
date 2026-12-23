@@ -114,6 +114,7 @@ function DynamicIOURequestStepTime({
                 <View style={styles.mv2}>
                     <InputWrapper
                         InputComponent={DatePicker}
+                        wrapperStyle={styles.mv2}
                         inputID={INPUT_IDS.START_DATE}
                         label={translate('iou.startDate')}
                         defaultValue={currentStartDate}
@@ -132,6 +133,7 @@ function DynamicIOURequestStepTime({
                 <View style={styles.mv2}>
                     <InputWrapper
                         InputComponent={DatePicker}
+                        wrapperStyle={styles.mv2}
                         inputID={INPUT_IDS.END_DATE}
                         label={translate('iou.endDate')}
                         defaultValue={currentEndDate}

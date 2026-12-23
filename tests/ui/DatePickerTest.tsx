@@ -28,6 +28,16 @@ function openCalendar() {
     fireEvent.press(screen.getByLabelText(LABEL));
 }
 
+/** Returns the outermost view DatePicker renders, which wraps the input and anchors the calendar. */
+function getWrapper() {
+    const tree = screen.toJSON();
+    const wrapper = Array.isArray(tree) ? tree.at(0) : tree;
+    if (!wrapper) {
+        throw new Error('DatePicker rendered nothing');
+    }
+    return wrapper;
+}
+
 describe('DatePicker', () => {
     afterEach(() => {
         jest.mocked(useLocalize).mockClear();
@@ -83,6 +93,23 @@ describe('DatePicker', () => {
 
         // Then March 10 is selected, so the user sees the date the field holds
         expect(screen.getByLabelText('Tuesday, March 10, 2020')).toBeSelected();
+    });
+
+    it('adds no vertical margin around the field by default', () => {
+        // Given a date field rendered without a wrapperStyle
+        render(
+            <DatePicker
+                inputID="date"
+                label={LABEL}
+                value=""
+            />,
+        );
+
+        // When the wrapper that holds the input is read
+        const wrapper = getWrapper();
+
+        // Then it has no style and so no vertical margin, because a margin here would add to the form's field gap
+        expect(wrapper.props.style).toBeUndefined();
     });
 
     it.each([

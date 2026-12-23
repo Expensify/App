@@ -221,6 +221,7 @@ function AdditionalDetailsStep({currentUserPersonalDetails}: AdditionalDetailsSt
                     />
                     <InputWrapper
                         InputComponent={DatePicker}
+                        wrapperStyle={styles.mv2}
                         inputID="dob"
                         containerStyles={[styles.mt4]}
                         label={translate(fieldNameTranslationKeys.dob)}

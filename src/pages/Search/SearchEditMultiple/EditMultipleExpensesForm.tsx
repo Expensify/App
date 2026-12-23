@@ -525,6 +525,7 @@ function EditMultipleExpensesForm({
                     ) : (
                         <View style={styles.mh4}>
                             <DatePicker
+                                wrapperStyle={styles.mv2}
                                 inputID={DATE_INPUT_ID}
                                 value={draftDate}
                                 label={translate('common.date')}

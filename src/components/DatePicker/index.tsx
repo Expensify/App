@@ -235,7 +235,7 @@ function DatePicker({
         <>
             <View
                 ref={anchorRef}
-                style={[styles.mv2, wrapperStyle]}
+                style={wrapperStyle}
             >
                 <TextInput
                     ref={combinedTextInputRef}

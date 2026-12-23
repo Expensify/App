@@ -180,6 +180,7 @@ function ActivatePhysicalCardPersonalDetails({card, lastFourDigits, onBackButton
                         <View style={styles.formSpaceVertical} />
                         <InputWrapper
                             InputComponent={DatePicker}
+                            wrapperStyle={styles.mv2}
                             inputID={INPUT_IDS.DATE_OF_BIRTH}
                             label={translate('common.dob')}
                             placeholder={translate('common.dateFormat')}

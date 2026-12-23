@@ -119,6 +119,7 @@ function Template(props: FormProviderProps & FormProviderOnyxProps) {
             />
             <InputWrapper
                 InputComponent={DatePicker}
+                wrapperStyle={defaultStyles.mv2}
                 inputID="dob"
                 label="Date of Birth"
                 containerStyles={defaultStyles.mt4}
@@ -268,7 +269,6 @@ function SharedSpacingTemplate({shouldShowAccountNumber, ...props}: SharedSpacin
                         InputComponent={DatePicker}
                         inputID="dob"
                         label="Date of birth"
-                        wrapperStyle={defaultStyles.mv0}
                     />
                 </FormFields>
             </FormSection>

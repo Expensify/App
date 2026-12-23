@@ -67,9 +67,8 @@ type DateInputWithPickerProps = DatePickerBaseProps &
         shouldDismissKeyboardBeforeShow?: boolean;
 
         /**
-         * Style for the view that wraps the input and anchors the calendar. It carries a vertical margin by default,
-         * which a caller laying the field out itself can override, for example to line the input up with a plain
-         * `TextInput` beside it.
+         * Style for the view that wraps the input and anchors the calendar. It has no margin by default, so the form
+         * spaces a date field like any other input.
          */
         wrapperStyle?: StyleProp<ViewStyle>;
 
