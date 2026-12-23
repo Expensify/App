@@ -1757,6 +1757,7 @@ function MoneyRequestView({
                             updateParams={updateParams}
                             policy={policy}
                             taxAmount={actualTaxAmount ?? 0}
+                            expenseAmount={actualAmount ?? 0}
                             currency={currency}
                             label={taxAmountDescription}
                         />

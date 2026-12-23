@@ -1351,6 +1351,34 @@ describe('MoneyRequestView edit fields', () => {
         });
     });
 
+    it.each([
+        {amount: -1000, modifiedAmount: 1000, typedTax: '0.10'},
+        {amount: 1000, modifiedAmount: -1000, typedTax: '-0.10'},
+    ])('validates tax $typedTax against the modified expense amount $modifiedAmount', async ({amount, modifiedAmount, typedTax}) => {
+        // Given an expense whose edited amount reverses the original sign, with zero saved tax
+        const threadReport = {
+            ...LHNTestUtils.getFakeReport(),
+            parentReportID: expenseReportID,
+            parentReportActionID,
+        };
+        await setupTestData();
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {amount, modifiedAmount, taxCode: 'id_TAX_RATE_1', taxAmount: 0});
+        });
+        await waitForBatchedUpdatesWithAct();
+        renderMoneyRequestView(threadReport, {tax: {trackingEnabled: true}, taxRates: CONST.DEFAULT_TAX});
+        await waitForBatchedUpdatesWithAct();
+
+        // When tax matching the original amount's sign is entered instead of the displayed edited amount
+        const input = screen.getByLabelText(/^iou\.taxAmount/);
+        fireEvent(input, 'focus', {nativeEvent: {target: 1}});
+        fireEvent.changeText(input, typedTax);
+        fireEvent(input, 'blur');
+
+        // Then the edit is rejected using the displayed expense sign, even though the saved tax is zero
+        expect(await screen.findByText('iou.error.invalidTaxAmount')).toBeOnTheScreen();
+    });
+
     it('keeps the negative tax sign on a read-only expense', async () => {
         // Given a refund with stored positive tax on an expense report
         const threadReport = {
