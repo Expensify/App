@@ -104,6 +104,7 @@ function InviteNewMemberStep({policy, route, currentUserPersonalDetails, stepNam
                 currentUserPersonalDetails={currentUserPersonalDetails}
                 shouldShowBackButton={false}
                 isInviteNewMemberStep
+                isUnderProgressBar
                 goToNextStep={goToNextStep}
                 shouldShowTooltip={false}
                 shouldShowMemberNames={false}

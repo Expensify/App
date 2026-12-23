@@ -1,5 +1,6 @@
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import formSpacingStyles from '@styles/formSpacingStyles';
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
@@ -104,7 +105,7 @@ function InteractiveStepWrapper({
                     onBackButtonPress={handleBackButtonPress}
                 />
                 {!!stepNames && (
-                    <View style={[styles.ph5, styles.mb5, styles.mt3, {height: CONST.BANK_ACCOUNT.STEPS_HEADER_HEIGHT}]}>
+                    <View style={[styles.ph5, formSpacingStyles.progressBar, styles.mt3, {height: CONST.BANK_ACCOUNT.STEPS_HEADER_HEIGHT}]}>
                         <InteractiveStepSubHeader
                             // The sub header keeps its own step state, so a new start index has to remount it for flows that move between steps on one screen
                             key={shouldRemountSubHeaderOnStepChange ? startStepIndex : undefined}
