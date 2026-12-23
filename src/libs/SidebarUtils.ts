@@ -8,8 +8,6 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {
     BankAccountList,
     Card,
-    GuideAccountIDsDerivedValue,
-    PersonalDetails,
     PersonalDetailsList,
     PolicyTagLists,
     ReportActions,
@@ -18,7 +16,7 @@ import type {
     ReportNameValuePairs,
     Transaction,
     TransactionViolation,
-    VisibleReportActionsDerivedValue,
+    VisibleReportActions,
 } from '@src/types/onyx';
 import type {ReportAttributes, ReportNamesDerivedValue} from '@src/types/onyx/DerivedValues';
 import type {Errors} from '@src/types/onyx/OnyxCommon';
@@ -364,7 +362,7 @@ function getReportsToDisplayInLHN({
     currentUserAccountID: number;
     reportNameValuePairs?: OnyxCollection<ReportNameValuePairs>;
     reportAttributes?: ReportAttributesDerivedValue['reports'];
-    guideAccountIDs?: GuideAccountIDsDerivedValue;
+    guideAccountIDs?: number[];
     conciergeReportID: string | undefined;
     session: OnyxEntry<Session>;
 }) {
@@ -438,7 +436,7 @@ type UpdateReportsToDisplayInLHNProps = {
     isOffline: boolean;
     currentUserLogin: string;
     currentUserAccountID: number;
-    guideAccountIDs?: GuideAccountIDsDerivedValue;
+    guideAccountIDs?: number[];
     conciergeReportID: string | undefined;
     session: OnyxEntry<Session>;
 };
@@ -862,7 +860,7 @@ function getOptionData({
     movedFromReport?: OnyxEntry<Report>;
     movedToReport?: OnyxEntry<Report>;
     currentUserAccountID: number;
-    visibleReportActionsData?: VisibleReportActionsDerivedValue;
+    visibleReportActionsData?: VisibleReportActions;
     reportAttributesDerived?: ReportNamesDerivedValue;
     policyTags?: OnyxEntry<PolicyTagLists>;
     currentUserLogin: string;
@@ -930,7 +928,7 @@ function getOptionData({
     const visibleParticipantAccountIDs = excludeParticipantsForDisplay(participantAccountIDs, report.participants ?? {}, reportMetadata, {shouldExcludeHidden: true});
 
     const participantPersonalDetailList = Object.values(getPersonalDetailsForAccountIDs(participantAccountIDs, personalDetails));
-    const personalDetail = participantPersonalDetailList.at(0) ?? ({} as PersonalDetails);
+    const personalDetail = participantPersonalDetailList.at(0);
 
     result.isThread = isChatThread(report);
     result.isChatRoom = isChatRoom(report);

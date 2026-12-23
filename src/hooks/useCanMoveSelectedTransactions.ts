@@ -14,15 +14,18 @@ import type {Transaction} from '@src/types/onyx';
 import type {OnyxCollection} from 'react-native-onyx';
 
 import useLoadSearchCardData from './useLoadSearchCardData';
+import useNonPersonalAndWorkspaceCardList from './useNonPersonalAndWorkspaceCardList';
 import useOnyx from './useOnyx';
 import useOnyxState from './useOnyxState';
+import useOutstandingReportsByPolicyID from './useOutstandingReportsByPolicyID';
 
 /** Whether the selected expenses can be moved to another report together. */
 function useCanMoveSelectedTransactions(selectedTransactions: SelectedTransactions, allTransactions: OnyxCollection<Transaction>): boolean {
     const {currentSearchResults} = useSearchResultsContext();
+    const outstandingReportsByPolicyID = useOutstandingReportsByPolicyID();
     const [allReports] = useOnyx(ONYXKEYS.COLLECTION.REPORT);
     const [cardList] = useOnyx(ONYXKEYS.CARD_LIST);
-    const [nonPersonalAndWorkspaceCards] = useOnyx(ONYXKEYS.DERIVED.NON_PERSONAL_AND_WORKSPACE_CARD_LIST);
+    const nonPersonalAndWorkspaceCards = useNonPersonalAndWorkspaceCardList();
     // "Auto report" cannot read a card's absence as no access until every card has arrived.
     const {areCardsLoaded: isSearchCardListComplete} = useLoadSearchCardData();
 
@@ -50,7 +53,7 @@ function useCanMoveSelectedTransactions(selectedTransactions: SelectedTransactio
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.REPORT,
                     moveExpenseParams: {
                         reportManagerLogin: getLoginByAccountID(report?.managerID, personalDetailsList),
-                        outstandingReportsByPolicyID: state[ONYXKEYS.DERIVED.OUTSTANDING_REPORTS_BY_POLICY_ID],
+                        outstandingReportsByPolicyID,
                         outstandingReportManagersPersonalDetails: personalDetailsList,
                         // Read from state so a change to the per diem workspace re-runs this selector
                         policies: isPerDiemRequest(entry.transaction) ? state[ONYXKEYS.COLLECTION.POLICY] : undefined,

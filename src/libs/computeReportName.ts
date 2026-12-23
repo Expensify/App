@@ -1,5 +1,5 @@
 /**
- * Only the reportAttributes derived value may import this outside tests.
+ * Only computeReportAttributes may import this outside tests.
  * It lives outside ReportNameUtils because it uses ModifiedExpenseMessage, which imports ReportNameUtils.
  */
 import type {LocaleContextProps, LocalizedTranslate} from '@components/LocaleContextProvider';
@@ -27,10 +27,11 @@ import {getPersonalDetailsByID, temporaryGetDisplayNameOrDefault} from './Person
 import {getPolicyReimburserAccountID, wasPaidWithPolicyBankAccount} from './PolicyPaymentUtils';
 import {getCleanedTagName} from './PolicyUtils';
 import {
-    getActionableCard3DSTransactionApprovalMessage,
+    getActionableCardTransactionApprovalMessage,
     getActionableCardFraudAlertResolutionMessage,
     getAddedCardFeedMessage,
     getAddedOfficeLocationMessage,
+    getAddedVendorMessage,
     getAgentPromptUpdatedMessage,
     getApprovalLimitUpdateMessage,
     getAssignedCompanyCardMessage,
@@ -124,6 +125,7 @@ import {
     getWorkspaceTagUpdateMessage,
     getWorkspaceTaxUpdateMessage,
     getWorkspaceUpdateFieldMessage,
+    isActionableCardTransactionApprovalAction,
     isActionableJoinRequest,
     isActionOfType,
     isCardIssuedAction,
@@ -415,6 +417,9 @@ function computeReportNameBasedOnReportAction({
     if (parentReportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_OFFICE_LOCATION) {
         return getAddedOfficeLocationMessage(translate, parentReportAction);
     }
+    if (parentReportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_VENDOR) {
+        return getAddedVendorMessage(translate, parentReportAction);
+    }
     if (parentReportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_OFFICE_LOCATION) {
         return getUpdatedOfficeLocationMessage(translate, parentReportAction);
     }
@@ -556,8 +561,9 @@ function computeReportNameBasedOnReportAction({
         return getActionableCardFraudAlertResolutionMessage(translate, parentReportAction);
     }
 
-    if (isActionOfType(parentReportAction, CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_CARD_3DS_TRANSACTION_APPROVAL)) {
-        return getActionableCard3DSTransactionApprovalMessage(translate, parentReportAction, convertToDisplayString, convertToDisplayStringWithoutCurrency);
+    if (isActionableCardTransactionApprovalAction(parentReportAction)) {
+        const approvalMessage = getActionableCardTransactionApprovalMessage(translate, parentReportAction, convertToDisplayString, convertToDisplayStringWithoutCurrency);
+        return approvalMessage ? Str.htmlDecode(approvalMessage) : approvalMessage;
     }
 
     if (isActionOfType(parentReportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_ADDRESS)) {
@@ -666,11 +672,11 @@ function computeReportNameBasedOnReportAction({
     }
 
     if (isActionOfType(parentReportAction, CONST.REPORT.ACTIONS.TYPE.INTEGRATION_SYNC_FAILED)) {
-        return Parser.htmlToText(getIntegrationSyncFailedMessage(translate, parentReportAction, report?.policyID));
+        return Parser.htmlToText(getIntegrationSyncFailedMessage(translate, parentReportAction));
     }
 
     if (isActionOfType(parentReportAction, CONST.REPORT.ACTIONS.TYPE.EXPORT_FAILED)) {
-        return Parser.htmlToText(getExportFailedMessage(translate, parentReportAction, report?.policyID));
+        return getExportFailedMessage(translate, parentReportAction);
     }
 
     if (isActionOfType(parentReportAction, CONST.REPORT.ACTIONS.TYPE.COMPANY_CARD_CONNECTION_BROKEN)) {
@@ -1001,7 +1007,7 @@ function computeReportName({
     }
 
     if (isActionOfType(parentReportAction, CONST.REPORT.ACTIONS.TYPE.CREATED_REPORT_FOR_UNAPPROVED_TRANSACTIONS)) {
-        const {originalID} = getOriginalMessage(parentReportAction) ?? {};
+        const {originalID, isPartialApproval} = getOriginalMessage(parentReportAction) ?? {};
         const originalReport = reports?.[`${ONYXKEYS.COLLECTION.REPORT}${originalID}`];
         const reportName = computeReportName({
             dateFnsLocale,
@@ -1027,7 +1033,7 @@ function computeReportName({
             formatPhoneNumber,
             rules,
         });
-        return getCreatedReportForUnapprovedTransactionsMessage(originalID, reportName, isOriginalReportDeleted(parentReportAction, originalReport), translate);
+        return getCreatedReportForUnapprovedTransactionsMessage(originalID, reportName, isOriginalReportDeleted(parentReportAction, originalReport), translate, isPartialApproval);
     }
 
     if (isTaskReport(report)) {
@@ -1069,7 +1075,7 @@ function computeReportName({
     }
 
     if (isGroupChat(report)) {
-        return getGroupChatName(formatPhoneNumber, translate, undefined, true, report, pendingDeleteMemberAccountIDs) ?? '';
+        return getGroupChatName(formatPhoneNumber, translate, undefined, true, report, pendingDeleteMemberAccountIDs, personalDetailsList) ?? '';
     }
 
     let formattedName: string | undefined;

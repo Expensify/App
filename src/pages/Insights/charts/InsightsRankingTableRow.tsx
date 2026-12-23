@@ -31,14 +31,14 @@ import useRankingTableValueColumn from './useRankingTableValueColumn';
 /** Smaller shares would otherwise be displayed as zero. In percentage points. */
 const MIN_WRITTEN_SHARE = 0.1;
 
-/** Returns the one-based column positions the accessibility tree numbers. The change column comes last unless it sits right after the count. */
-function getRankingTableColumns(isChangeAfterCount: boolean) {
+/** Returns the one-based column positions the accessibility tree numbers. The change column, when shown, sits right after the count. */
+function getRankingTableColumns(hasChange: boolean) {
     return {
         GROUP: 1,
         SHARE: 2,
         COUNT: 3,
-        CHANGE: isChangeAfterCount ? 4 : 5,
-        VALUE: isChangeAfterCount ? 5 : 4,
+        CHANGE: 4,
+        VALUE: hasChange ? 5 : 4,
     } as const;
 }
 
@@ -74,23 +74,9 @@ type InsightsRankingTableRowProps = {
 
     /** Zero-based data row position, excluding the header */
     rowIndex: number;
-
-    /** Puts the change right after the count it compares, rather than last */
-    shouldShowChangeAfterCount?: boolean;
 };
 
-function InsightsRankingTableRow({
-    row,
-    groupBy,
-    countDimension,
-    queryJSON,
-    onPress,
-    children,
-    tableSpec,
-    averageWidthPercent,
-    rowIndex,
-    shouldShowChangeAfterCount = false,
-}: InsightsRankingTableRowProps) {
+function InsightsRankingTableRow({row, groupBy, countDimension, queryJSON, onPress, children, tableSpec, averageWidthPercent, rowIndex}: InsightsRankingTableRowProps) {
     const {item, share, barWidthPercent, change} = row;
     const styles = useThemeStyles();
     const {translate, numberFormat} = useLocalize();
@@ -112,7 +98,7 @@ function InsightsRankingTableRow({
         />
     );
     const cellStyle = [styles.tableRowVerticalPadding, styles.justifyContentCenter];
-    const columns = getRankingTableColumns(shouldShowChangeAfterCount && !!change);
+    const columns = getRankingTableColumns(!!change);
     const valueCell = (
         <View
             style={[styles.insightsRankingTableNumberColumn, styles.alignItemsEnd, cellStyle]}
@@ -123,8 +109,7 @@ function InsightsRankingTableRow({
     );
     const changeCell = !!change && (
         <View
-            // Next to the count the change reads from the left like it, while as the last column it hugs the table's edge
-            style={[styles.insightsRankingTableChangeColumn, shouldShowChangeAfterCount && styles.alignItemsStart, cellStyle]}
+            style={[styles.insightsRankingTableChangeColumn, cellStyle]}
             {...getCellAccessibilityProps(isTableSemanticsEnabled, columns.CHANGE)}
         >
             {changeContent}
@@ -199,9 +184,8 @@ function InsightsRankingTableRow({
             >
                 <Text>{numberFormat(item.count)}</Text>
             </View>
-            {shouldShowChangeAfterCount && changeCell}
+            {changeCell}
             {valueCell}
-            {!shouldShowChangeAfterCount && changeCell}
         </>
     );
 

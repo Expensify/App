@@ -1,6 +1,7 @@
 import {usePersonalDetails} from '@components/OnyxListItemProvider';
 
 import useAccountIDToNameMap from '@hooks/useAccountIDToNameMap';
+import useAllVisibleReportActions from '@hooks/useAllVisibleReportActions';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useDebounce from '@hooks/useDebounce';
@@ -9,6 +10,7 @@ import useFilteredOptions from '@hooks/useFilteredOptions';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
+import useReportAttributes from '@hooks/useReportAttributes';
 import useSortedReportActionsData from '@hooks/useSortedReportActionsData';
 import useTransactionsByID from '@hooks/useTransactionsByID';
 
@@ -216,7 +218,7 @@ function useSearchSelectorBase<TSelected extends Option = OptionData>({
     const {convertToDisplayString, convertToDisplayStringWithoutCurrency} = useCurrencyListActions();
     const {isBetaEnabled} = usePermissions();
     const accountIDToName = useAccountIDToNameMap();
-    const [reportAttributesDerived] = useOnyx(ONYXKEYS.DERIVED.REPORT_ATTRIBUTES);
+    const reportAttributesDerived = useReportAttributes();
     const [searchTerm, debouncedSearchTerm, setSearchTerm] = useDebouncedState('');
     const [selectedOptions, setSelectedOptions] = useState<Array<SelectedOption<TSelected>>>(() => [...(initialSelected ?? [])]);
     const [maxResults, setMaxResults] = useState(maxResultsPerPage);
@@ -224,7 +226,7 @@ function useSearchSelectorBase<TSelected extends Option = OptionData>({
     const [loginList] = useOnyx(ONYXKEYS.LOGINS, {selector: expensifyLoginsSelector});
     const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
     const [draftComments] = useOnyx(ONYXKEYS.COLLECTION.REPORT_DRAFT_COMMENT);
-    const [visibleReportActionsData] = useOnyx(ONYXKEYS.DERIVED.VISIBLE_REPORT_ACTIONS);
+    const visibleReportActionsData = useAllVisibleReportActions();
     const sortedReportActionsData = useSortedReportActionsData();
     const sortedActions = sortedReportActionsData?.sortedActions;
     const transactionThreadIDs = sortedReportActionsData?.transactionThreadIDs;
@@ -341,7 +343,7 @@ function useSearchSelectorBase<TSelected extends Option = OptionData>({
                     currentUserAccountID,
                     currentUserEmail,
                     personalDetails,
-                    reportAttributesDerived: reportAttributesDerived?.reports,
+                    reportAttributesDerived,
                     allPolicyTags,
                     sortedActions,
                     transactionThreadIDs,
@@ -385,7 +387,7 @@ function useSearchSelectorBase<TSelected extends Option = OptionData>({
                         recentAttendees,
                         includeRecentReports: !shouldAllowNameOnlyOptions,
                         countryCode,
-                        reportAttributesDerived: reportAttributesDerived?.reports,
+                        reportAttributesDerived,
                         allPolicyTags,
                         sortedActions,
                         transactionThreadIDs,
@@ -432,7 +434,7 @@ function useSearchSelectorBase<TSelected extends Option = OptionData>({
                         includeUserToInvite,
                         personalDetails,
                         countryCode,
-                        reportAttributesDerived: reportAttributesDerived?.reports,
+                        reportAttributesDerived,
                         allPolicyTags,
                         visibleReportActionsData,
                         sortedActions,
@@ -478,7 +480,7 @@ function useSearchSelectorBase<TSelected extends Option = OptionData>({
                         shouldAcceptName: true,
                         personalDetails,
                         countryCode,
-                        reportAttributesDerived: reportAttributesDerived?.reports,
+                        reportAttributesDerived,
                         allPolicyTags,
                         sortedActions,
                         transactionThreadIDs,

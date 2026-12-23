@@ -60,9 +60,9 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {Route} from '@src/ROUTES';
 import type {Report} from '@src/types/onyx';
 import type {TransactionChanges} from '@src/types/onyx/Transaction';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
 import type {ComponentRef} from 'react';
-import type {GestureResponderEvent} from 'react-native';
 import type {OnyxCollection} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
@@ -107,6 +107,9 @@ type EditMultipleExpensesFormProps = {
     /** The workspace whose categories, tags and taxes the lists show */
     policyID: string | undefined;
 
+    /** The currency every expense already has, which the amount is read in until the user picks one */
+    defaultCurrency?: string;
+
     /** The member who owns every expense, or undefined when they belong to different members */
     ownerAccountID: number | undefined;
 
@@ -127,6 +130,7 @@ function EditMultipleExpensesForm({
     transactionContexts,
     reports,
     policyID,
+    defaultCurrency,
     ownerAccountID,
     description: formDescription,
     isSaving,
@@ -182,7 +186,12 @@ function EditMultipleExpensesForm({
 
     const hasPartiallyEditableReimbursableTransaction = isFieldDisabledForAnyTransaction(CONST.EDIT_REQUEST_FIELD.REIMBURSABLE);
 
-    const areSelectedTransactionsBillable = transactionContexts.every(({transaction, transactionPolicy}) => {
+    const areSelectedTransactionsBillable = transactionContexts.every(({transaction, report, transactionPolicy, isDraft}) => {
+        // Expenses still being created offer Billable only where their confirmation page does
+        if (isDraft) {
+            return !isInvoiceReport(report) && isBillableEnabledOnPolicy(transactionPolicy);
+        }
+
         // Unreported expenses have no policy yet but billable is always applicable
         if (!transaction.reportID || transaction.reportID === CONST.REPORT.UNREPORTED_REPORT_ID) {
             return true;
@@ -190,13 +199,14 @@ function EditMultipleExpensesForm({
         return isBillableEnabledOnPolicy(transactionPolicy) || !!transaction.billable;
     });
 
-    const areSelectedTransactionsReimbursable = transactionContexts.every(({transaction, report, transactionPolicy}) => {
+    const areSelectedTransactionsReimbursable = transactionContexts.every(({transaction, report, transactionPolicy, isDraft}) => {
         if (!isCardTransactionReimbursableEditable(transaction)) {
             return false;
         }
 
-        // Unreported expenses have no policy yet but reimbursable is always applicable
-        if (!transaction.reportID || transaction.reportID === CONST.REPORT.UNREPORTED_REPORT_ID) {
+        // Unreported expenses have no policy yet but reimbursable is always applicable. Expenses still being created
+        // follow their confirmation page's workspace instead.
+        if (!isDraft && (!transaction.reportID || transaction.reportID === CONST.REPORT.UNREPORTED_REPORT_ID)) {
             return true;
         }
 
@@ -239,8 +249,8 @@ function EditMultipleExpensesForm({
     // On touch devices Enter is the only way to add a new line to the description, so it saves only with a hardware keyboard.
     const canUseHardwareKeyboard = !canUseTouchScreen();
 
-    // The draft only holds a currency once one is picked. Until then the amount is read in the workspace's currency.
-    const currency = draftTransaction?.currency ?? policy?.outputCurrency ?? CONST.CURRENCY.USD;
+    // The draft only holds a currency once one is picked. Until then the amount is read in the expenses' shared currency, or else the workspace's.
+    const currency = draftTransaction?.currency ?? defaultCurrency ?? policy?.outputCurrency ?? CONST.CURRENCY.USD;
     const decimals = getCurrencyDecimals(currency);
     const draftAmount = draftTransaction?.amount;
     const draftMerchant = draftTransaction?.merchant ?? '';
@@ -332,7 +342,7 @@ function EditMultipleExpensesForm({
         updateBulkEditDraftTransaction({created: newDate || null});
     };
 
-    const save = (event?: GestureResponderEvent | KeyboardEvent, startWithLoading?: StartWithLoading) => {
+    const save = (event?: PressEvent, startWithLoading?: StartWithLoading) => {
         if (!draftTransaction || isSaving || hasFieldError) {
             return;
         }

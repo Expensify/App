@@ -37,9 +37,9 @@ function SecondaryInteractionTrigger({children, sentryLabel}: SecondaryInteracti
             sentryLabel={sentryLabel}
             onSecondaryInteraction={(event) => open(getCursorRect(event))}
             accessibilityState={{expanded: isVisible}}
-            accessibilityHasPopup={CONST.ROLE.MENU}
+            ariaHasPopup={CONST.ROLE.MENU}
             nativeID={triggerID}
-            accessibilityControls={isVisible ? contentID : undefined}
+            ariaControls={isVisible ? contentID : undefined}
         >
             {children}
         </PressResponder>

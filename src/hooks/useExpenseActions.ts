@@ -77,6 +77,7 @@ import useLocalize from './useLocalize';
 import useMoneyRequestPolicyTagsForReport from './useMoneyRequestPolicyTagsForReport';
 import useOnyx from './useOnyx';
 import useOnyxState from './useOnyxState';
+import useOutstandingReportsByPolicyID from './useOutstandingReportsByPolicyID';
 import useParentReportAction from './useParentReportAction';
 import {getPolicyTagsSelector} from './useParticipantsPolicyTags';
 import usePermissions from './usePermissions';
@@ -162,6 +163,7 @@ function useExpenseActions({reportID, isReportInSearch = false, backTo, onDuplic
     const draftTransactionIDs = Object.keys(transactionDrafts ?? {});
     const [selfDMReportID] = useOnyx(ONYXKEYS.SELF_DM_REPORT_ID);
     const [selfDMReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${selfDMReportID}`);
+    const outstandingReportsByPolicyID = useOutstandingReportsByPolicyID();
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const duplicateOnyxKeys = [
         ONYXKEYS.COLLECTION.POLICY_CATEGORIES,
@@ -205,6 +207,8 @@ function useExpenseActions({reportID, isReportInSearch = false, backTo, onDuplic
     const [duplicateTargetPolicyDraft] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_DRAFTS}${getNonEmptyStringOnyxID(duplicateTargetPolicy?.id)}`);
     // The copy also needs the report's chat as its parent, so without it the copy falls back to the default workspace
     const canDuplicateReportIntoSourcePolicy = !!chatReport && canCreateReportOnPolicy(policy, currentUserLogin);
+    const targetPolicyForDuplicate = canDuplicateReportIntoSourcePolicy ? policy : defaultExpensePolicy;
+    const [targetPolicyDraftForDuplicate] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_DRAFTS}${getNonEmptyStringOnyxID(targetPolicyForDuplicate?.id)}`);
     const duplicateTargetReport = canDuplicateIntoSourceReport ? moneyRequestReport : activePolicyExpenseChat;
 
     // Duplicate detection
@@ -252,7 +256,7 @@ function useExpenseActions({reportID, isReportInSearch = false, backTo, onDuplic
             isChatReportArchived,
             moveExpenseParams: {
                 reportManagerLogin: getLoginByAccountID(moneyRequestReport?.managerID, personalDetailsList),
-                outstandingReportsByPolicyID: state[ONYXKEYS.DERIVED.OUTSTANDING_REPORTS_BY_POLICY_ID],
+                outstandingReportsByPolicyID,
                 outstandingReportManagersPersonalDetails: personalDetailsList,
             },
             reportNameValuePairs: state[ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS],
@@ -489,8 +493,6 @@ function useExpenseActions({reportID, isReportInSearch = false, backTo, onDuplic
                     return;
                 }
 
-                const targetPolicyForDuplicate = canDuplicateReportIntoSourcePolicy ? policy : defaultExpensePolicy;
-
                 if (targetPolicyForDuplicate && shouldRestrictUserBillableActions(targetPolicyForDuplicate, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed, accountID)) {
                     onDuplicateReset?.();
                     Navigation.navigate(ROUTES.RESTRICTED_ACTION.getRoute(targetPolicyForDuplicate.id));
@@ -537,6 +539,8 @@ function useExpenseActions({reportID, isReportInSearch = false, backTo, onDuplic
                     conciergeChat,
                     rules,
                     accountIDToName,
+                    policyDraft: targetPolicyDraftForDuplicate,
+                    optimisticTransactionDraft: transactionDrafts?.[CONST.IOU.OPTIMISTIC_TRANSACTION_ID],
                 });
             },
         },

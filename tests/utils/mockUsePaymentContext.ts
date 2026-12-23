@@ -12,7 +12,6 @@ const defaultMockPaymentContextValue: PaymentContextValue = {
     activePolicyID: undefined,
     activePolicy: undefined,
     defaultWorkspaceName: 'Test Workspace',
-    delegateEmail: undefined,
     delegateAccountID: undefined,
     readSearchActionInputs: () => Promise.resolve({conciergeChat: undefined, introSelected: undefined, isSelfTourViewed: false, amountOwed: undefined, bankAccountList: undefined}),
 };
