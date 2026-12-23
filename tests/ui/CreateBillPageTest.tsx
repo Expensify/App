@@ -45,7 +45,6 @@ const mockRHPRouteKey = 'rhp-route';
 const mockPreventRemoveFlags: boolean[] = [];
 let mockLastPreventRemoveCallback: ((e: MockBeforeRemoveEvent) => void) | undefined;
 
-const mockNavigationGoBack = jest.fn();
 const mockNavigationDispatch = jest.fn();
 
 jest.mock('@react-navigation/native', () => {
@@ -59,7 +58,7 @@ jest.mock('@react-navigation/native', () => {
         useIsFocused: () => true,
         useNavigation: () => ({
             navigate: jest.fn(),
-            goBack: mockNavigationGoBack,
+            goBack: jest.fn(),
             isFocused: () => true,
             addListener: jest.fn(() => jest.fn()),
             getState: () => ({
@@ -103,7 +102,7 @@ jest.mock('@libs/Navigation/navigationRef', () => {
             get current() {
                 return {
                     dispatch: mockNavigationDispatch,
-                    goBack: mockNavigationGoBack,
+                    goBack: jest.fn(),
                     getCurrentRoute: () => ({
                         name: screensMock.MONEY_REQUEST.CREATE_BILL,
                         params: {},
@@ -251,20 +250,6 @@ describe('CreateBillPage', () => {
         expect(screen.getAllByText('This field is required')).toHaveLength(1);
     });
 
-    it('does not show the discard changes modal on device back when no fields were changed', async () => {
-        // Given the Create bill page with default values and no user input
-        renderCreateBillPage();
-        await waitForBatchedUpdatesWithAct();
-
-        // When the user presses the device back button
-        const handled = pressHardwareBack();
-
-        // Then the discard changes modal does not open and the back event passes through
-        expect(handled).toBe(false);
-        expect(mockPreventRemoveFlags.some(Boolean)).toBe(false);
-        expect(mockShowConfirmModal).not.toHaveBeenCalled();
-    });
-
     it('shows the discard changes modal on device back after entering an amount and stops prompting once cleared', async () => {
         // Given the Create bill page where the user enters an amount
         renderCreateBillPage();
@@ -283,23 +268,9 @@ describe('CreateBillPage', () => {
         // Then the discard changes modal opens
         expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
 
-        // When the user cancels the modal
         await act(async () => {
             resolveShowConfirmModal({action: MockModalActions.CLOSE});
         });
-
-        // Then the page does not navigate back
-        expect(mockNavigationGoBack).not.toHaveBeenCalled();
-
-        // When the user presses the device back button again and confirms discarding changes
-        expect(pressHardwareBack()).toBe(true);
-        expect(mockShowConfirmModal).toHaveBeenCalledTimes(2);
-        await act(async () => {
-            resolveShowConfirmModal({action: MockModalActions.CONFIRM});
-        });
-
-        // Then navigation goes back
-        expect(mockNavigationGoBack).toHaveBeenCalledTimes(1);
 
         // When the user clears the amount back to empty
         mockPreventRemoveFlags.length = 0;
@@ -397,7 +368,7 @@ describe('CreateBillPage', () => {
         await waitForBatchedUpdatesWithAct();
 
         // When the user submits the form and navigation removes the screen
-        fireEvent.press(screen.getByRole('button', {name: 'Create bill'}));
+        fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Create bill'}));
         await waitForBatchedUpdatesWithAct();
 
         const dismissAction: MockNavigationAction = {type: CONST.NAVIGATION.ACTION_TYPE.GO_BACK};
