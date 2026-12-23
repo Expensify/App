@@ -268,6 +268,53 @@ async function getScanSplitTransaction(): Promise<OnyxEntry<Transaction>> {
     return Object.values(transactions ?? {}).find((transaction) => transaction?.reportID === CONST.REPORT.SPLIT_REPORT_ID);
 }
 
+// Starts a scan split in a group chat with Carlos while requests are paused, so tests can complete it and then let the request succeed or fail.
+async function startScanSplitWhilePaused(reportID: string): Promise<{splitTransaction: OnyxEntry<Transaction>; iouAction: OnyxEntry<ReportAction>}> {
+    await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {
+        reportID,
+        type: CONST.REPORT.TYPE.CHAT,
+        chatType: CONST.REPORT.CHAT_TYPE.GROUP,
+        participants: {
+            [RORY_ACCOUNT_ID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS},
+            [CARLOS_ACCOUNT_ID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS},
+        },
+    });
+
+    const participants: IOUParticipant[] = [{accountID: CARLOS_ACCOUNT_ID, login: CARLOS_EMAIL}];
+    const participantsPolicyTags = await getParticipantsPolicyTags(participants);
+
+    mockFetch?.pause?.();
+
+    startSplitBill({
+        isFirstSplitInBatch: true,
+        getCurrencyDecimals: getCurrencyDecimalsLocal,
+        participants,
+        currentUserLogin: RORY_EMAIL,
+        currentUserAccountID: RORY_ACCOUNT_ID,
+        comment: '',
+        currency: CONST.CURRENCY.USD,
+        existingSplitChatReportID: reportID,
+        receipt: {source: 'file://receipt.jpg', filename: 'receipt.jpg', state: CONST.IOU.RECEIPT_STATE.SCAN_READY},
+        category: undefined,
+        tag: undefined,
+        taxCode: '',
+        taxAmount: 0,
+        quickAction: undefined,
+        policyRecentlyUsedCurrencies: [],
+        policyRecentlyUsedTags: undefined,
+        participantsPolicyTags,
+        delegateAccountID: undefined,
+        formatPhoneNumber,
+    });
+
+    await waitForBatchedUpdates();
+
+    const splitTransaction = await getScanSplitTransaction();
+    const reportActions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`);
+    const iouAction = Object.values(reportActions ?? {}).find((action) => isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.IOU));
+    return {splitTransaction, iouAction};
+}
+
 beforeEach(async () => {
     jest.clearAllTimers();
     mockFetch = createGlobalFetchMock();
@@ -1332,6 +1379,7 @@ describe('split expense', () => {
             chatReportID: reportID,
             reportAction: iouAction,
             updatedTransaction: updatedSplitTransaction,
+            unmodifiedTransaction: await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${splitTransactionID}`),
             sessionAccountID: RORY_ACCOUNT_ID,
             isASAPSubmitBetaEnabled: false,
             quickAction: undefined,
@@ -1356,52 +1404,11 @@ describe('split expense', () => {
     it('should stop treating the split as a scan request once it is completed while offline', async () => {
         // Given a scan split bill started offline, so it is marked as a scan request
         const reportID = '1';
-        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {
-            reportID,
-            type: CONST.REPORT.TYPE.CHAT,
-            chatType: CONST.REPORT.CHAT_TYPE.GROUP,
-            participants: {
-                [RORY_ACCOUNT_ID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS},
-                [CARLOS_ACCOUNT_ID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS},
-            },
-        });
-
-        const participants: IOUParticipant[] = [{accountID: CARLOS_ACCOUNT_ID, login: CARLOS_EMAIL}];
-        const participantsPolicyTags = await getParticipantsPolicyTags(participants);
-
-        mockFetch?.pause?.();
-
-        startSplitBill({
-            isFirstSplitInBatch: true,
-            getCurrencyDecimals: getCurrencyDecimalsLocal,
-            participants,
-            currentUserLogin: RORY_EMAIL,
-            currentUserAccountID: RORY_ACCOUNT_ID,
-            comment: '',
-            currency: CONST.CURRENCY.USD,
-            existingSplitChatReportID: reportID,
-            receipt: {source: 'file://receipt.jpg', filename: 'receipt.jpg', state: CONST.IOU.RECEIPT_STATE.SCAN_READY},
-            category: undefined,
-            tag: undefined,
-            taxCode: '',
-            taxAmount: 0,
-            quickAction: undefined,
-            policyRecentlyUsedCurrencies: [],
-            policyRecentlyUsedTags: undefined,
-            participantsPolicyTags,
-            delegateAccountID: undefined,
-            formatPhoneNumber,
-        });
-
-        await waitForBatchedUpdates();
-
-        let splitTransaction = await getScanSplitTransaction();
+        const {splitTransaction: startedSplitTransaction, iouAction} = await startScanSplitWhilePaused(reportID);
+        let splitTransaction = startedSplitTransaction;
         const splitTransactionID = splitTransaction?.transactionID;
         const transactionBeforeCompleting = splitTransaction;
         expect(splitTransaction?.iouRequestType).toBe(CONST.IOU.REQUEST_TYPE.SCAN);
-
-        const reportActions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`);
-        const iouAction = Object.values(reportActions ?? {}).find((action) => isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.IOU));
 
         // When the user fills the fields in by hand and completes the split while still offline
         completeSplitBill({
@@ -1411,6 +1418,7 @@ describe('split expense', () => {
             chatReportID: reportID,
             reportAction: iouAction,
             updatedTransaction: splitTransaction ? {...splitTransaction, amount: 100, modifiedAmount: 100, modifiedCurrency: CONST.CURRENCY.USD, isMerchantSet: true} : undefined,
+            unmodifiedTransaction: await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${splitTransactionID}`),
             sessionAccountID: RORY_ACCOUNT_ID,
             isASAPSubmitBetaEnabled: false,
             quickAction: undefined,
@@ -1445,6 +1453,51 @@ describe('split expense', () => {
         expect(splitTransaction?.modifiedCurrency).toBe(transactionBeforeCompleting?.modifiedCurrency);
         expect(splitTransaction?.receipt?.state).toBe(CONST.IOU.RECEIPT_STATE.SCAN_READY);
     });
+
+    it('should roll the split back to the unmodified transaction it is given when completing it fails', async () => {
+        // Given a scan split bill started offline
+        const reportID = '1';
+        const {splitTransaction, iouAction} = await startScanSplitWhilePaused(reportID);
+        const splitTransactionID = splitTransaction?.transactionID;
+
+        // And an unmodified transaction from the caller whose merchant differs from the stored copy,
+        // so the rollback shows which of the two the split goes back to
+        const passedMerchant = 'Merchant from the caller';
+        const unmodifiedTransaction = splitTransaction ? {...splitTransaction, merchant: passedMerchant} : undefined;
+
+        // When the user changes the merchant, completes the split and the request fails
+        completeSplitBill({
+            personalDetailsByLogins: mockPersonalDetailsByLogins,
+            isVendorMatchingBetaEnabled: false,
+            getCurrencyDecimals: getCurrencyDecimalsLocal,
+            chatReportID: reportID,
+            reportAction: iouAction,
+            updatedTransaction: splitTransaction
+                ? {...splitTransaction, amount: 100, modifiedAmount: 100, modifiedCurrency: CONST.CURRENCY.USD, merchant: 'Merchant typed by the user'}
+                : undefined,
+            unmodifiedTransaction,
+            sessionAccountID: RORY_ACCOUNT_ID,
+            isASAPSubmitBetaEnabled: false,
+            quickAction: undefined,
+            transactionViolations: {},
+            personalDetails: mockPersonalDetails,
+            delegateAccountID: undefined,
+            isTrackIntentUser: false,
+            sessionEmail: RORY_EMAIL,
+            formatPhoneNumber,
+            rules: undefined,
+            policyDraft: undefined,
+        });
+        await waitForBatchedUpdates();
+        mockFetch?.fail?.();
+        await mockFetch?.resume?.();
+        await waitForBatchedUpdates();
+
+        // Then the merchant is restored from the passed-in transaction rather than the stored one
+        const rolledBackTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${splitTransactionID}`);
+        expect(rolledBackTransaction?.merchant).toBe(passedMerchant);
+    });
+
     it('creates a submitted expense report when completing a workspace split whose workspace draft has instant submit enabled', async () => {
         // Given a workspace expense chat whose workspace only exists as a draft with instant submit and approvals
         const policyID = 'complete_split_policy_draft';
@@ -1484,6 +1537,7 @@ describe('split expense', () => {
             chatReportID: expenseChatReportID,
             reportAction: splitAction,
             updatedTransaction: splitTransaction,
+            unmodifiedTransaction: await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${splitTransaction.transactionID}`),
             sessionAccountID: RORY_ACCOUNT_ID,
             isASAPSubmitBetaEnabled: false,
             quickAction: undefined,
@@ -1924,6 +1978,7 @@ describe('split expense', () => {
             chatReportID: reportID,
             reportAction: iouAction,
             updatedTransaction: updatedSplitTransaction,
+            unmodifiedTransaction: await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${splitTransaction?.transactionID}`),
             sessionAccountID: RORY_ACCOUNT_ID,
             isASAPSubmitBetaEnabled: false,
             quickAction: undefined,
