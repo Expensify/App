@@ -67,7 +67,7 @@ import {
 } from '@src/selectors/Policy';
 
 import {useIsFocused, useRoute} from '@react-navigation/native';
-import React, {useEffect, useRef, useState} from 'react';
+import React, {useEffect, useEffectEvent, useRef, useState} from 'react';
 import {View} from 'react-native';
 
 import ArchiveWorkspaceFlow from './archiveWorkspace/ArchiveWorkspaceFlow';
@@ -509,11 +509,18 @@ function WorkspacesListPage() {
     // Workspaces hidden by a search or filter still count, and archives from any source count, including another admin's.
     const hasActiveWorkspace = workspaceRows.some((row) => !row.isArchived && !row.disabled);
     const hadActiveWorkspace = usePrevious(hasActiveWorkspace);
+    const exitSelectionModeUnlessArchivedShown = useEffectEvent(() => {
+        // Archived workspaces stay selectable for Unarchive while the status filter shows them.
+        if (tableRef.current?.getActiveFilters().status?.includes(CONST.POLICY.WORKSPACE_STATUS.ARCHIVED)) {
+            return;
+        }
+        exitSelectionMode();
+    });
     useEffect(() => {
         if (!isFocused || !isMobileSelectionModeEnabled || hasActiveWorkspace || !hadActiveWorkspace) {
             return;
         }
-        turnOffMobileSelectionMode();
+        exitSelectionModeUnlessArchivedShown();
     }, [isFocused, isMobileSelectionModeEnabled, hasActiveWorkspace, hadActiveWorkspace]);
 
     useSearchBackPress({

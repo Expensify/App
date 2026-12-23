@@ -611,5 +611,59 @@ describe('WorkspaceListPage', () => {
             // Then selection mode is off, because the focused list has no active workspace left
             expect(await getIsSelectionModeEnabled()).toBe(false);
         });
+
+        it('should turn selection mode off when the selected last active workspace is archived from another device', async () => {
+            // Given the archive beta and the only active workspace selected in selection mode
+            await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.ARCHIVE_POLICIES]);
+            await setOwnedWorkspace('policy-a', 'Workspace A');
+            renderPage();
+            await waitForBatchedUpdatesWithAct();
+            await selectFirstRow();
+
+            // When the workspace is archived from another device
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}policy-a`, {archivedDate: '2026-12-21 00:00:00.000'});
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then selection mode stays off, because a selection left behind would make the table turn it back on
+            expect(await getIsSelectionModeEnabled()).toBe(false);
+            expect(screen.queryByText('1 selected')).not.toBeOnTheScreen();
+        });
+
+        it('should keep the selection in the Archived view when the last active workspace is archived elsewhere', async () => {
+            // Given the archive beta, an active workspace and an archived one
+            await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.ARCHIVE_POLICIES]);
+            await setOwnedWorkspace('policy-a', 'Workspace A');
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}policy-c`, {
+                id: 'policy-c',
+                name: 'Workspace C',
+                role: CONST.POLICY.ROLE.ADMIN,
+                type: CONST.POLICY.TYPE.TEAM,
+                owner: 'test@domain.com',
+                ownerAccountID: TEST_ACCOUNT_ID,
+                archivedDate: '2026-12-20 00:00:00.000',
+            });
+            renderPage();
+            await waitForBatchedUpdatesWithAct();
+
+            // Given the user shows only archived workspaces and selects one
+            fireEvent.press(screen.getByLabelText('Filters'));
+            await waitForBatchedUpdatesWithAct();
+            fireEvent.press(screen.getByText('Archived'));
+            await waitForBatchedUpdatesWithAct();
+            expect(screen.queryByText('Workspace A')).not.toBeOnTheScreen();
+            await selectFirstRow();
+
+            // When the active workspace is archived elsewhere
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}policy-a`, {archivedDate: '2026-12-21 00:00:00.000'});
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the selection stays, because archived workspaces can still be selected to unarchive them
+            expect(await getIsSelectionModeEnabled()).toBe(true);
+            expect(screen.getByText('1 selected')).toBeOnTheScreen();
+        });
     });
 });
