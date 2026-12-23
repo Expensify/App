@@ -1,21 +1,20 @@
-import type spendDataSignatureConfig from '@libs/actions/OnyxDerived/configs/spendDataSignature';
+import type hasSentInvoiceReportConfig from '@libs/actions/OnyxDerived/configs/hasSentInvoiceReport';
 import {MIN_DELTA_SIZE_FOR_VALUE_CHECK} from '@libs/actions/OnyxDerived/dropUnchangedCollectionMembers';
 
 import initOnyxDerivedValues from '@userActions/OnyxDerived';
 
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Transaction} from '@src/types/onyx';
+import type {Report} from '@src/types/onyx';
 
 import type {OnyxMultiSetInput} from 'react-native-onyx';
 
 import Onyx from 'react-native-onyx';
 
-import createRandomCard from '../utils/collections/card';
-import createRandomTransaction from '../utils/collections/transaction';
+import {createRandomReport} from '../utils/collections/reports';
 import getOnyxValue from '../utils/getOnyxValue';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
-// Record every diff the engine runs, so the test can count how many scanned the transactions collection.
+// Record every diff the engine runs, so the test can count how many scanned the reports collection.
 const mockDiffedSnapshots: unknown[] = [];
 jest.mock('@libs/getCollectionDelta', () => {
     const actual = jest.requireActual<{default: (current: unknown, previous: unknown) => unknown}>('@libs/getCollectionDelta');
@@ -28,18 +27,18 @@ jest.mock('@libs/getCollectionDelta', () => {
     };
 });
 
-// Lets one test push spendDataSignature off the shared baseline by failing a single compute.
+// Lets one test push hasSentInvoiceReport off the shared baseline by failing a single compute.
 let mockShouldThrowCompute = false;
-// Counts spendDataSignature computes, so a test can check that a write with no real change skips them.
+// Counts hasSentInvoiceReport computes, so a test can check that a write with no real change skips them.
 let mockComputeCount = 0;
-// The dependencies the last spendDataSignature compute was told had changed.
+// The dependencies the last hasSentInvoiceReport compute was told had changed.
 let mockLastTriggeredKeys: string[] = [];
-// The expenses the last spendDataSignature compute was told had changed.
-let mockLastChangedTransactionKeys: string[] = [];
+// The reports the last hasSentInvoiceReport compute was told had changed.
+let mockLastChangedReportKeys: string[] = [];
 // jest.mock factories can't read ONYXKEYS
-const mockTransactionCollectionKey = 'transactions_';
-jest.mock('@libs/actions/OnyxDerived/configs/spendDataSignature', () => {
-    const actual = jest.requireActual<{default: typeof spendDataSignatureConfig}>('@libs/actions/OnyxDerived/configs/spendDataSignature');
+const mockReportCollectionKey = 'report_';
+jest.mock('@libs/actions/OnyxDerived/configs/hasSentInvoiceReport', () => {
+    const actual = jest.requireActual<{default: typeof hasSentInvoiceReportConfig}>('@libs/actions/OnyxDerived/configs/hasSentInvoiceReport');
     const actualCompute = actual.default.compute;
     return {
         __esModule: true,
@@ -48,7 +47,7 @@ jest.mock('@libs/actions/OnyxDerived/configs/spendDataSignature', () => {
             compute: (dependencyValues: Parameters<typeof actualCompute>[0], context: Parameters<typeof actualCompute>[1]) => {
                 mockComputeCount++;
                 mockLastTriggeredKeys = [...(context.triggeredKeys ?? [])];
-                mockLastChangedTransactionKeys = Object.keys(context.sourceValues?.[mockTransactionCollectionKey] ?? {});
+                mockLastChangedReportKeys = Object.keys(context.sourceValues?.[mockReportCollectionKey] ?? {});
                 if (mockShouldThrowCompute) {
                     mockShouldThrowCompute = false;
                     throw new Error('compute boom');
@@ -59,29 +58,29 @@ jest.mock('@libs/actions/OnyxDerived/configs/spendDataSignature', () => {
     };
 });
 
-const REPORT_ID = 'r1';
-const CARD_ID = 1;
+const ACCOUNT_ID = 1;
 
-function transactionKey(transactionID: string) {
-    return `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}` as const;
+function reportKey(reportID: string) {
+    return `${ONYXKEYS.COLLECTION.REPORT}${reportID}` as const;
 }
 
-function transactionDiffCount(): number {
-    return mockDiffedSnapshots.filter((snapshot) => !!snapshot && typeof snapshot === 'object' && Object.keys(snapshot).some((key) => key.startsWith(ONYXKEYS.COLLECTION.TRANSACTION)))
-        .length;
+function reportDiffCount(): number {
+    return mockDiffedSnapshots.filter((snapshot) => !!snapshot && typeof snapshot === 'object' && Object.keys(snapshot).some((key) => key.startsWith(ONYXKEYS.COLLECTION.REPORT))).length;
 }
 
-function createValueCheckedTransactions(): Transaction[] {
-    return Array.from({length: MIN_DELTA_SIZE_FOR_VALUE_CHECK}, (_, index) => {
-        const transactionID = String(1000 + index);
-        return {...createRandomTransaction(1000 + index), transactionID, reportID: REPORT_ID, amount: 1000 + index};
-    });
+function createReport(index: number): Report {
+    const reportID = String(index);
+    return {...createRandomReport(index), reportID, reportName: `Report ${index}`};
 }
 
-function toMultiSetInput(transactions: Transaction[]): OnyxMultiSetInput {
+function createValueCheckedReports(): Report[] {
+    return Array.from({length: MIN_DELTA_SIZE_FOR_VALUE_CHECK}, (_, index) => createReport(1000 + index));
+}
+
+function toMultiSetInput(reports: Report[]): OnyxMultiSetInput {
     const input: OnyxMultiSetInput = {};
-    for (const transaction of transactions) {
-        input[transactionKey(transaction.transactionID)] = {...transaction};
+    for (const report of reports) {
+        input[reportKey(report.reportID)] = {...report};
     }
     return input;
 }
@@ -98,104 +97,99 @@ describe('OnyxDerived shared collection delta', () => {
         await Onyx.clear();
         await waitForBatchedUpdates();
 
-        // Seed some expenses and write once more, so every derived value has flushed and holds the same baseline
-        const seed: OnyxMultiSetInput = {};
+        // Seed some reports and write once more, so every derived value has flushed and holds the same baseline
+        const seed: OnyxMultiSetInput = {[ONYXKEYS.SESSION]: {accountID: ACCOUNT_ID}};
         for (let i = 1; i <= 5; i++) {
-            seed[transactionKey(String(i))] = {...createRandomTransaction(i), transactionID: String(i), reportID: REPORT_ID, amount: i};
+            seed[reportKey(String(i))] = createReport(i);
         }
         await Onyx.multiSet(seed);
         await waitForBatchedUpdates();
-        await Onyx.merge(transactionKey('1'), {amount: 10});
+        await Onyx.merge(reportKey('1'), {reportName: 'Renamed 1'});
         await waitForBatchedUpdates();
         mockDiffedSnapshots.length = 0;
     });
 
-    it('scans the transactions collection once per write, however many derived values depend on it', async () => {
-        // Given spendDataSignature depends on transactions
-        const signatureBefore = await getOnyxValue(ONYXKEYS.DERIVED.SPEND_DATA_SIGNATURE);
+    it('scans the reports collection once per write, however many derived values depend on it', async () => {
+        // Given several derived values depend on reports
 
-        // When one expense is edited
-        await Onyx.merge(transactionKey('2'), {amount: 222});
+        // When one report is edited
+        await Onyx.merge(reportKey('2'), {reportName: 'Renamed 2'});
         await waitForBatchedUpdates();
 
-        // Then the collection is diffed once, since a scan costs a loop over every expense on large accounts
-        expect(transactionDiffCount()).toBe(1);
+        // Then the collection is diffed once, since a scan costs a loop over every report on large accounts
+        expect(reportDiffCount()).toBe(1);
 
         // And the derived value still sees the change through the shared delta
-        expect(mockLastChangedTransactionKeys).toEqual([transactionKey('2')]);
-        const signatureAfter = await getOnyxValue(ONYXKEYS.DERIVED.SPEND_DATA_SIGNATURE);
-        expect(signatureAfter?.expenses).toBe((signatureBefore?.expenses ?? 0) + 1);
+        expect(mockLastChangedReportKeys).toEqual([reportKey('2')]);
     });
 
     it('diffs separately for a derived value whose baseline fell behind, so it still gets every missed change', async () => {
-        // Given spendDataSignature failed one compute, so it kept its older baseline while the others moved on
+        // Given hasSentInvoiceReport failed one compute, so it kept its older baseline while the others moved on
         mockShouldThrowCompute = true;
-        await Onyx.merge(transactionKey('3'), {amount: 333});
+        await Onyx.merge(reportKey('3'), {reportName: 'Renamed 3'});
         await waitForBatchedUpdates();
         mockDiffedSnapshots.length = 0;
 
-        // When another expense is edited
-        await Onyx.merge(transactionKey('4'), {amount: 444});
+        // When another report is edited
+        await Onyx.merge(reportKey('4'), {reportName: 'Renamed 4'});
         await waitForBatchedUpdates();
 
         // Then it diffs from its own older baseline instead of reusing the others' delta, which would skip the missed edit
-        expect(mockLastChangedTransactionKeys).toEqual(expect.arrayContaining([transactionKey('3'), transactionKey('4')]));
+        expect(mockLastChangedReportKeys).toEqual(expect.arrayContaining([reportKey('3'), reportKey('4')]));
     });
 
     it.each([
-        ['skips the compute when every expense is rewritten unchanged', undefined, 0],
-        ['recomputes once when only one of the rewritten expenses changed', 777, 1],
-    ])('%s', async (_description, changedAmount, expectedComputeCount) => {
-        // Given enough expenses that a write of all of them is compared by value
-        const transactions = createValueCheckedTransactions();
-        await Onyx.multiSet(toMultiSetInput(transactions));
+        ['skips the compute when every report is rewritten unchanged', undefined, 0],
+        ['recomputes once when only one of the rewritten reports changed', 'Changed', 1],
+    ])('%s', async (_description, changedName, expectedComputeCount) => {
+        // Given enough reports that a write of all of them is compared by value
+        const reports = createValueCheckedReports();
+        await Onyx.multiSet(toMultiSetInput(reports));
         await waitForBatchedUpdates();
         mockComputeCount = 0;
-        mockLastChangedTransactionKeys = [];
+        mockLastChangedReportKeys = [];
 
-        // When a full-dataset write sets every one of them again as a new object, optionally with one amount changed
-        await Onyx.multiSet(
-            toMultiSetInput(transactions.map((transaction) => (changedAmount !== undefined && transaction.transactionID === '1000' ? {...transaction, amount: changedAmount} : transaction))),
-        );
+        // When a full-dataset write sets every one of them again as a new object, optionally with one name changed
+        await Onyx.multiSet(toMultiSetInput(reports.map((report) => (changedName !== undefined && report.reportID === '1000' ? {...report, reportName: changedName} : report))));
         await waitForBatchedUpdates();
 
         // Then derived values recompute only when a value really changed, since a trigger without a delta would make them rebuild everything
         expect(mockComputeCount).toBe(expectedComputeCount);
-        expect(mockLastChangedTransactionKeys).toEqual(changedAmount === undefined ? [] : [transactionKey('1000')]);
+        expect(mockLastChangedReportKeys).toEqual(changedName === undefined ? [] : [reportKey('1000')]);
     });
 
     it('leaves an unchanged collection out of the triggered keys when another dependency changed', async () => {
-        // Given enough expenses that a write of all of them is compared by value
-        const transactions = createValueCheckedTransactions();
-        await Onyx.multiSet(toMultiSetInput(transactions));
+        // Given enough reports that a write of all of them is compared by value
+        const reports = createValueCheckedReports();
+        await Onyx.multiSet(toMultiSetInput(reports));
         await waitForBatchedUpdates();
         mockComputeCount = 0;
 
-        // When a full-dataset write sets every expense again unchanged, together with a new card
+        // When a full-dataset write sets every report again unchanged, together with a new session
         await Onyx.multiSet({
-            ...toMultiSetInput(transactions),
-            [ONYXKEYS.CARD_LIST]: {[String(CARD_ID)]: createRandomCard(CARD_ID)},
+            ...toMultiSetInput(reports),
+            [ONYXKEYS.SESSION]: {accountID: ACCOUNT_ID + 1},
         });
         await waitForBatchedUpdates();
 
-        // Then the compute sees only the card list as triggered, so configs don't rebuild every expense
+        // Then the compute sees only the session as triggered, so configs don't rebuild every report
         expect(mockComputeCount).toBe(1);
-        expect(mockLastTriggeredKeys).toEqual([ONYXKEYS.CARD_LIST]);
+        expect(mockLastTriggeredKeys).toEqual([ONYXKEYS.SESSION]);
     });
 
     it('writes a derived key back when a clear that kept its dependencies is followed by an unchanged rewrite', async () => {
         // Given a clear that keeps the dependencies but drops the derived key, so the derived value isn't notified
-        const transactions = createValueCheckedTransactions();
-        await Onyx.multiSet(toMultiSetInput(transactions));
+        const reports = createValueCheckedReports();
+        await Onyx.multiSet(toMultiSetInput(reports));
         await waitForBatchedUpdates();
-        await Onyx.clear([ONYXKEYS.COLLECTION.TRANSACTION, ONYXKEYS.CARD_LIST]);
+        await Onyx.clear([ONYXKEYS.COLLECTION.REPORT, ONYXKEYS.SESSION]);
         await waitForBatchedUpdates();
 
-        // When a full-dataset write sets every expense again unchanged
-        await Onyx.multiSet(toMultiSetInput(transactions));
+        // When a full-dataset write sets every report again unchanged
+        await Onyx.multiSet(toMultiSetInput(reports));
         await waitForBatchedUpdates();
 
         // Then the derived key is written back
-        expect(await getOnyxValue(ONYXKEYS.DERIVED.SPEND_DATA_SIGNATURE)).toBeDefined();
+        expect(await getOnyxValue(ONYXKEYS.DERIVED.HAS_SENT_INVOICE_REPORT)).toBeDefined();
     });
 });

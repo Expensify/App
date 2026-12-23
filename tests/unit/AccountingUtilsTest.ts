@@ -9,9 +9,11 @@ import {
     getQBORefreshTokenExpiryDate,
     getQBORefreshTokenExpiryStatus,
     getQuickbooksOnlineIntegrationName,
+    getStandardExportTemplateDisplayName,
     isAccountingConnectionAvailable,
     isOnboardingAccountingConnector,
     isIntuitEnterpriseSuiteConnection,
+    isStandardExportTemplate,
     isQBORefreshTokenExpiringSoon,
 } from '@libs/AccountingUtils';
 
@@ -283,5 +285,18 @@ describe('getExportedToPickerValue', () => {
         const value = getExportedToPickerValue(label, isTemplate);
         // Then preserve accounting destinations and complete literal template names
         expect(value).toBe(expected);
+    });
+});
+
+describe('getStandardExportTemplateDisplayName', () => {
+    it('rejects inherited Object.prototype keys in both isStandardExportTemplate and display-name lookup', () => {
+        // Given a template name that matches an inherited Object.prototype property rather than a standard template key
+        // When checking standard-template membership and resolving its display name
+        const isStandard = isStandardExportTemplate('toString');
+        const displayName = getStandardExportTemplateDisplayName('toString');
+
+        // Then the own-key check rejects the prototype property and falls back to the input string
+        expect(isStandard).toBe(false);
+        expect(displayName).toBe('toString');
     });
 });
