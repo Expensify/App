@@ -57,7 +57,7 @@ describe('getCappedColumnGroupWidths', () => {
             availableColumnsWidth: 700,
         });
 
-        // Then the two resizable columns give up the whole 160px, because the checkbox takes its 60px of the cap and never narrows
+        // Then the two resizable columns give up the whole 160px, because the checkbox never narrows
         expect(cappedWidths).toEqual({a: 120, b: 120});
     });
 
@@ -157,7 +157,7 @@ describe('getCappedColumnGroupWidths', () => {
             availableColumnsWidth: 700,
         });
 
-        // Then the second column stops at its own drag floor, the same as when it is dragged, and the first one gives up the rest
+        // Then the second column stops at its own drag floor and the first one gives up the rest
         expect(cappedWidths).toEqual({a: 50, b: 150});
     });
 
@@ -237,8 +237,7 @@ describe('getCappedColumnGroupWidths', () => {
             availableColumnsWidth: 200,
         });
 
-        // Then the call returns whole px widths inside the cap. Rounding counts the first column as at its floor in one pass and
-        // above it in the next, and the passes still end
+        // Then it returns whole px widths inside the cap, even though rounding puts the first column on and off its floor between passes
         expect(cappedWidths).toEqual({a: MIN_WIDTH, b: 85});
     });
 });

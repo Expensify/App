@@ -93,8 +93,7 @@ describe('getSearchTablePinnedColumnGroup', () => {
         // When the pinned group is worked out
         const group = getSearchTablePinnedColumnGroup(columns, [MERCHANT, DESCRIPTION], tableWidth, pinnedGroupTrailingInset);
 
-        // Then it holds the checkbox and both pinned columns, which may take two thirds of the table's width after the wrapper's margin,
-        // less the row padding before them, the two gaps between them and the gap after them
+        // Then it holds the checkbox and both pinned columns, capped at two thirds of the table less the group's padding and gaps
         expect(group).toEqual({
             columnKeys: [SELECTION, MERCHANT, DESCRIPTION],
             maxWidth: maxGroupShareWidth - variables.searchTableRowPaddingHorizontal - 2 * variables.searchTableColumnGap - pinnedGroupTrailingInset,

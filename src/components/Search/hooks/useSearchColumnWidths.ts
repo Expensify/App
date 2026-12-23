@@ -99,7 +99,7 @@ type UseSearchColumnWidthsParams<TRow> = {
     /** Room the pinned group keeps after its last column, 0 while pins don't hold. The row spends it like a gap. */
     pinnedGroupTrailingInset?: number;
 
-    /** Pinned columns while pins hold, which narrow once they cover too much of the table. Empty otherwise. */
+    /** Pinned columns while pins hold, empty otherwise. */
     pinnedColumns?: SearchColumnType[];
 };
 
