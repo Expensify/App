@@ -1,5 +1,10 @@
 import {applyUpdates} from '@libs/actions/OnyxUpdateManager/utils/applyUpdates';
-import {resolveOpenAppDuplicationConflictAction, resolveReconnectDuplicationConflictAction, resolveReplaceReceiptConflicts} from '@libs/actions/RequestConflictUtils';
+import {
+    resolveEditCommentWithNewAddCommentRequest,
+    resolveOpenAppDuplicationConflictAction,
+    resolveReconnectDuplicationConflictAction,
+    resolveReplaceReceiptConflicts,
+} from '@libs/actions/RequestConflictUtils';
 import {isClientTheLeader} from '@libs/ActiveClientManager';
 import AgentZeroOptimisticStore from '@libs/AgentZeroOptimisticStore';
 import type {WriteCommand} from '@libs/API/types';
@@ -99,6 +104,30 @@ describe('SequentialQueue', () => {
             }
             offlineSpy.mockRestore();
         }
+    });
+
+    it('should put an edit in the queued comment before waiting for the disk when it also drops an older edit', async () => {
+        // Given a comment that is back in the queue after a failed send, with an edit that was made while it was being sent
+        const offlineSpy = jest.spyOn(NetworkState, 'getIsOffline').mockReturnValue(true);
+        const reportActionID = '5';
+        await SequentialQueue.push({command: WRITE_COMMANDS.ADD_COMMENT, data: {reportActionID, reportComment: 'original'}, requestIndex: 1});
+        await SequentialQueue.push({command: WRITE_COMMANDS.UPDATE_COMMENT, data: {reportActionID, reportComment: 'first edit'}, requestIndex: 2});
+
+        // When the comment is edited again
+        const parameters = {reportID: '1', reportActionID, reportComment: 'second edit'};
+        const pushPromise = SequentialQueue.push({
+            command: WRITE_COMMANDS.UPDATE_COMMENT,
+            data: parameters,
+            requestIndex: 3,
+            checkAndFixConflictingRequest: (persistedRequests) => resolveEditCommentWithNewAddCommentRequest(persistedRequests, parameters, reportActionID, 0),
+        });
+
+        // Then the queue holds the new text right away, so a retry that starts now cannot send the old one
+        const editedComment = expect.objectContaining({command: WRITE_COMMANDS.ADD_COMMENT, data: expect.objectContaining({reportComment: 'second edit'})});
+        expect(getAll()).toEqual([editedComment]);
+        await pushPromise;
+        expect(getAll()).toEqual([editedComment]);
+        offlineSpy.mockRestore();
     });
 
     it('should not block the queue when a disk write fails during persist', async () => {

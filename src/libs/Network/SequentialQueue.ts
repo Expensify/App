@@ -858,24 +858,23 @@ async function handleConflictActions<TKey extends OnyxKey>(conflictAction: Confl
             willPushNewRequest: conflictAction.pushNewRequest ?? false,
             hasNextAction: !!conflictAction.nextAction,
         });
-        const deletion = deletePersistedRequestsByIndices(conflictAction.indices);
+        // Every call below updates the queue in memory before returning. Make them all before awaiting persistence, so a
+        // request queued in the meantime cannot be saved and sent ahead of this one, or the old request sent before nextAction replaces it.
+        const persistencePromises = [deletePersistedRequestsByIndices(conflictAction.indices)];
         if (conflictAction.pushNewRequest) {
             Log.info('[SequentialQueue] Pushing new request after delete', false, {
                 command: newRequest.command,
             });
-            // Both calls update the queue in memory before returning. Append before awaiting persistence so a request
-            // queued in the meantime cannot be saved and sent ahead of this one.
-            await Promise.all([deletion, savePersistedRequest(newRequest)]);
-        } else {
-            await deletion;
+            persistencePromises.push(savePersistedRequest(newRequest));
         }
         if (conflictAction.nextAction) {
             Log.info('[SequentialQueue] Processing next conflict action', false, {
                 command: newRequest.command,
                 nextActionType: conflictAction.nextAction.type,
             });
-            await handleConflictActions(conflictAction.nextAction, newRequest);
+            persistencePromises.push(handleConflictActions(conflictAction.nextAction, newRequest));
         }
+        await Promise.all(persistencePromises);
     } else {
         Log.info('[SequentialQueue] No action performed, request ignored', false, {
             command: newRequest.command,
