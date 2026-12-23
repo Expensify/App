@@ -1424,6 +1424,12 @@ function getSecondaryReportActions({
         options.push(CONST.REPORT.SECONDARY_ACTIONS.TOGGLE_SINGLE_EXPENSE_VIEW);
     }
 
+    // Field preferences apply to the expense details, so they're offered only when the report shows a single expense.
+    // A Self-DM report needs a workspace policy to provide those fields.
+    if (reportTransactions.length === 1 && (isExpenseReportUtils(report) || (isSelfDMReportUtils(report) && !!policy?.id))) {
+        options.push(CONST.REPORT.SECONDARY_ACTIONS.CUSTOMIZE_FIELDS);
+    }
+
     options.push(CONST.REPORT.SECONDARY_ACTIONS.VIEW_DETAILS);
 
     if (
@@ -1617,7 +1623,7 @@ function getSecondaryTransactionThreadActions({
     }
 
     // Personal-space expenses can still belong to a workspace, so show field preferences for those expenses too.
-    if (isExpenseReportUtils(parentReport) || isExpenseReportUtils(transactionThreadReport) || (isSelfDMReportUtils(parentReport) && !!(policy?.id || reportDetailsPolicy?.id))) {
+    if (isExpenseReportUtils(parentReport) || isExpenseReportUtils(transactionThreadReport) || (isSelfDMReportUtils(parentReport) && !!reportDetailsPolicy?.id)) {
         options.push(CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.CUSTOMIZE_FIELDS);
     }
 

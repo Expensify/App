@@ -215,6 +215,8 @@ function MoneyRequestHeaderSecondaryActions({reportID, onBackButtonPress}: Money
     // Custom hooks
     const defaultExpensePolicy = useDefaultExpensePolicy();
     const {policyForMovingExpenses, shouldNavigateToUpgradePath} = usePolicyForMovingExpenses(isPerDiemRequest(transaction));
+    // A personal expense shows the fields of the workspace it would move to, so the menu and the picker both use that workspace.
+    const reportDetailsPolicy = isPerDiemRequest(transaction) ? perDiemPolicy : policyForMovingExpenses;
     const {deleteTransactions, shouldOpenSplitExpenseEditFlowOnDelete} = useDeleteTransactions({report: parentReport, reportActions: parentReportAction ? [parentReportAction] : [], policy});
     const {iouReport, chatReport: chatIOUReport, isChatIOUReportArchived} = useGetIOUReportFromReportAction(parentReportAction);
     const [iouPolicy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${iouReport?.policyID}`);
@@ -427,7 +429,7 @@ function MoneyRequestHeaderSecondaryActions({reportID, onBackButtonPress}: Money
             reportAction: parentReportAction,
             originalTransaction,
             policy,
-            reportDetailsPolicy: isPerDiemRequest(transaction) ? perDiemPolicy : policyForMovingExpenses,
+            reportDetailsPolicy,
             transactionThreadReport: report,
             outstandingReportsByPolicyID,
             reportNameValuePairs,
@@ -633,7 +635,7 @@ function MoneyRequestHeaderSecondaryActions({reportID, onBackButtonPress}: Money
                 const isPersonalExpense = isSelfDM(parentReport);
                 const context = isPersonalExpense
                     ? {
-                          policyID: (isPerDiemRequest(transaction) ? perDiemPolicyID : policyForMovingExpenses?.id) ?? policy?.id,
+                          policyID: reportDetailsPolicy?.id,
                           transactionID: transaction?.transactionID,
                       }
                     : undefined;

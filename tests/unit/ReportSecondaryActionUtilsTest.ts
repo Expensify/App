@@ -165,6 +165,42 @@ describe('getSecondaryAction', () => {
         expect(actions.includes(CONST.REPORT.SECONDARY_ACTIONS.TOGGLE_SINGLE_EXPENSE_VIEW)).toBe(expected);
     });
 
+    it.each([
+        {name: 'a single-expense expense report', count: 1, reportProps: {type: CONST.REPORT.TYPE.EXPENSE}, policy: undefined, expected: true},
+        {name: 'an expense report with two expenses', count: 2, reportProps: {type: CONST.REPORT.TYPE.EXPENSE}, policy: undefined, expected: false},
+        {name: 'a single-expense IOU report', count: 1, reportProps: {type: CONST.REPORT.TYPE.IOU}, policy: undefined, expected: false},
+        {name: 'a Self-DM report without a workspace policy', count: 1, reportProps: {chatType: CONST.REPORT.CHAT_TYPE.SELF_DM}, policy: undefined, expected: false},
+        {name: 'a Self-DM report with a workspace policy', count: 1, reportProps: {chatType: CONST.REPORT.CHAT_TYPE.SELF_DM}, policy: createMock<Policy>({id: POLICY_ID}), expected: true},
+    ])('customize fields: $name', ({count, reportProps, policy, expected}) => {
+        // Given a report whose expense count, type and workspace decide whether its fields can be customized
+        const report = createMock<Report>({reportID: REPORT_ID, ...reportProps});
+        const reportTransactions = Array.from({length: count}, () => createMock<Transaction>({reportID: REPORT_ID}));
+
+        // When the More menu actions are computed
+        const actions = getSecondaryReportActions({
+            currentUserLogin: MANAGER_EMAIL,
+            currentUserAccountID: MANAGER_ACCOUNT_ID,
+            submitterLogin: EMPLOYEE_EMAIL,
+            managerLogin: undefined,
+            report,
+            chatReport,
+            reportTransactions,
+            originalTransaction: undefined,
+            violations: {},
+            bankAccountList: {},
+            policy,
+            rules: undefined,
+            cardList: undefined,
+            policyApprovalRules: undefined,
+        });
+
+        // Then Customize fields appears only for a single expense with workspace fields, right before View details as the menu design orders it
+        expect(actions.includes(CONST.REPORT.SECONDARY_ACTIONS.CUSTOMIZE_FIELDS)).toBe(expected);
+        if (expected) {
+            expect(actions.indexOf(CONST.REPORT.SECONDARY_ACTIONS.CUSTOMIZE_FIELDS) + 1).toBe(actions.indexOf(CONST.REPORT.SECONDARY_ACTIONS.VIEW_DETAILS));
+        }
+    });
+
     beforeAll(() => {
         Onyx.init({
             keys: ONYXKEYS,
@@ -7551,6 +7587,34 @@ describe('getSecondaryTransactionThreadActions', () => {
 
         // Then the menu exposes the selector for the same workspace whose configured fields are shown in the expense.
         expect(result).toContain(CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.CUSTOMIZE_FIELDS);
+    });
+
+    it('does not include Customize fields for a Self-DM expense when only the thread has a policy', () => {
+        // Given a personal self-DM expense whose thread policy is set, but no workspace it would move to.
+        const selfDMReport = createMock<Report>({
+            reportID: REPORT_ID,
+            chatType: CONST.REPORT.CHAT_TYPE.SELF_DM,
+        });
+
+        // When building the expense menu without a report-details policy.
+        const result = getSecondaryTransactionThreadActions({
+            currentUserLogin: EMPLOYEE_EMAIL,
+            currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
+            parentReport: selfDMReport,
+            parentReportOwnerLogin: undefined,
+            parentReportManagerLogin: undefined,
+            parentReportActions: undefined,
+            reportTransaction: createMock<Transaction>({transactionID: ORIGINAL_TRANSACTION_ID}),
+            reportAction: undefined,
+            originalTransaction: undefined,
+            policy: createMock<Policy>({id: POLICY_ID}),
+            isChatReportArchived: false,
+            rules: undefined,
+            cardList: undefined,
+        });
+
+        // Then the menu hides the selector, because the expense details only show fields from the workspace it would move to.
+        expect(result).not.toContain(CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.CUSTOMIZE_FIELDS);
     });
 
     it('does not include Customize fields for a personal IOU without an effective workspace policy', () => {

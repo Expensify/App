@@ -75,8 +75,6 @@ import {
     isAllowedToApproveExpenseReport,
     isInvoiceReport as isInvoiceReportUtil,
     isIOUReport as isIOUReportUtil,
-    isExpenseReport as isExpenseReportUtil,
-    isSelfDM as isSelfDMReportUtil,
     navigateToDetailsPage,
 } from '@libs/ReportUtils';
 import {isPending} from '@libs/TransactionUtils';
@@ -477,15 +475,6 @@ function MoneyReportHeaderSecondaryActionsInner({reportID, primaryAction, isRepo
               cardList,
           })
         : [];
-
-    // Report-level field preferences belong to a single expense; Self-DM reports need a workspace policy to provide those fields.
-    if (moneyRequestReport && nonPendingDeleteTransactions.length === 1 && (isExpenseReportUtil(moneyRequestReport) || (isSelfDMReportUtil(moneyRequestReport) && !!policy?.id))) {
-        const viewDetailsIndex = secondaryActions.indexOf(CONST.REPORT.SECONDARY_ACTIONS.VIEW_DETAILS);
-        if (viewDetailsIndex >= 0) {
-            // The menu sorter preserves source order within a section, so insert this before View details to match the menu design.
-            secondaryActions.splice(viewDetailsIndex, 0, CONST.REPORT.SECONDARY_ACTIONS.CUSTOMIZE_FIELDS);
-        }
-    }
 
     // Merge all action implementations
     const secondaryActionsImplementation: Record<string, (typeof lifecycleActionEntries)[string]> = {
