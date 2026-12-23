@@ -7,6 +7,8 @@ import type {ComponentType} from 'react';
 
 import React from 'react';
 
+import {setMockPDFWorkerStatus} from '../utils/mockUsePDFWorker';
+
 type BatchModule = {PDFBatchValidation: ComponentType<PDFThumbnailProps>};
 type DocumentProps = {
     file: string;
@@ -37,30 +39,14 @@ jest.mock('react-pdf', () => ({
 jest.mock('react-native-pdf', () => (props: NativePDFProps) => mockNativePDF(props));
 jest.mock('@components/PDFThumbnail/PDFThumbnailError', () => () => null);
 
-// usePDFWorkerTest covers the download.
-const mockPDFWorker = {status: 'ready'};
-jest.mock('@hooks/usePDFWorker', () => {
-    const {useEffect} = jest.requireActual<typeof React>('react');
-    function useMockPDFWorker(_source: string, onLoadError?: () => void) {
-        useEffect(() => {
-            if (mockPDFWorker.status !== 'failed') {
-                return;
-            }
-            onLoadError?.();
-            // Report once, like a download that failed
-            // eslint-disable-next-line react-hooks/exhaustive-deps
-        }, []);
-        return mockPDFWorker.status;
-    }
-    return {__esModule: true, default: useMockPDFWorker};
-});
+jest.mock('@hooks/usePDFWorker', () => jest.requireActual<Record<string, unknown>>('../utils/mockUsePDFWorker'));
 
 const {PDFBatchValidation: NativeValidator} = jest.requireActual<BatchModule>('@components/PDFThumbnail/index.native.tsx');
 const {PDFBatchValidation: WebValidator} = jest.requireActual<BatchModule>('@components/PDFThumbnail/index.web.tsx');
 
 beforeEach(() => {
     jest.clearAllMocks();
-    mockPDFWorker.status = 'ready';
+    setMockPDFWorkerStatus('ready');
 });
 
 describe('PDF batch validation', () => {
@@ -128,33 +114,49 @@ describe('PDF batch validation', () => {
         expect(worker.destroy).toHaveBeenCalledTimes(1);
     });
 
-    it('waits for the PDF.js worker download before starting the batch worker', () => {
-        // Given the PDF.js worker file is still downloading
-        mockPDFWorker.status = 'loading';
-
-        // When the batch starts validating a receipt
-        render(<WebValidator previewSourceURL="receipt.pdf" />);
+    it('starts the batch worker only once the PDF.js worker download finishes', async () => {
+        // Given the PDF.js worker file is still downloading when the batch starts validating a receipt
+        setMockPDFWorkerStatus('loading');
+        const worker = createWorker(Promise.resolve());
+        mockWorker.mockReturnValue(worker);
+        const {rerender} = render(<WebValidator previewSourceURL="receipt.pdf" />);
 
         // Then it neither starts a worker that PDF.js would mark as broken nor opens the document yet
         expect(mockWorker).not.toHaveBeenCalled();
         expect(mockDocument).not.toHaveBeenCalled();
+
+        // When the download finishes
+        setMockPDFWorkerStatus('ready');
+        rerender(<WebValidator previewSourceURL="receipt.pdf" />);
+
+        // Then the batch starts its worker and opens the receipt with it, so the validation doesn't hang
+        await waitFor(() => expect(mockDocument).toHaveBeenCalled());
+        expect(mockWorker).toHaveBeenCalledTimes(1);
+        expect(mockDocument.mock.calls.at(-1)?.[0].options.worker).toBe(worker);
     });
 
-    it('reports a failed PDF.js worker download with the worker reason', () => {
+    it('reports a failed PDF.js worker download with the worker reason for every receipt in the batch', () => {
         // Given the PDF.js worker file can't be downloaded, e.g. offline before it was cached
-        mockPDFWorker.status = 'failed';
+        setMockPDFWorkerStatus('failed');
         const onLoadError = jest.fn();
 
-        // When the batch tries to validate a receipt
-        render(
+        // When the batch tries to validate one receipt and then advances to the next
+        const {rerender} = render(
             <WebValidator
-                previewSourceURL="receipt.pdf"
+                previewSourceURL="first.pdf"
+                onLoadError={onLoadError}
+            />,
+        );
+        rerender(
+            <WebValidator
+                previewSourceURL="second.pdf"
                 onLoadError={onLoadError}
             />,
         );
 
-        // Then it reports the worker as the reason, so validation doesn't mark the receipt as corrupted
-        expect(onLoadError).toHaveBeenCalledWith('worker');
+        // Then each receipt is reported with the worker reason, so validation accepts both instead of marking them corrupted or waiting
+        expect(onLoadError).toHaveBeenNthCalledWith(1, 'worker');
+        expect(onLoadError).toHaveBeenNthCalledWith(2, 'worker');
         expect(mockWorker).not.toHaveBeenCalled();
         expect(mockDocument).not.toHaveBeenCalled();
     });

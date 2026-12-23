@@ -114,9 +114,9 @@ describe('WorkspaceOverviewPage rules document', () => {
     });
 
     it.each([
-        ['uploads the document it could not check because the PDF.js worker is unavailable', 'worker', true],
-        ['shows the corrupted file error instead of uploading a document that fails to load', 'document', false],
-    ] as const)('%s', async (_, reason, shouldUpload) => {
+        ['uploads the document it could not check because the PDF.js worker is unavailable', 'worker', 1, []],
+        ['shows the corrupted file error instead of uploading a document that fails to load', 'document', 0, ['attachmentPicker.errorWhileSelectingCorruptedAttachment']],
+    ] as const)('%s', async (_, reason, uploadCount, errorPrompts) => {
         // Given an admin who picked a PDF as the workspace rules document, so it is being validated before upload
         renderPage();
         await waitForBatchedUpdatesWithAct();
@@ -124,17 +124,13 @@ describe('WorkspaceOverviewPage rules document', () => {
         await waitForBatchedUpdatesWithAct();
         const validator = mockRenderedThumbnails.at(-1);
         expect(validator?.previewSourceURL).toBe(PICKED_FILE.uri);
+        expect(validator?.onLoadError).toBeDefined();
 
         // When the PDF can't be loaded for the given reason
         act(() => validator?.onLoadError?.(reason));
 
         // Then a worker failure, e.g. offline before the worker was cached, still uploads the file, while a broken file shows the error
-        if (shouldUpload) {
-            expect(updatePolicyRulesDocument).toHaveBeenCalledWith(POLICY_ID, PICKED_FILE, undefined);
-            expect(mockShowConfirmModal).not.toHaveBeenCalled();
-        } else {
-            expect(updatePolicyRulesDocument).not.toHaveBeenCalled();
-            expect(mockShowConfirmModal).toHaveBeenCalledWith(expect.objectContaining({prompt: TestHelper.translateLocal('attachmentPicker.errorWhileSelectingCorruptedAttachment')}));
-        }
+        expect(jest.mocked(updatePolicyRulesDocument).mock.calls).toEqual(Array.from({length: uploadCount}, () => [POLICY_ID, PICKED_FILE, undefined]));
+        expect(mockShowConfirmModal.mock.calls.map(([options]: [{prompt: string}]) => options.prompt)).toEqual(errorPrompts.map((prompt) => TestHelper.translateLocal(prompt)));
     });
 });

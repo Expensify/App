@@ -8,6 +8,8 @@ import type {ComponentType, ReactNode} from 'react';
 
 import React from 'react';
 
+import {setMockPDFWorkerStatus} from '../../utils/mockUsePDFWorker';
+
 jest.mock('react-pdf', () => {
     const {Text: MockText} = jest.requireActual<{Text: ComponentType<{children: ReactNode}>}>('react-native');
     return {
@@ -36,22 +38,7 @@ jest.mock('@components/LoadingIndicator', () => {
     return () => <MockText>loading</MockText>;
 });
 
-const mockPDFWorker = {status: 'ready'};
-jest.mock('@hooks/usePDFWorker', () => {
-    const {useEffect} = jest.requireActual<typeof React>('react');
-    function useMockPDFWorker(_source: string, onLoadError?: () => void) {
-        useEffect(() => {
-            if (mockPDFWorker.status !== 'failed') {
-                return;
-            }
-            onLoadError?.();
-            // Report once, like a download that failed
-            // eslint-disable-next-line react-hooks/exhaustive-deps
-        }, []);
-        return mockPDFWorker.status;
-    }
-    return {__esModule: true, default: useMockPDFWorker};
-});
+jest.mock('@hooks/usePDFWorker', () => jest.requireActual<Record<string, unknown>>('../../utils/mockUsePDFWorker'));
 
 const {default: PDFThumbnail} = jest.requireActual<{default: ComponentType<PDFThumbnailProps>}>('@components/PDFThumbnail/index.web.tsx');
 const {default: PDFView} = jest.requireActual<{default: ComponentType<PDFViewProps>}>('@components/PDFView/index.web.tsx');
@@ -96,7 +83,7 @@ const components: Array<[string, (onError: () => void) => React.ReactElement, st
 
 it('reports a PDFThumbnail worker failure with the worker reason', () => {
     // Given a worker that can't be downloaded
-    mockPDFWorker.status = 'failed';
+    setMockPDFWorkerStatus('failed');
     const onLoadError = jest.fn();
 
     // When the worker can't be loaded
@@ -116,9 +103,9 @@ describe.each(components)('%s', (_name, renderComponent, failureText) => {
         ['loading', 'loading', 0],
         ['failed', failureText, 1],
         ['ready', 'pdf-document', 0],
-    ])('when the PDF.js worker is %s, shows %s', (status, shownText, errorCalls) => {
+    ] as const)('when the PDF.js worker is %s, shows %s', (status, shownText, errorCalls) => {
         // Given the worker download state
-        mockPDFWorker.status = status;
+        setMockPDFWorkerStatus(status);
         const onError = jest.fn();
 
         // When the PDF is shown
