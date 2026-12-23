@@ -1,9 +1,10 @@
+/** Counts the bills that wait for the current user to approve or pay, for the bill tasks in Home > For You. */
+
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
 import type {OnyxStateView} from 'react-native-onyx';
 
-/** Counts the bills that wait for the current user to approve or pay, for the bill tasks in Home > For You. */
 import {getReportTransactionsAndViolationsIndex} from '@selectors/ReportTransactionsAndViolations';
 
 import {isBillReport} from './BillUtils';
