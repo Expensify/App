@@ -21,7 +21,7 @@ let mockPendingExpenseAction: ReportMetadata['pendingExpenseAction'];
 // Render the real web implementation so it retains exiting views just as the browser does.
 jest.mock('react-native-reanimated', () => {
     const actual = jest.requireActual<typeof Reanimated>('react-native-reanimated/src');
-    const WebView = actual.createAnimatedComponent(jest.requireActual<typeof View>('react-native-web/dist/cjs/exports/View'));
+    const WebView = actual.createAnimatedComponent(jest.requireActual<{default: typeof View}>('react-native-web/dist/exports/View').default);
     return {
         ...actual,
         __esModule: true,

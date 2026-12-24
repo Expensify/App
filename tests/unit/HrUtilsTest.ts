@@ -1146,6 +1146,28 @@ describe('getHRCards', () => {
         expect(getRow(bambooCard, 'groups')?.title).toBeUndefined();
     });
 
+    it('connected Merge card keeps no setup link and no config rows while its copy is unconfirmed', () => {
+        // Given a copied connection the server has not confirmed yet
+        const policy = makePolicy({
+            connections: {
+                [MERGE_HR]: makeMergeHRConnection({
+                    config: {integration: 'bamboohr', groups: null, pendingFields: {integration: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD}},
+                    data: {groups: [{id: 'g1', name: 'Test group', type: 'Department'}]},
+                    lastSync: {syncStatus: CONST.MERGE.SYNC_STATUS.DONE},
+                }),
+            },
+        });
+
+        // When the cards are built
+        const bambooCard = getHRCards(makeGetHRCardsParams({policy})).find((c) => c.key === 'merge_bamboohr');
+
+        // Then the card is busy and offers no way into setup, so no setup write can be queued behind a copy that may still fail
+        expect(bambooCard?.isConnected).toBe(true);
+        expect(bambooCard?.isSyncInProgress).toBe(true);
+        expect(bambooCard?.completeSetupRoute).toBeUndefined();
+        expect(bambooCard?.configRows).toEqual([]);
+    });
+
     it('connected Merge card with chosen groups summarizes the selected names and drops completeSetupRoute', () => {
         const policy = makePolicy({
             connections: {

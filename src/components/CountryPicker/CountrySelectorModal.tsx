@@ -9,13 +9,12 @@ import useInitialSelection from '@hooks/useInitialSelection';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {getCountryOptions} from '@libs/CountryUtils';
 import searchOptions from '@libs/searchOptions';
 import type {Option} from '@libs/searchOptions';
 import moveInitialSelectionToTop from '@libs/SelectionListOrderUtils';
-import StringUtils from '@libs/StringUtils';
 
 import CONST from '@src/CONST';
-import type {TranslationPaths} from '@src/languages/types';
 
 import React from 'react';
 
@@ -39,16 +38,7 @@ function CountrySelectorModal({isVisible, currentCountry, onCountrySelected, onC
     const initialSelectedValue = useInitialSelection(currentCountry || undefined, {isVisible});
     const initialSelectedValues = initialSelectedValue ? [initialSelectedValue] : [];
 
-    const countries = Object.keys(CONST.ALL_COUNTRIES).map((countryISO) => {
-        const countryName = translate(`allCountries.${countryISO}` as TranslationPaths);
-        return {
-            value: countryISO,
-            keyForList: countryISO,
-            text: countryName,
-            isSelected: currentCountry === countryISO,
-            searchValue: StringUtils.sanitizeString(`${countryISO}${countryName}`),
-        };
-    });
+    const countries = getCountryOptions(Object.keys(CONST.ALL_COUNTRIES), currentCountry, translate);
     const orderedCountries = moveInitialSelectionToTop(countries, initialSelectedValues);
     const searchResults = searchOptions(debouncedSearchValue, debouncedSearchValue ? countries : orderedCountries);
     const headerMessage = debouncedSearchValue.trim() && !searchResults.length ? translate('common.noResultsFound') : '';
