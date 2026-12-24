@@ -680,4 +680,22 @@ describe('SearchMoneyRequestReportPage data from the search results', () => {
         expect(notFoundLogCalls.length).toBeGreaterThan(0);
         logSpy.mockRestore();
     });
+
+    it('does not show the not-found page for an old error while OpenReport is still loading', async () => {
+        // Given a report that was once refused and is on the device with that error, opened again while its OpenReport is loading
+        const logSpy = jest.spyOn(Log, 'info');
+
+        // When the page renders before the answer
+        renderPage({
+            report: {...mockReport, errorFields: {notFound: {[Date.now()]: 'notFound'}}},
+            reportLoadingState: loadingReportLoadingState,
+            allReportTransactions: Object.fromEntries(transactions.map((transaction) => [transaction.transactionID, transaction])),
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the old error does not show, since the user may have access again and the answer decides
+        const notFoundLogCalls = logSpy.mock.calls.filter(([message]) => message === '[SearchMoneyRequestReportPage] Displaying NotFound Page');
+        expect(notFoundLogCalls).toHaveLength(0);
+        logSpy.mockRestore();
+    });
 });

@@ -3348,12 +3348,18 @@ function setReportDataFromSearchResults(reportID: string, data: SearchResultData
     const reportActions = data[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`];
 
     // One expense opens as that expense, two make the page call OpenReport twice, and a part of the expenses would contradict the report total
-    if (!report || !reportActions || transactionKeys.length < 3 || transactionKeys.length !== (report.transactionCount ?? transactionKeys.length)) {
+    if (!report || !reportActions || transactionKeys.length < 3 || transactionKeys.length !== report.transactionCount) {
         return;
     }
 
     const onyxUpdates: Array<
-        OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS | typeof ONYXKEYS.COLLECTION.TRANSACTION | typeof ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS>
+        OnyxUpdate<
+            | typeof ONYXKEYS.COLLECTION.REPORT
+            | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS
+            | typeof ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS
+            | typeof ONYXKEYS.COLLECTION.TRANSACTION
+            | typeof ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS
+        >
     > = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
@@ -3366,6 +3372,16 @@ function setReportDataFromSearchResults(reportID: string, data: SearchResultData
             value: reportActions,
         },
     ];
+
+    // Holds whether the report is archived, which decides some of its actions
+    const reportNameValuePairs = data[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`];
+    if (reportNameValuePairs) {
+        onyxUpdates.push({
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`,
+            value: reportNameValuePairs,
+        });
+    }
 
     for (const transactionKey of transactionKeys) {
         const transaction = data[transactionKey];

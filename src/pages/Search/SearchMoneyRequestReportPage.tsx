@@ -402,8 +402,8 @@ function SearchMoneyRequestReportPage({route}: SearchMoneyRequestPageProps) {
         (!(isLoadingApp !== false) &&
             !deleteTransactionNavigateBackUrl &&
             ((!!reportID && !doesReportIDLookValid) ||
-                // A report shown from the search results keeps its data when OpenReport refuses it, so the error is the only sign
-                isReportNotFound(report) ||
+                // A report shown from the search results keeps its data when OpenReport refuses it, so the error of this visit's OpenReport is the only sign
+                (isReportNotFound(report) && reportLoadingState.isLoadingInitialReportActions === false) ||
                 isReportPendingDeletion ||
                 wereAllTransactionsDeleted ||
                 wasParentActionDeleted ||

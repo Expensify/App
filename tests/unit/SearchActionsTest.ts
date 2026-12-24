@@ -1588,6 +1588,7 @@ describe('setReportDataFromSearchResults', () => {
             [reportActionsKey]: {iou1: {reportActionID: 'iou1', actionName: CONST.REPORT.ACTIONS.TYPE.IOU, created: '2026-12-01 00:00:00'}},
             ...Object.fromEntries(transactions.map((transaction) => [`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`, transaction])),
             [`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}555000`]: [{name: CONST.VIOLATIONS.MISSING_CATEGORY, type: CONST.VIOLATION_TYPES.VIOLATION}],
+            [`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`]: {private_isArchived: '2026-12-01 00:00:00'},
         });
         return {data, transactionKeys};
     }
@@ -1618,6 +1619,8 @@ describe('setReportDataFromSearchResults', () => {
             expect(transaction).not.toHaveProperty('declined');
         }
         expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}555000`)).toEqual([expect.objectContaining({name: CONST.VIOLATIONS.MISSING_CATEGORY})]);
+        // And whether the report is archived, which decides some of its actions
+        expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`)).toEqual(expect.objectContaining({private_isArchived: '2026-12-01 00:00:00'}));
     });
 
     it.each([1, 2])('copies nothing for a report with %s expense(s), which keeps its current loading', async (transactionCount) => {
@@ -1655,6 +1658,19 @@ describe('setReportDataFromSearchResults', () => {
         await waitForBatchedUpdates();
 
         // Then nothing is copied, since the expenses could not be shown without their actions
+        expect(await getOnyxValue(reportKey)).toBeUndefined();
+    });
+
+    it('copies nothing when the report does not say how many expenses it has', async () => {
+        // Given results whose report has no expense count, so a list that holds only a part of the expenses cannot be told apart
+        const {data, transactionKeys} = buildSearchData(3);
+        const dataWithoutCount = createMock<SearchResultDataType>({...data, [reportKey]: {...data[reportKey], transactionCount: undefined}});
+
+        // When the report is opened
+        setReportDataFromSearchResults(reportID, dataWithoutCount, transactionKeys);
+        await waitForBatchedUpdates();
+
+        // Then nothing is copied, and the report waits for OpenReport as before
         expect(await getOnyxValue(reportKey)).toBeUndefined();
     });
 });

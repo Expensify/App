@@ -3,6 +3,7 @@ import {act, render} from '@testing-library/react-native';
 import ComposeProviders from '@components/ComposeProviders';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import MoneyRequestReportActionsList from '@components/MoneyRequestReportView/MoneyRequestReportActionsList';
+import useMoneyRequestReportScroll from '@components/MoneyRequestReportView/useMoneyRequestReportScroll';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import ScreenWrapper from '@components/ScreenWrapper';
 import {SearchContextProvider} from '@components/Search/SearchContextProvider';
@@ -85,6 +86,19 @@ jest.mock('@libs/Navigation/Navigation', () => ({
 }));
 
 jest.mock('@components/MoneyRequestReportView/SelectionToolbar', () => jest.fn(() => null));
+jest.mock('@components/MoneyRequestReportView/useMoneyRequestReportScroll', () =>
+    jest.fn(() => ({
+        isFloatingMessageCounterVisible: false,
+        trackVerticalScrolling: jest.fn(),
+        onViewableItemsChanged: jest.fn(),
+        scrollToLatestMessages: jest.fn(),
+        onListContentSizeChange: jest.fn(),
+        onListLayout: jest.fn(),
+        onListScrollBeginDrag: jest.fn(),
+        updateLastItemIndex: jest.fn(),
+        scrollToBottom: jest.fn(),
+    })),
+);
 jest.mock('@components/MoneyRequestReportView/MoneyRequestReportTransactionList', () => {
     const {View: MockView} = jest.requireActual<typeof ReactNative>('react-native');
     return () => <MockView testID="MockMoneyRequestReportTransactionList" />;
@@ -96,6 +110,7 @@ const mockUseNetworkWithOfflineStatus = jest.mocked(useNetworkWithOfflineStatus)
 const mockUseIsReportLoadPending = jest.mocked(useIsReportLoadPending);
 const mockUseMarkAsRead = jest.mocked(useMarkAsRead);
 const mockUseUnreadMarker = jest.mocked(useUnreadMarker);
+const mockUseMoneyRequestReportScroll = jest.mocked(useMoneyRequestReportScroll);
 
 const report: Report = {
     reportID: REPORT_ID,
@@ -197,6 +212,38 @@ describe('MoneyRequestReportActionsList while the first OpenReport is loading', 
         expect(mockUseUnreadMarker).toHaveBeenCalledWith(expect.objectContaining({isScrolledOverThreshold: true, hasOnceLoadedReportActions: true}));
     });
 
+    it('lets the "New" line wait for the read time the first OpenReport answer brings', async () => {
+        // Given a report shown before its first OpenReport has answered, without the read time the search results do not hold
+        renderComponent();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the "New" line waits, since every action would look unread without the read time
+        expect(mockUseUnreadMarker).toHaveBeenLastCalledWith(expect.objectContaining({shouldWaitForLastReadTime: true}));
+
+        // When OpenReport answers with the read time
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {lastReadTime: '2026-08-02 00:00:02.000'});
+        });
+        await finishInitialLoad();
+
+        // Then the line is placed with that read time
+        expect(mockUseUnreadMarker).toHaveBeenLastCalledWith(expect.objectContaining({shouldWaitForLastReadTime: false}));
+    });
+
+    it('does not let the "New" line wait for a report that has its read time on the device', async () => {
+        // Given a report on the device with its read time, whose first OpenReport has not answered
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {lastReadTime: '2026-08-02 00:00:02.000'});
+        });
+
+        // When the list renders
+        renderComponent();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the line is placed with that read time, as before
+        expect(mockUseUnreadMarker).toHaveBeenLastCalledWith(expect.objectContaining({shouldWaitForLastReadTime: false}));
+    });
+
     it('does not hold the read back when offline, since no OpenReport answer is coming', async () => {
         // Given an offline user opening a report whose first load has not finished
         mockUseNetwork.mockReturnValue({isOffline: true});
@@ -207,5 +254,33 @@ describe('MoneyRequestReportActionsList while the first OpenReport is loading', 
 
         // Then the report is marked as read as before
         expect(mockUseMarkAsRead).toHaveBeenLastCalledWith(expect.objectContaining({hasNewerActions: false}));
+    });
+
+    it('marks a report that is longer than the panel as read on the first answer, as it was marked on opening before', async () => {
+        // Given a report shown before its first OpenReport has answered, whose expenses already fill more than the panel
+        renderComponent();
+        await waitForBatchedUpdatesWithAct();
+        const reportScrollOptions = mockUseMoneyRequestReportScroll.mock.calls.at(-1)?.at(0);
+        act(() => {
+            reportScrollOptions?.onScrolledOverThresholdChange(true);
+        });
+        await waitForBatchedUpdatesWithAct();
+        expect(mockUseMarkAsRead).toHaveBeenLastCalledWith(expect.objectContaining({hasNewerActions: true}));
+        mockUseMarkAsRead.mockClear();
+
+        // When OpenReport answers, without any scrolling
+        await finishInitialLoad();
+
+        // Then the held read can happen once, although the layout alone has moved the end of the report out of view
+        expect(mockUseMarkAsRead.mock.calls.at(0)?.at(0)).toEqual(expect.objectContaining({hasNewerActions: false, isScrolledToEnd: true}));
+
+        // When the report changes again after that answer
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {reportName: 'Initial load test report, renamed'});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the list reports again that the end of the report is out of view
+        expect(mockUseMarkAsRead).toHaveBeenLastCalledWith(expect.objectContaining({hasNewerActions: false, isScrolledToEnd: false}));
     });
 });

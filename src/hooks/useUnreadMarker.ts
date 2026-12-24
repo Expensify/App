@@ -38,6 +38,9 @@ type UseUnreadMarkerParams = {
 
     /** Whether report actions have loaded at least once; once true, the pagination anchor is ignored in favor of the scan */
     hasOnceLoadedReportActions: boolean;
+
+    /** Whether the report is shown before its first load brought its read time, so the marker waits for that time */
+    shouldWaitForLastReadTime?: boolean;
 };
 
 type UseUnreadMarkerResult = {
@@ -59,6 +62,7 @@ function useUnreadMarker({
     oldestUnreadReportActionID,
     isScrolledOverThreshold,
     hasOnceLoadedReportActions,
+    shouldWaitForLastReadTime = false,
 }: UseUnreadMarkerParams): UseUnreadMarkerResult {
     const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
     const isAnonymousUser = useIsAnonymousUser();
@@ -75,6 +79,12 @@ function useUnreadMarker({
     });
 
     const [unreadMarkerTime, setUnreadMarkerTime] = useState(reportLastReadTime);
+    const [isWaitingForLastReadTime, setIsWaitingForLastReadTime] = useState(shouldWaitForLastReadTime);
+    // Takes the read time in the render the load brings it, before the report is marked as read
+    if (isWaitingForLastReadTime && !shouldWaitForLastReadTime) {
+        setIsWaitingForLastReadTime(false);
+        setUnreadMarkerTime(reportLastReadTime);
+    }
     // Messages up to this time were read by "Mark all as read", so they no longer get the offline "New" line.
     const [markedAllAsReadUpToTime, setMarkedAllAsReadUpToTime] = useState('');
 
@@ -166,8 +176,10 @@ function useUnreadMarker({
     });
     // Pagination is anchored to the oldest unread on first open; that anchor does not change when the user
     // marks read or unread, or when messages are deleted. Prefer the scan when it does not match that stale id.
-    const [unreadMarkerReportActionID, unreadMarkerReportActionIndex]: [string | null, number] =
+    const unreadMarker: [string | null, number] =
         oldestUnreadReportActionMarker && (scanned[0] === null || scanned[0] === oldestUnreadReportActionMarker[0]) ? oldestUnreadReportActionMarker : scanned;
+    // Without the read time every action would look unread
+    const [unreadMarkerReportActionID, unreadMarkerReportActionIndex]: [string | null, number] = isWaitingForLastReadTime ? [null, -1] : unreadMarker;
 
     if (prevUnreadMarkerReportActionID !== unreadMarkerReportActionID) {
         setPrevUnreadMarkerReportActionID(unreadMarkerReportActionID);
@@ -179,7 +191,13 @@ function useUnreadMarker({
     // would move the watermark past the unread message and permanently hide the New divider.
     const newestVisibleReportActionCreated = sortedVisibleReportActions.at(isReversed ? -1 : 0)?.created ?? '';
     const prevNewestVisibleReportActionCreated = usePrevious(newestVisibleReportActionCreated);
-    if (!isAnonymousUser && !unreadMarkerReportActionID && newestVisibleReportActionCreated > unreadMarkerTime && newestVisibleReportActionCreated > prevNewestVisibleReportActionCreated) {
+    if (
+        !isAnonymousUser &&
+        !isWaitingForLastReadTime &&
+        !unreadMarkerReportActionID &&
+        newestVisibleReportActionCreated > unreadMarkerTime &&
+        newestVisibleReportActionCreated > prevNewestVisibleReportActionCreated
+    ) {
         setUnreadMarkerTime(newestVisibleReportActionCreated);
     }
 
