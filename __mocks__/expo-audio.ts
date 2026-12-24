@@ -5,6 +5,7 @@ const mockPlayer = {
     pause: jest.fn(),
     replace: jest.fn(),
     remove: jest.fn(),
+    release: jest.fn(),
     addListener: jest.fn(() => ({remove: jest.fn()})),
 };
 
