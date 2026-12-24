@@ -322,6 +322,7 @@ describe('Bill Pay', () => {
 
         // When bill payment, approval, header, More menu, and preview action checks run
         const previewAction = getReportPreviewAction({
+            managerLogin: undefined,
             isReportArchived: false,
             currentUserAccountID: accountID,
             currentUserLogin: email,
@@ -368,6 +369,7 @@ describe('Bill Pay', () => {
 
             // When bill payment, approval, header, More menu, and preview action checks run
             const previewAction = getReportPreviewAction({
+                managerLogin: undefined,
                 isReportArchived: false,
                 currentUserAccountID: accountID,
                 currentUserLogin: email,
