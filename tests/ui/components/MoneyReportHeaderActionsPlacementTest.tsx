@@ -79,13 +79,16 @@ jest.mock('@components/Search/SearchContext', () => ({
     useSearchSelectionActions: jest.fn(() => ({clearSelectedTransactions: jest.fn()})),
 }));
 
-// HeaderWithBackButton stands in for the title row: it renders only its children, tagged so the test can
-// assert what landed on the title row and in which order.
-jest.mock('@components/HeaderWithBackButton', () => {
+// `Header` stands in for the title row: it renders only its children, tagged so the test can
+// assert what landed on the title row and in which order. Its primitives render nothing.
+jest.mock('@components/Header', () => {
     const reactModule = jest.requireActual<typeof React>('react');
     const {View} = jest.requireActual<{View: React.ComponentType<{testID?: string; children?: React.ReactNode}>}>('react-native');
-    return jest.fn(({children}: {children: React.ReactNode}) => reactModule.createElement(View, {testID: 'header-row'}, children));
+    const Header = jest.fn(({children}: {children: React.ReactNode}) => reactModule.createElement(View, {testID: 'header-row'}, children));
+    return {__esModule: true, default: Object.assign(Header, {BackButton: () => null, AvatarWithDisplayName: () => null})};
 });
+jest.mock('@components/Search/SearchRouter/SearchButton', () => jest.fn(() => null));
+jest.mock('@components/SidePanel/SidePanelButton', () => jest.fn(() => null));
 jest.mock('@components/HeaderLoadingBar', () => jest.fn(() => null));
 jest.mock('@components/MoneyReportHeaderActions', () => {
     const reactModule = jest.requireActual<typeof React>('react');

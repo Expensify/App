@@ -1,4 +1,4 @@
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import Modal from '@components/Modal';
 import ScreenWrapper from '@components/ScreenWrapper';
 import SelectionList from '@components/SelectionList';
@@ -111,7 +111,7 @@ function PushRowModal({
                 testID="PushRowModal"
                 forwardedFSClass={forwardedFSClass}
             >
-                <HeaderWithBackButton
+                <HeaderWithBackButtonAndTitle
                     title={headerTitle}
                     onBackButtonPress={onClose}
                 />

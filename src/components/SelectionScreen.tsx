@@ -24,7 +24,7 @@ import type {ListItemComponent} from './SelectionList/ListItem/types';
 import type {ConfirmButtonOptions, ListItem} from './SelectionList/types';
 
 import ErrorMessageRow from './ErrorMessageRow';
-import HeaderWithBackButton from './HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from './Header/composed/HeaderWithBackButtonAndTitle';
 import OfflineWithFeedback from './OfflineWithFeedback';
 import ScreenWrapper from './ScreenWrapper';
 import SelectionList from './SelectionList';
@@ -180,7 +180,7 @@ function SelectionScreen<T = string, TItem extends SelectorType<T> = SelectorTyp
                 enableEdgeToEdgeBottomSafeAreaPadding
                 testID={displayName}
             >
-                <HeaderWithBackButton
+                <HeaderWithBackButtonAndTitle
                     title={headerTitleAlreadyTranslated ?? (title ? translate(title) : '')}
                     onBackButtonPress={onBackButtonPress}
                 />

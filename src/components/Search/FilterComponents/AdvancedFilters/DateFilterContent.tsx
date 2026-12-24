@@ -1,5 +1,5 @@
 import Button from '@components/Button';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import DateFilterBase from '@components/Search/FilterComponents/DateFilterBase';
 import type {DateFilterBaseHandle} from '@components/Search/FilterComponents/DateFilterBase';
 import type {RangeDatePickerProps} from '@components/Search/FilterComponents/RangeDatePicker';
@@ -43,7 +43,7 @@ function DateFilterContent({baseFilterKey, value, selectedDateModifier, hasFeed,
     return (
         <>
             {!!selectedDateModifier && (
-                <HeaderWithBackButton
+                <HeaderWithBackButtonAndTitle
                     style={[styles.h10]}
                     subtitle={getDateModifierTitle(selectedDateModifier, '', translate)}
                     onBackButtonPress={() => dateFilterRef.current?.goBack()}
