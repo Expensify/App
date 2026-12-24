@@ -12,6 +12,7 @@ import {setNameValuePair} from '@userActions/User';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {hasOpenTravelCardSelector} from '@src/selectors/Card';
+import {policyNameSelector} from '@src/selectors/Policy';
 
 import {useEffect, useRef, useState} from 'react';
 
@@ -37,7 +38,7 @@ function SetDefaultWorkspaceFlow({policyID, onChanged, onDismiss}: SetDefaultWor
     const {showConfirmModal} = useConfirmModal();
     const {isOffline} = useNetwork();
     const [activePolicyID] = useOnyx(ONYXKEYS.NVP_ACTIVE_POLICY_ID);
-    const [activePolicyName] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${activePolicyID}`, {selector: (policy) => policy?.name});
+    const [activePolicyName] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${activePolicyID}`, {selector: policyNameSelector});
     const [hasOpenTravelCard] = useOnyx(ONYXKEYS.CARD_LIST, {selector: hasOpenTravelCardSelector});
     const [checkID] = useState(rand64);
     const [upcomingHotelStays] = useOnyx(`${ONYXKEYS.COLLECTION.UPCOMING_HOTEL_STAYS_FOR_DEFAULT_WORKSPACE_CHANGE}${policyID}`);
