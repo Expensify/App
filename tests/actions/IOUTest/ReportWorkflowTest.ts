@@ -6016,13 +6016,20 @@ describe('actions/IOU/ReportWorkflow', () => {
             await Onyx.clear();
         });
 
+        const getNewExpenseReport = async () => {
+            const allReports = await getOnyxValue(ONYXKEYS.COLLECTION.REPORT);
+            return Object.values(allReports ?? {}).find((report) => report?.chatReportID === expenseReport.chatReportID && report?.reportID !== expenseReport.reportID);
+        };
+
         it('the new expense report should be an outstanding report when approving partially', async () => {
+            // Given a submitted expense report on a workspace that requires approval
             await Onyx.set(ONYXKEYS.SESSION, {
                 email: adminEmail,
                 accountID: adminAccountID,
             });
 
-            const newExpenseReportID = approveMoneyRequest({
+            // When only part of the report is approved, which moves the rest to a new report
+            approveMoneyRequest({
                 personalDetailsByLogins: {},
                 rules: undefined,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -6045,7 +6052,8 @@ describe('actions/IOU/ReportWorkflow', () => {
             });
             await waitForBatchedUpdates();
 
-            const newExpenseReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${newExpenseReportID}`);
+            // Then the new report is outstanding, because it still has to be approved
+            const newExpenseReport = await getNewExpenseReport();
             expect(newExpenseReport?.stateNum).toBe(CONST.REPORT.STATE_NUM.SUBMITTED);
             expect(newExpenseReport?.statusNum).toBe(CONST.REPORT.STATUS_NUM.SUBMITTED);
         });
@@ -6098,7 +6106,7 @@ describe('actions/IOU/ReportWorkflow', () => {
 
             // When only the unheld expenses are approved
             const expenseReportTransactions = await getReportTransactionsFromOnyx(expenseReportWithHeldAmount.reportID);
-            const newExpenseReportID = approveMoneyRequest({
+            approveMoneyRequest({
                 expenseReportTransactions,
                 personalDetailsByLogins: {},
                 rules: undefined,
@@ -6126,7 +6134,7 @@ describe('actions/IOU/ReportWorkflow', () => {
             expect(approvedReport?.total).toBe(-600);
             expect(approvedReport?.reimbursableTotal).toBe(-600);
 
-            const heldReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${newExpenseReportID}`);
+            const heldReport = await getNewExpenseReport();
             expect(heldReport?.type).toBe(CONST.REPORT.TYPE.EXPENSE);
             expect(heldReport?.total).toBe(-400);
             expect(heldReport?.chatReportID).toBe(expenseReport.chatReportID);

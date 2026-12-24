@@ -520,7 +520,6 @@ function approveMoneyRequest(params: ApproveMoneyRequestFunctionParams) {
         playSound(SOUNDS.SUCCESS);
     }
     API.write(WRITE_COMMANDS.APPROVE_MONEY_REQUEST, parameters, mergeAdditionalPayOnyxData({optimisticData, successData, failureData}, additionalOnyxData));
-    return optimisticHoldReportID;
 }
 
 function determineIouReportID(chatReport: OnyxEntry<OnyxTypes.Report>, expenseReport: OnyxEntry<OnyxTypes.Report>): string | undefined {

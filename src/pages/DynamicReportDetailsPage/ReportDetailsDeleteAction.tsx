@@ -53,7 +53,6 @@ function ReportDetailsDeleteAction({reportID, caseID, requestData}: ReportDetail
             chatIOUReport,
             duplicateTransactions,
             duplicateTransactionViolations,
-            isSingleTransactionView,
             isMoneyRequestReportArchived,
             isChatIOUReportArchived,
             isArchivedIOUReport,
@@ -81,7 +80,6 @@ function ReportDetailsDeleteAction({reportID, caseID, requestData}: ReportDetail
                 chatIOUReport,
                 transactions: duplicateTransactions,
                 violations: duplicateTransactionViolations,
-                isSingleTransactionView,
                 isChatReportArchived: isMoneyRequestReportArchived,
                 isChatIOUReportArchived,
                 isArchivedIOUReport,
@@ -92,7 +90,7 @@ function ReportDetailsDeleteAction({reportID, caseID, requestData}: ReportDetail
                 getCurrencyDecimals,
             });
         } else if (iouTransactionID) {
-            const deleteResult = deleteTransactions([iouTransactionID], duplicateTransactions, duplicateTransactionViolations, undefined, isSingleTransactionView);
+            const deleteResult = deleteTransactions([iouTransactionID], duplicateTransactions, duplicateTransactionViolations);
             if (deleteResult.action === 'redirected') {
                 return;
             }
