@@ -221,16 +221,17 @@ describe.each([
     });
 
     it('redraws only the expense that was ticked or unchecked', async () => {
-        // Given an open group with one expense already ticked, so the first tick's one-off work is done
+        // Given an open group with nothing selected
         await renderOpenGroup();
-        await pressRow('1');
 
-        // When another expense is ticked
-        mockDrawnRows.length = 0;
-        await pressRow('3');
+        // When the first expense is ticked, and then another one
+        for (const id of ['1', '3']) {
+            mockDrawnRows.length = 0;
+            await pressRow(id);
 
-        // Then no other row is drawn again, because the cost of a click must not grow with the rows the group has loaded
-        expect(new Set(mockDrawnRows)).toEqual(new Set(['3']));
+            // Then no other row is drawn again, because drawing every loaded row on each click is what froze large groups
+            expect(new Set(mockDrawnRows)).toEqual(new Set([id]));
+        }
 
         // When it is unchecked
         mockDrawnRows.length = 0;
@@ -311,6 +312,8 @@ describe.each([
 
         // When the group is closed and opened again
         await toggleGroupOpen();
+        expect(screen.queryByLabelText('Collapse')).toBeNull();
+        expect(screen.getAllByLabelText('Expand')).not.toHaveLength(0);
         await toggleGroupOpen();
 
         // Then the same expenses are ticked, because the selection outlives the rows
