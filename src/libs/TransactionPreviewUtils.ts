@@ -2,7 +2,6 @@ import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 
 import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
-import ONYXKEYS from '@src/ONYXKEYS';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type * as OnyxTypes from '@src/types/onyx';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
@@ -73,7 +72,7 @@ const getReviewNavigationRoute = (
     setReviewDuplicatesKey(
         {
             ...comparisonResult.keep,
-            duplicates: duplicates.map((duplicate) => duplicate?.transactionID).filter(Boolean) as string[],
+            duplicates: duplicates.map((duplicate) => duplicate?.transactionID).filter((transactionID): transactionID is string => !!transactionID),
             transactionID: transaction?.transactionID,
             reportID: transaction?.reportID,
         },
@@ -540,32 +539,6 @@ function transactionHasRBR(
     return false;
 }
 
-/**
- * Compare two transactions by their RBR (Red Brick Road) status.
- * Transactions with RBR indicators are sorted before those without.
- * Returns 0 when both transactions have the same RBR status.
- */
-function compareByRBR(
-    a: OnyxTypes.Transaction,
-    b: OnyxTypes.Transaction,
-    violations: Record<string, OnyxTypes.TransactionViolations | undefined> | undefined,
-    currentUserEmail: string,
-    currentUserAccountID: number,
-    iouReport: OnyxEntry<OnyxTypes.Report>,
-    iouReportOwnerLogin: string | undefined,
-    policy: OnyxEntry<OnyxTypes.Policy>,
-    reportActions?: OnyxTypes.ReportActions,
-): number {
-    const aViolations = violations?.[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${a.transactionID}`] ?? [];
-    const bViolations = violations?.[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${b.transactionID}`] ?? [];
-    const aHasRBR = transactionHasRBR(a, aViolations, currentUserEmail, currentUserAccountID, iouReport, iouReportOwnerLogin, policy, reportActions);
-    const bHasRBR = transactionHasRBR(b, bViolations, currentUserEmail, currentUserAccountID, iouReport, iouReportOwnerLogin, policy, reportActions);
-    if (aHasRBR === bHasRBR) {
-        return 0;
-    }
-    return aHasRBR ? -1 : 1;
-}
-
 function getTransactionPreviewParticipantIDs(report: OnyxEntry<OnyxTypes.Report>, reportPreviewAction: OnyxEntry<OnyxTypes.ReportAction>) {
     return {
         managerID: report?.managerID ?? reportPreviewAction?.childManagerAccountID ?? CONST.DEFAULT_NUMBER_ID,
@@ -582,6 +555,5 @@ export {
     getUniqueActionErrorsForTransaction,
     formatLastFourPAN,
     transactionHasRBR,
-    compareByRBR,
 };
 export type {TranslationPathOrText};

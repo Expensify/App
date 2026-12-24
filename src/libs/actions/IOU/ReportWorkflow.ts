@@ -450,6 +450,7 @@ function approveMoneyRequest(params: ApproveMoneyRequestFunctionParams) {
             delegateAccountID,
             getCurrencyDecimals,
             rules,
+            iouReportTransactions: expenseReportTransactions,
         });
 
         // A vacation delegate can approve before the policy chat is ever loaded, so chatReport is missing.
@@ -1154,6 +1155,7 @@ function submitReport({
                           managerID,
                           stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
                           statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                          approvedAccountIDs: [],
                           nextStep: optimisticNextStep,
                           pendingFields: {
                               nextStep: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
@@ -1264,6 +1266,7 @@ function submitReport({
                 ...(isDEWPolicy
                     ? {}
                     : {
+                          approvedAccountIDs: expenseReport.approvedAccountIDs ?? null,
                           nextStep: expenseReport.nextStep ?? null,
                           pendingFields: {
                               nextStep: null,
@@ -1334,6 +1337,7 @@ function submitReport({
             delegateAccountID,
             getCurrencyDecimals,
             rules,
+            iouReportTransactions: expenseReportTransactions,
         });
 
         optimisticData.push(...holdReportOnyxData.optimisticData);

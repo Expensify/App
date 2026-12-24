@@ -553,6 +553,7 @@ type OriginalMessagePolicyChangeLog = {
 
     connectionName?: AllConnectionName;
     categoryName?: string;
+    vendorName?: string;
 
     /** Categories the members can see after a category visibility change, empty when they can see all categories */
     categoryNames?: string[];
@@ -1600,6 +1601,9 @@ type OriginalMessageExportIntegration = {
      * An list of URLs to the report in the integration for out of pocket expenses
      */
     reimbursableUrls?: string[];
+
+    /** Whether every record that the URLs link to already existed in the integration, so the export created none */
+    didReuseExistingRecords?: boolean;
 
     /**
      * A list of URLs to the Travel Billing Journal Entry records.

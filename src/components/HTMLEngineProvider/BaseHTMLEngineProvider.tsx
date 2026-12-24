@@ -213,6 +213,11 @@ function BaseHTMLEngineProvider({textSelectable = false, children, enableExperim
         'concierge-link': HTMLElementModel.fromCustomModel({tagName: 'concierge-link', contentModel: HTMLContentModel.textual}),
         'transaction-history-link': HTMLElementModel.fromCustomModel({tagName: 'transaction-history-link', contentModel: HTMLContentModel.textual}),
         'account-manager-link': HTMLElementModel.fromCustomModel({tagName: 'account-manager-link', contentModel: HTMLContentModel.textual}),
+        'explain-link': HTMLElementModel.fromCustomModel({
+            tagName: 'explain-link',
+            mixedUAStyles: {...styles.link},
+            contentModel: HTMLContentModel.textual,
+        }),
         'next-step': HTMLElementModel.fromCustomModel({
             tagName: 'next-step',
             mixedUAStyles: {...styles.textLabelSupporting, ...styles.lh16},

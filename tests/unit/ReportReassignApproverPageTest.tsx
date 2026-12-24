@@ -51,7 +51,6 @@ jest.mock(
         ({children}: {children: React.ReactNode}) =>
             children,
 );
-jest.mock('@components/HeaderWithBackButton', () => () => null);
 jest.mock('@components/RenderHTML', () => () => null);
 jest.mock('@components/SelectionList', () => jest.fn(() => null));
 jest.mock('@pages/ErrorPage/NotFoundPage', () => jest.fn(() => null));

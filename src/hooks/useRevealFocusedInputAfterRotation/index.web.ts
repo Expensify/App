@@ -9,6 +9,9 @@ import addViewportResizeListener from '@libs/VisualViewport';
 
 import {useEffect} from 'react';
 
+// Safari's floating address bar overlaps the visual viewport's edge, and a field's border sits outside its input
+const REVEAL_MARGIN = 16;
+
 function revealFocusedInput() {
     const focusedElement = document.activeElement;
     const viewport = window.visualViewport;
@@ -18,10 +21,14 @@ function revealFocusedInput() {
     }
 
     const {top, bottom} = focusedElement.getBoundingClientRect();
-    const visibleTop = viewport.offsetTop;
-    const visibleBottom = viewport.offsetTop + viewport.height;
+    // A visible area too short for the margins centers the input
+    const margin = Math.max(Math.min(REVEAL_MARGIN, (viewport.height - (bottom - top)) / 2), 0);
+    // While the keyboard is up, Safari's getBoundingClientRect counts from the scroll position, but its offsetTop doesn't
+    const viewportTop = viewport.pageTop - window.scrollY;
+    const visibleTop = viewportTop + margin;
+    const visibleBottom = viewportTop + viewport.height - margin;
     // When the visible area is shorter than the input, keep its start in view, as Safari does on focus
-    const shouldAlignTop = top < visibleTop || bottom - top > viewport.height;
+    const shouldAlignTop = top < visibleTop || bottom - top > visibleBottom - visibleTop;
     const scrollDistance = shouldAlignTop ? top - visibleTop : Math.max(bottom - visibleBottom, 0);
     if (Math.abs(scrollDistance) < 1) {
         return;
