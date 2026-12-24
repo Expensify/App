@@ -5263,7 +5263,7 @@ describe('TransactionUtils', () => {
 
                 const result = compareDuplicateTransactionFields({}, reviewingTransaction, duplicates, mockReport, undefined, policy, policyCategories);
 
-                expect(result.change.category).toEqual(expect.arrayContaining(['Travel', '']));
+                expect(result.change.category).toEqual(['Travel', '']);
             });
         });
 
@@ -5409,8 +5409,35 @@ describe('TransactionUtils', () => {
             const fakePolicy = {...createRandomPolicy(0), id: 'fakePolicyID', areTagsEnabled: true};
             const result = compareDuplicateTransactionFields(singleLevelPolicyTags, transaction1, [transaction2], fakeReport, undefined, fakePolicy, undefined);
 
-            expect(result.change.tag).toContain('Engineering');
-            expect(result.change.tag).toContain('');
+            expect(result.change.tag).toEqual(['Engineering', '']);
+        });
+
+        it.each([
+            {name: 'keeps valid choices when the other expense has missing fields', category: 'Travel', tag: 'Engineering'},
+            {name: 'treats explicitly blank and missing fields as equal', category: '', tag: ''},
+        ])('$name', ({category, tag}) => {
+            // Given a workspace with valid category and tag choices and a duplicate with both fields missing
+            const policy = {...mockPolicy, areCategoriesEnabled: true, areTagsEnabled: true};
+            const policyCategories = {Travel: {name: 'Travel', enabled: true}};
+            const policyTags = {
+                Department: {
+                    name: 'Department',
+                    required: false,
+                    orderWeight: 0,
+                    tags: {Engineering: {name: 'Engineering', enabled: true}},
+                },
+            };
+            const reviewingTransaction = generateTransaction({category, tag});
+            const duplicate = generateTransaction({category: undefined, tag: undefined});
+
+            // When deciding whether an omitted field should give the reviewer another choice
+            const result = compareDuplicateTransactionFields(policyTags, reviewingTransaction, [duplicate], mockReport, undefined, policy, policyCategories);
+
+            // Then missing values don't add a choice or replace the first expense's values
+            expect(result.change.category).toBeUndefined();
+            expect(result.change.tag).toBeUndefined();
+            expect(result.keep.category).toBe(category);
+            expect(result.keep.tag).toBe(tag);
         });
 
         describe('description field comparison', () => {
@@ -5493,6 +5520,35 @@ describe('TransactionUtils', () => {
         });
 
         describe('taxCode field comparison', () => {
+            it.each([false, true])('deduplicates a renamed tax code when a different rate is present: %s', (hasDifferentRate) => {
+                // Given expenses coded to the same tax rate before and after a rename
+                const previousTaxCode = 'id_OLD_VAT';
+                const currentTaxCode = 'id_VAT';
+                const otherTaxCode = 'id_OTHER_VAT';
+                const policy = {
+                    ...mockPolicy,
+                    taxRates: {
+                        ...CONST.DEFAULT_TAX,
+                        taxes: {
+                            [currentTaxCode]: {name: 'Standard VAT', value: '5%', previousTaxCodes: [previousTaxCode]},
+                            [otherTaxCode]: {name: 'Other VAT', value: '10%'},
+                        },
+                    },
+                };
+                const reviewingTransaction = generateTransaction({taxCode: previousTaxCode});
+                const duplicates = [generateTransaction({taxCode: currentTaxCode})];
+                if (hasDifferentRate) {
+                    duplicates.push(generateTransaction({taxCode: otherTaxCode}));
+                }
+
+                // When deciding whether the old and current codes represent separate tax choices
+                const result = compareDuplicateTransactionFields({}, reviewingTransaction, duplicates, mockReport, undefined, policy, undefined);
+
+                // Then the renamed rate is kept under its current code or appears once alongside the other rate
+                expect(result.keep.taxCode).toBe(hasDifferentRate ? undefined : currentTaxCode);
+                expect(result.change.taxCode).toEqual(hasDifferentRate ? [currentTaxCode, otherTaxCode] : undefined);
+            });
+
             it('should keep taxCode when all tax codes are the same', () => {
                 const reviewingTransaction = generateTransaction({
                     taxCode: 'id_TAX_EXEMPT',
@@ -5928,6 +5984,7 @@ describe('TransactionUtils', () => {
             });
 
             it('should filter out settled and approved transactions', () => {
+                // Given duplicates on open, approved, and reimbursed reports
                 const reviewingTransaction = generateTransaction({
                     merchant: 'Amazon',
                     reportID: FAKE_OPEN_REPORT_ID,
@@ -5942,14 +5999,17 @@ describe('TransactionUtils', () => {
                         merchant: 'Target',
                         reportID: FAKE_OPEN_REPORT_ID,
                     }),
+                    generateTransaction({
+                        merchant: 'Costco',
+                        reportID: FAKE_SETTLED_REPORT_ID,
+                    }),
                 ];
 
+                // When deciding whether expenses on approved or reimbursed reports can contribute merchant choices
                 const result = compareDuplicateTransactionFields({}, reviewingTransaction, duplicates, mockReport, undefined, mockPolicy, undefined);
 
-                // Should compare all transactions (Amazon, Best Buy, Target) since removeSettledAndApprovedTransactions
-                // checks the actual report state from Onyx, and in this case all reports may not be properly settled
-                expect(result.change.merchant).toBeDefined();
-                expect(result.change.merchant?.length).toBeGreaterThan(1);
+                // Then only the merchants from open reports are offered as choices
+                expect(result.change.merchant).toEqual(['Amazon', 'Target']);
             });
 
             it('should keep the review step order and show category choices in workspace order', () => {
