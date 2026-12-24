@@ -1,6 +1,6 @@
 import {findColumnName} from '@components/ImportColumn';
 
-import {getApproverColumnRole} from '@libs/importSpreadsheetUtils';
+import {getApproverColumnRole, getColumnPreview} from '@libs/importSpreadsheetUtils';
 
 import CONST from '@src/CONST';
 
@@ -108,5 +108,38 @@ describe('findColumnName', () => {
         // Then only the last approver the import reads gets a column
         expect(findColumnName(`Approver ${lastApprover}`)).toBe(getApproverColumnRole(lastApprover, 'approver'));
         expect(findColumnName(`Approver ${lastApprover + 1}`)).toBe('');
+    });
+});
+
+describe('getColumnPreview', () => {
+    it('joins the values under the header and skips blank ones', () => {
+        // Given a column with a header and a blank cell between its values
+        const column = ['Merchant', 'Coffee Shop', '  ', 'Taxi'];
+
+        // When the preview is built for a file that contains headers
+        // Then the header and the blank cell are left out, because the header is already shown above the preview
+        expect(getColumnPreview(column, true)).toBe('Coffee Shop, Taxi');
+    });
+
+    it('keeps the first row when the file has no header row', () => {
+        // Given a column whose first row is data
+        const column = ['Coffee Shop', 'Taxi'];
+
+        // When the preview is built for a file without headers
+        // Then the first row is part of the preview
+        expect(getColumnPreview(column, false)).toBe('Coffee Shop, Taxi');
+    });
+
+    it('stops after the values the preview can show, so a large file is not joined into one string', () => {
+        // Given a column with far more rows than the two visible preview lines can show
+        const column = ['Merchant', ...Array.from({length: 20000}, (_, index) => `Merchant ${index}`)];
+
+        // When the preview is built
+        const previewValues = getColumnPreview(column, true).split(', ');
+
+        // Then it holds only the first values, because laying out the whole column froze the mapping screen
+        expect(previewValues).toHaveLength(CONST.IMPORT_SPREADSHEET.COLUMN_PREVIEW_VALUE_COUNT);
+        expect(previewValues.at(0)).toBe('Merchant 0');
+        expect(previewValues.at(-1)).toBe(`Merchant ${CONST.IMPORT_SPREADSHEET.COLUMN_PREVIEW_VALUE_COUNT - 1}`);
     });
 });

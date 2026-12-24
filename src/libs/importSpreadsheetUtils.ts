@@ -329,6 +329,21 @@ function isEmptySpreadsheetColumn(column: string[]): boolean {
 }
 
 /**
+ * The text of a column's preview on the mapping screen: its first non-blank values, without the header row.
+ * It reads only as many values as the preview shows, so its cost doesn't grow with the number of rows in the file.
+ */
+function getColumnPreview(column: string[], containsHeader: boolean): string {
+    const previewValues: string[] = [];
+    for (let rowIndex = containsHeader ? 1 : 0; rowIndex < column.length && previewValues.length < CONST.IMPORT_SPREADSHEET.COLUMN_PREVIEW_VALUE_COUNT; rowIndex++) {
+        const value = String(column.at(rowIndex) ?? '');
+        if (value.trim() !== '') {
+            previewValues.push(value);
+        }
+    }
+    return previewValues.join(', ');
+}
+
+/**
  * Computes the complete company card CSV column mapping for a freshly uploaded file.
  *
  * A single deterministic pass is used - instead of letting each column auto-detect independently - so that a property
@@ -555,6 +570,7 @@ export {
     findDuplicateColumnLabel,
     generateColumnNames,
     getApproverColumnRole,
+    getColumnPreview,
     getCompanyCardColumnMappings,
     getImportedApprovers,
     isEmptySpreadsheetColumn,
