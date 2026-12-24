@@ -1,4 +1,4 @@
-/** Verifies when a chat picked in the search router opens: right after the popover is gone on wide web, before the router closes everywhere else. */
+/** Verifies when a chat picked in the search router opens: right after the popover is gone for an existing chat on wide web, before the router closes everywhere else. */
 import {act, render, screen} from '@testing-library/react-native';
 
 import {CurrentUserPersonalDetailsProvider} from '@components/CurrentUserPersonalDetailsProvider';
@@ -16,6 +16,8 @@ import Navigation from '@libs/Navigation/Navigation';
 import type {OptionData} from '@libs/ReportUtils';
 
 import {areAllModalsHidden} from '@userActions/Modal';
+import type * as ReportActionsModule from '@userActions/Report';
+import {navigateToAndOpenReport} from '@userActions/Report';
 
 import ComposeProviders from '@src/components/ComposeProviders';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -58,6 +60,10 @@ jest.mock('@hooks/useResponsiveLayout', () => jest.fn());
 jest.mock('@src/components/ConfirmedRoute.tsx');
 jest.mock('@src/libs/Log');
 jest.mock('@src/libs/API', () => ({write: jest.fn(), makeRequestWithSideEffects: jest.fn(), read: jest.fn()}));
+jest.mock('@userActions/Report', () => ({
+    ...jest.requireActual<typeof ReportActionsModule>('@userActions/Report'),
+    navigateToAndOpenReport: jest.fn(),
+}));
 jest.mock('@libs/Navigation/Navigation', () => ({
     navigate: jest.fn(),
     dismissModal: jest.fn(),
@@ -152,6 +158,24 @@ describe('SearchRouter opening a picked chat', () => {
         expect(Navigation.navigate).toHaveBeenCalledTimes(1);
         expect(Navigation.navigate).toHaveBeenCalledWith(REPORT_ROUTE);
         expect(wereModalsHiddenOnNavigate).toEqual([true]);
+    });
+
+    it('opens the chat with a person who has none before the popover closes on wide web', async () => {
+        // Given the search popover is open on a wide layout
+        await openSearchRouterModal(false);
+        const statesOnOpen: Array<{isRouterOnScreen: boolean; wereModalsHidden: boolean}> = [];
+        jest.mocked(navigateToAndOpenReport).mockImplementation(() => {
+            statesOnOpen.push({isRouterOnScreen: !!screen.queryByTestId('SearchRouter'), wereModalsHidden: areAllModalsHidden()});
+        });
+
+        // When the user picks a person without a chat. That chat opens on a timer, so closing the popover first would hand the cursor back to the old chat
+        act(() => mockOnListItemPress?.(createMock<OptionData>({login: 'new-person@example.com', keyForList: 'new-person@example.com', text: 'New person'})));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the chat is opened once while the popover is still open, as on narrow layouts, and the popover closes after that
+        expect(statesOnOpen).toEqual([{isRouterOnScreen: true, wereModalsHidden: false}]);
+        expect(screen.queryByTestId('SearchRouter')).toBeNull();
+        expect(Navigation.navigate).not.toHaveBeenCalled();
     });
 
     it('opens the chat before the router slides out on narrow web', async () => {
