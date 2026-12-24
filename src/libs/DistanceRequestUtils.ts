@@ -5,6 +5,7 @@ import CONST from '@src/CONST';
 import type {IOURequestType} from '@src/CONST';
 import type {LastSelectedDistanceRates, OnyxInputOrEntry, Transaction} from '@src/types/onyx';
 import type DefaultP2PMileageRate from '@src/types/onyx/DefaultP2PMileageRate';
+import type {PendingAction} from '@src/types/onyx/OnyxCommon';
 import type {RateAttributes, Unit} from '@src/types/onyx/Policy';
 import type Policy from '@src/types/onyx/Policy';
 import type {TransactionCustomUnit} from '@src/types/onyx/Transaction';
@@ -35,6 +36,9 @@ type MileageRate = {
     startDate?: string | null;
     endDate?: string | null;
     attributes?: RateAttributes;
+
+    /** Set while an edit to the rate, such as its deletion, waits for the server */
+    pendingAction?: PendingAction;
 };
 
 type CommuterExclusionData = Required<Pick<TransactionCustomUnit, 'commuterExclusion' | 'reimbursableDistance' | 'distanceUnit'>>;
@@ -78,6 +82,7 @@ function getMileageRates(policy: OnyxInputOrEntry<Policy>, includeDisabledRates 
             startDate: rate.startDate,
             endDate: rate.endDate,
             attributes: rate.attributes,
+            pendingAction: rate.pendingAction,
         };
     }
 
@@ -1151,6 +1156,53 @@ function compareRatesByDisplayName(a: RateNameFields, b: RateNameFields, localeC
     return localeCompare(a.name ?? '', b.name ?? '');
 }
 
+/** A rate's row in a list of rates */
+type DistanceRateListItem = {
+    text: string;
+    alternateText: string;
+    keyForList: string;
+    value: string | undefined;
+    isDisabled: boolean;
+    isSelected: boolean;
+};
+
+/**
+ * A rate's row in a list of rates: the rate's name over its value and the dates it applies to. A rate without a name
+ * shows its value as the title instead. `unit` and `currency` are the ones to show the value in.
+ */
+function getDistanceRateListItem({
+    rate,
+    unit,
+    currency,
+    isSelected,
+    translate,
+    toLocaleDigit,
+    getCurrencySymbol,
+    dateFnsLocale,
+}: {
+    rate: MileageRate;
+    unit: Unit | undefined;
+    currency: string | undefined;
+    isSelected: boolean;
+    translate: LocaleContextProps['translate'];
+    toLocaleDigit: LocaleContextProps['toLocaleDigit'];
+    getCurrencySymbol: CurrencyListActionsContextType['getCurrencySymbol'];
+    dateFnsLocale: DateFnsLocale | undefined;
+}): DistanceRateListItem {
+    const rateForDisplay = getFormattedRateValue(unit, rate.rate, currency, translate, toLocaleDigit, getCurrencySymbol);
+    const dateLabel = getRateDateLabel(rate, translate, dateFnsLocale);
+    const displayName = getRateDisplayName(rate);
+    return {
+        // A rate whose name is empty, or only its date suffix, shows its value as the title rather than a blank one.
+        text: displayName || rateForDisplay,
+        alternateText: [displayName ? rateForDisplay : '', dateLabel].filter(Boolean).join(` ${CONST.DOT_SEPARATOR} `),
+        keyForList: rate.customUnitRateID ?? rateForDisplay,
+        value: rate.customUnitRateID,
+        isDisabled: !rate.enabled,
+        isSelected,
+    };
+}
+
 export default {
     getDefaultMileageRate,
     getDistanceMerchant,
@@ -1195,6 +1247,7 @@ export default {
     getRateDisplayName,
     getRateNameWithDateSuffix,
     compareRatesByDisplayName,
+    getDistanceRateListItem,
 };
 
-export type {MileageRate, CommuterExclusionData, CommuterExclusionCustomUnitUpdate};
+export type {MileageRate, CommuterExclusionData, CommuterExclusionCustomUnitUpdate, DistanceRateListItem};

@@ -13185,6 +13185,32 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             `Chatten Sie mit Ihrer Kundenbetreuung in <a href="${href}">${adminReportName}</a>, um Hilfe zu erhalten`,
         default: `Schreiben Sie eine Nachricht an <concierge-link>${CONST.CONCIERGE_CHAT_NAME}</concierge-link> für Hilfe bei der Einrichtung`,
     },
+    todoStack: {
+        itemsLeft: ({count}: {count: number}) => ({
+            one: '1 übrig',
+            other: `${count} übrig`,
+        }),
+        ignoreForNow: 'Vorerst ignorieren',
+        viewExpense: 'Ausgabe anzeigen',
+        showPreviousComments: 'Frühere Kommentare anzeigen',
+        hidePreviousComments: 'Frühere Kommentare ausblenden',
+        allDoneTitle: 'Alles erledigt!',
+        allDoneDescription: 'Gute Arbeit.',
+    },
+    violationFixer: {
+        title: 'Ausgaben prüfen',
+        adminOnlyHint: 'Nur ein Admin kann das beheben. Ignoriere es vorerst.',
+        openExpenseHint: 'Öffne die Ausgabe, um das zu beheben, oder ignoriere sie vorerst',
+        limitHint: 'Verringere den Betrag oder füge einen Kommentar zur Erklärung hinzu',
+        addReason: 'Grund hinzufügen',
+        useScannedValue: ({value}: {value: string}) => `${value} verwenden`,
+        keepThisOne: 'Diese behalten',
+        attachReceipt: 'Beleg anhängen',
+        allDoneSkippedDescription: ({count}: {count: number}) => ({
+            one: 'Gute Arbeit. 1 übersprungene Ausgabe bleibt in deinen Aufgaben.',
+            other: `Gute Arbeit. ${count} übersprungene Ausgaben bleiben in deinen Aufgaben.`,
+        }),
+    },
     violations: {
         allTagLevelsRequired: 'Alle Tags erforderlich',
         autoReportedRejectedExpense: 'Diese Ausgabe wurde abgelehnt.',

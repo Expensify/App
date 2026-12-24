@@ -15,7 +15,7 @@ import {isPolicyFeatureEnabled} from '@libs/PolicyUtils/features';
 import {formatTaxRateName, isSelectableTaxCode, isTaxCodeCustomized, resolveCurrentTaxCode} from '@libs/PolicyUtils/tax';
 
 import CONST from '@src/CONST';
-import type {Policy, Rule, TaxRate, TaxRates, Transaction} from '@src/types/onyx';
+import type {Policy, Rule, TaxRate, TaxRates, Transaction, TransactionViolation} from '@src/types/onyx';
 import type {Unit} from '@src/types/onyx/Policy';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
@@ -283,6 +283,59 @@ function getTaxRateTitle(
 }
 
 /**
+ * Checks if the expense's stored tax value differs from the current value of the rate its tax code points to, which
+ * happens once the workspace changes or deletes that rate. The tax row then shows the value the expense stored.
+ */
+function hasTaxRateValueChanged(policy: OnyxEntry<Policy>, transaction: OnyxEntry<Transaction>): boolean {
+    const taxCode = transaction?.taxCode;
+    const taxValue = transaction?.taxValue;
+    if (!taxCode || taxValue === undefined) {
+        return false;
+    }
+    return policy?.taxRates?.taxes?.[resolveCurrentTaxCode(policy, taxCode)]?.value !== taxValue;
+}
+
+type TaxRemovalParams = {
+    transaction: OnyxEntry<Transaction>;
+    isTaxEnabled: boolean;
+    isDistance: boolean;
+    isPerDiem: boolean;
+    isTime: boolean;
+};
+
+/** Checks if the expense still carries a tax the user can see on it */
+function hasTransactionTaxData(transaction: OnyxEntry<Transaction>): boolean {
+    return !!transaction?.taxCode || !!transaction?.taxValue || !!transaction?.taxAmount;
+}
+
+/**
+ * Checks if the expense carries a tax although its workspace no longer tracks tax, so the tax row can only remove it.
+ * Time and per diem expenses never carry a tax.
+ */
+function shouldShowTaxDisabledAlert({transaction, isTaxEnabled, isPerDiem, isTime}: TaxRemovalParams): boolean {
+    return !isTaxEnabled && hasTransactionTaxData(transaction) && !isTime && !isPerDiem;
+}
+
+/**
+ * Checks if the tax row can only remove the expense's tax: the workspace no longer tracks tax, or the expense is a
+ * distance expense with an out-of-policy tax. A distance expense's tax comes from its rate, but a tax it carried over
+ * that the workspace no longer allows still has to be removable.
+ */
+function shouldShowTaxRemovalAlert(params: TaxRemovalParams & {violations: TransactionViolation[] | undefined}): boolean {
+    const hasTaxOutOfPolicyViolation = !!params.violations?.some((violation) => violation.name === CONST.VIOLATIONS.TAX_OUT_OF_POLICY);
+    return shouldShowTaxDisabledAlert(params) || (params.isDistance && hasTransactionTaxData(params.transaction) && hasTaxOutOfPolicyViolation);
+}
+
+/** Gets the copy of the modal that confirms removing an expense's tax */
+function getTaxRemovalConfirmCopy(translate: LocalizedTranslate, isTaxEnabled: boolean) {
+    return {
+        title: isTaxEnabled ? translate('violations.taxOutOfPolicy') : translate('iou.taxDisabledAlert.title'),
+        prompt: isTaxEnabled ? translate('workspace.taxes.deleteTaxConfirmation') : translate('iou.taxDisabledAlert.prompt'),
+        confirmText: translate('iou.taxDisabledAlert.confirmText'),
+    };
+}
+
+/**
  * Resolves the tax code an expense defaults to once the policy's category tax rules are applied, or undefined when no
  * rule can apply.
  */
@@ -366,8 +419,12 @@ export {
     getTaxCodeForDisplay,
     getTaxName,
     getTaxRateTitle,
+    getTaxRemovalConfirmCopy,
     getTaxValue,
     getWorkspaceTaxesSettingsName,
+    hasTaxRateValueChanged,
     hasTaxRateWithMatchingValue,
+    shouldShowTaxDisabledAlert,
+    shouldShowTaxRemovalAlert,
     transformedTaxRates,
 };

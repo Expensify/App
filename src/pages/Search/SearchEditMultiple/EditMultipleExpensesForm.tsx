@@ -3,6 +3,7 @@
  * page that renders them decides what saving does: Search edits saved expenses, the confirmation page edits drafts.
  */
 import AmountFormField from '@components/AmountFormField';
+import AttendeePills from '@components/AttendeePills';
 import Button from '@components/Button';
 import DatePicker from '@components/DatePicker';
 import DropdownField from '@components/DropdownField';
@@ -71,7 +72,6 @@ import {View} from 'react-native';
 
 import type {TransactionEditContext} from './SearchEditMultipleUtils';
 
-import SearchEditMultipleAttendeePills from './SearchEditMultipleAttendeePills';
 import SearchEditMultipleAttendeesDropdown from './SearchEditMultipleAttendeesDropdown';
 import SearchEditMultipleBooleanDropdown from './SearchEditMultipleBooleanDropdown';
 import SearchEditMultipleCategoryDropdown from './SearchEditMultipleCategoryDropdown';
@@ -661,7 +661,7 @@ function EditMultipleExpensesForm({
                             <DropdownField
                                 onVisibilityChange={setIsDropdownVisible}
                                 name={translate('iou.attendees')}
-                                valueComponent={hasDraftAttendees ? <SearchEditMultipleAttendeePills attendees={draftAttendees} /> : undefined}
+                                valueComponent={hasDraftAttendees ? <AttendeePills attendees={draftAttendees} /> : undefined}
                                 hasValueComponent={hasDraftAttendees}
                                 accessibilityLabel={
                                     hasDraftAttendees ? `${translate('iou.attendees')}, ${getAttendeesListDisplayString(draftAttendees, formatPhoneNumber, localeCompare)}` : undefined

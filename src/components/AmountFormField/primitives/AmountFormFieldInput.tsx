@@ -38,7 +38,7 @@ function AmountFormFieldInput({
     children,
 }: AmountFormFieldInputProps) {
     const styles = useThemeStyles();
-    const {errorText, formattedNumber, selection} = useAmountFormFieldState();
+    const {errorText, errorSize, formattedNumber, selection} = useAmountFormFieldState();
     const {handleKeyPress, handleSelectionChange, setNumber} = useAmountFormFieldActions();
 
     const handleInputKeyPress = (event: AmountEditingKeyPressEvent) => {
@@ -58,6 +58,7 @@ function AmountFormFieldInput({
             disabled={disabled}
             disableKeyboard={disableKeyboard}
             errorText={errorText}
+            errorSize={errorSize}
             inputMode={!keyboardType ? CONST.INPUT_MODE.DECIMAL : undefined}
             inputStyle={style}
             keyboardType={keyboardType ?? CONST.KEYBOARD_TYPE.DECIMAL_PAD}

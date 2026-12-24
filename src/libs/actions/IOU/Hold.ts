@@ -429,6 +429,24 @@ function putTransactionsOnHold({
 }
 
 /**
+ * The report's unheld totals once the expense's hold is removed, which add the expense back in. Returns nothing when the
+ * expense is in another currency than the report, whose totals the server then works out.
+ */
+function getUnheldReportTotals(iouReport: OnyxEntry<OnyxTypes.Report>, transaction: OnyxEntry<OnyxTypes.Transaction>) {
+    if (!iouReport || iouReport.currency !== transaction?.currency) {
+        return undefined;
+    }
+    const isExpenseReportLocal = isExpenseReport(iouReport);
+    const coefficient = isExpenseReportLocal ? -1 : 1;
+    const transactionAmount = getAmount(transaction, isExpenseReportLocal) * coefficient;
+    return {
+        unheldTotal: (iouReport.unheldTotal ?? 0) + transactionAmount,
+        unheldNonReimbursableTotal: !transaction?.reimbursable ? (iouReport.unheldNonReimbursableTotal ?? 0) + transactionAmount : iouReport.unheldNonReimbursableTotal,
+        unheldReimbursableTotal: transaction?.reimbursable ? getUnheldReimbursableTotal(iouReport) + transactionAmount : getUnheldReimbursableTotal(iouReport),
+    };
+}
+
+/**
  * Remove expense from HOLD
  */
 function unholdRequest({
@@ -499,18 +517,12 @@ function unholdRequest({
         },
     ];
 
-    if (iouReport && iouReport.currency === transaction?.currency) {
-        const isExpenseReportLocal = isExpenseReport(iouReport);
-        const coefficient = isExpenseReportLocal ? -1 : 1;
-        const transactionAmount = getAmount(transaction, isExpenseReportLocal) * coefficient;
+    const unheldReportTotals = getUnheldReportTotals(iouReport, transaction);
+    if (iouReport && unheldReportTotals) {
         optimisticData.push({
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`,
-            value: {
-                unheldTotal: (iouReport.unheldTotal ?? 0) + transactionAmount,
-                unheldNonReimbursableTotal: !transaction?.reimbursable ? (iouReport.unheldNonReimbursableTotal ?? 0) + transactionAmount : iouReport.unheldNonReimbursableTotal,
-                unheldReimbursableTotal: transaction?.reimbursable ? getUnheldReimbursableTotal(iouReport) + transactionAmount : getUnheldReimbursableTotal(iouReport),
-            },
+            value: unheldReportTotals,
         });
     }
 
@@ -1213,4 +1225,4 @@ function changeMoneyRequestHoldStatus({
     }
 }
 
-export {changeMoneyRequestHoldStatus, getReportFromHoldRequestsOnyxData, putOnHold, putTransactionsOnHold, unholdRequest};
+export {changeMoneyRequestHoldStatus, getReportFromHoldRequestsOnyxData, getUnheldReportTotals, putOnHold, putTransactionsOnHold, unholdRequest};

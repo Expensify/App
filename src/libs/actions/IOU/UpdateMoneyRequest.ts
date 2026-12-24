@@ -49,7 +49,7 @@ import {
 } from '@libs/TransactionUtils';
 import {removeTransactionFromDuplicateTransactionViolation} from '@libs/TransactionUtils/duplicates';
 import getTransactionRevertValues from '@libs/TransactionUtils/getTransactionRevertValues';
-import ViolationsUtils, {syncCustomUnitRateOutOfDateRangeViolation} from '@libs/Violations/ViolationsUtils';
+import ViolationsUtils, {removeStaleDistanceViolations, syncCustomUnitRateOutOfDateRangeViolation} from '@libs/Violations/ViolationsUtils';
 
 import {trackMerchantRuleSuggestion} from '@userActions/MerchantRuleSuggestion';
 import {buildOptimisticPolicyRecentlyUsedTags} from '@userActions/Policy/Tag';
@@ -1716,6 +1716,51 @@ function updateMoneyRequestDescription({
     });
 }
 
+/**
+ * The changes a new distance rate makes to an expense, as the rate update sends them. A rate in another unit also marks
+ * the merchant as changed, so the distance shows as pending until the server converts it.
+ */
+function getDistanceRateTransactionChanges({
+    transaction,
+    rateID,
+    policy,
+    created,
+    updatedTaxAmount,
+    updatedTaxCode,
+    updatedTaxValue,
+}: {
+    transaction: OnyxEntry<OnyxTypes.Transaction>;
+    rateID: string;
+    policy: OnyxEntry<OnyxTypes.Policy>;
+    created?: string;
+    updatedTaxAmount?: number;
+    updatedTaxCode?: string;
+    updatedTaxValue?: string;
+}): TransactionChanges {
+    const transactionChanges: TransactionChanges = {
+        customUnitRateID: rateID,
+        ...(created ? {created} : {}),
+        ...(typeof updatedTaxAmount === 'number' ? {taxAmount: updatedTaxAmount} : {}),
+        ...(updatedTaxCode ? {taxCode: updatedTaxCode} : {}),
+        ...(updatedTaxValue ? {taxValue: updatedTaxValue} : {}),
+    };
+
+    if (transaction?.transactionID) {
+        const existingDistanceUnit = transaction?.comment?.customUnit?.distanceUnit;
+        const newDistanceUnit = DistanceRequestUtils.getRateByCustomUnitRateID({
+            customUnitRateID: rateID,
+            policy,
+        })?.unit;
+
+        // If the distanceUnit is set and the rate is changed to one that has a different unit, mark the merchant as modified to make the distance field pending
+        if (existingDistanceUnit && newDistanceUnit && newDistanceUnit !== existingDistanceUnit) {
+            transactionChanges.merchant = getMerchant(transaction);
+        }
+    }
+
+    return transactionChanges;
+}
+
 /** Updates the distance rate of an expense */
 function updateMoneyRequestDistanceRate({
     translate,
@@ -1785,26 +1830,7 @@ function updateMoneyRequestDistanceRate({
     /** RNVP of `parentReport` */
     parentReportNameValuePairs: OnyxEntry<OnyxTypes.ReportNameValuePairs>;
 }) {
-    const transactionChanges: TransactionChanges = {
-        customUnitRateID: rateID,
-        ...(created ? {created} : {}),
-        ...(typeof updatedTaxAmount === 'number' ? {taxAmount: updatedTaxAmount} : {}),
-        ...(updatedTaxCode ? {taxCode: updatedTaxCode} : {}),
-        ...(updatedTaxValue ? {taxValue: updatedTaxValue} : {}),
-    };
-
-    if (transaction?.transactionID) {
-        const existingDistanceUnit = transaction?.comment?.customUnit?.distanceUnit;
-        const newDistanceUnit = DistanceRequestUtils.getRateByCustomUnitRateID({
-            customUnitRateID: rateID,
-            policy,
-        })?.unit;
-
-        // If the distanceUnit is set and the rate is changed to one that has a different unit, mark the merchant as modified to make the distance field pending
-        if (existingDistanceUnit && newDistanceUnit && newDistanceUnit !== existingDistanceUnit) {
-            transactionChanges.merchant = getMerchant(transaction);
-        }
-    }
+    const transactionChanges = getDistanceRateTransactionChanges({transaction, rateID, policy, created, updatedTaxAmount, updatedTaxCode, updatedTaxValue});
 
     let data: UpdateMoneyRequestData<UpdateMoneyRequestDataKeys>;
 
@@ -2616,9 +2642,6 @@ function getUpdateMoneyRequestParams(
             hasModifiedCategory && transactionChanges.category === ''
                 ? optimisticViolations.filter((violation) => violation.name !== CONST.VIOLATIONS.CATEGORY_OUT_OF_POLICY)
                 : optimisticViolations;
-        if (hasModifiedDistanceRate) {
-            optimisticViolations = optimisticViolations.filter((violation) => violation.name !== CONST.VIOLATIONS.CUSTOM_UNIT_RATE_OUT_OF_DATE_RANGE);
-        }
         // Clearing the tag can't be "out of policy"; strip it here since the recompute skips tag logic when tags
         // aren't required and the tag is now empty, which would otherwise leave the stale violation offline.
         optimisticViolations =
@@ -2626,15 +2649,10 @@ function getUpdateMoneyRequestParams(
         if (hasPendingWaypoints) {
             optimisticViolations = optimisticViolations.filter((violation) => violation.name !== CONST.VIOLATIONS.NO_ROUTE);
         }
-        if (hasModifiedDistanceRate || hasModifiedDistance || hasModifiedSelectedRouteKey || hasPendingWaypoints) {
-            // Clear stale distance-related violations while the server reprocesses.
-            // The server will re-evaluate and re-add any that legitimately apply.
-            optimisticViolations = optimisticViolations.filter(
-                (violation) =>
-                    !(violation.name === CONST.VIOLATIONS.MODIFIED_AMOUNT && violation.data?.type === CONST.MODIFIED_AMOUNT_VIOLATION_DATA.DISTANCE) &&
-                    violation.name !== CONST.VIOLATIONS.INCREASED_DISTANCE,
-            );
-        }
+        optimisticViolations = removeStaleDistanceViolations(optimisticViolations, {
+            hasModifiedRate: hasModifiedDistanceRate,
+            hasModifiedTrip: hasModifiedDistance || hasModifiedSelectedRouteKey || hasPendingWaypoints,
+        });
 
         const violationsOnyxData = ViolationsUtils.getViolationsOnyxData({
             updatedTransaction,
@@ -3091,6 +3109,7 @@ export {
     updateMoneyRequestCategory,
     updateMoneyRequestDescription,
     updateMoneyRequestDistanceRate,
+    getDistanceRateTransactionChanges,
     updateMoneyRequestAmountAndCurrency,
 };
 export type {UpdateMoneyRequestData, UpdateMoneyRequestDataKeys};

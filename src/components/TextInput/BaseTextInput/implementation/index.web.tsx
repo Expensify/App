@@ -57,6 +57,7 @@ function BaseTextInput({
     defaultValue = undefined,
     placeholder = '',
     errorText = '',
+    errorSize,
     icon = null,
     iconLeft = null,
     includeIconPadding = true,
@@ -636,6 +637,7 @@ function BaseTextInput({
                     <FormHelpMessage
                         nativeID={helpMessageTextID}
                         isError={!!errorText}
+                        size={errorSize}
                         message={inputHelpText}
                         shouldRenderMessageAsHTML={!errorText && shouldRenderHintAsHTML}
                         style={formSpacingStyles.fieldMessage}

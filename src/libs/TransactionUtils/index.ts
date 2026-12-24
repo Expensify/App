@@ -11,6 +11,7 @@ import {isTravelCardTransaction} from '@libs/CardUtils';
 import type {MachineDateFormat} from '@libs/DateUtils';
 import DateUtils from '@libs/DateUtils';
 import DistanceRequestUtils from '@libs/DistanceRequestUtils';
+import type {MileageRate} from '@libs/DistanceRequestUtils';
 import {roundToTwoDecimalPlaces} from '@libs/NumberUtils';
 import Parser from '@libs/Parser';
 import {
@@ -91,9 +92,13 @@ import {
     getEnabledTaxRateCount,
     getTaxName,
     getTaxRateTitle,
+    getTaxRemovalConfirmCopy,
     getTaxValue,
     getWorkspaceTaxesSettingsName,
+    hasTaxRateValueChanged,
     hasTaxRateWithMatchingValue,
+    shouldShowTaxDisabledAlert,
+    shouldShowTaxRemovalAlert,
     transformedTaxRates,
 } from './tax';
 import {
@@ -1182,6 +1187,16 @@ function getRecentTransactions(transactions: Record<string, string>, size = 2): 
 }
 
 /**
+ * Whether the expense's distance at the given rate stays within the largest amount the server accepts. The distance is
+ * read in the expense's own unit and converted to the rate's, since the new rate may be in the other unit.
+ */
+function isDistanceRateWithinLimit(transaction: OnyxEntry<Transaction>, rate: MileageRate | undefined): boolean {
+    const distanceInMeters = getDistanceInMeters(transaction, DistanceRequestUtils.getDistanceUnit(transaction, rate));
+    const distanceInRateUnits = DistanceRequestUtils.convertDistanceUnit(distanceInMeters, rate?.unit ?? CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES);
+    return DistanceRequestUtils.isDistanceAmountWithinLimit(distanceInRateUnits, rate?.rate ?? 0);
+}
+
+/**
  * Check if transaction is on hold
  */
 function isOnHold(transaction: OnyxEntry<Transaction>): boolean {
@@ -1633,7 +1648,11 @@ export {
     getDistanceRateTaxUpdates,
     getTaxName,
     getTaxRateTitle,
+    getTaxRemovalConfirmCopy,
+    hasTaxRateValueChanged,
     hasTaxRateWithMatchingValue,
+    shouldShowTaxDisabledAlert,
+    shouldShowTaxRemovalAlert,
     getEnabledTaxRateCount,
     getUpdatedTransaction,
     getClearedPendingFields,
@@ -1708,6 +1727,7 @@ export {
     getSubmitBlockReason,
     showSubmitBlockModal,
     isOnHold,
+    isDistanceRateWithinLimit,
     getWaypoints,
     isAmountMissing,
     isMerchantMissing,

@@ -943,6 +943,73 @@ describe('actions/IOU/BulkEdit', () => {
             canEditFieldSpy.mockRestore();
         });
 
+        it('removes the edited expense from the duplicate violation of the expense it duplicated', async () => {
+            // Given two expenses flagged as duplicates of each other, where only the first one is edited
+            const transactionID = 'edited-duplicate';
+            const duplicateTransactionID = 'other-duplicate';
+            // The duplicate check reads this report from Onyx, so it must not be one an earlier test left there
+            const iouReportID = 'duplicates-report';
+            const policy = createRandomPolicy(1, CONST.POLICY.TYPE.TEAM);
+            const iouReport: Report = {
+                ...createRandomReport(2, undefined),
+                reportID: iouReportID,
+                policyID: policy.id,
+                type: CONST.REPORT.TYPE.EXPENSE,
+            };
+            const transactions = {
+                [`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`]: {...createRandomTransaction(1), transactionID, reportID: iouReportID, created: '2026-01-01'},
+                [`${ONYXKEYS.COLLECTION.TRANSACTION}${duplicateTransactionID}`]: {
+                    ...createRandomTransaction(2),
+                    transactionID: duplicateTransactionID,
+                    reportID: iouReportID,
+                    created: '2026-01-01',
+                },
+            };
+            const violations = {
+                [`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transactionID}`]: [
+                    {name: CONST.VIOLATIONS.DUPLICATED_TRANSACTION, type: CONST.VIOLATION_TYPES.VIOLATION, data: {duplicates: [duplicateTransactionID]}},
+                ],
+                [`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${duplicateTransactionID}`]: [
+                    {name: CONST.VIOLATIONS.DUPLICATED_TRANSACTION, type: CONST.VIOLATION_TYPES.VIOLATION, data: {duplicates: [transactionID]}},
+                ],
+            };
+            const duplicateViolationsKey = `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${duplicateTransactionID}` as const;
+            await Onyx.set(duplicateViolationsKey, violations[duplicateViolationsKey]);
+            const canEditFieldSpy = jest.spyOn(require('@libs/ReportUtils'), 'canEditFieldOfMoneyRequest').mockReturnValue(true);
+            try {
+                // When the first expense's date changes, so the two no longer match
+                updateMultipleMoneyRequests({
+                    translate: translateLocal,
+                    isVendorMatchingBetaEnabled: false,
+                    personalDetailsList: undefined,
+                    transactionIDs: [transactionID],
+                    changes: {created: '2026-02-01'},
+                    policy,
+                    reports: {[`${ONYXKEYS.COLLECTION.REPORT}${iouReportID}`]: iouReport},
+                    transactions,
+                    reportActions: {},
+                    policyCategories: undefined,
+                    policyTags: {},
+                    violations,
+                    hash: undefined,
+                    currentUserAccountID: RORY_ACCOUNT_ID,
+                    delegateAccountID: undefined,
+                    getCurrencyDecimals: getCurrencyDecimalsLocal,
+                    getCurrencySymbol: getCurrencySymbolLocal,
+                    rules: undefined,
+                });
+
+                await waitForBatchedUpdates();
+
+                // Then the other expense loses its duplicate violation too, as the single-field date update does
+                const duplicateViolations = await getOnyxValue(duplicateViolationsKey);
+                expect(duplicateViolations?.map((violation) => violation.name) ?? []).not.toContain(CONST.VIOLATIONS.DUPLICATED_TRANSACTION);
+            } finally {
+                canEditFieldSpy.mockRestore();
+                await Onyx.set(duplicateViolationsKey, null);
+            }
+        });
+
         it('removes CATEGORY_OUT_OF_POLICY violation optimistically when category is cleared', async () => {
             const transactionID = 'transaction-1';
             const transactionThreadReportID = 'thread-1';
@@ -1005,6 +1072,69 @@ describe('actions/IOU/BulkEdit', () => {
             const violationNames = updatedViolations?.map((v) => v.name) ?? [];
             expect(violationNames).not.toContain(CONST.VIOLATIONS.CATEGORY_OUT_OF_POLICY);
 
+            canEditFieldSpy.mockRestore();
+        });
+
+        it('sends an empty tag and removes TAG_OUT_OF_POLICY optimistically when a single-level tag is deleted', () => {
+            // Given an expense whose only tag the workspace no longer allows, with tags turned off
+            const transactionID = 'transaction-tag-delete-1';
+            const iouReportID = 'iou-tag-delete-1';
+            const policy = {...createRandomPolicy(81, CONST.POLICY.TYPE.TEAM), areTagsEnabled: false, requiresTag: false, hasMultipleTagLists: false};
+            const iouReport: Report = {
+                ...createRandomReport(81, undefined),
+                reportID: iouReportID,
+                policyID: policy.id,
+                type: CONST.REPORT.TYPE.EXPENSE,
+            };
+            const transaction: Transaction = {
+                ...createRandomTransaction(1),
+                transactionID,
+                reportID: iouReportID,
+                transactionThreadReportID: 'thread-tag-delete-1',
+                tag: 'OldTag',
+            };
+            const policyTagList = {Tag: {name: 'Tag', orderWeight: 0, required: false, tags: {OldTag: {name: 'OldTag', enabled: false}}}};
+            const violations = {
+                [`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transactionID}`]: [{name: CONST.VIOLATIONS.TAG_OUT_OF_POLICY, type: CONST.VIOLATION_TYPES.VIOLATION}],
+            };
+            const canEditFieldSpy = jest.spyOn(require('@libs/ReportUtils'), 'canEditFieldOfMoneyRequest').mockReturnValue(true);
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls
+            const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
+
+            // When the tag is deleted through the per-level changes, as the violation fixer and the tag row do
+            updateMultipleMoneyRequests({
+                translate: translateLocal,
+                isVendorMatchingBetaEnabled: false,
+                personalDetailsList: undefined,
+                transactionIDs: [transactionID],
+                changes: {},
+                bulkEditTagChanges: Object.fromEntries([[0, '']]),
+                policy,
+                reports: {[`${ONYXKEYS.COLLECTION.REPORT}${iouReportID}`]: iouReport},
+                transactions: {[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`]: transaction},
+                reportActions: {},
+                policyCategories: undefined,
+                policyTags: {[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${policy.id}`]: policyTagList},
+                violations,
+                hash: undefined,
+                currentUserAccountID: RORY_ACCOUNT_ID,
+                delegateAccountID: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                getCurrencySymbol: getCurrencySymbolLocal,
+                rules: undefined,
+            });
+
+            // Then the empty tag reaches the server, and the violation it fixed is gone right away
+            const updates = getBulkEditUpdates(writeSpy);
+            expect(updates.tag).toBe('');
+            const [, , onyxData] = getRequiredWriteCall(writeSpy.mock.calls, 0);
+            const violationsUpdate = getRequiredOnyxUpdates(onyxData, 'optimisticData').find(
+                (update) => isObject(update) && update.key === `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transactionID}`,
+            );
+            const optimisticViolations = isObject(violationsUpdate) && Array.isArray(violationsUpdate.value) ? violationsUpdate.value : [];
+            expect(optimisticViolations).not.toContainEqual(expect.objectContaining({name: CONST.VIOLATIONS.TAG_OUT_OF_POLICY}));
+
+            writeSpy.mockRestore();
             canEditFieldSpy.mockRestore();
         });
 

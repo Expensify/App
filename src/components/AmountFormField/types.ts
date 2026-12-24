@@ -1,4 +1,5 @@
 import type {AmountEditingKeyPressEvent, AmountEditingRef} from '@components/AmountEditingController/types';
+import type {FormHelpMessageSize} from '@components/FormHelpMessage';
 import type {BaseTextInputProps, BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 
 import type {ForwardedRef, ReactNode} from 'react';
@@ -24,6 +25,9 @@ type AmountFormFieldProps = {
 
     /** Error message rendered by the text input. */
     errorText?: string;
+
+    /** Size of the dot before `errorText`. `compact` is the small dot of expense rows, for a screen that lists several errors close together */
+    errorSize?: FormHelpMessageSize;
 
     /** Ref exposing the number editing imperative API. */
     ref?: ForwardedRef<AmountFormFieldRef>;

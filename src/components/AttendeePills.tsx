@@ -1,9 +1,7 @@
 /**
- * The attendees the bulk edit draft holds, as the avatar pills the expense form's attendees row shows, so the
- * attendees row on Edit multiple matches every other attendees row in the new field style.
+ * Attendees as the avatar pills the expense form's attendees row shows, for a row that holds attendees that aren't saved
+ * yet, such as a bulk edit or a violation fix waiting for Next. Names and avatars come from the live personal details.
  */
-import UserPills from '@components/UserPills';
-
 import useLocalize from '@hooks/useLocalize';
 import {usePersonalDetailsForLogins} from '@hooks/usePersonalDetails';
 
@@ -13,17 +11,18 @@ import type {Attendee} from '@src/types/onyx/IOU';
 
 import React from 'react';
 
-type SearchEditMultipleAttendeePillsProps = {
-    /** Attendees the bulk edit draft holds */
+import UserPills from './UserPills';
+
+type AttendeePillsProps = {
     attendees: Attendee[];
 };
 
-function SearchEditMultipleAttendeePills({attendees}: SearchEditMultipleAttendeePillsProps) {
+function AttendeePills({attendees}: AttendeePillsProps) {
     const {localeCompare} = useLocalize();
     const attendeeLogins = getAttendeeLogins(attendees);
     const [attendeePersonalDetails] = usePersonalDetailsForLogins(attendeeLogins);
 
-    // The draft only stores what was picked, so names and avatars are filled in from the live personal details.
+    // A draft only stores what was picked, so names and avatars are filled in from the live personal details.
     const enrichedAttendees = enrichAndSortAttendees(attendees, attendeePersonalDetails, localeCompare) ?? [];
 
     return (
@@ -38,4 +37,4 @@ function SearchEditMultipleAttendeePills({attendees}: SearchEditMultipleAttendee
     );
 }
 
-export default SearchEditMultipleAttendeePills;
+export default AttendeePills;

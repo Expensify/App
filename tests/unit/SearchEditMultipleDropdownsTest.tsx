@@ -2,6 +2,7 @@ import {act, render, screen} from '@testing-library/react-native';
 
 import type {AnchoredSelectionListPopoverProps} from '@components/AnchoredSelectionListPopover';
 import type {AttendeePickerModalProps} from '@components/AttendeePicker/AttendeePickerModal';
+import AttendeePills from '@components/AttendeePills';
 import ComposeProviders from '@components/ComposeProviders';
 import type {DropdownFieldRenderProps} from '@components/DropdownField';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
@@ -9,7 +10,6 @@ import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import type TagPickerModal from '@components/TagPicker/TagPickerModal';
 import type {TaxPickerModalProps} from '@components/TaxPicker/TaxPickerModal';
 
-import SearchEditMultipleAttendeePills from '@pages/Search/SearchEditMultiple/SearchEditMultipleAttendeePills';
 import SearchEditMultipleAttendeesDropdown from '@pages/Search/SearchEditMultiple/SearchEditMultipleAttendeesDropdown';
 import SearchEditMultipleBooleanDropdown from '@pages/Search/SearchEditMultiple/SearchEditMultipleBooleanDropdown';
 import type {BooleanOption} from '@pages/Search/SearchEditMultiple/SearchEditMultipleBooleanDropdown';
@@ -398,7 +398,7 @@ describe('SearchEditMultiple dropdowns', () => {
             // When the attendees row renders its value
             render(
                 <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
-                    <SearchEditMultipleAttendeePills attendees={[bob, alice]} />
+                    <AttendeePills attendees={[bob, alice]} />
                 </ComposeProviders>,
             );
             await waitForBatchedUpdates();

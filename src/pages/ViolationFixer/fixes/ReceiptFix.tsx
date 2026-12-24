@@ -1,0 +1,41 @@
+import Button from '@components/Button';
+
+import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
+import useLocalize from '@hooks/useLocalize';
+
+import attachTodoCardReceipt from '@pages/TodoStack/attachTodoCardReceipt';
+
+import CONST from '@src/CONST';
+
+import React from 'react';
+
+import type ViolationFixProps from './types';
+
+import useViolationMessages from './useViolationMessages';
+import ViolationMessageList from './ViolationMessageList';
+
+/**
+ * The missing-receipt row on a violation fixer card. Attaching opens the expense's receipt step, which saves the
+ * receipt right away rather than waiting for Next.
+ */
+function ReceiptFix({fix, data}: ViolationFixProps) {
+    const {translate} = useLocalize();
+    const icons = useMemoizedLazyExpensifyIcons(['Plus']);
+    const messages = useViolationMessages(fix.violations, data);
+
+    return (
+        <ViolationMessageList messages={messages}>
+            <Button
+                size={CONST.BUTTON_SIZE.SMALL}
+                onPress={() => attachTodoCardReceipt(data)}
+                isDisabled={!data.transaction}
+                sentryLabel={CONST.SENTRY_LABEL.VIOLATION_FIXER.ATTACH_RECEIPT}
+            >
+                <Button.Icon src={icons.Plus} />
+                <Button.Text>{translate('violationFixer.attachReceipt')}</Button.Text>
+            </Button>
+        </ViolationMessageList>
+    );
+}
+
+export default ReceiptFix;

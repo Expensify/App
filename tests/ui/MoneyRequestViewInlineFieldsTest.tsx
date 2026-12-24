@@ -742,7 +742,9 @@ describe('saved expense inline fields', () => {
             render(amountField(0, CONST.CURRENCY.USD, true));
             await waitForBatchedUpdatesWithAct();
 
-            // When another currency is picked before any amount is typed
+            // When another currency is picked before any amount is typed. The currency list mounts once its button is pressed.
+            fireEvent.press(screen.getByLabelText(new RegExp(`${CONST.CURRENCY.USD}$`)));
+            await waitForBatchedUpdatesWithAct();
             act(() => mockPickCurrency?.('JPY'));
             await waitForBatchedUpdatesWithAct();
 

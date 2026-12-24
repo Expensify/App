@@ -1,13 +1,11 @@
+import DistanceRatePicker from '@components/DistanceRatePicker';
 import FormHelpMessage from '@components/FormHelpMessage';
-import SelectionList from '@components/SelectionList';
-import SingleSelectListItem from '@components/SelectionList/ListItem/SingleSelectListItem';
 import Text from '@components/Text';
 
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useDelegateAccountID from '@hooks/useDelegateAccountID';
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
-import useInitialSelection from '@hooks/useInitialSelection';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
@@ -35,8 +33,7 @@ import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {isMovingTransactionFromTrackExpense as isMovingTransactionFromTrackExpenseUtil, shouldUseTransactionDraft} from '@libs/IOUUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import {getGroupPaidPolicies, isGroupPolicyByType, isTaxTrackingEnabled} from '@libs/PolicyUtils';
-import moveInitialSelectionToTop from '@libs/SelectionListOrderUtils';
-import {getCurrency, getDistanceInMeters, getDistanceRateTaxUpdates, getRateID, isDistanceRequest as isDistanceRequestTransactionUtils, isExpenseUnreported} from '@libs/TransactionUtils';
+import {getDistanceRateTaxUpdates, getRateID, isDistanceRateWithinLimit, isDistanceRequest as isDistanceRequestTransactionUtils, isExpenseUnreported} from '@libs/TransactionUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -90,7 +87,7 @@ function DynamicIOURequestStepDistanceRate({
     const {policyForMovingExpenses} = usePolicyForMovingExpenses();
 
     const styles = useThemeStyles();
-    const {translate, toLocaleDigit, localeCompare, dateFnsLocale} = useLocalize();
+    const {translate} = useLocalize();
     const {isOffline} = useNetwork();
     const isEditing = action === CONST.IOU.ACTION.EDIT;
     const isEditingSplit = (iouType === CONST.IOU.TYPE.SPLIT || iouType === CONST.IOU.TYPE.SPLIT_EXPENSE) && isEditing;
@@ -121,7 +118,6 @@ function DynamicIOURequestStepDistanceRate({
     const shouldShowTax = isTaxTrackingEnabled(isPolicyExpenseChat || isTrackExpense || isExpenseUnreported(currentTransaction), policy, isDistanceRequest);
 
     const currentRateID = getRateID(currentTransaction);
-    const transactionCurrency = getCurrency(currentTransaction);
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const delegateAccountID = useDelegateAccountID();
     const currentUserAccountIDParam = currentUserPersonalDetails.accountID;
@@ -140,7 +136,6 @@ function DynamicIOURequestStepDistanceRate({
     const rates = DistanceRequestUtils.getMileageRates(policy, false, currentRateID);
     const isMovingTransactionFromTrackExpense = isMovingTransactionFromTrackExpenseUtil(action);
     const transactionUnit = transaction?.comment?.customUnit?.distanceUnit;
-    const sortedRates = Object.values(rates).sort((a, b) => DistanceRequestUtils.compareRatesByDisplayName(a, b, localeCompare));
 
     const navigateBack = () => {
         Navigation.goBack(backTo);
@@ -150,60 +145,19 @@ function DynamicIOURequestStepDistanceRate({
         Navigation.goBack(backTo, {shouldSkipFocusRestore: true});
     };
 
-    const options = sortedRates.map((rate) => {
-        const hasUnitMismatchForMovingTrackExpense = isMovingTransactionFromTrackExpense && transactionUnit !== rate.unit;
-        const unit =
-            currentTransaction?.comment?.customUnit?.customUnitRateID === rate.customUnitRateID && !hasUnitMismatchForMovingTrackExpense
-                ? DistanceRequestUtils.getDistanceUnit(currentTransaction, rate)
-                : rate.unit;
-        const effectiveRateID = draftRateID ?? pendingRateID ?? currentRateID;
-        const isSelected = effectiveRateID
-            ? effectiveRateID === rate.customUnitRateID && !hasUnitMismatchForMovingTrackExpense
-            : DistanceRequestUtils.getDefaultMileageRate(policy)?.customUnitRateID === rate.customUnitRateID;
-        const rateForDisplay = DistanceRequestUtils.getFormattedRateValue(unit, rate.rate, isSelected ? transactionCurrency : rate.currency, translate, toLocaleDigit, getCurrencySymbol);
-        const dateLabel = DistanceRequestUtils.getRateDateLabel(rate, translate, dateFnsLocale);
-        const alternateText = [rate.name ? rateForDisplay : '', dateLabel].filter(Boolean).join(' • ');
-        return {
-            text: DistanceRequestUtils.getRateDisplayName(rate) ?? rateForDisplay,
-            alternateText,
-            keyForList: rate.customUnitRateID ?? rateForDisplay,
-            value: rate.customUnitRateID,
-            isDisabled: !rate.enabled,
-            isSelected,
-        };
-    });
-
     const shouldShowNotFoundPage = useShowNotFoundPageInIOUStep(action, iouType, reportActionID, report, currentTransaction);
-
-    // Pin the rate that was selected when the list opened to the top so it stays visible and doesn't move
-    // while browsing. Freeze it for the open cycle so picking an over-limit rate (which keeps the list
-    // mounted via pendingRateID) doesn't repin the list.
-    const initiallySelectedRateID = currentRateID || DistanceRequestUtils.getDefaultMileageRate(policy)?.customUnitRateID;
-    const pinnedRateID = useInitialSelection(initiallySelectedRateID, {resetOnFocus: true});
-    const orderedOptions = moveInitialSelectionToTop(options, pinnedRateID ? [pinnedRateID] : []);
 
     async function selectDistanceRate(customUnitRateID: string) {
         // Validate that the new rate combined with the existing distance doesn't exceed the backend limit.
         // This check runs before any state updates so that an invalid rate doesn't modify tax or rate state.
-        const newRate = rates[customUnitRateID]?.rate ?? 0;
-
-        // Use the newly selected rate's unit directly rather than getDistanceUnit(), which
-        // prefers the transaction's stored unit.  When a user switches from a miles-based
-        // rate to a km-based rate, validation must use the *new* rate's unit so the
-        // distance-to-amount calculation is correct.
-        const selectedRateUnit = rates[customUnitRateID]?.unit ?? CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES;
-
-        // Read distance in meters using the *transaction's current* unit (so the raw
-        // quantity stored on the transaction is interpreted correctly), then convert to
-        // the selected rate's unit for the limit check.
-        const currentUnit = DistanceRequestUtils.getDistanceUnit(currentTransaction, rates[customUnitRateID]);
-        const distanceInMeters = getDistanceInMeters(currentTransaction, currentUnit);
-        const distanceInUnits = DistanceRequestUtils.convertDistanceUnit(distanceInMeters, selectedRateUnit);
-        if (!DistanceRequestUtils.isDistanceAmountWithinLimit(distanceInUnits, newRate)) {
+        if (!isDistanceRateWithinLimit(currentTransaction, rates[customUnitRateID])) {
             setPendingRateID(customUnitRateID);
             setFormError(translate('iou.error.distanceAmountTooLargeReduceRate'));
             return;
         }
+
+        const selectedRateUnit = rates[customUnitRateID]?.unit ?? CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES;
+        const currentUnit = DistanceRequestUtils.getDistanceUnit(currentTransaction, rates[customUnitRateID]);
 
         let taxAmount;
         let taxRateExternalID;
@@ -322,23 +276,21 @@ function DynamicIOURequestStepDistanceRate({
                 />
             )}
 
-            <SelectionList
-                data={orderedOptions}
-                ListItem={SingleSelectListItem}
-                onSelectRow={({value}) => {
+            <DistanceRatePicker
+                policy={policy}
+                transaction={currentTransaction}
+                selectedRateID={draftRateID ?? pendingRateID ?? currentRateID}
+                onSelectRow={(customUnitRateID) => {
                     if (!isEditing) {
-                        selectDistanceRate(value ?? '');
+                        selectDistanceRate(customUnitRateID);
                         return;
                     }
                     // Clear a previous over-limit error so it doesn't linger against a rate the user has moved away from.
                     setFormError('');
-                    setDraftRateID(value);
+                    setDraftRateID(customUnitRateID);
                 }}
+                shouldMatchExpenseUnit={isMovingTransactionFromTrackExpense}
                 confirmButtonOptions={confirmButtonOptions}
-                shouldSingleExecuteRowSelect
-                initiallyFocusedItemKey={pinnedRateID}
-                shouldScrollToFocusedIndexOnMount={false}
-                shouldUpdateFocusedIndex
             />
         </StepScreenWrapper>
     );

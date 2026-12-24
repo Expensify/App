@@ -441,6 +441,30 @@ function getUpdatedTransactionTag({
 }
 
 /**
+ * Writes the tags picked for several tag lists into an expense's tag, in list order, so a picked parent clears its
+ * dependent levels before a level below it is written. `tagChanges` maps each edited list's index to its picked tag.
+ */
+function applyTagChanges(
+    transactionTag: string,
+    tagChanges: Record<string, string>,
+    params: Omit<UpdatedTransactionTagParams, 'transactionTag' | 'selectedTagName' | 'currentTag' | 'tagListIndex'>,
+): string {
+    let updatedTag = transactionTag;
+    for (const tagListIndex of Object.keys(tagChanges)
+        .map(Number)
+        .sort((first, second) => first - second)) {
+        updatedTag = getUpdatedTransactionTag({
+            ...params,
+            transactionTag: updatedTag,
+            selectedTagName: tagChanges[tagListIndex] ?? '',
+            currentTag: '',
+            tagListIndex,
+        });
+    }
+    return updatedTag;
+}
+
+/**
  * Gets enabled tags filtered by parent tag at a specific index level.
  *
  * Filters the policy tags to return only enabled tags whose parent tag filter
@@ -467,5 +491,5 @@ function getEnabledTags(tags: PolicyTags | null | undefined, tag: string, index:
     });
 }
 
-export {getTagListSections, hasEnabledTags, sortTags, getTagVisibility, hasMatchingTag, getUpdatedTransactionTag, getDependentTagVisibility, getEnabledTags};
+export {getTagListSections, hasEnabledTags, sortTags, getTagVisibility, hasMatchingTag, getUpdatedTransactionTag, applyTagChanges, getDependentTagVisibility, getEnabledTags};
 export type {SelectedTagOption, TagOption};

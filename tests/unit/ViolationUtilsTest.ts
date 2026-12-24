@@ -7,6 +7,7 @@ import ViolationsUtils, {
     filterReceiptViolations,
     getIsViolationFixed,
     isHardViolationOrRateDateWarning,
+    removeStaleDistanceViolations,
     syncCustomUnitOutOfPolicyViolation,
     syncCustomUnitRateOutOfDateRangeViolation,
 } from '@libs/Violations/ViolationsUtils';
@@ -797,6 +798,28 @@ describe('getViolationsOnyxData', () => {
                     type: CONST.VIOLATION_TYPES.WARNING,
                 }),
             ).toBe(false);
+        });
+    });
+
+    describe('removeStaleDistanceViolations', () => {
+        const dateRange = {name: CONST.VIOLATIONS.CUSTOM_UNIT_RATE_OUT_OF_DATE_RANGE, type: CONST.VIOLATION_TYPES.WARNING};
+        const distanceAmount = {name: CONST.VIOLATIONS.MODIFIED_AMOUNT, type: CONST.VIOLATION_TYPES.WARNING, data: {type: CONST.MODIFIED_AMOUNT_VIOLATION_DATA.DISTANCE}};
+        const cardAmount = {name: CONST.VIOLATIONS.MODIFIED_AMOUNT, type: CONST.VIOLATION_TYPES.WARNING, data: {type: CONST.MODIFIED_AMOUNT_VIOLATION_DATA.CARD}};
+        const increasedDistance = {name: CONST.VIOLATIONS.INCREASED_DISTANCE, type: CONST.VIOLATION_TYPES.WARNING};
+        const missingCategory = {name: CONST.VIOLATIONS.MISSING_CATEGORY, type: CONST.VIOLATION_TYPES.VIOLATION};
+        const violations: TransactionViolation[] = [dateRange, distanceAmount, cardAmount, increasedDistance, missingCategory];
+
+        it.each([
+            ['a new rate', {hasModifiedRate: true, hasModifiedTrip: false}, [cardAmount, missingCategory]],
+            ['a new trip', {hasModifiedRate: false, hasModifiedTrip: true}, [dateRange, cardAmount, missingCategory]],
+            ['no distance change', {hasModifiedRate: false, hasModifiedTrip: false}, violations],
+        ])('keeps only the violations %s leaves valid', (_, changes, expected) => {
+            // Given a distance expense with violations about its rate, amount and distance
+            // When an edit to it drops the ones it makes stale
+            const result = removeStaleDistanceViolations(violations, changes);
+
+            // Then only the violations about what changed go, and the server adds back any that still apply
+            expect(result).toEqual(expected);
         });
     });
 
@@ -5496,6 +5519,22 @@ describe('getIsViolationFixed', () => {
             orderWeight: 1,
             tags: {[tagName]: {name: tagName, enabled}},
         },
+    });
+
+    describe('violations.customUnitOutOfPolicy', () => {
+        it.each([
+            ['no rate', undefined, false],
+            ['a disabled rate', {unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES, rate: 70, enabled: false}, false],
+            ['a rate waiting to be deleted', {unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES, rate: 70, enabled: true, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}, false],
+            ['an enabled rate', {unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES, rate: 70, enabled: true}, true],
+        ] as const)('returns %s fixed: %s', (_, mileageRate, expected) => {
+            // Given a rate picked for an expense whose rate the workspace doesn't allow
+            // When checking whether the picked rate fixes the violation
+            const result = getIsViolationFixed('violations.customUnitOutOfPolicy', {...defaultParams, mileageRate});
+
+            // Then only a rate the workspace allows, by the same rule that raises the violation, fixes it
+            expect(result).toBe(expected);
+        });
     });
 
     describe('violations.categoryOutOfPolicy', () => {
