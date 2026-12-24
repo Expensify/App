@@ -1,5 +1,6 @@
 import {isDevelopment} from '@libs/Environment/Environment';
 import {BROWSER_EXTENSION_URL_PATTERNS} from '@libs/isBrowserExtensionError';
+import {isSentryAppStartEnabled} from '@libs/telemetry/appStart';
 import {
     breadcrumbsIntegration,
     browserProfilingIntegration,
@@ -94,6 +95,9 @@ function setupSentry(): void {
         // Native SDK is initialized early in Application.onCreate (Android) and AppDelegate (iOS)
         // via SentryNativeSDKManager so native code can report to Sentry before JS loads.
         autoInitializeNativeSdk: false,
+        // Lets the app start stay open until the splash screen hides (see libs/telemetry/appStart).
+        // eslint-disable-next-line @typescript-eslint/naming-convention -- the option name comes from the Sentry SDK
+        _experiments: {enableStandaloneAppStartTracing: isSentryAppStartEnabled},
         // Do not set `_experiments.profilingOptions` here on its own. The native SDK is started by SentryNativeSDKManager
         // without profiling options, so session sampling is never configured, and the UI profiling integration the SDK
         // adds for these options would start the iOS continuous profiler whenever a root span starts. Enabling UI

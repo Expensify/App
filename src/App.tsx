@@ -1,7 +1,7 @@
 import {PortalProvider} from '@gorhom/portal';
 import * as Sentry from '@sentry/react-native';
 import {maybeCompleteAuthSession} from 'expo-web-browser';
-import React from 'react';
+import React, {useLayoutEffect} from 'react';
 import {LogBox, View} from 'react-native';
 import {GestureHandlerRootView} from 'react-native-gesture-handler';
 import {PickerStateProvider} from 'react-native-picker-select';
@@ -49,6 +49,7 @@ import useRescueStuckReportTextSelection from './hooks/useRescueStuckReportTextS
 import HybridAppHandler from './HybridAppHandler';
 import OnyxUpdateManager from './libs/actions/OnyxUpdateManager';
 import './libs/HybridApp';
+import {extendAppStart} from './libs/telemetry/appStart';
 import touchEventBoundaryProps from './libs/telemetry/touchEventBoundaryProps';
 import {ConciergeChatHistoryProvider} from './pages/inbox/ConciergeChatHistoryContext';
 import './setup/backgroundLocationTrackingTask';
@@ -74,6 +75,9 @@ function App() {
     useDefaultDragAndDrop();
     useRescueStuckReportTextSelection();
     OnyxUpdateManager();
+    useLayoutEffect(() => {
+        extendAppStart();
+    }, []);
 
     return (
         <StrictModeWrapper>

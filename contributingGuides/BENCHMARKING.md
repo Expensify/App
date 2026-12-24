@@ -4,6 +4,8 @@
 
 The native release bundle can emit structured completion events for selected manual Sentry spans. Benchmark logging is disabled unless a developer explicitly configures span names in the git-ignored root `.env` file.
 
+On Android, `ManualAppStartup` starts when the process starts and its line is printed when Sentry sends the app start, up to a few seconds after the splash screen hides. Older builds started it at Activity creation, so don't compare the two.
+
 ## Configure benchmark spans
 
 Add a comma-separated list of exact Sentry span names to `.env` before building the release app:

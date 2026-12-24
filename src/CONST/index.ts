@@ -3214,6 +3214,15 @@ const CONST = {
         SPAN_OPEN_REPORT: 'ManualOpenReport',
         SPAN_APP_STARTUP: 'ManualAppStartup',
         SPAN_APP_STARTUP_NETWORK_REQUEST: 'ManualAppStartupNetworkRequest',
+        // The op and attributes Sentry's SDK sets on the app start transaction it sends itself
+        SENTRY_APP_START: {
+            OP: 'app.start',
+            ATTRIBUTE_DURATION: 'app.vitals.start.value',
+            STATUS_CUT_OFF: 'cancelled',
+        },
+        STARTUP_START_POINT: {
+            NATIVE_APP_START: 'native_app_start',
+        },
         /** Phases of the OpenApp/ReconnectApp data load. */
         SPAN_STARTUP_DATA: {
             WAIT: 'StartupData.Wait',
@@ -3353,6 +3362,8 @@ const CONST = {
         ATTRIBUTE_ROUTE_FROM: 'route_from',
         ATTRIBUTE_ROUTE_TO: 'route_to',
         ATTRIBUTE_FINISHED_MANUALLY: 'finished_manually',
+        ATTRIBUTE_IS_CLASSIC_TRANSITION: 'is_classic_transition',
+        ATTRIBUTE_STARTUP_START_POINT: 'startup_start_point',
         ATTRIBUTE_FAILED: 'failed',
         ATTRIBUTE_IS_WARM: 'is_warm',
         ATTRIBUTE_QUERY_LENGTH_BUCKET: 'query_length_bucket',

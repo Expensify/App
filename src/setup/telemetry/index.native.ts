@@ -1,5 +1,6 @@
 import Log from '@libs/Log';
 import {startSpan} from '@libs/telemetry/activeSpans';
+import {startAppStart} from '@libs/telemetry/appStart';
 import {startFrameDropMonitor} from '@libs/telemetry/frameDrops/frameDropMonitor';
 import {setNativeAppStartTime} from '@libs/telemetry/nativeAppStartTime';
 
@@ -39,11 +40,8 @@ const STARTUP_STAGE_SPAN_NAMES: Record<string, string> = {
  * Mobile-Expensify) into backdated child spans of ManualAppStartup, so the pre-JS native head
  * of the startup is visible in Sentry instead of being one opaque block.
  */
-function reportStartupMarkers(startupSpan: Span, nativeAppStartTimeMs: number) {
+function reportStartupMarkers(startupSpan: Span, rawMarkers: Record<string, number>, nativeAppStartTimeMs: number, telemetrySetupTimeMs: number) {
     try {
-        // The getter only exists on binaries built with this native module version. A newer JS bundle
-        // on an older HybridApp binary (Metro dev, release skew) sees undefined at runtime — no markers.
-        const rawMarkers = (AppStartTimeNitroModule.appStartupMarkers as Record<string, number> | undefined) ?? {};
         const markers = Object.entries(rawMarkers)
             .filter(([, timestampMs]) => timestampMs >= nativeAppStartTimeMs)
             .sort(([, a], [, b]) => a - b);
@@ -78,10 +76,21 @@ function reportStartupMarkers(startupSpan: Span, nativeAppStartTimeMs: number) {
                 parentSpan: startupSpan,
                 startTime: previousTimestampMs,
             });
-            jsInitSpan.end(Date.now());
+            jsInitSpan.end(telemetrySetupTimeMs);
         }
     } catch (error) {
         Log.warn('[Telemetry] Failed to report native startup markers', {error});
+    }
+}
+
+function readStartupMarkers(): Record<string, number> {
+    try {
+        // The getter only exists on binaries built with this native module version. A newer JS bundle
+        // on an older HybridApp binary (Metro dev, release skew) sees undefined at runtime — no markers.
+        return AppStartTimeNitroModule.appStartupMarkers ?? {};
+    } catch (error) {
+        Log.warn('[Telemetry] Failed to read native startup markers', {error});
+        return {};
     }
 }
 
@@ -107,15 +116,18 @@ export default function (): void {
     }
     setNativeAppStartTime(nativeAppStartTimeMs);
 
-    const startupSpan = startSpan(CONST.TELEMETRY.SPAN_APP_STARTUP, {
-        name: CONST.TELEMETRY.SPAN_APP_STARTUP,
-        op: CONST.TELEMETRY.SPAN_APP_STARTUP,
+    // addStages can run later, when native may have added markers. The JS init stage ends here, so it must not start from those.
+    const startupMarkers = readStartupMarkers();
+    const telemetrySetupTimeMs = Date.now();
+    startAppStart({
         startTime: nativeAppStartTimeMs,
+        addStages: (span) => {
+            if (!nativeAppStartTimeMs) {
+                return;
+            }
+            reportStartupMarkers(span, startupMarkers, nativeAppStartTimeMs, telemetrySetupTimeMs);
+        },
     });
-
-    if (startupSpan && nativeAppStartTimeMs) {
-        reportStartupMarkers(startupSpan, nativeAppStartTimeMs);
-    }
 
     startSpan(CONST.TELEMETRY.SPAN_APP_STARTUP_NETWORK_REQUEST, {
         name: CONST.TELEMETRY.SPAN_APP_STARTUP_NETWORK_REQUEST,

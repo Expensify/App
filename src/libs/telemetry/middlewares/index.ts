@@ -1,5 +1,6 @@
 import type {EventHint, Log, Metric, SpanJSON, TransactionEvent} from '@sentry/core';
 
+import addManualAppStartupSpan from './addManualAppStartupSpan';
 import attachGlobalSpanAttributes from './attachGlobalSpanAttributes';
 import attachInpCategory from './attachInpCategory';
 import canceledTabNavigationFilter from './canceledTabNavigationFilter';
@@ -23,6 +24,7 @@ const middlewares: TelemetryBeforeSend[] = [
     maxDurationFilter,
     httpClientCancelledFilter,
     onyxDerivedComputeDurationFilter,
+    addManualAppStartupSpan,
     copyTagsToChildSpans,
     attachGlobalSpanAttributes,
 ];
