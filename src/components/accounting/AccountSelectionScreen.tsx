@@ -57,11 +57,11 @@ type AccountSelectionScreenProps = {
     /** The accounts the page offers, already filtered to the ones the setting allows */
     accounts: AccountSelectionScreenAccount[];
 
-    /** The account marked as selected. It can differ from savedAccountID when the integration falls back to a default while none is saved. */
+    /** The account saved in the setting. A pick is only saved when it differs from this one. */
     selectedAccountID: string | undefined;
 
-    /** The account saved in the setting, defaults to selectedAccountID */
-    savedAccountID?: string;
+    /** The account to mark instead of the saved one, like the default an integration's sync falls back to while none is saved */
+    displayedAccountID?: string;
 
     /** Defaults to admins of a paid workspace */
     accessVariants?: AccessVariant[];
@@ -95,7 +95,7 @@ function AccountSelectionScreen({
     settingName,
     accounts,
     selectedAccountID,
-    savedAccountID = selectedAccountID,
+    displayedAccountID = selectedAccountID,
     accessVariants = [CONST.POLICY.ACCESS_VARIANTS.ADMIN, CONST.POLICY.ACCESS_VARIANTS.PAID],
     displayName,
     title,
@@ -115,7 +115,7 @@ function AccountSelectionScreen({
         value: account.id,
         text: account.name,
         keyForList: account.id,
-        isSelected: selectedAccountID === account.id,
+        isSelected: displayedAccountID === account.id,
     }));
     const {filteredData, textInputOptions} = useSelectionListSearch(data, translate('common.noResultsFound'));
 
@@ -137,9 +137,9 @@ function AccountSelectionScreen({
     );
 
     const selectAccount = (item: AccountListItem) => {
-        // Compare with the saved account, not the selected one, so picking a default that isn't saved yet still saves it
-        if (item.value !== savedAccountID && policyID) {
-            onSelectAccount(policyID, item.value, savedAccountID);
+        // Compare with the saved account, not the displayed one, so picking a default that isn't saved yet still saves it
+        if (item.value !== selectedAccountID && policyID) {
+            onSelectAccount(policyID, item.value, selectedAccountID);
         }
         Navigation.goBack(backPath);
     };
@@ -159,7 +159,7 @@ function AccountSelectionScreen({
             shouldShowListEmptyContent={!textInputOptions.value}
             onSelectRow={selectAccount}
             shouldSingleExecuteRowSelect
-            initiallyFocusedOptionKey={selectedAccountID}
+            initiallyFocusedOptionKey={displayedAccountID}
             onBackButtonPress={() => Navigation.goBack(backPath)}
             connectionName={connectionName}
             pendingAction={settingsPendingAction([settingName], config?.pendingFields)}

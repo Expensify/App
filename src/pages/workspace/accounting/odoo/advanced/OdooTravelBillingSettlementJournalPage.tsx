@@ -1,36 +1,39 @@
 /** Lets an admin pick the Odoo bank journal that Consolidated Travel Billing settlements are recorded in. */
-import useOnyx from '@hooks/useOnyx';
-import useTravelBillingFundID from '@hooks/useTravelBillingFundID';
+import TravelBillingSettlementAccountSelector from '@components/accounting/advanced/TravelBillingSettlementAccountSelector';
 
-import {updateOdooTravelInvoicingSettlementsJournal} from '@libs/actions/connections/Odoo';
-import {getCardSettings} from '@libs/CardUtils';
-import {getIsTravelBillingEnabled, getTravelBillingCardSettingsKey} from '@libs/TravelBillingUtils';
+import {clearOdooErrorField, updateOdooTravelInvoicingSettlementsJournal} from '@libs/actions/connections/Odoo';
 
 import type {WithPolicyConnectionsProps} from '@pages/workspace/withPolicyConnections';
 import withPolicyConnections from '@pages/workspace/withPolicyConnections';
 
 import CONST from '@src/CONST';
+import ROUTES from '@src/ROUTES';
 
 import React from 'react';
 
-import OdooBankJournalSelector from './OdooBankJournalSelector';
+import getOdooBankJournals from './getOdooBankJournals';
 
 function OdooTravelBillingSettlementJournalPage({policy}: WithPolicyConnectionsProps) {
-    const travelBillingFundID = useTravelBillingFundID(policy?.id);
-    const [cardSettings] = useOnyx(getTravelBillingCardSettingsKey(travelBillingFundID));
-    const isTravelBillingEnabled = getIsTravelBillingEnabled(getCardSettings(cardSettings, CONST.TRAVEL.PROGRAM_TRAVEL_US));
-    const syncTravelInvoicingSettlements = policy?.connections?.odoo?.config?.sync?.syncTravelInvoicingSettlements ?? false;
+    const odooConfig = policy?.connections?.odoo?.config;
 
     return (
-        <OdooBankJournalSelector
+        <TravelBillingSettlementAccountSelector
             policy={policy}
+            isSyncEnabled={odooConfig?.sync?.syncTravelInvoicingSettlements ?? false}
+            connectionName={CONST.POLICY.CONNECTIONS.NAME.ODOO}
+            config={odooConfig}
             settingName={CONST.ODOO_CONFIG.TRAVEL_INVOICING_SETTLEMENTS_JOURNAL_ID}
+            // Settlements are paid in USD
+            accounts={getOdooBankJournals(policy, CONST.CURRENCY.USD)}
+            selectedAccountID={odooConfig?.sync?.travelInvoicingSettlementsJournalID}
             displayName="OdooTravelBillingSettlementJournalPage"
             title="workspace.odoo.travelBillingSettlementJournal.label"
             description="workspace.odoo.travelBillingSettlementJournal.description"
-            shouldBeBlocked={!isTravelBillingEnabled || !syncTravelInvoicingSettlements}
-            currency={CONST.CURRENCY.USD}
-            onSelectJournal={updateOdooTravelInvoicingSettlementsJournal}
+            listEmptyTitle="workspace.odoo.noJournalsFound"
+            listEmptySubtitle="workspace.odoo.noJournalsFoundDescription"
+            backPath={policy?.id ? ROUTES.POLICY_ACCOUNTING_ODOO_ADVANCED.getRoute(policy.id) : undefined}
+            onSelectAccount={updateOdooTravelInvoicingSettlementsJournal}
+            onClearError={clearOdooErrorField}
         />
     );
 }

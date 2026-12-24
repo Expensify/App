@@ -1,36 +1,40 @@
 /**
  * Lets an admin choose the COUNT bank account that Expensify Card settlements are paid from.
  */
-import useExpensifyCardFeeds from '@hooks/useExpensifyCardFeeds';
+import ExpensifyCardSettlementAccountSelector from '@components/accounting/advanced/ExpensifyCardSettlementAccountSelector';
 
-import {updateCountSettlementsAccount} from '@libs/actions/connections/Count';
-import {isExpensifyCardFullySetUp} from '@libs/CardUtils';
+import {clearCountErrorField, updateCountSettlementsAccount} from '@libs/actions/connections/Count';
 
 import type {WithPolicyConnectionsProps} from '@pages/workspace/withPolicyConnections';
 import withPolicyConnections from '@pages/workspace/withPolicyConnections';
 
 import CONST from '@src/CONST';
+import ROUTES from '@src/ROUTES';
 
 import React from 'react';
 
 import {getCountSettlementBankAccounts} from './CountAdvancedAccountUtils';
-import CountBankAccountSelectPage from './CountBankAccountSelectPage';
 
 function CountExpensifyCardSettlementAccountPage({policy}: WithPolicyConnectionsProps) {
-    const allCardSettings = useExpensifyCardFeeds(policy?.id);
-    const isExpensifyCardsEnabled = Object.values(allCardSettings ?? {})?.some((cardSetting) => isExpensifyCardFullySetUp(policy, cardSetting));
-    const syncExpensifyCardSettlements = policy?.connections?.count?.config?.sync?.syncExpensifyCardSettlements ?? false;
+    const countConfig = policy?.connections?.count?.config;
 
     return (
-        <CountBankAccountSelectPage
+        <ExpensifyCardSettlementAccountSelector
             policy={policy}
+            isSyncEnabled={countConfig?.sync?.syncExpensifyCardSettlements ?? false}
+            connectionName={CONST.POLICY.CONNECTIONS.NAME.COUNT}
+            config={countConfig}
             settingName={CONST.COUNT_CONFIG.SETTLEMENTS_BANK_ACCOUNT_ID}
             accounts={getCountSettlementBankAccounts(policy)}
+            selectedAccountID={countConfig?.sync?.settlementsBankAccountID}
+            displayName="CountExpensifyCardSettlementAccountPage"
             title="workspace.count.settlementAccount.label"
             description="workspace.count.settlementAccount.description"
-            displayName="CountExpensifyCardSettlementAccountPage"
-            shouldBeBlocked={!isExpensifyCardsEnabled || !syncExpensifyCardSettlements}
+            listEmptyTitle="workspace.count.noAccountsFound"
+            listEmptySubtitle="workspace.count.noBankAccountsFoundDescription"
+            backPath={policy?.id ? ROUTES.POLICY_ACCOUNTING_COUNT_ADVANCED.getRoute(policy.id) : undefined}
             onSelectAccount={updateCountSettlementsAccount}
+            onClearError={clearCountErrorField}
         />
     );
 }
