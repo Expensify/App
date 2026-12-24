@@ -8,6 +8,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
+import type {QuickActionName} from '@src/types/onyx/QuickAction';
 import type {WithRequiredSentryLabel} from '@src/types/utils/SentryLabel';
 
 import {View} from 'react-native';
@@ -20,11 +21,16 @@ type FABFocusableMenuItemProps = Omit<MenuItemProps, 'focused' | 'onFocus' | 'wr
     WithRequiredSentryLabel & {
         itemId: string;
         isVisible?: boolean;
-        onPress?: () => void;
-        shouldCallAfterModalHide?: boolean;
+        onPress?: (menuHidden?: Promise<void>) => void | Promise<void>;
+
+        /** Whether onPress runs at the press, so it reads Onyx there and not in the menu's hide callback. When the menu has to hide first, onPress gets menuHidden, which resolves once the menu has closed */
+        shouldPassMenuHidden?: boolean;
+
+        /** Last create action of the user, which picks the tile color of the quick action row */
+        quickActionName?: QuickActionName;
     };
 
-function FABFocusableMenuItem({itemId, isVisible = true, onPress, shouldCallAfterModalHide, sentryLabel, ...props}: FABFocusableMenuItemProps) {
+function FABFocusableMenuItem({itemId, isVisible = true, onPress, shouldPassMenuHidden, sentryLabel, quickActionName, ...props}: FABFocusableMenuItemProps) {
     const {itemIndex, isFocused, wrapperStyle, shouldShowIconTiles, setFocusedIndex, onItemPress} = useFABMenuItem(itemId, isVisible);
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
@@ -35,7 +41,7 @@ function FABFocusableMenuItem({itemId, isVisible = true, onPress, shouldCallAfte
     }
 
     const {icon} = props;
-    const iconTileStyle = shouldShowIconTiles ? getFABMenuIconTile(itemId) : undefined;
+    const iconTileStyle = shouldShowIconTiles ? getFABMenuIconTile(itemId, quickActionName) : undefined;
     // Avatars and icon stacks keep their default rendering, only a single plain icon moves onto the tile.
     const rowIcon = !!icon && typeof icon !== 'string' && !Array.isArray(icon) ? icon : undefined;
     const iconTile =
@@ -76,7 +82,7 @@ function FABFocusableMenuItem({itemId, isVisible = true, onPress, shouldCallAfte
             }
             shouldCheckActionAllowedOnPress={false}
             role={CONST.ROLE.BUTTON}
-            onPress={onPress ? () => onItemPress(onPress, {shouldCallAfterModalHide}) : undefined}
+            onPress={onPress ? () => onItemPress(onPress, {shouldPassMenuHidden}) : undefined}
         />
     );
 

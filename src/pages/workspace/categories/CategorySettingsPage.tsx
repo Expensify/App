@@ -1,4 +1,4 @@
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import MenuItem from '@components/MenuItem';
 import MenuItemAction from '@components/MenuItem/presets/MenuItemAction';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
@@ -83,9 +83,8 @@ function CategorySettingsPage({route: {params, name}, navigation}: CategorySetti
     const {environmentURL} = useEnvironment();
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const {isOffline} = useNetwork();
-    // Category rules come from the rules collection, which only a GetRules call fills. This page is reachable
-    // without passing one that makes it, so without this the section reads empty on a fresh session.
-    useRulesPrefetch();
+    // This page can be reached directly before the workspace's rules have loaded.
+    useRulesPrefetch(policyID);
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
 
     const policyCategory = policyCategories?.[categoryName] ?? Object.values(policyCategories).find((category) => category.previousCategoryName === categoryName);
@@ -164,7 +163,9 @@ function CategorySettingsPage({route: {params, name}, navigation}: CategorySetti
             showCannotDeleteOrDisableLastCategoryModal();
             return;
         }
-        if (!value) {
+
+        // Only Control supports category visibility per member; Collect permits disabling all categories when categorization is optional.
+        if (!value && isControlPolicy(policy)) {
             const membersWithoutVisibleCategories = getMembersWithoutVisibleCategories(policyCategories, [policyCategory.name], policyMemberAccountIDs);
             if (membersWithoutVisibleCategories.length > 0) {
                 showMembersNeedCategoryModal(membersWithoutVisibleCategories, [policyCategory.name]);
@@ -236,6 +237,13 @@ function CategorySettingsPage({route: {params, name}, navigation}: CategorySetti
         return <NotFoundPage />;
     }
 
+    const glCodeRoute = isQuickSettingsFlow
+        ? ROUTES.SETTINGS_CATEGORY_GL_CODE.getRoute(policyID, policyCategory.name, backTo)
+        : buildDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_CATEGORY_GL_CODE.path);
+    const payrollCodeRoute = isQuickSettingsFlow
+        ? ROUTES.SETTINGS_CATEGORY_PAYROLL_CODE.getRoute(policyID, policyCategory.name, backTo)
+        : buildDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_CATEGORY_PAYROLL_CODE.path);
+
     // A missing visibleTo means every member can use the category. visibleTo can still hold removed members, members pending
     // removal and optimistic invite IDs, so only current members are counted, which matches the checked rows on the Visible to page.
     const visibleToMemberCount = policyMemberAccountIDs.filter((accountID) => isCategoryVisibleToMember(policyCategory, accountID)).length;
@@ -253,7 +261,7 @@ function CategorySettingsPage({route: {params, name}, navigation}: CategorySetti
                 style={[styles.defaultModalContainer]}
                 testID="CategorySettingsPage"
             >
-                <HeaderWithBackButton
+                <HeaderWithBackButtonAndTitle
                     title={decodedCategoryName}
                     onBackButtonPress={navigateBack}
                 />
@@ -293,6 +301,7 @@ function CategorySettingsPage({route: {params, name}, navigation}: CategorySetti
                             sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.CATEGORIES.SETTINGS_NAME}
                             name={translate('common.name')}
                             onPress={canWriteCategories ? navigateToEditCategory : undefined}
+                            linkRoute={isQuickSettingsFlow ? buildDynamicRoute(DYNAMIC_ROUTES.SETTINGS_CATEGORY_EDIT.path) : buildDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_CATEGORY_EDIT.path)}
                             value={decodedCategoryName}
                         />
                     </OfflineWithFeedback>
@@ -303,6 +312,7 @@ function CategorySettingsPage({route: {params, name}, navigation}: CategorySetti
                                 name={translate('workspace.categories.visibleTo')}
                                 // The server rejects visibility changes on a disabled category, so the row is read-only until it's enabled again.
                                 onPress={canWriteCategories && policyCategory.enabled ? navigateToVisibleTo : undefined}
+                                linkRoute={buildDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_CATEGORY_VISIBLE_TO.path)}
                                 value={visibleToText}
                             />
                         </OfflineWithFeedback>
@@ -315,25 +325,14 @@ function CategorySettingsPage({route: {params, name}, navigation}: CategorySetti
                                 canWriteCategories
                                     ? () => {
                                           if (!isControlPolicy(policy)) {
-                                              Navigation.navigate(
-                                                  ROUTES.WORKSPACE_UPGRADE.getRoute(
-                                                      policyID,
-                                                      CONST.UPGRADE_FEATURE_INTRO_MAPPING.glAndPayrollCodes.alias,
-                                                      isQuickSettingsFlow
-                                                          ? ROUTES.SETTINGS_CATEGORY_GL_CODE.getRoute(policyID, policyCategory.name, backTo)
-                                                          : buildDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_CATEGORY_GL_CODE.path),
-                                                  ),
-                                              );
+                                              Navigation.navigate(ROUTES.WORKSPACE_UPGRADE.getRoute(policyID, CONST.UPGRADE_FEATURE_INTRO_MAPPING.glAndPayrollCodes.alias, glCodeRoute));
                                               return;
                                           }
-                                          Navigation.navigate(
-                                              isQuickSettingsFlow
-                                                  ? ROUTES.SETTINGS_CATEGORY_GL_CODE.getRoute(policyID, policyCategory.name, backTo)
-                                                  : buildDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_CATEGORY_GL_CODE.path),
-                                          );
+                                          Navigation.navigate(glCodeRoute);
                                       }
                                     : undefined
                             }
+                            linkRoute={isControlPolicy(policy) ? glCodeRoute : undefined}
                             value={policyCategory['GL Code']}
                         />
                     </OfflineWithFeedback>
@@ -354,14 +353,11 @@ function CategorySettingsPage({route: {params, name}, navigation}: CategorySetti
                                               );
                                               return;
                                           }
-                                          Navigation.navigate(
-                                              isQuickSettingsFlow
-                                                  ? ROUTES.SETTINGS_CATEGORY_PAYROLL_CODE.getRoute(policyID, policyCategory.name, backTo)
-                                                  : buildDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_CATEGORY_PAYROLL_CODE.path),
-                                          );
+                                          Navigation.navigate(payrollCodeRoute);
                                       }
                                     : undefined
                             }
+                            linkRoute={isControlPolicy(policy) ? payrollCodeRoute : undefined}
                             value={policyCategory['Payroll Code']}
                         />
                     </OfflineWithFeedback>
@@ -392,6 +388,7 @@ function CategorySettingsPage({route: {params, name}, navigation}: CategorySetti
                                           }
                                         : undefined
                                 }
+                                linkRoute={isControlPolicy(policy) ? buildDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_CATEGORY_APPROVER.path) : undefined}
                                 isDisabled={approverDisabled}
                             />
                             {approverDisabled && (

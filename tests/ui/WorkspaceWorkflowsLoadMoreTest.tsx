@@ -5,6 +5,7 @@ import ComposeProviders from '@components/ComposeProviders';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import {ModalProvider} from '@components/Modal/Global/ModalContext';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
+import PersonalDetailsByLoginProvider from '@components/PersonalDetailsByLoginProvider';
 
 import {CurrentReportIDContextProvider} from '@hooks/useCurrentReportID';
 import * as useResponsiveLayoutModule from '@hooks/useResponsiveLayout';
@@ -43,7 +44,7 @@ jest.mock('@components/ApprovalWorkflowSection', () => {
     };
 });
 
-jest.mock('react-native-render-html', () => {
+jest.mock('@native-html/render', () => {
     // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
     const {View: MockView} = require('react-native');
     return {
@@ -114,7 +115,7 @@ const setupPolicy = async (customWorkflowCount: number) => {
 
 const renderPage = () =>
     render(
-        <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, CurrentReportIDContextProvider]}>
+        <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, CurrentReportIDContextProvider, PersonalDetailsByLoginProvider]}>
             <PortalProvider>
                 <ModalProvider>
                     <NavigationContainer>
@@ -209,7 +210,7 @@ describe('WorkspaceWorkflowsPageRevamp - Approvals Load more', () => {
         expect(within(cards[1]).getByText('Member 9 User')).toBeOnTheScreen();
         const approvalsTabLabel = `${TestHelper.translateLocal('workflowsPage.addApprovalsTitle')}. ${TestHelper.translateLocal('common.yourReviewIsRequired')}`;
         const approvalsTab = screen.getByRole(CONST.ROLE.TAB, {name: approvalsTabLabel});
-        expect(within(approvalsTab).getByLabelText(CONST.ACCESSIBILITY_LABELS.ERROR)).toBeOnTheScreen();
+        expect(within(approvalsTab).getByLabelText(TestHelper.translateLocal('accessibilityHints.error'))).toBeOnTheScreen();
 
         // When searching for only a healthy workflow
         fireEvent.changeText(screen.getByLabelText(TestHelper.translateLocal('workflowsPage.findWorkflow')), 'Member 2');
@@ -217,7 +218,7 @@ describe('WorkspaceWorkflowsPageRevamp - Approvals Load more', () => {
 
         // Then the full-collection indicator remains visible and search still bypasses pagination
         expect(screen.getByRole(CONST.ROLE.TAB, {name: approvalsTabLabel})).toBeOnTheScreen();
-        expect(within(approvalsTab).getByLabelText(CONST.ACCESSIBILITY_LABELS.ERROR)).toBeOnTheScreen();
+        expect(within(approvalsTab).getByLabelText(TestHelper.translateLocal('accessibilityHints.error'))).toBeOnTheScreen();
         expect(screen.queryByRole(CONST.ROLE.BUTTON, {name: /load .* more/i})).not.toBeOnTheScreen();
 
         // When the removed approver is restored and the search is cleared
@@ -231,7 +232,7 @@ describe('WorkspaceWorkflowsPageRevamp - Approvals Load more', () => {
 
         // Then the indicator clears, the repaired workflow is no longer promoted, and Load more still reveals it
         expect(screen.getByRole(CONST.ROLE.TAB, {name: TestHelper.translateLocal('workflowsPage.addApprovalsTitle')})).toBeOnTheScreen();
-        expect(within(approvalsTab).queryByLabelText(CONST.ACCESSIBILITY_LABELS.ERROR)).not.toBeOnTheScreen();
+        expect(within(approvalsTab).queryByLabelText(TestHelper.translateLocal('accessibilityHints.error'))).not.toBeOnTheScreen();
         expect(screen.queryByText('Member 9 User')).not.toBeOnTheScreen();
         fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: loadMoreLabel(11 - BATCH)}));
         await waitForBatchedUpdatesWithAct();

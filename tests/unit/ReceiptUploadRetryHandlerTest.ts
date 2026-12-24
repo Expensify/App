@@ -22,6 +22,7 @@ import Onyx from 'react-native-onyx';
 import createMock from '../utils/createMock';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
+jest.mock('@libs/ReceiptStorage', () => ({__esModule: true, default: {resolve: (source: unknown) => source}}));
 jest.mock('@libs/ReceiptUploadRetryHandler/resolveReceiptFile', () => ({__esModule: true, default: jest.fn()}));
 jest.mock('@userActions/IOU/Receipt', () => ({...jest.requireActual<Record<string, unknown>>('@userActions/IOU/Receipt'), replaceReceipt: jest.fn()}));
 jest.mock('@userActions/IOU/TrackExpense', () => ({...jest.requireActual<Record<string, unknown>>('@userActions/IOU/TrackExpense'), requestMoney: jest.fn(), trackExpense: jest.fn()}));
@@ -39,6 +40,7 @@ const POLICY_ID = 'A0000000000000001';
 const IOU_ACTION_ID = '6000000000000001';
 const THREAD_REPORT_ID = '5000000000000001';
 const SELF_DM_REPORT_ID = '2000000000000001';
+const CONCIERGE_REPORT_ID = '3000000000000001';
 
 const receiptFile: FileObject = {name: 'receipt.jpg', type: 'image/jpeg', uri: 'file:///receipts/receipt.jpg'};
 
@@ -74,7 +76,7 @@ function buildContext(transaction: Transaction, receiptErrorOverrides: Partial<R
         isVendorMatchingBetaEnabled: false,
         rules: {},
         personalDetailsByLogins: CURRENT_USER_PERSONAL_DETAILS_BY_LOGINS,
-        conciergeReportID: undefined,
+        conciergeChat: undefined,
         isSelfTourViewed: true,
         isASAPSubmitBetaEnabled: false,
         isTrackIntentUser: false,
@@ -138,6 +140,19 @@ describe('buildRetryPayload', () => {
         expect(payload?.optimisticTransactionID).toBe(TRANSACTION_ID);
     });
 
+    it('sends the receipt file itself, so a web retry still uploads the image', () => {
+        // Given a failed RequestMoney and the receipt resolved as a web File, which loses its bytes when spread into a plain object
+        const file = new File(['receipt-bytes'], 'receipt.jpg', {type: 'image/jpeg'});
+
+        // When the retry payload is rebuilt
+        const payload = buildRetryPayload(buildContext(buildFailedTransaction()), file);
+
+        // Then the receipt is that same File, stamped with the failed source and the scan-ready state
+        expect(payload?.transactionParams.receipt).toBe(file);
+        expect(payload?.transactionParams.receipt?.source).toBe('file:///receipts/receipt.jpg');
+        expect(payload?.transactionParams.receipt?.state).toBe(CONST.IOU.RECEIPT_STATE.SCAN_READY);
+    });
+
     it('offers a retry for a failed expense as the create path really leaves it, with no participants and a manual request type', () => {
         // Given a failed expense with no participants and a manual request type, the way the requestMoney failure leaves it
         const context = buildContext(buildFailedTransaction());
@@ -147,6 +162,30 @@ describe('buildRetryPayload', () => {
 
         // Then it is offered, because the participant can still be resolved from the report
         expect(canRetry).toBe(true);
+    });
+
+    it('passes the Concierge chat from the dispatch context, so the retry does not look it up in the whole report collection', () => {
+        // Given a failed RequestMoney whose dispatch context carries the Concierge chat read when Try again was pressed
+        const conciergeChat = createMock<Report>({reportID: CONCIERGE_REPORT_ID});
+        const context = {...buildContext(buildFailedTransaction()), conciergeChat};
+
+        // When the retry payload is rebuilt
+        const payload = buildRetryPayload(context, receiptFile);
+
+        // Then requestMoney gets that same report, which it uses when the retry has to set up a workspace and its onboarding tasks
+        expect(payload?.conciergeChat).toBe(conciergeChat);
+    });
+
+    it('passes the current user details from the context to the retried expense', () => {
+        // Given a failed RequestMoney whose context carries current user details with a display name and avatar
+        const currentUserPersonalDetails = {accountID: CURRENT_USER_ACCOUNT_ID, login: CURRENT_USER_EMAIL, displayName: 'Retry User', avatar: 'https://example.com/retry-user.png'};
+        const context = {...buildContext(buildFailedTransaction()), currentUserPersonalDetails};
+
+        // When the retry payload is rebuilt
+        const payload = buildRetryPayload(context, receiptFile);
+
+        // Then the retried expense carries those same current user details
+        expect(payload?.currentUserPersonalDetails).toEqual(currentUserPersonalDetails);
     });
 
     it('reuses the IOU report action and transaction thread, so the retry does not add a second expense to the report', () => {
@@ -455,6 +494,18 @@ describe('buildRetryPayload', () => {
             expect(payload?.existingTransactionThreadCreatedReportActionID).toBe(threadCreatedActionID);
             expect(payload?.report?.reportID).toBe(SELF_DM_REPORT_ID);
             expect(payload?.transactionParams.amount).toBe(1200);
+        });
+
+        it('passes the Concierge chat from the dispatch context, so the retry does not look it up in the whole report collection', () => {
+            // Given a failed track whose dispatch context carries the Concierge chat read when Try again was pressed
+            const conciergeChat = createMock<Report>({reportID: CONCIERGE_REPORT_ID});
+            const context = {...buildTrackExpenseContext(), conciergeChat};
+
+            // When the retry payload is rebuilt
+            const payload = buildTrackExpenseRetryPayload(context, receiptFile);
+
+            // Then trackExpense gets that same report, which it uses when the retry has to set up a workspace and its onboarding tasks
+            expect(payload?.conciergeChat).toBe(conciergeChat);
         });
 
         it('reuses the whisper ID saved with the receipt error, so the retry does not add a second whisper', () => {

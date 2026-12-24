@@ -156,12 +156,21 @@ function WorkspaceCategoriesPage({route}: WorkspaceCategoriesPageProps) {
         setSelectedCategoryKeys((prevSelectedCategories) => {
             const newSelectedCategories = [];
 
+            // After a bulk delete every selected category can be missing, so index renamed categories by their previous name once.
+            // The first category with a previous name wins, the same one Array.find would return.
+            const renamedCategoryNameByPreviousName = new Map<string, string>();
+            for (const [name, category] of Object.entries(policyCategories ?? {})) {
+                if (category.previousCategoryName !== undefined && !renamedCategoryNameByPreviousName.has(category.previousCategoryName)) {
+                    renamedCategoryNameByPreviousName.set(category.previousCategoryName, name);
+                }
+            }
+
             for (const categoryName of prevSelectedCategories) {
                 const categoryExists = policyCategories?.[categoryName];
                 if (!categoryExists) {
-                    const renamedCategory = Object.entries(policyCategories ?? {}).find(([, category]) => category.previousCategoryName === categoryName);
-                    if (renamedCategory) {
-                        newSelectedCategories.push(renamedCategory[0]);
+                    const renamedCategoryName = renamedCategoryNameByPreviousName.get(categoryName);
+                    if (renamedCategoryName !== undefined) {
+                        newSelectedCategories.push(renamedCategoryName);
                         continue;
                     }
                 }
@@ -248,7 +257,8 @@ function WorkspaceCategoriesPage({route}: WorkspaceCategoriesPageProps) {
             return;
         }
 
-        if (!enabled) {
+        // Only Control supports category visibility per member; Collect permits disabling all categories when categorization is optional.
+        if (!enabled && isControlPolicy(policy)) {
             const membersWithoutVisibleCategories = getMembersWithoutVisibleCategories(policyCategories, [category.name], policyMemberAccountIDs);
             if (membersWithoutVisibleCategories.length > 0) {
                 showMembersNeedCategoryModal(membersWithoutVisibleCategories, [category.name]);
@@ -496,7 +506,9 @@ function WorkspaceCategoriesPage({route}: WorkspaceCategoriesPageProps) {
                         return acc;
                     }, {});
                 const isDisablingLastEnabledCategory = isDisablingOrDeletingLastEnabledCategory(policy, policyCategories, selectedCategoriesObject);
-                const membersWithoutVisibleCategories = getMembersWithoutVisibleCategories(policyCategories, enabledCategories, policyMemberAccountIDs);
+
+                // Only Control supports category visibility per member; an empty list skips this guard and preserves normal focus restoration on Collect.
+                const membersWithoutVisibleCategories = isControlPolicy(policy) ? getMembersWithoutVisibleCategories(policyCategories, enabledCategories, policyMemberAccountIDs) : [];
                 options.push({
                     icon: icons.Close,
                     text: translate(enabledCategories.length === 1 ? 'workspace.categories.disableCategory' : 'workspace.categories.disableCategories'),

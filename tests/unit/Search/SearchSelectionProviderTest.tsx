@@ -1,5 +1,6 @@
 import {act, renderHook} from '@testing-library/react-native';
 
+import useShouldShowBulkActionBar from '@components/Search/hooks/useShouldShowBulkActionBar';
 import {useSearchSelectionActions, useSearchSelectionContext, useSelectionClearGeneration} from '@components/Search/SearchContext';
 import {SearchQueryContext} from '@components/Search/SearchContextDefinitions';
 import {SearchSelectionProvider, useRowSelection} from '@components/Search/SearchSelectionProvider';
@@ -12,9 +13,12 @@ import {getEmptyObject} from '@src/types/utils/EmptyObject';
 
 import React from 'react';
 
+jest.mock('@hooks/useResponsiveLayout');
+
 const expenseQueryJSON = buildSearchQueryJSON('type:expense');
 const expenseReportQueryJSON = buildSearchQueryJSON('type:expense-report');
-if (!expenseQueryJSON || !expenseReportQueryJSON) {
+const billQueryJSON = buildSearchQueryJSON('type:bill');
+if (!expenseQueryJSON || !expenseReportQueryJSON || !billQueryJSON) {
     throw new Error('Expected the search queries to be valid');
 }
 
@@ -41,7 +45,6 @@ function buildSelected(...keys: string[]): SelectedTransactions {
                 canHold: false,
                 canSplit: false,
                 hasBeenSplit: false,
-                canChangeReport: false,
                 isHeld: false,
                 canUnhold: false,
                 isFromOneTransactionReport: false,
@@ -385,6 +388,27 @@ describe('SearchSelectionProvider all-matching exclusions', () => {
         expect(result.current.state.areAllMatchingItemsSelected).toBe(true);
         expect(result.current.state.hasSelectedTransactions).toBe(true);
     });
+
+    it('keeps an empty loaded bill selection active and shows the bulk bar while all matching bills are selected', () => {
+        // Given a Bills search on wide layout with no loaded rows selected
+        mockCurrentSearchQueryJSON = billQueryJSON;
+        const {result} = renderHook(
+            () => ({
+                state: useSearchSelectionContext(),
+                actions: useSearchSelectionActions(),
+                shouldShowBulkActionBar: useShouldShowBulkActionBar(billQueryJSON),
+            }),
+            {wrapper},
+        );
+
+        // When every matching bill is selected
+        act(() => result.current.actions.selectAllMatchingItems(true));
+
+        // Then the selection stays active and the wide bulk action bar stays visible
+        expect(result.current.state.areAllMatchingItemsSelected).toBe(true);
+        expect(result.current.state.hasSelectedTransactions).toBe(true);
+        expect(result.current.shouldShowBulkActionBar).toBe(true);
+    });
 });
 
 describe('SearchSelectionProvider clear generation', () => {
@@ -428,5 +452,29 @@ describe('SearchSelectionProvider clear generation', () => {
         // Then the counter moves once
         expect(result.current.state.selectedTransactions).toEqual({});
         expect(result.current.clearGeneration).toBe(1);
+    });
+});
+
+describe('SearchSelectionProvider ID list', () => {
+    it('does not re-render consumers when an empty ID list is written over an empty one', () => {
+        // Given an ID list that was selected and then emptied, as the report list does when its last row is unchecked
+        let renderCount = 0;
+        const {result} = renderHook(
+            () => {
+                renderCount++;
+                return {state: useSearchSelectionContext(), actions: useSearchSelectionActions()};
+            },
+            {wrapper},
+        );
+        act(() => result.current.actions.setSelectedTransactions(['tx_1']));
+        act(() => result.current.actions.setSelectedTransactions([]));
+        expect(result.current.state.selectedTransactionIDs).toEqual([]);
+        const renderCountWhenEmpty = renderCount;
+
+        // When an empty list is written again
+        act(() => result.current.actions.setSelectedTransactions([]));
+
+        // Then nothing re-renders, since the selection didn't change
+        expect(renderCount).toBe(renderCountWhenEmpty);
     });
 });

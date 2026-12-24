@@ -44,10 +44,12 @@ import {useRoute} from '@react-navigation/native';
 import {isBlockedFromChatSelector} from '@selectors/BlockedFromChat';
 import React from 'react';
 import {Keyboard, View} from 'react-native';
+import Animated from 'react-native-reanimated';
 
 import EnableNotificationsBanner, {BANNER_COMPOSER_OVERLAP_PX} from './EnableNotificationsBanner';
 import ReportActionCompose from './ReportActionCompose/ReportActionCompose';
 import SystemChatReportFooterMessage from './SystemChatReportFooterMessage';
+import useCollapseComposerBehindKeyboard from './useCollapseComposerBehindKeyboard';
 import useShouldShowComposerForActiveEditDraft from './useShouldShowComposerForActiveEditDraft';
 import useShouldShowEnableNotificationsBanner from './useShouldShowEnableNotificationsBanner';
 
@@ -73,6 +75,7 @@ function ReportFooter() {
     // eslint-disable-next-line rulesdir/prefer-shouldUseNarrowLayout-instead-of-isSmallScreenWidth
     const {shouldUseNarrowLayout, isSmallScreenWidth} = useResponsiveLayout();
     const shouldUseCompactChrome = useIsMobileWebLandscape();
+    const {collapseStyle, storeFooterHeight, isCollapsed: isComposerCollapsed} = useCollapseComposerBehindKeyboard();
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['Lightbulb']);
 
     const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportIDFromRoute}`);
@@ -94,7 +97,7 @@ function ReportFooter() {
 
     const isUserPolicyAdmin = policyRole === CONST.POLICY.ROLE.ADMIN;
     const isArchivedRoom = isArchivedNonExpenseReport(report, isReportArchived);
-    const shouldShowEnableNotificationsBanner = useShouldShowEnableNotificationsBanner(report);
+    const shouldShowEnableNotificationsBanner = useShouldShowEnableNotificationsBanner(report, currentUserAccountID);
 
     const shouldShowComposerOptimistically = !isAnonymousUser && isPublicRoom(report) && !!isLoadingInitialReportActions;
     const canPerformWriteAction = canUserPerformWriteAction(report, isReportArchived) ?? shouldShowComposerOptimistically;
@@ -128,7 +131,7 @@ function ReportFooter() {
     // Happy path — user can compose
     if (!shouldHideComposer) {
         const composer = (
-            <SwipeableView onSwipeDown={Keyboard.dismiss}>
+            <SwipeableView onSwipeDown={() => Keyboard.dismiss()}>
                 <ReportActionCompose reportID={reportIDFromRoute} />
             </SwipeableView>
         );
@@ -143,18 +146,17 @@ function ReportFooter() {
             />
         );
         return (
-            <View style={[chatFooterStyles, shouldShowConciergeWelcome && styles.conciergeAskColumn, isComposerFullSize && styles.chatFooterFullCompose]}>
+            <Animated.View
+                style={[chatFooterStyles, shouldShowConciergeWelcome && styles.conciergeAskColumn, isComposerFullSize && styles.chatFooterFullCompose, collapseStyle]}
+                onLayout={storeFooterHeight}
+                aria-hidden={isComposerCollapsed}
+            >
                 {merchantRuleBanner}
                 {isConciergeHistoryExpanded && !isComposerFullSize && <Text style={[styles.textLabelSupporting, styles.mb5]}>{translate('common.concierge.askNewQuestion')}</Text>}
-                {shouldShowEnableNotificationsBanner ? (
-                    <>
-                        <EnableNotificationsBanner />
-                        <View style={[composerOverlapStyle, isComposerFullSize && styles.flex1]}>{composer}</View>
-                    </>
-                ) : (
-                    composer
-                )}
-            </View>
+                {shouldShowEnableNotificationsBanner && <EnableNotificationsBanner />}
+                {/* Keep the wrapper stable so toggling the banner does not invalidate attachment preview callbacks by remounting the composer. */}
+                <View style={[shouldShowEnableNotificationsBanner && composerOverlapStyle, isComposerFullSize && styles.flex1]}>{composer}</View>
+            </Animated.View>
         );
     }
 
@@ -222,7 +224,7 @@ function ReportFooter() {
             <View style={[styles.chatFooter, !isEditingWithComposer && styles.mt4, shouldUseNarrowLayout && styles.mb5]}>
                 {isEditingWithComposer && (
                     <View style={[isComposerFullSize ? styles.chatFooterFullCompose : undefined, styles.mb2]}>
-                        <SwipeableView onSwipeDown={Keyboard.dismiss}>
+                        <SwipeableView onSwipeDown={() => Keyboard.dismiss()}>
                             <ReportActionCompose.EditOnly reportID={reportIDFromRoute} />
                         </SwipeableView>
                     </View>

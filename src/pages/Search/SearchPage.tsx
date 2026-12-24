@@ -3,6 +3,7 @@ import {useSearchQueryContext, useSearchResultsActions, useSearchResultsContext,
 import type {SearchParams, SearchQueryJSON} from '@components/Search/types';
 import {usePlaybackActionsContext} from '@components/VideoPlayerContexts/PlaybackContext';
 
+import useDiscardExpenseTableEditOnLeave from '@hooks/useDiscardExpenseTableEditOnLeave';
 import useDocumentTitle from '@hooks/useDocumentTitle';
 import useEndSubmitNavigationSpans from '@hooks/useEndSubmitNavigationSpans';
 import useHasFilterBars from '@hooks/useHasFilterBars';
@@ -28,6 +29,7 @@ import {isStaleWideTabPreMountRouteKey} from '@libs/Navigation/helpers/wideTabPr
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SearchFullscreenNavigatorParamList} from '@libs/Navigation/types';
 import {isQueryARefinement} from '@libs/SearchQueryRefinement';
+import {getWideSearchResultsKey} from '@libs/SearchQueryUtils';
 import {isSearchDataLoaded} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
@@ -35,7 +37,7 @@ import NAVIGATORS from '@src/NAVIGATORS';
 import type SCREENS from '@src/SCREENS';
 import type {SearchResults} from '@src/types/onyx';
 
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import Animated from 'react-native-reanimated';
 
 import SearchPageNarrow from './SearchPageNarrow';
@@ -49,7 +51,7 @@ function SearchPage({route}: SearchPageProps) {
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const styles = useThemeStyles();
     const {lastSearchType, currentSearchResults, shouldUseLiveData} = useSearchResultsContext();
-    const {currentSearchKey, currentSearchQueryJSON} = useSearchQueryContext();
+    const {currentSearchKey, currentSearchQueryJSON, pendingCardSearchQueryJSON} = useSearchQueryContext();
     const {clearSelectedTransactions} = useSearchSelectionActions();
     const {setLastSearchType} = useSearchResultsActions();
 
@@ -59,11 +61,27 @@ function SearchPage({route}: SearchPageProps) {
 
     const [lastNonEmptySearchResults, setLastNonEmptySearchResults] = useState<SearchResults | undefined>(undefined);
 
+    // The result layers can overlap during a swap, so track the Search instances that actually mounted.
+    const mountedSearchKeys = useRef(new Set<number>());
+    const registerSearchMount = (query: SearchQueryJSON) => {
+        const key = getWideSearchResultsKey(query);
+        mountedSearchKeys.current.add(key);
+        return () => {
+            mountedSearchKeys.current.delete(key);
+        };
+    };
+    const isSearchMountedForQuery = (query: SearchQueryJSON) => !shouldUseNarrowLayout && mountedSearchKeys.current.has(getWideSearchResultsKey(query));
+
     // Until Spend is first shown, it neither requests a search nor saves its default query over the latest search that the
     // Spend tab reopens.
     const hasSpendBeenShown = useHasTabBeenShown(NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR);
-    useSearchPageSetup(hasSpendBeenShown ? currentSearchQueryJSON : undefined);
-    useSeedMyExpensesSearch();
+    useSearchPageSetup(hasSpendBeenShown ? currentSearchQueryJSON : undefined, isSearchMountedForQuery);
+    // Gated like the setup: a preloaded Spend tab can hold a default query, not the search the session started on.
+    useDiscardExpenseTableEditOnLeave(hasSpendBeenShown ? currentSearchQueryJSON?.recentSearchHash : undefined);
+    const {isBetaEnabled, isBetaEnabledOrUnknown} = usePermissions();
+    // With flat nav the search is a fixed Expenses item instead of a saved one. Seeding waits for the betas, so a beta user
+    // doesn't get a saved search that is deleted right after.
+    useSeedMyExpensesSearch(isBetaEnabledOrUnknown(CONST.BETAS.FLAT_NAV) === false);
     useReleaseOptionListCaches();
 
     // Adjust state during rendering rather than in a useEffect: the value is consumed in the same
@@ -168,10 +186,10 @@ function SearchPage({route}: SearchPageProps) {
     // results area starts from the skeleton rather than showing rows that belong to the query the user just left.
     const shouldHoldLastResolvedSearch =
         !shouldUseLiveData && !isSearchResolvedForCurrentQuery && !!lastResolvedSearch && !hasStaleHoldTimedOut && isQueryARefinement(currentSearchQueryJSON?.inputQuery);
-    const contentQueryJSON = shouldHoldLastResolvedSearch ? lastResolvedSearch.queryJSON : currentSearchQueryJSON;
+    const pageQueryJSON = currentSearchQueryJSON ?? pendingCardSearchQueryJSON;
+    const contentQueryJSON = shouldHoldLastResolvedSearch ? lastResolvedSearch.queryJSON : pageQueryJSON;
     const contentSearchResults = shouldHoldLastResolvedSearch ? lastResolvedSearch.searchResults : searchResults;
 
-    const {isBetaEnabled} = usePermissions();
     const isTravelApprovalEnabled = isBetaEnabled(CONST.BETAS.TRAVEL_APPROVAL);
     const handleSearchAction = (value: SearchParams | string) => {
         if (typeof value === 'string') {
@@ -208,7 +226,7 @@ function SearchPage({route}: SearchPageProps) {
                 <Animated.View style={[styles.flex1]}>
                     {shouldUseNarrowLayout ? (
                         <SearchPageNarrow
-                            queryJSON={currentSearchQueryJSON}
+                            queryJSON={pageQueryJSON}
                             searchResults={searchResults}
                             contentQueryJSON={contentQueryJSON}
                             contentSearchResults={contentSearchResults}
@@ -217,11 +235,11 @@ function SearchPage({route}: SearchPageProps) {
                             searchOverlayContent={searchOverlayContent}
                             onSearchContentReady={onContentReady}
                             hasFilterBars={hasFilterBars}
-                            isOverlayActive={isOverlayActive}
+                            isOverlayActive={isOverlayActive && !pendingCardSearchQueryJSON}
                         />
                     ) : (
                         <SearchPageWide
-                            queryJSON={currentSearchQueryJSON}
+                            queryJSON={pageQueryJSON}
                             searchResults={searchResults}
                             contentQueryJSON={contentQueryJSON}
                             contentSearchResults={contentSearchResults}
@@ -231,6 +249,7 @@ function SearchPage({route}: SearchPageProps) {
                             route={route}
                             searchOverlayContent={searchOverlayContent}
                             onSearchContentReady={onContentReady}
+                            registerSearchMount={registerSearchMount}
                         />
                     )}
                 </Animated.View>

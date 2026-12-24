@@ -1,5 +1,7 @@
+import {getJSONFromSessionStorage, saveJSONToSessionStorage} from '@libs/JSONSessionStorage';
 import type {TransactionThreadNavigationDescriptor} from '@libs/TransactionThreadNavigationUtils';
 
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
 import Onyx from 'react-native-onyx';
@@ -132,6 +134,7 @@ function setActiveTransactionIDs(ids: string[], {source, snapshotHash, descripto
     if (isUnchanged) {
         return Promise.resolve();
     }
+    saveJSONToSessionStorage(CONST.SESSION_STORAGE_KEYS.HOME_REVIEW_FLAGGED_TRANSACTION_IDS, nextSource === CAROUSEL_SOURCE.homeReviewFlagged ? ids : null);
     return Promise.all([
         Onyx.set(ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS, ids),
         Onyx.set(ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_SNAPSHOT_HASH, nextSnapshotHash),
@@ -163,20 +166,18 @@ function getActiveTransactionIDs(): {
  * screen that seeds its own carousel, such as a report's transaction list, that screen becomes the owner and the
  * background list must leave it alone until the user comes back out to it.
  */
-function shouldRefreshActiveTransactionIDs(source: string, ids: string[]): boolean {
+function shouldRefreshActiveTransactionIDs(source: string, ids: string[], snapshotHash?: number): boolean {
     if (!lastSetIDs?.length) {
         // Nothing to defer to: only seed a carousel for a list there is actually something to page through.
         return ids.length > 1;
     }
 
-    if (!lastSetSource) {
-        return !areIDListsEqual(lastSetIDs, ids);
-    }
-    if (lastSetSource !== source) {
+    if (lastSetSource && lastSetSource !== source) {
         return false;
     }
 
-    return !areIDListsEqual(lastSetIDs, ids);
+    // A replacement search can return identical IDs while needing a new backing snapshot for the open expense.
+    return !areIDListsEqual(lastSetIDs, ids) || (snapshotHash !== undefined && snapshotHash !== lastSetSnapshotHash);
 }
 
 function clearActiveTransactionIDs() {
@@ -184,11 +185,33 @@ function clearActiveTransactionIDs() {
     lastSetSource = null;
     lastSetSnapshotHash = null;
     lastSetDescriptors = null;
+    saveJSONToSessionStorage(CONST.SESSION_STORAGE_KEYS.HOME_REVIEW_FLAGGED_TRANSACTION_IDS, null);
     return Promise.all([
         Onyx.set(ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS, null),
         Onyx.set(ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_SNAPSHOT_HASH, null),
         Onyx.set(ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_THREAD_REPORT_IDS, null),
     ]);
+}
+
+/**
+ * Drops the carousel left over from before an app reload. Its owner lived in module state that died with the JS
+ * runtime, so no mounted screen can refresh or release it, and an expense opened straight from a deeplink would
+ * page through whatever the user last saw.
+ *
+ * The Home "Review X expenses" carousel is the exception. Its tab keeps a copy in session storage until the user is
+ * back on Home, so a page refresh in the middle of the review keeps the arrows working.
+ */
+function isTransactionIDList(value: unknown): value is string[] {
+    return Array.isArray(value) && value.every((transactionID) => typeof transactionID === 'string');
+}
+
+function resetActiveTransactionIDsAfterReload() {
+    const savedHomeReviewFlaggedTransactionIDs = getJSONFromSessionStorage(CONST.SESSION_STORAGE_KEYS.HOME_REVIEW_FLAGGED_TRANSACTION_IDS, isTransactionIDList);
+    clearActiveTransactionIDs();
+    if (!savedHomeReviewFlaggedTransactionIDs) {
+        return;
+    }
+    setActiveTransactionIDs(savedHomeReviewFlaggedTransactionIDs, {source: CAROUSEL_SOURCE.homeReviewFlagged});
 }
 
 /**
@@ -237,8 +260,8 @@ function removeActiveTransactionIDsForReport(transactionIDs: string[], reportID:
  * Gives up ownership of the carousel without clearing it, for a writer that unmounts while the list it seeded is
  * still driving the arrows of an expense open on top of it.
  *
- * Search is keyed by its query hash, so re-sorting or re-filtering unmounts one list and mounts another. Clearing
- * on the way out stripped the open expense's arrows until the replacement finished loading, and left them gone for
+ * Search changes carousel ownership when its query changes, even when sorting reuses the mounted expense list. Clearing
+ * on the way out stripped the open expense's arrows until the new results finished loading, and left them gone for
  * good when the new results no longer contained that expense. Dropping only the stamp keeps the arrows working in
  * the meantime and lets the replacement take the carousel over once it has results of its own.
  */
@@ -253,6 +276,7 @@ export {
     setActiveTransactionIDs,
     clearActiveTransactionIDs,
     clearActiveTransactionIDsForSource,
+    resetActiveTransactionIDsAfterReload,
     removeActiveTransactionIDsForReport,
     disownActiveTransactionIDs,
     getActiveTransactionIDs,

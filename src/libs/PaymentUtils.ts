@@ -13,26 +13,29 @@ import type {ThemeStyles} from '@styles/index';
 
 import CONST from '@src/CONST';
 import ROUTES from '@src/ROUTES';
-import type {AccountData, BillingGraceEndPeriod, Policy, Report, Rule, TransactionViolations} from '@src/types/onyx';
+import type {AccountData, BankAccountList, BillingGraceEndPeriod, ExportDownload, Policy, Report, Rule, Transaction, TransactionViolations} from '@src/types/onyx';
 import type BankAccount from '@src/types/onyx/BankAccount';
 import type Fund from '@src/types/onyx/Fund';
 import type {PaymentMethodType} from '@src/types/onyx/OriginalMessage';
 import type PaymentMethod from '@src/types/onyx/PaymentMethod';
 import type {ACHAccount} from '@src/types/onyx/Policy';
+import type IconAsset from '@src/types/utils/IconAsset';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
-import type {GestureResponderEvent} from 'react-native';
+import type {StyleProp, ViewStyle} from 'react-native';
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 import type {Merge, ValueOf} from 'type-fest';
 
 import isEmpty from 'lodash/isEmpty';
 
 import {approveMoneyRequest} from './actions/IOU/ReportWorkflow';
-import {isBankAccountPartiallySetup} from './BankAccountUtils';
+import {canUseMismatchedCurrencyBankAccount, isBankAccountPartiallySetup} from './BankAccountUtils';
+import {getPayableBillBankAccounts} from './BillUtils';
 import BankAccountModel from './models/BankAccount';
 import Navigation from './Navigation/Navigation';
 import {shouldRestrictUserBillableActions} from './SubscriptionUtils';
 
-type KYCFlowEvent = GestureResponderEvent | KeyboardEvent | undefined;
+type KYCFlowEvent = PressEvent | undefined;
 type TriggerKYCFlow = (params: ContinueActionParams) => void;
 type AccountType = ValueOf<typeof CONST.PAYMENT_METHODS> | undefined;
 
@@ -50,17 +53,18 @@ type SelectPaymentTypeParams = {
     isASAPSubmitBetaEnabled: boolean;
     confirmApproval?: () => void;
     iouReport?: OnyxEntry<Report>;
+    iouReportTransactions: Transaction[];
     rules: OnyxCollection<Rule>;
     userBillingGracePeriodEnds: OnyxCollection<BillingGraceEndPeriod>;
     amountOwed: OnyxEntry<number>;
     ownerBillingGracePeriodEnd: OnyxEntry<number>;
-    delegateEmail: string | undefined;
     delegateAccountID: number | undefined;
     isTrackIntentUser: boolean | undefined;
     ownerLogin: string | undefined;
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
     allTransactionViolations: OnyxCollection<TransactionViolations>;
     personalDetailsByLogins: PersonalDetailsByLogin;
+    isChatReportArchived: boolean;
 };
 
 type BusinessBankAccountOption = {
@@ -70,6 +74,33 @@ type BusinessBankAccountOption = {
     iconStyles: PaymentMethod['iconStyles'];
     iconSize: PaymentMethod['iconSize'];
     methodID: number | undefined;
+};
+
+type BillBankAccountBaseOption = {
+    text: string;
+    description?: string;
+    icon: IconAsset;
+    iconStyles?: StyleProp<ViewStyle>;
+    iconWidth?: number;
+    iconHeight?: number;
+    shouldIgnoreCompactStyle: true;
+};
+
+type BillAddBankAccountBaseOption = {
+    text: string;
+    icon: IconAsset;
+    onSelected: () => void;
+};
+
+type GetBillBankAccountOptionsParams<TOption> = {
+    currency: string | undefined;
+    bankAccounts: OnyxEntry<BankAccountList>;
+    policyID: string | undefined;
+    bankIcon: IconAsset;
+    styles: ThemeStyles;
+    translate: LocalizedTranslate;
+    buildBankAccountOption: (baseOption: BillBankAccountBaseOption, methodID: number | undefined) => TOption;
+    buildAddBankAccountOption: (baseOption: BillAddBankAccountBaseOption) => TOption;
 };
 
 /**
@@ -194,7 +225,13 @@ function matchesCurrency(method: PaymentMethod, currency?: string): boolean {
  * Allows admins to pay with any business bank account they have access to, not only the workspace-linked one.
  * The workspace's default bank account is listed first when it is eligible. All other accounts keep their order.
  */
-function getBusinessBankAccountOptions(formattedPaymentMethods: PaymentMethod[], currency?: string, defaultBankAccountID?: number): BusinessBankAccountOption[] {
+function getBusinessBankAccountOptions(
+    formattedPaymentMethods: PaymentMethod[],
+    currency?: string,
+    defaultBankAccountID?: number,
+    isMismatchedReimbursementCurrencyBetaEnabled = false,
+    isCompanyPaidFXEnabled = false,
+): BusinessBankAccountOption[] {
     const options = formattedPaymentMethods
         .filter((method) => {
             if (!isAccountData(method?.accountData)) {
@@ -208,7 +245,7 @@ function getBusinessBankAccountOptions(formattedPaymentMethods: PaymentMethod[],
                 (accountData.state === CONST.BANK_ACCOUNT.STATE.OPEN || accountData.state === CONST.BANK_ACCOUNT.STATE.LOCKED) &&
                 method?.methodID != null &&
                 !isPartiallySetup &&
-                matchesCurrency(method, currency)
+                (matchesCurrency(method, currency) || (isCompanyPaidFXEnabled && canUseMismatchedCurrencyBankAccount(method, isMismatchedReimbursementCurrencyBetaEnabled)))
             );
         })
         .map((formattedPaymentMethod) => ({
@@ -254,17 +291,18 @@ const selectPaymentType = (params: SelectPaymentTypeParams) => {
         isASAPSubmitBetaEnabled,
         confirmApproval,
         iouReport,
+        iouReportTransactions,
         rules,
         userBillingGracePeriodEnds,
         amountOwed,
         ownerBillingGracePeriodEnd,
-        delegateEmail,
         delegateAccountID,
         isTrackIntentUser,
         ownerLogin,
         getCurrencyDecimals,
         allTransactionViolations,
         personalDetailsByLogins,
+        isChatReportArchived,
     } = params;
     if (policy && shouldRestrictUserBillableActions(policy, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed, currentAccountID)) {
         Navigation.navigate(ROUTES.RESTRICTED_ACTION.getRoute(policy.id));
@@ -287,6 +325,7 @@ const selectPaymentType = (params: SelectPaymentTypeParams) => {
         } else {
             approveMoneyRequest({
                 expenseReport: iouReport,
+                expenseReportTransactions: iouReportTransactions,
                 expenseReportPolicy,
                 rules,
                 currentUserAccountIDParam: currentAccountID,
@@ -298,12 +337,12 @@ const selectPaymentType = (params: SelectPaymentTypeParams) => {
                 ownerBillingGracePeriodEnd,
                 ownerLogin,
                 full: true,
-                delegateEmail,
                 delegateAccountID,
                 isTrackIntentUser,
                 getCurrencyDecimals,
                 allTransactionViolations,
                 personalDetailsByLogins,
+                isChatReportArchived,
             });
         }
         return;
@@ -315,15 +354,13 @@ const selectPaymentType = (params: SelectPaymentTypeParams) => {
 type ApproveActionType = Extract<ValueOf<typeof CONST.IOU.REPORT_ACTION_TYPE>, 'approve'>;
 type PaymentOption = PopoverMenuItem & DropdownOption<ValueOf<typeof CONST.IOU.PAYMENT_TYPE>>;
 type PaymentOrApproveOption = Merge<PaymentOption, {value?: PaymentOption['value'] | ApproveActionType | typeof CONST.PAYMENT_METHODS.ABA}>;
-type SecondaryActionOption = DropdownOption<ValueOf<typeof CONST.REPORT.SECONDARY_ACTIONS>>;
 type WorkspacePolicyPaymentOption = PopoverMenuItem & {workspacePolicy: Policy};
 
 const isSecondaryActionAPaymentOption = (item: PopoverMenuItem): item is PaymentOption => {
     if (!('value' in item)) {
         return false;
     }
-    const payment = item.value as SecondaryActionOption['value'] | PaymentOrApproveOption['value'];
-    const isPaymentInArray = Object.values(CONST.IOU.PAYMENT_TYPE).filter((type) => type === payment);
+    const isPaymentInArray = Object.values(CONST.IOU.PAYMENT_TYPE).filter((type) => type === item.value);
     return isPaymentInArray.length > 0;
 };
 
@@ -335,11 +372,11 @@ const isSecondaryActionAWorkspacePolicyOption = (item: PopoverMenuItem): item is
  */
 function getActivePaymentType(
     paymentMethod: string | undefined,
-    activeAdminPolicies: Policy[],
+    activeAdminPolicies: readonly Policy[],
     businessBankAccountOptions: BankAccountMenuItem[] | undefined,
     policyID?: string | undefined,
 ) {
-    const isPaymentMethod = Object.values(CONST.PAYMENT_METHODS).includes(paymentMethod as ValueOf<typeof CONST.PAYMENT_METHODS>);
+    const isPaymentMethod = Object.values(CONST.PAYMENT_METHODS).some((method) => method === paymentMethod);
 
     let paymentType;
     switch (paymentMethod) {
@@ -380,8 +417,72 @@ function canPayOffline(paymentType: string | undefined, areAllMatchingItemsSelec
     return paymentType === CONST.IOU.PAYMENT_TYPE.ELSEWHERE && !areAllMatchingItemsSelected;
 }
 
+const KNOWN_SKIPPED_ABA_REPORT_REASONS = new Set<string>(Object.values(CONST.ABA_SKIPPED_REPORT_REASON));
+
+/** Returns the reasons why reports were left out of an ABA file */
+function getSkippedABAReportsMessages(skippedReportIDs: ExportDownload['skippedReportIDs'], translate: LocalizedTranslate): string[] {
+    const messages = [];
+    if (skippedReportIDs?.[CONST.ABA_SKIPPED_REPORT_REASON.MISSING_DEPOSIT_ACCOUNT]?.length) {
+        messages.push(translate('iou.submittersMissingABADepositAccount'));
+    }
+    if (skippedReportIDs?.[CONST.ABA_SKIPPED_REPORT_REASON.NOTHING_TO_PAY]?.length) {
+        messages.push(translate('iou.reportsWithNothingToPayViaABA'));
+    }
+    // Fall back to a generic message if there are skipped reports where we don't have the reason in App yet
+    if (Object.keys(skippedReportIDs ?? {}).some((reason) => !KNOWN_SKIPPED_ABA_REPORT_REASONS.has(reason))) {
+        messages.push(translate('iou.reportsLeftOutOfABAFile'));
+    }
+    return messages;
+}
+
+/** Returns the bank payment options for a USD bill, or a fallback option to add a business bank account. */
+function getBillBankAccountOptions<TOption>({
+    currency,
+    bankAccounts,
+    policyID,
+    bankIcon,
+    styles,
+    translate,
+    buildBankAccountOption,
+    buildAddBankAccountOption,
+}: GetBillBankAccountOptionsParams<TOption>): TOption[] {
+    // ACH payments only move USD, so bills in other currencies can only be marked as paid.
+    if (currency !== CONST.CURRENCY.USD) {
+        return [];
+    }
+
+    const formattedAccounts = formatPaymentMethods(getPayableBillBankAccounts(bankAccounts), {}, styles, translate);
+    if (formattedAccounts.length > 0) {
+        return formattedAccounts.map((bank) => {
+            const isFallbackIcon = typeof bank.icon === 'number';
+            return buildBankAccountOption(
+                {
+                    text: bank.title ?? '',
+                    description: bank.description,
+                    icon: isFallbackIcon ? bankIcon : bank.icon,
+                    iconStyles: isFallbackIcon ? undefined : bank.iconStyles,
+                    iconWidth: isFallbackIcon ? undefined : bank.iconSize,
+                    iconHeight: isFallbackIcon ? undefined : bank.iconSize,
+                    shouldIgnoreCompactStyle: true,
+                },
+                bank.methodID,
+            );
+        });
+    }
+
+    return [
+        buildAddBankAccountOption({
+            text: translate('iou.settleBusiness'),
+            icon: bankIcon,
+            onSelected: () => Navigation.navigate(policyID ? ROUTES.BANK_ACCOUNT_WITH_STEP_TO_OPEN.getRoute({policyID}) : ROUTES.SETTINGS_ADD_BANK_ACCOUNT.getRoute()),
+        }),
+    ];
+}
+
 export {
     canPayOffline,
+    getBillBankAccountOptions,
+    getSkippedABAReportsMessages,
     hasExpensifyPaymentMethod,
     getWalletTransferBankAccounts,
     getPaymentMethodDescription,

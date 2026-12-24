@@ -1,8 +1,8 @@
 import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView';
 import type {FormOnyxValues} from '@components/Form/types';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import Header from '@components/Header';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
-import type {PopoverMenuItem} from '@components/PopoverMenu';
 import ScreenWrapper from '@components/ScreenWrapper';
 
 import useConfirmModal from '@hooks/useConfirmModal';
@@ -12,8 +12,9 @@ import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import {usePersonalDetail} from '@hooks/usePersonalDetails';
-import {useDerivedReportNameByReportID} from '@hooks/useReportAttributes';
+import {useReportName} from '@hooks/useReportAttributes';
 import useSaveReportField from '@hooks/useSaveReportField';
+import useSubmittedAndForwardedReportActions from '@hooks/useSubmittedAndForwardedReportActions';
 
 import {deleteReportField} from '@libs/actions/Report';
 import Navigation from '@libs/Navigation/Navigation';
@@ -54,7 +55,7 @@ function DynamicEditReportFieldPage({route}: DynamicEditReportFieldPageProps) {
     const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
     const [reportNameValuePairs] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`);
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
-    const derivedReportName = useDerivedReportNameByReportID(reportID);
+    const derivedReportName = useReportName(reportID);
     const saveReportField = useSaveReportField(report, policy);
 
     const isTitleField = route.params.fieldID === CONST.REPORT_FIELD_TITLE_FIELD_ID;
@@ -74,8 +75,9 @@ function DynamicEditReportFieldPage({route}: DynamicEditReportFieldPageProps) {
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     const [reportOwnerLogin] = usePersonalDetail(report?.ownerAccountID, loginSelector);
     const [reportManagerLogin] = usePersonalDetail(report?.managerID, loginSelector);
+    const submittedAndForwardedActions = useSubmittedAndForwardedReportActions(reportID);
     const isDisabled =
-        isReportFieldDisabledForUser(report, reportField, policy, currentUserAccountID, rules, reportOwnerLogin, reportManagerLogin) &&
+        isReportFieldDisabledForUser(report, reportField, policy, currentUserAccountID, rules, reportOwnerLogin, reportManagerLogin, submittedAndForwardedActions) &&
         reportField?.type !== CONST.REPORT_FIELD_TYPES.FORMULA;
     const {translate} = useLocalize();
     const {showConfirmModal} = useConfirmModal();
@@ -137,21 +139,7 @@ function DynamicEditReportFieldPage({route}: DynamicEditReportFieldPageProps) {
         goBack();
     };
 
-    const menuItems: PopoverMenuItem[] = [];
-
     const isReportFieldDeletable = reportField.deletable && reportField?.fieldID !== CONST.REPORT_FIELD_TITLE_FIELD_ID;
-
-    if (isReportFieldDeletable) {
-        menuItems.push({
-            icon: icons.Trashcan,
-            text: translate('common.delete'),
-            sentryLabel: CONST.SENTRY_LABEL.REPORT.EDIT_REPORT_FIELD_DELETE,
-            onSelected: () => {
-                handleReportFieldDelete();
-            },
-            shouldCallAfterModalHide: true,
-        });
-    }
 
     const fieldName = Str.UCFirst(reportField.name);
 
@@ -161,12 +149,26 @@ function DynamicEditReportFieldPage({route}: DynamicEditReportFieldPageProps) {
             shouldEnableMaxHeight
             testID="DynamicEditReportFieldPage"
         >
-            <HeaderWithBackButton
+            <HeaderWithBackButtonAndTitle
                 title={fieldName}
-                threeDotsMenuItems={menuItems}
-                shouldShowThreeDotsButton={!!menuItems?.length}
                 onBackButtonPress={goBack}
-            />
+            >
+                {isReportFieldDeletable && (
+                    <Header.ThreeDotsMenu
+                        items={[
+                            {
+                                icon: icons.Trashcan,
+                                text: translate('common.delete'),
+                                onSelected: () => {
+                                    handleReportFieldDelete();
+                                },
+                                shouldCallAfterModalHide: true,
+                                sentryLabel: CONST.SENTRY_LABEL.REPORT.EDIT_REPORT_FIELD_DELETE,
+                            },
+                        ]}
+                    />
+                )}
+            </HeaderWithBackButtonAndTitle>
 
             {(reportField.type === CONST.REPORT_FIELD_TYPES.TEXT || isReportFieldTitle) && (
                 <EditReportFieldText
@@ -193,7 +195,7 @@ function DynamicEditReportFieldPage({route}: DynamicEditReportFieldPageProps) {
                 <EditReportFieldDropdown
                     fieldKey={fieldKey}
                     fieldValue={fieldValue}
-                    fieldOptions={policyField.values.filter((_value: string, index: number) => !policyField.disabledOptions.at(index))}
+                    fieldOptions={policyField.values.filter((_value: string, index: number) => !policyField.disabledOptions?.at(index))}
                     onSubmit={handleReportFieldChange}
                 />
             )}

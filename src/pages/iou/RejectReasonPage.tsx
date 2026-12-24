@@ -28,6 +28,7 @@ import type SCREENS from '@src/SCREENS';
 import INPUT_IDS from '@src/types/form/MoneyRequestRejectReasonForm';
 
 import {reportPolicyAndChatReportIDsSelector} from '@selectors/Report';
+import {getReportTransactionsAndViolationsIndex} from '@selectors/ReportTransactionsAndViolations';
 import React, {useEffect} from 'react';
 import Onyx from 'react-native-onyx';
 
@@ -58,10 +59,17 @@ function RejectReasonPage({route}: RejectReasonPageProps) {
             return;
         }
 
-        const [rules, reportTransactionsAndViolations] = await Onyx.multiGet([ONYXKEYS.COLLECTION.RULE, ONYXKEYS.DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS]);
-        const reportTransactionsCollection = reportTransactionsAndViolations?.[reportID]?.transactions ?? {};
+        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- Reject has always checked the expense's current report in live Onyx, not the Search snapshot.
+        const [rules, allTransactions, allTransactionViolations, allReports] = await Onyx.multiGet([
+            ONYXKEYS.COLLECTION.RULE,
+            ONYXKEYS.COLLECTION.TRANSACTION,
+            ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS,
+            ONYXKEYS.COLLECTION.REPORT,
+        ]);
+        const reportTransactionsCollection = getReportTransactionsAndViolationsIndex(allTransactions, allTransactionViolations)?.[reportID]?.transactions ?? {};
         const urlToNavigateBack = rejectMoneyRequest({
             transactionID,
+            transaction: allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`],
             reportID,
             comment: values.comment,
             policy,
@@ -73,6 +81,7 @@ function RejectReasonPage({route}: RejectReasonPageProps) {
             rules,
             reportTransactionsCollection,
             isChatReportArchived,
+            allReports,
         });
         removeTransaction(transactionID, {isDeleted: false});
         // If the super wide rhp is not opened, dismiss the entire modal.

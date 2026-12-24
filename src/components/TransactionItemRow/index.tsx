@@ -6,12 +6,13 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import {getCompanyCardDescription} from '@libs/CardUtils';
 import {getDecodedCategoryName, isCategoryMissing} from '@libs/CategoryUtils';
 import {getIOUActionForTransactionID} from '@libs/ReportActionsUtils';
-import {isExpenseReport, isSettled, shouldShowMarkAsDone} from '@libs/ReportUtils';
+import {isExpenseOrBillReport, isSettled, shouldShowMarkAsDone} from '@libs/ReportUtils';
 import {
     getAmount,
     getDescription,
     getExchangeRate,
     getMerchantName,
+    getTransactionSelectionAccessibilityLabel,
     getCreated as getTransactionCreated,
     hasMissingSmartscanFields,
     isAmountMissing,
@@ -97,6 +98,7 @@ function TransactionItemRow({
     canEditCategory,
     canEditAmount,
     canEditTag,
+    draftTransactionID,
     shouldSkipDeferRBR = false,
 }: TransactionItemRowProps) {
     const shouldDeferRBR = !shouldSkipDeferRBR;
@@ -117,6 +119,7 @@ function TransactionItemRow({
 
     const bgActiveStyles = isSelected && shouldHighlightItemWhenSelected ? styles.activeComponentBG : EMPTY_ACTIVE_STYLE;
     const merchant = getMerchantName(transactionItem, translate);
+    const selectionAccessibilityLabel = getTransactionSelectionAccessibilityLabel(transactionItem, translate);
 
     const getMissingFieldError = () => {
         if (isSettled(report)) {
@@ -182,6 +185,7 @@ function TransactionItemRow({
                 bgActiveStyles={bgActiveStyles}
                 merchant={merchant}
                 merchantOrDescription={merchantOrDescription}
+                selectionAccessibilityLabel={selectionAccessibilityLabel}
                 missingFieldError={missingFieldError}
                 categoryForDisplay={categoryForDisplay}
                 createdAt={createdAt}
@@ -249,6 +253,7 @@ function TransactionItemRow({
         canEditCategory,
         canEditAmount,
         canEditTag,
+        draftTransactionID,
     };
 
     const description = getDescription(transactionItem);
@@ -258,7 +263,7 @@ function TransactionItemRow({
     const shouldShowAttendees = (isUnreported ? !!isAttendeesEnabledForMovingPolicy : shouldShowAttendeesUtils(CONST.IOU.TYPE.SUBMIT, policy)) && transactionAttendees.length > 0;
 
     const attendeesCount = transactionAttendees.length ?? 0;
-    const totalAmount = getAmount(transactionItem, isExpenseReport(report));
+    const totalAmount = getAmount(transactionItem, isExpenseOrBillReport(report));
 
     return (
         <TransactionItemRowWide
@@ -266,6 +271,7 @@ function TransactionItemRow({
             bgActiveStyles={bgActiveStyles}
             merchant={merchant}
             description={description}
+            selectionAccessibilityLabel={selectionAccessibilityLabel}
             missingFieldError={missingFieldError}
             exchangeRateMessage={exchangeRateMessage}
             cardName={cardName}

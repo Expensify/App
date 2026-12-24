@@ -1,10 +1,22 @@
 import {setTransactionReport} from '@libs/actions/Transaction';
 import DistanceRequestUtils from '@libs/DistanceRequestUtils';
 import {isParticipantP2P} from '@libs/IOUUtils';
-import {getDistanceRateCustomUnit} from '@libs/PolicyUtils';
+import {getPerDiemCustomUnit} from '@libs/PolicyUtils';
 import {generateReportID, getReportOrDraftReport} from '@libs/ReportUtils';
+import {isPerDiemRequest} from '@libs/TransactionUtils';
 
-import {setCustomUnitRateID, setMoneyRequestCategory, setMoneyRequestParticipants, setMoneyRequestParticipantsFromReport, setMoneyRequestTag} from '@userActions/IOU/MoneyRequest';
+import {
+    moveMoneyRequestDraftToSelfDM,
+    resetMoneyRequestCategoryAndTagForWorkspace,
+    setCustomUnitRateID,
+    setMoneyRequestCategory,
+    setDraftHasUserEdits,
+    setMoneyRequestDistanceRateForWorkspace,
+    setMoneyRequestCurrency,
+    setMoneyRequestParticipants,
+    setMoneyRequestTag,
+} from '@userActions/IOU/MoneyRequest';
+import {resetPerDiemCustomUnit} from '@userActions/IOU/PerDiem';
 
 import CONST from '@src/CONST';
 import type {IOUType} from '@src/CONST';
@@ -82,6 +94,7 @@ function useConfirmationParticipantSelection({
         if (blockDistanceRequestIfNeeded(selectedPolicyID)) {
             return false;
         }
+        setDraftHasUserEdits(transactionID);
         // P2P chats don't support negative amounts, so a negative expense picked for a P2P recipient stays on the
         // self DM instead of failing at submit. An expense already on a workspace chat keeps its workspace.
         const isTransactionOnPolicyExpenseChat = transaction?.participants?.some((participant) => participant?.isPolicyExpenseChat);
@@ -90,29 +103,14 @@ function useConfirmationParticipantSelection({
         // of them, like useParticipantSubmission does.
         if (shouldKeepOnSelfDM) {
             for (const transactionToUpdate of transactions) {
-                setMoneyRequestParticipantsFromReport(transactionToUpdate.transactionID, selfDMReport, currentUserPersonalDetails.accountID);
-                setTransactionReport(transactionToUpdate.transactionID, {reportID: CONST.REPORT.UNREPORTED_REPORT_ID}, true);
-
-                // A workspace rate doesn't exist on the self DM and would leave the Rate field "Pending...", so use the
-                // self DM's own rate.
-                if (isDistanceRequest) {
-                    const selfDMRateID = DistanceRequestUtils.getCustomUnitRateID({
-                        reportID: selfDMReport?.reportID,
-                        isPolicyExpenseChat: false,
-                        isTrackDistanceExpense: true,
-                        policy: policyForMovingExpenses,
-                        lastSelectedDistanceRates,
-                        expenseDate: transactionToUpdate.created,
-                    });
-                    setCustomUnitRateID(
-                        transactionToUpdate.transactionID,
-                        selfDMRateID,
-                        transactionToUpdate,
-                        policyForMovingExpenses,
-                        false,
-                        policyForMovingExpenses?.outputCurrency ?? personalPolicy?.outputCurrency,
-                    );
-                }
+                moveMoneyRequestDraftToSelfDM({
+                    transaction: transactionToUpdate,
+                    selfDMReport,
+                    currentUserAccountID: currentUserPersonalDetails.accountID,
+                    policyForMovingExpenses,
+                    lastSelectedDistanceRates,
+                    personalPolicyOutputCurrency: personalPolicy?.outputCurrency,
+                });
             }
 
             if (iouType !== CONST.IOU.TYPE.TRACK) {
@@ -154,28 +152,39 @@ function useConfirmationParticipantSelection({
                 } else {
                     const workspacePolicy = selectedPolicy;
                     if (isDistanceRequest) {
-                        const currentRateID = transactionToUpdate.comment?.customUnit?.customUnitRateID;
-                        const isCurrentRateFromWorkspace = !!currentRateID && !!DistanceRequestUtils.getMileageRates(workspacePolicy)[currentRateID];
-                        if (!isCurrentRateFromWorkspace) {
-                            const workspaceRateID = DistanceRequestUtils.getCustomUnitRateID({
-                                reportID: participantReportID,
-                                isPolicyExpenseChat: true,
-                                policy: workspacePolicy,
-                                lastSelectedDistanceRates,
-                                expenseDate: transactionToUpdate.created,
-                            });
-                            setCustomUnitRateID(transactionIDToUpdate, workspaceRateID, transactionToUpdate, workspacePolicy, false, workspacePolicy?.outputCurrency);
-                        }
+                        setMoneyRequestDistanceRateForWorkspace({
+                            transaction: transactionToUpdate,
+                            policy: workspacePolicy,
+                            reportID: participantReportID,
+                            lastSelectedDistanceRates,
+                        });
                     }
 
-                    // The previous workspace's category and tag don't apply in the new one, so reset them. No policy is
-                    // passed, so the category's tax is cleared too.
+                    // The previous workspace's category and tag don't apply in the new one, so reset them.
                     if (firstParticipant.policyID && firstParticipant.policyID !== policyID) {
-                        const defaultCategory = isDistanceRequest ? (getDistanceRateCustomUnit(workspacePolicy)?.defaultCategory ?? '') : '';
-                        setMoneyRequestCategory(transactionIDToUpdate, defaultCategory, undefined);
-                        setMoneyRequestTag(transactionIDToUpdate, '');
+                        // Per diem rates belong to a workspace, so the form starts over on the new workspace's per diem unit.
+                        const perDiemUnit = isPerDiemRequest(transactionToUpdate) ? getPerDiemCustomUnit(workspacePolicy) : undefined;
+                        if (perDiemUnit) {
+                            resetPerDiemCustomUnit(transactionIDToUpdate, perDiemUnit.customUnitID, workspacePolicy?.id);
+                        }
+                        resetMoneyRequestCategoryAndTagForWorkspace({
+                            transactionID: transactionIDToUpdate,
+                            policy: workspacePolicy,
+                            isDistanceRequest,
+                            isPerDiemRequest: !!perDiemUnit,
+                        });
                     }
                 }
+            }
+        }
+        if (selectedParticipant && iouType !== CONST.IOU.TYPE.SPLIT && iouType !== CONST.IOU.TYPE.INVOICE) {
+            const currency = !shouldKeepOnSelfDM && selectedParticipant.isPolicyExpenseChat ? selectedPolicy?.outputCurrency : (personalPolicy?.outputCurrency ?? CONST.CURRENCY.USD);
+            for (const transactionToUpdate of transactions) {
+                // An entered amount includes its currency, so only untouched Manual defaults follow the recipient.
+                if (transactionToUpdate.iouRequestType !== CONST.IOU.REQUEST_TYPE.MANUAL || transactionToUpdate.isAmountSet || transactionToUpdate.isCurrencySet || !currency) {
+                    continue;
+                }
+                setMoneyRequestCurrency(transactionToUpdate.transactionID, currency);
             }
         }
         return participantsList.length > 0;

@@ -34,7 +34,12 @@ function useReceiptThumbnailSource({transaction, receiptPath, receiptFilename}: 
     const resolvedThumbnail = isLocalFile ? receiptThumbnail : tryResolveUrlFromApiRoot(receiptThumbnail ?? '');
     const resolvedReceiptImage = isLocalFile ? receiptImage : tryResolveUrlFromApiRoot(receiptImage ?? '');
 
-    const {thumbnailUri} = useLocalReceiptThumbnail(resolvedReceiptImage as string, !!isLocalFile);
+    const resolvedReceiptImageUri = typeof resolvedReceiptImage === 'string' ? resolvedReceiptImage : undefined;
+
+    // Confirmation keeps the first source it displays, so generating a thumbnail later can't replace a blob preview.
+    const {thumbnailUri} = useLocalReceiptThumbnail(resolvedReceiptImageUri, !!isLocalFile, {
+        generateIfMissing: !resolvedReceiptImageUri?.startsWith('blob:'),
+    });
 
     // Capture the thumbnail source on first render (or when the underlying image changes) to
     // avoid a visible source swap (flash) when the thumbnail arrives late for local files.
@@ -67,7 +72,7 @@ function useReceiptThumbnailSource({transaction, receiptPath, receiptFilename}: 
         fileExtension,
         isLocalFile,
         resolvedThumbnail,
-        resolvedReceiptImage,
+        resolvedReceiptImageUri,
         effectiveReceiptSource,
         hasReceiptImageOrThumbnail,
     };

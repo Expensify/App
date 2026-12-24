@@ -8,9 +8,17 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import sortAlphabetically from '@libs/sortAlphabetically';
 import {getApproverTitles, getNonMemberApproverError} from '@libs/WorkflowUtils';
 
+import variables from '@styles/variables';
+
+import {callIfAuthenticated} from '@userActions/Session';
+
 import CONST from '@src/CONST';
 import type ApprovalWorkflow from '@src/types/onyx/ApprovalWorkflow';
 import type {Approver} from '@src/types/onyx/ApprovalWorkflow';
+import type IconAsset from '@src/types/utils/IconAsset';
+import type {WithRequiredSentryLabel} from '@src/types/utils/SentryLabel';
+
+import type {PropsWithChildren} from 'react';
 
 import {Str} from 'expensify-common';
 import React from 'react';
@@ -19,9 +27,11 @@ import {View} from 'react-native';
 import Button from './Button';
 import FormHelpMessage from './FormHelpMessage';
 import Icon from './Icon';
-import MenuItem from './MenuItem';
 import OfflineWithFeedback from './OfflineWithFeedback';
+import {useSession} from './OnyxListItemProvider';
+import PressableWithoutFeedback from './Pressable/PressableWithoutFeedback';
 import Text from './Text';
+import Tooltip from './Tooltip';
 import UserPill from './UserPill';
 import UserPills from './UserPills';
 
@@ -34,6 +44,9 @@ type ApprovalWorkflowSectionProps = {
 
     /** Called when the "+X more" text inside the members row is pressed — deep-links to the members list (skips the Edit RHP). */
     onShowAllMembersPress?: () => void;
+
+    /** Called when the warning on an approver whose employee settings fork some reports away from the workflow is pressed */
+    onForkPress?: () => void;
 
     /** Currency used for formatting approval limits */
     currency?: string;
@@ -54,10 +67,53 @@ type ApprovalWorkflowSectionProps = {
     hrFinalApproverEmail?: string;
 };
 
+type ApprovalWorkflowRowProps = PropsWithChildren &
+    WithRequiredSentryLabel & {
+        title: string | undefined;
+        icon: IconAsset;
+        onPress?: () => void;
+    };
+
+// A compound MenuItem would group the nested Show all and fork buttons under its press target.
+function ApprovalWorkflowRow({title, icon, onPress, sentryLabel, children}: ApprovalWorkflowRowProps) {
+    const styles = useThemeStyles();
+    const theme = useTheme();
+    const session = useSession();
+
+    return (
+        <PressableWithoutFeedback
+            onPress={onPress ? callIfAuthenticated(onPress, session) : undefined}
+            sentryLabel={sentryLabel}
+            accessible={false}
+            tabIndex={-1}
+            style={[styles.popoverMenuItem, styles.p0, styles.mnh40]}
+        >
+            <View style={styles.popoverMenuIcon}>
+                <Icon
+                    src={icon}
+                    width={variables.iconSizeNormal}
+                    height={variables.iconSizeNormal}
+                    fill={theme.icon}
+                />
+            </View>
+            <View style={[styles.flex1, styles.justifyContentCenter, styles.ml3]}>
+                <Text
+                    style={styles.textLabelSupportingNormal}
+                    numberOfLines={1}
+                >
+                    {title}
+                </Text>
+                {children}
+            </View>
+        </PressableWithoutFeedback>
+    );
+}
+
 function ApprovalWorkflowSection({
     approvalWorkflow,
     onPress,
     onShowAllMembersPress,
+    onForkPress,
     currency = CONST.CURRENCY.USD,
     isDisabled = false,
     providerName,
@@ -65,7 +121,7 @@ function ApprovalWorkflowSection({
     isRecruitingAdvancedMode = false,
     hrFinalApproverEmail,
 }: ApprovalWorkflowSectionProps) {
-    const icons = useMemoizedLazyExpensifyIcons(['ArrowRight', 'DotIndicator', 'Lightbulb', 'Pencil', 'Users', 'UserCheck']);
+    const icons = useMemoizedLazyExpensifyIcons(['ArrowRight', 'DotIndicator', 'Exclamation', 'Lightbulb', 'Pencil', 'Users', 'UserCheck']);
     const styles = useThemeStyles();
     const theme = useTheme();
     const {translate, toLocaleOrdinalWithWords, localeCompare, formatPhoneNumber} = useLocalize();
@@ -119,6 +175,8 @@ function ApprovalWorkflowSection({
         email: m.email,
     }));
     const pressAction = isDisabled ? undefined : onPress;
+    const forkPressAction = isDisabled ? undefined : onForkPress;
+    const forkTooltip = translate('workflowsPage.approvalForkTooltip');
 
     // Only shown to someone who can fix it, since the copy asks them to pick a new approver
     const getApproverError = (approver: Approver) => {
@@ -160,38 +218,33 @@ function ApprovalWorkflowSection({
                     </View>
                 )}
                 <OfflineWithFeedback pendingAction={membersPendingAction}>
-                    <MenuItem
+                    <ApprovalWorkflowRow
                         title={translate('workflowsExpensesFromPage.title')}
-                        style={styles.p0}
-                        titleStyle={styles.textLabelSupportingNormal}
-                        descriptionTextStyle={[styles.textNormalThemeText, styles.lineHeightXLarge]}
-                        description={approvalWorkflow.isDefault ? members : undefined}
-                        numberOfLinesDescription={4}
-                        shouldBeAccessible={false}
-                        tabIndex={-1}
                         icon={icons.Users}
-                        iconHeight={20}
-                        iconWidth={20}
-                        iconFill={theme.icon}
                         onPress={pressAction}
-                        shouldRemoveBackground
-                        titleComponent={
-                            !approvalWorkflow.isDefault ? (
-                                <View style={styles.ml3}>
-                                    {!isDisabled && onShowAllMembersPress ? (
-                                        <UserPills
-                                            users={memberPills}
-                                            onShowAllPress={onShowAllMembersPress}
-                                            showAllSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVAL_SECTION_SHOW_ALL_MEMBERS}
-                                        />
-                                    ) : (
-                                        <UserPills users={memberPills} />
-                                    )}
-                                </View>
-                            ) : undefined
-                        }
                         sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVAL_SECTION_EXPENSES_FROM}
-                    />
+                    >
+                        {approvalWorkflow.isDefault ? (
+                            <Text
+                                style={[styles.textNormalThemeText, styles.lineHeightXLarge, styles.mt1]}
+                                numberOfLines={4}
+                            >
+                                {members}
+                            </Text>
+                        ) : (
+                            <View>
+                                {!isDisabled && onShowAllMembersPress ? (
+                                    <UserPills
+                                        users={memberPills}
+                                        onShowAllPress={onShowAllMembersPress}
+                                        showAllSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVAL_SECTION_SHOW_ALL_MEMBERS}
+                                    />
+                                ) : (
+                                    <UserPills users={memberPills} />
+                                )}
+                            </View>
+                        )}
+                    </ApprovalWorkflowRow>
                 </OfflineWithFeedback>
 
                 {approvalWorkflow.approvers.map((approver, index) => (
@@ -203,39 +256,45 @@ function ApprovalWorkflowSection({
                     >
                         <View>
                             <View style={styles.workflowApprovalVerticalLine} />
-                            <MenuItem
+                            <ApprovalWorkflowRow
                                 title={approverTitles.at(index)}
-                                style={styles.p0}
-                                titleStyle={styles.textLabelSupportingNormal}
-                                descriptionTextStyle={[styles.textNormalThemeText, styles.lineHeightXLarge]}
                                 icon={icons.UserCheck}
-                                shouldBeAccessible={false}
-                                tabIndex={-1}
-                                iconHeight={20}
-                                iconWidth={20}
-                                numberOfLinesDescription={1}
-                                iconFill={theme.icon}
                                 onPress={pressAction}
-                                shouldRemoveBackground
-                                titleComponent={
-                                    <View style={[styles.ml3, styles.pr3]}>
-                                        <UserPill
-                                            avatar={approver.avatar}
-                                            displayName={approver.displayName}
-                                            email={approver.email}
-                                            style={styles.userPillStandalone}
-                                        />
-                                    </View>
-                                }
                                 sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVAL_SECTION_APPROVER}
-                            />
+                            >
+                                <View style={styles.pr3}>
+                                    <UserPill
+                                        avatar={approver.avatar}
+                                        displayName={approver.displayName}
+                                        email={approver.email}
+                                        style={styles.userPillStandalone}
+                                    >
+                                        {!!approver.forkBranches && !!forkPressAction && (
+                                            <Tooltip text={forkTooltip}>
+                                                <PressableWithoutFeedback
+                                                    onPress={forkPressAction}
+                                                    accessibilityLabel={forkTooltip}
+                                                    role={CONST.ROLE.BUTTON}
+                                                    sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVAL_SECTION_FORK}
+                                                >
+                                                    <Icon
+                                                        src={icons.Exclamation}
+                                                        fill={theme.icon}
+                                                        size={CONST.ICON_SIZE.SMALL}
+                                                    />
+                                                </PressableWithoutFeedback>
+                                            </Tooltip>
+                                        )}
+                                    </UserPill>
+                                </View>
+                            </ApprovalWorkflowRow>
                             {!!getApproverError(approver) && (
                                 // Uses the approver row's own icon column and title margin, so the dot sits under its icon and the text starts under its title
                                 <View style={[styles.flexRow, styles.alignItemsStart, styles.mt1]}>
                                     <View
                                         accessible
                                         role={CONST.ROLE.IMG}
-                                        accessibilityLabel={CONST.ACCESSIBILITY_LABELS.ERROR}
+                                        accessibilityLabel={translate('accessibilityHints.error')}
                                         style={styles.popoverMenuIcon}
                                     >
                                         <Icon

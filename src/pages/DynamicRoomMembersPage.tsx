@@ -3,7 +3,7 @@ import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView
 import Button from '@components/Button';
 import ButtonWithDropdownMenu from '@components/ButtonWithDropdownMenu';
 import type {DropdownOption, RoomMemberBulkActionType} from '@components/ButtonWithDropdownMenu/types';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
 import {usePersonalDetails} from '@components/OnyxListItemProvider';
 import ScreenWrapper from '@components/ScreenWrapper';
@@ -23,7 +23,7 @@ import useMobileSelectionMode from '@hooks/useMobileSelectionMode';
 import useOnyx from '@hooks/useOnyx';
 import useParentReportAction from '@hooks/useParentReportAction';
 import {usePersonalDetail} from '@hooks/usePersonalDetails';
-import {useDerivedReportNameByReportID} from '@hooks/useReportAttributes';
+import {useReportName} from '@hooks/useReportAttributes';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useSearchBackPress from '@hooks/useSearchBackPress';
@@ -47,6 +47,8 @@ import {
     isDefaultRoom,
     isPolicyExpenseChat as isPolicyExpenseChatUtils,
     isThreadMemberProtectedByParentReport,
+    isTripRoom as isTripRoomUtils,
+    isTripRoomTraveler,
     isUserCreatedPolicyRoom,
 } from '@libs/ReportUtils';
 import StringUtils from '@libs/StringUtils';
@@ -59,6 +61,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 import type {PersonalDetails} from '@src/types/onyx';
+import type {PendingChatMember} from '@src/types/onyx/ReportMetadata';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import {useIsFocused} from '@react-navigation/native';
@@ -70,6 +73,14 @@ import type {WithReportOrNotFoundProps} from './inbox/report/withReportOrNotFoun
 import withReportOrNotFound from './inbox/report/withReportOrNotFound';
 
 type DynamicRoomMembersPageProps = WithReportOrNotFoundProps & PlatformStackScreenProps<RoomMembersNavigatorParamList, typeof SCREENS.ROOM_MEMBERS.DYNAMIC_ROOT>;
+
+/**
+ * Index pending chat members by accountID once instead of scanning the pending list for each row.
+ * A member can have several pending entries, and the rows show the last one, like findLast did.
+ */
+function getLastPendingChatMemberByAccountID(pendingChatMembers: PendingChatMember[] | undefined): Map<string, PendingChatMember> {
+    return new Map((pendingChatMembers ?? []).map((member) => [member.accountID, member]));
+}
 
 function DynamicRoomMembersPage({report, policy}: DynamicRoomMembersPageProps) {
     const backPath = useDynamicBackPath(DYNAMIC_ROUTES.ROOM_MEMBERS.path);
@@ -85,6 +96,7 @@ function DynamicRoomMembersPage({report, policy}: DynamicRoomMembersPageProps) {
     const [didLoadRoomMembers, setDidLoadRoomMembers] = useState(false);
     const personalDetails = usePersonalDetails();
     const isPolicyExpenseChat = isPolicyExpenseChatUtils(report);
+    const isTripRoom = isTripRoomUtils(report);
     const tableRef = useRef<TableHandle<RoomMemberRowData, RoomMembersTableColumnKey, string>>(null);
     const navigateBackToReportDetails = () => {
         Navigation.goBack(backPath);
@@ -92,7 +104,7 @@ function DynamicRoomMembersPage({report, policy}: DynamicRoomMembersPageProps) {
     const isReportArchived = useReportIsArchived(report.reportID);
     const [parentReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${report?.parentReportID}`);
     const reportForSubtitle = getReportForHeader(report, parentReport);
-    const derivedSubtitleReportName = useDerivedReportNameByReportID(reportForSubtitle?.reportID);
+    const derivedSubtitleReportName = useReportName(reportForSubtitle?.reportID);
     const subtitleReportName = getReportName(reportForSubtitle, derivedSubtitleReportName);
     const accountIDToName = useMentionedAccountIDToNameMap(subtitleReportName);
 
@@ -200,23 +212,25 @@ function DynamicRoomMembersPage({report, policy}: DynamicRoomMembersPageProps) {
         Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.ROOM_MEMBER_DETAILS.getRoute(accountID)));
     };
 
+    const lastPendingChatMemberByAccountID = getLastPendingChatMemberByAccountID(reportMetadata?.pendingChatMembers);
     const result: RoomMemberRowData[] = [];
     for (const accountID of participants) {
         const details = personalDetails?.[accountID];
         if (!details) {
             continue;
         }
-        const pendingChatMember = reportMetadata?.pendingChatMembers?.findLast((member) => member.accountID === accountID.toString());
+        const pendingChatMember = lastPendingChatMemberByAccountID.get(accountID.toString());
         // Check the listed member's own role on the policy, not the viewer's, and fail closed when their login is
         // missing. Kept in sync with the member details page through the shared helper.
         const isProtectedByPolicyRole = isRoomMemberProtectedByPolicyRole(policy, details.login, accountID);
         const isDisabled = pendingChatMember?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE || details.isOptimisticPersonalDetail;
         const isSelectionDisabled =
-            (isPolicyExpenseChat && isProtectedByPolicyRole) ||
+            ((isPolicyExpenseChat || isTripRoom) && isProtectedByPolicyRole) ||
             accountID === session?.accountID ||
             pendingChatMember?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE ||
             details.accountID === report.ownerAccountID ||
-            isThreadMemberProtectedByParentReport(parentReport, accountID);
+            isThreadMemberProtectedByParentReport(parentReport, accountID) ||
+            isTripRoomTraveler(report, parentReport, accountID);
         result.push({
             keyForList: String(accountID),
             accountID,
@@ -331,7 +345,7 @@ function DynamicRoomMembersPage({report, policy}: DynamicRoomMembersPageProps) {
                 subtitleKey={subtitleKey}
                 onBackButtonPress={navigateBackToReportDetails}
             >
-                <HeaderWithBackButton
+                <HeaderWithBackButtonAndTitle
                     title={selectionModeHeader ? translate('common.selectMultiple') : translate('workspace.common.members')}
                     subtitle={StringUtils.lineBreaksToSpaces(shouldParserToHTML ? Parser.htmlToText(subtitleReportName, {accountIDToName}) : subtitleReportName)}
                     onBackButtonPress={() => {

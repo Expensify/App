@@ -46,6 +46,7 @@ type WhitelistedReport = OnyxCommon.OnyxValueWithOfflineFeedback<
         withdrawalIDs: unknown;
         wiseQuote: unknown;
         wiseQuoteRequest: unknown;
+        wiseQuoteError: unknown;
         visibility: unknown;
         invoiceReceiver: unknown;
         isHiddenForBillReceiver: unknown;
@@ -75,6 +76,7 @@ type WhitelistedReport = OnyxCommon.OnyxValueWithOfflineFeedback<
         isCancelledIOU: unknown;
         hasReportBeenRetracted: unknown;
         hasReportBeenReopened: unknown;
+        approvedAccountIDs: unknown;
         isExportedToIntegration: unknown;
         hasExportError: unknown;
         iouReportID: unknown;

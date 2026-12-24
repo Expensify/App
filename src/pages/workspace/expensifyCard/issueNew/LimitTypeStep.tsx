@@ -1,4 +1,4 @@
-import AmountForm from '@components/AmountForm';
+import AmountFormInline from '@components/AmountFormAdapters/AmountFormInline';
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapperWithRef from '@components/Form/InputWrapper';
 import type {FormInputErrors, FormOnyxValues, FormRef} from '@components/Form/types';
@@ -16,7 +16,7 @@ import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {setIssueNewCardStepAndData} from '@libs/actions/Card';
-import {getDefaultExpensifyCardLimitType} from '@libs/CardUtils';
+import {getDefaultExpensifyCardLimitType, isExpensifyCardLimitType} from '@libs/CardUtils';
 import {convertToBackendAmount, convertToFrontendAmountAsString} from '@libs/CurrencyUtils';
 import {canMemberRead, getApprovalWorkflow, isPolicyFeatureEnabled} from '@libs/PolicyUtils';
 import {getFieldRequiredErrors} from '@libs/ValidationUtils';
@@ -26,7 +26,6 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import INPUT_IDS from '@src/types/form/IssueNewExpensifyCardForm';
 import type * as OnyxTypes from '@src/types/onyx';
-import type {CardLimitType} from '@src/types/onyx/Card';
 import KeyboardUtils from '@src/utils/keyboard';
 
 import type {OnyxEntry} from 'react-native-onyx';
@@ -176,6 +175,7 @@ function LimitTypeStep({policy, stepNames, startStepIndex}: LimitTypeStepProps) 
             headerTitle={translate('workspace.card.issueCard')}
             handleBackButtonPress={handleBackButtonPress}
             startStepIndex={startStepIndex}
+            shouldRemountSubHeaderOnStepChange
             stepNames={stepNames}
             enableEdgeToEdgeBottomSafeAreaPadding
         >
@@ -200,7 +200,10 @@ function LimitTypeStep({policy, stepNames, startStepIndex}: LimitTypeStepProps) 
                     defaultValue={defaultType}
                     items={data}
                     onValueChange={(value) => {
-                        setTypeSelected(value as CardLimitType);
+                        if (!isExpensifyCardLimitType(value)) {
+                            return;
+                        }
+                        setTypeSelected(value);
                     }}
                     shouldShowModal={false}
                     addBottomSafeAreaPadding={false}
@@ -213,13 +216,11 @@ function LimitTypeStep({policy, stepNames, startStepIndex}: LimitTypeStepProps) 
                 <View style={[styles.mt3, styles.mh5]}>
                     <Text style={[styles.textLabelSupporting, styles.mb3]}>{translate('workspace.card.issueNewCard.limitAmount')}</Text>
                     <InputWrapperWithRef
-                        InputComponent={AmountForm}
+                        InputComponent={AmountFormInline}
                         label={translate('workspace.card.issueNewCard.amount')}
                         defaultValue={convertToFrontendAmountAsString(issueNewCard?.data?.limit, 0)}
-                        isCurrencyPressable={false}
                         currency={issueNewCard?.data?.currency}
                         inputID={INPUT_IDS.LIMIT}
-                        displayAsTextInput
                         onFocus={onInputFocus}
                     />
                 </View>

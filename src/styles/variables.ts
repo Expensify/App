@@ -19,6 +19,8 @@ const flatNavigationBarLogoHeight = (flatNavigationBarLogoWidth * 19) / 78;
 
 const spacing2 = 8;
 
+const checkboxSize = 16;
+
 const avatarSizes = {
     avatarSizeXxxxSmall: 12,
     avatarSizeXxxSmall: 16,
@@ -138,25 +140,90 @@ export default {
     iconNativeTabBarIOSLandscape: 18,
     /** Icon box size in the iOS native tab bar in landscape. */
     nativeTabIconBoxIOSLandscape: 21,
+    /** Glyph size in the iPad floating tab bar, which clips every tab image to a 24pt circle: the largest square that fits inside it. */
+    iconNativeTabBarIPad: 17,
     /** Radius of the status dot drawn into a native tab bar icon. */
     nativeTabIconDotRadius: 4,
-    /** Width of the ring cut out of a native tab bar icon around its status dot, as the JS tab bar's dot border does. */
+    /** Width of the ring cut out of a native tab bar icon around its status dot, as the JS tab bar's dot border does, and around a glyph drawn over its corner. */
     nativeTabIconDotCutout: 2,
+    /** Gap between the glyph and the smaller glyph drawn beside it in a native tab bar icon, such as the chevron of the More item. */
+    nativeTabIconAccessoryGap: 4,
+    /** Side of the smaller glyph drawn at the right edge of the selected pill, such as the chevron of the More item on Android. */
+    nativeTabIconPillEdgeAccessorySize: 10,
+    /** Space between a glyph drawn at the right edge of the selected pill and that edge. */
+    nativeTabIconPillEdgeAccessoryInset: 6,
+    /** Space between the More menu card and the top of the native tab bar. */
+    moreMenuCardGap: 8,
+    /** The More menu card's padding, `styles.p2`, by which its rows' corners are less round than the card's. */
+    moreMenuCardPadding: 8,
+    /** The stiffness of the spring the More menu card comes in on, which settles it with a slight overshoot, as iOS menus do. */
+    moreMenuCardSpringStiffness: 900,
+    /** The damping of the spring the More menu card comes in on. */
+    moreMenuCardSpringDamping: 35,
+    /** How long the More menu card takes to animate out once the menu closes. */
+    moreMenuCardOutDuration: 180,
+    /** How far below its place the hidden More menu card sits, which it comes in from and goes back to. */
+    moreMenuCardHiddenOffset: 24,
+    /** The scale of the hidden More menu card, which it grows from and shrinks back to. */
+    moreMenuCardHiddenScale: 0.85,
+    /** The scale of the hidden More menu card drawn in liquid glass, which stays opaque, so it grows from further out of the More item. */
+    moreMenuCardGlassHiddenScale: 0.6,
+    /** The share of the More menu card's entry spent fading it in. */
+    moreMenuCardFadeShare: 0.4,
+    /** The share of the liquid glass More menu card's entry spent fading the glass itself in, before its rows fade in. */
+    moreMenuCardGlassFadeShare: 0.1,
+    /** The share of the liquid glass More menu card's entry after which its rows are fully shown. */
+    moreMenuCardGlassRowsFadeShare: 0.4,
+    /** The share of the More menu card's exit, at its end, spent fading it out. */
+    moreMenuCardExitFadeShare: 0.45,
+    /** How far through the liquid glass More menu card's exit its rows start fading out, counted from its end, so they are gone before the glass fades. */
+    moreMenuCardGlassRowsExitFadeStart: 0.8,
+    /** How strongly the card color tints the liquid glass of the More menu card. */
+    moreMenuCardGlassTintOpacity: 0.5,
+    /** Above the floating buttons the native tab bar overlay draws at zIndex 10. */
+    moreMenuAreaZIndex: 11,
     /** Gap between the glyph and the label drawn under it, or beside it in landscape, in an iOS native tab bar icon. */
     nativeTabIconLabelGap: 6,
     /** UIKit puts this much more space before a landscape tab's icon than after it, so the icon adds it after its label to even out the selected pill. */
     nativeTabIconTrailingInsetIOSLandscape: 8,
-    /** Space between the screen edge and the first tab of the iOS 26 floating tab bar. */
-    iosNativeTabBarHorizontalInset: 25,
-    // UITabBar sizes its items to their icons and gives the selected pill a minimum width, so a label as wide as an even
-    // share of the bar lets that pill reach over the label next to it.
-    iosNativeTabBarLabelInset: 8,
+    /** Space between the screen edge and the edge of the iOS 26 floating tab bar, as UIKit draws it on an iPhone 17. */
+    iosNativeTabBarEdgeInset: 21,
+    /** Widest the iOS 26 floating tab bar gets in portrait, as UIKit draws it on an unfolded iPhone Duo. */
+    iosNativeTabBarMaxWidth: 400,
+    /** Space between the edge of the iOS 26 floating tab bar and its first and last item, as UIKit draws it on an iPhone 17. */
+    iosNativeTabBarPadding: 4,
+    /**
+     * How far an item of the iOS 26 floating tab bar overlaps the next one in portrait when they don't fit, and so how far
+     * the selected pill reaches over the next icon. Measured on an iPhone 17.
+     */
+    iosNativeTabBarMaxItemOverlap: 20,
+    /** Space UIKit adds around an icon (14 on each side) when the iOS 26 floating tab bar is at its max width in portrait. */
+    iosNativeTabBarItemPadding: 28,
+    /** Narrowest an icon counts as when a narrower iOS 26 floating tab bar shares out its width in portrait. Measured on an iPhone 17. */
+    iosNativeTabBarMinIconWidth: 42,
+    /** Space UIKit adds around the icon of an item of the iOS 26 floating tab bar in landscape: 12 before it and 6 after it. */
+    iosNativeTabBarLandscapeItemPadding: 18,
+    /** Space between two items of the iOS 26 floating tab bar in landscape. */
+    iosNativeTabBarLandscapeItemSpacing: 5,
     /** Material's BottomNavigationView row, without the gesture inset under it. */
     androidNativeTabBarHeight: 80,
+    /** Width of Material's selected pill in the Android bar. */
+    androidNativeTabBarActiveIndicatorWidth: 64,
     /** Material's bar row (androidNativeTabBarHeight) plus the 16 dp Material keeps between a FAB and the bar. */
     androidNativeTabBarFloatingButtonsBottom: 96,
     /** UITabBar's row above the home indicator inset, plus the gap to the floating buttons. */
     iosNativeTabBarFloatingButtonsBottom: 50,
+    /**
+     * The shortest vertical bar with room for more than one item above the tab column. The folded iPhone Duo in landscape
+     * (466) has room for one; every other bar is at least 669.
+     */
+    iosVerticalBarSeveralItemsMinHeight: 550,
+    /** UIKit pads each vertical bar item's view by this much above and below; the view is made shorter by it so the buttons keep their floating gap. */
+    iosVerticalBarItemViewPadding: 5,
+    /** The size UIKit draws its own items at in the vertical bar. The floating buttons take it there so they match the items of other apps. */
+    iosVerticalBarItemSize: 48,
+    /** Narrowest navigation bar that keeps vertical bar items full size and centered (Duo's bar is 84 wide). */
+    iosVerticalBarNavigationBarMinWidth: 92,
     iconHeader: 48,
     iconSection: 68,
     iouAmountTextSize: 40,
@@ -170,9 +237,8 @@ export default {
     iosSafeAreaInsetsPercentage: 0.7,
     androidSafeAreaInsetsPercentage: 1,
     sideBarWidth: 375,
-    sidePanelWidth: 375,
-    // A resizable side panel opens wider than sidePanelWidth and can still be dragged down to it.
-    resizableSidePanelDefaultWidth: 400,
+    sidePanelMinWidth: 375,
+    sidePanelDefaultWidth: 400,
     // A docked side panel never grows past the point where it would squeeze the central pane beside it below this.
     centralPaneMinWidth: 400,
     rhpFloatingCardMargin: 12,
@@ -181,6 +247,8 @@ export default {
     // Screen inset shared by the top- and bottom-anchored growl containers so both stay in sync.
     growlNotificationInset: 20,
     growlNotificationMaxWidth: 400,
+    growlNotificationCelebrationSize: 240,
+    growlNotificationCelebrationAnimationSize: 132,
     receiptPaneRHPMaxWidth: 465,
     receiptPreviewMaxWidth: 440,
     receiptPreviewMaxHeight: 440,
@@ -190,8 +258,6 @@ export default {
     conciergeAskColumnMaxWidth: 720,
     centeredContentMaxWidth: 1200,
     insightsEmptyStateIllustrationSize: 136,
-    insightsSummaryHistoryIllustrationWidth: 36,
-    insightsSummaryHistoryIllustrationHeight: 48,
     insightsAICardWidth: 250,
     insightsAILoadingAnimationSize: 40,
     insightsAIReservedTextLines: 2,
@@ -200,6 +266,9 @@ export default {
     insightsRankingTableShareLabelSpace: 56,
     insightsRankingTableAverageMarkerWidth: 2,
     insightsRankingTableAverageMarkerOverhang: 6,
+    insightsDetailsRowIconFrameWidth: 36,
+    insightsDetailsRowIconFrameHeight: 40,
+    insightsDetailsErrorMinHeight: 380,
     minScanTooltipWidth: 320,
     chartTooltipMinWidth: 200,
     uploadViewMargin: 20,
@@ -214,6 +283,10 @@ export default {
     searchSidebarExpandedWidth: 260,
     searchSidebarCollapsedWidth: 76,
     navigationTabBarSize: 72,
+    // Short windows use one FAB to leave more room for the navigation tabs.
+    leftNavigationTabBarCompactHeight: 640,
+    leftNavigationTabBarScrollFadeHeight: 24,
+    navigationTabBarCompactItemHeight: 64,
     flatNavigationBarWidth: 232,
     // Expanded, the collapse toggle sits this far from the bar's right edge. Collapsed, the bar narrows until the toggle lands on the icon column.
     flatNavigationBarHeaderPaddingRight: 20,
@@ -223,15 +296,13 @@ export default {
     flatNavigationBarRowInset: 8,
     // Space between a row's background edge and its icon. The header and dividers line up with the icon, at the inset plus this.
     flatNavigationBarRowPadding: 12,
+    flatNavigationBarSubnavItemAccessoryWidth: 40,
     // Space between a row's icon and its label. Subnav labels are indented by it to line up with the label above.
     flatNavigationBarItemGap: 12,
     flatNavigationBarHeaderHeight: 72,
-    // Subnav rows are shorter than the destination rows above them, so a group of searches reads as one block.
-    flatNavigationBarSubnavItemHeight: 36,
-    // The header row includes the gap above its label, so a new group reads as a new block.
-    flatNavigationBarSubnavHeaderHeight: 32,
+    flatNavigationBarSubnavItemHeight: 40,
     // The marker beside the active subnav row is shorter than the row, so it reads as a pill and not as a border.
-    flatNavigationBarSubnavMarkerHeight: 16,
+    flatNavigationBarSubnavMarkerHeight: 20,
     flatNavigationBarSubnavMarkerWidth: 3,
     flatNavigationBarCreateButtonHeight: 32,
     // Centers the design's 204px wide Create button in the bar.
@@ -266,7 +337,7 @@ export default {
     tableGroupRowPaddingVertical: 4,
     tableGroupRowHeight: 36,
     bulkActionBarPaddingVertical: 20,
-    tableCheckboxColumnWidth: 20,
+    tableCheckboxColumnWidth: checkboxSize,
     tableStatusColumnWidth: 56,
     tableTypeColumnWidth: 84,
     tableRequireFieldsTypeColumnWidth: 112,
@@ -317,6 +388,14 @@ export default {
     INACTIVE_LABEL_TRANSLATE_Y: getValueUsingPixelRatio(17, 22),
     sliderBarHeight: 8,
     sliderKnobSize: 26,
+    checkboxSize,
+    checkboxCaretSize: 12,
+    // Pads the box out to the 40px wide column a table checkbox reacts to, filling the row padding and column gap beside it
+    checkboxTableHitAreaInset: (40 - checkboxSize) / 2,
+    // WCAG 2.5.8 (target size, level AA) minimum for a pointer target
+    selectionButtonMinimumHitArea: 24,
+    radioButtonSize: 20,
+    radioButtonCaretSize: 14,
     checkboxLabelActiveOpacity: 0.7,
     checkboxLabelHoverOpacity: 1,
     avatarChatSpacing: 12,
@@ -419,6 +498,7 @@ export default {
     reportActionImagesMultipleImageHeight: 110,
     reportActionItemImagesMoreCornerTriangleWidth: 40,
     growlNotificationZIndex: 10001,
+    modalVerticalBarZIndex: 10002,
     popoverZIndex: 10000,
     modalBaseZIndex: 9999,
     autoCompleteSuggestionsZIndex: 9999,
@@ -428,6 +508,9 @@ export default {
     workspaceTypeIconWidth: 34,
     workspaceSectionMaxWidth: 680,
     sectionIllustrationHeight: 220,
+    onboardingAccountingItemBorderRadius: 12,
+    onboardingAccountingIllustrationWidth: 168,
+    onboardingAccountingIllustrationHeight: 112,
     earlyRenewalOfferHeroWidth: 268,
     earlyRenewalOfferHeroHeight: 194,
     earlyRenewalOfferOptionIllustrationSize: 68,
@@ -439,7 +522,10 @@ export default {
     restrictedActionIllustrationHeight: 136,
     photoUploadPopoverWidth: 335,
     featureTrainingModalWidth: 500,
+    // The multi-scan illustration's 375x220 viewBox, so its image scales with the modal width instead of being cropped
+    multiScanIllustrationAspectRatio: 375 / 220,
     onboardingModalWidth: 640,
+    wideMobileBottomDockedModalMaxWidth: 640,
     productMarketingWindowWidth: 320,
     productMarketingWindowMaxWidthNarrow: 450,
     productMarketingWindowVisualAspectRatio: 7 / 4,
@@ -545,7 +631,6 @@ export default {
     navigationTabBarInboxTooltipShiftHorizontal: 36,
     accountSwitcherTooltipShiftVertical: 7,
     accountSwitcherTooltipShiftHorizontal: 4,
-    accountAvatarTooltipShiftHorizontal: -4,
     expenseReportsTypeTooltipShiftHorizontal: 10,
     hasFilterNegationTooltipShiftHorizontal: -16,
     hasFilterNegationTooltipShiftVertical: 40,
@@ -664,6 +749,10 @@ export default {
     humptyDumptyWidth: 245,
     cardReaderWidth: 224,
     cardReaderHeight: 260,
+    cardPosRefreshWidth: 224,
+    cardPosRefreshHeight: 261,
+    cardTerminatedWidth: 210,
+    cardTerminatedHeight: 156,
     humptyDumptyHeight: 165,
     magnifyingGlassSpyMouthClosedWidth: 161,
     magnifyingGlassSpyMouthClosedHeight: 169,
@@ -675,9 +764,8 @@ export default {
     paddingOdometerPhotoInformationContainer: 13.5,
 
     // Camera permission view padding
-    permissionViewPaddingVertical: 108,
+    permissionViewPaddingVertical: 16,
     permissionViewPaddingHorizontal: 61,
-    permissionViewPaddingVerticalLandscape: 16,
 
     // Search table chrome, shared by the dynamic column sizing and the horizontal scroller.
     // The gap a row renders between two adjacent columns, matching its `gap3` styling.
@@ -696,7 +784,12 @@ export default {
     // What the edit button covers at the trailing edge of an editable cell, from its size and the inset it sits at.
     editableCellEditButtonSize: 28,
     editableCellEditButtonWidth: 28 + 4,
+    // Room an editable cell keeps after an icon that follows its value, so the edit button doesn't cover the icon: the gap
+    // before the button, plus the button.
+    editableCellEditButtonClearance: spacing2 + 28,
     // How short a value has to be before that edit button is worth reserving room for.
     narrowEditableContentWidth: 60,
     pieChartLegendMargin: 32,
+    connectionOrbitDiameter: 160,
+    connectionOrbitBadgeSize: 56,
 } as const;

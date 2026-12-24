@@ -110,7 +110,7 @@ function getTagListRowKey(policyTagList: PolicyTagList): string {
 }
 
 function WorkspaceTagsPage({route}: WorkspaceTagsPageProps) {
-    const {shouldUseNarrowLayout, isInLandscapeMode} = useResponsiveLayout();
+    const {shouldUseNarrowLayout} = useResponsiveLayout();
     const {pageGutter} = useLayoutSpacing();
     const styles = useThemeStyles();
     const {translate, formatPhoneNumber} = useLocalize();
@@ -126,7 +126,8 @@ function WorkspaceTagsPage({route}: WorkspaceTagsPageProps) {
     const {environmentURL} = useEnvironment();
     const [connectionSyncProgress] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CONNECTION_SYNC_PROGRESS}${policy?.id}`);
     const [policyCategories] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policy?.id}`);
-    const employeePersonalDetails = usePersonalDetailsByLogins(Object.keys(policy?.employeeList ?? {}));
+    // Only the approvers of the approval rules are read, so writes to other members' profiles skip this page
+    const employeePersonalDetails = usePersonalDetailsByLogins((policy?.rules?.approvalRules ?? []).map((rule) => rule.approver).filter((email) => !!policy?.employeeList?.[email]));
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['Gear', 'Table', 'Download', 'Plus', 'Trashcan', 'Close', 'Trashcan', 'Checkmark']);
     const buildDynamicRoute = useScreenBoundDynamicRoute();
     const {canWrite: canWriteTags, showReadOnlyModal} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.TAGS);
@@ -199,12 +200,21 @@ function WorkspaceTagsPage({route}: WorkspaceTagsPageProps) {
         setSelectedTagKeys((prevSelectedTags) => {
             const newSelectedTags = [];
 
+            // After a bulk delete every selected tag can be missing, so index renamed tags by their previous name once.
+            // The first tag with a previous name wins, the same one Array.find would return.
+            const renamedTagNameByPreviousName = new Map<string, string>();
+            for (const [name, tag] of Object.entries(singleLevelTags ?? {})) {
+                if (tag.previousTagName !== undefined && !renamedTagNameByPreviousName.has(tag.previousTagName)) {
+                    renamedTagNameByPreviousName.set(tag.previousTagName, name);
+                }
+            }
+
             for (const tagName of prevSelectedTags) {
                 const tagExists = singleLevelTags?.[tagName];
                 if (!tagExists) {
-                    const renamedTag = Object.entries(singleLevelTags ?? {}).find(([, tag]) => tag.previousTagName === tagName);
-                    if (renamedTag) {
-                        newSelectedTags.push(renamedTag[0]);
+                    const renamedTagName = renamedTagNameByPreviousName.get(tagName);
+                    if (renamedTagName !== undefined) {
+                        newSelectedTags.push(renamedTagName);
                         continue;
                     }
                 }
@@ -391,7 +401,7 @@ function WorkspaceTagsPage({route}: WorkspaceTagsPageProps) {
     };
 
     const deleteTags = () => {
-        deletePolicyTags(policyData, selectedTagKeys, isVendorMatchingBetaEnabled);
+        deletePolicyTags(policyData, selectedTagKeys, isVendorMatchingBetaEnabled, getReviewWorkspaceSettingsTaskCompletion());
 
         clearTableSelection();
         if (isMobileSelectionModeEnabled && selectedTagKeys.length === Object.keys(policyTagLists.at(0)?.tags ?? {}).length) {
@@ -666,7 +676,7 @@ function WorkspaceTagsPage({route}: WorkspaceTagsPageProps) {
                             sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.TAGS.MORE_DROPDOWN}
                             options={secondaryActions}
                             isSplitButton={false}
-                            wrapperStyle={isInLandscapeMode || hasPrimaryActions ? styles.flexGrow0 : styles.flexGrow1}
+                            wrapperStyle={hasPrimaryActions || !shouldDisplayButtonsInSeparateLine ? styles.flexGrow0 : styles.flexGrow1}
                         />
                     )}
                 </View>

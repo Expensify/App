@@ -1,10 +1,11 @@
-import {clearIdlePreloadedSearchTabRouteKey, isIdlePreloadedSearchTabRoute, setIdlePreloadedSearchTabRouteKey} from '@libs/Navigation/helpers/searchTabPreloadStore';
+import {clearIdlePreloadedSearchTabRoute, getIdlePreloadedSearchQuery, isIdlePreloadedSearchTabRoute, setIdlePreloadedSearchTabRoute} from '@libs/Navigation/helpers/searchTabPreloadStore';
 
 const SEARCH_TAB_ROUTE_KEY = 'search-1';
+const SEARCH_QUERY = 'type:expense';
 
 describe('isIdlePreloadedSearchTabRoute', () => {
     beforeEach(() => {
-        clearIdlePreloadedSearchTabRouteKey();
+        clearIdlePreloadedSearchTabRoute();
     });
 
     it.each([
@@ -15,7 +16,7 @@ describe('isIdlePreloadedSearchTabRoute', () => {
     ])('%s', (_description, idlePreloadedRouteKey, preloadedRouteKeys, expected) => {
         // Given the key the idle preload saved, if any, and the tab's preloaded keys
         if (idlePreloadedRouteKey) {
-            setIdlePreloadedSearchTabRouteKey(idlePreloadedRouteKey);
+            setIdlePreloadedSearchTabRoute(idlePreloadedRouteKey, SEARCH_QUERY);
         }
 
         // When the Spend navigator checks for the idle preload
@@ -23,5 +24,26 @@ describe('isIdlePreloadedSearchTabRoute', () => {
 
         // Then only the idle preload's mark counts, so other marks neither hold the page's request nor cause a first-open refresh
         expect(isIdlePreloaded).toBe(expected);
+    });
+});
+
+describe('getIdlePreloadedSearchQuery', () => {
+    beforeEach(() => {
+        clearIdlePreloadedSearchTabRoute();
+    });
+
+    it('returns the query of the idle preload until the tab is opened', () => {
+        // Given no idle preload yet
+        const queryBeforePreload = getIdlePreloadedSearchQuery();
+
+        // When the idle preload marks the tab, and the tab is then opened, which clears the mark
+        setIdlePreloadedSearchTabRoute(SEARCH_TAB_ROUTE_KEY, SEARCH_QUERY);
+        const queryWhilePreloaded = getIdlePreloadedSearchQuery();
+        clearIdlePreloadedSearchTabRoute();
+
+        // Then the query is known only while the preloaded screen exists, so nothing is matched against a screen that is gone
+        expect(queryBeforePreload).toBeUndefined();
+        expect(queryWhilePreloaded).toBe(SEARCH_QUERY);
+        expect(getIdlePreloadedSearchQuery()).toBeUndefined();
     });
 });

@@ -40,6 +40,7 @@ function MoneyReportHeaderNextStep({reportID}: MoneyReportHeaderNextStepProps) {
     if (showNextStepBar) {
         return (
             <MoneyReportHeaderHistoryButton
+                reportID={reportID}
                 message={Parser.htmlToText(buildNextStepMessage(nextStep, translate, dateFnsLocale, currentUserPersonalDetails.accountID, formatPhoneNumber, reportType))}
                 sentryLabel={CONST.SENTRY_LABEL.REPORT.MONEY_REPORT_HEADER_NEXT_STEP}
             >

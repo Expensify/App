@@ -1,7 +1,8 @@
+import AutoGrowHeightInputContainer from '@components/AutoGrowHeightInputContainer';
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import Text from '@components/Text';
 import TextInput from '@components/TextInput';
@@ -48,7 +49,7 @@ function PersonalCardEditNamePage({route}: PersonalCardEditNamePageProps) {
         customCardNames?.[cardID] ?? (isCSVImportedPersonalCard ? card?.nameValuePairs?.cardTitle : undefined) ?? card?.cardName ?? getDefaultCardName(cardholder?.firstName);
 
     const {translate} = useLocalize();
-    const {inputCallbackRef} = useAutoFocusInput();
+    const {inputCallbackRef} = useAutoFocusInput(true);
     const styles = useThemeStyles();
 
     const submit = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.EDIT_PERSONAL_CARD_NAME_FORM>) => {
@@ -73,29 +74,37 @@ function PersonalCardEditNamePage({route}: PersonalCardEditNamePageProps) {
             shouldEnablePickerAvoiding={false}
             shouldEnableMaxHeight
         >
-            <HeaderWithBackButton
+            <HeaderWithBackButtonAndTitle
                 title={translate('workspace.moreFeatures.companyCards.cardName')}
                 onBackButtonPress={() => Navigation.goBack(backPath)}
             />
             <Text style={[styles.mh5, styles.mt3, styles.mb5]}>{translate('workspace.moreFeatures.companyCards.giveItNameInstruction')}</Text>
             <FormProvider
+                shouldConstrainWebContentHeight
+                submitFlexEnabled={false}
                 formID={ONYXKEYS.FORMS.EDIT_PERSONAL_CARD_NAME_FORM}
                 submitButtonText={translate('common.save')}
-                onSubmit={submit}
+                onSubmit={(values) => submit({...values, [INPUT_IDS.NAME]: StringUtils.lineBreaksToSpaces(values[INPUT_IDS.NAME])})}
                 style={[styles.flex1, styles.mh5]}
                 enabledWhenOffline
-                validate={validate}
+                validate={(values) => validate({...values, [INPUT_IDS.NAME]: StringUtils.lineBreaksToSpaces(values[INPUT_IDS.NAME])})}
                 shouldHideFixErrorsAlert
             >
-                <InputWrapper
-                    InputComponent={TextInput}
-                    inputID={INPUT_IDS.NAME}
-                    label={translate('workspace.moreFeatures.companyCards.cardName')}
-                    aria-label={translate('workspace.moreFeatures.companyCards.cardName')}
-                    role={CONST.ROLE.PRESENTATION}
-                    defaultValue={defaultValue}
-                    ref={inputCallbackRef}
-                />
+                <AutoGrowHeightInputContainer shouldKeepMinimumHeight>
+                    {(maxAutoGrowHeight) => (
+                        <InputWrapper
+                            InputComponent={TextInput}
+                            inputID={INPUT_IDS.NAME}
+                            label={translate('workspace.moreFeatures.companyCards.cardName')}
+                            aria-label={translate('workspace.moreFeatures.companyCards.cardName')}
+                            role={CONST.ROLE.PRESENTATION}
+                            defaultValue={defaultValue}
+                            ref={inputCallbackRef}
+                            maxAutoGrowHeight={maxAutoGrowHeight}
+                            autoGrowSingleLine
+                        />
+                    )}
+                </AutoGrowHeightInputContainer>
             </FormProvider>
         </ScreenWrapper>
     );

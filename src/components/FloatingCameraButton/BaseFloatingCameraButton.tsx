@@ -36,16 +36,21 @@ import type {OnyxCollection} from 'react-native-onyx';
 
 import React, {useEffect, useState} from 'react';
 import {Platform, View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
-type BaseFloatingCameraButtonProps = {
-    icon: IconAsset;
-
-    /** Styles applied on top of the button's default styles */
+type FloatingCameraButtonProps = {
+    /** Where the button sits. Without it the button floats over the corner the tab bar leaves free. */
     style?: StyleProp<ViewStyle>;
+
+    /** Styles for the round button itself, for a place that draws it at another size */
+    buttonStyle?: StyleProp<ViewStyle>;
 };
 
-function BaseFloatingCameraButton({icon, style}: BaseFloatingCameraButtonProps) {
-    const [session] = useOnyx(ONYXKEYS.SESSION);
+type BaseFloatingCameraButtonProps = FloatingCameraButtonProps & {
+    icon: IconAsset;
+};
+
+function BaseFloatingCameraButton({icon, style, buttonStyle}: BaseFloatingCameraButtonProps) {
     const {textLight, success} = useTheme();
     const styles = useThemeStyles();
     const {translate} = useLocalize();
@@ -58,10 +63,6 @@ function BaseFloatingCameraButton({icon, style}: BaseFloatingCameraButtonProps) 
 
     const [activePolicyID] = useOnyx(ONYXKEYS.NVP_ACTIVE_POLICY_ID);
     const [activePolicy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${activePolicyID}`);
-    const [draftTransactionIDs] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_DRAFT, {selector: validTransactionDraftIDsSelector});
-    const [userBillingGracePeriodEnds] = useOnyx(ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END);
-    const [ownerBillingGracePeriodEnd] = useOnyx(ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END);
-    const [amountOwed] = useOnyx(ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED);
     const [reportID] = useState(() => generateReportID());
 
     const policyChatForActivePolicySelector = (reports: OnyxCollection<OnyxTypes.Report>) => {
@@ -73,7 +74,15 @@ function BaseFloatingCameraButton({icon, style}: BaseFloatingCameraButtonProps) 
     };
     const [policyChatForActivePolicy] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {selector: policyChatForActivePolicySelector});
 
-    const onPress = () => {
+    const startScan = async () => {
+        const [session, draftTransactions, userBillingGracePeriodEnds, ownerBillingGracePeriodEnd, amountOwed] = await Onyx.multiGet([
+            ONYXKEYS.SESSION,
+            ONYXKEYS.COLLECTION.TRANSACTION_DRAFT,
+            ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END,
+            ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END,
+            ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED,
+        ]);
+        const draftTransactionIDs = validTransactionDraftIDsSelector(draftTransactions);
         interceptAnonymousUser(() => {
             if (policyChatForActivePolicy?.policyID && shouldRestrictUserBillableActions(activePolicy, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed, accountID)) {
                 Navigation.navigate(ROUTES.RESTRICTED_ACTION.getRoute(policyChatForActivePolicy.policyID));
@@ -109,17 +118,16 @@ function BaseFloatingCameraButton({icon, style}: BaseFloatingCameraButtonProps) 
                 styles.ph0,
                 // Prevent text selection on touch devices (e.g. on long press)
                 canUseTouchScreen() && styles.userSelectNone,
-                styles.floatingCameraButton,
-                style,
+                style ?? styles.floatingCameraButton,
             ]}
             accessibilityLabel={translate('sidebarScreen.fabScanReceiptExplained')}
-            onPress={onPress}
+            onPress={startScan}
             role={CONST.ROLE.BUTTON}
             testID="floating-camera-button"
             sentryLabel={CONST.SENTRY_LABEL.NAVIGATION_TAB_BAR.FLOATING_CAMERA_BUTTON}
         >
             <View
-                style={[styles.floatingActionButton, isFloatingButtonGlassAvailable && styles.floatingActionButtonGlass]}
+                style={[styles.floatingActionButton, isFloatingButtonGlassAvailable && styles.floatingActionButtonGlass, buttonStyle]}
                 testID="floating-camera-button-container"
             >
                 <FloatingButtonGlass
@@ -138,3 +146,4 @@ function BaseFloatingCameraButton({icon, style}: BaseFloatingCameraButtonProps) 
 }
 
 export default BaseFloatingCameraButton;
+export type {FloatingCameraButtonProps};

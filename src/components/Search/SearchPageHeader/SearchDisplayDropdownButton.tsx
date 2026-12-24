@@ -1,3 +1,4 @@
+import DisplaySettingsChangedIndicator from '@components/DisplaySettingsChangedIndicator';
 import Icon from '@components/Icon';
 import {PressableWithFeedback} from '@components/Pressable';
 import {ListFilterHeightContextProvider} from '@components/Search/FilterComponents/ListFilterHeightContext';
@@ -13,7 +14,7 @@ import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {getChangedDisplayOptionsCount} from '@libs/SearchQueryUtils';
+import {getChangedDisplayOptionsCount} from '@libs/SearchDisplayUtils';
 
 import CONST from '@src/CONST';
 import type {SearchResults} from '@src/types/onyx';
@@ -21,6 +22,7 @@ import type {SearchResults} from '@src/types/onyx';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import React from 'react';
+import {View} from 'react-native';
 
 import getSearchHeaderIconSize from './getSearchHeaderIconSize';
 
@@ -58,6 +60,8 @@ function SearchDisplayDropdownButton({queryJSON, searchResults, onSort}: SearchD
         </ListFilterHeightContextProvider>
     );
 
+    const changedDisplayOptionsCount = getChangedDisplayOptionsCount(queryJSON, currentDefaultSearchQueryJSON);
+
     if (shouldUseNarrowLayout || isMediumScreenWidth) {
         const iconSize = getSearchHeaderIconSize(isMediumScreenWidth, shouldUseNarrowLayout);
 
@@ -75,11 +79,14 @@ function SearchDisplayDropdownButton({queryJSON, searchResults, onSort}: SearchD
                         sentryLabel={CONST.SENTRY_LABEL.SEARCH.FILTER_DISPLAY}
                         onPress={onPress}
                     >
-                        <Icon
-                            src={expensifyIcons.Eye}
-                            fill={theme.icon}
-                            size={iconSize}
-                        />
+                        <View>
+                            <Icon
+                                src={expensifyIcons.Eye}
+                                fill={theme.icon}
+                                size={iconSize}
+                            />
+                            {changedDisplayOptionsCount > 0 && <DisplaySettingsChangedIndicator isCompact={!shouldUseNarrowLayout} />}
+                        </View>
                     </PressableWithFeedback>
                 )}
             />
@@ -88,7 +95,7 @@ function SearchDisplayDropdownButton({queryJSON, searchResults, onSort}: SearchD
 
     return (
         <DropdownButton
-            label={translate('search.display.labelWithCount', {count: getChangedDisplayOptionsCount(queryJSON, currentDefaultSearchQueryJSON)})}
+            label={translate('search.display.labelWithCount', {count: changedDisplayOptionsCount})}
             sentryLabel={CONST.SENTRY_LABEL.SEARCH.FILTER_DISPLAY}
             value={null}
             PopoverComponent={displayPopup}

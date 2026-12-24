@@ -80,7 +80,6 @@ const baseState = {
     currentSearchResults: undefined,
     currentSearchTransactionsByReportID: new Map(),
     currentSearchViolations: {},
-    approvalWorkflowRules: undefined,
     currentSelectedTransactionReportID: undefined,
     currentDefaultSearchQueryJSON: undefined,
     currentDefaultSearchQueryFilterKeys: new Set(),
@@ -116,6 +115,7 @@ const baseActions = {
     setShouldResetSearchQuery: jest.fn(),
     setSortedReportIDs: jest.fn(),
     getSearchKeyForQuery: jest.fn(),
+    getCurrentSearchKey: jest.fn(),
 } satisfies SearchActionsContextValue;
 
 /** Wide enough that the sub-header's column widths never exceed it, so no horizontal scroller is involved here. */

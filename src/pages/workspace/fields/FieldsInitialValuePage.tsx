@@ -1,18 +1,21 @@
+import AutoGrowHeightInputContainer from '@components/AutoGrowHeightInputContainer';
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import Text from '@components/Text';
 import TextInput from '@components/TextInput';
 
 import useAutoFocusInput from '@hooks/useAutoFocusInput';
 import useLocalize from '@hooks/useLocalize';
+import useReviewWorkspaceSettingsTaskCompletion from '@hooks/useReviewWorkspaceSettingsTaskCompletion';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {hasCircularReferences} from '@libs/Formula';
 import Navigation from '@libs/Navigation/Navigation';
 import {getReportFieldKey, hasEnabledListValue} from '@libs/ReportUtils';
+import StringUtils from '@libs/StringUtils';
 import {isRequiredFulfilled} from '@libs/ValidationUtils';
 import {getReportFieldInitialValue, getReportFieldsForTarget, getUnsupportedReportFieldFormulaParts, isReportFieldTargetValid} from '@libs/WorkspaceReportFieldUtils';
 
@@ -45,7 +48,8 @@ type FieldsInitialValuePageProps = {
 function FieldsInitialValuePage({policy, policyID, reportFieldID, featureName, expectedTarget, testID}: FieldsInitialValuePageProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
-    const {inputCallbackRef} = useAutoFocusInput();
+    const {inputCallbackRef} = useAutoFocusInput(true);
+    const getReviewWorkspaceSettingsTaskCompletion = useReviewWorkspaceSettingsTaskCompletion();
 
     const reportField = policy?.fieldList?.[getReportFieldKey(reportFieldID)] ?? null;
     const isInvoiceField = reportField?.target === CONST.REPORT_FIELD_TARGETS.INVOICE;
@@ -55,13 +59,18 @@ function FieldsInitialValuePage({policy, policyID, reportFieldID, featureName, e
 
     const submitForm = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.WORKSPACE_REPORT_FIELDS_FORM>) => {
         if (currentInitialValue !== values.initialValue) {
-            updateReportFieldInitialValue({policy, reportFieldID, newInitialValue: values.initialValue});
+            updateReportFieldInitialValue({policy, reportFieldID, newInitialValue: values.initialValue, reviewWorkspaceSettingsTaskData: getReviewWorkspaceSettingsTaskCompletion()});
         }
         Navigation.goBack();
     };
 
     const submitListValueUpdate = (value: string) => {
-        updateReportFieldInitialValue({policy, reportFieldID, newInitialValue: currentInitialValue === value ? '' : value});
+        updateReportFieldInitialValue({
+            policy,
+            reportFieldID,
+            newInitialValue: currentInitialValue === value ? '' : value,
+            reviewWorkspaceSettingsTaskData: getReviewWorkspaceSettingsTaskCompletion(),
+        });
         Navigation.goBack();
     };
 
@@ -104,6 +113,22 @@ function FieldsInitialValuePage({policy, policyID, reportFieldID, featureName, e
     const isFormulaFieldType = reportField.type === CONST.REPORT_FIELD_TYPES.FORMULA;
     const isListFieldType = reportField.type === CONST.REPORT_FIELD_TYPES.LIST;
 
+    const renderInput = (maxAutoGrowHeight?: number) => (
+        <InputWrapper
+            containerStyles={styles.mh5}
+            InputComponent={TextInput}
+            inputID={INPUT_IDS.INITIAL_VALUE}
+            label={translate('common.initialValue')}
+            accessibilityLabel={translate('workspace.editor.initialValueInputLabel')}
+            autoGrowSingleLine={isTextFieldType}
+            value={initialValue}
+            role={CONST.ROLE.PRESENTATION}
+            ref={inputCallbackRef}
+            onChangeText={setInitialValue}
+            maxAutoGrowHeight={maxAutoGrowHeight}
+        />
+    );
+
     return (
         <AccessOrNotFoundWrapper
             accessVariants={[CONST.POLICY.ACCESS_VARIANTS.ADMIN, CONST.POLICY.ACCESS_VARIANTS.PAID]}
@@ -116,10 +141,7 @@ function FieldsInitialValuePage({policy, policyID, reportFieldID, featureName, e
                 testID={testID}
                 shouldEnableMaxHeight
             >
-                <HeaderWithBackButton
-                    title={translate('common.initialValue')}
-                    onBackButtonPress={Navigation.goBack}
-                />
+                <HeaderWithBackButtonAndTitle title={translate('common.initialValue')} />
                 {isListFieldType && (
                     <View style={[styles.ph5, styles.pb4]}>
                         <Text style={[styles.sidebarLinkText, styles.optionAlternateText]}>
@@ -130,29 +152,20 @@ function FieldsInitialValuePage({policy, policyID, reportFieldID, featureName, e
 
                 {(isTextFieldType || isFormulaFieldType) && (
                     <FormProvider
+                        shouldConstrainWebContentHeight={isTextFieldType}
+                        submitFlexEnabled={!isTextFieldType}
                         addBottomSafeAreaPadding
                         formID={ONYXKEYS.FORMS.WORKSPACE_REPORT_FIELDS_FORM}
-                        onSubmit={submitForm}
+                        onSubmit={(values) => submitForm({...values, initialValue: isTextFieldType ? StringUtils.lineBreaksToSpaces(values.initialValue) : values.initialValue})}
                         submitButtonText={translate('common.save')}
-                        validate={validateForm}
+                        validate={(values) => validateForm({...values, initialValue: isTextFieldType ? StringUtils.lineBreaksToSpaces(values.initialValue) : values.initialValue})}
                         style={styles.flex1}
                         enabledWhenOffline
                         isSubmitButtonVisible
                         submitButtonStyles={styles.mh5}
                         shouldHideFixErrorsAlert
                     >
-                        <InputWrapper
-                            containerStyles={styles.mh5}
-                            InputComponent={TextInput}
-                            inputID={INPUT_IDS.INITIAL_VALUE}
-                            label={translate('common.initialValue')}
-                            accessibilityLabel={translate('workspace.editor.initialValueInputLabel')}
-                            multiline={false}
-                            value={initialValue}
-                            role={CONST.ROLE.PRESENTATION}
-                            ref={inputCallbackRef}
-                            onChangeText={setInitialValue}
-                        />
+                        {isTextFieldType ? <AutoGrowHeightInputContainer shouldKeepMinimumHeight>{renderInput}</AutoGrowHeightInputContainer> : renderInput()}
                     </FormProvider>
                 )}
                 {isListFieldType && (

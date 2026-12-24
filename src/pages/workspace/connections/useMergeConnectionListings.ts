@@ -1,5 +1,5 @@
 /**
- * Builds the People listings (HR and, behind the Merge ATS beta, recruiting providers) for the Connections page.
+ * Builds the People listings (HR and recruiting providers) for the Connections page.
  */
 import {ModalActions} from '@components/Modal/Global/ModalContext';
 import type {PersonalDetailsByLogin} from '@components/PersonalDetailsByLoginProvider';
@@ -12,6 +12,7 @@ import usePermissions from '@hooks/usePermissions';
 import usePolicyFeatureWriteAccess from '@hooks/usePolicyFeatureWriteAccess';
 
 import {removePolicyConnection} from '@libs/actions/connections';
+import {isMergeConnectionName} from '@libs/merge/MergeUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import {isControlPolicy} from '@libs/PolicyUtils';
 
@@ -24,6 +25,7 @@ import {enablePolicyFeatureForConnection} from '@userActions/Policy/Policy';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
+import {getReusableMergeConnectionKey, reusableMergeConnectionKeysSelector} from '@src/selectors/Merge';
 import type {Policy} from '@src/types/onyx';
 
 import type {OnyxEntry} from 'react-native-onyx';
@@ -54,14 +56,16 @@ function useMergeConnectionListings(policy: OnyxEntry<Policy>, onStartSetup: (se
     const {isBetaEnabled} = usePermissions();
     const {showConfirmModal} = useConfirmModal();
     const [connectionSyncProgress] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CONNECTION_SYNC_PROGRESS}${policyID}`);
-    const {canWrite, showReadOnlyModal} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.MORE_FEATURES);
+    const {canWrite, showReadOnlyModal} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.ACCOUNTING);
     const icons = useMemoizedLazyExpensifyIcons(['GustoSquare', 'TriNetSquare', 'Download']);
+    const [reusableMergeConnectionKeys] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {
+        selector: (policies) => (policyID ? reusableMergeConnectionKeysSelector(policies, policyID) : []),
+    });
 
     if (!policyID) {
         return [];
     }
 
-    const isRecruitingBetaEnabled = isBetaEnabled(CONST.BETAS.MERGE_ATS);
     const hrCards = getHRCards({
         policy,
         policyEmployeePersonalDetails: NO_PERSONAL_DETAILS,
@@ -73,7 +77,7 @@ function useMergeConnectionListings(policy: OnyxEntry<Policy>, onStartSetup: (se
         gustoIcon: icons.GustoSquare,
         trinetIcon: icons.TriNetSquare,
     });
-    const recruitingCards = isRecruitingBetaEnabled ? getRecruitingCards({policy, policyEmployeePersonalDetails: NO_PERSONAL_DETAILS, policyID, icons, translate, formatPhoneNumber}) : [];
+    const recruitingCards = getRecruitingCards({policy, policyEmployeePersonalDetails: NO_PERSONAL_DETAILS, policyID, icons, translate, formatPhoneNumber, isBetaEnabled});
 
     const connect = (card: MergeProviderCardDescriptor, categoryCards: MergeProviderCardDescriptor[]) => {
         if (!card.setupLink) {
@@ -96,10 +100,20 @@ function useMergeConnectionListings(policy: OnyxEntry<Policy>, onStartSetup: (se
             onStartSetup(setupLink, card.category);
         };
 
+        // Sharing another workspace's connection keeps Merge billing one Linked Account for both
+        const mergeConnectionName = isMergeConnectionName(card.connectionName) ? card.connectionName : undefined;
+        const startConnection = () => {
+            if (mergeConnectionName && card.mergeSlug && reusableMergeConnectionKeys?.includes(getReusableMergeConnectionKey(mergeConnectionName, card.mergeSlug))) {
+                Navigation.navigate(ROUTES.WORKSPACE_CONNECTIONS_MERGE_EXISTING.getRoute(policyID, mergeConnectionName, card.mergeSlug));
+                return;
+            }
+            startSetup();
+        };
+
         // At most one provider of a category can be connected to a workspace at a time
         const connectedCard = categoryCards.find((categoryCard) => categoryCard.isConnected);
         if (!connectedCard) {
-            startSetup();
+            startConnection();
             return;
         }
         showConfirmModal({
@@ -113,7 +127,7 @@ function useMergeConnectionListings(policy: OnyxEntry<Policy>, onStartSetup: (se
                 return;
             }
             removePolicyConnection(policy, connectedCard.connectionName);
-            startSetup();
+            startConnection();
         });
     };
 
@@ -137,9 +151,6 @@ function useMergeConnectionListings(policy: OnyxEntry<Policy>, onStartSetup: (se
 
     const getTitle = (card: MergeProviderCardDescriptor) => {
         // Some providers offer both an HR and an ATS integration, so both listings get a suffix to tell them apart
-        if (!isRecruitingBetaEnabled) {
-            return card.displayName;
-        }
         return translate(card.category === CONST.POLICY.CONNECTIONS.CATEGORY.HR ? 'workspace.connections.hrisListing' : 'workspace.connections.atsListing', card.displayName);
     };
 
@@ -150,7 +161,8 @@ function useMergeConnectionListings(policy: OnyxEntry<Policy>, onStartSetup: (se
             title: getTitle(card),
             icon: card.icon,
             status: card.isConnected ? getConnectedStatus(card) : undefined,
-            onConnect: () => connect(card, categoryCards),
+            onConnect: card.waitlistIntegration ? undefined : () => connect(card, categoryCards),
+            waitlistIntegration: card.waitlistIntegration,
             onConfigure: () => Navigation.navigate(CATEGORY_CONFIG[card.category].getConfigureRoute(policyID)),
         }));
 

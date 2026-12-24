@@ -1,4 +1,6 @@
 import Navigation from '@libs/Navigation/Navigation';
+import {isRecord} from '@libs/ObjectUtils';
+import {suspendFrameDropMonitor} from '@libs/telemetry/frameDrops/frameDropMonitor';
 import {isLockedToNewApp, isTryNewDotLoading, shouldBlockOldAppExit} from '@libs/TryNewDotUtils';
 
 import {setIsGPSInProgressModalOpen} from '@userActions/isGPSInProgressModalOpen';
@@ -75,7 +77,13 @@ function parseHybridAppSettings(hybridAppSettings: string | null): HybridAppSett
         return null;
     }
 
-    return JSON.parse(hybridAppSettings) as HybridAppSettings;
+    const parsedSettings: unknown = JSON.parse(hybridAppSettings);
+    if (!isRecord(parsedSettings)) {
+        return null;
+    }
+
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- OldDot hands over these settings as a JSON string; the parsed value is an object, but nothing checks its fields against HybridAppSettings at runtime
+    return parsedSettings as HybridAppSettings;
 }
 
 function getHybridAppSettings(): Promise<HybridAppSettings | null> {
@@ -107,6 +115,13 @@ function closeReactNativeApp({shouldSetNVP, isTrackingGPS, shouldIgnoreTryNewDot
     Navigation.clearPreloadedRoutes();
     if (CONFIG.IS_HYBRID_APP) {
         Onyx.merge(ONYXKEYS.HYBRID_APP, {closingReactNativeApp: true});
+    }
+
+    // OldDot is drawn by the same app, so frame drop measuring stops before its screens appear, and NewDot's runtime is torn down next.
+    try {
+        suspendFrameDropMonitor();
+    } catch {
+        // Telemetry must not block the handover to OldDot
     }
 
     // eslint-disable-next-line no-restricted-properties

@@ -1,8 +1,9 @@
+import AutoGrowHeightInputContainer from '@components/AutoGrowHeightInputContainer';
 import BulletList from '@components/BulletList';
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import RenderHTML from '@components/RenderHTML';
 import ScreenWrapper from '@components/ScreenWrapper';
@@ -101,14 +102,13 @@ function ReportsDefaultTitlePage({route}: RulesCustomNamePageProps) {
                 shouldEnableMaxHeight
                 testID="ReportsDefaultTitlePage"
             >
-                <HeaderWithBackButton
-                    title={translate('workspace.reports.customNameTitle')}
-                    onBackButtonPress={() => Navigation.goBack()}
-                />
+                <HeaderWithBackButtonAndTitle title={translate('workspace.reports.customNameTitle')} />
                 <View style={[styles.renderHTML, styles.flexRow, styles.ph5, styles.pb4]}>
                     <RenderHTML html={translate('workspace.reports.customNameDescription')} />
                 </View>
                 <FormProvider
+                    shouldConstrainWebContentHeight
+                    submitFlexEnabled={false}
                     style={[styles.flexGrow1, styles.mh5]}
                     formID={ONYXKEYS.FORMS.REPORTS_DEFAULT_TITLE_MODAL_FORM}
                     validate={validateCustomName}
@@ -118,34 +118,42 @@ function ReportsDefaultTitlePage({route}: RulesCustomNamePageProps) {
                     shouldHideFixErrorsAlert
                     addBottomSafeAreaPadding
                 >
-                    <OfflineWithFeedback
-                        pendingAction={policy?.fieldList?.[CONST.POLICY.FIELDS.FIELD_LIST_TITLE]?.pendingFields?.defaultValue}
-                        errors={titleFieldError}
-                        errorRowStyles={styles.mh0}
-                        onClose={clearTitleFieldError}
-                    >
-                        <InputWrapper
-                            InputComponent={TextInput}
-                            role={CONST.ROLE.PRESENTATION}
-                            inputID={INPUT_IDS.DEFAULT_TITLE}
-                            defaultValue={customNameDefaultValue}
-                            label={translate('workspace.reports.customNameInputLabel')}
-                            aria-label={translate('workspace.reports.customNameInputLabel')}
-                            spellCheck={false}
-                            autoFocus
-                            autoGrowSingleLine
-                            ref={(el: BaseTextInputRef | null): void => {
-                                if (!isInputInitializedRef.current) {
-                                    updateMultilineInputRange(el);
-                                }
-                                isInputInitializedRef.current = true;
-                            }}
-                        />
-                    </OfflineWithFeedback>
-                    <BulletList
-                        items={RULE_EXAMPLE_BULLET_POINTS}
-                        header={translate('workspace.reports.reportsCustomTitleExamples')}
-                    />
+                    <AutoGrowHeightInputContainer shouldKeepMinimumHeight>
+                        {(maxAutoGrowHeight) => (
+                            <>
+                                <OfflineWithFeedback
+                                    pendingAction={policy?.fieldList?.[CONST.POLICY.FIELDS.FIELD_LIST_TITLE]?.pendingFields?.defaultValue}
+                                    errors={titleFieldError}
+                                    errorRowStyles={styles.mh0}
+                                    onClose={clearTitleFieldError}
+                                >
+                                    <InputWrapper
+                                        InputComponent={TextInput}
+                                        role={CONST.ROLE.PRESENTATION}
+                                        inputID={INPUT_IDS.DEFAULT_TITLE}
+                                        defaultValue={customNameDefaultValue}
+                                        label={translate('workspace.reports.customNameInputLabel')}
+                                        aria-label={translate('workspace.reports.customNameInputLabel')}
+                                        maxAutoGrowHeight={maxAutoGrowHeight}
+                                        spellCheck={false}
+                                        autoFocus
+                                        autoGrowSingleLine
+                                        ref={(el: BaseTextInputRef | null): void => {
+                                            if (!isInputInitializedRef.current) {
+                                                updateMultilineInputRange(el);
+                                            }
+                                            isInputInitializedRef.current = true;
+                                        }}
+                                    />
+                                </OfflineWithFeedback>
+                                {/* The examples stay right under the input, inside the measured content, so the input only grows into the space left below them. */}
+                                <BulletList
+                                    items={RULE_EXAMPLE_BULLET_POINTS}
+                                    header={translate('workspace.reports.reportsCustomTitleExamples')}
+                                />
+                            </>
+                        )}
+                    </AutoGrowHeightInputContainer>
                 </FormProvider>
             </ScreenWrapper>
         </AccessOrNotFoundWrapper>

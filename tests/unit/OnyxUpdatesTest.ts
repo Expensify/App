@@ -1,15 +1,18 @@
-import {SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
+import {READ_COMMANDS, SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
+import {Pagination} from '@libs/Middleware/Pagination';
 import Pusher from '@libs/Pusher';
 import PusherUtils from '@libs/PusherUtils';
+import registerReportActionsPagination from '@libs/registerReportActionsPagination';
 
 import CONST from '@src/CONST';
 import * as OnyxUpdates from '@src/libs/actions/OnyxUpdates';
-import {flushQueue} from '@src/libs/actions/QueuedOnyxUpdates';
+import {flushQueue, queueOnyxUpdates} from '@src/libs/actions/QueuedOnyxUpdates';
 import DateUtils from '@src/libs/DateUtils';
 import * as NumberUtils from '@src/libs/NumberUtils';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {OnyxUpdatesFromServer} from '@src/types/onyx';
 import type {OnyxServerUpdate} from '@src/types/onyx/OnyxUpdatesFromServer';
+import type {PaginatedRequest} from '@src/types/onyx/Request';
 
 import type {OnyxKey} from 'react-native-onyx';
 
@@ -41,6 +44,310 @@ describe('OnyxUpdatesTest', () => {
     afterEach(() => {
         releaseHeldApply?.();
         releaseHeldApply = undefined;
+    });
+
+    it.each([true, false])('keeps pages from earlier accepted WRITE responses until the queue drains (first response accepted: %s)', async (isFirstResponseAccepted) => {
+        // Given a client at update 100 with a cached action outside both pages between the linked and newest pages.
+        await registerReportActionsPagination();
+        const reportID = '1';
+        const actionsKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}` as const;
+        const pagesKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS_PAGES}${reportID}` as const;
+        const createAction = (id: string) => ({reportActionID: id, actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, created: `2026-08-21 12:00:0${id}.000`});
+        const actionIDs = {oldest: '1', linked: '3', cached: '4', newer: '5', newest: '7'};
+        await Onyx.merge(actionsKey, {[actionIDs.cached]: createAction(actionIDs.cached)});
+        await Onyx.set(ONYXKEYS.ONYX_UPDATES_LAST_UPDATE_ID_APPLIED_TO_CLIENT, 100);
+        await waitForBatchedUpdates();
+        const linkedRequest = {command: WRITE_COMMANDS.OPEN_REPORT, resourceID: reportID, cursorID: '3', isPaginated: true as const, data: {apiRequestType: CONST.API_REQUEST_TYPE.WRITE}};
+        const newestRequest = {...linkedRequest, cursorID: undefined};
+
+        // When both OpenReport responses pass through pagination and the real WRITE staging path before one flush.
+        const linkedResponse = await Pagination(
+            Promise.resolve({
+                jsonCode: 200,
+                hasNewerActions: true,
+                hasOlderActions: true,
+                onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key: actionsKey, value: {[actionIDs.oldest]: createAction(actionIDs.oldest), [actionIDs.linked]: createAction(actionIDs.linked)}}],
+            }),
+            linkedRequest,
+            true,
+        );
+        await OnyxUpdates.apply({
+            type: CONST.ONYX_UPDATE_TYPES.HTTPS,
+            previousUpdateID: 100,
+            lastUpdateID: isFirstResponseAccepted ? 110 : 100,
+            request: linkedRequest,
+            response: linkedResponse ?? undefined,
+        });
+        const newestResponse = await Pagination(
+            Promise.resolve({
+                jsonCode: 200,
+                hasNewerActions: false,
+                hasOlderActions: true,
+                onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key: actionsKey, value: {[actionIDs.newer]: createAction(actionIDs.newer), [actionIDs.newest]: createAction(actionIDs.newest)}}],
+            }),
+            newestRequest,
+            true,
+        );
+        await OnyxUpdates.apply({
+            type: CONST.ONYX_UPDATE_TYPES.HTTPS,
+            previousUpdateID: isFirstResponseAccepted ? 110 : 100,
+            lastUpdateID: 120,
+            request: newestRequest,
+            response: newestResponse ?? undefined,
+        });
+        expect(await getOnyxValue(pagesKey)).toBeUndefined();
+        expect(await getOnyxValue(ONYXKEYS.ONYX_UPDATES_LAST_UPDATE_ID_APPLIED_TO_CLIENT)).toBe(100);
+        await flushQueue();
+        await waitForBatchedUpdates();
+
+        // Then every accepted slice keeps its page, a stale slice gets none, and the watermark advances only after the flush.
+        const storedActions = await getOnyxValue(actionsKey);
+        expect(storedActions?.['1']).toEqual(isFirstResponseAccepted ? createAction('1') : undefined);
+        expect(storedActions?.['7']).toEqual(createAction('7'));
+        expect(await getOnyxValue(pagesKey)).toEqual(
+            isFirstResponseAccepted
+                ? [
+                      [CONST.PAGINATION_START_ID, '7', '5'],
+                      ['3', '1'],
+                  ]
+                : [[CONST.PAGINATION_START_ID, '7', '5']],
+        );
+        expect(await getOnyxValue(ONYXKEYS.ONYX_UPDATES_LAST_UPDATE_ID_APPLIED_TO_CLIENT)).toBe(120);
+    });
+
+    it.each([true, false])('keeps a page that a READ loads while WRITE responses are staged (second WRITE follows: %s)', async (hasSecondWrite) => {
+        // Given a cached page, and a WRITE response with a newer page that waits for the queue to drain
+        await registerReportActionsPagination();
+        const reportID = '2';
+        const actionsKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}` as const;
+        const pagesKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS_PAGES}${reportID}` as const;
+        const createActions = (...ids: string[]) =>
+            Object.fromEntries(ids.map((id) => [id, {reportActionID: id, actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, created: `2026-08-21 12:00:0${id}.000`}]));
+        await Onyx.merge(actionsKey, createActions('6', '4'));
+        await Onyx.set(pagesKey, [['6', '4']]);
+        await Onyx.set(ONYXKEYS.ONYX_UPDATES_LAST_UPDATE_ID_APPLIED_TO_CLIENT, 100);
+        await waitForBatchedUpdates();
+        const applyPage = async (command: typeof WRITE_COMMANDS.OPEN_REPORT | typeof READ_COMMANDS.GET_OLDER_ACTIONS, cursorID: string, lastUpdateID: number, ids: string[]) => {
+            const apiRequestType = command === WRITE_COMMANDS.OPEN_REPORT ? CONST.API_REQUEST_TYPE.WRITE : CONST.API_REQUEST_TYPE.READ;
+            const request = {command, resourceID: reportID, cursorID, isPaginated: true as const, data: {apiRequestType}};
+            const response = await Pagination(
+                Promise.resolve({jsonCode: 200, hasNewerActions: true, hasOlderActions: true, onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key: actionsKey, value: createActions(...ids)}]}),
+                request,
+                true,
+            );
+            await OnyxUpdates.apply({type: CONST.ONYX_UPDATE_TYPES.HTTPS, previousUpdateID: 100, lastUpdateID, request, response: response ?? undefined});
+        };
+        await applyPage(WRITE_COMMANDS.OPEN_REPORT, '9', 110, ['9', '7']);
+
+        // When a READ that was already running stores an older page right away, before the staged page list is flushed
+        await applyPage(READ_COMMANDS.GET_OLDER_ACTIONS, '4', 115, ['3', '1']);
+
+        // Then only pages whose actions are stored are written, because a page without its actions would hide that they are missing
+        expect(await getOnyxValue(pagesKey)).toEqual([
+            ['6', '4'],
+            ['3', '1'],
+        ]);
+
+        // When the queue drains
+        if (hasSecondWrite) {
+            await applyPage(WRITE_COMMANDS.OPEN_REPORT, '6', 120, ['6', '5']);
+        }
+        await flushQueue();
+        await waitForBatchedUpdates();
+
+        // Then the flush keeps the older page, because without it the chat could no longer load messages around that page
+        expect(await getOnyxValue(pagesKey)).toEqual([['9', '7'], hasSecondWrite ? ['6', '5', '4'] : ['6', '4'], ['3', '1']]);
+    });
+
+    describe('when a READ stores its actions while a WRITE response is staged', () => {
+        const reportID = '3';
+        const actionsKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}` as const;
+        const pagesKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS_PAGES}${reportID}` as const;
+        const createActions = (...ids: string[]) =>
+            Object.fromEntries(ids.map((id) => [id, {reportActionID: id, actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, created: `2026-08-21 12:00:0${id}.000`}]));
+
+        const applyPage = async (
+            command: typeof WRITE_COMMANDS.OPEN_REPORT | typeof READ_COMMANDS.GET_OLDER_ACTIONS,
+            cursorID: string,
+            lastUpdateID: number,
+            ids: string[],
+            hasOlderActions: boolean,
+        ) => {
+            const apiRequestType = command === WRITE_COMMANDS.OPEN_REPORT ? CONST.API_REQUEST_TYPE.WRITE : CONST.API_REQUEST_TYPE.READ;
+            const request = {command, resourceID: reportID, cursorID, isPaginated: true as const, data: {apiRequestType}};
+            const response = await Pagination(
+                Promise.resolve({jsonCode: 200, hasNewerActions: true, hasOlderActions, onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key: actionsKey, value: createActions(...ids)}]}),
+                request,
+                true,
+            );
+            await OnyxUpdates.apply({type: CONST.ONYX_UPDATE_TYPES.HTTPS, previousUpdateID: 100, lastUpdateID, request, response: response ?? undefined});
+        };
+        const applyWrite = (lastUpdateID: number, ids: string[]) => applyPage(WRITE_COMMANDS.OPEN_REPORT, ids.at(0) ?? '', lastUpdateID, ids, true);
+        const applyRead = () => applyPage(READ_COMMANDS.GET_OLDER_ACTIONS, '4', 115, ['3', '1'], false);
+
+        /** Holds the next Onyx update, which is the one that stores the READ's actions, until it is released or rejected */
+        const holdNextUpdate = () => {
+            const originalUpdate = Onyx.update;
+            let settle: (error?: Error) => void = () => {};
+            const updateSpy = jest.spyOn(Onyx, 'update').mockImplementationOnce(
+                (updates) =>
+                    new Promise<void>((resolve, reject) => {
+                        settle = (error) => (error ? reject(error) : resolve(originalUpdate(updates)));
+                    }),
+            );
+            return {settle: (error?: Error) => settle(error), restore: () => updateSpy.mockRestore()};
+        };
+
+        beforeEach(async () => {
+            await registerReportActionsPagination();
+            await Onyx.merge(actionsKey, createActions('6', '4'));
+            await Onyx.set(pagesKey, [['6', '4']]);
+            await Onyx.set(ONYXKEYS.ONYX_UPDATES_LAST_UPDATE_ID_APPLIED_TO_CLIENT, 100);
+            await waitForBatchedUpdates();
+        });
+
+        it.each(['before', 'after'])('does not save the page when storing its actions fails and the queue is flushed %s the failure', async (flushTime) => {
+            // Given a staged WRITE page, and a READ with the oldest messages whose actions are still being stored
+            await applyWrite(110, ['9', '7']);
+            const heldUpdate = holdNextUpdate();
+            const readPromise = applyRead();
+            const readResult = expect(readPromise).rejects.toThrow('storage write failed');
+            await waitForBatchedUpdates();
+
+            // When storing the actions fails, and the queue is flushed around that time
+            if (flushTime === 'before') {
+                await flushQueue();
+            }
+            heldUpdate.settle(new Error('storage write failed'));
+            await readResult;
+            heldUpdate.restore();
+            await flushQueue();
+            await waitForBatchedUpdates();
+
+            // Then only the other pages are saved, because the READ's page would claim that the missing messages are loaded and stop the chat from fetching them
+            expect(await getOnyxValue(pagesKey)).toEqual([
+                ['9', '7'],
+                ['6', '4'],
+            ]);
+        });
+
+        it.each([
+            {description: 'the staged pages are flushed', isStagedBefore: true, isFlushedMeanwhile: true},
+            {description: 'the first WRITE response is staged', isStagedBefore: false, isFlushedMeanwhile: false},
+            {description: 'a WRITE response is staged and flushed', isStagedBefore: false, isFlushedMeanwhile: true},
+        ])('keeps the pages of both responses when $description while the actions are stored', async ({isStagedBefore, isFlushedMeanwhile}) => {
+            // Given a READ whose actions are still being stored
+            if (isStagedBefore) {
+                await applyWrite(110, ['9', '7']);
+            }
+            const heldUpdate = holdNextUpdate();
+            const readPromise = applyRead();
+            await waitForBatchedUpdates();
+
+            // When the WRITE response changes the queued or stored pages before the actions are stored
+            if (!isStagedBefore) {
+                await applyWrite(120, ['9', '7']);
+            }
+            if (isFlushedMeanwhile) {
+                await flushQueue();
+            }
+            heldUpdate.settle();
+            await readPromise;
+            heldUpdate.restore();
+            await flushQueue();
+            await waitForBatchedUpdates();
+
+            // Then neither response overwrites the other's page, because the chat could no longer load messages around a lost page
+            expect(await getOnyxValue(pagesKey)).toEqual([
+                ['9', '7'],
+                ['6', '4'],
+                ['3', '1', CONST.PAGINATION_END_ID],
+            ]);
+        });
+
+        it('waits for an earlier flush even when a later flush is written first', async () => {
+            // Given a flush with a WRITE page that is still being written, and a later flush that is already done
+            await applyWrite(110, ['9', '7']);
+            const heldFlush = holdNextUpdate();
+            const flush = flushQueue();
+            await queueOnyxUpdates([{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.NETWORK, value: {shouldForceOffline: false}}]);
+            await flushQueue();
+
+            // When a READ stores its actions before the earlier flush is written
+            const readPromise = applyRead();
+            await waitForBatchedUpdates();
+            heldFlush.settle();
+            await Promise.all([flush, readPromise]);
+            heldFlush.restore();
+            await waitForBatchedUpdates();
+
+            // Then the READ builds on the pages of the earlier flush, because one of the two page lists would otherwise overwrite the other
+            expect(await getOnyxValue(pagesKey)).toEqual([
+                ['9', '7'],
+                ['6', '4'],
+                ['3', '1', CONST.PAGINATION_END_ID],
+            ]);
+        });
+
+        it('keeps the pages of two READs that wait for the same flush', async () => {
+            // Given a staged WRITE page whose flush has started but isn't written yet
+            await applyWrite(110, ['9', '7']);
+            const heldFlush = holdNextUpdate();
+            const flush = flushQueue();
+
+            // When two READs store their actions before that flush is written
+            const readPromises = [applyRead(), applyPage(READ_COMMANDS.GET_OLDER_ACTIONS, '6', 116, ['5'], true)];
+            await waitForBatchedUpdates();
+            heldFlush.settle();
+            await Promise.all([flush, ...readPromises]);
+            heldFlush.restore();
+            await waitForBatchedUpdates();
+
+            // Then both pages are saved, because each READ has to build on the pages the other one wrote
+            const savedIDs = (await getOnyxValue(pagesKey))?.flat();
+            expect(savedIDs).toEqual(expect.arrayContaining(['9', '7', '6', '5', '4', '3', '1', CONST.PAGINATION_END_ID]));
+        });
+
+        it('does not save the page when its actions are cleared while it waits for a flush', async () => {
+            // Given a READ that stored its actions and waits for a flush that is still being written
+            await applyWrite(110, ['9', '7']);
+            const heldFlush = holdNextUpdate();
+            const flush = flushQueue();
+            const readPromise = applyRead();
+            await waitForBatchedUpdates();
+
+            // When the user signs out, which clears the stored actions, before the flush is written
+            await Onyx.clear();
+            heldFlush.settle();
+            await Promise.all([flush, readPromise]);
+            heldFlush.restore();
+            await waitForBatchedUpdates();
+
+            // Then the READ's page isn't saved, because it would claim that the cleared messages are loaded
+            expect((await getOnyxValue(pagesKey))?.flat() ?? []).not.toContain('1');
+        });
+
+        it('keeps the pages of a flush that is still being written when the actions are stored', async () => {
+            // Given a staged WRITE page whose flush has started but isn't written yet
+            await applyWrite(110, ['9', '7']);
+            const heldFlush = holdNextUpdate();
+            const flush = flushQueue();
+
+            // When a READ stores its actions before that flush is written
+            const readPromise = applyRead();
+            await waitForBatchedUpdates();
+            heldFlush.settle();
+            await Promise.all([flush, readPromise]);
+            heldFlush.restore();
+            await waitForBatchedUpdates();
+
+            // Then the READ builds on the flushed pages, because its own list would otherwise overwrite them
+            expect(await getOnyxValue(pagesKey)).toEqual([
+                ['9', '7'],
+                ['6', '4'],
+                ['3', '1', CONST.PAGINATION_END_ID],
+            ]);
+        });
     });
 
     it('applies Airship Onyx updates correctly', () => {
@@ -130,21 +437,25 @@ describe('OnyxUpdatesTest', () => {
         const pagesKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS_PAGES}${reportID}` as const;
         const loadingKey = `${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${reportID}` as const;
         const reportActionID = '2';
-        const reportActions = {[reportActionID]: {reportActionID, created: '2026-11-11 10:00:00.000'}};
+        const reportActions = {[reportActionID]: {reportActionID, actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, created: '2026-11-11 10:00:00.000'}};
 
+        beforeEach(() => registerReportActionsPagination());
+
+        const paginatedReadRequest: PaginatedRequest<OnyxKey> = {
+            command: READ_COMMANDS.GET_NEWER_ACTIONS,
+            isPaginated: true,
+            resourceID: reportID,
+            data: {apiRequestType: CONST.API_REQUEST_TYPE.READ},
+            finallyData: [{onyxMethod: 'merge', key: loadingKey, value: {isLoadingNewerReportActions: false}}],
+        };
         const paginatedReadResponse = (lastUpdateID: number): OnyxUpdatesFromServer<OnyxKey> => ({
             type: CONST.ONYX_UPDATE_TYPES.HTTPS,
             previousUpdateID: 0,
             lastUpdateID,
-            request: {
-                command: 'GetNewerActions',
-                data: {apiRequestType: CONST.API_REQUEST_TYPE.READ},
-                finallyData: [{onyxMethod: 'merge', key: loadingKey, value: {isLoadingNewerReportActions: false}}],
-            },
+            request: paginatedReadRequest,
             response: {
                 jsonCode: 200,
                 onyxData: [{onyxMethod: 'merge', key: actionsKey, value: reportActions}],
-                paginationOnyxData: [{onyxMethod: 'set', key: pagesKey, value: [[reportActionID, CONST.PAGINATION_END_ID]]}],
             },
         });
 
@@ -193,6 +504,139 @@ describe('OnyxUpdatesTest', () => {
             expect(await getOnyxValue(actionsKey)).toBeUndefined();
             expect(await getOnyxValue(pagesKey)).toBeUndefined();
             expect(await getOnyxValue(loadingKey)).toStrictEqual({isLoadingNewerReportActions: false});
+        });
+    });
+
+    describe('request data', () => {
+        const loadingKey = `${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}1` as const;
+
+        const readResponse = (jsonCode: number): OnyxUpdatesFromServer<OnyxKey> => ({
+            type: CONST.ONYX_UPDATE_TYPES.HTTPS,
+            previousUpdateID: 0,
+            lastUpdateID: 0,
+            request: {
+                command: READ_COMMANDS.GET_NEWER_ACTIONS,
+                data: {apiRequestType: CONST.API_REQUEST_TYPE.READ},
+                successData: [{onyxMethod: 'merge', key: loadingKey, value: {hasOnceLoadedReportActions: true}}],
+                failureData: [{onyxMethod: 'merge', key: loadingKey, value: {hasOnceLoadedReportActions: false}}],
+                finallyData: [{onyxMethod: 'merge', key: loadingKey, value: {isLoadingInitialReportActions: false}}],
+            },
+            response: {jsonCode},
+        });
+
+        /** Applies the response and returns how often the loading state changed */
+        async function countLoadingStateChanges(update: OnyxUpdatesFromServer<OnyxKey>) {
+            let changes = 0;
+            const connection = Onyx.connectWithoutView({
+                key: loadingKey,
+                callback: () => {
+                    changes++;
+                },
+            });
+            await waitForBatchedUpdates();
+            changes = 0;
+            await OnyxUpdates.apply(update);
+            await waitForBatchedUpdates();
+            connection.unsubscribe();
+            return changes;
+        }
+
+        it('applies the success and finally data of a request in one update', async () => {
+            // Given a request whose success and finally data both change its loading state
+            // When it succeeds
+            const changes = await countLoadingStateChanges(readResponse(CONST.JSON_CODE.SUCCESS));
+
+            // Then the loading state changes once, because both run after the request and every extra change renders its subscribers again
+            expect(changes).toBe(1);
+            expect(await getOnyxValue(loadingKey)).toStrictEqual({hasOnceLoadedReportActions: true, isLoadingInitialReportActions: false});
+        });
+
+        it('applies the failure and finally data of a failed request in one update', async () => {
+            // Given the same request
+            // When the server answers it with an error
+            const changes = await countLoadingStateChanges(readResponse(CONST.JSON_CODE.EXP_ERROR));
+
+            // Then its failure and finally data land together, not its success data
+            expect(changes).toBe(1);
+            expect(await getOnyxValue(loadingKey)).toStrictEqual({hasOnceLoadedReportActions: false, isLoadingInitialReportActions: false});
+        });
+
+        it('applies only the finally data when an admin is required', async () => {
+            // Given the same request
+            // When the server answers that an admin is required
+            await OnyxUpdates.apply(readResponse(CONST.JSON_CODE.ADMIN_REQUIRED));
+            await waitForBatchedUpdates();
+
+            // Then the failure data is skipped, because it would show an error the user can't dismiss, while the loading state still clears
+            expect(await getOnyxValue(loadingKey)).toStrictEqual({isLoadingInitialReportActions: false});
+        });
+    });
+
+    describe('Search responses', () => {
+        const snapshotKey = `${ONYXKEYS.COLLECTION.SNAPSHOT}1` as const;
+        const transactionKey = `${ONYXKEYS.COLLECTION.TRANSACTION}2` as const;
+        const failureErrorKey = '3';
+
+        const searchResponse = (
+            jsonCode: number,
+            command: typeof READ_COMMANDS.SEARCH | typeof READ_COMMANDS.GET_INSIGHTS | typeof READ_COMMANDS.GET_INSIGHTS_DETAILS = READ_COMMANDS.SEARCH,
+        ): OnyxUpdatesFromServer<OnyxKey> => ({
+            type: CONST.ONYX_UPDATE_TYPES.HTTPS,
+            previousUpdateID: 0,
+            lastUpdateID: 0,
+            request: {
+                command,
+                data: {apiRequestType: CONST.API_REQUEST_TYPE.MAKE_REQUEST_WITH_SIDE_EFFECTS},
+                successData: [{onyxMethod: 'merge', key: snapshotKey, value: {search: {footerTotal: CONST.SEARCH.FOOTER_TOTAL.TOTAL}}}],
+                failureData: [{onyxMethod: 'merge', key: snapshotKey, value: {errors: {[failureErrorKey]: 'error'}}}],
+                finallyData: [{onyxMethod: 'merge', key: snapshotKey, value: {search: {isLoading: false}}}],
+            },
+            response: {
+                jsonCode,
+                onyxData: [{onyxMethod: 'set', key: snapshotKey, value: {search: {offset: 0}, data: {[transactionKey]: {transactionID: '2'}}}}],
+            },
+        });
+
+        it.each([READ_COMMANDS.SEARCH, READ_COMMANDS.GET_INSIGHTS, READ_COMMANDS.GET_INSIGHTS_DETAILS])(
+            'writes the results and request data of a successful %s in one update',
+            async (command) => {
+                // Given a subscriber that counts how often the Search snapshot changes
+                let snapshotChanges = 0;
+                const connection = Onyx.connectWithoutView({
+                    key: snapshotKey,
+                    callback: () => {
+                        snapshotChanges++;
+                    },
+                });
+                await waitForBatchedUpdates();
+                snapshotChanges = 0;
+
+                // When a successful response is applied
+                await OnyxUpdates.apply(searchResponse(CONST.JSON_CODE.SUCCESS, command));
+                await waitForBatchedUpdates();
+                connection.unsubscribe();
+
+                // Then the snapshot changes once, because a render between the results and the request data can show them as still loading
+                expect(snapshotChanges).toBe(1);
+                expect(await getOnyxValue(snapshotKey)).toStrictEqual({
+                    search: {offset: 0, footerTotal: CONST.SEARCH.FOOTER_TOTAL.TOTAL, isLoading: false},
+                    data: {[transactionKey]: {transactionID: '2'}},
+                });
+            },
+        );
+
+        it('still applies the failure data of a failed Search', async () => {
+            // Given a Search whose request carries success, failure and finally data
+            // When the server answers it with an error
+            await OnyxUpdates.apply(searchResponse(CONST.JSON_CODE.EXP_ERROR));
+            await waitForBatchedUpdates();
+
+            // Then the snapshot gets the request's failure and finally data, not its success data
+            expect(await getOnyxValue(snapshotKey)).toStrictEqual({
+                search: {offset: 0, isLoading: false},
+                data: {[transactionKey]: {transactionID: '2'}},
+                errors: {[failureErrorKey]: 'error'},
+            });
         });
     });
 

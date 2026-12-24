@@ -41,7 +41,12 @@ import Onyx from 'react-native-onyx';
 import {useReportPreviewActions, useReportPreviewActionState, useReportPreviewAnimationState, useReportPreviewData, useReportPreviewUIState} from './MoneyRequestReportPreviewContext';
 import useReportPreviewActionButtonData from './useReportPreviewActionButtonData';
 
-function PayActionButton() {
+type PayActionButtonProps = {
+    /** Defaults to false. Keeps the "Approved" animation grey when Approve was the grey button before it was pressed. */
+    isSecondary?: boolean;
+};
+
+function PayActionButton({isSecondary = false}: PayActionButtonProps) {
     const {isBetaEnabled} = usePermissions();
     const {payWithWiseQuote} = usePayWithWiseQuote();
     const {isOffline} = useNetwork();
@@ -57,10 +62,10 @@ function PayActionButton() {
 
     const {iouReportID, chatReportID, chatReport, transactions} = useReportPreviewData();
     const {isPaidAnimationRunning, isApprovedAnimationRunning} = useReportPreviewAnimationState();
-    const {stopAnimation, startAnimation, onPaymentOptionsShow, onPaymentOptionsHide} = useReportPreviewActions();
+    const {stopAnimation, startPaidAnimation, onPaymentOptionsShow, onPaymentOptionsHide} = useReportPreviewActions();
     const {showHoldMenu} = useHoldMenuModal();
     const {buttonMaxWidth} = useReportPreviewUIState();
-    const {reportPreviewAction, canIOUBePaid, onlyShowPayElsewhere, shouldShowPayButton} = useReportPreviewActionState();
+    const {reportPreviewAction, canIOUBePaid, onlyShowPayElsewhere, shouldShowPayButton, isChatReportArchived} = useReportPreviewActionState();
 
     const [activePolicyID] = useOnyx(ONYXKEYS.NVP_ACTIVE_POLICY_ID);
     // The button keeps loading while an action on the report is in flight, such as a payment held until the backend answers, so it can't be paid twice
@@ -94,7 +99,7 @@ function PayActionButton() {
                 paymentMethod,
                 methodID,
                 ...getHoldMenuAmounts(iouReport, shouldShowPayButton, transactions, convertToDisplayString),
-                onConfirm: startAnimation,
+                onConfirm: startPaidAnimation,
             });
         });
     };
@@ -120,7 +125,7 @@ function PayActionButton() {
             const isTrackIntentUser = isTrackOnboardingChoice(introSelected?.choice);
             const currentChatReport = getReportOrDraftReport({reportID: chatReportID}) ?? chatReport;
             if (isInvoiceReportUtils(iouReport)) {
-                startAnimation();
+                startPaidAnimation();
                 payInvoice({
                     bankAccountList,
                     isASAPSubmitBetaEnabled: isBetaEnabled(CONST.BETAS.ASAP_SUBMIT),
@@ -145,9 +150,10 @@ function PayActionButton() {
                     delegateAccountID,
                     isTrackIntentUser,
                     rules,
+                    isChatIOUReportArchived: isChatReportArchived,
                 });
             } else if (paymentMethod === CONST.PAYMENT_METHODS.ABA) {
-                payReportsViaABA([iouReport], policy, {onPaid: startAnimation});
+                payReportsViaABA([iouReport], policy, {onPaid: startPaidAnimation});
             } else {
                 payWithWiseQuote({
                     bankAccountList,
@@ -169,12 +175,13 @@ function PayActionButton() {
                     ownerBillingGracePeriodEnd,
                     methodID: type === CONST.IOU.PAYMENT_TYPE.VBBA ? methodID : undefined,
                     isWiseReimbursementsBetaEnabled: isBetaEnabled(CONST.BETAS.WISE_REIMBURSEMENTS),
-                    onPaid: startAnimation,
+                    onPaid: startPaidAnimation,
                     chatReportActions: getChatReportActions(false),
                     delegateAccountID,
                     isTrackIntentUser,
                     conciergeChat,
                     rules,
+                    isChatIOUReportArchived: isChatReportArchived,
                 });
             }
         }
@@ -186,6 +193,7 @@ function PayActionButton() {
             isPaidAnimationRunning={isPaidAnimationRunning}
             isApprovedAnimationRunning={isApprovedAnimationRunning}
             isDEWApproval={hasDynamicExternalWorkflow(policy)}
+            isSecondary={isSecondary}
             reportID={iouReportID}
             canIOUBePaid={canIOUBePaidAndApproved || isPaidAnimationRunning}
             onAnimationFinish={stopAnimation}

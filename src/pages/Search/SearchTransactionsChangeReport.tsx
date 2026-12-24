@@ -11,12 +11,15 @@ import useDelegateAccountID from '@hooks/useDelegateAccountID';
 import useHasPerDiemTransactions from '@hooks/useHasPerDiemTransactions';
 import useHydrateReportsFromSnapshot from '@hooks/useHydrateReportsFromSnapshot';
 import useLoadSearchCardData from '@hooks/useLoadSearchCardData';
+import useMergeReportsSuggestion from '@hooks/useMergeReportsSuggestion';
 import useNetwork from '@hooks/useNetwork';
+import useNonPersonalAndWorkspaceCardList from '@hooks/useNonPersonalAndWorkspaceCardList';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
 import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
 import usePersonalPolicy from '@hooks/usePersonalPolicy';
 import usePolicyForMovingExpenses from '@hooks/usePolicyForMovingExpenses';
+import useTransactionsByID from '@hooks/useTransactionsByID';
 
 import {createNewReport} from '@libs/actions/Report';
 import {autoReportTransactions, changeTransactionsReport} from '@libs/actions/Transaction';
@@ -27,7 +30,7 @@ import getSelectedTransactionOwnerAccountID from '@libs/getSelectedTransactionOw
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import setNavigationActionToMicrotaskQueue from '@libs/Navigation/helpers/setNavigationActionToMicrotaskQueue';
 import Navigation from '@libs/Navigation/Navigation';
-import {generateReportID, getPersonalDetailsForAccountID, hasViolations as hasViolationsReportUtils} from '@libs/ReportUtils';
+import {generateReportID, getPersonalDetailsForAccountID, hasViolations as hasViolationsReportUtils, isReportPendingDelete} from '@libs/ReportUtils';
 import {shouldRestrictUserBillableActions} from '@libs/SubscriptionUtils';
 import {
     isDistanceRequest as isDistanceRequestUtil,
@@ -44,22 +47,25 @@ import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type {PersonalDetails, Transaction} from '@src/types/onyx';
 
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
-import React from 'react';
+import React, {useLayoutEffect, useRef} from 'react';
+import Onyx from 'react-native-onyx';
 
 type TransactionGroupListItem = ListItem & {
     /** reportID of the report */
     value: string;
 };
 
+const moveToReportOnyxKeys = [ONYXKEYS.COLLECTION.POLICY_CATEGORIES, ONYXKEYS.COLLECTION.POLICY_TAGS, ONYXKEYS.COLLECTION.RULE, ONYXKEYS.NVP_INTRO_SELECTED] as const;
+
 function SearchTransactionsChangeReport() {
     const {selectedTransactions, areAllMatchingItemsSelected, excludedTransactions} = useSearchSelectionContext();
     const delegateAccountID = useDelegateAccountID();
     const {clearSelectedTransactions} = useSearchSelectionActions();
     const {currentSearchResults} = useSearchResultsContext();
-    const {currentSearchQueryJSON} = useSearchQueryContext();
+    const {currentSearchHash, currentSearchQueryJSON} = useSearchQueryContext();
     const selectedTransactionsKeys = Object.keys(selectedTransactions);
     const {isOffline} = useNetwork();
-    const {showOfflineModal} = useAlertModals();
+    const {showOfflineModal, showMoveReportUnavailableModal} = useAlertModals();
 
     const allMatchingQueryParams = getAllMatchingQueryParams(areAllMatchingItemsSelected, excludedTransactions, currentSearchQueryJSON);
 
@@ -69,31 +75,27 @@ function SearchTransactionsChangeReport() {
      */
     const shouldBlockOfflineAllMatchingMove = () => isOffline && !!allMatchingQueryParams.jsonQuery;
 
-    // Search-selected transactions are not in COLLECTION.TRANSACTION — extract from `selectedTransactions` directly.
+    const {suggestMergeReports} = useMergeReportsSuggestion();
+    const [liveTransactions] = useTransactionsByID(selectedTransactionsKeys);
+    const liveTransactionsByID = new Map(liveTransactions.map((transaction) => [transaction.transactionID, transaction]));
+    // Search expenses may not be hydrated into Onyx yet, so retain the selection snapshot as a fallback.
     const transactions = Object.values(selectedTransactions)
         .map((transactionItem) => transactionItem.transaction)
-        .filter((transaction): transaction is Transaction => !!transaction);
+        .filter((transaction): transaction is Transaction => !!transaction)
+        .map((transaction) => liveTransactionsByID.get(transaction.transactionID) ?? transaction);
     const [allReports] = useOnyx(ONYXKEYS.COLLECTION.REPORT);
     const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
-    const [allPolicyCategories] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}`);
-    const [personalPolicyID] = useOnyx(ONYXKEYS.PERSONAL_POLICY_ID);
     const personalPolicy = usePersonalPolicy();
-    const [userBillingGracePeriodEnds] = useOnyx(ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END);
-    const [ownerBillingGracePeriodEnd] = useOnyx(ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END);
-    const [amountOwed] = useOnyx(ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED);
-    const [allPolicyTags] = useOnyx(ONYXKEYS.COLLECTION.POLICY_TAGS);
     const [selfDMReportID] = useOnyx(ONYXKEYS.SELF_DM_REPORT_ID);
     const [selfDMReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(selfDMReportID)}`);
     const hasPerDiemTransactions = useHasPerDiemTransactions(selectedTransactionsKeys);
     const managedCardTransactionID = transactions.find((transaction) => isUnreportedManagedCardTransaction(transaction))?.transactionID;
     const hasUnreportedManagedCardTransactions = !!managedCardTransactionID;
     const [transactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
-    const [nonPersonalAndWorkspaceCards] = useOnyx(ONYXKEYS.DERIVED.NON_PERSONAL_AND_WORKSPACE_CARD_LIST);
+    const nonPersonalAndWorkspaceCards = useNonPersonalAndWorkspaceCardList();
     // Asked for here too, so opening this screen retries a fetch that failed earlier.
     const {areCardsLoaded: isSearchCardListComplete} = useLoadSearchCardData();
     const reports = useChangeTransactionsReportReports(transactions, undefined);
-    const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
-    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     const [cardList] = useOnyx(ONYXKEYS.CARD_LIST);
     const {isBetaEnabled, isBetaEnabledOrUnknown} = usePermissions();
     const isVendorMatchingBetaEnabled = isBetaEnabledOrUnknown(CONST.BETAS.VENDOR_MATCHING);
@@ -113,7 +115,7 @@ function SearchTransactionsChangeReport() {
     // Get the policyID from the selected transactions' report to pass to usePolicyForMovingExpenses
     // This ensures the "Create report" button shows the correct workspace instead of the user's default
     const selectedReportPolicyID = selectedReportID ? allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${selectedReportID}`]?.policyID : undefined;
-    const {policyForMovingExpensesID, shouldSelectPolicy, shouldNavigateToUpgradePath, arePoliciesLoaded} = usePolicyForMovingExpenses(
+    const {policyForMovingExpensesID, shouldSelectPolicy, shouldNavigateToUpgradePath} = usePolicyForMovingExpenses(
         hasPerDiemTransactions,
         undefined,
         selectedReportPolicyID,
@@ -161,7 +163,9 @@ function SearchTransactionsChangeReport() {
 
     useHydrateReportsFromSnapshot(currentSearchResults, allReports);
 
-    const createReportForPolicy = (shouldDismissEmptyReportsConfirmation?: boolean) => {
+    const createReportForPolicy = async (shouldDismissEmptyReportsConfirmation?: boolean) => {
+        const [allPolicyCategories, allPolicyTags, rules, introSelected] = await Onyx.multiGet(moveToReportOnyxKeys);
+        const isTrackIntentUser = isTrackIntentUserSelector(introSelected);
         const optimisticReport = createNewReport({
             ownerPersonalDetails: targetOwnerPersonalDetails,
             hasViolations,
@@ -218,13 +222,9 @@ function SearchTransactionsChangeReport() {
         shouldBypassConfirmation: true,
     });
 
-    const createReport = () => {
+    const createReport = async () => {
         if (shouldBlockOfflineAllMatchingMove()) {
             showOfflineModal();
-            return;
-        }
-
-        if (!arePoliciesLoaded) {
             return;
         }
 
@@ -264,18 +264,23 @@ function SearchTransactionsChangeReport() {
             );
             return;
         }
-        if (
-            policyForMovingExpensesID &&
-            policyForMovingExpenses &&
-            shouldRestrictUserBillableActions(policyForMovingExpenses, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed, session?.accountID ?? CONST.DEFAULT_NUMBER_ID)
-        ) {
-            Navigation.navigate(ROUTES.RESTRICTED_ACTION.getRoute(policyForMovingExpensesID));
-            return;
+        if (policyForMovingExpensesID && policyForMovingExpenses) {
+            const [ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed] = await Onyx.multiGet([
+                ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END,
+                ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END,
+                ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED,
+            ]);
+            if (
+                shouldRestrictUserBillableActions(policyForMovingExpenses, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed, session?.accountID ?? CONST.DEFAULT_NUMBER_ID)
+            ) {
+                Navigation.navigate(ROUTES.RESTRICTED_ACTION.getRoute(policyForMovingExpensesID));
+                return;
+            }
         }
         handleCreateReport();
     };
 
-    const selectReport = (item: TransactionGroupListItem) => {
+    const getMoveParams = async (item: TransactionGroupListItem) => {
         if (selectedTransactionsKeys.length === 0) {
             return;
         }
@@ -284,15 +289,18 @@ function SearchTransactionsChangeReport() {
             return;
         }
 
+        const [allPolicyCategories, allPolicyTags, rules, introSelected] = await Onyx.multiGet(moveToReportOnyxKeys);
+        const isTrackIntentUser = isTrackIntentUserSelector(introSelected);
         const destinationReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${item.value}`];
-        const policyTagList = item?.policyID ? allPolicyTags?.[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${item.policyID}`] : {};
+        const policyID = destinationReport?.policyID ?? item.policyID;
+        const policyTagList = policyID ? allPolicyTags?.[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${policyID}`] : {};
         const reportsForCall = destinationReport?.reportID
             ? {
                   [`${ONYXKEYS.COLLECTION.REPORT}${destinationReport.reportID}`]: destinationReport,
                   ...reports,
               }
             : reports;
-        changeTransactionsReport({
+        return {
             isVendorMatchingBetaEnabled,
             transactionIDs: selectedTransactionsKeys,
             isASAPSubmitBetaEnabled,
@@ -300,9 +308,9 @@ function SearchTransactionsChangeReport() {
             email: session?.email ?? '',
             currentUserPersonalDetails,
             newReport: destinationReport,
-            policy: allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${item.policyID}`],
+            policy: allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${policyID}`],
             policies: allPolicies,
-            policyCategories: allPolicyCategories?.[`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${item.policyID}`],
+            policyCategories: allPolicyCategories?.[`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`],
             policyTagList,
             transactions,
             allTransactionViolation: transactionViolations,
@@ -317,8 +325,57 @@ function SearchTransactionsChangeReport() {
             getCurrencySymbol,
             ...allMatchingQueryParams,
             personalDetailsByLogins: getPersonalDetailsByLogin(),
-        });
-        Navigation.goBack(undefined, {afterTransition: clearSelectedTransactions});
+        };
+    };
+    const getMoveParamsRef = useRef(getMoveParams);
+    // The training modal retains its original callback while report and expense subscriptions keep updating.
+    useLayoutEffect(() => {
+        getMoveParamsRef.current = getMoveParams;
+    }, [getMoveParams]);
+
+    const selectReport = async (item: TransactionGroupListItem) => {
+        if (selectedTransactionsKeys.length === 0) {
+            return;
+        }
+        if (shouldBlockOfflineAllMatchingMove()) {
+            showOfflineModal();
+            return;
+        }
+
+        const destinationReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${item.value}`];
+        const moveTransactions = async () => {
+            const moveParams = await getMoveParamsRef.current(item);
+            if (!moveParams) {
+                return false;
+            }
+            if (!moveParams.newReport?.reportID || isReportPendingDelete(moveParams.newReport)) {
+                showMoveReportUnavailableModal();
+                return false;
+            }
+            changeTransactionsReport(moveParams);
+            Navigation.goBack(undefined, {afterTransition: clearSelectedTransactions});
+            return true;
+        };
+        const sourceReport = selectedReportID ? allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${selectedReportID}`] : undefined;
+        const wasIntercepted =
+            !areAllMatchingItemsSelected &&
+            !!sourceReport &&
+            !!destinationReport &&
+            (await suggestMergeReports({
+                sourceReport,
+                destinationReport,
+                selectedTransactionIDs: selectedTransactionsKeys,
+                selectedTransactions: transactions,
+                hash: currentSearchHash,
+                onMove: moveTransactions,
+                onMerge: (performMerge) => {
+                    performMerge();
+                    Navigation.goBack(undefined, {afterTransition: clearSelectedTransactions});
+                },
+            }));
+        if (!wasIntercepted) {
+            await moveTransactions();
+        }
     };
 
     const autoReport = () => {
@@ -329,7 +386,7 @@ function SearchTransactionsChangeReport() {
         Navigation.goBack(undefined, {afterTransition: clearSelectedTransactions});
     };
 
-    const removeFromReport = () => {
+    const removeFromReport = async () => {
         if (selectedTransactionsKeys.length === 0) {
             return;
         }
@@ -337,6 +394,13 @@ function SearchTransactionsChangeReport() {
             showOfflineModal();
             return;
         }
+        const [personalPolicyID, allPolicyTags, rules, introSelected] = await Onyx.multiGet([
+            ONYXKEYS.PERSONAL_POLICY_ID,
+            ONYXKEYS.COLLECTION.POLICY_TAGS,
+            ONYXKEYS.COLLECTION.RULE,
+            ONYXKEYS.NVP_INTRO_SELECTED,
+        ]);
+        const isTrackIntentUser = isTrackIntentUserSelector(introSelected);
         const policyTagList = personalPolicyID ? allPolicyTags?.[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${personalPolicyID}`] : {};
         changeTransactionsReport({
             isVendorMatchingBetaEnabled,

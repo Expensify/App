@@ -1,7 +1,7 @@
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import type {LocalizedTranslate} from '@components/LocaleContextProvider';
 import ScreenWrapper from '@components/ScreenWrapper';
 import useFilterBankAccountValue from '@components/Search/hooks/useFilterBankAccountValue';
@@ -16,6 +16,7 @@ import type {SearchQueryJSON} from '@components/Search/types';
 import Text from '@components/Text';
 import TextInput from '@components/TextInput';
 
+import useActiveSavedSearch from '@hooks/useActiveSavedSearch';
 import useAutoFocusInput from '@hooks/useAutoFocusInput';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useLocalize from '@hooks/useLocalize';
@@ -23,21 +24,21 @@ import useOnyx from '@hooks/useOnyx';
 import useShouldReturnTripRooms from '@hooks/useShouldReturnTripRooms';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {saveSearch} from '@libs/actions/Search';
+import {saveSearch, saveSearchFilters} from '@libs/actions/Search';
 import Navigation from '@libs/Navigation/Navigation';
 import {rand64} from '@libs/NumberUtils';
 import {savedSearchIDToSearchKey} from '@libs/SearchKeyUtils';
-import {getSearchQueryError} from '@libs/SearchQueryUtils';
+import {getSearchQueryError, getValidGroupBy} from '@libs/SearchQueryUtils';
 import {
     getCustomColumnDefault,
     getFiltersFormWithTripRoomStatuses,
     getFooterCountItems,
     getFooterTotalItems,
     getSearchColumnTranslationKey,
-    getValidGroupBy,
     mapFiltersFormToLabelValueList,
 } from '@libs/SearchUIUtils';
 import type {SearchFilter} from '@libs/SearchUIUtils';
+import StringUtils from '@libs/StringUtils';
 import {getFieldRequiredErrors} from '@libs/ValidationUtils';
 
 import CONST from '@src/CONST';
@@ -196,11 +197,12 @@ function SearchSavePage() {
     const {convertToDisplayStringWithoutCurrency} = useCurrencyListActions();
     const [searchAdvancedFiltersForm = getEmptyObject<Partial<SearchAdvancedFiltersForm>>()] = useOnyx(ONYXKEYS.FORMS.SEARCH_ADVANCED_FILTERS_FORM);
 
-    const {currentDefaultSearchQueryFilterKeys, currentSearchQueryJSON} = useSearchQueryContext();
+    const {currentDefaultSearchQueryFilterKeys, currentSearchQueryJSON, currentSearchKey} = useSearchQueryContext();
+    const activeSavedSearch = useActiveSavedSearch();
     const {currentSearchResults} = useSearchResultsContext();
-    const queryError = currentSearchQueryJSON ? getSearchQueryError(currentSearchQueryJSON, currentSearchResults?.search) : undefined;
-    const canSave = !!currentSearchQueryJSON && !queryError;
     const shouldReturnTripRooms = useShouldReturnTripRooms(currentSearchQueryJSON?.type);
+    const queryError = currentSearchQueryJSON ? getSearchQueryError(currentSearchQueryJSON, currentSearchResults?.search, shouldReturnTripRooms) : undefined;
+    const canSave = !!currentSearchQueryJSON && !queryError;
 
     const onSaveSearch = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.SEARCH_SAVE_FORM>) => {
         if (!currentSearchQueryJSON) {
@@ -214,6 +216,11 @@ function SearchSavePage() {
 
         const id = rand64();
         saveSearch({id, queryJSON: currentSearchQueryJSON, newName: values[INPUT_IDS.NAME].trim()});
+        // When the new search branches off an edited saved search, the edits now belong to the new one, so the
+        // original goes back to its own query. Otherwise reopening it would restore the edits as its last query.
+        if (currentSearchKey && activeSavedSearch?.query) {
+            saveSearchFilters(currentSearchKey, activeSavedSearch.query);
+        }
         // The query doesn't change, only the search key it now belongs to, so the param is set on the search
         // screen once this RHP is gone and it's the focused route again.
         Navigation.dismissModal({afterTransition: () => Navigation.setParams({searchKey: savedSearchIDToSearchKey(id)})});
@@ -233,19 +240,19 @@ function SearchSavePage() {
     );
     const appliedDisplays = getAppliedDisplays(searchAdvancedFiltersForm, currentSearchQueryJSON, translate, shouldReturnTripRooms);
 
-    const {inputCallbackRef} = useAutoFocusInput();
+    const {inputCallbackRef} = useAutoFocusInput(true);
 
     return (
         <ScreenWrapper
             testID="SearchSavePage"
             includeSafeAreaPaddingBottom
         >
-            <HeaderWithBackButton title={translate('search.saveView')} />
+            <HeaderWithBackButtonAndTitle title={translate('search.saveView')} />
             <FormProvider
                 formID={ONYXKEYS.FORMS.SEARCH_SAVE_FORM}
                 submitButtonText={translate('search.saveView')}
-                onSubmit={onSaveSearch}
-                validate={validate}
+                onSubmit={(values) => onSaveSearch({...values, [INPUT_IDS.NAME]: StringUtils.lineBreaksToSpaces(values[INPUT_IDS.NAME])})}
+                validate={(values) => validate({...values, [INPUT_IDS.NAME]: StringUtils.lineBreaksToSpaces(values[INPUT_IDS.NAME])})}
                 style={[styles.mh5, styles.flex1]}
                 enabledWhenOffline
                 shouldHideFixErrorsAlert
@@ -259,6 +266,10 @@ function SearchSavePage() {
                     placeholder={translate('common.name')}
                     accessibilityLabel={translate('common.name')}
                     role={CONST.ROLE.PRESENTATION}
+                    // The applied filters and display settings are listed under the name, so the name keeps the default growth limit instead of filling the panel.
+                    autoGrowSingleLine
+                    // Without a label the growing input has no top padding, so its first line would touch the border.
+                    textInputContainerStyles={[styles.pt3]}
                 />
                 {!!queryError && (
                     <Text

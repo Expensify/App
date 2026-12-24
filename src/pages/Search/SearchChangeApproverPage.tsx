@@ -1,7 +1,7 @@
 import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView';
 import FullPageOfflineBlockingView from '@components/BlockingViews/FullPageOfflineBlockingView';
 import FullScreenLoadingIndicator from '@components/FullscreenLoadingIndicator';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import RenderHTML from '@components/RenderHTML';
 import ScreenWrapper from '@components/ScreenWrapper';
 import {useSearchSelectionActions, useSearchSelectionContext} from '@components/Search/SearchContext';
@@ -46,6 +46,8 @@ import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 
+import getLoadedReport from './getLoadedReport';
+
 type SelectedReportRef = {reportID: string | undefined; policyID?: string};
 
 function areAllSelectedPoliciesLoaded(selectedReports: SelectedReportRef[], allPolicies: OnyxCollection<Policy>): boolean {
@@ -53,7 +55,7 @@ function areAllSelectedPoliciesLoaded(selectedReports: SelectedReportRef[], allP
 }
 
 function areAllSelectedReportsLoaded(selectedReports: SelectedReportRef[], onyxReports: Record<string, Report> | undefined): boolean {
-    return selectedReports.every((selectedReport) => !!selectedReport.reportID && !!onyxReports?.[selectedReport.reportID]);
+    return selectedReports.every((selectedReport) => !!getLoadedReport(onyxReports, selectedReport.reportID));
 }
 
 export {areAllSelectedPoliciesLoaded, areAllSelectedReportsLoaded};
@@ -115,20 +117,18 @@ function canReassignAllReports({
     allPolicies,
     currentUserAccountID,
     areStrictPolicyRulesEnabled,
-    isLoadingSecurityGroup,
 }: {
     selectedReports: SelectedReportRef[];
     onyxReports: Record<string, Report> | undefined;
     allPolicies: OnyxCollection<Policy>;
     currentUserAccountID: number;
     areStrictPolicyRulesEnabled: boolean;
-    isLoadingSecurityGroup: boolean;
 }): boolean {
     return (
         selectedReports.length > 0 &&
         selectedReports.every((selectedReport) => {
             const policy = allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${selectedReport.policyID}`];
-            const report = selectedReport.reportID ? onyxReports?.[selectedReport.reportID] : undefined;
+            const report = getLoadedReport(onyxReports, selectedReport.reportID);
             if (!isReportEligibleForApproverChange(policy, report)) {
                 return false;
             }
@@ -137,7 +137,6 @@ function canReassignAllReports({
             const canReassignReportAsApprover = canReassignAsApprover({
                 report,
                 currentUserAccountID,
-                isLoadingSecurityGroup,
                 areStrictPolicyRulesEnabled,
             });
 
@@ -165,7 +164,7 @@ function canAddApproverToAllReports({
         selectedReports.length > 0 &&
         selectedReports.every((selectedReport) => {
             const policy = allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${selectedReport.policyID}`];
-            const report = selectedReport.reportID ? onyxReports?.[selectedReport.reportID] : undefined;
+            const report = getLoadedReport(onyxReports, selectedReport.reportID);
 
             return isReportEligibleForApproverChange(policy, report) && isPolicyAdmin(policy);
         })
@@ -181,7 +180,7 @@ function SearchChangeApproverPage() {
     const currentUserDetails = useCurrentUserPersonalDetails();
     const [selectedApproverType, setSelectedApproverType] = useState<ApproverType>(APPROVER_TYPE.ADD_APPROVER);
     const {isBetaEnabled} = usePermissions();
-    const {areStrictPolicyRulesEnabled, isLoadingSecurityGroup} = useStrictPolicyRules();
+    const {areStrictPolicyRulesEnabled} = useStrictPolicyRules();
     const [transactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
     const isASAPSubmitBetaEnabled = isBetaEnabled(CONST.BETAS.ASAP_SUBMIT);
     const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
@@ -192,7 +191,7 @@ function SearchChangeApproverPage() {
     const {isOffline} = useNetwork();
 
     const getOnyxReports = (allReports: OnyxCollection<Report>) => {
-        const reports = Object.create(null) as Record<string, Report>;
+        const reports: Record<string, Report> = {};
         for (const selectedReport of selectedReports) {
             const report = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${selectedReport.reportID}`];
             if (!report?.reportID) {
@@ -282,14 +281,13 @@ function SearchChangeApproverPage() {
             allPolicies,
             currentUserAccountID: currentUserDetails.accountID,
             areStrictPolicyRulesEnabled,
-            isLoadingSecurityGroup,
         });
 
         const isAllowedToBypassApprovers =
             hasAdminPermission &&
             selectedReports.every((selectedReport) => {
                 const policy = allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${selectedReport.policyID}`];
-                const report = selectedReport.reportID ? onyxReports?.[selectedReport.reportID] : undefined;
+                const report = getLoadedReport(onyxReports, selectedReport.reportID);
 
                 return !!policy && !!report && isAllowedToApproveExpenseReport(report, currentUserDetails.accountID, policy);
             });
@@ -359,7 +357,7 @@ function SearchChangeApproverPage() {
 
         for (const selectedReport of selectedReports) {
             const policy = allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${selectedReport.policyID}`];
-            const report = selectedReport.reportID ? onyxReports?.[selectedReport.reportID] : undefined;
+            const report = getLoadedReport(onyxReports, selectedReport.reportID);
             if (!policy || !report) {
                 continue;
             }
@@ -387,10 +385,7 @@ function SearchChangeApproverPage() {
     useLayoutEffect(() => {
         // An empty menu can mean permissions or reports are still loading, so wait before closing the flow. The loading
         // flag can still be false from an earlier visit while this visit's reports are being fetched.
-        if (
-            selectedReports.length &&
-            (isLoadingBulkChangeApproverPage || !areSelectedPoliciesLoadedForSelection || !areSelectedReportsLoaded || (!hasAdminPermission && isLoadingSecurityGroup) || approverTypes.at(0))
-        ) {
+        if (selectedReports.length && (isLoadingBulkChangeApproverPage || !areSelectedPoliciesLoadedForSelection || !areSelectedReportsLoaded || approverTypes.at(0))) {
             return;
         }
 
@@ -403,7 +398,7 @@ function SearchChangeApproverPage() {
         Navigation.setNavigationActionToMicrotaskQueue(() => {
             Navigation.closeRHPFlow();
         });
-    }, [approverTypes, areSelectedPoliciesLoadedForSelection, areSelectedReportsLoaded, selectedReports.length, isLoadingBulkChangeApproverPage, hasAdminPermission, isLoadingSecurityGroup]);
+    }, [approverTypes, areSelectedPoliciesLoadedForSelection, areSelectedReportsLoaded, selectedReports.length, isLoadingBulkChangeApproverPage]);
 
     const shouldAutoApply = shouldAutoApplyApprover({
         isLoadingBulkChangeApproverPage,
@@ -453,10 +448,7 @@ function SearchChangeApproverPage() {
             // Show the non-blocking offline indicator if reports are available in Onyx, otherwise show the blocking offline view because this page requires the Onyx data
             shouldShowOfflineIndicator={!isLoadingBulkChangeApproverPage}
         >
-            <HeaderWithBackButton
-                title={translate('iou.changeApprover.title')}
-                onBackButtonPress={Navigation.goBack}
-            />
+            <HeaderWithBackButtonAndTitle title={translate('iou.changeApprover.title')} />
             {!!isOffline && (!!isLoadingBulkChangeApproverPage || !areSelectedPoliciesLoadedForSelection || !areSelectedReportsLoaded) ? (
                 <FullPageOfflineBlockingView>
                     <View />

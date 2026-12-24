@@ -1,6 +1,7 @@
 import type {LocalizedTranslate} from '@components/LocaleContextProvider';
 
-import HttpsError from '@libs/Errors/HttpsError';
+import getAPIAuthorizationHeader from '@libs/Network/getAPIAuthorizationHeader';
+import {getAuthToken} from '@libs/Network/NetworkStore';
 
 import CONST from '@src/CONST';
 
@@ -18,7 +19,7 @@ import {
     getFileName,
     getFileType,
     isErrorResponseForFileDownload,
-    rejectWithFileDownloadError,
+    readBlobAsBase64,
     showGeneralErrorAlert,
     showPermissionErrorAlert,
     showSuccessAlert,
@@ -54,10 +55,11 @@ function downloadFile(fileUrl: string, fileName: string, directory: string) {
     }).fetch('GET', fileUrl);
 }
 
-const postDownloadFile = (translate: LocalizedTranslate, url: string, fileName?: string, formData?: FormData, onDownloadFailed?: (error?: HttpsError) => void, appendTimestamp = true) => {
+const postDownloadFile = (translate: LocalizedTranslate, url: string, fileName?: string, formData?: FormData, onDownloadFailed?: () => void, appendTimestamp = true) => {
     const fetchOptions: RequestInit = {
         method: 'POST',
         body: formData,
+        headers: getAPIAuthorizationHeader(url, getAuthToken()),
     };
 
     return fetch(url, fetchOptions)
@@ -67,9 +69,9 @@ const postDownloadFile = (translate: LocalizedTranslate, url: string, fileName?:
             }
             const contentType = response.headers.get('content-type');
             if (isErrorResponseForFileDownload(contentType, fileName)) {
-                return rejectWithFileDownloadError(response);
+                throw new Error();
             }
-            return response.text();
+            return response.blob().then(readBlobAsBase64);
         })
         .then((fileData) => {
             const resolvedFileName = fileName ?? 'Expensify';
@@ -80,7 +82,7 @@ const postDownloadFile = (translate: LocalizedTranslate, url: string, fileName?:
             const localPath = `${expensifyDir}/${finalFileName}`;
             return RNFS.mkdir(expensifyDir).then(() => {
                 return (
-                    RNFS.writeFile(localPath, fileData, 'utf8')
+                    RNFS.writeFile(localPath, fileData, 'base64')
                         // The share sheet lets the user save the file to the Files app. The staged copy is removed afterwards.
                         .then(() => Share.open({url: localPath, failOnCancel: false, saveToFiles: true}))
                         .then(() => RNFS.unlink(localPath))
@@ -95,7 +97,7 @@ const postDownloadFile = (translate: LocalizedTranslate, url: string, fileName?:
             if (!onDownloadFailed) {
                 showGeneralErrorAlert(translate);
             }
-            onDownloadFailed?.(error instanceof HttpsError ? error : undefined);
+            onDownloadFailed?.();
         });
 };
 
@@ -118,7 +120,7 @@ function downloadVideo(fileUrl: string, fileName: string): Promise<PhotoIdentifi
         // Because CameraRoll doesn't allow direct downloads of video with remote URIs, we first download to the cache, then copy to photo lib and unlink the temporary file.
         downloadFile(fileUrl, fileName, RNFetchBlob.fs.dirs.CacheDir)
             .then((attachment) => {
-                tempPathUri = attachment.data as string | null;
+                tempPathUri = attachment.path();
                 if (!tempPathUri) {
                     throw new Error('Error downloading video');
                 }

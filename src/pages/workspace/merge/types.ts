@@ -1,10 +1,11 @@
-import type {MenuItemProps} from '@components/MenuItem';
-
 import type {MergeConnectionErrorFieldName} from '@libs/actions/connections/merge';
+import type {WaitlistIntegration} from '@libs/IntegrationWaitlistUtils';
 import type {HRConnectionName} from '@libs/merge/HRUtils';
 import type {RecruitingConnectionName} from '@libs/merge/RecruitingUtils';
 
 import type CONST from '@src/CONST';
+import type {MergeATSProviderSlug} from '@src/CONST/MERGE_ATS_PROVIDERS';
+import type {MergeHRProviderSlug} from '@src/CONST/MERGE_HR_PROVIDERS';
 import type {Route} from '@src/ROUTES';
 import type {Errors, PendingAction} from '@src/types/onyx/OnyxCommon';
 import type {PolicyConnectionSyncStage} from '@src/types/onyx/Policy';
@@ -27,13 +28,12 @@ type MergeProviderConfigRow = {
     /** Current value shown as the row title, or undefined when nothing is set yet. */
     title?: string;
 
-    /** Optional icon shown at the start of the row. */
-    icon?: MenuItemProps['icon'];
+    icon?: IconAsset;
 
     /** Maximum number of lines the row title can span before it is truncated */
-    numberOfLinesTitle?: MenuItemProps['numberOfLinesTitle'];
+    numberOfLinesTitle?: number;
 
-    /** Renders the row as a plain `MenuItem` instead of the default `MenuItemWithTopDescription`. Use it for rows that are a plain label rather than a labelled value. */
+    /** Shows a single title rather than a field name above its value, for rows such as import settings. */
     shouldRenderAsMenuItem?: boolean;
 
     /** Route opened when the row is tapped. */
@@ -63,6 +63,9 @@ type MergeProviderCardDescriptor = {
     /** The Onyx connection name that identifies this provider. */
     connectionName: HRConnectionName | RecruitingConnectionName;
 
+    /** Merge provider slug, used to find other workspaces connected to the same provider. Absent for the providers integrated directly. */
+    mergeSlug?: MergeHRProviderSlug | MergeATSProviderSlug;
+
     /** Human-readable provider name shown in the UI (e.g. "Gusto", "Greenhouse"). */
     displayName: string;
 
@@ -71,6 +74,9 @@ type MergeProviderCardDescriptor = {
 
     /** URL to open to start the connection flow for this provider. */
     setupLink?: string;
+
+    /** Set when the provider is unreleased and the user can't connect it yet, so its card offers the waitlist instead. */
+    waitlistIntegration?: WaitlistIntegration;
 
     /** Whether this provider is currently connected to the workspace. */
     isConnected: boolean;

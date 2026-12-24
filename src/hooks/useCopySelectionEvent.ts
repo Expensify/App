@@ -1,8 +1,9 @@
 import {isMobileChrome} from '@libs/Browser';
-import getClipboardText from '@libs/Clipboard/getClipboardText';
+import formatClipboardContent from '@libs/Clipboard/formatClipboardContent';
 import SelectionScraper from '@libs/SelectionScraper';
 
 import CONST from '@src/CONST';
+import type {WebClipboardEvent} from '@src/types/utils/PlatformTypes';
 
 import {useEffect} from 'react';
 
@@ -52,7 +53,7 @@ function hasSelectionWithinEditableTarget(target: EventTarget | null) {
     return !!selection && (target.contains(selection.anchorNode) || target.contains(selection.focusNode));
 }
 
-function copySelectionToClipboard(event: ClipboardEvent) {
+function copySelectionToClipboard(event: WebClipboardEvent) {
     if (event.defaultPrevented || !event.clipboardData || hasSelectionWithinEditableTarget(event.target)) {
         return;
     }
@@ -62,11 +63,17 @@ function copySelectionToClipboard(event: ClipboardEvent) {
         return;
     }
 
-    const clipboardText = getClipboardText(selection);
+    const {html, plainText} = formatClipboardContent({html: selection});
+    if (!plainText) {
+        return;
+    }
+
     event.preventDefault();
     event.clipboardData.clearData();
-    event.clipboardData.setData('text/html', selection);
-    event.clipboardData.setData('text/plain', clipboardText);
+    if (html) {
+        event.clipboardData.setData('text/html', html);
+    }
+    event.clipboardData.setData('text/plain', plainText);
 }
 
 let copySelectionEventConsumerCount = 0;

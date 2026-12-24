@@ -5,7 +5,8 @@ import useOnyx from '@hooks/useOnyx';
 
 import {setSearchContext} from '@libs/actions/Search';
 import Navigation from '@libs/Navigation/Navigation';
-import {buildQueryStringWithResetFilters, hasFiltersChangedFromDefault} from '@libs/SearchQueryUtils';
+import {getSearchFilterResetParams} from '@libs/SearchNavigationUtils';
+import {hasFiltersChangedFromDefault} from '@libs/SearchQueryUtils';
 import {shouldShowFilter, SKIPPED_SEARCH_FILTERS} from '@libs/SearchUIUtils';
 
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -43,8 +44,9 @@ type SearchAdvancedFiltersProviderProps = {
 
 function SearchAdvancedFiltersProvider({children}: SearchAdvancedFiltersProviderProps) {
     const [searchAdvancedFiltersForm] = useOnyx(ONYXKEYS.FORMS.SEARCH_ADVANCED_FILTERS_FORM);
-    const {currentDefaultSearchQueryJSON, currentSearchQueryJSON} = useSearchQueryContext();
-    const {getUpdatedFilterFormValues, setFilterQueryParams} = useUpdateFilterQuery(currentSearchQueryJSON);
+    const {currentDefaultSearchQueryJSON, currentSearchQueryJSON, currentSearchKey, isWaitingForCardFeedData, pendingCardSearchQueryJSON} = useSearchQueryContext();
+    const queryJSON = currentSearchQueryJSON ?? pendingCardSearchQueryJSON;
+    const {getUpdatedFilterFormValues, setFilterQueryParams} = useUpdateFilterQuery(queryJSON);
 
     const [values, setValues] = useState<Partial<SearchAdvancedFiltersForm>>(searchAdvancedFiltersForm ?? {});
 
@@ -53,13 +55,13 @@ function SearchAdvancedFiltersProvider({children}: SearchAdvancedFiltersProvider
     };
 
     const resetFilters = () => {
-        if (!currentSearchQueryJSON) {
+        if (!queryJSON) {
             return;
         }
 
         Navigation.dismissModal({
             afterTransition: () => {
-                Navigation.setParams({q: buildQueryStringWithResetFilters(currentSearchQueryJSON, currentDefaultSearchQueryJSON), rawQuery: undefined});
+                Navigation.setParams(getSearchFilterResetParams(queryJSON, currentDefaultSearchQueryJSON, currentSearchKey, !!(isWaitingForCardFeedData || pendingCardSearchQueryJSON)));
                 setSearchContext(false);
             },
         });
@@ -72,12 +74,12 @@ function SearchAdvancedFiltersProvider({children}: SearchAdvancedFiltersProvider
     const searchAdvancedFiltersValue: SearchAdvancedFiltersValue = {
         currentDraftFilters: values,
         shouldShowResetFilters:
-            currentDefaultSearchQueryJSON && currentSearchQueryJSON
-                ? hasFiltersChangedFromDefault(currentSearchQueryJSON, currentDefaultSearchQueryJSON)
+            currentDefaultSearchQueryJSON && queryJSON
+                ? hasFiltersChangedFromDefault(queryJSON, currentDefaultSearchQueryJSON)
                 : !!searchAdvancedFiltersForm &&
-                  ObjectUtils.typedKeys<SearchAdvancedFiltersKey, SearchAdvancedFiltersForm[SearchAdvancedFiltersKey]>(searchAdvancedFiltersForm).filter((key) =>
+                  ObjectUtils.typedKeys<SearchAdvancedFiltersKey, SearchAdvancedFiltersForm[SearchAdvancedFiltersKey]>(searchAdvancedFiltersForm).some((key) =>
                       shouldShowFilter(SKIPPED_SEARCH_FILTERS, key, searchAdvancedFiltersForm?.[key], searchAdvancedFiltersForm?.type),
-                  ).length > 0,
+                  ),
     };
 
     const searchAdvancedFiltersActionValue: SearchAdvancedFiltersActionValue = {

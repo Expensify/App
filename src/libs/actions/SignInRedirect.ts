@@ -15,6 +15,7 @@ import type {RequestsKeptOnSAMLSignOut} from '@src/types/onyx';
 import {isDelegateSessionSelector, isSupportalSessionSelector} from '@selectors/Session';
 import Onyx from 'react-native-onyx';
 
+import clearCloudflareSession from './clearCloudflareSession';
 import {signOutFromOldDotAndRestartSignIn} from './HybridApp';
 import {getAllIncludingOngoing as getAllPersistedRequestsIncludingOngoing} from './PersistedRequests';
 
@@ -79,9 +80,9 @@ const KEYS_TO_PRESERVE_ON_SIGN_OUT: OnyxKey[] = [
     ONYXKEYS.COLLECTION.PASSKEY_CREDENTIALS,
     ONYXKEYS.COLLECTION.DEVICE_BIOMETRICS,
     // This device's record of having already answered the app review prompt must outlive sign-out.
-    // nvp_appReview is server-owned and its lastPrompt is only written on the first answer, so after
-    // that this record is the only proof the user responded. Clearing it means the next sign-in
-    // re-shows the prompt they just dismissed - every time, forever.
+    // nvp_appReview is server-owned and its lastPrompt is only saved once the server accepts an answer,
+    // so until then this record is the only proof the user responded. Clearing it would let the next
+    // sign-in re-show the prompt they just dismissed.
     // The record carries the accountID it belongs to, so a different user signing in here ignores it.
     ONYXKEYS.APP_REVIEW_LAST_PROMPT,
 ];
@@ -139,6 +140,7 @@ function clearStorageAndRedirect(signOutReason: SignOutReason, errorMessage?: st
 
     const clearStartedAt = Date.now();
     const emailAtClearStart = currentSessionEmail;
+    clearCloudflareSession();
     return Onyx.clear(keysToPreserve).then(async () => {
         // Set aside only once the session is gone, otherwise this tab sends them again into the queue the clear empties
         if (requestsKeptOnSAMLSignOut) {
@@ -186,14 +188,16 @@ function clearStorageAndRedirect(signOutReason: SignOutReason, errorMessage?: st
  * @param signOutReason Which path tore down the session. Telemetry only, it must not drive behavior.
  * @param errorMessage Error message to be displayed on the sign in page
  * @param isSAMLReauthentication Whether the redirection was triggered by reauthentication for SAML required account
- * @param isStashingSession Whether the outgoing session is stashed to come back after a Supportal session
+ * @param shouldKeepExperienceCookie Whether to keep the experience cookie, as when the outgoing session is stashed to come back after a Supportal session
+ * or the sign-out is a step of switching to another account
  */
-function redirectToSignIn(signOutReason: SignOutReason, errorMessage?: string, isSAMLReauthentication?: boolean, isStashingSession?: boolean): Promise<void> {
+function redirectToSignIn(signOutReason: SignOutReason, errorMessage?: string, isSAMLReauthentication?: boolean, shouldKeepExperienceCookie?: boolean): Promise<void> {
     // Onyx.clear empties SESSION before its promise resolves, so the session type is read first.
     // A Supportal or Copilot session runs in the agent's own browser, and starting Supportal stashes the agent's session,
     // so neither clears the agent's experience cookie.
-    // Signing out clears the cookie for every account, matching the backend, so a cookie left from the beta can't route the next user.
-    const shouldClearExperienceCookie = !currentIsAgentSession && !isStashingSession;
+    // Signing out clears the cookie for every account, so a cookie left by one account can't route the next user.
+    // Switching to another account keeps it, so a cookie written for that account survives the sign-out.
+    const shouldClearExperienceCookie = !currentIsAgentSession && !shouldKeepExperienceCookie;
     return clearStorageAndRedirect(signOutReason, errorMessage, isSAMLReauthentication).then(() => {
         clearSessionStorage();
         if (shouldClearExperienceCookie) {

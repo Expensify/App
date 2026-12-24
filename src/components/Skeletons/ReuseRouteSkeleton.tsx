@@ -1,7 +1,4 @@
-/**
- * Skeleton cards for the "reuse prior route" list.
- */
-import SkeletonRect from '@components/SkeletonRect';
+import Skeleton from '@components/Skeleton';
 
 import useContainerWidth from '@hooks/useContainerWidth';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -37,19 +34,20 @@ function ReuseRouteSkeleton({fixedNumItems = 3}: ReuseRouteSkeletonProps) {
         const barX = rowPaddingHorizontal + iconSize + iconGap;
         return (
             <>
-                <SkeletonRect
-                    transform={[{translateX: rowPaddingHorizontal}, {translateY: rowTop + (rowHeight - iconSize) / 2}]}
-                    width={iconSize}
-                    height={iconSize}
-                    borderRadius={iconSize / 2}
+                <Skeleton.Circle
+                    x={rowPaddingHorizontal}
+                    y={rowTop + (rowHeight - iconSize) / 2}
+                    diameter={iconSize}
                 />
-                <SkeletonRect
-                    transform={[{translateX: barX}, {translateY: rowTop + 16}]}
+                <Skeleton.Rect
+                    x={barX}
+                    y={rowTop + 16}
                     width={36}
                     height={labelBarHeight}
                 />
-                <SkeletonRect
-                    transform={[{translateX: barX}, {translateY: rowTop + 37}]}
+                <Skeleton.Rect
+                    x={barX}
+                    y={rowTop + 37}
                     width={valueBarWidth}
                     height={valueBarHeight}
                 />
@@ -59,8 +57,9 @@ function ReuseRouteSkeleton({fixedNumItems = 3}: ReuseRouteSkeletonProps) {
 
     const skeletonItem = () => (
         <>
-            <SkeletonRect
-                transform={[{translateX: cardPadding}, {translateY: cardPadding}]}
+            <Skeleton.Rect
+                x={cardPadding}
+                y={cardPadding}
                 width={cardWidth - cardPadding * 2}
                 height={thumbnailHeight}
                 borderRadius={12}

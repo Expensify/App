@@ -4,7 +4,7 @@ import {setMoneyRequestTaxAmount, setMoneyRequestTaxRate} from '@userActions/IOU
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {PersonalDetails, Policy, Report, Transaction} from '@src/types/onyx';
+import type {PersonalDetails, Policy, Report, ReportNameValuePairs, Transaction} from '@src/types/onyx';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
@@ -12,6 +12,7 @@ import Onyx from 'react-native-onyx';
 
 import createRandomPolicy from '../utils/collections/policies';
 import {createRandomReport} from '../utils/collections/reports';
+import createMock from '../utils/createMock';
 import {convertToDisplayString, formatPhoneNumber, getCurrencyDecimalsLocal, getCurrencySymbolLocal, translateLocal} from '../utils/TestHelper';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
@@ -212,7 +213,7 @@ describe('AmountSubmission', () => {
                 userBillingGracePeriodEnds: {},
                 duplicateTransactions: {},
                 duplicateTransactionViolations: {},
-                reportAttributesDerivedValue: undefined,
+                reportAttributes: undefined,
                 isASAPSubmitBetaEnabled: false,
                 quickAction: undefined,
                 onboarding: undefined,
@@ -441,6 +442,30 @@ describe('AmountSubmission', () => {
             expect(mockUpdateMoneyRequestAmountAndCurrency).toHaveBeenCalledWith(expect.objectContaining({taxCode: ''}));
         });
 
+        it("passes the expense report's RNVP on edit so the write can recalculate a formula report title", () => {
+            // Given a saved expense whose expense report has an RNVP entry marking its title as a formula
+            const parentReportID = 'expense-report-1';
+            const parentReportNameValuePairs = {
+                // eslint-disable-next-line @typescript-eslint/naming-convention
+                expensify_text_title: createMock<NonNullable<ReportNameValuePairs['expensify_text_title']>>({type: CONST.REPORT_FIELD_TYPES.FORMULA, defaultValue: '{report:total}'}),
+            };
+
+            // When its amount is edited
+            submitAmount(
+                buildBaseArgs({
+                    action: CONST.IOU.ACTION.EDIT,
+                    iouType: CONST.IOU.TYPE.SUBMIT,
+                    report: {...createRandomReport(100, undefined), reportID: 'report-100', parentReportID},
+                    transaction: buildTaxTransaction('idDefault'),
+                    allReportNVPs: {[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${parentReportID}`]: parentReportNameValuePairs},
+                    amount: '25',
+                }),
+            );
+
+            // Then the write gets the expense report's RNVP, which it needs to tell a formula title from a manual one
+            expect(mockUpdateMoneyRequestAmountAndCurrency).toHaveBeenCalledWith(expect.objectContaining({parentReportNameValuePairs}));
+        });
+
         it('calls sendMoneyElsewhere on non-edit + skip-confirm + PAY (non-wallet)', () => {
             submitAmount(
                 buildBaseArgs({
@@ -487,6 +512,28 @@ describe('AmountSubmission', () => {
             );
 
             expect(mockRequestMoney).toHaveBeenCalledTimes(1);
+        });
+
+        it('requests the skip-confirm expense with the given current user details', () => {
+            // Given current user details with a display name and avatar
+            const currentUserPersonalDetails: PersonalDetails = {
+                accountID: CURRENT_USER_ACCOUNT_ID,
+                login: 'me@test.com',
+                displayName: 'Me Tester',
+                avatar: 'https://example.com/me.png',
+            };
+
+            // When a skip-confirm expense is submitted for another person
+            submitAmount(
+                buildBaseArgs({
+                    iouType: CONST.IOU.TYPE.SUBMIT,
+                    shouldSkipConfirmation: true,
+                    currentUserPersonalDetails,
+                }),
+            );
+
+            // Then the expense is requested with those current user details
+            expect(mockRequestMoney).toHaveBeenCalledWith(expect.objectContaining({currentUserPersonalDetails}));
         });
 
         it('calls requestMoney on non-edit + skip-confirm + REQUEST', () => {

@@ -1,13 +1,15 @@
+import AutoGrowHeightInputContainer from '@components/AutoGrowHeightInputContainer';
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import TextInput from '@components/TextInput';
 
 import useAutoFocusInput from '@hooks/useAutoFocusInput';
 import useLocalize from '@hooks/useLocalize';
 import usePolicy from '@hooks/usePolicy';
+import useReviewWorkspaceSettingsTaskCompletion from '@hooks/useReviewWorkspaceSettingsTaskCompletion';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import DistanceRequestUtils from '@libs/DistanceRequestUtils';
@@ -37,7 +39,8 @@ type PolicyDistanceRateNameEditPageProps = PlatformStackScreenProps<SettingsNavi
 function PolicyDistanceRateNameEditPage({route}: PolicyDistanceRateNameEditPageProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
-    const {inputCallbackRef} = useAutoFocusInput();
+    const {inputCallbackRef} = useAutoFocusInput(true);
+    const getReviewWorkspaceSettingsTaskCompletion = useReviewWorkspaceSettingsTaskCompletion();
 
     const policyID = route.params.policyID;
     const rateID = route.params.rateID;
@@ -69,7 +72,7 @@ function PolicyDistanceRateNameEditPage({route}: PolicyDistanceRateNameEditPageP
             Navigation.goBack();
             return;
         }
-        updatePolicyDistanceRateName(policyID, customUnit, [{...rate, name: nameToSave}]);
+        updatePolicyDistanceRateName(policyID, customUnit, [{...rate, name: nameToSave}], getReviewWorkspaceSettingsTaskCompletion());
         Keyboard.dismiss();
         Navigation.goBack();
     };
@@ -90,29 +93,34 @@ function PolicyDistanceRateNameEditPage({route}: PolicyDistanceRateNameEditPageP
                 testID="PolicyDistanceRateNameEditPage"
                 shouldEnableMaxHeight
             >
-                <HeaderWithBackButton
-                    title={translate('common.name')}
-                    onBackButtonPress={() => Navigation.goBack()}
-                />
+                <HeaderWithBackButtonAndTitle title={translate('common.name')} />
                 <FormProvider
+                    shouldConstrainWebContentHeight
+                    submitFlexEnabled={false}
                     formID={ONYXKEYS.FORMS.POLICY_DISTANCE_RATE_NAME_EDIT_FORM}
-                    onSubmit={submit}
+                    onSubmit={(values) => submit({...values, [INPUT_IDS.RATE_NAME]: StringUtils.lineBreaksToSpaces(values[INPUT_IDS.RATE_NAME])})}
                     submitButtonText={translate('common.save')}
-                    validate={validate}
+                    validate={(values) => validate({...values, [INPUT_IDS.RATE_NAME]: StringUtils.lineBreaksToSpaces(values[INPUT_IDS.RATE_NAME])})}
                     style={[styles.mh5, styles.flex1]}
                     enabledWhenOffline
                     shouldHideFixErrorsAlert
                     addBottomSafeAreaPadding
                 >
-                    <InputWrapper
-                        ref={inputCallbackRef}
-                        InputComponent={TextInput}
-                        defaultValue={DistanceRequestUtils.getRateDisplayName(rate)}
-                        label={translate('common.name')}
-                        accessibilityLabel={translate('common.name')}
-                        inputID={INPUT_IDS.RATE_NAME}
-                        role={CONST.ROLE.PRESENTATION}
-                    />
+                    <AutoGrowHeightInputContainer shouldKeepMinimumHeight>
+                        {(maxAutoGrowHeight) => (
+                            <InputWrapper
+                                ref={inputCallbackRef}
+                                InputComponent={TextInput}
+                                defaultValue={DistanceRequestUtils.getRateDisplayName(rate)}
+                                label={translate('common.name')}
+                                accessibilityLabel={translate('common.name')}
+                                inputID={INPUT_IDS.RATE_NAME}
+                                role={CONST.ROLE.PRESENTATION}
+                                maxAutoGrowHeight={maxAutoGrowHeight}
+                                autoGrowSingleLine
+                            />
+                        )}
+                    </AutoGrowHeightInputContainer>
                 </FormProvider>
             </ScreenWrapper>
         </AccessOrNotFoundWrapper>

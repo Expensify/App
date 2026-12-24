@@ -50,7 +50,6 @@ function splitState(value: SearchStateContextValue): {
             currentSearchResults: value.currentSearchResults,
             currentSearchTransactionsByReportID: value.currentSearchTransactionsByReportID,
             currentSearchViolations: value.currentSearchViolations,
-            approvalWorkflowRules: value.approvalWorkflowRules,
             shouldUseLiveData: value.shouldUseLiveData,
             sortedReportIDs: value.sortedReportIDs,
             shouldShowFiltersBarLoading: value.shouldShowFiltersBarLoading,
@@ -75,7 +74,7 @@ function splitActions(value: SearchActionsContextValue): {
     selection: SearchSelectionActionsValue;
 } {
     return {
-        query: {setShouldResetSearchQuery: value.setShouldResetSearchQuery, getSearchKeyForQuery: value.getSearchKeyForQuery},
+        query: {setShouldResetSearchQuery: value.setShouldResetSearchQuery, getSearchKeyForQuery: value.getSearchKeyForQuery, getCurrentSearchKey: value.getCurrentSearchKey},
         results: {
             setSortedReportIDs: value.setSortedReportIDs,
             setShouldShowFiltersBarLoading: value.setShouldShowFiltersBarLoading,

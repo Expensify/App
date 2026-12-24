@@ -8,8 +8,8 @@ import type * as OnyxCommon from './OnyxCommon';
 
 /** Company card feed name */
 type CompanyCardFeed = ValueOf<typeof CONST.COMPANY_CARD.FEED_BANK_NAME>;
-/** Company card feed name with a number */
-type CompanyCardFeedWithNumber = CompanyCardFeed | `${CompanyCardFeed}${number}`;
+/** Company card feed name with a number, or a Plaid feed name made from the bank's institution ID (e.g. plaid.ins_123) */
+type CompanyCardFeedWithNumber = CompanyCardFeed | `${CompanyCardFeed}${number}` | `${typeof CONST.BANK_ACCOUNT.SETUP_TYPE.PLAID}.${string}`;
 
 /** Company card feed name with domain ID */
 type CompanyCardFeedWithDomainID = `${CompanyCardFeedWithNumber}${typeof CONST.COMPANY_CARD.FEED_KEY_SEPARATOR}${string}`;
@@ -22,7 +22,7 @@ type CardFeed = CompanyCardFeed | typeof CONST.EXPENSIFY_CARD.BANK;
 /**
  * Either a company card feed name or the Expensify card bank name with a number.
  */
-type CardFeedWithNumber = CardFeed | `${CardFeed}${number}`;
+type CardFeedWithNumber = CompanyCardFeedWithNumber | typeof CONST.EXPENSIFY_CARD.BANK | `${typeof CONST.EXPENSIFY_CARD.BANK}${number}`;
 
 /**
  * Card feed name with domain ID
@@ -139,7 +139,7 @@ type CustomCardFeedData = OnyxCommon.OnyxValueWithOfflineFeedback<{
     };
 
     /** Field-specific error messages */
-    errorFields?: Partial<OnyxCommon.ErrorFields<'statementPeriodEndDay' | 'forceReimbursable'>>;
+    errorFields?: Partial<OnyxCommon.ErrorFields<'statementPeriodEndDay' | 'forceReimbursable' | 'liabilityType'>>;
 
     errors?: OnyxCommon.Errors;
 }>;
@@ -170,7 +170,7 @@ type DirectCardFeedData = OnyxCommon.OnyxValueWithOfflineFeedback<{
     plaidAccessToken?: string;
 
     /** Field-specific error messages */
-    errorFields?: Partial<OnyxCommon.ErrorFields<'statementPeriodEndDay' | 'forceReimbursable'>>;
+    errorFields?: Partial<OnyxCommon.ErrorFields<'statementPeriodEndDay' | 'forceReimbursable' | 'liabilityType'>>;
 
     errors?: OnyxCommon.Errors;
 }>;
