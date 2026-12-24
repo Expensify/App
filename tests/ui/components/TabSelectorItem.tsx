@@ -51,7 +51,7 @@ describe('TabSelectorItem Component', () => {
 
         // Then the tab itself announces the error, since its label overrides its children
         expect(screen.getByRole(CONST.ROLE.TAB, {name: `${title}. ${translateLocal('common.yourReviewIsRequired')}`})).toBeOnTheScreen();
-        expect(screen.getByLabelText(CONST.ACCESSIBILITY_LABELS.ERROR)).toBeOnTheScreen();
+        expect(screen.getByLabelText(translateLocal('accessibilityHints.error'))).toBeOnTheScreen();
 
         // When the error is resolved
         rerender(
@@ -65,7 +65,7 @@ describe('TabSelectorItem Component', () => {
 
         // Then the tab no longer announces an error after it has been repaired
         expect(screen.getByRole(CONST.ROLE.TAB, {name: title})).toBeOnTheScreen();
-        expect(screen.queryByLabelText(CONST.ACCESSIBILITY_LABELS.ERROR)).not.toBeOnTheScreen();
+        expect(screen.queryByLabelText(translateLocal('accessibilityHints.error'))).not.toBeOnTheScreen();
     });
 
     it('should show tooltip for inactive tab with hidden label', () => {

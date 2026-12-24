@@ -4,7 +4,7 @@ import type {PopoverMenuItem} from '@components/PopoverMenu';
 import {useSearchSelectionActions} from '@components/Search/SearchContext';
 
 import {turnOffMobileSelectionMode} from '@libs/actions/MobileSelectionMode';
-import {isBillReport} from '@libs/BillUtils';
+import {isBillReimbursementPending} from '@libs/BillUtils';
 import getHoldMenuAmounts from '@libs/HoldMenuUtils';
 import {
     getSelectedReportTransactionCountUpTo,
@@ -219,8 +219,7 @@ function useSelectionModeReportActions({
 
     const hasSubmitAction = primaryAction === CONST.REPORT.PRIMARY_ACTIONS.SUBMIT || secondaryActions.includes(CONST.REPORT.SECONDARY_ACTIONS.SUBMIT);
     const hasApproveAction = primaryAction === CONST.REPORT.PRIMARY_ACTIONS.APPROVE || secondaryActions.includes(CONST.REPORT.SECONDARY_ACTIONS.APPROVE);
-    // BillPaymentButton in the header pays a bill, so the selection menu leaves Pay out.
-    const hasPayAction = !isBillReport(report) && (primaryAction === CONST.REPORT.PRIMARY_ACTIONS.PAY || secondaryActions.includes(CONST.REPORT.SECONDARY_ACTIONS.PAY));
+    const hasPayAction = primaryAction === CONST.REPORT.PRIMARY_ACTIONS.PAY || secondaryActions.includes(CONST.REPORT.SECONDARY_ACTIONS.PAY);
     const hasUnapproveAction = secondaryActions.includes(CONST.REPORT.SECONDARY_ACTIONS.UNAPPROVE);
 
     const allExpensesSelected = isEveryReportTransactionSelected(transactions, selectedTransactionIDs);
@@ -308,6 +307,8 @@ function useSelectionModeReportActions({
                 backButtonText: translate('iou.settlePayment', totalAmount),
                 subMenuItems: paymentSubMenuItems,
                 onSelected: () => {},
+                // Prevent PopoverMenu from opening an empty submenu or starting another payment while a bill reimbursement change is in flight.
+                ...(isBillReimbursementPending(report) ? {disabled: true, subMenuItems: undefined} : {}),
             };
         }
         if (hasUnapproveAction) {

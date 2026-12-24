@@ -1,0 +1,17 @@
+diff --git a/node_modules/react-native-web/dist/exports/Text/index.js b/node_modules/react-native-web/dist/exports/Text/index.js
+index a56215e..b7e9813 100644
+--- a/node_modules/react-native-web/dist/exports/Text/index.js
++++ b/node_modules/react-native-web/dist/exports/Text/index.js
+@@ -129,12 +129,9 @@ const textStyle = {
+ 	boxSizing: "border-box",
+ 	color: "black",
+ 	display: "inline",
+-	flexShrink: 0,
+ 	font: "14px System",
+ 	listStyle: "none",
+ 	margin: 0,
+-	minHeight: 0,
+-	minWidth: 0,
+ 	padding: 0,
+ 	position: "relative",
+ 	textAlign: "start",
