@@ -117,6 +117,7 @@ function SetDefaultWorkspaceFlow({policyID, onChanged, onDismiss}: SetDefaultWor
             showConfirmModal({
                 title: translate('workspace.common.changeDefaultWorkspace.title'),
                 prompt,
+                shouldEnablePromptScroll: true,
                 confirmText: translate('workspace.common.changeDefaultWorkspace.confirm'),
                 cancelText: translate('common.cancel'),
                 buttonVariant: CONST.BUTTON_VARIANT.DANGER,
