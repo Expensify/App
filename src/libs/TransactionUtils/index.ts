@@ -21,7 +21,8 @@ import {
     isTimeTrackingEnabled,
 } from '@libs/PolicyUtils';
 import {getOriginalMessage, getReportAction, isMoneyRequestAction} from '@libs/ReportActionsUtils';
-import {getReportOrDraftReport, getTransactionDetails, hasOnlyHeldExpenses, isIOUReport, isThread} from '@libs/ReportUtils';
+import {isIOUReport, isThread} from '@libs/ReportTypeAndStatus';
+import {getReportOrDraftReport, getTransactionDetails, hasOnlyHeldExpenses} from '@libs/ReportUtils';
 import StringUtils from '@libs/StringUtils';
 
 import type {IOURequestType, IOUType} from '@src/CONST';

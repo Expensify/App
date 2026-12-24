@@ -126,34 +126,31 @@ function getDefaultTaxCode(policy: OnyxEntry<Policy>, transaction: OnyxEntry<Tra
     return policy?.outputCurrency === (currency ?? getCurrency(transaction)) ? defaultExternalID : foreignTaxDefault;
 }
 
-/**
- * Transforms tax rates to a new object format - to add codes and new name with concatenated name and value.
- *
- * @param  policy - The policy which the user has access to and which the report is tied to.
- * @returns The transformed tax rates object.g
- */
-function transformedTaxRates(translate: LocalizedTranslate, policy: OnyxEntry<Policy> | undefined, transaction?: OnyxEntry<Transaction>): Record<string, TaxRate> {
-    const taxRates = policy?.taxRates;
-    const defaultExternalID = taxRates?.defaultExternalID;
+function formatTaxRateDisplayName(translate: LocalizedTranslate, taxRate: TaxRate, isDefault: boolean): string {
+    const name = formatTaxRateName(taxRate.name, taxRate.value);
+    return isDefault ? `${name} ${CONST.DOT_SEPARATOR} ${translate('common.default')}` : name;
+}
 
-    const defaultTaxCode = () => {
-        if (!transaction) {
-            return defaultExternalID;
-        }
-
-        return policy && getDefaultTaxCode(policy, transaction);
-    };
-    const getModifiedName = (data: TaxRate, code: string) =>
-        `${formatTaxRateName(data.name, data.value)}${defaultTaxCode() === code ? ` ${CONST.DOT_SEPARATOR} ${translate('common.default')}` : ''}`;
-    const taxes = Object.fromEntries(Object.entries(taxRates?.taxes ?? {}).map(([code, data]) => [code, {...data, code, modifiedName: getModifiedName(data, code), name: data.name}]));
-    return taxes;
+function getDisplayDefaultTaxCode(policy: OnyxEntry<Policy>, transaction?: OnyxEntry<Transaction>): string | undefined {
+    return transaction ? getDefaultTaxCode(policy, transaction) : policy?.taxRates?.defaultExternalID;
 }
 
 /**
- * Gets the policy tax rate stored under the given tax code
+ * Adds the code and formatted label to each option in the tax picker.
+ */
+function transformedTaxRates(translate: LocalizedTranslate, policy: OnyxEntry<Policy> | undefined, transaction?: OnyxEntry<Transaction>): Record<string, TaxRate> {
+    const defaultTaxCode = getDisplayDefaultTaxCode(policy, transaction);
+    return Object.fromEntries(
+        Object.entries(policy?.taxRates?.taxes ?? {}).map(([code, rate]) => [code, {...rate, code, modifiedName: formatTaxRateDisplayName(translate, rate, defaultTaxCode === code)}]),
+    );
+}
+
+/**
+ * Gets the policy tax rate stored under the given tax code.
  */
 function getPolicyTaxRate(policy: OnyxEntry<Policy>, taxCode: string | undefined): TaxRate | undefined {
-    return Object.entries(policy?.taxRates?.taxes ?? {}).find(([code]) => code === taxCode)?.[1];
+    const taxes = policy?.taxRates?.taxes;
+    return taxes && taxCode !== undefined && Object.hasOwn(taxes, taxCode) ? taxes[taxCode] : undefined;
 }
 
 /**
@@ -212,28 +209,31 @@ function getCalculatedTaxAmount(policy: OnyxEntry<Policy>, transaction: OnyxEntr
  * Gets the tax name for Workspace Taxes Settings
  */
 function getWorkspaceTaxesSettingsName(translate: LocalizedTranslate, policy: OnyxEntry<Policy>, taxCode: string) {
-    return Object.values(transformedTaxRates(translate, policy)).find((taxRate) => taxRate.code === taxCode)?.modifiedName;
+    const taxRate = getPolicyTaxRate(policy, taxCode);
+    return taxRate ? formatTaxRateDisplayName(translate, taxRate, taxCode === policy?.taxRates?.defaultExternalID) : undefined;
 }
 
 /**
  * Gets the name corresponding to the taxCode that is displayed to the user
  */
 function getTaxName(translate: LocalizedTranslate, policy: OnyxEntry<Policy>, transaction: OnyxEntry<Transaction>, shouldFallbackToValue = false) {
-    const defaultTaxCode = getDefaultTaxCode(policy, transaction);
+    const displayDefaultTaxCode = getDisplayDefaultTaxCode(policy, transaction);
+    // Without a transaction, the fallback still depends on currency while the label marks the workspace default.
+    const defaultTaxCode = transaction ? displayDefaultTaxCode : getDefaultTaxCode(policy, transaction);
 
     // Only fall back to the default tax code when tax tracking is enabled on the policy.
     // When taxes are disabled and the user deletes a tax, taxCode becomes undefined (the API returns null, which Onyx strips).
     // Without this check, getTaxName would fall back to defaultTaxCode and display the default tax rate instead of showing empty.
     // We use || instead of ?? because taxCode may be an empty string, which should also trigger the fallback.
     const taxCodeToMatch = transaction?.taxCode || (policy?.tax?.trackingEnabled ? defaultTaxCode : undefined);
-    const resolvedTaxCode = taxCodeToMatch ? resolveCurrentTaxCode(policy, taxCodeToMatch) : taxCodeToMatch;
-    const taxRate = taxCodeToMatch ? Object.values(transformedTaxRates(translate, policy, transaction)).find((rate) => rate.code === resolvedTaxCode) : undefined;
+    const resolvedTaxCode = taxCodeToMatch ? resolveCurrentTaxCode(policy, taxCodeToMatch) : undefined;
+    const taxRate = getPolicyTaxRate(policy, resolvedTaxCode);
 
     if (shouldFallbackToValue && transaction?.taxValue !== undefined && taxRate?.value !== transaction?.taxValue) {
         return transaction?.taxValue;
     }
 
-    return taxRate?.modifiedName;
+    return taxRate ? formatTaxRateDisplayName(translate, taxRate, resolvedTaxCode === displayDefaultTaxCode) : undefined;
 }
 
 /**
