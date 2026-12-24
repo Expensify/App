@@ -392,7 +392,7 @@ function MoneyReportHeaderSecondaryActionsInner({reportID, primaryAction, isRepo
     const {
         actions: lifecycleActionEntries,
         confirmApproval,
-        handleSubmitReport,
+        openSubmitToPicker,
     } = useLifecycleActions({
         reportID,
         startApprovedAnimation,
@@ -407,7 +407,7 @@ function MoneyReportHeaderSecondaryActionsInner({reportID, primaryAction, isRepo
         },
     });
 
-    useSubmitToEmployerAfterRetract({report: moneyRequestReport, onRetracted: handleSubmitReport});
+    useSubmitToEmployerAfterRetract({report: moneyRequestReport, onRetracted: openSubmitToPicker});
 
     const {
         actions: expenseActions,

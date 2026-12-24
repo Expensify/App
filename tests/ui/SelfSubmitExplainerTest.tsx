@@ -19,6 +19,7 @@ import {retractReport} from '@userActions/IOU/ReportWorkflow';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
+import type {Route} from '@src/ROUTES';
 import type {Report} from '@src/types/onyx';
 
 import type * as ReactNavigationNative from '@react-navigation/native';
@@ -76,14 +77,23 @@ const openPDFDownload = jest.fn();
 const showOfflineModal = jest.fn();
 const headerModals = createMock<ContextType<typeof MoneyReportHeaderModalsContext>>({openPDFDownload, showOfflineModal});
 
-async function renderExplainer() {
-    render(
+function Explainer({isMounted = true, backTo}: {isMounted?: boolean; backTo?: Route}) {
+    return (
         <ComposeProviders components={[OnyxListItemProvider, CurrentUserPersonalDetailsProvider, LocaleContextProvider, ModalProvider]}>
             <MoneyReportHeaderModalsContext.Provider value={headerModals}>
-                <SelfSubmitExplainer reportID={REPORT_ID} />
+                {isMounted && (
+                    <SelfSubmitExplainer
+                        reportID={REPORT_ID}
+                        backTo={backTo}
+                    />
+                )}
             </MoneyReportHeaderModalsContext.Provider>
-        </ComposeProviders>,
+        </ComposeProviders>
     );
+}
+
+async function renderExplainer(backTo?: Route) {
+    render(<Explainer backTo={backTo} />);
     await waitForBatchedUpdatesWithAct();
 }
 
@@ -112,22 +122,18 @@ describe('SelfSubmitExplainer', () => {
         await waitForBatchedUpdatesWithAct();
     });
 
-    it('opens over a self-submitted report and stops waiting to open', async () => {
+    it('opens over a self-submitted report', async () => {
         // Given a report that the user has just submitted to themselves
         // When the report is on screen
         await renderExplainer();
 
-        // Then the explainer opens, and it is no longer pending, so another mounted header can't open a second one
+        // Then the explainer opens, but doesn't count as seen until the user closes it
         expect(screen.getByText(TITLE)).toBeTruthy();
-        expect(await getOnyxValue(ONYXKEYS.SELF_SUBMIT_EXPLAINER_PENDING_REPORTS)).toBeUndefined();
+        expect(dismissProductTraining).not.toHaveBeenCalled();
     });
 
     it.each([
         {name: 'the account has already seen it', update: () => Onyx.set(ONYXKEYS.NVP_DISMISSED_PRODUCT_TRAINING, {[NAME]: {timestamp: '2026-01-01', dismissedMethod: 'x'}})},
-        {
-            name: 'a Home to-do review is about to move on to the next report',
-            update: () => Onyx.set(ONYXKEYS.RAM_ONLY_HOME_TODO_REVIEW, {searchKey: CONST.SEARCH.SEARCH_KEYS.SUBMIT, reportIDs: [REPORT_ID, '2']}),
-        },
         {name: 'the report was not self-submitted', update: () => Onyx.set(ONYXKEYS.SELF_SUBMIT_EXPLAINER_PENDING_REPORTS, null)},
         {
             name: 'the report is open again',
@@ -148,6 +154,62 @@ describe('SelfSubmitExplainer', () => {
         expect(screen.queryByText(TITLE)).toBeNull();
     });
 
+    it.each([
+        {name: 'stays closed while a Home to-do review is about to move on to the next report', backTo: ROUTES.HOME, reportIDs: [REPORT_ID, '2'], isShown: false},
+        {name: 'opens for a report outside of the stored Home to-do review', backTo: ROUTES.HOME, reportIDs: ['2', '3'], isShown: true},
+        {name: 'opens for a reviewed report that was not opened from Home', backTo: undefined, reportIDs: [REPORT_ID, '2'], isShown: true},
+    ])('$name', async ({backTo, reportIDs, isShown}) => {
+        // Given a Home to-do review that the user hasn't finished
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.RAM_ONLY_HOME_TODO_REVIEW, {searchKey: CONST.SEARCH.SEARCH_KEYS.SUBMIT, reportIDs});
+        });
+
+        // When the report is on screen
+        await renderExplainer(backTo);
+
+        // Then only a report that the review pages through waits, because no other report moves on by itself
+        expect(!!screen.queryByText(TITLE)).toBe(isShown);
+    });
+
+    it('closes without counting as seen when the workspace is upgraded', async () => {
+        // Given the open explainer
+        await renderExplainer();
+        expect(screen.getByText(TITLE)).toBeTruthy();
+
+        // When the workspace moves to another plan, for example from another device
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {type: CONST.POLICY.TYPE.TEAM});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then no option can act on the old plan, and the user can still see the explainer another time
+        expect(screen.queryByText(TITLE)).toBeNull();
+        expect(dismissProductTraining).not.toHaveBeenCalled();
+        expect(retractReport).not.toHaveBeenCalled();
+    });
+
+    it('closes with the report header and opens again with it', async () => {
+        // Given the open explainer
+        const {rerender} = render(<Explainer />);
+        await waitForBatchedUpdatesWithAct();
+        expect(screen.getByText(TITLE)).toBeTruthy();
+
+        // When the header unmounts
+        rerender(<Explainer isMounted={false} />);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the modal closes with it, because nothing is left to run the option
+        expect(screen.queryByText(TITLE)).toBeNull();
+        expect(dismissProductTraining).not.toHaveBeenCalled();
+
+        // When the header mounts again
+        rerender(<Explainer />);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the explainer is still due, because the user never answered it
+        expect(screen.getByText(TITLE)).toBeTruthy();
+    });
+
     it('only acknowledges when the user goes back', async () => {
         // Given the open explainer
         await renderExplainer();
@@ -157,6 +219,7 @@ describe('SelfSubmitExplainer', () => {
 
         // Then it won't show again, and the report stays as submitted because no option was chosen
         expect(dismissProductTraining).toHaveBeenCalledWith(NAME, true);
+        expect(await getOnyxValue(ONYXKEYS.SELF_SUBMIT_EXPLAINER_PENDING_REPORTS)).toBeUndefined();
         expect(retractReport).not.toHaveBeenCalled();
         expect(exportReportToPDF).not.toHaveBeenCalled();
         expect(Navigation.navigate).not.toHaveBeenCalled();
@@ -215,33 +278,52 @@ describe('SelfSubmitExplainer', () => {
 });
 
 describe('useSubmitToEmployerAfterRetract', () => {
-    const submitAgain = jest.fn(() => Promise.resolve());
+    const askForApprover = jest.fn();
 
     function RetractedReport({currentReport}: {currentReport: Report}) {
-        useSubmitToEmployerAfterRetract({report: currentReport, onRetracted: submitAgain});
+        useSubmitToEmployerAfterRetract({report: currentReport, onRetracted: askForApprover});
         return null;
     }
 
     it.each([
         {
-            name: 'submits again once the retracted report is open',
+            name: 'asks for the approver once the retracted report is open',
             stateNum: CONST.REPORT.STATE_NUM.OPEN,
             statusNum: CONST.REPORT.STATUS_NUM.OPEN,
             requestedReportID: REPORT_ID,
             expectedCalls: 1,
+            expectedRequest: undefined,
         },
         {
-            name: 'waits while the report is still submitted',
+            name: 'drops the request when the user has already opened the picker',
+            stateNum: CONST.REPORT.STATE_NUM.OPEN,
+            statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+            requestedReportID: REPORT_ID,
+            isModalVisible: true,
+            expectedCalls: 0,
+            expectedRequest: undefined,
+        },
+        {
+            name: 'drops the request when the user has already submitted the report again',
             stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
             statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
             requestedReportID: REPORT_ID,
             expectedCalls: 0,
+            expectedRequest: undefined,
         },
-        {name: 'ignores a request for another report', stateNum: CONST.REPORT.STATE_NUM.OPEN, statusNum: CONST.REPORT.STATUS_NUM.OPEN, requestedReportID: '2', expectedCalls: 0},
-    ])('$name', async ({stateNum, statusNum, requestedReportID, expectedCalls}) => {
+        {
+            name: 'ignores a request for another report',
+            stateNum: CONST.REPORT.STATE_NUM.OPEN,
+            statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+            requestedReportID: '2',
+            expectedCalls: 0,
+            expectedRequest: '2',
+        },
+    ])('$name', async ({stateNum, statusNum, requestedReportID, isModalVisible = false, expectedCalls, expectedRequest}) => {
         // Given a confirmed retraction that asked for the submit-to picker
-        submitAgain.mockClear();
+        askForApprover.mockClear();
         await act(async () => {
+            await Onyx.set(ONYXKEYS.MODAL, {isVisible: isModalVisible});
             await Onyx.set(ONYXKEYS.RAM_ONLY_SUBMIT_TO_EMPLOYER_REPORT_ID, requestedReportID);
         });
 
@@ -249,7 +331,8 @@ describe('useSubmitToEmployerAfterRetract', () => {
         render(<RetractedReport currentReport={{...report, stateNum, statusNum}} />);
         await waitForBatchedUpdatesWithAct();
 
-        // Then submitting starts again only for that report and only when it is open, as the picker needs an open report
-        expect(submitAgain).toHaveBeenCalledTimes(expectedCalls);
+        // Then the picker opens at most once, and a request the user got ahead of can't open it later
+        expect(askForApprover).toHaveBeenCalledTimes(expectedCalls);
+        expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_SUBMIT_TO_EMPLOYER_REPORT_ID)).toBe(expectedRequest);
     });
 });

@@ -64,6 +64,9 @@ type MoneyReportHeaderContentProps = MoneyReportHeaderProps & {
 };
 
 function MoneyReportHeader({reportID, shouldDisplayBackButton = false, onBackButtonPress}: MoneyReportHeaderProps) {
+    const route = useRoute<MoneyReportHeaderRoute>();
+    const backTo = (route.params as {backTo?: Route} | undefined)?.backTo;
+
     useEffect(
         () => () => {
             // The feedback provider can remount while a modal over this header owns selection mode.
@@ -73,7 +76,10 @@ function MoneyReportHeader({reportID, shouldDisplayBackButton = false, onBackBut
     );
 
     return (
-        <MoneyReportHeaderModals reportID={reportID}>
+        <MoneyReportHeaderModals
+            reportID={reportID}
+            backTo={backTo}
+        >
             <MoneyReportHeaderWithFeedback
                 reportID={reportID}
                 shouldDisplayBackButton={shouldDisplayBackButton}

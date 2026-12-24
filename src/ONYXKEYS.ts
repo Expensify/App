@@ -87,7 +87,7 @@ const ONYXKEYS = {
     /** Reports the current user submitted to themselves on a Submit workspace, by report ID, until the explainer has opened for one of them. Kept on disk, since an offline submit can succeed after a restart. */
     SELF_SUBMIT_EXPLAINER_PENDING_REPORTS: 'selfSubmitExplainerPendingReports',
 
-    /** The report whose submit-to picker opens once the server has confirmed its retraction. RAM-only, so a reload never opens the picker unprompted. */
+    /** The report whose submit-to picker opens once the server has confirmed its retraction. RAM-only, so an unused request ends with the session. */
     RAM_ONLY_SUBMIT_TO_EMPLOYER_REPORT_ID: 'submitToEmployerReportID',
 
     /** Ordered reportIDs from the latest SearchForReports response, used to display server search results in the tier order Auth returned. */

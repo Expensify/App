@@ -7,36 +7,43 @@ import type {Report} from '@src/types/onyx';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import {useIsFocused} from '@react-navigation/native';
+import {isModalActiveSelector} from '@selectors/Modal';
 import {useEffect, useEffectEvent} from 'react';
 
 import useOnyx from './useOnyx';
 
 /**
- * Continues "Submit to my employer" from the self-submit explainer: the choice retracts the report, and submitting it
- * again can only start once the server has confirmed that. A failed retraction never sets the key, so nothing opens.
+ * Continues "Submit to my employer" from the self-submit explainer: the choice retracts the report, and the picker can
+ * only open once the server has confirmed that. A failed retraction never sets the key, so nothing opens.
  */
 
 type UseSubmitToEmployerAfterRetractParams = {
     report: OnyxEntry<Report>;
-    onRetracted: () => Promise<void>;
+    /** Runs from an effect, so it can't read Onyx once, and it must only ask for the approver, never submit */
+    onRetracted: () => void;
 };
 
 function useSubmitToEmployerAfterRetract({report, onRetracted}: UseSubmitToEmployerAfterRetractParams) {
     const isFocused = useIsFocused();
     const [retractedReportID] = useOnyx(ONYXKEYS.RAM_ONLY_SUBMIT_TO_EMPLOYER_REPORT_ID);
-    const shouldSubmitAgain = isFocused && !!retractedReportID && retractedReportID === report?.reportID && isOpenReport(report);
+    const [isModalActive] = useOnyx(ONYXKEYS.MODAL, {selector: isModalActiveSelector});
+    const isRetracted = isFocused && !!retractedReportID && retractedReportID === report?.reportID;
 
-    const submitAgain = useEffectEvent(() => {
+    const askForApprover = useEffectEvent(() => {
         clearSubmitToEmployerReportID();
+        // Submit already works while the retraction is pending, so the user can have opened the picker or submitted by now.
+        if (isModalActive || !isOpenReport(report)) {
+            return;
+        }
         onRetracted();
     });
 
     useEffect(() => {
-        if (!shouldSubmitAgain) {
+        if (!isRetracted) {
             return;
         }
-        submitAgain();
-    }, [shouldSubmitAgain]);
+        askForApprover();
+    }, [isRetracted]);
 }
 
 export default useSubmitToEmployerAfterRetract;
