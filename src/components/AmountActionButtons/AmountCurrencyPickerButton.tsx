@@ -7,7 +7,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import CONST from '@src/CONST';
 
-type AmountCurrencyPickerButtonProps = Pick<ButtonProps, 'accessibilityLabel' | 'isDisabled' | 'onBlur' | 'onFocus' | 'onPress' | 'style' | 'testID' | 'ref'> & {
+type AmountCurrencyPickerButtonProps = Pick<ButtonProps, 'accessibilityLabel' | 'isDisabled' | 'onBlur' | 'onFocus' | 'onPress' | 'onPressIn' | 'onPressOut' | 'style' | 'testID' | 'ref'> & {
     /** Currency code displayed by the button. */
     currency: string;
 
@@ -23,6 +23,8 @@ function AmountCurrencyPickerButton({
     onBlur,
     onFocus,
     onPress,
+    onPressIn,
+    onPressOut,
     style,
     testID,
     ref,
@@ -43,6 +45,8 @@ function AmountCurrencyPickerButton({
             onBlur={onBlur}
             onFocus={onFocus}
             onPress={onPress}
+            onPressIn={onPressIn}
+            onPressOut={onPressOut}
             // Keeps the input focused and its caret in place when the button is pressed on web.
             onMouseDown={(event) => event.preventDefault()}
             size={CONST.BUTTON_SIZE.SMALL}

@@ -655,8 +655,30 @@ describe('CreateBillPage', () => {
             // Then no required field error shows while focus is on the currency button
             expect(screen.queryByText('This field is required')).toBeNull();
 
-            // When the admin tabs out of the currency button to another field without opening the picker
+            // When the admin activates the currency button via keyboard, which blurs the button before calling onPress, and picks EUR
+            fireEvent(currencyButton, 'pressIn');
+            fireEvent(currencyButton, 'pressOut');
             fireEvent(currencyButton, 'blur', {nativeEvent: {relatedTarget: null}});
+            fireEvent.press(currencyButton);
+            act(() => {
+                jest.advanceTimersByTime(BLUR_VALIDATION_DELAY_MS);
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            fireEvent.press(screen.getByText('EUR - €'));
+            act(() => {
+                jest.advanceTimersByTime(BLUR_VALIDATION_DELAY_MS);
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the currency updates to EUR without showing a required field error
+            expect(screen.getByLabelText(`Currency, ${CONST.CURRENCY.EUR}`)).toBeOnTheScreen();
+            expect(screen.queryByText('This field is required')).toBeNull();
+
+            // When the admin focuses the currency button again and tabs out to another field without opening the picker
+            const updatedCurrencyButton = screen.getByRole(CONST.ROLE.BUTTON, {name: `Currency, ${CONST.CURRENCY.EUR}`});
+            fireEvent(updatedCurrencyButton, 'focus');
+            fireEvent(updatedCurrencyButton, 'blur', {nativeEvent: {relatedTarget: null}});
             act(() => {
                 jest.advanceTimersByTime(BLUR_VALIDATION_DELAY_MS);
             });

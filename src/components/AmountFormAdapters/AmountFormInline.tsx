@@ -63,30 +63,57 @@ function AmountFormInline({
     const currencyButtonRef = useRef<ComponentRef<typeof View>>(null);
     const isFieldFocusedRef = useRef(false);
     const isOpeningCurrencyPickerRef = useRef(false);
+    const clearOpeningTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+    const cancelPendingOpeningReset = () => {
+        if (clearOpeningTimerRef.current === null) {
+            return;
+        }
+        clearTimeout(clearOpeningTimerRef.current);
+        clearOpeningTimerRef.current = null;
+    };
+
+    useEffect(() => cancelPendingOpeningReset, []);
 
     // Clear the opening flag when the picker closes in case opening it never blurred the input, so the next blur still fires.
     useEffect(() => {
         if (isCurrencyPickerVisible) {
             return;
         }
+        cancelPendingOpeningReset();
         isOpeningCurrencyPickerRef.current = false;
     }, [isCurrencyPickerVisible]);
 
-    const markInputFocused = () => {
+    const markFieldFocused = () => {
         isFieldFocusedRef.current = true;
+        cancelPendingOpeningReset();
         isOpeningCurrencyPickerRef.current = false;
+    };
+
+    const markInputFocused = () => {
+        markFieldFocused();
         onFocus?.();
     };
 
-    const markCurrencyButtonFocused = () => {
-        isFieldFocusedRef.current = true;
-        isOpeningCurrencyPickerRef.current = false;
-    };
-
-    const openCurrencyPicker = () => {
+    // Set the opening flag on press start because Button blurs itself on click before running onPress (for example on Enter or Space).
+    const startCurrencyPickerPress = () => {
+        cancelPendingOpeningReset();
         if (isFieldFocusedRef.current) {
             isOpeningCurrencyPickerRef.current = true;
         }
+    };
+
+    // Defer clearing the flag past the click event that follows mouseup or Space keyup, so a cancelled press does not skip the next real blur.
+    const finishCurrencyPickerPress = () => {
+        cancelPendingOpeningReset();
+        clearOpeningTimerRef.current = setTimeout(() => {
+            clearOpeningTimerRef.current = null;
+            isOpeningCurrencyPickerRef.current = false;
+        }, 0);
+    };
+
+    const openCurrencyPicker = () => {
+        startCurrencyPickerPress();
         onCurrencyButtonPress?.();
     };
 
@@ -129,8 +156,10 @@ function AmountFormInline({
                         ref={currencyButtonRef}
                         currency={currencyButtonText}
                         accessibilityLabel={currencyButtonAccessibilityLabel}
-                        onFocus={markCurrencyButtonFocused}
+                        onFocus={markFieldFocused}
                         onBlur={(event) => notifyFieldBlur(event, inputRef.current)}
+                        onPressIn={startCurrencyPickerPress}
+                        onPressOut={finishCurrencyPickerPress}
                         onPress={openCurrencyPicker}
                         isDisabled={disabled}
                     />

@@ -448,6 +448,56 @@ describe('AmountFormInline', () => {
             // Then onBlur forwards once because closing the picker cleared the pending open flag
             expect(onBlur).toHaveBeenCalledTimes(1);
         });
+
+        it('skips forwarding blur when Button blurs itself on press before calling onPress, and restores blur after a cancelled press', async () => {
+            // Given an AmountFormInline whose currency button has keyboard focus after tabbing from the input
+            jest.useFakeTimers();
+            try {
+                const onBlur = jest.fn();
+                const onCurrencyButtonPress = jest.fn();
+                renderForm({
+                    value: '',
+                    currency: CONST.CURRENCY.USD,
+                    label: 'Amount',
+                    shouldShowCurrencyButton: true,
+                    isCurrencyPickerVisible: false,
+                    onCurrencyButtonPress,
+                    onBlur,
+                });
+                await waitForBatchedUpdatesWithAct();
+
+                const currencyButtonLabel = `Select a currency, ${CONST.CURRENCY.USD}`;
+                const currencyButton = screen.getByRole(CONST.ROLE.BUTTON, {name: currencyButtonLabel});
+                const unrelatedTarget = {};
+                fireEvent(currencyButton, 'focus');
+
+                // When the user activates the currency button via Space or Enter, where pressIn/pressOut and Button's self-blur run before onPress
+                fireEvent(currencyButton, 'pressIn');
+                fireEvent(currencyButton, 'pressOut');
+                fireEvent(currencyButton, 'blur', {nativeEvent: {relatedTarget: unrelatedTarget}});
+                fireEvent.press(currencyButton);
+
+                // Then the self-blur is not forwarded and onCurrencyButtonPress runs
+                expect(onBlur).not.toHaveBeenCalled();
+                expect(onCurrencyButtonPress).toHaveBeenCalledTimes(1);
+
+                // When the user focuses the currency button, starts a press, and cancels it without activating onPress
+                fireEvent(currencyButton, 'focus');
+                fireEvent(currencyButton, 'pressIn');
+                fireEvent(currencyButton, 'pressOut');
+                act(() => {
+                    jest.runOnlyPendingTimers();
+                });
+
+                // When focus then leaves the currency button to an unrelated element
+                fireEvent(currencyButton, 'blur', {nativeEvent: {relatedTarget: unrelatedTarget}});
+
+                // Then the deferred reset cleared the opening flag so onBlur forwards once
+                expect(onBlur).toHaveBeenCalledTimes(1);
+            } finally {
+                jest.useRealTimers();
+            }
+        });
     });
 
     describe('disabled', () => {
