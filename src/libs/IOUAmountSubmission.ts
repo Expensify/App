@@ -685,6 +685,9 @@ type UpdateSavedExpenseAmountParams = Pick<
     currency: string;
     currentUserAccountID: number;
     currentUserEmail: string;
+
+    /** RNVP of `parentReport` */
+    parentReportNameValuePairs: OnyxEntry<OnyxTypes.ReportNameValuePairs>;
 };
 
 /**
@@ -716,6 +719,7 @@ function updateSavedExpenseAmount({
     getCurrencySymbol,
     rules,
     isVendorMatchingBetaEnabled,
+    parentReportNameValuePairs,
 }: UpdateSavedExpenseAmountParams): void {
     const {taxCode, taxValue, taxAmount} = getTaxForEditedAmount(policy, transaction, amount, currency, getCurrencyDecimals(currency));
 
@@ -752,6 +756,7 @@ function updateSavedExpenseAmount({
         getCurrencyDecimals,
         getCurrencySymbol,
         rules,
+        parentReportNameValuePairs,
     });
 }
 
@@ -766,6 +771,7 @@ function submitEditAmount(args: SubmitAmountArgs, ctx: SubmitAmountContext): voi
         transaction,
         report,
         allReports,
+        allReportNVPs,
         allPersonalDetails,
         navigateBack,
         getCurrencyDecimals,
@@ -796,6 +802,7 @@ function submitEditAmount(args: SubmitAmountArgs, ctx: SubmitAmountContext): voi
     }
 
     const parentReport = report?.parentReportID ? allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${report.parentReportID}`] : undefined;
+    const parentReportNameValuePairs = report?.parentReportID ? allReportNVPs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${report.parentReportID}`] : undefined;
 
     updateSavedExpenseAmount({
         translate,
@@ -821,6 +828,7 @@ function submitEditAmount(args: SubmitAmountArgs, ctx: SubmitAmountContext): voi
         getCurrencySymbol,
         rules: args.rules,
         isVendorMatchingBetaEnabled: ctx.isVendorMatchingBetaEnabled,
+        parentReportNameValuePairs,
     });
     navigateBack();
 }

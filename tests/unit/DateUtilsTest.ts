@@ -2104,43 +2104,80 @@ describe('DateUtils', () => {
         });
     });
 
-    describe('formatHandlingTime', () => {
+    describe('formatDurationInHoursOrDays', () => {
         const numberFormatIn =
             (locale: Parameters<typeof formatNumber>[0]): LocaleContextProps['numberFormat'] =>
             (number, options) =>
                 formatNumber(locale, number, options);
+        const formatInEnglish = (seconds: number, maxSeconds: number, isCompact = false) =>
+            DateUtils.formatDurationInHoursOrDays(seconds, maxSeconds, translateLocal, numberFormatIn(CONST.LOCALES.EN), isCompact);
 
         it('writes times shorter than a tenth of an hour as "<0.1 hours"', () => {
             // Given a stage that took five minutes, which would round to 0.1 hours if rounded first
             const fiveMinutes = 5 * 60;
 
-            // When it is formatted in English
-            const formatted = DateUtils.formatHandlingTime(fiveMinutes, translateLocal, numberFormatIn(CONST.LOCALES.EN));
+            // When it is formatted in English, alone and compact
+            const formatted = [formatInEnglish(fiveMinutes, fiveMinutes), formatInEnglish(fiveMinutes, fiveMinutes, true)];
 
             // Then it reads as under a tenth of an hour, so an automated stage never reads as taking no time
-            expect(formatted).toBe('<0.1 hours');
+            expect(formatted).toEqual(['<0.1 hours', '<0.1h']);
+        });
+
+        it('writes zero as "0 hours", so an axis starts at zero', () => {
+            // Given a time of exactly zero on a chart whose longest time is two hours
+            const twoHours = 2 * CONST.DATE.SECONDS_PER_HOUR;
+
+            // When it is formatted in English, in full and compact
+            const formatted = [formatInEnglish(0, twoHours), formatInEnglish(0, twoHours, true)];
+
+            // Then it reads as zero hours rather than as under a tenth of an hour
+            expect(formatted).toEqual(['0 hours', '0h']);
         });
 
         it('writes times under a day in hours, rounded to one decimal place', () => {
             // Given stages that took 2.43 hours and exactly one hour
             const durations = [2.43 * CONST.DATE.SECONDS_PER_HOUR, CONST.DATE.SECONDS_PER_HOUR];
 
-            // When each is formatted in English
-            const formatted = durations.map((seconds) => DateUtils.formatHandlingTime(seconds, translateLocal, numberFormatIn(CONST.LOCALES.EN)));
+            // When each is formatted in English on its own
+            const formatted = durations.map((seconds) => formatInEnglish(seconds, seconds));
 
             // Then each reads in hours, since days would round them to almost nothing, keeping the singular for one hour
             expect(formatted).toEqual(['2.4 hours', '1 hour']);
         });
 
-        it('writes times of a day or more in days', () => {
-            // Given a stage that took 4.2 days
-            const fourPointTwoDays = 4.2 * CONST.DATE.SECONDS_PER_DAY;
+        it('writes every time in hours when the longest one is under a day', () => {
+            // Given a Fastest ranking of 4 and 48 minutes, which formatAverageDuration would write in minutes
+            const durations = [4 * CONST.DATE.SECONDS_PER_MINUTE, 48 * CONST.DATE.SECONDS_PER_MINUTE];
+            const longest = Math.max(...durations);
 
-            // When it is formatted in English
-            const formatted = DateUtils.formatHandlingTime(fourPointTwoDays, translateLocal, numberFormatIn(CONST.LOCALES.EN));
+            // When each is formatted against the longest
+            const formatted = durations.map((seconds) => formatInEnglish(seconds, longest));
 
-            // Then it reads in days, like the other Efficiency charts
-            expect(formatted).toBe('4.2 days');
+            // Then both read in hours, as the issue asks for rankings under a day
+            expect(formatted).toEqual(['<0.1 hours', '0.8 hours']);
+        });
+
+        it('writes every time in days when the longest one is a day or more', () => {
+            // Given a ranking of 3 hours and 4.2 days
+            const durations = [3 * CONST.DATE.SECONDS_PER_HOUR, 4.2 * CONST.DATE.SECONDS_PER_DAY];
+            const longest = Math.max(...durations);
+
+            // When each is formatted against the longest
+            const formatted = durations.map((seconds) => formatInEnglish(seconds, longest));
+
+            // Then both read in days, so the rows share one unit
+            expect(formatted).toEqual(['0.1 days', '4.2 days']);
+        });
+
+        it('writes "<0.1 hours" with the locale\'s decimal separator', () => {
+            // Given a stage that took five minutes
+            const fiveMinutes = 5 * 60;
+
+            // When it is formatted in Polish
+            const formatted = DateUtils.formatDurationInHoursOrDays(fiveMinutes, fiveMinutes, translateLocal, numberFormatIn(CONST.LOCALES.PL));
+
+            // Then the threshold uses a decimal comma
+            expect(formatted).toContain('<0,1');
         });
     });
 });

@@ -2,6 +2,7 @@ import useAccessibilityAnnouncement from '@hooks/useAccessibilityAnnouncement';
 import {useMentionedAccountIDToNameMap} from '@hooks/useAccountIDToNameMap';
 import useIsFSMasked from '@hooks/useIsFSMasked';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
+import useLocalize from '@hooks/useLocalize';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -79,6 +80,7 @@ function FormHelpMessage({
 }: FormHelpMessageProps) {
     const theme = useTheme();
     const styles = useThemeStyles();
+    const {translate} = useLocalize();
     const icons = useMemoizedLazyExpensifyIcons(['DotIndicator', 'Exclamation']);
     const {getErrorAnnouncementKey} = useContext(FormContext);
     const errorAnnouncementKey = getErrorAnnouncementKey();
@@ -130,7 +132,7 @@ function FormHelpMessage({
         }
     }
 
-    const errorIconLabel = isError && shouldShowRedDotIndicator ? CONST.ACCESSIBILITY_LABELS.ERROR : undefined;
+    const errorIconLabel = isError && shouldShowRedDotIndicator ? translate('accessibilityHints.error') : undefined;
 
     if (isEmpty(message) && isEmpty(children)) {
         return null;
