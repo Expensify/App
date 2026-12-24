@@ -2769,6 +2769,7 @@ const SENTRY_LABEL = {
                 IMPORT_CUSTOMERS_SWITCH: 'WorkspaceAccountingSageIntacct-ImportMappingSwitch-Customers',
                 IMPORT_PROJECTS_SWITCH: 'WorkspaceAccountingSageIntacct-ImportMappingSwitch-Projects',
                 INVITE_EMPLOYEES_SWITCH: 'WorkspaceAccountingSageIntacct-InviteEmployeesSwitch',
+                CAN_CREATE_VENDORS_SWITCH: 'WorkspaceAccountingSageIntacct-CanCreateVendorsSwitch',
                 SYNC_REIMBURSED_REPORTS_SWITCH: 'WorkspaceAccountingSageIntacct-SyncReimbursedReportsSwitch',
                 EXPORT_ROW: {
                     PREFERRED_EXPORTER: 'WorkspaceAccountingSageIntacct-ExportRow-PreferredExporter',

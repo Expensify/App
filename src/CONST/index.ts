@@ -4383,6 +4383,7 @@ const CONST = {
         AUTO_SYNC: 'autoSync',
         AUTO_SYNC_ENABLED: 'enabled',
         IMPORT_EMPLOYEES: 'importEmployees',
+        CAN_CREATE_VENDORS: 'canCreateVendors',
         APPROVAL_MODE: 'approvalMode',
         SYNC_REIMBURSED_REPORTS: 'syncReimbursedReports',
         REIMBURSEMENT_ACCOUNT_ID: 'reimbursementAccountID',

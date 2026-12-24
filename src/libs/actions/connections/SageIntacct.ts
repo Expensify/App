@@ -892,6 +892,20 @@ function updateSageIntacctImportEmployees(policyID: string | undefined, enabled:
     API.write(WRITE_COMMANDS.UPDATE_SAGE_INTACCT_IMPORT_EMPLOYEES, parameters, {optimisticData, failureData, successData});
 }
 
+function updateSageIntacctCanCreateVendors(policyID: string | undefined, enabled: boolean) {
+    if (!policyID) {
+        return;
+    }
+
+    const {optimisticData, failureData, successData} = prepareOnyxDataForConfigUpdate(policyID, CONST.SAGE_INTACCT_CONFIG.CAN_CREATE_VENDORS, enabled, !enabled);
+    const parameters = {
+        policyID,
+        enabled,
+    };
+
+    API.write(WRITE_COMMANDS.UPDATE_SAGE_INTACCT_CAN_CREATE_VENDORS, parameters, {optimisticData, failureData, successData});
+}
+
 function updateSageIntacctApprovalMode(policyID: string | undefined, enabled: boolean) {
     if (!policyID) {
         return;
@@ -1009,6 +1023,7 @@ export {
     updateSageIntacctTravelBillingPayableAccount,
     updateSageIntacctAutoSync,
     updateSageIntacctImportEmployees,
+    updateSageIntacctCanCreateVendors,
     updateSageIntacctApprovalMode,
     updateSageIntacctSyncReimbursedReports,
     updateSageIntacctSyncReimbursementAccountID,

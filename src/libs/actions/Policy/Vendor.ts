@@ -9,6 +9,7 @@ import {READ_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import {getMicroSecondOnyxErrorWithMessage, getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import Log from '@libs/Log';
 import {rand64} from '@libs/NumberUtils';
+import {getActiveVendorMatchingIntegration} from '@libs/PolicyUtils';
 import {buildOptimisticModifiedExpenseReportAction, isExpenseReport} from '@libs/ReportUtils';
 import type {PolicyOptimisticOnyxData} from '@libs/Violations/policyViolationsOnyxData';
 import {pushTransactionViolationsOnyxData} from '@libs/Violations/policyViolationsOnyxData';
@@ -71,11 +72,13 @@ function createPolicyVendor({
     }
 
     const optimisticVendorID = `${OPTIMISTIC_VENDOR_ID_PREFIX}${rand64()}`;
+    const activeIntegration = getActiveVendorMatchingIntegration(policy);
+    const optimisticOrigin = activeIntegration === CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT ? CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT : CONST.POLICY.CONNECTIONS.NAME.QBO;
     const optimisticVendor: PolicyVendor = {
         externalID: optimisticVendorID,
         name: trimmedName,
         enabled: true,
-        origin: CONST.POLICY.CONNECTIONS.NAME.QBO,
+        origin: optimisticOrigin,
         pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
         errors: null,
     };

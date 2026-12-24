@@ -1,7 +1,7 @@
 import {createPolicyVendor, isOptimisticVendorID} from '@libs/actions/Policy/Vendor';
 import * as API from '@libs/API';
 import {WRITE_COMMANDS} from '@libs/API/types';
-import {canCreatePolicyVendor, findVendorByName} from '@libs/PolicyUtils';
+import {canCreatePolicyVendor, findVendorByName, getVendorCreationIntegrationName} from '@libs/PolicyUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -69,6 +69,49 @@ describe('Policy vendor creation', () => {
 
             // Then it returns false
             expect(canCreatePolicyVendor(memberPolicy)).toBe(false);
+        });
+
+        it('returns true for workspace admins with Sage Intacct Credit Card export and canCreateVendors enabled', () => {
+            // Given a workspace connected to Sage Intacct exporting company cards as Credit Card Charge with canCreateVendors enabled
+            const basePolicy = createRandomPolicy(2);
+            const intacctAdminPolicy: Policy = {
+                ...basePolicy,
+                id: 'policy2',
+                role: CONST.POLICY.ROLE.ADMIN,
+                connections: {
+                    intacct: createMock<Connections['intacct']>({
+                        config: {
+                            canCreateVendors: true,
+                            export: {
+                                nonReimbursable: CONST.SAGE_INTACCT_NON_REIMBURSABLE_EXPENSE_TYPE.CREDIT_CARD_CHARGE,
+                            },
+                        },
+                    }),
+                },
+            };
+
+            // When checking vendor creation eligibility and integration name
+            // Then creation is allowed and resolves Sage Intacct as the display name
+            expect(canCreatePolicyVendor(intacctAdminPolicy)).toBe(true);
+            expect(getVendorCreationIntegrationName(intacctAdminPolicy, ((key: string) => key) as never)).toBe(CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.intacct);
+
+            // Given Sage Intacct with Vendor Bill export mode instead of Credit Card Charge
+            const vendorBillPolicy: Policy = {
+                ...intacctAdminPolicy,
+                connections: {
+                    intacct: createMock<Connections['intacct']>({
+                        config: {
+                            canCreateVendors: true,
+                            export: {
+                                nonReimbursable: CONST.SAGE_INTACCT_NON_REIMBURSABLE_EXPENSE_TYPE.VENDOR_BILL,
+                            },
+                        },
+                    }),
+                },
+            };
+
+            // Then creation is blocked
+            expect(canCreatePolicyVendor(vendorBillPolicy)).toBe(false);
         });
     });
 

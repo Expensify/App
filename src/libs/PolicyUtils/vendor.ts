@@ -783,10 +783,27 @@ function canCreateQuickbooksOnlineVendors(policy: OnyxEntry<Policy>): boolean {
 }
 
 /**
+ * Returns whether Sage Intacct vendor creation is enabled for this workspace.
+ */
+function canCreateSageIntacctVendors(policy: OnyxEntry<Policy>): boolean {
+    return isIntacctVendorMatchingActive(policy) && !!policy?.connections?.[CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT]?.config?.canCreateVendors;
+}
+
+/**
  * Returns whether the current user can create a vendor on this workspace.
  */
 function canCreatePolicyVendor(policy: OnyxEntry<Policy>, currentUserEmail?: string): boolean {
-    return isPolicyAdmin(policy, currentUserEmail) && canCreateQuickbooksOnlineVendors(policy);
+    return isPolicyAdmin(policy, currentUserEmail) && (canCreateQuickbooksOnlineVendors(policy) || canCreateSageIntacctVendors(policy));
+}
+
+/**
+ * Returns the display name of the integration used for creating vendors on this workspace.
+ */
+function getVendorCreationIntegrationName(policy: OnyxEntry<Policy>, translate: LocaleContextProps['translate']): string {
+    if (canCreateSageIntacctVendors(policy) && !canCreateQuickbooksOnlineVendors(policy)) {
+        return CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.intacct;
+    }
+    return getQuickbooksOnlineIntegrationName(policy, translate);
 }
 
 /**
@@ -823,6 +840,7 @@ export {
     findVendorByID,
     findVendorByName,
     getVendorDisplayName,
+    getVendorCreationIntegrationName,
     getActiveVendorMatchingIntegration,
     getMatchingVendorByID,
     getMatchingVendors,
@@ -841,6 +859,7 @@ export {
     getZohoBooksVendors,
     getCertiniaVendors,
     isQBOVendorMatchingActive,
+    isIntacctVendorMatchingActive,
     isRilletVendorMatchingActive,
     isBusinessCentralVendorMatchingActive,
     isDualEntryVendorMatchingActive,
