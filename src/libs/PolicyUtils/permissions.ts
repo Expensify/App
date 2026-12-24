@@ -382,6 +382,10 @@ function canCreateRoomsOnPolicy(policy: OnyxInputOrEntry<Policy>, login: string)
     return canMemberWrite(policy, login, CONST.POLICY.POLICY_FEATURE.ROOMS);
 }
 
+function canInviteMembersToPolicy(policy: OnyxInputOrEntry<Policy>, login: string): boolean {
+    return canMemberWrite(policy, login, CONST.POLICY.POLICY_FEATURE.MEMBERS);
+}
+
 /** Whether the submitter's role lets them submit their own report. Non-group policies always allow it. */
 function canSubmitOwnReportOnPolicy(policy: OnyxInputOrEntry<Policy>, submitterLogin?: string): boolean {
     return !isGroupPolicy(policy) || canCreateExpensesOnPolicy(policy, submitterLogin);
@@ -495,6 +499,7 @@ export {
     canRoleWriteMembers,
     canCreateExpensesOnPolicy,
     canCreateRoomsOnPolicy,
+    canInviteMembersToPolicy,
     canSubmitOwnReportOnPolicy,
     EXPENSE_CREATOR_ROLES,
     PAYER_ROLES,

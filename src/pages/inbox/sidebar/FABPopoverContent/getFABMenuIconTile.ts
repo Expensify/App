@@ -9,7 +9,16 @@ import type {QuickActionName} from '@src/types/onyx/QuickAction';
 import type {TupleToUnion} from 'type-fest';
 
 /** Every icon a tile can draw, so the menu loads them all at once */
-const FAB_MENU_TILE_ICON_NAMES = ['ReceiptMultiple', 'Document', 'Location', 'CommentBubbles', 'InvoiceGeneric', 'LuggageWithLines', 'Building'] as const satisfies ExpensifyIconName[];
+const FAB_MENU_TILE_ICON_NAMES = [
+    'ReceiptMultiple',
+    'Document',
+    'Location',
+    'CommentBubbles',
+    'InvoiceGeneric',
+    'LuggageWithLines',
+    'Building',
+    'UserPlus',
+] as const satisfies ExpensifyIconName[];
 
 type FABMenuTileIconName = TupleToUnion<typeof FAB_MENU_TILE_ICON_NAMES>;
 
@@ -66,6 +75,8 @@ function getFABMenuIconTile(itemID: string, quickAction?: QuickActionName): FABM
             return {tileColor: colors.tangerine700, iconColor: colors.tangerine200, iconName: 'LuggageWithLines'};
         case CONST.FAB_MENU_ITEM_IDS.NEW_WORKSPACE:
             return {tileColor: colors.green500, iconColor: colors.green200, iconName: 'Building', shouldShowDividerAbove: true};
+        case CONST.FAB_MENU_ITEM_IDS.INVITE_MEMBERS:
+            return {tileColor: colors.pink700, iconColor: colors.pink200, iconName: 'UserPlus'};
         default:
             return undefined;
     }

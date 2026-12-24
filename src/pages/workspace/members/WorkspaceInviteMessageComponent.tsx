@@ -94,6 +94,9 @@ type WorkspaceInviteMessageComponentProps = {
     shouldShowMemberNames?: boolean;
     isInviteNewMemberStep?: boolean;
     goToNextStep?: () => void;
+
+    /** Replaces the default navigation after the invitation is sent */
+    onInviteSent?: (invitedCount: number) => void;
 };
 
 function WorkspaceInviteMessageComponent({
@@ -106,6 +109,7 @@ function WorkspaceInviteMessageComponent({
     shouldShowMemberNames = true,
     isInviteNewMemberStep = false,
     goToNextStep,
+    onInviteSent,
 }: WorkspaceInviteMessageComponentProps) {
     const styles = useThemeStyles();
     const {translate, formatPhoneNumber, localeCompare} = useLocalize();
@@ -368,6 +372,11 @@ function WorkspaceInviteMessageComponent({
                 }
                 Navigation.goBack(backTo);
             }
+            return;
+        }
+
+        if (onInviteSent) {
+            onInviteSent(Object.keys(invitedEmailsToAccountIDsDraft ?? {}).length);
             return;
         }
 

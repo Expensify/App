@@ -12,6 +12,7 @@ import FABPopoverMenu from './FABPopoverMenu';
 import CreateBillMenuItem from './menuItems/CreateBillMenuItem';
 import CreateReportMenuItem from './menuItems/CreateReportMenuItem';
 import ExpenseMenuItem from './menuItems/ExpenseMenuItem';
+import InviteMembersMenuItem from './menuItems/InviteMembersMenuItem';
 import InvoiceMenuItem from './menuItems/InvoiceMenuItem';
 import NewChatMenuItem from './menuItems/NewChatMenuItem';
 import NewWorkspaceMenuItem from './menuItems/NewWorkspaceMenuItem';
@@ -40,6 +41,7 @@ function CreateMenuPopover(props: CreateMenuPopoverProps) {
             <InvoiceMenuItem reportID={reportID} />
             <TravelMenuItem />
             <NewWorkspaceMenuItem />
+            <InviteMembersMenuItem />
             <QuickActionMenuItem reportID={reportID} />
         </FABPopoverMenu>
     );

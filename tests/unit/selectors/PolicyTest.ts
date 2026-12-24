@@ -14,6 +14,7 @@ import {
     canEditAnyWorkspaceSettingsSelector,
     createHasAdminPolicyWithXeroConnectionSelector,
     createHasWorkspaceToSubmitToSelector,
+    createInviteMembersPoliciesSelector,
     createOwnedPaidPoliciesCountsSelector,
     createTimeSensitiveAdminPoliciesSelector,
     fullPolicySnapshotLastModifiedByPolicyIDSelector,
@@ -799,6 +800,65 @@ describe('createHasWorkspaceToSubmitToSelector', () => {
         };
 
         expect(createHasWorkspaceToSubmitToSelector(USER_LOGIN)(policies)).toBe(true);
+    });
+});
+
+describe('createInviteMembersPoliciesSelector', () => {
+    const USER_LOGIN = 'user@test.com';
+
+    it('counts no workspaces when there are none', () => {
+        // Given no workspaces at all
+        // When the Create menu asks where the user can invite members
+        const result = createInviteMembersPoliciesSelector(USER_LOGIN)(undefined);
+
+        // Then there is nowhere to invite to, so the Invite members row stays hidden
+        expect(result).toEqual({policyCount: 0, firstPolicyID: undefined});
+    });
+
+    it('counts only the workspaces whose members the user can manage', () => {
+        // Given an admin workspace, a People admin Control workspace, and workspaces where the user is an employee, an auditor, or a People admin on a Team plan
+        const policies: OnyxCollection<Policy> = {
+            policy1: buildSelectorPolicy(1, {type: CONST.POLICY.TYPE.TEAM, role: CONST.POLICY.ROLE.ADMIN}),
+            policy2: buildSelectorPolicy(2, {type: CONST.POLICY.TYPE.CORPORATE, role: CONST.POLICY.ROLE.PEOPLE_ADMIN}),
+            policy3: buildSelectorPolicy(3, {type: CONST.POLICY.TYPE.TEAM, role: CONST.POLICY.ROLE.USER}),
+            policy4: buildSelectorPolicy(4, {type: CONST.POLICY.TYPE.CORPORATE, role: CONST.POLICY.ROLE.AUDITOR}),
+            policy5: buildSelectorPolicy(5, {type: CONST.POLICY.TYPE.TEAM, role: CONST.POLICY.ROLE.PEOPLE_ADMIN}),
+        };
+
+        // When the Create menu asks where the user can invite members
+        const result = createInviteMembersPoliciesSelector(USER_LOGIN)(policies);
+
+        // Then only the roles that can invite on the Members page count, since People admin only exists on Control
+        expect(result.policyCount).toBe(2);
+    });
+
+    it('returns the only workspace the user can invite to', () => {
+        // Given one admin workspace and one where the user is an employee
+        const policies: OnyxCollection<Policy> = {
+            policy1: buildSelectorPolicy(1, {type: CONST.POLICY.TYPE.TEAM, role: CONST.POLICY.ROLE.USER}),
+            policy2: buildSelectorPolicy(2, {type: CONST.POLICY.TYPE.TEAM, role: CONST.POLICY.ROLE.ADMIN}),
+        };
+
+        // When the Create menu asks where the user can invite members
+        const result = createInviteMembersPoliciesSelector(USER_LOGIN)(policies);
+
+        // Then it names the admin workspace, so the row can skip the workspace step and open its invite flow
+        expect(result).toEqual({policyCount: 1, firstPolicyID: policies.policy2?.id});
+    });
+
+    it('leaves out personal, pending delete and join request workspaces', () => {
+        // Given workspaces where the user is an admin, but that the workspace list never shows
+        const policies: OnyxCollection<Policy> = {
+            policy1: buildSelectorPolicy(1, {type: CONST.POLICY.TYPE.PERSONAL, role: CONST.POLICY.ROLE.ADMIN}),
+            policy2: buildSelectorPolicy(2, {type: CONST.POLICY.TYPE.TEAM, role: CONST.POLICY.ROLE.ADMIN, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}),
+            policy3: buildSelectorPolicy(3, {type: CONST.POLICY.TYPE.TEAM, role: CONST.POLICY.ROLE.ADMIN, isJoinRequestPending: true}),
+        };
+
+        // When the Create menu asks where the user can invite members
+        const result = createInviteMembersPoliciesSelector(USER_LOGIN)(policies);
+
+        // Then none of them count, so the row doesn't offer a workspace the workspace step would not list
+        expect(result).toEqual({policyCount: 0, firstPolicyID: undefined});
     });
 });
 

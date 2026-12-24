@@ -10235,6 +10235,11 @@ const translations = {
             member: 'Invite member',
             members: 'Invite members',
             invitePeople: 'Invite new members',
+            chooseWorkspace: 'Choose a workspace to invite members to.',
+            membersInvited: ({workspaceName}: {workspaceName: string}) => ({
+                one: `1 member invited to ${workspaceName}`,
+                other: (count: number) => `${count} members invited to ${workspaceName}`,
+            }),
             genericFailureMessage: 'An error occurred while inviting the member to the workspace. Please try again.',
             pleaseEnterValidLogin: `Please ensure the email or phone number is valid (e.g. ${CONST.EXAMPLE_PHONE_NUMBER}).`,
             user: 'user',

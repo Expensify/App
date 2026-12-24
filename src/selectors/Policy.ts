@@ -9,6 +9,7 @@ import type {PolicyPaymentAttribution} from '@libs/PolicyPaymentUtils';
 import {
     canCreateReportOnPolicy,
     canEditWorkspaceSettings,
+    canInviteMembersToPolicy,
     canMemberWrite,
     canSendInvoice,
     getActiveAdminWorkspaces,
@@ -34,6 +35,7 @@ import {
     isSubmitterAndApprover,
     isTimeTrackingEnabled,
     shouldShowPolicy,
+    shouldShowPolicyInWorkspaceList,
 } from '@libs/PolicyUtils';
 import type {BillingRestrictionPolicy} from '@libs/SubscriptionUtils';
 import {getDefaultAvatarURL} from '@libs/UserAvatarUtils';
@@ -352,6 +354,30 @@ const createHasWorkspaceToSubmitToSelector =
     (currentUserLogin: string | undefined) =>
     (policies: OnyxCollection<Policy>): boolean =>
         getActivePoliciesWithExpenseChat(policies, currentUserLogin).length > 0;
+
+/** Whether a workspace can be offered as somewhere the user can invite members to */
+function isPolicyOpenForInvites(policy: OnyxEntry<Policy>, currentUserLogin: string | undefined): policy is Policy {
+    return shouldShowPolicyInWorkspaceList(policy, false, currentUserLogin, false) && canInviteMembersToPolicy(policy, currentUserLogin ?? '');
+}
+
+/**
+ * Creates a selector returning how many workspaces the user can invite members to, and the ID of the first one,
+ * which is all the Create menu needs to decide whether to ask for a workspace.
+ */
+const createInviteMembersPoliciesSelector =
+    (currentUserLogin: string | undefined) =>
+    (policies: OnyxCollection<Policy>): {policyCount: number; firstPolicyID: string | undefined} => {
+        let policyCount = 0;
+        let firstPolicyID: string | undefined;
+        for (const policy of Object.values(policies ?? {})) {
+            if (!isPolicyOpenForInvites(policy, currentUserLogin)) {
+                continue;
+            }
+            policyCount++;
+            firstPolicyID ??= policy.id;
+        }
+        return {policyCount, firstPolicyID};
+    };
 
 /**
  * Creates a selector that aggregates all non-formula policy report fields from all policies,
@@ -903,6 +929,8 @@ export {
     createTimeSensitiveAdminPoliciesSelector,
     createHasTravelEnabledPolicySelector,
     createHasWorkspaceToSubmitToSelector,
+    createInviteMembersPoliciesSelector,
+    isPolicyOpenForInvites,
     createPoliciesForAssignedCardsSelector,
     createPoliciesByIDsSelector,
     createMemberCustomFieldsSelector,

@@ -280,6 +280,7 @@ const SENTRY_LABEL = {
         SEND_INVOICE: 'FABMenu-SendInvoice',
         BOOK_TRAVEL: 'FABMenu-BookTravel',
         NEW_WORKSPACE: 'FABMenu-NewWorkspace',
+        INVITE_MEMBERS: 'FABMenu-InviteMembers',
         QUICK_ACTION: 'FABMenu-QuickAction',
     },
     ODOMETER_EXPENSE: {
