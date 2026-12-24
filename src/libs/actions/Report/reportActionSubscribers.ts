@@ -9,6 +9,7 @@ type SubscriberCallback = (isFromCurrentUser: boolean, reportAction: ReportActio
 type ActionSubscriber = {
     reportID: string;
     callback: SubscriberCallback;
+    isOnScreen?: () => boolean;
 };
 
 // New action subscriber array for report pages
@@ -17,10 +18,11 @@ let newActionSubscribers: ActionSubscriber[] = [];
 /**
  * Enables the Report actions file to let the ReportActionsList know that a new comment has arrived in realtime for the current report
  * Add subscriber for report id
+ * @param isOnScreen - Whether the subscribed list is on screen. A list that another screen covers stays subscribed.
  * @returns Remove subscriber for report id
  */
-function subscribeToNewActionEvent(reportID: string, callback: SubscriberCallback): () => void {
-    newActionSubscribers.push({callback, reportID});
+function subscribeToNewActionEvent(reportID: string, callback: SubscriberCallback, isOnScreen?: () => boolean): () => void {
+    newActionSubscribers.push({callback, reportID, isOnScreen});
     return () => {
         newActionSubscribers = newActionSubscribers.filter((subscriber) => subscriber.reportID !== reportID);
     };
@@ -40,4 +42,9 @@ function notifyNewAction(reportID: string | string[] | undefined, reportAction: 
     }
 }
 
-export {subscribeToNewActionEvent, notifyNewAction};
+/** Whether the subscribed list of the report is on screen, so it can react to a new action right away */
+function isNewActionSubscriberOnScreen(reportID: string): boolean {
+    return newActionSubscribers.find((subscriber) => subscriber.reportID === reportID)?.isOnScreen?.() ?? false;
+}
+
+export {subscribeToNewActionEvent, notifyNewAction, isNewActionSubscriberOnScreen};

@@ -89,7 +89,7 @@ import {buildPolicyData} from '@userActions/Policy/Policy';
 import type {BuildPolicyDataKeys} from '@userActions/Policy/Policy';
 import type {GuidedSetupData} from '@userActions/Report';
 import {buildInviteToRoomOnyxData} from '@userActions/Report';
-import {notifyNewAction} from '@userActions/Report/reportActionSubscribers';
+import {isNewActionSubscriberOnScreen, notifyNewAction} from '@userActions/Report/reportActionSubscribers';
 import {getLocallyCreatedRouteOnyxData} from '@userActions/ReusableDistanceRoutes';
 import {stringifyWaypointsForAPI} from '@userActions/Transaction';
 import {getOnboardingMessages} from '@userActions/Welcome/OnboardingFlow';
@@ -2140,14 +2140,15 @@ function commitRequestMoney(plan: RequestMoneyPlan, writeBarrier?: WriteReadyBar
         resolveWriteBarrier({writeBarrier, isRetry: plan.isRetry, optimisticWatchKey: `${ONYXKEYS.COLLECTION.TRANSACTION}${plan.transactionID}`}),
         {
             // The report list is told only once the write's optimistic data exists, otherwise it has nothing to scroll to.
-            // The delay gives the destination report time to mount its subscriber.
+            // A list that is already on screen is told right away. Otherwise the delay gives the destination report time to mount its subscriber.
             onWriteStarted: newActionNotification
                 ? () =>
-                      Navigation.setNavigationActionToMicrotaskQueue(() =>
+                      Navigation.setNavigationActionToMicrotaskQueue(() => {
+                          const delay = isNewActionSubscriberOnScreen(newActionNotification.reportID) ? 0 : CONST.TIMING.NOTIFY_NEW_ACTION_DELAY;
                           setTimeout(() => {
                               notifyNewAction(newActionNotification.reportID, newActionNotification.reportAction, newActionNotification.isFromCurrentUser);
-                          }, CONST.TIMING.NOTIFY_NEW_ACTION_DELAY),
-                      )
+                          }, delay);
+                      })
                 : undefined,
         },
     );

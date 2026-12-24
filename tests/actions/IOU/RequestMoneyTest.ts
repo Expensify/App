@@ -7,7 +7,7 @@ import {createTransaction} from '@libs/actions/IOU/MoneyRequest';
 import {commitRequestMoney, planRequestMoney, requestMoney, trackExpense} from '@libs/actions/IOU/TrackExpense';
 import initOnyxDerivedValues from '@libs/actions/OnyxDerived';
 import deleteReport from '@libs/actions/Report/DeleteReport';
-import {notifyNewAction} from '@libs/actions/Report/reportActionSubscribers';
+import {notifyNewAction, subscribeToNewActionEvent} from '@libs/actions/Report/reportActionSubscribers';
 import {subscribeToUserEvents} from '@libs/actions/User';
 import type {ApiCommand} from '@libs/API/types';
 import {WRITE_COMMANDS} from '@libs/API/types';
@@ -2941,6 +2941,57 @@ describe('actions/IOU', () => {
 
             // Then the new expense is flagged for the message
             expect((await getOnyxValue(ONYXKEYS.RAM_ONLY_EXPENSE_ADDED_GROWL_TRANSACTION_IDS))?.[plan.transactionID]).toBe(CONST.SEARCH.DATA_TYPES.EXPENSE);
+        });
+
+        describe('telling the chat about the new expense', () => {
+            let unsubscribe: (() => void) | undefined;
+
+            afterEach(() => {
+                jest.useRealTimers();
+                unsubscribe?.();
+                unsubscribe = undefined;
+            });
+
+            /** Commits an expense while the list of its chat is in the given state, and runs the notification task that the started write queues. */
+            async function commitWithChatList(chatList: 'on screen' | 'covered' | 'not mounted') {
+                const plan = planRequestMoney(buildRequestMoneyInformation());
+                if (!plan?.newActionNotification) {
+                    throw new Error('Expected the plan to have a chat to tell');
+                }
+                if (chatList !== 'not mounted') {
+                    unsubscribe = subscribeToNewActionEvent(plan.newActionNotification.reportID, jest.fn(), () => chatList === 'on screen');
+                }
+                commitRequestMoney(plan);
+                await waitForBatchedUpdates();
+                jest.useFakeTimers();
+                jest.mocked(Navigation.setNavigationActionToMicrotaskQueue).mock.calls.at(0)?.at(0)?.();
+            }
+
+            it('tells a chat that is on screen right away, and only once', async () => {
+                // Given a chat that is on screen
+                // When an expense is written to it
+                await commitWithChatList('on screen');
+
+                // Then the chat is told without the delay
+                jest.advanceTimersByTime(0);
+                expect(notifyNewAction).toHaveBeenCalledTimes(1);
+
+                // And not again after the delay, which would scroll the list a second time
+                jest.advanceTimersByTime(CONST.TIMING.NOTIFY_NEW_ACTION_DELAY);
+                expect(notifyNewAction).toHaveBeenCalledTimes(1);
+            });
+
+            it.each(['covered', 'not mounted'] as const)('waits for the delay when the chat list is %s', async (chatList) => {
+                // Given a chat that is not on screen yet. A covered list is an older copy, and telling it would not move the chat that is opening
+                // When an expense is written to it
+                await commitWithChatList(chatList);
+
+                // Then the notification waits, so the chat that is opening has time to subscribe
+                jest.advanceTimersByTime(CONST.TIMING.NOTIFY_NEW_ACTION_DELAY - 1);
+                expect(notifyNewAction).not.toHaveBeenCalled();
+                jest.advanceTimersByTime(1);
+                expect(notifyNewAction).toHaveBeenCalledTimes(1);
+            });
         });
     });
 
