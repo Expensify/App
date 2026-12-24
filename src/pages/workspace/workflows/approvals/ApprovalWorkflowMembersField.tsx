@@ -15,7 +15,6 @@ import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import {usePersonalDetailsByLogins} from '@hooks/usePersonalDetailByLogin';
 import usePersonalDetailSearchSelector from '@hooks/usePersonalDetailSearchSelector';
-import useSearchResults from '@hooks/useSearchResults';
 
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
@@ -78,13 +77,7 @@ function ApprovalWorkflowMembersDropdown({approvalWorkflow, policy, isVisible, o
         setPickedInvitees([]);
     }
 
-    const {
-        setSearchTerm: setSearchSelectorTerm,
-        deferredSearchTerm,
-        debouncedSearchTerm,
-        availableOptions,
-        areOptionsInitialized,
-    } = usePersonalDetailSearchSelector({
+    const {searchTerm, setSearchTerm, deferredSearchTerm, debouncedSearchTerm, availableOptions, areOptionsInitialized} = usePersonalDetailSearchSelector({
         selectionMode: CONST.SEARCH_SELECTOR.SELECTION_MODE_MULTI,
         includeUserToInvite: true,
         excludeLogins: getExcludedUsers(policy?.employeeList),
@@ -132,10 +125,7 @@ function ApprovalWorkflowMembersDropdown({approvalWorkflow, policy, isVisible, o
     const inviteeItems = pickedInvitees.filter((item) => !listedOrUnlistedEmails.has(item.login)).map((item) => ({...item, isSelected: checkedEmails.has(item.login)}));
 
     const memberItems = sortAlphabetically([...employeeItems, ...unlistedMemberItems, ...inviteeItems], 'text', localeCompare);
-    const [searchValue, setSearchValue, filteredItems] = useSearchResults(
-        memberItems,
-        (item, searchInput) => tokenizedSearch([item], searchInput, () => [item.text ?? '', item.login]).length > 0,
-    );
+    const filteredItems = tokenizedSearch(memberItems, deferredSearchTerm, (item) => [item.text ?? '', item.login]);
 
     // Like `Expenses from`, a search also finds people who aren't members yet, so they can be invited to the workspace
     const shouldFilterOutExpensifyTeam = shouldFilterExpensifyTeam(policy?.owner, currentUserLogin);
@@ -165,14 +155,9 @@ function ApprovalWorkflowMembersDropdown({approvalWorkflow, policy, isVisible, o
         setPickedEmails(nextEmails);
     };
 
-    const changeSearch = (text: string) => {
-        setSearchValue(text);
-        setSearchSelectorTerm(text);
-    };
-
     // The list stays mounted while closed, so a search left behind would still filter it on the next open
     const closeList = () => {
-        changeSearch('');
+        setSearchTerm('');
         onClose();
     };
 
@@ -226,10 +211,11 @@ function ApprovalWorkflowMembersDropdown({approvalWorkflow, policy, isVisible, o
                 canSelectMultiple
                 textInputOptions={{
                     label: translate('workflowsApprovalPanel.searchMembers'),
-                    value: searchValue,
-                    onChangeText: changeSearch,
-                    headerMessage: searchValue && listItems.length === 0 ? translate('common.noResultsFound') : undefined,
+                    value: searchTerm,
+                    onChangeText: setSearchTerm,
+                    headerMessage: deferredSearchTerm && listItems.length === 0 ? translate('common.noResultsFound') : undefined,
                 }}
+                searchValueForFocusSync={deferredSearchTerm}
                 confirmButtonOptions={{onConfirm: applyMembers, isFooterConfirmEnabled: true}}
                 footerContent={
                     <Button
