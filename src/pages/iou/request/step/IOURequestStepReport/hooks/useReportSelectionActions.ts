@@ -70,14 +70,18 @@ type UseReportSelectionActionsParams = {
 };
 
 type UseReportSelectionActionsResult = {
-    /** Handler invoked when the user picks a report from the global-create flow (changes report, and clears the per diem rate and subrates on a policy change). */
-    handleGlobalCreateReport: (item: TransactionGroupListItem) => void;
+    /**
+     * Handler invoked when the user picks a report from the global-create flow (changes report, and clears the per diem rate
+     * and subrates on a policy change). `onDraftsMoved` runs once the drafts are on the report.
+     */
+    handleGlobalCreateReport: (item: TransactionGroupListItem, onDraftsMoved?: () => void) => void;
 
     /**
      * Handler invoked for ordinary report selection — schedules the change after the back animation. It moves the one
-     * expense the list was opened for, unless `shouldMoveAllDrafts` asks for every draft of the batch.
+     * expense the list was opened for, unless `shouldMoveAllDrafts` asks for every draft of the batch. `onDraftsMoved`
+     * runs once the drafts are on the report.
      */
-    handleRegularReportSelection: (item: TransactionGroupListItem, report: OnyxEntry<Report>, shouldMoveAllDrafts?: boolean) => Promise<void>;
+    handleRegularReportSelection: (item: TransactionGroupListItem, report: OnyxEntry<Report>, shouldMoveAllDrafts?: boolean, onDraftsMoved?: () => void) => Promise<void>;
 
     /** Handler invoked when the user opts to remove the expense from its current report (moves it to the personal policy). */
     removeFromReport: () => Promise<void>;
@@ -122,7 +126,7 @@ function useReportSelectionActions({
         },
     ];
 
-    const handleGlobalCreateReport = (item: TransactionGroupListItem) => {
+    const handleGlobalCreateReport = (item: TransactionGroupListItem, onDraftsMoved?: () => void) => {
         if (!transaction) {
             return;
         }
@@ -137,7 +141,7 @@ function useReportSelectionActions({
         const newPerDiemCustomUnit = getPerDiemCustomUnit(newPolicy);
         const newCustomUnitID = newPerDiemCustomUnit?.customUnitID;
 
-        for (const transactionItem of transactions) {
+        const draftWrites = transactions.map((transactionItem) =>
             setTransactionReport(
                 transactionItem.transactionID,
                 {
@@ -145,8 +149,9 @@ function useReportSelectionActions({
                     participants,
                 },
                 true,
-            );
-        }
+            ),
+        );
+        Promise.all(draftWrites).then(onDraftsMoved);
         setDraftHasUserEdits(transaction.transactionID);
 
         // Clear subrates, and update customUnitID if policy changed for per diem transactions
@@ -160,7 +165,7 @@ function useReportSelectionActions({
         handleGoBack();
     };
 
-    const handleRegularReportSelection = async (item: TransactionGroupListItem, report: OnyxEntry<Report>, shouldMoveAllDrafts = false) => {
+    const handleRegularReportSelection = async (item: TransactionGroupListItem, report: OnyxEntry<Report>, shouldMoveAllDrafts = false, onDraftsMoved?: () => void) => {
         if (!transaction) {
             return;
         }
@@ -183,7 +188,7 @@ function useReportSelectionActions({
                 // A batch of receipts is saved through one path with one recipient, taken from the receipt on screen. So
                 // when every draft was moved off the workspace together, every draft goes back together.
                 const transactionsToMove = shouldMoveAllDrafts && !isEditing ? transactions : [transaction];
-                for (const transactionToMove of transactionsToMove) {
+                const draftWrites = transactionsToMove.map((transactionToMove) =>
                     setTransactionReport(
                         transactionToMove.transactionID,
                         {
@@ -191,8 +196,9 @@ function useReportSelectionActions({
                             participants,
                         },
                         !isEditing,
-                    );
-                }
+                    ),
+                );
+                Promise.all(draftWrites).then(onDraftsMoved);
 
                 if (isEditing) {
                     const policyTagList = item?.policyID ? allPolicyTags?.[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${item.policyID}`] : {};

@@ -322,6 +322,48 @@ describe('ReportFieldDropdown', () => {
         expect(setTransactionReport).toHaveBeenCalledWith(SECOND_TRANSACTION_ID, movedTo, true);
     });
 
+    it('makes the form a regular expense only once the draft is on the picked report', async () => {
+        // Given a tracked expense on the self DM, and a draft write that has not finished yet
+        await Onyx.set(ONYXKEYS.SESSION, {accountID: CURRENT_USER_ACCOUNT_ID, email: 'user@test.com'});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${SELF_DM_REPORT_ID}`, selfDMReport);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${TRANSACTION_ID}`, {
+            transactionID: TRANSACTION_ID,
+            reportID: CONST.REPORT.UNREPORTED_REPORT_ID,
+            participants: [{reportID: SELF_DM_REPORT_ID, isSelfDM: true, selected: true}],
+        });
+        await waitForBatchedUpdates();
+        mockIOUTypeChange.mockClear();
+        let finishDraftWrite: () => void = () => {};
+        jest.mocked(setTransactionReport).mockImplementationOnce(
+            () =>
+                new Promise<void>((resolve) => {
+                    finishDraftWrite = resolve;
+                }),
+        );
+
+        // When the user picks a workspace report
+        renderDropdown(jest.fn(), true, CONST.IOU.TYPE.TRACK);
+        await waitForBatchedUpdates();
+        await act(async () => {
+            mockModalProps?.selectReport({value: OTHER_REPORT_ID, keyForList: OTHER_REPORT_ID, policyID: POLICY_ID});
+        });
+        await waitForBatchedUpdates();
+
+        // Then the form is still a tracked expense while the draft is on the self DM, because a regular expense there
+        // hides the tag rows, and they would be highlighted as new when the draft lands
+        expect(setTransactionReport).toHaveBeenCalledWith(TRANSACTION_ID, expect.objectContaining({reportID: OTHER_REPORT_ID}), true);
+        expect(mockIOUTypeChange).not.toHaveBeenCalled();
+
+        // When the draft write finishes
+        await act(async () => {
+            finishDraftWrite();
+        });
+        await waitForBatchedUpdates();
+
+        // Then the form becomes a regular expense
+        expect(mockIOUTypeChange).toHaveBeenCalledWith(CONST.IOU.TYPE.CREATE);
+    });
+
     it('makes a new report on the workspace of the chat the expense was started in after no report was picked', async () => {
         // Given a draft expense started in a workspace chat, which None then moved to the self DM, leaving it with no
         // workspace of its own
