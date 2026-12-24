@@ -59,10 +59,15 @@ function AnimatedGrowDownView({getDelay, children}: AnimatedGrowDownViewProps) {
     const animateHeightTo = (targetHeight: number, delay: number) => {
         if (animationFrameRef.current !== null) {
             cancelAnimationFrame(animationFrameRef.current);
+            animationFrameRef.current = null;
+        }
+
+        // Width changes also fire onLayout, and every height update makes the whole list lay out again.
+        if (targetHeight === heightRef.current) {
+            return;
         }
 
         if (isReduceMotionEnabled) {
-            animationFrameRef.current = null;
             heightRef.current = targetHeight;
             setHeight(targetHeight);
             return;
