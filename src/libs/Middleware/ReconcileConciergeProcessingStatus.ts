@@ -10,9 +10,6 @@ import CONST from '@src/CONST';
 const reconcileConciergeProcessingStatus: Middleware = (requestResponse, request) => {
     const reportID = request.conciergeProcessingReportID;
     const reportActionID = request.data?.reportActionID;
-    if (reportID && typeof reportActionID === 'string' && request.initiatedOffline) {
-        AgentZeroOptimisticStore.restartTurnWindow(reportActionID);
-    }
 
     return requestResponse.then((response) => {
         // A failed attachment upload can still carry the decision for the text the server accepted, so a

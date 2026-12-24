@@ -1,3 +1,4 @@
+import {SIDE_EFFECT_REQUEST_COMMANDS} from '@libs/API/types';
 import SentryServerTiming from '@libs/Middleware/SentryServerTiming';
 import {cancelSpan, endSpanWithAttributes, startSpan} from '@libs/telemetry/activeSpans';
 
@@ -87,7 +88,7 @@ describe('SentryServerTiming middleware', () => {
 
     it('discards the timing of an attempt the server rejected for an expired session', async () => {
         // Given a reconnect sent with an expired authToken
-        const request = buildRequest('ReconnectApp', {updateIDFrom: 8102});
+        const request = buildRequest(SIDE_EFFECT_REQUEST_COMMANDS.RECONNECT_APP, {updateIDFrom: 8102});
 
         // When the server answers it with a 407
         await SentryServerTiming(Promise.resolve({jsonCode: CONST.JSON_CODE.NOT_AUTHENTICATED}), request, false);

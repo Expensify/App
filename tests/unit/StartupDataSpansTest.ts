@@ -133,41 +133,43 @@ describe('StartupData.Apply / StartupData.Render placement', () => {
     });
 
     it('ends the apply phase of a replayed request after its response is applied', async () => {
-        // Given an OpenApp whose session expired, and a middleware after Reauthentication that applies the response
+        // Given an OpenApp whose session expired, and whose response is staged until the queue is flushed
         jest.mocked(reauthenticate).mockResolvedValue({wasSuccessful: true});
         let openAppCalls = 0;
         mockFetch.mockAPICommand(WRITE_COMMANDS.OPEN_APP, () => {
             openAppCalls += 1;
-            return openAppCalls === 1 ? {jsonCode: CONST.JSON_CODE.NOT_AUTHENTICATED} : {jsonCode: 200};
+            return openAppCalls === 1
+                ? {jsonCode: CONST.JSON_CODE.NOT_AUTHENTICATED}
+                : {jsonCode: CONST.JSON_CODE.SUCCESS, onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.HAS_LOADED_APP, value: true}]};
         });
-        let isApplied = false;
         Request.addMiddleware(Reauthentication);
-        Request.addMiddleware(async (response) => {
-            const data = await response;
-            isApplied = true;
-            return data;
+        Request.addMiddleware(SaveResponseInOnyx);
+        let hasLoadedApp: boolean | undefined;
+        Onyx.connect({
+            key: ONYXKEYS.HAS_LOADED_APP,
+            callback: (value) => {
+                hasLoadedApp = value;
+            },
         });
-        let endedSpanID: string | undefined;
-        let wasAppliedWhenPhaseEnded = false;
+        const endedApplyPhases: Array<{spanID: string; hasLoadedApp: boolean | undefined}> = [];
         mockEndSpanWithAttributes.mockImplementation((spanID) => {
             if (!spanID.startsWith(APPLY)) {
                 return;
             }
-            endedSpanID = spanID;
-            wasAppliedWhenPhaseEnded = isApplied;
+            endedApplyPhases.push({spanID, hasLoadedApp});
         });
         const request: OnyxRequest<typeof ONYXKEYS.HAS_LOADED_APP> = {
             command: WRITE_COMMANDS.OPEN_APP,
             data: {authToken: 'testToken', apiRequestType: CONST.API_REQUEST_TYPE.WRITE, shouldRetry: true},
         };
 
-        // When it is replayed after reauthenticating
+        // When it is replayed after reauthenticating, and the queue then flushes its response into Onyx
         await Request.processWithMiddleware(request, true);
+        await flushQueue();
         await waitForBatchedUpdates();
 
-        // Then the span the replay started is the one that ends, and only after the original call applied the response
-        expect(endedSpanID).toBe(startedSpanIdsFor(APPLY).at(0));
-        expect(wasAppliedWhenPhaseEnded).toBe(true);
+        // Then the span the replay started ends once, after the data reached Onyx, otherwise it would leave out the time spent applying the response
+        expect(endedApplyPhases).toEqual([{spanID: startedSpanIdsFor(APPLY).at(0), hasLoadedApp: true}]);
     });
 
     it('ends the Search apply phase without waiting on an unrelated write flush', () => {

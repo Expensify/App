@@ -23,6 +23,7 @@ import {
     ReconcileConciergeProcessingStatus,
     ReplaceOptimisticAgentAccountID,
     ReplaceOptimisticMemberAccountID,
+    RestartConciergeTurnWindow,
     SaveResponseInOnyx,
     SentryServerTiming,
     StampInsightsResponse,
@@ -65,8 +66,12 @@ function registerMiddlewares() {
     // Must run before Reauthentication so each attempt is timed on its own, without the time spent getting a new authToken.
     addMiddleware(SentryServerTiming);
 
+    // RestartConciergeTurnWindow - Restarts the wait for Concierge's reply when a message written offline is sent.
+    // Must run before Reauthentication so a message that is sent again restarts it too.
+    addMiddleware(RestartConciergeTurnWindow);
+
     // Reauthentication - Handles jsonCode 407 which indicates an expired authToken. We need to reauthenticate and get a new authToken with our stored credentials.
-    // The request is then sent again, and only the middlewares up to this one run for each attempt. The ones below run once, on the final response.
+    // Queued writes and requests with side effects are then sent again, and only the middlewares up to this one run for each attempt. The ones below run once, on the final response.
     addMiddleware(Reauthentication);
 
     // Handles the case when the copilot has been deleted. The response contains jsonCode 408 and a message indicating account deletion

@@ -62,7 +62,7 @@ async function sendAndMeasure<TKey extends OnyxKey>(request: Request<TKey>): Pro
 
     const response = await makeXHR(request);
 
-    // A 407 is not measured: the Reauthentication middleware waits for a network round trip and sends the request again, and that answer is measured instead.
+    // A 407 is not measured, because the Reauthentication middleware waits for a network round trip. If it sends the request again, that answer is measured instead.
     if (response?.jsonCode === CONST.JSON_CODE.NOT_AUTHENTICATED) {
         return response;
     }
