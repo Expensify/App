@@ -22,8 +22,7 @@ type NativeTabIconGlyphs = {
 };
 
 const MORE_TAB_ITEM_GLYPH_NAMES = {
-    // Bills uses invoice-generic.svg to match the Create bill icon without duplicating path data.
-    [MORE_MENU.ITEM.BILLS]: MORE_MENU.ITEM.INVOICES,
+    [MORE_MENU.ITEM.BILLS]: MORE_MENU.ITEM.BILLS,
     [MORE_MENU.ITEM.INVOICES]: MORE_MENU.ITEM.INVOICES,
     [MORE_MENU.ITEM.ACCOUNTING]: MORE_MENU.ITEM.ACCOUNTING,
     [MORE_MENU.ITEM.SAVED]: MORE_MENU.ITEM.SAVED,
