@@ -87,9 +87,12 @@ type WorkspaceNewRoomPageProps = {
 
     /** When provided, the workspace picker is hidden and the room is created under this policy */
     policyID?: string;
+
+    /** Used when the enclosing panel controls when the room name can receive focus. */
+    roomNameInputRef?: Ref<AnimatedTextInputRef>;
 };
 
-function WorkspaceNewRoomPage({ref, policyID: lockedPolicyID}: WorkspaceNewRoomPageProps) {
+function WorkspaceNewRoomPage({ref, policyID: lockedPolicyID, roomNameInputRef}: WorkspaceNewRoomPageProps) {
     const isLocked = !!lockedPolicyID;
     const lockedPolicy = usePolicy(lockedPolicyID);
     const styles = useThemeStyles();
@@ -255,7 +258,7 @@ function WorkspaceNewRoomPage({ref, policyID: lockedPolicyID}: WorkspaceNewRoomP
         <ScreenWrapper
             {...(isLocked
                 ? {
-                      onEntryTransitionEnd: () => roomPageInputRef.current?.focus(),
+                      onEntryTransitionEnd: roomNameInputRef ? undefined : () => roomPageInputRef.current?.focus(),
                       shouldEnableMaxHeight: true,
                       shouldEnableKeyboardAvoidingView: true,
                       enableEdgeToEdgeBottomSafeAreaPadding: true,
@@ -293,7 +296,7 @@ function WorkspaceNewRoomPage({ref, policyID: lockedPolicyID}: WorkspaceNewRoomP
                 >
                     <View style={styles.mb5}>
                         <InputWrapper
-                            ref={roomPageInputRef}
+                            ref={roomNameInputRef ?? roomPageInputRef}
                             InputComponent={RoomNameInput}
                             inputID={INPUT_IDS.ROOM_NAME}
                             isFocused={isFocused}
