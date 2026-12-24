@@ -16029,6 +16029,14 @@ function buildOptimisticReportLevelRejectAction(
 }
 
 /**
+ * Builds the optimistic report action for a report that goes back to its submitter because all of its expenses were rejected.
+ * @param [created] - Action created time
+ */
+function buildOptimisticAllExpensesRejectedAction(delegateAccountID: number | undefined, created = DateUtils.getDBTime()): OptimisticRejectReportAction {
+    return buildOptimisticReportLevelRejectAction(true, deprecatedCurrentUserAccountID, getCurrentUserDisplayNameOrEmail(), getCurrentUserAvatar(), delegateAccountID, created);
+}
+
+/**
  * Builds an optimistic ADDCOMMENT action for the required rejection reason on report-level reject.
  */
 function buildOptimisticReportLevelRejectCommentAction(
@@ -16662,6 +16670,7 @@ export {
     buildOptimisticReceiptRemovedAction,
     buildOptimisticRejectReportAction,
     buildOptimisticRejectReportActionComment,
+    buildOptimisticAllExpensesRejectedAction,
     buildOptimisticReportLevelRejectAction,
     buildOptimisticReportLevelRejectCommentAction,
     buildOptimisticMarkedAsResolvedReportAction,

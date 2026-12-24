@@ -39,6 +39,7 @@ import type {
 import {READ_COMMANDS, SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import {getCommandURL} from '@libs/ApiUtils';
 import {shouldConfirmWiseQuoteBeforePaying} from '@libs/BankAccountUtils';
+import DateUtils from '@libs/DateUtils';
 import deferModalPresentationAfterPopoverDismiss from '@libs/deferModalPresentationAfterPopoverDismiss';
 import {getMicroSecondOnyxErrorWithTranslationKey, getSearchErrorMessage} from '@libs/ErrorUtils';
 import fileDownload from '@libs/fileDownload';
@@ -150,7 +151,7 @@ import type AdditionalPayOnyxData from './IOU/types/AdditionalPayOnyxData';
 import {buildBulkActionOnyxData} from './BulkAction';
 import {markExportInitiatedLocally} from './Export';
 import {payMoneyRequest} from './IOU/PayMoneyRequest';
-import {prepareRejectMoneyRequestData, rejectExpenseReport, rejectMoneyRequest} from './IOU/RejectMoneyRequest';
+import {getAllExpensesRejectedOnyxData, prepareRejectMoneyRequestData, rejectExpenseReport, rejectMoneyRequest} from './IOU/RejectMoneyRequest';
 import {approveMoneyRequest} from './IOU/ReportWorkflow';
 import {isCurrencySupportedForGlobalReimbursement} from './Policy/Policy';
 import {setOptimisticTransactionThread} from './Report';
@@ -2348,6 +2349,12 @@ function rejectMoneyRequestInBulk(
     optimisticData.push(...(loadingData.optimisticData ?? []));
     finallyData.push(...(loadingData.finallyData ?? []));
 
+    // Built before the expenses' rejections so it sorts right before them, which lets a one-expense report's chat hide the duplicate
+    const allExpensesRejectedOnyxData = getAllExpensesRejectedOnyxData(reportID, delegateAccountID, DateUtils.getDBTime());
+    optimisticData.push(...allExpensesRejectedOnyxData.optimisticData);
+    successData.push(...allExpensesRejectedOnyxData.successData);
+    failureData.push(...allExpensesRejectedOnyxData.failureData);
+
     const transactionIDToRejectReportAction: Record<
         string,
         {
@@ -2390,6 +2397,7 @@ function rejectMoneyRequestInBulk(
             reportID,
             comment: getParsedComment(comment),
             transactionIDToRejectReportAction: JSON.stringify(transactionIDToRejectReportAction),
+            reportRejectedReportActionID: allExpensesRejectedOnyxData.reportRejectedReportActionID,
         },
         {optimisticData, successData, failureData, finallyData},
     );

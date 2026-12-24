@@ -12,6 +12,7 @@ import {buildOptimisticNextStep} from '@libs/NextStepUtils';
 import {isDelayedSubmissionEnabled} from '@libs/PolicyUtils';
 import {getIOUActionForReportID} from '@libs/ReportActionsUtils';
 import {
+    buildOptimisticAllExpensesRejectedAction,
     buildOptimisticExpenseReport,
     buildOptimisticMarkedAsResolvedReportAction,
     buildOptimisticMoneyRequestEntities,
@@ -106,6 +107,30 @@ function dismissRejectUseExplanation() {
     });
 }
 
+type AllExpensesRejectedOnyxData = {
+    reportRejectedReportActionID: string;
+    optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS>>;
+    successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS>>;
+    failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS>>;
+};
+
+/**
+ * Builds the Onyx data that records the rejection on the report itself when all of its expenses are rejected.
+ * The report history only reads the report's own actions, so it would miss a rejection recorded only on the expenses.
+ */
+function getAllExpensesRejectedOnyxData(reportID: string, delegateAccountID: number | undefined, created: string): AllExpensesRejectedOnyxData {
+    const rejectedAction = buildOptimisticAllExpensesRejectedAction(delegateAccountID, created);
+    const {reportActionID} = rejectedAction;
+    const key = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}` as const;
+
+    return {
+        reportRejectedReportActionID: reportActionID,
+        optimisticData: [{onyxMethod: Onyx.METHOD.MERGE, key, value: {[reportActionID]: rejectedAction}}],
+        successData: [{onyxMethod: Onyx.METHOD.MERGE, key, value: {[reportActionID]: {pendingAction: null}}}],
+        failureData: [{onyxMethod: Onyx.METHOD.MERGE, key, value: {[reportActionID]: null}}],
+    };
+}
+
 /**
  * Retrieve the reject money request data
  * @param transactionID - The ID of the transaction to reject
@@ -182,6 +207,7 @@ function prepareRejectMoneyRequestData({
     let reportPreviewAction: OnyxTypes.ReportAction | undefined;
     let createdIOUReportActionID;
     let expenseCreatedReportActionID;
+    let reportRejectedReportActionID: string | undefined;
 
     const hasMultipleExpenses = Object.keys(reportTransactionsCollection ?? {}).length > 1;
 
@@ -741,6 +767,16 @@ function prepareRejectMoneyRequestData({
             },
         });
     } else {
+        // The bulk action prepares each expense separately, so rejectMoneyRequestInBulk records the report's rejection once for all of them.
+        // The report's own count is checked because its other expenses may not be loaded yet, and then the report stays submitted.
+        if (!shouldUseBulkAction && (report.transactionCount ?? 1) <= 1) {
+            const allExpensesRejectedOnyxData = getAllExpensesRejectedOnyxData(reportID, delegateAccountID, baseTimestamp);
+            reportRejectedReportActionID = allExpensesRejectedOnyxData.reportRejectedReportActionID;
+            optimisticData.push(...allExpensesRejectedOnyxData.optimisticData);
+            successData.push(...allExpensesRejectedOnyxData.successData);
+            failureData.push(...allExpensesRejectedOnyxData.failureData);
+        }
+
         // For reports with single expense
         optimisticData.push({
             onyxMethod: Onyx.METHOD.MERGE,
@@ -964,6 +1000,7 @@ function prepareRejectMoneyRequestData({
         rejectedCommentReportActionID: optimisticRejectReportActionComment.reportActionID,
         createdIOUReportActionID,
         expenseCreatedReportActionID,
+        reportRejectedReportActionID,
     };
 
     return {optimisticData, successData, failureData, parameters, urlToNavigateBack};
@@ -1275,5 +1312,5 @@ function rejectExpenseReport(
     API.write(WRITE_COMMANDS.REJECT_EXPENSE_REPORT, parameters, mergeAdditionalPayOnyxData({optimisticData, successData, failureData}, additionalOnyxData));
 }
 
-export {dismissRejectUseExplanation, prepareRejectMoneyRequestData, rejectMoneyRequest, markRejectViolationAsResolved, rejectExpenseReport};
+export {dismissRejectUseExplanation, getAllExpensesRejectedOnyxData, prepareRejectMoneyRequestData, rejectMoneyRequest, markRejectViolationAsResolved, rejectExpenseReport};
 export type {RejectMoneyRequestData};
