@@ -26,7 +26,7 @@ function MultipleCardsWarningStep() {
     const {openCompanyCardFlow} = useOpenCompanyCardFlow();
     const isPlaid = !!addNewPersonalCard?.data?.publicToken;
     const cardCount = isPlaid ? (addNewPersonalCard?.data?.plaidAccounts?.length ?? 0) : (addNewPersonalCard?.pendingImport?.cardCount ?? 0);
-    const holdID = addNewPersonalCard?.pendingImport?.holdID ?? '';
+    const holdID = addNewPersonalCard?.pendingImport?.holdID;
 
     const addAsPersonalCards = () => {
         if (isPlaid) {
@@ -34,11 +34,16 @@ function MultipleCardsWarningStep() {
             setAddNewPersonalCardStepAndData({step: CONST.PERSONAL_CARDS.STEP.BANK_CONNECTION});
             return;
         }
+
+        // Without a held connection, a quick second tap would send an import the backend can't match to any hold.
+        if (!holdID) {
+            return;
+        }
         importPendingPersonalCards(holdID);
     };
 
     const goToCompanyCards = () => {
-        if (!isPlaid) {
+        if (!isPlaid && holdID) {
             discardPendingPersonalCards(holdID);
         }
         openCompanyCardFlow();
@@ -46,7 +51,9 @@ function MultipleCardsWarningStep() {
 
     const returnToBankSelection = () => {
         if (!isPlaid) {
-            discardPendingPersonalCards(holdID);
+            if (holdID) {
+                discardPendingPersonalCards(holdID);
+            }
             setAddNewPersonalCardStepAndData({step: CONST.PERSONAL_CARDS.STEP.SELECT_BANK});
             return;
         }
