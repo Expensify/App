@@ -84,8 +84,10 @@ function AnimatedGrowDownView({getDelay, children}: AnimatedGrowDownViewProps) {
     };
 
     return (
-        <Animated.View style={[StyleUtils.getHeight(height), styles.overflowHidden, opacityStyle]}>
-            <View
+        <View style={[StyleUtils.getHeight(height), styles.overflowHidden]}>
+            {/* On iOS and Android, re-rendering a view with an animated style resets its opacity to 0, so the fade sits on a view that doesn't re-render */}
+            <Animated.View
+                style={opacityStyle}
                 onLayout={(event) => {
                     const delay = hasLaidOutRef.current ? 0 : (getDelay?.() ?? 0);
                     hasLaidOutRef.current = true;
@@ -94,8 +96,8 @@ function AnimatedGrowDownView({getDelay, children}: AnimatedGrowDownViewProps) {
                 }}
             >
                 {children}
-            </View>
-        </Animated.View>
+            </Animated.View>
+        </View>
     );
 }
 
