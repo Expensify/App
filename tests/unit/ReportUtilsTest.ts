@@ -11623,7 +11623,14 @@ describe('ReportUtils', () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${parentReportID}`, {[createdAction.reportActionID]: createdAction, [parentReportActionID]: submittedAction});
 
             // When the chat list builds the icon of a thread replying to that submission
-            const icons = getIcons({report: chatThread, formatPhoneNumber, translate: translateLocal, personalDetails: fakePersonalDetails, parentReportAction: submittedAction});
+            const icons = getIcons({
+                policy: undefined,
+                report: chatThread,
+                formatPhoneNumber,
+                translate: translateLocal,
+                personalDetails: fakePersonalDetails,
+                parentReportAction: submittedAction,
+            });
 
             // Then it shows the same person as the bill's row instead of the receiver
             expect(icons.at(0)?.id).toBe(expectedActorAccountID);
