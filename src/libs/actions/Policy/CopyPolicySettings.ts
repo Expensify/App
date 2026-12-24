@@ -38,7 +38,7 @@ type Part =
 const PARTS_TO_POLICY_FIELDS = {
     overview: ['address', 'description', 'officeLocations'],
     currency: ['outputCurrency'],
-    members: ['employeeList'],
+    members: ['employeeList', 'automaticJoiningEnabled'],
     reports: ['fieldList', 'areReportFieldsEnabled', 'exportLayouts'],
     accounting: ['connections', 'areConnectionsEnabled'],
     categories: ['areCategoriesEnabled', 'requiresCategory', 'autoCategorizeNewExpenses', 'mccGroup', 'showCategoryGLCodes'],
@@ -346,6 +346,11 @@ function buildPolicyFieldPatch(sourcePolicy: Policy, targetPolicy: Policy, parts
                 continue;
             }
             if (field === 'fieldList') {
+                continue;
+            }
+            if (field === 'automaticJoiningEnabled') {
+                // The backend copies a missing value as off.
+                patch.automaticJoiningEnabled = sourcePolicy.automaticJoiningEnabled ?? false;
                 continue;
             }
             // The PARTS_TO_POLICY_FIELDS values are typed as keyof Policy, so this assignment is safe.

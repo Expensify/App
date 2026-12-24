@@ -25,6 +25,9 @@ type BaseSearchListProps = Pick<
 > & {
     data: SearchListItem[];
 
+    /** Hash of the displayed results when a flat list is reused across searches. */
+    resultsHash?: number;
+
     /** The select-all bar. Pinned above the list, or scrolled with the rows where the page header scrolls away too. */
     selectionTopBar?: React.JSX.Element;
 

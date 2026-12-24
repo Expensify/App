@@ -66,6 +66,9 @@ type UseMoneyRequestReportColumnsResult = {
     /** True when the rows render as the table rather than as cards at medium width */
     shouldShowTableAtMediumWidth: boolean;
 
+    /** True when the Columns button shows above the table */
+    shouldShowColumnsButton: boolean;
+
     /** True when opened from an IOU report, which hides column customization */
     isExpenseReportViewFromIOUReport: boolean;
 };
@@ -129,9 +132,12 @@ function useMoneyRequestReportColumns({report, policy, transactions, reportActio
     const tableWidth = availableWidth && availableWidth > 0 ? availableWidth : windowWidth;
     const shouldScrollHorizontally = !shouldUseNarrowLayout && minTableWidth > tableWidth;
 
-    // The cards show a fixed set of fields and ignore the selected columns, so once the user saves columns the table
-    // shows at medium width too, and every change in Columns is visible. IOU reports always use the default columns.
-    const shouldShowTableAtMediumWidth = shouldScrollHorizontally || (!isExpenseReportViewFromIOUReport && configuredColumns.length > 0);
+    // IOU reports always use the default columns, so they have nothing to customize.
+    const shouldShowColumnsButton = !shouldUseNarrowLayout && !isExpenseReportViewFromIOUReport;
+
+    // The cards show a fixed set of fields and ignore the selected columns, so wherever the Columns button shows, the
+    // rows render as the table and every change in Columns is visible.
+    const shouldShowTableAtMediumWidth = shouldScrollHorizontally || shouldShowColumnsButton;
 
     return {
         columnsToShow,
@@ -143,6 +149,7 @@ function useMoneyRequestReportColumns({report, policy, transactions, reportActio
         minTableWidth,
         shouldScrollHorizontally,
         shouldShowTableAtMediumWidth,
+        shouldShowColumnsButton,
         isExpenseReportViewFromIOUReport,
     };
 }

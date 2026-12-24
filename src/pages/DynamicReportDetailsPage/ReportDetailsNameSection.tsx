@@ -14,6 +14,7 @@ import convertToLTR from '@libs/convertToLTR';
 import {containsCustomEmoji, containsOnlyCustomEmoji} from '@libs/EmojiUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
+import {isThread as isThreadUtil} from '@libs/ReportTypeAndStatus';
 import {
     getChatRoomSubtitle,
     getPolicyName,
@@ -22,7 +23,6 @@ import {
     isGroupChat as isGroupChatUtil,
     isInvoiceRoom as isInvoiceRoomUtil,
     isPolicyExpenseChat as isPolicyExpenseChatUtil,
-    isThread as isThreadUtil,
     isUserCreatedPolicyRoom as isUserCreatedPolicyRoomUtil,
     isWorkspaceChat as isWorkspaceChatUtil,
     shouldDisableRename as shouldDisableRenameUtil,

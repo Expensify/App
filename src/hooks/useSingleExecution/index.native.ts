@@ -3,12 +3,13 @@ import type {CancelHandle} from '@libs/Navigation/TransitionTracker';
 
 import {useCallback, useEffect, useRef, useState} from 'react';
 
-type Action<T extends unknown[]> = (...params: T) => void | Promise<void>;
+import type Action from './types';
+import type {UseSingleExecution} from './types';
 
 /**
  * With any action passed in, it will only allow 1 such action to occur at a time.
  */
-export default function useSingleExecution() {
+const useSingleExecution: UseSingleExecution = () => {
     const [isExecuting, setIsExecuting] = useState(false);
     const isExecutingRef = useRef<boolean | undefined>(undefined);
     const transitionHandleRef = useRef<CancelHandle | null>(null);
@@ -65,4 +66,7 @@ export default function useSingleExecution() {
     );
 
     return {isExecuting, singleExecution};
-}
+};
+
+export default useSingleExecution;
+export type {Action};
