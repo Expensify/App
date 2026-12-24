@@ -820,6 +820,46 @@ describe('Reauthentication middleware', () => {
             });
         });
 
+        test.each([
+            {description: 'a queued write', apiRequestType: CONST.API_REQUEST_TYPE.WRITE, isFromSequentialQueue: true},
+            {description: 'a side-effect request', apiRequestType: CONST.API_REQUEST_TYPE.MAKE_REQUEST_WITH_SIDE_EFFECTS, isFromSequentialQueue: false},
+        ])('runs the middlewares after it once for $description that was replayed', async ({apiRequestType, isFromSequentialQueue}) => {
+            // Given a request whose session expired, and a middleware that acts on the final response, like the one that saves it
+            const applyResponse = jest.fn();
+            Request.addMiddleware(async (response) => {
+                const data = await response;
+                applyResponse(data?.jsonCode);
+                return data;
+            });
+            const xhr = jest.spyOn(HttpUtils, 'xhr').mockResolvedValueOnce({jsonCode: CONST.JSON_CODE.NOT_AUTHENTICATED}).mockResolvedValue({jsonCode: CONST.JSON_CODE.SUCCESS});
+
+            // When it is sent, rejected, and replayed after reauthenticating
+            await Request.processWithMiddleware({command: 'TestCommand', data: {apiRequestType}}, isFromSequentialQueue);
+
+            // Then the response is applied once, so nothing is saved twice and no follow-up request is sent twice
+            expect(xhr).toHaveBeenCalledTimes(2);
+            expect(applyResponse.mock.calls).toEqual([[CONST.JSON_CODE.SUCCESS]]);
+        });
+
+        test('runs the middlewares before it for each attempt', async () => {
+            // Given a middleware registered before Reauthentication, like the one that logs requests
+            const logResponse = jest.fn();
+            Request.clearMiddlewares();
+            Request.addMiddleware(async (response) => {
+                const data = await response;
+                logResponse(data?.jsonCode);
+                return data;
+            });
+            Request.addMiddleware(Reauthentication);
+            jest.spyOn(HttpUtils, 'xhr').mockResolvedValueOnce({jsonCode: CONST.JSON_CODE.NOT_AUTHENTICATED}).mockResolvedValue({jsonCode: CONST.JSON_CODE.SUCCESS});
+
+            // When a queued write is rejected and replayed
+            await Request.processWithMiddleware({command: 'TestCommand', data: {apiRequestType: CONST.API_REQUEST_TYPE.WRITE}}, true);
+
+            // Then it sees both answers, because the rejected attempt has to be logged too
+            expect(logResponse.mock.calls).toEqual([[CONST.JSON_CODE.NOT_AUTHENTICATED], [CONST.JSON_CODE.SUCCESS]]);
+        });
+
         test('rejects a queued write that is rejected again after reauthentication instead of replaying it forever', () => {
             // Given a queued write the server keeps rejecting even with a fresh token, like a body the browser sent empty
             const xhr = jest.spyOn(HttpUtils, 'xhr').mockResolvedValue({jsonCode: CONST.JSON_CODE.NOT_AUTHENTICATED});

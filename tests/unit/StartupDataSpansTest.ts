@@ -108,8 +108,8 @@ describe('StartupData.Apply / StartupData.Render placement', () => {
     });
 
     it('records a single apply and render phase when a 407 forces reauthentication', () => {
-        // handleExpiredSession retries by calling processWithMiddleware again from inside the still-pending
-        // original call, so one login must not produce one pair of spans per attempt.
+        // handleExpiredSession sends the request again from inside the still-pending original call, so one login
+        // must not produce one pair of spans per attempt.
         jest.mocked(reauthenticate).mockResolvedValue({wasSuccessful: true});
         let openAppCalls = 0;
         mockFetch.mockAPICommand(WRITE_COMMANDS.OPEN_APP, () => {
@@ -130,6 +130,44 @@ describe('StartupData.Apply / StartupData.Render placement', () => {
                 expect(startedSpanIdsFor(APPLY)).toHaveLength(1);
                 expect(mockTrackStartupDataRender).toHaveBeenCalledTimes(1);
             });
+    });
+
+    it('ends the apply phase of a replayed request after its response is applied', async () => {
+        // Given an OpenApp whose session expired, and a middleware after Reauthentication that applies the response
+        jest.mocked(reauthenticate).mockResolvedValue({wasSuccessful: true});
+        let openAppCalls = 0;
+        mockFetch.mockAPICommand(WRITE_COMMANDS.OPEN_APP, () => {
+            openAppCalls += 1;
+            return openAppCalls === 1 ? {jsonCode: CONST.JSON_CODE.NOT_AUTHENTICATED} : {jsonCode: 200};
+        });
+        let isApplied = false;
+        Request.addMiddleware(Reauthentication);
+        Request.addMiddleware(async (response) => {
+            const data = await response;
+            isApplied = true;
+            return data;
+        });
+        let endedSpanID: string | undefined;
+        let wasAppliedWhenPhaseEnded = false;
+        mockEndSpanWithAttributes.mockImplementation((spanID) => {
+            if (!spanID.startsWith(APPLY)) {
+                return;
+            }
+            endedSpanID = spanID;
+            wasAppliedWhenPhaseEnded = isApplied;
+        });
+        const request: OnyxRequest<typeof ONYXKEYS.HAS_LOADED_APP> = {
+            command: WRITE_COMMANDS.OPEN_APP,
+            data: {authToken: 'testToken', apiRequestType: CONST.API_REQUEST_TYPE.WRITE, shouldRetry: true},
+        };
+
+        // When it is replayed after reauthenticating
+        await Request.processWithMiddleware(request, true);
+        await waitForBatchedUpdates();
+
+        // Then the span the replay started is the one that ends, and only after the original call applied the response
+        expect(endedSpanID).toBe(startedSpanIdsFor(APPLY).at(0));
+        expect(wasAppliedWhenPhaseEnded).toBe(true);
     });
 
     it('ends the Search apply phase without waiting on an unrelated write flush', () => {

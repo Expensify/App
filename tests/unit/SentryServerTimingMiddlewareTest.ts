@@ -1,5 +1,5 @@
 import SentryServerTiming from '@libs/Middleware/SentryServerTiming';
-import {endSpanWithAttributes, startSpan} from '@libs/telemetry/activeSpans';
+import {cancelSpan, endSpanWithAttributes, startSpan} from '@libs/telemetry/activeSpans';
 
 import CONST from '@src/CONST';
 import type Request from '@src/types/onyx/Request';
@@ -83,6 +83,18 @@ describe('SentryServerTiming middleware', () => {
         await SentryServerTiming(Promise.resolve(buildResponse(8200)), request, false);
 
         expect(startSpan).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({attributes: expect.objectContaining({[CONST.TELEMETRY.ATTRIBUTE_UPDATE_ID_TO]: undefined})}));
+    });
+
+    it('discards the timing of an attempt the server rejected for an expired session', async () => {
+        // Given a reconnect sent with an expired authToken
+        const request = buildRequest('ReconnectApp', {updateIDFrom: 8102});
+
+        // When the server answers it with a 407
+        await SentryServerTiming(Promise.resolve({jsonCode: CONST.JSON_CODE.NOT_AUTHENTICATED}), request, false);
+
+        // Then its span is cancelled, because the request is sent again and a quick rejection would make the server look faster than it is
+        expect(cancelSpan).toHaveBeenCalledTimes(1);
+        expect(endSpanWithAttributes).not.toHaveBeenCalled();
     });
 
     it('gives overlapping reconnect requests their own span, so one does not cancel the other', async () => {
