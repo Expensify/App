@@ -35,6 +35,7 @@ import ConciergeChatHistoryToggle from '@pages/inbox/report/ConciergeChatHistory
 import {useReportActionsListActions, useReportActionsListState} from '@pages/inbox/report/ReportActionsListContext';
 import ReportActionsListHeader from '@pages/inbox/report/ReportActionsListHeader';
 import ReportActionsListPaddingView from '@pages/inbox/report/ReportActionsListPaddingView';
+import {ReportStationaryOverlay} from '@pages/inbox/report/ReportKeyboardAvoidingView';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -225,24 +226,26 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
 
     return (
         <>
-            {/* Pinned over the top of the list rather than laid out inside it, so scrolling the expense detail view
-                does not carry it out of sight. Renders nothing on the layouts the composer mount serves. */}
-            <MerchantRuleSuggestionBanner
-                reportID={reportID}
-                policyID={report?.policyID}
-                containerStyles={[styles.mh4, styles.mt2]}
-                overlayStyles={styles.merchantRuleCalloutOverlay}
-            />
-            <ReportActionsListFloatingMessageCounter
-                report={report}
-                hasNewMessages={!!unreadMarkerReportActionID}
-                isActive={isFloatingMessageCounterVisible}
-                onClick={scrollToBottomAndMarkReportAsRead}
-                actionBadge={shouldShowActionBadgePill ? reportAttributes?.actionBadge : undefined}
-                actionBadgeBrickRoadStatus={shouldShowActionBadgePill ? reportAttributes?.brickRoadStatus : undefined}
-                isActionBadgeTargetBelow={isActionBadgeBelowViewport}
-                onActionBadgePress={scrollToActionBadgeTarget}
-            />
+            <ReportStationaryOverlay>
+                {/* Pinned over the top of the list rather than laid out inside it, so scrolling the expense detail view
+                    does not carry it out of sight. Renders nothing on the layouts the composer mount serves. */}
+                <MerchantRuleSuggestionBanner
+                    reportID={reportID}
+                    policyID={report?.policyID}
+                    containerStyles={[styles.mh4, styles.mt2]}
+                    overlayStyles={styles.merchantRuleCalloutOverlay}
+                />
+                <ReportActionsListFloatingMessageCounter
+                    report={report}
+                    hasNewMessages={!!unreadMarkerReportActionID}
+                    isActive={isFloatingMessageCounterVisible}
+                    onClick={scrollToBottomAndMarkReportAsRead}
+                    actionBadge={shouldShowActionBadgePill ? reportAttributes?.actionBadge : undefined}
+                    actionBadgeBrickRoadStatus={shouldShowActionBadgePill ? reportAttributes?.brickRoadStatus : undefined}
+                    isActionBadgeTargetBelow={isActionBadgeBelowViewport}
+                    onActionBadgePress={scrollToActionBadgeTarget}
+                />
+            </ReportStationaryOverlay>
             <ReportActionsListPaddingView
                 report={report}
                 isReportArchived={isReportArchived}

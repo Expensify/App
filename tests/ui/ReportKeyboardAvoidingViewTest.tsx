@@ -1,14 +1,16 @@
-import {act, render, screen} from '@testing-library/react-native';
+import {act, render, screen, within} from '@testing-library/react-native';
 
 import useConciergeAskState from '@hooks/useConciergeAskState';
 import useIsFinancialReportOrExpenseThread from '@hooks/useIsFinancialReportOrExpenseThread';
 
-import ReportKeyboardAvoidingView from '@pages/inbox/report/ReportKeyboardAvoidingView';
+import ReportKeyboardAvoidingView, {ReportStationaryOverlay} from '@pages/inbox/report/ReportKeyboardAvoidingView';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 
 import {useIsFocused} from '@react-navigation/native';
 import React from 'react';
+import {View} from 'react-native';
+import {KeyboardController} from 'react-native-keyboard-controller';
 import Onyx from 'react-native-onyx';
 
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
@@ -21,8 +23,19 @@ jest.mock('@hooks/useThemeStyles', () => () => ({}));
 jest.mock('@hooks/useIsFinancialReportOrExpenseThread', () => jest.fn(() => false));
 jest.mock('@hooks/useConciergeAskState', () => jest.fn(() => ({shouldShowWelcome: false})));
 
+function getReport() {
+    return (
+        <ReportKeyboardAvoidingView reportID={REPORT_ID}>
+            <View testID="message" />
+            <ReportStationaryOverlay>
+                <View testID="overlay" />
+            </ReportStationaryOverlay>
+        </ReportKeyboardAvoidingView>
+    );
+}
+
 async function renderReport() {
-    render(<ReportKeyboardAvoidingView reportID={REPORT_ID}>{null}</ReportKeyboardAvoidingView>);
+    render(getReport());
     await waitForBatchedUpdatesWithAct();
 }
 
@@ -33,6 +46,7 @@ describe('ReportKeyboardAvoidingView', () => {
         jest.mocked(useIsFinancialReportOrExpenseThread).mockReturnValue(false);
         jest.mocked(useConciergeAskState).mockReturnValue(CHAT_STATE);
         jest.mocked(useIsFocused).mockReturnValue(true);
+        jest.mocked(KeyboardController.isVisible).mockReturnValue(false);
         await act(async () => {
             await Onyx.clear();
         });
@@ -50,6 +64,26 @@ describe('ReportKeyboardAvoidingView', () => {
         await renderReport();
 
         expect(screen.UNSAFE_getByProps({behavior: 'translate-with-padding', enabled: false})).toBeTruthy();
+    });
+
+    it('follows the keyboard until it closes when the report is left with the keyboard open', async () => {
+        await renderReport();
+        jest.mocked(KeyboardController.isVisible).mockReturnValue(true);
+        jest.mocked(useIsFocused).mockReturnValue(false);
+
+        screen.rerender(getReport());
+
+        expect(screen.UNSAFE_getByProps({behavior: 'translate-with-padding', enabled: true})).toBeTruthy();
+    });
+
+    it('keeps the overlay in place while the messages move', async () => {
+        await renderReport();
+
+        const movingView = within(screen.UNSAFE_getByProps({behavior: 'translate-with-padding'}));
+
+        expect(movingView.getByTestId('message')).toBeTruthy();
+        expect(movingView.queryByTestId('overlay')).toBeNull();
+        expect(screen.getByTestId('overlay')).toBeTruthy();
     });
 
     it('resizes an expense report', async () => {
