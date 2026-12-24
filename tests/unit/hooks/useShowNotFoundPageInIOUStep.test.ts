@@ -23,8 +23,9 @@ describe('useShowNotFoundPageInIOUStep', () => {
     it('should return false for report approver/manager', async () => {
         // Given an expense report and current user as the approver
         const currentUserAccountID = 123;
+        // Report ID 0 is the unreported expense ID, so this report takes another index to hold a reported expense
         const iouReport: Report = {
-            ...createRandomReport(0, undefined),
+            ...createRandomReport(2, undefined),
             type: CONST.REPORT.TYPE.EXPENSE,
             managerID: currentUserAccountID,
         };
