@@ -44,6 +44,7 @@ let mockShouldUseFlatNavigationBar = false;
 let mockShouldUseChipControls = false;
 let mockTopBarLabel: string | undefined;
 let mockPageControlsProps: InsightsFilterControlsProps | undefined;
+const mockExportDisabledStates: Array<boolean | undefined> = [];
 jest.mock('@components/Navigation/FlatNavigationBar/useShouldUseFlatNavigationBar', () => ({__esModule: true, default: () => mockShouldUseFlatNavigationBar}));
 jest.mock('@components/Navigation/TopBar', () => ({breadcrumbLabel}: {breadcrumbLabel: string}) => {
     mockTopBarLabel = breadcrumbLabel;
@@ -71,8 +72,9 @@ jest.mock('@react-navigation/native', () => ({
     useIsFocused: () => true,
 }));
 jest.mock('@pages/Insights/charts/InsightsChartWidget', () => ({__esModule: true, default: () => <MockText>Chart</MockText>}));
-jest.mock('@pages/Insights/controls/InsightsPageControls', () => (props: InsightsFilterControlsProps) => {
+jest.mock('@pages/Insights/controls/InsightsPageControls', () => (props: InsightsFilterControlsProps & {isExportDisabled?: boolean}) => {
     mockPageControlsProps = props;
+    mockExportDisabledStates.push(props.isExportDisabled);
     return <MockText>Page controls</MockText>;
 });
 jest.mock('@pages/Insights/controls/InsightsFlatNavControls', () => () => <MockText>Flat nav controls</MockText>);
@@ -385,6 +387,45 @@ describe('Insights Spend headline cache', () => {
 
         // Then the current total remains without a comparison against those rows
         expect(getHeadline()?.headlineSummary).toEqual({current: levelTwoSummary.current});
+    });
+});
+
+describe('Insights dashboard chart build', () => {
+    afterEach(() => {
+        jest.restoreAllMocks();
+        mockOnyxValues = () => undefined;
+        mockPageControlsProps = undefined;
+    });
+
+    it('renders a newly opened dashboard with pending charts first, and builds them in a later render', () => {
+        // Given an open Spend dashboard whose charts are built
+        mockLayout(false, false);
+        jest.spyOn(dashboardState, 'getDashboardState').mockReturnValue(dashboardState.INSIGHTS_DASHBOARD_STATE.READY);
+        const renderChart = jest.spyOn(chartWidgetModule, 'default');
+        const {rerender} = render(getDashboard());
+        const getPendingStates = (dashboardID: ValueOf<typeof CONST.INSIGHTS.DASHBOARD>) =>
+            renderChart.mock.calls.filter(([props]) => props.isHeadline && props.dashboardID === dashboardID).map(([props]) => props.isBuildPending);
+        expect(getPendingStates(CONST.INSIGHTS.DASHBOARD.SPEND)).toEqual([true, false]);
+
+        // When the user switches to Efficiency
+        rerender(getDashboard(CONST.INSIGHTS.DASHBOARD.EFFICIENCY));
+
+        // Then its charts wait for a second render, so the tab changes before they are built
+        expect(getPendingStates(CONST.INSIGHTS.DASHBOARD.EFFICIENCY)).toEqual([true, false]);
+    });
+
+    it('keeps the export disabled until the charts are built', () => {
+        // Given a Spend dashboard with everything loaded, so only the deferred build can hold the export back
+        mockLayout(false, false);
+        jest.spyOn(dashboardState, 'getDashboardState').mockReturnValue(dashboardState.INSIGHTS_DASHBOARD_STATE.READY);
+        mockExportDisabledStates.length = 0;
+
+        // When the user opens it
+        render(getDashboard());
+
+        // Then the export starts disabled and is enabled after the build, because pending charts would export as blank plots
+        expect(mockExportDisabledStates.at(0)).toBe(true);
+        expect(mockExportDisabledStates.at(-1)).toBe(false);
     });
 });
 

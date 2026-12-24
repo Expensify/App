@@ -9,8 +9,9 @@ import Log from '@libs/Log';
 
 import type {InsightsDashboardID} from '@src/types/onyx';
 
-import {useCallback, useRef, useState} from 'react';
+import {useRef, useState} from 'react';
 
+import type ExportInsightsDashboard from './exportInsightsDashboard/types';
 import type {CopyInsightsChart, InsightsCaptureRef} from './exportInsightsDashboard/types';
 import type {InsightsFilters} from './insightsFilters';
 
@@ -24,6 +25,24 @@ function waitForChartCapture(): Promise<void> {
     });
 }
 
+type CaptureTarget = 'dashboard' | 'chart';
+
+/** Runs the clean-up even when the task fails. Kept outside the hook because React Compiler doesn't compile `finally`. */
+async function runWithCleanup(task: () => Promise<void>, cleanUp: () => void) {
+    try {
+        await task();
+    } finally {
+        cleanUp();
+    }
+}
+
+/** Loads the exporter only when it is needed. Kept outside the hook because React Compiler doesn't compile `import()`. */
+async function captureDashboard(params: Parameters<ExportInsightsDashboard>[0]) {
+    await waitForChartCapture();
+    const {default: exportInsightsDashboard} = await import('./exportInsightsDashboard');
+    await exportInsightsDashboard(params);
+}
+
 function useInsightsExport(dashboardID: InsightsDashboardID, filters: InsightsFilters) {
     const {showConfirmModal} = useConfirmModal();
     const {translate} = useLocalize();
@@ -32,10 +51,10 @@ function useInsightsExport(dashboardID: InsightsDashboardID, filters: InsightsFi
     const controlsRef: InsightsCaptureRef = useRef(null);
     const contentRef: InsightsCaptureRef = useRef(null);
     const [loadingCharts, setLoadingCharts] = useState<Set<string>>(() => new Set());
-    const [captureTarget, setCaptureTarget] = useState<'dashboard' | 'chart' | null>(null);
+    const [captureTarget, setCaptureTarget] = useState<CaptureTarget | null>(null);
     const captureInFlight = useRef(false);
 
-    const reportLoading = useCallback((id: string, isLoading: boolean) => {
+    const reportLoading = (id: string, isLoading: boolean) => {
         setLoadingCharts((current) => {
             if (current.has(id) === isLoading) {
                 return current;
@@ -48,20 +67,21 @@ function useInsightsExport(dashboardID: InsightsDashboardID, filters: InsightsFi
             }
             return next;
         });
-    }, []);
+    };
+    const isCapturing = captureTarget !== null;
+    // Every chart reads this context, so a new object would render all of them again
+    const captureContext = {isCapturing, reportLoading};
 
-    const runCapture = async (target: NonNullable<typeof captureTarget>, capture: () => Promise<void>) => {
+    const runCapture = async (target: CaptureTarget, capture: () => Promise<void>) => {
         if (captureInFlight.current) {
             return;
         }
         captureInFlight.current = true;
         setCaptureTarget(target);
-        try {
-            await capture();
-        } finally {
+        await runWithCleanup(capture, () => {
             captureInFlight.current = false;
             setCaptureTarget(null);
-        }
+        });
     };
 
     const exportDashboard = async () => {
@@ -69,11 +89,9 @@ function useInsightsExport(dashboardID: InsightsDashboardID, filters: InsightsFi
             return;
         }
         try {
-            await runCapture('dashboard', async () => {
-                await waitForChartCapture();
-                const {default: exportInsightsDashboard} = await import('./exportInsightsDashboard');
-                await exportInsightsDashboard({headerRef, controlsRef, contentRef, backgroundColor: theme.appBG, fileName: getInsightsExportFileName(dashboardID, filters.date, translate)});
-            });
+            await runCapture('dashboard', () =>
+                captureDashboard({headerRef, controlsRef, contentRef, backgroundColor: theme.appBG, fileName: getInsightsExportFileName(dashboardID, filters.date, translate)}),
+            );
         } catch (error) {
             Log.warn('[Insights] Could not export dashboard', {error: getErrorMessage(error)});
             showConfirmModal({
@@ -105,7 +123,7 @@ function useInsightsExport(dashboardID: InsightsDashboardID, filters: InsightsFi
         isLoading: loadingCharts.size > 0,
         exportDashboard,
         copyChartImage: canCopyInsightsChartImage() ? copyChartImage : undefined,
-        captureContext: {isCapturing: captureTarget !== null, reportLoading},
+        captureContext,
     };
 }
 

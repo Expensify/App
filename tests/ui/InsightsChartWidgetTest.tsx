@@ -17,7 +17,7 @@ import {INSIGHTS_CHART_STATE} from '@libs/resolveInsightsChartData';
 import {buildSearchQueryJSON, getFilterFromQuery} from '@libs/SearchQueryUtils';
 
 import InsightsChartWidget from '@pages/Insights/charts/InsightsChartWidget';
-import type {InsightsViolationStage} from '@pages/Insights/dashboardSpecs';
+import type {InsightsChartStage, InsightsViolationStage} from '@pages/Insights/dashboardSpecs';
 import INSIGHTS_DASHBOARD_SPECS from '@pages/Insights/dashboardSpecs';
 import type {CopyInsightsChart} from '@pages/Insights/exportInsightsDashboard/types';
 import {getExclusionsSearchKey} from '@pages/Insights/insightsExclusions';
@@ -29,7 +29,8 @@ import useInsightsChartData from '@pages/Insights/useInsightsChartData';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
-import type {InsightsDashboardID} from '@src/types/onyx';
+import type {InsightsDashboardID, SearchResults} from '@src/types/onyx';
+import type {InsightsHeadlineSummary} from '@src/types/onyx/InsightsDashboard';
 
 import type {View} from 'react-native';
 
@@ -38,6 +39,7 @@ import React from 'react';
 import Onyx from 'react-native-onyx';
 
 import currencyList from '../unit/currencyList.json';
+import createMock from '../utils/createMock';
 import {translateLocal} from '../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
@@ -93,11 +95,16 @@ function renderWidget({
     asOfDate,
     isWorkspaceControlShown = true,
     isAwaitingData,
+    isBuildPending,
+    snapshot,
     eligiblePolicyIDs,
     onCopyChartImage,
     handledByStage,
     violationStage,
     onViolationStageChange,
+    stages,
+    isHeadline,
+    headlineSummary,
     filters = FILTERS,
     controls,
     children,
@@ -109,11 +116,16 @@ function renderWidget({
     asOfDate?: string;
     isWorkspaceControlShown?: boolean;
     isAwaitingData?: boolean;
+    isBuildPending?: boolean;
+    snapshot?: SearchResults;
     eligiblePolicyIDs?: string[];
     onCopyChartImage?: CopyInsightsChart;
     handledByStage?: InsightsHandledByStage;
     violationStage?: InsightsViolationStage;
     onViolationStageChange?: (stage: InsightsViolationStage) => void;
+    stages?: InsightsChartStage[];
+    isHeadline?: boolean;
+    headlineSummary?: InsightsHeadlineSummary;
     filters?: InsightsFilters;
     controls?: React.ReactNode;
 }> = {}) {
@@ -124,12 +136,15 @@ function renderWidget({
                     dashboardID={dashboardID}
                     chart={chart}
                     queryJSON={queryJSON}
-                    snapshot={undefined}
+                    snapshot={snapshot}
                     previousPeriodQueryJSON={undefined}
                     previousPeriodSnapshot={undefined}
                     average={undefined}
                     isAverageLoaded={undefined}
                     isAwaitingData={isAwaitingData}
+                    isBuildPending={isBuildPending}
+                    isHeadline={isHeadline}
+                    headlineSummary={headlineSummary}
                     eligiblePolicyIDs={eligiblePolicyIDs}
                     filters={filters}
                     insightsScope={{searchKey: INSIGHTS_DASHBOARD_SPECS[CONST.INSIGHTS.DASHBOARD.SPEND].searchKey, policyIDs: [], date: filters.date, groupCurrency: filters.groupCurrency}}
@@ -141,6 +156,7 @@ function renderWidget({
                     handledByStage={handledByStage}
                     violationStage={violationStage}
                     onViolationStageChange={onViolationStageChange}
+                    stages={stages}
                 >
                     {!!controls && <InsightsChartWidget.Controls>{controls}</InsightsChartWidget.Controls>}
                     {children}
@@ -667,5 +683,102 @@ describe('Insights chart exclusions', () => {
         expect(screen.getByText('All spenders are excluded')).toBeOnTheScreen();
         expect(screen.queryByTestId(`insightsChartEmptyState-${CONST.INSIGHTS.GRAPH.TOP_SPENDERS}`)).toBeNull();
         expect(screen.getByText('Edit exclusions')).toBeOnTheScreen();
+    });
+});
+
+describe('Insights chart whose build is pending', () => {
+    const februaryGroup = `${CONST.SEARCH.GROUP_PREFIX}february` as const;
+    const LOADED_SNAPSHOT = createMock<SearchResults>({data: {[februaryGroup]: {count: 2, total: 12345}}});
+
+    beforeAll(() => Onyx.init({keys: ONYXKEYS}));
+
+    beforeEach(() => {
+        jest.mocked(SearchChartView).mockClear();
+        jest.mocked(WidgetHeaderMenu).mockClear();
+        chartCaptureLoading.mockClear();
+    });
+
+    afterEach(() => Onyx.clear());
+
+    it.each([CONST.SEARCH.VIEW.LINE, CONST.SEARCH.VIEW.TABLE])('shows a blank %s in a card that keeps its menu', async (view) => {
+        // Given a chart whose rows are in Onyx, where only the grouping of those rows is left to do
+        jest.mocked(useInsightsChartData).mockReturnValue({data: [], state: INSIGHTS_CHART_STATE.LOADING, comparison: undefined});
+
+        // When its card renders before the deferred build
+        renderWidget({chart: {...CHART, view}, isBuildPending: true, snapshot: LOADED_SNAPSHOT});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then no rows are grouped and no chart is mounted, because either would hold up the tab press
+        expect(jest.mocked(useInsightsChartData).mock.lastCall?.[0].snapshot).toBeUndefined();
+        expect(SearchChartView).not.toHaveBeenCalled();
+        expect(screen.getByTestId('InsightsPendingPlot', {includeHiddenElements: true})).toBeTruthy();
+        // Then the header doesn't jump when the chart lands, and no loading report renders the dashboard again
+        expect(jest.mocked(WidgetHeaderMenu).mock.lastCall?.[0].menuItems.map((item) => item.text)).toEqual(['View on Spend']);
+        expect(chartCaptureLoading).not.toHaveBeenCalledWith(expect.anything(), true);
+    });
+
+    it('lays out the legend of a stacked chart', async () => {
+        // Given the stacked Workflow efficiency chart, whose legend sits above the plot and can wrap on a phone
+        const chart = INSIGHTS_DASHBOARD_SPECS[CONST.INSIGHTS.DASHBOARD.EFFICIENCY].headlineChart;
+        jest.mocked(useInsightsChartData).mockReturnValue({data: [], state: INSIGHTS_CHART_STATE.LOADING, comparison: undefined});
+
+        const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+
+        // When its card renders before the deferred build with Compare on
+        renderWidget({
+            dashboardID: CONST.INSIGHTS.DASHBOARD.EFFICIENCY,
+            chart,
+            stages: chart.stages,
+            isBuildPending: true,
+            snapshot: LOADED_SNAPSHOT,
+            filters: {...FILTERS, compare: CONST.SEARCH.COMPARE.PREVIOUS_PERIOD},
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the hidden legend takes its space, because the cards below would jump when the chart lands otherwise
+        const pendingPlot = within(screen.getByTestId('InsightsPendingPlot', {includeHiddenElements: true}));
+        expect(pendingPlot.getByText('Submitted', {includeHiddenElements: true})).toBeTruthy();
+        expect(pendingPlot.getByText('Previous period', {includeHiddenElements: true})).toBeTruthy();
+        // Then both periods' stages have their own keys, because they share one list and React may drop or repeat items with the same key
+        expect(consoleError).not.toHaveBeenCalledWith(expect.stringContaining('same key'), expect.anything());
+        consoleError.mockRestore();
+    });
+
+    it('shows the total of a headline chart', async () => {
+        // Given a headline chart with a total in Onyx, which needs no grouped rows
+        jest.mocked(useInsightsChartData).mockReturnValue({data: [], state: INSIGHTS_CHART_STATE.LOADING, comparison: undefined});
+
+        // When its card renders before the deferred build
+        renderWidget({isHeadline: true, headlineSummary: {current: {total: 12300, expenseCount: 3}}, isBuildPending: true, snapshot: LOADED_SNAPSHOT});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the total already shows, because it is the first thing the user looks for and takes no time to build
+        expect(screen.getByText(/3 expenses/)).toBeOnTheScreen();
+        expect(screen.getByTestId('InsightsPendingPlot', {includeHiddenElements: true})).toBeTruthy();
+    });
+
+    it('shows the notes below the plot', async () => {
+        // Given a chart with a note, which doesn't depend on the grouped rows
+        jest.mocked(useInsightsChartData).mockReturnValue({data: [], state: INSIGHTS_CHART_STATE.LOADING, comparison: undefined});
+
+        // When its card renders before the deferred build
+        renderWidget({isBuildPending: true, snapshot: LOADED_SNAPSHOT, children: <Text>Chart note</Text>});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the note already shows, because adding it with the chart would push the cards below down
+        expect(screen.getByText('Chart note')).toBeOnTheScreen();
+    });
+
+    it('shows the empty state right away', async () => {
+        // Given a chart whose snapshot holds no expenses, so there is nothing slow to build
+        jest.mocked(useInsightsChartData).mockReturnValue({data: [], state: INSIGHTS_CHART_STATE.EMPTY, comparison: undefined});
+
+        // When its card renders before the deferred build
+        renderWidget({isBuildPending: true, snapshot: createMock<SearchResults>({data: {}})});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the user sees the empty state instead of a blank plot that never fills
+        expect(screen.getByTestId(`insightsChartEmptyState-${CHART.graphKey}`)).toBeOnTheScreen();
+        expect(screen.queryByTestId('InsightsPendingPlot', {includeHiddenElements: true})).toBeNull();
     });
 });

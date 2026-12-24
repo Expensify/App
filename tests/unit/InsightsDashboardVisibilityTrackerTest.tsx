@@ -23,6 +23,7 @@ type Step = {
     isTabVisible?: boolean;
     requestKey?: string;
     shouldRefreshHeadline?: boolean;
+    isChartBuildPending?: boolean;
 };
 
 const FILTERS = {...DEFAULT_INSIGHTS_FILTERS[CONST.INSIGHTS.DASHBOARD.SPEND], groupCurrency: CONST.CURRENCY.USD};
@@ -41,15 +42,18 @@ describe('InsightsDashboardVisibilityTracker', () => {
         ['does not request again when a side panel takes focus and leaves the dashboard visible', [{}, {isFocused: false}], [1, 1]],
         ['requests again when the side panel closes and the dashboard regains focus', [{}, {isFocused: false}, {isFocused: true}], [1, 1, 2]],
         ['requests again when the request key changes', [{}, {requestKey: 'other-query'}], [1, 2]],
+        ['holds the request until the deferred charts are built', [{isChartBuildPending: true}, {}], [0, 1]],
+        ['requests a newly opened dashboard once, after its charts are built', [{}, {requestKey: 'other-query', isChartBuildPending: true}, {requestKey: 'other-query'}], [1, 1, 2]],
         ['requests again when the headline needs a refresh for the same request key', [{}, {shouldRefreshHeadline: true}], [1, 2]],
     ])('%s', (_description, steps, expectedCallCounts) => {
         // Given a tracker for the Spend dashboard whose request is a mock, so each request it sends is counted
         const requestDashboard = jest.fn();
-        const renderTracker = ({requestKey = 'query', shouldRefreshHeadline = false}: Step) => (
+        const renderTracker = ({requestKey = 'query', shouldRefreshHeadline = false, isChartBuildPending = false}: Step) => (
             <InsightsDashboardVisibilityTracker
                 dashboardID={CONST.INSIGHTS.DASHBOARD.SPEND}
                 requestKey={requestKey}
                 isOffline={false}
+                isChartBuildPending={isChartBuildPending}
                 shouldRefreshHeadline={shouldRefreshHeadline}
                 requestDashboard={requestDashboard}
                 loadKey="load"
