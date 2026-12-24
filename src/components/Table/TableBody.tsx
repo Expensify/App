@@ -42,6 +42,7 @@ import {
     shouldUseTableSemantics,
 } from './tableAccessibility';
 import {TableRowSemanticIDContext, useTableContext} from './TableContext';
+import useSelectionAnnouncement from './useSelectionAnnouncement';
 import useTableKeyboardNavigation from './useTableKeyboardNavigation';
 
 /**
@@ -588,6 +589,8 @@ function TableBody(props: TableBodyProps) {
         'shouldShowLoadingIndicator' in noResultsStateProps &&
         noResultsStateProps.shouldShowLoadingIndicator === true;
     useDebouncedAccessibilityAnnouncement(emptyMessage, isEmptyResult && !isAsyncSearchInFlight, activeSearchString);
+    // Called here and not in the list, which is gone once the last row is deleted.
+    useSelectionAnnouncement();
 
     // Keep the body mounted when a page header or list empty state must remain visible without rows.
     if ((isEmptyResult || isDefaultViewEmpty || !originalDataLength) && !doesBodyRenderWhenEmpty(listProps, listHeaderElement)) {
