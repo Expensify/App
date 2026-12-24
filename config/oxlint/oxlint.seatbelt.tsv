@@ -567,7 +567,6 @@
 "../../src/libs/ReportUtils.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	12
 "../../src/libs/ReportUtils.ts"	"import/no-cycle"	2
 "../../src/libs/ReportUtils.ts"	"rulesdir/no-onyx-connect"	11
-"../../src/libs/RequireFieldsRulesUtils.ts"	"oxc/no-accumulating-spread"	1
 "../../src/libs/SearchQueryUtils.ts"	"unicorn/prefer-string-replace-all"	1
 "../../src/libs/SearchUIUtils.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	2
 "../../src/libs/SearchUIUtils.ts"	"no-restricted-imports"	1
