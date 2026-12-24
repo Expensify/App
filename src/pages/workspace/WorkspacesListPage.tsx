@@ -66,7 +66,7 @@ import {
     createWorkspaceListPoliciesSelector,
 } from '@src/selectors/Policy';
 
-import {useIsFocused, useRoute} from '@react-navigation/native';
+import {useFocusEffect, useIsFocused, useRoute} from '@react-navigation/native';
 import React, {useEffect, useEffectEvent, useRef, useState} from 'react';
 import {View} from 'react-native';
 
@@ -244,16 +244,23 @@ function WorkspacesListPage() {
         }
     }
 
+    // The scroll effects below only apply while the list screen is focused. useFocusEffect runs them on focus and when
+    // their inputs change while focused, without the re-render on every focus change that a focus read would cause.
     const duplicateWorkspacePolicyID = duplicateWorkspace?.policyID;
-    useEffect(() => {
-        const duplicatedWSPolicyID = duplicateWorkspacePolicyID;
-        const filteredWorkspaces = tableRef.current?.getProcessedData() ?? [];
-
-        if (!duplicatedWSPolicyID || !filteredWorkspaces.length || !isFocused) {
+    useFocusEffect(() => {
+        // Reading the row count makes React Compiler re-create this effect when rows land, so a duplicate that reaches
+        // the list after its ID is set still gets scrolled to
+        if (!duplicateWorkspacePolicyID || !workspaceRows.length) {
             return;
         }
 
-        const duplicateWorkspaceIndex = filteredWorkspaces.findIndex((workspace) => workspace.policyID === duplicatedWSPolicyID);
+        const filteredWorkspaces = tableRef.current?.getProcessedData() ?? [];
+
+        if (!filteredWorkspaces.length) {
+            return;
+        }
+
+        const duplicateWorkspaceIndex = filteredWorkspaces.findIndex((workspace) => workspace.policyID === duplicateWorkspacePolicyID);
 
         if (duplicateWorkspaceIndex < 0) {
             return;
@@ -265,18 +272,21 @@ function WorkspacesListPage() {
         });
 
         return () => handle.cancel();
-    }, [duplicateWorkspacePolicyID, isFocused, workspaceRows.length]);
+    });
 
     // Scroll to the top when the list gets its first workspace, so it's visible. On web, returning from the create
     // flow restores the scroll position the empty list had (it was scrolled down to reach the "New workspace" button),
     // which would otherwise hide the new row — so reset after the navigation transition, once that restore has run.
+    // The list can become empty while another screen is focused, so that is tracked outside the focus effect.
     const wasWorkspaceListEmptyRef = useRef(workspaceRows.length === 0);
     useEffect(() => {
-        if (workspaceRows.length === 0) {
-            wasWorkspaceListEmptyRef.current = true;
+        if (workspaceRows.length !== 0) {
             return;
         }
-        if (!wasWorkspaceListEmptyRef.current || !isFocused) {
+        wasWorkspaceListEmptyRef.current = true;
+    }, [workspaceRows.length]);
+    useFocusEffect(() => {
+        if (workspaceRows.length === 0 || !wasWorkspaceListEmptyRef.current) {
             return;
         }
         wasWorkspaceListEmptyRef.current = false;
@@ -284,7 +294,7 @@ function WorkspacesListPage() {
             callback: () => tableRef.current?.scrollToOffset({offset: 0, animated: false}),
         });
         return () => handle.cancel();
-    }, [workspaceRows.length, isFocused]);
+    });
 
     useEffect(() => {
         if (isLoadingBill) {

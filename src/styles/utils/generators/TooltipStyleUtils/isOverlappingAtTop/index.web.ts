@@ -1,3 +1,5 @@
+import isHTMLElement from '@libs/isHTMLElement';
+
 import type IsOverlappingAtTop from './types';
 
 /**
@@ -31,7 +33,7 @@ const isOverlappingAtTop: IsOverlappingAtTop = (tooltip, xOffset, yOffset, toolt
     const elementAtTargetCenterX = document.elementFromPoint(targetCenterX, yOffset);
 
     // Ensure it's not the already rendered element of this very tooltip, so the tooltip doesn't try to "avoid" itself
-    if (!elementAtTargetCenterX || ('contains' in tooltip && (tooltip as HTMLDivElement).contains(elementAtTargetCenterX))) {
+    if (!elementAtTargetCenterX || (isHTMLElement(tooltip) && tooltip.contains(elementAtTargetCenterX))) {
         return false;
     }
 
