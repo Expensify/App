@@ -3,7 +3,7 @@ import {useDelegateNoAccessActions, useDelegateNoAccessState} from '@components/
 import {useMoneyReportHeaderModals} from '@components/MoneyReportHeaderModalsContext';
 import {usePaymentAnimationsContext} from '@components/PaymentAnimationsContext';
 import {useSearchQueryContext, useSearchResultsContext} from '@components/Search/SearchContext';
-import AnimatedSettlementButton from '@components/SettlementButton/AnimatedSettlementButton';
+import SettlementButton from '@components/SettlementButton';
 import type {PaymentActionParams} from '@components/SettlementButton/types';
 
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
@@ -32,7 +32,6 @@ import {getTotalAmountForIOUReportPreviewButton} from '@libs/MoneyRequestReportU
 import {getIsOffline} from '@libs/NetworkState';
 import {isTrackOnboardingChoice} from '@libs/OnboardingUtils';
 import {selectPartiallySetupBankAccount} from '@libs/PaymentUtils';
-import {hasDynamicExternalWorkflow} from '@libs/PolicyUtils';
 import {canIOUBePaid as canIOUBePaidAction, hasHeldExpensesFromTransactions as hasHeldExpensesReportUtils, hasUpdatedTotal, isInvoiceReport as isInvoiceReportUtil} from '@libs/ReportUtils';
 
 import {payInvoice} from '@userActions/IOU/PayMoneyRequest';
@@ -59,7 +58,7 @@ type PayPrimaryActionProps = {
 function SettlementPayPrimaryAction({reportID, chatReportID, isDisabled}: PayPrimaryActionProps) {
     const {isBetaEnabled} = usePermissions();
     const {payWithWiseQuote} = usePayWithWiseQuote();
-    const {isPaidAnimationRunning, isApprovedAnimationRunning, stopAnimation, startAnimation} = usePaymentAnimationsContext();
+    const {startPaidAnimation} = usePaymentAnimationsContext();
     const {isOffline} = useNetwork();
     const {translate} = useLocalize();
     const {accountID, email, displayName, login: currentUserLogin, localCurrencyCode} = useCurrentUserPersonalDetails();
@@ -117,7 +116,7 @@ function SettlementPayPrimaryAction({reportID, chatReportID, isDisabled}: PayPri
             isChatReportArchived,
             invoiceReceiverPolicy,
         );
-    const shouldShowPayButton = isPaidAnimationRunning || canIOUBePaid || onlyShowPayElsewhere;
+    const shouldShowPayButton = canIOUBePaid || onlyShowPayElsewhere;
     const canAllowSettlement = hasUpdatedTotal(moneyRequestReport, policy);
     const totalAmount = getTotalAmountForIOUReportPreviewButton(moneyRequestReport, policy, CONST.REPORT.PRIMARY_ACTIONS.PAY, nonPendingDeleteTransactions, convertToDisplayString);
     const isAnyTransactionOnHold = hasHeldExpensesReportUtils(transactions);
@@ -164,7 +163,7 @@ function SettlementPayPrimaryAction({reportID, chatReportID, isDisabled}: PayPri
                 paymentType: type,
                 paymentMethod,
                 methodID,
-                onConfirm: () => startAnimation(),
+                onConfirm: startPaidAnimation,
             });
             return;
         }
@@ -183,7 +182,7 @@ function SettlementPayPrimaryAction({reportID, chatReportID, isDisabled}: PayPri
         const isTrackIntentUser = isTrackOnboardingChoice(introSelected?.choice);
 
         if (isInvoiceReport) {
-            startAnimation();
+            startPaidAnimation();
             payInvoice({
                 bankAccountList,
                 isASAPSubmitBetaEnabled: isBetaEnabled(CONST.BETAS.ASAP_SUBMIT),
@@ -215,7 +214,7 @@ function SettlementPayPrimaryAction({reportID, chatReportID, isDisabled}: PayPri
 
         if (paymentMethod === CONST.PAYMENT_METHODS.ABA) {
             if (moneyRequestReport?.reportID) {
-                payReportsViaABA([moneyRequestReport], policy, {onPaid: startAnimation});
+                payReportsViaABA([moneyRequestReport], policy, {onPaid: startPaidAnimation});
             }
             return;
         }
@@ -240,7 +239,7 @@ function SettlementPayPrimaryAction({reportID, chatReportID, isDisabled}: PayPri
             ownerBillingGracePeriodEnd,
             methodID: type === CONST.IOU.PAYMENT_TYPE.VBBA ? methodID : undefined,
             isWiseReimbursementsBetaEnabled: isBetaEnabled(CONST.BETAS.WISE_REIMBURSEMENTS),
-            onPaid: startAnimation,
+            onPaid: startPaidAnimation,
             onPaymentSent: refreshSearch,
             chatReportActions: getChatReportActions(false),
             delegateAccountID,
@@ -252,15 +251,9 @@ function SettlementPayPrimaryAction({reportID, chatReportID, isDisabled}: PayPri
     };
 
     return (
-        <AnimatedSettlementButton
+        <SettlementButton
             sentryLabel={CONST.SENTRY_LABEL.REPORT.MONEY_REPORT_HEADER_PRIMARY_ACTION.PAY}
-            isPaidAnimationRunning={isPaidAnimationRunning}
-            isApprovedAnimationRunning={isApprovedAnimationRunning}
-            isDEWApproval={hasDynamicExternalWorkflow(policy)}
-            reportID={moneyRequestReport?.reportID}
-            onAnimationFinish={stopAnimation}
             formattedAmount={totalAmount}
-            canIOUBePaid
             onlyShowPayElsewhere={onlyShowPayElsewhere}
             currency={moneyRequestReport?.currency}
             policyID={moneyRequestReport?.policyID}
