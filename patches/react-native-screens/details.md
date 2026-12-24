@@ -179,3 +179,13 @@
 - Upstream PR/issue: not reported, because it exists only to serve patch 017 and goes away with it.
 - E/App issue: [#104203](https://github.com/Expensify/App/issues/104203)
 - PR introducing patch: [#104727](https://github.com/Expensify/App/pull/104727)
+
+### [react-native-screens+4.31.0+019+ios-prevented-swipe-back-does-not-start.patch](react-native-screens+4.31.0+019+ios-prevented-swipe-back-does-not-start.patch)
+
+- Reason: iOS only. A screen that blocks leaving (`usePreventRemove`, which sets `preventNativeDismiss`) cancels a back button tap before its transition starts, but `gestureRecognizerShouldBegin` never looked at `preventNativeDismiss`. A swipe back ran to the end: the screen slid away, was detached and reattached, and only then was JS told the dismissal was cancelled, so the "Discard changes?" prompt opened after a flicker. The swipe also hid the keyboard as it started, which blurred the focused input. The inline fields of the expense view save on blur, so nothing was unsaved by the time navigation asked and no prompt showed at all. The patch refuses the swipe when the top screen has `preventNativeDismiss` and reports the cancelled dismissal right away, so the screen stays put, the keyboard stays up and the prompt opens at once.
+  - It covers every recognizer the stack is the delegate of: UIKit's edge swipe, the iOS 26 `interactiveContentPopGestureRecognizer`, and the stack's own pan and edge recognizers.
+  - One swipe reaches several recognizers, of the stack and of the stacks it is nested in (React Navigation marks the parent routes as prevented too), so only the first one to refuse it reports the cancel. The flag is shared by all stacks and cleared when the next touch begins.
+  - A full screen pan (the stack's own pan recognizer and the iOS 26 `interactiveContentPopGestureRecognizer`) can ask to begin whichever way it moves, so one that is not moving back (a vertical scroll, a swipe forward) is refused without a report.
+- Upstream PR/issue: not reported yet.
+- E/App issue: [#110964](https://github.com/Expensify/App/issues/110964)
+- PR introducing patch: not opened yet.
