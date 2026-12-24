@@ -119,8 +119,6 @@ function CreateBillPageContent({receiverEmail}: CreateBillPageContentProps) {
                 onSubmit={submit}
                 submitButtonText={translate('billPay.createBill')}
                 enabledWhenOffline
-                // Opening the currency picker blurs the amount input, so pause blur validation while it is open.
-                shouldValidateOnBlur={!isCurrencyPickerVisible}
                 shouldUseStrictHtmlTagValidation
             >
                 <View style={styles.mhn5}>
@@ -151,6 +149,7 @@ function CreateBillPageContent({receiverEmail}: CreateBillPageContentProps) {
                         currency={currency}
                         shouldShowCurrencyButton
                         currencyButtonAccessibilityLabel={`${translate('common.currency')}, ${currency}`}
+                        isCurrencyPickerVisible={isCurrencyPickerVisible}
                         onCurrencyButtonPress={() => setIsCurrencyPickerVisible(true)}
                     />
                     <InputWrapper

@@ -9,6 +9,7 @@ import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
 import type * as NativeNavigation from '@react-navigation/native';
@@ -274,6 +275,69 @@ describe('AmountFormInline', () => {
             // Then the custom button label renders
             expect(screen.getByText('hours')).toBeOnTheScreen();
             expect(screen.queryByText('USD')).toBeNull();
+        });
+
+        it('skips forwarding blur while the currency picker is opening or open and resumes after it closes', async () => {
+            // Given a focused AmountFormInline with a currency button and an onBlur callback
+            const onBlur = jest.fn();
+            const onCurrencyButtonPress = jest.fn();
+            const {rerender} = renderForm({
+                value: '',
+                currency: CONST.CURRENCY.USD,
+                label: 'Amount',
+                shouldShowCurrencyButton: true,
+                isCurrencyPickerVisible: false,
+                onCurrencyButtonPress,
+                onBlur,
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            const input = screen.getByLabelText('Amount');
+            fireEvent(input, 'focus');
+
+            // When the user presses the currency button and the input blurs before the picker visibility prop commits
+            fireEvent.press(screen.getByText(CONST.CURRENCY.USD));
+            fireEvent(input, 'blur');
+
+            // Then onBlur is not forwarded
+            expect(onBlur).not.toHaveBeenCalled();
+
+            // When the picker stays visible and another blur fires
+            rerender(
+                wrapForm({
+                    value: '',
+                    currency: CONST.CURRENCY.USD,
+                    label: 'Amount',
+                    shouldShowCurrencyButton: true,
+                    isCurrencyPickerVisible: true,
+                    onCurrencyButtonPress,
+                    onBlur,
+                }),
+            );
+            await waitForBatchedUpdatesWithAct();
+            fireEvent(input, 'blur');
+
+            // Then onBlur is still not forwarded
+            expect(onBlur).not.toHaveBeenCalled();
+
+            // When the picker closes and the user focuses and blurs the input normally
+            rerender(
+                wrapForm({
+                    value: '',
+                    currency: CONST.CURRENCY.USD,
+                    label: 'Amount',
+                    shouldShowCurrencyButton: true,
+                    isCurrencyPickerVisible: false,
+                    onCurrencyButtonPress,
+                    onBlur,
+                }),
+            );
+            await waitForBatchedUpdatesWithAct();
+            fireEvent(input, 'focus');
+            fireEvent(input, 'blur');
+
+            // Then onBlur forwards normally
+            expect(onBlur).toHaveBeenCalledTimes(1);
         });
     });
 
