@@ -5952,7 +5952,8 @@ describe('TransactionUtils', () => {
                 expect(result.change.merchant?.length).toBeGreaterThan(1);
             });
 
-            it('should handle multiple duplicate transactions with mixed fields', () => {
+            it('should keep the review step order and show category choices in workspace order', () => {
+                // Given duplicates that encounter categories in a different order from the workspace
                 const reviewingTransaction = generateTransaction({
                     merchant: 'Starbucks',
                     category: 'Food',
@@ -5978,14 +5979,17 @@ describe('TransactionUtils', () => {
                 };
 
                 const policyCategories = {
-                    Food: {name: 'Food', enabled: true},
                     Travel: {name: 'Travel', enabled: true},
+                    Food: {name: 'Food', enabled: true},
                 };
 
+                // When comparing the fields for review
                 const result = compareDuplicateTransactionFields({}, reviewingTransaction, duplicates, mockReport, undefined, policy, policyCategories);
 
+                // Then the review still visits category before billable and shows the workspace's category order
                 expect(result.keep.merchant).toBe('Starbucks');
-                expect(result.change.category).toEqual(expect.arrayContaining(['Food', 'Travel']));
+                expect(Object.keys(result.change)).toEqual(['category', 'billable']);
+                expect(result.change.category).toEqual(['Travel', 'Food']);
                 expect(result.change.billable).toEqual(expect.arrayContaining([true, false]));
             });
         });
