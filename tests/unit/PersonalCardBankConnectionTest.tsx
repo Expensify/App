@@ -111,7 +111,7 @@ describe('BankConnection (personal cards, web)', () => {
 
         // When the backend holds the connection because it would add several cards
         await act(async () => {
-            await Onyx.merge(ONYXKEYS.ADD_NEW_PERSONAL_CARD, {pendingImport: {cardCount: 2}});
+            await Onyx.merge(ONYXKEYS.ADD_NEW_PERSONAL_CARD, {pendingImport: {cardCount: 2, holdID: 'hold1'}});
         });
         await waitForBatchedUpdatesWithAct();
 
@@ -165,7 +165,7 @@ describe('BankConnection (personal cards, native)', () => {
 
         // When the backend holds the connection because it would add several cards
         await act(async () => {
-            await Onyx.merge(ONYXKEYS.ADD_NEW_PERSONAL_CARD, {pendingImport: {cardCount: 2}});
+            await Onyx.merge(ONYXKEYS.ADD_NEW_PERSONAL_CARD, {pendingImport: {cardCount: 2, holdID: 'hold1'}});
         });
         await waitForBatchedUpdatesWithAct();
 

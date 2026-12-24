@@ -844,3 +844,4 @@ export type {default as JoinReportViaSecureLinkParams} from './JoinReportViaSecu
 export type {default as ApproveTravelBookingsParams} from './ApproveTravelBookingsParams';
 export type {default as RejectTravelBookingParams} from './RejectTravelBookingParams';
 export type {default as DismissMarketingWindowParams} from './DismissMarketingWindow';
+export type {default as PendingPersonalCardsParams} from './PendingPersonalCardsParams';

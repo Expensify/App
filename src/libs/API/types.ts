@@ -1768,8 +1768,8 @@ type WriteCommandParameters = {
     [WRITE_COMMANDS.PAY_AND_DOWNGRADE]: null;
     [WRITE_COMMANDS.IMPORT_PLAID_ACCOUNTS]: Parameters.ImportPlaidAccountsParams;
     [WRITE_COMMANDS.ADD_PERSONAL_PLAID_CARD]: Parameters.AddPersonalPlaidCardParams;
-    [WRITE_COMMANDS.IMPORT_PENDING_PERSONAL_CARDS]: null;
-    [WRITE_COMMANDS.DISCARD_PENDING_PERSONAL_CARDS]: null;
+    [WRITE_COMMANDS.IMPORT_PENDING_PERSONAL_CARDS]: Parameters.PendingPersonalCardsParams;
+    [WRITE_COMMANDS.DISCARD_PENDING_PERSONAL_CARDS]: Parameters.PendingPersonalCardsParams;
 
     // Change transaction report
     [WRITE_COMMANDS.CHANGE_TRANSACTIONS_REPORT]: Parameters.ChangeTransactionsReportParams;

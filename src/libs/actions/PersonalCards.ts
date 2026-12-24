@@ -39,7 +39,7 @@ function clearAddNewPersonalCardErrors() {
 /**
  * Creates the cards of the direct bank connection the backend held for the multiple cards warning. They reach the app through CARD_LIST like any other import.
  */
-function importPendingPersonalCards() {
+function importPendingPersonalCards(holdID: string) {
     // The step change and the cleared pendingImport go out in one update, otherwise the bank connection step can mount
     // while pendingImport is still set and send the user straight back to the warning.
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.ADD_NEW_PERSONAL_CARD>> = [
@@ -67,13 +67,13 @@ function importPendingPersonalCards() {
         },
     ];
 
-    write(WRITE_COMMANDS.IMPORT_PENDING_PERSONAL_CARDS, null, {optimisticData, failureData});
+    write(WRITE_COMMANDS.IMPORT_PENDING_PERSONAL_CARDS, {holdID}, {optimisticData, failureData});
 }
 
 /**
  * Drops the direct bank connection the backend held for the multiple cards warning, without creating any card.
  */
-function discardPendingPersonalCards() {
+function discardPendingPersonalCards(holdID: string) {
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.ADD_NEW_PERSONAL_CARD>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
@@ -81,7 +81,7 @@ function discardPendingPersonalCards() {
             value: {pendingImport: null},
         },
     ];
-    write(WRITE_COMMANDS.DISCARD_PENDING_PERSONAL_CARDS, null, {optimisticData});
+    write(WRITE_COMMANDS.DISCARD_PENDING_PERSONAL_CARDS, {holdID}, {optimisticData});
 }
 
 function updatePersonalCardConnection(cardID: string, lastScrapeResult?: number) {

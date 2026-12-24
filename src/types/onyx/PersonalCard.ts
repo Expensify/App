@@ -35,6 +35,9 @@ type AddNewPersonalCardFeedData = {
 type PendingPersonalCardImport = {
     /** Number of cards the connection would add, not counting cards that already exist in the wallet */
     cardCount: number;
+
+    /** ID of the held connection, which tells the backend which hold the user confirmed or declined */
+    holdID: string;
 };
 
 /** Issue new card flow steps */

@@ -93,7 +93,7 @@ describe('MultipleCardsWarningStep', () => {
         const heldFlow = createMock<AddNewPersonalCard>({
             currentStep: CONST.PERSONAL_CARDS.STEP.MULTIPLE_CARDS_WARNING,
             data: {selectedBank: CONST.PERSONAL_CARDS.BANKS.CHASE, selectedCountry: CONST.COUNTRY.US},
-            pendingImport: {cardCount: 3},
+            pendingImport: {cardCount: 3, holdID: 'hold1'},
         });
 
         it('shows how many cards the connection would add', async () => {
@@ -113,7 +113,7 @@ describe('MultipleCardsWarningStep', () => {
             await waitForBatchedUpdatesWithAct();
 
             // Then the backend creates the held cards, and the flow waits for them instead of showing the warning again
-            expect(writeSpy).toHaveBeenCalledWith(WRITE_COMMANDS.IMPORT_PENDING_PERSONAL_CARDS, null, expect.anything());
+            expect(writeSpy).toHaveBeenCalledWith(WRITE_COMMANDS.IMPORT_PENDING_PERSONAL_CARDS, {holdID: 'hold1'}, expect.anything());
             const flow = await getFlow();
             expect(flow?.currentStep).toBe(CONST.PERSONAL_CARDS.STEP.BANK_CONNECTION);
             expect(flow?.data?.isImportingPendingCards).toBe(true);
@@ -147,7 +147,7 @@ describe('MultipleCardsWarningStep', () => {
             await waitForBatchedUpdatesWithAct();
 
             // Then no card is imported and the company card flow opens
-            expect(writeSpy).toHaveBeenCalledWith(WRITE_COMMANDS.DISCARD_PENDING_PERSONAL_CARDS, null, expect.anything());
+            expect(writeSpy).toHaveBeenCalledWith(WRITE_COMMANDS.DISCARD_PENDING_PERSONAL_CARDS, {holdID: 'hold1'}, expect.anything());
             expect(writeSpy).not.toHaveBeenCalledWith(WRITE_COMMANDS.IMPORT_PENDING_PERSONAL_CARDS, expect.anything(), expect.anything());
             expect(mockOpenCompanyCardFlow).toHaveBeenCalledTimes(1);
         });
@@ -161,7 +161,7 @@ describe('MultipleCardsWarningStep', () => {
             await waitForBatchedUpdatesWithAct();
 
             // Then the held connection isn't left behind and the admin can pick another bank
-            expect(writeSpy).toHaveBeenCalledWith(WRITE_COMMANDS.DISCARD_PENDING_PERSONAL_CARDS, null, expect.anything());
+            expect(writeSpy).toHaveBeenCalledWith(WRITE_COMMANDS.DISCARD_PENDING_PERSONAL_CARDS, {holdID: 'hold1'}, expect.anything());
             expect((await getFlow())?.currentStep).toBe(CONST.PERSONAL_CARDS.STEP.SELECT_BANK);
         });
     });
