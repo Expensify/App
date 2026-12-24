@@ -34,7 +34,7 @@ function useExpensifyCardStatementExport({queryJSON, expensifyCardStatementSelec
     const {clearSelectedTransactions} = useSearchSelectionActions();
     const allReportsTransactionsAndViolations = useAllReportsTransactionsAndViolations();
     const {showDecisionModal} = useDecisionModal();
-    const {showOfflineModal, showDownloadErrorModal} = useDownloadErrorModals();
+    const {showOfflineModal, showDownloadErrorModal, showExportDownloadErrorModal} = useDownloadErrorModals();
     const {showExpensifyCardStatementPDFDownloadModal, closeExpensifyCardStatementPDFDownloadModal} = useExpensifyCardStatementPDFDownloadModal();
 
     // The menu snapshots its items, so the handlers re-read the latest selection through this ref.
@@ -139,9 +139,9 @@ function useExpensifyCardStatementExport({queryJSON, expensifyCardStatementSelec
         let didFail = false;
         await exportSearchItemsToCSV(
             parameters,
-            () => {
+            (error) => {
                 didFail = true;
-                showDownloadErrorModal();
+                showExportDownloadErrorModal(error);
             },
             translate,
             allReportsTransactionsAndViolations,

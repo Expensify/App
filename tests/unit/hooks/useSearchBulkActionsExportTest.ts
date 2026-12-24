@@ -16,6 +16,7 @@ import {
     queueExportSearchWithTemplate,
 } from '@libs/actions/Search';
 import type * as SearchActions from '@libs/actions/Search';
+import type {DownloadError} from '@libs/fileDownload/types';
 import type * as ReportSecondaryActionUtilsModule from '@libs/ReportSecondaryActionUtils';
 import {buildSearchQueryJSON, buildSearchQueryString} from '@libs/SearchQueryUtils';
 import {getSelectedGroupFilterEntry} from '@libs/SearchUIUtils';
@@ -564,6 +565,15 @@ function getLastCSVExportParameters() {
     const query: unknown = JSON.parse(parameters.jsonQuery);
     const columnLabels: unknown = JSON.parse(parameters.exportColumnLabels);
     return {...parameters, query, columnLabels};
+}
+
+/** Runs the failure callback the last CSV export handed to the file download, the way a failed download does. */
+function failLastCSVExport(error?: DownloadError) {
+    const onDownloadFailed = jest.mocked(exportSearchItemsToCSV).mock.calls.at(-1)?.[1];
+    if (!onDownloadFailed) {
+        throw new Error('exportSearchItemsToCSV was not called');
+    }
+    onDownloadFailed(error);
 }
 
 // ---------------------------------------------------------------------------
@@ -1760,6 +1770,56 @@ describe('useSearchBulkActions - export options', () => {
         // Then no template is offered, because the template export could not scope the group and would only show the download error
         await waitFor(() => {
             expect(getExportOptionTexts(result.current.headerButtonsOptions)).toEqual(['export.currentView', 'export.currentViewGroupsOnly']);
+        });
+    });
+
+    describe('Oversized Current view export', () => {
+        async function exportCurrentView() {
+            const queryJSON = buildSearchQueryJSON('type:expense');
+            mockSelectedTransactions = {tx1: makeSelectedTransaction()};
+            const {result} = renderHook(() => useSearchBulkActions({queryJSON}), {wrapper: OnyxListItemProvider});
+
+            await waitFor(() => {
+                expect(getExportOptionByText(result.current.headerButtonsOptions, 'export.currentView')).toBeDefined();
+            });
+            getExportOptionByText(result.current.headerButtonsOptions, 'export.currentView')?.onSelected?.();
+            await waitFor(() => {
+                expect(exportSearchItemsToCSV).toHaveBeenCalled();
+            });
+        }
+
+        it('tells the user to narrow the selection when the backend rejects the export as too large', async () => {
+            // Given an expense selection exported as Current view
+            await exportCurrentView();
+
+            // When the download fails with the oversized-export status
+            failLastCSVExport({httpStatus: CONST.HTTP_STATUS.REQUEST_ENTITY_TOO_LARGE});
+
+            // Then the actionable oversized copy is shown, because the generic download error gives the user nothing to act on
+            expect(mockShowDecisionModal).toHaveBeenCalledWith(expect.objectContaining({title: 'exportDownload.failedTitle', prompt: 'exportDownload.tooLargeBody'}));
+        });
+
+        it('tells the user to narrow the selection when the oversized error comes back as a jsonCode on HTTP 200', async () => {
+            // Given an expense selection exported as Current view
+            await exportCurrentView();
+
+            // When the API reports the oversized export in the body rather than the status, which is how it answers a web download
+            failLastCSVExport({jsonCode: CONST.HTTP_STATUS.REQUEST_ENTITY_TOO_LARGE});
+
+            // Then the same actionable copy is shown
+            expect(mockShowDecisionModal).toHaveBeenCalledWith(expect.objectContaining({title: 'exportDownload.failedTitle', prompt: 'exportDownload.tooLargeBody'}));
+        });
+
+        it('keeps the generic download error for a failure that is not an oversized export', async () => {
+            // Given an expense selection exported as Current view
+            await exportCurrentView();
+
+            // When the download fails for an unrelated reason
+            failLastCSVExport({httpStatus: CONST.HTTP_STATUS.INTERNAL_SERVER_ERROR});
+
+            // Then the generic download error is shown, since narrowing the selection would not help
+            expect(mockShowDecisionModal).toHaveBeenCalledWith(expect.objectContaining({title: 'common.downloadFailedTitle'}));
+            expect(mockShowDecisionModal).not.toHaveBeenCalledWith(expect.objectContaining({prompt: 'exportDownload.tooLargeBody'}));
         });
     });
 
@@ -3372,6 +3432,29 @@ describe('useSearchBulkActions - export options', () => {
             const parameters = getLastSettlementCSVParameters();
             expect(parameters?.exportColumnLabels).toBe('{}');
             expect(parameters?.entryIDs).toEqual([1]);
+        });
+
+        it('tells the user to narrow the selection when the settlement export is too large', async () => {
+            // Given an eligible settlement selection exported as a settlement CSV.
+            mockCurrentSearchKey = CONST.SEARCH.SEARCH_KEYS.RECONCILIATION;
+            mockCurrentSearchResults = makeExportableSettlementResults();
+            mockSelectedTransactions = {[SETTLEMENT_GROUP_KEY]: makeSelectedTransaction({reportID: undefined})};
+
+            const {result} = renderHook(() => useSearchBulkActions({queryJSON: expensifyCardSettlementsQueryJSON}), {wrapper: OnyxListItemProvider});
+
+            await waitFor(() => {
+                expect(getExportOptionByText(result.current.headerButtonsOptions, 'export.expensifyCardSettlements')).toBeDefined();
+            });
+            getExportOptionByText(result.current.headerButtonsOptions, 'export.expensifyCardSettlements')?.onSelected?.();
+            await waitFor(() => {
+                expect(exportSearchItemsToCSV).toHaveBeenCalled();
+            });
+
+            // When the download fails with the oversized-export status.
+            failLastCSVExport({httpStatus: CONST.HTTP_STATUS.REQUEST_ENTITY_TOO_LARGE});
+
+            // Then the settlement export shows the same actionable copy as the other CSV exports, since it hits the same backend cap.
+            expect(mockShowDecisionModal).toHaveBeenCalledWith(expect.objectContaining({title: 'exportDownload.failedTitle', prompt: 'exportDownload.tooLargeBody'}));
         });
 
         it('does not offer the settlement CSV under "select all matching"', async () => {

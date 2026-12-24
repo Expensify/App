@@ -1,3 +1,7 @@
+import type {DownloadError} from '@libs/fileDownload/types';
+
+import CONST from '@src/CONST';
+
 import useDecisionModal from './useDecisionModal';
 import useLocalize from './useLocalize';
 
@@ -25,7 +29,19 @@ function useDownloadErrorModals() {
         });
     };
 
-    return {showOfflineModal, showDownloadErrorModal};
+    const showExportDownloadErrorModal = (error?: DownloadError) => {
+        if (error?.jsonCode !== CONST.HTTP_STATUS.REQUEST_ENTITY_TOO_LARGE && error?.httpStatus !== CONST.HTTP_STATUS.REQUEST_ENTITY_TOO_LARGE) {
+            showDownloadErrorModal();
+            return;
+        }
+        showDecisionModal({
+            title: translate('exportDownload.failedTitle'),
+            prompt: translate('exportDownload.tooLargeBody'),
+            secondOptionText: translate('common.buttonConfirm'),
+        });
+    };
+
+    return {showOfflineModal, showDownloadErrorModal, showExportDownloadErrorModal};
 }
 
 export default useDownloadErrorModals;
