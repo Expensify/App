@@ -15,6 +15,7 @@ import useCanConfigureCurrencyConversionFees from '@hooks/useCanConfigureCurrenc
 import useConfirmModal from '@hooks/useConfirmModal';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useDelegateAccountID from '@hooks/useDelegateAccountID';
+import useLayoutSpacing from '@hooks/useLayoutSpacing';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
@@ -73,6 +74,7 @@ function WorkflowsPaymentsTab({policyID}: WorkflowsPaymentsTabProps) {
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
     const {translate, formatPhoneNumber} = useLocalize();
     const styles = useThemeStyles();
+    const {cardMenuItemHoverInset} = useLayoutSpacing();
     const policy = usePolicy(policyID);
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['Plus']);
     const {showConfirmModal} = useConfirmModal();
@@ -340,7 +342,8 @@ function WorkflowsPaymentsTab({policyID}: WorkflowsPaymentsTabProps) {
                             <View style={[styles.sectionMenuItemTopDescription, styles.mt5, styles.pb1, styles.pt1]}>
                                 <Text style={[styles.textLabelSupportingNormal, styles.colorMuted]}>{translate('workflowsPayerPage.paymentAccount')}</Text>
                             </View>
-                            <MenuItem.Group style={[styles.sectionMenuItemTopDescription, styles.mt3, styles.mbn3]}>
+                            {/* The group paints the hover for the row and its connection message, so the rounded highlight goes on the group */}
+                            <MenuItem.Group style={[cardMenuItemHoverInset, styles.br2, styles.mt3, styles.mbn3]}>
                                 <MenuItem.Root
                                     onPress={canInteractWithBankAccountRow ? callIfAuthenticated(pressBankAccount, session) : undefined}
                                     sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.BANK_ACCOUNT}

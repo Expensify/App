@@ -6,6 +6,7 @@ import MenuItem from '@components/MenuItem';
 import MenuItemSectionRoot from '@components/MenuItem/presets/MenuItemSectionRoot';
 import TextPicker from '@components/TextPicker';
 
+import useLayoutSpacing from '@hooks/useLayoutSpacing';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -38,6 +39,7 @@ type SamlConfigurationDetailsSectionContentProps = {
 function SamlConfigurationDetailsSectionContent({accountID, domainName, shouldShowScimToken}: SamlConfigurationDetailsSectionContentProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
+    const {cardMenuItemHoverInset} = useLayoutSpacing();
 
     const [samlMetadata] = useOnyx(`${ONYXKEYS.COLLECTION.SAML_METADATA}${accountID}`);
 
@@ -73,7 +75,7 @@ function SamlConfigurationDetailsSectionContent({accountID, domainName, shouldSh
                 inputID="identityProviderMetadata"
                 description={translate('domain.samlConfigurationDetails.identityProviderMetadata')}
                 label={translate('domain.samlConfigurationDetails.identityProviderMetadata')}
-                wrapperStyle={[styles.sectionMenuItemTopDescription, styles.mb3]}
+                wrapperStyle={[cardMenuItemHoverInset, styles.br2, styles.mb3]}
                 numberOfLinesTitle={2}
                 titleStyle={[styles.fontSizeLabel, styles.textMono, styles.wordBreakAll]}
                 descriptionTextStyle={[styles.fontSizeLabel, styles.pb1]}

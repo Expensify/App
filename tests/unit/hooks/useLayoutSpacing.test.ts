@@ -24,6 +24,7 @@ describe('useLayoutSpacing', () => {
         expect(result.current.cardMenuItemInset).toEqual({paddingHorizontal: layoutSpacing.cardPadding.narrow - 20});
         expect(result.current.cardMenuItemBleed).toEqual({marginHorizontal: -12});
         expect(result.current.cardMenuItemPadding).toEqual({paddingHorizontal: 12});
+        expect(result.current.cardMenuItemHoverInset).toEqual({marginHorizontal: -12, paddingHorizontal: 12, width: 'auto'});
         expect(result.current.cardRowHoverInset).toEqual({marginHorizontal: layoutSpacing.cardPadding.narrow - 12, paddingHorizontal: 12, width: 'auto'});
         expect(result.current.cardPaddingBottom).toEqual({paddingBottom: layoutSpacing.cardPadding.narrow});
         expect(result.current.cardPaddingLeft).toEqual({paddingLeft: layoutSpacing.cardPadding.narrow});
@@ -49,6 +50,7 @@ describe('useLayoutSpacing', () => {
         expect(result.current.cardEdgeToEdge).toEqual({marginHorizontal: -layoutSpacing.cardPadding.wide});
         expect(result.current.cardMenuItemBleed).toEqual({marginHorizontal: -12});
         expect(result.current.cardMenuItemPadding).toEqual({paddingHorizontal: 12});
+        expect(result.current.cardMenuItemHoverInset).toEqual({marginHorizontal: -12, paddingHorizontal: 12, width: 'auto'});
         expect(result.current.cardRowHoverInset).toEqual({marginHorizontal: layoutSpacing.cardPadding.wide - 12, paddingHorizontal: 12, width: 'auto'});
     });
 });

@@ -1,4 +1,5 @@
 import MenuItem from '@components/MenuItem';
+import MenuItemSectionRoot from '@components/MenuItem/presets/MenuItemSectionRoot';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import Section from '@components/Section';
 
@@ -224,10 +225,9 @@ function IndividualExpenseRulesSectionRevamp({policyID, canWriteRules}: Individu
                     key={item.key}
                     pendingAction={item.pendingAction}
                 >
-                    <MenuItem.Root
+                    <MenuItemSectionRoot
                         onPress={onPress}
                         linkRoute={isCollect && !COLLECT_ALLOWED_RULE_KEYS.has(item.key) ? undefined : getLinkRouteIfAuthenticated(item.route, session)}
-                        style={styles.sectionMenuItemTopDescription}
                         sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.RULES.INDIVIDUAL_EXPENSES_MENU_ITEM}
                     >
                         <MenuItem.Row>
@@ -246,7 +246,7 @@ function IndividualExpenseRulesSectionRevamp({policyID, canWriteRules}: Individu
                                 </MenuItem.Trailing>
                             )}
                         </MenuItem.Row>
-                    </MenuItem.Root>
+                    </MenuItemSectionRoot>
                 </OfflineWithFeedback>
             );
         });
