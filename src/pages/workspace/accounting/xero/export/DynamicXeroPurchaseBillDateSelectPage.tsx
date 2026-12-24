@@ -2,7 +2,6 @@ import type {ListItem} from '@components/SelectionList/types';
 import SelectionScreen from '@components/SelectionScreen';
 import Text from '@components/Text';
 
-import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -62,16 +61,13 @@ function DynamicXeroPurchaseBillDateSelectPage({policy}: WithPolicyConnectionsPr
         goBack();
     };
 
-    const draft = useAccountingSelectionDraft(data, selectExportDate);
-
     return (
         <SelectionScreen
             displayName="DynamicXeroPurchaseBillDateSelectPage"
             title="workspace.xero.exportDate.label"
             headerContent={headerContent}
-            data={draft.data}
-            onSelectRow={draft.selectRow}
-            confirmButtonOptions={draft.confirmButtonOptions}
+            data={data}
+            onSelectRow={selectExportDate}
             initiallyFocusedOptionKey={data.find((mode) => mode.isSelected)?.keyForList}
             policyID={policyID}
             accessVariants={[CONST.POLICY.ACCESS_VARIANTS.ADMIN]}
