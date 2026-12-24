@@ -2,13 +2,18 @@
  * Grows from no height to the content's height while fading in, so the content below slides down instead of jumping.
  * Later size changes animate too.
  */
+import useStyleUtils from '@hooks/useStyleUtils';
+import useThemeStyles from '@hooks/useThemeStyles';
+
 import type {ReactNode} from 'react';
 
-import React, {useRef, useState} from 'react';
-import {View} from 'react-native';
+import {useLayoutState} from '@shopify/flash-list';
+import React, {useEffect, useRef, useState} from 'react';
+import {Easing as LayoutEasing, View} from 'react-native';
 import Animated, {Easing, useAnimatedStyle, useSharedValue, withDelay, withTiming} from 'react-native-reanimated';
 
-const HEIGHT_ANIMATION_CONFIG = {duration: 300, easing: Easing.bezier(0.45, 0, 0.1, 1)};
+const HEIGHT_ANIMATION_DURATION_MS = 300;
+const HEIGHT_EASING = LayoutEasing.bezier(0.45, 0, 0.1, 1);
 const OPACITY_ANIMATION_CONFIG = {duration: 300, easing: Easing.bezier(0.25, 0.8, 0.25, 1)};
 
 type GrowDownViewProps = {
@@ -24,23 +29,56 @@ type GrowDownViewProps = {
 type AnimatedGrowDownViewProps = Omit<GrowDownViewProps, 'shouldAnimate'>;
 
 function AnimatedGrowDownView({getDelay, children}: AnimatedGrowDownViewProps) {
+    const styles = useThemeStyles();
+    const StyleUtils = useStyleUtils();
+
+    // FlashList moves the rows around this one in the same frame only when the height changes in a React render.
+    const [height, setHeight] = useLayoutState(0);
+    const heightRef = useRef(0);
+    const animationFrameRef = useRef<number | null>(null);
     const hasLaidOutRef = useRef(false);
-    const height = useSharedValue(0);
     const opacity = useSharedValue(0);
 
-    const animatedStyle = useAnimatedStyle(() => ({
-        height: height.get(),
+    const opacityStyle = useAnimatedStyle(() => ({
         opacity: opacity.get(),
-        overflow: 'hidden',
     }));
 
+    useEffect(
+        () => () => {
+            if (animationFrameRef.current === null) {
+                return;
+            }
+            cancelAnimationFrame(animationFrameRef.current);
+        },
+        [],
+    );
+
+    const animateHeightTo = (targetHeight: number, delay: number) => {
+        if (animationFrameRef.current !== null) {
+            cancelAnimationFrame(animationFrameRef.current);
+        }
+
+        const startHeight = heightRef.current;
+        const startTime = Date.now() + delay;
+        const step = () => {
+            const elapsed = Date.now() - startTime;
+            if (elapsed >= 0) {
+                const progress = Math.min(1, elapsed / HEIGHT_ANIMATION_DURATION_MS);
+                heightRef.current = startHeight + (targetHeight - startHeight) * HEIGHT_EASING(progress);
+                setHeight(heightRef.current);
+            }
+            animationFrameRef.current = elapsed < HEIGHT_ANIMATION_DURATION_MS ? requestAnimationFrame(step) : null;
+        };
+        animationFrameRef.current = requestAnimationFrame(step);
+    };
+
     return (
-        <Animated.View style={animatedStyle}>
+        <Animated.View style={[StyleUtils.getHeight(height), styles.overflowHidden, opacityStyle]}>
             <View
                 onLayout={(event) => {
                     const delay = hasLaidOutRef.current ? 0 : (getDelay?.() ?? 0);
                     hasLaidOutRef.current = true;
-                    height.set(withDelay(delay, withTiming(event.nativeEvent.layout.height, HEIGHT_ANIMATION_CONFIG)));
+                    animateHeightTo(event.nativeEvent.layout.height, delay);
                     opacity.set(withDelay(delay, withTiming(1, OPACITY_ANIMATION_CONFIG)));
                 }}
             >
@@ -53,7 +91,7 @@ function AnimatedGrowDownView({getDelay, children}: AnimatedGrowDownViewProps) {
 function GrowDownView({shouldAnimate, getDelay, children}: GrowDownViewProps) {
     const [isAnimated] = useState(shouldAnimate);
 
-    // Most content never animates, so it skips the animation's shared values.
+    // Most content never animates, so it skips the animation's state and shared values.
     if (!isAnimated) {
         return children;
     }
