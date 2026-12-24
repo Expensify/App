@@ -37,12 +37,8 @@ type TaxAmountInputFieldProps = {
     /** Saved tax amount, signed for display and in the smallest currency unit */
     taxAmount: number;
 
-    isFromExpenseReport: boolean;
-
-    isFromTrackedExpense: boolean;
-
-    /** Matches the amount field when negative amounts are enabled outside expense/tracked reports */
-    allowNegative?: boolean;
+    /** Displayed expense amount in the smallest currency unit, including any amount edit */
+    expenseAmount: number;
 
     /** Currency of the expense */
     currency: string;
@@ -51,7 +47,7 @@ type TaxAmountInputFieldProps = {
     label: string;
 };
 
-function TaxAmountInputField({transaction, updateParams, policy, taxAmount, isFromExpenseReport, isFromTrackedExpense, allowNegative = false, currency, label}: TaxAmountInputFieldProps) {
+function TaxAmountInputField({transaction, updateParams, policy, taxAmount, expenseAmount, currency, label}: TaxAmountInputFieldProps) {
     const styles = useThemeStyles();
     const {translate, preferredLocale} = useLocalize();
     const {getCurrencyDecimals, convertToDisplayString} = useCurrencyListActions();
@@ -62,7 +58,7 @@ function TaxAmountInputField({transaction, updateParams, policy, taxAmount, isFr
     // The tax amount page caps the tax at what the expense's tax rate works out to, as the create form does. An empty
     // tax code counts as none there, so the workspace's default rate, which the rate row shows, sets the cap.
     const transactionForTaxRate = transaction && !transaction.taxCode ? {...transaction, taxCode: undefined} : transaction;
-    const maxTaxAmount = getCalculatedTaxAmount(policy, transactionForTaxRate, currency, decimals, isFromExpenseReport, isFromTrackedExpense, allowNegative);
+    const maxTaxAmount = getCalculatedTaxAmount(policy, transactionForTaxRate, currency, decimals, expenseAmount);
     const getAmountError = (newTaxAmount: number) => {
         if (newTaxAmount < Math.min(0, maxTaxAmount) || newTaxAmount > Math.max(0, maxTaxAmount)) {
             return translate('iou.error.invalidTaxAmount', convertToDisplayString(maxTaxAmount, currency));
