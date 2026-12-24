@@ -175,6 +175,7 @@ function IOURequestStartPage({
         transactionRequestType,
         iouType,
         policy,
+        onIOUTypeReset: (initialIOUType) => navigation.setParams({iouType: initialIOUType}),
     });
 
     useEffect(() => {

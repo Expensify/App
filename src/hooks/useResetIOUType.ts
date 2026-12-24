@@ -45,6 +45,9 @@ type UseResetIOUTypeParams = {
 
     /** Whether this is a track distance expense */
     isTrackDistanceExpense?: boolean;
+
+    /** Sets the form's IOU type back to the one the flow started with, once a tab switch rebuilds the draft */
+    onIOUTypeReset?: (iouType: IOUType) => void;
 };
 
 /**
@@ -59,7 +62,11 @@ function useResetIOUType({
     iouType,
     policy,
     isTrackDistanceExpense = false,
+    onIOUTypeReset,
 }: UseResetIOUTypeParams): (newIOUType: IOURequestType) => void {
+    // The Report and To rows change the form's IOU type with the destination they pick, e.g. a workspace report picked
+    // from the self DM turns a track expense into a regular one.
+    const initialIOUTypeRef = useRef(iouType);
     const [parentReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${report?.parentReportID}`);
     const [hasOnlyPersonalPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: hasOnlyPersonalPoliciesSelector});
     const [lastSelectedDistanceRates] = useOnyx(ONYXKEYS.NVP_LAST_SELECTED_DISTANCE_RATES);
@@ -116,6 +123,13 @@ function useResetIOUType({
             draftTransactionIDs,
             defaultParticipants: isSelfDMDefault ? undefined : defaultParticipants,
         });
+
+        // The draft is rebuilt for the chat the flow started in, which drops a destination picked in the Report or To
+        // row, so the IOU type that pick set goes too. A self DM default is left to the confirmation's auto-assign effect.
+        const initialIOUType = initialIOUTypeRef.current;
+        if (initialIOUType && iouType !== initialIOUType && !isSelfDMDefault) {
+            onIOUTypeReset?.(initialIOUType);
+        }
 
         // Set the transaction reportID early for global-create flows with resolved default
         // participants. This ensures destinationReportID is defined from the confirmation's
