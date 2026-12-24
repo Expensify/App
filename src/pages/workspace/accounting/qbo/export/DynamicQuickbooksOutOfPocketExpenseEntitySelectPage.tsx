@@ -2,7 +2,6 @@ import type {ListItem} from '@components/SelectionList/types';
 import SelectionScreen from '@components/SelectionScreen';
 import Text from '@components/Text';
 
-import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -99,7 +98,7 @@ function DynamicQuickbooksOutOfPocketExpenseEntitySelectPage({policy}: WithPolic
             setSelectedExportDestinationError({
                 [CONST.QUICKBOOKS_CONFIG.REIMBURSABLE_EXPENSES_EXPORT_DESTINATION]: translate(`workspace.qbo.exportDestinationSetupAccountsInfo.${row.value}`, integrationName),
             });
-            return false;
+            return;
         }
 
         if (row.value !== qboConfig?.reimbursableExpensesExportDestination) {
@@ -120,8 +119,6 @@ function DynamicQuickbooksOutOfPocketExpenseEntitySelectPage({policy}: WithPolic
         goBack();
     };
 
-    const draft = useAccountingSelectionDraft(filteredData, selectExportEntity);
-
     const errors =
         hasErrors && qboConfig?.reimbursableExpensesExportDestination
             ? {[CONST.QUICKBOOKS_CONFIG.REIMBURSABLE_EXPENSES_EXPORT_DESTINATION]: translate(`workspace.qbo.accounts.${qboConfig?.reimbursableExpensesExportDestination}Error`)}
@@ -133,10 +130,10 @@ function DynamicQuickbooksOutOfPocketExpenseEntitySelectPage({policy}: WithPolic
             accessVariants={[CONST.POLICY.ACCESS_VARIANTS.ADMIN]}
             featureName={CONST.POLICY.MORE_FEATURES.ARE_CONNECTIONS_ENABLED}
             displayName="QuickbooksOutOfPocketExpenseEntitySelectPage"
-            data={draft.data}
+            data={filteredData}
             onBackButtonPress={goBack}
-            onSelectRow={draft.selectRow}
-            confirmButtonOptions={draft.confirmButtonOptions}
+            onSelectRow={selectExportEntity}
+            shouldSingleExecuteRowSelect
             initiallyFocusedOptionKey={data.find((mode) => mode.isSelected)?.keyForList}
             title="workspace.accounting.exportAs"
             connectionName={CONST.POLICY.CONNECTIONS.NAME.QBO}
