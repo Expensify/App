@@ -31,6 +31,7 @@ const mockUseSearchQueryContext = jest.fn<QueryContext, []>();
 
 jest.mock('@components/Search/SearchContext', () => ({
     useSearchQueryContext: () => mockUseSearchQueryContext(),
+    useSearchQueryActions: () => ({}),
 }));
 
 const mockSetSearchContext = jest.fn<void, unknown[]>();

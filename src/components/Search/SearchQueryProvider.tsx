@@ -11,7 +11,7 @@ import useShouldReturnTripRooms from '@hooks/useShouldReturnTripRooms';
 import useRememberFlatNavSectionSearch from '@libs/Navigation/FlatNav/useRememberFlatNavSectionSearch';
 import type {SearchKey} from '@libs/SearchKeyUtils';
 import {ACCOUNTING_WORKFLOWS_SEARCH_KEYS, FLAT_NAV_ONLY_SEARCH_KEYS} from '@libs/SearchKeyUtils';
-import {buildSearchQueryJSON, buildSearchQueryString, getQueryJSONWithoutTripGroupBy, getSearchRootParamsFromRootState} from '@libs/SearchQueryUtils';
+import {buildSearchQueryJSON, buildSearchQueryString, getQueryJSONWithoutTripGroupBy, getSearchRootDestinationFromRootState} from '@libs/SearchQueryUtils';
 import type {SearchTypeMenuItem} from '@libs/SearchUIUtils';
 import {getSuggestedSearches, getSuggestedSearchesVisibility, omitSuggestedSearches} from '@libs/SearchUIUtils';
 
@@ -24,13 +24,16 @@ import type {NavigationState} from '@react-navigation/routers';
 import {useNavigation} from '@react-navigation/native';
 import React, {useState} from 'react';
 
+import type {AppliedSearchRoute, AppliedSearchCoordinator} from './hooks/useAppliedSearch';
 import type {SearchQueryActionsValue, SearchQueryContextValue} from './types';
 
+import useAppliedSearch from './hooks/useAppliedSearch';
 import useSearchKeyParam from './hooks/useSearchKeyParam';
 import {SearchQueryActionsContext, SearchQueryContext} from './SearchContextDefinitions';
 
 type SearchQueryProviderProps = {
     children: React.ReactNode;
+    appliedSearchCoordinator?: AppliedSearchCoordinator;
 };
 
 /**
@@ -40,33 +43,41 @@ type SearchQueryProviderProps = {
  * "Go to room" and "Go to workspace" push two more tab navigators.
  */
 function selectSearchQueryParams(state: NavigationState | undefined) {
-    const searchRootParams = getSearchRootParamsFromRootState(state, false);
-    if (!searchRootParams) {
+    const destination = getSearchRootDestinationFromRootState(state);
+    if (!destination?.params) {
         return undefined;
     }
-    return `${searchRootParams.q}${CONST.SEARCH.QUERY_PARAMS_SEPARATOR}${searchRootParams.rawQuery ?? ''}`;
+    return JSON.stringify({...destination.params, routeKey: destination.routeKey, navigatorKey: destination.navigatorKey});
 }
 
-function splitSearchQueryParams(queryParams: string | undefined) {
-    if (queryParams === undefined) {
-        return {query: undefined, rawQuery: undefined};
+function parseAppliedSearchRoute(serialized: string | undefined): AppliedSearchRoute {
+    const value: unknown = serialized ? JSON.parse(serialized) : undefined;
+    if (!value || typeof value !== 'object' || !('q' in value) || typeof value.q !== 'string') {
+        return {q: buildSearchQueryString()};
     }
-    const separatorIndex = queryParams.indexOf(CONST.SEARCH.QUERY_PARAMS_SEPARATOR);
-    if (separatorIndex === -1) {
-        return {query: queryParams, rawQuery: undefined};
-    }
-    const rawQuery = queryParams.slice(separatorIndex + CONST.SEARCH.QUERY_PARAMS_SEPARATOR.length);
-    return {query: queryParams.slice(0, separatorIndex), rawQuery: rawQuery || undefined};
+    return {
+        q: value.q,
+        rawQuery: 'rawQuery' in value && typeof value.rawQuery === 'string' ? value.rawQuery : undefined,
+        searchKey: 'searchKey' in value && typeof value.searchKey === 'string' ? value.searchKey : undefined,
+        searchScope: 'searchScope' in value && typeof value.searchScope === 'string' ? value.searchScope : undefined,
+        searchWorkspace: 'searchWorkspace' in value && typeof value.searchWorkspace === 'string' ? value.searchWorkspace : undefined,
+        appliedSearchOperation: 'appliedSearchOperation' in value && typeof value.appliedSearchOperation === 'string' ? value.appliedSearchOperation : undefined,
+        routeKey: 'routeKey' in value && typeof value.routeKey === 'string' ? value.routeKey : undefined,
+        navigatorKey: 'navigatorKey' in value && typeof value.navigatorKey === 'string' ? value.navigatorKey : undefined,
+    };
 }
 
-function SearchQueryProvider({children}: SearchQueryProviderProps) {
+function SearchQueryProvider({children, appliedSearchCoordinator}: SearchQueryProviderProps) {
     const navigation = useNavigation();
     const {accountID, email} = useCurrentUserPersonalDetails();
     // Extract only the primitive values we need from the resolved Search root route to avoid
     // re-renders from new object references returned by getSearchRootParamsFromRootState.
     const queryParams = useRootNavigationState((state) => selectSearchQueryParams(state ?? navigation.getState()));
-    const {query: queryParam, rawQuery: rawQueryParam} = splitSearchQueryParams(usePreviousDefined(queryParams, accountID));
-    const definedQueryParam = queryParam ?? buildSearchQueryString();
+    const retainedParams = usePreviousDefined(queryParams, accountID);
+    const route = parseAppliedSearchRoute(retainedParams);
+    const {query: appliedQuery, scope: appliedSearchScope, revision: appliedSearchRevision, applySearchQuery} = useAppliedSearch(accountID, route, appliedSearchCoordinator);
+    const definedQueryParam = appliedQuery.q;
+    const rawQueryParam = appliedQuery.rawQuery;
     const parsedSearchQueryJSON = buildSearchQueryJSON(definedQueryParam, rawQueryParam);
     const shouldReturnTripRooms = useShouldReturnTripRooms(parsedSearchQueryJSON?.type);
     const currentSearchQueryJSON = getQueryJSONWithoutTripGroupBy(parsedSearchQueryJSON, shouldReturnTripRooms, rawQueryParam);
@@ -125,11 +136,14 @@ function SearchQueryProvider({children}: SearchQueryProviderProps) {
         currentDefaultSearchQueryFilterKeys,
         suggestedSearches,
         shouldResetSearchQuery,
+        appliedSearchScope,
+        appliedSearchRevision,
     };
 
     const queryActionsValue: SearchQueryActionsValue = {
         setShouldResetSearchQuery,
         getSearchKeyForQuery,
+        applySearchQuery,
     };
 
     return (

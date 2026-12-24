@@ -1,12 +1,20 @@
-import {useSearchQueryActions} from '@components/Search/SearchContext';
+import {useSearchQueryActions, useSearchQueryContext} from '@components/Search/SearchContext';
 import type {SearchQueryJSON} from '@components/Search/types';
 
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 
 import Navigation from '@libs/Navigation/Navigation';
+import navigationRef from '@libs/Navigation/navigationRef';
 import {markQueryAsRefinement} from '@libs/SearchQueryRefinement';
-import {buildFilterQueryWithSortDefaults, buildSearchQueryJSON, hasValuesIncludeViolationFilter, isFilterSupported, VIOLATION_HAS_VALUES} from '@libs/SearchQueryUtils';
+import {
+    buildFilterQueryWithSortDefaults,
+    buildSearchQueryJSON,
+    getSearchRootDestinationFromRootState,
+    hasValuesIncludeViolationFilter,
+    isFilterSupported,
+    VIOLATION_HAS_VALUES,
+} from '@libs/SearchQueryUtils';
 import {filterValidHasValues} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
@@ -14,10 +22,12 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {SearchAdvancedFiltersForm} from '@src/types/form';
 import {getEmptyObject} from '@src/types/utils/EmptyObject';
 
-function useUpdateFilterQuery(queryJSON: SearchQueryJSON | undefined) {
+function useUpdateFilterQuery(queryJSON: SearchQueryJSON | undefined, draftBaseline?: Partial<SearchAdvancedFiltersForm>) {
     const {translate} = useLocalize();
-    const {getSearchKeyForQuery} = useSearchQueryActions();
-    const [searchAdvancedFiltersForm = getEmptyObject<Partial<SearchAdvancedFiltersForm>>()] = useOnyx(ONYXKEYS.FORMS.SEARCH_ADVANCED_FILTERS_FORM);
+    const {getSearchKeyForQuery, applySearchQuery} = useSearchQueryActions();
+    const {currentSearchKey} = useSearchQueryContext();
+    const [appliedFiltersForm = getEmptyObject<Partial<SearchAdvancedFiltersForm>>()] = useOnyx(ONYXKEYS.FORMS.SEARCH_ADVANCED_FILTERS_FORM);
+    const searchAdvancedFiltersForm = draftBaseline ?? appliedFiltersForm;
     const [policies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
 
     function getUpdatedFilterFormValues(currentValues: Partial<SearchAdvancedFiltersForm>, newValues: Partial<SearchAdvancedFiltersForm>) {
@@ -81,12 +91,23 @@ function useUpdateFilterQuery(queryJSON: SearchQueryJSON | undefined) {
             return;
         }
 
-        // Mark the query as a refinement so SearchPage holds the previous results while it loads
-        markQueryAsRefinement(queryString);
-
         const shouldResetSearchKey = !!values.type && values.type !== searchAdvancedFiltersForm.type;
 
-        Navigation.setParams({q: queryString, rawQuery: undefined, ...(shouldResetSearchKey && {searchKey: getSearchKeyForQuery(buildSearchQueryJSON(queryString))})});
+        if (applySearchQuery && !shouldResetSearchKey) {
+            applySearchQuery({q: queryString, rawQuery: undefined, searchKey: currentSearchKey});
+            return;
+        }
+
+        // Legacy entry points remain local until their explicit scope transitions are migrated.
+        markQueryAsRefinement(queryString);
+
+        const params = {q: queryString, rawQuery: undefined, ...(shouldResetSearchKey && {searchKey: getSearchKeyForQuery(buildSearchQueryJSON(queryString))})};
+        const target = getSearchRootDestinationFromRootState(navigationRef.getRootState());
+        if (target?.routeKey && target.navigatorKey) {
+            Navigation.setParams(params, target.routeKey, target.navigatorKey);
+        } else {
+            Navigation.setParams(params);
+        }
     }
 
     function updateFilterQueryParams(values: Partial<SearchAdvancedFiltersForm>) {

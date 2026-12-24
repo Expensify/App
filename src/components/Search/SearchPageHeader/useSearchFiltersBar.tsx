@@ -10,6 +10,7 @@ import {useSearchQueryContext, useSearchResultsContext} from '@components/Search
 import type {SearchQueryJSON} from '@components/Search/types';
 
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
+import useFilterFormValues from '@hooks/useFilterFormValues';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
@@ -39,7 +40,6 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type {SearchAdvancedFiltersForm} from '@src/types/form';
-import {getEmptyObject} from '@src/types/utils/EmptyObject';
 import type {WithRequiredSentryLabel} from '@src/types/utils/SentryLabel';
 
 import type {ReactNode} from 'react';
@@ -162,7 +162,7 @@ function FilterPopup({baseFilterKey, isDefault, searchAdvancedFiltersForm, close
 }
 
 function useSearchFiltersBar(queryJSON: SearchQueryJSON): UseSearchFiltersBarResult {
-    const [searchAdvancedFiltersForm = getEmptyObject<Partial<SearchAdvancedFiltersForm>>()] = useOnyx(ONYXKEYS.FORMS.SEARCH_ADVANCED_FILTERS_FORM);
+    const searchAdvancedFiltersForm = useFilterFormValues(queryJSON);
     const [areCategoriesLoaded] = useOnyx(ONYXKEYS.IS_SEARCH_FILTERS_CATEGORY_DATA_LOADED);
     const [isLoadingCategories] = useOnyx(ONYXKEYS.RAM_ONLY_IS_LOADING_SEARCH_FILTERS_CATEGORY_DATA);
     const {translate, localeCompare, dateFnsLocale} = useLocalize();

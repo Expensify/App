@@ -106,6 +106,26 @@ function createAppliedSearchCoordinator(storage: AppliedSearchTransport = Applie
         return true;
     }
 
+    /** Adoption projects an existing commit without allocating another storage revision. */
+    function project(): SearchProjection | undefined {
+        if (!destination) {
+            return undefined;
+        }
+        const commit = getCommit(destination.scope);
+        if (!commit) {
+            return undefined;
+        }
+        const operationID = ++operation;
+        pendingOperations.set(destination.scope, operationID);
+        return {operationID, generation, viewGeneration, target: {...destination}, commit};
+    }
+
+    function isDestinationCurrent(target: SearchDestination) {
+        return (
+            destination?.accountID === target.accountID && destination.scope === target.scope && destination.routeKey === target.routeKey && destination.navigatorKey === target.navigatorKey
+        );
+    }
+
     /** Call at Apply time, before awaiting dismissal. Validate the returned projection again before dispatch. */
     async function apply(query: AppliedSearchQuery): Promise<SearchProjection | undefined> {
         const target = destination ? {...destination} : undefined;
@@ -156,7 +176,7 @@ function createAppliedSearchCoordinator(storage: AppliedSearchTransport = Applie
         await storage.clear();
     }
 
-    return {subscribe, getCommit, refresh, setDestination, apply, isProjectionCurrent, acknowledge, listen, clear};
+    return {subscribe, getCommit, refresh, setDestination, apply, project, isDestinationCurrent, isProjectionCurrent, acknowledge, listen, clear};
 }
 
 export default createAppliedSearchCoordinator;

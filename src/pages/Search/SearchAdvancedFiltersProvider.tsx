@@ -1,5 +1,5 @@
 import useUpdateFilterQuery from '@components/Search/hooks/useUpdateFilterQuery';
-import {useSearchQueryContext} from '@components/Search/SearchContext';
+import {useSearchQueryActions, useSearchQueryContext} from '@components/Search/SearchContext';
 
 import useOnyx from '@hooks/useOnyx';
 
@@ -18,6 +18,7 @@ import React, {useState} from 'react';
 type SearchAdvancedFiltersValue = {
     currentDraftFilters: Partial<SearchAdvancedFiltersForm>;
     shouldShowResetFilters: boolean;
+    isDraftStale?: boolean;
 };
 
 type SearchAdvancedFiltersActionValue = {
@@ -43,20 +44,34 @@ type SearchAdvancedFiltersProviderProps = {
 
 function SearchAdvancedFiltersProvider({children}: SearchAdvancedFiltersProviderProps) {
     const [searchAdvancedFiltersForm] = useOnyx(ONYXKEYS.FORMS.SEARCH_ADVANCED_FILTERS_FORM);
-    const {currentDefaultSearchQueryJSON, currentSearchQueryJSON} = useSearchQueryContext();
-    const {getUpdatedFilterFormValues, setFilterQueryParams} = useUpdateFilterQuery(currentSearchQueryJSON);
+    const {currentDefaultSearchQueryJSON, currentSearchQueryJSON, appliedSearchScope} = useSearchQueryContext();
+    const {applySearchQuery} = useSearchQueryActions();
+    // Pin the complete query as well as the form. Remote commits may update the applied form while
+    // a nested editor owns unconfirmed text that has not reached setDraftFilters yet.
+    const [baseline] = useState(() => ({query: currentSearchQueryJSON, form: searchAdvancedFiltersForm ?? {}, scope: appliedSearchScope}));
+    const {getUpdatedFilterFormValues, setFilterQueryParams} = useUpdateFilterQuery(baseline.query, baseline.form);
 
     const [values, setValues] = useState<Partial<SearchAdvancedFiltersForm>>(searchAdvancedFiltersForm ?? {});
 
     const applyFilters = () => {
-        Navigation.dismissModal({afterTransition: () => setFilterQueryParams(values)});
+        if (baseline.scope !== appliedSearchScope) {
+            return;
+        }
+        setFilterQueryParams(values);
+        Navigation.dismissModal();
     };
 
     const resetFilters = () => {
-        if (!currentSearchQueryJSON) {
+        if (!currentSearchQueryJSON || baseline.scope !== appliedSearchScope) {
             return;
         }
 
+        if (applySearchQuery) {
+            applySearchQuery({q: buildQueryStringWithResetFilters(currentSearchQueryJSON, currentDefaultSearchQueryJSON), rawQuery: undefined});
+            setSearchContext(false);
+            Navigation.dismissModal();
+            return;
+        }
         Navigation.dismissModal({
             afterTransition: () => {
                 Navigation.setParams({q: buildQueryStringWithResetFilters(currentSearchQueryJSON, currentDefaultSearchQueryJSON), rawQuery: undefined});
@@ -71,6 +86,7 @@ function SearchAdvancedFiltersProvider({children}: SearchAdvancedFiltersProvider
 
     const searchAdvancedFiltersValue: SearchAdvancedFiltersValue = {
         currentDraftFilters: values,
+        isDraftStale: baseline.query?.inputQuery !== currentSearchQueryJSON?.inputQuery,
         shouldShowResetFilters:
             currentDefaultSearchQueryJSON && currentSearchQueryJSON
                 ? hasFiltersChangedFromDefault(currentSearchQueryJSON, currentDefaultSearchQueryJSON)

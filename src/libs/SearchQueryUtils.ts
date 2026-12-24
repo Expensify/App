@@ -123,7 +123,7 @@ type NavigationRouteLike = {
  * mounted but has no usable root route params. Wrapping it lets that "resolved, but empty" outcome be told apart
  * from a tab navigator with no Search state at all, which returns no resolution so the walk keeps going.
  */
-type TabNavigatorSearchResolution = {params: SearchRootParams | undefined};
+type TabNavigatorSearchResolution = {params: SearchRootParams | undefined; routeKey?: string; navigatorKey?: string};
 
 // This map contains chars that match each operator
 const operatorToCharMap = {
@@ -3396,7 +3396,11 @@ function getSearchRootParamsFromTabNavigator(tabNavigator: NavigationRouteLike, 
     const searchNavigatorState = searchNavigator?.state ?? (searchNavigator?.key ? getPreservedNavigatorState(searchNavigator.key) : undefined);
 
     if (searchNavigatorState) {
-        return {params: getSearchRootParamsFromSearchNavigatorState(searchNavigatorState)};
+        return {
+            params: getSearchRootParamsFromSearchNavigatorState(searchNavigatorState),
+            routeKey: getLastRouteByName(searchNavigatorState, SCREENS.SEARCH.ROOT)?.key,
+            navigatorKey: isRecord(searchNavigatorState) && typeof searchNavigatorState.key === 'string' ? searchNavigatorState.key : undefined,
+        };
     }
 
     if (!shouldUseNestedParams) {
@@ -3438,7 +3442,7 @@ function getSearchRootParamsFromTabNavigator(tabNavigator: NavigationRouteLike, 
  * Pass `shouldFallBackToDefaultQuery: false` to get `undefined` instead of the default query when no tab
  * navigator has Search state. Reactive readers use this to keep their last real query.
  */
-function getSearchRootParamsFromRootState(rootState: unknown, shouldFallBackToDefaultQuery = true): SearchRootParams | undefined {
+function getSearchRootDestinationFromRootState(rootState: unknown): TabNavigatorSearchResolution | undefined {
     const tabNavigators = (getRoutes(rootState) ?? []).filter(isTabNavigatorRoute);
     const newestTabNavigator = tabNavigators.at(-1);
 
@@ -3448,10 +3452,14 @@ function getSearchRootParamsFromRootState(rootState: unknown, shouldFallBackToDe
         undefined,
     );
 
+    return resolution;
+}
+
+function getSearchRootParamsFromRootState(rootState: unknown, shouldFallBackToDefaultQuery = true): SearchRootParams | undefined {
+    const resolution = getSearchRootDestinationFromRootState(rootState);
     if (resolution) {
         return resolution.params;
     }
-
     return shouldFallBackToDefaultQuery ? {q: buildSearchQueryString()} : undefined;
 }
 
@@ -3937,6 +3945,7 @@ export {
     getKeywordQueryWithCurrentSearchContext,
     getCurrentSearchQueryJSON,
     getSearchRootParamsFromRootState,
+    getSearchRootDestinationFromRootState,
     getQueryWithoutFilters,
     isDefaultExpensesQuery,
     isDefaultExpenseReportsQuery,

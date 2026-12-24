@@ -107,7 +107,7 @@ function SearchRouter({onRouterClose, shouldHideInputCaret, isSearchRouterDispla
     const {convertToDisplayString, convertToDisplayStringWithoutCurrency} = useCurrencyListActions();
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
-    const {setShouldResetSearchQuery, getSearchKeyForQuery} = useSearchQueryActions();
+    const {setShouldResetSearchQuery, getSearchKeyForQuery, applySearchQuery} = useSearchQueryActions();
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const currentUserAccountID = currentUserPersonalDetails.accountID;
     const [isSearchingForReports] = useOnyx(ONYXKEYS.RAM_ONLY_IS_SEARCHING_FOR_REPORTS);
@@ -447,17 +447,22 @@ function SearchRouter({onRouterClose, shouldHideInputCaret, isSearchRouterDispla
         // Reset the search query flag when performing a new search
         setShouldResetSearchQuery(false);
 
-        onRouterClose();
         setSearchContext(true);
         const updatedQueryJSON = buildSearchQueryJSON(updatedQuery);
         const searchKey = updatedQueryJSON?.hash === currentSearchHash ? currentSearchKey : getSearchKeyForQuery(updatedQueryJSON);
-        Navigation.navigate(
-            ROUTES.SEARCH_ROOT.getRoute({
-                query: updatedQuery,
-                rawQuery: shouldSkipAmountConversion || !isFromSearchPageSearchButton ? undefined : queryWithSubstitutions,
-                searchKey,
-            }),
-        );
+        if (isFromSearchPageSearchButton && searchKey === currentSearchKey && applySearchQuery) {
+            applySearchQuery({q: updatedQuery, rawQuery: shouldSkipAmountConversion ? undefined : queryWithSubstitutions, searchKey});
+            onRouterClose();
+        } else {
+            onRouterClose();
+            Navigation.navigate(
+                ROUTES.SEARCH_ROOT.getRoute({
+                    query: updatedQuery,
+                    rawQuery: shouldSkipAmountConversion || !isFromSearchPageSearchButton ? undefined : queryWithSubstitutions,
+                    searchKey,
+                }),
+            );
+        }
 
         setTextInputValue('');
         lastAutocompleteQueryRef.current = '';

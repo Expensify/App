@@ -46,7 +46,7 @@ function useSearchPageSetup(queryJSON: Readonly<SearchQueryJSON> | undefined) {
     const prevIsOffline = usePrevious(isOffline);
     const {clearSelectedTransactions} = useSearchSelectionActions();
     const {shouldUseLiveData, currentSearchResults} = useSearchResultsContext();
-    const {currentSearchKey, currentDefaultSearchQueryJSON} = useSearchQueryContext();
+    const {currentSearchKey, currentDefaultSearchQueryJSON, appliedSearchRevision} = useSearchQueryContext();
     const {areAllMatchingItemsSelected} = useSearchSelectionContext();
     const isInPreloadedTab = useIsInPreloadedTab();
     // Set while the tab is preloaded and kept until its first-open request goes out, which can take more than one render.
@@ -120,7 +120,7 @@ function useSearchPageSetup(queryJSON: Readonly<SearchQueryJSON> | undefined) {
         const navigationParams = getSearchRootParamsFromRootState(navigationRef.getRootState(), false);
         const navigationQuery = navigationParams ? buildSearchQueryJSON(navigationParams.q, navigationParams.rawQuery) : undefined;
         // Same resolver as SearchQueryProvider: no Search route, or one without `q`, resolves to undefined and never blocks.
-        if (navigationQuery && hash !== getQueryJSONWithoutTripGroupBy(navigationQuery, shouldReturnTripRooms)?.hash) {
+        if (!appliedSearchRevision && navigationQuery && hash !== getQueryJSONWithoutTripGroupBy(navigationQuery, shouldReturnTripRooms)?.hash) {
             return;
         }
 
@@ -193,6 +193,7 @@ function useSearchPageSetup(queryJSON: Readonly<SearchQueryJSON> | undefined) {
         isSnapshotSearchLoading,
         isInitialSearchPending,
         currentSearchKey,
+        appliedSearchRevision,
         shouldCalculateTotals,
         shouldReturnTripRooms,
         isInPreloadedTab,

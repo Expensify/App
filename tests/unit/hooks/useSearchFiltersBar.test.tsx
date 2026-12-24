@@ -8,6 +8,7 @@ import {setSearchContext} from '@libs/actions/Search';
 import Navigation from '@libs/Navigation/Navigation';
 import {savedSearchIDToSearchKey} from '@libs/SearchKeyUtils';
 import {buildQueryStringWithResetFilters} from '@libs/SearchQueryUtils';
+import type * as SearchQueryUtils from '@libs/SearchQueryUtils';
 import type * as SearchUIUtils from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
@@ -34,6 +35,14 @@ jest.mock('@components/Search/hooks/useUpdateFilterQuery', () => ({
     default: () => ({setFilterQueryParams: mockSetFilterQueryParams, updateFilterQueryParams: mockUpdateFilterQueryParams}),
 }));
 
+jest.mock('@hooks/useFilterFormValues', () => ({
+    __esModule: true,
+    default: (query: SearchQueryJSON) => {
+        const {buildFilterFormValuesFromQuery} = jest.requireActual<typeof SearchQueryUtils>('@libs/SearchQueryUtils');
+        return buildFilterFormValuesFromQuery(query, undefined, {}, undefined, undefined, undefined, {});
+    },
+}));
+
 jest.mock('@libs/SearchUIUtils', () => ({
     ...jest.requireActual<typeof SearchUIUtils>('@libs/SearchUIUtils'),
     mapFiltersFormToLabelValueList: (...args: MapFiltersFormToLabelValueListArgs) => mockMapFiltersFormToLabelValueList(...args),
@@ -42,6 +51,7 @@ jest.mock('@libs/SearchUIUtils', () => ({
 jest.mock('@components/Search/SearchContext', () => ({
     useSearchResultsContext: () => mockUseSearchResultsContext(),
     useSearchQueryContext: () => mockUseSearchQueryContext(),
+    useSearchQueryActions: () => ({}),
 }));
 
 jest.mock('@libs/actions/Search');
@@ -95,6 +105,15 @@ describe('useSearchFiltersBar', () => {
     });
 
     describe('canReset', () => {
+        it('derives chip values directly from the supplied applied query', () => {
+            // Given a changed applied query, independently of a previously projected Onyx form
+            const appliedQuery = buildQueryJSON(merchantFilters);
+            // When the header builds its chip list
+            renderHook(() => useSearchFiltersBar(appliedQuery));
+            // Then the chip mapper receives the current query's merchant in the same render
+            expect(mockMapFiltersFormToLabelValueList.mock.calls[0]?.[0]).toEqual(expect.objectContaining({merchant: 'Uber'}));
+        });
+
         it('is true when the default query filters differ from the current query filters', () => {
             mockSearchQueryContext({
                 currentDefaultSearchQueryJSON: buildQueryJSON(merchantFilters),

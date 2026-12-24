@@ -1583,6 +1583,9 @@ type SearchFullscreenNavigatorParamList = {
         name?: string;
         groupBy?: string;
         searchKey?: SearchKey;
+        searchScope?: string;
+        searchWorkspace?: string;
+        appliedSearchOperation?: string;
     };
     [SCREENS.SEARCH.SAVED_EMPTY]: undefined;
 };

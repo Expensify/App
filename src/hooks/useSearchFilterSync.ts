@@ -8,7 +8,6 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {SearchAdvancedFiltersForm} from '@src/types/form';
 
-import {useIsFocused} from '@react-navigation/native';
 import {useEffect} from 'react';
 
 import useOnyx from './useOnyx';
@@ -25,20 +24,15 @@ function shouldShowInitialCategoryFilterLoading(queryJSON: SearchQueryJSON, areC
 
 /**
  * Syncs computed filter form values to the SEARCH_ADVANCED_FILTERS_FORM Onyx
- * key when the URL query string actually changes. The form is the source for
- * the filter pills shown in the Search header — overwriting it on every
- * re-render (or every fresh mount with the same URL) would erase concurrent
- * Onyx.merge writes from Advanced Filters and leave the pill missing.
+ * key when the applied query changes. This tab-local projection serves existing
+ * editors; header chips derive directly from the same query as the results.
  */
 function useSearchFilterSync(queryJSON: SearchQueryJSON | undefined, formValues: Partial<SearchAdvancedFiltersForm>, shouldDeferSync = false) {
-    const isFocused = useIsFocused();
     const [searchAdvancedFiltersForm] = useOnyx(ONYXKEYS.FORMS.SEARCH_ADVANCED_FILTERS_FORM);
     const isSearchAdvancedFiltersFormMissing = searchAdvancedFiltersForm === undefined;
 
     useEffect(() => {
-        if (!isFocused) {
-            return;
-        }
+        // This is the applied projection, not an editor draft. Keep it current underneath an RHP too.
         const querySig = queryJSON ? buildSearchQueryString(queryJSON) : null;
         if (shouldDeferSync) {
             setLastSyncedQuerySignature(null);
@@ -49,7 +43,7 @@ function useSearchFilterSync(queryJSON: SearchQueryJSON | undefined, formValues:
         }
         setLastSyncedQuerySignature(querySig);
         updateAdvancedFilters(formValues, true);
-    }, [queryJSON, formValues, isFocused, isSearchAdvancedFiltersFormMissing, shouldDeferSync]);
+    }, [queryJSON, formValues, isSearchAdvancedFiltersFormMissing, shouldDeferSync]);
 }
 
 export default useSearchFilterSync;

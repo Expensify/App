@@ -76,6 +76,8 @@ export default function () {
         skippableCollectionMemberIDs: CONST.SKIPPABLE_COLLECTION_MEMBER_IDS,
         snapshotMergeKeys: ['pendingAction', 'pendingFields', 'receipt'],
         ramOnlyKeys: [
+            ONYXKEYS.FORMS.SEARCH_ADVANCED_FILTERS_FORM,
+            ONYXKEYS.FORMS.SEARCH_ADVANCED_FILTERS_FORM_DRAFT,
             ONYXKEYS.RAM_ONLY_EXPENSE_ADDED_GROWL_TRANSACTION_IDS,
             ONYXKEYS.RAM_ONLY_ARE_TRANSLATIONS_LOADING,
             ONYXKEYS.RAM_ONLY_MOBILE_SELECTION_MODE,
@@ -146,6 +148,8 @@ export default function () {
         // and a loading flag or running save left behind by a closed tab would never be cleared in the others.
         // The rest describe what one tab has on screen or has searched for, or what it has selected or filled in for an action it has not saved yet.
         ramOnlyKeysExcludedFromSync: [
+            ONYXKEYS.FORMS.SEARCH_ADVANCED_FILTERS_FORM,
+            ONYXKEYS.FORMS.SEARCH_ADVANCED_FILTERS_FORM_DRAFT,
             ONYXKEYS.RAM_ONLY_IS_SIDEBAR_LOADED,
             ONYXKEYS.RAM_ONLY_MOBILE_SELECTION_MODE,
             ONYXKEYS.RAM_ONLY_DOMAIN_MEMBERS_SELECTED_FOR_MOVE,

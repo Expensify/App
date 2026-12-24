@@ -1,4 +1,4 @@
-import {useSearchQueryContext} from '@components/Search/SearchContext';
+import {useSearchQueryActions, useSearchQueryContext} from '@components/Search/SearchContext';
 import type {SearchQueryJSON} from '@components/Search/types';
 import TextInput from '@components/TextInput';
 
@@ -35,6 +35,7 @@ function SearchPageInput({queryJSON, onFocus}: SearchPageInputProps) {
     const theme = useTheme();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const {currentSearchKey} = useSearchQueryContext();
+    const {applySearchQuery} = useSearchQueryActions();
 
     const [textInputValue, setTextInputValue] = useState('');
 
@@ -58,6 +59,10 @@ function SearchPageInput({queryJSON, onFocus}: SearchPageInputProps) {
         }
 
         // A keyword narrows the current search instead of starting a new one, so it keeps the search key.
+        if (applySearchQuery) {
+            applySearchQuery({q: updatedQuery, searchKey: currentSearchKey});
+            return;
+        }
         Navigation.navigate(ROUTES.SEARCH_ROOT.getRoute({query: updatedQuery, searchKey: currentSearchKey}));
     }
 
@@ -75,8 +80,7 @@ function SearchPageInput({queryJSON, onFocus}: SearchPageInputProps) {
             maxLength={CONST.SEARCH_QUERY_LIMIT}
             onSubmitEditing={() => {
                 if (shouldUseNarrowLayout) {
-                    KeyboardUtils.dismiss().then(() => submitSearch(textInputValue));
-                    return;
+                    KeyboardUtils.dismiss();
                 }
                 submitSearch(textInputValue);
             }}

@@ -7,7 +7,9 @@ import Navigation from '@libs/Navigation/Navigation';
 import {buildFilterFormValuesFromQuery, buildQueryStringWithResetFilters, buildSearchQueryJSON, VIOLATION_HAS_VALUES} from '@libs/SearchQueryUtils';
 
 import CONST from '@src/CONST';
+import NAVIGATORS from '@src/NAVIGATORS';
 import ONYXKEYS from '@src/ONYXKEYS';
+import SCREENS from '@src/SCREENS';
 import type {SearchAdvancedFiltersForm} from '@src/types/form';
 
 const onyxData: Record<string, unknown> = {};
@@ -20,9 +22,14 @@ jest.mock('@hooks/useOnyx', () => ({
 }));
 
 const mockGetSearchKeyForQuery = jest.fn();
+let mockApplySearchQuery: jest.Mock | undefined;
+let mockRootState: unknown;
+
+jest.mock('@libs/Navigation/navigationRef', () => ({__esModule: true, default: {getRootState: () => mockRootState}}));
 
 jest.mock('@components/Search/SearchContext', () => ({
-    useSearchQueryActions: () => ({getSearchKeyForQuery: mockGetSearchKeyForQuery}),
+    useSearchQueryActions: () => ({getSearchKeyForQuery: mockGetSearchKeyForQuery, applySearchQuery: mockApplySearchQuery}),
+    useSearchQueryContext: () => ({currentSearchKey: 'expenses'}),
 }));
 
 jest.mock('@libs/Navigation/Navigation');
@@ -55,6 +62,8 @@ function getSetParamsCall() {
 describe('useUpdateFilterQuery', () => {
     beforeEach(() => {
         jest.clearAllMocks();
+        mockApplySearchQuery = undefined;
+        mockRootState = undefined;
         onyxData[ONYXKEYS.FORMS.SEARCH_ADVANCED_FILTERS_FORM] = {type: CONST.SEARCH.DATA_TYPES.EXPENSE} satisfies Partial<SearchAdvancedFiltersForm>;
         mockGetSearchKeyForQuery.mockReset();
         mockGetSearchKeyForQuery.mockReturnValue(CONST.SEARCH.SEARCH_KEYS.REPORTS);
@@ -62,6 +71,45 @@ describe('useUpdateFilterQuery', () => {
     });
 
     describe('setFilterQueryParams', () => {
+        it('publishes same-scope filter Apply through the coordinator action', () => {
+            // Given live Search supplies its explicit application action
+            mockApplySearchQuery = jest.fn();
+            const {result} = renderHook(() => useUpdateFilterQuery(baseQueryJSON));
+            // When the user applies a filter within the current logical search
+            result.current.setFilterQueryParams({type: CONST.SEARCH.DATA_TYPES.EXPENSE, merchant: 'Amazon'});
+            // Then navigation is a projection responsibility, not a second application event
+            expect(mockApplySearchQuery).toHaveBeenCalledWith({q: 'sortBy:date sortOrder:desc type:expense merchant*:Amazon', rawQuery: undefined, searchKey: 'expenses'});
+            expect(Navigation.setParams).not.toHaveBeenCalled();
+        });
+
+        it('targets the underlying Search route for a type-changing Apply while a panel is focused', () => {
+            // Given a mounted Search navigator underneath the modal
+            mockRootState = {
+                routes: [
+                    {
+                        name: NAVIGATORS.TAB_NAVIGATOR,
+                        state: {
+                            routes: [
+                                {
+                                    name: NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR,
+                                    state: {
+                                        key: 'search-navigator',
+                                        routes: [{name: SCREENS.SEARCH.ROOT, key: 'search-root', params: {q: 'type:expense'}}],
+                                    },
+                                },
+                            ],
+                        },
+                    },
+                    {name: 'FocusedPanel'},
+                ],
+            };
+            const {result} = renderHook(() => useUpdateFilterQuery(baseQueryJSON));
+            // When Type changes through the still-local scope-transition path
+            result.current.setFilterQueryParams({type: CONST.SEARCH.DATA_TYPES.INVOICE});
+            // Then the query is written to Search, not to the focused panel
+            expect(Navigation.setParams).toHaveBeenCalledWith(expect.objectContaining({searchKey: CONST.SEARCH.SEARCH_KEYS.REPORTS}), 'search-root', 'search-navigator');
+        });
+
         it('writes the re-derived search key to the route when the type changes', () => {
             const {result} = renderHook(() => useUpdateFilterQuery(baseQueryJSON));
 
