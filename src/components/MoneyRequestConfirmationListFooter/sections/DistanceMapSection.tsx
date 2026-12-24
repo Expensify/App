@@ -6,8 +6,6 @@ import shouldShowDistanceMap from '@components/MoneyRequestConfirmationListFoote
 
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import type {Transaction} from '@src/types/onyx';
-
 import React from 'react';
 import {View} from 'react-native';
 
@@ -33,7 +31,7 @@ function DistanceMapSection() {
 
     return (
         <View style={styles.confirmationListMapItem}>
-            <ConfirmedRoute transaction={transaction ?? ({} as Transaction)} />
+            <ConfirmedRoute transaction={transaction} />
         </View>
     );
 }

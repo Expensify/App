@@ -12,14 +12,11 @@ import useRequestStepWorkspaceList from '@hooks/useRequestStepWorkspaceList';
 import {useResolvedSelfDMReport} from '@hooks/useSelfDMReport';
 
 import {getInitialPerDiemTargetReport} from '@libs/IOUUtils';
-import Navigation from '@libs/Navigation/Navigation';
 import {hasAvailablePerDiemRates} from '@libs/PolicyPerDiemUtils';
 import {getActivePoliciesWithExpenseChatAndPerDiemEnabled, getPerDiemCustomUnit} from '@libs/PolicyUtils';
 import {getPolicyExpenseChat} from '@libs/ReportUtils';
 
-import {setCustomUnitID, setMoneyRequestCategory, setMoneyRequestParticipants, setMoneyRequestParticipantsFromReport} from '@userActions/IOU/MoneyRequest';
-import {resetPerDiemCustomUnit} from '@userActions/IOU/PerDiem';
-import {setTransactionReport} from '@userActions/Transaction';
+import {startPerDiemExpenseOnWorkspace} from '@userActions/IOU/StartExpenseFlows';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -93,29 +90,17 @@ function IOURequestStepPerDiemWorkspace({route, transaction}: IOURequestStepPerD
         // since the self DM a draft from global create sits on has no policyID.
         const isSameWorkspace = transaction?.comment?.customUnit?.customUnitID === perDiemUnit.customUnitID;
 
-        setTransactionReport(transactionID, {reportID: transactionReportID}, true);
-        if (targetIouType === CONST.IOU.TYPE.TRACK) {
-            setMoneyRequestParticipantsFromReport(transactionID, targetReport, accountID, false);
-        } else {
-            setMoneyRequestParticipants(transactionID, [
-                {
-                    selected: true,
-                    accountID: 0,
-                    isPolicyExpenseChat: true,
-                    reportID: targetReport.reportID,
-                    policyID: policy.id,
-                },
-            ]);
-        }
-        if (isSameWorkspace) {
-            setCustomUnitID(transactionID, perDiemUnit.customUnitID, policy.id);
-        } else {
-            // The destination and subrates belong to the previous workspace.
-            resetPerDiemCustomUnit(transactionID, perDiemUnit.customUnitID, policy.id);
-        }
-        setMoneyRequestCategory(transactionID, perDiemUnit.defaultCategory ?? '', undefined);
-
-        Navigation.navigate(ROUTES.MONEY_REQUEST_STEP_CONFIRMATION.getRoute(action, targetIouType, transactionID, targetReport.reportID));
+        startPerDiemExpenseOnWorkspace({
+            action,
+            iouType: targetIouType,
+            transactionID,
+            transactionReportID,
+            targetReport,
+            policyID: policy.id,
+            perDiemUnit,
+            isSameWorkspace,
+            currentUserAccountID: accountID,
+        });
     };
 
     const selectWorkspace = async (policy: Policy) => {

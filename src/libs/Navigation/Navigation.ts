@@ -1250,7 +1250,7 @@ function navigateBackToLastSuperWideRHPScreen(options: {afterTransition?: () => 
     return dismissToModalStack(isSuperWideRHPRoute, options);
 }
 
-function dismissToSuperWideRHP(options: {afterTransition?: () => void} = {}) {
+function dismissToSuperWideRHP(options: {afterTransition?: () => void | Promise<void>} = {}) {
     navigateBackToLastSuperWideRHPScreen(options);
 }
 

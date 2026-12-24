@@ -32,6 +32,7 @@ describe('getInsightsDetailsSectionStates', () => {
             recentHistory: INSIGHTS_DETAILS_SECTION_STATE.LOADING,
             biggestChanges: INSIGHTS_DETAILS_SECTION_STATE.READY,
             topExpenses: INSIGHTS_DETAILS_SECTION_STATE.READY,
+            breakdown: INSIGHTS_DETAILS_SECTION_STATE.LOADING,
             isEverySectionOffline: false,
         });
         expect(byMerchant.biggestChanges).toBe(INSIGHTS_DETAILS_SECTION_STATE.LOADING);
@@ -50,6 +51,7 @@ describe('getInsightsDetailsSectionStates', () => {
             recentHistory: INSIGHTS_DETAILS_SECTION_STATE.OFFLINE,
             biggestChanges: INSIGHTS_DETAILS_SECTION_STATE.OFFLINE,
             topExpenses: INSIGHTS_DETAILS_SECTION_STATE.READY,
+            breakdown: INSIGHTS_DETAILS_SECTION_STATE.OFFLINE,
             isEverySectionOffline: false,
         });
     });
@@ -72,6 +74,7 @@ describe('getInsightsDetailsSectionStates', () => {
             recentHistory: INSIGHTS_DETAILS_SECTION_STATE.LOADING,
             biggestChanges: INSIGHTS_DETAILS_SECTION_STATE.STALE,
             topExpenses: INSIGHTS_DETAILS_SECTION_STATE.READY,
+            breakdown: INSIGHTS_DETAILS_SECTION_STATE.LOADING,
             isEverySectionOffline: false,
         });
     });

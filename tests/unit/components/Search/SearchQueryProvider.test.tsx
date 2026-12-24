@@ -1,6 +1,6 @@
 import {act, renderHook} from '@testing-library/react-native';
 
-import {SearchQueryContext} from '@components/Search/SearchContextDefinitions';
+import {SearchQueryActionsContext, SearchQueryContext} from '@components/Search/SearchContextDefinitions';
 import SearchQueryProvider from '@components/Search/SearchQueryProvider';
 
 import {setFlatNavSectionLastSearchKey} from '@libs/actions/FlatNav';
@@ -178,6 +178,51 @@ describe('SearchQueryProvider policy updates', () => {
         const reconciliationKey = CONST.SEARCH.SEARCH_KEYS.RECONCILIATION;
         expect(result.current.suggestedSearches).not.toBe(firstSuggestedSearches);
         expect(result.current.suggestedSearches[reconciliationKey]?.searchQuery).toBe(getSuggestedSearches(mockAccountID, undefined, true)[reconciliationKey].searchQuery);
+    });
+});
+
+describe('SearchQueryProvider actions', () => {
+    beforeEach(() => {
+        mockAccountID = 1;
+        mockEmail = '';
+        mockIsFlatNavEnabled = false;
+        mockPolicies = undefined;
+        mockNavigationListeners.clear();
+        mockRootState = undefined;
+    });
+
+    it('keeps the same actions value when the user switches to another search, and reads the new search key from it', () => {
+        // Given the user is on the Expenses tab of Spend
+        const suggestedSearches = getSuggestedSearches(mockAccountID);
+        const {EXPENSES, REPORTS} = CONST.SEARCH.SEARCH_KEYS;
+        setSearchRoute(suggestedSearches[EXPENSES].searchQuery, undefined, EXPENSES);
+        const {result} = renderHook(() => ({actions: useContext(SearchQueryActionsContext), query: useContext(SearchQueryContext)}), {wrapper: SearchQueryProvider});
+        const firstActions = result.current.actions;
+        expect(firstActions.getCurrentSearchKey()).toBe(EXPENSES);
+
+        // When they switch to the Reports tab
+        setSearchRoute(suggestedSearches[REPORTS].searchQuery, undefined, REPORTS);
+        expect(result.current.query.currentSearchKey).toBe(REPORTS);
+
+        // Then the actions are the same object, so the charts mounted on hidden tabs don't render again, and the getter they already hold returns the new key
+        expect(result.current.actions).toBe(firstActions);
+        expect(firstActions.getCurrentSearchKey()).toBe(REPORTS);
+    });
+});
+
+describe('Search query actions without a provider', () => {
+    it('reports no search key, so a component rendered outside the provider can still call the actions', () => {
+        // Given a component that reads the actions outside SearchQueryProvider, where only the context default is available
+        const {result} = renderHook(() => useContext(SearchQueryActionsContext));
+
+        // When it asks for a search key and resets the query, as a chart press or a filter change does
+        const currentSearchKey = result.current.getCurrentSearchKey();
+        const searchKeyForQuery = result.current.getSearchKeyForQuery(buildSearchQueryJSON(buildSearchQueryString()));
+
+        // Then there is no key to add to a link, and nothing throws, because no search is current outside the provider
+        expect(currentSearchKey).toBeUndefined();
+        expect(searchKeyForQuery).toBeUndefined();
+        expect(() => result.current.setShouldResetSearchQuery(true)).not.toThrow();
     });
 });
 
