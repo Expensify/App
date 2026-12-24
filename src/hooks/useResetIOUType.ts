@@ -15,7 +15,7 @@ import type {OnyxEntry} from 'react-native-onyx';
 import {useFocusEffect} from '@react-navigation/native';
 import {hasOnlyPersonalPoliciesSelector} from '@selectors/Policy';
 import {validTransactionDraftIDsSelector} from '@selectors/TransactionDraft';
-import {useRef} from 'react';
+import {useRef, useState} from 'react';
 import {Keyboard} from 'react-native';
 
 import useDefaultParticipants from './useDefaultParticipants';
@@ -66,7 +66,7 @@ function useResetIOUType({
 }: UseResetIOUTypeParams): (newIOUType: IOURequestType) => void {
     // The Report and To rows change the form's IOU type with the destination they pick, e.g. a workspace report picked
     // from the self DM turns a track expense into a regular one.
-    const initialIOUTypeRef = useRef(iouType);
+    const [initialIOUType] = useState(iouType);
     const [parentReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${report?.parentReportID}`);
     const [hasOnlyPersonalPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: hasOnlyPersonalPoliciesSelector});
     const [lastSelectedDistanceRates] = useOnyx(ONYXKEYS.NVP_LAST_SELECTED_DISTANCE_RATES);
@@ -83,10 +83,12 @@ function useResetIOUType({
     // Derive participants from the current report (or the global-create fallback) so the freshly-rebuilt transaction
     // already includes them. This prevents the embedded confirmation's auto-assign useEffect from re-firing on every
     // cleanup and dragging back unrelated draft state (receipt, billable, etc.).
+    // They are resolved for the IOU type the flow started with: a track expense always defaults to the self DM, so the
+    // type left by Report > None would keep every tab there.
     const {participants: resolvedDefaultParticipants, defaultPolicy} = useDefaultParticipants({
         sourceReport: report,
         transaction,
-        iouType,
+        iouType: initialIOUType,
     });
     const defaultParticipants = resolvedDefaultParticipants.length > 0 ? resolvedDefaultParticipants : undefined;
 
@@ -126,7 +128,6 @@ function useResetIOUType({
 
         // The draft is rebuilt for the chat the flow started in, which drops a destination picked in the Report or To
         // row, so the IOU type that pick set goes too. A self DM default is left to the confirmation's auto-assign effect.
-        const initialIOUType = initialIOUTypeRef.current;
         if (initialIOUType && iouType !== initialIOUType && !isSelfDMDefault) {
             onIOUTypeReset?.(initialIOUType);
         }

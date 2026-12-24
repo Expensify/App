@@ -38,9 +38,16 @@ const selfDMParticipant: Participant = {accountID: 0, reportID: '200', isPolicyE
 let mockDefaultParticipants: Participant[] = [];
 let mockDefaultPolicy: Policy | undefined;
 
+// From global create a track expense always defaults to the self DM, whatever the default workspace is.
+let mockTrackDefaultParticipants: Participant[] | undefined;
+
 jest.mock('@hooks/useDefaultParticipants', () => ({
     __esModule: true,
-    default: () => ({participants: mockDefaultParticipants, defaultPolicy: mockDefaultPolicy, isLoading: false}),
+    default: ({iouType}: {iouType?: IOUType}) => ({
+        participants: iouType === 'track' && mockTrackDefaultParticipants ? mockTrackDefaultParticipants : mockDefaultParticipants,
+        defaultPolicy: mockDefaultPolicy,
+        isLoading: false,
+    }),
 }));
 
 jest.mock('@hooks/usePersonalPolicy', () => ({
@@ -116,6 +123,7 @@ describe('useResetIOUType', () => {
 
     beforeEach(async () => {
         mockedInitMoneyRequest.mockClear();
+        mockTrackDefaultParticipants = undefined;
         await Onyx.clear();
         await waitForBatchedUpdates();
     });
@@ -185,5 +193,21 @@ describe('useResetIOUType', () => {
         // Then the IOU type is not set back, because the rebuilt draft still defaults to the self DM and the
         // confirmation keeps it a track expense
         expect(onIOUTypeReset).not.toHaveBeenCalled();
+    });
+
+    it('rebuilds the draft for the default workspace when Report > None turned a global create expense into a track expense', async () => {
+        // Given an expense from global create that defaults to a workspace chat, which Report > None in the Manual tab
+        // moved to the self DM and turned into a track expense
+        mockDefaultParticipants = [workspaceChatParticipant];
+        mockTrackDefaultParticipants = [selfDMParticipant];
+        mockDefaultPolicy = workspacePolicy;
+
+        // When the member switches to another tab, e.g. Per diem
+        const onIOUTypeReset = await switchTabAfterIOUTypeChange({report: undefined, initialIOUType: CONST.IOU.TYPE.CREATE, currentIOUType: CONST.IOU.TYPE.TRACK});
+
+        // Then the new draft goes to the workspace chat as a regular expense again, because the None picked for the
+        // previous draft must not send every other tab to the self DM, which the per diem recipient list does not offer
+        expect(mockedInitMoneyRequest.mock.calls.at(0)?.at(0)?.defaultParticipants).toEqual([workspaceChatParticipant]);
+        expect(onIOUTypeReset).toHaveBeenCalledWith(CONST.IOU.TYPE.CREATE);
     });
 });
