@@ -96,6 +96,8 @@ const config: KnipConfig = {
         'eslint-plugin-es',
         'shellcheck',
         'tsrs',
+        // The typescript-eslint patches load the classic compiler from installed packages that Knip does not scan.
+        '@typescript/typescript6',
         'patch-package',
         'diff-so-fancy',
         '@babel/plugin-proposal-class-properties',
