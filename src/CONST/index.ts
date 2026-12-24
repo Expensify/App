@@ -3056,6 +3056,10 @@ const CONST = {
         IMAGE_LOAD_STALL_TIMEOUT: 15000,
         /** Budget for a load with no progress events at all (web <img>, no Content-Length): a ceiling, not a failure claim */
         IMAGE_LOAD_CEILING_TIMEOUT: 10000,
+        /** A native file download that has received no data for this long is cancelled, matching the iOS request timeout */
+        FILE_DOWNLOAD_STALL_TIMEOUT: 60000,
+        /** How often a native file download reports progress, which keeps its stall timer from firing */
+        FILE_DOWNLOAD_PROGRESS_INTERVAL: 1000,
         GET_INITIAL_URL_TIMEOUT: 10000,
         MIN_SMOOTH_SCROLL_EVENT_THROTTLE: 16,
     },
