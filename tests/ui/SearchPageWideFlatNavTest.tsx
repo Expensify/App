@@ -84,6 +84,7 @@ function renderSearchPageWide(queryJSON: SearchQueryJSON | undefined) {
                 route={ROUTE}
                 searchOverlayContent={null}
                 onSearchContentReady={() => {}}
+                registerSearchMount={() => () => {}}
             />
         </PortalProvider>,
     );

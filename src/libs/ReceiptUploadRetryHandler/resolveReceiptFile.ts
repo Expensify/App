@@ -1,6 +1,18 @@
+import ReceiptStorage from '@libs/ReceiptStorage';
+
 import type {ResolveReceiptFile} from './types';
 
-/** Never called on web because `isRetrySupported` is false. It exists so `index.ts` can still import it. */
-const resolveReceiptFile: ResolveReceiptFile = () => Promise.resolve(undefined);
+const resolveReceiptFile: ResolveReceiptFile = async (source, filename) => {
+    const uri = ReceiptStorage.resolve(source);
+    if (!uri) {
+        return undefined;
+    }
+    try {
+        const blob = await (await fetch(uri)).blob();
+        return new File([blob], filename, {type: blob.type});
+    } catch {
+        return undefined;
+    }
+};
 
 export default resolveReceiptFile;

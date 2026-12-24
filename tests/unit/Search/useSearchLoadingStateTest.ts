@@ -18,6 +18,7 @@ jest.mock('@hooks/useNetwork', () => ({
 }));
 
 jest.mock('@components/Search/SearchContext', () => ({
+    useSearchQueryContext: () => ({}),
     useSearchResultsContext: () => ({shouldUseLiveData: false}),
 }));
 

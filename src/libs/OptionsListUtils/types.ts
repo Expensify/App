@@ -288,7 +288,7 @@ type GetOptionsConfig = {
     includeCurrentUser?: boolean;
     includeRecentReports?: boolean;
     includeSelectedOptions?: boolean;
-    recentAttendees?: Option[];
+    recentAttendees?: SearchOptionData[];
     excludeHidden?: boolean;
     searchString?: string;
     searchInputValue?: string;

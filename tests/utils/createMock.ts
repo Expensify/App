@@ -6,6 +6,7 @@ import type {PartialDeep} from 'type-fest';
  * the full type is isolated here, instead of being repeated as `as SomeType` at every mock in every test.
  */
 function createMock<T>(value: PartialDeep<T, {recurseIntoArrays: true}>): T {
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- deliberate test-mock helper isolating the partial-to-full assertion in one place
     return value as T;
 }
 
