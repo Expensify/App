@@ -13,7 +13,7 @@ import Text from './Text';
 
 type ReimbursementAccountLoadingIndicatorProps = {
     /** Method to trigger when pressing back button of the header */
-    onBackButtonPress: () => void;
+    onBackButtonPress: () => void | Promise<void>;
 };
 
 function ReimbursementAccountLoadingIndicator({onBackButtonPress}: ReimbursementAccountLoadingIndicatorProps) {

@@ -254,6 +254,11 @@ function isExportAction(report: Report, currentUserLogin: string, policy?: Polic
         return false;
     }
 
+    // Auth rejects QueueReportExport with 406 Invalid State when a bill report is below APPROVED state, such as after canceling a payment with optional approval.
+    if (isBillReport(report) && (report.stateNum ?? CONST.REPORT.STATE_NUM.OPEN) < CONST.REPORT.STATE_NUM.APPROVED) {
+        return false;
+    }
+
     if (isExportInProgress(reportActions)) {
         return false;
     }
@@ -503,9 +508,9 @@ function getReportPrimaryAction(params: GetReportPrimaryActionParams): ValueOf<t
         return '';
     }
 
-    // Only BillPaymentButton pays a bill, and the More menu has no Pay on bills, so Pay comes first on a bill the user can
-    // pay. Auth pays a bill in full, held expenses included, so a hold doesn't stop the payment. Remove hold, Mark as cash
-    // and Mark as resolved stay available on the expense itself.
+    // Bills are paid from BillPaymentButton or the selection Pay menu via useBillPaymentOptions, and the More menu has no
+    // Pay on bills, so Pay comes first on a bill the user can pay. Auth pays a bill in full, held expenses included, so a
+    // hold does not stop the payment. Remove hold, Mark as cash, and Mark as resolved stay available on the expense itself.
     if (isBillReport(report) && canPayBill(report, policy, currentUserLogin)) {
         return CONST.REPORT.PRIMARY_ACTIONS.PAY;
     }
