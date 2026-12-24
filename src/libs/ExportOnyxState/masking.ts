@@ -49,6 +49,10 @@ const onyxKeysToRemove = new Set<ValueOf<typeof ONYXKEYS> | ValueOf<typeof ONYXK
     // eslint-disable-next-line @typescript-eslint/no-deprecated -- every key must sit in an export bucket, including this leftover
     ONYXKEYS.LEGACY_REPORT_ATTRIBUTES,
     // eslint-disable-next-line @typescript-eslint/no-deprecated -- every key must sit in an export bucket, including this leftover
+    ONYXKEYS.LEGACY_ONE_ON_ONE_CHAT_REPORT_IDS,
+    // eslint-disable-next-line @typescript-eslint/no-deprecated -- every key must sit in an export bucket, including this leftover
+    ONYXKEYS.LEGACY_VISIBLE_REPORT_ACTIONS,
+    // eslint-disable-next-line @typescript-eslint/no-deprecated -- every key must sit in an export bucket, including this leftover
     ONYXKEYS.LEGACY_PERSONAL_AND_WORKSPACE_CARD_LIST,
     // eslint-disable-next-line @typescript-eslint/no-deprecated -- same leftover as above, for the old spend data signature
     ONYXKEYS.LEGACY_SPEND_DATA_SIGNATURE,
@@ -638,6 +642,7 @@ const onyxKeysToMaskFragileData = new Set<string>([
     ONYXKEYS.SAVED_SEARCHES,
     ONYXKEYS.SCHEDULE_CALL_DRAFT,
     ONYXKEYS.SCREEN_SHARE_REQUEST,
+    ONYXKEYS.SEARCH_ACTIVE_CARD_COUNTS_BY_FEED,
     ONYXKEYS.SEARCH_FILTERS,
     ONYXKEYS.SEARCH_FOOTER_CONVERSION,
     // eslint-disable-next-line @typescript-eslint/no-deprecated -- the key is still on device until the migration drains it

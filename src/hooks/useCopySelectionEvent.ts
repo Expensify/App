@@ -3,6 +3,7 @@ import formatClipboardContent from '@libs/Clipboard/formatClipboardContent';
 import SelectionScraper from '@libs/SelectionScraper';
 
 import CONST from '@src/CONST';
+import type {WebClipboardEvent} from '@src/types/utils/PlatformTypes';
 
 import {useEffect} from 'react';
 
@@ -52,7 +53,7 @@ function hasSelectionWithinEditableTarget(target: EventTarget | null) {
     return !!selection && (target.contains(selection.anchorNode) || target.contains(selection.focusNode));
 }
 
-function copySelectionToClipboard(event: ClipboardEvent) {
+function copySelectionToClipboard(event: WebClipboardEvent) {
     if (event.defaultPrevented || !event.clipboardData || hasSelectionWithinEditableTarget(event.target)) {
         return;
     }

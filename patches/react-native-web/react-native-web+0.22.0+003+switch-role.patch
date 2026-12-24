@@ -1,0 +1,14 @@
+diff --git a/node_modules/react-native-web/dist/modules/AccessibilityUtil/propsToAccessibilityComponent.js b/node_modules/react-native-web/dist/modules/AccessibilityUtil/propsToAccessibilityComponent.js
+index acf3acd..e6d98ec 100644
+--- a/node_modules/react-native-web/dist/modules/AccessibilityUtil/propsToAccessibilityComponent.js
++++ b/node_modules/react-native-web/dist/modules/AccessibilityUtil/propsToAccessibilityComponent.js
+@@ -26,7 +26,8 @@ const roleComponents = {
+ 	navigation: "nav",
+ 	paragraph: "p",
+ 	region: "section",
+-	strong: "strong"
++	strong: "strong",
++	switch: "button"
+ };
+ const emptyObject = {};
+ const propsToAccessibilityComponent = (props = emptyObject) => {
