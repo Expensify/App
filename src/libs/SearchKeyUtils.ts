@@ -17,6 +17,8 @@ const EXPENSE_REPORT_TODO_SEARCH_KEYS: ReadonlySet<SearchKey> = new Set([
 
 const TODO_SEARCH_KEYS: ReadonlySet<SearchKey> = new Set([...EXPENSE_REPORT_TODO_SEARCH_KEYS, CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE, CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]);
 
+const BILL_SEARCH_KEYS: ReadonlySet<SearchKey> = new Set([CONST.SEARCH.SEARCH_KEYS.BILLS, CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE, CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]);
+
 /**
  * Filter keys whose positive values must stay equal to the search's defaults for a query to keep its search key.
  * My Expenses and My Reports are scoped by From; bill to-do badges count only the current user's bills, so changing
@@ -83,6 +85,7 @@ function isReportEntry(key: string): key is ReportKey {
 
 export {
     ACCOUNTING_WORKFLOWS_SEARCH_KEYS,
+    BILL_SEARCH_KEYS,
     EXPENSE_REPORT_TODO_SEARCH_KEYS,
     FLAT_NAV_ONLY_SEARCH_KEYS,
     getSearchColumnResizingID,

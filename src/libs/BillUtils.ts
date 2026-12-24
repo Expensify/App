@@ -48,16 +48,13 @@ function isStandaloneReceivedInvoice({report, currentUserAccountID, chatReport, 
     if (invoiceReportNameValuePairs?.billID) {
         return false;
     }
-    if (currentUserAccountID !== CONST.DEFAULT_NUMBER_ID && report.managerID === currentUserAccountID) {
-        return true;
-    }
     if (chatReport?.invoiceReceiver?.type === CONST.REPORT.INVOICE_RECEIVER_TYPE.INDIVIDUAL) {
         return currentUserAccountID !== CONST.DEFAULT_NUMBER_ID && chatReport.invoiceReceiver.accountID === currentUserAccountID;
     }
     if (chatReport?.invoiceReceiver?.type === CONST.REPORT.INVOICE_RECEIVER_TYPE.BUSINESS) {
         return isPolicyAdmin(invoiceReceiverPolicy);
     }
-    return false;
+    return currentUserAccountID !== CONST.DEFAULT_NUMBER_ID && report.managerID === currentUserAccountID;
 }
 
 /** Returns whether a bill has a payment or cancellation in flight. */

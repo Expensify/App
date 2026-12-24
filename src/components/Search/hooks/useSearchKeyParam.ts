@@ -1,5 +1,6 @@
 import type {SearchQueryJSON} from '@components/Search/types';
 
+import useBillSearchVisibility from '@hooks/useBillSearchVisibility';
 import useCanSendInvoice from '@hooks/useCanSendInvoice';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useOnyx from '@hooks/useOnyx';
@@ -8,7 +9,7 @@ import useRootNavigationState from '@hooks/useRootNavigationState';
 
 import Navigation, {getDeepestFocusedScreen} from '@libs/Navigation/Navigation';
 import type {SearchKey} from '@libs/SearchKeyUtils';
-import {getSearchKeyForDataType, isExistingSearchKey, savedSearchIDToSearchKey, searchKeyToSavedSearchID} from '@libs/SearchKeyUtils';
+import {BILL_SEARCH_KEYS, getSearchKeyForDataType, isExistingSearchKey, savedSearchIDToSearchKey, searchKeyToSavedSearchID} from '@libs/SearchKeyUtils';
 import {buildSearchQueryJSON, doesQueryMatchSearchContext, haveSameFromFilter, normalizeDatePresetsInQuery} from '@libs/SearchQueryUtils';
 import type {SearchTypeMenuItem} from '@libs/SearchUIUtils';
 import {getLastSearchQuery} from '@libs/SearchUIUtils';
@@ -72,11 +73,14 @@ function useSearchKeyParam(
     const [savedSearches] = useOnyx(ONYXKEYS.SAVED_SEARCHES);
 
     const canSendInvoices = useCanSendInvoice();
+    const {hasBills} = useBillSearchVisibility(isSearchScreenFocused, true);
 
-    // The provider already leaves out the searches that exist only for the flatNav beta. Invoices is also only for users who see
-    // its section. Without it such a search stays keyless, as it was before, so its last query and column widths are not stored
+    // The provider already leaves out the searches that exist only for the flatNav beta. Invoices and Bills are also only for
+    // users who see those sections. Without them such a search stays keyless, so its last query and column widths are not stored
     // under a search the user doesn't have, and the tab bar doesn't highlight More for a section the More menu doesn't list.
-    const suggestedSearchKeys = ObjectUtils.typedKeys(suggestedSearches).filter((searchKey) => searchKey !== CONST.SEARCH.SEARCH_KEYS.INVOICES || canSendInvoices);
+    const suggestedSearchKeys = ObjectUtils.typedKeys(suggestedSearches).filter(
+        (searchKey) => (searchKey !== CONST.SEARCH.SEARCH_KEYS.INVOICES || canSendInvoices) && (!BILL_SEARCH_KEYS.has(searchKey) || hasBills),
+    );
     const savedSearchIDs = Object.keys(savedSearches ?? {});
 
     // Whether the query is the default of the search, or the one the user last left it with, ignoring what its filters hold

@@ -32,6 +32,7 @@ type FocusedScreen = {name: string; params: {searchKey?: string}};
 let mockFocusedScreen: FocusedScreen | undefined;
 let mockAccountID = 1;
 let mockCanSendInvoice = true;
+let mockHasBills = true;
 const mockUseOnyx = jest.fn<[unknown], [key: string]>();
 
 // Mirrors `CommonActions.setParams`, which merges into the focused route's params, so that a param the hook
@@ -69,6 +70,11 @@ jest.mock('@hooks/useCanSendInvoice', () => ({
     default: () => mockCanSendInvoice,
 }));
 
+jest.mock('@hooks/useBillSearchVisibility', () => ({
+    __esModule: true,
+    default: () => ({hasBills: mockHasBills, hasBillReports: mockHasBills, hasBillAwaitingApproval: false, hasStandaloneInvoice: false}),
+}));
+
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => ({
     __esModule: true,
     default: () => ({accountID: mockAccountID}),
@@ -100,10 +106,11 @@ function mockSearchFilter(query: string) {
  */
 function renderSearchKeyParam(
     query: string,
-    {searchKey, isFlatNavBetaEnabled = true, canSendInvoice = true}: {searchKey?: string; isFlatNavBetaEnabled?: boolean; canSendInvoice?: boolean} = {},
+    {searchKey, isFlatNavBetaEnabled = true, canSendInvoice = true, hasBills = true}: {searchKey?: string; isFlatNavBetaEnabled?: boolean; canSendInvoice?: boolean; hasBills?: boolean} = {},
 ) {
     mockSearchScreenFocused({searchKey});
     mockCanSendInvoice = canSendInvoice;
+    mockHasBills = hasBills;
     // Without the beta the provider hands the hook the suggested searches without the flatNav only ones
     const getAvailableSuggestedSearches = () => (isFlatNavBetaEnabled ? getSuggestedSearches() : omitSuggestedSearches(getSuggestedSearches(), FLAT_NAV_ONLY_SEARCH_KEYS));
     return renderHook((currentQuery: string) => useSearchKeyParam(buildSearchQueryJSON(currentQuery), getAvailableSuggestedSearches()), {initialProps: query});
@@ -113,6 +120,8 @@ describe('useSearchKeyParam', () => {
     beforeEach(() => {
         mockFocusedScreen = undefined;
         mockAccountID = 1;
+        mockCanSendInvoice = true;
+        mockHasBills = true;
         mockUseOnyx.mockReset();
         // `mockClear`, not `mockReset`: the latter would strip the merge implementation.
         mockSetParams.mockClear();
@@ -428,6 +437,16 @@ describe('useSearchKeyParam', () => {
             expect(getRouteSearchKey()).toBe(searchKey);
             expect(result.current.currentDefaultSearchQueryJSON?.hash).toBe(buildSearchQueryJSON(defaultQuery)?.hash);
             expect(mockSetParams).not.toHaveBeenCalled();
+        });
+
+        it('drops Bills keys and stays keyless when the user cannot see the Bills section', () => {
+            // Given a user without the newDotBillPay beta or without bills who opens a type:bill link carrying a Bills search key
+            // When the search is opened
+            const {result} = renderSearchKeyParam(`type:${CONST.SEARCH.DATA_TYPES.BILL}`, {searchKey: CONST.SEARCH.SEARCH_KEYS.BILLS, hasBills: false});
+
+            // Then the key is dropped so More is not highlighted with no active entry and column widths are not stored under a hidden section
+            expect(result.current.currentSearchKey).toBeUndefined();
+            expect(getRouteSearchKey()).toBeUndefined();
         });
 
         it.each([

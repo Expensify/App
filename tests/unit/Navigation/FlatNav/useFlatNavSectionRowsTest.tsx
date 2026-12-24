@@ -260,4 +260,86 @@ describe('useFlatNavSectionRows', () => {
         // Then the Bills section is hidden
         expect(hook.result.current.some((section) => section.id === FLAT_NAV.SECTION.BILLS)).toBe(false);
     });
+
+    it('should freeze Bills visibility off Search after mount and ignore subsequent bill report writes', async () => {
+        // Given a user with the newDotBillPay beta and a bill report while Search is unfocused and initial app load is done
+        await seed({approver: CURRENT_USER_EMAIL, rememberedReportsSearchKey: SEARCH_KEYS.REPORTS});
+        await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.NEW_DOT_BILL_PAY]);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}bill1`, {
+            ...createRandomReport(22),
+            reportID: 'bill1',
+            policyID: POLICY_ID,
+            type: CONST.REPORT.TYPE.BILL,
+        });
+        await waitForBatchedUpdates();
+        let renderCount = 0;
+        const hook = renderHook(
+            () => {
+                renderCount++;
+                return useFlatNavSectionRows(false);
+            },
+            {wrapper: OnyxListItemProvider},
+        );
+        await waitForBatchedUpdatesWithAct();
+        expect(hook.result.current.some((section) => section.id === FLAT_NAV.SECTION.BILLS)).toBe(true);
+        const renderCountAfterMount = renderCount;
+
+        // When the bill report is removed while another tab is on screen
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}bill1`, null);
+            await waitForBatchedUpdates();
+        });
+
+        // Then the rows do not re-render and keep the frozen Bills row, proving the watcher unsubscribed while unfocused
+        expect(renderCount).toBe(renderCountAfterMount);
+        expect(hook.result.current.some((section) => section.id === FLAT_NAV.SECTION.BILLS)).toBe(true);
+    });
+
+    it('should pick up bills that arrive during initial app load off Search and freeze once loading finishes', async () => {
+        // Given a newDotBillPay beta user mounting off Search while IS_LOADING_APP is true and before any bill has hydrated
+        await seed({approver: CURRENT_USER_EMAIL, rememberedReportsSearchKey: SEARCH_KEYS.REPORTS});
+        await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.NEW_DOT_BILL_PAY]);
+        await Onyx.set(ONYXKEYS.IS_LOADING_APP, true);
+        await waitForBatchedUpdates();
+
+        let renderCount = 0;
+        const hook = renderHook(
+            () => {
+                renderCount++;
+                return useFlatNavSectionRows(false);
+            },
+            {wrapper: OnyxListItemProvider},
+        );
+        await waitForBatchedUpdatesWithAct();
+        expect(hook.result.current.some((section) => section.id === FLAT_NAV.SECTION.BILLS)).toBe(false);
+
+        // When OpenApp delivers a bill report while IS_LOADING_APP is still true
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}bill1`, {
+                ...createRandomReport(23),
+                reportID: 'bill1',
+                policyID: POLICY_ID,
+                type: CONST.REPORT.TYPE.BILL,
+            });
+            await waitForBatchedUpdates();
+        });
+
+        // Then the Bills section appears in the unfocused sidebar
+        expect(hook.result.current.some((section) => section.id === FLAT_NAV.SECTION.BILLS)).toBe(true);
+
+        // When initial app load finishes and the bill report is removed while Search stays unfocused
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.IS_LOADING_APP, false);
+            await waitForBatchedUpdates();
+        });
+        const renderCountAfterLoad = renderCount;
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}bill1`, null);
+            await waitForBatchedUpdates();
+        });
+
+        // Then Bills visibility stays frozen and report writes do not re-render the rows
+        expect(renderCount).toBe(renderCountAfterLoad);
+        expect(hook.result.current.some((section) => section.id === FLAT_NAV.SECTION.BILLS)).toBe(true);
+    });
 });

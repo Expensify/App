@@ -240,6 +240,58 @@ describe('useNativeFlatNavSearchSection', () => {
         expect(result.current(CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE)).toBe(FLAT_NAV.SECTION.BILLS);
         expect(result.current(CONST.SEARCH.SEARCH_KEYS.BILLS_PAY)).toBe(FLAT_NAV.SECTION.BILLS);
     });
+
+    it('stays idle on background report writes off Search when the stored search key is not Bills', async () => {
+        // Given a newDotBillPay beta user mounted off Search with a non-Bills stored search key
+        jest.mocked(usePermissions).mockReturnValue(
+            createMock<ReturnType<typeof usePermissions>>({
+                isBetaEnabled: (beta) => beta === CONST.BETAS.FLAT_NAV || beta === CONST.BETAS.NEW_DOT_BILL_PAY,
+            }),
+        );
+        let renderCount = 0;
+        const {result} = renderHook(() => {
+            renderCount++;
+            return useNativeFlatNavSearchSection({isSearchFocused: false});
+        });
+        await waitForBatchedUpdates();
+        const renderCountAfterMount = renderCount;
+
+        // When a bill report write arrives while Search stays unfocused
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}bill1`, {
+            reportID: 'bill1',
+            type: CONST.REPORT.TYPE.BILL,
+        });
+        await waitForBatchedUpdates();
+
+        // Then the hook neither re-renders nor resolves Bills, proving the Bills watcher stays idle until Search focuses or restores a Bills key
+        expect(renderCount).toBe(renderCountAfterMount);
+        expect(result.current(CONST.SEARCH.SEARCH_KEYS.BILLS)).toBeUndefined();
+    });
+
+    it('resolves a stored Bills search key off Search before Search has been shown', async () => {
+        // Given a newDotBillPay beta user with a bill report and a Bills search stored as the last Search tab query
+        jest.mocked(usePermissions).mockReturnValue(
+            createMock<ReturnType<typeof usePermissions>>({
+                isBetaEnabled: (beta) => beta === CONST.BETAS.FLAT_NAV || beta === CONST.BETAS.NEW_DOT_BILL_PAY,
+            }),
+        );
+        await Onyx.set(ONYXKEYS.REPORT_NAVIGATION_LAST_SEARCH_QUERY, {
+            queryJSON: buildSearchQueryJSON(buildCannedSearchQuery({type: CONST.SEARCH.DATA_TYPES.BILL})),
+            searchKey: CONST.SEARCH.SEARCH_KEYS.BILLS,
+        });
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}bill1`, {
+            reportID: 'bill1',
+            type: CONST.REPORT.TYPE.BILL,
+        });
+        await waitForBatchedUpdates();
+
+        // When the hook mounts off Search before Search has been shown
+        const {result} = renderHook(() => useNativeFlatNavSearchSection({isSearchFocused: false}));
+        await waitForBatchedUpdates();
+
+        // Then it activates the Bills watcher to resolve the stored Bills placeholder
+        expect(result.current(undefined)).toBe(FLAT_NAV.SECTION.BILLS);
+    });
 });
 
 describe('Search tab route with the Saved empty state', () => {

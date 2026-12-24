@@ -147,5 +147,27 @@ describe('BillUtils', () => {
             expect(isStandaloneReceivedInvoice({report: invoice, currentUserAccountID: 10, chatReport: matchingRoom})).toBe(true);
             expect(isStandaloneReceivedInvoice({report: invoice, currentUserAccountID: 10, chatReport: otherRoom})).toBe(false);
         });
+
+        it('requires receiver policy admin role for a business invoice even when managerID matches', () => {
+            // Given a business invoice without isBillPayReport whose managerID matches the current user, who is only a member of the receiver policy
+            const memberPolicy: Policy = {...adminPolicy, role: CONST.POLICY.ROLE.USER};
+            const businessRoom: Report = {
+                reportID: '310',
+                type: CONST.REPORT.TYPE.CHAT,
+                chatType: CONST.REPORT.CHAT_TYPE.INVOICE,
+                invoiceReceiver: {type: CONST.REPORT.INVOICE_RECEIVER_TYPE.BUSINESS, policyID: adminPolicy.id},
+            };
+            const invoice: Report = {
+                reportID: '311',
+                type: CONST.REPORT.TYPE.INVOICE,
+                ownerAccountID: 20,
+                managerID: 10,
+            };
+
+            // When we check whether the invoice is a standalone received invoice for accountID 10
+            // Then it requires admin role on the receiver policy, matching canIOUBePaid
+            expect(isStandaloneReceivedInvoice({report: invoice, currentUserAccountID: 10, chatReport: businessRoom, invoiceReceiverPolicy: memberPolicy})).toBe(false);
+            expect(isStandaloneReceivedInvoice({report: invoice, currentUserAccountID: 10, chatReport: businessRoom, invoiceReceiverPolicy: adminPolicy})).toBe(true);
+        });
     });
 });

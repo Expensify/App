@@ -34,7 +34,9 @@ function useNativeFlatNavSearchSection({isSearchFocused}: NativeFlatNavSearchSec
     }
 
     const isInvoicesSectionVisible = useCanSendInvoice();
-    const {hasBills: isBillsSectionVisible} = useBillSearchVisibility();
+    // Stay idle off Search so background report writes do not rescan all reports, unless a stored Bills key needs its slot resolved before Search mounts.
+    const shouldWatchBills = isSearchFocused || (!hasSearchBeenShown && getFlatNavSectionIDForSearchKey(storedSearchKey) === FLAT_NAV.SECTION.BILLS);
+    const {hasBills: isBillsSectionVisible} = useBillSearchVisibility(shouldWatchBills, true);
 
     return (searchKey) => {
         // Search mounts with no search key and gets the stored search before its first visit, see TabPressListeners, so

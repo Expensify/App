@@ -445,8 +445,8 @@ describe('FlatNavSpendSections', () => {
             // Given another tab on screen, with nothing remembered in Reports
             await renderSections({isSearchSelected: false});
 
-            // Then the approvals stay idle, since no row depends on them, while bills stay watched for the Bills row
-            expect(useSearchTypeMenuSectionsForNavigation).toHaveBeenLastCalledWith(false, true, false, true);
+            // Then the approvals stay idle and bills stay frozen after mount once initial app load is done
+            expect(useSearchTypeMenuSectionsForNavigation).toHaveBeenLastCalledWith(false, true, false, false);
 
             // When the Reports section remembers Needs approval, which only a watched approval check keeps listed for a
             // manually assigned approver
@@ -455,7 +455,7 @@ describe('FlatNavSpendSections', () => {
 
             // Then the approvals are asked for without reporting Search as focused, so the Reports row does not fall back
             // to all reports and the draft transactions stay unwatched
-            expect(useSearchTypeMenuSectionsForNavigation).toHaveBeenLastCalledWith(false, true, true, true);
+            expect(useSearchTypeMenuSectionsForNavigation).toHaveBeenLastCalledWith(false, true, true, false);
         });
 
         it('should badge the to-dos of the listed searches', async () => {
