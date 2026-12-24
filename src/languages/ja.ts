@@ -1213,6 +1213,7 @@ const translations: TranslationDeepObject<typeof en> = {
             }),
             reportSubmitted: 'レポートを送信しました',
             reportApproved: 'レポートを承認しました',
+            reportRejected: 'レポートを却下しました',
             reportPaid: 'レポートは支払済みです',
             reportExported: 'レポートをエクスポートしました',
             allDone: 'すべて完了！',

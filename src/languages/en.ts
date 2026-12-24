@@ -1360,6 +1360,7 @@ const translations = {
             reportSubmitted: 'Report submitted',
             reportMarkedAsDone: 'Report marked as done',
             reportApproved: 'Report approved',
+            reportRejected: 'Report rejected',
             reportPaid: 'Report paid',
             reportExported: 'Report exported',
             allDone: 'All done!',

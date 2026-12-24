@@ -126,6 +126,13 @@ const approveReport = async () => {
     });
 };
 
+const createRejectedAction = (actionName: typeof CONST.REPORT.ACTIONS.TYPE.REJECTED | typeof CONST.REPORT.ACTIONS.TYPE.REJECTED_TO_SUBMITTER, created: string): ReportAction => ({
+    reportActionID: 'rejected',
+    actionName,
+    actorAccountID: CURRENT_USER_ACCOUNT_ID,
+    created,
+});
+
 const removeReport = async () => {
     await act(async () => {
         await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, null);
@@ -238,6 +245,62 @@ describe('useHomeTodoAutoAdvance', () => {
         expect(Growl.celebrate).not.toHaveBeenCalled();
         expect(Navigation.goBack).not.toHaveBeenCalled();
     });
+
+    it('opens the next report when the user rejects the report back to the submitter', async () => {
+        // Given a report awaiting the user's approval, with a second report still to review
+        jest.mocked(filterReportIDsNeedingTodoAction).mockReturnValueOnce([NEXT_REPORT_ID]);
+        renderAutoAdvance([REPORT_ID, NEXT_REPORT_ID]);
+        await act(waitForBatchedUpdates);
+
+        // When the user rejects it, which reopens it for the submitter
+        await act(async () => {
+            await Onyx.update([
+                {
+                    onyxMethod: Onyx.METHOD.MERGE,
+                    key: `${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`,
+                    value: {stateNum: CONST.REPORT.STATE_NUM.OPEN, statusNum: CONST.REPORT.STATUS_NUM.OPEN},
+                },
+                {
+                    onyxMethod: Onyx.METHOD.MERGE,
+                    key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`,
+                    value: {rejected: createRejectedAction(CONST.REPORT.ACTIONS.TYPE.REJECTED_TO_SUBMITTER, getActionCreatedAfterOpen())},
+                },
+            ]);
+            await waitForBatchedUpdates();
+        });
+
+        // Then the review confirms the rejection and moves on, because the report no longer needs the user's approval
+        expect(Growl.success).toHaveBeenCalledWith(expect.objectContaining({bodyText: 'Report rejected'}));
+        expect(openReportInPlace).toHaveBeenCalledWith(NEXT_REPORT_ID, 'report-route', 'navigator');
+    });
+
+    it('returns Home when the user rejects the last report back to the previous approver', async () => {
+        // Given the only report in the review is awaiting the user's approval
+        renderAutoAdvance();
+        await act(waitForBatchedUpdates);
+
+        // When the user rejects it back to the previous approver, which keeps it submitted
+        await act(async () => {
+            await Onyx.update([
+                {
+                    onyxMethod: Onyx.METHOD.MERGE,
+                    key: `${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`,
+                    value: {managerID: OTHER_USER_ACCOUNT_ID},
+                },
+                {
+                    onyxMethod: Onyx.METHOD.MERGE,
+                    key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`,
+                    value: {rejected: createRejectedAction(CONST.REPORT.ACTIONS.TYPE.REJECTED, getActionCreatedAfterOpen())},
+                },
+            ]);
+            await waitForBatchedUpdates();
+        });
+
+        // Then the review celebrates the finished row with the approve row's copy, which fits a rejection too, and returns Home
+        expect(Growl.celebrate).toHaveBeenCalledWith(expect.objectContaining({bodyText: "You've completed all your approval to-dos, nice work."}));
+        expect(Navigation.goBack).toHaveBeenCalledWith(ROUTES.HOME);
+    });
+
     it('confirms a report marked as done with mark-as-done copy', async () => {
         // Given an open report the user marks as done instead of submitting, with a second report still to review
         jest.mocked(shouldShowMarkAsDone).mockReturnValueOnce(true);

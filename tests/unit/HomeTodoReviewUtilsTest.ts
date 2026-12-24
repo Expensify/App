@@ -99,6 +99,15 @@ describe('HomeTodoReviewUtils', () => {
             expect(isHomeTodoActionComplete(CONST.SEARCH.SEARCH_KEYS.APPROVE, forwarded, undefined, CURRENT_USER_ACCOUNT_ID)).toBe(true);
         });
 
+        it('treats a report rejected back to the submitter as done on the approve row', () => {
+            // Given a report the approver rejected, which reopens it for the submitter
+            const report = buildReport({stateNum: CONST.REPORT.STATE_NUM.OPEN, statusNum: CONST.REPORT.STATUS_NUM.OPEN, managerID: CURRENT_USER_ACCOUNT_ID});
+
+            // When the approve row checks it
+            // Then it counts as done, because the rejection finished the approver's review of it
+            expect(isHomeTodoActionComplete(CONST.SEARCH.SEARCH_KEYS.APPROVE, report, undefined, CURRENT_USER_ACCOUNT_ID)).toBe(true);
+        });
+
         it('does not treat a report still waiting on the current user as approved', () => {
             // Given a submitted report the current user still has to approve, for example after holding an expense
             const report = buildReport({stateNum: CONST.REPORT.STATE_NUM.SUBMITTED, statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED, managerID: CURRENT_USER_ACCOUNT_ID});
@@ -149,6 +158,18 @@ describe('HomeTodoReviewUtils', () => {
             // When the approve row looks for its newest action
             // Then it finds the forward, so the review can check who took it
             expect(getLatestHomeTodoReportAction(CONST.SEARCH.SEARCH_KEYS.APPROVE, reportActions)?.reportActionID).toBe('new');
+        });
+
+        it('returns a rejection as the approve row action', () => {
+            // Given an older approval and a newer rejection back to the submitter by the current user
+            const reportActions = buildReportActions([
+                buildReportAction({reportActionID: 'approved', actionName: CONST.REPORT.ACTIONS.TYPE.APPROVED, created: '2026-01-01 10:00:00.000'}),
+                buildReportAction({reportActionID: 'rejected', actionName: CONST.REPORT.ACTIONS.TYPE.REJECTED_TO_SUBMITTER, created: '2026-01-02 10:00:00.000'}),
+            ]);
+
+            // When the approve row looks for its newest action
+            // Then it finds the rejection, so rejecting the report moves the review on like approving it
+            expect(getLatestHomeTodoReportAction(CONST.SEARCH.SEARCH_KEYS.APPROVE, reportActions)?.reportActionID).toBe('rejected');
         });
 
         it('ignores actions that are not the row action', () => {

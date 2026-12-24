@@ -6,6 +6,7 @@ import {getHomeTodoReportRoute, getLatestHomeTodoReportAction, getNextHomeTodoRe
 import openReportInPlace from '@libs/Navigation/helpers/openReportInPlace';
 import Navigation from '@libs/Navigation/Navigation';
 import {getServerAnchoredDBTime} from '@libs/NetworkState';
+import {isRejectedAction} from '@libs/ReportActionsUtils';
 import {shouldShowMarkAsDone} from '@libs/ReportUtils';
 import {filterReportIDsNeedingTodoAction} from '@libs/TodosUtils';
 
@@ -129,6 +130,13 @@ function useHomeTodoAutoAdvance({reportID, searchKey, reportIDs}: UseHomeTodoAut
         return shouldShowMarkAsDone({policy: queuedPolicy, report: queuedReport, isTrackIntentUser, rules});
     };
 
+    const getToastTranslationKey = () => {
+        if (isRejectedAction(latestTodoReportAction)) {
+            return 'homePage.forYouSection.reportRejected';
+        }
+        return isReportMarkedAsDone(reportID) ? 'homePage.forYouSection.reportMarkedAsDone' : TOAST_TRANSLATION_KEYS[searchKey];
+    };
+
     const getNextReportID = () => getNextHomeTodoReportID(reportIDs, reportID, filterReportIDsNeedingTodoAction(searchKey, reportIDs, todoClassificationParams));
 
     // Reads the latest data at the moment the action lands, without re-running the effect below whenever it changes.
@@ -157,7 +165,7 @@ function useHomeTodoAutoAdvance({reportID, searchKey, reportIDs}: UseHomeTodoAut
         }
 
         Growl.success({
-            bodyText: translate(isReportMarkedAsDone(reportID) ? 'homePage.forYouSection.reportMarkedAsDone' : TOAST_TRANSLATION_KEYS[searchKey]),
+            bodyText: translate(getToastTranslationKey()),
             position: growlPosition,
         });
 

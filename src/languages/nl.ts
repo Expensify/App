@@ -1224,6 +1224,7 @@ const translations: TranslationDeepObject<typeof en> = {
             }),
             reportSubmitted: 'Declaratie ingediend',
             reportApproved: 'Rapport goedgekeurd',
+            reportRejected: 'Rapport afgewezen',
             reportPaid: 'Rapport betaald',
             reportExported: 'Rapport geëxporteerd',
             allDone: 'Helemaal klaar!',
