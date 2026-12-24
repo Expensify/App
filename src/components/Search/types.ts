@@ -2,7 +2,7 @@ import type {ChartDataPoint} from '@components/Charts';
 import type {PaymentMethod} from '@components/KYCWall/types';
 import type {SelectionListStyle} from '@components/SelectionList/types';
 
-import type {AppliedSearchQuery} from '@libs/AppliedSearch/types';
+import type {AppliedSearchQuery, AppliedSearchResult} from '@libs/AppliedSearch/types';
 import type {SearchKey} from '@libs/SearchKeyUtils';
 import type {SearchTypeMenuItem} from '@libs/SearchSuggestionUtils';
 
@@ -273,13 +273,14 @@ type SearchQueryContextValue = {
     suggestedSearches: Partial<Record<SearchKey, SearchTypeMenuItem>>;
     shouldResetSearchQuery: boolean;
     appliedSearchScope?: string;
+    appliedSearchView?: string;
     appliedSearchRevision?: number;
 };
 
 type SearchQueryActionsValue = {
     setShouldResetSearchQuery: (shouldReset: boolean) => void;
     getSearchKeyForQuery: (queryJSON: SearchQueryJSON | undefined) => SearchKey | undefined;
-    applySearchQuery?: (query: AppliedSearchQuery) => Promise<void>;
+    applySearchQuery?: (query: AppliedSearchQuery, isCurrent?: () => boolean) => Promise<AppliedSearchResult>;
 };
 
 type SearchResultsContextValue = {

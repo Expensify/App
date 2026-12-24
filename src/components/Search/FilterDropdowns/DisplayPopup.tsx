@@ -190,7 +190,9 @@ function DisplayPopup({queryJSON, searchResults, closeOverlay, onSort}: DisplayP
     const defaultQueryJSON = getDisplayDefaultQueryJSON(queryJSON, currentDefaultSearchQueryJSON);
 
     const updateFilterForm = (values: Partial<SearchAdvancedFiltersForm>) => {
-        close(() => updateFilterQueryParams(values));
+        close(() => {
+            updateFilterQueryParams(values);
+        });
     };
 
     const goBack = () => {

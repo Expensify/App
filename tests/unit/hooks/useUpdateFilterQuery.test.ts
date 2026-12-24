@@ -71,6 +71,16 @@ describe('useUpdateFilterQuery', () => {
     });
 
     describe('setFilterQueryParams', () => {
+        it('persists type-changing Apply using the newly resolved search key', () => {
+            // Given live Search and a draft changing its logical search type
+            mockApplySearchQuery = jest.fn();
+            const {result} = renderHook(() => useUpdateFilterQuery(baseQueryJSON));
+            // When the draft is applied
+            result.current.setFilterQueryParams({type: CONST.SEARCH.DATA_TYPES.INVOICE});
+            // Then it uses the persisted action rather than the legacy navigation fallback
+            expect(mockApplySearchQuery).toHaveBeenCalledWith(expect.objectContaining({searchKey: CONST.SEARCH.SEARCH_KEYS.REPORTS}), expect.any(Function));
+            expect(Navigation.setParams).not.toHaveBeenCalled();
+        });
         it('publishes same-scope filter Apply through the coordinator action', () => {
             // Given live Search supplies its explicit application action
             mockApplySearchQuery = jest.fn();
@@ -78,7 +88,10 @@ describe('useUpdateFilterQuery', () => {
             // When the user applies a filter within the current logical search
             result.current.setFilterQueryParams({type: CONST.SEARCH.DATA_TYPES.EXPENSE, merchant: 'Amazon'});
             // Then navigation is a projection responsibility, not a second application event
-            expect(mockApplySearchQuery).toHaveBeenCalledWith({q: 'sortBy:date sortOrder:desc type:expense merchant*:Amazon', rawQuery: undefined, searchKey: 'expenses'});
+            expect(mockApplySearchQuery).toHaveBeenCalledWith(
+                {q: 'sortBy:date sortOrder:desc type:expense merchant*:Amazon', rawQuery: undefined, searchKey: 'expenses'},
+                expect.any(Function),
+            );
             expect(Navigation.setParams).not.toHaveBeenCalled();
         });
 
@@ -166,7 +179,9 @@ describe('useUpdateFilterQuery', () => {
 
             // When the user refines that query through the Date filter
             const updated = result.current.getUpdatedFilterFormValues(form, {dateAfter: '2026-01-01'});
-            act(() => result.current.updateFilterQueryParams({dateAfter: '2026-01-01'}));
+            act(() => {
+                result.current.updateFilterQueryParams({dateAfter: '2026-01-01'});
+            });
 
             // Then the form and navigated query preserve the typed query's implicit stages
             expect(updated.has ?? []).toEqual([]);
@@ -263,7 +278,9 @@ describe('useUpdateFilterQuery', () => {
 
             // When a positive violation filter is selected
             const updated = result.current.getUpdatedFilterFormValues(form, {violationName: ['overLimit']});
-            act(() => result.current.updateFilterQueryParams({violationName: ['overLimit']}));
+            act(() => {
+                result.current.updateFilterQueryParams({violationName: ['overLimit']});
+            });
 
             // Then no conflicting positive Has filter is added, matching the equivalent typed query
             expect(updated.has ?? []).toEqual([]);
@@ -283,7 +300,9 @@ describe('useUpdateFilterQuery', () => {
 
             // When a Has edit removes every positive violation stage without explicitly clearing Violation
             const updated = result.current.getUpdatedFilterFormValues(currentValues, {has});
-            act(() => result.current.updateFilterQueryParams({has}));
+            act(() => {
+                result.current.updateFilterQueryParams({has});
+            });
 
             // Then neither positive filter is restored and the negated violation filter survives
             expect(updated.has).toEqual(has);

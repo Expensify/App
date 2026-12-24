@@ -37,7 +37,7 @@ function SearchAdvancedFiltersBase() {
     const theme = useTheme();
     const {translate} = useLocalize();
     const {currentDraftFilters, shouldShowResetFilters} = useContext(SearchAdvancedFiltersContext);
-    const {applyFilters, resetFilters} = useContext(SearchAdvancedFiltersActionContext);
+    const {applyFilters, resetFilters, invalidateSubmission} = useContext(SearchAdvancedFiltersActionContext);
     const isInLandscapeMode = useIsInLandscapeMode();
     const shouldFooterBeInsideList = useShouldFooterBeInsideList();
     const StyleUtils = useStyleUtils();
@@ -97,7 +97,10 @@ function SearchAdvancedFiltersBase() {
                                 accessible
                                 accessibilityLabel={translate('search.filters.describeSearch.title')}
                                 sentryLabel={CONST.SENTRY_LABEL.SEARCH.ADVANCED_FILTERS_BASE_DESCRIBE_SEARCH}
-                                onPress={() => Navigation.navigate(ROUTES.SEARCH_NL_FILTER)}
+                                onPress={() => {
+                                    invalidateSubmission();
+                                    Navigation.navigate(ROUTES.SEARCH_NL_FILTER);
+                                }}
                             >
                                 {({pressed}) => (
                                     <>
@@ -124,7 +127,10 @@ function SearchAdvancedFiltersBase() {
                         </>
                     )
                 }
-                onPress={(filterKey) => Navigation.navigate(ROUTES.SEARCH_ADVANCED_FILTERS_CONTENT.getRoute(filterKey))}
+                onPress={(filterKey) => {
+                    invalidateSubmission();
+                    Navigation.navigate(ROUTES.SEARCH_ADVANCED_FILTERS_CONTENT.getRoute(filterKey));
+                }}
             >
                 {shouldFooterBeInsideList && footer}
             </FilterList>

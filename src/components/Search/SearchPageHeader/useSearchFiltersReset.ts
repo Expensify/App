@@ -1,3 +1,4 @@
+import useSearchSubmission from '@components/Search/hooks/useSearchSubmission';
 /** Shares the applied-filter reset behavior between the search header and empty results. */
 import {useSearchQueryActions, useSearchQueryContext} from '@components/Search/SearchContext';
 
@@ -20,7 +21,8 @@ function useSearchFiltersReset() {
     const [searchAdvancedFiltersForm = getEmptyObject<Partial<SearchAdvancedFiltersForm>>()] = useOnyx(ONYXKEYS.FORMS.SEARCH_ADVANCED_FILTERS_FORM);
     const {translate, localeCompare, dateFnsLocale} = useLocalize();
     const {convertToDisplayStringWithoutCurrency} = useCurrencyListActions();
-    const {currentSearchQueryJSON, currentDefaultSearchQueryJSON, currentDefaultSearchQueryFilterKeys} = useSearchQueryContext();
+    const {currentSearchQueryJSON, currentDefaultSearchQueryJSON, currentDefaultSearchQueryFilterKeys, appliedSearchScope, appliedSearchView} = useSearchQueryContext();
+    const {startSubmission} = useSearchSubmission(appliedSearchView ?? appliedSearchScope);
     const shouldReturnTripRooms = useShouldReturnTripRooms(currentSearchQueryJSON?.type);
     const hasDefaultQuery = !!currentDefaultSearchQueryJSON && !!currentSearchQueryJSON;
     const canReset = hasDefaultQuery
@@ -35,14 +37,18 @@ function useSearchFiltersReset() {
               convertToDisplayStringWithoutCurrency,
           ).length > 0;
 
-    const resetFilters = () => {
+    const resetFilters = async () => {
         if (!currentSearchQueryJSON) {
             return;
         }
 
         const query = {q: buildQueryStringWithResetFilters(currentSearchQueryJSON, currentDefaultSearchQueryJSON), rawQuery: undefined};
         if (applySearchQuery) {
-            applySearchQuery(query);
+            const isCurrent = startSubmission();
+            const result = await applySearchQuery(query, isCurrent);
+            if (!isCurrent() || result.status !== 'applied' || !result.isCurrent()) {
+                return;
+            }
         } else {
             Navigation.setParams(query);
         }

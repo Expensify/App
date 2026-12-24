@@ -151,10 +151,9 @@ describe('applied Search coordinator', () => {
         jest.mocked(transport.write).mockRejectedValueOnce(new Error('Storage unavailable'));
 
         // When the next Apply cannot be committed.
-        const projection = await coordinator.apply({q: 'type:expense amount:20'});
+        await expect(coordinator.apply({q: 'type:expense amount:20'})).rejects.toThrow('Storage unavailable');
 
         // Then no uncommitted query is presented as accepted or safe to navigate to.
-        expect(projection).toBeUndefined();
         expect(coordinator.getCommit(expenses.scope)?.q).toBe('type:expense amount:10');
     });
 

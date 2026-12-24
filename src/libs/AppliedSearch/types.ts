@@ -11,4 +11,9 @@ type AppliedSearchCommit = AppliedSearchQuery & {
     isDeleted?: boolean;
 };
 
-export type {AppliedSearchQuery, AppliedSearchCommit};
+type AppliedSearchResult = {
+    status: 'applied' | 'failed' | 'superseded';
+    isCurrent: () => boolean;
+};
+
+export type {AppliedSearchQuery, AppliedSearchCommit, AppliedSearchResult};

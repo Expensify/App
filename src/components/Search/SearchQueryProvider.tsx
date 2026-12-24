@@ -9,6 +9,7 @@ import useRootNavigationState from '@hooks/useRootNavigationState';
 import useShouldReturnTripRooms from '@hooks/useShouldReturnTripRooms';
 
 import useRememberFlatNavSectionSearch from '@libs/Navigation/FlatNav/useRememberFlatNavSectionSearch';
+import {getDeepestFocusedScreen} from '@libs/Navigation/Navigation';
 import type {SearchKey} from '@libs/SearchKeyUtils';
 import {ACCOUNTING_WORKFLOWS_SEARCH_KEYS, FLAT_NAV_ONLY_SEARCH_KEYS} from '@libs/SearchKeyUtils';
 import {buildSearchQueryJSON, buildSearchQueryString, getQueryJSONWithoutTripGroupBy, getSearchRootDestinationFromRootState} from '@libs/SearchQueryUtils';
@@ -74,8 +75,18 @@ function SearchQueryProvider({children, appliedSearchCoordinator}: SearchQueryPr
     // re-renders from new object references returned by getSearchRootParamsFromRootState.
     const queryParams = useRootNavigationState((state) => selectSearchQueryParams(state ?? navigation.getState()));
     const retainedParams = usePreviousDefined(queryParams, accountID);
-    const route = parseAppliedSearchRoute(retainedParams);
-    const {query: appliedQuery, scope: appliedSearchScope, revision: appliedSearchRevision, applySearchQuery} = useAppliedSearch(accountID, route, appliedSearchCoordinator);
+    const activeView = useRootNavigationState((state) => {
+        const focused = getDeepestFocusedScreen(state ?? navigation.getState());
+        return focused?.name;
+    });
+    const route = {...parseAppliedSearchRoute(retainedParams), activeView};
+    const {
+        query: appliedQuery,
+        scope: appliedSearchScope,
+        viewKey: appliedSearchView,
+        revision: appliedSearchRevision,
+        applySearchQuery,
+    } = useAppliedSearch(accountID, route, appliedSearchCoordinator);
     const definedQueryParam = appliedQuery.q;
     const rawQueryParam = appliedQuery.rawQuery;
     const parsedSearchQueryJSON = buildSearchQueryJSON(definedQueryParam, rawQueryParam);
@@ -137,6 +148,7 @@ function SearchQueryProvider({children, appliedSearchCoordinator}: SearchQueryPr
         suggestedSearches,
         shouldResetSearchQuery,
         appliedSearchScope,
+        appliedSearchView,
         appliedSearchRevision,
     };
 

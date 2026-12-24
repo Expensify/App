@@ -4,6 +4,7 @@ import type {SearchQueryJSON} from '@components/Search/types';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 
+import type {AppliedSearchResult} from '@libs/AppliedSearch/types';
 import Navigation from '@libs/Navigation/Navigation';
 import navigationRef from '@libs/Navigation/navigationRef';
 import {markQueryAsRefinement} from '@libs/SearchQueryRefinement';
@@ -85,17 +86,17 @@ function useUpdateFilterQuery(queryJSON: SearchQueryJSON | undefined, draftBasel
         return updatedFilterFormValues;
     }
 
-    function setFilterQueryParams(values: Partial<SearchAdvancedFiltersForm>) {
+    function setFilterQueryParams(values: Partial<SearchAdvancedFiltersForm>, isCurrent: () => boolean = () => true): Promise<AppliedSearchResult> | void {
         const queryString = buildFilterQueryWithSortDefaults(values, {view: searchAdvancedFiltersForm.view, groupBy: searchAdvancedFiltersForm.groupBy}, queryJSON ?? {}, policies) ?? '';
         if (!queryString) {
-            return;
+            return Promise.resolve({status: 'superseded', isCurrent: () => false});
         }
 
         const shouldResetSearchKey = !!values.type && values.type !== searchAdvancedFiltersForm.type;
 
-        if (applySearchQuery && !shouldResetSearchKey) {
-            applySearchQuery({q: queryString, rawQuery: undefined, searchKey: currentSearchKey});
-            return;
+        if (applySearchQuery) {
+            const searchKey = shouldResetSearchKey ? getSearchKeyForQuery(buildSearchQueryJSON(queryString)) : currentSearchKey;
+            return applySearchQuery({q: queryString, rawQuery: undefined, searchKey}, isCurrent);
         }
 
         // Legacy entry points remain local until their explicit scope transitions are migrated.
@@ -110,8 +111,8 @@ function useUpdateFilterQuery(queryJSON: SearchQueryJSON | undefined, draftBasel
         }
     }
 
-    function updateFilterQueryParams(values: Partial<SearchAdvancedFiltersForm>) {
-        setFilterQueryParams(getUpdatedFilterFormValues(searchAdvancedFiltersForm, values));
+    function updateFilterQueryParams(values: Partial<SearchAdvancedFiltersForm>, isCurrent?: () => boolean) {
+        return setFilterQueryParams(getUpdatedFilterFormValues(searchAdvancedFiltersForm, values), isCurrent);
     }
 
     return {getUpdatedFilterFormValues, setFilterQueryParams, updateFilterQueryParams};

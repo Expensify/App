@@ -8,6 +8,8 @@ import SearchResultsProvider from '@components/Search/SearchResultsProvider';
 import createAppliedSearchCoordinator from '@libs/AppliedSearch/createAppliedSearchCoordinator';
 import type {AppliedSearchTransport} from '@libs/AppliedSearch/createAppliedSearchCoordinator';
 import type {AppliedSearchCommit} from '@libs/AppliedSearch/types';
+import Growl from '@libs/Growl';
+import type * as NavigationModule from '@libs/Navigation/Navigation';
 import {buildFilterFormValuesFromQuery as mockBuildFilterFormValuesFromQuery, buildSearchQueryJSON as mockBuildSearchQueryJSON} from '@libs/SearchQueryUtils';
 
 import SearchAdvancedFiltersProvider, {SearchAdvancedFiltersActionContext, SearchAdvancedFiltersContext} from '@pages/Search/SearchAdvancedFiltersProvider';
@@ -19,7 +21,7 @@ import type SCREENS from '@src/SCREENS';
 import React, {createContext, useContext as mockUseContext, useState} from 'react';
 
 const initialQuery = 'type:expense merchant:Original';
-const mockTabContext = createContext({accountID: 1, query: initialQuery, searchKey: 'expenses', workspace: '', routeKey: 'search-a'});
+const mockTabContext = createContext({accountID: 1, query: initialQuery, searchKey: 'expenses', workspace: '', routeKey: 'search-a', activeScreen: 'Search'});
 const mockSnapshots = new Map<number, Record<string, unknown>>();
 
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => ({
@@ -33,6 +35,7 @@ jest.mock('@hooks/useRootNavigationState', () => ({
         const {default: navigators} = jest.requireActual<{default: typeof NAVIGATORS}>('@src/NAVIGATORS');
         const {default: screens} = jest.requireActual<{default: typeof SCREENS}>('@src/SCREENS');
         return selector({
+            index: tab.activeScreen === 'Search' ? 0 : 1,
             routes: [
                 {
                     name: navigators.TAB_NAVIGATOR,
@@ -48,6 +51,7 @@ jest.mock('@hooks/useRootNavigationState', () => ({
                         ],
                     },
                 },
+                ...(tab.activeScreen === 'Search' ? [] : [{name: tab.activeScreen, key: `screen-${tab.activeScreen}`}]),
             ],
         });
     },
@@ -56,7 +60,11 @@ jest.mock('@react-navigation/native', () => ({
     ...jest.requireActual<Record<string, unknown>>('@react-navigation/native'),
     useNavigation: () => ({getState: () => undefined}),
 }));
-jest.mock('@libs/Navigation/Navigation', () => ({__esModule: true, default: {setParams: jest.fn(), dismissModal: jest.fn()}}));
+jest.mock('@libs/Navigation/Navigation', () => ({
+    __esModule: true,
+    getDeepestFocusedScreen: jest.requireActual<typeof NavigationModule>('@libs/Navigation/Navigation').getDeepestFocusedScreen,
+    default: {setParams: jest.fn(), dismissModal: jest.fn()},
+}));
 jest.mock('@components/Search/hooks/useSearchKeyParam', () => ({
     __esModule: true,
     default: () => ({
@@ -92,6 +100,7 @@ jest.mock('@hooks/useLoadSearchCategoryData', () => ({__esModule: true, default:
 jest.mock('@hooks/useShouldReturnTripRooms', () => ({__esModule: true, default: () => false}));
 jest.mock('@hooks/usePermissions', () => ({__esModule: true, default: () => ({isBetaEnabledOrUnknown: () => false})}));
 jest.mock('@hooks/useLocalize', () => ({__esModule: true, default: () => ({translate: (key: string) => key})}));
+jest.mock('@libs/Growl', () => ({__esModule: true, default: {error: jest.fn()}}));
 jest.mock('@hooks/useTodoSearchResults', () => ({__esModule: true, default: () => undefined}));
 jest.mock('@libs/Navigation/FlatNav/useRememberFlatNavSectionSearch', () => ({__esModule: true, default: () => undefined}));
 jest.mock('@libs/actions/Search', () => ({setSearchContext: jest.fn()}));
@@ -124,7 +133,7 @@ function createSharedTransport() {
 }
 
 function renderTab(coordinator: AppliedSearchCoordinator, overrides: Partial<React.ContextType<typeof mockTabContext>> = {}) {
-    const tab = {accountID: 1, query: initialQuery, searchKey: 'expenses', workspace: '', routeKey: 'search-a', ...overrides};
+    const tab = {accountID: 1, query: initialQuery, searchKey: 'expenses', workspace: '', routeKey: 'search-a', activeScreen: 'Search', ...overrides};
     let updateTab: React.Dispatch<React.SetStateAction<typeof tab>> = () => {};
     const rendered = renderHook(
         () => {
@@ -161,6 +170,34 @@ function renderTab(coordinator: AppliedSearchCoordinator, overrides: Partial<Rea
 describe('live applied Search integration across independent tab coordinators', () => {
     beforeEach(() => {
         mockSnapshots.clear();
+        jest.mocked(Growl.error).mockClear();
+    });
+
+    it('ignores persistence failure after leaving Search and returning with its preserved destination', async () => {
+        // Given a submission whose underlying Search route will remain in the navigation tree
+        const {transport} = createSharedTransport();
+        let rejectWrite!: (error: Error) => void;
+        jest.mocked(transport.write).mockImplementationOnce(
+            () =>
+                new Promise((_resolve, reject) => {
+                    rejectWrite = reject;
+                }),
+        );
+        const tab = renderTab(createAppliedSearchCoordinator(transport));
+        let completion!: ReturnType<NonNullable<typeof tab.result.current.applySearchQuery>>;
+        act(() => {
+            completion = tab.result.current.applySearchQuery?.({q: 'type:expense merchant:Pending'}) ?? Promise.reject(new Error('Missing action'));
+        });
+        // When navigation leaves Search and comes back without replacing its route or logical scope
+        tab.navigate({activeScreen: 'Inbox'});
+        tab.navigate({activeScreen: 'Search'});
+        await act(async () => {
+            rejectWrite(new Error('Delayed failure'));
+            await completion;
+        });
+        // Then this lifecycle transition, not just destination identity, suppresses the stale feedback
+        await expect(completion).resolves.toMatchObject({status: 'superseded'});
+        expect(Growl.error).not.toHaveBeenCalled();
     });
 
     it('moves the query, chip projection and selected result snapshot together without publishing adoption', async () => {

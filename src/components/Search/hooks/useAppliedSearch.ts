@@ -1,10 +1,17 @@
+import useLocalize from '@hooks/useLocalize';
+
 /** Selects accepted applied queries before parsing; navigation and local editor drafts are not commit sources. */
 import createAppliedSearchCoordinator from '@libs/AppliedSearch/createAppliedSearchCoordinator';
 import type {SearchDestination} from '@libs/AppliedSearch/createAppliedSearchCoordinator';
-import type {AppliedSearchQuery} from '@libs/AppliedSearch/types';
+import type {AppliedSearchQuery, AppliedSearchResult} from '@libs/AppliedSearch/types';
+import Growl from '@libs/Growl';
 import Navigation from '@libs/Navigation/Navigation';
 
+import CONST from '@src/CONST';
+
 import {useEffect, useLayoutEffect, useState, useSyncExternalStore} from 'react';
+
+import useSearchSubmission from './useSearchSubmission';
 
 type AppliedSearchRoute = AppliedSearchQuery & {
     routeKey?: string;
@@ -12,6 +19,7 @@ type AppliedSearchRoute = AppliedSearchQuery & {
     searchScope?: string;
     searchWorkspace?: string;
     appliedSearchOperation?: string;
+    activeView?: string;
 };
 
 type AppliedSearchCoordinator = ReturnType<typeof createAppliedSearchCoordinator>;
@@ -25,6 +33,9 @@ function getAppliedSearchScope(accountID: number, route: AppliedSearchRoute) {
 function useAppliedSearch(accountID: number, route: AppliedSearchRoute, suppliedCoordinator?: AppliedSearchCoordinator) {
     const [coordinator] = useState(() => suppliedCoordinator ?? createAppliedSearchCoordinator());
     const scope = getAppliedSearchScope(accountID, route);
+    const viewKey = JSON.stringify([accountID, route.routeKey, route.navigatorKey, route.activeView]);
+    const {translate} = useLocalize();
+    const {startSubmission, invalidateSubmission} = useSearchSubmission(viewKey);
     const destination: SearchDestination | undefined = route.routeKey && route.navigatorKey ? {accountID, scope, routeKey: route.routeKey, navigatorKey: route.navigatorKey} : undefined;
     const commit = useSyncExternalStore(coordinator.subscribe, () => coordinator.getCommit(scope));
 
@@ -43,6 +54,13 @@ function useAppliedSearch(accountID: number, route: AppliedSearchRoute, supplied
         setObservedRoute({signature: routeSignature, scope, ignoredRevision});
     }
     const accepted = commit && commit.revision > ignoredRevision ? commit : undefined;
+
+    useLayoutEffect(() => {
+        if (route.appliedSearchOperation?.endsWith(JSON.stringify([route.q, route.rawQuery ?? null]))) {
+            return;
+        }
+        invalidateSubmission();
+    }, [routeSignature, route.appliedSearchOperation, route.q, route.rawQuery, invalidateSubmission]);
 
     useLayoutEffect(() => {
         coordinator.setDestination(destination);
@@ -88,27 +106,51 @@ function useAppliedSearch(accountID: number, route: AppliedSearchRoute, supplied
         coordinator.acknowledge(projection);
     }, [coordinator, accepted, destination, route.q, route.rawQuery, route.searchKey, route.searchScope, route.routeKey]);
 
-    async function applySearchQuery(query: AppliedSearchQuery) {
+    async function applySearchQuery(query: AppliedSearchQuery, isEditorCurrent: () => boolean = () => true): Promise<AppliedSearchResult> {
+        const isSubmissionCurrent = startSubmission();
+        const submittedScope = 'searchKey' in query ? getAppliedSearchScope(accountID, {...route, searchKey: query.searchKey}) : scope;
+        let expectedRevision = coordinator.getCommit(submittedScope)?.revision;
+        let hasProjected = false;
+        const isCurrent = () =>
+            isSubmissionCurrent() &&
+            isEditorCurrent() &&
+            coordinator.getCommit(submittedScope)?.revision === expectedRevision &&
+            (hasProjected || (!!destination && coordinator.isDestinationCurrent(destination)));
         if (!destination || !coordinator.isDestinationCurrent(destination)) {
-            return;
+            return {status: 'superseded', isCurrent};
         }
-        const projection = await coordinator.apply(query);
-        if (!projection || !coordinator.isProjectionCurrent(projection)) {
-            return;
+        const submittedDestination = {...destination, scope: submittedScope};
+        try {
+            const projection = await coordinator.apply(query, submittedDestination);
+            if (projection) {
+                expectedRevision = projection.commit.revision;
+            }
+            if (!projection || !coordinator.isProjectionCurrent(projection) || !isCurrent()) {
+                return {status: 'superseded', isCurrent};
+            }
+            hasProjected = true;
+            Navigation.setParams(
+                {
+                    q: projection.commit.q,
+                    rawQuery: projection.commit.rawQuery,
+                    ...('searchKey' in query && {searchKey: query.searchKey}),
+                    appliedSearchOperation: `${projection.generation}:${projection.operationID}:${JSON.stringify([projection.commit.q, projection.commit.rawQuery ?? null])}`,
+                },
+                projection.target.routeKey,
+                projection.target.navigatorKey,
+            );
+            coordinator.acknowledge(projection);
+            return {status: 'applied', isCurrent};
+        } catch {
+            if (!isCurrent()) {
+                return {status: 'superseded', isCurrent};
+            }
+            Growl.error({bodyText: translate('common.genericErrorMessage'), position: CONST.GROWL.POSITION.BOTTOM_RIGHT});
+            return {status: 'failed', isCurrent};
         }
-        Navigation.setParams(
-            {
-                q: projection.commit.q,
-                rawQuery: projection.commit.rawQuery,
-                appliedSearchOperation: `${projection.generation}:${projection.operationID}:${JSON.stringify([projection.commit.q, projection.commit.rawQuery ?? null])}`,
-            },
-            projection.target.routeKey,
-            projection.target.navigatorKey,
-        );
-        coordinator.acknowledge(projection);
     }
 
-    return {query: accepted ?? route, scope, revision: accepted?.revision, applySearchQuery};
+    return {query: accepted ?? route, scope, viewKey, revision: accepted?.revision, applySearchQuery};
 }
 
 export default useAppliedSearch;

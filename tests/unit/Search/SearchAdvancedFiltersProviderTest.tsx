@@ -1,7 +1,8 @@
-import {renderHook} from '@testing-library/react-native';
+import {act, renderHook} from '@testing-library/react-native';
 
 import type {SearchQueryJSON} from '@components/Search/types';
 
+import type {AppliedSearchResult} from '@libs/AppliedSearch/types';
 import Navigation from '@libs/Navigation/Navigation';
 import {buildQueryStringWithResetFilters, buildSearchQueryJSON} from '@libs/SearchQueryUtils';
 
@@ -21,6 +22,7 @@ jest.mock('@hooks/useOnyx', () => ({
 
 const mockGetUpdatedFilterFormValues = jest.fn((current: Record<string, unknown>, next: Record<string, unknown>) => ({...current, ...next}));
 const mockSetFilterQueryParams = jest.fn();
+let mockApplySearchQuery: jest.Mock | undefined;
 
 jest.mock('@components/Search/hooks/useUpdateFilterQuery', () => ({
     __esModule: true,
@@ -31,7 +33,7 @@ const mockUseSearchQueryContext = jest.fn<QueryContext, []>();
 
 jest.mock('@components/Search/SearchContext', () => ({
     useSearchQueryContext: () => mockUseSearchQueryContext(),
-    useSearchQueryActions: () => ({}),
+    useSearchQueryActions: () => ({applySearchQuery: mockApplySearchQuery}),
 }));
 
 const mockSetSearchContext = jest.fn<void, unknown[]>();
@@ -53,6 +55,8 @@ function renderProvider() {
 type QueryContext = {
     currentSearchQueryJSON: SearchQueryJSON | undefined;
     currentDefaultSearchQueryJSON: SearchQueryJSON | undefined;
+    appliedSearchScope?: string;
+    appliedSearchView?: string;
 };
 
 function mockOnyxForm(form: Partial<SearchAdvancedFiltersForm> | undefined) {
@@ -73,10 +77,138 @@ describe('SearchAdvancedFiltersProvider', () => {
         mockUseSearchQueryContext.mockReset();
         mockGetUpdatedFilterFormValues.mockClear();
         mockSetFilterQueryParams.mockClear();
+        mockSetFilterQueryParams.mockReset();
+        mockApplySearchQuery = undefined;
         mockSetSearchContext.mockClear();
         jest.mocked(Navigation.setParams).mockClear();
+        jest.mocked(Navigation.dismissModal).mockClear();
         // Make dismissModal run the afterTransition callback synchronously so resetFilters/applyFilters take effect.
         jest.mocked(Navigation.dismissModal).mockImplementation((options?: {afterTransition?: () => void}) => options?.afterTransition?.());
+    });
+
+    describe.each(['applyFilters', 'resetFilters'] as const)('%s persistence', (action) => {
+        function prepare() {
+            const query = buildSearchQueryJSON('type:expense merchant:Original');
+            mockOnyxForm({type: CONST.SEARCH.DATA_TYPES.EXPENSE, merchant: 'Original'});
+            mockQueryContext({currentSearchQueryJSON: query, appliedSearchScope: '1:expenses', appliedSearchView: 'view-a'});
+            const resolvers: Array<(status: AppliedSearchResult['status']) => void> = [];
+            const submit = jest.fn(
+                (_query: unknown, isCurrent: () => boolean) =>
+                    new Promise<AppliedSearchResult>((resolve) => {
+                        resolvers.push((status) => resolve({status, isCurrent}));
+                    }),
+            );
+            if (action === 'applyFilters') {
+                mockSetFilterQueryParams.mockImplementation(submit);
+            } else {
+                mockApplySearchQuery = submit;
+            }
+            return {...renderProvider(), resolvers, query};
+        }
+
+        it('waits for successful persistence before closing or clearing context', async () => {
+            // Given a draft whose submission is still being persisted
+            const {result, resolvers} = prepare();
+            let completion: Promise<void>;
+            act(() => {
+                completion = result.current[action]();
+            });
+            expect(Navigation.dismissModal).not.toHaveBeenCalled();
+            expect(mockSetSearchContext).not.toHaveBeenCalled();
+            // When the current submission succeeds
+            await act(async () => {
+                resolvers[0]('applied');
+                await completion;
+            });
+            // Then it closes exactly once, and only Reset clears search context
+            expect(Navigation.dismissModal).toHaveBeenCalledTimes(1);
+            expect(mockSetSearchContext).toHaveBeenCalledTimes(action === 'resetFilters' ? 1 : 0);
+        });
+
+        it('retains the full draft after failure and allows retry', async () => {
+            // Given an edited panel and a pending persistence request
+            const {result, resolvers} = prepare();
+            act(() => {
+                result.current.setDraftFilters({merchant: 'Draft'});
+            });
+            let first: Promise<void>;
+            act(() => {
+                first = result.current[action]();
+            });
+            // When persistence fails
+            await act(async () => {
+                resolvers[0]('failed');
+                await first;
+            });
+            // Then the panel and draft survive, and the same draft can be retried successfully
+            expect(result.current.currentDraftFilters.merchant).toBe('Draft');
+            expect(Navigation.dismissModal).not.toHaveBeenCalled();
+            expect(mockSetSearchContext).not.toHaveBeenCalled();
+            let retry: Promise<void>;
+            act(() => {
+                retry = result.current[action]();
+            });
+            await act(async () => {
+                resolvers[1]('applied');
+                await retry;
+            });
+            expect(Navigation.dismissModal).toHaveBeenCalledTimes(1);
+        });
+
+        it.each(['edit', 'view', 'round-trip', 'unmount'] as const)('ignores completion after %s', async (change) => {
+            // Given a pending submission
+            const {result, resolvers, query, rerender, unmount} = prepare();
+            let completion: Promise<void>;
+            act(() => {
+                completion = result.current[action]();
+            });
+            // When a newer edit, view change or unmount makes its callbacks obsolete
+            if (change === 'edit') {
+                act(() => {
+                    result.current.setDraftFilters({merchant: 'New'});
+                    result.current.setDraftFilters({merchant: 'Original'});
+                });
+            } else if (change === 'unmount') {
+                unmount();
+            } else {
+                mockQueryContext({currentSearchQueryJSON: query, appliedSearchScope: '1:expenses', appliedSearchView: 'view-b'});
+                rerender({});
+                if (change === 'round-trip') {
+                    mockQueryContext({currentSearchQueryJSON: query, appliedSearchScope: '1:expenses', appliedSearchView: 'view-a'});
+                    rerender({});
+                }
+            }
+            await act(async () => {
+                resolvers[0]('applied');
+                await completion;
+            });
+            // Then it cannot dismiss another editor or clear context even if values/view match again
+            expect(Navigation.dismissModal).not.toHaveBeenCalled();
+            expect(mockSetSearchContext).not.toHaveBeenCalled();
+        });
+
+        it('ignores an older completion after a newer submission', async () => {
+            // Given two pending attempts, including identical query/draft values
+            const {result, resolvers} = prepare();
+            let first: Promise<void>;
+            let second: Promise<void>;
+            act(() => {
+                first = result.current[action]();
+                second = result.current[action]();
+            });
+            // When the newer attempt succeeds before the older attempt
+            await act(async () => {
+                resolvers[1]('applied');
+                await second;
+            });
+            await act(async () => {
+                resolvers[0]('applied');
+                await first;
+            });
+            // Then completion side effects belong only to the newer submission
+            expect(Navigation.dismissModal).toHaveBeenCalledTimes(1);
+            expect(mockSetSearchContext).toHaveBeenCalledTimes(action === 'resetFilters' ? 1 : 0);
+        });
     });
 
     describe('shouldShowResetFilters', () => {

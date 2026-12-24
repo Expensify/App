@@ -17,6 +17,7 @@ type SearchProjection = {
     generation: number;
     viewGeneration: number;
     target: SearchDestination;
+    source?: SearchDestination;
     commit: AppliedSearchCommit;
 };
 
@@ -85,13 +86,14 @@ function createAppliedSearchCoordinator(storage: AppliedSearchTransport = Applie
     }
 
     function isProjectionCurrent(projection: SearchProjection) {
+        const source = projection.source ?? projection.target;
         return (
             projection.generation === generation &&
             projection.viewGeneration === viewGeneration &&
-            destination?.accountID === projection.target.accountID &&
-            destination.scope === projection.target.scope &&
-            destination.routeKey === projection.target.routeKey &&
-            destination.navigatorKey === projection.target.navigatorKey &&
+            destination?.accountID === source.accountID &&
+            destination.scope === source.scope &&
+            destination.routeKey === source.routeKey &&
+            destination.navigatorKey === source.navigatorKey &&
             pendingOperations.get(projection.target.scope) === projection.operationID &&
             accepted.get(projection.target.scope)?.revision === projection.commit.revision
         );
@@ -127,12 +129,13 @@ function createAppliedSearchCoordinator(storage: AppliedSearchTransport = Applie
     }
 
     /** Call at Apply time, before awaiting dismissal. Validate the returned projection again before dispatch. */
-    async function apply(query: AppliedSearchQuery): Promise<SearchProjection | undefined> {
-        const target = destination ? {...destination} : undefined;
+    async function apply(query: AppliedSearchQuery, targetOverride?: SearchDestination): Promise<SearchProjection | undefined> {
+        const source = destination ? {...destination} : undefined;
+        const target = targetOverride ?? source;
         const capturedGeneration = generation;
         const capturedViewGeneration = viewGeneration;
         const operationID = ++operation;
-        if (!target) {
+        if (!target || !source || target.accountID !== source.accountID || target.routeKey !== source.routeKey || target.navigatorKey !== source.navigatorKey) {
             return undefined;
         }
         pendingOperations.set(target.scope, operationID);
@@ -142,14 +145,14 @@ function createAppliedSearchCoordinator(storage: AppliedSearchTransport = Applie
                 return undefined;
             }
             accept(commit);
-            const projection = {operationID, generation: capturedGeneration, viewGeneration: capturedViewGeneration, target, commit};
+            const projection = {operationID, generation: capturedGeneration, viewGeneration: capturedViewGeneration, target, source, commit};
             return isProjectionCurrent(projection) ? projection : undefined;
         } catch (error) {
             if (pendingOperations.get(target.scope) === operationID) {
                 pendingOperations.delete(target.scope);
             }
             Log.warn('Unable to synchronize applied Search query', {error: String(error)});
-            return undefined;
+            throw error;
         }
     }
 
