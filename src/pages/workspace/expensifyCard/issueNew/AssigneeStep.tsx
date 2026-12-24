@@ -265,6 +265,7 @@ function AssigneeStep({policy, stepNames, startStepIndex, route}: AssigneeStepPr
                 onSelectRow={submit}
                 ListItem={UserListItem}
                 textInputOptions={textInputOptions}
+                searchValueForFocusSync={deferredSearchTerm}
                 isLoadingNewOptions={canInviteMembers && !!isSearchingForUsers}
                 initiallyFocusedItemKey={initialAssigneeEmail}
                 shouldScrollToFocusedIndexOnMount={false}

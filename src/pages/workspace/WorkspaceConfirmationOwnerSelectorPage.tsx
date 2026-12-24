@@ -149,6 +149,7 @@ function WorkspaceConfirmationOwnerSelectorPageContent({currentOwner}: Workspace
                     onSelectRow={onSelectRow}
                     shouldShowTextInput
                     textInputOptions={textInputOptions}
+                    searchValueForFocusSync={deferredSearchTerm}
                     shouldShowLoadingPlaceholder={!areOptionsInitialized}
                     isLoadingNewOptions={!!isSearchingForReports}
                     shouldSingleExecuteRowSelect

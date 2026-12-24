@@ -269,6 +269,7 @@ function DynamicWorkspaceInvitePage({route}: WorkspaceInvitePageProps) {
                     shouldShowTextInput
                     shouldClearInputOnSelect={false}
                     textInputOptions={textInputOptions}
+                    searchValueForFocusSync={deferredSearchTerm}
                     shouldUpdateFocusedIndex
                     shouldPreventAutoScrollOnSelect
                     shouldAllowArrowUpToSearchInput

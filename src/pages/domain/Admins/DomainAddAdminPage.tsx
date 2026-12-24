@@ -181,6 +181,7 @@ function DomainAddAdminPage({route}: DomainAddAdminProps) {
                     shouldSingleExecuteRowSelect
                     onSelectRow={toggleSelection}
                     textInputOptions={textInputOptions}
+                    searchValueForFocusSync={deferredSearchTerm}
                     confirmButtonOptions={{
                         onConfirm: inviteUser,
                         isFooterConfirmEnabled: selectedOptions.length > 0,

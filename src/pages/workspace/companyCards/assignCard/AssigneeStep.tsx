@@ -338,6 +338,7 @@ function AssigneeStep({route}: AssigneeStepProps) {
                     onSelectRow={selectAssignee}
                     ListItem={UserListItem}
                     textInputOptions={textInputOptions}
+                    searchValueForFocusSync={deferredSearchTerm}
                     initiallyFocusedItemKey={selectedAssignee?.keyForList}
                     shouldScrollToFocusedIndexOnMount={false}
                     shouldShowLoadingPlaceholder={!areOptionsInitialized}

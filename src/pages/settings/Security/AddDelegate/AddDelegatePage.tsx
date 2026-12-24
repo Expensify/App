@@ -148,6 +148,7 @@ function AddDelegatePage() {
                             headerMessage,
                             label: translate('selectionList.nameEmailOrPhoneNumber'),
                         }}
+                        searchValueForFocusSync={deferredSearchTerm}
                         shouldShowLoadingPlaceholder={!areOptionsInitialized}
                         isLoadingNewOptions={!!isSearchingForUsers}
                         shouldShowTextInput

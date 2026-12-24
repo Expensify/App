@@ -443,6 +443,7 @@ function NewChatPage({ref}: NewChatPageProps) {
                 onSelectRow={selectOption}
                 shouldShowTextInput
                 textInputOptions={textInputOptions}
+                searchValueForFocusSync={deferredSearchTerm}
                 customListHeaderContent={importContactsButton}
                 canSelectMultiple
                 shouldPreventAutoScrollOnSelect

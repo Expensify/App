@@ -258,6 +258,7 @@ function DynamicTaskAssigneeSelectorModal() {
                         confirmButtonOptions={confirmButtonOptions}
                         shouldSingleExecuteRowSelect
                         textInputOptions={textInputOptions}
+                        searchValueForFocusSync={deferredSearchTerm}
                         initialScrollIndex={0}
                         initiallyFocusedItemKey={initiallyFocusedOptionKey}
                         shouldShowLoadingPlaceholder={!areOptionsInitialized}

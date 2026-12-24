@@ -581,6 +581,7 @@ function ParticipantSearchResults({
             sections={sections}
             ListItem={ParticipantPickerListItem}
             textInputOptions={textInputOptions}
+            searchValueForFocusSync={deferredSearchTerm}
             shouldPreventDefaultFocusOnSelectRow={!canUseTouchScreen()}
             onSelectRow={addParticipant}
             shouldSingleExecuteRowSelect

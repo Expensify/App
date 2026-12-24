@@ -148,6 +148,7 @@ function DynamicReportDetailsShareReportPage({report, policy}: DynamicReportDeta
                     shouldSingleExecuteRowSelect
                     onSelectRow={toggleSelection}
                     textInputOptions={textInputOptions}
+                    searchValueForFocusSync={deferredSearchTerm}
                     confirmButtonOptions={{
                         onConfirm: shareWithSelectedUser,
                         isFooterConfirmEnabled: !!selectedLogin,

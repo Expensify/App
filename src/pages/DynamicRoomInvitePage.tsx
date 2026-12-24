@@ -245,6 +245,7 @@ function DynamicRoomInvitePage({report, policy, didScreenTransitionEnd}: Dynamic
                     sections={sections}
                     ListItem={InviteMemberListItem}
                     textInputOptions={textInputOptions}
+                    searchValueForFocusSync={deferredSearchTerm}
                     onSelectRow={toggleSelection}
                     confirmButtonOptions={{
                         isDisabled: !validSelectedOptions.length,

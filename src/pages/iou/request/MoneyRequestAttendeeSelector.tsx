@@ -335,6 +335,7 @@ function MoneyRequestAttendeeSelector({
             ListItem={MoneyRequestAttendeeListItem}
             onSelectRow={toggleSelection}
             textInputOptions={textInputOptions}
+            searchValueForFocusSync={deferredSearchTerm}
             confirmButtonOptions={{
                 onConfirm: confirmSelection,
                 onConfirmFocusedOption: confirmFocusedOption,

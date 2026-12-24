@@ -114,7 +114,7 @@ function UserSelector({value = [], isNegatable, policyID, selectionListTextInput
         return logins.size ? logins : undefined;
     })();
 
-    const {searchTerm, debouncedSearchTerm, setSearchTerm, selectedOptions, availableOptions, toggleSelection, areOptionsInitialized} = usePersonalDetailSearchSelector({
+    const {searchTerm, deferredSearchTerm, debouncedSearchTerm, setSearchTerm, selectedOptions, availableOptions, toggleSelection, areOptionsInitialized} = usePersonalDetailSearchSelector({
         selectionMode: CONST.SEARCH_SELECTOR.SELECTION_MODE_MULTI,
         initialSelected: initialSelectedAccountIDs,
         excludeLogins: CONST.EXPENSIFY_EMAILS_OBJECT,
@@ -178,6 +178,7 @@ function UserSelector({value = [], isNegatable, policyID, selectionListTextInput
             <SelectionList
                 data={listData}
                 textInputOptions={textInputOptions}
+                searchValueForFocusSync={deferredSearchTerm}
                 canSelectMultiple
                 ListItem={UserSelectionListItem}
                 onSelectRow={selectUser}

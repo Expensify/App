@@ -216,6 +216,7 @@ function DynamicReportParticipantsInvitePage({report}: DynamicReportParticipants
                     }}
                     shouldShowTextInput
                     textInputOptions={textInputOptions}
+                    searchValueForFocusSync={deferredSearchTerm}
                     shouldPreventDefaultFocusOnSelectRow={!canUseTouchScreen()}
                     shouldShowLoadingPlaceholder={!areOptionsInitialized || !didScreenTransitionEnd}
                     footerContent={footerContent}
