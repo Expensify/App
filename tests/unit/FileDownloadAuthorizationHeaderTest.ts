@@ -59,6 +59,16 @@ beforeEach(() => {
 
 const RULES_DOCUMENT_URL = getRulesDocumentSourceURL('https://s3.amazonaws.com/policy-documents/rules.pdf', '1', 'encryptedAuthToken');
 
+/** A response the API answered with an error instead of the requested file. */
+function createDownloadErrorResponse({status, body}: {status: number; body?: unknown}): Response {
+    return createMock<Response>({
+        ok: status >= 200 && status < 300,
+        status,
+        headers: {get: (name: string) => (name === 'content-type' ? 'application/json' : null)},
+        json: () => (body === undefined ? Promise.reject(new Error('The body is not JSON')) : Promise.resolve(body)),
+    });
+}
+
 // Jest resolves the iOS implementation by default, so each platform is loaded by its explicit file name
 const PLATFORM_MODULES = [
     ['web', '@libs/fileDownload/DownloadUtils.web.ts'],
@@ -78,6 +88,32 @@ describe.each(PLATFORM_MODULES)('fileDownload on %s', (_platform, modulePath) =>
         // Then the request carries the JWT in the header, so Cloudflare can validate it at the edge
         expect(mockFetch).toHaveBeenCalledTimes(1);
         expect(mockFetch.mock.calls.at(0)?.[1]?.headers).toEqual(AUTHORIZATION_HEADER);
+    });
+
+    it('reports the API error code to onDownloadFailed when the export fails with HTTP 200', async () => {
+        // Given the API reported an oversized export in the body, which is how it answers a download it cannot deliver
+        mockFetch.mockResolvedValue(createDownloadErrorResponse({status: 200, body: {jsonCode: CONST.JSON_CODE.REQUEST_ENTITY_TOO_LARGE}}));
+        const onDownloadFailed = jest.fn();
+
+        // When the export is downloaded with a POST to the API
+        const exportURL = getCommandURL({command: WRITE_COMMANDS.EXPORT_REPORT_TO_CSV});
+        await fileDownload(translateLocal, exportURL, 'export.csv', '', false, new FormData(), CONST.NETWORK.METHOD.POST, onDownloadFailed);
+
+        // Then the code reaches the caller, so it can say what to change instead of showing the generic download error
+        expect(onDownloadFailed).toHaveBeenCalledWith(expect.objectContaining({jsonCode: CONST.JSON_CODE.REQUEST_ENTITY_TOO_LARGE}));
+    });
+
+    it('reports the HTTP status to onDownloadFailed when the export is rejected outright', async () => {
+        // Given the server refused the export, so there is no API error body to read
+        mockFetch.mockResolvedValue(createDownloadErrorResponse({status: CONST.HTTP_STATUS.REQUEST_ENTITY_TOO_LARGE}));
+        const onDownloadFailed = jest.fn();
+
+        // When the export is downloaded with a POST to the API
+        const exportURL = getCommandURL({command: WRITE_COMMANDS.EXPORT_REPORT_TO_CSV});
+        await fileDownload(translateLocal, exportURL, 'export.csv', '', false, new FormData(), CONST.NETWORK.METHOD.POST, onDownloadFailed);
+
+        // Then the status reaches the caller, since it is the only thing that identifies the failure
+        expect(onDownloadFailed).toHaveBeenCalledWith(expect.objectContaining({httpStatus: CONST.HTTP_STATUS.REQUEST_ENTITY_TOO_LARGE}));
     });
 });
 
