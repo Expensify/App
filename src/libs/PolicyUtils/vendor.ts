@@ -793,14 +793,25 @@ function canCreateSageIntacctVendors(policy: OnyxEntry<Policy>): boolean {
  * Returns whether the current user can create a vendor on this workspace.
  */
 function canCreatePolicyVendor(policy: OnyxEntry<Policy>, currentUserEmail?: string): boolean {
-    return isPolicyAdmin(policy, currentUserEmail) && (canCreateQuickbooksOnlineVendors(policy) || canCreateSageIntacctVendors(policy));
+    if (!isPolicyAdmin(policy, currentUserEmail)) {
+        return false;
+    }
+    const activeIntegration = getActiveVendorMatchingIntegration(policy);
+    if (activeIntegration === CONST.POLICY.CONNECTIONS.NAME.QBO) {
+        return canCreateQuickbooksOnlineVendors(policy);
+    }
+    if (activeIntegration === CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT) {
+        return canCreateSageIntacctVendors(policy);
+    }
+    return false;
 }
 
 /**
  * Returns the display name of the integration used for creating vendors on this workspace.
  */
 function getVendorCreationIntegrationName(policy: OnyxEntry<Policy>, translate: LocaleContextProps['translate']): string {
-    if (canCreateSageIntacctVendors(policy) && !canCreateQuickbooksOnlineVendors(policy)) {
+    const activeIntegration = getActiveVendorMatchingIntegration(policy);
+    if (activeIntegration === CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT) {
         return CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.intacct;
     }
     return getQuickbooksOnlineIntegrationName(policy, translate);

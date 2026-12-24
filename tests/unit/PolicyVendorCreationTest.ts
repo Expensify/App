@@ -116,6 +116,23 @@ describe('Policy vendor creation', () => {
 
             // Then creation is blocked
             expect(canCreatePolicyVendor(vendorBillPolicy)).toBe(false);
+
+            // Given a dual-connected workspace where QBO is active with canCreateVendors disabled and Intacct has it enabled
+            const dualConnectedPolicy: Policy = {
+                ...intacctAdminPolicy,
+                connections: {
+                    ...intacctAdminPolicy.connections,
+                    quickbooksOnline: createMock<Connections['quickbooksOnline']>({
+                        config: {
+                            nonReimbursableExpensesExportDestination: CONST.QUICKBOOKS_NON_REIMBURSABLE_EXPORT_ACCOUNT_TYPE.CREDIT_CARD,
+                            canCreateVendors: false,
+                        },
+                    }),
+                },
+            };
+
+            // Then creation stays blocked because the active QBO integration has creation disabled
+            expect(canCreatePolicyVendor(dualConnectedPolicy)).toBe(false);
         });
     });
 
@@ -218,6 +235,44 @@ describe('Policy vendor creation', () => {
                             key: `${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}draft-1`,
                         }),
                     ]),
+                }),
+            );
+        });
+
+        it('sets optimistic vendor origin to intacct for Sage Intacct policies', () => {
+            // Given a workspace connected to Sage Intacct with Credit Card Charge export
+            const basePolicy = createRandomPolicy(3);
+            const intacctPolicy: Policy = {
+                ...basePolicy,
+                id: 'policy-intacct',
+                role: CONST.POLICY.ROLE.ADMIN,
+                connections: {
+                    intacct: createMock<Connections['intacct']>({
+                        config: {
+                            canCreateVendors: true,
+                            export: {
+                                nonReimbursable: CONST.SAGE_INTACCT_NON_REIMBURSABLE_EXPENSE_TYPE.CREDIT_CARD_CHARGE,
+                            },
+                        },
+                    }),
+                },
+            };
+
+            // When creating a new vendor on that workspace
+            createPolicyVendor({
+                policyID: 'policy-intacct',
+                vendorName: 'Test Courier',
+                failureMessage: 'Failed to create vendor',
+                policy: intacctPolicy,
+            });
+
+            // Then the optimistic vendor entry uses intacct as its origin
+            const vendorUpdate = writeSpy.mock.calls.at(0)?.[2]?.optimisticData?.find((update) => update.key === `${ONYXKEYS.COLLECTION.POLICY_VENDORS}policy-intacct`);
+            const optimisticVendors = vendorUpdate?.value && typeof vendorUpdate.value === 'object' ? Object.values(vendorUpdate.value) : [];
+            expect(optimisticVendors).toContainEqual(
+                expect.objectContaining({
+                    name: 'Test Courier',
+                    origin: CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT,
                 }),
             );
         });

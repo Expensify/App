@@ -1,4 +1,4 @@
-import {updateSageIntacctFxExpenseAccount, updateSageIntacctTravelBillingPayableAccount} from '@libs/actions/connections/SageIntacct';
+import {updateSageIntacctCanCreateVendors, updateSageIntacctFxExpenseAccount, updateSageIntacctTravelBillingPayableAccount} from '@libs/actions/connections/SageIntacct';
 import * as API from '@libs/API';
 import type {WriteCommand} from '@libs/API/types';
 import {WRITE_COMMANDS} from '@libs/API/types';
@@ -172,6 +172,37 @@ describe('actions/connections/SageIntacct', () => {
             updateSageIntacctFxExpenseAccount(MOCK_POLICY_ID, 'account-123', 'account-123');
 
             expect(writeSpy).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('updateSageIntacctCanCreateVendors', () => {
+        beforeEach(() => {
+            writeSpy.mockClear();
+        });
+
+        it('writes UpdateSageIntacctCanCreateVendors with optimistic update, pending cleanup, and failure rollback', () => {
+            // Given a workspace admin toggling Create Sage Intacct vendors on
+            // When updateSageIntacctCanCreateVendors is called
+            updateSageIntacctCanCreateVendors(MOCK_POLICY_ID, true);
+
+            // Then API.write sends the command with {policyID, enabled} and updates config.canCreateVendors across optimistic, success, and failure data
+            const {command, onyxData} = getFirstWriteCall();
+            expect(command).toBe(WRITE_COMMANDS.UPDATE_SAGE_INTACCT_CAN_CREATE_VENDORS);
+            expect(writeSpy.mock.calls.at(0)?.[1]).toEqual({policyID: MOCK_POLICY_ID, enabled: true});
+
+            const optimisticConfig = getRequiredSageIntacctConfig(onyxData?.optimisticData?.at(0));
+            expect(optimisticConfig[CONST.SAGE_INTACCT_CONFIG.CAN_CREATE_VENDORS]).toBe(true);
+            expect(optimisticConfig.pendingFields?.[CONST.SAGE_INTACCT_CONFIG.CAN_CREATE_VENDORS]).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
+            expect(optimisticConfig.errorFields?.[CONST.SAGE_INTACCT_CONFIG.CAN_CREATE_VENDORS]).toBeNull();
+
+            const successConfig = getRequiredSageIntacctConfig(onyxData?.successData?.at(0));
+            expect(successConfig.pendingFields?.[CONST.SAGE_INTACCT_CONFIG.CAN_CREATE_VENDORS]).toBeNull();
+            expect(successConfig.errorFields?.[CONST.SAGE_INTACCT_CONFIG.CAN_CREATE_VENDORS]).toBeNull();
+
+            const failureConfig = getRequiredSageIntacctConfig(onyxData?.failureData?.at(0));
+            expect(failureConfig[CONST.SAGE_INTACCT_CONFIG.CAN_CREATE_VENDORS]).toBe(false);
+            expect(failureConfig.pendingFields?.[CONST.SAGE_INTACCT_CONFIG.CAN_CREATE_VENDORS]).toBeNull();
+            expect(failureConfig.errorFields?.[CONST.SAGE_INTACCT_CONFIG.CAN_CREATE_VENDORS]).toBe(MOCK_ONYX_ERROR);
         });
     });
 });
