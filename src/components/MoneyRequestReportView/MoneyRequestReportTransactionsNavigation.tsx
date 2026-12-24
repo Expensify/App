@@ -3,7 +3,9 @@ import PrevNextButtons from '@components/PrevNextButtons';
 import {useWideRHPActions} from '@components/WideRHPContextProvider';
 
 import useCarouselTransactionIDs from '@hooks/useCarouselTransactionIDs';
+import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import useDelegateAccountID from '@hooks/useDelegateAccountID';
 import useKeyboardShortcut from '@hooks/useKeyboardShortcut';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
@@ -176,6 +178,8 @@ function MoneyRequestReportTransactionsNavigation({currentTransactionID, shouldD
     const {markReportRHPWidth} = useWideRHPActions();
     // Values required to create a transaction thread on the fly when paging onto an expense that has no thread yet.
     const {accountID, email} = useCurrentUserPersonalDetails();
+    const delegateAccountID = useDelegateAccountID();
+    const {getCurrencyDecimals} = useCurrencyListActions();
     const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const [conciergeChat] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
@@ -299,6 +303,8 @@ function MoneyRequestReportTransactionsNavigation({currentTransactionID, shouldD
         isSelfTourViewed: guidedSetupAndTourStatus?.isSelfTourViewed,
         hasCompletedGuidedSetupFlow: guidedSetupAndTourStatus?.hasCompletedGuidedSetupFlow,
         fullPolicySnapshotLastModifiedByPolicyID,
+        delegateAccountID,
+        getCurrencyDecimals,
     };
 
     /**
@@ -352,6 +358,14 @@ function MoneyRequestReportTransactionsNavigation({currentTransactionID, shouldD
         // Resolve the descriptor's sibling lazily here so we only ever create a thread for the expense the user
         // actually navigates to, then let OpenReport hydrate it on arrival.
         if (descriptor) {
+            const snapshotTransaction = snapshot?.data?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${siblingTransactionID}`];
+            // The snapshot can learn the thread ID after the carousel was seeded, when opening an expense without an IOU action.
+            if (snapshotTransaction && descriptor.searchSnapshotHash !== undefined) {
+                return getReportIDToOpenForExpense(
+                    {...descriptor, transaction: {...descriptor.transaction, transactionThreadReportID: snapshotTransaction.transactionThreadReportID}},
+                    resolveContext,
+                );
+            }
             return getReportIDToOpenForExpense(descriptor, resolveContext);
         }
 

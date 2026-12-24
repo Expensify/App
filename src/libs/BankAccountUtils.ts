@@ -773,6 +773,7 @@ export {
     isWiseOnboardingMoreInfoNeeded,
     isWiseDirectDebitRequired,
     getDisplayedWiseOnboardingStatus,
+    isWiseOnboardingStatusWaitingOnAdmin,
     isWiseEnabledOrOnboarding,
     getDefaultCompanyWebsite,
     getBankAccountState,

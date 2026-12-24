@@ -12,10 +12,12 @@ import usePermissions from '@hooks/usePermissions';
 import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
 import usePolicyForMovingExpenses from '@hooks/usePolicyForMovingExpenses';
 import useReportOrReportDraft from '@hooks/useReportOrReportDraft';
+import useSelfDMReport from '@hooks/useSelfDMReport';
 
+import {moveMoneyRequestDraftToSelfDM, resetMoneyRequestCategoryAndTagForWorkspace, setMoneyRequestDistanceRateForWorkspace} from '@libs/actions/IOU/MoneyRequest';
 import {createNewReport} from '@libs/actions/Report';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
-import {isMovingTransactionFromTrackExpense} from '@libs/IOUUtils';
+import {isDraftExpenseOnSelfDM, isMovingTransactionFromTrackExpense} from '@libs/IOUUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import {getLoginByAccountID} from '@libs/PersonalDetailsUtils';
 import {getOriginalMessage, isMoneyRequestAction} from '@libs/ReportActionsUtils';
@@ -26,6 +28,7 @@ import {
     getReportOrDraftReport,
     isPolicyExpenseChat,
     isReportOutstanding,
+    isSelfDM,
 } from '@libs/ReportUtils';
 import {
     isDistanceRequest as isDistanceRequestUtil,
@@ -41,7 +44,7 @@ import type {IOURequestEditReportCommonProps} from '@pages/iou/request/step/IOUR
 import navigateAwayFromReportPicker from '@pages/iou/request/step/IOURequestStepReport/navigateAwayFromReportPicker';
 
 import CONST from '@src/CONST';
-import type {IOUAction} from '@src/CONST';
+import type {IOUAction, IOUType} from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type {Report, ReportAction, ReportActions, Transaction} from '@src/types/onyx';
@@ -53,6 +56,7 @@ import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 
 import useCreateReportRestrictionCheck from './useCreateReportRestrictionCheck';
 import usePerDiemPolicyData from './usePerDiemPolicyData';
+import useReportPickerChoices from './useReportPickerChoices';
 import useReportSelectionActions from './useReportSelectionActions';
 
 type TransactionGroupListItem = ListItem & {
@@ -69,6 +73,8 @@ type UseReportPickerActionsParams = {
 
     action: IOUAction;
 
+    iouType: IOUType;
+
     /** The report the flow was opened from: the chat the expense is being created in, or the report it already sits on */
     reportIDFromRoute: string;
 
@@ -80,6 +86,9 @@ type UseReportPickerActionsParams = {
 
     /** Whether a regular pick writes only after the back transition, see `useReportSelectionActions`. The anchored dropdown writes straight away. */
     shouldWriteAfterTransition?: boolean;
+
+    /** Sets the expense type on the form the picker was opened from, which reads it from its own route */
+    setFormIOUType?: (iouType: IOUType) => void;
 };
 
 /** The props the list needs that depend on the expense: everything but where the list is shown */
@@ -102,6 +111,7 @@ type ReportPickerListProps = Pick<
     | 'isUnreportedManagedCardTransaction'
     | 'shouldOnlyListOpenReports'
     | 'createReport'
+    | 'selectNoReport'
     | 'targetOwnerAccountID'
 >;
 
@@ -132,12 +142,18 @@ function useReportPickerActions({
     transaction,
     transactionID,
     action,
+    iouType,
     reportIDFromRoute,
     goBack,
     onNavigateAway,
     shouldWriteAfterTransition = true,
+    setFormIOUType,
 }: UseReportPickerActionsParams): UseReportPickerActionsResult {
-    const isUnreported = transaction?.reportID === CONST.REPORT.UNREPORTED_REPORT_ID;
+    const session = useSession();
+    // An expense started in the self DM keeps that chat's ID on the draft, yet it is saved off any report like one that
+    // carries the unreported ID. Both are unreported here, so the list marks None for them and a pick puts either one
+    // back on a workspace the same way.
+    const isUnreported = transaction?.reportID === CONST.REPORT.UNREPORTED_REPORT_ID || isDraftExpenseOnSelfDM(action, iouType, transaction?.participants, session?.accountID);
     const [transactionReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${transaction?.reportID}`);
     const [reportNameValuePair] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getNonEmptyStringOnyxID(transaction?.reportID)}`);
     const participantReportID = transaction?.participants?.at(0)?.reportID;
@@ -176,7 +192,9 @@ function useReportPickerActions({
     const outstandingReportID = isPolicyExpenseChat(participantReport)
         ? getDefaultMoneyRequestReport(candidateReport, participantReport, isScanRequest(transaction), isASAPSubmitBetaEnabled, rules, action)?.reportID
         : participantReportID;
-    const selectedReportID = shouldUseTransactionReport ? transactionReport?.reportID : outstandingReportID;
+    // An unreported expense has no report to mark, so the self DM a draft may still point at is left out.
+    const transactionReportID = isUnreported ? undefined : transactionReport?.reportID;
+    const selectedReportID = shouldUseTransactionReport ? transactionReportID : outstandingReportID;
     const [selectedReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${selectedReportID}`);
     const {allPolicies, perDiemOriginalPolicy} = usePerDiemPolicyData(transaction);
     const [personalPolicyID] = useOnyx(ONYXKEYS.PERSONAL_POLICY_ID);
@@ -189,36 +207,52 @@ function useReportPickerActions({
     const isEditing = action === CONST.IOU.ACTION.EDIT;
     const isCreateReport = action === CONST.IOU.ACTION.CREATE;
     const isFromGlobalCreate = !!transaction?.isFromGlobalCreate;
-    const session = useSession();
     const ownerAccountID = isUnreported
-        ? iouActions?.find((iouAction) => getOriginalMessage(iouAction)?.IOUTransactionID === transaction.transactionID)?.actorAccountID
+        ? iouActions?.find((iouAction) => getOriginalMessage(iouAction)?.IOUTransactionID === transaction?.transactionID)?.actorAccountID
         : selectedReport?.ownerAccountID;
     // A new report needs an owner even when the expense has no report to read one from yet, e.g. after the chat's report was submitted
     // and its iouReportID cleared. Fall back to the workspace chat's owner, then the current user, so the report is linked to the chat.
-    // ownerAccountID itself stays unchanged, because targetExpensePolicyID relies on it.
+    // ownerAccountID itself stays unchanged, because the workspace rule below relies on it being unknown while no
+    // report is preselected: that is what keeps the workspace picked as the recipient in global create.
     const newReportOwnerAccountID = ownerAccountID ?? (isPolicyExpenseChat(participantReport) ? participantReport?.ownerAccountID : undefined) ?? session?.accountID;
     const ownerPersonalDetails: CurrentUserPersonalDetails = {
         ...getPersonalDetailsForAccountID(newReportOwnerAccountID, personalDetails),
         accountID: newReportOwnerAccountID ?? CONST.DEFAULT_NUMBER_ID,
     };
     const isPerDiemTransaction = isPerDiemRequest(transaction);
+    const isTimeTransaction = isTimeRequestUtil(transaction);
+    const selfDMReport = useSelfDMReport();
+    // The form resolves an expense on the self DM against the user's default workspace, so its distance rate comes from there.
+    const {policyForMovingExpenses: policyForSelfDMExpenses} = usePolicyForMovingExpenses();
+    const [lastSelectedDistanceRates] = useOnyx(ONYXKEYS.NVP_LAST_SELECTED_DISTANCE_RATES);
     const isUnreportedManagedCardTransaction = isUnreportedManagedCardTransactionUtil(transaction);
 
     const transactionPolicyID = transaction?.participants?.at(0)?.isPolicyExpenseChat ? transaction?.participants.at(0)?.policyID : undefined;
     // Keep the workspace of the expense when it belongs to another user, when it is a per diem expense, or when it is
     // being created from a workspace chat, so "Create report" opens the report in the same workspace as the listed reports.
-    // Otherwise (editing the current user's own expense, or creating it from global create) let the default workspace apply.
+    // An expense with no report preselected has no known owner, so it keeps its workspace too: in global create that is
+    // the workspace picked as the recipient. Otherwise (editing the current user's own expense, or creating it from
+    // global create onto their own report) let the default workspace apply.
     const shouldKeepExpenseWorkspace = ownerAccountID !== session?.accountID || isPerDiemTransaction || (!isEditing && !isFromGlobalCreate);
     const targetExpensePolicyID = shouldKeepExpenseWorkspace ? (selectedReport?.policyID ?? transactionPolicyID) : undefined;
 
+    // None left the expense with no workspace of its own, so a new report would go on the default workspace while
+    // the list still shows the reports of the chat the expense was started in. Make it on that chat's workspace.
+    const newReportPolicyID =
+        targetExpensePolicyID ?? (isCreateReport && isUnreported && !isFromGlobalCreate && isPolicyExpenseChat(reportOrDraftReport) ? reportOrDraftReport?.policyID : undefined);
+
     // We need to fall back to transactionPolicyID because for a new workspace there is no report created yet
     // and if we choose this workspace as participant we want to create a new report in the chosen workspace
-    const {policyForMovingExpensesID, shouldSelectPolicy} = usePolicyForMovingExpenses(
-        isPerDiemTransaction,
-        isTimeRequestUtil(transaction),
-        targetExpensePolicyID,
+    // A new expense with no report is saved on the user's self DM, the same as picking themselves as the recipient.
+    // Per diem and time expenses only exist on a workspace, and splits and invoices have no report to leave.
+    const {canCreateReport, canLeaveUnreported, policyForMovingExpensesID, shouldSelectPolicy} = useReportPickerChoices({
+        action,
+        iouType,
+        isPerDiemRequest: isPerDiemTransaction,
+        isTimeRequest: isTimeTransaction,
         isUnreportedManagedCardTransaction,
-    );
+        expensePolicyID: newReportPolicyID,
+    });
 
     // No violations exist for a report that hasn't been created yet — kept as a literal to avoid subscribing to the entire TRANSACTION_VIOLATIONS collection.
     const hasViolations = false;
@@ -243,6 +277,47 @@ function useReportPickerActions({
         shouldWriteAfterTransition,
     });
 
+    // None moves every receipt of a batch to the self DM, so a report picked afterwards has to take every receipt back.
+    const isReturningToWorkspace = isCreateReport && isUnreported;
+
+    // None moved the expense to the self DM, which made the form a tracked expense, listed the default workspace's
+    // categories and tags, and gave a distance expense the rate the self DM uses. A report puts the expense back on a
+    // workspace, so all of that is undone here, the same as picking a workspace as the recipient does.
+    const returnDraftToWorkspace = (report: OnyxEntry<Report>) => {
+        if (!isReturningToWorkspace) {
+            return;
+        }
+        // Otherwise confirming would track the expense on the workspace chat.
+        if (iouType === CONST.IOU.TYPE.TRACK) {
+            setFormIOUType?.(CONST.IOU.TYPE.CREATE);
+        }
+
+        const workspacePolicy = allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${report?.policyID}`];
+        // A category or tag picked while the expense was off any report is one of the default workspace's. Another
+        // workspace does not have it, and nothing in the form would clear it.
+        if (report?.policyID && report.policyID !== policyForSelfDMExpenses?.id) {
+            for (const draftTransaction of transactions) {
+                resetMoneyRequestCategoryAndTagForWorkspace({
+                    transactionID: draftTransaction.transactionID,
+                    policy: workspacePolicy,
+                    isDistanceRequest: isDistanceRequestUtil(draftTransaction),
+                });
+            }
+        }
+
+        if (!transaction || !isDistanceRequestUtil(transaction)) {
+            return;
+        }
+        // The self DM's rate comes from the default workspace. On another workspace it does not exist, and the form
+        // would show a rate error unless that workspace happens to have a rate of the same amount.
+        setMoneyRequestDistanceRateForWorkspace({
+            transaction,
+            policy: workspacePolicy,
+            reportID: report?.chatReportID,
+            lastSelectedDistanceRates,
+        });
+    };
+
     const selectReport = (item: TransactionGroupListItem) => {
         if (!transaction) {
             return;
@@ -255,15 +330,17 @@ function useReportPickerActions({
             return;
         }
 
+        const report = getReportOrDraftReport({reportID: item.value});
+        returnDraftToWorkspace(report);
+
         // Handle global create report
         if (isCreateReport && isFromGlobalCreate) {
             handleGlobalCreateReport(item);
             return;
         }
 
-        const report = getReportOrDraftReport({reportID: item.value});
         // Handle regular report selection
-        handleRegularReportSelection(item, report);
+        handleRegularReportSelection(item, report, isReturningToWorkspace);
     };
 
     const createReportForPolicy = (shouldDismissEmptyReportsConfirmation?: boolean) => {
@@ -284,7 +361,8 @@ function useReportPickerActions({
             shouldDismissEmptyReportsConfirmation,
             managedCardTransactionID: isUnreportedManagedCardTransaction ? transactionID : undefined,
         });
-        handleRegularReportSelection({value: optimisticReport.reportID, keyForList: optimisticReport.reportID, policyID: policyForNewReport?.id}, optimisticReport);
+        returnDraftToWorkspace(optimisticReport);
+        handleRegularReportSelection({value: optimisticReport.reportID, keyForList: optimisticReport.reportID, policyID: policyForNewReport?.id}, optimisticReport, isReturningToWorkspace);
     };
 
     const {handleCreateReport} = useConditionalCreateEmptyReportConfirmation({
@@ -315,13 +393,37 @@ function useReportPickerActions({
         handleCreateReport();
     };
 
+    const selectNoReport = () => {
+        goBack();
+        if (isUnreported) {
+            return;
+        }
+        for (const draftTransaction of transactions) {
+            moveMoneyRequestDraftToSelfDM({
+                transaction: draftTransaction,
+                selfDMReport,
+                currentUserAccountID: session?.accountID ?? CONST.DEFAULT_NUMBER_ID,
+                policyForMovingExpenses: policyForSelfDMExpenses,
+                lastSelectedDistanceRates,
+                personalPolicyOutputCurrency: allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${personalPolicyID}`]?.outputCurrency,
+            });
+        }
+        // The form shows an expense on the self DM as a tracked expense, which decides its category, tax and rate fields.
+        if (iouType !== CONST.IOU.TYPE.TRACK) {
+            setFormIOUType?.(CONST.IOU.TYPE.TRACK);
+        }
+    };
+
     let selectedPolicyID;
     if (isPerDiemTransaction) {
         selectedPolicyID = isFromGlobalCreate ? undefined : perDiemOriginalPolicy?.id;
     } else {
         // The route can hold a generated ID for a report that doesn't exist yet (the field shows "New report"), so fall back to the
         // workspace chat the expense is created in. Otherwise the list would offer reports from every workspace.
-        selectedPolicyID = !isEditing && !isFromGlobalCreate ? (reportOrDraftReport?.policyID ?? transactionPolicyID) : undefined;
+        // The self DM carries a placeholder workspace that has no reports, so an expense started there lists every
+        // workspace's reports instead.
+        const routeReportPolicyID = isSelfDM(reportOrDraftReport) ? undefined : reportOrDraftReport?.policyID;
+        selectedPolicyID = !isEditing && !isFromGlobalCreate ? (routeReportPolicyID ?? transactionPolicyID) : undefined;
     }
 
     return {
@@ -334,16 +436,19 @@ function useReportPickerActions({
             isDistanceRequest: transactions.some(isDistanceRequestUtil),
             selectedReportID,
             selectedPolicyID,
-            transactionPolicyID: targetExpensePolicyID,
+            // The list names the workspace on its new report row and checks it before making the report, so it gets the
+            // same one the report is made on.
+            transactionPolicyID: newReportPolicyID,
             removeFromReport,
             isEditing,
             isCreatingExpense: isCreateReport,
             isUnreported,
             isPerDiemRequest: transaction ? isPerDiemTransaction : false,
-            isTimeRequest: transaction ? isTimeRequestUtil(transaction) : false,
+            isTimeRequest: isTimeTransaction,
             isUnreportedManagedCardTransaction: transaction ? isUnreportedManagedCardTransaction : false,
             shouldOnlyListOpenReports: isMovingTransactionFromTrackExpense(action),
-            createReport: policyForMovingExpensesID || shouldSelectPolicy || isPerDiemTransaction || isUnreportedManagedCardTransaction ? createReport : undefined,
+            createReport: canCreateReport ? createReport : undefined,
+            selectNoReport: canLeaveUnreported ? selectNoReport : undefined,
             targetOwnerAccountID: newReportOwnerAccountID,
         },
     };
