@@ -9,18 +9,20 @@ import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
 import type * as ReportActionsModule from '@libs/actions/Report';
 import {moveIOUReportToPolicyAndInviteSubmitter} from '@libs/actions/Report';
+import Navigation from '@libs/Navigation/Navigation';
 
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
-import type {Policy, Report, ReportActions} from '@src/types/onyx';
+import type {BankAccountList, Policy, Report, ReportActions} from '@src/types/onyx';
 
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
 import createRandomPolicy from '../../utils/collections/policies';
 import createRandomReportAction from '../../utils/collections/reportActions';
+import createMock from '../../utils/createMock';
 import waitForBatchedUpdatesWithAct from '../../utils/waitForBatchedUpdatesWithAct';
 
 jest.mock('@libs/Navigation/Navigation', () => ({
@@ -46,6 +48,7 @@ const mockedMoveIOUReportToPolicyAndInviteSubmitter = jest.mocked(moveIOUReportT
 
 const POLICY_ID = 'kyc-wall-policy';
 const WORKSPACE_CHAT_ID = '300';
+const EUR_BANK_ACCOUNT_ID = 1;
 
 const iouReport = {
     reportID: '100',
@@ -152,5 +155,57 @@ describe('KYCWall', () => {
 
         // Then the move should get no workspace chat actions, because only the submitter's own workspace chat can receive the report
         expect(mockedMoveIOUReportToPolicyAndInviteSubmitter.mock.calls.at(0)?.at(2)).toEqual({});
+    });
+
+    it.each([
+        ['offers', true],
+        ['does not offer', false],
+    ])('%s an existing EUR Corpay account to connect to a NOK workspace when the beta is %s', async (_label, isBetaOn) => {
+        // Given an admin of a NOK workspace who has an open non-US Corpay business account in EUR that is not linked to the workspace
+        const nokPolicy: Policy = {...adminPolicy, outputCurrency: 'NOK', achAccount: undefined};
+        const expenseReport = createMock<Report>({reportID: '101', chatReportID: '201', type: CONST.REPORT.TYPE.EXPENSE, policyID: POLICY_ID, currency: 'NOK'});
+        const bankAccountList = createMock<BankAccountList>({
+            [EUR_BANK_ACCOUNT_ID]: {
+                methodID: EUR_BANK_ACCOUNT_ID,
+                bankCurrency: CONST.CURRENCY.EUR,
+                bankCountry: 'DE',
+                accountData: {
+                    bankAccountID: EUR_BANK_ACCOUNT_ID,
+                    type: CONST.BANK_ACCOUNT.TYPE.BUSINESS,
+                    state: CONST.BANK_ACCOUNT.STATE.OPEN,
+                    additionalData: {globalReimbursementProvider: CONST.GLOBAL_REIMBURSEMENT_PROVIDER.CORPAY},
+                },
+            },
+        });
+        await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, nokPolicy);
+        await Onyx.set(ONYXKEYS.BANK_ACCOUNT_LIST, bankAccountList);
+        await Onyx.set(ONYXKEYS.BETAS, isBetaOn ? [CONST.BETAS.MISMATCHED_REIMBURSEMENT_CURRENCY] : []);
+        let continueAction: ((params?: ContinueActionParams) => void) | undefined;
+        render(
+            <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, CurrentUserPersonalDetailsProvider]}>
+                <KYCWall
+                    ref={React.createRef<KYCWallRef>()}
+                    iouReport={expenseReport}
+                    chatReportID={expenseReport.chatReportID}
+                    enablePaymentsRoute={ROUTES.ENABLE_PAYMENTS}
+                    onSuccessfulKYC={jest.fn()}
+                >
+                    {(triggerKYCFlow) => {
+                        continueAction = triggerKYCFlow;
+                    }}
+                </KYCWall>
+            </ComposeProviders>,
+        );
+        await waitForBatchedUpdatesWithAct();
+
+        // When the admin picks the workspace to pay through
+        act(() => {
+            continueAction?.({policy: nokPolicy});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the existing account picker opens only with the beta, because the EUR account passes the currency check only with the beta
+        const connectExistingRoute = ROUTES.BANK_ACCOUNT_CONNECT_EXISTING_BUSINESS_BANK_ACCOUNT.getRoute(POLICY_ID);
+        expect(jest.mocked(Navigation.navigate).mock.calls.some(([route]) => route === connectExistingRoute)).toBe(isBetaOn);
     });
 });

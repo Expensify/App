@@ -346,6 +346,20 @@ function isPolicyBankAccountCurrencyMismatched(
     );
 }
 
+/**
+ * Whether an existing bank account is a non-USD account, judged by the account's own currency and provider.
+ * The workspace currency can differ from the account currency, so it only serves as the answer when the account does not say.
+ */
+function isNonUSDBankAccountData(achData: OnyxEntry<Pick<ACHData, 'currency' | 'globalReimbursementProvider'>>, fallback: boolean): boolean {
+    if (achData?.globalReimbursementProvider === CONST.GLOBAL_REIMBURSEMENT_PROVIDER.CORPAY) {
+        return true;
+    }
+    if (achData?.currency) {
+        return achData.currency !== CONST.CURRENCY.USD;
+    }
+    return fallback;
+}
+
 type WiseQuotePaymentParams = {
     paymentType: PaymentMethodType;
     methodID?: number;
@@ -747,6 +761,7 @@ export {
     canUseMismatchedCurrencyPolicyBankAccount,
     getPolicyBankAccountCurrency,
     isPolicyBankAccountCurrencyMismatched,
+    isNonUSDBankAccountData,
     PERSONAL_INFO_STEP,
 };
 export type {BankAccountConnectionStatus, KYBVerificationResponses};
