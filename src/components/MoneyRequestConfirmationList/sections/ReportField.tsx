@@ -192,8 +192,6 @@ function ReportField({selectedParticipants, iouType, reportID, reportActionID, a
     const eligibleOutstandingReports = isCreatingExpense
         ? outstandingReports.filter((report) => canAddTransaction(report, getLoginByAccountID(report?.managerID, managersPersonalDetails), rules))
         : outstandingReports;
-    // When creating an expense in an individual report, the report field becomes read-only
-    // since the destination is already determined and there's no need to show a selectable list.
     // Use the default rather than the picked report, so picking the only outstanding report keeps the field editable to switch back.
     const hasOtherReport = shouldReportFieldBeEditable(eligibleOutstandingReports, selectedReportID, isUnreported || !outstandingReportID);
     // The list also offers a new report when there is a workspace to make it on, and no report at all for an expense
