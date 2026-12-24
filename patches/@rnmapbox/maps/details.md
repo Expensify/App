@@ -48,7 +48,7 @@
 
 ### [@rnmapbox+maps+10.3.10+003+stop-location-updates-android.patch](@rnmapbox+maps+10.3.10+003+stop-location-updates-android.patch)
 
-- Reason: On Android the phone kept looking up the location every second after the GPS distance map was closed, until the app was closed. `UserLocation` counted its start twice and its stop once, and a map whose `Camera` followed the user never counted its stop when it was removed. The patch can be removed once the library is bumped to 10.3.12 or later.
+- Reason: On Android the phone kept looking up the location every second after the GPS distance map was closed, for as long as the app was open. `UserLocation` counted its start twice and its stop once, and a map whose `Camera` followed the user never counted its stop when it was removed. The patch can be removed once the library is bumped to 10.3.12 or later.
 - Upstream PR/issue: https://github.com/rnmapbox/maps/pull/4407 and https://github.com/rnmapbox/maps/pull/4397 (both released in 10.3.12)
-- E/App issue: TODO
+- E/App issue: TODO, will be linked once the issue exists
 - PR introducing patch: TODO
