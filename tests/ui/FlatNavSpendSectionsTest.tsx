@@ -705,8 +705,8 @@ describe('FlatNavSpendSections', () => {
 
         describe('while the role of the user is not confirmed', () => {
             beforeEach(async () => {
-                // Given policies that lack their members, so the Reports section leaves out My reports, and OpenSearchPage
-                // has not returned yet to confirm the user really lost the role
+                // Given policies that lack their members, so Expenses leaves out My expenses and Reports leaves out My reports,
+                // and OpenSearchPage has not returned yet to confirm the user really lost the role
                 jest.mocked(useSearchTypeMenuSectionsForNavigation).mockReturnValue([
                     {
                         translationPath: 'search.tabs.expenseReports',
@@ -716,33 +716,43 @@ describe('FlatNavSpendSections', () => {
                 ]);
                 await Onyx.set(ONYXKEYS.SESSION, {accountID: 1});
                 await Onyx.set(ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA, null);
-                await Onyx.set(ONYXKEYS.FLAT_NAV_LAST_SEARCH_KEY_BY_SECTION, {[FLAT_NAV.SECTION.REPORTS]: SEARCH_KEYS.MY_REPORTS});
+                await Onyx.set(ONYXKEYS.FLAT_NAV_LAST_SEARCH_KEY_BY_SECTION, {
+                    [FLAT_NAV.SECTION.EXPENSES]: SEARCH_KEYS.MY_EXPENSES,
+                    [FLAT_NAV.SECTION.REPORTS]: SEARCH_KEYS.MY_REPORTS,
+                });
             });
 
-            it('should reopen the remembered My reports from the Reports row when coming from another section', async () => {
-                // Given the user left Reports on My reports and is now on Awaiting export
+            it.each([
+                ['Expenses', EXPENSES, SEARCH_KEYS.MY_EXPENSES],
+                ['Reports', REPORTS, SEARCH_KEYS.MY_REPORTS],
+            ] as const)('should reopen the remembered search from the %s row when coming from another section', async (_, getSectionLabel, rememberedSearchKey) => {
+                // Given the user left the section on its search for submitters who also approve and is now on Awaiting export
                 mockCurrentSearchKey = SEARCH_KEYS.EXPORT;
                 await renderSections();
 
-                // When the Reports row is pressed
-                fireEvent.press(getRow(REPORTS()));
+                // When the row is pressed
+                fireEvent.press(getRow(getSectionLabel()));
 
-                // Then My reports opens, so a stale role doesn't replace the remembered search with all reports for good
+                // Then the remembered search opens, so a stale role doesn't replace it with the row's own search for good
                 expect(navigateToFlatNavItem).toHaveBeenCalledTimes(1);
-                expect(jest.mocked(navigateToFlatNavItem).mock.calls.at(0)?.at(0)).toMatchObject({key: SEARCH_KEYS.MY_REPORTS});
+                expect(jest.mocked(navigateToFlatNavItem).mock.calls.at(0)?.at(0)).toMatchObject({key: rememberedSearchKey});
             });
 
-            it('should open all reports from the Reports row while My reports is on screen', async () => {
-                // Given the user is on the remembered My reports
-                mockCurrentSearchKey = SEARCH_KEYS.MY_REPORTS;
+            it.each([
+                ['Expenses', EXPENSES, SEARCH_KEYS.MY_EXPENSES, SEARCH_KEYS.EXPENSES],
+                ['Reports', REPORTS, SEARCH_KEYS.MY_REPORTS, SEARCH_KEYS.REPORTS],
+            ] as const)('should open the %s row search while the remembered search is on screen', async (_, getSectionLabel, rememberedSearchKey, rowSearchKey) => {
+                // Given the user is on the remembered search
+                mockCurrentSearchKey = rememberedSearchKey;
                 await renderSections();
 
-                // When the Reports row is pressed
-                fireEvent.press(getRow(REPORTS()));
+                // When the row is pressed
+                fireEvent.press(getRow(getSectionLabel()));
 
-                // Then all reports open, since the row is the only way back to them and keeping My reports would trap the user
+                // Then the row opens its own search, since the row is the only way back to it and keeping the remembered
+                // search would trap the user
                 expect(navigateToFlatNavItem).toHaveBeenCalledTimes(1);
-                expect(jest.mocked(navigateToFlatNavItem).mock.calls.at(0)?.at(0)).toMatchObject({key: SEARCH_KEYS.REPORTS});
+                expect(jest.mocked(navigateToFlatNavItem).mock.calls.at(0)?.at(0)).toMatchObject({key: rowSearchKey});
             });
         });
 

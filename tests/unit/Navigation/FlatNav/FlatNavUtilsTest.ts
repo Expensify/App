@@ -13,7 +13,7 @@ import {
     getFlatNavSectionBadgeText,
     getFlatNavSectionIDForEmptyStateScreen,
     getFlatNavSectionItemToOpen,
-    getUnconfirmedMyReportsItem,
+    getUnconfirmedDualRoleItem,
     getFlatNavSectionIDForSearchKey,
     getFlatNavSubnavContent,
     getFlatNavSubnavMarkerTop,
@@ -872,7 +872,7 @@ describe('FlatNavUtils', () => {
         });
     });
 
-    describe('getUnconfirmedMyReportsItem', () => {
+    describe('getUnconfirmedDualRoleItem', () => {
         const buildReportsSection = () =>
             getRequiredSection(
                 buildFlatNavSections({
@@ -888,7 +888,7 @@ describe('FlatNavUtils', () => {
             const section = buildReportsSection();
 
             // When we resolve the item before OpenSearchPage has returned
-            const item = getUnconfirmedMyReportsItem(section, SEARCH_KEYS.MY_REPORTS, false, 1);
+            const item = getUnconfirmedDualRoleItem(section, SEARCH_KEYS.MY_REPORTS, false, 1);
 
             // Then My reports still opens, so a stale role doesn't replace the remembered search with all reports for good
             expect(item?.key).toBe(SEARCH_KEYS.MY_REPORTS);
@@ -900,7 +900,7 @@ describe('FlatNavUtils', () => {
             const section = buildReportsSection();
 
             // When we resolve the item
-            const item = getUnconfirmedMyReportsItem(section, SEARCH_KEYS.MY_REPORTS, true, 1);
+            const item = getUnconfirmedDualRoleItem(section, SEARCH_KEYS.MY_REPORTS, true, 1);
 
             // Then nothing is forced, so the row opens all reports as the section shows
             expect(item).toBeUndefined();
@@ -911,10 +911,29 @@ describe('FlatNavUtils', () => {
             const section = buildReportsSection();
 
             // When we resolve the item before OpenSearchPage has returned
-            const item = getUnconfirmedMyReportsItem(section, SEARCH_KEYS.SUBMIT, false, 1);
+            const item = getUnconfirmedDualRoleItem(section, SEARCH_KEYS.SUBMIT, false, 1);
 
             // Then the usual resolution applies
             expect(item).toBeUndefined();
+        });
+
+        it('should keep the remembered My expenses while OpenSearchPage has not confirmed the role loss', () => {
+            // Given an Expenses section built from policies that may lack their members, so it leaves out the remembered My expenses
+            const section = getRequiredSection(
+                buildFlatNavSections({
+                    typeMenuSections: createTypeMenuSections([SEARCH_KEYS.EXPENSES, SEARCH_KEYS.REPORTS]),
+                    savedSearchItems: [],
+                    todoCounts: createTodoCounts(),
+                }),
+                FLAT_NAV.SECTION.EXPENSES,
+            );
+
+            // When we resolve the item before OpenSearchPage has returned
+            const item = getUnconfirmedDualRoleItem(section, SEARCH_KEYS.MY_EXPENSES, false, 1);
+
+            // Then My expenses still opens, as My reports does, since the same role decides whether both are listed
+            expect(item?.key).toBe(SEARCH_KEYS.MY_EXPENSES);
+            expect(item?.sectionID).toBe(FLAT_NAV.SECTION.EXPENSES);
         });
     });
 

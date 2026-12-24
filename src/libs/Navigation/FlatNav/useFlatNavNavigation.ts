@@ -10,7 +10,7 @@ import type {Route} from '@src/ROUTES';
 
 import type {FlatNavItem, FlatNavSection} from './types';
 
-import {getFlatNavSectionItemToOpen, getUnconfirmedMyReportsItem} from './FlatNavUtils';
+import {getFlatNavSectionItemToOpen, getUnconfirmedDualRoleItem} from './FlatNavUtils';
 
 /**
  * Handlers that open a flat nav item on the query the user last left it with, the route it links to, and the item a
@@ -26,9 +26,10 @@ function useFlatNavNavigation() {
 
     const getSectionItemToOpen = (section: FlatNavSection, isSectionOnScreen?: boolean) => {
         const lastItemKey = lastItemKeys?.[section.id];
-        // The row of the section on screen opens its own search whatever the role, so only a press from elsewhere keeps My reports
-        const unconfirmedMyReportsItem = isSectionOnScreen ? undefined : getUnconfirmedMyReportsItem(section, lastItemKey, hasFreshSearchPageData, accountID);
-        return unconfirmedMyReportsItem ?? getFlatNavSectionItemToOpen(section, lastItemKey, isSectionOnScreen);
+        // The row of the section on screen opens its own search whatever the role, so only a press from elsewhere keeps
+        // the remembered My expenses or My reports
+        const unconfirmedDualRoleItem = isSectionOnScreen ? undefined : getUnconfirmedDualRoleItem(section, lastItemKey, hasFreshSearchPageData, accountID);
+        return unconfirmedDualRoleItem ?? getFlatNavSectionItemToOpen(section, lastItemKey, isSectionOnScreen);
     };
     const navigateToItem = (item: FlatNavItem) => navigateToFlatNavItem(item, searchFilters, clearSelectedTransactions);
     const getItemRoute = (item: FlatNavItem) => getFlatNavItemRoute(item, searchFilters);
