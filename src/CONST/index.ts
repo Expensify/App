@@ -3744,6 +3744,7 @@ const CONST = {
         UNAUTHORIZED: 401,
         // When Cloudflare answers with a challenge page instead of the API
         FORBIDDEN: 403,
+        PROXY_AUTHENTICATION_REQUIRED: 407,
         // When Cloudflare throttles
         TOO_MANY_REQUESTS: 429,
         INTERNAL_SERVER_ERROR: 500,
