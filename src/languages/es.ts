@@ -6051,6 +6051,8 @@ ${amount} para ${merchant} - ${date}`,
                     one: `Tienes 1 próxima estancia en hotel reservada con tu Expensify Travel Card de ${workspaceName}. Cambiar tu espacio de trabajo predeterminado desactiva esa tarjeta, y los hoteles pueden cancelar las reservas cuando la tarjeta registrada sea rechazada. Tendrás que cancelar y volver a reservar esa estancia con otra tarjeta. Si cambias de nuevo más tarde obtendrás una tarjeta nueva, pero no actualizará la tarjeta de esa reserva.`,
                     other: `Tienes ${count} próximas estancias de hotel reservadas con tu Expensify Travel Card de ${workspaceName}. Cambiar tu espacio de trabajo predeterminado desactiva esa tarjeta, y los hoteles pueden cancelar las reservas si la tarjeta registrada es rechazada. Tendrás que cancelar y volver a reservar esas estancias con otra tarjeta. Si más adelante vuelves a cambiar, recibirás una tarjeta nueva, pero no actualizará la tarjeta asociada a esas reservas.`,
                 }),
+                upcomingReservations: ({workspaceName}: {workspaceName: string}) =>
+                    `Cambiar tu espacio de trabajo predeterminado desactiva tu Expensify Travel Card de ${workspaceName}. Es posible que las próximas reservas de hotel realizadas con ella deban volver a reservarse con una tarjeta diferente para evitar su cancelación.`,
             },
             archiveWorkspacesConfirmation: '¿Seguro que quieres archivar estos espacios de trabajo?',
             archiveWorkspacesConfirmationWithConsequences: '¿Seguro que quieres archivar estos espacios de trabajo? Esto hará lo siguiente:',

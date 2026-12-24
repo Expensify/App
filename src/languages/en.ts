@@ -6227,6 +6227,8 @@ const translations = {
                     one: `You have 1 upcoming hotel stay booked with your Expensify Travel Card from ${workspaceName}. Changing your default workspace deactivates that card, and hotels may cancel reservations when the card on file is declined. You'll need to cancel and rebook that stay with a different card. Switching back later gives you a new card, but it won't update the card on that reservation.`,
                     other: `You have ${count} upcoming hotel stays booked with your Expensify Travel Card from ${workspaceName}. Changing your default workspace deactivates that card, and hotels may cancel reservations when the card on file is declined. You'll need to cancel and rebook those stays with a different card. Switching back later gives you a new card, but it won't update the card on those reservations.`,
                 }),
+                upcomingReservations: ({workspaceName}: {workspaceName: string}) =>
+                    `Changing your default workspace deactivates your Expensify Travel Card from ${workspaceName}. Upcoming hotel reservations booked with it may need to be rebooked with a different card to avoid cancellation.`,
             },
             defaultNote: `Receipts sent to ${CONST.EMAIL.RECEIPTS} will appear in this workspace.`,
             archive: 'Archive workspace',

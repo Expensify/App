@@ -54,7 +54,7 @@ const renderFlow = (onDismiss = jest.fn()) =>
     );
 
 /** Writes the count the server returns for the check the flow started */
-const answerCheck = async (upcomingHotelStayCount: number) => {
+const answerCheck = async (upcomingHotelStayCount?: number) => {
     const checkID = jest.mocked(getUpcomingHotelStaysForDefaultWorkspaceChange).mock.calls.at(0)?.at(1);
     await act(async () => {
         await Onyx.set(answerKey, {checkID, isLoading: false, upcomingHotelStayCount});
@@ -132,6 +132,23 @@ describe('SetDefaultWorkspaceFlow', () => {
         expect(mockShowConfirmModal).not.toHaveBeenCalled();
         expect(setNameValuePair).toHaveBeenCalledWith(ONYXKEYS.NVP_ACTIVE_POLICY_ID, NEW_POLICY_ID, DEFAULT_POLICY_ID);
         expect(onDismiss).toHaveBeenCalled();
+    });
+
+    it('warns about upcoming reservations when the check fails', async () => {
+        // Given a check that fails, so no count lands
+        renderFlow();
+        await waitForBatchedUpdatesWithAct();
+
+        // When the check finishes without a count
+        await answerCheck();
+
+        // Then the traveler still gets a warning, since the card may hold upcoming hotel stays
+        expect(mockShowConfirmModal).toHaveBeenCalledWith(
+            expect.objectContaining({
+                prompt: 'Changing your default workspace deactivates your Expensify Travel Card from Travel Workspace. Upcoming hotel reservations booked with it may need to be rebooked with a different card to avoid cancellation.',
+            }),
+        );
+        expect(setNameValuePair).toHaveBeenCalledWith(ONYXKEYS.NVP_ACTIVE_POLICY_ID, NEW_POLICY_ID, DEFAULT_POLICY_ID);
     });
 
     it('drops the change when another workspace became the default while it was checked', async () => {

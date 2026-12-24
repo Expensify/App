@@ -97,18 +97,25 @@ function SetDefaultWorkspaceFlow({policyID, onChanged, onDismiss}: SetDefaultWor
         }
         hasHandledAnswerRef.current = true;
 
-        const upcomingHotelStayCount = upcomingHotelStays?.upcomingHotelStayCount ?? 0;
+        const upcomingHotelStayCount = upcomingHotelStays?.upcomingHotelStayCount;
         if (upcomingHotelStayCount === 0) {
             changeDefaultWorkspace(activePolicyID);
             dismiss();
             return;
         }
 
+        // The server always sends a count, so it's missing only when the check failed.
+        const workspaceName = activePolicyName ?? '';
+        const prompt =
+            upcomingHotelStayCount === undefined
+                ? translate('workspace.common.changeDefaultWorkspace.upcomingReservations', {workspaceName})
+                : translate('workspace.common.changeDefaultWorkspace.upcomingHotelStays', {count: upcomingHotelStayCount, workspaceName});
+
         // Closes the bulk actions menu, if it's still open, before showing the confirmation.
         close(() => {
             showConfirmModal({
                 title: translate('workspace.common.changeDefaultWorkspace.title'),
-                prompt: translate('workspace.common.changeDefaultWorkspace.upcomingHotelStays', {count: upcomingHotelStayCount, workspaceName: activePolicyName ?? ''}),
+                prompt,
                 confirmText: translate('workspace.common.changeDefaultWorkspace.confirm'),
                 cancelText: translate('common.cancel'),
                 buttonVariant: CONST.BUTTON_VARIANT.DANGER,

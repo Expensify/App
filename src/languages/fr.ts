@@ -6075,6 +6075,8 @@ ${amount} pour ${merchant} - ${date}`,
                     one: `Vous avez 1 séjour à l’hôtel à venir réservé avec votre Expensify Travel Card de ${workspaceName}. Modifier votre espace de travail par défaut désactive cette carte, et les hôtels peuvent annuler les réservations si la carte enregistrée est refusée. Vous devrez annuler et réserver à nouveau ce séjour avec une autre carte. Revenir plus tard à cet espace de travail vous donnera une nouvelle carte, mais cela ne mettra pas à jour la carte associée à cette réservation.`,
                     other: `Vous avez ${count} séjours à l’hôtel à venir réservés avec votre Expensify Travel Card de ${workspaceName}. Modifier votre espace de travail par défaut désactive cette carte et les hôtels peuvent annuler les réservations si la carte enregistrée est refusée. Vous devrez annuler et réserver à nouveau ces séjours avec une autre carte. Revenir plus tard à cet espace de travail vous donnera une nouvelle carte, mais cela ne mettra pas à jour la carte sur ces réservations.`,
                 }),
+                upcomingReservations: ({workspaceName}: {workspaceName: string}) =>
+                    `Modifier votre espace de travail par défaut désactive votre Expensify Travel Card de ${workspaceName}. Les prochaines réservations d’hôtel effectuées avec cette carte devront peut-être être réservées à nouveau avec une autre carte pour éviter leur annulation.`,
             },
             archiveWorkspacesConfirmation: 'Voulez-vous vraiment archiver ces espaces de travail ?',
             archiveWorkspacesConfirmationWithConsequences: 'Voulez-vous vraiment archiver ces espaces de travail ? Cela va :',

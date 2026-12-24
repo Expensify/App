@@ -6031,6 +6031,8 @@ ${amount} para ${merchant} - ${date}`,
                     one: `Você tem 1 estadia futura em hotel reservada com seu Expensify Travel Card de ${workspaceName}. Alterar seu espaço de trabalho padrão desativa esse cartão, e os hotéis podem cancelar reservas quando o cartão cadastrado for recusado. Você precisará cancelar e refazer essa reserva com outro cartão. Se você voltar para esse espaço de trabalho depois, receberá um novo cartão, mas ele não será atualizado nessa reserva.`,
                     other: `Você tem ${count} próximas estadias em hotel reservadas com seu Expensify Travel Card de ${workspaceName}. Alterar seu espaço de trabalho padrão desativa esse cartão, e os hotéis podem cancelar as reservas se o cartão em arquivo for recusado. Você precisará cancelar e reservar novamente essas estadias com um cartão diferente. Se você voltar para esse espaço de trabalho depois, receberá um novo cartão, mas ele não será atualizado nas reservas existentes.`,
                 }),
+                upcomingReservations: ({workspaceName}: {workspaceName: string}) =>
+                    `Alterar seu espaço de trabalho padrão desativa seu Expensify Travel Card de ${workspaceName}. Próximas reservas de hotel feitas com ele podem precisar ser refeitas com outro cartão para evitar cancelamento.`,
             },
             archiveWorkspacesConfirmation: 'Tem certeza de que quer arquivar esses espaços de trabalho?',
             archiveWorkspacesConfirmationWithConsequences: 'Tem certeza de que quer arquivar esses espaços de trabalho? Isso vai:',
