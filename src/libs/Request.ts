@@ -23,13 +23,12 @@ import trackStartupDataRender from './telemetry/trackStartupDataRender';
 let middlewares: Middleware[] = [];
 
 type ResponseMeasurement = {
-    /** The attempt whose answer is applied, used in the id of its span */
     applyAttempt: number;
 
     frameDropOperationID?: number;
 };
 
-/** Kept per request, because the answer to a request sent again after a 407 is applied by the original call, which then ends the measurement. */
+/** Kept per request, because after a 407 the original call ends the measurement that the request sent again started. */
 const responseMeasurementByRequest = new WeakMap<WeakKey, ResponseMeasurement>();
 
 /** The session and server each request's latest attempt was sent with, so an answer can be compared with the session and server that are current when it arrives. */
@@ -62,7 +61,7 @@ async function sendAndMeasure<TKey extends OnyxKey>(request: Request<TKey>): Pro
 
     const response = await makeXHR(request);
 
-    // A 407 is not measured, because the Reauthentication middleware waits for a network round trip. If it sends the request again, that answer is measured instead.
+    // A 407 is not measured, because the wait for reauthentication would count as applying the response.
     if (response?.jsonCode === CONST.JSON_CODE.NOT_AUTHENTICATED) {
         return response;
     }
@@ -92,10 +91,8 @@ function runMiddlewares<TKey extends OnyxKey>(
 }
 
 /**
- * Sends a request again from inside a middleware, while the original call is still pending.
- *
- * @param currentMiddleware - the middleware that sends the request again. The ones after it don't run here, because the
- * original call runs them on the answer returned from here, and an answer must not be applied twice.
+ * Sends a request again from inside a middleware. The middlewares after `currentMiddleware` don't run here, because the
+ * original call is still pending and runs them on the returned answer.
  */
 function resendFromMiddleware<TKey extends OnyxKey>(request: Request<TKey>, isFromSequentialQueue: boolean, currentMiddleware: Middleware): Promise<Response<TKey> | void> {
     const middlewaresToRun = middlewares.slice(0, middlewares.indexOf(currentMiddleware) + 1);

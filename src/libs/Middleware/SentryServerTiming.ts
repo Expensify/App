@@ -93,7 +93,7 @@ const SentryServerTiming: Middleware = (response, request) => {
 
     return response
         .then((data) => {
-            // A rejection for an expired session says nothing about how fast the server handles the command. If the request is sent again, that attempt gets its own span.
+            // A rejection for an expired session says nothing about server speed, and a request sent again gets its own span.
             if (data?.jsonCode === CONST.JSON_CODE.NOT_AUTHENTICATED) {
                 cancelSpan(spanId);
                 return data;

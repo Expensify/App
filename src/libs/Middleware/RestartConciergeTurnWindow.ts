@@ -1,7 +1,4 @@
-/**
- * Restarts the safety window of the Concierge thinking indicator each time a message written offline is sent, so the
- * time spent waiting for the network or for a new authToken does not count against Concierge's reply.
- */
+/** Restarts the Concierge thinking window on every send of a message written offline, so waiting for the network or a new authToken does not use it up. */
 import AgentZeroOptimisticStore from '@libs/AgentZeroOptimisticStore';
 
 import type Middleware from './types';
