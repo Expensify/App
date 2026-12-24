@@ -39,15 +39,6 @@ jest.mock('@libs/CardUtils', () => ({
     splitCardFeedWithDomainID: jest.fn(() => ({feedName: 'vcf', domainID: 42})),
 }));
 
-jest.mock('@libs/StringUtils', () => ({
-    __esModule: true,
-    default: {
-        sanitizeName: jest.fn((name: string) => name),
-        escapeRegExp: (str: string) => str.replaceAll(/[.*+?^${}()|[\]\\]/g, '\\$&'),
-        camelToHyphenCase: (str: string) => str.replaceAll(/([a-z])([A-Z])/g, '$1-$2').toLowerCase(),
-    },
-}));
-
 jest.mock('@navigation/Navigation', () => ({goBack: jest.fn()}));
 
 jest.mock('@react-navigation/native', () => {
@@ -119,11 +110,11 @@ describe('WorkspaceCompanyCardEditCardNamePage', () => {
         // Given a card whose admin previously set cardTitle to "My Card" — the selector returns it as a scalar
         mockUseOnyx.mockReturnValue(['My Card', {status: 'loaded'}]);
 
-        // When the page renders and the form is submitted with a new name
+        // When the admin pastes a name that spans two lines
         render(pageElement());
-        capturedOnSubmit?.({name: 'New name'});
+        capturedOnSubmit?.({name: 'New\nname'});
 
-        // Then updateCompanyCardName receives "My Card" as the rollback value so a failed rename reverts to it
+        // Then the new name fits on one line and the original name is kept for rollback
         expect(mockUpdateCompanyCardName).toHaveBeenCalledWith(
             42, // domainOrWorkspaceAccountID from the getDomainOrWorkspaceAccountID mock
             CARD_ID,

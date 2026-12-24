@@ -62,7 +62,7 @@ function PayActionButton({isSecondary = false}: PayActionButtonProps) {
 
     const {iouReportID, chatReportID, chatReport, transactions} = useReportPreviewData();
     const {isPaidAnimationRunning, isApprovedAnimationRunning} = useReportPreviewAnimationState();
-    const {stopAnimation, startAnimation, onPaymentOptionsShow, onPaymentOptionsHide} = useReportPreviewActions();
+    const {stopAnimation, startPaidAnimation, onPaymentOptionsShow, onPaymentOptionsHide} = useReportPreviewActions();
     const {showHoldMenu} = useHoldMenuModal();
     const {buttonMaxWidth} = useReportPreviewUIState();
     const {reportPreviewAction, canIOUBePaid, onlyShowPayElsewhere, shouldShowPayButton, isChatReportArchived} = useReportPreviewActionState();
@@ -99,7 +99,7 @@ function PayActionButton({isSecondary = false}: PayActionButtonProps) {
                 paymentMethod,
                 methodID,
                 ...getHoldMenuAmounts(iouReport, shouldShowPayButton, transactions, convertToDisplayString),
-                onConfirm: startAnimation,
+                onConfirm: startPaidAnimation,
             });
         });
     };
@@ -125,7 +125,7 @@ function PayActionButton({isSecondary = false}: PayActionButtonProps) {
             const isTrackIntentUser = isTrackOnboardingChoice(introSelected?.choice);
             const currentChatReport = getReportOrDraftReport({reportID: chatReportID}) ?? chatReport;
             if (isInvoiceReportUtils(iouReport)) {
-                startAnimation();
+                startPaidAnimation();
                 payInvoice({
                     bankAccountList,
                     isASAPSubmitBetaEnabled: isBetaEnabled(CONST.BETAS.ASAP_SUBMIT),
@@ -153,7 +153,7 @@ function PayActionButton({isSecondary = false}: PayActionButtonProps) {
                     isChatIOUReportArchived: isChatReportArchived,
                 });
             } else if (paymentMethod === CONST.PAYMENT_METHODS.ABA) {
-                payReportsViaABA([iouReport], policy, {onPaid: startAnimation});
+                payReportsViaABA([iouReport], policy, {onPaid: startPaidAnimation});
             } else {
                 payWithWiseQuote({
                     bankAccountList,
@@ -175,7 +175,7 @@ function PayActionButton({isSecondary = false}: PayActionButtonProps) {
                     ownerBillingGracePeriodEnd,
                     methodID: type === CONST.IOU.PAYMENT_TYPE.VBBA ? methodID : undefined,
                     isWiseReimbursementsBetaEnabled: isBetaEnabled(CONST.BETAS.WISE_REIMBURSEMENTS),
-                    onPaid: startAnimation,
+                    onPaid: startPaidAnimation,
                     chatReportActions: getChatReportActions(false),
                     delegateAccountID,
                     isTrackIntentUser,

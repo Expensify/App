@@ -376,6 +376,7 @@ function replaceReceipt({
     if (!file || !transactionID) {
         return;
     }
+    ReceiptStorage.retain(source);
 
     const receiptTraceId = mintAndStampReceiptTraceId(file);
     logReceiptCaptured({file, captureSource: 'replace', receiptTraceId});
