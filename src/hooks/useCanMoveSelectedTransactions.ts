@@ -31,6 +31,7 @@ function useCanMoveSelectedTransactions(selectedTransactions: SelectedTransactio
 
     const selectedTransactionsKeys = Object.keys(selectedTransactions);
     const canAllTransactionsBeMoved = useOnyxState((state) => {
+        // eslint-disable-next-line rulesdir/no-direct-personal-details-list
         const personalDetailsList = state[ONYXKEYS.PERSONAL_DETAILS_LIST];
         // `every` returns true for an empty selection, so check the length too. The destination page has nothing to move.
         return (

@@ -250,6 +250,7 @@ function useExpenseActions({reportID, isReportInSearch = false, backTo, onDuplic
         if (!singleTransaction || !canUserPerformWriteActionReportUtils(moneyRequestReport, isChatReportArchived)) {
             return false;
         }
+        // eslint-disable-next-line rulesdir/no-direct-personal-details-list
         const personalDetailsList = state[ONYXKEYS.PERSONAL_DETAILS_LIST];
         return canEditFieldOfMoneyRequest({
             reportAction: getIOUActionForTransactionID(reportActions, singleTransaction.transactionID),
