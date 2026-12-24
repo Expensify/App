@@ -308,24 +308,22 @@ function compareDuplicateTransactionFields(
         reimbursable: ['reimbursable'],
     };
 
-    // Helper function thats create an array of different values for a given key in the transactions
     function getDifferentValues(items: Array<OnyxEntry<Transaction>>, keys: Array<keyof Transaction>) {
         const shouldCompareMerchant = keys.includes('modifiedMerchant') && keys.includes('merchant');
         const shouldCompareDescription = keys.includes('comment');
-        return [
-            ...new Set(
-                items.flatMap<Transaction[keyof Transaction] | undefined>((item) => {
-                    // Prioritize modifiedMerchant over merchant
-                    if (shouldCompareMerchant) {
-                        return getMerchant(item);
-                    }
-                    if (shouldCompareDescription) {
-                        return getDescription(item);
-                    }
-                    return keys.map((key) => item?.[key]);
-                }),
-            ),
-        ];
+        const values = new Set<Transaction[keyof Transaction] | undefined>();
+        for (const item of items) {
+            if (shouldCompareMerchant) {
+                values.add(getMerchant(item));
+            } else if (shouldCompareDescription) {
+                values.add(getDescription(item));
+            } else {
+                for (const key of keys) {
+                    values.add(item?.[key]);
+                }
+            }
+        }
+        return Array.from(values);
     }
 
     // Helper function to check if all comments are equal
