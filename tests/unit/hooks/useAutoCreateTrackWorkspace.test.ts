@@ -99,21 +99,37 @@ describe('useAutoCreateTrackWorkspace', () => {
         setupDefaultMocks();
     });
 
-    it('falls back to the trackExpensesWithConcierge variant when the response has no variant', async () => {
-        // Given a CompleteGuidedSetup response without an onboarding variant, which the backend doesn't always send for Track choices
+    it('queues CompleteGuidedSetup without waiting for its answer and lands on Home', async () => {
+        // Given a new Track user on web, where the side panel is supported
 
         // When the Track onboarding finishes
         const {result} = renderHook(() => useAutoCreateTrackWorkspace());
         await result.current('Jane', 'Smith', CONST.ONBOARDING_CHOICES.TRACK_WORKSPACE);
 
-        // Then navigation still gets the Track variant, so the user lands on Home with the side panel closed
+        // Then the onboarding request is queued like any other write, so the user does not wait for the server's answer
+        expect(completeOnboardingSpy).toHaveBeenCalledTimes(1);
+        expect(completeOnboardingSpy.mock.calls.at(0)?.at(0)?.shouldWaitForRHPVariantInitialization).toBeFalsy();
+        // And navigation gets the Track variant, so the user lands on Home with the side panel closed
         expect(navigateSpy).toHaveBeenCalledTimes(1);
         expect(navigateSpy.mock.calls.at(0)?.at(5)).toBe(MOCK_POLICY_ID);
         expect(navigateSpy.mock.calls.at(0)?.at(8)).toEqual({variantOverride: CONST.ONBOARDING_RHP_VARIANT.TRACK_EXPENSES_WITH_CONCIERGE});
     });
 
-    it('falls back to the trackExpensesWithConcierge variant when completing onboarding fails', async () => {
-        // Given the CompleteGuidedSetup request fails, so there is no response to read a variant from
+    it('keeps the Track landing when the response names another variant', async () => {
+        // Given a CompleteGuidedSetup response that would name another variant, for example one left over from an earlier choice of the user
+        jest.spyOn(Report, 'extractRHPVariantFromResponse').mockReturnValue(CONST.ONBOARDING_RHP_VARIANT.RHP_ADMINS_ROOM);
+
+        // When the Track onboarding finishes
+        const {result} = renderHook(() => useAutoCreateTrackWorkspace());
+        await result.current('Jane', 'Smith', CONST.ONBOARDING_CHOICES.TRACK_WORKSPACE);
+
+        // Then the user still lands on Home, because Track users get Home on every screen size
+        expect(navigateSpy).toHaveBeenCalledTimes(1);
+        expect(navigateSpy.mock.calls.at(0)?.at(8)).toEqual({variantOverride: CONST.ONBOARDING_RHP_VARIANT.TRACK_EXPENSES_WITH_CONCIERGE});
+    });
+
+    it('lands on Home when completing onboarding fails', async () => {
+        // Given the CompleteGuidedSetup request fails
         completeOnboardingSpy.mockRejectedValueOnce(new Error('network'));
 
         // When the Track onboarding finishes
@@ -123,6 +139,23 @@ describe('useAutoCreateTrackWorkspace', () => {
         // Then the error path also uses the Track variant instead of falling through to the generic landing
         expect(navigateSpy).toHaveBeenCalledTimes(1);
         expect(navigateSpy.mock.calls.at(0)?.at(8)).toEqual({variantOverride: CONST.ONBOARDING_RHP_VARIANT.TRACK_EXPENSES_WITH_CONCIERGE});
+    });
+
+    it.each([
+        {title: 'starts the free trial with the new workspace when the user has none', firstDayFreeTrial: undefined, shouldStartFreeTrial: true},
+        {title: 'leaves an existing free trial alone', firstDayFreeTrial: '2026-12-01 10:00:00', shouldStartFreeTrial: false},
+    ])('$title', async ({firstDayFreeTrial, shouldStartFreeTrial}) => {
+        // Given a Track user with or without a free trial
+        if (firstDayFreeTrial) {
+            await Onyx.set(ONYXKEYS.NVP_FIRST_DAY_FREE_TRIAL, firstDayFreeTrial);
+        }
+
+        // When the Track onboarding creates the workspace
+        const {result} = renderHook(() => useAutoCreateTrackWorkspace());
+        await result.current('Jane', 'Smith', CONST.ONBOARDING_CHOICES.TRACK_WORKSPACE);
+
+        // Then the trial dates are written on the device only when no trial exists, so Home shows Getting started without waiting for the server
+        expect(createWorkspaceSpy).toHaveBeenCalledWith(expect.objectContaining({shouldStartFreeTrial}));
     });
 
     it.each([
