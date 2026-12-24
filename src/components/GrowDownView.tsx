@@ -32,7 +32,6 @@ function AnimatedGrowDownView({getDelay, children}: AnimatedGrowDownViewProps) {
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
 
-    // FlashList moves the rows around this one in the same frame only when the height changes in a React render.
     const [height, setHeight] = useLayoutState(0);
     const heightRef = useRef(0);
     const animationFrameRef = useRef<number | null>(null);
