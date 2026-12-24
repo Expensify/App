@@ -46,6 +46,8 @@ const LOADING_THUMBNAIL_WIDTH = 250;
 const PDF_MIN_SCALE = 1;
 const PDF_SCROLL_DISABLED_SCALE = 2;
 const PDF_ZOOM_RANGE = {max: 5};
+// react-fast-pdf ignores width and height limits until it has an area. Keep tall pages within bounds while the worker measures it.
+const FALLBACK_MAX_CANVAS_AREA = 4096 * 4096;
 
 type MobilePDFGestureCanvasProps = {
     children: (shouldDisablePDFScroll: boolean) => ReactNode;
@@ -246,7 +248,7 @@ function PDFView({onToggleKeyboard, fileName, onPress, isFocused, onScaleChanged
                     isSmallScreen={shouldUseNarrowLayout}
                     maxCanvasWidth={maxCanvasWidth}
                     maxCanvasHeight={maxCanvasHeight}
-                    maxCanvasArea={maxCanvasArea}
+                    maxCanvasArea={maxCanvasArea ?? FALLBACK_MAX_CANVAS_AREA}
                     LoadingComponent={
                         <LoadingIndicator
                             style={

@@ -23,6 +23,7 @@ const mockPreview = jest.fn<null, [PreviewProps]>(() => null);
 let mockScaleChanged: (scale: number) => void;
 
 jest.mock('react-fast-pdf', () => ({PDFPreviewer: (props: PreviewProps) => mockPreview(props)}));
+jest.mock('@userActions/CanvasSize', () => ({retrieveMaxCanvasArea: jest.fn(), retrieveMaxCanvasHeight: jest.fn(), retrieveMaxCanvasWidth: jest.fn()}));
 jest.mock('@libs/Browser', () => ({...jest.requireActual<typeof Browser>('@libs/Browser'), isMobile: () => true}));
 jest.mock('@components/MultiGestureCanvas', () => ({children, onScaleChanged}: {children: React.ReactNode; onScaleChanged: (scale: number) => void}) => {
     mockScaleChanged = onScaleChanged;
@@ -33,6 +34,33 @@ const PDFView = jest.requireActual<{default: React.ComponentType<PDFViewProps>}>
 
 describe('PDFView on mobile web', () => {
     beforeAll(() => Onyx.init({keys: ONYXKEYS}));
+
+    it('keeps tall pages within the browser limits while the area measurement is pending', async () => {
+        // Given the browser has reported its dimensions but the worker has not returned the area yet
+        await Onyx.multiSet({[ONYXKEYS.MAX_CANVAS_WIDTH]: 16384, [ONYXKEYS.MAX_CANVAS_HEIGHT]: 32768, [ONYXKEYS.MAX_CANVAS_AREA]: null});
+        await waitForBatchedUpdates();
+
+        // When a PDF opens before the measurement finishes
+        render(
+            <PDFView
+                sourceURL="blob:https://dev.new.expensify.com/tall.pdf"
+                onLoadComplete={jest.fn()}
+            />,
+        );
+
+        // Then the renderer has all three limits without persisting the temporary area
+        expect(mockPreview.mock.calls.at(-1)?.[0]).toMatchObject({maxCanvasWidth: 16384, maxCanvasHeight: 32768, maxCanvasArea: 4096 * 4096});
+        expect(await Onyx.get(ONYXKEYS.MAX_CANVAS_AREA)).toBeFalsy();
+
+        // When the worker finishes with a larger area
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.MAX_CANVAS_AREA, 67108864);
+            await waitForBatchedUpdates();
+        });
+
+        // Then the open preview can use the full measured area
+        expect(mockPreview.mock.calls.at(-1)?.[0].maxCanvasArea).toBe(67108864);
+    });
 
     it('uses the cached limits and keeps vertical scrolling available while zoomed', async () => {
         // Given a receipt that has already measured the browser limits on the confirmation screen
