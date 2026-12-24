@@ -32,6 +32,8 @@ function AnimatedGrowDownView({getDelay, children}: AnimatedGrowDownViewProps) {
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
 
+    // The height is React state so FlashList moves the rows around this one in the same frame.
+    // FlashList learns about a height animated on the UI thread a frame late, so the rows would overlap while it grows.
     const [height, setHeight] = useLayoutState(0);
     const heightRef = useRef(0);
     const animationFrameRef = useRef<number | null>(null);
