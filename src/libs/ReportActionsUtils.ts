@@ -1349,7 +1349,18 @@ function getCombinedReportActions(reportActions: ReportAction[], transactionThre
         return getOriginalMessage(action)?.type !== CONST.IOU.REPORT_ACTION_TYPE.TRACK;
     });
 
-    return getSortedReportActions(filteredReportActions, true);
+    const sortedReportActions = getSortedReportActions(filteredReportActions, true);
+
+    // Rejecting a report's only expense records the rejection on both the report and the expense, one right after the other.
+    // They are the same event, so only the expense's rejection is shown.
+    return sortedReportActions.filter((action, index) => {
+        if (!isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.REJECTED_TO_SUBMITTER)) {
+            return true;
+        }
+        const newerAction = index > 0 ? sortedReportActions.at(index - 1) : undefined;
+        const olderAction = sortedReportActions.at(index + 1);
+        return ![newerAction, olderAction].some((adjacentAction) => isActionOfType(adjacentAction, CONST.REPORT.ACTIONS.TYPE.REJECTEDTRANSACTION_THREAD));
+    });
 }
 
 const iouRequestTypes: Array<ValueOf<typeof CONST.IOU.REPORT_ACTION_TYPE>> = [CONST.IOU.REPORT_ACTION_TYPE.CREATE, CONST.IOU.REPORT_ACTION_TYPE.SPLIT, CONST.IOU.REPORT_ACTION_TYPE.TRACK];
