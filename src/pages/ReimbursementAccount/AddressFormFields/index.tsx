@@ -90,7 +90,7 @@ function AddressFormFields({
     shouldAllowCountryChange = true,
     forwardedFSClass,
 }: AddressFormProps) {
-    // Only a country code can limit the search. A saved code in lowercase, such as "ca", is passed on as saved, because the search lowercases it anyway, and uppercasing it here would break the code on Turkish phones
+    // Only a country code can limit the search. A saved code in lowercase, such as "ca", is passed on as saved, because the search lowercases it anyway, and changing it to upper case here would break the code on Turkish phones
     const savedCountry = defaultValues?.country;
     const searchCountry = savedCountry && isCountryCode(savedCountry.toUpperCase()) ? savedCountry : undefined;
 
