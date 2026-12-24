@@ -629,4 +629,43 @@ describe('CreateBillPage', () => {
             jest.useRealTimers();
         }
     });
+
+    it('does not show a required error when tabbing from an empty amount input to the currency button, and validates once focus leaves the field', async () => {
+        // Given a policy admin on the Create bill page with the cursor in an empty amount input
+        jest.useFakeTimers();
+        try {
+            renderCreateBillPage();
+            await waitForBatchedUpdatesWithAct();
+
+            const amountInput = screen.getByLabelText('Amount');
+            const currencyButton = screen.getByRole(CONST.ROLE.BUTTON, {name: `Currency, ${CONST.CURRENCY.USD}`});
+            const currencyButtonInstance: unknown = currencyButton.parent?.instance;
+            expect(currencyButtonInstance).toBeTruthy();
+
+            fireEvent(amountInput, 'focus');
+
+            // When the admin tabs from the amount input to the currency button
+            fireEvent(amountInput, 'blur', {nativeEvent: {relatedTarget: currencyButtonInstance}});
+            fireEvent(currencyButton, 'focus');
+            act(() => {
+                jest.advanceTimersByTime(BLUR_VALIDATION_DELAY_MS);
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then no required field error shows while focus is on the currency button
+            expect(screen.queryByText('This field is required')).toBeNull();
+
+            // When the admin tabs out of the currency button to another field without opening the picker
+            fireEvent(currencyButton, 'blur', {nativeEvent: {relatedTarget: null}});
+            act(() => {
+                jest.advanceTimersByTime(BLUR_VALIDATION_DELAY_MS);
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the required field error shows on the amount input
+            expect(screen.getByText('This field is required')).toBeOnTheScreen();
+        } finally {
+            jest.useRealTimers();
+        }
+    });
 });

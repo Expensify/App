@@ -1,12 +1,35 @@
 import AmountFormField from '@components/AmountFormField';
+import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
+
+import isHTMLElement from '@libs/isHTMLElement';
+import mergeRefs from '@libs/mergeRefs';
 
 import CONST from '@src/CONST';
+
+import type {ComponentRef} from 'react';
+import type {BlurEvent, View} from 'react-native';
 
 import {useEffect, useRef} from 'react';
 
 import type {AmountFormInlineProps} from './types';
 
 import useAmountFormCurrency from './useAmountFormCurrency';
+
+function isContainerWithContains(value: unknown): value is {contains: (node: unknown) => boolean} {
+    return typeof value === 'object' && value !== null && 'contains' in value && typeof value.contains === 'function';
+}
+
+function isFocusMovingToElement(event: BlurEvent | undefined, target: unknown): boolean {
+    const relatedTarget = event?.nativeEvent && 'relatedTarget' in event.nativeEvent ? event.nativeEvent.relatedTarget : null;
+    if (!relatedTarget || !target) {
+        return false;
+    }
+    if (relatedTarget === target) {
+        return true;
+    }
+    // Check for contains explicitly because native typecheck does not expose DOM Node methods on HTMLElement.
+    return isHTMLElement(target) && isHTMLElement(relatedTarget) && isContainerWithContains(target) && target.contains(relatedTarget);
+}
 
 /**
  * FormProvider adapter that renders the amount as a text input inside a form row.
@@ -36,9 +59,12 @@ function AmountFormInline({
 }: AmountFormInlineProps) {
     const {decimals, symbol} = useAmountFormCurrency(currency, decimalsProp);
     const currencyButtonText = currencyButtonLabel ?? currency;
-    const isInputFocusedRef = useRef(false);
+    const inputRef = useRef<BaseTextInputRef | null>(null);
+    const currencyButtonRef = useRef<ComponentRef<typeof View>>(null);
+    const isFieldFocusedRef = useRef(false);
     const isOpeningCurrencyPickerRef = useRef(false);
 
+    // Clear the opening flag when the picker closes in case opening it never blurred the input, so the next blur still fires.
     useEffect(() => {
         if (isCurrencyPickerVisible) {
             return;
@@ -47,21 +73,30 @@ function AmountFormInline({
     }, [isCurrencyPickerVisible]);
 
     const markInputFocused = () => {
-        isInputFocusedRef.current = true;
+        isFieldFocusedRef.current = true;
         isOpeningCurrencyPickerRef.current = false;
         onFocus?.();
     };
 
+    const markCurrencyButtonFocused = () => {
+        isFieldFocusedRef.current = true;
+        isOpeningCurrencyPickerRef.current = false;
+    };
+
     const openCurrencyPicker = () => {
-        if (isInputFocusedRef.current) {
+        if (isFieldFocusedRef.current) {
             isOpeningCurrencyPickerRef.current = true;
         }
         onCurrencyButtonPress?.();
     };
 
-    const notifyBlur: AmountFormInlineProps['onBlur'] = (event) => {
-        isInputFocusedRef.current = false;
-        // Opening the currency picker moves focus off the amount input, so skip forwarding blur while the picker is opening or open.
+    const notifyFieldBlur = (event: BlurEvent, siblingTarget: unknown) => {
+        // Focus moving between the amount input and its currency button stays within the field, so do not report a blur.
+        if (isFocusMovingToElement(event, siblingTarget)) {
+            return;
+        }
+        isFieldFocusedRef.current = false;
+        // Opening the currency picker moves focus off the field, so skip forwarding blur while the picker is opening or open.
         if (isCurrencyPickerVisible || isOpeningCurrencyPickerRef.current) {
             isOpeningCurrencyPickerRef.current = false;
             return;
@@ -85,14 +120,17 @@ function AmountFormInline({
                 disabled={disabled}
                 autoFocus={autoFocus}
                 onFocus={markInputFocused}
-                onBlur={notifyBlur}
+                onBlur={(event) => notifyFieldBlur(event, currencyButtonRef.current)}
                 onSubmitEditing={onSubmitEditing}
-                ref={ref}
+                ref={mergeRefs(inputRef, ref)}
             >
                 {shouldShowCurrencyButton && !!currencyButtonText && (
                     <AmountFormField.CurrencyPickerButton
+                        ref={currencyButtonRef}
                         currency={currencyButtonText}
                         accessibilityLabel={currencyButtonAccessibilityLabel}
+                        onFocus={markCurrencyButtonFocused}
+                        onBlur={(event) => notifyFieldBlur(event, inputRef.current)}
                         onPress={openCurrencyPicker}
                         isDisabled={disabled}
                     />

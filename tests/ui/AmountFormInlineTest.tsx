@@ -339,6 +339,115 @@ describe('AmountFormInline', () => {
             // Then onBlur forwards normally
             expect(onBlur).toHaveBeenCalledTimes(1);
         });
+
+        it('treats focus moving between the input and currency button as staying within the field', async () => {
+            // Given a focused AmountFormInline with a currency button and an onBlur callback
+            const onBlur = jest.fn();
+            const onCurrencyButtonPress = jest.fn();
+            const inputRef = React.createRef<BaseTextInputRef>();
+            const currencyButtonLabel = `Select a currency, ${CONST.CURRENCY.USD}`;
+            renderForm({
+                value: '',
+                currency: CONST.CURRENCY.USD,
+                label: 'Amount',
+                shouldShowCurrencyButton: true,
+                isCurrencyPickerVisible: false,
+                onCurrencyButtonPress,
+                onBlur,
+                ref: inputRef,
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            const input = screen.getByLabelText('Amount');
+            const currencyButton = screen.getByRole(CONST.ROLE.BUTTON, {name: currencyButtonLabel});
+            const mockCurrencyButtonNode: unknown = currencyButton.parent?.instance;
+            expect(mockCurrencyButtonNode).toBeTruthy();
+            fireEvent(input, 'focus');
+
+            // When focus moves from the input to the currency button (for example, via Tab)
+            fireEvent(input, 'blur', {nativeEvent: {relatedTarget: mockCurrencyButtonNode}});
+            fireEvent(currencyButton, 'focus');
+
+            // Then onBlur is not forwarded
+            expect(onBlur).not.toHaveBeenCalled();
+
+            // When focus moves from the currency button back to the input (for example, via Shift+Tab)
+            fireEvent(currencyButton, 'blur', {nativeEvent: {relatedTarget: inputRef.current}});
+            fireEvent(input, 'focus');
+
+            // Then onBlur is still not forwarded
+            expect(onBlur).not.toHaveBeenCalled();
+
+            // When the user tabs to the currency button and opens the currency picker
+            fireEvent(input, 'blur', {nativeEvent: {relatedTarget: mockCurrencyButtonNode}});
+            fireEvent(currencyButton, 'focus');
+            fireEvent.press(currencyButton);
+            fireEvent(currencyButton, 'blur', {nativeEvent: {relatedTarget: null}});
+
+            // Then opening the picker from the currency button does not forward onBlur
+            expect(onBlur).not.toHaveBeenCalled();
+
+            // When focus returns to the field, moves to the currency button, and then leaves to another element
+            fireEvent(input, 'focus');
+            fireEvent(input, 'blur', {nativeEvent: {relatedTarget: mockCurrencyButtonNode}});
+            fireEvent(currencyButton, 'focus');
+            fireEvent(currencyButton, 'blur', {nativeEvent: {relatedTarget: null}});
+
+            // Then onBlur forwards once because focus left the amount field
+            expect(onBlur).toHaveBeenCalledTimes(1);
+        });
+
+        it('resumes forwarding blur after the currency picker opens and closes without blurring the input', async () => {
+            // Given a focused AmountFormInline with a currency button and an onBlur callback
+            const onBlur = jest.fn();
+            const onCurrencyButtonPress = jest.fn();
+            const {rerender} = renderForm({
+                value: '',
+                currency: CONST.CURRENCY.USD,
+                label: 'Amount',
+                shouldShowCurrencyButton: true,
+                isCurrencyPickerVisible: false,
+                onCurrencyButtonPress,
+                onBlur,
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            const input = screen.getByLabelText('Amount');
+            fireEvent(input, 'focus');
+
+            // When the user presses the currency button and the picker opens and closes without an intervening blur or focus
+            fireEvent.press(screen.getByText(CONST.CURRENCY.USD));
+            rerender(
+                wrapForm({
+                    value: '',
+                    currency: CONST.CURRENCY.USD,
+                    label: 'Amount',
+                    shouldShowCurrencyButton: true,
+                    isCurrencyPickerVisible: true,
+                    onCurrencyButtonPress,
+                    onBlur,
+                }),
+            );
+            await waitForBatchedUpdatesWithAct();
+            rerender(
+                wrapForm({
+                    value: '',
+                    currency: CONST.CURRENCY.USD,
+                    label: 'Amount',
+                    shouldShowCurrencyButton: true,
+                    isCurrencyPickerVisible: false,
+                    onCurrencyButtonPress,
+                    onBlur,
+                }),
+            );
+            await waitForBatchedUpdatesWithAct();
+
+            // When the input later blurs normally
+            fireEvent(input, 'blur');
+
+            // Then onBlur forwards once because closing the picker cleared the pending open flag
+            expect(onBlur).toHaveBeenCalledTimes(1);
+        });
     });
 
     describe('disabled', () => {
