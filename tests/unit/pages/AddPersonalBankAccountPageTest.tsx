@@ -17,6 +17,7 @@ import type {AddPersonalBankAccountNavigatorParamList, RightModalNavigatorParamL
 import AddPersonalBankAccountPage from '@pages/AddPersonalBankAccountPage';
 
 import {addPersonalBankAccount, clearPersonalBankAccountErrors, clearPersonalBankAccountFlow} from '@userActions/BankAccounts';
+import type * as BankAccountsModule from '@userActions/BankAccounts';
 import {openReport} from '@userActions/Report';
 import {requestValidateCodeAction} from '@userActions/User';
 
@@ -56,6 +57,8 @@ jest.mock('@userActions/BankAccounts', () => ({
     addPersonalBankAccount: jest.fn(),
     clearPersonalBankAccount: jest.fn(),
     clearPersonalBankAccountFlow: jest.fn(),
+    clearUnconfirmedPersonalBankAccountEdits: jest.requireActual<typeof BankAccountsModule>('@userActions/BankAccounts').clearUnconfirmedPersonalBankAccountEdits,
+    setUnconfirmedPersonalBankAccountEdit: jest.requireActual<typeof BankAccountsModule>('@userActions/BankAccounts').setUnconfirmedPersonalBankAccountEdit,
     clearPersonalBankAccountErrors: jest.fn(),
 }));
 
@@ -139,13 +142,13 @@ function TestTabNavigator() {
 }
 
 /** Renders the real page on the given substep (the success substep by default, so pressing the primary button runs the flow's exit logic). */
-function TestRightModalNavigator({subPage}: {subPage: string}) {
+function TestRightModalNavigator({subPage, action}: {subPage: string; action?: 'edit'}) {
     return (
         <AddPersonalBankAccountStack.Navigator>
             <AddPersonalBankAccountStack.Screen
                 name={SCREENS.ADD_PERSONAL_BANK_ACCOUNT_ROOT}
                 component={AddPersonalBankAccountPage}
-                initialParams={{subPage}}
+                initialParams={{subPage, action}}
             />
             <AddPersonalBankAccountStack.Screen
                 name={SCREENS.SETTINGS.DYNAMIC_KEYBOARD_SHORTCUTS}
@@ -159,7 +162,7 @@ function TestRightModalNavigator({subPage}: {subPage: string}) {
  * Mounts the page inside the RHP with the given tab focused underneath, so it resolves the active tab from
  * an attached navigationRef, as it does in the app.
  */
-async function renderPageOverTab(focusedTabIndex: number, subPage: string = SUB_PAGE_NAMES.SUCCESS) {
+async function renderPageOverTab(focusedTabIndex: number, subPage: string = SUB_PAGE_NAMES.SUCCESS, action?: 'edit') {
     render(
         <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
             <PortalProvider>
@@ -175,7 +178,14 @@ async function renderPageOverTab(focusedTabIndex: number, subPage: string = SUB_
                             name={NAVIGATORS.TAB_NAVIGATOR}
                             component={TestTabNavigator}
                         />
-                        <RootStack.Screen name={NAVIGATORS.RIGHT_MODAL_NAVIGATOR}>{() => <TestRightModalNavigator subPage={subPage} />}</RootStack.Screen>
+                        <RootStack.Screen name={NAVIGATORS.RIGHT_MODAL_NAVIGATOR}>
+                            {() => (
+                                <TestRightModalNavigator
+                                    subPage={subPage}
+                                    action={action}
+                                />
+                            )}
+                        </RootStack.Screen>
                         <RootStack.Screen
                             name={SCREENS.SEARCH_ROUTER.ROOT}
                             component={getEmptyComponent()}
@@ -269,6 +279,60 @@ describe('AddPersonalBankAccountPage', () => {
         expect(await getOnyxValue(ONYXKEYS.FORMS.HOME_ADDRESS_FORM_DRAFT)).toBeUndefined();
         expect((await getOnyxValue(ONYXKEYS.PERSONAL_BANK_ACCOUNT))?.exitReportID).toBe('1');
         expect(clearPersonalBankAccountFlow).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        {name: 'legal name', subPage: SUB_PAGE_NAMES.LEGAL_NAME, label: 'Legal first name', typed: '', saved: {legalFirstName: 'Janet'}},
+        {name: 'phone number', subPage: SUB_PAGE_NAMES.PHONE_NUMBER, label: 'Phone number', typed: '12', saved: {phoneNumber: '+14155550199'}},
+    ])('guards an unconfirmed $name edit without putting it in the values the confirmation step submits', async ({subPage, label, typed, saved}) => {
+        // Given a step reopened from the confirmation step, with a value the user confirmed earlier
+        const confirmedDraft = {...MANUAL_BANK_ACCOUNT_DRAFT, ...saved};
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.PRIVATE_PERSONAL_DETAILS, SAVED_PRIVATE_PERSONAL_DETAILS);
+            await Onyx.set(ONYXKEYS.FORMS.PERSONAL_BANK_ACCOUNT_FORM_DRAFT, confirmedDraft);
+        });
+        await renderPageOverTab(
+            TAB_ROUTES.findIndex((route) => route.name === NAVIGATORS.SETTINGS_SPLIT_NAVIGATOR),
+            subPage,
+            'edit',
+        );
+
+        // When the user types a value that validation would reject
+        fireEvent.changeText(screen.getByLabelText(label), typed);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the guard knows about it, but the draft the confirmation step submits still has the confirmed value
+        expect(Object.values((await getOnyxValue(ONYXKEYS.PERSONAL_BANK_ACCOUNT))?.unconfirmedEdits ?? {})).toEqual([typed]);
+        expect(await getOnyxValue(ONYXKEYS.FORMS.PERSONAL_BANK_ACCOUNT_FORM_DRAFT)).toEqual(confirmedDraft);
+
+        // And leaving the step without confirming drops the edit
+        screen.unmount();
+        await waitForBatchedUpdatesWithAct();
+        expect((await getOnyxValue(ONYXKEYS.PERSONAL_BANK_ACCOUNT))?.unconfirmedEdits).toBeUndefined();
+        expect(await getOnyxValue(ONYXKEYS.FORMS.PERSONAL_BANK_ACCOUNT_FORM_DRAFT)).toEqual(confirmedDraft);
+    });
+
+    it('drops an unconfirmed address edit when the user goes back to the confirmation step', async () => {
+        // Given the address step reopened from the confirmation step
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.PRIVATE_PERSONAL_DETAILS, SAVED_PRIVATE_PERSONAL_DETAILS);
+            await Onyx.set(ONYXKEYS.FORMS.PERSONAL_BANK_ACCOUNT_FORM_DRAFT, MANUAL_BANK_ACCOUNT_DRAFT);
+        });
+        await renderPageOverTab(
+            TAB_ROUTES.findIndex((route) => route.name === NAVIGATORS.SETTINGS_SPLIT_NAVIGATOR),
+            SUB_PAGE_NAMES.ADDRESS,
+            'edit',
+        );
+
+        // When the user edits it and leaves the step without confirming
+        fireEvent.changeText(screen.getByLabelText('City'), 'Oakland');
+        await waitForBatchedUpdatesWithAct();
+        expect((await getOnyxValue(ONYXKEYS.FORMS.HOME_ADDRESS_FORM_DRAFT))?.city).toBe('Oakland');
+        screen.unmount();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then no leftover draft makes the guard ask about an edit the user already gave up
+        expect(await getOnyxValue(ONYXKEYS.FORMS.HOME_ADDRESS_FORM_DRAFT)).toBeUndefined();
     });
 
     it('closes the RHP when the flow was started from the Home tab', async () => {

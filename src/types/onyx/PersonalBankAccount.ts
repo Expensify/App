@@ -1,5 +1,6 @@
 import type {TranslationPaths} from '@src/languages/types';
 import type {Route} from '@src/ROUTES';
+import type {PersonalBankAccountForm} from '@src/types/form/PersonalBankAccountForm';
 
 import type * as OnyxCommon from './OnyxCommon';
 
@@ -34,6 +35,12 @@ type PersonalBankAccount = {
 
     /** The bank account ID being updated in the personal info update flow */
     bankAccountID?: number;
+
+    /** What the bank account being updated had when the flow opened. Submitting overwrites the saved account optimistically, so the discard guard compares edits against this copy. */
+    initialPersonalInfo?: Partial<PersonalBankAccountForm>;
+
+    /** What the user typed in a step opened from the confirmation step and hasn't confirmed yet. It never gets submitted, and only tells the discard guard there is something to lose. */
+    unconfirmedEdits?: Record<string, unknown> | null;
 
     /** API error stored separately from `errors` to avoid blocking FormProvider resubmission */
     updateError?: TranslationPaths | null;

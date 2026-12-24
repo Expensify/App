@@ -2,8 +2,11 @@ import {act, render, waitFor} from '@testing-library/react-native';
 
 import type * as DiscardHookModule from '@hooks/useDiscardChangesConfirmation';
 import useFlowDiscardChangesConfirmation from '@hooks/useFlowDiscardChangesConfirmation';
+import usePersonalBankAccountDiscardConfirmation from '@hooks/usePersonalBankAccountDiscardConfirmation';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 
+import {resetPersonalBankAccountForUpdate} from '@libs/actions/BankAccounts';
+import getBankAccountPersonalInfo from '@libs/getBankAccountPersonalInfo';
 import getIsNarrowLayout from '@libs/getIsNarrowLayout';
 import createRootStackNavigator from '@libs/Navigation/AppNavigator/createRootStackNavigator';
 import createSplitNavigator from '@libs/Navigation/AppNavigator/createSplitNavigator';
@@ -13,6 +16,7 @@ import type {RightModalNavigatorParamList, TabNavigatorParamList} from '@libs/Na
 
 import CONST from '@src/CONST';
 import NAVIGATORS from '@src/NAVIGATORS';
+import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
 
 import type {NavigationProp, ParamListBase} from '@react-navigation/native';
@@ -21,10 +25,12 @@ import type * as ReactNavigation from '@react-navigation/native';
 import {createBottomTabNavigator} from '@react-navigation/bottom-tabs';
 import {NavigationContainer, StackActions, useNavigation} from '@react-navigation/native';
 import React, {useEffect} from 'react';
+import Onyx from 'react-native-onyx';
 
 import type * as MockUseConfirmModalUtil from '../utils/mockUseConfirmModal';
 
 import {MockModalActions, mockShowConfirmModal, resetMockConfirmModal, resolveShowConfirmModal} from '../utils/mockUseConfirmModal';
+import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 jest.mock('@react-navigation/native', () => jest.requireActual<typeof ReactNavigation>('@react-navigation/native'));
 jest.mock('@hooks/useDiscardChangesConfirmation', () => jest.requireActual<typeof DiscardHookModule>('@hooks/useDiscardChangesConfirmation/index.web.ts'));
@@ -38,7 +44,9 @@ const EDITOR = SCREENS.SETTINGS.PROFILE.PRIVATE_PERSONAL_DETAILS;
 const VERIFICATION = SCREENS.SETTINGS.PROFILE.PRIVATE_PERSONAL_DETAILS_CONFIRM_VALIDATE_CODE;
 const BANK = SCREENS.SETTINGS.DYNAMIC_ADD_US_BANK_ACCOUNT;
 const WALLET = SCREENS.SETTINGS.WALLET.ROOT;
-const TEST_SCREENS = [EDITOR, VERIFICATION, BANK, WALLET];
+const UPDATE_BANK = SCREENS.SETTINGS.UPDATE_PERSONAL_BANK_ACCOUNT;
+const BANK_ACCOUNT_ID = 123;
+const TEST_SCREENS = [EDITOR, VERIFICATION, BANK, WALLET, UPDATE_BANK];
 const RootStack = createRootStackNavigator();
 const TabNav = createBottomTabNavigator<TabNavigatorParamList>();
 const RightModal = createSplitNavigator<RightModalNavigatorParamList>();
@@ -60,6 +68,18 @@ function GuardedStep() {
     return null;
 }
 
+function UpdateBankStep() {
+    usePersonalBankAccountDiscardConfirmation({isUpdating: true, onDiscard: discard, onLeave: leave});
+    return null;
+}
+
+function getScreenComponent(name: string) {
+    if (name === WALLET) {
+        return EmptyScreen;
+    }
+    return name === UPDATE_BANK ? UpdateBankStep : GuardedStep;
+}
+
 function SettingsStack() {
     return (
         <Settings.Navigator>
@@ -67,7 +87,7 @@ function SettingsStack() {
                 <Settings.Screen
                     key={name}
                     name={name}
-                    component={name === WALLET ? EmptyScreen : GuardedStep}
+                    component={getScreenComponent(name)}
                 />
             ))}
         </Settings.Navigator>
@@ -141,6 +161,8 @@ function clickOutside() {
 }
 
 describe('Settings form operation guards (web)', () => {
+    beforeAll(() => Onyx.init({keys: ONYXKEYS}));
+
     beforeEach(() => {
         resetMockConfirmModal();
         discard.mockClear();
@@ -233,6 +255,43 @@ describe('Settings form operation guards (web)', () => {
         // When another substep of the same flow replaces it
         act(() => navigationRef.current?.dispatch({...StackActions.replace(BANK), target: key}));
         // Then the user is still in the flow, so its state stays
+        expect(leave).not.toHaveBeenCalled();
+    });
+
+    it('keeps protecting a submitted bank edit after another step replaces the first one, through the optimistic update and its rollback', async () => {
+        // Given a bank account that lacks only a phone number, so the flow opens on the phone step, and the user submitted one
+        const phoneNumber = '+14155550123';
+        const savedDetails = {firstName: 'Jane', lastName: 'Doe', addressStreet: '1 Main St', addressCity: 'Austin', addressState: 'TX', addressZipCode: '73301'};
+        await Onyx.clear();
+        await Onyx.merge(ONYXKEYS.BANK_ACCOUNT_LIST, {[BANK_ACCOUNT_ID]: {accountData: {additionalData: savedDetails}}});
+        resetPersonalBankAccountForUpdate(BANK_ACCOUNT_ID, getBankAccountPersonalInfo(savedDetails));
+        renderFlow([UPDATE_BANK], [UPDATE_BANK]);
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.FORMS.PERSONAL_BANK_ACCOUNT_FORM_DRAFT, {phoneNumber});
+            await Onyx.merge(ONYXKEYS.BANK_ACCOUNT_LIST, {[BANK_ACCOUNT_ID]: {accountData: {additionalData: {companyPhone: phoneNumber}}}});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // When Back replaces that step while the saved account already holds the unconfirmed number, so a new screen reads it
+        const settingsState = navigationRef.current?.getRootState().routes.at(-1)?.state?.routes.at(0)?.state;
+        const replacedKey = settingsState?.routes.at(0)?.key;
+        act(() => navigationRef.current?.dispatch({...StackActions.replace(UPDATE_BANK), target: settingsState?.key}));
+        await waitForBatchedUpdatesWithAct();
+        expect(navigationRef.current?.getRootState().routes.at(-1)?.state?.routes.at(0)?.state?.routes.at(0)?.key).not.toBe(replacedKey);
+        expect(mockShowConfirmModal).not.toHaveBeenCalled();
+
+        // Then leaving asks first while the request is pending
+        clickOutside();
+        expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
+        await act(async () => resolveShowConfirmModal({action: MockModalActions.CLOSE}));
+
+        // And it still asks once the request failed and the account was rolled back
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.BANK_ACCOUNT_LIST, {[BANK_ACCOUNT_ID]: {accountData: {additionalData: {companyPhone: null}}}});
+        });
+        await waitForBatchedUpdatesWithAct();
+        clickOutside();
+        expect(mockShowConfirmModal).toHaveBeenCalledTimes(2);
         expect(leave).not.toHaveBeenCalled();
     });
 });

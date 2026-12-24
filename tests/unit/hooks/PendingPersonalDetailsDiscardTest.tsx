@@ -4,6 +4,9 @@ import useFlowDiscardChangesConfirmation from '@hooks/useFlowDiscardChangesConfi
 import usePersonalBankAccountDiscardConfirmation from '@hooks/usePersonalBankAccountDiscardConfirmation';
 import usePrivatePersonalDetailsDiscardConfirmation from '@hooks/usePrivatePersonalDetailsDiscardConfirmation';
 
+import {resetPersonalBankAccountForUpdate} from '@libs/actions/BankAccounts';
+import getBankAccountPersonalInfo from '@libs/getBankAccountPersonalInfo';
+
 import ONYXKEYS from '@src/ONYXKEYS';
 
 import Onyx from 'react-native-onyx';
@@ -105,8 +108,8 @@ describe('Pending private and bank details', () => {
     it('retains the existing-bank baseline through an optimistic update and failure rollback', async () => {
         // Given an existing bank operation initialized before the user supplies its missing phone number
         const bankAccountID = 123;
-        await Onyx.set(ONYXKEYS.PERSONAL_BANK_ACCOUNT, {bankAccountID});
         await Onyx.merge(ONYXKEYS.BANK_ACCOUNT_LIST, {[bankAccountID]: {accountData: {additionalData: {companyPhone: ''}}}});
+        resetPersonalBankAccountForUpdate(bankAccountID, getBankAccountPersonalInfo({companyPhone: ''}));
         renderHook(() => usePersonalBankAccountDiscardConfirmation({isUpdating: true, onDiscard: jest.fn()}));
         await waitForBatchedUpdatesWithAct();
         await act(async () => Onyx.set(ONYXKEYS.FORMS.PERSONAL_BANK_ACCOUNT_FORM_DRAFT, {phoneNumber: '+14155550123'}));
@@ -119,6 +122,64 @@ describe('Pending private and bank details', () => {
         expect(isDirty()).toBe(true);
         await act(async () => Onyx.merge(ONYXKEYS.BANK_ACCOUNT_LIST, {[bankAccountID]: {accountData: {additionalData: {companyPhone: ''}}}}));
         await act(async () => Onyx.merge(ONYXKEYS.PERSONAL_BANK_ACCOUNT, {isLoading: false, updateError: 'common.genericErrorMessage'}));
+        await waitForBatchedUpdatesWithAct();
+        expect(isDirty()).toBe(true);
+    });
+
+    it.each([
+        {name: 'after a newline in the street', address: {street: 'Main St\nApt 2'}},
+        {name: 'in a field of its own', address: {street: 'Main St', street2: 'Apt 2'}},
+    ])('does not see an edit when the bank account has no street and the profile keeps its second line $name', async ({address}) => {
+        // Given a bank account without a street, so its address step starts from the profile address
+        await Onyx.set(ONYXKEYS.PRIVATE_PERSONAL_DETAILS, {addresses: [{...address, city: 'Austin', state: 'TX', zip: '73301', country: 'US', current: true}]});
+        resetPersonalBankAccountForUpdate(123, getBankAccountPersonalInfo({firstName: 'Jane', lastName: 'Doe'}));
+        renderHook(() => usePersonalBankAccountDiscardConfirmation({isUpdating: true, onDiscard: jest.fn()}));
+        await waitForBatchedUpdatesWithAct();
+        // When nothing was edited, and then when the address step is submitted as it was shown
+        expect(isDirty()).toBe(false);
+        await act(async () =>
+            Onyx.merge(ONYXKEYS.FORMS.PERSONAL_BANK_ACCOUNT_FORM_DRAFT, {
+                addressStreet: 'Main St',
+                addressStreet2: 'Apt 2',
+                addressCity: 'Austin',
+                addressState: 'TX',
+                addressZipCode: '73301',
+                country: 'US',
+            }),
+        );
+        await waitForBatchedUpdatesWithAct();
+        // Then there is still nothing to discard, but removing the second line is an edit
+        expect(isDirty()).toBe(false);
+        await act(async () => Onyx.merge(ONYXKEYS.FORMS.HOME_ADDRESS_FORM_DRAFT, {addressLine2: ''}));
+        await waitForBatchedUpdatesWithAct();
+        expect(isDirty()).toBe(true);
+    });
+
+    it('protects an edit the user has not confirmed yet in a step opened from the confirmation step', async () => {
+        // Given nothing changed in the drafts the flow submits
+        renderHook(() => usePersonalBankAccountDiscardConfirmation({onDiscard: jest.fn()}));
+        await waitForBatchedUpdatesWithAct();
+        expect(isDirty()).toBe(false);
+        // When the user types in a reopened step, which keeps the edit apart from those drafts
+        await act(async () => Onyx.merge(ONYXKEYS.PERSONAL_BANK_ACCOUNT, {unconfirmedEdits: {legalFirstName: 'Janet'}}));
+        await waitForBatchedUpdatesWithAct();
+        // Then leaving asks first, until the edit is dropped
+        expect(isDirty()).toBe(true);
+        await act(async () => Onyx.merge(ONYXKEYS.PERSONAL_BANK_ACCOUNT, {unconfirmedEdits: null}));
+        await waitForBatchedUpdatesWithAct();
+        expect(isDirty()).toBe(false);
+    });
+
+    it('does not see an edit when the phone step only reformats the saved number', async () => {
+        // Given a saved phone number that isn't in E.164
+        await Onyx.merge(ONYXKEYS.PRIVATE_PERSONAL_DETAILS, {phoneNumber: '(415) 555-0123'});
+        renderHook(() => usePersonalBankAccountDiscardConfirmation({onDiscard: jest.fn()}));
+        // When the phone step is submitted without edits, which saves the number in E.164
+        await act(async () => Onyx.set(ONYXKEYS.FORMS.PERSONAL_BANK_ACCOUNT_FORM_DRAFT, {phoneNumber: '+14155550123'}));
+        await waitForBatchedUpdatesWithAct();
+        // Then only another number counts as an edit
+        expect(isDirty()).toBe(false);
+        await act(async () => Onyx.set(ONYXKEYS.FORMS.PERSONAL_BANK_ACCOUNT_FORM_DRAFT, {phoneNumber: '+14155550124'}));
         await waitForBatchedUpdatesWithAct();
         expect(isDirty()).toBe(true);
     });

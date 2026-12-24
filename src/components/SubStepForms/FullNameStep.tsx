@@ -1,6 +1,7 @@
 import FormFields from '@components/Form/FormFields';
 import FormHeader from '@components/Form/FormHeader';
 import FormProvider from '@components/Form/FormProvider';
+import type {FormProviderProps} from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormInputErrors, FormOnyxKeys, FormOnyxValues} from '@components/Form/types';
 import PatriotActLink from '@components/PatriotActLink';
@@ -58,8 +59,9 @@ type FullNameStepProps<TFormID extends keyof OnyxFormValuesMapping> = SubPagePro
 
         /** Whether the form submit button should be enabled when offline */
         enabledWhenOffline?: boolean;
-        /** Defaults to preserving edits only outside edit substeps. Bank confirmation loops also preserve their edits. */
-        shouldSaveDraft?: boolean;
+
+        /** Reports each edit. Edit steps don't save drafts, so a flow that guards unsaved changes needs this to see them */
+        onValueChange?: FormProviderProps['onValueChange'];
     };
 
 type FullNameStepPropsWidened = Omit<FullNameStepProps<keyof OnyxFormValuesMapping>, never>;
@@ -85,7 +87,7 @@ function FullNameStepImpl({
     shouldShowPatriotActLink = false,
     forwardedFSClass = CONST.FULLSTORY.CLASS.MASK,
     enabledWhenOffline: enabledWhenOfflineProp = true,
-    shouldSaveDraft = !isEditing,
+    onValueChange,
 }: FullNameStepPropsWidened) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
@@ -135,6 +137,7 @@ function FullNameStepImpl({
             submitButtonText={translate(isEditing ? 'common.confirm' : 'common.next')}
             validate={customValidate ?? validate}
             onSubmit={onSubmit}
+            onValueChange={onValueChange}
             style={[styles.mh5, styles.flexGrow1]}
             submitButtonStyles={formSpacingStyles.submitButton}
             enabledWhenOffline={enabledWhenOfflineProp}
@@ -152,7 +155,7 @@ function FullNameStepImpl({
                         aria-label={customFirstNameLabel ?? translate('personalInfoStep.legalFirstName')}
                         role={CONST.ROLE.PRESENTATION}
                         defaultValue={defaultValues.firstName}
-                        shouldSaveDraft={shouldSaveDraft}
+                        shouldSaveDraft={!isEditing}
                         forwardedFSClass={forwardedFSClass}
                         autoComplete="given-name"
                     />
@@ -163,7 +166,7 @@ function FullNameStepImpl({
                         aria-label={customLastNameLabel ?? translate('personalInfoStep.legalLastName')}
                         role={CONST.ROLE.PRESENTATION}
                         defaultValue={defaultValues.lastName}
-                        shouldSaveDraft={shouldSaveDraft}
+                        shouldSaveDraft={!isEditing}
                         forwardedFSClass={forwardedFSClass}
                         autoComplete="family-name"
                     />

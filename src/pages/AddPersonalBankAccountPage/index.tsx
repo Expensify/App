@@ -18,11 +18,11 @@ import {formatE164PhoneNumber} from '@libs/LoginUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import getActiveTabName from '@libs/Navigation/helpers/getActiveTabName';
 import {isFullScreenName} from '@libs/Navigation/helpers/isNavigatorName';
-import {getCurrentAddress, getStreetLines} from '@libs/PersonalDetailsUtils';
+import {getAddressStreetLines, getCurrentAddress} from '@libs/PersonalDetailsUtils';
 
 import Navigation, {navigationRef} from '@navigation/Navigation';
 
-import {addPersonalBankAccount, clearPersonalBankAccountErrors, clearPersonalBankAccountFlow} from '@userActions/BankAccounts';
+import {addPersonalBankAccount, clearPersonalBankAccountErrors, clearPersonalBankAccountFlow, clearUnconfirmedPersonalBankAccountEdits} from '@userActions/BankAccounts';
 import {clearDraftValues, setDraftValues} from '@userActions/FormActions';
 import {continueSetup} from '@userActions/PaymentMethods';
 
@@ -58,6 +58,7 @@ function clearAddressDraft() {
 function clearDiscardedEdits() {
     clearDraftValues(ONYXKEYS.FORMS.PERSONAL_BANK_ACCOUNT_FORM);
     clearAddressDraft();
+    clearUnconfirmedPersonalBankAccountEdits();
 }
 
 const infoPages = [
@@ -78,6 +79,16 @@ const ACCOUNT_OWNERSHIP_ERROR_SUBSTRING = 'account ownership';
 const VALIDATE_CODE_ERROR_SUBSTRINGS = ['magic code', 'failed attempts'];
 
 function AddressWithDraft(props: SubPageProps) {
+    const {isEditing} = props;
+
+    // Going back to the confirmation step without confirming drops the edit, like in the other steps. A confirmed address is already in the bank account form draft.
+    useEffect(() => {
+        if (!isEditing) {
+            return;
+        }
+        return clearAddressDraft;
+    }, [isEditing]);
+
     return (
         <Address
             {...props}
@@ -183,10 +194,7 @@ function AddPersonalBankAccountPage() {
         // Map the saved profile address (stored nested in the addresses array) to those flat keys so the address
         // is still submitted. The form draft spread below wins, so a manually entered address still takes precedence.
         const currentAddress = getCurrentAddress(privatePersonalDetails);
-        const [addressStreet, street2] = getStreetLines(currentAddress?.street);
-        // The unit/suite may be stored either embedded after a newline in `street` (extracted above) or in the
-        // separate `street2`/`addressLine2` fields; fall back to those so it isn't dropped, matching UpdatePersonalBankAccountPage.
-        const addressStreet2 = street2 ?? currentAddress?.street2 ?? currentAddress?.addressLine2;
+        const [addressStreet, addressStreet2] = getAddressStreetLines(currentAddress);
         return {
             ...privatePersonalDetails,
             addressStreet,

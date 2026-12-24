@@ -9,7 +9,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import getAddressPartChange from '@libs/AddressUtils';
 import {getCountryCode, normalizeCountryCode} from '@libs/CountryUtils';
-import {getCurrentAddress} from '@libs/PersonalDetailsUtils';
+import {getAddressStreetLines, getCurrentAddress} from '@libs/PersonalDetailsUtils';
 
 import {setDraftValues} from '@userActions/FormActions';
 
@@ -41,8 +41,10 @@ function AddressStep({onNext, isEditing, shouldSaveDraft = false, shouldHideCoun
     const [homeAddressFormDraft] = useOnyx(ONYXKEYS.FORMS.HOME_ADDRESS_FORM_DRAFT);
 
     const normalizedAddress = normalizeCountryCode(getCurrentAddress(privatePersonalDetails));
+    const [street1, street2] = bankAccountPersonalDetails?.addressStreet
+        ? [bankAccountPersonalDetails.addressStreet, bankAccountPersonalDetails.addressStreet2]
+        : getAddressStreetLines(normalizedAddress);
     const address = {
-        street: bankAccountPersonalDetails?.addressStreet ? `${bankAccountPersonalDetails?.addressStreet}\n${bankAccountPersonalDetails?.addressStreet2}` : (normalizedAddress?.street ?? ''),
         city: bankAccountPersonalDetails?.addressCity ?? normalizedAddress?.city ?? '',
         state: bankAccountPersonalDetails?.addressState ?? normalizedAddress?.state ?? '',
         zip: bankAccountPersonalDetails?.addressZipCode ?? normalizedAddress?.zip ?? '',
@@ -56,9 +58,6 @@ function AddressStep({onNext, isEditing, shouldSaveDraft = false, shouldHideCoun
     const draftState = shouldSaveDraft ? homeAddressFormDraft?.state : undefined;
     const {translate} = useLocalize();
 
-    // Check if country is valid
-    const {street} = address ?? {};
-    const [street1, street2] = street ? street.split('\n') : [undefined, undefined];
     // Store only user edits. Untouched fields are derived from the latest saved address and draft.
     const [addressEdits, setAddressEdits] = useState<Partial<Pick<Address, 'country' | 'state' | 'city' | 'zip'>>>({});
     const currentCountry = addressEdits.country ?? draftCountry ?? address.country;

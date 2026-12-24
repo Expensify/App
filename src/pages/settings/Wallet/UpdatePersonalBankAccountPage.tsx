@@ -15,7 +15,7 @@ import {getCompletedStepsForBankAccount} from '@libs/BankAccountUtils';
 import Log from '@libs/Log';
 import {formatE164PhoneNumber} from '@libs/LoginUtils';
 import {isRecord} from '@libs/ObjectUtils';
-import {getCurrentAddress, getStreetLines} from '@libs/PersonalDetailsUtils';
+import {getAddressStreetLines, getCurrentAddress, getStreetLines} from '@libs/PersonalDetailsUtils';
 
 import Navigation from '@navigation/Navigation';
 
@@ -167,6 +167,13 @@ function UpdatePersonalBankAccountPage() {
             addressCity = finishData.addressCity;
             addressState = finishData.addressState;
             addressZipCode = finishData.addressZipCode;
+        } else if (personalBankAccountDraft?.addressStreet) {
+            // The address step saves the whole submitted address here, while the home address draft holds only the fields the user typed in
+            addressStreet = personalBankAccountDraft.addressStreet;
+            addressStreet2 = personalBankAccountDraft.addressStreet2 ?? '';
+            addressCity = personalBankAccountDraft.addressCity ?? '';
+            addressState = personalBankAccountDraft.addressState ?? '';
+            addressZipCode = personalBankAccountDraft.addressZipCode ?? '';
         } else if (homeAddressDraft?.addressLine1) {
             addressStreet = homeAddressDraft.addressLine1;
             addressStreet2 = homeAddressDraft.addressLine2 ?? '';
@@ -181,9 +188,9 @@ function UpdatePersonalBankAccountPage() {
             addressState = existingData.addressState;
             addressZipCode = existingData.addressZipCode;
         } else if (currentAddress) {
-            const [street1, street2] = getStreetLines(currentAddress.street ?? currentAddress.addressLine1);
+            const [street1, street2] = getAddressStreetLines(currentAddress);
             addressStreet = street1 ?? '';
-            addressStreet2 = street2 ?? currentAddress.street2 ?? currentAddress.addressLine2 ?? '';
+            addressStreet2 = street2 ?? '';
             addressCity = currentAddress.city ?? '';
             addressState = currentAddress.state ?? '';
             addressZipCode = currentAddress.zip ?? currentAddress.zipPostCode ?? '';

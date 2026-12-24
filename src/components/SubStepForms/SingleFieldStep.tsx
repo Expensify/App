@@ -1,4 +1,5 @@
 import FormProvider from '@components/Form/FormProvider';
+import type {FormProviderProps} from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
 import PatriotActLink from '@components/PatriotActLink';
@@ -61,8 +62,9 @@ type SingleFieldStepProps<TFormID extends keyof OnyxFormValuesMapping> = SubPage
 
         /** Whether to show the Patriot Act help link (EnablePayments-only) */
         shouldShowPatriotActLink?: boolean;
-        /** Defaults to preserving edits only outside edit substeps. Bank confirmation loops also preserve their edits. */
-        shouldSaveDraft?: boolean;
+
+        /** Reports each edit. Edit steps don't save drafts, so a flow that guards unsaved changes needs this to see them */
+        onValueChange?: FormProviderProps['onValueChange'];
     };
 
 function SingleFieldStep<TFormID extends keyof OnyxFormValuesMapping>({
@@ -85,7 +87,7 @@ function SingleFieldStep<TFormID extends keyof OnyxFormValuesMapping>({
     shouldDelayAutoFocus = false,
     shouldShowPatriotActLink = false,
     forwardedFSClass,
-    shouldSaveDraft = !isEditing,
+    onValueChange,
 }: SingleFieldStepProps<TFormID>) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
@@ -97,6 +99,7 @@ function SingleFieldStep<TFormID extends keyof OnyxFormValuesMapping>({
             submitButtonText={translate(isEditing ? 'common.confirm' : 'common.next')}
             validate={validate}
             onSubmit={onSubmit}
+            onValueChange={onValueChange}
             style={[styles.mh5, styles.flexGrow1]}
             submitButtonStyles={[styles.mb0]}
             enabledWhenOffline={enabledWhenOffline}
@@ -116,7 +119,7 @@ function SingleFieldStep<TFormID extends keyof OnyxFormValuesMapping>({
                         inputMode={inputMode}
                         defaultValue={defaultValue}
                         maxLength={maxLength}
-                        shouldSaveDraft={shouldSaveDraft}
+                        shouldSaveDraft={!isEditing}
                         shouldUseDefaultValue={shouldUseDefaultValue}
                         disabled={disabled}
                         placeholder={placeholder}

@@ -136,4 +136,19 @@ describe('Personal bank account address step', () => {
         expect(screen.getByLabelText('City')).toHaveDisplayValue('');
         expect(screen.getByLabelText('Zip / Postcode')).toHaveDisplayValue('');
     });
+
+    it('shows the second line of a saved address that keeps it in its own field', async () => {
+        // Given a saved address with the apartment outside the street, which the flow would otherwise submit without it
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.PRIVATE_PERSONAL_DETAILS, {addresses: [{street: '1 Main St', street2: 'Apt 2', country: 'US', state: 'TX', city: 'Austin', zip: '73301'}]});
+        });
+
+        // When the step opens
+        renderPage();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then both lines are filled in
+        expect(screen.getByDisplayValue('1 Main St')).toBeOnTheScreen();
+        expect(screen.getByDisplayValue('Apt 2')).toBeOnTheScreen();
+    });
 });

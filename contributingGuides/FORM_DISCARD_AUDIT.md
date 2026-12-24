@@ -11,9 +11,9 @@ Scope: [Show “Discard changes” confirmation whenever leaving a form with uns
 - Workspace description.
 - Category creation from workspace settings and quick Settings. Other category consumers are not implicitly enabled.
 
-This rollout depends on [flow-root discard protection](https://github.com/Expensify/App/pull/106977). It uses that implementation's unfocused flow owner, replay and suppression infrastructure, not a second navigation interceptor. Settings contains unrelated screens, so an explicit operation boundary overrides the dependency's default same-stack replacement exemption. The earliest actually mounted member owns the guard; a first step is not assumed to exist after direct entry or skipped bank steps.
+This rollout builds on [flow-root discard protection](https://github.com/Expensify/App/pull/106977). It uses that implementation's unfocused flow owner, replay and suppression infrastructure, not a second navigation interceptor. Settings contains unrelated screens, so an explicit operation boundary overrides its default same-stack replacement exemption. The earliest actually mounted member owns the guard; a first step is not assumed to exist after direct entry or skipped bank steps.
 
-Private and bank submissions remain protected while pending and after failure. Only successful completion permits intentional exit without confirmation. Ordinary unmount, internal Back and cancelled exits do not perform abandonment cleanup.
+Private and bank submissions remain protected while pending and after failure. Only successful completion permits intentional exit without confirmation. Moving between the steps of a flow and cancelled exits keep what the user entered, except that going back to the bank confirmation step from a step opened there drops the edit that wasn't confirmed. Once the user leaves the flow, the drafts its steps saved are cleared, even when nothing changed and no confirmation was shown. The baseline for editing a bank account is copied when the flow opens, because submitting overwrites the saved account before the request succeeds.
 
 Create expense remains owned by [the expense discard issue](https://github.com/Expensify/App/issues/104579); this rollout does not introduce another expense guard.
 

@@ -127,6 +127,10 @@ Form inputs will NOT store draft values by default. This is to avoid accidentall
 />
 ```
 
+### Unsaved changes
+
+A page that asks before discarding unsaved input can pass `onValueChange` to `FormProvider`. It reports each edit with the new value and the input ID, including fields that address search fills in, but not the initial values. Use it with the `useFormChanges` hook when the inputs don't save drafts.
+
 ## Form Validation and Error handling
 
 ### Validate on Blur, on Change and Submit
