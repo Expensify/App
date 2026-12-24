@@ -6,6 +6,7 @@ import useOnyx from '@hooks/useOnyx';
 import usePaginatedReportActions from '@hooks/usePaginatedReportActions';
 import useParentReportAction from '@hooks/useParentReportAction';
 import {usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
+import usePrevious from '@hooks/usePrevious';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 import useReportsParentHierarchy from '@hooks/useReportsParentHierarchy';
 import useResponsiveLayoutOnWideRHP from '@hooks/useResponsiveLayoutOnWideRHP';
@@ -126,6 +127,7 @@ function MoneyRequestReportActionsListContent({reportIDFromRoute, onLayout, newT
     );
     const showReportActionsLoadingState = reportLoadingState?.isLoadingInitialReportActions && !reportLoadingState?.hasOnceLoadedReportActions;
     const isInitialReportLoadPending = !isOffline && isReportLoadPending && !reportLoadingState?.hasOnceLoadedReportActions;
+    const wasInitialReportLoadPending = usePrevious(isInitialReportLoadPending);
     const [chatReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(report?.chatReportID)}`);
 
     // Set when the report is opened from an "X Replies" link, which should land on the latest message
@@ -198,7 +200,8 @@ function MoneyRequestReportActionsListContent({reportIDFromRoute, onLayout, newT
         isReversed: true,
         sortedReportActions: reportActions,
         oldestUnreadReportActionID: undefined,
-        isScrolledOverThreshold: hasScrolledOverThreshold,
+        // Comments that come with the first load are unread history, not messages the user saw arrive
+        isScrolledOverThreshold: hasScrolledOverThreshold || !!wasInitialReportLoadPending,
         hasOnceLoadedReportActions: !!reportLoadingState?.hasOnceLoadedReportActions,
     });
 
@@ -223,7 +226,8 @@ function MoneyRequestReportActionsListContent({reportIDFromRoute, onLayout, newT
         sortedVisibleReportActions: visibleReportActionsNewestFirst,
         sortedReportActions: reportActions,
         isScrolledToEnd: !hasScrolledOverThreshold,
-        hasNewerActions,
+        // A read queued while OpenReport is still loading would hold back its response until the read has finished too
+        hasNewerActions: hasNewerActions || isInitialReportLoadPending,
         scopeKey: 'moneyRequestReport',
         shouldRequireScreenFocus: true,
     });
