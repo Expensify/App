@@ -32,11 +32,12 @@ describe('TableColumnWidths actions', () => {
     });
 
     it('replaces the stored layout rather than merging into it', async () => {
-        // Given a layout stored while the table had a Tax code column
+        // Given a layout stored while the table had a Tax code column, with what the last resize in its capped group saved
         setTableColumnWidths(TABLE_ID, {
             availableColumnsWidth: 1176,
             columnWidths: {name: 356, taxRate: 360, taxCode: 460},
             resizedColumnKeys: ['taxCode'],
+            cappedGroup: {heldColumnKey: 'taxCode', narrowedColumnWidths: {name: 100}, slackWidth: 5},
         });
         await waitForBatchedUpdates();
 
@@ -48,7 +49,8 @@ describe('TableColumnWidths actions', () => {
         });
         await waitForBatchedUpdates();
 
-        // Then only the latest drag's columns remain, or the old Tax code width would shrink the visible columns on reload
+        // Then only the latest drag's columns remain, or the old Tax code width would shrink the visible columns on reload.
+        // The group state saved with the old layout is gone too, so the table doesn't narrow around a column that left
         const tableColumnWidths = await getTableColumnWidths();
 
         expect(tableColumnWidths?.[TABLE_ID]).toEqual({

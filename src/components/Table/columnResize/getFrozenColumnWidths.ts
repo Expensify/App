@@ -15,6 +15,9 @@ type GetFrozenColumnWidthsParams = {
 
     /** Measured like the saved one, so they can be compared. */
     availableColumnsWidth: number;
+
+    /** A capped group's columns. They keep their saved width at any room, because only the cap narrows them. */
+    cappedColumnKeys?: string[];
 };
 
 /**
@@ -26,6 +29,7 @@ function getFrozenColumnWidths({
     columns,
     storedTableColumnWidths: {availableColumnsWidth: savedAvailableColumnsWidth, columnWidths: savedColumnWidths, resizedColumnKeys},
     availableColumnsWidth,
+    cappedColumnKeys = [],
 }: GetFrozenColumnWidthsParams): Record<string, number> {
     const baseColumnWidths: Record<string, number> = {};
 
@@ -37,7 +41,7 @@ function getFrozenColumnWidths({
     const savedColumnsWidth = Object.values(savedColumnWidths).reduce((total, width) => total + width, 0);
     const extraRoom = availableColumnsWidth - savedAvailableColumnsWidth + savedColumnsWidth - getColumnsWidthSum(columns, baseColumnWidths);
     const absorbers = getColumnAbsorbers(
-        columns.filter((column) => savedColumnWidths[column.key] !== undefined),
+        columns.filter((column) => savedColumnWidths[column.key] !== undefined && !cappedColumnKeys.includes(column.key)),
         resizedColumnKeys,
     );
 

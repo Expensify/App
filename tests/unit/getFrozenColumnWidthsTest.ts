@@ -212,4 +212,20 @@ describe('getFrozenColumnWidths', () => {
         // the 40px the window gained, so only the auto-sized content column grows, by 60px, since a declared width holds fixed-size content
         expect(widths).toEqual({a: 260, status: 80, b: 300});
     });
+
+    it("keeps a capped group's columns at their saved width and leaves the room change to the other auto-sized columns", () => {
+        // Given a layout where only the first column was dragged, and the next two belong to a capped group
+        const stored: StoredTableColumnWidths = {availableColumnsWidth: 600, columnWidths: {a: 100, b: 100, c: 100, d: 150, e: 150}, resizedColumnKeys: ['a']};
+
+        // When the table widens by 100px
+        const widths = getFrozenColumnWidths({
+            columns: ABCDE.map((key) => column(key)),
+            storedTableColumnWidths: stored,
+            availableColumnsWidth: 700,
+            cappedColumnKeys: ['b', 'c'],
+        });
+
+        // Then only the two auto-sized columns outside the group split the 100px
+        expect(widths).toEqual({a: 100, b: 100, c: 100, d: 200, e: 200});
+    });
 });

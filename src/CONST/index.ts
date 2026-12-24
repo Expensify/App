@@ -9849,6 +9849,8 @@ const CONST = {
             LEFT: 'left',
             RIGHT: 'right',
         },
+        /** The checkbox and the pinned columns cover at most this share of the visible Spend table. */
+        PINNED_COLUMNS_MAX_TABLE_SHARE: 2 / 3,
         /** Fixed-width children of a Search table row that aren't data columns, listed beside them so the table can be sized. */
         TABLE_ROW_SLOTS: {
             SELECTION: 'rowSelection',
