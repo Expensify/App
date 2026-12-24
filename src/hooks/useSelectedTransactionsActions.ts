@@ -400,6 +400,9 @@ function useSelectedTransactionsActions({
                         return;
                     }
 
+                    // allReports is a render snapshot, so each unhold starts from the totals the previous unhold on the same
+                    // report returned. Otherwise every unhold adds to the original totals and the last one overwrites the others.
+                    const updatedReports = new Map<string, Report>();
                     for (const transactionID of selectedTransactionIDs) {
                         const transaction = allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`];
                         const action = getTransactionIOUAction(transaction, transactionID);
@@ -407,11 +410,12 @@ function useSelectedTransactionsActions({
                             continue;
                         }
                         const transactionViolations = allTransactionViolations?.[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transactionID}`];
-                        unholdRequest({
+                        const transactionReportKey = `${ONYXKEYS.COLLECTION.REPORT}${transaction?.reportID}`;
+                        const updatedReport = unholdRequest({
                             transactionID,
                             transaction,
                             reportID: action.childReportID,
-                            transactionReport: allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${transaction?.reportID}`],
+                            transactionReport: updatedReports.get(transactionReportKey) ?? allReports?.[transactionReportKey],
                             report: allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${action.childReportID}`],
                             policy,
                             isOffline,
@@ -422,6 +426,9 @@ function useSelectedTransactionsActions({
                             delegateAccountID,
                             rules,
                         });
+                        if (updatedReport) {
+                            updatedReports.set(transactionReportKey, updatedReport);
+                        }
                     }
                     clearSelectedTransactions(true);
                 },

@@ -24,6 +24,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type * as OnyxTypes from '@src/types/onyx';
 import type {FileObject} from '@src/types/utils/Attachment';
+import type {WebDragEvent} from '@src/types/utils/PlatformTypes';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
@@ -127,7 +128,7 @@ function useReceiptDrop({reportID, report, shouldAddOrReplaceReceipt, transactio
 
     const {validateFiles, PDFValidationComponent} = useFilesValidation(onFilesValidated);
 
-    const onReceiptDropped = (e: DragEvent) => {
+    const onReceiptDropped = (e: WebDragEvent) => {
         if (policy && shouldRestrictUserBillableActions(policy, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed, currentUserPersonalDetails.accountID)) {
             Navigation.navigate(ROUTES.RESTRICTED_ACTION.getRoute(policy.id));
             return;

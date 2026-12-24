@@ -1,6 +1,7 @@
 import type {ReportHierarchyInfo} from '@libs/actions/ClearReportActionErrors';
 import type {BillPayParticipants} from '@libs/BillPayReportActionUtils';
 import {getOriginalMessage, isClosedAction} from '@libs/ReportActionsUtils';
+import {isThread} from '@libs/ReportTypeAndStatus';
 import {
     canShowReportRecipientLocalTime,
     getPolicyExpenseChat,
@@ -10,7 +11,6 @@ import {
     isClosedReport,
     isOpenExpenseReport,
     isPolicyExpenseChat,
-    isThread,
 } from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
