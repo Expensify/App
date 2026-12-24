@@ -43,6 +43,13 @@ jest.mock('react-native-vision-camera', () => ({
     useFrameOutput: jest.fn(() => ({})),
 }));
 
+type TabNavigationState = {routes: Array<{name: string}>};
+
+/** The tab view is mocked, so the tabs the page offers are read from the navigation state it is handed. */
+function isTabNavigationState(value: unknown): value is TabNavigationState {
+    return typeof value === 'object' && value !== null && 'routes' in value && Array.isArray(value.routes);
+}
+
 describe('IOURequestStartPage', () => {
     beforeAll(() => {
         Onyx.init({
@@ -96,5 +103,81 @@ describe('IOURequestStartPage', () => {
             });
         });
         expect(iouRequestType).toBe(CONST.IOU.REQUEST_TYPE.MANUAL);
+    });
+
+    describe('per diem tab', () => {
+        const SELF_DM_REPORT_ID = '10';
+        const WORKSPACE_REPORT_ID = '20';
+        const WORKSPACE_POLICY_ID = 'perDiemWorkspace';
+
+        const renderFromSelfDM = async (draftReportID: string) => {
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${SELF_DM_REPORT_ID}`, {
+                    reportID: SELF_DM_REPORT_ID,
+                    type: CONST.REPORT.TYPE.CHAT,
+                    chatType: CONST.REPORT.CHAT_TYPE.SELF_DM,
+                    policyID: CONST.POLICY.ID_FAKE,
+                });
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${WORKSPACE_REPORT_ID}`, {
+                    reportID: WORKSPACE_REPORT_ID,
+                    type: CONST.REPORT.TYPE.EXPENSE,
+                    policyID: WORKSPACE_POLICY_ID,
+                });
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${WORKSPACE_POLICY_ID}`, {
+                    id: WORKSPACE_POLICY_ID,
+                    type: CONST.POLICY.TYPE.CORPORATE,
+                    arePerDiemRatesEnabled: true,
+                });
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_TRANSACTION_ID}`, {
+                    transactionID: CONST.IOU.OPTIMISTIC_TRANSACTION_ID,
+                    reportID: draftReportID,
+                    iouRequestType: CONST.IOU.REQUEST_TYPE.MANUAL,
+                });
+            });
+
+            const {UNSAFE_root: root} = render(
+                <OnyxListItemProvider>
+                    <LocaleContextProvider>
+                        <PortalProvider>
+                            <NavigationContainer>
+                                <IOURequestStartPage
+                                    route={createMock<PlatformStackScreenProps<MoneyRequestNavigatorParamList, typeof SCREENS.MONEY_REQUEST.CREATE>['route']>({
+                                        params: {iouType: CONST.IOU.TYPE.CREATE, reportID: SELF_DM_REPORT_ID, transactionID: CONST.IOU.OPTIMISTIC_TRANSACTION_ID},
+                                    })}
+                                    report={undefined}
+                                    reportDraft={undefined}
+                                    navigation={createMock<PlatformStackScreenProps<MoneyRequestNavigatorParamList, typeof SCREENS.MONEY_REQUEST.CREATE>['navigation']>({})}
+                                    defaultSelectedTab={CONST.TAB_REQUEST.MANUAL}
+                                />
+                            </NavigationContainer>
+                        </PortalProvider>
+                    </LocaleContextProvider>
+                </OnyxListItemProvider>,
+            );
+            await waitForBatchedUpdatesWithAct();
+            const navigationState: unknown = root.findAll((node) => typeof node.type === 'string' && String(node.type) === 'TabView').at(0)?.props.navigationState;
+            return isTabNavigationState(navigationState) ? navigationState.routes.map((tabRoute) => tabRoute.name) : [];
+        };
+
+        it('keeps the per diem tab when a report of a per diem workspace is picked for an expense started in the self DM', async () => {
+            // Given an expense started in the self DM that became a regular expense when the Report row moved its draft
+            // to a report of a workspace with per diem
+            // When the create expense page renders its tabs
+            const tabNames = await renderFromSelfDM(WORKSPACE_REPORT_ID);
+
+            // Then the per diem tab is offered, because the tabs follow the workspace the expense is going to rather
+            // than the self DM it was started in
+            expect(tabNames).toContain(CONST.TAB_REQUEST.PER_DIEM);
+        });
+
+        it('offers no per diem tab for a regular expense that is still on the self DM', async () => {
+            // Given a regular expense started in the self DM whose draft was never moved to a workspace
+            // When the create expense page renders its tabs
+            const tabNames = await renderFromSelfDM(SELF_DM_REPORT_ID);
+
+            // Then the manual tab is there but the per diem one is not, because the self DM has no per diem rates
+            expect(tabNames).toContain(CONST.TAB_REQUEST.MANUAL);
+            expect(tabNames).not.toContain(CONST.TAB_REQUEST.PER_DIEM);
+        });
     });
 });

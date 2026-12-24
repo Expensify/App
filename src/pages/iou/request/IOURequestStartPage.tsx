@@ -34,6 +34,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type SCREENS from '@src/SCREENS';
 import {createIOURequestStartPoliciesSelector} from '@src/selectors/Policy';
+import {getReportPolicyID} from '@src/selectors/Report';
 import {iouRequestStartDraftSelector} from '@src/selectors/TransactionDraft';
 import type {SelectedTabRequest} from '@src/types/onyx';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
@@ -102,6 +103,10 @@ function IOURequestStartPage({
     const [transaction] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${getNonEmptyStringOnyxID(route?.params.transactionID)}`, {
         selector: iouRequestStartDraftSelector,
     });
+    // The Report or To row can move the expense to another workspace than the one it was started in, and the per diem
+    // and time tabs depend on the workspace the expense is going to.
+    const [destinationPolicyID] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(transaction?.reportID)}`, {selector: getReportPolicyID});
+    const destinationPolicy = usePolicy(destinationPolicyID) ?? policy;
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const [iouRequestStartPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {
         selector: createIOURequestStartPoliciesSelector(currentUserPersonalDetails.login, iouType === CONST.IOU.TYPE.INVOICE),
@@ -121,8 +126,8 @@ function IOURequestStartPage({
     const isFromGlobalCreate = isEmptyObject(report?.reportID);
     const doesPerDiemPolicyExist = !!iouRequestStartPolicies?.hasPerDiemPolicy;
     const moreThanOnePerDiemExist = !!iouRequestStartPolicies?.hasMultiplePerDiemPolicies;
-    const hasCurrentPolicyPerDiemEnabled = isPerDiemEligiblePolicy(policy);
-    const hasCurrentPolicyTimeTrackingEnabled = policy ? isTimeTrackingEnabled(policy) : false;
+    const hasCurrentPolicyPerDiemEnabled = isPerDiemEligiblePolicy(destinationPolicy);
+    const hasCurrentPolicyTimeTrackingEnabled = destinationPolicy ? isTimeTrackingEnabled(destinationPolicy) : false;
     const shouldShowPerDiemOption = shouldShowPerDiemTabOption(iouType, isFromGlobalCreate, hasCurrentPolicyPerDiemEnabled, doesPerDiemPolicyExist);
     const shouldShowTimeOption =
         (iouType === CONST.IOU.TYPE.SUBMIT || iouType === CONST.IOU.TYPE.CREATE) &&
