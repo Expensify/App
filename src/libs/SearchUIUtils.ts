@@ -255,6 +255,7 @@ import {
     hasValuesIncludeViolationFilter,
     isFilterSupported,
     isFilterNegated,
+    isReportSearchType,
     isSearchDatePreset,
     removeNegation,
     serializeQueryJSONForBackend,
@@ -3286,13 +3287,8 @@ function getReportSections({
                 const firstApproverAccountID = firstApprovedAction?.actorAccountID;
                 const firstApproverDetails = firstApproverAccountID ? mergedPersonalDetails?.[firstApproverAccountID] : undefined;
                 const firstApproved = firstApprovedAction?.created ?? '';
-                // Bill rows show emails, because the vendor is an outside sender that the receiver knows by its billing address.
-                const formattedFrom =
-                    currentQueryJSON?.type === CONST.SEARCH.DATA_TYPES.BILL
-                        ? (fromDetails?.login ?? '')
-                        : temporaryGetDisplayNameOrDefault({passedPersonalDetails: fromDetails, translate, formatPhoneNumber});
-                const toDisplayName = !shouldShowBlankTo ? temporaryGetDisplayNameOrDefault({passedPersonalDetails: toDetails, translate, formatPhoneNumber}) : '';
-                const formattedTo = currentQueryJSON?.type === CONST.SEARCH.DATA_TYPES.BILL ? (toDetails?.login ?? '') : toDisplayName;
+                const formattedFrom = temporaryGetDisplayNameOrDefault({passedPersonalDetails: fromDetails, translate, formatPhoneNumber});
+                const formattedTo = !shouldShowBlankTo ? temporaryGetDisplayNameOrDefault({passedPersonalDetails: toDetails, translate, formatPhoneNumber}) : '';
                 const formattedFirstApprover = firstApproverAccountID ? temporaryGetDisplayNameOrDefault({passedPersonalDetails: firstApproverDetails, translate, formatPhoneNumber}) : '';
 
                 // The paid-by user is the actor on the latest payment action. It stays blank until the report is paid.
@@ -4720,6 +4716,46 @@ function isEmptyValue(value: unknown): boolean {
     return value === undefined || value === null || value === '';
 }
 
+/** Fixed-format dates: `YYYY-MM-DD`, optionally with ` HH:mm:ss` and `.SSS`. */
+const FIXED_FORMAT_DATE_REGEX = /^\d{4}-\d{2}-\d{2}(?: \d{2}:\d{2}:\d{2}(?:\.\d{3})?)?$/;
+
+/** Integers without leading zeros, up to 19 digits (64-bit IDs). Hermes on iOS orders longer digit runs differently, so those go through the collator. */
+const PLAIN_INTEGER_REGEX = /^(?:0|[1-9]\d{0,18})$/;
+
+function comparePlainStrings(a: string, b: string): number {
+    if (a === b) {
+        return 0;
+    }
+    return a < b ? -1 : 1;
+}
+
+/** The collator's `numeric: true` orders integers by value, which for integers without leading zeros is by length and then digit by digit. */
+function compareIntegerStrings(a: string, b: string): number {
+    if (a.length !== b.length) {
+        return a.length - b.length;
+    }
+    return comparePlainStrings(a, b);
+}
+
+/**
+ * Returns the string comparison to sort one column with. When every non-empty string in the column is a fixed-format
+ * date, or every one is an integer, plain comparison gives the collator's order, so the sort skips the collator.
+ */
+function getStringComparer<T>(rows: T[], localeCompare: LocaleContextProps['localeCompare'], getValue: (row: T) => unknown): LocaleContextProps['localeCompare'] {
+    const isEveryStringMatching = (pattern: RegExp) =>
+        rows.every((row) => {
+            const value = getValue(row);
+            return typeof value !== 'string' || value === '' || pattern.test(value);
+        });
+    if (isEveryStringMatching(FIXED_FORMAT_DATE_REGEX)) {
+        return comparePlainStrings;
+    }
+    if (isEveryStringMatching(PLAIN_INTEGER_REGEX)) {
+        return compareIntegerStrings;
+    }
+    return localeCompare;
+}
+
 function compareValues(a: unknown, b: unknown, sortOrder: SortOrder, sortBy: string, localeCompare: LocaleContextProps['localeCompare'], shouldCompareOriginalValue = false): number {
     const isAsc = sortOrder === CONST.SEARCH.SORT_ORDER.ASC;
     const aIsEmpty = isEmptyValue(a);
@@ -4809,9 +4845,15 @@ function getSortedTransactionData(
     sortOrder?: SortOrder,
     options?: SortSectionsOptions,
 ) {
-    if (!sortBy || !sortOrder) {
+    if (!sortBy || !sortOrder || data.length < 2) {
         return data;
     }
+
+    // Computing display values inside the comparator repeats lookups and formatting as rows are compared again.
+    const sortByDisplayValue = (getValue: (transaction: TransactionListItemType) => unknown, shouldCompareOriginalValue = false) => {
+        const valuesByTransaction = new Map(data.map((transaction) => [transaction, getValue(transaction)]));
+        return data.sort((a, b) => compareValues(valuesByTransaction.get(a), valuesByTransaction.get(b), sortOrder, sortBy, localeCompare, shouldCompareOriginalValue));
+    };
 
     if (sortBy === CONST.SEARCH.TABLE_COLUMNS.REPORT_ID || sortBy === CONST.SEARCH.TABLE_COLUMNS.BASE_62_REPORT_ID) {
         return data.sort((a, b) => {
@@ -4832,24 +4874,21 @@ function getSortedTransactionData(
     }
 
     if (sortBy === CONST.SEARCH.TABLE_COLUMNS.SUBMITTER_USER_ID || sortBy === CONST.SEARCH.TABLE_COLUMNS.SUBMITTER_PAYROLL_ID || sortBy === CONST.SEARCH.TABLE_COLUMNS.ORDER_DEAL_NUMBERS) {
-        return data.sort((a, b) => {
-            const aValue = getReportCustomColumnValue(sortBy, a.report);
-            const bValue = getReportCustomColumnValue(sortBy, b.report);
-            return compareValues(aValue, bValue, sortOrder, sortBy, localeCompare);
-        });
+        return sortByDisplayValue((transaction) => getReportCustomColumnValue(sortBy, transaction.report));
     }
 
     const sortingProperty =
         sortBy === CONST.SEARCH.SORT_BY_COLUMNS.CATEGORY_GL_CODE || sortBy === CONST.SEARCH.SORT_BY_COLUMNS.TAG_GL_CODE ? undefined : transactionColumnNamesToSortingProperty[sortBy];
 
     if (sortBy === CONST.SEARCH.TABLE_COLUMNS.POLICY_NAME) {
-        return data.sort((a, b) => {
-            const aIsUnreported = a.report?.type !== CONST.REPORT.TYPE.EXPENSE && a.report?.type !== CONST.REPORT.TYPE.INVOICE;
-            const bIsUnreported = b.report?.type !== CONST.REPORT.TYPE.EXPENSE && b.report?.type !== CONST.REPORT.TYPE.INVOICE;
+        const unavailableTranslation = translate('workspace.common.unavailable');
+        return sortByDisplayValue((transaction) => {
+            const {report, policy} = transaction;
+            if (report?.type !== CONST.REPORT.TYPE.EXPENSE && report?.type !== CONST.REPORT.TYPE.INVOICE) {
+                return '';
+            }
 
-            const aValue = !aIsUnreported ? getPolicyName({report: a.report, policy: a.policy, unavailableTranslation: translate('workspace.common.unavailable')}) : '';
-            const bValue = !bIsUnreported ? getPolicyName({report: b.report, policy: b.policy, unavailableTranslation: translate('workspace.common.unavailable')}) : '';
-            return compareValues(aValue, bValue, sortOrder, sortBy, localeCompare);
+            return getPolicyName({report, policy, unavailableTranslation});
         });
     }
 
@@ -4862,14 +4901,7 @@ function getSortedTransactionData(
     }
 
     if (sortBy === CONST.SEARCH.TABLE_COLUMNS.VENDOR) {
-        // Resolving a vendor name scans the workspace's whole synced vendor list, so each row's name is resolved once
-        // here instead of twice on every comparison.
-        const vendorNameByTransactionID = new Map(data.map((item) => [item.transactionID, getVendorDisplayName(item.policy, item.comment?.vendor)]));
-        return data.sort((a, b) => {
-            const aValue = vendorNameByTransactionID.get(a.transactionID) ?? '';
-            const bValue = vendorNameByTransactionID.get(b.transactionID) ?? '';
-            return compareValues(aValue, bValue, sortOrder, sortBy, localeCompare);
-        });
+        return sortByDisplayValue((transaction) => getVendorDisplayName(transaction.policy, transaction.comment?.vendor));
     }
 
     if (sortBy === CONST.SEARCH.TABLE_COLUMNS.CARD) {
@@ -4881,78 +4913,41 @@ function getSortedTransactionData(
     }
 
     if (sortBy === CONST.SEARCH.TABLE_COLUMNS.STATUS) {
-        return data.sort((a, b) => {
-            const aReport = a.report;
-            const bReport = b.report;
-
-            const aValue = getReportStatusSortRank({stateNum: aReport?.stateNum, statusNum: aReport?.statusNum, isDeleted: isDeletedTransaction(a)});
-            const bValue = getReportStatusSortRank({stateNum: bReport?.stateNum, statusNum: bReport?.statusNum, isDeleted: isDeletedTransaction(b)});
-            return compareValues(aValue, bValue, sortOrder, sortBy, localeCompare);
-        });
+        return sortByDisplayValue((transaction) =>
+            getReportStatusSortRank({stateNum: transaction.report?.stateNum, statusNum: transaction.report?.statusNum, isDeleted: isDeletedTransaction(transaction)}),
+        );
     }
 
     if (sortBy === CONST.SEARCH.TABLE_COLUMNS.EXCHANGE_RATE) {
-        return data.sort((a, b) => {
-            const aExchangeRate = getExchangeRate(a);
-            const bExchangeRate = getExchangeRate(b);
-            return compareValues(aExchangeRate, bExchangeRate, sortOrder, sortBy, localeCompare, true);
-        });
+        return sortByDisplayValue(getExchangeRate, true);
     }
 
     if (sortBy === CONST.SEARCH.TABLE_COLUMNS.TAX_RATE) {
-        return data.sort((a, b) => {
-            const aValue = getTaxName(translate, a.policy, a);
-            const bValue = getTaxName(translate, b.policy, b);
-            return compareValues(aValue, bValue, sortOrder, sortBy, localeCompare);
-        });
+        return sortByDisplayValue((transaction) => getTaxName(translate, transaction.policy, transaction));
     }
 
     if (sortBy === CONST.SEARCH.TABLE_COLUMNS.ORIGINAL_AMOUNT) {
-        return data.sort((a, b) => {
-            const aValue = getOriginalAmountForDisplay(a, a.report?.type === CONST.REPORT.TYPE.EXPENSE);
-            const bValue = getOriginalAmountForDisplay(b, b.report?.type === CONST.REPORT.TYPE.EXPENSE);
-            return compareValues(aValue, bValue, sortOrder, sortBy, localeCompare, true);
-        });
+        return sortByDisplayValue((transaction) => getOriginalAmountForDisplay(transaction, transaction.report?.type === CONST.REPORT.TYPE.EXPENSE), true);
     }
 
     if (sortBy === CONST.SEARCH.TABLE_COLUMNS.CONVERTED_AMOUNT) {
-        return data.sort((a, b) => {
-            const aValue = getTransactionPolicyConvertedDisplayAmount(a, a.report, a.policy);
-            const bValue = getTransactionPolicyConvertedDisplayAmount(b, b.report, b.policy);
-            return compareValues(aValue, bValue, sortOrder, sortBy, localeCompare, true);
-        });
+        return sortByDisplayValue((transaction) => getTransactionPolicyConvertedDisplayAmount(transaction, transaction.report, transaction.policy), true);
     }
 
     if (sortBy === CONST.SEARCH.TABLE_COLUMNS.MCC) {
-        return data.sort((a, b) => {
-            const aValue = getMCCForDisplay(a.mcc);
-            const bValue = getMCCForDisplay(b.mcc);
-            return compareValues(aValue, bValue, sortOrder, sortBy, localeCompare);
-        });
+        return sortByDisplayValue((transaction) => getMCCForDisplay(transaction.mcc));
     }
 
     if (sortBy === CONST.SEARCH.SORT_BY_COLUMNS.CATEGORY_GL_CODE) {
-        return data.sort((a, b) => {
-            const aValue = getTransactionCategoryGLCodeSortValue(a, options);
-            const bValue = getTransactionCategoryGLCodeSortValue(b, options);
-            return compareValues(aValue, bValue, sortOrder, sortBy, localeCompare);
-        });
+        return sortByDisplayValue((transaction) => getTransactionCategoryGLCodeSortValue(transaction, options));
     }
 
     if (sortBy === CONST.SEARCH.SORT_BY_COLUMNS.TAG_GL_CODE) {
-        return data.sort((a, b) => {
-            const aValue = getTransactionTagGLCodeSortValue(a, options);
-            const bValue = getTransactionTagGLCodeSortValue(b, options);
-            return compareValues(aValue, bValue, sortOrder, sortBy, localeCompare);
-        });
+        return sortByDisplayValue((transaction) => getTransactionTagGLCodeSortValue(transaction, options));
     }
 
     if (sortBy === CONST.SEARCH.TABLE_COLUMNS.ATTENDEES) {
-        return data.sort((a, b) => {
-            const aValue = convertAttendeesToArray(a.comment?.attendees).length;
-            const bValue = convertAttendeesToArray(b.comment?.attendees).length;
-            return compareValues(aValue, bValue, sortOrder, sortBy, localeCompare);
-        });
+        return sortByDisplayValue((transaction) => convertAttendeesToArray(transaction.comment?.attendees).length);
     }
 
     if (sortBy === CONST.SEARCH.TABLE_COLUMNS.TOTAL_PER_ATTENDEE) {
@@ -4965,11 +4960,7 @@ function getSortedTransactionData(
             return totalAmount / attendeesCount;
         };
 
-        return data.sort((a, b) => {
-            const aValue = getTotalPerAttendee(a);
-            const bValue = getTotalPerAttendee(b);
-            return compareValues(aValue, bValue, sortOrder, sortBy, localeCompare);
-        });
+        return sortByDisplayValue(getTotalPerAttendee);
     }
 
     // Held has no property of its own on the row, so getTransactionSortValue reads it from the hold on the transaction comment
@@ -4979,11 +4970,16 @@ function getSortedTransactionData(
         return data;
     }
 
+    // Each column is checked once here, so the comparisons below skip the collator for date and ID columns
+    const compareSortValues = getStringComparer(data, localeCompare, (row) => getTransactionSortValue(row, sortKey));
+    const compareInserted = getStringComparer(data, localeCompare, (row) => row.inserted);
+    const compareTransactionIDs = getStringComparer(data, localeCompare, (row) => row.transactionID);
+
     return data.sort((a, b) => {
         const aValue = getTransactionSortValue(a, sortKey);
         const bValue = getTransactionSortValue(b, sortKey);
 
-        const primaryComparison = compareValues(aValue, bValue, sortOrder, sortKey, localeCompare);
+        const primaryComparison = compareValues(aValue, bValue, sortOrder, sortKey, compareSortValues);
 
         if (primaryComparison !== 0) {
             return primaryComparison;
@@ -4997,13 +4993,13 @@ function getSortedTransactionData(
 
         // Values are present but equal (e.g. the boolean Reimbursable/Billable columns), so we add tiebreakers on
         // inserted and transactionID as a last resort to make the sort deterministic.
-        const insertedComparison = compareValues(a.inserted, b.inserted, sortOrder, 'inserted', localeCompare);
+        const insertedComparison = compareValues(a.inserted, b.inserted, sortOrder, 'inserted', compareInserted);
 
         if (insertedComparison !== 0) {
             return insertedComparison;
         }
 
-        return compareValues(a.transactionID, b.transactionID, sortOrder, 'transactionID', localeCompare);
+        return compareValues(a.transactionID, b.transactionID, sortOrder, 'transactionID', compareTransactionIDs);
     });
 }
 
@@ -5065,12 +5061,13 @@ function getSortedReportData(
     }
 
     if (!sortBy || !sortOrder) {
+        const compareCreated = getStringComparer(data, localeCompare, (report) => report.created);
         return data.sort((a, b) => {
             if (!a.created || !b.created) {
                 return 0;
             }
 
-            return localeCompare(b.created.toLowerCase(), a.created.toLowerCase());
+            return compareCreated(b.created.toLowerCase(), a.created.toLowerCase());
         });
     }
 
@@ -5382,11 +5379,6 @@ function getExportCurrencyColumn(column: SearchColumnType): ExportCurrencyColumn
         default:
             return undefined;
     }
-}
-
-/** Whether the search lists reports, one row per report. Bills use the expense report table. */
-function isReportSearchType(type?: SearchDataTypes): boolean {
-    return type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT || type === CONST.SEARCH.DATA_TYPES.BILL;
 }
 
 /** Expense reports, bills and tasks show a non-editable created timestamp in their date column, so it's labelled "Created"/"Created date" instead of "Date". */
@@ -5831,7 +5823,6 @@ type TypeMenuSectionsParams = {
     savedSearches: OnyxEntry<OnyxTypes.SaveSearch>;
     isOffline: boolean;
     defaultExpensifyCard: CardFeedForDisplay | undefined;
-    activeExpensifyCardFeedID?: string;
     draftTransactionIDs: string[] | undefined;
     isTrackIntentUser: boolean;
     hasReportAwaitingApproval?: boolean;
@@ -5853,7 +5844,6 @@ function createTypeMenuSections(params: TypeMenuSectionsParams): SearchTypeMenuS
         savedSearches,
         isOffline,
         defaultExpensifyCard,
-        activeExpensifyCardFeedID,
         draftTransactionIDs,
         isTrackIntentUser,
         hasReportAwaitingApproval = false,
@@ -5882,7 +5872,7 @@ function createTypeMenuSections(params: TypeMenuSectionsParams): SearchTypeMenuS
         shouldShowHeldSuggestion,
         {hasBills, hasBillAwaitingApproval},
     );
-    const suggestedSearches = getSuggestedSearches(currentUserAccountID, defaultCardFeed?.id, shouldShowExpensifyCard, activeExpensifyCardFeedID);
+    const suggestedSearches = getSuggestedSearches(currentUserAccountID, defaultCardFeed?.id, shouldShowExpensifyCard);
     const hasAnyPolicyWithWorkflowsEnabled = Object.values(policies ?? {}).some((policy) => policy?.areWorkflowsEnabled);
     const isTrackIntentWithWorkflowsDisabled = isTrackIntentUser && !hasAnyPolicyWithWorkflowsEnabled;
 
@@ -5972,7 +5962,7 @@ function createTypeMenuSections(params: TypeMenuSectionsParams): SearchTypeMenuS
             billMenuItems.push(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]);
         }
         typeMenuSections.push({
-            translationPath: 'billPay.bills',
+            translationPath: 'workspace.common.bills',
             menuItems: billMenuItems,
         });
     }
@@ -6402,7 +6392,7 @@ function getTypeOptions(translate: LocalizedTranslate, policies: OnyxCollection<
     const typeOptions: Array<SingleSelectItem<SearchDataTypes>> = [
         {text: translate('common.expense'), value: CONST.SEARCH.DATA_TYPES.EXPENSE},
         {text: translate('common.expenseReport'), value: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT},
-        {text: translate('billPay.bill'), value: CONST.SEARCH.DATA_TYPES.BILL},
+        {text: translate('workspace.common.bill'), value: CONST.SEARCH.DATA_TYPES.BILL},
         {text: translate('common.chat'), value: CONST.SEARCH.DATA_TYPES.CHAT},
         {text: translate('common.invoice'), value: CONST.SEARCH.DATA_TYPES.INVOICE},
         {text: translate('common.trip'), value: CONST.SEARCH.DATA_TYPES.TRIP},
@@ -6527,8 +6517,9 @@ function getFeedOptions(
     policies?: OnyxCollection<OnyxTypes.Policy>,
     domains?: OnyxCollection<OnyxTypes.Domain>,
     expensifyCardSettings?: OnyxCollection<OnyxTypes.ExpensifyCardSettings>,
+    searchFeedIDs?: string[],
 ) {
-    return Object.values(getCardFeedsForDisplay(allCardFeeds, allCards, translate, feedKeysWithCards, policies, domains, expensifyCardSettings))
+    return Object.values(getCardFeedsForDisplay(allCardFeeds, allCards, translate, feedKeysWithCards, policies, domains, expensifyCardSettings, searchFeedIDs))
         .map<MultiSelectItem<string>>((cardFeed) => ({
             text: cardFeed.name,
             value: cardFeed.id,
@@ -7356,7 +7347,7 @@ function getDisplayValue(
             return translate('common.expenseReport');
         }
         if (filterValue === CONST.SEARCH.DATA_TYPES.BILL) {
-            return translate('billPay.bill');
+            return translate('workspace.common.bill');
         }
         return filterValue ? translate(`common.${filterValue}`) : undefined;
     }
@@ -8930,6 +8921,9 @@ type DeleteOptionData = {
     allReportActions: OnyxCollection<OnyxTypes.ReportActions>;
 };
 
+/** The actions of each report, kept for one pass over the selection because selected expenses often share a report. */
+type ReportActionsCache = Map<string | undefined, {actionsByID: OnyxTypes.ReportActions; actions: OnyxTypes.ReportAction[]}>;
+
 function canDeleteSearchReport(
     reportID: string | undefined,
     reportTransactions: OnyxTypes.Transaction[],
@@ -8961,6 +8955,7 @@ function canDeleteSearchTransaction(
     transactionID: string,
     selectedTransaction: SelectedTransactionInfo | undefined,
     {currentSearchResults, currentUserAccountID, rules, personalDetails, cardList, allReportActions}: DeleteOptionData,
+    reportActionsCache: ReportActionsCache,
 ) {
     const transaction = currentSearchResults?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`] ?? selectedTransaction?.transaction;
     if (!transaction) {
@@ -8969,11 +8964,17 @@ function canDeleteSearchTransaction(
     const parentReportID = transaction.reportID;
     const parentReport = currentSearchResults?.[`${ONYXKEYS.COLLECTION.REPORT}${parentReportID}`] ?? selectedTransaction?.report;
     const rowReportAction = selectedTransaction?.reportAction;
+    let cachedActions = reportActionsCache.get(parentReportID);
+    if (!cachedActions) {
+        const actionsByID = getReportActionsFromSearchSnapshot(parentReportID, currentSearchResults, allReportActions, true) ?? {};
+        cachedActions = {actionsByID, actions: Object.values(actionsByID)};
+        reportActionsCache.set(parentReportID, cachedActions);
+    }
     // Grouped searches carry no report actions in the snapshot, so the row's own IOU action is kept for the ownership check
-    const parentReportActions = Object.values({
-        ...getReportActionsFromSearchSnapshot(parentReportID, currentSearchResults, allReportActions, true),
-        ...(rowReportAction ? {[rowReportAction.reportActionID]: rowReportAction} : {}),
-    });
+    const parentReportActions =
+        rowReportAction && cachedActions.actionsByID[rowReportAction.reportActionID] !== rowReportAction
+            ? Object.values({...cachedActions.actionsByID, [rowReportAction.reportActionID]: rowReportAction})
+            : cachedActions.actions;
 
     const parentReportPolicy = currentSearchResults?.[`${ONYXKEYS.COLLECTION.POLICY}${parentReport?.policyID}`];
     return canDeleteMoneyRequestReport({
@@ -9009,7 +9010,8 @@ function shouldShowDeleteOption(
             canDeleteSearchReport(selectedReport.reportID, (selectedReport.reportID && transactionsByReportID.get(selectedReport.reportID)) || [], deleteOptionData),
         );
     }
-    return Object.keys(selectedTransactions).every((id) => canDeleteSearchTransaction(id, selectedTransactions[id], deleteOptionData));
+    const reportActionsCache: ReportActionsCache = new Map();
+    return Object.keys(selectedTransactions).every((id) => canDeleteSearchTransaction(id, selectedTransactions[id], deleteOptionData, reportActionsCache));
 }
 
 /** Whether a Select all delete has a loaded report or expense it can delete. The backend skips the rest. */
@@ -9023,10 +9025,11 @@ function canDeleteAnyLoadedItem(
     if (selectedReports.length && searchDataType === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT) {
         return selectedReports.some((report) => canDeleteSearchReport(report.reportID, (report.reportID && transactionsByReportID.get(report.reportID)) || [], deleteOptionData));
     }
+    const reportActionsCache: ReportActionsCache = new Map();
     return Object.keys(selectedTransactions).some((id) => {
         const transaction = deleteOptionData.currentSearchResults?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${id}`] ?? selectedTransactions[id]?.transaction;
         // The backend leaves split expenses out, deleting one has to update its split.
-        return !transaction?.comment?.originalTransactionID && canDeleteSearchTransaction(id, selectedTransactions[id], deleteOptionData);
+        return !transaction?.comment?.originalTransactionID && canDeleteSearchTransaction(id, selectedTransactions[id], deleteOptionData, reportActionsCache);
     });
 }
 

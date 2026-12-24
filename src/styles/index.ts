@@ -132,7 +132,7 @@ type CustomPickerStyle = PickerStyle & {icon?: ViewStyle};
 
 // Accepts both an Animated.Value and the card's progress interpolation. Calling .interpolate()
 // on a union of the two is a type error, because their signatures differ.
-type OverlayStylesParams = Pick<Animated.Value, 'interpolate'>;
+type OverlayStylesParams = Pick<Animated.AnimatedInterpolation<number>, 'interpolate'>;
 
 type OverlayPositionValue = number | Animated.Value | Animated.AnimatedAddition | Animated.AnimatedSubtraction;
 
@@ -2212,6 +2212,7 @@ const staticStyles = (theme: ThemeColors) =>
         // The liquid glass behind the rows draws the card's surface and its own depth, with the rounder corners of the glass bar.
         moreMenuCardGlass: {
             backgroundColor: 'transparent',
+            borderWidth: 0,
             boxShadow: 'none',
             borderRadius: variables.componentBorderRadiusXLarge,
         },
@@ -3715,7 +3716,7 @@ const staticStyles = (theme: ThemeColors) =>
             height: 22,
             borderRadius: 11,
             position: 'absolute',
-            left: 4,
+            left: 3,
             justifyContent: 'center',
             alignItems: 'center',
             backgroundColor: theme.appBG,
@@ -7579,6 +7580,9 @@ const dynamicStyles = (theme: ThemeColors) =>
                 marginBottom: bottomOffset + variables.moreMenuCardGap,
                 borderRadius: variables.componentBorderRadiusCard,
                 backgroundColor: theme.componentBG,
+                // The dark theme draws the card in the color of the sidebar under it, where the shadow alone doesn't show.
+                borderWidth: variables.hairlineBorderWidth,
+                borderColor: theme.border,
                 boxShadow: theme.shadow,
             }) satisfies ViewStyle,
 

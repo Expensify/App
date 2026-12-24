@@ -1,5 +1,6 @@
 import CONST from '@src/CONST';
 import type {FileObject} from '@src/types/utils/Attachment';
+import type {WebDataTransferItem} from '@src/types/utils/PlatformTypes';
 
 import type {ValueOf} from 'type-fest';
 
@@ -33,7 +34,7 @@ type ValidateAttachmentInvalidResult = {
 
 type ValidateAttachmentResult = ValidateAttachmentValidResult | ValidateAttachmentInvalidResult;
 
-async function validateAttachmentFile(file: FileObject, item?: DataTransferItem, isValidatingReceipts = false): Promise<ValidateAttachmentResult> {
+async function validateAttachmentFile(file: FileObject, item?: WebDataTransferItem, isValidatingReceipts = false): Promise<ValidateAttachmentResult> {
     if (!file.name || file.size == null) {
         return {isValid: false, error: CONST.FILE_VALIDATION_ERRORS.FILE_INVALID};
     }
@@ -156,7 +157,7 @@ async function validateAttachmentFile(file: FileObject, item?: DataTransferItem,
     return {isValid: true, file: normalizedFile};
 }
 
-function isDataTransferItemDirectory(item: DataTransferItem | undefined) {
+function isDataTransferItemDirectory(item: WebDataTransferItem | undefined) {
     if (item?.kind === 'file' && 'webkitGetAsEntry' in item && item.webkitGetAsEntry()?.isDirectory) {
         return true;
     }

@@ -25,7 +25,9 @@ import {
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Policy, Report, ReportAction, Transaction} from '@src/types/onyx';
+import type {Policy, Report, ReportAction, Transaction, TransactionViolation} from '@src/types/onyx';
+
+import type {OnyxCollection} from 'react-native-onyx';
 
 import Onyx from 'react-native-onyx';
 
@@ -92,12 +94,12 @@ function createIOUAction(report: Report): ReportAction<typeof CONST.REPORT.ACTIO
     });
 }
 
-function getPrimaryAction(report: Report) {
+function getPrimaryAction(report: Report, reportPolicy: Policy = policy, currentUserLogin: string = email) {
     return getReportPrimaryAction({
         report,
         currentUserAccountID: accountID,
-        currentUserLogin: email,
-        policy,
+        currentUserLogin,
+        policy: reportPolicy,
         ownerLogin: email,
         reportTransactions: [createTransaction(report)],
         violations: {},
@@ -108,7 +110,7 @@ function getPrimaryAction(report: Report) {
     });
 }
 
-function getSecondaryActions(report: Report) {
+function getSecondaryActions(report: Report, reportPolicy: Policy = policy, violations: OnyxCollection<TransactionViolation[]> = {}) {
     const transaction = createTransaction(report);
     return getSecondaryReportActions({
         currentUserLogin: email,
@@ -119,11 +121,11 @@ function getSecondaryActions(report: Report) {
         chatReport: undefined,
         reportTransactions: [transaction],
         originalTransaction: undefined,
-        violations: {},
+        violations,
         bankAccountList: {},
-        policy,
+        policy: reportPolicy,
         reportActions: [createIOUAction(report)],
-        policies: {[`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`]: policy},
+        policies: {[`${ONYXKEYS.COLLECTION.POLICY}${reportPolicy.id}`]: reportPolicy},
         rules: undefined,
         policyApprovalRules: undefined,
         cardList: undefined,
@@ -301,6 +303,94 @@ describe('Bill Pay', () => {
         expect(canPayBill(canceledBill, {...policy, approvalMode: CONST.POLICY.APPROVAL_MODE.OPTIONAL}, email)).toBe(true);
         expect(canPayBill(canceledBill, policy, email)).toBe(false);
     });
+
+    it('lets the payer pay a submitted bill and hides Approve when approvals are turned off on the policy', () => {
+        // Given a submitted bill on a policy with approvals turned off, and an open bill on the same policy
+        const optionalApprovalPolicy: Policy = {...policy, approvalMode: CONST.POLICY.APPROVAL_MODE.OPTIONAL};
+        const nonPayerManagerPolicy: Policy = {...optionalApprovalPolicy, role: CONST.POLICY.ROLE.USER, reimburser: 'reimburser@example.com'};
+        const openBill: Report = {...bill, stateNum: CONST.REPORT.STATE_NUM.OPEN, statusNum: CONST.REPORT.STATUS_NUM.OPEN};
+        const transaction = createTransaction(bill);
+        const transactions = [transaction];
+        const violations = {
+            [`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transaction.transactionID}`]: [
+                createMock<TransactionViolation>({
+                    name: CONST.VIOLATIONS.RTER,
+                    data: {rterType: CONST.RTER_VIOLATION_TYPES.BROKEN_CARD_CONNECTION},
+                }),
+            ],
+        };
+
+        // When bill payment, approval, header, More menu, and preview action checks run
+        const previewAction = getReportPreviewAction({
+            isReportArchived: false,
+            currentUserAccountID: accountID,
+            currentUserLogin: email,
+            report: bill,
+            policy: optionalApprovalPolicy,
+            transactions,
+            bankAccountList: {},
+            reportMetadata: undefined,
+            ownerLogin: email,
+            rules: undefined,
+        });
+
+        // Then the payer can pay the submitted bill directly, while open bills and members without payment permissions cannot pay
+        expect(canPayBill(bill, optionalApprovalPolicy, email)).toBe(true);
+        expect(canIOUBePaid(bill, undefined, optionalApprovalPolicy, {}, email, accountID, transactions, false, false)).toBe(true);
+        expect(canPayBill(openBill, optionalApprovalPolicy, email)).toBe(false);
+        expect(canPayBill(bill, nonPayerManagerPolicy, email)).toBe(false);
+
+        // And Approve is hidden everywhere while Pay is the primary action for the payer
+        expect(canApproveBill(bill, optionalApprovalPolicy, undefined, accountID, transactions)).toBe(false);
+        expect(getPrimaryAction(bill, optionalApprovalPolicy)).toBe(CONST.REPORT.PRIMARY_ACTIONS.PAY);
+        expect(getPrimaryAction(bill, nonPayerManagerPolicy)).toBe('');
+        expect(getSecondaryActions(bill, optionalApprovalPolicy, violations)).not.toContain(CONST.REPORT.SECONDARY_ACTIONS.APPROVE);
+        expect(getSecondaryActions(bill, optionalApprovalPolicy, violations)).not.toContain(CONST.REPORT.SECONDARY_ACTIONS.PAY);
+        expect(previewAction).not.toBe(CONST.REPORT.REPORT_PREVIEW_ACTIONS.APPROVE);
+        expect(previewAction).not.toBe(CONST.REPORT.REPORT_PREVIEW_ACTIONS.PAY);
+    });
+
+    it.each([CONST.POLICY.APPROVAL_MODE.BASIC, CONST.POLICY.APPROVAL_MODE.ADVANCED])(
+        'requires approval before payment on a submitted bill when policy approval mode is %s',
+        (approvalMode) => {
+            // Given a submitted bill on a policy with approvals turned on
+            const approvalPolicy: Policy = {...policy, approvalMode};
+            const transaction = createTransaction(bill);
+            const transactions = [transaction];
+            const violations = {
+                [`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transaction.transactionID}`]: [
+                    createMock<TransactionViolation>({
+                        name: CONST.VIOLATIONS.RTER,
+                        data: {rterType: CONST.RTER_VIOLATION_TYPES.BROKEN_CARD_CONNECTION},
+                    }),
+                ],
+            };
+
+            // When bill payment, approval, header, More menu, and preview action checks run
+            const previewAction = getReportPreviewAction({
+                isReportArchived: false,
+                currentUserAccountID: accountID,
+                currentUserLogin: email,
+                report: bill,
+                policy: approvalPolicy,
+                transactions,
+                bankAccountList: {},
+                reportMetadata: undefined,
+                ownerLogin: email,
+                rules: undefined,
+            });
+
+            // Then the bill awaits approval and cannot be paid yet
+            expect(canPayBill(bill, approvalPolicy, email)).toBe(false);
+            expect(canIOUBePaid(bill, undefined, approvalPolicy, {}, email, accountID, transactions, false, false)).toBe(false);
+            expect(canApproveBill(bill, approvalPolicy, undefined, accountID, transactions)).toBe(true);
+            expect(getPrimaryAction(bill, approvalPolicy)).toBe(CONST.REPORT.PRIMARY_ACTIONS.APPROVE);
+            expect(getSecondaryActions(bill, approvalPolicy, violations)).not.toContain(CONST.REPORT.SECONDARY_ACTIONS.APPROVE);
+            expect(getSecondaryActions(bill, approvalPolicy, violations)).not.toContain(CONST.REPORT.SECONDARY_ACTIONS.PAY);
+            expect(previewAction).not.toBe(CONST.REPORT.REPORT_PREVIEW_ACTIONS.APPROVE);
+            expect(previewAction).not.toBe(CONST.REPORT.REPORT_PREVIEW_ACTIONS.PAY);
+        },
+    );
 
     it('lets the reimburser and the policy and payments admins pay the bill', () => {
         // Given an approved bill that its owner received, on a policy whose reimburser is another user
