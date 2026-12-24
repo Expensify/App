@@ -14,7 +14,7 @@ import useReportAttributes from '@hooks/useReportAttributes';
 import useSortedReportActionsData from '@hooks/useSortedReportActionsData';
 import useTransactionsByID from '@hooks/useTransactionsByID';
 
-import type {GetOptionsConfig, Option, OptionList, Options, SearchOption} from '@libs/OptionsListUtils';
+import type {GetOptionsConfig, Option, OptionList, Options, SearchOption, SearchOptionData} from '@libs/OptionsListUtils';
 import {getEmptyOptions, getSearchOptions, getSearchValueForPhoneOrEmail, getValidOptions} from '@libs/OptionsListUtils';
 import {getPersonalDetailSearchTerms} from '@libs/OptionsListUtils/searchMatchUtils';
 import {addSMSDomainIfPhoneNumber} from '@libs/PhoneNumber';
@@ -93,7 +93,7 @@ type UseSearchSelectorConfig<TSelected extends Option = OptionData> = {
     contactOptions?: Array<SearchOption<OnyxTypes.PersonalDetails>>;
 
     /** Whether to filter with recent attendees */
-    recentAttendees?: Array<Partial<OptionData>>;
+    recentAttendees?: SearchOptionData[];
 
     shouldAllowNameOnlyOptions?: boolean;
 

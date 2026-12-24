@@ -35,7 +35,7 @@ import INPUT_IDS from '@src/types/form/NewRulePromptForm';
 import type {PolicyCategory} from '@src/types/onyx';
 import type {GeneratedRuleState, GeneratedRuleType, GeneratedRuleValues} from '@src/types/onyx/GeneratedRule';
 
-import type {ReactNode} from 'react';
+import type {KeyboardEvent, ReactNode} from 'react';
 import type {NativeScrollEvent, NativeSyntheticEvent, StyleProp, TextInputKeyPressEvent, ViewStyle} from 'react-native';
 
 import {useFocusEffect} from '@react-navigation/native';

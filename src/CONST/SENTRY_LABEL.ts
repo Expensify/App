@@ -2592,6 +2592,18 @@ const SENTRY_LABEL = {
                 EXPORT_DATE: 'WorkspaceAccountingCampfire-ExportDate',
                 PREFERRED_EXPORTER: 'WorkspaceAccountingCampfire-PreferredExporter',
                 SETTLEMENT_ACCOUNT: 'WorkspaceAccountingCampfire-SettlementAccount',
+                SETTLEMENT_STREAM_BANK_ACCOUNT: {
+                    GBP: 'WorkspaceAccountingCampfire-SettlementStreamBankAccount-GBP',
+                    EUR: 'WorkspaceAccountingCampfire-SettlementStreamBankAccount-EUR',
+                },
+                SETTLEMENT_STREAM_CARD_ACCOUNT: {
+                    GBP: 'WorkspaceAccountingCampfire-SettlementStreamCardAccount-GBP',
+                    EUR: 'WorkspaceAccountingCampfire-SettlementStreamCardAccount-EUR',
+                },
+                SETTLEMENT_STREAM_SWITCH: {
+                    GBP: 'WorkspaceAccountingCampfire-SettlementStreamSwitch-GBP',
+                    EUR: 'WorkspaceAccountingCampfire-SettlementStreamSwitch-EUR',
+                },
                 TRAVEL_BILLING_PAYABLE_ACCOUNT: 'WorkspaceAccountingCampfire-TravelBillingPayableAccount',
                 TRAVEL_BILLING_SETTLEMENT_ACCOUNT: 'WorkspaceAccountingCampfire-TravelBillingSettlementAccount',
                 SYNC_REIMBURSED_REPORTS_SWITCH: 'WorkspaceAccountingCampfire-SyncReimbursedReportsSwitch',
@@ -2998,6 +3010,8 @@ const SENTRY_LABEL = {
             MERGE_MENU_COMPLETE_SETUP: 'WorkspaceConnections-MergeMenuCompleteSetup',
             MERGE_MENU_SYNC_NOW: 'WorkspaceConnections-MergeMenuSyncNow',
             MERGE_MENU_DISCONNECT: 'WorkspaceConnections-MergeMenuDisconnect',
+            MERGE_COPY_EXISTING_CONNECTION: 'WorkspaceConnections-MergeCopyExistingConnection',
+            MERGE_CREATE_NEW_CONNECTION: 'WorkspaceConnections-MergeCreateNewConnection',
             RECEIPT_PARTNERS_MENU_ENTER_CREDENTIALS: 'WorkspaceConnections-ReceiptPartnersMenuEnterCredentials',
             RECEIPT_PARTNERS_MENU_DISCONNECT: 'WorkspaceConnections-ReceiptPartnersMenuDisconnect',
             MERGE_CONFIG_ROW: {
@@ -3717,6 +3731,8 @@ const SENTRY_LABEL = {
             WORKSPACES_LIST: 'SettingsWallet-AddCompanyCards-WorkspacesList',
         },
         BANK_ACCOUNT_MENU_MAKE_DEFAULT: 'SettingsWallet-BankAccountMenuMakeDefault',
+        FIX_BANK_ACCOUNT_RESEND: 'SettingsWallet-FixBankAccountResend',
+        FIX_BANK_ACCOUNT_SUCCESS_GOT_IT: 'SettingsWallet-FixBankAccountSuccessGotIt',
         UPDATE_PERSONAL_BANK_ACCOUNT_SUCCESS_CONTINUE: 'SettingsWallet-UpdatePersonalBankAccountSuccessContinue',
         PERSONAL_CARD_ADDED_CONTINUE: 'SettingsWallet-PersonalCardAddedContinue',
         INTERNATIONAL_DEPOSIT_ACCOUNT_SUCCESS_CONTINUE: 'SettingsWallet-InternationalDepositAccountSuccessContinue',

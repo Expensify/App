@@ -3,9 +3,8 @@ import {act, renderHook} from '@testing-library/react-native';
 import useExpensifyCardFeeds from '@hooks/useExpensifyCardFeeds';
 import useExpensifyCardProgramFeeds from '@hooks/useExpensifyCardProgramFeeds';
 
-import {hasUSExpensifyCardProgram} from '@libs/AccountingSettlementStreamUtils';
+import {hasUSExpensifyCardProgram, isUKEUExpensifyCardSettlementStreamAvailable} from '@libs/AccountingSettlementStreamUtils';
 import {isExpensifyCardFullySetUp} from '@libs/CardUtils';
-import {isDualEntrySettlementStreamAvailable} from '@libs/DualEntryUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -68,7 +67,7 @@ describe('useExpensifyCardProgramFeeds', () => {
         expect(settings).toHaveLength(0);
         expect(settings.some((cardSettings) => isExpensifyCardFullySetUp(policy, cardSettings))).toBe(false);
         expect(hasUSExpensifyCardProgram(true, cardProgramFeeds)).toBe(false);
-        expect(isDualEntrySettlementStreamAvailable(true, cardProgramFeeds, undefined, CONST.CURRENCY.GBP)).toBe(false);
+        expect(isUKEUExpensifyCardSettlementStreamAvailable(true, cardProgramFeeds, undefined, CONST.CURRENCY.GBP)).toBe(false);
 
         // And the feed still reaches the callers of useExpensifyCardFeeds, which also look up travel cards
         expect(Object.keys(allFeeds ?? {})).toEqual([DOMAIN_SETTINGS_KEY]);

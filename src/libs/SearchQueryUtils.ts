@@ -1287,6 +1287,12 @@ function getQueryHashes(query: SearchQueryJSON) {
     return {primaryHash, recentSearchHash, similarSearchHash};
 }
 
+/** Wide, flat expense sorts share a mounted list; scoped Insights snapshots keep their negative hashes. */
+function getWideSearchResultsKey(query: SearchQueryJSON): number {
+    const shouldReuseList = query.type === CONST.SEARCH.DATA_TYPES.EXPENSE && !query.groupBy && query.hash >= 0;
+    return shouldReuseList ? getQueryHashes({...query, sortBy: CONST.SEARCH.TABLE_COLUMNS.DATE, sortOrder: CONST.SEARCH.SORT_ORDER.DESC}).primaryHash : query.hash;
+}
+
 /**
  * Returns whether a given string is a date preset (e.g. Last month)
  */
@@ -3904,6 +3910,7 @@ export {
     getRangeQueryValue,
     getQueryHashWithoutFilters,
     getQueryHashes,
+    getWideSearchResultsKey,
     getDefaultFooterCount,
     getFooterSelectionFromQuery,
     getQueryWithFooterSelection,

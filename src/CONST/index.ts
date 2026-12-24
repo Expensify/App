@@ -271,6 +271,7 @@ const EMAIL = {
     SVFG: 'svfg@expensify.com',
     EXPENSIFY_EMAIL_DOMAIN: '@expensify.com',
     EXPENSIFY_TEAM_EMAIL_DOMAIN: '@team.expensify.com',
+    EXPENSIFY_CASH_EMAIL_DOMAIN: '@expensify.cash',
     TEAM: 'team@expensify.com',
     QA_GUIDE: 'qa.guide@team.expensify.com',
 };
@@ -1046,6 +1047,7 @@ const CONST = {
             OPEN: 'OPEN',
             DELETED: 'DELETED',
             LOCKED: 'LOCKED',
+            VALIDATION_FAILED: 'VALIDATION_FAILED',
         },
         MAX_LENGTH: {
             FULL_SSN: 9,
@@ -1082,6 +1084,10 @@ const CONST = {
                 'resultcode.no.dob.available',
                 'resultcode.ssn.issued.prior.to.dob',
             ],
+        },
+        NOC_CODE: {
+            INSUFFICIENT_FUNDS: ['R01', 'R09'] as string[],
+            DEBIT_BLOCKED: ['R05', 'R06', 'R07', 'R08', 'R10', 'R11', 'R16', 'R23', 'R29'] as string[],
         },
     },
     CORPAY_DOCUMENT: {
@@ -1641,6 +1647,7 @@ const CONST = {
             OPEN: 'OPEN',
             DELETED: 'DELETED',
             LOCKED: 'LOCKED',
+            VALIDATION_FAILED: 'VALIDATION_FAILED',
         },
     },
     ENABLE_GLOBAL_REIMBURSEMENTS: {
@@ -3709,6 +3716,7 @@ const CONST = {
         UNAUTHORIZED: 401,
         // When Cloudflare answers with a challenge page instead of the API
         FORBIDDEN: 403,
+        PROXY_AUTHENTICATION_REQUIRED: 407,
         // When Cloudflare throttles
         TOO_MANY_REQUESTS: 429,
         INTERNAL_SERVER_ERROR: 500,
@@ -4976,19 +4984,20 @@ const CONST = {
         TRAVEL_BILLING_SETTLEMENTS_BANK_ACCOUNT_ID: 'travelInvoicingSettlementsBankAccountID',
         FIELD_MAPPING_PREFIX: 'fieldMapping_',
         CARD_PROGRAM_ACCOUNT_PREFIX: 'cardProgramAccount_',
-        SETTLEMENT_STREAM_PREFIX: 'settlementStream_',
     },
 
     /**
      * The UK/EU Expensify Card program settles in GBP or EUR. The backend keeps the settings of each
      * currency under a key made of the card program and the currency.
      */
-    DUALENTRY_SETTLEMENT_STREAM: {
+    ACCOUNTING_SETTLEMENT_STREAM: {
         GBP: 'GB:GBP',
         EUR: 'GB:EUR',
     },
 
-    DUALENTRY_SETTLEMENT_STREAM_SETTING: {
+    ACCOUNTING_SETTLEMENT_STREAM_PREFIX: 'settlementStream_',
+
+    ACCOUNTING_SETTLEMENT_STREAM_SETTING: {
         ENABLED: 'enabled',
         BANK_ACCOUNT_ID: 'bankAccountID',
         CARD_ACCOUNT_ID: 'cardAccountID',
@@ -11038,6 +11047,7 @@ const CONST = {
         HAS_HR_CONNECTION_ERROR: 'hasHRConnectionError',
         HAS_APPROVAL_WORKFLOW_NON_MEMBER_APPROVER: 'hasApprovalWorkflowNonMemberApprover',
         HAS_AGENT_ERRORS: 'hasAgentErrors',
+        HAS_VALIDATION_FAILED_BANK_ACCOUNT: 'hasValidationFailedBankAccount',
         HAS_GMAIL_CONNECTION_ERRORS: 'hasGmailConnectionErrors',
     },
 
@@ -11301,8 +11311,7 @@ const CONST = {
     },
     SKIPPABLE_COLLECTION_MEMBER_IDS: [String(DEFAULT_NUMBER_ID), '-1', 'undefined', 'null', 'NaN'] as string[],
     // Fields copied from live Onyx updates into cached Search snapshots even when absent from the snapshot entry.
-    // Clearing isWaitingOnBankAccount sends null and deletes the key from the snapshot, so a later queued payment must still copy it back.
-    SNAPSHOT_MERGE_KEYS: ['pendingAction', 'pendingFields', 'receipt', 'isWaitingOnBankAccount'] as string[],
+    SNAPSHOT_MERGE_KEYS: ['pendingAction', 'pendingFields', 'receipt'] as string[],
     ACCOUNT_EXECUTIVE_LOGIN: 'Account Executive',
     // Legacy fallback login kept so personal details persisted in Onyx before the "Setup Specialist" → "Account Executive" rename are still excluded after users upgrade
     ACCOUNT_EXECUTIVE_LEGACY_LOGIN: 'Setup Specialist',
