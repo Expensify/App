@@ -78,7 +78,7 @@ jobs:
       - name: Check for new JavaScript files
         run: |
           # The checkout borrows objects from a full mirror. Without this setting git reads every ref of that mirror first, which is slow.
-          git fetch origin "$BASE_REF" --no-tags --depth=1
+          git -c core.alternateRefsCommand=true fetch origin "$BASE_REF" --no-tags --depth=1
 
           # Explanation:
           #  - comm is used to get the intersection between two bash arrays

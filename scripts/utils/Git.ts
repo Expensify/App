@@ -12,7 +12,7 @@ import {promisify} from 'util';
 import {error as logError, warn as logWarn} from './Logger';
 
 // In CI the checkout borrows objects from a full mirror. Without this setting git reads every ref of that mirror before each fetch, which is slow.
-const GIT_FETCH = 'git fetch';
+const GIT_FETCH = 'git -c core.alternateRefsCommand=true fetch';
 
 type ExecOptions = Omit<ExecWithCallbackOptions, 'encoding'> & {cwd?: ExecWithCallbackOptions['cwd']};
 function exec(command: string, options?: ExecOptions) {

@@ -133,7 +133,7 @@ jobs:
           # different trees is the noise this comparison exists to detect. Only its source tree is
           # needed, and a reachable SHA can be fetched bare.
           # The checkout borrows objects from a full mirror. Without this setting git reads every ref of that mirror first, which is slow.
-          git fetch origin "$BASELINE_SHA" --no-tags --depth=1
+          git -c core.alternateRefsCommand=true fetch origin "$BASELINE_SHA" --no-tags --depth=1
           # Files from the baseline, HEAD still on the PR: the PR's changes show as staged, which Jest's --onlyChanged reads.
           git read-tree -u --reset FETCH_HEAD
 

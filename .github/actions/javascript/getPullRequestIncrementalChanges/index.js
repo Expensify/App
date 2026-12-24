@@ -26637,7 +26637,7 @@ var error2 = (...args) => {
 };
 
 // scripts/utils/Git.ts
-var GIT_FETCH = "git fetch";
+var GIT_FETCH = "git -c core.alternateRefsCommand=true fetch";
 function exec(command, options) {
   const optionsWithEncoding = {
     encoding: "utf8",
