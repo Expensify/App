@@ -4,6 +4,8 @@ import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 
+import isIncorporationType from '@pages/ReimbursementAccount/USD/utils/isIncorporationType';
+
 import {callIfAuthenticated} from '@userActions/Session';
 
 import CONST from '@src/CONST';
@@ -15,7 +17,7 @@ import {authTokenTypeSelector} from '@selectors/Session';
 import React, {useState} from 'react';
 import {View} from 'react-native';
 
-import type {BusinessTypeItemType, IncorporationType} from './types';
+import type {BusinessTypeItemType} from './types';
 
 import BusinessTypeSelectorModal from './BusinessTypeSelectorModal';
 
@@ -61,7 +63,7 @@ function BusinessTypePicker({errorText = '', value = '', wrapperStyle, onInputCh
         hidePickerModal(false);
     };
 
-    const title = value ? translate(`businessInfoStep.incorporationType.${value as IncorporationType}`) : '';
+    const title = isIncorporationType(value) ? translate(`businessInfoStep.incorporationType.${value}`) : '';
 
     return (
         <View style={wrapperStyle}>

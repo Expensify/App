@@ -28,6 +28,9 @@ type ReportMetadata = {
     /** Pending expense action for DEW policies (e.g., SUBMIT or APPROVE in progress) */
     pendingExpenseAction?: ValueOf<typeof CONST.EXPENSE_PENDING_ACTION>;
 
+    /** Local request outcomes keyed by action ID, so late responses cannot complete newer feedback. */
+    actionFeedback?: Record<string, {isSettled: boolean; isSuccessful: boolean}>;
+
     /** Highlight flags for transactions just added to this report, keyed `${transactionID}:${flaggedAt}`. */
     pendingNewTransactionIDs?: Record<string, true | null>;
 };

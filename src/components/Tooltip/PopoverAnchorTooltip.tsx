@@ -7,20 +7,18 @@ import React, {useMemo, useRef} from 'react';
 import type {TooltipExtendedProps} from './types';
 
 import BaseTooltip from './BaseTooltip';
+import isTooltipAnchorMatch from './isTooltipAnchorMatch';
 
 function PopoverAnchorTooltip({shouldRender = true, children, ...props}: TooltipExtendedProps) {
     const {isOpen, popoverAnchor} = usePopoverState();
     const tooltipRef = useRef<BoundsObserver>(null);
 
     const isPopoverRelatedToTooltipOpen = useMemo(() => {
-        // eslint-disable-next-line @typescript-eslint/dot-notation
-        const tooltipNode = (tooltipRef.current?.['_childNode'] as Node | undefined) ?? null;
-
-        if (isOpen && popoverAnchor && tooltipNode && ((popoverAnchor instanceof Node && tooltipNode.contains(popoverAnchor)) || tooltipNode === popoverAnchor)) {
-            return true;
+        if (!isOpen) {
+            return false;
         }
 
-        return false;
+        return isTooltipAnchorMatch(tooltipRef.current, popoverAnchor);
     }, [isOpen, popoverAnchor]);
 
     if (!shouldRender || isPopoverRelatedToTooltipOpen) {

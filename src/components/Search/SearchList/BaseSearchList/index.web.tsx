@@ -29,6 +29,7 @@ const STICKY_COLUMN_HEADER_STYLE = toViewStyle({position: 'sticky', top: 0, zInd
 
 function BaseSearchList({
     data,
+    resultsHash,
     columns,
     renderItem,
     onSelectRow,
@@ -64,7 +65,7 @@ function BaseSearchList({
     const [listHeight, setListHeight] = useState(0);
     const [listContentHeight, setListContentHeight] = useState(0);
     const scrollLockStyle = useSearchListScrollLockStyle(listContentHeight - listHeight > 1);
-    const {getOnFocus} = useSearchListFocus({data, onSelectRow, ref, scrollToIndex, flattenedItemsLength, disabledIndexes});
+    const {getOnFocus} = useSearchListFocus({data, resultsHash, onSelectRow, ref, scrollToIndex, flattenedItemsLength, disabledIndexes});
 
     const renderItemWithKeyboardFocus = ({item, index}: {item: SearchListItem; index: number}) => renderItem(item, index, getOnFocus(index));
 
