@@ -2156,6 +2156,7 @@ const SENTRY_LABEL = {
             },
             FLAG_AMOUNTS_OVER_TYPE: 'WorkspaceCategories-FlagAmountsOverType',
             SETTINGS_APPROVER: 'WorkspaceCategories-SettingsApprover',
+            SETTINGS_APPROVER_BACK: 'WorkspaceCategories-SettingsApproverBack',
             SETTINGS_CREATE_RULE: 'WorkspaceCategories-SettingsCreateRule',
             SETTINGS_DELETE: 'WorkspaceCategories-SettingsDelete',
             SETTINGS_DESCRIPTION_HINT: 'WorkspaceCategories-SettingsDescriptionHint',
@@ -2163,6 +2164,7 @@ const SENTRY_LABEL = {
             SETTINGS_NAME: 'WorkspaceCategories-SettingsName',
             SETTINGS_PAYROLL_CODE: 'WorkspaceCategories-SettingsPayrollCode',
             SETTINGS_VISIBLE_TO: 'WorkspaceCategories-SettingsVisibleTo',
+            SETTINGS_VISIBLE_TO_BACK: 'WorkspaceCategories-SettingsVisibleToBack',
             VISIBLE_TO_SAVE: 'WorkspaceCategories-VisibleToSave',
             SETTINGS_RULE_ROW: {
                 FLAG_FOR_REVIEW: 'WorkspaceCategories-SettingsRuleRow-FlagForReview',

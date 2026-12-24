@@ -769,13 +769,13 @@ describe('useSearchKeyParam', () => {
             {
                 isMyExpensesAvailable = true,
                 searchKey,
-                shouldResolveMyExpensesFromQuery,
-            }: {isMyExpensesAvailable?: boolean; searchKey?: string; shouldResolveMyExpensesFromQuery?: boolean} = {},
+                shouldResolveOwnSearchesFromQuery,
+            }: {isMyExpensesAvailable?: boolean; searchKey?: string; shouldResolveOwnSearchesFromQuery?: boolean} = {},
         ) {
             const allSuggestedSearches = getSuggestedSearches(ACCOUNT_ID);
             const suggestedSearches = isMyExpensesAvailable ? allSuggestedSearches : omitSuggestedSearches(allSuggestedSearches, FLAT_NAV_ONLY_SEARCH_KEYS);
             mockSearchScreenFocused({searchKey});
-            return renderHook((currentQuery: string) => useSearchKeyParam(buildSearchQueryJSON(currentQuery), suggestedSearches, {shouldResolveMyExpensesFromQuery}), {initialProps: query});
+            return renderHook((currentQuery: string) => useSearchKeyParam(buildSearchQueryJSON(currentQuery), suggestedSearches, {shouldResolveOwnSearchesFromQuery}), {initialProps: query});
         }
 
         it('resolves the query of the user to My expenses when the user has it', () => {
@@ -881,17 +881,29 @@ describe('useSearchKeyParam', () => {
         it('does not resolve the query of the user to My expenses when the caller does not trust the role', () => {
             // Given My expenses is still offered, but the role of the user may be stale, so the caller turns the derivation off
             // When the user's own expenses query is opened without a search key
-            const {result} = renderWithSuggestedSearches(myExpensesQuery, {shouldResolveMyExpensesFromQuery: false});
+            const {result} = renderWithSuggestedSearches(myExpensesQuery, {shouldResolveOwnSearchesFromQuery: false});
 
             // Then it is plain Expenses, so a user who may not have My expenses gets no route param, stored query or tab for it
             expect(result.current.currentSearchKey).toBe(CONST.SEARCH.SEARCH_KEYS.EXPENSES);
             expect(getRouteSearchKey()).toBe(CONST.SEARCH.SEARCH_KEYS.EXPENSES);
         });
 
+        it('does not resolve the query of the user to My reports when the caller does not trust the role', () => {
+            // Given My reports is still offered, but the role of the user may be stale, so the caller turns the derivation off
+            const myReportsQuery = getSuggestedSearches(ACCOUNT_ID)[CONST.SEARCH.SEARCH_KEYS.MY_REPORTS].searchQuery;
+
+            // When the user's own reports query is opened without a search key
+            const {result} = renderWithSuggestedSearches(myReportsQuery, {shouldResolveOwnSearchesFromQuery: false});
+
+            // Then it is plain Reports, as My reports is offered to the same users as My expenses and has the same risk of a stale role
+            expect(result.current.currentSearchKey).toBe(CONST.SEARCH.SEARCH_KEYS.REPORTS);
+            expect(getRouteSearchKey()).toBe(CONST.SEARCH.SEARCH_KEYS.REPORTS);
+        });
+
         it('keeps an existing My expenses search key when the caller does not trust the role', () => {
             // Given a My expenses link opened while the role may be stale, so the caller turns the derivation off
             // When the link arrives with its search key
-            const {result} = renderWithSuggestedSearches(myExpensesQuery, {searchKey: MY_EXPENSES_KEY, shouldResolveMyExpensesFromQuery: false});
+            const {result} = renderWithSuggestedSearches(myExpensesQuery, {searchKey: MY_EXPENSES_KEY, shouldResolveOwnSearchesFromQuery: false});
 
             // Then the key stays, because it is still offered and replacing it with Expenses would never be taken back
             expect(result.current.currentSearchKey).toBe(MY_EXPENSES_KEY);
@@ -901,7 +913,7 @@ describe('useSearchKeyParam', () => {
 
         it('does not return My expenses from getSearchKeyForQuery when the caller does not trust the role', () => {
             // Given My expenses is still offered, but the derivation is turned off
-            const {result} = renderWithSuggestedSearches(otherPersonQuery, {shouldResolveMyExpensesFromQuery: false});
+            const {result} = renderWithSuggestedSearches(otherPersonQuery, {shouldResolveOwnSearchesFromQuery: false});
 
             // When the key of the user's own expenses query is asked for
             const searchKey = result.current.getSearchKeyForQuery(buildSearchQueryJSON(myExpensesQuery));
@@ -915,7 +927,7 @@ describe('useSearchKeyParam', () => {
             mockOnyx({[ONYXKEYS.SAVED_SEARCHES]: {[SAVED_SEARCH_ID]: {query: myExpensesQuery, name: 'My expenses'}}});
 
             // When its query is opened without a search key
-            const {result} = renderWithSuggestedSearches(myExpensesQuery, {shouldResolveMyExpensesFromQuery: false});
+            const {result} = renderWithSuggestedSearches(myExpensesQuery, {shouldResolveOwnSearchesFromQuery: false});
 
             // Then the saved search is the one that is active, as for a user without My expenses
             expect(result.current.currentSearchKey).toBe(savedSearchIDToSearchKey(SAVED_SEARCH_ID));
