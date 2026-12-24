@@ -269,7 +269,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
     const details: Partial<PersonalDetails> = memberPersonalDetails ?? {};
     const fallbackIcon = details.fallbackIcon ?? '';
     const memberAvatarSource = details.avatar ?? (memberLogin ? getDefaultAvatarURL({accountID, accountEmail: addSMSDomainIfPhoneNumber(memberLogin)}) : undefined);
-    const displayName = temporaryGetDisplayNameOrDefault({passedPersonalDetails: details, translate, formatPhoneNumber});
+    const displayName = temporaryGetDisplayNameOrDefault({passedPersonalDetails: details, defaultValue: formatPhoneNumber(memberLogin), translate, formatPhoneNumber});
     const isSelectedMemberOwner = policy?.owner === details.login;
     const isSelectedMemberCurrentUser = accountID === currentUserAccountID;
     const isCurrentUserAdmin = policy?.employeeList?.[currentUserLogin]?.role === CONST.POLICY.ROLE.ADMIN;
@@ -419,7 +419,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
     const memberBankName = memberBankNameKey ? CONST.BANK_NAMES_USER_FRIENDLY[memberBankNameKey] : memberBankAccount?.bankName || translate('common.bankAccount');
 
     const isApprover = isPolicyApprover(policy, memberLogin) || isApproverOfOutstandingPolicyReports(accountID, outstandingReportsForPolicy, privateIsArchivedMap);
-    const isTechnicalContact = policy?.technicalContact === details?.login;
+    const isTechnicalContact = !!memberLogin && policy?.technicalContact === memberLogin;
     const exporters = [
         policy?.connections?.intacct?.config?.export?.exporter,
         policy?.connections?.quickbooksDesktop?.config?.export?.exporter,
@@ -427,21 +427,21 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
         policy?.connections?.xero?.config?.export?.exporter,
         policy?.connections?.netsuite?.options?.config?.exporter,
     ];
-    const isUserExporter = exporters.includes(details.login);
+    const isUserExporter = !!memberLogin && exporters.includes(memberLogin);
 
     // Says who takes over from the member as technical contact, exporter or approver. It's shown under the Expensify Card warning when there is one.
     let ownerReplacementNotice: string | undefined;
-    if (isTechnicalContact) {
+    if (!hasBlockingCardExpenses && isTechnicalContact) {
         ownerReplacementNotice = translate('workspace.people.removeMemberPromptTechContact', {
             memberName: displayName,
             workspaceOwner: policyOwnerDisplayName,
         });
-    } else if (isUserExporter) {
+    } else if (!hasBlockingCardExpenses && isUserExporter) {
         ownerReplacementNotice = translate('workspace.people.removeMemberPromptExporter', {
             memberName: displayName,
             workspaceOwner: policyOwnerDisplayName,
         });
-    } else if (isApprover) {
+    } else if (!hasBlockingCardExpenses && isApprover) {
         ownerReplacementNotice = translate('workspace.people.removeMemberPromptApprover', displayName, policyOwnerDisplayName);
     }
 
@@ -475,7 +475,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
         removeMembers(policy, [memberLogin], {[memberLogin]: accountID});
         const previousEmployeesCount = Object.keys(policy?.employeeList ?? {}).length;
         const remainingEmployeeCount = previousEmployeesCount - 1;
-        if (remainingEmployeeCount === 1 && policy?.preventSelfApproval) {
+        if (!hasBlockingCardExpenses && remainingEmployeeCount === 1 && policy?.preventSelfApproval) {
             // We can't let the "Prevent Self Approvals" enabled if there's only one workspace user
             setPolicyPreventSelfApproval(policyID, false, policy.preventSelfApproval);
         }
@@ -485,7 +485,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
         // Fall back to the policy owner, so submitters are still reassigned when personal details aren't loaded.
         const ownerEmail = ownerDetails?.login ?? policy?.owner;
 
-        if (memberLogin && ownerEmail) {
+        if (!hasBlockingCardExpenses && memberLogin && ownerEmail) {
             saveApprovalWorkflowsOnApproversRemoval({
                 policy,
                 approvalWorkflows,

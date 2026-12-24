@@ -269,6 +269,16 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
     const isProvisionedForTravel = isWorkspaceProvisionedForTravel(policy?.travelSettings);
     const canSelectMultiple = canWriteMembers && (shouldUseNarrowLayout ? isMobileSelectionModeEnabled : true);
 
+    const blockedEmployees = selectedEmployees.filter((email) => hasBlockingExpensifyCardExpenses(policy, email));
+    const removableEmployees = selectedEmployees.filter((email) => !hasBlockingExpensifyCardExpenses(policy, email));
+    // Mixed requests skip blocked members so the server can remove the others. If everyone is blocked, the server returns its own error.
+    const employeesToRemove = removableEmployees.length > 0 ? removableEmployees : selectedEmployees;
+    const employeesToSkip = removableEmployees.length > 0 ? blockedEmployees : [];
+    // Members without loaded personal details still have a login in the workspace.
+    const getMemberDisplayName = (email: string) =>
+        getDisplayNameForParticipant({accountID: policyMemberEmailsToAccountIDs[email], formatPhoneNumber, shouldFallbackToHidden: false}) || formatPhoneNumber(email);
+    const getBlockedMemberError = (email: string) => translate('workspace.people.error.removeBlockedByExpensifyCardExpenses', {email: formatPhoneNumber(email)});
+
     // Says who takes over from a selected approver or exporter. It's shown under the Expensify Card warning when there is one.
     let ownerReplacementNotice: string | undefined;
     const hiddenText = translate('common.hidden');
@@ -276,7 +286,7 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
     // and the outstanding reports for each selected member.
     const policyApproverLogins = getPolicyApproverLogins(policy, rulesCollection);
     const outstandingReportApproverAccountIDs = getApproverAccountIDsOfOutstandingPolicyReports(outstandingReportsForPolicy, privateIsArchivedMap);
-    const approverEmail = selectedEmployees.find(
+    const approverEmail = removableEmployees.find(
         (selectedEmployee) => policyApproverLogins.has(selectedEmployee) || outstandingReportApproverAccountIDs.has(policyMemberEmailsToAccountIDs[selectedEmployee]),
     );
     if (approverEmail) {
@@ -296,7 +306,7 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
         );
     } else {
         const exporters = getConnectionExporters(policy);
-        const userExporter = selectedEmployees.find((selectedEmployee) => exporters.includes(selectedEmployee));
+        const userExporter = removableEmployees.find((selectedEmployee) => exporters.includes(selectedEmployee));
         if (userExporter) {
             const exporterAccountID = policyMemberEmailsToAccountIDs[userExporter];
             ownerReplacementNotice = translate('workspace.people.removeMemberPromptExporter', {
@@ -316,8 +326,8 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
     const confirmModalPrompt =
         ownerReplacementNotice ??
         translate('workspace.people.removeMembersPrompt', {
-            count: selectedEmployees.length,
-            memberName: formatPhoneNumber(employeePersonalDetails[selectedEmployees.at(0) ?? '']?.displayName ?? ''),
+            count: employeesToRemove.length,
+            memberName: getMemberDisplayName(employeesToRemove.at(0) ?? ''),
         });
 
     /**
@@ -336,15 +346,15 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
      * Remove selected users from the workspace
      * Please see https://github.com/Expensify/App/blob/main/README.md#Security for more details
      */
-    const removeUsers = (employeesToRemove: string[], blockedEmployees: string[]) => {
+    const removeUsers = () => {
         // Fall back to the employeeList email and policy owner, so submitters are still reassigned when personal
         // details aren't loaded. Skipping it would leave them submitting to someone no longer on the workspace.
         const ownerEmail = ownerDetails?.login ?? policy?.owner;
-        if (ownerEmail) {
+        if (ownerEmail && removableEmployees.length > 0) {
             saveApprovalWorkflowsOnApproversRemoval({
                 policy,
                 approvalWorkflows,
-                removedMemberEmails: employeesToRemove,
+                removedMemberEmails: removableEmployees,
                 ownerEmail,
                 ownerDetails,
                 rules: rulesCollection,
@@ -354,7 +364,7 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
         }
 
         setSelectedEmployees([]);
-        const blockedMemberErrors = Object.fromEntries(blockedEmployees.map((email) => [email, translate('workspace.people.error.removeBlockedByExpensifyCardExpenses', {email})]));
+        const blockedMemberErrors = Object.fromEntries(employeesToSkip.map((email) => [email, getBlockedMemberError(email)]));
         removeMembers(policy, employeesToRemove, policyMemberEmailsToAccountIDs, blockedMemberErrors);
     };
 
@@ -368,22 +378,11 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
             return;
         }
 
-        // A member whose personal details haven't loaded has no accountID here, so fall back to their email, as their row does, rather than leaving the name blank
-        const getMemberDisplayName = (email: string) =>
-            getDisplayNameForParticipant({accountID: policyMemberEmailsToAccountIDs[email], formatPhoneNumber, shouldFallbackToHidden: false}) || formatPhoneNumber(email);
-        const blockedEmployees = selectedEmployees.filter((email) => hasBlockingExpensifyCardExpenses(policy, email));
-        const removableEmployees = selectedEmployees.filter((email) => !hasBlockingExpensifyCardExpenses(policy, email));
-        // Blocked members are only left out of the request when others are removed with them, so the request doesn't fail for everyone.
-        // When every selected member is blocked, they are sent anyway and the server rejects them with its own error.
-        const hasRemovableEmployees = removableEmployees.length > 0;
-        const employeesToRemove = hasRemovableEmployees ? removableEmployees : selectedEmployees;
-        const employeesToSkip = hasRemovableEmployees ? blockedEmployees : [];
-
         const employeesLosingExpensifyCard = removableEmployees.filter((email) => willRemovalDeactivateExpensifyCard(policy, email));
-        let title = translate('workspace.people.removeMembersTitle', {count: selectedEmployees.length});
+        let title = translate('workspace.people.removeMembersTitle', {count: employeesToRemove.length});
         let prompt: ReactNode = confirmModalPrompt;
         // Losing a card can't be undone, so its warning comes first, followed by the approver or exporter notice
-        if (employeesLosingExpensifyCard.length > 0 && selectedEmployees.length === 1) {
+        if (employeesLosingExpensifyCard.length > 0 && employeesToRemove.length === 1) {
             const memberName = getMemberDisplayName(employeesLosingExpensifyCard.at(0) ?? '');
             title = translate('workspace.people.removeMemberWithNameTitle', {memberName});
             prompt = (
@@ -394,16 +393,36 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
         } else if (employeesLosingExpensifyCard.length > 0) {
             // The "others" sentence says they have no card or keep it through another workspace. That isn't true of blocked members, so only members being removed count toward hasOthers.
             const hasOthers = employeesLosingExpensifyCard.length < removableEmployees.length;
-            title = translate('workspace.people.removeMembersWithCountTitle', {count: selectedEmployees.length});
+            title = translate('workspace.people.removeMembersWithCountTitle', {count: employeesToRemove.length});
             prompt = (
                 <BulkActionConfirmationPrompt
                     message={translate(
                         hasOthers ? 'workspace.people.removeMembersPromptExpensifyCardDeactivationWithOthers' : 'workspace.people.removeMembersPromptExpensifyCardDeactivation',
                     )}
-                    consequences={employeesLosingExpensifyCard.map(getMemberDisplayName)}
+                    consequences={employeesLosingExpensifyCard.map((email) => {
+                        const name = getMemberDisplayName(email);
+                        const login = formatPhoneNumber(email);
+                        return name === login ? login : `${name} (${login})`;
+                    })}
                 >
                     {!!ownerReplacementNotice && <Text style={styles.mt3}>{ownerReplacementNotice}</Text>}
                 </BulkActionConfirmationPrompt>
+            );
+        }
+
+        if (employeesToSkip.length > 0) {
+            prompt = (
+                <View>
+                    {typeof prompt === 'string' ? <Text>{prompt}</Text> : prompt}
+                    {employeesToSkip.map((email) => (
+                        <Text
+                            key={email}
+                            style={styles.mt3}
+                        >
+                            {getBlockedMemberError(email)}
+                        </Text>
+                    ))}
+                </View>
             );
         }
 
@@ -419,7 +438,7 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
                 return;
             }
 
-            removeUsers(employeesToRemove, employeesToSkip);
+            removeUsers();
         });
     };
 

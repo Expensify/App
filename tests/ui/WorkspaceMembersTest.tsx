@@ -18,6 +18,7 @@ import type ResponsiveLayoutResult from '@hooks/useResponsiveLayout/types';
 import * as Modal from '@libs/actions/Modal';
 import * as Member from '@libs/actions/Policy/Member';
 import * as Policy from '@libs/actions/Policy/Policy';
+import * as Workflow from '@libs/actions/Workflow';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigator';
@@ -887,13 +888,13 @@ describe('WorkspaceMembers', () => {
             return texts;
         };
 
-        const removeSelectedMembers = async (memberNames: string[]) => {
+        const removeSelectedMembers = async (memberNames: string[], alreadySelectedCount = 0) => {
             await screen.findByText(ADMIN_OPTION);
             for (const memberName of memberNames) {
                 selectCheckboxByMemberName(memberName);
             }
             await openBulkActions();
-            const removeMenuItem = screen.getByText(TestHelper.translateLocal('workspace.people.removeMembersTitle', {count: memberNames.length}));
+            const removeMenuItem = screen.getByText(TestHelper.translateLocal('workspace.people.removeMembersTitle', {count: memberNames.length + alreadySelectedCount}));
             fireEvent.press(removeMenuItem, {nativeEvent: {}, type: 'press', target: removeMenuItem, currentTarget: removeMenuItem});
             await waitForBatchedUpdatesWithAct();
         };
@@ -997,8 +998,8 @@ describe('WorkspaceMembers', () => {
             const options = showConfirmModal.mock.calls.at(0)?.[0];
             expect(getPromptTexts(options?.prompt)).toEqual([
                 TestHelper.translateLocal('workspace.people.removeMembersPromptExpensifyCardDeactivation'),
-                'Admin User',
-                'Member User',
+                `Admin User (${adminEmail})`,
+                `Member User (${userEmail})`,
                 TestHelper.translateLocal('workspace.people.removeMembersWarningPrompt', 'Admin User', 'Owner User'),
             ]);
 
@@ -1023,7 +1024,11 @@ describe('WorkspaceMembers', () => {
             expect(showConfirmModal).toHaveBeenCalledTimes(1);
             const options = showConfirmModal.mock.calls.at(0)?.[0];
             expect(options?.title).toBe(TestHelper.translateLocal('workspace.people.removeMembersWithCountTitle', {count: 2}));
-            expect(getPromptTexts(options?.prompt)).toEqual([TestHelper.translateLocal('workspace.people.removeMembersPromptExpensifyCardDeactivation'), 'Auditor User', 'Member User']);
+            expect(getPromptTexts(options?.prompt)).toEqual([
+                TestHelper.translateLocal('workspace.people.removeMembersPromptExpensifyCardDeactivation'),
+                `Auditor User (${auditorEmail})`,
+                `Member User (${userEmail})`,
+            ]);
 
             unmount();
             confirmModalSpy.mockRestore();
@@ -1041,7 +1046,10 @@ describe('WorkspaceMembers', () => {
 
             // Then only the auditor is listed, and the prompt explains why the other member isn't
             const options = showConfirmModal.mock.calls.at(0)?.[0];
-            expect(getPromptTexts(options?.prompt)).toEqual([TestHelper.translateLocal('workspace.people.removeMembersPromptExpensifyCardDeactivationWithOthers'), 'Auditor User']);
+            expect(getPromptTexts(options?.prompt)).toEqual([
+                TestHelper.translateLocal('workspace.people.removeMembersPromptExpensifyCardDeactivationWithOthers'),
+                `Auditor User (${auditorEmail})`,
+            ]);
 
             unmount();
             confirmModalSpy.mockRestore();
@@ -1063,7 +1071,11 @@ describe('WorkspaceMembers', () => {
 
             // Then the warning lists only the auditor, without saying the blocked member has no card or keeps it through another workspace
             const options = showConfirmModal.mock.calls.at(0)?.[0];
-            expect(getPromptTexts(options?.prompt)).toEqual([TestHelper.translateLocal('workspace.people.removeMembersPromptExpensifyCardDeactivation'), 'Auditor User']);
+            expect(options?.title).toBe(TestHelper.translateLocal('workspace.people.removeMemberWithNameTitle', {memberName: 'Auditor User'}));
+            expect(getPromptTexts(options?.prompt)).toEqual([
+                TestHelper.translateLocal('workspace.people.removeMemberPromptExpensifyCardDeactivation', {memberName: 'Auditor User'}),
+                TestHelper.translateLocal('workspace.people.error.removeBlockedByExpensifyCardExpenses', {email: userEmail}),
+            ]);
 
             // And only the auditor is removed, with the blocked member passed along so their row can say why they stayed
             expect(removeMembersSpy).toHaveBeenCalledWith(expect.objectContaining({id: policy.id}), [auditorEmail], expect.anything(), {
@@ -1077,20 +1089,133 @@ describe('WorkspaceMembers', () => {
 
         it('sends the members to the server when every selected member is blocked by Expensify Card expenses', async () => {
             // Given the member's Expensify Card expenses block removing them, even though their card would also be deactivated
-            await flagMembers({[userEmail]: {hasBlockingExpensifyCardExpenses: true, hasExpensifyCardToDeactivateOnRemoval: true}});
+            await flagMembers({[adminEmail]: {hasBlockingExpensifyCardExpenses: true, hasExpensifyCardToDeactivateOnRemoval: true}});
+            const saveWorkflowsSpy = jest.spyOn(Workflow, 'saveApprovalWorkflowsOnApproversRemoval').mockImplementation(() => {});
             const removeMembersSpy = jest.spyOn(Member, 'removeMembers').mockImplementation(() => {});
             const {showConfirmModal, confirmModalSpy} = mockConfirmModal(ModalActions.CONFIRM);
             const {unmount} = renderPage(SCREENS.WORKSPACE.MEMBERS, {policyID: policy.id});
             await waitForBatchedUpdatesWithAct();
 
             // When the admin removes only that member and confirms
-            await removeSelectedMembers(['Member']);
+            await removeSelectedMembers(['Admin']);
 
             // Then the usual prompt shows instead of the card warning, which would name the member in its title, since the server keeps the member and their card
             expect(showConfirmModal).toHaveBeenCalledWith(expect.objectContaining({title: TestHelper.translateLocal('workspace.people.removeMembersTitle', {count: 1})}));
 
             // And the member is sent to the server, which rejects them with its own error
-            expect(removeMembersSpy).toHaveBeenCalledWith(expect.objectContaining({id: policy.id}), [userEmail], expect.anything(), {});
+            expect(removeMembersSpy).toHaveBeenCalledWith(expect.objectContaining({id: policy.id}), [adminEmail], expect.anything(), {});
+
+            expect(saveWorkflowsSpy).not.toHaveBeenCalled();
+            expect(showConfirmModal.mock.calls.at(0)?.[0]?.prompt).toBe(TestHelper.translateLocal('workspace.people.removeMembersPrompt', {count: 1, memberName: 'Admin User'}));
+
+            unmount();
+            saveWorkflowsSpy.mockRestore();
+            removeMembersSpy.mockRestore();
+            confirmModalSpy.mockRestore();
+        });
+
+        it.each([false, true])('excludes a skipped approver from the removal notice, with card deactivation: %s', async (willDeactivateCard) => {
+            // Given a blocked approver and a removable member, only the removable member can lose access
+            await flagMembers({
+                [adminEmail]: {hasBlockingExpensifyCardExpenses: true},
+                [userEmail]: {hasExpensifyCardToDeactivateOnRemoval: willDeactivateCard},
+            });
+            const saveWorkflowsSpy = jest.spyOn(Workflow, 'saveApprovalWorkflowsOnApproversRemoval').mockImplementation(() => {});
+            const removeMembersSpy = jest.spyOn(Member, 'removeMembers').mockImplementation(() => {});
+            const {showConfirmModal, confirmModalSpy} = mockConfirmModal(ModalActions.CONFIRM);
+            const {unmount} = renderPage(SCREENS.WORKSPACE.MEMBERS, {policyID: policy.id});
+            await waitForBatchedUpdatesWithAct();
+
+            // When both are selected and removal is confirmed
+            await removeSelectedMembers(['Admin', 'Member']);
+
+            // Then the modal describes one removal and explains why the approver stays
+            const options = showConfirmModal.mock.calls.at(0)?.[0];
+            expect(options?.title).toBe(
+                willDeactivateCard
+                    ? TestHelper.translateLocal('workspace.people.removeMemberWithNameTitle', {memberName: 'Member User'})
+                    : TestHelper.translateLocal('workspace.people.removeMembersTitle', {count: 1}),
+            );
+            expect(getPromptTexts(options?.prompt)).toEqual([
+                willDeactivateCard
+                    ? TestHelper.translateLocal('workspace.people.removeMemberPromptExpensifyCardDeactivation', {memberName: 'Member User'})
+                    : TestHelper.translateLocal('workspace.people.removeMembersPrompt', {count: 1, memberName: 'Member User'}),
+                TestHelper.translateLocal('workspace.people.error.removeBlockedByExpensifyCardExpenses', {email: adminEmail}),
+            ]);
+            expect(saveWorkflowsSpy).toHaveBeenCalledWith(expect.objectContaining({removedMemberEmails: [userEmail]}));
+            expect(removeMembersSpy).toHaveBeenCalledWith(expect.anything(), [userEmail], expect.anything(), {
+                [adminEmail]: TestHelper.translateLocal('workspace.people.error.removeBlockedByExpensifyCardExpenses', {email: adminEmail}),
+            });
+
+            unmount();
+            saveWorkflowsSpy.mockRestore();
+            removeMembersSpy.mockRestore();
+            confirmModalSpy.mockRestore();
+        });
+
+        it('distinguishes cardholders with identical display names by their logins', async () => {
+            // Given two cardholders with the same display name
+            await flagMembers({
+                [auditorEmail]: {hasExpensifyCardToDeactivateOnRemoval: true},
+                [userEmail]: {hasExpensifyCardToDeactivateOnRemoval: true},
+            });
+            await act(async () => {
+                await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+                    [auditorAccountID]: {displayName: 'Same Name'},
+                    [userAccountID]: {displayName: 'Same Name'},
+                });
+            });
+            const {showConfirmModal, confirmModalSpy} = mockConfirmModal(ModalActions.CLOSE);
+            const {unmount} = renderPage(SCREENS.WORKSPACE.MEMBERS, {policyID: policy.id});
+            await waitForBatchedUpdatesWithAct();
+
+            // When both cardholders are selected for removal
+            for (const email of [auditorEmail, userEmail]) {
+                const row = screen.getByLabelText(new RegExp(`^Same Name, ${email}`));
+                fireEvent.press(within(row).getByLabelText(TestHelper.translateLocal('common.select')));
+            }
+            await removeSelectedMembers([], 2);
+
+            // Then both identities are distinct in the rendered list
+            const options = showConfirmModal.mock.calls.at(0)?.[0];
+            expect(getPromptTexts(options?.prompt)).toEqual([
+                TestHelper.translateLocal('workspace.people.removeMembersPromptExpensifyCardDeactivation'),
+                `Same Name (${auditorEmail})`,
+                `Same Name (${userEmail})`,
+            ]);
+
+            unmount();
+            confirmModalSpy.mockRestore();
+        });
+
+        it('formats a skipped phone login in both the confirmation and the row error', async () => {
+            // Given a phone member whose card expenses prevent removal
+            const phoneLogin = `+15005550006${CONST.SMS.DOMAIN}`;
+            const formattedPhone = TestHelper.formatPhoneNumber(phoneLogin);
+            const phoneAccountID = 5555;
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {
+                    employeeList: {[phoneLogin]: {role: CONST.POLICY.ROLE.USER, hasBlockingExpensifyCardExpenses: true}},
+                });
+                await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+                    [phoneAccountID]: TestHelper.buildPersonalDetails(phoneLogin, phoneAccountID, 'Phone'),
+                });
+            });
+            const removeMembersSpy = jest.spyOn(Member, 'removeMembers').mockImplementation(() => {});
+            const {showConfirmModal, confirmModalSpy} = mockConfirmModal(ModalActions.CONFIRM);
+            const {unmount} = renderPage(SCREENS.WORKSPACE.MEMBERS, {policyID: policy.id});
+            await waitForBatchedUpdatesWithAct();
+
+            // When the phone member and a removable member are selected together
+            const row = screen.getByLabelText(/^Phone User,/);
+            fireEvent.press(within(row).getByLabelText(TestHelper.translateLocal('common.select')));
+            await removeSelectedMembers(['Member'], 1);
+
+            // Then the error shows a formatted phone number while the data remains keyed by login
+            const blockedError = TestHelper.translateLocal('workspace.people.error.removeBlockedByExpensifyCardExpenses', {email: formattedPhone});
+            expect(getPromptTexts(showConfirmModal.mock.calls.at(0)?.[0]?.prompt)).toContain(blockedError);
+            expect(removeMembersSpy).toHaveBeenCalledWith(expect.anything(), [userEmail], expect.anything(), {[phoneLogin]: blockedError});
+            expect(blockedError).not.toContain(CONST.SMS.DOMAIN);
 
             unmount();
             removeMembersSpy.mockRestore();

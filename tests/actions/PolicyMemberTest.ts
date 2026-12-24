@@ -1801,10 +1801,18 @@ describe('actions/PolicyMember', () => {
 
             // When the admin removes both, and the page passes the blocked member separately
             const blockedError = TestHelper.translateLocal('workspace.people.error.removeBlockedByExpensifyCardExpenses', {email: blockedEmail});
+            mockFetch.pause();
             Member.removeMembers(policy, [removableEmail], {[removableEmail]: removableAccountID}, {[blockedEmail]: blockedError});
             await waitForBatchedUpdates();
 
-            // Then only the removable member is sent, since sending the blocked one would fail the whole request
+            // Then the blocked row is already pending while the request is queued, so its role cannot be edited
+            const pendingPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
+            expect(pendingPolicy?.employeeList?.[blockedEmail]?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
+            expect(pendingPolicy?.employeeList?.[blockedEmail]?.errors).toBeUndefined();
+            await mockFetch.resume();
+            await waitForBatchedUpdates();
+
+            // And only the removable member is sent, since sending the blocked one would fail the whole request
             TestHelper.expectAPICommandToHaveBeenCalledWith(WRITE_COMMANDS.DELETE_MEMBERS_FROM_WORKSPACE, 0, {policyID, emailList: removableEmail});
 
             // And the removable member is gone, while the blocked member stays with an error that says why
@@ -1814,6 +1822,14 @@ describe('actions/PolicyMember', () => {
             expect(blockedMember?.role).toBe(CONST.POLICY.ROLE.USER);
             expect(blockedMember?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
             expect(Object.values(blockedMember?.errors ?? {})).toEqual([blockedError]);
+
+            // Dismissing the failed removal keeps the member and clears the pending state
+            Member.clearDeleteMemberError(policyID, blockedEmail);
+            await waitForBatchedUpdates();
+            const clearedPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
+            expect(clearedPolicy?.employeeList?.[blockedEmail]?.role).toBe(CONST.POLICY.ROLE.USER);
+            expect(clearedPolicy?.employeeList?.[blockedEmail]?.pendingAction).toBeFalsy();
+            expect(clearedPolicy?.employeeList?.[blockedEmail]?.errors).toBeFalsy();
         });
 
         it('shows why blocked members stayed when the removal of the others fails', async () => {
