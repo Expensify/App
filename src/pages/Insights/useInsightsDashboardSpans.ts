@@ -45,7 +45,7 @@ type UseInsightsDashboardSpansParams = {
     isDashboardVisible: boolean;
     isOffline: boolean;
 
-    /** Whether the charts still have to be built, so the spans run on although the data is there */
+    /** Whether the charts still have to be built, so the spans run on although the data or an earlier failure is there */
     isChartBuildPending: boolean;
 
     /** Counts the requests the dashboard sent while a failure was stored. */
@@ -140,8 +140,9 @@ function useInsightsDashboardSpans({
         const tabVisit = tabSpan && tabSpan !== previousTabVisit?.span ? {span: tabSpan, startType: getTabStartType(isContentVisible, hasShownContentRef.current)} : previousTabVisit;
         tabVisitRef.current = tabVisit;
 
-        // The cache state and start type above depend only on the data, so a load that has its data but waits for the build still counts as warm
-        if (isContentVisible && isChartBuildPending) {
+        // The cache state and start type above depend only on the data, so a load that has its data but waits for the build still counts as warm.
+        // The request also waits for the build, so a failure on screen until then is an earlier one that the request can still replace.
+        if (isChartBuildPending) {
             return;
         }
         if (isContentVisible) {

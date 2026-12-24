@@ -138,6 +138,44 @@ describe('useInsightsDashboardSpans', () => {
             expect(getAttributes(span)).not.toHaveProperty(ATTRIBUTE_CANCELED);
         });
 
+        it.each([
+            ['content load', INSIGHTS_DASHBOARD_STATE.ERROR, CONTENT_LOAD_SPAN, startContentLoadSpan],
+            ['content load', INSIGHTS_DASHBOARD_STATE.STALE, CONTENT_LOAD_SPAN, startContentLoadSpan],
+            ['tab', INSIGHTS_DASHBOARD_STATE.ERROR, TAB_SPAN, startTabSpan],
+            ['tab', INSIGHTS_DASHBOARD_STATE.STALE, TAB_SPAN, startTabSpan],
+        ])('keeps the %s span of a dashboard opened with a stored %s failure until its retry settles', (_spanDescription, state, spanName, startTestedSpan) => {
+            // Given a dashboard with a failure stored by an earlier request, opened by a tap while its charts are not built yet
+            const failureRetryCountRef = {current: 0};
+            const span = startTestedSpan();
+            const {rerender} = renderSpans(buildParams({state, failureRetryCountRef, isChartBuildPending: true}));
+
+            // Then the span keeps running, because the retry is only sent after the build and the stored failure is not its result
+            expect(getSpan(spanName)).toBe(span);
+
+            // When the charts are built, the retry is sent and its data arrives
+            failureRetryCountRef.current += 1;
+            rerender(buildParams({state, failureRetryCountRef}));
+            rerender(buildParams({state: EMPTY, failureRetryCountRef}));
+
+            // Then the span ends as a timed load, because the retry succeeded
+            expect(getSpan(spanName)).toBeUndefined();
+            expect(getAttributes(span)).toMatchObject({[ATTRIBUTE_DASHBOARD]: SPEND});
+            expect(getAttributes(span)).not.toHaveProperty(ATTRIBUTE_CANCELED);
+        });
+
+        it('cancels the span after the build when no retry replaces the stored failure', () => {
+            // Given a dashboard with a stored failure, opened by a tap while its charts are not built yet
+            const span = startTabSpan();
+            const {rerender} = renderSpans(buildParams({state: INSIGHTS_DASHBOARD_STATE.ERROR, isChartBuildPending: true}));
+
+            // When the charts are built without a retry being sent
+            rerender(buildParams({state: INSIGHTS_DASHBOARD_STATE.ERROR}));
+
+            // Then the span is canceled, because nothing is left that could show the content
+            expect(getSpan(TAB_SPAN)).toBeUndefined();
+            expect(getAttributes(span)).toMatchObject({[ATTRIBUTE_CANCELED]: true});
+        });
+
         it('ends the tab span as a warm start only after the charts are built', () => {
             // Given a tap on the Insights tab
             const span = startTabSpan();
