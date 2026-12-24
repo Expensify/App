@@ -52,10 +52,6 @@ type AddressFieldsProviderProps = ForwardedFSClassProps & {
 
 const AddressFieldsContext = createContext<AddressFieldsContextValue | null>(null);
 
-function isCountry(country: string): country is Country {
-    return country in CONST.ALL_COUNTRIES;
-}
-
 function AddressFieldsProvider({inputKeys, defaultValues, values, errors, shouldSaveDraft = false, onCountryChange, forwardedFSClass, children}: AddressFieldsProviderProps) {
     const savedCountry = defaultValues?.country;
     // A missing country starts as the US. A saved value that is not a country code picks no country, so it gets no zip format, as before, and the state field shows its default list
@@ -66,7 +62,7 @@ function AddressFieldsProvider({inputKeys, defaultValues, values, errors, should
     const [countryInEditMode, setCountryInEditMode] = useState<Country | ''>('');
 
     const changeCountry = (country: unknown, pickedAddress?: PickedAddress) => {
-        if (typeof country === 'string' && isCountry(country)) {
+        if (typeof country === 'string' && isCountryCode(country)) {
             setCountryInEditMode(country);
         }
         onCountryChange?.(country, pickedAddress);
