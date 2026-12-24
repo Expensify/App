@@ -107,13 +107,13 @@ const RootStack = createRootStackNavigator<AuthScreensParamList>();
 // https://reactnavigation.org/docs/navigation-events/
 const modalScreenListeners = {
     focus: () => {
-        Modal.setModalVisibility(true, CONST.MODAL.MODAL_TYPE.RIGHT_DOCKED);
+        Modal.setModalScreenVisibility(true);
     },
     blur: () => {
-        Modal.setModalVisibility(false);
+        Modal.setModalScreenVisibility(false);
     },
     beforeRemove: () => {
-        Modal.setModalVisibility(false);
+        Modal.setModalScreenVisibility(false);
         Modal.willAlertModalBecomeVisible(false);
     },
 };
@@ -168,7 +168,11 @@ function AuthScreens() {
             gestureEnabled: animationEnabled,
             web: {
                 ...rootNavigatorScreenOptions.fullScreenTabPage.web,
-                cardStyleInterpolator: (props: StackCardInterpolationProps) => modalCardStyleInterpolator({props, enter: animationEnabled ? {kind: 'slide-from-width'} : {kind: 'none'}}),
+                cardStyleInterpolator: (props: StackCardInterpolationProps) =>
+                    modalCardStyleInterpolator({
+                        props,
+                        enter: animationEnabled ? {kind: 'slide-from-width'} : {kind: 'none'},
+                    }),
             },
         };
     };
@@ -374,7 +378,10 @@ function AuthScreens() {
                         {!isVisitingSecureLink && (
                             <RootStack.Screen
                                 name={NAVIGATORS.ONBOARDING_MODAL_NAVIGATOR}
-                                options={{...rootNavigatorScreenOptions.onboardingModalNavigator, gestureEnabled: false}}
+                                options={{
+                                    ...rootNavigatorScreenOptions.onboardingModalNavigator,
+                                    gestureEnabled: false,
+                                }}
                                 component={OnboardingModalNavigator}
                                 listeners={{
                                     focus: () => {
