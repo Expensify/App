@@ -47,6 +47,12 @@ type InsightsDashboardChart = InsightsChartQuery & {
 
     /** Whether new data is on its way, so the chart shows its loading state instead of an empty one, while still showing any data it already has */
     isAwaitingData?: boolean;
+
+    /** Whether the latest response says rules or an AI agent handled every report of the chart's stage, which explains why the chart has no member to rank */
+    isFullyAutomated?: boolean;
+
+    /** Whether the chart shows its Slowest / Fastest selector */
+    shouldShowSortOrderControl?: boolean;
 };
 
 /** Checks whether GetInsights has responded for the dashboard's filters, since only its response sets `inputQuery`. */

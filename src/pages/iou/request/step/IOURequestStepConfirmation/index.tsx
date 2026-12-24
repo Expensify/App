@@ -66,6 +66,7 @@ import useSubmissionOnboardingIntent from '@pages/iou/request/step/confirmation/
 import useSubmitLock from '@pages/iou/request/step/confirmation/submission/useSubmitLock';
 import {resolveSubmissionPath, SUBMISSION_PATH} from '@pages/iou/request/step/confirmation/submission/utils/resolveSubmissionPath';
 import TelemetrySpanManager from '@pages/iou/request/step/confirmation/TelemetrySpanManager';
+import useReportPickerChoices from '@pages/iou/request/step/IOURequestStepReport/hooks/useReportPickerChoices';
 import withFullTransactionOrNotFound from '@pages/iou/request/step/withFullTransactionOrNotFound';
 import withWritableReportOrNotFound from '@pages/iou/request/step/withWritableReportOrNotFound';
 
@@ -86,6 +87,7 @@ import type {Report} from '@src/types/onyx';
 import type {Participant} from '@src/types/onyx/IOU';
 import type {Receipt} from '@src/types/onyx/Transaction';
 import type {FileObject} from '@src/types/utils/Attachment';
+import type {WebDragEvent} from '@src/types/utils/PlatformTypes';
 import KeyboardUtils from '@src/utils/keyboard';
 
 import type {OnyxCollection} from 'react-native-onyx';
@@ -373,6 +375,24 @@ function IOURequestStepConfirmationContent({report: reportReal, reportDraft, rou
         }
     }
 
+    const isSelfDMDestination = isSelfDMSoleDestination(participants, iouType, currentUserPersonalDetails.accountID);
+
+    // An expense headed to the self DM is saved off any report: after Report > None, after picking yourself as the
+    // recipient, or when it was started in the self DM. The form is not a workspace one then, but the expense is not
+    // saved yet, so with a workspace to report it on the Report row stays, showing None, and the user can still pick a
+    // report. The recipient decides rather than the form's expense type, which changes a moment before the draft does
+    // when a report is picked and would take the row away mid-pick. Per diem and time expenses only exist on a
+    // workspace, and the hook the row and its list ask counts any per diem expense as reportable.
+    const {canCreateReport} = useReportPickerChoices({
+        action,
+        iouType,
+        isPerDiemRequest,
+        isTimeRequest,
+        isUnreportedManagedCardTransaction: false,
+        expensePolicyID: undefined,
+    });
+    const canReportExpenseOffAnyReport = action === CONST.IOU.ACTION.CREATE && (isUnreported || isSelfDMDestination) && !isPerDiemRequest && !isTimeRequest && canCreateReport;
+    const shouldShowReportField = isPolicyExpenseChat || canReportExpenseOffAnyReport;
     const bulkEditReportType = getBulkEditReportType(iouType, isPolicyExpenseChat);
 
     // While the next receipt loads the pager still shows the previous one, so filter by the one shown.
@@ -401,8 +421,6 @@ function IOURequestStepConfirmationContent({report: reportReal, reportDraft, rou
         iouType,
         backToReport,
     });
-
-    const isSelfDMDestination = isSelfDMSoleDestination(participants, iouType, currentUserPersonalDetails.accountID);
 
     const submitLock = useSubmitLock();
     const {isConfirmed, formHasBeenSubmitted} = submitLock;
@@ -585,11 +603,11 @@ function IOURequestStepConfirmationContent({report: reportReal, reportDraft, rou
 
     const {validateFiles, PDFValidationComponent} = useFilesValidation(setReceiptOnDrop);
 
-    const handleDroppingReceipt = (e: DragEvent) => {
+    const handleDroppingReceipt = (e: WebDragEvent) => {
         const file = e?.dataTransfer?.files[0];
         if (file) {
             file.uri = URL.createObjectURL(file);
-            validateFiles([file], Array.from(e.dataTransfer?.items));
+            validateFiles([file], Array.from(e.dataTransfer?.items ?? []));
         }
     };
 
@@ -623,6 +641,8 @@ function IOURequestStepConfirmationContent({report: reportReal, reportDraft, rou
         transaction,
         selectedParticipants: participants,
         onOpenParticipantPicker: openParticipantPicker,
+        // `navigation` is this screen's own even when it renders as a tab of the start page, which the fields can't reach themselves
+        onIOUTypeChange: (nextIOUType) => navigation.setParams({iouType: nextIOUType}),
         onToggleBillable: setBillable,
         receiptOptions: {
             receiptPath,
@@ -634,6 +654,7 @@ function IOURequestStepConfirmationContent({report: reportReal, reportDraft, rou
         iouType,
         reportID,
         isPolicyExpenseChat,
+        shouldShowReportField,
         policyID,
         isOdometerDistanceRequest,
         receiptStitchError: stitchError,

@@ -118,6 +118,9 @@ export type {default as UpdateCampfireSyncReimbursedReportsParams} from './Updat
 export type {default as UpdateCampfireBillPaymentAccountParams} from './UpdateCampfireBillPaymentAccountParams';
 export type {default as UpdateCampfireSyncExpensifyCardSettlementsParams} from './UpdateCampfireSyncExpensifyCardSettlementsParams';
 export type {default as UpdateCampfireSettlementsAccountParams} from './UpdateCampfireSettlementsAccountParams';
+export type {default as UpdateCampfireSettlementStreamEnabledParams} from './UpdateCampfireSettlementStreamEnabledParams';
+export type {default as UpdateCampfireSettlementStreamBankAccountParams} from './UpdateCampfireSettlementStreamBankAccountParams';
+export type {default as UpdateCampfireSettlementStreamCardAccountParams} from './UpdateCampfireSettlementStreamCardAccountParams';
 export type {default as UpdateCampfireSyncTravelBillingSettlementsParams} from './UpdateCampfireSyncTravelBillingSettlementsParams';
 export type {default as UpdateCampfireTravelBillingSettlementsAccountParams} from './UpdateCampfireTravelBillingSettlementsAccountParams';
 export type {default as UpdateCampfireTravelBillingPayableAccountParams} from './UpdateCampfireTravelBillingPayableAccountParams';
@@ -186,6 +189,16 @@ export type {default as UpdateCountExportDateParams} from './UpdateCountExportDa
 export type {default as UpdateCountDefaultVendorParams} from './UpdateCountDefaultVendorParams';
 export type {default as UpdateCountCreditCardAccountParams} from './UpdateCountCreditCardAccountParams';
 export type {default as UpdateCountCardHasFeedParams} from './UpdateCountCardHasFeedParams';
+export type {default as UpdateCountAutoSyncParams} from './UpdateCountAutoSyncParams';
+export type {default as UpdateCountAccountingMethodParams} from './UpdateCountAccountingMethodParams';
+export type {default as UpdateCountSyncReimbursedReportsParams} from './UpdateCountSyncReimbursedReportsParams';
+export type {default as UpdateCountBillPaymentAccountParams} from './UpdateCountBillPaymentAccountParams';
+export type {default as UpdateCountBillPaymentAccountHasFeedParams} from './UpdateCountBillPaymentAccountHasFeedParams';
+export type {default as UpdateCountSyncExpensifyCardSettlementsParams} from './UpdateCountSyncExpensifyCardSettlementsParams';
+export type {default as UpdateCountSettlementsAccountParams} from './UpdateCountSettlementsAccountParams';
+export type {default as UpdateCountSyncTravelBillingSettlementsParams} from './UpdateCountSyncTravelBillingSettlementsParams';
+export type {default as UpdateCountTravelBillingSettlementsAccountParams} from './UpdateCountTravelBillingSettlementsAccountParams';
+export type {default as UpdateCountTravelBillingPayableAccountParams} from './UpdateCountTravelBillingPayableAccountParams';
 export type {default as UpdateBusinessCentralCompanyParams} from './UpdateBusinessCentralCompanyParams';
 export type {default as UpdateBusinessCentralCustomerMappingParams} from './UpdateBusinessCentralCustomerMappingParams';
 export type {default as UpdateBusinessCentralEnableNewCategoriesParams} from './UpdateBusinessCentralEnableNewCategoriesParams';

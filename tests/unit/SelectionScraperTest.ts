@@ -311,6 +311,21 @@ describe('SelectionScraper', () => {
         expect(selection).toContain('<div');
     });
 
+    it('keeps escaped markup in text and link addresses escaped', () => {
+        // Given a message whose text and link address contain characters that look like markup
+        const html = '<span>&lt;strong&gt;Sign in&lt;/strong&gt; </span><a href="https://example.com/?q=&lt;b&gt;&amp;quot;&amp;page=2">link</a>';
+        selectFixture(html);
+
+        // When the message is copied
+        const selectionHTML = SelectionScraper.getCurrentSelection();
+
+        // Then parsing the copied HTML gives the same text and address, so pasting it cannot create markup the author never wrote
+        const copied = createFixture(selectionHTML);
+        expect(selectionHTML).toBe(html);
+        expect(copied.textContent).toBe('<strong>Sign in</strong> link');
+        expect(copied.querySelector('a')?.getAttribute('href')).toBe('https://example.com/?q=<b>&quot;&page=2');
+    });
+
     it('preserves ordinary HTML transformations', () => {
         selectFixture(
             '<span data-testid="strong" class="discarded">bold &amp; <a href="https://example.com" class="discarded">link</a><br>\n</span>' +

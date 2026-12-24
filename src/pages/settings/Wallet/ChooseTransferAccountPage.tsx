@@ -23,7 +23,6 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type {AccountData, BankAccount} from '@src/types/onyx';
-import type {BankName} from '@src/types/onyx/Bank';
 
 import React, {useState} from 'react';
 import {View} from 'react-native';
@@ -68,7 +67,7 @@ function ChooseTransferAccountPage() {
     const currentSelectedAccountID = draftAccountID ?? selectedAccountID;
 
     const options = Object.values(getWalletTransferBankAccounts(bankAccountsList ?? {})).map((bankAccount, index): BankAccountListItem => {
-        const bankName = (bankAccount.accountData?.additionalData?.bankName ?? '') as BankName;
+        const bankName = bankAccount.accountData?.additionalData?.bankName ?? '';
         const bankAccountNumber = bankAccount.accountData?.accountNumber ?? '';
         const bankAccountID = bankAccount.accountData?.bankAccountID ?? bankAccount.methodID;
         const {icon, iconSize, iconStyles} = getBankIcon({

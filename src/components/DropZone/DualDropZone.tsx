@@ -7,6 +7,8 @@ import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import type {WebDragEvent} from '@src/types/utils/PlatformTypes';
+
 import type {ViewStyle} from 'react-native';
 
 import React from 'react';
@@ -22,10 +24,10 @@ type DropZoneProps = {
     isEditing: boolean;
 
     /** Callback to execute when a file is dropped */
-    onAttachmentDrop: (event: DragEvent) => void;
+    onAttachmentDrop: (event: WebDragEvent) => void;
 
     /** Callback to execute when a file is dropped */
-    onReceiptDrop: (event: DragEvent) => void;
+    onReceiptDrop: (event: WebDragEvent) => void;
 
     shouldAcceptSingleReceipt?: boolean;
 };
