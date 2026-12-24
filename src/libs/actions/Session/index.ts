@@ -358,7 +358,9 @@ function callSAMLSignOut(params: LogOutParams, authToken: string): Promise<void 
     const isWeb = getPlatform() === CONST.PLATFORM.WEB;
     const queryString = isWeb ? `referer=ecash&authToken=${authToken}` : `appversion=${pkg.version}&referer=ecash&authToken=${authToken}`;
     const expectedURL = isWeb ? CONFIG.EXPENSIFY.NEW_EXPENSIFY_URL : CONST.SAML_REDIRECT_URL;
-    return openAuthSessionAsync(`${CONFIG.EXPENSIFY.SAML_URL}/logout?${queryString}`, expectedURL)
+
+    // On Android this opens the page in the app's task, so it closes when the user goes back to the app instead of staying open on its own
+    return openAuthSessionAsync(`${CONFIG.EXPENSIFY.SAML_URL}/logout?${queryString}`, expectedURL, {createTask: false})
         .catch((error) => {
             Log.hmmm('SAML sign out failed', {error});
         })
