@@ -9,7 +9,7 @@ import type {StoryFn} from 'storybook-react-rsbuild';
 
 import React from 'react';
 
-type ButtonWithDropdownMenuStory = StoryFn<typeof ButtonWithDropdownMenu>;
+type ButtonWithDropdownMenuStory = StoryFn<typeof ButtonWithDropdownMenu<string>>;
 
 /**
  * We use the Component Story Format for writing stories. Follow the docs here:
@@ -21,7 +21,7 @@ const story = {
     component: ButtonWithDropdownMenu,
 };
 
-function Template(props: ButtonWithDropdownMenuProps<unknown>) {
+function Template(props: ButtonWithDropdownMenuProps<string>) {
     const icons = useMemoizedLazyExpensifyIcons(['Wallet']);
 
     const options = [
@@ -44,7 +44,7 @@ const Default: ButtonWithDropdownMenuStory = Template.bind({});
 Default.args = {
     customText: 'Pay with Expensify',
     onPress: (e, item) => {
-        alert(`Button ${item as string} is pressed.`);
+        alert(`Button ${item} is pressed.`);
     },
     pressOnEnter: true,
 };

@@ -271,6 +271,7 @@ const EMAIL = {
     SVFG: 'svfg@expensify.com',
     EXPENSIFY_EMAIL_DOMAIN: '@expensify.com',
     EXPENSIFY_TEAM_EMAIL_DOMAIN: '@team.expensify.com',
+    EXPENSIFY_CASH_EMAIL_DOMAIN: '@expensify.cash',
     TEAM: 'team@expensify.com',
     QA_GUIDE: 'qa.guide@team.expensify.com',
 };
@@ -1046,6 +1047,7 @@ const CONST = {
             OPEN: 'OPEN',
             DELETED: 'DELETED',
             LOCKED: 'LOCKED',
+            VALIDATION_FAILED: 'VALIDATION_FAILED',
         },
         MAX_LENGTH: {
             FULL_SSN: 9,
@@ -1082,6 +1084,10 @@ const CONST = {
                 'resultcode.no.dob.available',
                 'resultcode.ssn.issued.prior.to.dob',
             ],
+        },
+        NOC_CODE: {
+            INSUFFICIENT_FUNDS: ['R01', 'R09'] as string[],
+            DEBIT_BLOCKED: ['R05', 'R06', 'R07', 'R08', 'R10', 'R11', 'R16', 'R23', 'R29'] as string[],
         },
     },
     CORPAY_DOCUMENT: {
@@ -1136,6 +1142,15 @@ const CONST = {
          * Routes can't import this constant, so the status route's query params and its param list spell it out too.
          */
         PAYMENT_INSTRUMENT_REDIRECT_ID_PARAM: 'paymentInstrumentId',
+
+        /**
+         * The query param the server adds to the KYC form's redirect URL when the bank account still needs a direct-debit authorization, so the status page opens Wise's
+         * direct-debit page next. Routes can't import this constant, so the status route's query params and its param list spell it out too.
+         */
+        KYC_REVIEW_REDIRECT_DIRECT_DEBIT_PARAM: 'continueToDirectDebit',
+
+        /** How long, in ms, the screen that takes the admin from the KYC form to the direct-debit page stays up at least, so it doesn't flash before Wise's page */
+        DIRECT_DEBIT_REDIRECT_MIN_DURATION: 2000,
 
         /** The bank account's field for the authorization being recorded, which marks it pending until the server answers and holds its error when the authorization fails */
         PAYMENT_INSTRUMENT_FIELD: 'wisePaymentInstrument',
@@ -1632,6 +1647,7 @@ const CONST = {
             OPEN: 'OPEN',
             DELETED: 'DELETED',
             LOCKED: 'LOCKED',
+            VALIDATION_FAILED: 'VALIDATION_FAILED',
         },
     },
     ENABLE_GLOBAL_REIMBURSEMENTS: {
@@ -2042,7 +2058,6 @@ const CONST = {
     COMPANY_CARD_PLAID: `${CLOUDFRONT_URL}/images/plaid/`,
     // The version below must stay in sync with the `@lottiefiles/dotlottie-web` version pinned in package-lock.json.
     DOTLOTTIE_WASM_URL: 'https://cdn.expensify.com/cdn.jsdelivr.net/npm/@lottiefiles/dotlottie-web@0.82.1/dist/dotlottie-player.wasm',
-    CONCIERGE_EXPLAIN_LINK_PATH: '/concierge/explain',
     UPWORK_URL: 'https://github.com/Expensify/App/issues?q=is%3Aopen+is%3Aissue+label%3A%22Help+Wanted%22',
     DEEP_DIVE_EXPENSIFY_CARD: 'https://community.expensify.com/discussion/4848/deep-dive-expensify-card-and-quickbooks-online-auto-reconciliation-how-it-works',
     DEEP_DIVE_ERECEIPTS: 'https://community.expensify.com/discussion/5542/deep-dive-what-are-ereceipts/',
@@ -2065,7 +2080,7 @@ const CONST = {
     SAVE_WITH_EXPENSIFY_URL: `${USE_EXPENSIFY_URL}/savings-calculator`,
     CFPB_PREPAID_URL: 'https://cfpb.gov/prepaid',
     STAGING_NEW_EXPENSIFY_URL: 'https://staging.new.expensify.com',
-    QA_NEW_EXPENSIFY_URL: 'https://qa.new.exops.io',
+    QA_NEW_EXPENSIFY_URL: 'https://new.qa.exops.io',
     ADHOC_NEW_EXPENSIFY_URL: `https://${CI.PULL_REQUEST_NUMBER}.adhoc.expensify.com`,
     NEWHELP_URL: 'https://help.expensify.com',
     CHASE_ACCOUNT_NUMBER_HELP_URL: 'https://help.expensify.com/articles/new-expensify/wallet-and-payments/Connect-a-Personal-Bank-Account',
@@ -2306,6 +2321,7 @@ const CONST = {
             DUPLICATE_EXPENSE: 'duplicateExpense',
             DUPLICATE_REPORT: 'duplicateReport',
             MOVE_EXPENSE: 'moveExpense',
+            REPORT_HISTORY: 'reportHistory',
         },
         PRIMARY_ACTIONS: {
             SUBMIT: 'submit',
@@ -2550,6 +2566,7 @@ const CONST = {
                     ADD_REPORT_FIELD: 'POLICYCHANGELOG_ADD_REPORT_FIELD',
                     ADD_TAG: 'POLICYCHANGELOG_ADD_TAG',
                     ADD_TAX: 'POLICYCHANGELOG_ADD_TAX',
+                    ADD_VENDOR: 'POLICYCHANGELOG_ADD_VENDOR',
                     DELETE_TAX: 'POLICYCHANGELOG_DELETE_TAX',
                     UPDATE_TAX: 'POLICYCHANGELOG_UPDATE_TAX',
                     DELETE_ALL_TAGS: 'POLICYCHANGELOG_DELETE_ALL_TAGS',
@@ -3296,6 +3313,7 @@ const CONST = {
             ROOT: 'BootsplashVisible',
             ONYX: 'BootsplashVisibleOnyx',
             ONYX_MIGRATIONS: 'BootsplashVisibleOnyxMigrations',
+            ONYX_READY: 'BootsplashVisibleOnyxReady',
             PUBLIC_ROOM_CHECK: 'BootsplashVisiblePublicRoomCheck',
             PUBLIC_ROOM_API: 'BootsplashVisiblePublicRoomAPI',
             NAVIGATION: 'BootsplashVisibleNavigation',
@@ -3698,6 +3716,7 @@ const CONST = {
         UNAUTHORIZED: 401,
         // When Cloudflare answers with a challenge page instead of the API
         FORBIDDEN: 403,
+        PROXY_AUTHENTICATION_REQUIRED: 407,
         // When Cloudflare throttles
         TOO_MANY_REQUESTS: 429,
         INTERNAL_SERVER_ERROR: 500,
@@ -4965,19 +4984,20 @@ const CONST = {
         TRAVEL_BILLING_SETTLEMENTS_BANK_ACCOUNT_ID: 'travelInvoicingSettlementsBankAccountID',
         FIELD_MAPPING_PREFIX: 'fieldMapping_',
         CARD_PROGRAM_ACCOUNT_PREFIX: 'cardProgramAccount_',
-        SETTLEMENT_STREAM_PREFIX: 'settlementStream_',
     },
 
     /**
      * The UK/EU Expensify Card program settles in GBP or EUR. The backend keeps the settings of each
      * currency under a key made of the card program and the currency.
      */
-    DUALENTRY_SETTLEMENT_STREAM: {
+    ACCOUNTING_SETTLEMENT_STREAM: {
         GBP: 'GB:GBP',
         EUR: 'GB:EUR',
     },
 
-    DUALENTRY_SETTLEMENT_STREAM_SETTING: {
+    ACCOUNTING_SETTLEMENT_STREAM_PREFIX: 'settlementStream_',
+
+    ACCOUNTING_SETTLEMENT_STREAM_SETTING: {
         ENABLED: 'enabled',
         BANK_ACCOUNT_ID: 'bankAccountID',
         CARD_ACCOUNT_ID: 'cardAccountID',
@@ -8289,12 +8309,6 @@ const CONST = {
         EXPENSIFY_LOGO_MARGIN_RATIO: 0.03,
     },
 
-    ACCESSIBILITY_LABELS: {
-        COLLAPSE: 'Collapse',
-        EXPAND: 'Expand',
-        ERROR: 'Error',
-    },
-
     /**
      * Acceptable values for the `role` attribute on react native components.
      *
@@ -10838,10 +10852,15 @@ const CONST = {
             UPDATE: 'update',
             REMOVE: 'remove',
         },
-        /** Which reports an approver after the first one gets */
+        /** Which reports a step's approver gets */
         APPROVER_CONDITION: {
             ALWAYS: 'always',
             OVER_AMOUNT: 'overAmount',
+        },
+        /** How the workflow editor shows the steps: Simple hides the report amount conditions, Advanced shows them */
+        EDITOR_MODE: {
+            SIMPLE: 'simple',
+            ADVANCED: 'advanced',
         },
     },
 
@@ -11028,6 +11047,7 @@ const CONST = {
         HAS_HR_CONNECTION_ERROR: 'hasHRConnectionError',
         HAS_APPROVAL_WORKFLOW_NON_MEMBER_APPROVER: 'hasApprovalWorkflowNonMemberApprover',
         HAS_AGENT_ERRORS: 'hasAgentErrors',
+        HAS_VALIDATION_FAILED_BANK_ACCOUNT: 'hasValidationFailedBankAccount',
         HAS_GMAIL_CONNECTION_ERRORS: 'hasGmailConnectionErrors',
     },
 
@@ -11290,6 +11310,8 @@ const CONST = {
         INVOICE: 'invoice',
     },
     SKIPPABLE_COLLECTION_MEMBER_IDS: [String(DEFAULT_NUMBER_ID), '-1', 'undefined', 'null', 'NaN'] as string[],
+    // Fields copied from live Onyx updates into cached Search snapshots even when absent from the snapshot entry.
+    SNAPSHOT_MERGE_KEYS: ['pendingAction', 'pendingFields', 'receipt'] as string[],
     ACCOUNT_EXECUTIVE_LOGIN: 'Account Executive',
     // Legacy fallback login kept so personal details persisted in Onyx before the "Setup Specialist" → "Account Executive" rename are still excluded after users upgrade
     ACCOUNT_EXECUTIVE_LEGACY_LOGIN: 'Setup Specialist',
@@ -11680,6 +11702,8 @@ const CONST = {
 
         /** Prefix of the saved filter keys that hold the violation stage a user picked for one graph, followed by the graph key */
         VIOLATION_STAGE_SEARCH_KEY_PREFIX: 'insightsViolationStage_',
+        /** Prefix of the saved filter keys that hold the sort order a user picked on one graph, followed by the graph key */
+        SORT_ORDER_SEARCH_KEY_PREFIX: 'insightsSortOrder_',
 
         /** What a ranking graph that offers Exclude ranks, naming its items in the Exclude panel and the Excluding line */
         RANKED_ITEMS: {
@@ -11696,10 +11720,12 @@ const CONST = {
         DETAILS_SECTION: {
             SUMMARY: 'summary',
             RECENT_HISTORY: 'recentHistory',
+            BREAKDOWN: 'breakdown',
             BIGGEST_CHANGES: 'biggestChanges',
             TOP_EXPENSES: 'topExpenses',
         },
-        BIGGEST_CHANGES_LIMIT: 5,
+        /** Most rows a Details panel list shows, in Biggest changes and Breakdown */
+        DETAILS_ROW_LIMIT: 5,
         /** Changes from an average this large or larger are too big to read as a percentage, matching the AI insight cards */
         MAX_SHOWN_CHANGE_PERCENT: 1000,
         /** Minimum share of the headline total that future-dated spend needs for the future expenses note to show */

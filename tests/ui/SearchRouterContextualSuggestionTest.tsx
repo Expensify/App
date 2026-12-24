@@ -249,4 +249,40 @@ describe('SearchRouter contextual "Search in" suggestion', () => {
         // Then the HTML tags are removed
         expect(text).toBe('Search in moved this report');
     });
+
+    it('uses contextualReport invoiceReceiver accountID for an individual invoice room even when recentReports omits item', async () => {
+        // Given an invoice room in Onyx whose receiver is an individual user
+        await renderSearchRouter({
+            ...createRandomReport(Number(REPORT_ID), CONST.REPORT.CHAT_TYPE.INVOICE),
+            reportID: REPORT_ID,
+            invoiceReceiver: {type: CONST.REPORT.INVOICE_RECEIVER_TYPE.INDIVIDUAL, accountID: OTHER_USER_ACCOUNT_ID},
+        });
+
+        // When the contextual suggestion is built from a recentReports entry that does not carry an item field
+        const recentReports: SearchOptionData[] = [{reportID: REPORT_ID, keyForList: REPORT_ID, text: 'Invoice room', isInvoiceRoom: true}];
+        const sections = mockGetAdditionalSections?.({recentReports, personalDetails: [], userToInvite: null, currentUserOption: null}, 0);
+        const suggestion = sections?.at(0)?.data.at(0);
+
+        // Then the suggestion targets invoices with the individual receiver's accountID
+        expect(suggestion?.roomType).toBe(CONST.SEARCH.DATA_TYPES.INVOICE);
+        expect(suggestion?.autocompleteID).toBe(OTHER_USER_ACCOUNT_ID.toString());
+    });
+
+    it('clears autocompleteID for a business invoice room', async () => {
+        // Given an invoice room in Onyx whose receiver is a business workspace
+        await renderSearchRouter({
+            ...createRandomReport(Number(REPORT_ID), CONST.REPORT.CHAT_TYPE.INVOICE),
+            reportID: REPORT_ID,
+            invoiceReceiver: {type: CONST.REPORT.INVOICE_RECEIVER_TYPE.BUSINESS, policyID: 'policy1'},
+        });
+
+        // When the contextual suggestion is built for that invoice room
+        const recentReports: SearchOptionData[] = [{reportID: REPORT_ID, keyForList: REPORT_ID, text: 'Business invoice room', isInvoiceRoom: true}];
+        const sections = mockGetAdditionalSections?.({recentReports, personalDetails: [], userToInvite: null, currentUserOption: null}, 0);
+        const suggestion = sections?.at(0)?.data.at(0);
+
+        // Then the suggestion targets invoices with an empty autocompleteID
+        expect(suggestion?.roomType).toBe(CONST.SEARCH.DATA_TYPES.INVOICE);
+        expect(suggestion?.autocompleteID).toBe('');
+    });
 });

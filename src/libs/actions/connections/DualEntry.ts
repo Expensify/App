@@ -27,26 +27,18 @@ import type {
     UpdateDualEntryTravelBillingSettlementsAccountParams,
 } from '@libs/API/parameters';
 import {WRITE_COMMANDS} from '@libs/API/types';
-import {getDualEntrySettlementStreamFeedbackKey} from '@libs/DualEntryUtils';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {
-    DualEntryAccount,
-    DualEntryAutoSync,
-    DualEntryCoding,
-    DualEntryConnectionsConfig,
-    DualEntryExport,
-    DualEntrySettlementStream,
-    DualEntrySettlementStreamKey,
-    DualEntrySync,
-} from '@src/types/onyx/Policy';
+import type {DualEntryAccount, DualEntryAutoSync, DualEntryCoding, DualEntryConnectionsConfig, DualEntryExport, DualEntrySync, SettlementStreamKey} from '@src/types/onyx/Policy';
 
 import type {OnyxUpdate} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
 import Onyx from 'react-native-onyx';
+
+import prepareSettlementStreamOnyxData from './prepareSettlementStreamOnyxData';
 
 function connectToDualEntry(policyID: string, apiKey: string) {
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY_CONNECTION_SYNC_PROGRESS>> = [
@@ -526,92 +518,6 @@ function prepareDualEntrySyncOnyxData<TSettingName extends keyof DualEntrySync>(
     return {optimisticData, successData, failureData};
 }
 
-function prepareDualEntrySettlementStreamOnyxData<TSettingName extends keyof DualEntrySettlementStream>(
-    policyID: string,
-    streamKey: DualEntrySettlementStreamKey,
-    settingName: TSettingName,
-    settingValue: DualEntrySettlementStream[TSettingName],
-    oldSettingValue: DualEntrySettlementStream[TSettingName] | null,
-) {
-    const offlineFeedbackKey = getDualEntrySettlementStreamFeedbackKey(streamKey, settingName);
-
-    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [
-        {
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
-            value: {
-                connections: {
-                    dualEntry: {
-                        config: {
-                            sync: {
-                                settlementStreams: {
-                                    [streamKey]: {
-                                        [settingName]: settingValue ?? null,
-                                    },
-                                },
-                            },
-                            pendingFields: {
-                                [offlineFeedbackKey]: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
-                            },
-                            errorFields: {
-                                [offlineFeedbackKey]: null,
-                            },
-                        },
-                    },
-                },
-            },
-        },
-    ];
-
-    const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [
-        {
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
-            value: {
-                connections: {
-                    dualEntry: {
-                        config: {
-                            pendingFields: {
-                                [offlineFeedbackKey]: null,
-                            },
-                        },
-                    },
-                },
-            },
-        },
-    ];
-
-    const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [
-        {
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
-            value: {
-                connections: {
-                    dualEntry: {
-                        config: {
-                            sync: {
-                                settlementStreams: {
-                                    [streamKey]: {
-                                        [settingName]: oldSettingValue ?? null,
-                                    },
-                                },
-                            },
-                            pendingFields: {
-                                [offlineFeedbackKey]: null,
-                            },
-                            errorFields: {
-                                [offlineFeedbackKey]: getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage'),
-                            },
-                        },
-                    },
-                },
-            },
-        },
-    ];
-
-    return {optimisticData, successData, failureData};
-}
-
 function prepareDualEntryCardProgramAccountOnyxData(
     policyID: string,
     feedKey: keyof DualEntryExport['cardProgramAccounts'],
@@ -848,8 +754,15 @@ function updateDualEntrySettlementsAccount(
     write(WRITE_COMMANDS.UPDATE_DUALENTRY_SETTLEMENTS_ACCOUNT, parameters, onyxData);
 }
 
-function updateDualEntrySettlementStreamEnabled(policyID: string, streamKey: DualEntrySettlementStreamKey, enabled: boolean, oldEnabled?: boolean) {
-    const onyxData = prepareDualEntrySettlementStreamOnyxData(policyID, streamKey, CONST.DUALENTRY_SETTLEMENT_STREAM_SETTING.ENABLED, enabled, oldEnabled ?? null);
+function updateDualEntrySettlementStreamEnabled(policyID: string, streamKey: SettlementStreamKey, enabled: boolean, oldEnabled?: boolean) {
+    const onyxData = prepareSettlementStreamOnyxData(
+        CONST.POLICY.CONNECTIONS.NAME.DUALENTRY,
+        policyID,
+        streamKey,
+        CONST.ACCOUNTING_SETTLEMENT_STREAM_SETTING.ENABLED,
+        enabled,
+        oldEnabled ?? null,
+    );
     const parameters: UpdateDualEntrySettlementStreamEnabledParams = {
         policyID,
         settlementStream: streamKey,
@@ -858,13 +771,15 @@ function updateDualEntrySettlementStreamEnabled(policyID: string, streamKey: Dua
     write(WRITE_COMMANDS.UPDATE_DUALENTRY_SETTLEMENT_STREAM_ENABLED, parameters, onyxData);
 }
 
-function updateDualEntrySettlementStreamBankAccount(
-    policyID: string,
-    streamKey: DualEntrySettlementStreamKey,
-    bankAccountID: DualEntryAccount['id'],
-    oldBankAccountID?: DualEntryAccount['id'],
-) {
-    const onyxData = prepareDualEntrySettlementStreamOnyxData(policyID, streamKey, CONST.DUALENTRY_SETTLEMENT_STREAM_SETTING.BANK_ACCOUNT_ID, bankAccountID, oldBankAccountID ?? null);
+function updateDualEntrySettlementStreamBankAccount(policyID: string, streamKey: SettlementStreamKey, bankAccountID: DualEntryAccount['id'], oldBankAccountID?: DualEntryAccount['id']) {
+    const onyxData = prepareSettlementStreamOnyxData(
+        CONST.POLICY.CONNECTIONS.NAME.DUALENTRY,
+        policyID,
+        streamKey,
+        CONST.ACCOUNTING_SETTLEMENT_STREAM_SETTING.BANK_ACCOUNT_ID,
+        bankAccountID,
+        oldBankAccountID ?? null,
+    );
     const parameters: UpdateDualEntrySettlementStreamBankAccountParams = {
         policyID,
         settlementStream: streamKey,
@@ -873,13 +788,15 @@ function updateDualEntrySettlementStreamBankAccount(
     write(WRITE_COMMANDS.UPDATE_DUALENTRY_SETTLEMENT_STREAM_BANK_ACCOUNT, parameters, onyxData);
 }
 
-function updateDualEntrySettlementStreamCardAccount(
-    policyID: string,
-    streamKey: DualEntrySettlementStreamKey,
-    cardAccountID: DualEntryAccount['id'],
-    oldCardAccountID?: DualEntryAccount['id'],
-) {
-    const onyxData = prepareDualEntrySettlementStreamOnyxData(policyID, streamKey, CONST.DUALENTRY_SETTLEMENT_STREAM_SETTING.CARD_ACCOUNT_ID, cardAccountID, oldCardAccountID ?? null);
+function updateDualEntrySettlementStreamCardAccount(policyID: string, streamKey: SettlementStreamKey, cardAccountID: DualEntryAccount['id'], oldCardAccountID?: DualEntryAccount['id']) {
+    const onyxData = prepareSettlementStreamOnyxData(
+        CONST.POLICY.CONNECTIONS.NAME.DUALENTRY,
+        policyID,
+        streamKey,
+        CONST.ACCOUNTING_SETTLEMENT_STREAM_SETTING.CARD_ACCOUNT_ID,
+        cardAccountID,
+        oldCardAccountID ?? null,
+    );
     const parameters: UpdateDualEntrySettlementStreamCardAccountParams = {
         policyID,
         settlementStream: streamKey,
