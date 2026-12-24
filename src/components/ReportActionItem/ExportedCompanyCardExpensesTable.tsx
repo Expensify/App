@@ -32,7 +32,7 @@ function ExportedCompanyCardExpensesTable({action, reportID}: ExportedCompanyCar
     const visibleLinks = isExpanded ? links : links.slice(0, INITIAL_VISIBLE_ROWS);
     useExportedCompanyCardTransactions(reportID);
     return (
-        <View style={[styles.mh5, styles.mv3, styles.border, styles.borderRadiusNormal, styles.overflowHidden]}>
+        <View style={[styles.mh5, styles.mv3, styles.border, styles.borderRadiusComponentNormal, styles.overflowHidden]}>
             <View style={[styles.flexRow, styles.p3, styles.borderBottom, styles.gap3]}>
                 <Text
                     style={styles.flex1}
