@@ -192,18 +192,20 @@ function MoneyRequestHeader({reportID: reportIDProp, onBackButtonPress}: MoneyRe
                     shouldEnableDetailPageNavigation
                     openParentReportInCurrentTab={shouldOpenParentReportInCurrentTab}
                 />
-                {!shouldDisplayButtonsInSeparateLine && !statusBarProps && (
-                    <MoneyRequestHeaderActions
-                        reportID={reportID}
-                        onBackButtonPress={onBackButtonPress}
-                    />
-                )}
-                {shouldDisplayTransactionNavigation && !!carouselTransactionID && (
-                    <MoneyRequestReportTransactionsNavigation
-                        currentTransactionID={carouselTransactionID}
-                        shouldDisplayNarrowVersion={shouldDisplayNarrowVersion}
-                    />
-                )}
+                <View style={[styles.flexRow, styles.alignItemsCenter, styles.pr2]}>
+                    {!shouldDisplayButtonsInSeparateLine && !statusBarProps && (
+                        <MoneyRequestHeaderActions
+                            reportID={reportID}
+                            onBackButtonPress={onBackButtonPress}
+                        />
+                    )}
+                    {shouldDisplayTransactionNavigation && !!carouselTransactionID && (
+                        <MoneyRequestReportTransactionsNavigation
+                            currentTransactionID={carouselTransactionID}
+                            shouldDisplayNarrowVersion={shouldDisplayNarrowVersion}
+                        />
+                    )}
+                </View>
                 {!isReportInRHP && <SearchButton />}
                 {!isReportInRHP && <SidePanelButton />}
             </Header>

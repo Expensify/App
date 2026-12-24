@@ -191,7 +191,7 @@ function MoneyReportHeaderContent({reportID: reportIDProp, shouldDisplayBackButt
                     shouldEnableDetailPageNavigation
                     openParentReportInCurrentTab
                 />
-                <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap3]}>
+                <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap3, styles.pr2]}>
                     {shouldRenderActionsInHeaderRow && (
                         <MoneyReportHeaderActions
                             reportID={reportIDProp}
