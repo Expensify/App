@@ -100,6 +100,40 @@ describe('extractAttachments', () => {
         expect(attachments.at(0)?.file?.name).toBe('price%E2%82.png');
     });
 
+    it('lists the images of a description change from the original message of a modified expense action', () => {
+        // Given a modified expense action that changes the description from one image to another, whose message
+        // has no html (as the optimistic action does), since the UI renders it from the original message instead
+        const report: Report = {reportID: REPORT_ID};
+        const newImageSource = 'https://example.com/images/new.png';
+        const oldImageSource = 'https://example.com/images/old.png';
+        const modifiedExpenseAction = {
+            reportActionID: REPORT_ACTION_ID,
+            actionName: CONST.REPORT.ACTIONS.TYPE.MODIFIED_EXPENSE,
+            created: '2026-11-25 20:25:00.000',
+            message: [
+                {type: CONST.REPORT.MESSAGE.TYPE.TEXT, style: 'strong', text: 'You'},
+                {type: CONST.REPORT.MESSAGE.TYPE.TEXT, style: 'normal', text: " modified expense ''. "},
+            ],
+            originalMessage: {
+                newComment: `<img src="${newImageSource}" alt="new.png" />`,
+                oldComment: `<img src="${oldImageSource}" alt="old.png" />`,
+            },
+        } as ReportAction;
+
+        // When the attachments are extracted to open the carousel for that expense
+        const attachments = extractAttachments(CONST.ATTACHMENT_TYPE.REPORT, {
+            reportActions: {[REPORT_ACTION_ID]: modifiedExpenseAction},
+            report,
+            isReportArchived: false,
+            visibleReportActionsData: {[REPORT_ID]: {[REPORT_ACTION_ID]: true}},
+            currentUserAccountID: ACCOUNT_ID,
+        });
+
+        // Then both images are listed, the new description first, in the order the message shows them
+        expect(attachments.map((attachment) => attachment.source)).toEqual([newImageSource, oldImageSource]);
+        expect(attachments.every((attachment) => attachment.reportActionID === REPORT_ACTION_ID)).toBe(true);
+    });
+
     it('lists the images of a whisper only for the account it is whispered to', () => {
         const WHISPER_TARGET_ACCOUNT_ID = 959;
         const report: Report = {reportID: REPORT_ID};
