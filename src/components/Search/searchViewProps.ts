@@ -87,4 +87,10 @@ type TransactionViewExtras = {
     policyTags?: OnyxCollection<PolicyTagLists>;
 };
 
-export type {CommonSearchViewProps, TransactionViewExtras};
+/** Extra props of the views whose rows can hold left-pinned columns. */
+type PinnedColumnsViewExtras = {
+    /** Shown left-pinned columns. Only views whose rows can hold pins get them, so a new two-axis view doesn't hold pins by accident. */
+    leftPinnedColumns?: SearchColumnType[];
+};
+
+export type {CommonSearchViewProps, PinnedColumnsViewExtras, TransactionViewExtras};

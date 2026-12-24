@@ -1795,7 +1795,12 @@ function Search({
     } else if (isChat) {
         searchListContent = <ChatSearchView {...commonViewProps} />;
     } else if (isExpenseReportType) {
-        searchListContent = <ExpenseReportSearchView {...commonViewProps} />;
+        searchListContent = (
+            <ExpenseReportSearchView
+                {...commonViewProps}
+                leftPinnedColumns={leftPinnedColumns}
+            />
+        );
     } else if (shouldReturnTripRooms) {
         searchListContent = <TripSearchView {...commonViewProps} />;
     } else {

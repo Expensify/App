@@ -1,3 +1,5 @@
+import type {ColorValue} from 'react-native';
+
 import {createContext, useContext} from 'react';
 
 type ListItemContextValue = {
@@ -44,6 +46,12 @@ const ListItemContext = createContext<ListItemContextValue>({
 const ListItemHoverContext = createContext<boolean>(false);
 
 /**
+ * The background the row's pressable shows in its current state, for parts that cover the row and must match it. Separate from
+ * ListItemContext, since it changes on hover. `undefined` outside a row.
+ */
+const ListItemBackgroundContext = createContext<ColorValue | undefined>(undefined);
+
+/**
  * Whether a single-select row takes the option role. A list row gets it from the same prop that decides whether the
  * list is a listbox. Rows rendered outside a list get `true`, so they are options unless their own prop opts out.
  */
@@ -57,8 +65,21 @@ function useListItemHovered() {
     return useContext(ListItemHoverContext);
 }
 
+function useListItemBackgroundColor() {
+    return useContext(ListItemBackgroundContext);
+}
+
 function useListItemOptionRole() {
     return useContext(ListItemOptionRoleContext);
 }
 
-export {ListItemContext, ListItemHoverContext, ListItemOptionRoleContext, useListItemContext, useListItemHovered, useListItemOptionRole};
+export {
+    ListItemBackgroundContext,
+    ListItemContext,
+    ListItemHoverContext,
+    ListItemOptionRoleContext,
+    useListItemBackgroundColor,
+    useListItemContext,
+    useListItemHovered,
+    useListItemOptionRole,
+};

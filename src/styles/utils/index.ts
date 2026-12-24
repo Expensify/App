@@ -2306,6 +2306,15 @@ const createStyleUtils = (theme: ThemeColors, styles: ThemeStyles) => ({
         backgroundColor: isSelected ? theme.activeComponentBG : theme.highlightBG,
     }),
 
+    /**
+     * The color a Search group header shows in its current state, never transparent. Headers that aren't a `ListItemPressable` read it
+     * for their avatar ring, so the ring stays the same shade as the header.
+     *
+     * @param isActive Row is hovered or has keyboard focus.
+     */
+    getSearchRowStateBackgroundColor: (isSelected: boolean, isActive: boolean, isDisabled: boolean): ColorValue =>
+        getItemBackgroundColorStyle(isSelected, isActive, isDisabled, theme.activeComponentBG, theme.hoverComponentBG).backgroundColor ?? theme.highlightBG,
+
     getReportTableColumnStyles: (columnName: string, options: GetReportTableColumnStylesParams = {}): ViewStyle => {
         const {width, alignment} = getReportTableColumnLayout(styles, columnName, options);
         return {...width, ...getSearchColumnAlignmentStyle(alignment)};

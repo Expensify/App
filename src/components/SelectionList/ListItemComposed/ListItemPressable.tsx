@@ -1,8 +1,9 @@
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import PressableWithFeedback from '@components/Pressable/PressableWithFeedback';
 import type {ListItem, ListItemPressableProps} from '@components/SelectionList/ListItem/types';
-import {ListItemContext, ListItemHoverContext, useListItemOptionRole} from '@components/SelectionList/ListItemContext';
+import {ListItemBackgroundContext, ListItemContext, ListItemHoverContext, useListItemOptionRole} from '@components/SelectionList/ListItemContext';
 import getListItemAccessibilityProps from '@components/SelectionList/utils/getListItemAccessibilityProps';
+import getListItemBackgroundColor from '@components/SelectionList/utils/getListItemBackgroundColor';
 import isListItemSelected from '@components/SelectionList/utils/isListItemSelected';
 import isRoleHandlingOwnEnter from '@components/SelectionList/utils/isRoleHandlingOwnEnter';
 
@@ -120,6 +121,14 @@ function ListItemPressable<TItem extends ListItem>({
         isSelected: isRowSelected,
     });
 
+    const hoverBackgroundStyle = !shouldDisableHoverStyle ? [(!item.isDisabled || isRowSelected) && item.isInteractive !== false && styles.hoveredComponentBG, hoverStyle] : undefined;
+    const focusBackgroundStyle =
+        isFocusVisible &&
+        StyleUtils.getItemBackgroundColorStyle(shouldHighlightSelectedItem && !!isRowSelected, !!isFocusVisible, !!item.isDisabled, theme.activeComponentBG, theme.hoverComponentBG);
+
+    // Layered as the pressable layers them, hover over focus, so parts covering the row match what it shows.
+    const backgroundColor = getListItemBackgroundColor([pressableStyle, focusBackgroundStyle, hovered && hoverBackgroundStyle], pressableWrapperStyle);
+
     return (
         <OfflineWithFeedback
             onClose={() => onDismissError(item)}
@@ -157,7 +166,7 @@ function ListItemPressable<TItem extends ListItem>({
                 shouldAllowTextSelection={shouldAllowTextSelection}
                 hoverDimmingValue={1}
                 pressDimmingValue={item.isInteractive === false ? 1 : variables.pressDimValue}
-                hoverStyle={!shouldDisableHoverStyle ? [(!item.isDisabled || isRowSelected) && item.isInteractive !== false && styles.hoveredComponentBG, hoverStyle] : undefined}
+                hoverStyle={hoverBackgroundStyle}
                 dataSet={{
                     ...(shouldAllowTextSelection ? COPYABLE_ROW_DATA_SET : {[CONST.SELECTION_SCRAPER_HIDDEN_ELEMENT]: true}),
                     [CONST.INNER_BOX_SHADOW_ELEMENT]: true,
@@ -175,17 +184,7 @@ function ListItemPressable<TItem extends ListItem>({
                 }}
                 id={item.keyForList ?? ''}
                 testID={`${CONST.BASE_LIST_ITEM_TEST_ID}${item.keyForList}`}
-                style={[
-                    pressableStyle,
-                    isFocusVisible &&
-                        StyleUtils.getItemBackgroundColorStyle(
-                            shouldHighlightSelectedItem && !!isRowSelected,
-                            !!isFocusVisible,
-                            !!item.isDisabled,
-                            theme.activeComponentBG,
-                            theme.hoverComponentBG,
-                        ),
-                ]}
+                style={[pressableStyle, focusBackgroundStyle]}
                 onFocus={(event) => {
                     if (shouldSuppressCopyableTextRowFocus()) {
                         return;
@@ -214,7 +213,9 @@ function ListItemPressable<TItem extends ListItem>({
                         shouldDisableAccessibleGrouping: accessible === false,
                     }}
                 >
-                    <ListItemHoverContext.Provider value={hovered && !shouldDisableHoverStyle}>{children}</ListItemHoverContext.Provider>
+                    <ListItemHoverContext.Provider value={hovered && !shouldDisableHoverStyle}>
+                        <ListItemBackgroundContext.Provider value={backgroundColor}>{children}</ListItemBackgroundContext.Provider>
+                    </ListItemHoverContext.Provider>
                 </ListItemContext.Provider>
             </PressableWithFeedback>
         </OfflineWithFeedback>

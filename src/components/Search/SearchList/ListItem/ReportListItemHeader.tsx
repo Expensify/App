@@ -268,7 +268,6 @@ function ReportListItemHeaderInner({
 }: ReportListItemHeaderProps) {
     const StyleUtils = useStyleUtils();
     const styles = useThemeStyles();
-    const theme = useTheme();
     const {currentSearchHash, currentSearchKey} = useSearchQueryContext();
     const {currentSearchResults: snapshot, currentSearchTransactionsByReportID, currentSearchViolations} = useSearchResultsContext();
     const {isLargeScreenWidth} = useResponsiveLayout();
@@ -333,8 +332,7 @@ function ReportListItemHeaderInner({
     const {getCurrencyDecimals} = useCurrencyListActions();
     const {showConfirmModal} = useConfirmModal();
     const {isSelected} = useRowSelection(reportItem.keyForList);
-    const avatarBorderColor =
-        StyleUtils.getItemBackgroundColorStyle(isSelected, !!isFocused || !!isHovered, !!isDisabled, theme.activeComponentBG, theme.hoverComponentBG)?.backgroundColor ?? theme.highlightBG;
+    const avatarBorderColor = StyleUtils.getSearchRowStateBackgroundColor(isSelected, !!isFocused || !!isHovered, !!isDisabled);
 
     const openReportSubmitToPopover = useOpenReportSubmitToPopover();
     const {shouldDisableSearchSubmitPress} = useSearchSubmitPopoverGuard();

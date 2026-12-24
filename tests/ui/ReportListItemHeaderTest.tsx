@@ -3,12 +3,15 @@ import {act, render, screen} from '@testing-library/react-native';
 import ComposeProviders from '@components/ComposeProviders';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
+import {PinnedColumnsContext} from '@components/Search/PinnedColumnsContext';
+import {ListScrollAxesContext} from '@components/Search/primitives/ListScrollAxesContext';
 import ActionCell from '@components/Search/SearchList/ListItem/ActionCell';
 import ExpenseReportListItem from '@components/Search/SearchList/ListItem/ExpenseReportListItem';
 import ExpenseReportListItemRow from '@components/Search/SearchList/ListItem/ExpenseReportListItemRow';
 import ReportListItemHeader from '@components/Search/SearchList/ListItem/ReportListItemHeader';
 import type {ExpenseReportListItemType, TransactionReportGroupListItemType} from '@components/Search/SearchList/ListItem/types';
 import type {SearchActionsContextValue, SearchStateContextValue} from '@components/Search/types';
+import TextWithTooltip from '@components/TextWithTooltip';
 
 import useConfirmApproveReportViolations from '@hooks/useConfirmApproveReportViolations';
 import useNetwork from '@hooks/useNetwork';
@@ -38,6 +41,12 @@ jest.mock('@hooks/useConfirmApproveReportViolations', () => ({
     __esModule: true,
     default: jest.fn(jest.requireActual<{default: typeof useConfirmApproveReportViolations}>('@hooks/useConfirmApproveReportViolations').default),
 }));
+
+// Renders the real component, so the tests can also check which text its tooltip gets.
+jest.mock('@components/TextWithTooltip', () => {
+    const {default: ActualTextWithTooltip} = jest.requireActual<{default: typeof TextWithTooltip}>('@components/TextWithTooltip');
+    return jest.fn(ActualTextWithTooltip);
+});
 
 jest.mock('@hooks/usePaymentContext', () => {
     const {default: mockUsePaymentContext} = jest.requireActual<typeof MockUsePaymentContextUtil>('../utils/mockUsePaymentContext');
@@ -364,5 +373,39 @@ describe('ReportListItemHeader', () => {
                 expect(screen.queryByTestId('UserInfoToIndicator')).not.toBeOnTheScreen();
             });
         });
+    });
+
+    it.each([
+        {leftPinnedColumns: [CONST.SEARCH.TABLE_COLUMNS.AVATAR], expectedLine: {shouldShowTooltip: true, numberOfLines: 1}},
+        {leftPinnedColumns: [], expectedLine: {shouldShowTooltip: false, numberOfLines: 0}},
+    ])('gives the report message line a tooltip only while pins cut it to one line (pinned: $leftPinnedColumns)', async ({leftPinnedColumns, expectedLine}) => {
+        // Given a rejected report on a wide layout, whose message line ends at the pinned group while a column is pinned
+        jest.spyOn(ResponsiveLayoutModule, 'default').mockReturnValue(createMock<ReturnType<typeof ResponsiveLayoutModule.default>>({isLargeScreenWidth: true}));
+        const reportItem = createReportListItem(CONST.REPORT.TYPE.EXPENSE, 'john', 'jane', {isRejectedReport: true});
+
+        // When the row renders in a list that scrolls both ways, so pins hold
+        render(
+            <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
+                <MockSearchContextProvider
+                    state={mockSearchStateContext}
+                    actions={mockSearchActionsContext}
+                >
+                    <ListScrollAxesContext.Provider value>
+                        <PinnedColumnsContext.Provider value={leftPinnedColumns}>
+                            <ExpenseReportListItem
+                                item={createMock<ExpenseReportListItemType>(reportItem)}
+                                onSelectRow={jest.fn()}
+                                showTooltip={false}
+                            />
+                        </PinnedColumnsContext.Provider>
+                    </ListScrollAxesContext.Provider>
+                </MockSearchContextProvider>
+            </ComposeProviders>,
+        );
+        await waitForBatchedUpdatesWithAct();
+
+        // Then a cut line measures itself for a tooltip with the whole message, so it can still be read, and an unpinned line wraps instead
+        expect(screen.getByText('This report was rejected.')).toBeOnTheScreen();
+        expect(TextWithTooltip).toHaveBeenCalledWith(expect.objectContaining({text: 'This report was rejected.', ...expectedLine}), undefined);
     });
 });

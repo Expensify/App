@@ -11,7 +11,7 @@ import type {NativeSyntheticEvent} from 'react-native';
 import React from 'react';
 
 import type {SearchListItem} from './SearchList/ListItem/types';
-import type {CommonSearchViewProps} from './searchViewProps';
+import type {CommonSearchViewProps, PinnedColumnsViewExtras} from './searchViewProps';
 import type {SelectedTransactions} from './types';
 
 import useSearchListViewState from './hooks/useSearchListViewState';
@@ -21,7 +21,7 @@ import BaseSearchList from './SearchList/BaseSearchList';
 import ExpenseReportListItem from './SearchList/ListItem/ExpenseReportListItem';
 import SearchListViewLayout from './SearchListViewLayout';
 
-type ExpenseReportSearchViewProps = CommonSearchViewProps;
+type ExpenseReportSearchViewProps = CommonSearchViewProps & PinnedColumnsViewExtras;
 
 const keyExtractor = (item: SearchListItem, index: number) => item.keyForList ?? `${index}`;
 
@@ -46,6 +46,7 @@ function ExpenseReportSearchView({
     canSelectMultiple,
     isActionColumnWide,
     columnSizeOptions,
+    leftPinnedColumns,
     isMobileSelectionModeEnabled,
     SearchTableHeader: searchTableHeader,
     tableHeaderVisible,
@@ -143,6 +144,7 @@ function ExpenseReportSearchView({
     return (
         <SearchListViewLayout
             shouldListScrollBothAxes
+            leftPinnedColumns={leftPinnedColumns}
             // A report row only shows its checkbox while reports can be selected.
             columns={[...(canSelectMultiple ? [CONST.SEARCH.TABLE_ROW_SLOTS.SELECTION] : []), ...columns, CONST.SEARCH.TABLE_ROW_SLOTS.ARROW]}
             type={type}
