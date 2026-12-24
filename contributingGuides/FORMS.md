@@ -422,7 +422,6 @@ Use `FormHeader`, `FormSection` and `FormFields` for the vertical spacing in a f
 - `FormSection` is a titled group of fields: `FormSection.Divider`, `FormSection.Title` and the fields in `FormFields`. Leave `FormSection.Divider` out of the first section, which has nothing above it to separate.
 - Use the `hint` prop of `TextInput` for a hint under a field. The field places the hint, so the form doesn't set any spacing for it.
 - `DatePicker` ships with its own vertical margin, so pass `wrapperStyle={styles.mv0}` to a `DatePicker` inside `FormFields`.
-- Pass `formSpacingStyles.submitButton` to `FormProvider`'s `submitButtonStyles` for the gap above the submit button.
 
 ### Migrating a form
 
@@ -436,7 +435,6 @@ Use `FormHeader`, `FormSection` and `FormFields` for the vertical spacing in a f
 
 ```tsx
 <FormProvider
-    submitButtonStyles={formSpacingStyles.submitButton}
     ...
 >
     <FormHeader>

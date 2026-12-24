@@ -24,7 +24,6 @@ import {clearErrors, setDraftValues, setErrors, setIsLoading} from '@userActions
 import CONST from '@src/CONST';
 import type {OnyxFormValuesMapping} from '@src/ONYXKEYS';
 import styles from '@src/styles';
-import formSpacingStyles from '@src/styles/formSpacingStyles';
 import {defaultTheme} from '@src/styles/theme';
 import type {Form} from '@src/types/form';
 
@@ -235,10 +234,7 @@ function SharedSpacingTemplate({shouldShowAccountNumber, ...props}: SharedSpacin
     clearErrors(props.formID);
 
     return (
-        <FormProvider
-            {...props}
-            submitButtonStyles={formSpacingStyles.submitButton}
-        >
+        <FormProvider {...props}>
             <FormHeader>
                 <FormHeader.Title>Add your bank account</FormHeader.Title>
                 <FormHeader.Description>We use these details to send you money.</FormHeader.Description>

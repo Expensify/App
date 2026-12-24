@@ -15,8 +15,6 @@ import {doesContainReservedWord, getFieldRequiredErrors, isRequiredFulfilled, is
 
 import HelpLinks from '@pages/ReimbursementAccount/USD/Requestor/PersonalInfo/HelpLinks';
 
-import formSpacingStyles from '@styles/formSpacingStyles';
-
 import CONST from '@src/CONST';
 import type {OnyxFormValuesMapping} from '@src/ONYXKEYS';
 
@@ -133,7 +131,6 @@ function FullNameStepImpl({
             validate={customValidate ?? validate}
             onSubmit={onSubmit}
             style={[styles.mh5, styles.flexGrow1]}
-            submitButtonStyles={formSpacingStyles.submitButton}
             enabledWhenOffline={enabledWhenOfflineProp}
         >
             <View>
