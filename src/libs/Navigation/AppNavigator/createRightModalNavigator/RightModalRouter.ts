@@ -6,7 +6,7 @@ import {StackRouter} from '@react-navigation/native';
 
 import type RightModalNavigatorRouterOptions from './types';
 
-function RightModalRouter(options: RightModalNavigatorRouterOptions) {
+function RightModalRouter(options: RightModalNavigatorRouterOptions): ReturnType<typeof StackRouter> {
     const stackRouter = StackRouter(options);
 
     return {

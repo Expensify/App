@@ -36,7 +36,7 @@ const commonScreenOptions: PlatformStackNavigationOptions = {
     },
 };
 
-const useRootNavigatorScreenOptions = () => {
+const useRootNavigatorScreenOptions = (): RootNavigatorScreenOptions => {
     const theme = useTheme();
     const StyleUtils = useStyleUtils();
     const modalCardStyleInterpolator = useModalCardStyleInterpolator();
