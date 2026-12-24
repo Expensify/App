@@ -58,7 +58,7 @@ function isCountry(country: string): country is Country {
 
 function AddressFieldsProvider({inputKeys, defaultValues, values, errors, shouldSaveDraft = false, onCountryChange, forwardedFSClass, children}: AddressFieldsProviderProps) {
     const savedCountry = defaultValues?.country;
-    // A missing country starts as the US. A saved value that is not a country code picks no country, so it gets no zip format or state list, as before
+    // A missing country starts as the US. A saved value that is not a country code picks no country, so it gets no zip format, as before, and the state field shows its default list
     let defaultCountry: Country | '' = CONST.COUNTRY.US;
     if (savedCountry) {
         defaultCountry = isCountryCode(savedCountry) ? savedCountry : '';
