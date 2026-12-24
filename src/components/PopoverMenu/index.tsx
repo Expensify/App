@@ -31,6 +31,7 @@ import {isSafari} from '@libs/Browser';
 import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
 import getPlatform from '@libs/getPlatform';
 import {addKeyDownPressListener, removeKeyDownPressListener} from '@libs/KeyboardShortcut/KeyDownPressListener';
+import {hasOwnKey} from '@libs/ObjectUtils';
 
 import variables from '@styles/variables';
 
@@ -41,11 +42,12 @@ import type {AnchorPosition} from '@src/styles';
 import type {Errors, PendingAction} from '@src/types/onyx/OnyxCommon';
 import type AnchorAlignment from '@src/types/utils/AnchorAlignment';
 import type IconAsset from '@src/types/utils/IconAsset';
+import type {PressEvent, WebElement, WebKeyboardEvent} from '@src/types/utils/PlatformTypes';
 import type WithSentryLabel from '@src/types/utils/SentryLabel';
 import type {WithRequiredSentryLabel} from '@src/types/utils/SentryLabel';
 
 import type {ComponentRef, ReactNode, RefObject} from 'react';
-import type {GestureResponderEvent, LayoutChangeEvent, NativeScrollEvent, NativeSyntheticEvent, StyleProp, TextStyle, ViewStyle} from 'react-native';
+import type {LayoutChangeEvent, NativeScrollEvent, NativeSyntheticEvent, StyleProp, TextStyle, ViewStyle} from 'react-native';
 
 import {deepEqual} from 'fast-equals';
 import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
@@ -158,7 +160,7 @@ type PopoverMenuProps = Partial<ModalAnimationProps> & {
     isVisible: boolean;
 
     /** Callback to fire when a CreateMenu item is selected */
-    onItemSelected?: (selectedItem: PopoverMenuItem, index: number, event?: GestureResponderEvent | KeyboardEvent) => void;
+    onItemSelected?: (selectedItem: PopoverMenuItem, index: number, event?: PressEvent) => void;
 
     menuItems: PopoverMenuItem[];
 
@@ -173,7 +175,7 @@ type PopoverMenuProps = Partial<ModalAnimationProps> & {
     /** The horizontal and vertical anchors points for the popover */
     anchorPosition: AnchorPosition;
 
-    anchorRef: RefObject<ComponentRef<typeof View> | HTMLDivElement | null>;
+    anchorRef: RefObject<ComponentRef<typeof View> | WebElement<HTMLDivElement> | null>;
 
     /** Where the popover should be positioned relative to the anchor points. */
     anchorAlignment?: AnchorAlignment;
@@ -535,7 +537,7 @@ function BasePopoverMenu({
         if (!isVisible || !isRadioButtonMode) {
             return;
         }
-        const handleKeyDown = (e: KeyboardEvent) => {
+        const handleKeyDown = (e: WebKeyboardEvent) => {
             // Native Tab focus must finish before a searchable menu updates its logical focus.
             // Otherwise, focus synchronization moves to the selected row first and the browser advances past it.
             if (isSearchEnabled && e.key === CONST.KEYBOARD_SHORTCUTS.TAB.shortcutKey) {
@@ -557,7 +559,7 @@ function BasePopoverMenu({
         return () => removeKeyDownPressListener(handleKeyDown);
     }, [isVisible, isRadioButtonMode, isSearchEnabled]);
 
-    const selectItem = (index: number, event?: GestureResponderEvent | KeyboardEvent) => {
+    const selectItem = (index: number, event?: PressEvent) => {
         const selectedItem = currentMenuItems.at(index);
         if (!selectedItem) {
             return;
@@ -611,7 +613,7 @@ function BasePopoverMenu({
                 style={hasBackButtonText ? styles.pv0 : undefined}
                 additionalIconStyles={[{width: variables.iconSizeNormal, height: variables.iconSizeNormal}, styles.opacitySemiTransparent, styles.mr1]}
                 iconStyles={[{width: variables.iconSizeNormal, height: variables.iconSizeNormal}]}
-                wrapperStyle={[styles.ph5, styles.pv3]}
+                wrapperStyle={styles.pv3}
                 innerContainerStyle={styles.alignItemsCenter}
                 title={backButtonTitle}
                 accessibilityLabel={`${translate('common.goBack')}, ${backButtonTitle}`}
@@ -649,9 +651,15 @@ function BasePopoverMenu({
             ...menuItemProps
         } = item;
         // Only an interactive item handles presses, and its type requires a label. Its own onPress wins over selecting it.
-        const pressProps =
-            interactive === false ? {} : {sentryLabel, onPress: onPress ?? ((event: GestureResponderEvent | KeyboardEvent) => selectItem(menuIndex, event)), onSecondaryInteraction};
-        const icon = typeof item.icon === 'string' ? expensifyIcons[item.icon as keyof typeof expensifyIcons] : item.icon;
+        const pressProps = interactive === false ? {} : {sentryLabel, onPress: onPress ?? ((event: PressEvent) => selectItem(menuIndex, event)), onSecondaryInteraction};
+        let icon: Exclude<PopoverMenuItem['icon'], string>;
+        if (typeof item.icon !== 'string') {
+            icon = item.icon;
+        } else if (hasOwnKey(expensifyIcons, item.icon)) {
+            icon = expensifyIcons[item.icon];
+        } else {
+            icon = undefined;
+        }
 
         const reactKey = shouldIgnoreKeyForRendering ? `${item.text}_${menuIndex}` : (key ?? `${item.text}_${menuIndex}`);
         // In radio-button mode, suppress visual focus highlight until the user starts keyboard navigation.
@@ -753,7 +761,7 @@ function BasePopoverMenu({
         {isActive: isVisible && !isInteractiveElementFocused},
     );
 
-    const keyboardShortcutSpaceCallback = (e?: GestureResponderEvent | KeyboardEvent) => {
+    const keyboardShortcutSpaceCallback = (e?: PressEvent) => {
         if (!shouldUseScrollView) {
             e?.preventDefault();
         }

@@ -16,7 +16,7 @@ import useRunAfterTransitionsOnMount from '@hooks/useRunAfterTransitionsOnMount'
 import {clearDuplicateWorkspace} from '@libs/actions/Policy/Policy';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
 
-import {useIsFocused} from '@react-navigation/native';
+import {useFocusEffect} from '@react-navigation/native';
 import React, {useEffect, useRef, useState} from 'react';
 
 type WorkspaceListDeferredTableProps = Omit<WorkspaceListTableProps, 'ref'> & {
@@ -27,7 +27,6 @@ type WorkspaceListDeferredTableProps = Omit<WorkspaceListTableProps, 'ref'> & {
 function WorkspaceListDeferredTable({workspaces, headerComponent, selectedKeys, onRowSelectionChange, bulkActionOptions, duplicateWorkspacePolicyID}: WorkspaceListDeferredTableProps) {
     const tableRef = useRef<TableHandle<WorkspaceRowData, WorkspaceTableColumnKey, string>>(null);
     const [isTableReady, setIsTableReady] = useState(false);
-    const isFocused = useIsFocused();
 
     useRunAfterTransitionsOnMount(
         () => {
@@ -37,8 +36,12 @@ function WorkspaceListDeferredTable({workspaces, headerComponent, selectedKeys, 
         {waitForUpcomingTransition: false},
     );
 
-    useEffect(() => {
-        if (!isTableReady || !duplicateWorkspacePolicyID || !isFocused) {
+    // The scroll effects below only apply while the list screen is focused. useFocusEffect runs them on focus and when
+    // their inputs change while focused, without the re-render on every focus change that a focus read would cause.
+    useFocusEffect(() => {
+        // Reading the row count makes React Compiler re-create this effect when rows land, so a duplicate that reaches
+        // the list after its ID is set still gets scrolled to
+        if (!isTableReady || !duplicateWorkspacePolicyID || !workspaces.length) {
             return;
         }
 
@@ -54,16 +57,19 @@ function WorkspaceListDeferredTable({workspaces, headerComponent, selectedKeys, 
         });
 
         return () => handle.cancel();
-    }, [duplicateWorkspacePolicyID, isFocused, isTableReady, workspaces.length]);
+    });
 
     // Reset to the top after the transition, because web restores the empty list's scroll offset and hides the first row.
+    // The list can become empty while another screen is focused, so that is tracked outside the focus effect.
     const wasWorkspaceListEmptyRef = useRef(workspaces.length === 0);
     useEffect(() => {
-        if (workspaces.length === 0) {
-            wasWorkspaceListEmptyRef.current = true;
+        if (workspaces.length !== 0) {
             return;
         }
-        if (!isTableReady || !wasWorkspaceListEmptyRef.current || !isFocused) {
+        wasWorkspaceListEmptyRef.current = true;
+    }, [workspaces.length]);
+    useFocusEffect(() => {
+        if (!isTableReady || workspaces.length === 0 || !wasWorkspaceListEmptyRef.current) {
             return;
         }
         wasWorkspaceListEmptyRef.current = false;
@@ -71,7 +77,7 @@ function WorkspaceListDeferredTable({workspaces, headerComponent, selectedKeys, 
             callback: () => tableRef.current?.scrollToOffset({offset: 0, animated: false}),
         });
         return () => handle.cancel();
-    }, [workspaces.length, isFocused, isTableReady]);
+    });
 
     if (!isTableReady) {
         return (

@@ -9,7 +9,7 @@ import {setHasRadio} from '@libs/NetworkState';
 
 import ValidateLoginPage from '@pages/ValidateLoginPage/index.web';
 
-import {beginSignIn, handleExitToNavigation} from '@userActions/Session';
+import {beginSignIn, handleExitToNavigation, signInWithValidateCode} from '@userActions/Session';
 
 import CONST from '@src/CONST';
 import NAVIGATORS from '@src/NAVIGATORS';
@@ -230,6 +230,44 @@ describe('ValidateLoginPage', () => {
 
         // Then the code is masked, since anyone watching the session replay could otherwise use it to sign in
         expect((screen.getByText('123456').props as {fsClass?: string}).fsClass).toBe(CONST.FULLSTORY.CLASS.MASK);
+    });
+
+    it('Should sign in with the stored locale and session when "just sign in here" is pressed', async () => {
+        // Given a signed-out browser with a stored locale and a session that has no auth token, so the sign-in link is offered
+        const session = {autoAuthState: CONST.AUTO_AUTH_STATE.NOT_STARTED, email: 'test@example.com'};
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.SESSION, session);
+            await Onyx.set(ONYXKEYS.NVP_PREFERRED_LOCALE, CONST.LOCALES.ES);
+        });
+        renderPage({accountID: '1', validateCode: '123456'});
+        await waitForBatchedUpdatesWithAct();
+        jest.mocked(signInWithValidateCode).mockClear();
+
+        // When the user presses the link
+        fireEvent.press(screen.getByText(translateLocal('validateCodeModal.signInHere')), {preventDefault: () => {}});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the stored locale and the whole stored session reach the sign-in, because the server needs the locale and the session is used to clean up an anonymous user
+        expect(signInWithValidateCode).toHaveBeenCalledTimes(1);
+        expect(signInWithValidateCode).toHaveBeenCalledWith(1, '123456', CONST.LOCALES.ES, expect.objectContaining(session));
+    });
+
+    it('Should not offer "just sign in here" when the session already has an auth token', async () => {
+        // Given a signed-in browser opening the magic link
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.SESSION, {
+                authToken: 'abcd',
+                autoAuthState: CONST.AUTO_AUTH_STATE.NOT_STARTED,
+            });
+        });
+
+        // When the validate code modal renders
+        renderPage({accountID: '1', validateCode: '123456'});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the link is hidden, because the user is already signed in and has nothing to sign in to
+        expect(screen.getByTestId('validate-code')).toBeOnTheScreen();
+        expect(screen.queryByText(translateLocal('validateCodeModal.signInHere'))).toBeNull();
     });
 
     it('Should keep the loading indicator (not blank) when JUST_SIGNED_IN but authToken has not landed yet', async () => {

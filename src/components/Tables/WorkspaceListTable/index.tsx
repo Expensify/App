@@ -51,7 +51,7 @@ type WorkspaceRowData = TableData & {
     ownerLogin?: string;
     ownerAvatar?: AvatarSource;
     type: ValueOf<typeof CONST.POLICY.TYPE>;
-    role: ValueOf<typeof CONST.POLICY.ROLE>;
+    role: string | undefined;
     isEligibleToCopy: boolean;
     isReimburser: boolean;
     iconType: typeof CONST.ICON_TYPE_AVATAR | typeof CONST.ICON_TYPE_ICON;
@@ -78,7 +78,7 @@ type WorkspaceListTableProps = {
 
 export default function WorkspaceListTable({ref, workspaces, headerComponent, selectedKeys, onRowSelectionChange, bulkActionOptions}: WorkspaceListTableProps) {
     const [session] = useOnyx(ONYXKEYS.SESSION);
-    const {contentInsetAdjustmentBehavior} = useTabRootScrollProps();
+    const {contentInsetAdjustmentBehavior, scrollIndicatorInsets} = useTabRootScrollProps();
     const styles = useThemeStyles();
     const {translate, localeCompare} = useLocalize();
     const {isBetaEnabled} = usePermissions();
@@ -245,6 +245,7 @@ export default function WorkspaceListTable({ref, workspaces, headerComponent, se
             filters={filterConfig}
             isItemInFilter={isItemInFilter}
             contentInsetAdjustmentBehavior={contentInsetAdjustmentBehavior}
+            scrollIndicatorInsets={scrollIndicatorInsets}
             selectionEnabled
             selectedKeys={selectedKeys}
             onRowSelectionChange={onRowSelectionChange}

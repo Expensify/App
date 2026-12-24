@@ -1,5 +1,6 @@
 import ActivityIndicator from '@components/ActivityIndicator';
 import InteractiveStepWrapper from '@components/InteractiveStepWrapper';
+import getStringParam from '@components/Navigation/NavigationTabBar/getStringParam';
 
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
@@ -7,6 +8,7 @@ import useReimbursementAccountSubmitCallback from '@hooks/useReimbursementAccoun
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import getPlaidOAuthReceivedRedirectURI from '@libs/getPlaidOAuthReceivedRedirectURI';
+import {isRecord} from '@libs/ObjectUtils';
 import {getBankAccountIDAsNumber} from '@libs/ReimbursementAccountUtils';
 
 import getSubStepValues from '@pages/ReimbursementAccount/utils/getSubStepValues';
@@ -16,7 +18,6 @@ import {hideBankAccountErrors} from '@userActions/ReimbursementAccount';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {ReimbursementAccountForm} from '@src/types/form';
 import INPUT_IDS from '@src/types/form/ReimbursementAccountForm';
 
 import React, {useEffect, useRef} from 'react';
@@ -58,7 +59,16 @@ function BankInfo({onBackButtonPress, onSubmit, policyID}: BankInfoProps) {
 
     const bankAccountID = getBankAccountIDAsNumber(reimbursementAccount?.achData);
     const submit = (submitData: unknown) => {
-        const data = submitData as ReimbursementAccountForm;
+        if (!isRecord(submitData)) {
+            return;
+        }
+        const routingNumber = getStringParam(submitData, BANK_INFO_STEP_KEYS.ROUTING_NUMBER);
+        const accountNumber = getStringParam(submitData, BANK_INFO_STEP_KEYS.ACCOUNT_NUMBER);
+        const bankName = getStringParam(submitData, BANK_INFO_STEP_KEYS.BANK_NAME);
+        const plaidAccessToken = getStringParam(submitData, BANK_INFO_STEP_KEYS.PLAID_ACCESS_TOKEN);
+        const plaidMask = getStringParam(submitData, BANK_INFO_STEP_KEYS.PLAID_MASK);
+        const isSavingsValue = submitData[BANK_INFO_STEP_KEYS.IS_SAVINGS];
+        const isSavings = typeof isSavingsValue === 'boolean' ? isSavingsValue : false;
 
         // Deferred navigation must only be armed when a bank account request was actually sent. The new Chase
         // Plaid flow sends nothing and switches to manual entry instead, so advancing there would move the user
@@ -68,20 +78,20 @@ function BankInfo({onBackButtonPress, onSubmit, policyID}: BankInfoProps) {
             connectBankAccountManually(
                 bankAccountID,
                 {
-                    [BANK_INFO_STEP_KEYS.ROUTING_NUMBER]: data[BANK_INFO_STEP_KEYS.ROUTING_NUMBER] ?? '',
-                    [BANK_INFO_STEP_KEYS.ACCOUNT_NUMBER]: data[BANK_INFO_STEP_KEYS.ACCOUNT_NUMBER] ?? '',
-                    [BANK_INFO_STEP_KEYS.BANK_NAME]: data[BANK_INFO_STEP_KEYS.BANK_NAME] ?? values?.bankName ?? '',
-                    [BANK_INFO_STEP_KEYS.PLAID_ACCOUNT_ID]: data[BANK_INFO_STEP_KEYS.PLAID_ACCOUNT_ID] ?? values?.plaidAccountID,
-                    [BANK_INFO_STEP_KEYS.PLAID_ACCESS_TOKEN]: data[BANK_INFO_STEP_KEYS.PLAID_ACCESS_TOKEN] ?? values?.plaidAccessToken ?? '',
-                    [BANK_INFO_STEP_KEYS.PLAID_MASK]: data[BANK_INFO_STEP_KEYS.PLAID_MASK] ?? values?.mask ?? '',
-                    [BANK_INFO_STEP_KEYS.IS_SAVINGS]: data[BANK_INFO_STEP_KEYS.IS_SAVINGS] ?? false,
+                    [BANK_INFO_STEP_KEYS.ROUTING_NUMBER]: routingNumber ?? '',
+                    [BANK_INFO_STEP_KEYS.ACCOUNT_NUMBER]: accountNumber ?? '',
+                    [BANK_INFO_STEP_KEYS.BANK_NAME]: bankName ?? values?.bankName ?? '',
+                    [BANK_INFO_STEP_KEYS.PLAID_ACCOUNT_ID]: getStringParam(submitData, BANK_INFO_STEP_KEYS.PLAID_ACCOUNT_ID) ?? values?.plaidAccountID,
+                    [BANK_INFO_STEP_KEYS.PLAID_ACCESS_TOKEN]: plaidAccessToken ?? values?.plaidAccessToken ?? '',
+                    [BANK_INFO_STEP_KEYS.PLAID_MASK]: plaidMask ?? values?.mask ?? '',
+                    [BANK_INFO_STEP_KEYS.IS_SAVINGS]: isSavings,
                 },
                 policyID,
             );
             didStartRequest = true;
         } else if (setupType === CONST.BANK_ACCOUNT.SETUP_TYPE.PLAID) {
             const previousPlaidAccountID = reimbursementAccount?.achData?.plaidAccountID;
-            const newPlaidAccountID = data[BANK_INFO_STEP_KEYS.PLAID_ACCOUNT_ID];
+            const newPlaidAccountID = getStringParam(submitData, BANK_INFO_STEP_KEYS.PLAID_ACCOUNT_ID);
             const plaidAccountIDChanged = !!bankAccountID && !!previousPlaidAccountID && previousPlaidAccountID !== newPlaidAccountID;
             if (plaidAccountIDChanged) {
                 deletePaymentBankAccount(bankAccountID, undefined);
@@ -89,13 +99,13 @@ function BankInfo({onBackButtonPress, onSubmit, policyID}: BankInfoProps) {
             didStartRequest = connectBankAccountWithPlaid(
                 plaidAccountIDChanged ? CONST.DEFAULT_NUMBER_ID : bankAccountID,
                 {
-                    [BANK_INFO_STEP_KEYS.ROUTING_NUMBER]: data[BANK_INFO_STEP_KEYS.ROUTING_NUMBER] ?? '',
-                    [BANK_INFO_STEP_KEYS.ACCOUNT_NUMBER]: data[BANK_INFO_STEP_KEYS.ACCOUNT_NUMBER] ?? '',
-                    [BANK_INFO_STEP_KEYS.BANK_NAME]: data[BANK_INFO_STEP_KEYS.BANK_NAME] ?? '',
-                    [BANK_INFO_STEP_KEYS.PLAID_ACCOUNT_ID]: data[BANK_INFO_STEP_KEYS.PLAID_ACCOUNT_ID] ?? '',
-                    [BANK_INFO_STEP_KEYS.PLAID_ACCESS_TOKEN]: data[BANK_INFO_STEP_KEYS.PLAID_ACCESS_TOKEN] ?? '',
-                    [BANK_INFO_STEP_KEYS.PLAID_MASK]: data[BANK_INFO_STEP_KEYS.PLAID_MASK] ?? '',
-                    [BANK_INFO_STEP_KEYS.IS_SAVINGS]: data[BANK_INFO_STEP_KEYS.IS_SAVINGS] ?? false,
+                    [BANK_INFO_STEP_KEYS.ROUTING_NUMBER]: routingNumber ?? '',
+                    [BANK_INFO_STEP_KEYS.ACCOUNT_NUMBER]: accountNumber ?? '',
+                    [BANK_INFO_STEP_KEYS.BANK_NAME]: bankName ?? '',
+                    [BANK_INFO_STEP_KEYS.PLAID_ACCOUNT_ID]: getStringParam(submitData, BANK_INFO_STEP_KEYS.PLAID_ACCOUNT_ID) ?? '',
+                    [BANK_INFO_STEP_KEYS.PLAID_ACCESS_TOKEN]: plaidAccessToken ?? '',
+                    [BANK_INFO_STEP_KEYS.PLAID_MASK]: plaidMask ?? '',
+                    [BANK_INFO_STEP_KEYS.IS_SAVINGS]: isSavings,
                 },
                 policyID,
             );

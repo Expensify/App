@@ -11,11 +11,12 @@ import useBottomSafeSafeAreaPaddingStyle from '@hooks/useBottomSafeSafeAreaPaddi
 import useCardFeedErrors from '@hooks/useCardFeedErrors';
 import useCompanyCardNumberSearch, {normalizeCardNumber} from '@hooks/useCompanyCardNumberSearch';
 import type {UseCompanyCardsResult} from '@hooks/useCompanyCards';
+import useHasOtherCompanyCardFeeds from '@hooks/useHasOtherCompanyCardFeeds';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
-import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
+import {usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
 import usePolicy from '@hooks/usePolicy';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -126,7 +127,8 @@ function WorkspaceCompanyCardsTable({
     const [selectedCardKeys, setSelectedCardKeys] = useState<string[]>([]);
     const clearCardSelection = () => setSelectedCardKeys([]);
     useImperativeHandle(ref, () => ({clearSelection: clearCardSelection}));
-    const [personalDetails] = useAllPersonalDetails();
+    // Only the people the cards are assigned to are shown, so writes to anyone else's profile skip this table
+    const [personalDetails] = usePersonalDetailsByIDs((companyCardEntries ?? []).map(({assignedCard}) => assignedCard?.accountID));
     const [companyCardsLoadingState] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_COMPANY_CARDS_LOADING_STATE}${domainOrWorkspaceAccountID}`);
     const [pageLoadingState] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_COMPANY_CARDS_PAGE_LOADING_STATE}${policyID}`);
 
@@ -137,11 +139,11 @@ function WorkspaceCompanyCardsTable({
 
     const hasNoAssignedCard = Object.keys(assignedCards ?? {}).length === 0;
 
-    // Keep settled page failures actionable even before the workspace account ID resolves. A workspace whose account ID
-    // resolved to 0 can't show feeds, since Onyx discards collection writes for member ID '0', so it keeps the error even
-    // after a page request succeeds. Hide it during requests so retries can load.
     const hasNoWorkspaceAccount = domainOrWorkspaceAccountID === CONST.DEFAULT_NUMBER_ID && isPolicyLoaded;
-    const shouldShowWorkspaceFeedsLoadError = !isOffline && !isPageRequestLoading && (hasPageLoadError || hasNoWorkspaceAccount);
+    // A nonzero-account empty state still needs availability to choose between linking and adding new cards.
+    const hasOtherFeeds = useHasOtherCompanyCardFeeds(policyID, companyCards.companyCardFeeds, hasNoWorkspaceAccount || !!isNoFeed);
+    // Account-less workspaces can still link domain feeds. Keep genuine failures and the retry path when there is nothing to link.
+    const shouldShowWorkspaceFeedsLoadError = !isOffline && !isPageRequestLoading && (hasPageLoadError || (hasNoWorkspaceAccount && !hasOtherFeeds));
     const workspaceCardFeedsErrors = shouldShowWorkspaceFeedsLoadError
         ? {
               [CONST.COMPANY_CARDS.WORKSPACE_FEEDS_LOAD_ERROR]: translate('workspace.companyCards.error.workspaceFeedsCouldNotBeLoadedMessage'),
@@ -306,11 +308,13 @@ function WorkspaceCompanyCardsTable({
             const canEditName = canWriteCompanyCards && !!bankName && isAssigned && cardID !== undefined && !isCardDeleted && !isSelectionModeActive;
             const transactionStartDateErrors = getLatestErrorField(assignedCard ?? {}, 'scrapeMinDate');
             const hasTransactionStartDateErrors = !isEmptyObject(transactionStartDateErrors);
-            // The feed-level prompt owns connection errors, but a failed start-date edit is a separate user action
+            const cardTitleErrors = getLatestErrorField(assignedCard?.nameValuePairs ?? {}, 'cardTitle');
+            const hasCardTitleErrors = !isEmptyObject(cardTitleErrors);
+            // The feed-level prompt owns connection errors, but failed field edits are separate user actions
             // and must remain visible and dismissible on the affected row.
             const cardErrors = isFeedConnectionBroken || assignedCard?.pendingFields?.lastScrape ? undefined : assignedCard?.errors;
             const hasVisibleCardErrors = !isEmptyObject(cardErrors ?? {});
-            const rowErrors = hasTransactionStartDateErrors ? {...cardErrors, ...transactionStartDateErrors} : cardErrors;
+            const rowErrors = hasTransactionStartDateErrors || hasCardTitleErrors ? {...cardErrors, ...transactionStartDateErrors, ...cardTitleErrors} : cardErrors;
 
             // Unassigned cards have no sync history, so their cell stays empty.
             let lastUpdatedText: string | undefined;
@@ -340,7 +344,7 @@ function WorkspaceCompanyCardsTable({
                 lastUpdatedText,
                 lastUpdatedTooltip,
                 errors: rowErrors,
-                pendingAction: assignedCard?.pendingAction ?? assignedCard?.pendingFields?.scrapeMinDate,
+                pendingAction: assignedCard?.pendingAction ?? assignedCard?.pendingFields?.scrapeMinDate ?? assignedCard?.nameValuePairs?.pendingFields?.cardTitle,
                 canEditName,
                 onRenameName: (newName: string) => {
                     if (!bankName || cardID === undefined) {
@@ -351,6 +355,9 @@ function WorkspaceCompanyCardsTable({
                 onDismissError: () => {
                     if (hasTransactionStartDateErrors && bankName && cardID !== undefined) {
                         clearCompanyCardErrorField(domainOrWorkspaceAccountID, String(cardID), bankName, 'scrapeMinDate', true);
+                    }
+                    if (hasCardTitleErrors && bankName && cardID !== undefined) {
+                        clearCompanyCardErrorField(domainOrWorkspaceAccountID, String(cardID), bankName, 'cardTitle');
                     }
                     if (hasVisibleCardErrors) {
                         resetFailedWorkspaceCompanyCardUnassignment(domainOrWorkspaceAccountID, bankName, assignedCard?.cardID);
@@ -614,6 +621,7 @@ function WorkspaceCompanyCardsTable({
                     <View style={styles.flex1}>
                         <WorkspaceCompanyCardPageEmptyState
                             policyID={policyID}
+                            hasOtherFeeds={hasOtherFeeds}
                             shouldShowGBDisclaimer={shouldShowGBDisclaimer}
                             canWriteCompanyCards={canWriteCompanyCards}
                         />

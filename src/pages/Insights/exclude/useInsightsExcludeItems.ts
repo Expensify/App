@@ -23,6 +23,7 @@ import type {InsightsChartSpec, InsightsRankedItems} from '@pages/Insights/dashb
 import INSIGHTS_DASHBOARD_SPECS from '@pages/Insights/dashboardSpecs';
 import {getExclusionItemKey} from '@pages/Insights/insightsExclusions';
 import {buildChartSnapshotQueryJSON} from '@pages/Insights/insightsQueries';
+import {countRankedRows, shouldListSlowestFirst} from '@pages/Insights/insightsSortOrders';
 import useInsightsExclusions from '@pages/Insights/useInsightsExclusions';
 import useInsightsFilters from '@pages/Insights/useInsightsFilters';
 
@@ -64,11 +65,24 @@ function useInsightsExcludeItems({dashboardID, chart, selectedItemKeys, initialS
     const savedExcludedItemKeys = useInsightsExclusions(chart.graphKey);
     const queryJSON = chart.groupBy ? buildChartSnapshotQueryJSON(dashboardID, chart, filters, undefined, savedExcludedItemKeys) : undefined;
     const [snapshot] = useOnyx(`${ONYXKEYS.COLLECTION.SNAPSHOT}${queryJSON?.hash}`);
-    // Every item the snapshot holds, not only the ones the chart shows, so an item can be excluded before it moves up
-    const rankedItems = useGroupedItems(snapshot && {...snapshot, data: {...snapshot.data, ...snapshot.excludedGroups}}, queryJSON && {...queryJSON, limit: undefined});
+    // Counted from the data alone, since passing the query to a function would stop React Compiler caching it
+    const rankedRowCount = snapshot?.data ? countRankedRows(snapshot.data) : undefined;
+    // Every item the snapshot holds, so an item can be excluded before it moves up, listed in the order the chart shows
+    const listQueryJSON = queryJSON && {
+        ...queryJSON,
+        limit: undefined,
+        sortOrder: shouldListSlowestFirst(chart, rankedRowCount) ? CONST.SEARCH.SORT_ORDER.DESC : queryJSON.sortOrder,
+    };
+    const rankedItems = useGroupedItems(snapshot && {...snapshot, data: {...snapshot.data, ...snapshot.excludedGroups}}, listQueryJSON);
     const isPeople = PEOPLE_RANKED_ITEMS.has(chart.rankedItems);
     const itemsWithData = (rankedItems ?? []).filter((item) => item.count > 0 && hasChartedValue(item, chart.metric));
     const keysWithData = new Set(itemsWithData.map(getExclusionItemKey));
+    // Excluded items and those past the chart's limit are left out, so the unit matches the one the chart picks
+    const savedExcludedKeys = new Set<string | undefined>(savedExcludedItemKeys);
+    const chartedItems = itemsWithData.filter((item) => !savedExcludedKeys.has(getExclusionItemKey(item))).slice(0, chart.limit);
+    // With every item excluded the chart plots nothing, so the unit comes from the whole list
+    const unitItems = chartedItems.length > 0 ? chartedItems : itemsWithData;
+    const maxDuration = Math.max(0, ...unitItems.map((item) => getAverageDuration(item) ?? 0));
     // An exclusion with no data stays listed after the user unchecks it, so it can be checked again before saving
     const excludedKeysWithoutData = [...new Set([...initialSelectedItemKeys, ...selectedItemKeys])].filter((key) => !keysWithData.has(key));
     const [personalDetails] = usePersonalDetailsByIDs(isPeople ? excludedKeysWithoutData.map(Number) : undefined);
@@ -80,7 +94,7 @@ function useInsightsExcludeItems({dashboardID, chart, selectedItemKeys, initialS
             return formatChartCount(item.count, countDimension, translate, numberFormat);
         }
         if (chart.metric === CONST.SEARCH.CHART_METRIC.DURATION) {
-            return DateUtils.formatAverageDuration(getAverageDuration(item) ?? 0, translate, numberFormat);
+            return DateUtils.formatDurationInHoursOrDays(getAverageDuration(item) ?? 0, maxDuration, translate, numberFormat);
         }
         return convertToDisplayString(item.total ?? 0, item.currency);
     };

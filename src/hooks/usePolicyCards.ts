@@ -6,7 +6,7 @@ import type {Card, ExpensifyCardSettings} from '@src/types/onyx';
 
 import type {OnyxCollection} from 'react-native-onyx';
 
-import useCardFeedsForDisplay from './useCardFeedsForDisplay';
+import {useCardFeedsByPolicy} from './useCardFeedsForDisplay';
 import useCardsLists from './useCardsLists';
 import useLoadSearchCardData from './useLoadSearchCardData';
 import useOnyx from './useOnyx';
@@ -36,7 +36,7 @@ function usePolicyCards(policyID: string | undefined): PolicyCards {
     // This asks for every card the admin administers in one call, which the feed keys below narrow back down.
     const {isLoadingInitialCards} = useLoadSearchCardData();
     const [cardsLists] = useCardsLists();
-    const {cardFeedsByPolicy} = useCardFeedsForDisplay();
+    const cardFeedsByPolicy = useCardFeedsByPolicy();
     const workspaceAccountID = useWorkspaceAccountID(policyID);
 
     // Every Expensify Card feed this workspace reaches, by the three routes a workspace is tied to one:
