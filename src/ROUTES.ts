@@ -1688,7 +1688,7 @@ const DYNAMIC_ROUTES = {
     WORKSPACE_COMPANY_CARD_DETAILS: {
         path: 'company-card-details/:feed/:cardID',
         entryScreens: [SCREENS.WORKSPACE.COMPANY_CARDS, SCREENS.WORKSPACE.MEMBER_DETAILS],
-        getRoute: (feed: CompanyCardFeedWithDomainID, cardID: string) => `company-card-details/${encodeURIComponent(feed)}/${encodeURIComponent(cardID)}` as const,
+        getRoute: (feed: CardFeedWithDomainID, cardID: string) => `company-card-details/${encodeURIComponent(feed)}/${encodeURIComponent(cardID)}` as const,
     },
     WORKSPACE_COMPANY_CARD_EXPORT: {
         path: 'edit/export/:feed/:cardID',
