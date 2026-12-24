@@ -1,6 +1,7 @@
 import {usePersonalDetails} from '@components/OnyxListItemProvider';
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import useDidFirstLoadAddExpenses from '@hooks/useDidFirstLoadAddExpenses';
 import useIsAnonymousUser from '@hooks/useIsAnonymousUser';
 import useIsHiddenWideTabPreMount from '@hooks/useIsHiddenWideTabPreMount';
 import useIsInPreloadedTab from '@hooks/useIsInPreloadedTab';
@@ -24,7 +25,7 @@ import REPORT_LINK_ROUTE_PARAMS from '@libs/Navigation/reportLinkRouteParams';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
 import type {CancelHandle} from '@libs/Navigation/TransitionTracker';
 import {isSupportedInviteOnboardingChoice, isSupportedPendingInviteOnboarding} from '@libs/OnboardingUtils';
-import {getFilteredReportActionsForReportView, getIOUActionForReportID, getOneTransactionThreadReportID, isCreatedAction} from '@libs/ReportActionsUtils';
+import {getFilteredReportActionsForReportView, getIOUActionForReportID, getOneTransactionThreadReportID} from '@libs/ReportActionsUtils';
 import {isThread} from '@libs/ReportTypeAndStatus';
 import {
     getOneOnOneChatParticipants,
@@ -168,16 +169,12 @@ function ReportFetchHandler() {
     const transactionThreadReportID = getOneTransactionThreadReportID(report, chatReport, reportActions ?? [], isOffline, reportTransactionIDs);
     const [transactionThreadReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${transactionThreadReportID}`);
     const prevTransactionThreadReportID = usePrevious(transactionThreadReportID);
+    const didFirstLoadAddExpenses = useDidFirstLoadAddExpenses(reportLoadingState, visibleTransactions?.length ?? 0);
 
     const isTransactionThreadView = isReportTransactionThread(report);
 
     // Track whether the current route is an own workspace chat. See issue #84248.
     const isCurrentRouteOwnWorkspaceChatRef = useIsOwnWorkspaceChatRef(report, reportIDFromRoute);
-
-    const indexOfLinkedMessage = reportActionIDFromRoute ? reportActions.findIndex((obj) => String(obj.reportActionID) === String(reportActionIDFromRoute)) : -1;
-    const doesCreatedActionExists = !!reportActions?.findLast((action) => isCreatedAction(action));
-    const isLinkedMessageAvailable = indexOfLinkedMessage > -1;
-    const isLinkedMessagePageReady = isLinkedMessageAvailable && (reportActions.length - indexOfLinkedMessage >= CONST.REPORT.MIN_INITIAL_REPORT_ACTION_COUNT || doesCreatedActionExists);
 
     const isInviteOnboardingComplete = introSelected?.isInviteOnboardingComplete ?? false;
     const isOnboardingCompleted = onboarding?.hasCompletedGuidedSetupFlow ?? false;
@@ -483,12 +480,15 @@ function ReportFetchHandler() {
         const prevTransactionThreadReportIDWasValid = !!prevTransactionThreadReportID && prevTransactionThreadReportID !== CONST.FAKE_REPORT_ID;
         const transactionThreadReportIDUpdatedFromValidToFake = transactionThreadReportID === CONST.FAKE_REPORT_ID && !!prevTransactionThreadReportID;
 
-        if (prevTransactionThreadReportIDWasValid || !transactionThreadReportID || transactionThreadReportIDUpdatedFromValidToFake) {
+        // An existing thread comes with the answer to the first fetch, so there is nothing left to fetch.
+        const didThreadComeWithFirstLoad = didFirstLoadAddExpenses && !prevTransactionThreadReportID && transactionThreadReportID !== CONST.FAKE_REPORT_ID;
+
+        if (prevTransactionThreadReportIDWasValid || !transactionThreadReportID || transactionThreadReportIDUpdatedFromValidToFake || didThreadComeWithFirstLoad) {
             return;
         }
 
         fetchReport();
-    }, [prevTransactionThreadReportID, transactionThreadReportID, isInPreloadedTab]);
+    }, [prevTransactionThreadReportID, transactionThreadReportID, didFirstLoadAddExpenses, isInPreloadedTab]);
 
     useEffect(() => {
         if (!reportID || !isFocused || isInSidePanel || isHiddenPreMount) {
@@ -607,7 +607,7 @@ function ReportFetchHandler() {
             return;
         }
         fetchReport();
-    }, [route, isLinkedMessagePageReady, reportActionIDFromRoute, shouldDeferGuidedSetupOpenReport, onboardingSignal, isInPreloadedTab]);
+    }, [route, reportActionIDFromRoute, shouldDeferGuidedSetupOpenReport, onboardingSignal, isInPreloadedTab]);
 
     useEffect(() => {
         // This function is only triggered when a user is invited to a room after opening the link.

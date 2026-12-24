@@ -23,7 +23,7 @@ import Log from '@libs/Log';
 import useClearReportActionDraftsOnReportChange from '@pages/inbox/report/useClearReportActionDraftsOnReportChange';
 import SearchMoneyRequestReportPage from '@pages/Search/SearchMoneyRequestReportPage';
 
-import {createTransactionThreadReport} from '@userActions/Report';
+import {createTransactionThreadReport, openReport} from '@userActions/Report';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -109,6 +109,7 @@ const mockUseTransactionsAndViolationsForReport = useTransactionsAndViolationsFo
 const mockUseTransactionThreadReportID = useTransactionThreadReportID as jest.MockedFunction<typeof useTransactionThreadReportID>;
 const mockUseSearchResultsContext = useSearchResultsContext as jest.MockedFunction<typeof useSearchResultsContext>;
 const mockCreateTransactionThreadReport = createTransactionThreadReport as jest.MockedFunction<typeof createTransactionThreadReport>;
+const mockOpenReport = openReport as jest.MockedFunction<typeof openReport>;
 
 const mockReport: OnyxTypes.Report = {
     reportID: REPORT_ID,
@@ -175,6 +176,7 @@ type RenderOptions = {
     report?: OnyxTypes.Report | undefined;
     routeReportID?: string;
     parentReportLoadingState?: OnyxTypes.ReportLoadingState;
+    reportLoadingState?: OnyxTypes.ReportLoadingState;
 };
 
 /** Seeds the real REPORT_ACTIONS collection so getReportAction()/getIOUActionForTransactionID() (both real,
@@ -194,8 +196,15 @@ const pageProps = {
     },
 } as unknown as React.ComponentProps<typeof SearchMoneyRequestReportPage>;
 
-function renderPage(options: RenderOptions) {
-    const {allReportTransactions = {}, reportActions = [], transactionThreadReportID = undefined, snapshotData, routeReportID, parentReportLoadingState} = options;
+function mockPageData(options: RenderOptions) {
+    const {
+        allReportTransactions = {},
+        reportActions = [],
+        transactionThreadReportID = undefined,
+        snapshotData,
+        parentReportLoadingState,
+        reportLoadingState = mockReportLoadingState,
+    } = options;
     // `'report' in options` distinguishes "not passed" (default to mockReport) from an explicit
     // `{report: undefined}` (the report-not-loaded-yet case) — a destructuring default would swallow the latter.
     const report = 'report' in options ? options.report : mockReport;
@@ -214,7 +223,7 @@ function renderPage(options: RenderOptions) {
             return [parentReportLoadingState, {status: 'loaded'}];
         }
         if (key === `${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${REPORT_ID}`) {
-            return [mockReportLoadingState, {status: 'loaded'}];
+            return [reportLoadingState, {status: 'loaded'}];
         }
         if (key === `${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`) {
             return [report, {status: 'loaded'}];
@@ -227,6 +236,11 @@ function renderPage(options: RenderOptions) {
         }
         return [undefined, {status: 'loaded'}];
     });
+}
+
+function renderPage(options: RenderOptions) {
+    const {routeReportID} = options;
+    mockPageData(options);
 
     const props = routeReportID ? ({route: {...pageProps.route, params: {reportID: routeReportID, backTo: undefined}}} as unknown as typeof pageProps) : pageProps;
     return render(<SearchMoneyRequestReportPage {...props} />);
@@ -400,6 +414,73 @@ describe('SearchMoneyRequestReportPage (legacy transaction self-heal)', () => {
         await waitForBatchedUpdatesWithAct();
 
         expect(mockCreateTransactionThreadReport).not.toHaveBeenCalled();
+    });
+});
+
+describe('SearchMoneyRequestReportPage report fetching', () => {
+    const firstLoadPending: OnyxTypes.ReportLoadingState = {...mockReportLoadingState, isLoadingInitialReportActions: true, hasOnceLoadedReportActions: false};
+    const deletedTransaction = buildTransaction('txn1', REPORT_ID);
+    const remainingTransaction = buildTransaction('txn2', REPORT_ID);
+    const twoExpenses: RenderOptions = {
+        allReportTransactions: {[deletedTransaction.transactionID]: deletedTransaction, [remainingTransaction.transactionID]: remainingTransaction},
+        reportActions: [
+            {...buildIOUAction('iou1', deletedTransaction.transactionID), childReportID: 'thread1'},
+            {...buildIOUAction('iou2', remainingTransaction.transactionID), childReportID: 'thread2'},
+        ],
+    };
+    const oneExpense: RenderOptions = {
+        allReportTransactions: {[remainingTransaction.transactionID]: remainingTransaction},
+        reportActions: [{...buildIOUAction('iou2', remainingTransaction.transactionID), childReportID: 'thread2'}],
+        transactionThreadReportID: 'thread2',
+    };
+
+    beforeAll(() => {
+        Onyx.init({keys: ONYXKEYS});
+    });
+
+    beforeEach(() => {
+        jest.clearAllMocks();
+
+        setUpDefaultMocks();
+    });
+
+    afterEach(async () => {
+        await waitForBatchedUpdatesWithAct();
+        await Onyx.clear();
+    });
+
+    it('does not fetch the report again when the first answer brings its only expense and the thread', async () => {
+        // Given an expense report whose expense and messages are not cached
+        const {rerender} = renderPage({reportLoadingState: firstLoadPending});
+        await waitForBatchedUpdatesWithAct();
+        expect(mockOpenReport).toHaveBeenCalledTimes(1);
+
+        // When the answer arrives with both
+        mockPageData(oneExpense);
+        rerender(<SearchMoneyRequestReportPage {...pageProps} />);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then nothing is requested again, because a second answer would only repeat the first one and hold up the write queue
+        expect(mockOpenReport).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+        {description: 'after the first load', reportLoadingState: mockReportLoadingState},
+        {description: 'before the first load finishes', reportLoadingState: firstLoadPending},
+    ])('fetches the report again when one of two expenses is deleted $description', async ({reportLoadingState}) => {
+        // Given an open report with two cached expenses
+        const {rerender} = renderPage({...twoExpenses, reportLoadingState});
+        await waitForBatchedUpdatesWithAct();
+        mockOpenReport.mockClear();
+
+        // When the user deletes one of them
+        const pendingDelete = {...deletedTransaction, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE};
+        mockPageData({...oneExpense, allReportTransactions: {[pendingDelete.transactionID]: pendingDelete, [remainingTransaction.transactionID]: remainingTransaction}, reportLoadingState});
+        rerender(<SearchMoneyRequestReportPage {...pageProps} />);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the report is fetched again, because an answer for two expenses may not include the thread of the one that is left
+        expect(mockOpenReport).toHaveBeenCalledTimes(1);
     });
 });
 
