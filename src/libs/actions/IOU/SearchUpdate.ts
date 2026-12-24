@@ -5,7 +5,7 @@ import {buildSpecificGroupQuery} from '@libs/SearchGroupQueryUtils';
 import {buildCannedSearchQuery, buildSearchQueryJSON, getCurrentSearchQueryJSON, getQueryHashes, matchesSearchFilterClauses} from '@libs/SearchQueryUtils';
 import {expenseStatusActionMapping, getSuggestedSearches, isEligibleForStatus} from '@libs/SearchSuggestionUtils';
 import type {SearchGroupKey} from '@libs/SearchUIUtils';
-import {getCurrency, getMerchant, getTransactionFromAccountID} from '@libs/TransactionUtils';
+import {getCurrency, getMerchant, getReimbursable, getTransactionFromAccountID} from '@libs/TransactionUtils';
 import {isInvalidMerchantValue} from '@libs/ValidationUtils';
 
 import CONST from '@src/CONST';
@@ -93,6 +93,20 @@ function shouldOptimisticallyUpdateSearch(
         return false;
     }
 
+    // Similar hashes omit boolean values, so shortcut matching alone can admit an expense excluded by this filter.
+    const reimbursableFilters = currentSearchQueryJSON.flatFilters.filter((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.REIMBURSABLE);
+    const isReimbursable = getReimbursable(transaction);
+    if (
+        reimbursableFilters.length > 0 &&
+        (!transaction ||
+            !matchesSearchFilterClauses(
+                reimbursableFilters,
+                (value, operator) => operator === CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO && String(value) === (isReimbursable ? CONST.SEARCH.BOOLEAN.YES : CONST.SEARCH.BOOLEAN.NO),
+            ))
+    ) {
+        return false;
+    }
+
     // Merchant filters can be checked locally, so matching expenses must not wait for a server response, especially offline.
     const merchantFilters = currentSearchQueryJSON.flatFilters.filter((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.MERCHANT);
     if (merchantFilters.length) {
@@ -171,7 +185,8 @@ function shouldOptimisticallyUpdateSearch(
         unapprovedCashSimilarSearchHash === similarSearchHash &&
         isExpenseReport(iouReport) &&
         (expenseStatusActionMapping[CONST.SEARCH.STATUS.EXPENSE.DRAFTS](iouReport) || expenseStatusActionMapping[CONST.SEARCH.STATUS.EXPENSE.OUTSTANDING](iouReport)) &&
-        !!transaction?.reimbursable;
+        !!transaction &&
+        isReimbursable;
 
     return matchesSubmitQuery || matchesApproveQuery || matchesUnapprovedCashQuery;
 }

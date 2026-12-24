@@ -3,6 +3,7 @@ import CONST from '@src/CONST';
 import Log from './Log';
 import MoveFilesOutOfDocuments from './migrations/MoveFilesOutOfDocuments';
 import MoveSearchQueryByHashToSnapshots from './migrations/MoveSearchQueryByHashToSnapshots';
+import RekeySearchSnapshots from './migrations/RekeySearchSnapshots';
 import RemoveNonArrayFrequentlyUsedEmojis from './migrations/RemoveNonArrayFrequentlyUsedEmojis';
 import RemoveNonPersonalAndWorkspaceCardList from './migrations/RemoveNonPersonalAndWorkspaceCardList';
 import RemoveOneOnOneChatReportIDsDerivedValue from './migrations/RemoveOneOnOneChatReportIDsDerivedValue';
@@ -34,6 +35,7 @@ export default function () {
             ReplaceShouldUseStagingServerWithActiveServer,
             SeedSearchSnapshotAccess,
             MoveSearchQueryByHashToSnapshots,
+            RekeySearchSnapshots,
             RenameLegacySageIntacctExportDate,
             RemoveSearchRowFieldsFromTransactions,
             RemoveNonArrayFrequentlyUsedEmojis,

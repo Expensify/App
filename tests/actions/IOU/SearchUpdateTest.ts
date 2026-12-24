@@ -100,6 +100,35 @@ const CARD_ID = 999;
 OnyxUpdateManager();
 describe('actions/IOU', () => {
     it.each([
+        ['yes', true, true],
+        ['no', true, false],
+        ['yes', false, false],
+        ['no', false, false],
+        ['yes', undefined, true],
+        ['no', undefined, false],
+    ])('checks reimbursable:%s against the expense value %s before matching a shortcut', (value, reimbursable, expected) => {
+        // Given a draft in the selected workspace and a query whose similar hash ignores reimbursable values.
+        const query = buildSearchQueryJSON(`type:expense groupBy:from status:drafts,outstanding reimbursable:${value} policyID:5678`);
+        if (!query) {
+            throw new Error('Expected a valid reimbursable query');
+        }
+        const report: Report = {
+            ...createRandomReport(2),
+            type: CONST.REPORT.TYPE.EXPENSE,
+            policyID: '5678',
+            stateNum: CONST.REPORT.STATE_NUM.OPEN,
+            statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+        };
+        const transaction = {...createRandomTransaction(1), reimbursable};
+
+        // When the optimistic matcher evaluates the actual expense rather than only its shortcut hash.
+        const matches = shouldOptimisticallyUpdateSearch(query, report, false, RORY_ACCOUNT_ID, transaction);
+
+        // Then a reimbursable expense cannot enter a non-reimbursable search, including when the default is implicit.
+        expect(matches).toBe(expected);
+    });
+
+    it.each([
         ['from:3 policyID:5678', true],
         ['from:3 policyID:9999', false],
         ['from:3 policyID!=5678', false],
