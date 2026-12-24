@@ -26637,6 +26637,7 @@ var error2 = (...args) => {
 };
 
 // scripts/utils/Git.ts
+var GIT_FETCH = "git -c core.alternateRefsCommand=true fetch";
 function exec(command, options) {
   const optionsWithEncoding = {
     encoding: "utf8",
@@ -26922,7 +26923,7 @@ var Git = class _Git {
     try {
       console.log(`\u{1F504} Fetching missing ref: ${ref}`);
       const depthArg = IS_CI ? "--depth=1" : "";
-      await exec(`git fetch ${remote} ${ref} --no-tags --quiet ${depthArg}`);
+      await exec(`${GIT_FETCH} ${remote} ${ref} --no-tags --quiet ${depthArg}`);
       if (!this.isValidRef(ref)) {
         throw new Error(`Reference ${ref} is still not valid after fetching from remote ${remote}`);
       }
@@ -26934,7 +26935,7 @@ var Git = class _Git {
     const baseRefName = GITHUB_BASE_REF ?? "main";
     if (IS_CI || remote) {
       const depthArg = IS_CI ? "--depth=1" : "";
-      await exec(`git fetch ${remote ?? "origin"} ${baseRefName} --no-tags ${depthArg}`);
+      await exec(`${GIT_FETCH} ${remote ?? "origin"} ${baseRefName} --no-tags ${depthArg}`);
     }
     if (IS_CI) {
       const mainBaseRef2 = remote ? `${remote}/${baseRefName}` : `origin/${baseRefName}`;

@@ -11,6 +11,9 @@ import {promisify} from 'util';
 
 import {error as logError, warn as logWarn} from './Logger';
 
+// In CI the checkout borrows objects from a full mirror. Without this setting git reads every ref of that mirror before each fetch, which is slow.
+const GIT_FETCH = 'git -c core.alternateRefsCommand=true fetch';
+
 type ExecOptions = Omit<ExecWithCallbackOptions, 'encoding'> & {cwd?: ExecWithCallbackOptions['cwd']};
 function exec(command: string, options?: ExecOptions) {
     // The explicit encoding type selects the overload that resolves stdout and stderr as strings.
@@ -417,7 +420,7 @@ class Git {
             console.log(`🔄 Fetching missing ref: ${ref}`);
             // Only shallow-fetch in CI; a local --depth=1 fetch would convert a full clone into a shallow one.
             const depthArg = IS_CI ? '--depth=1' : '';
-            await exec(`git fetch ${remote} ${ref} --no-tags --quiet ${depthArg}`);
+            await exec(`${GIT_FETCH} ${remote} ${ref} --no-tags --quiet ${depthArg}`);
 
             // Verify the ref is now available
             if (!this.isValidRef(ref)) {
@@ -435,7 +438,7 @@ class Git {
         if (IS_CI || remote) {
             // Only shallow-fetch in CI; a local --depth=1 fetch would convert a full clone into a shallow one.
             const depthArg = IS_CI ? '--depth=1' : '';
-            await exec(`git fetch ${remote ?? 'origin'} ${baseRefName} --no-tags ${depthArg}`);
+            await exec(`${GIT_FETCH} ${remote ?? 'origin'} ${baseRefName} --no-tags ${depthArg}`);
         }
 
         // In CI, use a simpler approach - just use the remote main branch directly

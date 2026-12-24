@@ -18,7 +18,8 @@ jobs:
         uses: useblacksmith/checkout@v1.7.0
 
       - name: Fetch base branch
-        run: git fetch origin "$BASE_REF" --no-tags --depth=1
+        # The checkout borrows objects from a full mirror. Without this setting git reads every ref of that mirror first, which is slow.
+        run: git -c core.alternateRefsCommand=true fetch origin "$BASE_REF" --no-tags --depth=1
 
       - name: Run patch validator
         run: ./scripts/validatePatches.sh
