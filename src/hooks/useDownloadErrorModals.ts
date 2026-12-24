@@ -29,6 +29,8 @@ function useDownloadErrorModals() {
         });
     };
 
+    // The backend caps a CSV export, and reports it either way: a web download gets the code in the JSON body with
+    // HTTP 200, while a native download gets a real 413 status.
     const showExportDownloadErrorModal = (error?: DownloadError) => {
         if (error?.jsonCode !== CONST.JSON_CODE.REQUEST_ENTITY_TOO_LARGE && error?.httpStatus !== CONST.HTTP_STATUS.REQUEST_ENTITY_TOO_LARGE) {
             showDownloadErrorModal();

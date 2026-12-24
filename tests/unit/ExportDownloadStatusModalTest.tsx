@@ -330,6 +330,23 @@ describe('ExportDownloadStatusModal', () => {
         expect(screen.queryByText('exportDownload.pdfFailedBody')).toBeNull();
     });
 
+    it('tells the user to narrow a CSV export the backend rejected as too large', async () => {
+        // Given a CSV export the backend refused because it exceeds the size it can deliver
+        await Onyx.set(`${ONYXKEYS.COLLECTION.EXPORT_DOWNLOAD}${EXPORT_ID}`, {
+            state: 'failed',
+            exportType: CONST.EXPORT_DOWNLOAD.TYPE.CSV,
+            failureReason: CONST.EXPORT_DOWNLOAD.FAILURE_REASON.EXPORT_TOO_LARGE,
+        });
+
+        // When the modal shows the failed state
+        renderModal();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then it says to select fewer expenses, instead of the generic CSV copy that leaves the user with nothing to change
+        expect(screen.getByText('exportDownload.tooLargeBody')).toBeTruthy();
+        expect(screen.queryByText('exportDownload.csvFailedBody')).toBeNull();
+    });
+
     it('shows the generic failure copy for a Pay via ABA export that failed without a reason', async () => {
         // Given a Pay via ABA export that failed for a reason the backend doesn't report, like a timeout
         await Onyx.set(`${ONYXKEYS.COLLECTION.EXPORT_DOWNLOAD}${EXPORT_ID}`, {state: 'failed', exportType: CONST.EXPORT_DOWNLOAD.TYPE.ABA});

@@ -23,6 +23,7 @@ import {
     isLabelledTiff,
     resizeImageIfNeeded,
     splitExtensionFromFileName,
+    throwIfErrorResponseForFileDownload,
 } from '@libs/fileDownload/FileUtils';
 import getImageManipulator from '@libs/fileDownload/getImageManipulator';
 import getPlatform from '@libs/getPlatform';
@@ -282,6 +283,65 @@ describe('FileUtils', () => {
 
         it('accepts the response when there is no file name to check', () => {
             expect(isErrorResponseForFileDownload('application/json')).toBe(false);
+        });
+    });
+
+    describe('throwIfErrorResponseForFileDownload', () => {
+        /** A download response, stubbed down to the parts the helper reads. */
+        function createDownloadResponse({status = 200, contentType, jsonCodeHeader, body}: {status?: number; contentType?: string; jsonCodeHeader?: string; body?: unknown}): Response {
+            const headers = new Map<string, string>();
+            if (contentType) {
+                headers.set('content-type', contentType);
+            }
+            if (jsonCodeHeader) {
+                headers.set('X-JsonCode', jsonCodeHeader);
+            }
+            return createMock<Response>({
+                ok: status >= 200 && status < 300,
+                status,
+                headers: {get: (name: string) => headers.get(name) ?? null},
+                json: () => (body === undefined ? Promise.reject(new Error('The body is not JSON')) : Promise.resolve(body)),
+            });
+        }
+
+        it('passes the response through when it is the file', async () => {
+            // Given the API answered a CSV download with the CSV
+            const response = createDownloadResponse({contentType: 'text/csv'});
+
+            // When the response is checked, then it is not treated as an error
+            await expect(throwIfErrorResponseForFileDownload(response, 'expensify_export.csv')).resolves.toBeUndefined();
+        });
+
+        it('reads the jsonCode from the body of an error returned with HTTP 200', async () => {
+            // Given the API reported the oversized export in the body, which is how it answers a web download
+            const response = createDownloadResponse({contentType: 'application/json', body: {jsonCode: 413}});
+
+            // When the response is checked, then the code travels to the failure handler instead of being lost
+            await expect(throwIfErrorResponseForFileDownload(response, 'expensify_export.csv')).rejects.toMatchObject({metadata: {jsonCode: 413, httpStatus: 200}});
+        });
+
+        it('falls back to the X-JsonCode header when the body carries no code', async () => {
+            // Given an error body without a jsonCode, on a same-origin download where the header is readable
+            const response = createDownloadResponse({contentType: 'application/json', jsonCodeHeader: '413', body: {message: 'Too large'}});
+
+            // When the response is checked, then the header supplies the code
+            await expect(throwIfErrorResponseForFileDownload(response, 'expensify_export.csv')).rejects.toMatchObject({metadata: {jsonCode: 413, httpStatus: 200}});
+        });
+
+        it('reports the HTTP status when the body is not JSON', async () => {
+            // Given the server rejected the request outright, so there is no API error body to read
+            const response = createDownloadResponse({status: 413, contentType: 'text/html'});
+
+            // When the response is checked, then the status alone identifies the failure
+            await expect(throwIfErrorResponseForFileDownload(response, 'expensify_export.csv')).rejects.toMatchObject({metadata: {jsonCode: undefined, httpStatus: 413}});
+        });
+
+        it('rejects a failed status even when the download is not a CSV or PDF', async () => {
+            // Given a failed download whose name tells the helper nothing, like an attachment
+            const response = createDownloadResponse({status: 500, contentType: 'text/html'});
+
+            // When the response is checked, then the status still fails it rather than saving the error body as the file
+            await expect(throwIfErrorResponseForFileDownload(response, 'receipt.png')).rejects.toMatchObject({metadata: {httpStatus: 500}});
         });
     });
 
