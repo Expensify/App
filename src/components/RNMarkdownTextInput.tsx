@@ -6,7 +6,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import toggleSelectionFormat from '@libs/FormatSelectionUtils';
 import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
-import isHTMLElement from '@libs/isHTMLElement';
+import {scrollToBottom} from '@libs/InputUtils';
 import {parseExpensiMarkWithShortMentions} from '@libs/ParsingUtils';
 
 import CONST from '@src/CONST';
@@ -53,11 +53,7 @@ function RNMarkdownTextInputWithRef({maxLength, parser, ref, forwardedFSClass, .
             return;
         }
 
-        // Only the web input is an HTML element with a writable scroll position; on native, scrollTop is read-only.
-        if (isHTMLElement(inputRef.current)) {
-            const element: HTMLElement = inputRef.current;
-            element.scrollTop = element.scrollHeight;
-        }
+        scrollToBottom(inputRef.current);
     }, [props.value, isCursorAtEnd]);
 
     // The parser runs on the locked Live Markdown runtime, so reading a SharedValue here can deadlock the app.
