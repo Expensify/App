@@ -1,3 +1,5 @@
+import isCountryCode from '@components/DynamicForm/utils/isCountryCode';
+
 import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
 
 import CONST from '@src/CONST';
@@ -10,6 +12,7 @@ import type {StyleProp, ViewStyle} from 'react-native';
 import React from 'react';
 import {View} from 'react-native';
 
+import type {AddressDefaultValues} from './AddressFieldsProvider';
 import type {AddressErrors, AddressInputKeys} from './types';
 
 import AddressFields, {useAddressFields} from './AddressFields';
@@ -18,7 +21,7 @@ type AddressFormProps = ForwardedFSClassProps & {
     /** Translate key for Street name */
     streetTranslationKey: TranslationPaths;
 
-    defaultValues?: Address;
+    defaultValues?: AddressDefaultValues;
     values?: Address;
 
     /** Any errors that can arise from form validation */
@@ -87,6 +90,10 @@ function AddressFormFields({
     shouldAllowCountryChange = true,
     forwardedFSClass,
 }: AddressFormProps) {
+    // Only a country code can limit the search. A saved code in lowercase, such as "ca", is passed on as saved, because the search lowercases it anyway, and uppercasing it here would break the code on Turkish phones
+    const savedCountry = defaultValues?.country;
+    const searchCountry = savedCountry && isCountryCode(savedCountry.toUpperCase()) ? savedCountry : undefined;
+
     return (
         <AddressFields.Provider
             inputKeys={inputKeys}
@@ -101,7 +108,7 @@ function AddressFormFields({
                 <AddressFields.Street
                     translationKey={streetTranslationKey}
                     shouldKeepStateCode={shouldKeepStateCode}
-                    limitSearchesToCountry={shouldAllowCountryChange ? undefined : defaultValues?.country}
+                    limitSearchesToCountry={shouldAllowCountryChange ? undefined : searchCountry}
                     maxInputLength={CONST.FORM_CHARACTER_LIMIT}
                 />
                 <AddressFields.City containerStyles={cityContainerStyles} />
