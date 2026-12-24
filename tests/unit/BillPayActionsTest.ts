@@ -6,6 +6,7 @@ import {WRITE_COMMANDS} from '@libs/API/types';
 import DateUtils from '@libs/DateUtils';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import getBase62ReportID from '@libs/getBase62ReportID';
+import playSound, {SOUNDS} from '@libs/Sound';
 
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
@@ -21,6 +22,11 @@ import {getOnyxData, getRequiredOnyxUpdate, getRequiredWriteCall} from '../utils
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 jest.mock('@libs/API');
+jest.mock('@libs/Sound', () => ({
+    __esModule: true,
+    default: jest.fn(),
+    SOUNDS: {SUCCESS: 'success'},
+}));
 
 const getCurrencyDecimals = () => 2;
 
@@ -306,6 +312,10 @@ describe('Bill Pay actions', () => {
                 },
             }),
         );
+
+        // And the success sound plays once for the payment
+        expect(playSound).toHaveBeenCalledTimes(1);
+        expect(playSound).toHaveBeenCalledWith(SOUNDS.SUCCESS);
     });
 
     it('pays a bill by ACH with PayMoneyRequest from the chosen bank account', () => {
@@ -342,6 +352,37 @@ describe('Bill Pay actions', () => {
             }),
             expect.anything(),
         );
+
+        // And the success sound plays once for the payment
+        expect(playSound).toHaveBeenCalledTimes(1);
+        expect(playSound).toHaveBeenCalledWith(SOUNDS.SUCCESS);
+    });
+
+    it('skips the success sound when the caller handles sound itself', () => {
+        // Given an approved bill paid from a caller like bulk pay that plays one sound for the batch
+        const bill: Report = {
+            reportID: '457',
+            type: CONST.REPORT.TYPE.BILL,
+            currency: CONST.CURRENCY.USD,
+            total: -175,
+            stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+            statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
+        };
+
+        // When payBill is called with shouldPlaySuccessSound set to false
+        payBill({
+            report: bill,
+            paymentMethodType: CONST.IOU.PAYMENT_TYPE.ELSEWHERE,
+            getCurrencyDecimals,
+            delegateAccountID: undefined,
+            isTrackIntentUser: false,
+            rules: undefined,
+            shouldPlaySuccessSound: false,
+        });
+
+        // Then the payment still runs, and payBill does not play a duplicate sound
+        expect(write).toHaveBeenCalledTimes(1);
+        expect(playSound).not.toHaveBeenCalled();
     });
 
     it('includes Search snapshot updates when paying a bill from Ready to pay', () => {
@@ -432,8 +473,35 @@ describe('Bill Pay actions', () => {
             rules: undefined,
         });
 
-        // Then it sends no request
+        // Then it sends no request and plays no sound
         expect(write).not.toHaveBeenCalled();
+        expect(playSound).not.toHaveBeenCalled();
+    });
+
+    it('does not pay or play a sound when an ACH payment has no bank account', () => {
+        // Given an approved bill paid by ACH without a bank account ID
+        const bill: Report = {
+            reportID: '322',
+            type: CONST.REPORT.TYPE.BILL,
+            currency: CONST.CURRENCY.USD,
+            total: -175,
+            stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+            statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
+        };
+
+        // When payBill is called without a bankAccountID
+        payBill({
+            report: bill,
+            paymentMethodType: CONST.IOU.PAYMENT_TYPE.VBBA,
+            getCurrencyDecimals,
+            delegateAccountID: undefined,
+            isTrackIntentUser: false,
+            rules: undefined,
+        });
+
+        // Then it sends no request and plays no sound
+        expect(write).not.toHaveBeenCalled();
+        expect(playSound).not.toHaveBeenCalled();
     });
 
     it('shows the paid next step and the pay message on the bill right away, and restores them if the payment fails', () => {

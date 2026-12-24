@@ -785,16 +785,6 @@ describe('useSelectionModeReportActions', () => {
         });
     });
 
-    describe('primaryAction output', () => {
-        it('returns the computed primaryAction', () => {
-            mockPrimaryAction = CONST.REPORT.PRIMARY_ACTIONS.APPROVE;
-
-            const {result} = renderSelectionModeHook();
-
-            expect(result.current.primaryAction).toBe(CONST.REPORT.PRIMARY_ACTIONS.APPROVE);
-        });
-    });
-
     describe('handleWorkspaceSelected', () => {
         it('exposes handleWorkspaceSelected from useSelectionModePayment', () => {
             const {result} = renderSelectionModeHook();

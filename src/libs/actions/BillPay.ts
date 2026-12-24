@@ -19,6 +19,7 @@ import {
     generateReportID,
     getReimbursableTotal,
 } from '@libs/ReportUtils';
+import playSound, {SOUNDS} from '@libs/Sound';
 import buildOptimisticTransaction from '@libs/TransactionUtils/buildOptimisticTransaction';
 
 import CONST from '@src/CONST';
@@ -62,6 +63,9 @@ type PayBillParams = {
 
     /** Extra Onyx updates, such as the Search snapshot updates when the user pays from Search */
     additionalOnyxData?: AdditionalPayOnyxData;
+
+    /** Defaults to true. Bulk pay passes false so it plays one sound for the batch. */
+    shouldPlaySuccessSound?: boolean;
 };
 
 type CreateBillInput = Omit<
@@ -338,7 +342,18 @@ function createBill({receiverAccountID, receiverEmail, billSenderAccountID, curr
     return reportID;
 }
 
-function payBill({report, paymentMethodType, bankAccountID, accountNumber, getCurrencyDecimals, delegateAccountID, isTrackIntentUser, rules, additionalOnyxData}: PayBillParams) {
+function payBill({
+    report,
+    paymentMethodType,
+    bankAccountID,
+    accountNumber,
+    getCurrencyDecimals,
+    delegateAccountID,
+    isTrackIntentUser,
+    rules,
+    additionalOnyxData,
+    shouldPlaySuccessSound = true,
+}: PayBillParams) {
     const isMarkedAsPaid = paymentMethodType === CONST.IOU.PAYMENT_TYPE.ELSEWHERE;
     if (!report || !isBillReport(report) || (!isMarkedAsPaid && !bankAccountID)) {
         Log.warn('[BillPay] Not paying the bill, because the bill or the bank account for an ACH payment is missing', {reportID: report?.reportID, paymentMethodType});
@@ -454,6 +469,9 @@ function payBill({report, paymentMethodType, bankAccountID, accountNumber, getCu
         amount: Math.abs(total),
         ...(isMarkedAsPaid ? {} : {bankAccountID}),
     };
+    if (shouldPlaySuccessSound) {
+        playSound(SOUNDS.SUCCESS);
+    }
     write(WRITE_COMMANDS.PAY_MONEY_REQUEST, params, mergeAdditionalPayOnyxData(onyxData, additionalOnyxData));
 }
 
