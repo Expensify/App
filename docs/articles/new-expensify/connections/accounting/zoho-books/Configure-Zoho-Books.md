@@ -109,7 +109,7 @@ The **Tax rates** setting only appears when tax rates are available in your conn
 
 ## Why aren't reimbursable expenses exporting to Zoho Books?
 
-Each employee submitting reimbursable expenses must exist as a vendor in Zoho Books with an email address matching their Expensify email address. If no Zoho Books vendor matches that email and **Auto-create vendors** is off, the export fails. Create a vendor with the submitter's email in Zoho Books, or enable **Auto-create vendors** under **Advanced** settings. The vendor and exported bill must also use the same currency.
+Each employee submitting reimbursable expenses must exist as a vendor in Zoho Books with an email address matching their Expensify email address, unless **Auto-create vendors** is enabled under **Advanced** settings. If no Zoho Books vendor matches that email and **Auto-create vendors** is off, the export fails. To fix this, create a vendor with the submitter's email in Zoho Books, or enable **Auto-create vendors**. The vendor and exported bill must also use the same currency.
 
 Learn how to [manage Zoho Books vendor matching](/articles/new-expensify/connections/accounting/zoho-books/Manage-Vendor-Matching-for-Zoho-Books).
 
