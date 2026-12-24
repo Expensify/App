@@ -225,27 +225,30 @@ describe('CreateBillPage', () => {
     it('focuses the Amount field after the screen transition ends', async () => {
         const focus = jest.spyOn(TextInput.prototype, 'focus');
 
-        // Given the Create bill page renders with an empty Amount field
-        jest.useFakeTimers();
-        renderCreateBillPage();
-        await act(async () => {
-            await Promise.resolve();
-        });
+        try {
+            // Given the Create bill page renders with an empty Amount field
+            jest.useFakeTimers();
+            renderCreateBillPage();
+            await act(async () => {
+                await Promise.resolve();
+            });
 
-        // When the page has not finished its entry transition
-        // Then nothing has focus yet, so the field is not focused during the mounting transition
-        expect(focus).not.toHaveBeenCalled();
+            // When the page has not finished its entry transition
+            // Then nothing has focus yet, so the field is not focused during the mounting transition
+            expect(focus).not.toHaveBeenCalled();
 
-        // When the entry transition finishes
-        await act(async () => {
-            jest.advanceTimersByTime(CONST.SCREEN_TRANSITION_END_TIMEOUT);
-        });
+            // When the entry transition finishes
+            await act(async () => {
+                jest.advanceTimersByTime(CONST.SCREEN_TRANSITION_END_TIMEOUT);
+            });
 
-        // Then the Amount input receives focus without showing validation errors
-        expect(focus).toHaveBeenCalled();
-        expect(focus.mock.contexts.at(-1)).toHaveProperty('props.accessibilityLabel', 'Amount');
-        expect(screen.queryByText('This field is required')).toBeNull();
-        focus.mockRestore();
+            // Then the Amount input receives focus without showing validation errors
+            expect(focus).toHaveBeenCalled();
+            expect(focus.mock.contexts.at(-1)).toHaveProperty('props.accessibilityLabel', 'Amount');
+            expect(screen.queryByText('This field is required')).toBeNull();
+        } finally {
+            focus.mockRestore();
+        }
     });
 
     it('renders the technical contact name and email in the To row', async () => {
