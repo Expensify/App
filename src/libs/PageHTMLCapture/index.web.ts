@@ -10,7 +10,7 @@ function capturePageHTML(): string {
         const currentPath = Navigation.getActiveRoute();
         const pageURL = currentPath || '/';
 
-        const mainContent = document.querySelector<HTMLElement>('#root');
+        const mainContent = document.querySelector('#root');
         if (!mainContent) {
             return '';
         }
@@ -28,7 +28,7 @@ function capturePageHTML(): string {
  * Recursively extracts simplified HTML from an element.
  * Includes semantic elements, visible text, and useful attributes.
  */
-function extractSimplifiedHTML(element: HTMLElement): string {
+function extractSimplifiedHTML(element: Element): string {
     const result: string[] = [];
 
     if (
@@ -47,8 +47,8 @@ function extractSimplifiedHTML(element: HTMLElement): string {
             if (text && text.length > 1 && !isIconText(text)) {
                 result.push(escapeHtml(text));
             }
-        } else if (node.nodeType === Node.ELEMENT_NODE) {
-            const childElement = node as HTMLElement;
+        } else if (node instanceof Element) {
+            const childElement = node;
 
             const style = window.getComputedStyle(childElement);
             if (style.display === 'none' || style.visibility === 'hidden') {

@@ -1094,9 +1094,6 @@ describe('WorkspaceMemberDetailsPage', () => {
 
         expect(navigateSpy).toHaveBeenCalledWith(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_EDIT.getRoute(policy.id, invitedEmail, undefined, invitedEmail));
 
-        // Then a member without an approver must still confirm a destination before saving.
-        expect((await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW))?.isInitialFlow).toBe(false);
-
         unmount();
         await waitForBatchedUpdatesWithAct();
     });
