@@ -1,3 +1,5 @@
+import {useIsOnSearch} from '@components/Search/SearchScopeProvider';
+
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 
@@ -11,7 +13,7 @@ import type {Icon} from '@src/types/onyx/OnyxCommon';
 
 import {policyAvatarFieldsSelector} from '@selectors/Policy';
 import {reportPolicyFieldsSelector} from '@selectors/Report';
-// eslint-disable-next-line no-restricted-imports -- Need the original useOnyx for the live half of the policy read, see the comments on the two subscriptions below.
+// eslint-disable-next-line no-restricted-imports -- Need the original useOnyx for the Search-only live read, see the comment on that subscription below.
 import {useOnyx as useOnyxWithoutSnapshots} from 'react-native-onyx';
 
 /** The report fields the workspace icon resolves from when the policy row can't provide them. */
@@ -30,13 +32,15 @@ function useReportWorkspaceIcon(report: WorkspaceIconReportFields | undefined): 
     const parentChatPolicyID = parentChat?.policyID === CONST.POLICY.ID_FAKE ? undefined : parentChat?.policyID;
     const reportPolicyID = report?.policyID === CONST.POLICY.ID_FAKE ? undefined : report?.policyID;
     const policyID = getNonEmptyStringOnyxID(parentChatPolicyID) ?? getNonEmptyStringOnyxID(reportPolicyID);
-    // Live first. A search snapshot carries the policy as it was when the search ran and is never patched, so under
-    // SearchScopeProvider the wrapper alone would keep serving a renamed workspace or a since-uploaded avatar's absence.
-    const [livePolicy] = useOnyxWithoutSnapshots(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {selector: policyAvatarFieldsSelector});
-    // The snapshot is the only source for a workspace whose row is not in the local `policy_` collection, so a search
-    // result from such a workspace keeps its name and avatar. Outside Search this reads the same live row.
-    const [snapshotPolicy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {selector: policyAvatarFieldsSelector});
-    const policy = livePolicy ?? snapshotPolicy;
+    const isOnSearch = useIsOnSearch();
+    // Under SearchScopeProvider this serves the search snapshot's copy of the policy, and the live row everywhere else.
+    const [scopedPolicy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {selector: policyAvatarFieldsSelector});
+    // The snapshot is never patched after the search runs, so on Search the live row is read as well and wins, which is
+    // what shows a rename or a newly uploaded avatar. Off Search that would be the same row twice and this hook renders
+    // once per LHN avatar, so the second subscription is skipped there.
+    const [livePolicy] = useOnyxWithoutSnapshots(`${ONYXKEYS.COLLECTION.POLICY}${isOnSearch ? policyID : CONST.POLICY.ID_FAKE}`, {selector: policyAvatarFieldsSelector});
+    // The snapshot stays as the fallback: it is the only source for a workspace whose row was never loaded locally.
+    const policy = livePolicy ?? scopedPolicy;
 
     // Without a policy row, the chat's carried fields come before the report's, which can hold stale values mid-move. '' (no name) falls through.
     const workspaceName = policy?.name || parentChat?.policyName || parentChat?.oldPolicyName || report?.policyName || report?.oldPolicyName || translate('workspace.common.unavailable');
