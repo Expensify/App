@@ -2,6 +2,8 @@
  * The workspace reimburser and payer, the reimbursement choice, and auto-pay availability.
  * Extracted from PolicyUtils/index.ts to keep that file smaller.
  */
+import type {PersonalDetailsByLogin} from '@components/PersonalDetailsByLoginProvider';
+
 import {isCorpayCurrency} from '@libs/BankAccountFields';
 import {canUseMismatchedCurrencyPolicyBankAccount} from '@libs/BankAccountUtils';
 import {getAccountIDsByLogins} from '@libs/PersonalDetailsUtils';
@@ -148,9 +150,9 @@ function isAutoPayApprovedReportsAvailable(policy: OnyxInputOrEntry<Policy>): bo
 /**
  * Returns the accountID of the policy reimburser, if not available returns -1.
  */
-function getReimburserAccountID(policy: OnyxEntry<Policy>): number {
+function getReimburserAccountID(policy: OnyxEntry<Policy>, personalDetailsByLogins: PersonalDetailsByLogin): number {
     const reimburserEmail = policy?.achAccount?.reimburser ?? policy?.owner ?? '';
-    return reimburserEmail ? (getAccountIDsByLogins([reimburserEmail]).at(0) ?? -1) : -1;
+    return reimburserEmail ? (getAccountIDsByLogins([reimburserEmail], personalDetailsByLogins).at(0) ?? -1) : -1;
 }
 
 /** The workspace's AU withdrawal account, which ABA files pay from */
