@@ -5,6 +5,7 @@ import {READ_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import {getCommandURL} from '@libs/ApiUtils';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import fileDownload from '@libs/fileDownload';
+import buildDownloadFormData from '@libs/Network/buildDownloadFormData';
 import enhanceParameters from '@libs/Network/enhanceParameters';
 import {canReuseWiseQuote, getWiseQuoteRequest} from '@libs/WiseQuoteUtils';
 
@@ -12,6 +13,8 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report} from '@src/types/onyx';
 import type {OnyxData} from '@src/types/onyx/Request';
+
+import type {ValueOf} from 'type-fest';
 
 import Onyx from 'react-native-onyx';
 
@@ -129,10 +132,7 @@ function getWiseQuote(report: Report, full: boolean, bankAccountID: number, isFX
  */
 function downloadWiseTransferReceipt(reportID: string, translate: LocalizedTranslate, onDownloadFailed: () => void): Promise<void> {
     const finalParameters = enhanceParameters(READ_COMMANDS.GET_WISE_TRANSFER_RECEIPT, {reportID});
-    const formData = new FormData();
-    for (const [key, value] of Object.entries(finalParameters)) {
-        formData.append(key, String(value));
-    }
+    const formData = buildDownloadFormData(getCommandURL({command: READ_COMMANDS.GET_WISE_TRANSFER_RECEIPT}), finalParameters);
 
     return fileDownload(
         translate,
@@ -152,11 +152,11 @@ function clearWiseEmbeddedLink(key: WiseEmbeddedLinkKey) {
 }
 
 /**
- * Optimistic update with no API call: sets the account's Wise onboarding to in review on the device as soon as Wise's hosted KYC form ends with success.
+ * Optimistic update with no API call: sets the account's Wise onboarding status on the device as soon as Wise's hosted KYC form ends with success.
  * Wise sends the form's real result only to our server, through a webhook, so the bank account the server sends next replaces this status with the real one.
  */
-function setOptimisticWiseOnboardingInReview(bankAccountID: number) {
-    Onyx.merge(ONYXKEYS.BANK_ACCOUNT_LIST, {[bankAccountID]: {accountData: {additionalData: {wise: {status: CONST.WISE.ONBOARDING_STATUS.IN_REVIEW}}}}});
+function setOptimisticWiseOnboardingStatus(bankAccountID: number, status: ValueOf<typeof CONST.WISE.ONBOARDING_STATUS>) {
+    Onyx.merge(ONYXKEYS.BANK_ACCOUNT_LIST, {[bankAccountID]: {accountData: {additionalData: {wise: {status}}}}});
 }
 
 export {
@@ -165,7 +165,7 @@ export {
     getWiseKYCReviewEmbeddedLink,
     getWisePaymentInstrumentEmbeddedLink,
     getWiseQuote,
-    setOptimisticWiseOnboardingInReview,
+    setOptimisticWiseOnboardingStatus,
     setWisePaymentInstrument,
 };
 export type {WiseEmbeddedLinkKey};

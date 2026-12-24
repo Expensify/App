@@ -86,11 +86,7 @@ const getBankLinkedPersonalCards = (cards: OnyxEntry<CardList>): CardList => {
     );
 };
 
-/**
- * Selects all regular (non-travel) Expensify Card feeds for display. Callers scope to a specific workspace by
- * matching a feed's `fundID` against that workspace's candidate fund IDs — its primary feed (`linkedPolicyIDs`), a
- * `preferredPolicy`-linked feed, or the policy's `policyAccountID` — via `getActiveExpensifyCardFeedID`.
- */
+/** Selects regular Expensify Card feeds for the existing Accounting search visibility rules. */
 const expensifyCardFeedsForDisplaySelector = (allCards: OnyxEntry<CardList>) =>
     Object.values(getExpensifyCardFeedsForDisplay(allCards ?? undefined, undefined)).filter((feed) => feed.country !== CONST.TRAVEL.PROGRAM_TRAVEL_US);
 
@@ -216,7 +212,6 @@ export {
     filterCardsHiddenFromSearch,
     filterOutPersonalCards,
     defaultExpensifyCardSelector,
-    expensifyCardFeedsForDisplaySelector,
     cardByIdSelector,
     buildFeedKeysWithAssignedCards,
     getBankLinkedPersonalCards,

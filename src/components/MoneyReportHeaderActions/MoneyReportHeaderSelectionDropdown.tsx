@@ -28,7 +28,7 @@ import useStrictPolicyRules from '@hooks/useStrictPolicyRules';
 import useTransactionsAndViolationsForReport from '@hooks/useTransactionsAndViolationsForReport';
 import useTransactionThreadReport from '@hooks/useTransactionThreadReport';
 
-import {isBillReport} from '@libs/BillUtils';
+import {isBillReimbursementPending} from '@libs/BillUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {getTotalAmountForIOUReportPreviewButton, isEveryReportTransactionSelected} from '@libs/MoneyRequestReportUtils';
 import {getSecondaryReportActions} from '@libs/ReportSecondaryActionUtils';
@@ -198,8 +198,7 @@ function MoneyReportHeaderSelectionDropdown({reportID, primaryAction, isReportIn
 
     const hasSubmitAction = primaryAction === CONST.REPORT.PRIMARY_ACTIONS.SUBMIT || computedSecondaryActions.includes(CONST.REPORT.SECONDARY_ACTIONS.SUBMIT);
     const hasApproveAction = primaryAction === CONST.REPORT.PRIMARY_ACTIONS.APPROVE || computedSecondaryActions.includes(CONST.REPORT.SECONDARY_ACTIONS.APPROVE);
-    // BillPaymentButton in the header pays a bill, so the selection menu leaves Pay out.
-    const hasPayAction = !isBillReport(moneyRequestReport) && (primaryAction === CONST.REPORT.PRIMARY_ACTIONS.PAY || computedSecondaryActions.includes(CONST.REPORT.SECONDARY_ACTIONS.PAY));
+    const hasPayAction = primaryAction === CONST.REPORT.PRIMARY_ACTIONS.PAY || computedSecondaryActions.includes(CONST.REPORT.SECONDARY_ACTIONS.PAY);
     const hasUnapproveAction = computedSecondaryActions.includes(CONST.REPORT.SECONDARY_ACTIONS.UNAPPROVE);
 
     const canAllowSettlement = hasUpdatedTotal(moneyRequestReport, policy);
@@ -327,6 +326,8 @@ function MoneyReportHeaderSelectionDropdown({reportID, primaryAction, isReportIn
                       rightIcon: expensifyIcons.ArrowRight,
                       backButtonText: translate('iou.settlePayment', totalAmount),
                       subMenuItems: paymentSubMenuItems,
+                      // Prevent PopoverMenu from opening an empty submenu or starting another payment while a bill reimbursement change is in flight.
+                      ...(isBillReimbursementPending(moneyRequestReport) ? {disabled: true, subMenuItems: undefined} : {}),
                   },
               ]
             : []),

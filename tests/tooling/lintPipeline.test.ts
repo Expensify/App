@@ -725,7 +725,7 @@ describe('oxlint sharding', () => {
 
     it('retries a leg that died, not one that failed deterministically', () => {
         expect(isTransientFailure('', 137)).toBe(true);
-        expect(isTransientFailure('Error running tsgolint: "exit status: exit status: 1"\n', 1)).toBe(true);
+        expect(isTransientFailure('Error running tsgolint: "exit status: signal: 9 (SIGKILL)"\n', 1)).toBe(true);
         expect(isTransientFailure(oxlintStdout([]), 137)).toBe(true);
         expect(isTransientFailure(oxlintStdout([]), 134)).toBe(true);
         expect(isTransientFailure(oxlintStdout([oxlintDiagnostic({code: undefined, labels: [], message: 'Error running JS plugin.\nError: plugin blew up'})]), 1)).toBe(false);

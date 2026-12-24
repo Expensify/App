@@ -1,6 +1,6 @@
 /**
  * Checks on a report's type, state and status. This file never imports ReportUtils, so modules whose graph reaches ReportUtils
- * (like TransactionUtils/violations) can use them without an import cycle. ReportUtils keeps wrapper functions with the same names.
+ * (like TransactionUtils/violations) can use them without an import cycle.
  */
 import CONST from '@src/CONST';
 import type {OnyxInputOrEntry, Report} from '@src/types/onyx';
@@ -13,6 +13,19 @@ import type {OnyxEntry} from 'react-native-onyx';
  */
 function isProcessingReport(report: OnyxEntry<Report>): boolean {
     return report?.stateNum === CONST.REPORT.STATE_NUM.SUBMITTED && report?.statusNum === CONST.REPORT.STATUS_NUM.SUBMITTED;
+}
+
+type Thread = {
+    parentReportID: string;
+    parentReportActionID: string;
+} & Report;
+
+/**
+ * True when the report has a parent report action. That includes expense reports, tasks and transaction threads as well as
+ * chat threads; use isChatThread to match chat threads only.
+ */
+function isThread(report: OnyxInputOrEntry<Report>): report is Thread {
+    return !!(report?.parentReportID && report?.parentReportActionID);
 }
 
 function isIOUReport(report: OnyxInputOrEntry<Report> | null): boolean {
@@ -59,4 +72,5 @@ function isDoneReportStatus(stateNum: number | undefined, statusNum: number | un
     return (stateNum === CONST.REPORT.STATE_NUM.APPROVED || stateNum === CONST.REPORT.STATE_NUM.SUBMITTED) && statusNum === CONST.REPORT.STATUS_NUM.CLOSED;
 }
 
-export {isDoneReportStatus, isProcessingReport, isIOUReport, isInvoiceReport, isOpenExpenseReport, isSettled};
+export {isDoneReportStatus, isProcessingReport, isIOUReport, isInvoiceReport, isOpenExpenseReport, isSettled, isThread};
+export type {Thread};
