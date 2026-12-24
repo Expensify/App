@@ -1,7 +1,7 @@
 name: Onboard or offboard an expert contributor from the team
 description: In order to get access to the HybridApp setup, expert contributors need to be added to our GitHub Organization. They also need to be added to the necessary rooms in Slack
-title: "Expert Contributor Change Request - <insert-name>"
-labels: ["Daily", "Task", "Access Change"]
+title: 'Expert Contributor Change Request - <insert-name>'
+labels: ['Daily', 'Task', 'Access Change']
 body:
   - type: checkboxes
     id: requester-tasks
@@ -16,12 +16,12 @@ body:
     attributes:
       label: Slack Channels
       options:
-        - label: "[#quality](https://expensify.enterprise.slack.com/archives/C05LX9D6E07)"
-        - label: "[#convert](https://expensify.enterprise.slack.com/archives/C07HPDRELLD)"
-        - label: "[#migrate](https://expensify.enterprise.slack.com/archives/C07NMDKEFMH)"
-        - label: "[#expensify-bugs](https://expensify.enterprise.slack.com/archives/C049HHMV9SM)"
-        - label: "[#expensify-open-source](https://expensify.enterprise.slack.com/archives/C01GTK53T8Q)"
-        - label: "[#expert-contributors](https://expensify.enterprise.slack.com/archives/C08CZDJFJ77)"
+        - label: '[#quality](https://expensify.enterprise.slack.com/archives/C05LX9D6E07)'
+        - label: '[#convert](https://expensify.enterprise.slack.com/archives/C07HPDRELLD)'
+        - label: '[#migrate](https://expensify.enterprise.slack.com/archives/C07NMDKEFMH)'
+        - label: '[#expensify-bugs](https://expensify.enterprise.slack.com/archives/C049HHMV9SM)'
+        - label: '[#expensify-open-source](https://expensify.enterprise.slack.com/archives/C01GTK53T8Q)'
+        - label: '[#expert-contributors](https://expensify.enterprise.slack.com/archives/C08CZDJFJ77)'
 
   - type: input
     id: full-name
