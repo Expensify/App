@@ -16,6 +16,7 @@ import {getSearchTableRowChromeWidths} from '@libs/SearchUIUtils';
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
+import type {StoredTableColumnWidths} from '@src/types/onyx/TableColumnWidths';
 
 import React from 'react';
 
@@ -133,6 +134,77 @@ describe('useSearchColumnWidths', () => {
         // Then both the plain sizing and the resizable layout give the columns exactly that gap less, so the row still ends at the table's edge
         expect(getColumnsWidthSum(withoutPins) - getColumnsWidthSum(withPins)).toBe(PINNED_GROUP_TRAILING_INSET);
         expect(getDescriptionWidth(withoutPins) - getDescriptionWidth(withPins)).toBe(PINNED_GROUP_TRAILING_INSET);
+    });
+
+    it('narrows the pinned columns to two thirds of the table once the user widened them past it', () => {
+        // Given Merchant and Description pinned and dragged to 900px and 300px in a 1200px table, with two 400px columns after them
+        const {MERCHANT, DESCRIPTION, FROM, TO, DATE, STATUS} = CONST.SEARCH.TABLE_COLUMNS;
+        const storedTableColumnWidths = {
+            availableColumnsWidth: 1000,
+            columnWidths: {[MERCHANT]: 900, [DESCRIPTION]: 300, [FROM]: 400, [TO]: 400},
+            resizedColumnKeys: [MERCHANT, DESCRIPTION, FROM, TO],
+        };
+
+        // When the table is sized with the pins holding
+        const {resizableLayout} = renderHook(() =>
+            useSearchColumnWidths({
+                columns: [MERCHANT, DESCRIPTION, FROM, TO, DATE, STATUS],
+                data: [],
+                getColumnContent: getSearchColumnContentToMeasure,
+                tableWidth: TABLE_WIDTH,
+                isEnabled: true,
+                isColumnResizingEnabled: true,
+                storedTableColumnWidths,
+                pinnedGroupTrailingInset: PINNED_GROUP_TRAILING_INSET,
+                pinnedColumns: [MERCHANT, DESCRIPTION],
+            }),
+        ).result.current;
+
+        // Then both narrow by the same factor until the pinned group covers two thirds of the table, so the columns after it still show
+        const merchantWidth = resizableLayout?.resolvedColumnWidths[MERCHANT] ?? 0;
+        const descriptionWidth = resizableLayout?.resolvedColumnWidths[DESCRIPTION] ?? 0;
+        const groupWidth = variables.searchTableRowPaddingHorizontal + merchantWidth + variables.searchTableColumnGap + descriptionWidth + PINNED_GROUP_TRAILING_INSET;
+        const visibleTableWidth = TABLE_WIDTH - variables.searchTableRowMarginHorizontal;
+        expect(groupWidth).toBe(Math.floor((visibleTableWidth * 2) / 3));
+        expect(merchantWidth / descriptionWidth).toBeCloseTo(3, 1);
+    });
+
+    it('keeps a column at the width it shows when it is pinned and unpinned in a wider table than at the last save', () => {
+        // Given Description dragged 60px wider in a 1100px table, which is 2000px now, so Merchant and Category took up the room the table gained
+        const {DATE, MERCHANT, DESCRIPTION, CATEGORY} = CONST.SEARCH.TABLE_COLUMNS;
+        const getLayout = (storedTableColumnWidths: StoredTableColumnWidths | undefined, pinnedColumns: SearchColumnType[] = [], tableWidth = 2000) =>
+            renderHook(() =>
+                useSearchColumnWidths({
+                    // Pinned columns lead the row, the way Search orders them.
+                    columns: [...pinnedColumns, ...[DATE, MERCHANT, DESCRIPTION, CATEGORY].filter((column) => !pinnedColumns.includes(column))],
+                    data: [],
+                    getColumnContent: getSearchColumnContentToMeasure,
+                    tableWidth,
+                    isEnabled: true,
+                    isColumnResizingEnabled: true,
+                    storedTableColumnWidths,
+                    pinnedGroupTrailingInset: pinnedColumns.length > 0 ? PINNED_GROUP_TRAILING_INSET : 0,
+                    pinnedColumns,
+                }),
+            ).result.current.resizableLayout;
+        const freshLayout = getLayout(undefined, [], 1100);
+        const draggedWidths = freshLayout?.getResizedColumnWidths(DESCRIPTION, (freshLayout.resolvedColumnWidths[DESCRIPTION] ?? 0) + 60) ?? {};
+        const saved = freshLayout?.getStoredTableColumnWidths({...freshLayout.resolvedColumnWidths, ...draggedWidths}, DESCRIPTION, true) ?? undefined;
+        const widerLayout = getLayout(saved);
+        const shownCategoryWidth = widerLayout?.resolvedColumnWidths[CATEGORY] ?? 0;
+        expect(shownCategoryWidth).toBeGreaterThan((saved?.columnWidths[CATEGORY] ?? 0) + 100);
+
+        // When Category is pinned after the layout the table shows is saved, as the column menu does
+        const pinnedLayout = getLayout(widerLayout?.getShownTableColumnWidths() ?? undefined, [CATEGORY]);
+
+        // Then it keeps the width it showed, and doesn't drop to the width it had at the last save
+        expect(pinnedLayout?.resolvedColumnWidths[CATEGORY]).toBe(shownCategoryWidth);
+
+        // When it is unpinned again, with the layout saved first and told that the pinned group's inset returns to the row
+        const unpinnedLayout = getLayout(pinnedLayout?.getShownTableColumnWidths(PINNED_GROUP_TRAILING_INSET) ?? undefined);
+
+        // Then every column is back at the width it had before the pin, so pinning and unpinning doesn't shift the table bit by bit
+        expect(unpinnedLayout?.resolvedColumnWidths).toEqual(widerLayout?.resolvedColumnWidths);
     });
 });
 

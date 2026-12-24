@@ -33,6 +33,7 @@ function createController(overrides?: Partial<ColumnResizeController>): ColumnRe
         getHandleParts: () => handleParts,
         hasHandle: () => true,
         resetColumnWidths: undefined,
+        saveShownColumnWidths: jest.fn(),
         ...overrides,
     };
 }

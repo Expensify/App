@@ -1,6 +1,8 @@
 import {render} from '@testing-library/react-native';
 
 import useSearchColumnWidths from '@components/Search/hooks/useSearchColumnWidths';
+import {PINNED_GROUP_TRAILING_INSET} from '@components/Search/pinnedCellStyles';
+import {PinnedColumnsContext} from '@components/Search/PinnedColumnsContext';
 import SearchListViewLayout from '@components/Search/SearchListViewLayout';
 import type {SearchColumnType} from '@components/Search/types';
 import useStoredColumnWidths from '@components/Table/columnResize/useStoredColumnWidths';
@@ -19,6 +21,12 @@ jest.mock('@components/Search/SearchContext', () => ({
 jest.mock('@hooks/usePolicyForMovingExpenses', () => () => ({policyForMovingExpensesID: undefined}));
 
 jest.mock('@hooks/usePermissions', () => () => ({isBetaEnabled: () => true}));
+
+// Jest resolves native files, where the list never scrolls both ways, so the web value is forced here.
+jest.mock('@components/Search/primitives/supportsTwoAxisList', () => ({
+    __esModule: true,
+    default: true,
+}));
 
 jest.mock('@libs/measureTextWidth', () => ({
     __esModule: true,
@@ -54,7 +62,7 @@ jest.mock('@components/Search/primitives/HorizontalTableScroll', () => ({
 
 const COLUMNS: SearchColumnType[] = [CONST.SEARCH.TABLE_COLUMNS.DATE, CONST.SEARCH.TABLE_COLUMNS.TITLE, CONST.SEARCH.TABLE_COLUMNS.TOTAL];
 
-function renderLayoutFor(searchKey: SearchKey) {
+function renderLayoutFor(searchKey: SearchKey, pinnedColumns: SearchColumnType[] = [], shouldListScrollBothAxes = false) {
     mockSearchQueryContext.currentSearchKey = searchKey;
 
     render(
@@ -69,9 +77,11 @@ function renderLayoutFor(searchKey: SearchKey) {
             safeAreaPaddingBottomStyle={{}}
             containerStyle={{}}
             data={[]}
+            shouldListScrollBothAxes={shouldListScrollBothAxes}
         >
             {null}
         </SearchListViewLayout>,
+        {wrapper: ({children}: React.PropsWithChildren) => <PinnedColumnsContext.Provider value={pinnedColumns}>{children}</PinnedColumnsContext.Provider>},
     );
 }
 
@@ -107,5 +117,22 @@ describe('SearchListViewLayout', () => {
         expect(mockHorizontalTableScrollProps.at(-1)?.availableWidth).toBe(MEASURED_TABLE_WIDTH - VERTICAL_SCROLLBAR_WIDTH);
         // And the columns are sized to the same 985px
         expect(useSearchColumnWidths).toHaveBeenLastCalledWith(expect.objectContaining({tableWidth: MEASURED_TABLE_WIDTH - VERTICAL_SCROLLBAR_WIDTH}));
+    });
+
+    it('sizes the columns for the pinned group only in a list that scrolls both ways, where pins hold', () => {
+        // Given a table whose Date column is pinned
+        const pinnedColumns = [CONST.SEARCH.TABLE_COLUMNS.DATE];
+
+        // When it is rendered in a list that scrolls both ways
+        renderLayoutFor(CONST.SEARCH.SEARCH_KEYS.EXPENSES, pinnedColumns, true);
+
+        // Then the sizing gets the pinned column and the room its group keeps after it, so it can cap the group
+        expect(useSearchColumnWidths).toHaveBeenLastCalledWith(expect.objectContaining({pinnedColumns, pinnedGroupTrailingInset: PINNED_GROUP_TRAILING_INSET}));
+
+        // When it is rendered in a list that scrolls one way, where the pin doesn't stick
+        renderLayoutFor(CONST.SEARCH.SEARCH_KEYS.EXPENSES, pinnedColumns);
+
+        // Then the sizing gets no pinned column, so nothing is capped
+        expect(useSearchColumnWidths).toHaveBeenLastCalledWith(expect.objectContaining({pinnedColumns: [], pinnedGroupTrailingInset: 0}));
     });
 });

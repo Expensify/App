@@ -85,6 +85,7 @@ describe('ReportTableColumnSizing', () => {
             dragMinWidths: {},
             getTargetColumnWidth: () => undefined,
             getStoredTableColumnWidths: () => null,
+            getShownTableColumnWidths: () => null,
         };
         jest.mocked(useSearchColumnWidths).mockReturnValue({columnWidths: {}, resizableLayout});
 

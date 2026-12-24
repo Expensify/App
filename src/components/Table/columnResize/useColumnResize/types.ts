@@ -27,6 +27,12 @@ type UseColumnResizeParams = {
      */
     getStoredTableColumnWidths?: (columnWidths: Record<string, number>, columnKey: string, isResized: boolean) => StoredTableColumnWidths | null;
 
+    /**
+     * Layout to save from the widths the table shows, with the same columns marked resized. `roomChange` is the room in px
+     * the change that follows gives the columns. `null` when no layout is saved.
+     */
+    getShownTableColumnWidths?: (roomChange?: number) => StoredTableColumnWidths | null;
+
     /** Width `target` sizes the column to, `undefined` when there's nothing to size it to. */
     getTargetColumnWidth?: (columnKey: string, target: ColumnWidthTarget) => number | undefined;
 
@@ -59,6 +65,12 @@ type ColumnResizeController = {
 
     /** Drops the saved layout, so every column sizes from its content again. `undefined` while no column has been resized. */
     resetColumnWidths: (() => void) | undefined;
+
+    /**
+     * Saves the widths the table shows, so a change that follows starts from them and not from the last save. `roomChange` is
+     * the room in px that change gives the columns. Does nothing while no column has been resized.
+     */
+    saveShownColumnWidths: (roomChange?: number) => void;
 };
 
 export type {ColumnResizeController, ColumnResizeHandleParts, UseColumnResizeParams};
