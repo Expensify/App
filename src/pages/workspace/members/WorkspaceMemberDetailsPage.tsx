@@ -36,6 +36,7 @@ import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLoadPolicyCategories from '@hooks/useLoadPolicyCategories';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import useOutstandingReportsForPolicy from '@hooks/useOutstandingReportsForPolicy';
 import usePermissions from '@hooks/usePermissions';
 import usePersonalDetailByLogin, {usePersonalDetailsByLogins} from '@hooks/usePersonalDetailByLogin';
 import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
@@ -44,6 +45,7 @@ import usePreferredPolicy from '@hooks/usePreferredPolicy';
 import usePrevious from '@hooks/usePrevious';
 import usePrivateIsArchivedMap from '@hooks/usePrivateIsArchivedMap';
 import useRuleBotGuardModal from '@hooks/useRuleBotGuardModal';
+import useScreenBoundDynamicRoute from '@hooks/useScreenBoundDynamicRoute';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeIllustrations from '@hooks/useThemeIllustrations';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -75,11 +77,12 @@ import {
     isPolicyAdmin,
     isPolicyApprover,
     isPolicyOwner,
+    isSubmitPolicy,
     isWorkspaceProvisionedForTravel,
     shouldHideDynamicExternalWorkflowPeople,
     tryNavigateToSubmitWorkspaceUpgrade,
 } from '@libs/PolicyUtils';
-import {getChatHistoryTranslationKey, navigateToChatHistory, shouldShowLocalTime as shouldShowLocalTimeUtil} from '@libs/ProfileUtils';
+import {getChatHistoryRoute, getChatHistoryTranslationKey, navigateToChatHistory, shouldShowLocalTime as shouldShowLocalTimeUtil} from '@libs/ProfileUtils';
 import {getChatByParticipants, isApproverOfOutstandingPolicyReports} from '@libs/ReportUtils';
 import shouldRenderTransferOwnerButton from '@libs/shouldRenderTransferOwnerButton';
 import {startSpan} from '@libs/telemetry/activeSpans';
@@ -101,7 +104,7 @@ import variables from '@styles/variables';
 import {openPublicProfilePage} from '@userActions/PersonalDetails';
 import {clearPolicyMemberCategoryVisibilityError} from '@userActions/Policy/Category';
 import {clearWorkspaceOwnerChangeFlow, openPolicyMemberProfilePage, removeMembers} from '@userActions/Policy/Member';
-import {callIfAuthenticated} from '@userActions/Session';
+import {callIfAuthenticated, getLinkRouteIfAuthenticated} from '@userActions/Session';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -116,10 +119,11 @@ import type {ValueOf} from 'type-fest';
 
 import {guidedSetupAndTourStatusSelector} from '@selectors/Onboarding';
 import policyCategoriesVisibilitySelector from '@selectors/PolicyCategories';
-import {createOutstandingReportsForPolicySelector} from '@selectors/Report';
 import {Str} from 'expensify-common';
 import React, {useEffect, useState} from 'react';
 import {View} from 'react-native';
+
+import MemberTagVisibilityFields from './memberDetails/MemberTagVisibilityFields';
 
 type WorkspaceMemberDetailsPageProps = Omit<WithPolicyAndFullscreenLoadingProps, 'route'> & PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.MEMBER_DETAILS>;
 
@@ -133,7 +137,9 @@ type MemberDisplayNameFieldProps = {
 
 function MemberDisplayNameField({policy, currentUserLogin, hasDisplayNameSet, displayName, pendingAction}: MemberDisplayNameFieldProps) {
     const {translate} = useLocalize();
+    const buildDynamicRoute = useScreenBoundDynamicRoute();
     const canSetDisplayName = !hasDisplayNameSet && isPolicyAdmin(policy, currentUserLogin);
+    const displayNameRoute = buildDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_MEMBER_DISPLAY_NAME.path);
 
     return (
         <OfflineWithFeedback pendingAction={pendingAction}>
@@ -141,7 +147,8 @@ function MemberDisplayNameField({policy, currentUserLogin, hasDisplayNameSet, di
                 sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.DETAILS_DISPLAY_NAME}
                 name={translate('displayNamePage.headerTitle')}
                 value={hasDisplayNameSet ? displayName : ''}
-                onPress={canSetDisplayName ? () => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_MEMBER_DISPLAY_NAME.path)) : undefined}
+                onPress={canSetDisplayName ? () => Navigation.navigate(displayNameRoute) : undefined}
+                linkRoute={displayNameRoute}
                 testID="member-display-name-menu-item"
             />
         </OfflineWithFeedback>
@@ -152,19 +159,38 @@ function isNameValuePairsObject(value: unknown): value is Record<string, unknown
     return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+function getCardDetailsDynamicRoute(card: MemberCard) {
+    if (card.bank === CONST.EXPENSIFY_CARD.BANK) {
+        return DYNAMIC_ROUTES.WORKSPACE_EXPENSIFY_CARD_DETAILS.getRoute(card.cardID.toString());
+    }
+    if (!card.fundID) {
+        return undefined;
+    }
+    return DYNAMIC_ROUTES.WORKSPACE_COMPANY_CARD_DETAILS.getRoute(getCardFeedWithDomainID(card.bank, card.fundID) as CompanyCardFeedWithDomainID, card.cardID.toString());
+}
+
 type AssignedCardRowProps = {
     card: MemberCard;
-    onSelect: () => void;
 };
 
-function AssignedCardRow({card, onSelect}: AssignedCardRowProps) {
+function AssignedCardRow({card}: AssignedCardRowProps) {
     const styles = useThemeStyles();
+    const buildDynamicRoute = useScreenBoundDynamicRoute();
     const illustrations = useThemeIllustrations();
     const companyCardFeedIcons = useCompanyCardFeedIcons();
     const {convertToDisplayString} = useCurrencyListActions();
     const session = useSession();
     const [customName] = useOnyx(ONYXKEYS.NVP_EXPENSIFY_COMPANY_CARDS_CUSTOM_NAMES, {selector: (names) => names?.[card.cardID]});
     const isCardDeleted = card.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
+    const cardDetailsDynamicRoute = getCardDetailsDynamicRoute(card);
+    const cardDetailsRoute = cardDetailsDynamicRoute ? buildDynamicRoute(cardDetailsDynamicRoute) : undefined;
+
+    const navigateToCardDetails = () => {
+        if (!cardDetailsRoute) {
+            return;
+        }
+        Navigation.navigate(cardDetailsRoute);
+    };
     const plaidUrl = getPlaidInstitutionIconUrl(card.bank);
     const nameValuePairs = isNameValuePairsObject(card.nameValuePairs) ? card.nameValuePairs : null;
     const unapprovedExpenseLimit = nameValuePairs?.unapprovedExpenseLimit;
@@ -179,7 +205,8 @@ function AssignedCardRow({card, onSelect}: AssignedCardRowProps) {
                     : CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.DETAILS_CARD_ROW.COMPANY_CARD
             }
             testID={`card-${card.cardID}`}
-            onPress={isCardDeleted ? undefined : callIfAuthenticated(onSelect, session)}
+            onPress={isCardDeleted ? undefined : callIfAuthenticated(navigateToCardDetails, session)}
+            linkRoute={cardDetailsRoute ? getLinkRouteIfAuthenticated(cardDetailsRoute, session) : undefined}
             isDisabled={isCardDeleted}
             style={isCardDeleted ? styles.offlineFeedbackDeleted : undefined}
             forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
@@ -234,7 +261,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
     const [cardList] = useOnyx(`${ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST}`);
     const [memberBankAccounts] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_MEMBER_BANK_ACCOUNTS}${policyID}`);
     const [fundList] = useOnyx(ONYXKEYS.FUND_LIST);
-    const [outstandingReportsForPolicy] = useOnyx(ONYXKEYS.DERIVED.OUTSTANDING_REPORTS_BY_POLICY_ID, {selector: createOutstandingReportsForPolicySelector(policyID)});
+    const outstandingReportsForPolicy = useOutstandingReportsForPolicy(policyID);
     const privateIsArchivedMap = usePrivateIsArchivedMap();
     const expensifyCardSettings = useExpensifyCardFeeds(policyID);
     const {showConfirmModal} = useConfirmModal();
@@ -273,6 +300,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
     const canWriteMembers = canMemberWrite(policy, currentUserLogin, CONST.POLICY.POLICY_FEATURE.MEMBERS);
     const {canWrite: canWriteCategories} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.CATEGORIES);
+    const {canWrite: canWriteTags} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.TAGS);
     const canChangeOfficeLocation = shouldShowOfficeLocation && canWriteMembers;
     const shouldShowTravelSettings = isWorkspaceProvisionedForTravel(policy?.travelSettings) && isBetaEnabled(CONST.BETAS.TRAVEL_MEMBER_ACCESS);
 
@@ -314,6 +342,8 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
             visibleCategoriesCount === enabledCategoriesCount ? translate('workspace.people.allCategories') : translate('workspace.people.categoriesCount', {count: visibleCategoriesCount});
     }
     const canEditCategoryVisibility = canWriteMembers && canWriteCategories && !!memberPersonalDetails?.accountID;
+    const shouldShowTagVisibility = isBetaEnabled(CONST.BETAS.TAG_VISIBILITY) && isControlPolicy(policy) && !!policy?.areTagsEnabled;
+    const canEditTagVisibility = canWriteMembers && canWriteTags && !!memberPersonalDetails?.accountID;
     const {isAccountLocked} = useLockedAccountState();
     const {showLockedAccountModal} = useLockedAccountActions();
     const isCustomAgent = !!details.isCustomAgent;
@@ -363,10 +393,10 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
         // The opening screen previews the enforced chain, without editing the shared source workflow.
         setApprovalWorkflow({
             ...INITIAL_APPROVAL_WORKFLOW,
+            policyID,
             action: CONST.APPROVAL_WORKFLOW.ACTION.EDIT,
             approvers: memberApprovalWorkflow?.approvers ?? [],
             originalApprovers: memberApprovalWorkflow?.approvers ?? [],
-            isInitialFlow: false,
             members: [workflowMember],
             availableMembers,
             usedApproverEmails,
@@ -538,21 +568,6 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
         Navigation.navigate(ROUTES.WORKSPACE_MEMBER_DETAILS_CATEGORY_VISIBILITY.getRoute(policyID, accountID));
     };
 
-    const navigateToDetails = (card: MemberCard) => {
-        if (card.bank === CONST.EXPENSIFY_CARD.BANK) {
-            Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_EXPENSIFY_CARD_DETAILS.getRoute(card.cardID.toString())));
-            return;
-        }
-        if (!card.fundID) {
-            return;
-        }
-        Navigation.navigate(
-            createDynamicRoute(
-                DYNAMIC_ROUTES.WORKSPACE_COMPANY_CARD_DETAILS.getRoute(getCardFeedWithDomainID(card.bank, card.fundID) as CompanyCardFeedWithDomainID, card.cardID.toString()),
-            ),
-        );
-    };
-
     const startChangeOwnershipFlow = () => {
         clearWorkspaceOwnerChangeFlow(policyID);
         Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_OWNER_CHANGE_CHECK.getRoute(policyID, accountID, 'amountOwed' as ValueOf<typeof CONST.POLICY.OWNERSHIP_ERRORS>)));
@@ -684,6 +699,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
                                           }, session)
                                         : undefined
                                 }
+                                linkRoute={isSubmitPolicy(policy) ? undefined : getLinkRouteIfAuthenticated(ROUTES.WORKSPACE_MEMBER_DETAILS_ROLE.getRoute(policyID, accountID), session)}
                             >
                                 <MenuItemField.Row
                                     name={translate('common.role')}
@@ -703,11 +719,22 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
                                     <MenuItemField
                                         name={translate('workspace.people.categoryVisibility')}
                                         onPress={canEditCategoryVisibility ? navigateToCategoryVisibility : undefined}
+                                        linkRoute={ROUTES.WORKSPACE_MEMBER_DETAILS_CATEGORY_VISIBILITY.getRoute(policyID, accountID)}
                                         testID="member-category-visibility-menu-item"
                                         value={categoryVisibilityTitle}
                                         sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.CATEGORY_VISIBILITY}
                                     />
                                 </OfflineWithFeedback>
+                            )}
+                            {shouldShowTagVisibility && (
+                                <MemberTagVisibilityFields
+                                    policyID={policyID}
+                                    policy={policy}
+                                    memberLogin={memberLogin}
+                                    accountID={accountID}
+                                    member={member}
+                                    canEdit={canEditTagVisibility}
+                                />
                             )}
                             {isApprovalsEnabled && !shouldHideApprovalWorkflows && (
                                 <OfflineWithFeedback
@@ -748,6 +775,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
                                     sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.DETAILS_OFFICE_LOCATION}
                                     name={officeLocationTitle}
                                     onPress={canChangeOfficeLocation ? () => Navigation.navigate(ROUTES.WORKSPACE_MEMBER_OFFICE_LOCATION.getRoute(policyID, accountID)) : undefined}
+                                    linkRoute={ROUTES.WORKSPACE_MEMBER_OFFICE_LOCATION.getRoute(policyID, accountID)}
                                     testID="member-office-location-menu-item"
                                     value={officeLocationValue}
                                 />
@@ -761,6 +789,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
                                             ? callIfAuthenticated(() => Navigation.navigate(ROUTES.WORKSPACE_MEMBER_WORK_ARRANGEMENT.getRoute(policyID, accountID)), session)
                                             : undefined
                                     }
+                                    linkRoute={getLinkRouteIfAuthenticated(ROUTES.WORKSPACE_MEMBER_WORK_ARRANGEMENT.getRoute(policyID, accountID), session)}
                                 >
                                     <MenuItemField.Row
                                         name={workArrangementTitle}
@@ -776,6 +805,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
                                         sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.DETAILS_TRAVEL_ACCESS}
                                         name={translate('workspace.moreFeatures.travel.members.travelAccess')}
                                         onPress={canChangeTravelSettings ? () => Navigation.navigate(ROUTES.WORKSPACE_MEMBER_TRAVEL_ACCESS.getRoute(policyID, accountID)) : undefined}
+                                        linkRoute={ROUTES.WORKSPACE_MEMBER_TRAVEL_ACCESS.getRoute(policyID, accountID)}
                                         testID="member-travel-access-menu-item"
                                         value={getTravelMemberAccessName(translate, canMemberUseTravel(policy, memberLogin))}
                                     />
@@ -788,6 +818,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
                                             sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.DETAILS_CUSTOM_FIELD_1}
                                             name={translate('workspace.common.customField1')}
                                             onPress={canWriteMembers ? () => Navigation.navigate(ROUTES.WORKSPACE_CUSTOM_FIELDS.getRoute(policyID, accountID, 'customField1')) : undefined}
+                                            linkRoute={ROUTES.WORKSPACE_CUSTOM_FIELDS.getRoute(policyID, accountID, 'customField1')}
                                             testID="member-customField1-menu-item"
                                             value={member.employeeUserID}
                                         />
@@ -797,6 +828,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
                                             sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.DETAILS_CUSTOM_FIELD_2}
                                             name={translate('workspace.common.customField2')}
                                             onPress={canWriteMembers ? () => Navigation.navigate(ROUTES.WORKSPACE_CUSTOM_FIELDS.getRoute(policyID, accountID, 'customField2')) : undefined}
+                                            linkRoute={ROUTES.WORKSPACE_CUSTOM_FIELDS.getRoute(policyID, accountID, 'customField2')}
                                             testID="member-customField2-menu-item"
                                             value={member.employeePayrollID}
                                         />
@@ -810,6 +842,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
                                         title={translate(getChatHistoryTranslationKey(isCustomAgent, memberLogin))}
                                         icon={icons.History}
                                         onPress={() => navigateToChatHistory(accountID)}
+                                        linkRoute={getChatHistoryRoute(accountID)}
                                         testID="member-chat-history-menu-item"
                                     />
                                 </View>
@@ -828,10 +861,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
                                             errors={memberCard.errors}
                                             pendingAction={memberCard.pendingAction}
                                         >
-                                            <AssignedCardRow
-                                                card={memberCard}
-                                                onSelect={() => navigateToDetails(memberCard)}
-                                            />
+                                            <AssignedCardRow card={memberCard} />
                                         </OfflineWithFeedback>
                                     ))}
                                 </>

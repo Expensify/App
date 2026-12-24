@@ -1,7 +1,6 @@
 import useInboxTabSpanLifecycle from '@hooks/useInboxTabSpanLifecycle';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
-import {useSidebarOrderedReportsState} from '@hooks/useSidebarOrderedReports';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import CONST from '@src/CONST';
@@ -29,8 +28,6 @@ function SidebarLinksData({insets, listHeaderComponent}: SidebarLinksDataProps) 
     const {translate} = useLocalize();
     const [priorityMode = CONST.PRIORITY_MODE.DEFAULT] = useOnyx(ONYXKEYS.NVP_PRIORITY_MODE);
 
-    const {filteredReportIDs, orderedReportIDs} = useSidebarOrderedReportsState();
-
     const onLayout = useInboxTabSpanLifecycle();
 
     return (
@@ -42,13 +39,9 @@ function SidebarLinksData({insets, listHeaderComponent}: SidebarLinksDataProps) 
             onLayout={onLayout}
         >
             <SidebarLinks
-                // Forwarded props:
                 insets={insets}
                 listHeaderComponent={listHeaderComponent}
                 priorityMode={priorityMode ?? CONST.PRIORITY_MODE.DEFAULT}
-                // Data props:
-                reportIDs={filteredReportIDs}
-                hasReportData={orderedReportIDs.length > 0}
             />
         </View>
     );

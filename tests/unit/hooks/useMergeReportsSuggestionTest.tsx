@@ -92,6 +92,7 @@ jest.mock('@hooks/useFeatureTrainingModal', () => ({
 jest.mock('@hooks/useAlertModals', () => ({__esModule: true, default: () => ({showMoveReportUnavailableModal: mockShowMoveReportUnavailableModal})}));
 jest.mock('@hooks/useDecisionModal', () => ({__esModule: true, default: () => ({showDecisionModal: mockShowDecisionModal})}));
 jest.mock('@hooks/useLocalize', () => ({__esModule: true, default: () => ({translate: (key: string) => key})}));
+jest.mock('@hooks/useThemeStyles', () => ({__esModule: true, default: () => ({pt0: {paddingTop: 0}})}));
 
 jest.mock('@components/OnyxListItemProvider', () => ({
     usePersonalDetails: () => ({[String(1)]: {accountID: 1, login: 'owner@example.com'}}),
@@ -415,17 +416,24 @@ describe('useMergeReportsSuggestion', () => {
         expect(mockMultiGet).not.toHaveBeenCalledWith(expect.arrayContaining([ONYXKEYS.COLLECTION.POLICY_CATEGORIES]));
     });
 
-    it('records display before showing an eligible suggestion', async () => {
+    it('records display before showing a scrollable suggestion', async () => {
         // Given the move is eligible
         const {result} = renderHook(useMergeReportsSuggestion);
 
         // When the caller checks the move
         await result.current.suggestMergeReports(getParams());
 
-        // Then display is persisted and one stable modal is shown
+        // Then display is persisted before opening a scrollable sheet that leaves room to tap the backdrop
         expect(mockDismissProductTraining).toHaveBeenCalledWith(CONST.MERGE_REPORTS_SUGGESTION_TRAINING_MODAL);
         expect(mockDismissProductTraining.mock.invocationCallOrder.at(0)).toBeLessThan(mockShowFeatureTrainingModal.mock.invocationCallOrder.at(0) ?? 0);
-        expect(mockShowFeatureTrainingModal).toHaveBeenCalledWith(expect.objectContaining({id: CONST.MERGE_REPORTS_SUGGESTION_TRAINING_MODAL}));
+        expect(mockShowFeatureTrainingModal).toHaveBeenCalledWith(
+            expect.objectContaining({
+                id: CONST.MERGE_REPORTS_SUGGESTION_TRAINING_MODAL,
+                modalInnerContainerStyle: {paddingTop: 0},
+                shouldUseScrollView: true,
+                portraitMaxHeightRatio: CONST.MODAL_MAX_HEIGHT_TO_WINDOW_HEIGHT_RATIO,
+            }),
+        );
         expect(mockTrackFullstoryEvent).toHaveBeenCalledWith('Merge_reports_suggestion', {outcome: 'shown'});
     });
 

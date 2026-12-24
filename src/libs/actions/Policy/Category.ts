@@ -42,14 +42,14 @@ import enhanceParameters from '@libs/Network/enhanceParameters';
 import {isOptionEnabled} from '@libs/OptionsListUtils';
 // eslint-disable-next-line no-restricted-imports - required categories only apply to Collect and Control, which are the paid group plans
 import {goBackWhenEnableFeature, isPaidGroupPolicy, removePendingFieldsFromCustomUnit} from '@libs/PolicyUtils';
-import {pushTransactionAutoSelectionsOnyxData, pushTransactionViolationsOnyxData} from '@libs/ReportUtils';
+import {pushTransactionAutoSelectionsOnyxData, pushTransactionViolationsOnyxData} from '@libs/Violations/policyViolationsOnyxData';
 
 import type {OnboardingTaskCompletionOnyxData} from '@userActions/Task';
 import {getFinishOnboardingTaskOnyxData, withReviewWorkspaceSettingsTaskData} from '@userActions/Task';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Policy, PolicyCategories, PolicyCategory, PolicyEmployee, PolicyEmployeeList, Report, ReportAction} from '@src/types/onyx';
+import type {Policy, PolicyCategories, PolicyCategory, Report, ReportAction} from '@src/types/onyx';
 import type {ImportFinalModal} from '@src/types/onyx/ImportedSpreadsheet';
 import type {ApprovalRule, CustomUnit, MccGroup} from '@src/types/onyx/Policy';
 import type {PolicyCategoryExpenseLimitType} from '@src/types/onyx/PolicyCategory';
@@ -61,6 +61,7 @@ import type {PartialDeep} from 'type-fest';
 import lodashCloneDeep from 'lodash/cloneDeep';
 import Onyx from 'react-native-onyx';
 
+import buildMemberVisibilityOnyxData from './MemberVisibility';
 import {buildOptimisticPolicyCategories} from './OptimisticPolicyCategoriesAndMccGroups';
 import {buildPolicyDataLoadingStateOnyxData} from './PolicyDataLoadingState';
 
@@ -1821,77 +1822,20 @@ function setPolicyMemberCategoryVisibility(
     policyMemberAccountIDs: number[],
     memberLogins: string[],
 ) {
-    const optimisticCategories: Record<string, NullishDeep<PolicyCategory>> = {};
-    const successCategories: Record<string, NullishDeep<PolicyCategory>> = {};
-    const failureCategories: Record<string, NullishDeep<PolicyCategory>> = {};
-
-    const visibleToPatches = CategoryUtils.getMemberCategoryVisibilityPatches(policyCategories, accountIDs, categories, policyMemberAccountIDs);
-    for (const [categoryName, {optimisticVisibleTo, failureVisibleTo}] of Object.entries(visibleToPatches)) {
-        optimisticCategories[categoryName] = {
-            visibleTo: optimisticVisibleTo,
-            pendingFields: {visibleTo: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
-        };
-        successCategories[categoryName] = {
-            pendingFields: {visibleTo: null},
-        };
-        failureCategories[categoryName] = {
-            visibleTo: failureVisibleTo,
-            pendingFields: {visibleTo: null},
-        };
-    }
-
-    const buildEmployeeList = (employee: PolicyEmployee): PolicyEmployeeList => Object.fromEntries(memberLogins.map((login) => [login, employee]));
-
-    const onyxData: OnyxData<typeof ONYXKEYS.COLLECTION.POLICY_CATEGORIES | typeof ONYXKEYS.COLLECTION.POLICY> = {
-        optimisticData: [
-            {
-                onyxMethod: Onyx.METHOD.MERGE,
-                key: `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`,
-                value: optimisticCategories,
-            },
-            {
-                onyxMethod: Onyx.METHOD.MERGE,
-                key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
-                value: {
-                    employeeList: buildEmployeeList({
-                        pendingFields: {categoryVisibility: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
-                        errorFields: {categoryVisibility: null},
-                    }),
-                },
-            },
-        ],
-        successData: [
-            {
-                onyxMethod: Onyx.METHOD.MERGE,
-                key: `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`,
-                value: successCategories,
-            },
-            {
-                onyxMethod: Onyx.METHOD.MERGE,
-                key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
-                value: {
-                    employeeList: buildEmployeeList({pendingFields: {categoryVisibility: null}}),
-                },
-            },
-        ],
-        failureData: [
-            {
-                onyxMethod: Onyx.METHOD.MERGE,
-                key: `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`,
-                value: failureCategories,
-            },
-            {
-                onyxMethod: Onyx.METHOD.MERGE,
-                key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
-                value: {
-                    employeeList: buildEmployeeList({
-                        pendingFields: {categoryVisibility: null},
-                        errorFields: {categoryVisibility: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage')},
-                    }),
-                },
-            },
-        ],
-    };
+    const onyxData = buildMemberVisibilityOnyxData({
+        policyID,
+        items: policyCategories,
+        accountIDs,
+        selectedNames: categories,
+        policyMemberAccountIDs,
+        memberLogins,
+        fieldKey: 'categoryVisibility',
+        buildItemsUpdate: (categoryUpdates) => ({
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`,
+            value: categoryUpdates,
+        }),
+    });
 
     const parameters: SetPolicyMemberCategoryVisibilityParams = {
         policyID,

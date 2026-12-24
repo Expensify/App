@@ -9,7 +9,7 @@ import {
     setActiveTransactionIDs,
     shouldRefreshActiveTransactionIDs,
 } from '@libs/actions/TransactionThreadNavigation';
-import type * as JSONSessionStorage from '@libs/JSONSessionStorage/index.ts';
+import type * as JSONSessionStorage from '@libs/JSONSessionStorage/index.web.ts';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 
@@ -21,7 +21,7 @@ import createRandomTransaction from '../../../utils/collections/transaction';
 import waitForBatchedUpdates from '../../../utils/waitForBatchedUpdates';
 
 // The React Native preset resolves index.native.ts first, so the web implementation is loaded by its path
-jest.mock('@libs/JSONSessionStorage', () => jest.requireActual<typeof JSONSessionStorage>('@libs/JSONSessionStorage/index.ts'));
+jest.mock('@libs/JSONSessionStorage', () => jest.requireActual<typeof JSONSessionStorage>('@libs/JSONSessionStorage/index.web.ts'));
 
 const SEARCH_HASH = 959171759;
 const SEARCH_SOURCE = CAROUSEL_SOURCE.search(SEARCH_HASH);
@@ -173,6 +173,18 @@ describe('TransactionThreadNavigation carousel ownership', () => {
             await setActiveTransactionIDs(SEEDED_IDS, {source: SEARCH_SOURCE, snapshotHash: SEARCH_HASH});
 
             expect(shouldRefreshActiveTransactionIDs(SEARCH_SOURCE, [...SEEDED_IDS])).toBe(false);
+        });
+
+        it('allows a new search snapshot to take over identical transaction IDs after the previous search disowns the carousel', async () => {
+            // Given the previous search still provides the open expense's carousel
+            await setActiveTransactionIDs(SEEDED_IDS, {source: SEARCH_SOURCE, snapshotHash: SEARCH_HASH});
+            expect(shouldRefreshActiveTransactionIDs(OTHER_SEARCH_SOURCE, SEEDED_IDS, 123456)).toBe(false);
+
+            // When the old search disowns it and the new snapshot returns the same IDs
+            disownActiveTransactionIDs(SEARCH_SOURCE);
+
+            // Then the replacement can refresh the snapshot and become the owner without changing the IDs
+            expect(shouldRefreshActiveTransactionIDs(OTHER_SEARCH_SOURCE, SEEDED_IDS, 123456)).toBe(true);
         });
 
         it('leaves a carousel owned by another screen alone', async () => {

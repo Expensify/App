@@ -9,6 +9,7 @@ import {decodeURIComponentSafely} from '@libs/Url';
 
 import CONST from '@src/CONST';
 import type {FileObject, ImagePickerResponse} from '@src/types/utils/Attachment';
+import type {WebDragEvent} from '@src/types/utils/PlatformTypes';
 
 import type {ValueOf} from 'type-fest';
 
@@ -98,6 +99,19 @@ function showCameraPermissionsAlert(translate: LocalizedTranslate) {
         ],
         {cancelable: false},
     );
+}
+
+/**
+ * Returns the ID that keys the download state of a chat attachment in Onyx, so every place that can download the same
+ * attachment shows the same spinner. The URL names the action the file was uploaded to, and one action can hold several
+ * attachments, so the file name is part of the ID.
+ */
+function getAttachmentDownloadID(url: string | undefined): string | undefined {
+    const [, actionID, fileName] = url?.match(CONST.REGEX.ATTACHMENT.ATTACHMENT_DOWNLOAD_ID) ?? [];
+    if (!actionID || !fileName) {
+        return undefined;
+    }
+    return `${actionID}_${fileName}`;
 }
 
 /**
@@ -792,7 +806,7 @@ const getFileValidationErrorText = (
             reason: '',
         };
     }
-    const maxSize = options.isValidatingReceipt ? CONST.API_ATTACHMENT_VALIDATIONS.RECEIPT_MAX_SIZE : CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE;
+    const maxSize = CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE;
 
     if (validationError.isValidatingMultipleFiles) {
         switch (validationError.error) {
@@ -924,7 +938,7 @@ function getFileWithUri(file: File) {
     return newFile;
 }
 
-function getFilesFromClipboardEvent(event: DragEvent) {
+function getFilesFromClipboardEvent(event: WebDragEvent) {
     const files = event.dataTransfer?.files;
     if (!files || files?.length === 0) {
         return [];
@@ -972,6 +986,7 @@ export {
     isUnknownMimeType,
     appendExtensionFromMimeType,
     getFileName,
+    getAttachmentDownloadID,
     getDownloadFileName,
     getFileNameWithFallback,
     getFileType,

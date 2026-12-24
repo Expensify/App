@@ -76,7 +76,7 @@ function clearReportActionErrors(reportAction: ReportAction, originalReportID: s
             if (!snapshotUpdate) {
                 continue;
             }
-            Onyx.merge(snapshotUpdate.key, snapshotUpdate.value as OnyxTypes.SearchResults);
+            Onyx.merge(snapshotUpdate.key, snapshotUpdate.value);
         }
         return;
     }

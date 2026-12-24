@@ -14,6 +14,8 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report} from '@src/types/onyx';
 import type {OnyxData} from '@src/types/onyx/Request';
 
+import type {ValueOf} from 'type-fest';
+
 import Onyx from 'react-native-onyx';
 
 import {getAllIncludingOngoing} from './PersistedRequests';
@@ -25,16 +27,7 @@ function buildWiseEmbeddedLinkOnyxData(key: WiseEmbeddedLinkKey): OnyxData<WiseE
     return {
         optimisticData: [{onyxMethod: Onyx.METHOD.SET, key, value: {isLoading: true}}],
         successData: [{onyxMethod: Onyx.METHOD.MERGE, key, value: {isLoading: false}}],
-        failureData: [
-            {
-                onyxMethod: Onyx.METHOD.MERGE,
-                key,
-                value: {
-                    isLoading: false,
-                    errors: getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage'),
-                },
-            },
-        ],
+        failureData: [{onyxMethod: Onyx.METHOD.MERGE, key, value: {isLoading: false, errors: getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage')}}],
     };
 }
 
@@ -60,13 +53,7 @@ function setWisePaymentInstrument(bankAccountID: number, paymentInstrumentID: st
             {
                 onyxMethod: Onyx.METHOD.MERGE,
                 key: ONYXKEYS.BANK_ACCOUNT_LIST,
-                value: {
-                    [bankAccountID]: {
-                        pendingFields: {
-                            [CONST.WISE.PAYMENT_INSTRUMENT_FIELD]: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
-                        },
-                    },
-                },
+                value: {[bankAccountID]: {pendingFields: {[CONST.WISE.PAYMENT_INSTRUMENT_FIELD]: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}}},
             },
             {
                 onyxMethod: Onyx.METHOD.MERGE,
@@ -78,11 +65,7 @@ function setWisePaymentInstrument(bankAccountID: number, paymentInstrumentID: st
             {
                 onyxMethod: Onyx.METHOD.MERGE,
                 key: ONYXKEYS.BANK_ACCOUNT_LIST,
-                value: {
-                    [bankAccountID]: {
-                        pendingFields: {[CONST.WISE.PAYMENT_INSTRUMENT_FIELD]: null},
-                    },
-                },
+                value: {[bankAccountID]: {pendingFields: {[CONST.WISE.PAYMENT_INSTRUMENT_FIELD]: null}}},
             },
             {
                 onyxMethod: Onyx.METHOD.MERGE,
@@ -94,20 +77,12 @@ function setWisePaymentInstrument(bankAccountID: number, paymentInstrumentID: st
             {
                 onyxMethod: Onyx.METHOD.MERGE,
                 key: ONYXKEYS.BANK_ACCOUNT_LIST,
-                value: {
-                    [bankAccountID]: {
-                        pendingFields: {[CONST.WISE.PAYMENT_INSTRUMENT_FIELD]: null},
-                    },
-                },
+                value: {[bankAccountID]: {pendingFields: {[CONST.WISE.PAYMENT_INSTRUMENT_FIELD]: null}}},
             },
             {
                 onyxMethod: Onyx.METHOD.MERGE,
                 key: ONYXKEYS.WISE_UNSAVED_PAYMENT_INSTRUMENTS,
-                value: {
-                    [bankAccountID]: {
-                        errors: getMicroSecondOnyxErrorWithTranslationKey('walletPage.wiseOnboarding.directDebitRequired.authorizationFailed'),
-                    },
-                },
+                value: {[bankAccountID]: {errors: getMicroSecondOnyxErrorWithTranslationKey('walletPage.wiseOnboarding.directDebitRequired.authorizationFailed')}},
             },
         ],
     };
@@ -131,12 +106,7 @@ function getWiseQuote(report: Report, full: boolean, bankAccountID: number, isFX
             {
                 onyxMethod: Onyx.METHOD.MERGE,
                 key: reportKey,
-                value: {
-                    wiseQuote: null,
-                    wiseQuoteError: null,
-                    wiseQuoteRequest: {...request, hasResponse: false},
-                    errorFields: {wiseQuote: null},
-                },
+                value: {wiseQuote: null, wiseQuoteError: null, wiseQuoteRequest: {...request, hasResponse: false}, errorFields: {wiseQuote: null}},
             },
         ],
         successData: [
@@ -150,11 +120,7 @@ function getWiseQuote(report: Report, full: boolean, bankAccountID: number, isFX
             {
                 onyxMethod: Onyx.METHOD.MERGE,
                 key: reportKey,
-                value: {
-                    errorFields: {
-                        wiseQuote: getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage'),
-                    },
-                },
+                value: {errorFields: {wiseQuote: getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage')}},
             },
         ],
     };
@@ -191,19 +157,11 @@ function clearWiseEmbeddedLink(key: WiseEmbeddedLinkKey) {
 }
 
 /**
- * Optimistic update with no API call: sets the account's Wise onboarding to in review on the device as soon as Wise's hosted KYC form ends with success.
+ * Optimistic update with no API call: sets the account's Wise onboarding status on the device as soon as Wise's hosted KYC form ends with success.
  * Wise sends the form's real result only to our server, through a webhook, so the bank account the server sends next replaces this status with the real one.
  */
-function setOptimisticWiseOnboardingInReview(bankAccountID: number) {
-    Onyx.merge(ONYXKEYS.BANK_ACCOUNT_LIST, {
-        [bankAccountID]: {
-            accountData: {
-                additionalData: {
-                    wise: {status: CONST.WISE.ONBOARDING_STATUS.IN_REVIEW},
-                },
-            },
-        },
-    });
+function setOptimisticWiseOnboardingStatus(bankAccountID: number, status: ValueOf<typeof CONST.WISE.ONBOARDING_STATUS>) {
+    Onyx.merge(ONYXKEYS.BANK_ACCOUNT_LIST, {[bankAccountID]: {accountData: {additionalData: {wise: {status}}}}});
 }
 
 /** The new transfer state reaches the report later, through Wise's webhooks */
@@ -304,7 +262,7 @@ export {
     getWiseKYCReviewEmbeddedLink,
     getWisePaymentInstrumentEmbeddedLink,
     getWiseQuote,
-    setOptimisticWiseOnboardingInReview,
+    setOptimisticWiseOnboardingStatus,
     setWisePaymentInstrument,
     simulateWiseEvent,
     simulateWiseOnboardingEvent,

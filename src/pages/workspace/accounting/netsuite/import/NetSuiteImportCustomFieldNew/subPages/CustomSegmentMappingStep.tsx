@@ -40,7 +40,7 @@ function CustomSegmentMappingStep({importCustomField, customSegmentType, onNext,
         shouldSaveDraft: true,
     });
 
-    let titleKey;
+    let titleKey: TranslationPaths;
     if (importCustomField === CONST.NETSUITE_CONFIG.IMPORT_CUSTOM_FIELDS.CUSTOM_LISTS) {
         titleKey = 'workspace.netsuite.import.importCustomFields.customLists.addForm.mappingTitle';
     } else {
@@ -62,7 +62,7 @@ function CustomSegmentMappingStep({importCustomField, customSegmentType, onNext,
             submitFlexEnabled={false}
             addBottomSafeAreaPadding
         >
-            <Text style={[styles.ph5, styles.textHeadlineLineHeightXXL, styles.mb3]}>{translate(titleKey as TranslationPaths)}</Text>
+            <Text style={[styles.ph5, styles.textHeadlineLineHeightXXL, styles.mb3]}>{translate(titleKey)}</Text>
             <Text style={[styles.ph5, styles.mb3]}>{translate(`workspace.netsuite.import.importCustomFields.chooseOptionBelow`)}</Text>
             <InputWrapper
                 InputComponent={NetSuiteCustomFieldMappingPicker}
