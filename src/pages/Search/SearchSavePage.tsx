@@ -27,7 +27,6 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import {saveSearch, saveSearchFilters} from '@libs/actions/Search';
 import Navigation from '@libs/Navigation/Navigation';
 import {rand64} from '@libs/NumberUtils';
-import type {ReportFieldColumnNames} from '@libs/SearchColumnsUtils';
 import {savedSearchIDToSearchKey} from '@libs/SearchKeyUtils';
 import {getSearchQueryError, getValidGroupBy} from '@libs/SearchQueryUtils';
 import {
@@ -35,15 +34,15 @@ import {
     getFiltersFormWithTripRoomStatuses,
     getFooterCountItems,
     getFooterTotalItems,
-    getSearchColumnLabel,
+    getSearchColumnTranslationKey,
     mapFiltersFormToLabelValueList,
 } from '@libs/SearchUIUtils';
 import type {SearchFilter} from '@libs/SearchUIUtils';
+import StringUtils from '@libs/StringUtils';
 import {getFieldRequiredErrors} from '@libs/ValidationUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import {reportFieldColumnNamesSelector} from '@src/selectors/Policy';
 import type {SearchAdvancedFiltersForm} from '@src/types/form';
 import INPUT_IDS from '@src/types/form/SearchSaveForm';
 import {getEmptyObject} from '@src/types/utils/EmptyObject';
@@ -135,7 +134,6 @@ function getAppliedDisplays(
     queryJSON: SearchQueryJSON | undefined,
     translate: LocalizedTranslate,
     shouldReturnTripRooms: boolean,
-    reportFieldColumnNames: ReportFieldColumnNames | undefined,
 ) {
     const appliedDisplays = [];
     const groupBy = getValidGroupBy(searchAdvancedFiltersForm.groupBy);
@@ -172,10 +170,7 @@ function getAppliedDisplays(
     }
 
     if (queryJSON?.sortBy) {
-        appliedDisplays.push({
-            label: translate('search.display.sortBy'),
-            value: getSearchColumnLabel(queryJSON.sortBy, translate, reportFieldColumnNames, queryJSON.type, shouldReturnTripRooms),
-        });
+        appliedDisplays.push({label: translate('search.display.sortBy'), value: translate(getSearchColumnTranslationKey(queryJSON.sortBy, queryJSON.type, shouldReturnTripRooms))});
     }
 
     if (queryJSON?.sortOrder) {
@@ -189,7 +184,7 @@ function getAppliedDisplays(
 
         const isDefaultState = columns.length === defaultCustomColumns.length && columns.every((col, index) => col === defaultCustomColumns.at(index));
         if (!isDefaultState) {
-            appliedDisplays.push({label: translate('search.columns'), value: columns.map((column) => getSearchColumnLabel(column, translate, reportFieldColumnNames, queryType)).join(', ')});
+            appliedDisplays.push({label: translate('search.columns'), value: columns.map((column) => translate(getSearchColumnTranslationKey(column, queryType))).join(', ')});
         }
     }
 
@@ -201,7 +196,6 @@ function SearchSavePage() {
     const {translate, localeCompare, dateFnsLocale} = useLocalize();
     const {convertToDisplayStringWithoutCurrency} = useCurrencyListActions();
     const [searchAdvancedFiltersForm = getEmptyObject<Partial<SearchAdvancedFiltersForm>>()] = useOnyx(ONYXKEYS.FORMS.SEARCH_ADVANCED_FILTERS_FORM);
-    const [reportFieldColumnNames] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: reportFieldColumnNamesSelector});
 
     const {currentDefaultSearchQueryFilterKeys, currentSearchQueryJSON, currentSearchKey} = useSearchQueryContext();
     const activeSavedSearch = useActiveSavedSearch();
@@ -244,9 +238,9 @@ function SearchSavePage() {
         localeCompare,
         convertToDisplayStringWithoutCurrency,
     );
-    const appliedDisplays = getAppliedDisplays(searchAdvancedFiltersForm, currentSearchQueryJSON, translate, shouldReturnTripRooms, reportFieldColumnNames);
+    const appliedDisplays = getAppliedDisplays(searchAdvancedFiltersForm, currentSearchQueryJSON, translate, shouldReturnTripRooms);
 
-    const {inputCallbackRef} = useAutoFocusInput();
+    const {inputCallbackRef} = useAutoFocusInput(true);
 
     return (
         <ScreenWrapper
@@ -257,8 +251,8 @@ function SearchSavePage() {
             <FormProvider
                 formID={ONYXKEYS.FORMS.SEARCH_SAVE_FORM}
                 submitButtonText={translate('search.saveView')}
-                onSubmit={onSaveSearch}
-                validate={validate}
+                onSubmit={(values) => onSaveSearch({...values, [INPUT_IDS.NAME]: StringUtils.lineBreaksToSpaces(values[INPUT_IDS.NAME])})}
+                validate={(values) => validate({...values, [INPUT_IDS.NAME]: StringUtils.lineBreaksToSpaces(values[INPUT_IDS.NAME])})}
                 style={[styles.mh5, styles.flex1]}
                 enabledWhenOffline
                 shouldHideFixErrorsAlert
@@ -272,6 +266,10 @@ function SearchSavePage() {
                     placeholder={translate('common.name')}
                     accessibilityLabel={translate('common.name')}
                     role={CONST.ROLE.PRESENTATION}
+                    // The applied filters and display settings are listed under the name, so the name keeps the default growth limit instead of filling the panel.
+                    autoGrowSingleLine
+                    // Without a label the growing input has no top padding, so its first line would touch the border.
+                    textInputContainerStyles={[styles.textInputMultilineContainer]}
                 />
                 {!!queryError && (
                     <Text

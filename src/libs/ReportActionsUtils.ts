@@ -4,7 +4,7 @@ import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 import usePrevious from '@hooks/usePrevious';
 
 // eslint-disable-next-line @dword-design/import-alias/prefer-alias
-import {doesReportContainRequestsFromMultipleUsers, getDisplayNameForParticipant, getReportOrDraftReport} from '@libs/ReportUtils';
+import {getDisplayNameForParticipant, getReportOrDraftReport} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
@@ -22,7 +22,7 @@ import type {
     ReportMetadata,
     ReportNameValuePairs,
     Transaction,
-    VisibleReportActionsDerivedValue,
+    VisibleReportActions,
 } from '@src/types/onyx';
 import type {CompanyCardFeedWithNumber} from '@src/types/onyx/CardFeeds';
 import type {DecisionName, OriginalMessageMergedReports, OriginalMessageReimbursed} from '@src/types/onyx/OriginalMessage';
@@ -48,6 +48,7 @@ import type {MessageElementBase, MessageTextElement} from './MessageElement';
 import type {OptimisticIOUReportAction, PartialReportAction} from './ReportUtils';
 
 import {isBillPayHistoryAction} from './BillPayReportActionUtils';
+import {isBillReport} from './BillUtils';
 import {getBankName, getCustomOrFormattedFeedName, getEffectiveFeedReimbursable, isCardPendingActivate} from './CardUtils';
 import {getDecodedCategoryName, normalizeCategoryAuditName} from './CategoryUtils';
 import {convertAmountToDisplayString, convertToBackendAmount, convertToShortDisplayString} from './CurrencyUtils';
@@ -70,6 +71,7 @@ import {formatTaxRateName} from './PolicyUtils/tax';
 import stripFollowupListFromHtml from './ReportActionFollowupUtils/stripFollowupListFromHtml';
 import {getOriginalMessage, getReportActionHtml, getReportActionMessage, getReportActionText, getTextFromHtml} from './ReportActionMessageUtils';
 import {isActionOfType, isDynamicExternalWorkflowApproveFailedAction, isModifiedExpenseAction, isMoneyRequestAction} from './ReportActionTypeGuards';
+import {doesReportContainRequestsFromMultipleUsers} from './ReportTransactions';
 import StringUtils from './StringUtils';
 import {getAutoReportingOffsetDisplayName, parseAutoReportingOffset} from './SubmissionScheduleUtils';
 import {getWorkArrangementLabel} from './WorkArrangementUtils';
@@ -221,6 +223,7 @@ const SYSTEM_POLICY_CHANGE_LOG_ACTION_TYPES = new Set<ReportActionName>([
     CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_REPORT_FIELD,
     CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_TAG,
     CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_TAX,
+    CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_VENDOR,
     CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ASSIGN_COMPANY_CARD,
     CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.COPY_ACCOUNTING,
     CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.COPY_CATEGORIES,
@@ -1869,6 +1872,10 @@ function canReportActionTriggerUnreadMarker(reportAction: ReportAction, currentU
         // Older actions have no recipient metadata, so preserve their existing behavior.
         return !recipients || recipients.includes(currentUserAccountID);
     }
+    if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW)) {
+        // A preview only triggers the marker for the accounts it is explicitly actionable for; previews with no recipient metadata (e.g. ordinary submissions) must not trigger it, so default to false.
+        return getOriginalMessage(reportAction)?.actionableForAccountIDs?.includes(currentUserAccountID) ?? false;
+    }
     return !(isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.EXPORTED_TO_INTEGRATION) && getOriginalMessage(reportAction)?.label === CONST.EXPORT_LABELS.NETSUITE);
 }
 
@@ -1895,7 +1902,7 @@ function isReportActionVisible(
     reportAction: OnyxEntry<ReportAction>,
     reportID: string | undefined,
     canUserPerformWriteAction?: boolean,
-    visibleReportActions?: VisibleReportActionsDerivedValue,
+    visibleReportActions?: VisibleReportActions,
     // TODO: Remove optional (?) once all callers pass currentUserAccountID. Refactor issue: https://github.com/Expensify/App/issues/66408
     currentUserAccountID?: number,
     reportActions?: OnyxEntry<ReportActions>,
@@ -1941,7 +1948,7 @@ function isReportActionVisible(
 function isReportActionVisibleAsLastAction(
     reportAction: OnyxInputOrEntry<ReportAction>,
     canUserPerformWriteAction?: boolean,
-    visibleReportActions?: VisibleReportActionsDerivedValue,
+    visibleReportActions?: VisibleReportActions,
     reportID?: string,
     // TODO: Remove optional (?) once all callers pass currentUserAccountID. Refactor issue: https://github.com/Expensify/App/issues/66408
     currentUserAccountID?: number,
@@ -1992,7 +1999,7 @@ function getLastVisibleAction(
     canUserPerformWriteAction?: boolean,
     actionsToMerge: Record<string, NullishDeep<ReportAction> | null> = {},
     reportActionsParam: OnyxCollection<ReportActions> = allReportActions,
-    visibleReportActionsData?: VisibleReportActionsDerivedValue,
+    visibleReportActionsData?: VisibleReportActions,
     // TODO: Remove optional (?) once all callers pass currentUserAccountID. Refactor issue: https://github.com/Expensify/App/issues/66408
     currentUserAccountID?: number,
 ): OnyxEntry<ReportAction> {
@@ -2028,7 +2035,7 @@ function getLastVisibleActionIncludingTransactionThread(
     reportID: string | undefined,
     canUserPerformWriteAction?: boolean,
     reportActionsParam: OnyxCollection<ReportActions> = allReportActions,
-    visibleReportActionsData?: VisibleReportActionsDerivedValue,
+    visibleReportActionsData?: VisibleReportActions,
     transactionThreadReportID?: string,
     // TODO: Remove optional (?) once all callers pass currentUserAccountID. Refactor issue: https://github.com/Expensify/App/issues/66408
     currentUserAccountID?: number,
@@ -2077,7 +2084,7 @@ function getLastVisibleMessage(
     canUserPerformWriteAction?: boolean,
     actionsToMerge: Record<string, NullishDeep<ReportAction> | null> = {},
     reportAction: OnyxInputOrEntry<ReportAction> | undefined = undefined,
-    visibleReportActionsData?: VisibleReportActionsDerivedValue,
+    visibleReportActionsData?: VisibleReportActions,
     // TODO: Remove optional (?) once all callers pass currentUserAccountID. Refactor issue: https://github.com/Expensify/App/issues/66408
     currentUserAccountID?: number,
     reportIDToName?: Record<string, string>,
@@ -2190,7 +2197,7 @@ function getSortedReportActionsForDisplay(
     reportActions: OnyxEntry<ReportActions> | ReportAction[],
     canUserPerformWriteAction?: boolean,
     shouldIncludeInvisibleActions = false,
-    visibleReportActionsData?: VisibleReportActionsDerivedValue,
+    visibleReportActionsData?: VisibleReportActions,
     reportID?: string,
     currentUserAccountID?: number,
 ): ReportAction[] {
@@ -2226,7 +2233,7 @@ function getSortedReportActionsForDisplay(
 function getVisibleReportActionsForDisplay(
     reportActions: NonNullable<OnyxEntry<ReportActions>> | ReportAction[],
     canUserPerformWriteAction?: boolean,
-    visibleReportActionsData?: VisibleReportActionsDerivedValue,
+    visibleReportActionsData?: VisibleReportActions,
     reportID?: string,
     currentUserAccountID?: number,
 ): ReportAction[] {
@@ -3426,8 +3433,7 @@ function hasRequestFromCurrentAccount(report: OnyxEntry<Report>, currentAccountI
     const reportActions = Object.values(getAllReportActions(reportID));
     if (reportActions.length === 0) {
         // In case the reportActions of the report have not been loaded, we will check based on the transactions.
-        const resolvedReport = getReportOrDraftReport({reportID, report});
-        return doesReportContainRequestsFromMultipleUsers(resolvedReport, true);
+        return doesReportContainRequestsFromMultipleUsers(report, true);
     }
 
     return reportActions.some((action) => action.actionName === CONST.REPORT.ACTIONS.TYPE.IOU && action.actorAccountID === currentAccountID && !isDeletedAction(action));
@@ -3791,14 +3797,20 @@ function isActionableWhisperRequiringWritePermission(reportAction: OnyxEntry<Rep
     );
 }
 
-function getExportIntegrationLastMessageText(translate: LocalizedTranslate, reportAction: OnyxEntry<ReportAction>, integrationName?: string): string {
-    const fragments = getExportIntegrationActionFragments(translate, reportAction, integrationName);
+function getExportIntegrationLastMessageText(translate: LocalizedTranslate, reportAction: OnyxEntry<ReportAction>, integrationName?: string, report?: OnyxEntry<Report>): string {
+    const fragments = getExportIntegrationActionFragments(translate, reportAction, integrationName, false, report);
     return fragments.reduce((acc, fragment) => `${acc} ${fragment.text}`, '');
 }
 
-function getExportIntegrationMessageHTML(translate: LocalizedTranslate, reportAction: OnyxEntry<ReportAction>, integrationName?: string, shouldOmitTrailingPeriod = false): string {
-    const fragments = getExportIntegrationActionFragments(translate, reportAction, integrationName, shouldOmitTrailingPeriod);
-    const htmlFragments = fragments.map((fragment) => (fragment.url ? `<a href="${fragment.url}">${fragment.text}</a>` : fragment.text));
+function getExportIntegrationMessageHTML(
+    translate: LocalizedTranslate,
+    reportAction: OnyxEntry<ReportAction>,
+    integrationName?: string,
+    shouldOmitTrailingPeriod = false,
+    report?: OnyxEntry<Report>,
+): string {
+    const fragments = getExportIntegrationActionFragments(translate, reportAction, integrationName, shouldOmitTrailingPeriod, report);
+    const htmlFragments = fragments.map(({text, url}) => (url ? `<a href="${Str.htmlEncode(url)}">${Str.htmlEncode(text)}</a>` : Str.htmlEncode(text)));
     return htmlFragments.join(' ');
 }
 
@@ -3807,6 +3819,7 @@ function getExportIntegrationActionFragments(
     reportAction: OnyxEntry<ReportAction>,
     integrationName?: string,
     shouldOmitTrailingPeriod = false,
+    report?: OnyxEntry<Report>,
 ): Array<{text: string; url: string}> {
     if (!isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.EXPORTED_TO_INTEGRATION)) {
         throw Error(`received wrong action type. actionName: ${reportAction?.actionName}`);
@@ -3814,7 +3827,7 @@ function getExportIntegrationActionFragments(
 
     const isPending = reportAction?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD;
     const originalMessage = getOriginalMessage(reportAction);
-    const {label, markedManually, automaticAction} = originalMessage ?? {};
+    const {label, markedManually, automaticAction, didReuseExistingRecords} = originalMessage ?? {};
     const displayLabel = integrationName ?? label ?? '';
     const reimbursableUrls = originalMessage?.reimbursableUrls ?? [];
     const nonReimbursableUrls = originalMessage?.nonReimbursableUrls ?? [];
@@ -3851,9 +3864,28 @@ function getExportIntegrationActionFragments(
             url: '',
         });
     }
+
+    // Bills export to a single accounting record, so link directly with "View bill".
+    if (isBillReport(report)) {
+        const billUrl = reimbursableUrls.at(0) ?? '';
+        if (reimbursableUrls.length === 1 && billUrl.startsWith('https://')) {
+            const lastFragment = result.at(-1);
+            if (lastFragment && !lastFragment.text.endsWith('.')) {
+                lastFragment.text = `${lastFragment.text}.`;
+            }
+            result.push({
+                text: translate('report.actions.type.exportedToIntegration.viewBill'),
+                url: billUrl,
+            });
+        }
+        return result;
+    }
+
     if (reimbursableUrls.length || nonReimbursableUrls.length || travelBillingUrls.length) {
         result.push({
-            text: translate('report.actions.type.exportedToIntegration.automaticActionThree'),
+            text: translate(
+                didReuseExistingRecords ? 'report.actions.type.exportedToIntegration.automaticActionThreeExistingRecord' : 'report.actions.type.exportedToIntegration.automaticActionThree',
+            ),
             url: '',
         });
     }
@@ -5919,6 +5951,14 @@ function getAddedOfficeLocationMessage(translate: LocalizedTranslate, reportActi
     return translate('workspaceActions.officeLocation.added', {name, address: formatAddressToString(address)});
 }
 
+function getAddedVendorMessage(translate: LocalizedTranslate, reportAction: OnyxEntry<ReportAction>): string {
+    if (!isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_VENDOR)) {
+        return getReportActionText(reportAction);
+    }
+    const vendorName = getOriginalMessage(reportAction)?.vendorName ?? '';
+    return vendorName ? translate('workspaceActions.addVendor', vendorName) : getReportActionText(reportAction);
+}
+
 function getUpdatedOfficeLocationMessage(translate: LocalizedTranslate, reportAction: OnyxEntry<ReportAction>): string {
     if (!isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_OFFICE_LOCATION)) {
         return getReportActionText(reportAction);
@@ -6927,6 +6967,7 @@ export {
     getUpdatedMemberWorkArrangementMessage,
     getUpdatedMemberTravelAccessMessage,
     getAddedOfficeLocationMessage,
+    getAddedVendorMessage,
     getUpdatedOfficeLocationMessage,
     getDeletedOfficeLocationMessage,
     getUpdatedEmployeeOfficeLocationMessage,

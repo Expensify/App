@@ -78,7 +78,7 @@ import type {PerDiemExpenseInformation} from './PerDiem';
 import type {CreateDistanceRequestInformation} from './Split';
 import type {CreateTrackExpenseParams} from './TrackExpense';
 
-import {getIOUAndChatReportForIOUAction} from '.';
+import {getAllReports, getIOUAndChatReportForIOUAction} from '.';
 import {getCleanUpTransactionThreadReportOnyxData} from './DeleteMoneyRequest';
 import {getMoneyRequestParticipantsFromReport} from './MoneyRequest';
 import {commitPerDiemExpense, computePerDiemExpenseAmount, planPerDiemExpense} from './PerDiem';
@@ -716,6 +716,7 @@ function buildDuplicateTransactionParams(
     transactionDetails: ReturnType<typeof getTransactionDetails>,
     shouldDuplicateSelfDMExpense = false,
     accountIDToName?: Record<string, string>,
+    shouldPreserveVendor = !shouldDuplicateSelfDMExpense,
 ) {
     const {linkedTrackedExpenseReportAction, ...transactionWithoutLinkedAction} = transaction;
     const isManualDistanceDuplicate = shouldDuplicateAsManualDistance(transaction, shouldDuplicateSelfDMExpense);
@@ -732,6 +733,17 @@ function buildDuplicateTransactionParams(
         originalAmount: undefined,
         actionableWhisperReportActionID: undefined,
         attendees,
+        // A vendor is an accounting-system value tied to a workspace, so it is only carried over for
+        // workspace duplicates, not self-DM/unreported ones. wasManuallySet is set to true here so that the
+        // backend auto-matcher treats the duplicate's vendor as a deliberate selection and won't overwrite it.
+        vendor:
+            shouldPreserveVendor && transaction.comment?.vendor?.externalID
+                ? {
+                      externalID: transaction.comment.vendor.externalID,
+                      name: transaction.comment.vendor.name,
+                      wasManuallySet: true,
+                  }
+                : undefined,
         comment: Parser.htmlToMarkdown(transactionDetails?.comment ?? '', {accountIDToName}),
         created: format(new Date(), CONST.DATE.FNS_FORMAT_STRING),
         customUnitRateID: transaction.comment?.customUnit?.customUnitRateID,
@@ -1014,7 +1026,15 @@ function planDuplicateExpense({
     // A duplicate mirrors the source, so an unreported source stays unreported even when a workspace is available
     const isSourceUnreported = !transaction.reportID || transaction.reportID === CONST.REPORT.UNREPORTED_REPORT_ID;
     const shouldDuplicateSelfDMExpense = !targetPolicy || isSourceUnreported;
-    const {transactionParams, waypoints} = buildDuplicateTransactionParams(transaction, transactionDetails, shouldDuplicateSelfDMExpense, accountIDToName);
+    const sourceReport = transaction.reportID ? getAllReports()?.[`${ONYXKEYS.COLLECTION.REPORT}${transaction.reportID}`] : undefined;
+    const isCrossWorkspace = !!sourceReport?.policyID && sourceReport.policyID !== targetPolicy?.id;
+    const {transactionParams, waypoints} = buildDuplicateTransactionParams(
+        transaction,
+        transactionDetails,
+        shouldDuplicateSelfDMExpense,
+        accountIDToName,
+        !shouldDuplicateSelfDMExpense && !isCrossWorkspace,
+    );
     const duplicateRequestType = getDuplicateRequestType(transaction, shouldDuplicateSelfDMExpense);
 
     const params: DuplicateRequestMoneyInformation = {
@@ -1368,7 +1388,7 @@ function duplicateReport({
         }
 
         const isLastExpense = i === eligibleTransactions.length - 1;
-        const {transactionParams, waypoints} = buildDuplicateTransactionParams(transaction, transactionDetails, false, accountIDToName);
+        const {transactionParams, waypoints} = buildDuplicateTransactionParams(transaction, transactionDetails, false, accountIDToName, !isCrossWorkspace);
 
         const params: DuplicateRequestMoneyInformation = {
             isVendorMatchingBetaEnabled,
@@ -1537,8 +1557,8 @@ function bulkDuplicateExpenses({
 
     // After the first iteration creates a new optimistic IOU report, subsequent
     // iterations must know its ID so getMoneyRequestInformation can find and
-    // MERGE into it instead of SET-overwriting it.  We carry a local copy of
-    // targetReport whose iouReportID is patched after the first pass.
+    // MERGE into it instead of SET-overwriting it. Copy the original chat report
+    // when changing iouReportID so earlier requests retain their own report snapshots.
     // We also pass the optimistic IOU report object directly via existingIOUReport
     // to avoid a stale-state race: Onyx subscriber callbacks are deferred, so the
     // module-level allReports in IOU/index.ts is not yet updated when iteration 2 runs.
@@ -1593,8 +1613,8 @@ function bulkDuplicateExpenses({
             currentOptimisticIOUReportID = generateReportID();
             currentReportPreviewActionID = NumberUtils.rand64();
             reportWasSplit = true;
-            if (currentTargetReport && !isTargetExpenseReport) {
-                currentTargetReport = {...currentTargetReport, iouReportID: currentOptimisticIOUReportID};
+            if (targetReport && !isTargetExpenseReport) {
+                currentTargetReport = {...targetReport, iouReportID: currentOptimisticIOUReportID};
             }
         }
 
@@ -1650,8 +1670,8 @@ function bulkDuplicateExpenses({
             lastDuplicateTransactionID = duplicate.plan.transactionID;
         }
 
-        if (currentTargetReport && !isTargetExpenseReport && !currentTargetReport.iouReportID) {
-            currentTargetReport = {...currentTargetReport, iouReportID: currentOptimisticIOUReportID};
+        if (targetReport && !isTargetExpenseReport && !currentTargetReport?.iouReportID) {
+            currentTargetReport = {...targetReport, iouReportID: currentOptimisticIOUReportID};
         }
     }
 

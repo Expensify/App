@@ -117,6 +117,11 @@ function SearchActionsBarCreateButton() {
         }, session);
     };
 
+    const startBill = async () => {
+        const session = await Onyx.get(ONYXKEYS.SESSION);
+        interceptAnonymousUser(() => Navigation.navigate(ROUTES.CREATE_BILL), session);
+    };
+
     const createMenuItems: PopoverMenuItem[] = [
         {
             icon: getIconForAction(CONST.IOU.TYPE.CREATE, expensifyIcons),
@@ -142,7 +147,7 @@ function SearchActionsBarCreateButton() {
                       icon: expensifyIcons.InvoiceGeneric,
                       text: translate('billPay.createBill'),
                       sentryLabel: CONST.SENTRY_LABEL.SEARCH.CREATE_MENU.CREATE_BILL,
-                      onSelected: () => interceptAnonymousUser(() => Navigation.navigate(ROUTES.CREATE_BILL), session),
+                      onSelected: startBill,
                   },
               ]
             : []),

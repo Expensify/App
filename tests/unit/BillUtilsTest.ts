@@ -1,4 +1,4 @@
-import {getBillReceiverEmail, isBillReport, shouldHideBillReport} from '@libs/BillUtils';
+import {getBillReceiverEmail, isBillReimbursementPending, isBillReport, shouldHideBillReport} from '@libs/BillUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -42,6 +42,30 @@ describe('BillUtils', () => {
             // When we check whether it's a bill
             // Then it doesn't count as a bill
             expect(isBillReport(undefined)).toBe(false);
+        });
+    });
+
+    describe('isBillReimbursementPending', () => {
+        it('returns true only for a bill with a pending reimbursement change', () => {
+            // Given a bill with a pending reimbursement change, a settled bill without one, and an expense report with one
+            const pendingBill = createMock<Report>({
+                reportID: '1',
+                type: CONST.REPORT.TYPE.BILL,
+                pendingFields: {reimbursed: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+            });
+            const idleBill = createMock<Report>({reportID: '2', type: CONST.REPORT.TYPE.BILL});
+            const pendingExpense = createMock<Report>({
+                reportID: '3',
+                type: CONST.REPORT.TYPE.EXPENSE,
+                pendingFields: {reimbursed: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+            });
+
+            // When we check whether a bill reimbursement change is in flight
+            // Then only the bill with pendingFields.reimbursed matches
+            expect(isBillReimbursementPending(pendingBill)).toBe(true);
+            expect(isBillReimbursementPending(idleBill)).toBe(false);
+            expect(isBillReimbursementPending(pendingExpense)).toBe(false);
+            expect(isBillReimbursementPending(undefined)).toBe(false);
         });
     });
 

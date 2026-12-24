@@ -11,6 +11,7 @@ import Log from '@libs/Log';
 import {buildOptimisticNextStep} from '@libs/NextStepUtils';
 import {getReportActionHtml, getReportActionText} from '@libs/ReportActionsUtils';
 import {buildOptimisticIOUReportAction, generateReportID, getReimbursableTotal} from '@libs/ReportUtils';
+import playSound, {SOUNDS} from '@libs/Sound';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -21,6 +22,10 @@ import type {OnyxData} from '@src/types/onyx/Request';
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
 import Onyx from 'react-native-onyx';
+
+import type AdditionalPayOnyxData from './IOU/types/AdditionalPayOnyxData';
+
+import mergeAdditionalPayOnyxData from './IOU/mergeAdditionalPayOnyxData';
 
 type PayBillParams = {
     /** The bill to pay */
@@ -46,6 +51,12 @@ type PayBillParams = {
 
     /** The approval workflow rules, which the optimistic next step reads */
     rules: OnyxCollection<Rule>;
+
+    /** Extra Onyx updates, such as the Search snapshot updates when the user pays from Search */
+    additionalOnyxData?: AdditionalPayOnyxData;
+
+    /** Defaults to true. Bulk pay passes false so it plays one sound for the batch. */
+    shouldPlaySuccessSound?: boolean;
 };
 
 type CreateBillInput = Omit<CreateBillParams, 'reportID' | 'invoiceReportID'> & {
@@ -107,7 +118,18 @@ function createBill({receiverAccountID, ...params}: CreateBillInput): string {
     return reportID;
 }
 
-function payBill({report, paymentMethodType, bankAccountID, accountNumber, getCurrencyDecimals, delegateAccountID, isTrackIntentUser, rules}: PayBillParams) {
+function payBill({
+    report,
+    paymentMethodType,
+    bankAccountID,
+    accountNumber,
+    getCurrencyDecimals,
+    delegateAccountID,
+    isTrackIntentUser,
+    rules,
+    additionalOnyxData,
+    shouldPlaySuccessSound = true,
+}: PayBillParams) {
     const isMarkedAsPaid = paymentMethodType === CONST.IOU.PAYMENT_TYPE.ELSEWHERE;
     if (!report || !isBillReport(report) || (!isMarkedAsPaid && !bankAccountID)) {
         Log.warn('[BillPay] Not paying the bill, because the bill or the bank account for an ACH payment is missing', {reportID: report?.reportID, paymentMethodType});
@@ -223,7 +245,10 @@ function payBill({report, paymentMethodType, bankAccountID, accountNumber, getCu
         amount: Math.abs(total),
         ...(isMarkedAsPaid ? {} : {bankAccountID}),
     };
-    write(WRITE_COMMANDS.PAY_MONEY_REQUEST, params, onyxData);
+    if (shouldPlaySuccessSound) {
+        playSound(SOUNDS.SUCCESS);
+    }
+    write(WRITE_COMMANDS.PAY_MONEY_REQUEST, params, mergeAdditionalPayOnyxData(onyxData, additionalOnyxData));
 }
 
 /** Dismisses the error that a failed payment left on the bill's Pay button. */

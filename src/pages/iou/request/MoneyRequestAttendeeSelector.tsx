@@ -260,9 +260,11 @@ function MoneyRequestAttendeeSelector({
         header = '';
     } else {
         const newSections: Array<Section<OptionData>> = [];
-        const cleanSearchTerm = searchTerm.trim().toLowerCase();
+        // The options come from the debounced search term, so the sections have to follow it too. Using the live term
+        // regroups the old results before the new ones arrive and briefly shows the empty state.
+        const cleanSearchTerm = debouncedSearchTerm.trim().toLowerCase();
 
-        const isSearching = searchTerm.trim().length > 0;
+        const isSearching = debouncedSearchTerm.trim().length > 0;
         const selectedContacts = availableOptions.selectedOptions.filter((option) => !option.isNameOnlyAttendee);
         const recentContacts = availableOptions.recentOptions.filter((option) => !option.isNameOnlyAttendee);
         const externalOptions = [...availableOptions.selectedOptions, ...availableOptions.recentOptions].filter((option) => option.isNameOnlyAttendee);
