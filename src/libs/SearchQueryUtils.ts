@@ -86,6 +86,7 @@ import {getCardDescription} from './CardUtils';
 import getCollator from './CollatorUtils';
 import {convertToBackendAmount, convertToFrontendAmountAsInteger} from './CurrencyUtils';
 import DateUtils from './DateUtils';
+import getSearchQueryFilters from './getSearchQueryFilters';
 import isSyntaxFilterSupported from './isSyntaxFilterSupported';
 import Log from './Log';
 import {validateAmount} from './MoneyRequestUtils';
@@ -794,64 +795,6 @@ function buildFilterValuesString(filterName: string, queryFilters: QueryFilter[]
     return filterValueString;
 }
 
-/**
- * @private
- * Traverses the AST and returns filters as a QueryFilters object.
- */
-function getFilters(queryJSON: SearchQueryJSON) {
-    const filters: QueryFilters = [];
-
-    function traverse(node: ASTNode) {
-        if (!node.operator) {
-            return;
-        }
-
-        if (typeof node.left === 'object' && node.left) {
-            traverse(node.left);
-        }
-
-        if (typeof node.right === 'object' && node.right && !Array.isArray(node.right)) {
-            traverse(node.right);
-        }
-
-        // Only process if its a leaf
-        if (typeof node.left !== 'string') {
-            return;
-        }
-
-        const nodeKey = node.left;
-
-        if (!SYNTAX_FILTER_KEY_VALUES.includes(nodeKey) && !nodeKey.startsWith(CONST.SEARCH.REPORT_FIELD.GLOBAL_PREFIX)) {
-            return;
-        }
-
-        const filterArray: QueryFilter[] = [];
-        if (!Array.isArray(node.right)) {
-            if (typeof node.right !== 'string' && typeof node.right !== 'number') {
-                return;
-            }
-            filterArray.push({
-                operator: node.operator,
-                value: node.right,
-            });
-        } else {
-            for (const element of node.right) {
-                filterArray.push({
-                    operator: node.operator,
-                    value: element,
-                });
-            }
-        }
-        filters.push({key: nodeKey, filters: filterArray});
-    }
-
-    if (queryJSON.filters) {
-        traverse(queryJSON.filters);
-    }
-
-    return filters;
-}
-
 function getFilterFromQuery(queryJSON: SearchQueryJSON | undefined, filterKey: SearchAdvancedFiltersKey): Filter {
     const filters = queryJSON?.flatFilters?.find((filter) => filter.key === filterKey)?.filters;
     const isNegated = filters?.at(0)?.operator === CONST.SEARCH.SYNTAX_OPERATORS.NOT_EQUAL_TO;
@@ -1399,7 +1342,7 @@ function getCachedSearchQueryJSON(query: SearchQueryString, rawQuery?: SearchQue
 
     try {
         const result = parseSearchQueryJSON(query);
-        const flatFilters = getFilters(result);
+        const flatFilters = getSearchQueryFilters(result);
         const rawFilterList = rawQuery ? getRawFilterListFromQuery(rawQuery) : result.rawFilterList;
 
         // Add the full input and hash to the results
@@ -3267,7 +3210,7 @@ function traverseAndUpdatedQuery(
         traverse(filters);
     }
 
-    standardQuery.flatFilters = getFilters(standardQuery);
+    standardQuery.flatFilters = getSearchQueryFilters(standardQuery);
     return standardQuery;
 }
 
