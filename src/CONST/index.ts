@@ -2834,6 +2834,8 @@ const CONST = {
         DEFAULT_EXPENSE_REPORT_NAME: 'New Report',
         // Auth names a new invoice with this prefix and its short reportID, so the optimistic name matches the server
         DEFAULT_INVOICE_REPORT_NAME_PREFIX: 'Invoice #',
+        // Auth names a new bill created from a Bill Pay invoice with this prefix and the invoice's short reportID
+        DEFAULT_BILL_REPORT_NAME_PREFIX: 'Bill #',
         PERMISSIONS: {
             READ: 'read',
             COMMENT: 'comment',

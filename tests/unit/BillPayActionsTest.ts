@@ -5,6 +5,7 @@ import {write} from '@libs/API';
 import {WRITE_COMMANDS} from '@libs/API/types';
 import DateUtils from '@libs/DateUtils';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
+import getBase62ReportID from '@libs/getBase62ReportID';
 
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
@@ -47,6 +48,7 @@ describe('Bill Pay actions', () => {
             date: '2026-12-01',
             receiverAccountID: 99,
             receiverEmail: 'receiver@receiver.com',
+            billSenderAccountID: 77,
             currentUserAccountID: 42,
             getCurrencyDecimals,
         };
@@ -100,8 +102,10 @@ describe('Bill Pay actions', () => {
             expect.objectContaining({
                 reportID,
                 type: CONST.REPORT.TYPE.BILL,
+                reportName: `${CONST.REPORT.DEFAULT_BILL_REPORT_NAME_PREFIX}${getBase62ReportID(Number(invoiceReportID))}`,
                 ownerAccountID: 99,
                 managerID: 99,
+                billSenderAccountID: 77,
                 total: -12500,
                 currency: CONST.CURRENCY.USD,
                 stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
@@ -120,6 +124,7 @@ describe('Bill Pay actions', () => {
                 reportActionID: createdReportActionID,
                 actionName: CONST.REPORT.ACTIONS.TYPE.CREATED,
                 actorAccountID: 99,
+                originalMessage: {processor: 42},
                 pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
             }),
             [reportActionID]: expect.objectContaining({
@@ -137,12 +142,17 @@ describe('Bill Pay actions', () => {
                 reportActionID: submittedReportActionID,
                 actionName: CONST.REPORT.ACTIONS.TYPE.SUBMITTED,
                 actorAccountID: 99,
+                submitterEmail: 'vendor@vendor.com',
+                originalMessage: expect.objectContaining({
+                    to: 'receiver@receiver.com',
+                    submittedTo: 99,
+                }),
                 pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
             }),
         });
 
         // And the bill's transaction and its transaction thread are written so the expense renders inline right away
-        expect(getRequiredOnyxUpdate(onyxData, 'optimisticData', transactionKey, Onyx.METHOD.SET, true).value).toEqual(
+        expect(getRequiredOnyxUpdate(onyxData, 'optimisticData', transactionKey, Onyx.METHOD.MERGE, true).value).toEqual(
             expect.objectContaining({
                 transactionID,
                 reportID,
@@ -153,7 +163,8 @@ describe('Bill Pay actions', () => {
                 pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
             }),
         );
-        expect(getRequiredOnyxUpdate(onyxData, 'optimisticData', threadReportKey, Onyx.METHOD.MERGE, true).value).toEqual(
+        const optimisticThread = getRequiredOnyxUpdate(onyxData, 'optimisticData', threadReportKey, Onyx.METHOD.MERGE, true).value;
+        expect(optimisticThread).toEqual(
             expect.objectContaining({
                 reportID: transactionThreadReportID,
                 parentReportID: reportID,
@@ -161,6 +172,7 @@ describe('Bill Pay actions', () => {
                 pendingFields: {createChat: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD},
             }),
         );
+        expect(optimisticThread).not.toHaveProperty('errorFields');
         expect(getRequiredOnyxUpdate(onyxData, 'optimisticData', threadMetadataKey, Onyx.METHOD.MERGE, true).value).toEqual({
             isOptimisticReport: true,
         });
@@ -182,7 +194,7 @@ describe('Bill Pay actions', () => {
             [submittedReportActionID]: {pendingAction: null},
         });
         expect(getRequiredOnyxUpdate(onyxData, 'successData', transactionKey, Onyx.METHOD.MERGE, true).value).toEqual({pendingAction: null});
-        expect(getRequiredOnyxUpdate(onyxData, 'successData', threadReportKey, Onyx.METHOD.MERGE, true).value).toEqual({pendingFields: null, errorFields: null});
+        expect(getRequiredOnyxUpdate(onyxData, 'successData', threadReportKey, Onyx.METHOD.MERGE, true).value).toEqual({pendingFields: {createChat: null}});
         expect(getRequiredOnyxUpdate(onyxData, 'successData', threadMetadataKey, Onyx.METHOD.MERGE, true).value).toEqual({isOptimisticReport: false});
         expect(getRequiredOnyxUpdate(onyxData, 'successData', threadActionsKey, Onyx.METHOD.MERGE, true).value).toEqual({
             [createdReportActionIDForThread]: {pendingAction: null},
@@ -199,7 +211,10 @@ describe('Bill Pay actions', () => {
             [submittedReportActionID]: {pendingAction: null},
         });
         expect(getRequiredOnyxUpdate(onyxData, 'failureData', transactionKey, Onyx.METHOD.MERGE, true).value).toEqual({pendingAction: null});
-        expect(getRequiredOnyxUpdate(onyxData, 'failureData', threadReportKey, Onyx.METHOD.MERGE, true).value).toEqual({pendingFields: null});
+        expect(getRequiredOnyxUpdate(onyxData, 'failureData', threadReportKey, Onyx.METHOD.MERGE, true).value).toEqual({
+            pendingFields: {createChat: null},
+            errorFields: {createChat: getMicroSecondOnyxErrorWithTranslationKey('billPay.createFailed', ERROR_KEY)},
+        });
         expect(getRequiredOnyxUpdate(onyxData, 'failureData', threadActionsKey, Onyx.METHOD.MERGE, true).value).toEqual({
             [createdReportActionIDForThread]: {pendingAction: null},
         });

@@ -7,9 +7,10 @@ import {WRITE_COMMANDS} from '@libs/API/types';
 import {isBillReport} from '@libs/BillUtils';
 import DateUtils from '@libs/DateUtils';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
+import getBase62ReportID from '@libs/getBase62ReportID';
 import Log from '@libs/Log';
 import {buildOptimisticNextStep} from '@libs/NextStepUtils';
-import {getReportActionHtml, getReportActionText} from '@libs/ReportActionsUtils';
+import {getOriginalMessage, getReportActionHtml, getReportActionText} from '@libs/ReportActionsUtils';
 import {
     buildOptimisticCreatedReportAction,
     buildOptimisticIOUReportAction,
@@ -73,6 +74,9 @@ type CreateBillInput = Omit<
     /** Email of the technical contact who receives the bill */
     receiverEmail: string;
 
+    /** Account of the vendor who sent the invoice, when the app knows it */
+    billSenderAccountID?: number;
+
     /** Account of the user creating the bill, so the optimistic transaction thread includes them */
     currentUserAccountID: number;
 
@@ -81,7 +85,7 @@ type CreateBillInput = Omit<
 };
 
 /** Creates a bill for the vendor's invoice. Returns the ID of the new bill, so the caller can open it. */
-function createBill({receiverAccountID, receiverEmail, currentUserAccountID, getCurrencyDecimals, ...params}: CreateBillInput): string {
+function createBill({receiverAccountID, receiverEmail, billSenderAccountID, currentUserAccountID, getCurrencyDecimals, ...params}: CreateBillInput): string {
     const reportID = generateReportID();
     const invoiceReportID = generateReportID();
     // Stagger timestamps so the CREATED, expense, and SUBMITTED actions sort in chronological order.
@@ -90,12 +94,16 @@ function createBill({receiverAccountID, receiverEmail, currentUserAccountID, get
     const billCreated = DateUtils.subtractMillisecondsFromDateTime(submittedCreated, 2);
     const actorAccountID = receiverAccountID ?? currentUserAccountID;
 
-    const createdAction = buildOptimisticCreatedReportAction({
-        emailCreatingAction: receiverEmail,
-        created: billCreated,
-        currentUserAccountID: actorAccountID,
-        currentUserEmail: receiverEmail,
-    });
+    const createdAction = {
+        ...buildOptimisticCreatedReportAction({
+            emailCreatingAction: receiverEmail,
+            created: billCreated,
+            currentUserAccountID: actorAccountID,
+            currentUserEmail: receiverEmail,
+        }),
+        // Bill Pay history credits the creation and submission rows to the processor, falling back to Concierge when omitted.
+        originalMessage: {processor: currentUserAccountID},
+    };
 
     const transaction = buildOptimisticTransaction({
         transactionParams: {
@@ -124,18 +132,30 @@ function createBill({receiverAccountID, receiverEmail, currentUserAccountID, get
     });
     iouAction.actorAccountID = actorAccountID;
 
-    const submittedAction = buildOptimisticSubmittedReportAction(-params.amount, params.currency, reportID, undefined, undefined, undefined, getCurrencyDecimals);
-    submittedAction.created = submittedCreated;
-    submittedAction.actorAccountID = actorAccountID;
+    const baseSubmittedAction = buildOptimisticSubmittedReportAction(-params.amount, params.currency, reportID, undefined, undefined, undefined, getCurrencyDecimals);
+    const submittedAction = {
+        ...baseSubmittedAction,
+        created: submittedCreated,
+        actorAccountID,
+        // Bill Pay history reads the vendor email from the submission action when the sender's personal details aren't loaded.
+        submitterEmail: params.submitterEmail,
+        originalMessage: {
+            ...getOriginalMessage(baseSubmittedAction),
+            to: receiverEmail,
+            ...(receiverAccountID ? {submittedTo: receiverAccountID} : {}),
+        },
+    };
 
     const optimisticBillReport: Report = {
         reportID,
         type: CONST.REPORT.TYPE.BILL,
-        reportName: params.merchant,
+        // Auth names a bill created from a Bill Pay invoice after the invoice's short report ID.
+        reportName: `${CONST.REPORT.DEFAULT_BILL_REPORT_NAME_PREFIX}${getBase62ReportID(Number(invoiceReportID))}`,
 
         // Classic submits the bill to the technical contact, who owns and approves it.
         ownerAccountID: receiverAccountID,
         managerID: receiverAccountID,
+        ...(billSenderAccountID ? {billSenderAccountID} : {}),
 
         // A bill stores the amount owed as a negative total, like an expense report.
         total: -params.amount,
@@ -193,7 +213,7 @@ function createBill({receiverAccountID, receiverEmail, currentUserAccountID, get
                 },
             },
             {
-                onyxMethod: Onyx.METHOD.SET,
+                onyxMethod: Onyx.METHOD.MERGE,
                 key: transactionKey,
                 value: transaction,
             },
@@ -203,7 +223,6 @@ function createBill({receiverAccountID, receiverEmail, currentUserAccountID, get
                 value: {
                     ...transactionThread,
                     pendingFields: {createChat: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD},
-                    errorFields: {createChat: null},
                 },
             },
             {
@@ -247,7 +266,7 @@ function createBill({receiverAccountID, receiverEmail, currentUserAccountID, get
             {
                 onyxMethod: Onyx.METHOD.MERGE,
                 key: threadReportKey,
-                value: {pendingFields: null, errorFields: null},
+                value: {pendingFields: {createChat: null}},
             },
             {
                 onyxMethod: Onyx.METHOD.MERGE,
@@ -288,7 +307,10 @@ function createBill({receiverAccountID, receiverEmail, currentUserAccountID, get
             {
                 onyxMethod: Onyx.METHOD.MERGE,
                 key: threadReportKey,
-                value: {pendingFields: null},
+                value: {
+                    pendingFields: {createChat: null},
+                    errorFields: {createChat: getMicroSecondOnyxErrorWithTranslationKey('billPay.createFailed')},
+                },
             },
             {
                 onyxMethod: Onyx.METHOD.MERGE,
