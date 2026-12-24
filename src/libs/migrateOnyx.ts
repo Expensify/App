@@ -5,6 +5,7 @@ import MoveFilesOutOfDocuments from './migrations/MoveFilesOutOfDocuments';
 import MoveSearchQueryByHashToSnapshots from './migrations/MoveSearchQueryByHashToSnapshots';
 import RemoveNonArrayFrequentlyUsedEmojis from './migrations/RemoveNonArrayFrequentlyUsedEmojis';
 import RemoveNonPersonalAndWorkspaceCardList from './migrations/RemoveNonPersonalAndWorkspaceCardList';
+import RemoveOneOnOneChatReportIDsDerivedValue from './migrations/RemoveOneOnOneChatReportIDsDerivedValue';
 import RemovePersonalAndWorkspaceCardListDerivedValue from './migrations/RemovePersonalAndWorkspaceCardListDerivedValue';
 import RemoveReportAttributesDerivedValue from './migrations/RemoveReportAttributesDerivedValue';
 import RemoveReportTransactionsAndViolationsDerivedValue from './migrations/RemoveReportTransactionsAndViolationsDerivedValue';
@@ -40,6 +41,7 @@ export default function () {
             RemoveReportAttributesDerivedValue,
             RemoveVisibleReportActionsDerivedValue,
             RemoveNonPersonalAndWorkspaceCardList,
+            RemoveOneOnOneChatReportIDsDerivedValue,
             RemovePersonalAndWorkspaceCardListDerivedValue,
             RemoveSpendDataSignatureDerivedValue,
         ];

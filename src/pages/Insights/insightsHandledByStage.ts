@@ -43,6 +43,16 @@ function getHandledByStage(chart: InsightsChartSpec, handledByStages: InsightsHa
     return pickedStage && stageOptions.includes(pickedStage) ? pickedStage : stageOptions.at(0);
 }
 
+/** Returns the stage each Handled by chart among `charts` counts, from the user's picks and the stages the workspaces in scope offer. */
+function resolveHandledByStages(charts: InsightsChartSpec[], pickedStages: InsightsHandledByStages, stageOptions: InsightsHandledByStage[]): InsightsHandledByStages {
+    return Object.fromEntries(
+        charts.flatMap((chart) => {
+            const stage = getHandledByStage(chart, pickedStages, stageOptions);
+            return stage ? [[chart.graphKey, stage]] : [];
+        }),
+    );
+}
+
 /** Points a Handled by chart at the given stage. Other charts keep the chart as declared. */
 function applyHandledByStage(chart: InsightsChartSpec, stage: InsightsHandledByStage | undefined): InsightsChartSpec {
     if (chart.groupBy !== CONST.SEARCH.GROUP_BY.HANDLED_BY || !stage) {
@@ -51,5 +61,5 @@ function applyHandledByStage(chart: InsightsChartSpec, stage: InsightsHandledByS
     return {...chart, ...HANDLED_BY_STAGE_FILTERS[stage]};
 }
 
-export {applyHandledByStage, getHandledByStage, getHandledByStageOptions, HANDLED_BY_STAGE_FILTERS};
+export {applyHandledByStage, getHandledByStage, getHandledByStageOptions, HANDLED_BY_STAGE_FILTERS, resolveHandledByStages};
 export type {InsightsHandledByStage, InsightsHandledByStages};

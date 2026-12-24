@@ -164,7 +164,7 @@ Yes. When enabled:
 
 - Employees are imported from the connected NetSuite subsidiary
 - Invitations are emailed
-- Approval workflows can be customized in **Workspaces > [Workspace Name] > Workflows**
+- When NetSuite manages approvals, update approvers in NetSuite instead of customizing approval workflows in **Workspaces > [workspace name] > Workflows**.
 
 
 ## Why do company card expenses export immediately, but reimbursable expenses don’t?

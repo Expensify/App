@@ -206,7 +206,7 @@ function DotIndicatorMessage({messages = {}, style, type, textStyles, isSelectab
                 style={styles.offlineFeedbackErrorDot}
                 accessible={isErrorMessage}
                 role={isErrorMessage ? CONST.ROLE.IMG : undefined}
-                accessibilityLabel={isErrorMessage ? (CONST.ACCESSIBILITY_LABELS.ERROR as string) : undefined}
+                accessibilityLabel={isErrorMessage ? translate('accessibilityHints.error') : undefined}
             >
                 <Icon
                     src={expensifyIcons.DotIndicator}

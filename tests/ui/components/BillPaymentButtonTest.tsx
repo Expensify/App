@@ -165,11 +165,13 @@ describe('BillPaymentButton', () => {
         await Onyx.merge(ONYXKEYS.NETWORK, {shouldForceOffline: true});
         const offlineResult = await renderOptions(pendingBill);
 
-        // Then Pay is disabled in both states, and only shows a loading spinner while online
+        // Then Pay is disabled with no payment options in both states, and only shows a loading spinner while online
         expect(onlineResult.isDisabled).toBe(true);
         expect(onlineResult.isLoading).toBe(true);
+        expect(onlineResult.options).toEqual([]);
         expect(offlineResult.isDisabled).toBe(true);
         expect(offlineResult.isLoading).toBe(false);
+        expect(offlineResult.options).toEqual([]);
     });
 
     it('only offers Mark as paid on a bill that is not in USD', async () => {

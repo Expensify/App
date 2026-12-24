@@ -6,7 +6,6 @@ import type {OnyxDerivedValueConfig} from './types';
 
 import approvalRulesByPolicyIDConfig from './configs/approvalRulesByPolicyID';
 import hasSentInvoiceReportConfig from './configs/hasSentInvoiceReport';
-import oneOnOneChatReportIDsConfig from './configs/oneOnOneChatReportIDs';
 import sortedReportActionsConfig from './configs/sortedReportActions';
 
 /**
@@ -15,7 +14,6 @@ import sortedReportActionsConfig from './configs/sortedReportActions';
  */
 const ONYX_DERIVED_VALUES = {
     [ONYXKEYS.DERIVED.RAM_ONLY_SORTED_REPORT_ACTIONS]: sortedReportActionsConfig,
-    [ONYXKEYS.DERIVED.ONE_ON_ONE_CHAT_REPORT_IDS]: oneOnOneChatReportIDsConfig,
     [ONYXKEYS.DERIVED.HAS_SENT_INVOICE_REPORT]: hasSentInvoiceReportConfig,
     [ONYXKEYS.DERIVED.RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID]: approvalRulesByPolicyIDConfig,
 } as const satisfies {
