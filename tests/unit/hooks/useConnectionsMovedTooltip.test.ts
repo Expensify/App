@@ -7,6 +7,8 @@ import useConnectionsMovedTooltip from '@pages/workspace/connections/useConnecti
 import CONST from '@src/CONST';
 import SCREENS from '@src/SCREENS';
 
+import type * as NativeNavigation from '@react-navigation/native';
+
 import React from 'react';
 
 jest.mock('@components/ProductTrainingContext', () => ({
@@ -23,7 +25,7 @@ let mockShouldUseNarrowLayout = false;
 let mockIsFocused = true;
 jest.mock('@hooks/useResponsiveLayout', () => () => ({shouldUseNarrowLayout: mockShouldUseNarrowLayout}));
 jest.mock('@react-navigation/native', () => ({
-    ...jest.requireActual<typeof import('@react-navigation/native')>('@react-navigation/native'),
+    ...jest.requireActual<typeof NativeNavigation>('@react-navigation/native'),
     useIsFocused: () => mockIsFocused,
 }));
 
