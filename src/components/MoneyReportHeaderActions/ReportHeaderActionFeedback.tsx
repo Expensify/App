@@ -1,3 +1,4 @@
+/** Shows the Submitted, Approved or Paid result in place of the report header's primary action, or the pending action's label while it loads. */
 import Button from '@components/Button';
 
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';

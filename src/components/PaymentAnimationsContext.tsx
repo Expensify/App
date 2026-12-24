@@ -9,9 +9,16 @@ import React, {createContext, useContext} from 'react';
 type PaymentAnimationsContextType = ReturnType<typeof useReportHeaderFeedback>;
 
 type PaymentAnimationsProviderProps = {
+    /** The report whose header shows the feedback */
     reportID: string | undefined;
+
+    /** Route to return to, used to detect a Home to-do review */
     backTo?: Route;
+
+    /** Whether an action replaces the feedback; when false, the action slot collapses after the feedback */
     hasPrimaryAction: boolean;
+
+    /** Header content that reads the feedback */
     children: ReactNode;
 };
 
