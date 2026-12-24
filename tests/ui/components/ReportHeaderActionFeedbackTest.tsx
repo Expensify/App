@@ -1,10 +1,8 @@
-import {act, render, screen} from '@testing-library/react-native';
+import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
 import ReportHeaderPrimaryActionSlot from '@components/MoneyReportHeaderActions/ReportHeaderPrimaryActionSlot';
 import {PaymentAnimationsProvider, usePaymentAnimationsContext} from '@components/PaymentAnimationsContext';
 import MockText from '@components/Text';
-
-import type usePaymentAnimations from '@hooks/usePaymentAnimations';
 
 import {clearPendingExpenseAction} from '@userActions/IOU/ReportWorkflow';
 
@@ -21,7 +19,7 @@ import createMock from '../../utils/createMock';
 let mockMetadata: ReportMetadata;
 let mockActions: ReportActions;
 let mockIsHome = false;
-let animations: ReturnType<typeof usePaymentAnimations>;
+let animations: ReturnType<typeof usePaymentAnimationsContext>;
 const attempt: ReportActionAttempt = {reportActionID: 'attempt', requiresServerValidation: true};
 
 jest.mock('@libs/HapticFeedback', () => ({longPress: jest.fn()}));
@@ -51,25 +49,32 @@ jest.mock('@components/Button', () => ({
     }),
 }));
 
-function Header({reportID = '1', nextAction = ''}: {reportID?: string; nextAction?: string}) {
+type HeaderProps = {nextAction?: string; showSlot?: boolean; slotKey?: string};
+type TestHeaderProps = HeaderProps & {reportID?: string};
+
+function Header({nextAction, showSlot = true, slotKey}: HeaderProps) {
     const context = usePaymentAnimationsContext();
     useLayoutEffect(() => {
         animations = context;
     });
-    return (
+    return showSlot ? (
         <ReportHeaderPrimaryActionSlot
-            reportID={reportID}
+            key={slotKey}
             feedback={context.feedback}
             minWidth={100}
         >
             {nextAction ? <MockText>{nextAction}</MockText> : null}
         </ReportHeaderPrimaryActionSlot>
-    );
+    ) : null;
 }
 
-function TestHeader(props: {reportID?: string; nextAction?: string}) {
+function TestHeader({reportID = '1', ...props}: TestHeaderProps) {
     return (
-        <PaymentAnimationsProvider key={props.reportID ?? '1'}>
+        <PaymentAnimationsProvider
+            key={reportID}
+            reportID={reportID}
+            hasPrimaryAction={!!props.nextAction}
+        >
             <Header {...props} />
         </PaymentAnimationsProvider>
     );
@@ -91,10 +96,11 @@ describe('header-owned report feedback', () => {
         act(() => animations.startApprovedAnimation());
         expect(screen.getByText('iou.approved')).toBeTruthy();
         // When its display and exit time elapse, including the collapse for an empty slot
-        act(() => jest.advanceTimersByTime(CONST.ANIMATION_PAID_BUTTON_HIDE_DELAY * 2 + CONST.ANIMATION_THUMBS_UP_DURATION));
+        act(() => jest.advanceTimersByTime(CONST.ANIMATION_PAID_BUTTON_HIDE_DELAY * 2));
+        act(() => jest.runOnlyPendingTimers());
         if (!nextAction) {
             expect(screen.getByText('iou.approved')).toBeTruthy();
-            act(() => jest.advanceTimersByTime(CONST.ANIMATION_THUMBS_UP_DURATION));
+            act(() => jest.runOnlyPendingTimers());
         }
         // Then feedback ends without needing a Pay button to mount
         expect(animations.feedback).toBeUndefined();
@@ -102,6 +108,19 @@ describe('header-owned report feedback', () => {
         if (nextAction) {
             expect(screen.getByText(nextAction)).toBeTruthy();
         }
+    });
+
+    it('dismisses feedback on the CSS exit event without waiting for the fallback', () => {
+        // Given an approval result with a replacement action
+        render(<TestHeader nextAction="Pay" />);
+        act(() => animations.startApprovedAnimation());
+        act(() => jest.advanceTimersByTime(CONST.ANIMATION_PAID_BUTTON_HIDE_DELAY * 2));
+
+        // When Reanimated signals that the exit has finished
+        fireEvent(screen.getByText('iou.approved'), 'onCSSAnimationEnd', {animationName: 'hide'});
+
+        // Then the replacement appears before the fallback timer fires
+        expect(screen.getByText('Pay')).toBeTruthy();
     });
 
     it('shows the latest action without restarting payment feedback when the slot gains a replacement', () => {
@@ -113,7 +132,8 @@ describe('header-owned report feedback', () => {
         act(() => jest.advanceTimersByTime(visibleDuration - 1));
         // When eligibility changes just before the result exits
         view.rerender(<TestHeader nextAction="View" />);
-        act(() => jest.advanceTimersByTime(1 + CONST.ANIMATION_PAID_DURATION));
+        act(() => jest.advanceTimersByTime(1));
+        act(() => jest.runOnlyPendingTimers());
         // Then the replacement appears at the original deadline, without collapsing the slot
         expect(screen.getByText('View')).toBeTruthy();
         expect(animations.feedback).toBeUndefined();
@@ -128,8 +148,38 @@ describe('header-owned report feedback', () => {
         act(() => jest.advanceTimersByTime(CONST.ANIMATION_SUBMIT_LOADING_STATE_DURATION));
         // Then the wording is preserved and dismissal restores the genuine action
         expect(screen.getByText(shouldShowMarkAsDoneCopy ? 'common.markedAsDoneStatus' : 'common.submitted')).toBeTruthy();
-        act(() => jest.runAllTimers());
+        act(() => jest.runOnlyPendingTimers());
+        act(() => jest.runOnlyPendingTimers());
         expect(screen.getByText('Submit via PDF')).toBeTruthy();
+    });
+
+    it('keeps the original loading and dismissal timing when the slot remounts', () => {
+        // Given a standard submission partway through the loading phase
+        const view = render(<TestHeader nextAction="Approve" />);
+        act(() => animations.startSubmittedAnimation());
+        act(() => jest.advanceTimersByTime(CONST.ANIMATION_SUBMIT_LOADING_STATE_DURATION - 1));
+
+        // When the header remounts its slot in a different layout
+        view.rerender(
+            <TestHeader
+                nextAction="Approve"
+                slotKey="other-layout"
+            />,
+        );
+
+        // Then the result still appears at the original deadline and can expire while the slot is hidden
+        act(() => jest.advanceTimersByTime(1));
+        expect(screen.getByText('common.submitted')).toBeTruthy();
+        view.rerender(
+            <TestHeader
+                nextAction="Approve"
+                showSlot={false}
+            />,
+        );
+        act(() => jest.runOnlyPendingTimers());
+        act(() => jest.runOnlyPendingTimers());
+        view.rerender(<TestHeader nextAction="Approve" />);
+        expect(screen.getByText('Approve')).toBeTruthy();
     });
 
     it.each(['approved', 'submitted'] as const)('waits for an explicit successful %s outcome, not initially empty metadata', (type) => {
@@ -143,7 +193,8 @@ describe('header-owned report feedback', () => {
         view.rerender(<TestHeader nextAction="View" />);
         // Then only explicit success authorizes the result
         expect(screen.getByText(type === 'approved' ? 'iou.approved' : 'common.submitted')).toBeTruthy();
-        act(() => jest.runAllTimers());
+        act(() => jest.runOnlyPendingTimers());
+        act(() => jest.runOnlyPendingTimers());
         expect(animations.feedback).toBeUndefined();
     });
 
@@ -196,11 +247,13 @@ describe('header-owned report feedback', () => {
         expect(screen.getByText('loading')).toBeTruthy();
         expect(clearPendingExpenseAction).not.toHaveBeenCalled();
 
-        // When this submission also fails
+        // When this submission also fails while the action slot is hidden
         mockMetadata = {...mockMetadata, actionFeedback: {attempt: {isSettled: true, isSuccessful: false}}};
-        view.rerender(<TestHeader />);
+        view.rerender(<TestHeader showSlot={false} />);
         // Then the marker is cleared and only this attempt's failure dismisses feedback
         expect(clearPendingExpenseAction).toHaveBeenCalledWith('1');
+        view.rerender(<TestHeader nextAction="Submit" />);
+        expect(screen.getByText('Submit')).toBeTruthy();
         expect(screen.queryByText('common.submitted')).toBeNull();
         expect(animations.feedback).toBeUndefined();
     });

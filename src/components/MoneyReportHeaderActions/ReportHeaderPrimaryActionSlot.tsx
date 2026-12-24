@@ -1,40 +1,24 @@
 /** Keeps feedback visible for its own lifetime while the primary action can change underneath it. */
 import {usePaymentAnimationsContext} from '@components/PaymentAnimationsContext';
 
-import useHomeTodoReview from '@hooks/useHomeTodoReview';
-import useOnyxState from '@hooks/useOnyxState';
 import type {PaymentAnimation} from '@hooks/usePaymentAnimations';
 import useStyleUtils from '@hooks/useStyleUtils';
 
-import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
-import {isHomeTodoResultAnimation} from '@libs/HomeTodoReviewUtils';
-import {getOriginalMessage, isActionOfType} from '@libs/ReportActionsUtils';
-
 import variables from '@styles/variables';
-
-import {clearPendingExpenseAction} from '@userActions/IOU/ReportWorkflow';
-
-import CONST from '@src/CONST';
-import ONYXKEYS from '@src/ONYXKEYS';
-import type {Route} from '@src/ROUTES';
 
 import type {ReactNode} from 'react';
 
-import React, {useEffect, useEffectEvent, useState} from 'react';
-import Animated, {css, useReducedMotion} from 'react-native-reanimated';
+import React from 'react';
+import Animated, {css} from 'react-native-reanimated';
 
 import ReportHeaderActionFeedback from './ReportHeaderActionFeedback';
 
 type ReportHeaderPrimaryActionSlotProps = {
-    reportID: string | undefined;
-    backTo?: Route;
     feedback: PaymentAnimation | undefined;
     /** Preserves the measured width of the action being replaced, in px. */
     minWidth: number;
     children: ReactNode;
 };
-
-type ActiveReportHeaderFeedbackSlotProps = ReportHeaderPrimaryActionSlotProps & {feedback: PaymentAnimation};
 
 const hideAnimation = css.keyframes({
     from: {opacity: 1, transform: [{scale: 1}]},
@@ -45,139 +29,45 @@ const collapseAnimation = css.keyframes({
     to: {height: 0},
 });
 
-function ActiveReportHeaderFeedbackSlot({reportID, backTo, feedback, minWidth, children}: ActiveReportHeaderFeedbackSlotProps) {
+function ReportHeaderPrimaryActionSlot({feedback, minWidth, children}: ReportHeaderPrimaryActionSlotProps) {
     const StyleUtils = useStyleUtils();
-    const isReducedMotionEnabled = useReducedMotion();
-    const {stopFeedback} = usePaymentAnimationsContext();
-    const attempt = feedback.attempt;
-    const isSubmitting = feedback.type === 'submitted';
-    const {homeTodoReview, isInHomeTodoReview: isReviewingHomeTodo} = useHomeTodoReview(reportID, backTo);
-    const isHomeTodoResult =
-        isReviewingHomeTodo &&
-        isHomeTodoResultAnimation(homeTodoReview?.searchKey, {
-            isApprovedAnimationRunning: feedback.type === 'approved',
-            isPaidAnimationRunning: feedback.type === 'paid',
-            isSubmittingAnimationRunning: isSubmitting,
-        });
+    const {isLoading, isExiting, isCollapsing, exitDuration, collapseDuration, onAnimationComplete} = usePaymentAnimationsContext();
 
-    const [isShowingSubmitLoading, setIsShowingSubmitLoading] = useState(isSubmitting && !isHomeTodoResult);
-    const [isCollapsing, setIsCollapsing] = useState(false);
-
-    const onyxReportID = getNonEmptyStringOnyxID(reportID);
-    const {hasSubmitFailureMarker, hasFailed, isAwaitingValidation} = useOnyxState((state) => {
-        if (!isSubmitting && !attempt) {
-            return {hasSubmitFailureMarker: false, hasFailed: false, isAwaitingValidation: false};
-        }
-
-        const metadata = state[`${ONYXKEYS.COLLECTION.REPORT_METADATA}${onyxReportID}`];
-        const hasFailureMarker = isSubmitting && metadata?.pendingExpenseAction === CONST.EXPENSE_PENDING_ACTION.SUBMIT_FAILED;
-        if (!attempt) {
-            return {hasSubmitFailureMarker: hasFailureMarker, hasFailed: hasFailureMarker, isAwaitingValidation: false};
-        }
-
-        const outcome = metadata?.actionFeedback?.[attempt.reportActionID];
-        const actions = state[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${onyxReportID}`];
-        const failureActionName = isSubmitting ? CONST.REPORT.ACTIONS.TYPE.DEW_SUBMIT_FAILED : CONST.REPORT.ACTIONS.TYPE.DEW_APPROVE_FAILED;
-        const hasWorkflowFailure = Object.values(actions ?? {}).some(
-            (action) => isActionOfType(action, failureActionName) && getOriginalMessage(action)?.attemptReportActionID === attempt.reportActionID,
-        );
-        return {
-            hasSubmitFailureMarker: hasFailureMarker,
-            // The report-wide marker can belong to an earlier submission.
-            hasFailed: hasWorkflowFailure || !!(outcome?.isSettled && !outcome.isSuccessful),
-            isAwaitingValidation: !outcome?.isSettled,
-        };
-    });
-    const isLoading = attempt?.requiresServerValidation ? isAwaitingValidation : isShowingSubmitLoading;
-
-    useEffect(() => {
-        if (!hasFailed) {
-            return;
-        }
-        // Clear the submit failure marker without allowing a render of Submitted in between.
-        if (hasSubmitFailureMarker) {
-            clearPendingExpenseAction(reportID);
-        }
-        stopFeedback(feedback);
-    }, [feedback, hasFailed, hasSubmitFailureMarker, reportID, stopFeedback]);
-
-    useEffect(() => {
-        if (!isShowingSubmitLoading || attempt?.requiresServerValidation) {
-            return;
-        }
-        const timer = setTimeout(() => setIsShowingSubmitLoading(false), CONST.ANIMATION_SUBMIT_LOADING_STATE_DURATION);
-        return () => clearTimeout(timer);
-    }, [isShowingSubmitLoading, attempt?.requiresServerValidation]);
-
-    let visibleDuration = isSubmitting ? CONST.ANIMATION_SUBMIT_SUBMITTED_STATE_VISIBLE_DURATION : CONST.ANIMATION_PAID_BUTTON_HIDE_DELAY * 2;
-    let exitDuration: number = CONST.ANIMATION_THUMBS_UP_DURATION;
-    if (isSubmitting) {
-        exitDuration = CONST.ANIMATION_SUBMIT_DURATION;
-    } else if (feedback.type === 'paid') {
-        exitDuration = CONST.ANIMATION_PAID_DURATION;
-    }
-    if (isHomeTodoResult) {
-        visibleDuration = CONST.HOME_TODO_REVIEW_ANIMATION.RESULT_FALLBACK_DURATION;
-    }
-    if (isReducedMotionEnabled || isHomeTodoResult) {
-        exitDuration = 0;
-    }
-    const shouldAnimateExit = !hasFailed && !isLoading && !isHomeTodoResult;
-    const hasReplacementAction = !!children;
-    // A slot with a replacement action keeps its height so the other header controls do not shift.
-    const collapseDuration = hasReplacementAction ? 0 : exitDuration;
-    const dismissFeedback = useEffectEvent(() => stopFeedback(feedback));
-    const finishButtonExit = useEffectEvent(() => {
-        if (collapseDuration) {
-            setIsCollapsing(true);
-        } else {
-            dismissFeedback();
-        }
-    });
-
-    useEffect(() => {
-        if (hasFailed || isLoading) {
-            return;
-        }
-        // Some platforms don't deliver animation completion events.
-        const timer = setTimeout(() => finishButtonExit(), visibleDuration + exitDuration);
-        return () => clearTimeout(timer);
-    }, [hasFailed, isLoading, visibleDuration, exitDuration]);
-
-    useEffect(() => {
-        if (!isCollapsing || !shouldAnimateExit) {
-            return;
-        }
-        if (!collapseDuration) {
-            dismissFeedback();
-            return;
-        }
-        const timer = setTimeout(() => dismissFeedback(), collapseDuration);
-        return () => clearTimeout(timer);
-    }, [isCollapsing, shouldAnimateExit, collapseDuration]);
-
-    if (hasFailed) {
-        return null;
+    if (!feedback) {
+        return children;
     }
 
     return (
         <Animated.View
+            key={feedback.id}
             style={[
                 StyleUtils.getMinimumWidth(minWidth),
                 {
-                    animationName: shouldAnimateExit && isCollapsing && collapseDuration ? collapseAnimation : 'none',
+                    animationName: isCollapsing ? collapseAnimation : 'none',
                     animationDuration: collapseDuration,
                     animationFillMode: 'forwards',
                 },
             ]}
+            onCSSAnimationEnd={({animationName}) => {
+                if (!isCollapsing || animationName !== collapseAnimation.name) {
+                    return;
+                }
+                onAnimationComplete(feedback.id, 'collapsing');
+            }}
         >
             <Animated.View
                 style={{
-                    animationName: shouldAnimateExit ? hideAnimation : 'none',
-                    animationDelay: visibleDuration,
+                    opacity: isCollapsing ? 0 : 1,
+                    animationName: isExiting ? hideAnimation : 'none',
                     animationDuration: exitDuration,
                     animationTimingFunction: 'linear',
                     animationFillMode: 'forwards',
+                }}
+                onCSSAnimationEnd={({animationName}) => {
+                    if (!isExiting || animationName !== hideAnimation.name) {
+                        return;
+                    }
+                    onAnimationComplete(feedback.id, 'exiting');
                 }}
             >
                 <ReportHeaderActionFeedback
@@ -186,21 +76,6 @@ function ActiveReportHeaderFeedbackSlot({reportID, backTo, feedback, minWidth, c
                 />
             </Animated.View>
         </Animated.View>
-    );
-}
-
-function ReportHeaderPrimaryActionSlot({feedback, children, ...props}: ReportHeaderPrimaryActionSlotProps) {
-    if (!feedback) {
-        return children;
-    }
-    return (
-        <ActiveReportHeaderFeedbackSlot
-            key={feedback.id}
-            feedback={feedback}
-            {...props}
-        >
-            {children}
-        </ActiveReportHeaderFeedbackSlot>
     );
 }
 

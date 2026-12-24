@@ -115,10 +115,8 @@ function MoneyReportHeaderActions({reportID, primaryAction, isReportInSearch, ba
                     }}
                 >
                     <ReportHeaderPrimaryActionSlot
-                        reportID={reportID}
                         minWidth={primaryActionWidth}
                         feedback={feedback}
-                        backTo={backTo}
                     >
                         {!!primaryAction && (
                             <MoneyReportHeaderPrimaryAction
