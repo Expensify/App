@@ -159,7 +159,7 @@ import NetSuiteExport from '@assets/images/integrationicons/export/netsuite-icon
 import QBOExport from '@assets/images/integrationicons/export/qbo-icon.svg';
 import SageIntacctExport from '@assets/images/integrationicons/export/sage-intacct-icon.svg';
 import XeroExport from '@assets/images/integrationicons/export/xero-icon.svg';
-import FreshBooksSquare from '@assets/images/integrationicons/freshbooks-icon.svg';
+import FreshBooksSquare from '@assets/images/integrationicons/freshbooks-icon-square.svg';
 import GmailSquare from '@assets/images/integrationicons/gmail-icon-square.svg';
 import GrokSquare from '@assets/images/integrationicons/grok-icon-square.svg';
 import GustoSquare from '@assets/images/integrationicons/gusto-icon-square.svg';

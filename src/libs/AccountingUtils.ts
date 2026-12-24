@@ -101,6 +101,10 @@ const ACCOUNTING_CONNECTION_BETAS = {
     [CONST.POLICY.CONNECTIONS.NAME.FRESHBOOKS]: CONST.BETAS.FRESHBOOKS,
 } as const satisfies Partial<Record<ConnectionName, Beta>>;
 
+// Connectors whose setup flow isn't built yet. Their beta alone can't make them available, or onboarding would offer a
+// connector that the Connections page can't connect yet.
+const ACCOUNTING_CONNECTIONS_WITHOUT_SETUP_FLOW = new Set<string>([CONST.POLICY.CONNECTIONS.NAME.FRESHBOOKS]);
+
 function isOnboardingAccountingConnector(name: string): name is OnboardingAccountingConnector {
     return (
         CONST.POLICY.CONNECTIONS.ACCOUNTING_CONNECTION_NAMES.some((connectionName) => connectionName === name) ||
@@ -110,6 +114,9 @@ function isOnboardingAccountingConnector(name: string): name is OnboardingAccoun
 
 /** Whether a connector can be set up: Connections hides it otherwise, and onboarding lists it as Soon. */
 function isAccountingConnectionAvailable(connectionName: string, policy: OnyxEntry<Policy>, isBetaEnabled: (beta: Beta) => boolean): boolean {
+    if (ACCOUNTING_CONNECTIONS_WITHOUT_SETUP_FLOW.has(connectionName)) {
+        return false;
+    }
     if (!hasKey(ACCOUNTING_CONNECTION_BETAS, connectionName)) {
         return true;
     }
