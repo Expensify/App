@@ -4,10 +4,12 @@ import ComposeProviders from '@components/ComposeProviders';
 import {CurrencyListContextProvider} from '@components/CurrencyListContextProvider';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
+import type PDFThumbnailProps from '@components/PDFThumbnail/types';
 import PersonalDetailsByLoginProvider from '@components/PersonalDetailsByLoginProvider';
 
 import * as BillPay from '@libs/actions/BillPay';
 import Navigation from '@libs/Navigation/Navigation';
+import ReceiptStorage from '@libs/ReceiptStorage';
 import type * as ValidateAttachmentFileModule from '@libs/validateAttachmentFile';
 import validateAttachmentFile from '@libs/validateAttachmentFile';
 
@@ -123,12 +125,53 @@ jest.mock('@libs/actions/BillPay', () => ({
     createBill: jest.fn(() => mockCreatedReportID),
 }));
 
+type MockPickerOptions = {
+    onPicked: (files: FileObject[]) => void;
+    onCanceled?: () => void;
+    onClosed?: () => void;
+};
+
 let mockPickedFiles: FileObject[] = [];
+let mockIsPickerPending = false;
+let latestOpenPickerOptions: MockPickerOptions | undefined;
+const mockOpenPicker = jest.fn((options: MockPickerOptions) => {
+    latestOpenPickerOptions = options;
+    if (!mockIsPickerPending) {
+        options.onPicked(mockPickedFiles);
+    }
+});
+let mockPDFValidationMode: 'success' | 'password' | 'error' | 'pending' = 'success';
+let latestPDFThumbnailProps: PDFThumbnailProps | undefined;
 
 jest.mock('@components/AttachmentPicker', () => ({
     __esModule: true,
-    default: ({children}: {children: (props: {openPicker: (options: {onPicked: (files: FileObject[]) => void}) => void}) => React.ReactNode}) =>
-        children({openPicker: ({onPicked}) => onPicked(mockPickedFiles)}),
+    default: ({children}: {children: (props: {openPicker: (options: MockPickerOptions) => void}) => React.ReactNode}) => children({openPicker: mockOpenPicker}),
+}));
+
+jest.mock('@components/PDFThumbnail', () => {
+    const react = jest.requireActual<{
+        useEffect: (effect: () => undefined | (() => void), deps: unknown[]) => void;
+    }>('react');
+    return {
+        __esModule: true,
+        default: (props: PDFThumbnailProps) => {
+            latestPDFThumbnailProps = props;
+            react.useEffect(() => {
+                if (mockPDFValidationMode === 'success') {
+                    props.onLoadSuccess?.(1);
+                } else if (mockPDFValidationMode === 'password') {
+                    props.onPassword?.();
+                } else if (mockPDFValidationMode === 'error') {
+                    props.onLoadError?.();
+                }
+            }, [props]);
+            return null;
+        },
+    };
+});
+
+jest.mock('@libs/ReceiptStorage/durableFolder', () => ({
+    isInDurableFolder: jest.fn((uri: unknown) => typeof uri === 'string' && uri.includes('/receipts/')),
 }));
 
 jest.mock('@libs/validateAttachmentFile', () => {
@@ -160,6 +203,7 @@ function fillRequiredBillFields() {
 describe('CreateBillPage', () => {
     let backHandlerSpy: jest.SpyInstance;
     let dismissModalWithReportSpy: jest.SpyInstance;
+    let discardReceiptSpy: jest.SpyInstance;
     let hardwareBackListeners: HardwareBackHandler[] = [];
 
     const pressHardwareBack = (): boolean => {
@@ -184,6 +228,10 @@ describe('CreateBillPage', () => {
         jest.clearAllMocks();
         jest.mocked(validateAttachmentFile).mockImplementation(jest.requireActual<typeof ValidateAttachmentFileModule>('@libs/validateAttachmentFile').default);
         mockPickedFiles = [];
+        mockIsPickerPending = false;
+        latestOpenPickerOptions = undefined;
+        mockPDFValidationMode = 'success';
+        latestPDFThumbnailProps = undefined;
         // Earlier tests restore the createBill spy, which clears its implementation.
         jest.mocked(BillPay.createBill).mockReturnValue(mockCreatedReportID);
         resetMockConfirmModal();
@@ -202,6 +250,7 @@ describe('CreateBillPage', () => {
             };
         });
         dismissModalWithReportSpy = jest.spyOn(Navigation, 'dismissModalWithReport').mockImplementation(() => {});
+        discardReceiptSpy = jest.spyOn(ReceiptStorage, 'discard').mockResolvedValue();
 
         await Onyx.clear();
         await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.NEW_DOT_BILL_PAY]);
@@ -241,6 +290,7 @@ describe('CreateBillPage', () => {
     afterEach(() => {
         backHandlerSpy.mockRestore();
         dismissModalWithReportSpy.mockRestore();
+        discardReceiptSpy.mockRestore();
     });
 
     it('renders the technical contact name and email in the To row', async () => {
@@ -261,7 +311,7 @@ describe('CreateBillPage', () => {
         await waitForBatchedUpdatesWithAct();
 
         // When the user submits without entering those required fields
-        fireEvent.press(screen.getByRole('button', {name: 'Create bill'}));
+        fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Create bill'}));
         await waitForBatchedUpdatesWithAct();
 
         // Then each empty required field shows the consistent required field error
@@ -270,7 +320,7 @@ describe('CreateBillPage', () => {
         // When the user enters a zero amount and an invalid vendor email, then submits again
         fireEvent.changeText(screen.getByLabelText('Amount'), '0');
         fireEvent.changeText(screen.getByLabelText('Vendor email'), 'not-an-email');
-        fireEvent.press(screen.getByRole('button', {name: 'Create bill'}));
+        fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Create bill'}));
         await waitForBatchedUpdatesWithAct();
 
         // Then those non-empty fields show their format errors while the empty merchant keeps the required error
@@ -399,7 +449,7 @@ describe('CreateBillPage', () => {
                 uri: 'file:///tmp/invoice.pdf',
             },
         ];
-        fireEvent.press(screen.getByRole('button', {name: 'Attach PDF'}));
+        fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Attach PDF'}));
         await waitFor(() => {
             expect(screen.getByText('invoice.pdf')).toBeOnTheScreen();
         });
@@ -415,7 +465,7 @@ describe('CreateBillPage', () => {
         });
 
         // When the user removes the attached PDF
-        fireEvent.press(screen.getByRole('button', {name: 'Remove'}));
+        fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Remove'}));
         await waitForBatchedUpdatesWithAct();
 
         // Then device back passes through
@@ -641,7 +691,7 @@ describe('CreateBillPage', () => {
         fillRequiredBillFields();
 
         // When the user submits the form
-        fireEvent.press(screen.getByRole('button', {name: 'Create bill'}));
+        fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Create bill'}));
         await waitForBatchedUpdatesWithAct();
 
         // Then createBill runs without a file and navigates to the optimistic bill report
@@ -656,7 +706,7 @@ describe('CreateBillPage', () => {
                 file: undefined,
             }),
         );
-        expect(dismissModalWithReportSpy).toHaveBeenCalledWith({reportID: '999'});
+        expect(dismissModalWithReportSpy).toHaveBeenCalledWith({reportID: mockCreatedReportID});
     });
 
     it('attaches and replaces a PDF before submitting', async () => {
@@ -679,20 +729,20 @@ describe('CreateBillPage', () => {
 
         // When the user attaches a valid PDF file and then replaces it with a second PDF
         mockPickedFiles = [firstPDF];
-        fireEvent.press(screen.getByRole('button', {name: 'Attach PDF'}));
+        fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Attach PDF'}));
         await waitFor(() => {
             expect(screen.getByText('invoice-first.pdf')).toBeOnTheScreen();
         });
 
         mockPickedFiles = [secondPDF];
-        fireEvent.press(screen.getByRole('button', {name: 'Replace PDF'}));
+        fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Replace PDF'}));
         await waitFor(() => {
             expect(screen.getByText('invoice-second.pdf')).toBeOnTheScreen();
         });
         expect(screen.queryByText('invoice-first.pdf')).not.toBeOnTheScreen();
 
         // When the user submits with the replacement PDF attached
-        fireEvent.press(screen.getByRole('button', {name: 'Create bill'}));
+        fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Create bill'}));
         await waitForBatchedUpdatesWithAct();
 
         // Then createBill receives the replacement PDF file
@@ -712,18 +762,18 @@ describe('CreateBillPage', () => {
         fillRequiredBillFields();
 
         mockPickedFiles = [attachedPDF];
-        fireEvent.press(screen.getByRole('button', {name: 'Attach PDF'}));
+        fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Attach PDF'}));
         await waitFor(() => {
             expect(screen.getByText('invoice.pdf')).toBeOnTheScreen();
         });
 
         // When the user removes the attached PDF and submits the form
-        fireEvent.press(screen.getByRole('button', {name: 'Remove'}));
+        fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Remove'}));
         await waitForBatchedUpdatesWithAct();
         expect(screen.queryByText('invoice.pdf')).not.toBeOnTheScreen();
-        expect(screen.getByRole('button', {name: 'Attach PDF'})).toBeOnTheScreen();
+        expect(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Attach PDF'})).toBeOnTheScreen();
 
-        fireEvent.press(screen.getByRole('button', {name: 'Create bill'}));
+        fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Create bill'}));
         await waitForBatchedUpdatesWithAct();
 
         // Then createBill runs without a file
@@ -742,7 +792,7 @@ describe('CreateBillPage', () => {
         await waitForBatchedUpdatesWithAct();
 
         mockPickedFiles = [validPDF];
-        fireEvent.press(screen.getByRole('button', {name: 'Attach PDF'}));
+        fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Attach PDF'}));
         await waitFor(() => {
             expect(screen.getByText('valid.pdf')).toBeOnTheScreen();
         });
@@ -756,7 +806,7 @@ describe('CreateBillPage', () => {
                 uri: 'file:///tmp/receipt.png',
             },
         ];
-        fireEvent.press(screen.getByRole('button', {name: 'Replace PDF'}));
+        fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Replace PDF'}));
         await waitFor(() => {
             expect(screen.getByText('This file type is not allowed. Please try a different file type.')).toBeOnTheScreen();
         });
@@ -773,7 +823,7 @@ describe('CreateBillPage', () => {
                 uri: 'file:///tmp/huge.pdf',
             },
         ];
-        fireEvent.press(screen.getByRole('button', {name: 'Replace PDF'}));
+        fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Replace PDF'}));
         await waitFor(() => {
             expect(screen.getByText('Attachment size is larger than 24 MB limit')).toBeOnTheScreen();
         });
@@ -787,7 +837,7 @@ describe('CreateBillPage', () => {
                 uri: 'file:///tmp/empty.pdf',
             },
         ];
-        fireEvent.press(screen.getByRole('button', {name: 'Replace PDF'}));
+        fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Replace PDF'}));
         await waitFor(() => {
             expect(screen.getByText('Attachment size must be greater than 240 bytes')).toBeOnTheScreen();
         });
@@ -804,7 +854,7 @@ describe('CreateBillPage', () => {
                 uri: 'file:///tmp/replacement.pdf',
             },
         ];
-        fireEvent.press(screen.getByRole('button', {name: 'Replace PDF'}));
+        fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Replace PDF'}));
         await waitFor(() => {
             expect(screen.getByText('replacement.pdf')).toBeOnTheScreen();
         });
@@ -819,12 +869,12 @@ describe('CreateBillPage', () => {
                 uri: 'file:///tmp/bad.txt',
             },
         ];
-        fireEvent.press(screen.getByRole('button', {name: 'Replace PDF'}));
+        fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Replace PDF'}));
         await waitFor(() => {
             expect(screen.getByText('This file type is not allowed. Please try a different file type.')).toBeOnTheScreen();
         });
 
-        fireEvent.press(screen.getByRole('button', {name: 'Remove'}));
+        fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Remove'}));
         await waitForBatchedUpdatesWithAct();
         expect(screen.queryByText('This file type is not allowed. Please try a different file type.')).not.toBeOnTheScreen();
         expect(screen.queryByText('replacement.pdf')).not.toBeOnTheScreen();
@@ -876,10 +926,10 @@ describe('CreateBillPage', () => {
 
             // When the user picks a first PDF whose validation stays pending, then picks a second PDF that finishes first
             mockPickedFiles = [slowPDF];
-            fireEvent.press(screen.getByRole('button', {name: 'Attach PDF'}));
+            fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Attach PDF'}));
 
             mockPickedFiles = [fastPDF];
-            fireEvent.press(screen.getByRole('button', {name: 'Attach PDF'}));
+            fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Attach PDF'}));
             await waitFor(() => {
                 expect(screen.getByText('fast.pdf')).toBeOnTheScreen();
             });
@@ -898,6 +948,37 @@ describe('CreateBillPage', () => {
 
             // Then the attached PDF's blob URI is revoked on cleanup
             expect(revokeObjectURLMock).toHaveBeenCalledWith('blob:fast-validated');
+
+            // When a fresh form submits a bill with a blob PDF and then unmounts
+            revokeObjectURLMock.mockClear();
+            const submittedBlobPDF: FileObject = {
+                name: 'submitted.pdf',
+                type: CONST.RECEIPT_ALLOWED_FILE_TYPES.PDF,
+                size: 1024,
+                uri: 'blob:submitted-original',
+            };
+            const validatedSubmittedBlobPDF: FileObject = {
+                ...submittedBlobPDF,
+                uri: 'blob:submitted-validated',
+            };
+            jest.mocked(validateAttachmentFile).mockResolvedValueOnce({isValid: true, file: validatedSubmittedBlobPDF});
+
+            const {unmount: unmountAfterSubmit} = renderCreateBillPage();
+            await waitForBatchedUpdatesWithAct();
+            fillRequiredBillFields();
+
+            mockPickedFiles = [submittedBlobPDF];
+            fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Attach PDF'}));
+            await waitFor(() => {
+                expect(screen.getByText('submitted.pdf')).toBeOnTheScreen();
+            });
+
+            fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Create bill'}));
+            await waitForBatchedUpdatesWithAct();
+            unmountAfterSubmit();
+
+            // Then the submitted blob URI is still revoked on unmount
+            expect(revokeObjectURLMock).toHaveBeenCalledWith('blob:submitted-validated');
         } finally {
             if (originalDescriptor) {
                 Object.defineProperty(URL, 'revokeObjectURL', originalDescriptor);
@@ -928,10 +1009,10 @@ describe('CreateBillPage', () => {
 
         // When the user picks a PDF and tries to submit before validation finishes
         mockPickedFiles = [pendingPDF];
-        fireEvent.press(screen.getByRole('button', {name: 'Attach PDF'}));
+        fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Attach PDF'}));
         await waitForBatchedUpdatesWithAct();
 
-        const submitButton = screen.getByRole('button', {name: 'Create bill'});
+        const submitButton = screen.getByRole(CONST.ROLE.BUTTON, {name: 'Create bill'});
         expect(submitButton).toBeDisabled();
         fireEvent.press(submitButton);
         await waitForBatchedUpdatesWithAct();
@@ -944,15 +1025,15 @@ describe('CreateBillPage', () => {
         resolveValidation({isValid: true, file: pendingPDF});
         await waitFor(() => {
             expect(screen.getByText('pending-invoice.pdf')).toBeOnTheScreen();
-            expect(screen.getByRole('button', {name: 'Create bill'})).toBeEnabled();
+            expect(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Create bill'})).toBeEnabled();
         });
 
-        fireEvent.press(screen.getByRole('button', {name: 'Create bill'}));
+        fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Create bill'}));
         await waitForBatchedUpdatesWithAct();
 
         // Then createBill runs with the validated PDF and dismisses the modal
         expect(BillPay.createBill).toHaveBeenCalledWith(expect.objectContaining({file: pendingPDF}));
-        expect(dismissModalWithReportSpy).toHaveBeenCalledWith({reportID: '999'});
+        expect(dismissModalWithReportSpy).toHaveBeenCalledWith({reportID: mockCreatedReportID});
     });
 
     it('blocks keyboard submission from a text input while PDF validation is pending', async () => {
@@ -976,7 +1057,7 @@ describe('CreateBillPage', () => {
 
         // When the user picks a PDF and presses Enter in a text input before validation finishes
         mockPickedFiles = [pendingPDF];
-        fireEvent.press(screen.getByRole('button', {name: 'Attach PDF'}));
+        fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Attach PDF'}));
         await waitForBatchedUpdatesWithAct();
 
         fireEvent(screen.getByLabelText('Merchant'), 'submitEditing');
@@ -1016,7 +1097,7 @@ describe('CreateBillPage', () => {
         await waitForBatchedUpdatesWithAct();
 
         mockPickedFiles = [initialPDF];
-        fireEvent.press(screen.getByRole('button', {name: 'Attach PDF'}));
+        fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Attach PDF'}));
         await waitFor(() => {
             expect(screen.getByText('initial.pdf')).toBeOnTheScreen();
         });
@@ -1024,15 +1105,15 @@ describe('CreateBillPage', () => {
         // When the user starts replacing the PDF and removes the attachment before validation resolves
         jest.mocked(validateAttachmentFile).mockImplementationOnce(() => pendingReplacement);
         mockPickedFiles = [replacementPDF];
-        fireEvent.press(screen.getByRole('button', {name: 'Replace PDF'}));
+        fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Replace PDF'}));
         await waitForBatchedUpdatesWithAct();
-        expect(screen.getByRole('button', {name: 'Create bill'})).toBeDisabled();
+        expect(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Create bill'})).toBeDisabled();
 
-        fireEvent.press(screen.getByRole('button', {name: 'Remove'}));
+        fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Remove'}));
         await waitForBatchedUpdatesWithAct();
 
         // Then submission is re-enabled and the stale validation does not reattach the file
-        expect(screen.getByRole('button', {name: 'Create bill'})).toBeEnabled();
+        expect(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Create bill'})).toBeEnabled();
         resolvePendingReplacement({isValid: true, file: replacementPDF});
         await waitForBatchedUpdatesWithAct();
         expect(screen.queryByText('replacement.pdf')).not.toBeOnTheScreen();
@@ -1044,9 +1125,9 @@ describe('CreateBillPage', () => {
         });
         jest.mocked(validateAttachmentFile).mockImplementationOnce(() => pendingForNonPDF);
         mockPickedFiles = [replacementPDF];
-        fireEvent.press(screen.getByRole('button', {name: 'Attach PDF'}));
+        fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Attach PDF'}));
         await waitForBatchedUpdatesWithAct();
-        expect(screen.getByRole('button', {name: 'Create bill'})).toBeDisabled();
+        expect(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Create bill'})).toBeDisabled();
 
         mockPickedFiles = [
             {
@@ -1056,24 +1137,291 @@ describe('CreateBillPage', () => {
                 uri: 'file:///tmp/not-a-pdf.png',
             },
         ];
-        fireEvent.press(screen.getByRole('button', {name: 'Attach PDF'}));
+        fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Attach PDF'}));
         await waitForBatchedUpdatesWithAct();
 
         // Then the file type error shows and submission is re-enabled
         expect(screen.getByText('This file type is not allowed. Please try a different file type.')).toBeOnTheScreen();
-        expect(screen.getByRole('button', {name: 'Create bill'})).toBeEnabled();
+        expect(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Create bill'})).toBeEnabled();
         resolvePendingForNonPDF({isValid: true, file: replacementPDF});
         await waitForBatchedUpdatesWithAct();
 
         // When validateAttachmentFile rejects unexpectedly
         jest.mocked(validateAttachmentFile).mockRejectedValueOnce(new Error('Disk read failed'));
         mockPickedFiles = [replacementPDF];
-        fireEvent.press(screen.getByRole('button', {name: 'Attach PDF'}));
+        fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Attach PDF'}));
         await waitFor(() => {
             expect(screen.getByText('An error occurred while selecting an attachment. Please try again.')).toBeOnTheScreen();
         });
 
         // Then the button does not stay disabled
-        expect(screen.getByRole('button', {name: 'Create bill'})).toBeEnabled();
+        expect(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Create bill'})).toBeEnabled();
+    });
+
+    it('blocks submission while the picker is copying a file and re-enables when the picker cancels, closes, or returns empty', async () => {
+        // Given the Create bill page filled out with valid required fields and a pending native picker copy
+        mockIsPickerPending = true;
+        renderCreateBillPage();
+        await waitForBatchedUpdatesWithAct();
+        fillRequiredBillFields();
+
+        // When the user opens the attachment picker twice and tries to submit before onPicked runs
+        fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Attach PDF'}));
+        fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Attach PDF'}));
+        await waitForBatchedUpdatesWithAct();
+
+        expect(mockOpenPicker).toHaveBeenCalledTimes(1);
+        expect(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Create bill'})).toBeDisabled();
+        fireEvent(screen.getByLabelText('Merchant'), 'submitEditing');
+        await waitForBatchedUpdatesWithAct();
+
+        // Then createBill does not run while the picker copy is still pending
+        expect(BillPay.createBill).not.toHaveBeenCalled();
+        expect(dismissModalWithReportSpy).not.toHaveBeenCalled();
+
+        // When the picker is canceled
+        act(() => {
+            latestOpenPickerOptions?.onCanceled?.();
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then submission is re-enabled
+        expect(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Create bill'})).toBeEnabled();
+
+        // When the picker opens again and closes without calling onPicked or onCanceled
+        fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Attach PDF'}));
+        await waitForBatchedUpdatesWithAct();
+        expect(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Create bill'})).toBeDisabled();
+
+        act(() => {
+            latestOpenPickerOptions?.onClosed?.();
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then submission is re-enabled
+        expect(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Create bill'})).toBeEnabled();
+
+        // When the picker opens again and returns an empty file list
+        fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Attach PDF'}));
+        await waitForBatchedUpdatesWithAct();
+        expect(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Create bill'})).toBeDisabled();
+
+        act(() => {
+            latestOpenPickerOptions?.onPicked([]);
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then submission is re-enabled
+        expect(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Create bill'})).toBeEnabled();
+    });
+
+    it('rejects password-protected and corrupted PDFs while keeping a valid attached PDF', async () => {
+        // Given the Create bill page filled out with valid required fields and an already attached PDF
+        const validPDF: FileObject = {
+            name: 'valid.pdf',
+            type: CONST.RECEIPT_ALLOWED_FILE_TYPES.PDF,
+            size: 1024,
+            uri: 'file:///app/receipts/valid.pdf',
+        };
+        const protectedPDF: FileObject = {
+            name: 'locked.pdf',
+            type: CONST.RECEIPT_ALLOWED_FILE_TYPES.PDF,
+            size: 1024,
+            uri: 'file:///app/receipts/locked.pdf',
+        };
+        const corruptedPDF: FileObject = {
+            name: 'corrupted.pdf',
+            type: CONST.RECEIPT_ALLOWED_FILE_TYPES.PDF,
+            size: 1024,
+            uri: 'file:///app/receipts/corrupted.pdf',
+        };
+
+        renderCreateBillPage();
+        await waitForBatchedUpdatesWithAct();
+        fillRequiredBillFields();
+
+        mockPickedFiles = [validPDF];
+        fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Attach PDF'}));
+        await waitFor(() => {
+            expect(screen.getByText('valid.pdf')).toBeOnTheScreen();
+        });
+
+        // When the user selects a password-protected PDF
+        mockPDFValidationMode = 'pending';
+        mockPickedFiles = [protectedPDF];
+        fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Replace PDF'}));
+        await waitFor(() => {
+            expect(latestPDFThumbnailProps?.previewSourceURL).toBe(protectedPDF.uri);
+        });
+
+        // Then submission stays blocked while PDFThumbnail is inspecting the document
+        expect(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Create bill'})).toBeDisabled();
+
+        act(() => {
+            latestPDFThumbnailProps?.onPassword?.();
+        });
+        await waitFor(() => {
+            expect(screen.getByText('Password-protected PDF is not supported')).toBeOnTheScreen();
+        });
+
+        // Then the previous valid PDF stays attached, submission re-enables, and the rejected copy is discarded
+        expect(screen.getByText('valid.pdf')).toBeOnTheScreen();
+        expect(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Create bill'})).toBeEnabled();
+        expect(discardReceiptSpy).toHaveBeenCalledWith(protectedPDF.uri);
+
+        // When the user selects a corrupted PDF
+        mockPDFValidationMode = 'error';
+        mockPickedFiles = [corruptedPDF];
+        fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Replace PDF'}));
+        await waitFor(() => {
+            expect(screen.getByText('An error occurred while selecting a corrupted attachment. Please try another file.')).toBeOnTheScreen();
+        });
+
+        // Then the previous valid PDF stays attached and the corrupted copy is discarded
+        expect(screen.getByText('valid.pdf')).toBeOnTheScreen();
+        expect(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Create bill'})).toBeEnabled();
+        expect(discardReceiptSpy).toHaveBeenCalledWith(corruptedPDF.uri);
+    });
+
+    it('deletes unused native durable copies on replace, remove, rejection, and discard, but keeps the submitted copy', async () => {
+        // Given durable native PDF copies in the receipts folder
+        const firstPDF: FileObject = {
+            name: 'first.pdf',
+            type: CONST.RECEIPT_ALLOWED_FILE_TYPES.PDF,
+            size: 1024,
+            uri: 'file:///app/receipts/first.pdf',
+        };
+        const secondPDF: FileObject = {
+            name: 'second.pdf',
+            type: CONST.RECEIPT_ALLOWED_FILE_TYPES.PDF,
+            size: 1024,
+            uri: 'file:///app/receipts/second.pdf',
+        };
+        const oversizedPDF: FileObject = {
+            name: 'oversized.pdf',
+            type: CONST.RECEIPT_ALLOWED_FILE_TYPES.PDF,
+            size: CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE + 1,
+            uri: 'file:///app/receipts/oversized.pdf',
+        };
+        const discardedPDF: FileObject = {
+            name: 'discarded.pdf',
+            type: CONST.RECEIPT_ALLOWED_FILE_TYPES.PDF,
+            size: 1024,
+            uri: 'file:///app/receipts/discarded.pdf',
+        };
+        const submittedPDF: FileObject = {
+            name: 'submitted.pdf',
+            type: CONST.RECEIPT_ALLOWED_FILE_TYPES.PDF,
+            size: 1024,
+            uri: 'file:///app/receipts/submitted.pdf',
+        };
+
+        const {unmount: unmountDiscarded} = renderCreateBillPage();
+        await waitForBatchedUpdatesWithAct();
+
+        // When the user attaches a PDF, replaces it, picks an oversized PDF, removes it, attaches another, and discards the form
+        mockPickedFiles = [firstPDF];
+        fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Attach PDF'}));
+        await waitFor(() => {
+            expect(screen.getByText('first.pdf')).toBeOnTheScreen();
+        });
+
+        mockPickedFiles = [secondPDF];
+        fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Replace PDF'}));
+        await waitFor(() => {
+            expect(screen.getByText('second.pdf')).toBeOnTheScreen();
+        });
+        expect(discardReceiptSpy).toHaveBeenCalledWith(firstPDF.uri);
+
+        mockPickedFiles = [oversizedPDF];
+        fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Replace PDF'}));
+        await waitFor(() => {
+            expect(screen.getByText('Attachment size is larger than 24 MB limit')).toBeOnTheScreen();
+        });
+        expect(discardReceiptSpy).toHaveBeenCalledWith(oversizedPDF.uri);
+
+        fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Remove'}));
+        await waitForBatchedUpdatesWithAct();
+        expect(discardReceiptSpy).toHaveBeenCalledWith(secondPDF.uri);
+
+        mockPickedFiles = [discardedPDF];
+        fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Attach PDF'}));
+        await waitFor(() => {
+            expect(screen.getByText('discarded.pdf')).toBeOnTheScreen();
+        });
+
+        unmountDiscarded();
+
+        // Then the unsubmitted attachment copy is deleted on unmount
+        expect(discardReceiptSpy).toHaveBeenCalledWith(discardedPDF.uri);
+
+        // When the user attaches a PDF on a fresh form, submits the bill, and the page unmounts
+        discardReceiptSpy.mockClear();
+        const {unmount: unmountSubmitted} = renderCreateBillPage();
+        await waitForBatchedUpdatesWithAct();
+        fillRequiredBillFields();
+
+        mockPickedFiles = [submittedPDF];
+        fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Attach PDF'}));
+        await waitFor(() => {
+            expect(screen.getByText('submitted.pdf')).toBeOnTheScreen();
+        });
+
+        fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Create bill'}));
+        await waitForBatchedUpdatesWithAct();
+        unmountSubmitted();
+
+        // Then the submitted PDF copy stays on disk for the upload queue
+        expect(BillPay.createBill).toHaveBeenCalledWith(expect.objectContaining({file: submittedPDF}));
+        expect(discardReceiptSpy).not.toHaveBeenCalledWith(submittedPDF.uri);
+    });
+
+    it('deletes native durable copies when unmounting during PDF inspection or before a late picker result arrives', async () => {
+        // Given durable native PDF copies for an in-flight PDF inspection and a late picker callback
+        const inspectingPDF: FileObject = {
+            name: 'inspecting.pdf',
+            type: CONST.RECEIPT_ALLOWED_FILE_TYPES.PDF,
+            size: 1024,
+            uri: 'file:///app/receipts/inspecting.pdf',
+        };
+        const latePickedPDF: FileObject = {
+            name: 'late-picked.pdf',
+            type: CONST.RECEIPT_ALLOWED_FILE_TYPES.PDF,
+            size: 1024,
+            uri: 'file:///app/receipts/late-picked.pdf',
+        };
+
+        // When the page unmounts while PDFThumbnail is still inspecting a PDF
+        mockPDFValidationMode = 'pending';
+        mockPickedFiles = [inspectingPDF];
+        const {unmount: unmountInspecting} = renderCreateBillPage();
+        await waitForBatchedUpdatesWithAct();
+
+        fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Attach PDF'}));
+        await waitFor(() => {
+            expect(latestPDFThumbnailProps?.previewSourceURL).toBe(inspectingPDF.uri);
+        });
+        unmountInspecting();
+
+        // Then the pending PDF copy is discarded
+        expect(discardReceiptSpy).toHaveBeenCalledWith(inspectingPDF.uri);
+
+        // When the page unmounts while the native picker is copying and onPicked resolves afterward
+        discardReceiptSpy.mockClear();
+        mockIsPickerPending = true;
+        const {unmount: unmountPicking} = renderCreateBillPage();
+        await waitForBatchedUpdatesWithAct();
+
+        fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Attach PDF'}));
+        await waitForBatchedUpdatesWithAct();
+        unmountPicking();
+
+        act(() => {
+            latestOpenPickerOptions?.onPicked([latePickedPDF]);
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the late picked copy is discarded immediately
+        expect(discardReceiptSpy).toHaveBeenCalledWith(latePickedPDF.uri);
     });
 });

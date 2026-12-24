@@ -11,6 +11,7 @@ import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import Icon from '@components/Icon';
 import MenuItem from '@components/MenuItem';
+import PDFThumbnail from '@components/PDFThumbnail';
 import PressableWithFeedback from '@components/Pressable/PressableWithFeedback';
 import ScreenWrapper from '@components/ScreenWrapper';
 import Text from '@components/Text';
@@ -29,11 +30,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import {createBill} from '@libs/actions/BillPay';
 import {convertToBackendAmount} from '@libs/CurrencyUtils';
-import {getErrorMessage} from '@libs/ErrorUtils';
-import {getFileValidationErrorText} from '@libs/fileDownload/FileUtils';
-import Log from '@libs/Log';
 import Navigation from '@libs/Navigation/Navigation';
-import validateAttachmentFile from '@libs/validateAttachmentFile';
 import {getMerchantError, getMerchantErrorMessage, isValidDate, isValidEmailWithTLD} from '@libs/ValidationUtils';
 
 import IOURequestStepCurrencyModal from '@pages/iou/request/step/IOURequestStepCurrencyModal';
@@ -43,24 +40,18 @@ import variables from '@styles/variables';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import INPUT_IDS from '@src/types/form/CreateBillForm';
-import type {FileObject} from '@src/types/utils/Attachment';
 
 import type {ValueOf} from 'type-fest';
 
 import {emailSelector} from '@selectors/Session';
 import {format} from 'date-fns';
 import {Str} from 'expensify-common';
-import React, {useEffect, useRef, useState} from 'react';
+import React, {useState} from 'react';
 import {View} from 'react-native';
 
-const ALLOWED_BILL_ATTACHMENT_EXTENSIONS: Array<ValueOf<typeof CONST.API_ATTACHMENT_VALIDATIONS.ALLOWED_RECEIPT_EXTENSIONS>> = ['pdf'];
+import useBillPDFAttachment from './useBillPDFAttachment';
 
-function revokeBlobURI(uri: string | undefined) {
-    if (!uri?.startsWith('blob:')) {
-        return;
-    }
-    URL.revokeObjectURL(uri);
-}
+const ALLOWED_BILL_ATTACHMENT_EXTENSIONS: Array<ValueOf<typeof CONST.API_ATTACHMENT_VALIDATIONS.ALLOWED_RECEIPT_EXTENSIONS>> = ['pdf'];
 
 type CreateBillPageContentProps = {
     receiverEmail: string;
@@ -83,85 +74,18 @@ function CreateBillPageContent({receiverEmail}: CreateBillPageContentProps) {
     const [vendorEmail, setVendorEmail] = useState('');
     const [merchant, setMerchant] = useState('');
     const [date, setDate] = useState(defaultDate);
-
-    const [attachment, setAttachment] = useState<FileObject | undefined>(undefined);
-    const [attachmentError, setAttachmentError] = useState('');
-    const [isValidatingAttachment, setIsValidatingAttachment] = useState(false);
-    const attachmentRef = useRef<FileObject | undefined>(undefined);
-    const selectionRequestIDRef = useRef(0);
-    const isValidatingAttachmentRef = useRef(false);
-
-    useEffect(() => {
-        return () => {
-            selectionRequestIDRef.current += 1;
-            isValidatingAttachmentRef.current = false;
-            revokeBlobURI(attachmentRef.current?.uri);
-        };
-    }, []);
-
-    const setAttachmentValidationPending = (isPending: boolean) => {
-        isValidatingAttachmentRef.current = isPending;
-        setIsValidatingAttachment(isPending);
-    };
-
-    const attachPDF = async (files: FileObject[]) => {
-        const pickedFile = files.at(0);
-        if (!pickedFile) {
-            return;
-        }
-
-        const requestID = ++selectionRequestIDRef.current;
-
-        if (!Str.isPDF(pickedFile.name ?? '')) {
-            setAttachmentValidationPending(false);
-            revokeBlobURI(pickedFile.uri);
-            setAttachmentError(getFileValidationErrorText(translate, {error: CONST.FILE_VALIDATION_ERRORS.WRONG_FILE_TYPE}, {isValidatingReceipt: true}).reason);
-            return;
-        }
-
-        setAttachmentValidationPending(true);
-        let result: Awaited<ReturnType<typeof validateAttachmentFile>>;
-        try {
-            // Pass true for isValidatingReceipts so bill PDFs enforce the receipt size limits.
-            result = await validateAttachmentFile(pickedFile, undefined, true);
-        } catch (error) {
-            Log.warn('[CreateBillPage] Failed to validate PDF attachment', {error: getErrorMessage(error)});
-            revokeBlobURI(pickedFile.uri);
-            if (requestID === selectionRequestIDRef.current) {
-                setAttachmentValidationPending(false);
-                setAttachmentError(getFileValidationErrorText(translate, {error: CONST.FILE_VALIDATION_ERRORS.FILE_INVALID}, {isValidatingReceipt: true}).reason);
-            }
-            return;
-        }
-
-        if (requestID !== selectionRequestIDRef.current) {
-            // On web, validateAttachmentFile revokes pickedFile.uri and creates result.file.uri only when valid.
-            revokeBlobURI(result.isValid ? result.file.uri : pickedFile.uri);
-            return;
-        }
-
-        setAttachmentValidationPending(false);
-
-        if (!result.isValid) {
-            revokeBlobURI(pickedFile.uri);
-            setAttachmentError(getFileValidationErrorText(translate, {error: result.error}, {isValidatingReceipt: true}).reason);
-            return;
-        }
-
-        revokeBlobURI(attachmentRef.current?.uri);
-        attachmentRef.current = result.file;
-        setAttachment(result.file);
-        setAttachmentError('');
-    };
-
-    const removeAttachment = () => {
-        selectionRequestIDRef.current += 1;
-        setAttachmentValidationPending(false);
-        revokeBlobURI(attachmentRef.current?.uri);
-        attachmentRef.current = undefined;
-        setAttachment(undefined);
-        setAttachmentError('');
-    };
+    const {
+        attachment,
+        attachmentError,
+        pendingPDFValidation,
+        isAttachmentBusy,
+        canSubmitAttachment,
+        openPDFPicker,
+        removeAttachment,
+        acceptValidatedPDF,
+        rejectPendingPDF,
+        markAttachmentSubmitted,
+    } = useBillPDFAttachment();
 
     const hasUnsavedChanges = amount !== '' || currency !== CONST.CURRENCY.USD || vendorEmail !== '' || merchant !== '' || date !== defaultDate || !!attachment;
 
@@ -200,9 +124,10 @@ function CreateBillPageContent({receiverEmail}: CreateBillPageContentProps) {
 
     const submit = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.CREATE_BILL_FORM>) => {
         // FormProvider only disables the submit button, so submitting from a text input or before the next render still calls onSubmit.
-        if (isValidatingAttachmentRef.current) {
+        if (!canSubmitAttachment()) {
             return;
         }
+        markAttachmentSubmitted();
         suppressDiscardPrompt();
         const reportID = createBill({
             // Classic sends the bill to the bill intake of the user's own email domain.
@@ -232,7 +157,7 @@ function CreateBillPageContent({receiverEmail}: CreateBillPageContentProps) {
                 validate={validate}
                 onSubmit={submit}
                 submitButtonText={translate('billPay.createBill')}
-                isSubmitDisabled={isValidatingAttachment}
+                isSubmitDisabled={isAttachmentBusy}
                 enabledWhenOffline
                 shouldUseStrictHtmlTagValidation
             >
@@ -283,13 +208,7 @@ function CreateBillPageContent({receiverEmail}: CreateBillPageContentProps) {
                                             role={CONST.ROLE.BUTTON}
                                             style={styles.moneyRequestAddReceiptButton}
                                             hoverStyle={styles.buttonHoveredBG}
-                                            onPress={() =>
-                                                openPicker({
-                                                    onPicked: (files) => {
-                                                        attachPDF(files);
-                                                    },
-                                                })
-                                            }
+                                            onPress={() => openPDFPicker(openPicker)}
                                             sentryLabel={CONST.SENTRY_LABEL.CREATE_BILL.ATTACH_PDF_BUTTON}
                                         >
                                             <Icon
@@ -356,6 +275,16 @@ function CreateBillPageContent({receiverEmail}: CreateBillPageContentProps) {
                 value={currency}
                 onInputChange={setCurrency}
             />
+            {!!pendingPDFValidation?.file.uri && (
+                <PDFThumbnail
+                    key={pendingPDFValidation.requestID}
+                    style={styles.invisiblePDF}
+                    previewSourceURL={pendingPDFValidation.file.uri}
+                    onLoadSuccess={() => acceptValidatedPDF(pendingPDFValidation)}
+                    onPassword={() => rejectPendingPDF(pendingPDFValidation, CONST.FILE_VALIDATION_ERRORS.PROTECTED_FILE)}
+                    onLoadError={() => rejectPendingPDF(pendingPDFValidation, CONST.FILE_VALIDATION_ERRORS.FILE_CORRUPTED)}
+                />
+            )}
         </>
     );
 }
