@@ -1992,6 +1992,32 @@ describe('WorkspaceMemberDetailsPage', () => {
         await waitForBatchedUpdatesWithAct();
     });
 
+    it('does not save Admin picked by an admin who became a People Admin before the dropdown closed', async () => {
+        const updateRoleSpy = jest.spyOn(MemberActions, 'updateWorkspaceMembersRole').mockImplementation(() => {});
+
+        // Given the admin picked Admin for a member, and Android keeps the hide callback from that render
+        const {unmount} = renderPage({policyID: policy.id, accountID: String(invitedAccountID)});
+        await waitForBatchedUpdatesWithAct();
+        const roleList = openRoleDropdown();
+        const adminItem = roleList.data.find((item) => item.value === CONST.POLICY.ROLE.ADMIN);
+        if (!adminItem) {
+            throw new Error('Admin is not offered');
+        }
+        act(() => roleList.onSelectRow(adminItem));
+
+        // When the admin becomes a People Admin, who can still edit the member but can't assign Admin, and the old hide callback runs
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {employeeList: {[selfEmail]: {role: CONST.POLICY.ROLE.PEOPLE_ADMIN}}});
+        });
+        await waitForBatchedUpdatesWithAct();
+        act(() => roleList.finishClosing());
+
+        // Then the role is not saved
+        expect(updateRoleSpy).not.toHaveBeenCalled();
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
     it('saves a custom field when it loses focus, and only when its value changed', async () => {
         const updateCustomFieldSpy = jest.spyOn(PolicyActions, 'updateMemberCustomField').mockImplementation(() => {});
 

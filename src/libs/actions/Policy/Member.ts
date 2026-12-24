@@ -700,6 +700,8 @@ function buildUpdateWorkspaceMembersRoleOnyxData(policy: OnyxEntry<Policy>, sele
             continue;
         }
         const {email, role} = memberRole;
+        // The members list dismisses another field's error as an update only while the pending action stays
+        const hasOtherErrors = Object.keys(previousEmployeeList[email]?.errors ?? {}).some((key) => key !== String(CONST.POLICY.MEMBER_FIELD_ERROR_KEY.ROLE));
         optimisticEmployeeList[email] = {
             role,
             pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
@@ -709,7 +711,7 @@ function buildUpdateWorkspaceMembersRoleOnyxData(policy: OnyxEntry<Policy>, sele
         };
         successEmployeeList[email] = {
             role,
-            pendingAction: null,
+            ...(!hasOtherErrors && {pendingAction: null}),
             pendingFields: {role: null},
             errors: {[CONST.POLICY.MEMBER_FIELD_ERROR_KEY.ROLE]: null},
             errorFields: {role: null},

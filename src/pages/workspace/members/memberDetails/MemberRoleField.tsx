@@ -55,20 +55,22 @@ function MemberRoleField({policy, memberLogin, accountID}: MemberRoleFieldProps)
     const allowedRoles = getAllowedRolesForMember(policy, memberLogin);
     const roleItems = getAssignableWorkspaceMemberRoleItems(translate, role, policy, currentUserLogin, allowedRoles);
 
-    // On Android the dropdown's exit animation calls the save it started with, so the save reads the latest permission from a ref
-    const canEditRoleRef = useRef(canEditRole);
+    // On Android the dropdown's exit animation calls the save it started with, so the save goes through a ref that holds the latest policy checks
+    const saveRoleIfAllowedRef = useRef<(pickedRole: ValueOf<typeof CONST.POLICY.ROLE> | undefined) => void>(() => {});
     useEffect(() => {
-        canEditRoleRef.current = canEditRole;
-    }, [canEditRole]);
+        saveRoleIfAllowedRef.current = (pickedRole) => {
+            if (!canEditRole) {
+                return;
+            }
+            saveMemberRole(pickedRole);
+        };
+    }, [canEditRole, saveMemberRole]);
 
     // Saving RuleBot's role opens a modal, and iOS freezes if one opens before the list has fully closed
     const savePendingRole = () => {
         const pickedRole = pendingRole.current;
         pendingRole.current = undefined;
-        if (!canEditRoleRef.current) {
-            return;
-        }
-        saveMemberRole(pickedRole);
+        saveRoleIfAllowedRef.current(pickedRole);
     };
     const workspaceWorkflowsPageURL = policyID ? `${environmentURL}/${ROUTES.WORKSPACE_WORKFLOWS.getRoute(policyID, CONST.TAB.WORKFLOWS.PAYMENTS)}` : '';
 

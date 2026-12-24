@@ -436,11 +436,11 @@ describe('WorkspaceMembers', () => {
             await waitForBatchedUpdatesWithAct();
         });
 
-        it('keeps the member when dismissing an error that names no field and left no pending action', async () => {
-            // Given an office change error saved by an earlier app version, left after a later save cleared the pending action
-            const errorMessage = 'Office location could not be saved';
+        it('removes a member whose invite failed in an earlier app version, which left no pending action', async () => {
+            // Given an invite error saved by an earlier app version, which cleared the pending action and names no field
+            const errorMessage = 'Member could not be added';
             await act(async () => {
-                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {employeeList: {[userEmail]: {pendingAction: null, errors: {oldOfficeError: errorMessage}}}});
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {employeeList: {[userEmail]: {pendingAction: null, errors: {oldInviteError: errorMessage}}}});
             });
 
             // When the admin dismisses the error on the member's row
@@ -451,10 +451,9 @@ describe('WorkspaceMembers', () => {
             fireEvent.press(within(memberRow).getByLabelText(TestHelper.translateLocal('common.dismiss')));
             await waitForBatchedUpdatesWithAct();
 
-            // Then the error is cleared and the member stays, since only a member still marked as added was never added by the server
+            // Then the member is removed, because the server never added them
             const updatedPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`);
-            expect(updatedPolicy?.employeeList?.[userEmail]?.email).toBe(userEmail);
-            expect(updatedPolicy?.employeeList?.[userEmail]?.errors).toBeUndefined();
+            expect(updatedPolicy?.employeeList?.[userEmail]).toBeUndefined();
 
             unmount();
             await waitForBatchedUpdatesWithAct();

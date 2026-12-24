@@ -348,6 +348,29 @@ describe('actions/PolicyMember', () => {
             expect(updatedMember?.errorFields?.officeID).toEqual(officeError);
         });
 
+        it('keeps the pending action when a role change is saved while an older office error is still shown', async () => {
+            // Given a member with an office error saved by an earlier app version, which names no field
+            const memberEmail = 'member@example.com';
+            const oldOfficeError = {oldOfficeError: 'Office failed'};
+            const policy: PolicyType = {
+                ...createRandomPolicy(0, CONST.POLICY.TYPE.CORPORATE),
+                employeeList: {[memberEmail]: {email: memberEmail, role: CONST.POLICY.ROLE.USER, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE, errors: oldOfficeError}},
+            };
+            const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${policy.id}` as const;
+            await Onyx.set(policyKey, policy);
+
+            // When a role change is saved
+            const {optimisticData, successData} = Member.buildUpdateWorkspaceMembersRoleOnyxData(policy, [memberEmail], [1], CONST.POLICY.ROLE.ADMIN);
+            await Onyx.update(optimisticData);
+            await Onyx.update(successData);
+
+            // Then the pending action stays, so dismissing the office error in the members list keeps the member instead of treating it as a failed invite
+            const updatedMember = (await getOnyxValue(policyKey))?.employeeList?.[memberEmail];
+            expect(updatedMember?.role).toBe(CONST.POLICY.ROLE.ADMIN);
+            expect(updatedMember?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
+            expect(updatedMember?.errors).toEqual(oldOfficeError);
+        });
+
         it('still includes members after an empty slot in the role update data', () => {
             // Given a selection with a gap between two members
             const firstEmail = 'first@example.com';
