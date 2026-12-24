@@ -14,6 +14,7 @@ import {CommonActions, TabActions} from '@react-navigation/native';
 import type {FlatNavItem} from './Navigation/FlatNav/types';
 import type {SearchKey} from './SearchKeyUtils';
 
+import {turnOffMobileSelectionMode} from './actions/MobileSelectionMode';
 import {setSearchContext} from './actions/Search';
 import FLAT_NAV from './Navigation/FlatNav/FLAT_NAV';
 import Navigation from './Navigation/Navigation';
@@ -109,6 +110,7 @@ function showSpendTabSearchOnMountedSearchPage(
     tabNavigatorStateKeyToFocusSearchIn: string | undefined,
 ) {
     clearSelectedTransactions();
+    turnOffMobileSelectionMode();
     setSearchContext(false);
     const params = {q: normalizeDatePresetsInQuery(getValidLastQuery(lastSearchQuery, searchQuery, searchKey)), name: undefined, rawQuery: undefined, searchKey};
     if (!tabNavigatorStateKeyToFocusSearchIn) {

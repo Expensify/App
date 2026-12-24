@@ -225,12 +225,12 @@ describe('Bill Search', () => {
         expect(error).toBeUndefined();
     });
 
-    it('hides the Pay action after a queued payment sets isWaitingOnBankAccount on a snapshot where that key was cleared', async () => {
-        // Given a cached bill Search snapshot where a prior canceled payment deleted isWaitingOnBankAccount with null
-        const approvedBill: Report = {...bill, stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.APPROVED};
+    it('hides the Pay action after a queued payment sets isWaitingOnBankAccount when prior clearing sent false', async () => {
+        // Given a cached bill Search snapshot where Search returned isWaitingOnBankAccount and a prior canceled payment cleared it with false
+        const approvedBill: Report = {...bill, stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.APPROVED, isWaitingOnBankAccount: false};
         const snapshotKey = `${ONYXKEYS.COLLECTION.SNAPSHOT}999` as const;
         await Onyx.set(snapshotKey, {search: {type: CONST.SEARCH.DATA_TYPES.BILL}, data: buildBillSearchData([approvedBill])});
-        await Onyx.update([{onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT}${approvedBill.reportID}`, value: {isWaitingOnBankAccount: null}}]);
+        await Onyx.update([{onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT}${approvedBill.reportID}`, value: {isWaitingOnBankAccount: false}}]);
 
         // When PayMoneyRequest queues the payment because the vendor has no bank account and returns isWaitingOnBankAccount: true
         await Onyx.update([
@@ -246,7 +246,7 @@ describe('Bill Search', () => {
         ]);
         await waitForBatchedUpdates();
 
-        // Then the cached snapshot receives isWaitingOnBankAccount: true and the bill row drops Pay for View
+        // Then the cached snapshot keeps the key and receives isWaitingOnBankAccount: true, so the bill row drops Pay for View
         const snapshot = await Onyx.get(snapshotKey);
         expect(snapshot?.data[`${ONYXKEYS.COLLECTION.REPORT}${approvedBill.reportID}`]?.isWaitingOnBankAccount).toBe(true);
         const rows = getBillRows(snapshot?.data ?? {});

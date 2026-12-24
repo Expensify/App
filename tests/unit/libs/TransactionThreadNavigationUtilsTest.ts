@@ -1,3 +1,5 @@
+import type {TransactionListItemType} from '@components/Search/SearchList/ListItem/types';
+
 import {createTransactionThreadReport, setOptimisticTransactionThread} from '@libs/actions/Report';
 import type {TransactionThreadNavigationDescriptor} from '@libs/TransactionThreadNavigationUtils';
 import {getMovedSentMoneyThreadReportID, getOrCreateTransactionThreadReportID, getReportIDToOpenForExpense} from '@libs/TransactionThreadNavigationUtils';
@@ -11,6 +13,8 @@ import Onyx from 'react-native-onyx';
 
 import {actionR14932} from '../../../__mocks__/reportData/actions';
 import {transactionR14932} from '../../../__mocks__/reportData/transactions';
+import createMock from '../../utils/createMock';
+import {getCurrencyDecimalsLocal} from '../../utils/TestHelper';
 import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
 
 jest.mock('@libs/actions/Report', () => {
@@ -197,6 +201,34 @@ describe('getReportIDToOpenForExpense', () => {
         it('falls back to the unreported placeholder when no IOU action exists anywhere', () => {
             expect(getReportIDToOpenForExpense(buildUnreportedExpense('t6'), CONTEXT)).toBe(CONST.REPORT.UNREPORTED_REPORT_ID);
             expect(mockCreateTransactionThreadReport).not.toHaveBeenCalled();
+        });
+
+        it('opens an unreported pending card expense from Insights when it has no IOU action', () => {
+            // Given a pending expense on a managed card held by another member.
+            const reportID = CONST.REPORT.UNREPORTED_REPORT_ID;
+            const transaction = createMock<TransactionListItemType>({
+                transactionID: 'pending-card-transaction',
+                reportID,
+                currency: CONST.CURRENCY.USD,
+                status: CONST.TRANSACTION.STATUS.PENDING,
+                managedCard: true,
+                from: {accountID: CONTEXT.currentUserAccountID + 1},
+            });
+            const searchSnapshotHash = 67890;
+
+            // When its Insights row or carousel entry resolves the expense.
+            const targetReportID = getReportIDToOpenForExpense({reportID, transaction, searchSnapshotHash}, {...CONTEXT, getCurrencyDecimals: getCurrencyDecimalsLocal});
+
+            // Then it opens a real thread for the transaction in the cardholder's self-DM.
+            expect(targetReportID).toBe('created_thread');
+            expect(mockCreateTransactionThreadReport).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    isOwnedByCurrentUser: false,
+                    selfDMReportID: undefined,
+                    snapshotHash: searchSnapshotHash,
+                    transaction: expect.objectContaining({transactionID: transaction.transactionID, status: CONST.TRANSACTION.STATUS.PENDING}),
+                }),
+            );
         });
     });
 });
