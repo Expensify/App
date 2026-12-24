@@ -93,7 +93,11 @@ function FullPageNotFoundView({
             <ForceFullScreenView shouldForceFullScreen={shouldForceFullScreen}>
                 <Header>
                     {shouldShowBackButton && <Header.BackButton onPress={onBackButtonPress} />}
-                    {!!shouldDisplaySearchRouter && (isMediumScreenWidth || isLargeScreenWidth) && <SearchButton />}
+                    {!!shouldDisplaySearchRouter && (isMediumScreenWidth || isLargeScreenWidth) && (
+                        <View style={[styles.flex1, styles.flexRow, styles.alignItemsCenter, styles.justifyContentEnd]}>
+                            <SearchButton />
+                        </View>
+                    )}
                 </Header>
                 <View
                     style={[styles.flex1, styles.blockingViewContainer]}
