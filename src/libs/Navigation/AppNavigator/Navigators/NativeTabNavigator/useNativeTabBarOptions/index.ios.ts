@@ -12,6 +12,7 @@ import {isNativeTabItemName} from '@libs/Navigation/AppNavigator/Navigators/Nati
 import type {NativeTabRouteName} from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/nativeTabItemUtils';
 import getTabBarIcon, {measureTabIcon} from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/tabIconRasterizer';
 import type {TabIconLayout, TabIconSize} from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/tabIconRasterizer';
+import useTabIcons from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/useTabIcons';
 import type {MoreMenuItemID} from '@libs/Navigation/MoreMenu/MORE_MENU';
 
 import {fontScale} from '@styles/typography';
@@ -178,6 +179,7 @@ function useNativeTabBarOptions({isTabBarVertical, dotColors, tabLabels}: Native
     const theme = useTheme();
     const styles = useThemeStyles();
     const {translate} = useLocalize();
+    const tabIcons = useTabIcons();
     const {windowWidth} = useWindowDimensions();
     const {isInLandscapeMode} = useResponsiveLayout();
     // Only the iOS 26 bar ignores the title colors, so only it gets the labels drawn into the icons. The classic bar of
@@ -220,7 +222,7 @@ function useNativeTabBarOptions({isTabBarVertical, dotColors, tabLabels}: Native
 
     const getTabOptions = (name: NativeTabRouteName, moreTabItemID?: MoreMenuItemID): NativeBottomTabNavigationOptions => ({
         ...(!shouldDrawLabels && {tabBarLabel: tabLabels[name]}),
-        tabBarIcon: getTabBarIcon(tabIconLayout, (isSelected) => {
+        tabBarIcon: getTabBarIcon(tabIcons, name, tabIconLayout, (isSelected) => {
             const {name: glyphName, accessoryName, reservesAccessory} = getNativeTabIconGlyphs(name, moreTabItemID, isSelected);
             return {
                 name: glyphName,

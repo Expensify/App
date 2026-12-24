@@ -26,19 +26,12 @@ async function stitchOdometerImages(image1: FileObject | string | undefined, ima
     try {
         const [buffer1, buffer2] = await Promise.all([fetch(source1).then((r) => r.arrayBuffer()), fetch(source2).then((r) => r.arrayBuffer())]);
 
-        skImage1 = Skia.Image.MakeImageFromEncoded(Skia.Data.fromBytes(new Uint8Array(buffer1)));
-        skImage2 = Skia.Image.MakeImageFromEncoded(Skia.Data.fromBytes(new Uint8Array(buffer2)));
-
-        if (!skImage1 || !skImage2) {
-            throw new Error('Failed to decode odometer images');
-        }
+        skImage1 = Skia.Image.MakeFromEncoded(Skia.Data.fromBytes(new Uint8Array(buffer1)));
+        skImage2 = Skia.Image.MakeFromEncoded(Skia.Data.fromBytes(new Uint8Array(buffer2)));
 
         const {width, height, img1Dest, img2Dest} = calculateStitchLayout(skImage1.width(), skImage1.height(), skImage2.width(), skImage2.height());
 
         surface = Skia.Surface.MakeOffscreen(width, height);
-        if (!surface) {
-            throw new Error('Failed to create Skia surface');
-        }
 
         const canvas = surface.getCanvas();
         const paint = Skia.Paint();
@@ -47,7 +40,7 @@ async function stitchOdometerImages(image1: FileObject | string | undefined, ima
         surface.flush();
 
         snapshot = surface.makeImageSnapshot();
-        const base64 = snapshot.encodeToBase64(ImageFormat.JPEG, 100);
+        const base64 = await snapshot.encodeToBase64(ImageFormat.JPEG, 100);
 
         const filename = `${STITCHED_ODOMETER_FILENAME_PREFIX}_${Date.now()}.jpg`;
         const tempPath = `${RNFS.TemporaryDirectoryPath}/${filename}`;
