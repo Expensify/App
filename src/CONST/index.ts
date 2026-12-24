@@ -11246,6 +11246,7 @@ const CONST = {
         PROVISIONING: {
             ERROR_PERMISSION_DENIED: 'permissionDenied',
             ERROR_ADDITIONAL_VERIFICATION_REQUIRED: 'additionalVerificationRequired',
+            ERROR_TERMS_NOT_ACCEPTED_FOR_DOMAIN: 'termsNotAcceptedForDomain',
         },
         ENABLE_FLOW: {
             PAGE_NAME: {
