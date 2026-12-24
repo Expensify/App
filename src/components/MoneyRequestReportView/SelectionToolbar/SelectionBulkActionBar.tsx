@@ -7,6 +7,7 @@ import {useReportSubmitToPopoverAnchorRef} from '@components/ReportSubmitToPopov
 import useNetwork from '@hooks/useNetwork';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {isBillReport} from '@libs/BillUtils';
 import mergeRefs from '@libs/mergeRefs';
 import type {KYCFlowEvent, TriggerKYCFlow} from '@libs/PaymentUtils';
 import {isSecondaryActionAPaymentOption, isSecondaryActionAWorkspacePolicyOption} from '@libs/PaymentUtils';
@@ -80,6 +81,10 @@ function SelectionBulkActionBar({
                     barRef={mergeRefs(buttonRef, submitToAnchorRef)}
                     style={styles.zIndex10}
                     onSubItemSelected={(item, _index, event) => {
+                        // Bill payment options run their own onSelected handler via useBillPaymentOptions, so they skip KYCWall.
+                        if (isBillReport(report)) {
+                            return;
+                        }
                         if (isSecondaryActionAWorkspacePolicyOption(item)) {
                             onWorkspacePolicySelect(item.workspacePolicy, triggerKYCFlow);
                             return;

@@ -1,3 +1,5 @@
+import type {WebDragEvent} from '@src/types/utils/PlatformTypes';
+
 import type {ReactNode} from 'react';
 
 type DragAndDropProviderProps = {
@@ -10,7 +12,7 @@ type DragAndDropProviderProps = {
     setIsDraggingOver?: (value: boolean) => void;
 };
 
-type SetOnDropHandlerCallback = (event: DragEvent) => void;
+type SetOnDropHandlerCallback = (event: WebDragEvent) => void;
 
 type DragAndDropStateContextType = {
     /** Whether something is dragging over a drop zone. */

@@ -19,7 +19,7 @@ const mockConfig = {
         STAGING_API_ROOT: 'https://staging.expensify.com/',
         STAGING_SECURE_API_ROOT: 'https://staging-secure.expensify.com/',
         QA_API_ROOT: 'https://qa.exops.io/',
-        QA_SECURE_API_ROOT: 'https://qa-secure.exops.io/',
+        QA_SECURE_API_ROOT: 'https://secure.qa.exops.io/',
         EXPENSIFY_URL: 'https://www.expensify.com/',
         SECURE_EXPENSIFY_URL: 'https://secure.expensify.com/',
     },
@@ -190,7 +190,7 @@ describe('ApiUtils', () => {
 
             expect(ApiUtils.isQAServerActive()).toBe(true);
             expect(ApiUtils.getApiRoot()).toBe('https://qa.exops.io/');
-            expect(ApiUtils.getApiRoot({shouldUseSecure: true})).toBe('https://qa-secure.exops.io/');
+            expect(ApiUtils.getApiRoot({shouldUseSecure: true})).toBe('https://secure.qa.exops.io/');
         });
 
         it('never routes to QA when forceProduction is set', async () => {

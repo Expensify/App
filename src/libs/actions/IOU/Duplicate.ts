@@ -9,7 +9,7 @@ import {getPolicyTagsSelector} from '@hooks/useParticipantsPolicyTags';
 import * as API from '@libs/API';
 import type {MergeDuplicatesParams, ResolveDuplicatesParams} from '@libs/API/parameters';
 import {WRITE_COMMANDS} from '@libs/API/types';
-import {convertAttendeesToArray} from '@libs/AttendeeUtils';
+import {normalizeAttendeesForAPI} from '@libs/AttendeeUtils';
 import DateUtils from '@libs/DateUtils';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import {getExistingTransactionID} from '@libs/IOUUtils';
@@ -722,15 +722,7 @@ function buildDuplicateTransactionParams(
     const isManualDistanceDuplicate = shouldDuplicateAsManualDistance(transaction, shouldDuplicateSelfDMExpense);
     const shouldKeepWaypoints = !isExpenseSplit(transaction) && !isManualDistanceDuplicate;
     const waypoints = shouldKeepWaypoints ? getWaypoints(transaction) : undefined;
-    // The API requires all three fields, even for name-only attendees, and rejects wholly blank placeholders.
-    const attendees = convertAttendeesToArray(transactionDetails?.attendees)
-        .filter((attendee) => !!(attendee.email?.trim() || attendee.displayName?.trim()))
-        .map((attendee) => ({
-            ...attendee,
-            email: attendee.email ?? '',
-            displayName: attendee.displayName ?? '',
-            avatarUrl: attendee.avatarUrl ?? '',
-        }));
+    const attendees = normalizeAttendeesForAPI(transactionDetails?.attendees);
 
     const transactionParams = {
         ...transactionWithoutLinkedAction,
@@ -1565,8 +1557,8 @@ function bulkDuplicateExpenses({
 
     // After the first iteration creates a new optimistic IOU report, subsequent
     // iterations must know its ID so getMoneyRequestInformation can find and
-    // MERGE into it instead of SET-overwriting it.  We carry a local copy of
-    // targetReport whose iouReportID is patched after the first pass.
+    // MERGE into it instead of SET-overwriting it. Copy the original chat report
+    // when changing iouReportID so earlier requests retain their own report snapshots.
     // We also pass the optimistic IOU report object directly via existingIOUReport
     // to avoid a stale-state race: Onyx subscriber callbacks are deferred, so the
     // module-level allReports in IOU/index.ts is not yet updated when iteration 2 runs.
@@ -1621,8 +1613,8 @@ function bulkDuplicateExpenses({
             currentOptimisticIOUReportID = generateReportID();
             currentReportPreviewActionID = NumberUtils.rand64();
             reportWasSplit = true;
-            if (currentTargetReport && !isTargetExpenseReport) {
-                currentTargetReport = {...currentTargetReport, iouReportID: currentOptimisticIOUReportID};
+            if (targetReport && !isTargetExpenseReport) {
+                currentTargetReport = {...targetReport, iouReportID: currentOptimisticIOUReportID};
             }
         }
 
@@ -1678,8 +1670,8 @@ function bulkDuplicateExpenses({
             lastDuplicateTransactionID = duplicate.plan.transactionID;
         }
 
-        if (currentTargetReport && !isTargetExpenseReport && !currentTargetReport.iouReportID) {
-            currentTargetReport = {...currentTargetReport, iouReportID: currentOptimisticIOUReportID};
+        if (targetReport && !isTargetExpenseReport && !currentTargetReport?.iouReportID) {
+            currentTargetReport = {...targetReport, iouReportID: currentOptimisticIOUReportID};
         }
     }
 

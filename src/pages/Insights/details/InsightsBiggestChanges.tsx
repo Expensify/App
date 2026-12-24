@@ -23,8 +23,8 @@ import type {InsightsDetailsSectionState} from './insightsDetailsSectionState';
 import getInsightsAverageComparison, {INSIGHTS_AVERAGE_COMPARISON} from './getInsightsAverageComparison';
 import InsightsBiggestChangeRow from './InsightsBiggestChangeRow';
 import InsightsBiggestChangesControl from './InsightsBiggestChangesControl';
-import InsightsBiggestChangesSkeleton from './InsightsBiggestChangesSkeleton';
 import {getBiggestChangeItemKey} from './insightsDetailsItem';
+import InsightsDetailsRowsSkeleton from './InsightsDetailsRowsSkeleton';
 import InsightsDetailsSectionHeader from './InsightsDetailsSectionHeader';
 import {INSIGHTS_DETAILS_SECTION_STATE} from './insightsDetailsSectionState';
 
@@ -85,7 +85,7 @@ function InsightsBiggestChanges({
 }: InsightsBiggestChangesProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
-    const rows = changes?.slice(0, CONST.INSIGHTS.BIGGEST_CHANGES_LIMIT) ?? [];
+    const rows = changes?.slice(0, CONST.INSIGHTS.DETAILS_ROW_LIMIT) ?? [];
 
     const comparison = summary ? getInsightsAverageComparison(summary) : undefined;
     const isEmptyWithoutSpend = state === INSIGHTS_DETAILS_SECTION_STATE.READY && rows.length === 0 && summary?.count === 0 && summary.average === 0;
@@ -114,7 +114,7 @@ function InsightsBiggestChanges({
                         />
                     </View>
                 )}
-                {state === INSIGHTS_DETAILS_SECTION_STATE.LOADING && <InsightsBiggestChangesSkeleton />}
+                {state === INSIGHTS_DETAILS_SECTION_STATE.LOADING && <InsightsDetailsRowsSkeleton />}
                 {state === INSIGHTS_DETAILS_SECTION_STATE.READY && rows.length === 0 && (
                     <Text
                         variant="label"

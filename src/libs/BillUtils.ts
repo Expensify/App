@@ -1,7 +1,7 @@
 import CONST from '@src/CONST';
-import type {Domain, OnyxInputOrEntry, Policy, Report} from '@src/types/onyx';
+import type {BankAccountList, Domain, OnyxInputOrEntry, Policy, Report} from '@src/types/onyx';
 
-import type {OnyxCollection} from 'react-native-onyx';
+import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
 import {Str} from 'expensify-common';
 
@@ -23,6 +23,11 @@ type BillReceiverEmailParams = {
 /** Bills are the reports that receivers approve and pay for a vendor's invoice. */
 function isBillReport(report: OnyxInputOrEntry<Report>): boolean {
     return report?.type === CONST.REPORT.TYPE.BILL;
+}
+
+/** Returns whether a bill has a payment or cancellation in flight. */
+function isBillReimbursementPending(report: OnyxInputOrEntry<Report>): boolean {
+    return isBillReport(report) && !!report?.pendingFields?.reimbursed;
 }
 
 /** Bills stay hidden from users without the newDotBillPay beta. */
@@ -53,4 +58,23 @@ function getRejectToStartAccountID(report: OnyxInputOrEntry<Report>): number | u
     return isBillReport(report) ? report?.billSenderAccountID : report?.ownerAccountID;
 }
 
-export {getBillReceiverEmail, getRejectToStartAccountID, isBillReport, shouldHideBillReport};
+/** Returns the verified US business bank accounts that can pay a USD bill by ACH. */
+function getPayableBillBankAccounts(bankAccounts: OnyxEntry<BankAccountList>): BankAccountList {
+    return Object.fromEntries(
+        Object.entries(bankAccounts ?? {}).filter(([, bank]) => {
+            // Legacy US accounts can omit the country, and some accounts store it only on bankCountry.
+            const bankCountry = bank.accountData?.additionalData?.country || bank.bankCountry || CONST.COUNTRY.US;
+            return (
+                bank.accountData?.type === CONST.BANK_ACCOUNT.TYPE.BUSINESS &&
+                bank.accountData.allowDebit &&
+                bank.accountData.state === CONST.BANK_ACCOUNT.STATE.OPEN &&
+                bank.accountData.riskChecked &&
+                bank.bankCurrency === CONST.CURRENCY.USD &&
+                bankCountry === CONST.COUNTRY.US &&
+                !!bank.methodID
+            );
+        }),
+    );
+}
+
+export {getBillReceiverEmail, getPayableBillBankAccounts, getRejectToStartAccountID, isBillReimbursementPending, isBillReport, shouldHideBillReport};

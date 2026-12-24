@@ -74,21 +74,22 @@ type MoneyRequestRouteName =
 
 type WithWritableReportOrNotFoundProps<RouteName extends MoneyRequestRouteName> = WithWritableReportOrNotFoundOnyxProps & PlatformStackScreenProps<MoneyRequestNavigatorParamList, RouteName>;
 
-type WithWritableReportOrNotFoundImplProps<TProps extends WithWritableReportOrNotFoundProps<MoneyRequestRouteName>> = {
-    WrappedComponent: ComponentType<TProps>;
+type WithWritableReportOrNotFoundImplProps<TProps extends Pick<PlatformStackScreenProps<MoneyRequestNavigatorParamList, MoneyRequestRouteName>, 'route'>> = {
+    WrappedComponent: ComponentType<TProps & WithWritableReportOrNotFoundOnyxProps>;
     shouldIncludeDeprecatedIOUType: boolean;
-} & Omit<TProps, keyof WithWritableReportOrNotFoundOnyxProps>;
+    wrappedProps: TProps;
+};
 
 function dismissMoneyRequestModal() {
     Navigation.dismissModal();
 }
 
-function WithWritableReportOrNotFoundImpl<TProps extends WithWritableReportOrNotFoundProps<MoneyRequestRouteName>>({
+function WithWritableReportOrNotFoundImpl<TProps extends Pick<PlatformStackScreenProps<MoneyRequestNavigatorParamList, MoneyRequestRouteName>, 'route'>>({
     WrappedComponent,
     shouldIncludeDeprecatedIOUType,
-    ...props
+    wrappedProps,
 }: WithWritableReportOrNotFoundImplProps<TProps>) {
-    const {route} = props;
+    const {route} = wrappedProps;
     const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${route.params.reportID}`);
     const [hasReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${route.params.reportID}`, {selector: Boolean});
     const [isLoadingApp = true] = useOnyx(ONYXKEYS.IS_LOADING_APP);
@@ -131,7 +132,7 @@ function WithWritableReportOrNotFoundImpl<TProps extends WithWritableReportOrNot
 
     return (
         <WrappedComponent
-            {...(props as unknown as TProps)}
+            {...wrappedProps}
             report={report}
             reportDraft={reportDraft}
         />
@@ -139,7 +140,7 @@ function WithWritableReportOrNotFoundImpl<TProps extends WithWritableReportOrNot
 }
 
 export default function <TProps extends WithWritableReportOrNotFoundProps<MoneyRequestRouteName>>(
-    WrappedComponent: ComponentType<TProps>,
+    WrappedComponent: ComponentType<TProps> & ComponentType<Omit<NoInfer<TProps>, keyof WithWritableReportOrNotFoundOnyxProps> & WithWritableReportOrNotFoundOnyxProps>,
     shouldIncludeDeprecatedIOUType = false,
 ): React.ComponentType<Omit<TProps, keyof WithWritableReportOrNotFoundOnyxProps>> {
     function WithWritableReportOrNotFound(props: Omit<TProps, keyof WithWritableReportOrNotFoundOnyxProps>) {
@@ -147,7 +148,7 @@ export default function <TProps extends WithWritableReportOrNotFoundProps<MoneyR
             <WithWritableReportOrNotFoundImpl
                 WrappedComponent={WrappedComponent}
                 shouldIncludeDeprecatedIOUType={shouldIncludeDeprecatedIOUType}
-                {...props}
+                wrappedProps={props}
             />
         );
     }

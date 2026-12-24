@@ -52,7 +52,7 @@ describe('AnchorRenderer', () => {
         jest.mocked(isChildOfComment).mockReturnValue(true);
         const pressOverride = jest.fn();
         render(
-            <AnchorPressOverrideContext.Provider value={pressOverride}>
+            <AnchorPressOverrideContext.Provider value={(linkHref) => (linkHref === href ? pressOverride : undefined)}>
                 <AnchorRenderer {...rendererProps} />
             </AnchorPressOverrideContext.Provider>,
         );
@@ -64,6 +64,23 @@ describe('AnchorRenderer', () => {
         // Then only the message-specific navigation runs, preserving the shared anchor itself
         expect(pressOverride).toHaveBeenCalledTimes(1);
         expect(openLink).not.toHaveBeenCalled();
+    });
+
+    it('keeps default handling for a link the scoped override does not cover', () => {
+        // Given a message that overrides one of its links, and a second link the override leaves alone
+        jest.mocked(isChildOfComment).mockReturnValue(true);
+        render(
+            <AnchorPressOverrideContext.Provider value={() => undefined}>
+                <AnchorRenderer {...rendererProps} />
+            </AnchorPressOverrideContext.Provider>,
+        );
+
+        // When the second link is pressed
+        const props = mockCommentAnchor.mock.calls.at(0)?.[0];
+        props?.onPress();
+
+        // Then it opens its own URL, because one overridden link must not redirect the others in the message
+        expect(openLink).toHaveBeenCalledWith(href, 'https://dev.new.expensify.com:8082/', false, undefined);
     });
 
     it('keeps default handling for a comment link without an override', () => {

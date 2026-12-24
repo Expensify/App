@@ -26,6 +26,7 @@ import * as NextStepUtils from '@libs/NextStepUtils';
 import {rand64} from '@libs/NumberUtils';
 import {isRecord} from '@libs/ObjectUtils';
 import {getIOUActionForTransactionID, getOriginalMessage} from '@libs/ReportActionsUtils';
+import ViolationsUtils from '@libs/Violations/ViolationsUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -1946,6 +1947,7 @@ describe('Transaction', () => {
         it('should add missingTag violation when moving to a paid policy with a single-level required tag and the transaction has no tag', async () => {
             const policyID = '77';
             const transaction = generateTransaction({reportID: FAKE_OLD_REPORT_ID});
+            const existingTransaction = generateTransaction({reportID: FAKE_NEW_REPORT_ID, tag: 'Sales'});
             const oldIOUAction = createIOUAction(transaction);
             const newExpenseReport = {
                 ...createExpenseReport(Number(FAKE_NEW_REPORT_ID)),
@@ -1970,11 +1972,15 @@ describe('Transaction', () => {
                 },
             };
 
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${existingTransaction.transactionID}`, existingTransaction);
             await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`, transaction);
             await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${FAKE_OLD_REPORT_ID}`, {[oldIOUAction.reportActionID]: oldIOUAction});
 
+            const lookupSpy = jest.spyOn(ViolationsUtils, 'getEnabledTagsByListName');
+            const violationsSpy = jest.spyOn(ViolationsUtils, 'getViolationsOnyxData');
             const allTransactions = {
                 [`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`]: transaction,
+                [`${ONYXKEYS.COLLECTION.TRANSACTION}${existingTransaction.transactionID}`]: existingTransaction,
             };
 
             changeTransactionsReport({
@@ -1994,6 +2000,15 @@ describe('Transaction', () => {
                 cardList: undefined,
             });
             await waitForBatchedUpdates();
+
+            // The destination check must reuse the lookup built for the moved expense.
+            expect(lookupSpy).toHaveBeenCalledTimes(1);
+            const lookup = violationsSpy.mock.calls.at(0)?.[0].enabledTagsByListName;
+            expect(lookup).toEqual(new Map([['Department', true]]));
+            for (const expense of [transaction, existingTransaction]) {
+                const call = violationsSpy.mock.calls.find(([params]) => params.updatedTransaction.transactionID === expense.transactionID);
+                expect(call?.[0].enabledTagsByListName).toBe(lookup);
+            }
 
             const updatedViolations = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transaction.transactionID}`);
             expect(updatedViolations?.some((violation) => violation.name === CONST.VIOLATIONS.MISSING_TAG)).toBe(true);
