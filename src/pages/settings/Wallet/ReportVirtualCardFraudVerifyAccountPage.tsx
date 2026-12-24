@@ -19,6 +19,7 @@ import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
 
 import {clearValidateCodeActionError} from '@userActions/User';
 
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
@@ -77,7 +78,7 @@ function ReportVirtualCardFraudVerifyAccountPage({
     };
 
     const handleClearError = () => {
-        clearValidateCodeActionError(ONYXKEYS.VALIDATE_ACTION_CODE);
+        clearValidateCodeActionError(CONST.REPORT_VIRTUAL_CARD_FRAUD_VALIDATE_CODE_FIELD);
         if (!virtualCard?.cardID) {
             return;
         }
@@ -89,7 +90,7 @@ function ReportVirtualCardFraudVerifyAccountPage({
             title={translate('cardPage.validateCardTitle')}
             descriptionPrimary={translate('cardPage.enterSecurityCode', primaryLogin ?? '')}
             sendValidateCode={() => requestValidateCodeAction({reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.REPORT_CARD_FRAUD, reasonCardID: Number(cardID)})}
-            validateCodeActionErrorField="reportVirtualCard"
+            validateCodeActionErrorField={CONST.REPORT_VIRTUAL_CARD_FRAUD_VALIDATE_CODE_FIELD}
             handleSubmitForm={handleValidateCodeEntered}
             validateError={{...cardError, ...codeError}}
             clearError={handleClearError}
