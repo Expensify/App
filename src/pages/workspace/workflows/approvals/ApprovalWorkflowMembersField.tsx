@@ -85,6 +85,9 @@ function ApprovalWorkflowMembersDropdown({approvalWorkflow, policy, isVisible, o
         shouldInitialize: isVisible,
     });
 
+    // An emptied search shows every member right away, otherwise the list flashes `No results found` while it closes
+    const listSearchTerm = searchTerm ? deferredSearchTerm : '';
+
     useEffect(() => {
         searchInServer(debouncedSearchTerm);
     }, [debouncedSearchTerm]);
@@ -125,11 +128,11 @@ function ApprovalWorkflowMembersDropdown({approvalWorkflow, policy, isVisible, o
     const inviteeItems = pickedInvitees.filter((item) => !listedOrUnlistedEmails.has(item.login)).map((item) => ({...item, isSelected: checkedEmails.has(item.login)}));
 
     const memberItems = sortAlphabetically([...employeeItems, ...unlistedMemberItems, ...inviteeItems], 'text', localeCompare);
-    const filteredItems = tokenizedSearch(memberItems, deferredSearchTerm, (item) => [item.text ?? '', item.login]);
+    const filteredItems = tokenizedSearch(memberItems, listSearchTerm, (item) => [item.text ?? '', item.login]);
 
     // Like `Expenses from`, a search also finds people who aren't members yet, so they can be invited to the workspace
     const shouldFilterOutExpensifyTeam = shouldFilterExpensifyTeam(policy?.owner, currentUserLogin);
-    const searchedPeople = deferredSearchTerm && areOptionsInitialized ? [availableOptions.userToInvite, ...availableOptions.personalDetails] : [];
+    const searchedPeople = listSearchTerm && areOptionsInitialized ? [availableOptions.userToInvite, ...availableOptions.personalDetails] : [];
     const listedLogins = new Set(memberItems.map((item) => normalizeLogin(item.login)));
     const searchedPeopleItems: MemberListItem[] = [];
     for (const person of searchedPeople) {
@@ -213,9 +216,9 @@ function ApprovalWorkflowMembersDropdown({approvalWorkflow, policy, isVisible, o
                     label: translate('workflowsApprovalPanel.searchMembers'),
                     value: searchTerm,
                     onChangeText: setSearchTerm,
-                    headerMessage: deferredSearchTerm && listItems.length === 0 ? translate('common.noResultsFound') : undefined,
+                    headerMessage: listSearchTerm && listItems.length === 0 ? translate('common.noResultsFound') : undefined,
                 }}
-                searchValueForFocusSync={deferredSearchTerm}
+                searchValueForFocusSync={listSearchTerm}
                 confirmButtonOptions={{onConfirm: applyMembers, isFooterConfirmEnabled: true}}
                 footerContent={
                     <Button
