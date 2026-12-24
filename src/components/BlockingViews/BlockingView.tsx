@@ -17,10 +17,10 @@ import variables from '@styles/variables';
 import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
 import type IconAsset from '@src/types/utils/IconAsset';
+import type {WebStyle} from '@src/types/utils/WebStyle';
 
 import type {ImageContentFit} from 'expo-image';
 import type {StyleProp, TextStyle, ViewStyle} from 'react-native';
-import type {WebStyle} from 'react-native-web';
 import type {MergeExclusive} from 'type-fest';
 
 import React from 'react';

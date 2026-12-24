@@ -79,7 +79,7 @@ import {callIfAuthenticated, getLinkRouteIfAuthenticated} from '@userActions/Ses
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import {DYNAMIC_ROUTES} from '@src/ROUTES';
+import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 
 import type {NavigationProp} from '@react-navigation/native';
@@ -232,8 +232,7 @@ function DynamicWorkspaceExpensifyCardDetailsPage({route}: DynamicWorkspaceExpen
                 return;
             }
 
-            // The issue card flow opens only from workspace pages, so quick settings only deactivates the card
-            if (isQuickSettingsFlow || !card) {
+            if (!card) {
                 Navigation.goBack(undefined, {
                     afterTransition: () => deactivateCardAction(defaultFundID, card),
                 });
@@ -263,6 +262,18 @@ function DynamicWorkspaceExpensifyCardDetailsPage({route}: DynamicWorkspaceExpen
                 step: shouldShowShippingAddressStep(issueNewCardData) ? CONST.EXPENSIFY_CARD.STEP.SHIPPING_ADDRESS : CONST.EXPENSIFY_CARD.STEP.CONFIRMATION,
                 isChangeAssigneeDisabled: true,
             });
+
+            // The issue card flow only opens over workspace pages, so card details opened from a chat close first
+            if (isQuickSettingsFlow) {
+                Navigation.dismissModal({
+                    afterTransition: () =>
+                        Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_EXPENSIFY_CARD_DEACTIVATED.path, ROUTES.WORKSPACE_EXPENSIFY_CARD.getRoute(policyID)), {
+                            afterTransition: () => deactivateCardAction(defaultFundID, card),
+                        }),
+                });
+                return;
+            }
+
             Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_EXPENSIFY_CARD_DEACTIVATED.path, workspaceBackPath), {
                 forceReplace: true,
                 afterTransition: () => deactivateCardAction(defaultFundID, card),

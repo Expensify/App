@@ -10,6 +10,7 @@ import {useWideRHPActions} from '@components/WideRHPContextProvider';
 
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import useDelegateAccountID from '@hooks/useDelegateAccountID';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import {usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
@@ -17,6 +18,8 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import {CAROUSEL_SOURCE, setActiveTransactionIDs} from '@libs/actions/TransactionThreadNavigation';
 import DateUtils from '@libs/DateUtils';
+import Growl from '@libs/Growl';
+import Log from '@libs/Log';
 import Navigation from '@libs/Navigation/Navigation';
 import {getTransactionDisplayAmount} from '@libs/ReportUtils';
 import type {TransactionThreadNavigationDescriptor} from '@libs/TransactionThreadNavigationUtils';
@@ -45,6 +48,9 @@ type InsightsTopExpensesProps = {
     /** Largest expenses behind the clicked item, largest first */
     expenses: TransactionListItemType[];
 
+    /** The snapshot backing these rows, which may contain expenses missing from the live collection. */
+    snapshotHash: number;
+
     /** Labels of each expense's violations by transaction ID, shown instead of the expense row when set */
     violationsByTransactionID: Record<string, string[]> | undefined;
 
@@ -61,15 +67,16 @@ type InsightsTopExpensesProps = {
 };
 
 /** Lists the largest expenses behind the clicked item, each opening in the RHP. */
-function InsightsTopExpenses({expenses, violationsByTransactionID, state, title, emptyText, viewAllQuery, onRetry}: InsightsTopExpensesProps) {
+function InsightsTopExpenses({expenses, snapshotHash, violationsByTransactionID, state, title, emptyText, viewAllQuery, onRetry}: InsightsTopExpensesProps) {
     const styles = useThemeStyles();
     const {translate, dateFnsLocale} = useLocalize();
-    const {convertToDisplayString} = useCurrencyListActions();
+    const {convertToDisplayString, getCurrencyDecimals} = useCurrencyListActions();
     const isEmpty = state === INSIGHTS_DETAILS_SECTION_STATE.READY && expenses.length === 0;
 
     // Data for choosing which report an opened expense shows in
     const {markReportRHPWidth} = useWideRHPActions();
     const {email: currentUserEmail, accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
+    const delegateAccountID = useDelegateAccountID();
     const [personalDetails] = usePersonalDetailsByIDs([currentUserAccountID, ...expenses.flatMap((expense) => [expense.reportAction?.actorAccountID, expense.report?.ownerAccountID])]);
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const [conciergeChat] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
@@ -87,11 +94,18 @@ function InsightsTopExpenses({expenses, violationsByTransactionID, state, title,
     };
 
     // Opens the expense in the RHP, with the other listed expenses a swipe away
-    const openExpense = (expense: TransactionListItemType) => {
+    const openExpense = async (expense: TransactionListItemType) => {
+        const backTo = Navigation.getActiveRoute();
         const descriptors = Object.fromEntries(
             expenses.map((sibling): [string, TransactionThreadNavigationDescriptor] => [
                 sibling.transactionID,
-                {reportID: sibling.reportID ?? CONST.REPORT.UNREPORTED_REPORT_ID, transaction: sibling, reportAction: sibling.reportAction, report: sibling.report},
+                {
+                    reportID: sibling.reportID ?? CONST.REPORT.UNREPORTED_REPORT_ID,
+                    transaction: sibling,
+                    reportAction: sibling.reportAction,
+                    report: sibling.report,
+                    searchSnapshotHash: snapshotHash,
+                },
             ]),
         );
         const reportID = getReportIDToOpenForExpense(descriptors[expense.transactionID], {
@@ -103,14 +117,28 @@ function InsightsTopExpenses({expenses, violationsByTransactionID, state, title,
             currentUserAccountID,
             personalDetails,
             fullPolicySnapshotLastModifiedByPolicyID,
+            delegateAccountID,
+            getCurrencyDecimals,
         });
-        setActiveTransactionIDs(
-            expenses.map((sibling) => sibling.transactionID),
-            {source: CAROUSEL_SOURCE.insightsTopExpenses, descriptors},
-        ).then(() => {
-            markReportRHPWidth(reportID, 'wide');
-            Navigation.navigate(ROUTES.SEARCH_REPORT.getRoute({reportID, backTo: Navigation.getActiveRoute(), anchorTransactionID: expense.transactionID}));
-        });
+        if (!reportID || reportID === CONST.REPORT.UNREPORTED_REPORT_ID) {
+            Growl.error({bodyText: translate('common.genericErrorMessage')});
+            return;
+        }
+
+        try {
+            await setActiveTransactionIDs(
+                expenses.map((sibling) => sibling.transactionID),
+                {source: CAROUSEL_SOURCE.insightsTopExpenses, descriptors, snapshotHash},
+            );
+        } catch (error) {
+            Log.warn('[Insights] Failed to set up navigation between expenses', {error});
+        }
+        if (Navigation.getActiveRoute() !== backTo) {
+            return;
+        }
+
+        markReportRHPWidth(reportID, 'wide');
+        Navigation.navigate(ROUTES.SEARCH_REPORT.getRoute({reportID, backTo, anchorTransactionID: expense.transactionID}));
     };
 
     if (isEmpty && !emptyText) {

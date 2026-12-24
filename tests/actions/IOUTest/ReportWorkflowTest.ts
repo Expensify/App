@@ -2238,7 +2238,7 @@ describe('actions/IOU/ReportWorkflow', () => {
             });
 
             const pdfNvpKey = `${ONYXKEYS.COLLECTION.NVP_EXPENSIFY_REPORT_PDF_FILENAME}${expenseReport.reportID}`;
-            const [, , onyxData] = getRequiredWriteCall(apiWriteSpy.mock.calls);
+            const [, parameters, onyxData] = getRequiredWriteCall(apiWriteSpy.mock.calls);
             const optimisticPdfUpdate = getRequiredOnyxUpdate(onyxData, 'optimisticData', pdfNvpKey, Onyx.METHOD.SET);
             expect(optimisticPdfUpdate.onyxMethod).toBe(Onyx.METHOD.SET);
             expect(optimisticPdfUpdate.value).toBeNull();
@@ -2246,6 +2246,20 @@ describe('actions/IOU/ReportWorkflow', () => {
             const failurePdfUpdate = getRequiredOnyxUpdate(onyxData, 'failureData', pdfNvpKey, Onyx.METHOD.MERGE);
             expect(failurePdfUpdate.onyxMethod).toBe(Onyx.METHOD.MERGE);
             expect(failurePdfUpdate.value).toBe(CONST.REPORT_DETAILS_MENU_ITEM.ERROR);
+
+            // Given submission feedback starts with a pending, request-scoped outcome
+            const requestData = apiWriteSpy.mock.calls.at(-1)?.[2];
+            const metadataKey = `${ONYXKEYS.COLLECTION.REPORT_METADATA}${expenseReport.reportID}` as const;
+            const attemptID = String(parameters.reportActionID);
+            await Onyx.update(requestData?.optimisticData ?? []);
+            expect((await getOnyxValue(metadataKey))?.actionFeedback?.[attemptID]?.isSettled).toBe(false);
+
+            // When the server confirms the PDF submission
+            await Onyx.update(requestData?.successData ?? []);
+            await Onyx.update(requestData?.finallyData ?? []);
+
+            // Then feedback receives explicit success, independently of PDF download completion
+            expect((await getOnyxValue(metadataKey))?.actionFeedback?.[attemptID]).toEqual({isSettled: true, isSuccessful: true});
         });
 
         it('does not touch the PDF-filename NVP when shouldExportToPDF is not set', async () => {
@@ -5078,6 +5092,7 @@ describe('actions/IOU/ReportWorkflow', () => {
         const teamPolicy: Policy = {
             ...createRandomPolicy(Number(teamPolicyID), CONST.POLICY.TYPE.TEAM),
             id: teamPolicyID,
+            approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
         };
 
         const createSubmittedExpenseReport = (policyID = submitPolicyID): Report => ({
@@ -5167,6 +5182,50 @@ describe('actions/IOU/ReportWorkflow', () => {
             });
 
             expect(onApproved).toHaveBeenCalledTimes(1);
+        });
+
+        it.each([true, false])('records explicit approval completion (API success: %s)', async (isSuccessful) => {
+            // Given approval feedback has an identity independent of pendingExpenseAction
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Capture the request's outcome updates without sending a request.
+            const apiWriteSpy = jest.spyOn(API, 'write').mockImplementation(() => Promise.resolve());
+            const expenseReport = createSubmittedExpenseReport(teamPolicyID);
+            const onApproved = jest.fn();
+            approveMoneyRequest({...createApproveMoneyRequestParams(expenseReport, teamPolicy), onApproved});
+            const [, parameters] = getRequiredWriteCall(apiWriteSpy.mock.calls);
+            const attemptID = String(parameters.approvedReportActionID);
+            const requestData = apiWriteSpy.mock.calls.at(-1)?.[2];
+            const metadataKey = `${ONYXKEYS.COLLECTION.REPORT_METADATA}${expenseReport.reportID}` as const;
+            await Onyx.update(requestData?.optimisticData ?? []);
+            expect((await getOnyxValue(metadataKey))?.actionFeedback?.[attemptID]?.isSettled).toBe(false);
+            expect(onApproved).toHaveBeenCalledWith({reportActionID: attemptID, requiresServerValidation: false});
+
+            // When success data or only finally data is applied (ADMIN_REQUIRED skips failureData)
+            if (isSuccessful) {
+                await Onyx.update(requestData?.successData ?? []);
+            }
+            await Onyx.update(requestData?.finallyData ?? []);
+
+            // Then completion cannot mistake a cleared pending action for success
+            expect((await getOnyxValue(metadataKey))?.actionFeedback?.[attemptID]).toEqual({isSettled: true, isSuccessful});
+        });
+
+        it('settles approval feedback when the queue gives up and applies only failure data', async () => {
+            // Given a pending approval outcome
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Capture the request's outcome updates without sending a request.
+            const apiWriteSpy = jest.spyOn(API, 'write').mockImplementation(() => Promise.resolve());
+            const expenseReport = createSubmittedExpenseReport(teamPolicyID);
+            approveMoneyRequest(createApproveMoneyRequestParams(expenseReport, teamPolicy));
+            const [, parameters] = getRequiredWriteCall(apiWriteSpy.mock.calls);
+            const attemptID = String(parameters.approvedReportActionID);
+            const requestData = apiWriteSpy.mock.calls.at(-1)?.[2];
+            const metadataKey = `${ONYXKEYS.COLLECTION.REPORT_METADATA}${expenseReport.reportID}` as const;
+            await Onyx.update(requestData?.optimisticData ?? []);
+
+            // When the sequential queue abandons the request, which skips finallyData
+            await Onyx.update(requestData?.failureData ?? []);
+
+            // Then the header stops waiting for validation and treats the attempt as failed
+            expect((await getOnyxValue(metadataKey))?.actionFeedback?.[attemptID]).toEqual({isSettled: true, isSuccessful: false});
         });
     });
 
@@ -5888,6 +5947,47 @@ describe('actions/IOU/ReportWorkflow', () => {
             const updatedReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportWithAutoExport.reportID}`);
             expect(updatedReport?.statusNum).toBe(CONST.REPORT.STATUS_NUM.APPROVED);
             expect(updatedReport?.nextStep?.autoExport).toEqual(expectedAutoExport);
+        });
+
+        it.each([
+            {approvedAccountIDs: [], expectedStateNum: CONST.REPORT.STATE_NUM.SUBMITTED, expectedManagerID: managerAccountID},
+            {approvedAccountIDs: [managerAccountID], expectedStateNum: CONST.REPORT.STATE_NUM.APPROVED, expectedManagerID: adminAccountID},
+        ])('should predict the approval from who Auth says is done with the report: $approvedAccountIDs', async ({approvedAccountIDs, expectedStateNum, expectedManagerID}) => {
+            // Given the admin, last in the chain, holds the report, while Auth says whether the manager ahead of them
+            // has approved it. A manager who hasn't approved yet can be ahead of the admin when a category rule adds
+            // them after the report reached the admin.
+            const reportHeldByAdmin: Report = {...expenseReport, managerID: adminAccountID, approvedAccountIDs};
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${reportHeldByAdmin.reportID}`, reportHeldByAdmin);
+            await Onyx.set(ONYXKEYS.SESSION, {email: adminEmail, accountID: adminAccountID});
+
+            // When the admin approves it
+            approveMoneyRequest({
+                personalDetailsByLogins,
+                rules: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                expenseReport: reportHeldByAdmin,
+                expenseReportTransactions: [],
+                expenseReportPolicy: policy,
+                currentUserAccountIDParam: adminAccountID,
+                currentUserEmailParam: adminEmail,
+                hasViolations: false,
+                isASAPSubmitBetaEnabled: false,
+                userBillingGracePeriodEnds: undefined,
+                amountOwed: 0,
+                ownerBillingGracePeriodEnd: undefined,
+                delegateAccountID: undefined,
+                isTrackIntentUser: false,
+                allTransactionViolations: undefined,
+                ownerLogin: undefined,
+                isChatReportArchived: false,
+            });
+            await waitForBatchedUpdates();
+
+            // Then the report goes on to the manager while they still have to approve it, so the admin isn't offered
+            // Pay on a report that isn't fully approved, and it's approved once the manager is done with it
+            const updatedReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportHeldByAdmin.reportID}`);
+            expect(updatedReport?.stateNum).toBe(expectedStateNum);
+            expect(updatedReport?.managerID).toBe(expectedManagerID);
         });
     });
 

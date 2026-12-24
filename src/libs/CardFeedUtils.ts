@@ -161,19 +161,15 @@ function getExpensifyCardFeedsForDisplay(
     policies?: OnyxCollection<Policy>,
     domains?: OnyxCollection<Domain>,
     expensifyCardSettings?: OnyxCollection<ExpensifyCardSettings>,
+    searchFeedIDs?: string[],
 ): CardFeedsForDisplay {
     const result: CardFeedsForDisplay = {};
+    const cardsByFundID = new Map<string, Card>();
 
-    for (const card of Object.values(allCards ?? {})) {
-        if (card.bank !== CONST.EXPENSIFY_CARD.BANK || !card.fundID) {
-            continue;
-        }
-
-        const feedCountry = getFeedCountryForDisplay(card);
-        const id = feedCountry ? `${card.fundID}_${CONST.EXPENSIFY_CARD.BANK}_${feedCountry}` : `${card.fundID}_${CONST.EXPENSIFY_CARD.BANK}`;
-
+    const addFeed = (fundID: string, feedCountry: string) => {
+        const id = feedCountry ? `${fundID}_${CONST.EXPENSIFY_CARD.BANK}_${feedCountry}` : `${fundID}_${CONST.EXPENSIFY_CARD.BANK}`;
         if (result[id]) {
-            continue;
+            return;
         }
 
         // Travel Billing lives on its own feed but shares the `Expensify Card` bank. Use the
@@ -183,17 +179,38 @@ function getExpensifyCardFeedsForDisplay(
 
         // Reuse the Expensify Card feed selector's origin resolver so the filter shows the same
         // domain/workspace supporting text (empty string means we have nothing to disambiguate with).
-        const cardSettings = expensifyCardSettings?.[`${ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_SETTINGS}${card.fundID}`];
-        const subtitle = getExpensifyCardFeedDescription(cardSettings, policies, domains, Number(card.fundID), allCards) || undefined;
+        const cardSettings = expensifyCardSettings?.[`${ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_SETTINGS}${fundID}`];
+        const feedCard = cardsByFundID.get(fundID);
+        const subtitle = getExpensifyCardFeedDescription(cardSettings, policies, domains, Number(fundID), feedCard ? {[feedCard.cardID]: feedCard} : undefined) || undefined;
 
         result[id] = {
             id,
             feed: CONST.EXPENSIFY_CARD.BANK,
-            fundID: card.fundID,
+            fundID,
             name,
             subtitle,
             ...(feedCountry ? {country: feedCountry} : {}),
         };
+    };
+
+    for (const card of Object.values(allCards ?? {})) {
+        if (card.bank !== CONST.EXPENSIFY_CARD.BANK || !card.fundID) {
+            continue;
+        }
+        if (!cardsByFundID.has(card.fundID)) {
+            cardsByFundID.set(card.fundID, card);
+        }
+        addFeed(card.fundID, getFeedCountryForDisplay(card));
+    }
+
+    // Search can provide an accessible feed even when all its cards fell outside the initial payload.
+    for (const id of searchFeedIDs ?? []) {
+        const [fundID, bank, ...countryParts] = id.split('_');
+        const country = countryParts.join('_');
+        if (!fundID || bank !== CONST.EXPENSIFY_CARD.BANK || (country && country !== CONST.TRAVEL.PROGRAM_TRAVEL_US)) {
+            continue;
+        }
+        addFeed(fundID, country);
     }
 
     return result;
@@ -230,6 +247,7 @@ function getCardFeedsForDisplay(
     policies?: OnyxCollection<Policy>,
     domains?: OnyxCollection<Domain>,
     expensifyCardSettings?: OnyxCollection<ExpensifyCardSettings>,
+    searchFeedIDs?: string[],
 ): CardFeedsForDisplay {
     const cardFeedsForDisplay: CardFeedsForDisplay = {};
     // Index origins once because a fund can contain several feeds shared to other workspaces.
@@ -265,7 +283,7 @@ function getCardFeedsForDisplay(
         }
     }
 
-    Object.assign(cardFeedsForDisplay, getExpensifyCardFeedsForDisplay(allCards, translate, policies, domains, expensifyCardSettings));
+    Object.assign(cardFeedsForDisplay, getExpensifyCardFeedsForDisplay(allCards, translate, policies, domains, expensifyCardSettings, searchFeedIDs));
 
     return cardFeedsForDisplay;
 }
@@ -369,6 +387,15 @@ function getCardFeedsForDisplayPerPolicy(
     policies: OnyxCollection<Policy>,
 ): Record<string, CardFeedForDisplay[]> {
     const cardFeedsForDisplayPerPolicy: Record<string, CardFeedForDisplay[]> = {};
+    const policiesByFundID = new Map<number, Policy[]>();
+    for (const policy of Object.values(policies ?? {})) {
+        if (typeof policy?.policyAccountID !== 'number') {
+            continue;
+        }
+        const matchingPolicies = policiesByFundID.get(policy.policyAccountID) ?? [];
+        matchingPolicies.push(policy);
+        policiesByFundID.set(policy.policyAccountID, matchingPolicies);
+    }
 
     for (const [domainKey, cardFeeds] of Object.entries(allCardFeeds ?? {})) {
         // sharedNVP_private_domain_member_123456 -> 123456
@@ -403,11 +430,10 @@ function getCardFeedsForDisplayPerPolicy(
                 // Orphan feed: no linkedPolicyIDs and no preferredPolicy.
                 // Find policies whose policyAccountID matches the fundID so the feed
                 // still appears under the correct workspace.
-                const numericFundID = Number(fundID);
-                const matchingPolicies = Object.values(policies ?? {}).filter((policy) => policy?.policyAccountID === numericFundID);
-                if (matchingPolicies.length) {
+                const matchingPolicies = policiesByFundID.get(Number(fundID));
+                if (matchingPolicies) {
                     for (const policy of matchingPolicies) {
-                        if (policy?.id) {
+                        if (policy.id) {
                             (cardFeedsForDisplayPerPolicy[policy.id] ||= []).push(feedEntry);
                         }
                     }

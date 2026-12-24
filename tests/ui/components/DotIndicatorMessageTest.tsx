@@ -98,6 +98,33 @@ describe('DotIndicatorMessage selection override', () => {
     });
 });
 
+describe('DotIndicatorMessage duplicate errors', () => {
+    it('shows identical field errors once without hiding distinct errors', () => {
+        // Given failed card name and start date edits with the same message but different timestamps.
+        const genericError = 'Something went wrong. Please try again.';
+        const distinctError = 'Unassignment failed';
+        const startDateErrorKey = '1700000000000000';
+        const cardTitleErrorKey = '1700000000000001';
+        const rootErrorKey = '1700000000000002';
+
+        // When the row feedback renders both failures alongside an unrelated failure.
+        render(
+            <DotIndicatorMessage
+                messages={{
+                    [startDateErrorKey]: genericError,
+                    [cardTitleErrorKey]: genericError,
+                    [rootErrorKey]: distinctError,
+                }}
+                type="error"
+            />,
+        );
+
+        // Then repeated generic errors occupy one line while distinct feedback remains visible.
+        expect(screen.getAllByText(genericError)).toHaveLength(1);
+        expect(screen.getByText(distinctError)).toBeOnTheScreen();
+    });
+});
+
 describe('DotIndicatorMessage receipt error server reason', () => {
     it('renders the server rejection message while keeping receipt retry and save actions', () => {
         // Given a receipt error carrying a server rejection reason and a retry callback.
