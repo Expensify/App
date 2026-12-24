@@ -1,7 +1,8 @@
+import type {LocaleContextProps} from '@components/LocaleContextProvider';
+
 import {createPolicyVendor, isOptimisticVendorID} from '@libs/actions/Policy/Vendor';
 import * as API from '@libs/API';
 import {WRITE_COMMANDS} from '@libs/API/types';
-import {translateLocal} from '@libs/Localize';
 import {canCreatePolicyVendor, findVendorByName, getVendorCreationIntegrationName} from '@libs/PolicyUtils';
 
 import CONST from '@src/CONST';
@@ -94,7 +95,8 @@ describe('Policy vendor creation', () => {
             // When checking vendor creation eligibility and integration name
             // Then creation is allowed and resolves Sage Intacct as the display name
             expect(canCreatePolicyVendor(intacctAdminPolicy)).toBe(true);
-            expect(getVendorCreationIntegrationName(intacctAdminPolicy, translateLocal)).toBe(CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.intacct);
+            const mockTranslate: LocaleContextProps['translate'] = (key) => key;
+            expect(getVendorCreationIntegrationName(intacctAdminPolicy, mockTranslate)).toBe(CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.intacct);
 
             // Given Sage Intacct with Vendor Bill export mode instead of Credit Card Charge
             const vendorBillPolicy: Policy = {
