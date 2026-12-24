@@ -1,5 +1,6 @@
 /** Shares the form keys, answers and picked country of an address with the inputs that draw its parts */
 import type {PickedAddress} from '@components/AddressSearch/types';
+import isCountryCode from '@components/DynamicForm/utils/isCountryCode';
 
 import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
 
@@ -60,7 +61,7 @@ function AddressFieldsProvider({inputKeys, defaultValues, values, errors, should
     // A missing country starts as the US. A saved value that is not a country code picks no country, so it gets no zip format or state list, as before
     let defaultCountry: Country | '' = CONST.COUNTRY.US;
     if (savedCountry) {
-        defaultCountry = isCountry(savedCountry) ? savedCountry : '';
+        defaultCountry = isCountryCode(savedCountry) ? savedCountry : '';
     }
     const [countryInEditMode, setCountryInEditMode] = useState<Country | ''>('');
 
