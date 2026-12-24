@@ -20,6 +20,9 @@ const mockFitBounds = jest.fn();
 const mockUseOnyx = jest.fn();
 // Records the handlers the component gives the map, so a test can act as the user on the map
 const mockMapHandlers = jest.fn<void, [MapHandlers]>();
+// Record when a map is created, with the token it got, and when it is removed
+const mockMapCreated = jest.fn<void, [string | undefined]>();
+const mockMapRemoved = jest.fn();
 // Lets a test hide the map's tab and show it again
 let mockIsFocused = true;
 const mockNavigation = {isFocused: () => mockIsFocused};
@@ -44,7 +47,15 @@ jest.mock('mapbox-gl/dist/mapbox-gl.css', () => ({}));
 jest.mock('@components/MapView/mapbox.css', () => ({}));
 jest.mock('react-map-gl/mapbox', () => {
     const ReactActual = jest.requireActual<typeof React>('react');
-    function MockMap({ref, onDrag, children}: {ref?: React.Ref<typeof mockMapRef>; onDrag?: () => void; children?: React.ReactNode}) {
+    function MockMap({ref, onDrag, mapboxAccessToken, children}: {ref?: React.Ref<typeof mockMapRef>; onDrag?: () => void; mapboxAccessToken?: string; children?: React.ReactNode}) {
+        // The real map reads the token only on creation too
+        const [token] = ReactActual.useState(mapboxAccessToken);
+        ReactActual.useEffect(() => {
+            mockMapCreated(token);
+            return () => {
+                mockMapRemoved();
+            };
+        }, [token]);
         ReactActual.useImperativeHandle(ref, () => mockMapRef, []);
         mockMapHandlers({onDrag});
         return children;
@@ -109,7 +120,9 @@ class MockResizeObserver implements ResizeObserver {
 
     unobserve = jest.fn();
 
-    disconnect = jest.fn();
+    disconnect = jest.fn(() => {
+        resizeObservers = resizeObservers.filter((observer) => observer !== this);
+    });
 
     constructor(callback: ResizeObserverCallback) {
         this.callback = callback;
@@ -124,6 +137,10 @@ const CONTAINER_SIZE_ENTRY: ResizeObserverEntry = {
     contentBoxSize: [],
     devicePixelContentBoxSize: [],
     target: document.createElement('div'),
+};
+const COLLAPSED_CONTAINER_SIZE_ENTRY: ResizeObserverEntry = {
+    ...CONTAINER_SIZE_ENTRY,
+    contentRect: {...CONTAINER_SIZE_ENTRY.contentRect, width: 0, height: 0, right: 0, bottom: 0},
 };
 
 const INITIAL_LOCATION: Coordinate = [-122.4194, 37.7749];
@@ -160,12 +177,12 @@ function expectedBounds(waypointCoordinates: Coordinate[], route: Coordinate[]) 
     return [northEast, southWest];
 }
 
-// Reports a real size to every observer registered so far: the wrapper then mounts the map, and a mounted map refits itself.
+// Reports a size, a real one by default, to every observer registered so far: the wrapper then mounts the map, and a mounted map refits itself.
 // An observer the map registers while mounting is only added once act() flushes, so it is not called by the same report.
-function reportContainerSize() {
+function reportContainerSize(entry = CONTAINER_SIZE_ENTRY) {
     act(() => {
         for (const observer of resizeObservers) {
-            observer.callback([CONTAINER_SIZE_ENTRY], observer);
+            observer.callback([entry], observer);
         }
     });
 }
@@ -207,6 +224,8 @@ describe('MapViewImpl (web)', () => {
         mockIsFocused = true;
         mockFocusEffects.clear();
         mockMapHandlers.mockClear();
+        mockMapCreated.mockClear();
+        mockMapRemoved.mockClear();
         mockFlyTo.mockClear();
         mockFitBounds.mockClear();
         mockUseOnyx.mockImplementation((key: string) => [key === ONYXKEYS.USER_LOCATION ? mockUserLocation : undefined]);
@@ -285,6 +304,80 @@ describe('MapViewImpl (web)', () => {
         // Then the route is framed again, because the earlier framing was made for the old size
         expect(mockFitBounds).toHaveBeenCalledTimes(1);
         expect(mockFitBounds).toHaveBeenLastCalledWith(expectedBounds([START, STOP], ROUTE), expect.objectContaining({padding: CONST.MAPBOX.PADDING}));
+    });
+
+    it('keeps the map when its container collapses and refits the route when the container is back', () => {
+        // Given a mounted map framing a route
+        renderMap(buildProps({waypoints: buildWaypoints([START, STOP]), directionCoordinates: [...ROUTE]}));
+
+        // When the container collapses, as it does while the address page covers the form
+        reportContainerSize(COLLAPSED_CONTAINER_SIZE_ENTRY);
+
+        // Then the map stays, because a new one would load from scratch, and its camera doesn't move, because Mapbox can't handle a zero size
+        expect(mockMapRemoved).not.toHaveBeenCalled();
+        expect(mockFitBounds).not.toHaveBeenCalled();
+
+        // When the user comes back from the address page
+        reportContainerSize();
+
+        // Then the same map frames the route again
+        expect(mockMapCreated).toHaveBeenCalledTimes(1);
+        expect(mockFitBounds).toHaveBeenCalledTimes(1);
+        expect(mockFitBounds).toHaveBeenLastCalledWith(expectedBounds([START, STOP], ROUTE), expect.objectContaining({padding: CONST.MAPBOX.PADDING}));
+    });
+
+    it('replaces a hidden map after a token refresh once the container is back', () => {
+        // Given a map hidden behind the address page
+        const {rerender} = renderMap(buildProps());
+        reportContainerSize(COLLAPSED_CONTAINER_SIZE_ENTRY);
+
+        // When the token is refreshed while the container is still collapsed
+        rerender(<MapViewImpl {...buildProps({accessToken: 'refreshedToken'})} />);
+        reportContainerSize(COLLAPSED_CONTAINER_SIZE_ENTRY);
+
+        // Then the old map is removed, because its token expires, and no map is created yet, because Mapbox needs a real size for that
+        expect(mockMapRemoved).toHaveBeenCalledTimes(1);
+        expect(mockMapCreated).toHaveBeenCalledTimes(1);
+
+        // When the user comes back from the address page
+        reportContainerSize();
+
+        // Then a new map is created with the refreshed token
+        expect(mockMapCreated).toHaveBeenCalledTimes(2);
+        expect(mockMapCreated).toHaveBeenLastCalledWith('refreshedToken');
+    });
+
+    it('keeps a visible map after a token refresh', () => {
+        // Given a visible map
+        const {rerender} = renderMap(buildProps());
+
+        // When the token is refreshed, which makes the wrapper report its size again
+        rerender(<MapViewImpl {...buildProps({accessToken: 'refreshedToken'})} />);
+        reportContainerSize();
+
+        // Then the map is not replaced, because the user would see it reload
+        expect(mockMapRemoved).not.toHaveBeenCalled();
+        expect(mockMapCreated).toHaveBeenCalledTimes(1);
+    });
+
+    it('waits for a real size again when the token comes back', () => {
+        // Given a map that was removed because the token was cleared
+        const {rerender} = renderMap(buildProps());
+        rerender(<MapViewImpl {...buildProps({accessToken: ''})} />);
+        expect(mockMapRemoved).toHaveBeenCalledTimes(1);
+
+        // When a token arrives while the container is collapsed
+        rerender(<MapViewImpl {...buildProps()} />);
+        reportContainerSize(COLLAPSED_CONTAINER_SIZE_ENTRY);
+
+        // Then no map is created yet, because Mapbox needs a real size for that
+        expect(mockMapCreated).toHaveBeenCalledTimes(1);
+
+        // When the container gets a real size
+        reportContainerSize();
+
+        // Then the new map is created
+        expect(mockMapCreated).toHaveBeenCalledTimes(2);
     });
 
     it('pans with an animation when the current position arrives after the map mounted', () => {

@@ -83,10 +83,14 @@ function MapViewImpl({
     const [userInteractedWithMap, setUserInteractedWithMap] = useState(false);
     const [isWaypointsNextCenterTarget, setIsWaypointsNextCenterTarget] = useState(false);
     const [isHoveringDirection, setIsHoveringDirection] = useState(false);
-    // Mapbox corrupts its camera state when the map container is resized to zero (e.g. while a page
-    // transition collapses it), and every camera update throws afterwards. The map therefore mounts
-    // only while the container has a real size and unmounts whenever it collapses.
-    const [hasValidContainerSize, setHasValidContainerSize] = useState(false);
+    // The token the current map was created with. Mapbox needs a real container size to mount, but the map stays mounted
+    // when the container collapses later, so it doesn't load from scratch again.
+    const [mapToken, setMapToken] = useState<string | null>(null);
+    // The wrapper unmounts while the map is pending, so the next map has to wait for a real size again.
+    const isMapPending = isOffline || !accessToken;
+    if (isMapPending && mapToken) {
+        setMapToken(null);
+    }
     const containerRef = useRef<HTMLDivElement | null>(null);
     const setRef = (newRef: MapRef | null) => setMapRef(newRef);
     const shouldInitializeCurrentPosition = useRef(true);
@@ -276,8 +280,7 @@ function MapViewImpl({
         };
     }, [mapRef, preferredLocale, countryByIp]);
 
-    // Tracks the wrapper size so the map mounts when it appears and unmounts when it collapses.
-    // Re-runs when the wrapper can come into existence, i.e. once the map is no longer pending.
+    // Mounts the map once the wrapper has a real size.
     useEffect(() => {
         const node = containerRef.current;
         if (!node) {
@@ -286,7 +289,12 @@ function MapViewImpl({
 
         const observer = new ResizeObserver((entries) => {
             const {width, height} = entries.at(0)?.contentRect ?? {};
-            setHasValidContainerSize(!!width && !!height);
+            if (!width || !height) {
+                // Mapbox reads the token only on creation, so a hidden map with an old token is replaced.
+                setMapToken((currentToken) => (currentToken === accessToken ? currentToken : null));
+                return;
+            }
+            setMapToken((currentToken) => currentToken ?? accessToken);
         });
         observer.observe(node);
 
@@ -410,7 +418,7 @@ function MapViewImpl({
         setIsAlternateDirectionSelected?.(isAlternate);
     };
 
-    return !isOffline && !!accessToken && !!initialViewState ? (
+    return !isMapPending && !!initialViewState ? (
         <View
             style={[style, !interactive ? styles.pointerEventsNone : {}]}
             // A click on the map can pick a route, and the canvas it lands on has no label, so the map reports every click
@@ -422,7 +430,7 @@ function MapViewImpl({
                 ref={containerRef}
                 style={{position: 'relative', width: '100%', height: '100%', zIndex: -1}}
             >
-                {hasValidContainerSize && (
+                {!!mapToken && (
                     <Map
                         onDrag={onDrag}
                         onMoveEnd={saveViewState}
@@ -432,6 +440,8 @@ function MapViewImpl({
                         style={StyleUtils.getTextColorStyle(theme.mapAttributionText)}
                         mapStyle={styleURL}
                         interactive={interactive}
+                        // Mapbox's own resize handler doesn't skip a collapsed container, the ResizeObserver above does.
+                        trackResize={false}
                         interactiveLayerIds={interactiveLayerIds}
                         onClick={selectClickedDirection}
                         // Only the interactive route layers report hover, so the pointer cursor shows up exclusively when there is an alternate route to pick.
