@@ -18,7 +18,7 @@ import {getLatestErrorField} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
-import {addSMSDomainIfPhoneNumber} from '@libs/PhoneNumber';
+import {addSMSDomainIfPhoneNumber, isSMSSupportedPhoneNumber} from '@libs/PhoneNumber';
 import {expensifyLoginsSelector, getAlertContactMethod, getContactMethod} from '@libs/UserUtils';
 
 import CONST from '@src/CONST';
@@ -37,9 +37,15 @@ type DynamicUseContactMethodForAlertsPageProps = PlatformStackScreenProps<Settin
 function DynamicUseContactMethodForAlertsPage({route}: DynamicUseContactMethodForAlertsPageProps) {
     const {translate, formatPhoneNumber} = useLocalize();
     const contactMethod = addSMSDomainIfPhoneNumber(route.params.contactMethod);
+    const useWhatsApp = route.params.useWhatsApp === 'true';
+    const isPhone = Str.isSMSLogin(contactMethod);
+    const e164Phone = isPhone ? Str.removeSMSDomain(contactMethod) : '';
     const [primaryLogin] = useOnyx(ONYXKEYS.ACCOUNT, {selector: primaryLoginSelector});
     const [defaultEmail] = useOnyx(ONYXKEYS.SESSION, {selector: emailSelector});
     const [loginList] = useOnyx(ONYXKEYS.LOGINS, {selector: expensifyLoginsSelector});
+    const [whatsAppPhoneValue] = useOnyx(ONYXKEYS.NVP_WHATSAPP_PHONES, {
+        selector: (whatsAppPhones) => (isPhone && whatsAppPhones && Object.prototype.hasOwnProperty.call(whatsAppPhones, e164Phone) ? whatsAppPhones[e164Phone] : undefined),
+    });
     const [isLoadingReportData = true] = useOnyx(ONYXKEYS.IS_LOADING_REPORT_DATA);
     const listPath = useDynamicBackPath(DYNAMIC_ROUTES.USE_CONTACT_METHOD_FOR_ALERTS.path);
     const defaultContactMethod = getContactMethod(primaryLogin, defaultEmail);
@@ -52,7 +58,9 @@ function DynamicUseContactMethodForAlertsPage({route}: DynamicUseContactMethodFo
     const hasLoginDataRef = useRef(hasLoginData);
     const alertLoginError = getLatestErrorField(loginData, 'alertLogin');
     const alertContactMethod = getAlertContactMethod(loginList, defaultEmail);
-    const isAlertContactMethod = !!alertContactMethod && Str.caseInsensitiveEquals(alertContactMethod, contactMethod);
+    const isPhoneConnectedToWhatsApp = whatsAppPhoneValue !== undefined;
+    const isAlertChannelMatch = useWhatsApp ? whatsAppPhoneValue === true : whatsAppPhoneValue !== true;
+    const isAlertContactMethod = !!alertContactMethod && Str.caseInsensitiveEquals(alertContactMethod, contactMethod) && isAlertChannelMatch;
 
     useEffect(() => {
         hasLoginDataRef.current = hasLoginData;
@@ -81,7 +89,8 @@ function DynamicUseContactMethodForAlertsPage({route}: DynamicUseContactMethodFo
     }
 
     // Opening the form sends a magic code to the owner's default contact method, which a copilot or a locked account can't use
-    const canUseForAlerts = isBetaEnabled(CONST.BETAS.SMS_CARD_ALERTS) && !isActingAsDelegate && !isAccountLocked && !!loginData?.validatedDate;
+    const isValidAlertChannel = useWhatsApp ? isPhone && isPhoneConnectedToWhatsApp : !isPhone || isSMSSupportedPhoneNumber(contactMethod);
+    const canUseForAlerts = isBetaEnabled(CONST.BETAS.SMS_CARD_ALERTS) && !isActingAsDelegate && !isAccountLocked && !!loginData?.validatedDate && isValidAlertChannel;
     if (!canUseForAlerts) {
         return (
             <ScreenWrapper testID="DynamicUseContactMethodForAlertsPage">
@@ -100,6 +109,8 @@ function DynamicUseContactMethodForAlertsPage({route}: DynamicUseContactMethodFo
         return <FullscreenLoadingIndicator onGoBack={() => Navigation.goBack(listPath)} />;
     }
 
+    const targetUseWhatsApp = isPhone && (useWhatsApp || isPhoneConnectedToWhatsApp) ? useWhatsApp : undefined;
+
     return (
         <ValidateCodeActionContent
             title={translate('delegate.makeSureItIsYou')}
@@ -109,7 +120,7 @@ function DynamicUseContactMethodForAlertsPage({route}: DynamicUseContactMethodFo
             shouldMaskDescription
             validateCodeActionErrorField="alertLogin"
             validateError={alertLoginError}
-            handleSubmitForm={(validateCode) => setAlertContactMethod(contactMethod, validateCode, defaultEmail, alertContactMethod)}
+            handleSubmitForm={(validateCode) => setAlertContactMethod(contactMethod, validateCode, defaultEmail, alertContactMethod, targetUseWhatsApp)}
             isLoading={!!loginData.pendingFields?.alertLogin}
             clearError={() => dismissContactMethodError(contactMethod, ['alertLogin'])}
             onClose={() => Navigation.goBack(listPath)}

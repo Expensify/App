@@ -1,3 +1,4 @@
+import CheckboxWithLabel from '@components/CheckboxWithLabel';
 import DelegateNoAccessWrapper from '@components/DelegateNoAccessWrapper';
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
@@ -11,16 +12,24 @@ import TextInput from '@components/TextInput';
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import usePermissions from '@hooks/usePermissions';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {addErrorMessage, getLatestErrorField} from '@libs/ErrorUtils';
 import {getPhoneLogin, validateNumber} from '@libs/LoginUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
-import {addSMSDomainIfPhoneNumber} from '@libs/PhoneNumber';
+import {addSMSDomainIfPhoneNumber, isSMSSupportedPhoneNumber} from '@libs/PhoneNumber';
 import {expensifyLoginsSelector} from '@libs/UserUtils';
 
-import {addNewContactMethod, clearContactMethod, clearUnvalidatedNewContactMethodAction, setServerErrorsOnForm, updateIsVerifiedValidateActionCode} from '@userActions/User';
+import {
+    addNewContactMethod,
+    clearContactMethod,
+    clearUnvalidatedNewContactMethodAction,
+    setContactMethodWhatsAppPreference,
+    setServerErrorsOnForm,
+    updateIsVerifiedValidateActionCode,
+} from '@userActions/User';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -30,14 +39,21 @@ import type {Errors} from '@src/types/onyx/OnyxCommon';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import {Str} from 'expensify-common';
-import React, {useEffect, useRef} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
+
+type WhatsAppDeliveryMode = 'none' | 'optional' | 'required';
 
 function DynamicNewContactMethodPage() {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
+    const {isBetaEnabled} = usePermissions();
+    const isAlertContactMethodEnabled = isBetaEnabled(CONST.BETAS.SMS_CARD_ALERTS);
     const loginInputRef = useRef<AnimatedTextInputRef>(null);
+    const [whatsAppDeliveryMode, setWhatsAppDeliveryMode] = useState<WhatsAppDeliveryMode>('none');
+    const [sendViaWhatsApp, setSendViaWhatsApp] = useState(false);
     const [loginList] = useOnyx(ONYXKEYS.LOGINS, {selector: expensifyLoginsSelector});
+    const [whatsAppPhones] = useOnyx(ONYXKEYS.NVP_WHATSAPP_PHONES);
     const [countryCode = CONST.DEFAULT_COUNTRY_CODE] = useOnyx(ONYXKEYS.COUNTRY_CODE);
     const [pendingContactAction] = useOnyx(ONYXKEYS.PENDING_CONTACT_ACTION);
     const [validateActionCode] = useOnyx(ONYXKEYS.VALIDATE_ACTION_CODE);
@@ -72,11 +88,43 @@ function DynamicNewContactMethodPage() {
         };
     }, [loginList]);
 
+    const updateWhatsAppAvailability = (value: unknown) => {
+        const validatedPhone = typeof value === 'string' ? validateNumber(getPhoneLogin(value, countryCode)) : '';
+        if (!validatedPhone) {
+            setWhatsAppDeliveryMode('none');
+            setSendViaWhatsApp(false);
+            return;
+        }
+        const isSMSSupported = isSMSSupportedPhoneNumber(validatedPhone);
+        setWhatsAppDeliveryMode(isSMSSupported ? 'optional' : 'required');
+        if (!isSMSSupported) {
+            setSendViaWhatsApp(false);
+        }
+    };
+
+    const canAddWhatsAppForExistingPhone = (validatedPhone: string) => {
+        if (!isAlertContactMethodEnabled || !validatedPhone || !loginList?.[validatedPhone]?.validatedDate) {
+            return false;
+        }
+        const e164Phone = Str.removeSMSDomain(validatedPhone);
+        if (whatsAppPhones && Object.prototype.hasOwnProperty.call(whatsAppPhones, e164Phone)) {
+            return false;
+        }
+        return !isSMSSupportedPhoneNumber(validatedPhone) || sendViaWhatsApp;
+    };
+
     const handleAddSecondaryLogin = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.NEW_CONTACT_METHOD_FORM>) => {
         const phoneLogin = getPhoneLogin(values.phoneOrEmail, countryCode);
         const validateIfNumber = validateNumber(phoneLogin);
         const submitDetail = (validateIfNumber || values.phoneOrEmail).trim().toLowerCase();
-        addNewContactMethod(submitDetail, pendingContactAction?.validateActionCode ?? '');
+        if (canAddWhatsAppForExistingPhone(validateIfNumber)) {
+            setContactMethodWhatsAppPreference(validateIfNumber, true);
+            Navigation.goBack(listPath);
+            return;
+        }
+        const isWhatsAppOnlyPhone = !!validateIfNumber && !isSMSSupportedPhoneNumber(validateIfNumber);
+        const shouldSendViaWhatsApp = isAlertContactMethodEnabled && !!validateIfNumber && (isWhatsAppOnlyPhone || sendViaWhatsApp);
+        addNewContactMethod(submitDetail, pendingContactAction?.validateActionCode ?? '', shouldSendViaWhatsApp);
     };
 
     const validate = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.NEW_CONTACT_METHOD_FORM>): Errors => {
@@ -95,7 +143,7 @@ function DynamicNewContactMethodPage() {
             addErrorMessage(errors, 'phoneOrEmail', translate('contacts.genericFailureMessages.invalidContactMethod'));
         }
 
-        if (!!values.phoneOrEmail && loginList?.[validateIfNumber || values.phoneOrEmail.toLowerCase()]) {
+        if (!!values.phoneOrEmail && loginList?.[validateIfNumber || values.phoneOrEmail.toLowerCase()] && !canAddWhatsAppForExistingPhone(validateIfNumber)) {
             addErrorMessage(errors, 'phoneOrEmail', translate('contacts.genericFailureMessages.enteredMethodIsAlreadySubmitted'));
         }
 
@@ -156,7 +204,22 @@ function DynamicNewContactMethodPage() {
                             inputID={INPUT_IDS.PHONE_OR_EMAIL}
                             autoCapitalize="none"
                             enterKeyHint="done"
+                            onValueChange={updateWhatsAppAvailability}
                         />
+                        {isAlertContactMethodEnabled && whatsAppDeliveryMode === 'optional' && (
+                            <View style={styles.mt4}>
+                                <CheckboxWithLabel
+                                    accessibilityLabel={translate('contacts.sendCodeViaWhatsApp')}
+                                    value={sendViaWhatsApp}
+                                    onInputChange={(checked) => setSendViaWhatsApp(!!checked)}
+                                    label={translate('contacts.sendCodeViaWhatsApp')}
+                                />
+                                <Text style={[styles.textLabelSupporting, styles.mt2]}>{translate('contacts.whatsAppDisclosure')}</Text>
+                            </View>
+                        )}
+                        {isAlertContactMethodEnabled && whatsAppDeliveryMode === 'required' && (
+                            <Text style={[styles.textLabelSupporting, styles.mt2]}>{translate('contacts.whatsAppOnlyDisclosure')}</Text>
+                        )}
                     </View>
                 </FormProvider>
             </DelegateNoAccessWrapper>

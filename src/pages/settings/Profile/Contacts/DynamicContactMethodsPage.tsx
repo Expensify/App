@@ -49,6 +49,8 @@ function DynamicContactMethodsPage() {
     const isAlertContactMethodEnabled = isBetaEnabled(CONST.BETAS.SMS_CARD_ALERTS);
 
     const options = isAlertContactMethodEnabled ? [] : getContactMethodsOptions(translate, formatPhoneNumber, loginList, session?.email);
+    const baseHelpText = translate('contacts.helpText', {email: CONST.EMAIL.RECEIPTS});
+    const helpText = isAlertContactMethodEnabled ? `${baseHelpText} ${translate('contacts.whatsAppHelpText')}` : baseHelpText;
 
     const addNewContactMethod = () => {
         if (isActingAsDelegate) {
@@ -75,7 +77,7 @@ function DynamicContactMethodsPage() {
             <HeaderWithBackButtonAndTitle title={translate('contacts.contactMethods')} />
             <ScrollView contentContainerStyle={styles.flexGrow1}>
                 <View style={[styles.ph5, styles.mv3, styles.flexRow, styles.flexWrap]}>
-                    <RenderHTML html={translate('contacts.helpText', {email: CONST.EMAIL.RECEIPTS})} />
+                    <RenderHTML html={helpText} />
                 </View>
                 {isAlertContactMethodEnabled && <ContactMethodList />}
                 {options.map(

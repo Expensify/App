@@ -9,6 +9,9 @@ import {Str} from 'expensify-common';
 // Enough for about 7,500 device contacts, which need about two entries each
 const MAX_CACHED_PHONE_NUMBERS = 15000;
 
+// Countries where outbound SMS verification and alerts are supported; phones outside this allowlist use WhatsApp.
+const SMS_SUPPORTED_COUNTRIES: ReadonlySet<string> = new Set([CONST.COUNTRY.US]);
+
 /**
  * Parsed numbers, by input. Parsing is slow, and the device contact import parses every contact's number again each time
  * a contact list screen gains focus. A result depends only on its input and on the phone number metadata bundled with the
@@ -116,4 +119,13 @@ function addSMSDomainIfPhoneNumber(login = ''): string {
     return login;
 }
 
-export {parsePhoneNumber, addSMSDomainIfPhoneNumber};
+/**
+ * Returns whether the phone number belongs to a country where outbound SMS is supported.
+ */
+function isSMSSupportedPhoneNumber(phoneNumber: string): boolean {
+    const e164Phone = Str.isSMSLogin(phoneNumber) ? Str.removeSMSDomain(phoneNumber) : phoneNumber;
+    const parsedPhoneNumber = parsePhoneNumber(e164Phone);
+    return parsedPhoneNumber.possible && SMS_SUPPORTED_COUNTRIES.has(parsedPhoneNumber.regionCode ?? '');
+}
+
+export {parsePhoneNumber, addSMSDomainIfPhoneNumber, isSMSSupportedPhoneNumber};

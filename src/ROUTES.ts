@@ -168,7 +168,8 @@ const DYNAMIC_ROUTES = {
     USE_CONTACT_METHOD_FOR_ALERTS: {
         path: ':contactMethod/use-for-alerts',
         entryScreens: [SCREENS.SETTINGS.PROFILE.DYNAMIC_CONTACT_METHODS],
-        getRoute: (contactMethod: string) => `${encodeURIComponent(contactMethod)}/use-for-alerts` as const,
+        getRoute: (contactMethod: string, useWhatsApp?: boolean) => getUrlWithParams(`${encodeURIComponent(contactMethod)}/use-for-alerts`, {useWhatsApp: useWhatsApp ? 'true' : undefined}),
+        queryParams: ['useWhatsApp'],
     },
     NEW_CONTACT_METHOD: {
         path: 'new-contact-method',

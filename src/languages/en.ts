@@ -2929,6 +2929,7 @@ const translations = {
             deleteContactMethod: 'Failed to delete contact method. Please reach out to Concierge for help.',
             setDefaultContactMethod: 'Failed to set a new default contact method. Please reach out to Concierge for help.',
             setAlertContactMethod: 'Error updating contact method. Please try again.',
+            setWhatsAppPreference: 'Error updating contact method. Please try again.',
             addContactMethod: 'Failed to add this contact method. Please reach out to Concierge for help.',
             enteredMethodIsAlreadySubmitted: 'This contact method already exists',
             passwordRequired: 'password required.',
@@ -2946,6 +2947,11 @@ const translations = {
         usedForNotificationsAndAlerts: `Used for notifications and <a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">time-sensitive alerts</a>`,
         // @context Menu item that makes this contact method get time-sensitive alerts. Alerts are a subset of notifications, so translate “alerts” and “notifications” with different words, and use the same word for “alerts” in every string about them.
         useForAlerts: 'Use for alerts',
+        whatsApp: 'WhatsApp',
+        whatsAppHelpText: 'You can also connect a phone number via WhatsApp to send receipts and receive alerts.',
+        sendCodeViaWhatsApp: 'Send code via WhatsApp',
+        whatsAppDisclosure: "We'll send your verification code and alerts to this number on WhatsApp instead of SMS. You can switch back anytime.",
+        whatsAppOnlyDisclosure: 'Verification codes and alerts for this country are sent via WhatsApp.',
         goBackContactMethods: 'Go back to contact methods',
         integrationServerLogin: {
             title: 'Integrations',

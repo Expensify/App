@@ -1,10 +1,12 @@
-import {act, render, screen, waitFor, within} from '@testing-library/react-native';
+import {act, fireEvent, render, screen, waitFor, within} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
+import * as UserActions from '@libs/actions/User';
 import {translate} from '@libs/Localize';
+import Navigation from '@libs/Navigation/Navigation';
 
 import DynamicContactMethodsPage from '@pages/settings/Profile/Contacts/DynamicContactMethodsPage';
 
@@ -31,9 +33,18 @@ jest.mock('@libs/Navigation/Navigation', () => ({
     getActiveRoute: jest.fn(() => ''),
     getActiveRouteWithoutParams: jest.fn(() => ''),
     isNavigationReady: jest.fn(() => Promise.resolve()),
+    isTopmostRouteModalScreen: jest.fn(() => false),
 }));
 
 jest.mock('@hooks/useDynamicBackPath', () => jest.fn(() => ''));
+jest.mock('@hooks/useConfirmRemoveContactMethod', () => () => jest.fn(() => Promise.resolve(true)));
+jest.mock('@userActions/Modal', () => {
+    const actual = jest.requireActual<Record<string, unknown>>('@userActions/Modal');
+    return {
+        ...actual,
+        close: (callback?: () => void) => callback?.(),
+    };
+});
 
 // Mock RenderHTML component
 jest.mock('@components/RenderHTML', () => {
@@ -243,5 +254,166 @@ describe('DynamicContactMethodsPage', () => {
 
         // Then the restricted switch message is no longer shown
         expect(screen.queryByText(restrictedMessage)).toBeNull();
+    });
+
+    it('appends the WhatsApp intro copy only when smsCardAlerts beta is enabled', async () => {
+        // Given a user without the smsCardAlerts beta
+        const defaultEmail = 'default@example.com';
+        await Onyx.merge(ONYXKEYS.SESSION, {email: defaultEmail});
+        await Onyx.merge(ONYXKEYS.LOGINS, {
+            [`1_${defaultEmail}`]: {partnerID: 1, partnerUserID: defaultEmail, validatedDate: '2024-01-01'},
+        });
+        await waitForBatchedUpdates();
+
+        // When the contact methods page is rendered without the beta
+        renderPage();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the WhatsApp intro sentence is not appended
+        const whatsAppHelpText = translate(CONST.LOCALES.EN, 'contacts.whatsAppHelpText');
+        expect(screen.queryByText(new RegExp(whatsAppHelpText))).toBeNull();
+
+        // When the smsCardAlerts beta is enabled
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.BETAS, [CONST.BETAS.SMS_CARD_ALERTS]);
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the WhatsApp intro sentence is appended to the existing help text
+        expect(screen.getByText(new RegExp(whatsAppHelpText))).toBeOnTheScreen();
+    });
+
+    it('renders WhatsApp as a separate Alerts-only row without Set as default, keeps plain phone rows clean, and hides Use for alerts on non-US phones', async () => {
+        // Given a beta user with a default email, a verified US phone connected to WhatsApp (inactive alerts), and a verified non-US phone with active WhatsApp alerts
+        const defaultEmail = 'default@example.com';
+        const usE164 = '+14155550199';
+        const nonUsE164 = '+16475551234';
+        const usPhone = `${usE164}${CONST.SMS.DOMAIN}`;
+        const nonUsPhone = `${nonUsE164}${CONST.SMS.DOMAIN}`;
+        const toggleSpy = jest.spyOn(UserActions, 'setContactMethodWhatsAppPreference').mockImplementation(jest.fn());
+        const deleteSpy = jest.spyOn(UserActions, 'deleteContactMethod').mockImplementation(jest.fn());
+        jest.mocked(Navigation.navigate).mockClear();
+
+        await Onyx.merge(ONYXKEYS.BETAS, [CONST.BETAS.SMS_CARD_ALERTS]);
+        await Onyx.merge(ONYXKEYS.SESSION, {email: defaultEmail});
+        await Onyx.merge(ONYXKEYS.LOGINS, {
+            [`1_${defaultEmail}`]: {partnerID: 1, partnerUserID: defaultEmail, validatedDate: '2024-01-01'},
+            [`1_${usPhone}`]: {partnerID: 1, partnerUserID: usPhone, validatedDate: '2024-01-02'},
+            [`1_${nonUsPhone}`]: {partnerID: 1, partnerUserID: nonUsPhone, validatedDate: '2024-01-03', additionalData: {isAlertLogin: true}},
+        });
+        await Onyx.merge(ONYXKEYS.NVP_WHATSAPP_PHONES, {[usE164]: false, [nonUsE164]: true});
+        await waitForBatchedUpdates();
+
+        try {
+            // When the contact methods page is rendered
+            renderPage();
+            await waitForBatchedUpdatesWithAct();
+
+            // Then two separate "WhatsApp" rows appear (no phone number on them) and exactly one Alerts badge is shown (on the active WhatsApp row)
+            expect(screen.getAllByText(translate(CONST.LOCALES.EN, 'contacts.whatsApp'))).toHaveLength(2);
+            expect(screen.getAllByText(translate(CONST.LOCALES.EN, 'contacts.alerts'))).toHaveLength(1);
+
+            // Row order: [0] default email (no menu? has Use for alerts), [1] active non-US WhatsApp row, [2] plain US phone, [3] inactive US WhatsApp row, [4] plain non-US phone
+            const moreButtons = screen.getAllByLabelText(translate(CONST.LOCALES.EN, 'common.more'));
+            expect(moreButtons).toHaveLength(5);
+
+            // When opening the active WhatsApp row's menu ([1])
+            fireEvent.press(moreButtons[1], {nativeEvent: {}});
+            await waitForBatchedUpdatesWithAct();
+
+            // Then it never shows Set as default or Use for alerts, and Remove disconnects WhatsApp without deleting the underlying phone login
+            expect(screen.queryByText(translate(CONST.LOCALES.EN, 'contacts.setAsDefault'))).toBeNull();
+            expect(screen.queryByText(translate(CONST.LOCALES.EN, 'contacts.useForAlerts'))).toBeNull();
+            fireEvent.press(screen.getByText(translate(CONST.LOCALES.EN, 'common.remove')), {nativeEvent: {}});
+            await waitForBatchedUpdatesWithAct();
+            expect(toggleSpy).toHaveBeenCalledWith(nonUsPhone, false, true, true);
+            expect(deleteSpy).not.toHaveBeenCalled();
+
+            // When opening the plain non-US phone row's menu ([4])
+            fireEvent.press(moreButtons[4], {nativeEvent: {}});
+            await waitForBatchedUpdatesWithAct();
+
+            // Then it hides Use for alerts (non-US alerts go via WhatsApp) while keeping Set as default
+            expect(screen.getByText(translate(CONST.LOCALES.EN, 'contacts.setAsDefault'))).toBeOnTheScreen();
+            expect(screen.queryByText(translate(CONST.LOCALES.EN, 'contacts.useForAlerts'))).toBeNull();
+
+            // When opening the inactive US WhatsApp row's menu ([3]) and pressing Use for alerts
+            fireEvent.press(moreButtons[3], {nativeEvent: {}});
+            await waitForBatchedUpdatesWithAct();
+            fireEvent.press(screen.getByText(translate(CONST.LOCALES.EN, 'contacts.useForAlerts')), {nativeEvent: {}});
+            await waitForBatchedUpdatesWithAct();
+
+            // Then it navigates to USE_CONTACT_METHOD_FOR_ALERTS with useWhatsApp=true
+            expect(Navigation.navigate).toHaveBeenCalledWith(expect.stringContaining('useWhatsApp=true'));
+        } finally {
+            toggleSpy.mockRestore();
+            deleteSpy.mockRestore();
+        }
+    });
+
+    it('displays and dismisses whatsAppPreference errors on the surviving plain phone row when no WhatsApp row exists', async () => {
+        // Given a beta user whose attempt to connect WhatsApp on an existing phone failed and rolled back nvp_whatsAppPhones
+        const defaultEmail = 'default@example.com';
+        const usPhone = `+14155550199${CONST.SMS.DOMAIN}`;
+        const errorKey = 1;
+        const errorMessage = 'Failed to connect WhatsApp';
+
+        await Onyx.merge(ONYXKEYS.BETAS, [CONST.BETAS.SMS_CARD_ALERTS]);
+        await Onyx.merge(ONYXKEYS.SESSION, {email: defaultEmail});
+        await Onyx.merge(ONYXKEYS.LOGINS, {
+            [`1_${defaultEmail}`]: {partnerID: 1, partnerUserID: defaultEmail, validatedDate: '2024-01-01'},
+            [`1_${usPhone}`]: {
+                partnerID: 1,
+                partnerUserID: usPhone,
+                validatedDate: '2024-01-02',
+                errorFields: {whatsAppPreference: {[errorKey]: errorMessage}},
+            },
+        });
+        await waitForBatchedUpdates();
+
+        // When the contact methods page is rendered
+        renderPage();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the plain phone row surfaces the error and allows dismissing it
+        expect(screen.getByText(errorMessage)).toBeOnTheScreen();
+        fireEvent.press(screen.getByLabelText(translate(CONST.LOCALES.EN, 'common.dismiss')));
+        await waitForBatchedUpdatesWithAct();
+
+        expect(screen.queryByText(errorMessage)).toBeNull();
+        expect(screen.queryByTestId('contact-method-indicator')).toBeNull();
+    });
+
+    it('passes shouldClearAlertLogin=false when removing a default-fallback WhatsApp row with no explicit isAlertLogin flag', async () => {
+        // Given a beta user whose default login is a WhatsApp-connected phone with no explicit isAlertLogin flag
+        const defaultE164 = '+14155550199';
+        const defaultPhone = `${defaultE164}${CONST.SMS.DOMAIN}`;
+        const toggleSpy = jest.spyOn(UserActions, 'setContactMethodWhatsAppPreference').mockImplementation(jest.fn());
+
+        await Onyx.merge(ONYXKEYS.BETAS, [CONST.BETAS.SMS_CARD_ALERTS]);
+        await Onyx.merge(ONYXKEYS.SESSION, {email: defaultPhone});
+        await Onyx.merge(ONYXKEYS.LOGINS, {
+            [`1_${defaultPhone}`]: {partnerID: 1, partnerUserID: defaultPhone, validatedDate: '2024-01-01'},
+        });
+        await Onyx.merge(ONYXKEYS.NVP_WHATSAPP_PHONES, {[defaultE164]: true});
+        await waitForBatchedUpdates();
+
+        try {
+            // When the user removes the WhatsApp row
+            renderPage();
+            await waitForBatchedUpdatesWithAct();
+
+            const moreButtons = screen.getAllByLabelText(translate(CONST.LOCALES.EN, 'common.more'));
+            // Row [0] is the default plain phone row (has Use for alerts); row [1] is the active WhatsApp row (has Remove)
+            fireEvent.press(moreButtons[1], {nativeEvent: {}});
+            await waitForBatchedUpdatesWithAct();
+            fireEvent.press(screen.getByText(translate(CONST.LOCALES.EN, 'common.remove')), {nativeEvent: {}});
+            await waitForBatchedUpdatesWithAct();
+
+            // Then shouldClearAlertLogin is false (so failureData will not fabricate isAlertLogin: true) while preserving previousWhatsAppPreference=true
+            expect(toggleSpy).toHaveBeenCalledWith(defaultPhone, false, false, true);
+        } finally {
+            toggleSpy.mockRestore();
+        }
     });
 });

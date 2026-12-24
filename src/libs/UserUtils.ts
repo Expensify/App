@@ -343,6 +343,15 @@ type ContactMethodListOption = ContactMethodOption & {
     isDefault: boolean;
     isAlert: boolean;
     isValidated: boolean;
+
+    /** True for the synthetic Alerts-only WhatsApp row paired with a WhatsApp-connected validated phone login */
+    isWhatsApp?: boolean;
+
+    /** True on a plain phone row that currently has a paired WhatsApp row */
+    hasWhatsAppRow?: boolean;
+
+    /** Exact stored value from nvp_whatsAppPhones for a WhatsApp row, used to roll back a failed removal */
+    whatsAppPreference?: boolean;
 };
 
 /**
@@ -353,23 +362,66 @@ function getContactMethodListOptions(
     formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
     loginList: LoginList | undefined,
     defaultEmail: string | undefined,
+    whatsAppPhones?: Record<string, boolean>,
 ): ContactMethodListOption[] {
     const alertContactMethod = getAlertContactMethod(loginList, defaultEmail);
-    const options: ContactMethodListOption[] = getContactMethodsOptions(translate, formatPhoneNumber, loginList, defaultEmail)
-        .filter((option): option is ContactMethodOption => !!option)
-        .map((option) => {
-            const isDefault = !!defaultEmail && Str.caseInsensitiveEquals(option.partnerUserID, defaultEmail);
-            const isAlert = !!alertContactMethod && Str.caseInsensitiveEquals(option.partnerUserID, alertContactMethod);
-            let description = option.description;
-            if (isDefault && isAlert) {
-                description = translate('contacts.usedForNotificationsAndAlerts');
-            } else if (isAlert) {
-                description = translate('contacts.usedForAlerts');
-            } else if (isDefault) {
-                description = translate('contacts.usedForNotifications');
-            }
-            return {...option, description, isDefault, isAlert, isValidated: !!loginList?.[option.partnerUserID]?.validatedDate};
+    const options: ContactMethodListOption[] = [];
+
+    for (const option of getContactMethodsOptions(translate, formatPhoneNumber, loginList, defaultEmail)) {
+        if (!option) {
+            continue;
+        }
+        const login = loginList?.[option.partnerUserID];
+        const isDefault = !!defaultEmail && Str.caseInsensitiveEquals(option.partnerUserID, defaultEmail);
+        const isAlertLogin = !!alertContactMethod && Str.caseInsensitiveEquals(option.partnerUserID, alertContactMethod);
+        const isValidated = !!login?.validatedDate;
+        const isPhone = Str.isSMSLogin(option.partnerUserID);
+        const e164Phone = isPhone ? Str.removeSMSDomain(option.partnerUserID) : '';
+        const hasWhatsAppRow = isValidated && isPhone && !!whatsAppPhones && Object.prototype.hasOwnProperty.call(whatsAppPhones, e164Phone);
+        const isWhatsAppAlert = hasWhatsAppRow && isAlertLogin && whatsAppPhones[e164Phone] === true;
+        const isPlainRowAlert = isAlertLogin && !isWhatsAppAlert;
+
+        let description = option.description;
+        if (isDefault && isPlainRowAlert) {
+            description = translate('contacts.usedForNotificationsAndAlerts');
+        } else if (isPlainRowAlert) {
+            description = translate('contacts.usedForAlerts');
+        } else if (isDefault) {
+            description = translate('contacts.usedForNotifications');
+        }
+
+        let plainIndicator = option.indicator;
+        if (hasWhatsAppRow && option.indicator === CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR) {
+            const hasNonWhatsAppError = Object.entries(login?.errorFields ?? {}).some(([field, errorField]) => field !== 'whatsAppPreference' && !isEmptyObject(errorField));
+            plainIndicator = hasNonWhatsAppError ? CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR : undefined;
+        }
+
+        options.push({
+            ...option,
+            indicator: plainIndicator,
+            description,
+            isDefault,
+            isAlert: isPlainRowAlert,
+            isValidated,
+            ...(hasWhatsAppRow ? {hasWhatsAppRow: true} : {}),
         });
+
+        if (hasWhatsAppRow) {
+            const hasWhatsAppError = !isEmptyObject(login?.errorFields?.whatsAppPreference);
+            options.push({
+                partnerUserID: option.partnerUserID,
+                menuItemTitle: translate('contacts.whatsApp'),
+                description: isWhatsAppAlert ? translate('contacts.usedForAlerts') : '',
+                indicator: hasWhatsAppError ? CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR : undefined,
+                pendingAction: login?.pendingFields?.whatsAppPreference ?? undefined,
+                isDefault: false,
+                isAlert: isWhatsAppAlert,
+                isValidated: true,
+                isWhatsApp: true,
+                whatsAppPreference: whatsAppPhones[e164Phone],
+            });
+        }
+    }
 
     // The sort is stable, so the other contact methods keep their order
     const getRank = (option: ContactMethodListOption) => {

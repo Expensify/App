@@ -165,17 +165,23 @@ describe('maskOnyxState', () => {
         }
     });
 
-    it.each([false, true])('removes sensitive dynamic form answers entirely when masking is %s', (isMaskingEnabled) => {
-        // Given the per-form sensitive values written by saveSensitiveAnswers instead of persisted drafts
-        const sensitiveAnswers: DynamicFormSensitiveAnswers = {[ONYXKEYS.FORMS.DYNAMIC_FORM_LIST_ITEM_FORM]: {ssn: 'private-social-security-number'}};
-        const input = {[ONYXKEYS.RAM_ONLY_DYNAMIC_FORM_SENSITIVE_ANSWERS]: sensitiveAnswers, [ONYXKEYS.CURRENT_DATE]: '2024-01-01'};
+    const sensitiveAnswers: DynamicFormSensitiveAnswers = {[ONYXKEYS.FORMS.DYNAMIC_FORM_LIST_ITEM_FORM]: {ssn: 'private-social-security-number'}};
+    const whatsAppPhone = '+16475551234';
+    it.each([
+        ['dynamic form sensitive answers', ONYXKEYS.RAM_ONLY_DYNAMIC_FORM_SENSITIVE_ANSWERS, sensitiveAnswers, 'private-social-security-number', false],
+        ['dynamic form sensitive answers', ONYXKEYS.RAM_ONLY_DYNAMIC_FORM_SENSITIVE_ANSWERS, sensitiveAnswers, 'private-social-security-number', true],
+        ['nvp_whatsAppPhones', ONYXKEYS.NVP_WHATSAPP_PHONES, {[whatsAppPhone]: true}, whatsAppPhone, false],
+        ['nvp_whatsAppPhones', ONYXKEYS.NVP_WHATSAPP_PHONES, {[whatsAppPhone]: true}, whatsAppPhone, true],
+    ])('removes %s entirely when masking is %s', (_label, key, value, sensitiveFragment, isMaskingEnabled) => {
+        // Given a key holding sensitive values or raw E.164 phone keys that must never appear in exports
+        const input = {[key]: value, [ONYXKEYS.CURRENT_DATE]: '2024-01-01'};
 
         // When the export runs with either toggle state, since removal must precede optional redaction
         const result = maskOnyxState(input, isMaskingEnabled);
 
-        // Then the sensitive key is absent rather than present with masked or undefined answers
-        expect(result).not.toHaveProperty(ONYXKEYS.RAM_ONLY_DYNAMIC_FORM_SENSITIVE_ANSWERS);
-        expect(JSON.stringify(result)).not.toContain('private-social-security-number');
+        // Then the sensitive key is absent rather than present with masked or raw values
+        expect(result).not.toHaveProperty(key);
+        expect(JSON.stringify(result)).not.toContain(sensitiveFragment);
         expect(result[ONYXKEYS.CURRENT_DATE]).toBe(input[ONYXKEYS.CURRENT_DATE]);
     });
 
@@ -914,6 +920,7 @@ describe('Onyx key export coverage', () => {
             ONYXKEYS.MAPBOX_ACCESS_TOKEN,
             ONYXKEYS.NVP_PRIVATE_STRIPE_CUSTOMER_ID,
             ONYXKEYS.NVP_PRIVATE_PUSH_NOTIFICATION_ID,
+            ONYXKEYS.NVP_WHATSAPP_PHONES,
             ONYXKEYS.RAM_ONLY_PLAID_LINK_TOKEN,
             ONYXKEYS.ONFIDO_TOKEN,
             ONYXKEYS.ONFIDO_APPLICANT_ID,
