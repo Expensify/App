@@ -8,6 +8,7 @@ import {PressableWithFeedback} from '@components/Pressable';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import usePermissions from '@hooks/usePermissions';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -23,12 +24,15 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 
+import type {LayoutChangeEvent} from 'react-native';
 import type {ValueOf} from 'type-fest';
 
 import React from 'react';
 import {View} from 'react-native';
 import Onyx from 'react-native-onyx';
 
+import FlatNavTabBarItems from './FlatNavTabBarItems';
+import HomeTabButton from './HomeTabButton';
 import InboxTabButton from './InboxTabButton';
 import InsightsTabButton from './InsightsTabButton';
 import LeftNavigationTabBarScrollView from './LeftNavigationTabBarScrollView';
@@ -45,15 +49,20 @@ const WIDE_LAYOUT_ROW_COUNT = 7;
 type NavigationTabBarProps = {
     selectedTab: ValueOf<typeof NAVIGATION_TABS>;
     shouldShowFloatingButtons?: boolean;
+
+    /** Called with the layout of the narrow bar, which the More menu takes its width from */
+    onNarrowBarLayout?: (event: LayoutChangeEvent) => void;
 };
 
-function NavigationTabBar({selectedTab, shouldShowFloatingButtons = true}: NavigationTabBarProps) {
+function NavigationTabBar({selectedTab, shouldShowFloatingButtons = true, onNarrowBarLayout}: NavigationTabBarProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const [isDebugModeEnabled] = useOnyx(ONYXKEYS.IS_DEBUG_MODE_ENABLED);
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['ExpensifyAppIcon', 'Home']);
 
     const {shouldUseNarrowLayout, isInLandscapeMode} = useResponsiveLayout();
+    const {isBetaEnabled} = usePermissions();
+    const isFlatNavEnabled = isBetaEnabled(CONST.BETAS.FLAT_NAV);
 
     const StyleUtils = useStyleUtils();
 
@@ -173,40 +182,32 @@ function NavigationTabBar({selectedTab, shouldShowFloatingButtons = true}: Navig
             {shouldShowDebugTabView && <DebugTabView selectedTab={selectedTab} />}
             <View
                 style={[styles.navigationTabBarContainer, isInLandscapeMode && styles.navigationTabBarContainerLandscape]}
+                onLayout={onNarrowBarLayout}
                 testID="NavigationTabBar"
             >
-                <PressableWithFeedback
-                    onPress={navigateToNewDotHome}
-                    linkRoute={ROUTES.HOME}
-                    role={CONST.ROLE.TAB}
-                    accessibilityLabel={translate('common.home')}
-                    wrapperStyle={styles.navigationTabBarSlot}
-                    style={styles.navigationTabBarItem}
-                    sentryLabel={CONST.SENTRY_LABEL.NAVIGATION_TAB_BAR.HOME}
-                >
-                    <TabBarItem
-                        icon={expensifyIcons.Home}
-                        label={translate('common.home')}
-                        isSelected={selectedTab === NAVIGATION_TABS.HOME}
-                        numberOfLines={1}
-                    />
-                </PressableWithFeedback>
-                <InboxTabButton
-                    selectedTab={selectedTab}
-                    isWideLayout={false}
-                />
-                <SearchTabButton
-                    selectedTab={selectedTab}
-                    isWideLayout={false}
-                />
-                <InsightsTabButton
-                    selectedTab={selectedTab}
-                    isWideLayout={false}
-                />
-                <WorkspacesTabButton
-                    selectedTab={selectedTab}
-                    isWideLayout={false}
-                />
+                {isFlatNavEnabled ? (
+                    <FlatNavTabBarItems selectedTab={selectedTab} />
+                ) : (
+                    <>
+                        <HomeTabButton selectedTab={selectedTab} />
+                        <InboxTabButton
+                            selectedTab={selectedTab}
+                            isWideLayout={false}
+                        />
+                        <SearchTabButton
+                            selectedTab={selectedTab}
+                            isWideLayout={false}
+                        />
+                        <InsightsTabButton
+                            selectedTab={selectedTab}
+                            isWideLayout={false}
+                        />
+                        <WorkspacesTabButton
+                            selectedTab={selectedTab}
+                            isWideLayout={false}
+                        />
+                    </>
+                )}
             </View>
 
             {shouldShowFloatingButtons && (

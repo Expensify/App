@@ -825,6 +825,12 @@ const staticStyles = (theme: ThemeColors) =>
             marginHorizontal: -variables.floatingTabBarSelectedOverhang,
         },
 
+        // The room a smaller glyph beside a tab's glyph takes, kept on both sides where the glyph stays centered over its label.
+        navigationTabBarIconAccessory: {
+            width: variables.floatingTabBarIconAccessoryGap + variables.floatingTabBarIconAccessorySize,
+            paddingLeft: variables.floatingTabBarIconAccessoryGap,
+        },
+
         // The gap between the floating bar and the bottom edge of the screen.
         floatingTabBarBottomInset: {
             paddingBottom: variables.floatingTabBarBottomInset,

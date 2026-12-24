@@ -16,5 +16,11 @@ type TabBarHorizontalInsetParams = {
 /** Distance from each side of the window to the side of the bar. */
 type GetTabBarHorizontalInset = (params: TabBarHorizontalInsetParams) => number;
 
+/**
+ * How far above the bottom edge of the window the bar ends. Only UIKit lays the bar out as a column, and only the JS bar of
+ * narrow web changes height with the orientation.
+ */
+type GetTabBarTop = (bottomInset: number, isTabBarVertical?: boolean, isInLandscapeMode?: boolean) => number;
+
 export default NativeTabBarOptionsParams;
-export type {GetTabBarHorizontalInset};
+export type {GetTabBarHorizontalInset, GetTabBarTop};

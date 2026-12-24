@@ -1,13 +1,15 @@
 /**
- * The menu the More item of the flat nav native bar opens: Accounting, Saved, Insights and Workspaces, with the one the
+ * The menu the More item of the flat nav tab bar opens: Accounting, Saved, Insights and Workspaces, with the one the
  * user is on highlighted. It floats as a card just above the bar, drawn over the tabs rather than in a modal, so the bar
  * stays in view and takes taps while the menu is open.
  */
 import FloatingButtonGlass, {isFloatingButtonGlassAvailable} from '@components/FloatingButtonGlass';
 import FocusableMenuItem from '@components/FocusableMenuItem';
+import {DEFAULT_INSIGHTS_TAB_ROUTE} from '@components/Navigation/NavigationTabBar/getInsightsTabRoute';
 import getTabAccessibilityLabel from '@components/Navigation/NavigationTabBar/getTabAccessibilityLabel';
 import getTabIconFill from '@components/Navigation/NavigationTabBar/getTabIconFill';
 import useInsightsTabNavigation from '@components/Navigation/NavigationTabBar/useInsightsTabNavigation';
+import useSignedInLinkRoute from '@components/Navigation/NavigationTabBar/useSignedInLinkRoute';
 import {PressableWithoutFeedback} from '@components/Pressable';
 import ScrollView from '@components/ScrollView';
 
@@ -46,6 +48,8 @@ import variables from '@styles/variables';
 import CONST from '@src/CONST';
 import NAVIGATORS from '@src/NAVIGATORS';
 import ONYXKEYS from '@src/ONYXKEYS';
+import ROUTES from '@src/ROUTES';
+import type {Route} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 import type {SentryLabel} from '@src/types/utils/SentryLabel';
 
@@ -63,6 +67,7 @@ import type {MoreMenuCardVisibility} from './moreMenuCardMotion';
 
 import {getMoreMenuCardMotionStyles, startMoreMenuCardEntry} from './moreMenuCardMotion';
 import MoreMenuItemIcon from './MoreMenuItemIcon';
+import useEndPressOnContextMenu from './useEndPressOnContextMenu';
 
 type MoreMenuPopoverProps = {
     isVisible: boolean;
@@ -82,6 +87,9 @@ type MoreMenuPopoverProps = {
 
     /** Width of the icon of each item in the tab bar, which the card takes its width from where the bar is sized to its items */
     tabBarItemIconWidths: number[];
+
+    /** Width of a bar sized to its items that starts at the left inset, as the JS bar of narrow web in landscape, which the card takes as its own */
+    tabBarWidth?: number;
 };
 
 const SENTRY_LABELS: Record<MoreMenuItem['id'], SentryLabel> = {
@@ -100,7 +108,7 @@ function getMoreMenuRowBackgroundColor(isActive: boolean, isPressed: boolean, th
     return isPressed ? theme.highlightBG : theme.componentBG;
 }
 
-function MoreMenuPopover({isVisible, onClose, onItemPicked, visibility, focusedTabRouteName, tabBarItemIconWidths}: MoreMenuPopoverProps) {
+function MoreMenuPopover({isVisible, onClose, onItemPicked, visibility, focusedTabRouteName, tabBarItemIconWidths, tabBarWidth}: MoreMenuPopoverProps) {
     const {translate} = useLocalize();
     const theme = useTheme();
     const styles = useThemeStyles();
@@ -121,7 +129,8 @@ function MoreMenuPopover({isVisible, onClose, onItemPicked, visibility, focusedT
     const sections = useFlatNavSections({isActive: isVisible});
     const activeFlatNavSectionID = useActiveFlatNavItem(sections, isSearchFocused)?.sectionID;
     const {indicatorColor: workspacesIndicatorColor, status: workspacesIndicatorStatus} = useWorkspacesTabIndicatorStatus();
-    const {navigateToSection} = useFlatNavNavigation();
+    const {navigateToSection, getSectionRoute} = useFlatNavNavigation();
+    const getSignedInLinkRoute = useSignedInLinkRoute();
     const navigateToInsights = useInsightsTabNavigation(focusedTabRouteName === SCREENS.INSIGHTS);
     const navigateToWorkspaces = useRestoreWorkspacesTabOnNavigate();
 
@@ -146,6 +155,20 @@ function MoreMenuPopover({isVisible, onClose, onItemPicked, visibility, focusedT
                 return navigateToWorkspaces();
             default:
                 return openSection(item.section);
+        }
+    };
+
+    /** The route the entry links to on web, which is the page a press on it opens. Undefined for anonymous users. */
+    const getItemLinkRoute = (item: MoreMenuItem): Route | undefined => {
+        switch (item.id) {
+            case MORE_MENU.ITEM.INSIGHTS:
+                return getSignedInLinkRoute(DEFAULT_INSIGHTS_TAB_ROUTE);
+            case MORE_MENU.ITEM.WORKSPACES:
+                return getSignedInLinkRoute(ROUTES.WORKSPACES_LIST.route);
+            default: {
+                const sectionRoute = getSectionRoute(item.section);
+                return sectionRoute ? getSignedInLinkRoute(sectionRoute) : undefined;
+            }
         }
     };
 
@@ -178,6 +201,11 @@ function MoreMenuPopover({isVisible, onClose, onItemPicked, visibility, focusedT
     });
     // A pressed entry looks like a hovered row of the wide layout until the press ends.
     const [pressedItemID, setPressedItemID] = useState<MoreMenuItem['id']>();
+    // The browser's context menu takes a long press over, and a link row it opens on is focused without the keyboard.
+    useEndPressOnContextMenu(isVisible, () => {
+        setPressedItemID(undefined);
+        setFocusedIndex(-1);
+    });
 
     const selectItem = (item: MoreMenuItem) => onItemPicked(() => openItem(item));
 
@@ -227,7 +255,7 @@ function MoreMenuPopover({isVisible, onClose, onItemPicked, visibility, focusedT
     return (
         // The area ends above the bar, or beside it when the bar is a column, so a tap on the bar reaches it: the tab opens and the menu closes.
         <View
-            style={styles.moreMenuArea(topInset, hasVerticalBar ? 0 : getTabBarTop(bottomInset), areaSideInsets.left, areaSideInsets.right)}
+            style={styles.moreMenuArea(topInset, hasVerticalBar ? 0 : getTabBarTop(bottomInset, false, isInLandscapeMode), areaSideInsets.left, areaSideInsets.right)}
             pointerEvents="box-none"
             testID="MoreMenuArea"
         >
@@ -253,6 +281,7 @@ function MoreMenuPopover({isVisible, onClose, onItemPicked, visibility, focusedT
                 <NativeDrivenAnimated.View
                     style={[
                         styles.moreMenuCard(hasVerticalBar ? bottomInset : 0, tabBarHorizontalInset, cardLeftInset, cardRightInset, areaSideInsets.left, areaSideInsets.right),
+                        tabBarWidth !== undefined && StyleUtils.getWidthStyle(tabBarWidth),
                         styles.moreMenuCardTransformOrigin(isVerticalBarOnLeft(verticalBarEdge)),
                         styles.flexShrink1,
                         isFloatingButtonGlassAvailable && styles.moreMenuCardGlass,
@@ -334,6 +363,7 @@ function MoreMenuPopover({isVisible, onClose, onItemPicked, visibility, focusedT
                                             isBadgeSuccess
                                             sentryLabel={SENTRY_LABELS[item.id]}
                                             onPress={() => selectItem(item)}
+                                            linkRoute={getItemLinkRoute(item)}
                                         />
                                     </View>
                                 );

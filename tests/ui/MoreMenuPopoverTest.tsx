@@ -4,6 +4,7 @@ import FocusableMenuItem from '@components/FocusableMenuItem';
 import type {MenuItemProps} from '@components/MenuItem';
 import {createMoreMenuCardVisibility} from '@components/Navigation/MoreMenu/moreMenuCardMotion';
 import MoreMenuPopover from '@components/Navigation/MoreMenu/MoreMenuPopover';
+import {DEFAULT_INSIGHTS_TAB_ROUTE} from '@components/Navigation/NavigationTabBar/getInsightsTabRoute';
 import ScrollView from '@components/ScrollView';
 
 import {willAlertModalBecomeVisible} from '@libs/actions/Modal';
@@ -21,6 +22,8 @@ import variables from '@styles/variables';
 import CONST from '@src/CONST';
 import NAVIGATORS from '@src/NAVIGATORS';
 import ONYXKEYS from '@src/ONYXKEYS';
+import ROUTES from '@src/ROUTES';
+import type {Route} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 import type {HardwareBackPressEvent} from '@src/types/utils/ReactNativeCompat';
 
@@ -32,8 +35,10 @@ import {BackHandler, ScrollView as RNScrollView, StyleSheet} from 'react-native'
 import Onyx from 'react-native-onyx';
 
 import createMock from '../utils/createMock';
+import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 const mockNavigateToSection = jest.fn();
+const mockGetSectionRoute = jest.fn();
 const mockNavigateToInsights = jest.fn();
 const mockNavigateToWorkspaces = jest.fn();
 
@@ -43,7 +48,7 @@ jest.mock('@libs/Navigation/FlatNav/useFlatNavSections', () => jest.fn());
 jest.mock('@libs/Navigation/FlatNav/useActiveFlatNavItem', () =>
     jest.fn((sections: unknown, isSearchFocused: boolean) => (isSearchFocused ? {sectionID: 'accounting', itemKey: undefined} : undefined)),
 );
-jest.mock('@libs/Navigation/FlatNav/useFlatNavNavigation', () => () => ({navigateToSection: mockNavigateToSection}));
+jest.mock('@libs/Navigation/FlatNav/useFlatNavNavigation', () => () => ({navigateToSection: mockNavigateToSection, getSectionRoute: mockGetSectionRoute}));
 jest.mock('@components/Navigation/NavigationTabBar/useInsightsTabNavigation', () => () => mockNavigateToInsights);
 jest.mock('@hooks/useRestoreWorkspacesTabOnNavigate', () => () => mockNavigateToWorkspaces);
 jest.mock('@hooks/useWorkspacesTabIndicatorStatus', () => () => ({indicatorColor: '#ff0000', status: 'hasPolicyErrors'}));
@@ -97,6 +102,11 @@ const SECTIONS: FlatNavSection[] = FLAT_NAV_SECTION_DEFINITIONS.filter((definiti
     items: [SAVED_SEARCH_ITEM],
     badgeText: id === FLAT_NAV.SECTION.ACCOUNTING ? '3' : undefined,
 }));
+
+/** The route a section links to, standing for the route of the search its row opens. */
+function getMockSectionRoute(section: FlatNavSection): Route {
+    return ROUTES.SEARCH_ROOT.getRoute({query: `section:${section.id}`});
+}
 
 const ROW_SENTRY_LABELS = CONST.SENTRY_LABEL.NAVIGATION_TAB_BAR.MORE_MENU;
 
@@ -171,6 +181,7 @@ describe('MoreMenuPopover', () => {
         jest.clearAllMocks();
         pickedItemOpenings.length = 0;
         jest.mocked(useFlatNavSections).mockReturnValue(SECTIONS);
+        mockGetSectionRoute.mockImplementation(getMockSectionRoute);
         mockShortcutHandlers.clear();
         mockFocusedIndex = -1;
         mockOnFocusedIndexChange = undefined;
@@ -303,6 +314,49 @@ describe('MoreMenuPopover', () => {
         expect(pickedItemOpenings.at(0)).toBeInstanceOf(Promise);
         expect(pickedItemOpenings.at(1)).toBe(insightsNavigation);
         expect(pickedItemOpenings.at(2)).toBe(workspacesNavigation);
+    });
+
+    it('links each entry to the page it opens, so it can be opened in a new browser tab', async () => {
+        // Given a signed-in user and the menu open over Home
+        await Onyx.merge(ONYXKEYS.SESSION, {authTokenType: undefined, accountID: 1});
+        renderMenu(true, SCREENS.HOME);
+        await waitForBatchedUpdatesWithAct();
+
+        // When the rows are drawn
+        // Then each section row links to the route its press opens, which is asked for without saying the section is on screen
+        for (const sectionID of MORE_MENU.SECTION_ITEMS) {
+            const section = SECTIONS.find((visibleSection) => visibleSection.id === sectionID);
+            expect(getMenuItem(sectionID).linkRoute).toBe(`search?q=${encodeURIComponent(`section:${sectionID}`)}`);
+            expect(mockGetSectionRoute).toHaveBeenCalledWith(section);
+        }
+        // And Insights and Workspaces link to the routes their tabs of the wide bar link to
+        expect(getMenuItem(MORE_MENU.ITEM.INSIGHTS).linkRoute).toBe(DEFAULT_INSIGHTS_TAB_ROUTE);
+        expect(getMenuItem(MORE_MENU.ITEM.WORKSPACES).linkRoute).toBe(ROUTES.WORKSPACES_LIST.route);
+    });
+
+    it('links no section entry that has no route to open', async () => {
+        // Given sections with neither a search nor an empty state to link to
+        mockGetSectionRoute.mockReturnValue(undefined);
+
+        // When the menu is shown
+        renderMenu(true, SCREENS.HOME);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then their rows have no link, while the pages keep theirs
+        expect(getMenuItem(MORE_MENU.ITEM.SAVED).linkRoute).toBeUndefined();
+        expect(getMenuItem(MORE_MENU.ITEM.INSIGHTS).linkRoute).toBe(DEFAULT_INSIGHTS_TAB_ROUTE);
+    });
+
+    it('links no entry for an anonymous user', async () => {
+        // Given an anonymous user and the menu open over Home
+        await Onyx.merge(ONYXKEYS.SESSION, {authTokenType: CONST.AUTH_TOKEN_TYPES.ANONYMOUS});
+        renderMenu(true, SCREENS.HOME);
+        await waitForBatchedUpdatesWithAct();
+
+        // When the rows are drawn
+        // Then no row has a link, which opened in a new browser tab would skip the sign-in its press asks for
+        expect(getMenuItems()).toHaveLength(Object.keys(ROW_KEYS).length);
+        expect(getMenuItems().filter((item) => item.linkRoute)).toEqual([]);
     });
 
     it('opens a section for the stored session', async () => {
