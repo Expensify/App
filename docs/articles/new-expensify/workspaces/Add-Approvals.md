@@ -24,7 +24,7 @@ To enable approvals on a workspace you manage:
 
 Enabling **Approvals** will reveal an option to set a default approval workflow for the workspace.
 
-**Note:** If your workspace is connected to an HR integration such as Gusto or TriNet, approval workflows managed through that integration appear on the **Workflows** tab with the integration's indicator. To manage these approval settings, select **Workspaces > [workspace name] > Connections**, then select **Configure** next to the integration. [Learn about connecting Gusto to Expensify](/articles/new-expensify/connections/Connect-Gusto-to-Expensify) or [learn about connecting TriNet to Expensify](/articles/new-expensify/connections/TriNet).
+**Note:** If your workspace is connected to an HR integration such as Gusto or TriNet, approval workflows managed through that integration appear on the **Workflows** tab with the integration's indicator. To manage these approval settings, select **Workspaces > [workspace name] > Connections**, then select **Configure** next to the integration. [Learn about connecting Gusto to Expensify](/articles/new-expensify/connections/hr-and-people/Gusto) or [learn about connecting TriNet to Expensify](/articles/new-expensify/connections/hr-and-people/TriNet).
 
 ---
 
@@ -130,6 +130,13 @@ You can update or remove approval workflows at any time as your team or process 
 2. Click the **Approver** field you want to change.
 3. Select a new member or deselect one to remove them.
 4. Click **Save**.
+
+To move one member to a different approval workflow:
+
+1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Workspaces > [workspace name] > Members**.
+2. Select the member, then select their approver.
+3. In the workflow editor, select the first approver, select a different member, and select **Confirm**.
+4. Review the workflow, then select **Save** to join an existing workflow or **Add workflow** to create a new one.
 
 **Note:** When you change an approver in a workflow, any Outstanding reports assigned to the approver you replaced are reassigned to the new approver. A system message appears in the report confirming the reassignment. Reports are also reassigned when you remove an approver from the workspace or shorten an approval chain. Some reports are intentionally excluded — see the FAQ below for the full list of triggers and exclusions.
 

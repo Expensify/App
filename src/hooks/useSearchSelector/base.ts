@@ -1,5 +1,7 @@
 import {usePersonalDetails} from '@components/OnyxListItemProvider';
 
+import useAccountIDToNameMap from '@hooks/useAccountIDToNameMap';
+import useAllVisibleReportActions from '@hooks/useAllVisibleReportActions';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useDebounce from '@hooks/useDebounce';
@@ -8,10 +10,11 @@ import useFilteredOptions from '@hooks/useFilteredOptions';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
+import useReportAttributes from '@hooks/useReportAttributes';
 import useSortedReportActionsData from '@hooks/useSortedReportActionsData';
 import useTransactionsByID from '@hooks/useTransactionsByID';
 
-import type {GetOptionsConfig, Option, OptionList, Options, SearchOption} from '@libs/OptionsListUtils';
+import type {GetOptionsConfig, Option, OptionList, Options, SearchOption, SearchOptionData} from '@libs/OptionsListUtils';
 import {getEmptyOptions, getSearchOptions, getSearchValueForPhoneOrEmail, getValidOptions} from '@libs/OptionsListUtils';
 import {getPersonalDetailSearchTerms} from '@libs/OptionsListUtils/searchMatchUtils';
 import {addSMSDomainIfPhoneNumber} from '@libs/PhoneNumber';
@@ -23,6 +26,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type * as OnyxTypes from '@src/types/onyx';
 
+import type {OnyxEntry} from 'react-native-onyx';
 import type {PermissionStatus} from 'react-native-permissions';
 
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
@@ -89,7 +93,7 @@ type UseSearchSelectorConfig<TSelected extends Option = OptionData> = {
     contactOptions?: Array<SearchOption<OnyxTypes.PersonalDetails>>;
 
     /** Whether to filter with recent attendees */
-    recentAttendees?: Array<Partial<OptionData>>;
+    recentAttendees?: SearchOptionData[];
 
     shouldAllowNameOnlyOptions?: boolean;
 
@@ -154,6 +158,9 @@ type UseSearchSelectorReturn<TSelected extends Option = OptionData> = {
 
     /** Callback to handle list end reached */
     onListEndReached: () => void;
+
+    /** Reads a report from the reports this hook already subscribes to, so screens don't open a second reports subscription */
+    getReportByID: (reportID: string | undefined) => OnyxEntry<OnyxTypes.Report>;
 };
 
 const emptyOptionList: OptionList = {reports: [], personalDetails: []};
@@ -210,7 +217,8 @@ function useSearchSelectorBase<TSelected extends Option = OptionData>({
     const {translate, dateFnsLocale, localeCompare, formatPhoneNumber} = useLocalize();
     const {convertToDisplayString, convertToDisplayStringWithoutCurrency} = useCurrencyListActions();
     const {isBetaEnabled} = usePermissions();
-    const [reportAttributesDerived] = useOnyx(ONYXKEYS.DERIVED.REPORT_ATTRIBUTES);
+    const accountIDToName = useAccountIDToNameMap();
+    const reportAttributesDerived = useReportAttributes();
     const [searchTerm, debouncedSearchTerm, setSearchTerm] = useDebouncedState('');
     const [selectedOptions, setSelectedOptions] = useState<Array<SelectedOption<TSelected>>>(() => [...(initialSelected ?? [])]);
     const [maxResults, setMaxResults] = useState(maxResultsPerPage);
@@ -218,7 +226,7 @@ function useSearchSelectorBase<TSelected extends Option = OptionData>({
     const [loginList] = useOnyx(ONYXKEYS.LOGINS, {selector: expensifyLoginsSelector});
     const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
     const [draftComments] = useOnyx(ONYXKEYS.COLLECTION.REPORT_DRAFT_COMMENT);
-    const [visibleReportActionsData] = useOnyx(ONYXKEYS.DERIVED.VISIBLE_REPORT_ACTIONS);
+    const visibleReportActionsData = useAllVisibleReportActions();
     const sortedReportActionsData = useSortedReportActionsData();
     const sortedActions = sortedReportActionsData?.sortedActions;
     const transactionThreadIDs = sortedReportActionsData?.transactionThreadIDs;
@@ -335,7 +343,7 @@ function useSearchSelectorBase<TSelected extends Option = OptionData>({
                     currentUserAccountID,
                     currentUserEmail,
                     personalDetails,
-                    reportAttributesDerived: reportAttributesDerived?.reports,
+                    reportAttributesDerived,
                     allPolicyTags,
                     sortedActions,
                     transactionThreadIDs,
@@ -348,6 +356,7 @@ function useSearchSelectorBase<TSelected extends Option = OptionData>({
                     translate,
                     getReportByID,
                     rules,
+                    accountIDToName,
                 });
             case CONST.SEARCH_SELECTOR.SEARCH_CONTEXT_GENERAL:
                 return getValidOptions(
@@ -378,7 +387,7 @@ function useSearchSelectorBase<TSelected extends Option = OptionData>({
                         recentAttendees,
                         includeRecentReports: !shouldAllowNameOnlyOptions,
                         countryCode,
-                        reportAttributesDerived: reportAttributesDerived?.reports,
+                        reportAttributesDerived,
                         allPolicyTags,
                         sortedActions,
                         transactionThreadIDs,
@@ -387,6 +396,7 @@ function useSearchSelectorBase<TSelected extends Option = OptionData>({
                         formatPhoneNumber,
                         isTrackIntentUser,
                         getReportByID,
+                        accountIDToName,
                         ...appliedGetValidOptionsConfig,
                     },
                     {translate, formatPhoneNumber},
@@ -424,7 +434,7 @@ function useSearchSelectorBase<TSelected extends Option = OptionData>({
                         includeUserToInvite,
                         personalDetails,
                         countryCode,
-                        reportAttributesDerived: reportAttributesDerived?.reports,
+                        reportAttributesDerived,
                         allPolicyTags,
                         visibleReportActionsData,
                         sortedActions,
@@ -434,6 +444,7 @@ function useSearchSelectorBase<TSelected extends Option = OptionData>({
                         formatPhoneNumber,
                         isTrackIntentUser,
                         getReportByID,
+                        accountIDToName,
                         bankAccountList,
                         ...appliedGetValidOptionsConfig,
                     },
@@ -469,7 +480,7 @@ function useSearchSelectorBase<TSelected extends Option = OptionData>({
                         shouldAcceptName: true,
                         personalDetails,
                         countryCode,
-                        reportAttributesDerived: reportAttributesDerived?.reports,
+                        reportAttributesDerived,
                         allPolicyTags,
                         sortedActions,
                         transactionThreadIDs,
@@ -478,6 +489,7 @@ function useSearchSelectorBase<TSelected extends Option = OptionData>({
                         formatPhoneNumber,
                         isTrackIntentUser,
                         getReportByID,
+                        accountIDToName,
                         ...appliedGetValidOptionsConfig,
                     },
                     {translate, formatPhoneNumber},
@@ -639,6 +651,7 @@ function useSearchSelectorBase<TSelected extends Option = OptionData>({
         onListEndReached,
         selectedOptionsForDisplay,
         selectedNonExistingOptions,
+        getReportByID,
     };
 }
 

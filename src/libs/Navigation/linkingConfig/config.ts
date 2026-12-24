@@ -2,7 +2,7 @@ import collectScreensWithTabNavigator from '@libs/Navigation/helpers/collectScre
 import type {RouteConfig} from '@libs/Navigation/helpers/createNormalizedConfigs';
 import createNormalizedConfigs from '@libs/Navigation/helpers/createNormalizedConfigs';
 
-import type {RootNavigatorParamList} from '@navigation/types';
+import type {RootNavigatorParamList, TravelCVVNavigatorParamList} from '@navigation/types';
 
 import CONST from '@src/CONST';
 import NAVIGATORS from '@src/NAVIGATORS';
@@ -10,7 +10,23 @@ import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 import EXPENSE_RULE_INPUT_IDS from '@src/types/form/ExpenseRuleForm';
 
-import type {LinkingOptions} from '@react-navigation/native';
+import type {LinkingOptions, PathConfig} from '@react-navigation/native';
+
+// Defined separately because TypeScript rejects `initialRouteName` on deeply nested navigators with @react-navigation/core < 7.25.0.
+// Inline it into `config` after upgrading. See https://github.com/react-navigation/react-navigation/commit/6b339b5
+const travelCVVConfig: PathConfig<TravelCVVNavigatorParamList> = {
+    initialRouteName: SCREENS.SETTINGS.WALLET.TRAVEL_CVV,
+    screens: {
+        [SCREENS.SETTINGS.WALLET.TRAVEL_CVV]: {
+            path: ROUTES.SETTINGS_WALLET_TRAVEL_CVV,
+            exact: true,
+        },
+        [SCREENS.SETTINGS.WALLET.TRAVEL_CVV_VERIFY_ACCOUNT]: {
+            path: ROUTES.SETTINGS_WALLET_TRAVEL_CVV_VERIFY_ACCOUNT,
+            exact: true,
+        },
+    },
+};
 
 // Moved to a separate file to avoid cyclic dependencies.
 const config: LinkingOptions<RootNavigatorParamList>['config'] = {
@@ -300,14 +316,6 @@ const config: LinkingOptions<RootNavigatorParamList>['config'] = {
                             path: ROUTES.SETTINGS_WALLET_CARD_ADDED_TO_WALLET.route,
                             exact: true,
                         },
-                        [SCREENS.SETTINGS.WALLET.TRAVEL_CVV]: {
-                            path: ROUTES.SETTINGS_WALLET_TRAVEL_CVV,
-                            exact: true,
-                        },
-                        [SCREENS.SETTINGS.WALLET.TRAVEL_CVV_VERIFY_ACCOUNT]: {
-                            path: ROUTES.SETTINGS_WALLET_TRAVEL_CVV_VERIFY_ACCOUNT,
-                            exact: true,
-                        },
                         [SCREENS.SETTINGS.ADD_DEBIT_CARD]: {
                             path: ROUTES.SETTINGS_ADD_DEBIT_CARD,
                             exact: true,
@@ -323,6 +331,9 @@ const config: LinkingOptions<RootNavigatorParamList>['config'] = {
                         [SCREENS.SETTINGS.BANK_ACCOUNT_PURPOSE]: {
                             path: ROUTES.SETTINGS_BANK_ACCOUNT_PURPOSE,
                             exact: true,
+                        },
+                        [SCREENS.SETTINGS.ADD_ABA_BANK_ACCOUNT]: {
+                            path: ROUTES.SETTINGS_ADD_ABA_BANK_ACCOUNT.route,
                         },
                         [SCREENS.SETTINGS.AGENTS.DYNAMIC_NEW]: {
                             path: DYNAMIC_ROUTES.AGENT_NEW.path,
@@ -416,6 +427,7 @@ const config: LinkingOptions<RootNavigatorParamList>['config'] = {
                         [SCREENS.SETTINGS.SUBSCRIPTION.DYNAMIC_PAYMENT_CARD_CURRENCY_SELECTOR]: DYNAMIC_ROUTES.PAYMENT_CARD_CURRENCY_SELECTOR.path,
                         [SCREENS.SETTINGS.PROFILE.DYNAMIC_CONTACT_METHODS]: DYNAMIC_ROUTES.CONTACT_METHODS.path,
                         [SCREENS.SETTINGS.PROFILE.DYNAMIC_CONTACT_METHOD_DETAILS]: DYNAMIC_ROUTES.CONTACT_METHOD_DETAILS.path,
+                        [SCREENS.SETTINGS.PROFILE.DYNAMIC_USE_CONTACT_METHOD_FOR_ALERTS]: DYNAMIC_ROUTES.USE_CONTACT_METHOD_FOR_ALERTS.path,
                         [SCREENS.SETTINGS.PROFILE.DYNAMIC_NEW_CONTACT_METHOD]: DYNAMIC_ROUTES.NEW_CONTACT_METHOD.path,
                         [SCREENS.SETTINGS.PROFILE.DYNAMIC_NEW_CONTACT_METHOD_CONFIRM_VALIDATE_CODE]: DYNAMIC_ROUTES.NEW_CONTACT_METHOD_CONFIRM_VALIDATE_CODE.path,
                         [SCREENS.SETTINGS.PROFILE.AVATAR]: {
@@ -528,6 +540,7 @@ const config: LinkingOptions<RootNavigatorParamList>['config'] = {
                         [SCREENS.WORKSPACE.CONNECTIONS_ACCOUNTING]: {path: ROUTES.WORKSPACE_CONNECTIONS_ACCOUNTING.route},
                         [SCREENS.WORKSPACE.CONNECTIONS_HR]: {path: ROUTES.WORKSPACE_CONNECTIONS_HR.route},
                         [SCREENS.WORKSPACE.CONNECTIONS_RECRUITING]: {path: ROUTES.WORKSPACE_CONNECTIONS_RECRUITING.route},
+                        [SCREENS.WORKSPACE.CONNECTIONS_MERGE_EXISTING]: {path: ROUTES.WORKSPACE_CONNECTIONS_MERGE_EXISTING.route},
                         [SCREENS.WORKSPACE.CONNECTIONS_RECEIPT_PARTNERS]: {path: ROUTES.WORKSPACE_CONNECTIONS_RECEIPT_PARTNERS.route},
                         [SCREENS.WORKSPACE.ACCOUNTING.QUICKBOOKS_ONLINE_IMPORT]: {path: ROUTES.POLICY_ACCOUNTING_QUICKBOOKS_ONLINE_IMPORT.route},
                         [SCREENS.WORKSPACE.ACCOUNTING.QUICKBOOKS_ONLINE_CHART_OF_ACCOUNTS]: {path: ROUTES.POLICY_ACCOUNTING_QUICKBOOKS_ONLINE_CHART_OF_ACCOUNTS.route},
@@ -715,6 +728,8 @@ const config: LinkingOptions<RootNavigatorParamList>['config'] = {
                         [SCREENS.WORKSPACE.ACCOUNTING.DYNAMIC_NETSUITE_EXPORT_EXPENSES]: 'expenses/:expenseType',
                         [SCREENS.WORKSPACE.ACCOUNTING.DYNAMIC_NETSUITE_EXPORT_EXPENSES_DESTINATION_SELECT]: DYNAMIC_ROUTES.POLICY_ACCOUNTING_NETSUITE_EXPORT_EXPENSES_DESTINATION_SELECT.path,
                         [SCREENS.WORKSPACE.ACCOUNTING.DYNAMIC_NETSUITE_EXPORT_EXPENSES_VENDOR_SELECT]: DYNAMIC_ROUTES.POLICY_ACCOUNTING_NETSUITE_EXPORT_EXPENSES_VENDOR_SELECT.path,
+                        [SCREENS.WORKSPACE.ACCOUNTING.DYNAMIC_NETSUITE_EXPORT_EXPENSES_GUEST_ENTITY_SELECT]:
+                            DYNAMIC_ROUTES.POLICY_ACCOUNTING_NETSUITE_EXPORT_EXPENSES_GUEST_ENTITY_SELECT.path,
                         [SCREENS.WORKSPACE.ACCOUNTING.DYNAMIC_NETSUITE_EXPORT_EXPENSES_PAYABLE_ACCOUNT_SELECT]:
                             DYNAMIC_ROUTES.POLICY_ACCOUNTING_NETSUITE_EXPORT_EXPENSES_PAYABLE_ACCOUNT_SELECT.path,
                         [SCREENS.WORKSPACE.ACCOUNTING.DYNAMIC_NETSUITE_EXPORT_EXPENSES_CREDIT_CARD_ACCOUNT_SELECT]:
@@ -833,6 +848,7 @@ const config: LinkingOptions<RootNavigatorParamList>['config'] = {
                         [SCREENS.WORKSPACE.ACCOUNTING.RILLET_ACH_PAYMENT_ACCOUNT]: {path: ROUTES.POLICY_ACCOUNTING_RILLET_ACH_PAYMENT_ACCOUNT.route},
                         [SCREENS.WORKSPACE.ACCOUNTING.RILLET_FX_EXPENSE_ACCOUNT]: {path: ROUTES.POLICY_ACCOUNTING_RILLET_FX_EXPENSE_ACCOUNT.route},
                         [SCREENS.WORKSPACE.ACCOUNTING.RILLET_EXPENSIFY_CARD_SETTLEMENT_ACCOUNT]: {path: ROUTES.POLICY_ACCOUNTING_RILLET_EXPENSIFY_CARD_SETTLEMENT_ACCOUNT.route},
+                        [SCREENS.WORKSPACE.ACCOUNTING.RILLET_SETTLEMENT_STREAM_ACCOUNT]: {path: ROUTES.POLICY_ACCOUNTING_RILLET_SETTLEMENT_STREAM_ACCOUNT.route},
                         [SCREENS.WORKSPACE.ACCOUNTING.RILLET_TRAVEL_BILLING_SETTLEMENT_ACCOUNT]: {path: ROUTES.POLICY_ACCOUNTING_RILLET_TRAVEL_BILLING_SETTLEMENT_ACCOUNT.route},
                         [SCREENS.WORKSPACE.ACCOUNTING.DUALENTRY_SETUP]: {path: ROUTES.POLICY_ACCOUNTING_DUALENTRY_SETUP.route},
                         [SCREENS.WORKSPACE.ACCOUNTING.DUALENTRY_EXISTING_CONNECTIONS]: {path: ROUTES.POLICY_ACCOUNTING_DUALENTRY_EXISTING_CONNECTIONS.route},
@@ -852,6 +868,7 @@ const config: LinkingOptions<RootNavigatorParamList>['config'] = {
                         [SCREENS.WORKSPACE.ACCOUNTING.DUALENTRY_BILL_PAYMENT_ACCOUNT]: {path: ROUTES.POLICY_ACCOUNTING_DUALENTRY_BILL_PAYMENT_ACCOUNT.route},
                         [SCREENS.WORKSPACE.ACCOUNTING.DUALENTRY_FX_EXPENSE_ACCOUNT]: {path: ROUTES.POLICY_ACCOUNTING_DUALENTRY_FX_EXPENSE_ACCOUNT.route},
                         [SCREENS.WORKSPACE.ACCOUNTING.DUALENTRY_EXPENSIFY_CARD_SETTLEMENT_ACCOUNT]: {path: ROUTES.POLICY_ACCOUNTING_DUALENTRY_EXPENSIFY_CARD_SETTLEMENT_ACCOUNT.route},
+                        [SCREENS.WORKSPACE.ACCOUNTING.DUALENTRY_SETTLEMENT_STREAM_ACCOUNT]: {path: ROUTES.POLICY_ACCOUNTING_DUALENTRY_SETTLEMENT_STREAM_ACCOUNT.route},
                         [SCREENS.WORKSPACE.ACCOUNTING.DUALENTRY_TRAVEL_BILLING_SETTLEMENT_ACCOUNT]: {path: ROUTES.POLICY_ACCOUNTING_DUALENTRY_TRAVEL_BILLING_SETTLEMENT_ACCOUNT.route},
                         [SCREENS.WORKSPACE.ACCOUNTING.DUALENTRY_TRAVEL_BILLING_PAYABLE_ACCOUNT]: {path: ROUTES.POLICY_ACCOUNTING_DUALENTRY_TRAVEL_BILLING_PAYABLE_ACCOUNT.route},
                         [SCREENS.WORKSPACE.ACCOUNTING.CAMPFIRE_SETUP]: {path: ROUTES.POLICY_ACCOUNTING_CAMPFIRE_SETUP.route},
@@ -897,6 +914,31 @@ const config: LinkingOptions<RootNavigatorParamList>['config'] = {
                         [SCREENS.WORKSPACE.ACCOUNTING.ODOO_EXISTING_CONNECTIONS]: {path: ROUTES.POLICY_ACCOUNTING_ODOO_EXISTING_CONNECTIONS.route},
                         [SCREENS.WORKSPACE.ACCOUNTING.ODOO_SUBSIDIARY_SELECTOR]: {path: ROUTES.POLICY_ACCOUNTING_ODOO_SUBSIDIARY_SELECTOR.route},
                         [SCREENS.WORKSPACE.ACCOUNTING.ODOO_IMPORT]: {path: ROUTES.POLICY_ACCOUNTING_ODOO_IMPORT.route},
+                        [SCREENS.WORKSPACE.ACCOUNTING.ODOO_EXPORT]: {path: ROUTES.POLICY_ACCOUNTING_ODOO_EXPORT.route},
+                        [SCREENS.WORKSPACE.ACCOUNTING.ODOO_PREFERRED_EXPORTER]: {path: ROUTES.POLICY_ACCOUNTING_ODOO_PREFERRED_EXPORTER.route},
+                        [SCREENS.WORKSPACE.ACCOUNTING.ODOO_VENDOR_BILL_DATE]: {path: ROUTES.POLICY_ACCOUNTING_ODOO_VENDOR_BILL_DATE.route},
+                        [SCREENS.WORKSPACE.ACCOUNTING.ODOO_DEFAULT_COMPANY_CARD_VENDOR]: {path: ROUTES.POLICY_ACCOUNTING_ODOO_DEFAULT_COMPANY_CARD_VENDOR.route},
+                        [SCREENS.WORKSPACE.ACCOUNTING.ODOO_COMPANY_CARD_ACCOUNT]: {path: ROUTES.POLICY_ACCOUNTING_ODOO_COMPANY_CARD_ACCOUNT.route},
+                        [SCREENS.WORKSPACE.ACCOUNTING.ODOO_ADVANCED]: {path: ROUTES.POLICY_ACCOUNTING_ODOO_ADVANCED.route},
+                        [SCREENS.WORKSPACE.ACCOUNTING.ODOO_EXPORT_METHOD]: {path: ROUTES.POLICY_ACCOUNTING_ODOO_EXPORT_METHOD.route},
+                        [SCREENS.WORKSPACE.ACCOUNTING.ODOO_BILL_PAYMENT_JOURNAL]: {path: ROUTES.POLICY_ACCOUNTING_ODOO_BILL_PAYMENT_JOURNAL.route},
+                        [SCREENS.WORKSPACE.ACCOUNTING.ODOO_EXPENSIFY_CARD_SETTLEMENT_JOURNAL]: {path: ROUTES.POLICY_ACCOUNTING_ODOO_EXPENSIFY_CARD_SETTLEMENT_JOURNAL.route},
+                        [SCREENS.WORKSPACE.ACCOUNTING.ODOO_TRAVEL_BILLING_SETTLEMENT_JOURNAL]: {path: ROUTES.POLICY_ACCOUNTING_ODOO_TRAVEL_BILLING_SETTLEMENT_JOURNAL.route},
+                        [SCREENS.WORKSPACE.ACCOUNTING.ODOO_TRAVEL_BILLING_PAYABLE_ACCOUNT]: {path: ROUTES.POLICY_ACCOUNTING_ODOO_TRAVEL_BILLING_PAYABLE_ACCOUNT.route},
+                        [SCREENS.WORKSPACE.ACCOUNTING.COUNT_OAUTH]: {path: ROUTES.POLICY_ACCOUNTING_COUNT_OAUTH.route},
+                        [SCREENS.WORKSPACE.ACCOUNTING.COUNT_EXISTING_CONNECTIONS]: {path: ROUTES.POLICY_ACCOUNTING_COUNT_EXISTING_CONNECTIONS.route},
+                        [SCREENS.WORKSPACE.ACCOUNTING.COUNT_IMPORT]: {path: ROUTES.POLICY_ACCOUNTING_COUNT_IMPORT.route},
+                        [SCREENS.WORKSPACE.ACCOUNTING.COUNT_EXPORT]: {path: ROUTES.POLICY_ACCOUNTING_COUNT_EXPORT.route},
+                        [SCREENS.WORKSPACE.ACCOUNTING.COUNT_PREFERRED_EXPORTER]: {path: ROUTES.POLICY_ACCOUNTING_COUNT_PREFERRED_EXPORTER.route},
+                        [SCREENS.WORKSPACE.ACCOUNTING.COUNT_VENDOR_BILL_DATE]: {path: ROUTES.POLICY_ACCOUNTING_COUNT_VENDOR_BILL_DATE.route},
+                        [SCREENS.WORKSPACE.ACCOUNTING.COUNT_DEFAULT_COMPANY_CARD_VENDOR]: {path: ROUTES.POLICY_ACCOUNTING_COUNT_DEFAULT_COMPANY_CARD_VENDOR.route},
+                        [SCREENS.WORKSPACE.ACCOUNTING.COUNT_COMPANY_CARD_ACCOUNT]: {path: ROUTES.POLICY_ACCOUNTING_COUNT_COMPANY_CARD_ACCOUNT.route},
+                        [SCREENS.WORKSPACE.ACCOUNTING.COUNT_ADVANCED]: {path: ROUTES.POLICY_ACCOUNTING_COUNT_ADVANCED.route},
+                        [SCREENS.WORKSPACE.ACCOUNTING.COUNT_EXPORT_METHOD]: {path: ROUTES.POLICY_ACCOUNTING_COUNT_EXPORT_METHOD.route},
+                        [SCREENS.WORKSPACE.ACCOUNTING.COUNT_BILL_PAYMENT_ACCOUNT]: {path: ROUTES.POLICY_ACCOUNTING_COUNT_BILL_PAYMENT_ACCOUNT.route},
+                        [SCREENS.WORKSPACE.ACCOUNTING.COUNT_EXPENSIFY_CARD_SETTLEMENT_ACCOUNT]: {path: ROUTES.POLICY_ACCOUNTING_COUNT_EXPENSIFY_CARD_SETTLEMENT_ACCOUNT.route},
+                        [SCREENS.WORKSPACE.ACCOUNTING.COUNT_TRAVEL_BILLING_SETTLEMENT_ACCOUNT]: {path: ROUTES.POLICY_ACCOUNTING_COUNT_TRAVEL_BILLING_SETTLEMENT_ACCOUNT.route},
+                        [SCREENS.WORKSPACE.ACCOUNTING.COUNT_TRAVEL_BILLING_PAYABLE_ACCOUNT]: {path: ROUTES.POLICY_ACCOUNTING_COUNT_TRAVEL_BILLING_PAYABLE_ACCOUNT.route},
                         [SCREENS.WORKSPACE.ACCOUNTING.BUSINESS_CENTRAL_COMPANY_SELECTOR]: {path: ROUTES.POLICY_ACCOUNTING_BUSINESS_CENTRAL_COMPANY_SELECTOR.route},
                         [SCREENS.WORKSPACE.ACCOUNTING.BUSINESS_CENTRAL_IMPORT]: {path: ROUTES.POLICY_ACCOUNTING_BUSINESS_CENTRAL_IMPORT.route},
                         [SCREENS.WORKSPACE.ACCOUNTING.BUSINESS_CENTRAL_EXPORT]: {path: ROUTES.POLICY_ACCOUNTING_BUSINESS_CENTRAL_EXPORT.route},
@@ -1065,6 +1107,7 @@ const config: LinkingOptions<RootNavigatorParamList>['config'] = {
                             path: ROUTES.WORKSPACE_COMPANY_CARDS_SETTINGS_REIMBURSABLE.route,
                         },
                         [SCREENS.WORKSPACE.DYNAMIC_EXPENSIFY_CARD_DETAILS]: DYNAMIC_ROUTES.WORKSPACE_EXPENSIFY_CARD_DETAILS.path,
+                        [SCREENS.WORKSPACE.DYNAMIC_EXPENSIFY_CARD_DEACTIVATED]: DYNAMIC_ROUTES.WORKSPACE_EXPENSIFY_CARD_DEACTIVATED.path,
                         [SCREENS.WORKSPACE.DYNAMIC_WORKSPACE_COMPANY_CARDS_ADD_NEW]: DYNAMIC_ROUTES.WORKSPACE_COMPANY_CARDS_ADD_NEW.path,
                         [SCREENS.WORKSPACE.COMPANY_CARDS_IMPORT_SPREADSHEET]: {
                             path: ROUTES.WORKSPACE_COMPANY_CARDS_IMPORT_SPREADSHEET.route,
@@ -1139,9 +1182,6 @@ const config: LinkingOptions<RootNavigatorParamList>['config'] = {
                         [SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_APPROVER]: {
                             path: ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_APPROVER.route,
                         },
-                        [SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_APPROVER_CHANGE]: {
-                            path: ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_APPROVER_CHANGE.route,
-                        },
                         [SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_APPROVAL_LIMIT]: {
                             path: ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_APPROVAL_LIMIT.route,
                         },
@@ -1201,11 +1241,17 @@ const config: LinkingOptions<RootNavigatorParamList>['config'] = {
                         [SCREENS.WORKSPACE.MEMBER_DETAILS_CATEGORY_VISIBILITY]: {
                             path: ROUTES.WORKSPACE_MEMBER_DETAILS_CATEGORY_VISIBILITY.route,
                         },
+                        [SCREENS.WORKSPACE.MEMBER_DETAILS_TAG_VISIBILITY]: {
+                            path: ROUTES.WORKSPACE_MEMBER_DETAILS_TAG_VISIBILITY.route,
+                        },
                         [SCREENS.WORKSPACE.MEMBERS_ROLE]: {
                             path: ROUTES.WORKSPACE_MEMBERS_ROLE.route,
                         },
                         [SCREENS.WORKSPACE.MEMBER_WORK_ARRANGEMENT]: {
                             path: ROUTES.WORKSPACE_MEMBER_WORK_ARRANGEMENT.route,
+                        },
+                        [SCREENS.WORKSPACE.MEMBER_TRAVEL_ACCESS]: {
+                            path: ROUTES.WORKSPACE_MEMBER_TRAVEL_ACCESS.route,
                         },
                         [SCREENS.WORKSPACE.MEMBER_OFFICE_LOCATION]: {
                             path: ROUTES.WORKSPACE_MEMBER_OFFICE_LOCATION.route,
@@ -1220,6 +1266,7 @@ const config: LinkingOptions<RootNavigatorParamList>['config'] = {
                             path: ROUTES.WORKSPACE_CUSTOM_FIELDS.route,
                         },
                         [SCREENS.WORKSPACE.DYNAMIC_CATEGORY_CREATE]: DYNAMIC_ROUTES.WORKSPACE_CATEGORY_CREATE.path,
+                        [SCREENS.WORKSPACE.VENDOR_CREATE]: ROUTES.WORKSPACE_VENDOR_CREATE.route,
                         [SCREENS.WORKSPACE.DYNAMIC_CATEGORY_EDIT]: DYNAMIC_ROUTES.WORKSPACE_CATEGORY_EDIT.path,
                         [SCREENS.WORKSPACE.DYNAMIC_CATEGORY_PAYROLL_CODE]: DYNAMIC_ROUTES.WORKSPACE_CATEGORY_PAYROLL_CODE.path,
                         [SCREENS.WORKSPACE.DYNAMIC_CATEGORY_GL_CODE]: DYNAMIC_ROUTES.WORKSPACE_CATEGORY_GL_CODE.path,
@@ -1428,6 +1475,11 @@ const config: LinkingOptions<RootNavigatorParamList>['config'] = {
                         [SCREENS.WORKSPACE.RULES_MAX_EXPENSE_AGE]: {
                             path: ROUTES.RULES_MAX_EXPENSE_AGE.route,
                         },
+                        [SCREENS.WORKSPACE.DYNAMIC_INSIGHTS_RULES_REQUIRE_RECEIPTS]: DYNAMIC_ROUTES.INSIGHTS_RULES_REQUIRE_RECEIPTS.path,
+                        [SCREENS.WORKSPACE.DYNAMIC_INSIGHTS_RULES_MAX_EXPENSE_AMOUNT]: DYNAMIC_ROUTES.INSIGHTS_RULES_MAX_EXPENSE_AMOUNT.path,
+                        [SCREENS.WORKSPACE.DYNAMIC_INSIGHTS_RULES_MAX_EXPENSE_AGE]: DYNAMIC_ROUTES.INSIGHTS_RULES_MAX_EXPENSE_AGE.path,
+                        [SCREENS.WORKSPACE.DYNAMIC_INSIGHTS_RULES_PROHIBITED_EXPENSES]: DYNAMIC_ROUTES.INSIGHTS_RULES_PROHIBITED_EXPENSES.path,
+                        [SCREENS.WORKSPACE.DYNAMIC_INSIGHTS_RULES_REQUIRE_FIELDS]: DYNAMIC_ROUTES.INSIGHTS_RULES_REQUIRE_FIELDS.path,
                         [SCREENS.WORKSPACE.RULES_BILLABLE_DEFAULT]: {
                             path: ROUTES.RULES_BILLABLE_DEFAULT.route,
                         },
@@ -1501,6 +1553,15 @@ const config: LinkingOptions<RootNavigatorParamList>['config'] = {
                         },
                         [SCREENS.WORKSPACE.RULES_MERCHANT_IMPORTED]: {
                             path: ROUTES.RULES_MERCHANT_IMPORTED.route,
+                        },
+                        [SCREENS.WORKSPACE.RULES_QUICKBOOKS_ONLINE_IMPORT]: {
+                            path: ROUTES.RULES_QUICKBOOKS_ONLINE_IMPORT.route,
+                        },
+                        [SCREENS.WORKSPACE.RULES_QUICKBOOKS_ONLINE_IMPORT_UPLOAD]: {
+                            path: ROUTES.RULES_QUICKBOOKS_ONLINE_IMPORT_UPLOAD.route,
+                        },
+                        [SCREENS.WORKSPACE.RULES_QUICKBOOKS_ONLINE_IMPORTED]: {
+                            path: ROUTES.RULES_QUICKBOOKS_ONLINE_IMPORTED.route,
                         },
                         [SCREENS.WORKSPACE.RULES_SPEND_NEW]: {
                             path: ROUTES.RULES_SPEND_NEW.route,
@@ -1697,6 +1758,12 @@ const config: LinkingOptions<RootNavigatorParamList>['config'] = {
                         [SCREENS.DOMAIN.MEMBERS_VERIFIED]: {
                             path: ROUTES.DOMAIN_MEMBERS_VERIFIED.route,
                         },
+                        [SCREENS.DOMAIN.GROUPS_VERIFY]: {
+                            path: ROUTES.DOMAIN_GROUPS_VERIFY.route,
+                        },
+                        [SCREENS.DOMAIN.GROUPS_VERIFIED]: {
+                            path: ROUTES.DOMAIN_GROUPS_VERIFIED.route,
+                        },
                         [SCREENS.DOMAIN.ADD_ADMIN]: {
                             path: ROUTES.DOMAIN_ADD_ADMIN.route,
                         },
@@ -1710,8 +1777,11 @@ const config: LinkingOptions<RootNavigatorParamList>['config'] = {
                         [SCREENS.DOMAIN.ADD_PRIMARY_CONTACT]: {
                             path: ROUTES.DOMAIN_ADD_PRIMARY_CONTACT.route,
                         },
+                        [SCREENS.DOMAIN.DYNAMIC_PAYMENT_CARD]: DYNAMIC_ROUTES.DOMAIN_PAYMENT_CARD.path,
+                        [SCREENS.DOMAIN.DYNAMIC_PAYMENT_CARD_SUCCESS]: DYNAMIC_ROUTES.DOMAIN_PAYMENT_CARD_SUCCESS.path,
                         [SCREENS.DOMAIN.MEMBER_DETAILS]: {
                             path: ROUTES.DOMAIN_MEMBER_DETAILS.route,
+                            parse: {domainAccountID: Number, accountID: Number},
                         },
                         [SCREENS.DOMAIN.RESET_DOMAIN]: {
                             path: ROUTES.DOMAIN_RESET_DOMAIN.route,
@@ -1885,6 +1955,7 @@ const config: LinkingOptions<RootNavigatorParamList>['config'] = {
                         [SCREENS.EXPENSIFY_CARD.DYNAMIC_EXPENSIFY_CARD_LIMIT_TYPE]: DYNAMIC_ROUTES.EXPENSIFY_CARD_LIMIT_TYPE.path,
                     },
                 },
+                [SCREENS.RIGHT_MODAL.TRAVEL_CVV]: travelCVVConfig,
                 [SCREENS.RIGHT_MODAL.DOMAIN_CARD]: {
                     screens: {
                         [SCREENS.DOMAIN_CARD.DOMAIN_CARD_DETAIL]: {
@@ -1995,6 +2066,7 @@ const config: LinkingOptions<RootNavigatorParamList>['config'] = {
                 },
                 [SCREENS.RIGHT_MODAL.MONEY_REQUEST]: {
                     screens: {
+                        [SCREENS.MONEY_REQUEST.CREATE_BILL]: ROUTES.CREATE_BILL,
                         [SCREENS.MONEY_REQUEST.START]: ROUTES.MONEY_REQUEST_START.route,
                         [SCREENS.MONEY_REQUEST.CREATE]: {
                             path: ROUTES.MONEY_REQUEST_CREATE.route,
@@ -2075,10 +2147,16 @@ const config: LinkingOptions<RootNavigatorParamList>['config'] = {
                         [SCREENS.MONEY_REQUEST.DYNAMIC_STEP_PARTICIPANTS]: DYNAMIC_ROUTES.MONEY_REQUEST_STEP_PARTICIPANTS.path,
                         [SCREENS.MONEY_REQUEST.DYNAMIC_STEP_SCAN]: DYNAMIC_ROUTES.MONEY_REQUEST_STEP_SCAN.path,
                         [SCREENS.MONEY_REQUEST.DYNAMIC_RECEIPT_VIEW]: DYNAMIC_ROUTES.MONEY_REQUEST_RECEIPT_VIEW.path,
+                        [SCREENS.MONEY_REQUEST.DYNAMIC_ADD_RECEIPT_PAGE]: DYNAMIC_ROUTES.MONEY_REQUEST_ADD_RECEIPT_PAGE.path,
                         [SCREENS.MONEY_REQUEST.DYNAMIC_STEP_TAG]: DYNAMIC_ROUTES.MONEY_REQUEST_STEP_TAG.path,
                         [SCREENS.MONEY_REQUEST.DYNAMIC_STEP_WAYPOINT]: DYNAMIC_ROUTES.MONEY_REQUEST_STEP_WAYPOINT.path,
                         [SCREENS.MONEY_REQUEST.DYNAMIC_STEP_TAX_AMOUNT]: DYNAMIC_ROUTES.MONEY_REQUEST_STEP_TAX_AMOUNT.path,
                         [SCREENS.MONEY_REQUEST.DYNAMIC_STEP_TAX_RATE]: DYNAMIC_ROUTES.MONEY_REQUEST_STEP_TAX_RATE.path,
+                        [SCREENS.MONEY_REQUEST.DYNAMIC_STEP_EDIT_MULTIPLE]: DYNAMIC_ROUTES.MONEY_REQUEST_STEP_EDIT_MULTIPLE.path,
+                        [SCREENS.MONEY_REQUEST.DYNAMIC_STEP_EDIT_MULTIPLE_CATEGORY]: DYNAMIC_ROUTES.MONEY_REQUEST_STEP_EDIT_MULTIPLE_CATEGORY.path,
+                        [SCREENS.MONEY_REQUEST.DYNAMIC_STEP_EDIT_MULTIPLE_TAG]: DYNAMIC_ROUTES.MONEY_REQUEST_STEP_EDIT_MULTIPLE_TAG.path,
+                        [SCREENS.MONEY_REQUEST.DYNAMIC_STEP_EDIT_MULTIPLE_TAX]: DYNAMIC_ROUTES.MONEY_REQUEST_STEP_EDIT_MULTIPLE_TAX.path,
+                        [SCREENS.MONEY_REQUEST.DYNAMIC_STEP_EDIT_MULTIPLE_ATTENDEES]: DYNAMIC_ROUTES.MONEY_REQUEST_STEP_EDIT_MULTIPLE_ATTENDEES.path,
                         [SCREENS.MONEY_REQUEST.DYNAMIC_STEP_ATTENDEES]: DYNAMIC_ROUTES.MONEY_REQUEST_ATTENDEE.path,
                         [SCREENS.MONEY_REQUEST.DYNAMIC_STEP_ACCOUNTANT]: DYNAMIC_ROUTES.MONEY_REQUEST_ACCOUNTANT.path,
                         [SCREENS.MONEY_REQUEST.DYNAMIC_STEP_UPGRADE]: DYNAMIC_ROUTES.MONEY_REQUEST_UPGRADE.path,
@@ -2197,6 +2275,7 @@ const config: LinkingOptions<RootNavigatorParamList>['config'] = {
                         [SCREENS.TRAVEL.DYNAMIC_UPGRADE]: DYNAMIC_ROUTES.TRAVEL_UPGRADE.path,
                         [SCREENS.TRAVEL.DYNAMIC_TRIP_SUMMARY]: DYNAMIC_ROUTES.TRAVEL_TRIP_SUMMARY.path,
                         [SCREENS.TRAVEL.DYNAMIC_TRIP_DETAILS]: DYNAMIC_ROUTES.TRAVEL_TRIP_DETAILS.path,
+                        [SCREENS.TRAVEL.DYNAMIC_BOOKING_REJECT]: DYNAMIC_ROUTES.TRAVEL_BOOKING_REJECT.path,
                         [SCREENS.TRAVEL.DYNAMIC_DOMAIN_PERMISSION_INFO]: DYNAMIC_ROUTES.TRAVEL_DOMAIN_PERMISSION_INFO.path,
                         [SCREENS.TRAVEL.DYNAMIC_PUBLIC_DOMAIN_ERROR]: DYNAMIC_ROUTES.TRAVEL_PUBLIC_DOMAIN_ERROR.path,
                         [SCREENS.TRAVEL.DYNAMIC_WORKSPACE_CONFIRMATION]: DYNAMIC_ROUTES.TRAVEL_WORKSPACE_CONFIRMATION.path,
@@ -2528,6 +2607,10 @@ const config: LinkingOptions<RootNavigatorParamList>['config'] = {
                         [SCREENS.SEARCH.ROOT]: {
                             path: ROUTES.SEARCH_ROOT.route,
                         },
+                        [SCREENS.SEARCH.SAVED_EMPTY]: {
+                            path: ROUTES.SEARCH_SAVED,
+                            exact: true,
+                        },
                     },
                 },
                 [SCREENS.INSIGHTS]: {
@@ -2701,7 +2784,7 @@ const config: LinkingOptions<RootNavigatorParamList>['config'] = {
 };
 
 const normalizedConfigs = Object.keys(config.screens)
-    .map((key) =>
+    .flatMap((key) =>
         createNormalizedConfigs(
             key,
             config.screens,
@@ -2717,7 +2800,6 @@ const normalizedConfigs = Object.keys(config.screens)
             [],
         ),
     )
-    .flat()
     .reduce<Record<string, RouteConfig>>((acc, route) => {
         acc[route.screen] = route;
         return acc;

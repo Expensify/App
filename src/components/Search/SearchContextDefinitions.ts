@@ -1,6 +1,3 @@
-import type {SearchKey} from '@libs/SearchKeyUtils';
-import type {SearchTypeMenuItem} from '@libs/SearchUIUtils';
-
 import CONST from '@src/CONST';
 
 import React from 'react';
@@ -28,13 +25,14 @@ const defaultSearchQueryContext: SearchQueryContextValue = {
     currentSearchQueryJSON: undefined,
     currentDefaultSearchQueryJSON: undefined,
     currentDefaultSearchQueryFilterKeys: new Set<QueryFilterKey>(),
-    suggestedSearches: {} as Record<SearchKey, SearchTypeMenuItem>,
+    suggestedSearches: {},
     shouldResetSearchQuery: false,
 };
 
 const defaultSearchQueryActions: SearchQueryActionsValue = {
     setShouldResetSearchQuery: () => {},
     getSearchKeyForQuery: () => undefined,
+    getCurrentSearchKey: () => undefined,
 };
 
 const EMPTY_TRANSACTIONS_BY_REPORT_ID: SearchResultsContextValue['currentSearchTransactionsByReportID'] = new Map();

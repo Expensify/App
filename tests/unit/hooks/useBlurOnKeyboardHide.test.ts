@@ -2,10 +2,12 @@ import {act, renderHook} from '@testing-library/react-native';
 
 import useBlurOnKeyboardHide from '@hooks/useBlurOnKeyboardHide/index.android';
 
-import type {AppStateStatus, ScaledSize} from 'react-native';
+import type {AppStateStatus, DisplayMetrics} from 'react-native';
 import type {KeyboardEventData} from 'react-native-keyboard-controller';
 
 import {AppState, Dimensions} from 'react-native';
+
+import {emitAppState} from '../../utils/ReactNativeMockUtils';
 
 const mockKeyboardListeners: Record<string, Array<(e: KeyboardEventData) => void>> = {};
 const mockRemove = jest.fn();
@@ -24,7 +26,7 @@ const mockedDimensionsAddEventListener = jest.mocked(Dimensions.addEventListener
 
 const ANIMATED_DURATION = 250;
 const PORTRAIT_WINDOW = Dimensions.get('window');
-const LANDSCAPE_WINDOW: ScaledSize = {...PORTRAIT_WINDOW, width: PORTRAIT_WINDOW.height, height: PORTRAIT_WINDOW.width};
+const LANDSCAPE_WINDOW: DisplayMetrics = {...PORTRAIT_WINDOW, width: PORTRAIT_WINDOW.height, height: PORTRAIT_WINDOW.width};
 
 const appStateListeners: Array<(state: AppStateStatus) => void> = [];
 
@@ -36,17 +38,17 @@ function emitKeyboardEvent(event: 'keyboardWillShow' | 'keyboardDidShow' | 'keyb
 }
 
 function setAppState(state: AppStateStatus) {
-    (AppState as {currentState: AppStateStatus}).currentState = state;
+    emitAppState(state);
     for (const handler of appStateListeners) {
         handler(state);
     }
 }
 
-function setWindow(window: ScaledSize) {
+function setWindow(window: DisplayMetrics) {
     mockedDimensionsAddEventListener.mock.calls.at(-1)?.[1]({window, screen: window});
 }
 
-type Step = {appState: AppStateStatus} | {willShow: true} | {show: true} | {hide: number; duration?: number} | {window: ScaledSize} | {wait: number};
+type Step = {appState: AppStateStatus} | {willShow: true} | {show: true} | {hide: number; duration?: number} | {window: DisplayMetrics} | {wait: number};
 
 function runSteps(steps: Step[]) {
     for (const step of steps) {

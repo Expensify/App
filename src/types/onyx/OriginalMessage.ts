@@ -13,6 +13,7 @@ import type {PolicyChangeLogCopyReportActionNames} from './ReportAction';
 import type ReportActionName from './ReportActionName';
 import type {Reservation, TransactionCommentVendor} from './Transaction';
 import type TransactionPending3DSReview from './TransactionPending3DSReview';
+import type TransactionPendingFraudReview from './TransactionPendingFraudReview';
 
 /** Types of join workspace resolutions */
 type JoinWorkspaceResolution = ValueOf<typeof CONST.REPORT.ACTIONABLE_MENTION_JOIN_WORKSPACE_RESOLUTION>;
@@ -355,8 +356,10 @@ type OriginalMessageCreated = {
 
 /** Model of `created report for unapproved transactions` report action */
 type OriginalMessageCreatedReportForUnapprovedTransactions = {
-    /** The original report ID that the held expenses were moved from */
+    /** The original report ID that the expenses were moved from */
     originalID?: string;
+    /** Whether the expenses were moved because only selected expenses were approved */
+    isPartialApproval?: boolean;
 };
 
 /** Model of `closed` report action */
@@ -550,6 +553,7 @@ type OriginalMessagePolicyChangeLog = {
 
     connectionName?: AllConnectionName;
     categoryName?: string;
+    vendorName?: string;
 
     /** Categories the members can see after a category visibility change, empty when they can see all categories */
     categoryNames?: string[];
@@ -857,6 +861,48 @@ type OriginalMessagePolicyChangeLog = {
 
     /** The approval limit before the change */
     previousLimit?: number;
+
+    /** The approver after the change, for default approver and submits-to changes */
+    approver?: PolicyChangeLogMember;
+
+    /** The approver before the change, for default approver and submits-to changes */
+    previousApprover?: PolicyChangeLogMember;
+
+    /** The members whose submits-to approver changed */
+    members?: PolicyChangeLogMember[];
+
+    /** Whether the members now submit to the workspace default approver */
+    isDefaultApprover?: boolean;
+
+    /** Whether the members submitted to the workspace default approver before the change */
+    wasDefaultApprover?: boolean;
+
+    /** The approvers whose forwards-to approver changed */
+    approvers?: PolicyChangeLogMember[];
+
+    /** The member reports are forwarded to after the change */
+    forwardsTo?: PolicyChangeLogMember;
+
+    /** The member reports were forwarded to before the change */
+    previousForwardsTo?: PolicyChangeLogMember;
+
+    /** Name of the business bank account after the change */
+    bankAccountName?: string;
+
+    /** Masked number of the business bank account after the change */
+    maskedBankAccountNumber?: string;
+
+    /** Name of the business bank account before the change */
+    oldBankAccountName?: string;
+
+    /** Masked number of the business bank account before the change */
+    oldMaskedBankAccountNumber?: string;
+
+    /** Company address after the change */
+    newAddress?: Partial<CompanyAddress>;
+
+    /** Company address before the change, null when there was none */
+    oldAddress?: Partial<CompanyAddress> | null;
 };
 
 /** Amount operators for spend rules */
@@ -1021,8 +1067,8 @@ type OriginalMessagePolicyChangeCopyLog = {
 
 /** Model of `join policy` report action */
 type OriginalMessageJoinPolicy = {
-    /** What was the invited user decision */
-    choice: JoinWorkspaceResolution;
+    /** What was the invited user decision, empty while the request is pending */
+    choice: JoinWorkspaceResolution | '';
 
     /** ID of the affected policy */
     policyID: string;
@@ -1253,6 +1299,9 @@ type UpdateOperationType = {
 
 /** Model of the `deleted transaction` report action */
 type OriginalMessageDeletedTransaction = {
+    /** The deleted transaction. Its IOU action is removed once the delete is confirmed, so this is what still names it. */
+    transactionID?: string;
+
     /** The merchant of the transaction */
     merchant?: string;
 
@@ -1352,6 +1401,21 @@ type OriginalMessageMovedTransaction = {
     fromReportID: string;
     /** Reasoning for the automated move, used by Concierge Explain feature */
     reasoning?: string;
+};
+
+/** Model of MERGED_REPORTS report action */
+type OriginalMessageMergedReports = {
+    /** Reports merged into this report, with their names at merge time because the merge deletes them */
+    sourceReports: Array<{
+        /** ID of a report the merge deleted, so it no longer resolves to a report in Onyx */
+        reportID: string;
+
+        /** Name the report had at merge time, kept here because the merge deletes the report. Empty for a report with no stored name */
+        reportName: string;
+    }>;
+
+    /** Number of expenses the merge moved into this report */
+    movedTransactionCount: number;
 };
 
 /** Model of `moved` report action */
@@ -1538,6 +1602,9 @@ type OriginalMessageExportIntegration = {
      */
     reimbursableUrls?: string[];
 
+    /** Whether every record that the URLs link to already existed in the integration, so the export created none */
+    didReuseExistingRecords?: boolean;
+
     /**
      * A list of URLs to the Travel Billing Journal Entry records.
      * The key keeps the legacy spelling because it is stored in existing report actions.
@@ -1609,6 +1676,23 @@ type OriginalMessageIntegrationSyncFailed = {
 
     /** Number of times this identical failure has recurred (set by server-side de-duplication) */
     recurrenceCount?: number;
+};
+
+/**
+ * Original message for EXPORT_FAILED actions.
+ */
+type OriginalMessageExportFailed = {
+    /** The workspace whose reports are failing to export */
+    policyID: string;
+
+    /** How many of the workspace's reports are currently failing to export */
+    failedReportCount: number;
+
+    /** The failed reports to view or re-export, capped server-side */
+    failedReportIDs?: number[];
+
+    /** Whether retries must be started from the individual reports */
+    isManualRetryOnly?: boolean;
 };
 
 /**
@@ -1807,6 +1891,11 @@ type OriginalMessageDelegateSubmit = {
 type OriginalMessageActionableCard3DSTransactionApproval = TransactionPending3DSReview;
 
 /**
+ * Declined transaction data needed to tell the user it awaits their fraud review.
+ */
+type OriginalMessageActionableCardFraudTransactionApproval = TransactionPendingFraudReview;
+
+/**
  * Model of settlement account locked report action
  */
 type OriginalMessageSettlementAccountLocked = {
@@ -1893,6 +1982,7 @@ type OriginalMessageAgentPromptUpdated = {
 type OriginalMessageMap = {
     [CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_ADD_PAYMENT_CARD]: OriginalMessageAddPaymentCard;
     [CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_CARD_3DS_TRANSACTION_APPROVAL]: OriginalMessageActionableCard3DSTransactionApproval;
+    [CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_CARD_FRAUD_TRANSACTION_APPROVAL]: OriginalMessageActionableCardFraudTransactionApproval;
     [CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_CARD_FRAUD_ALERT]: OriginalMessageCardFraudAlert;
     [CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_JOIN_REQUEST]: OriginalMessageJoinPolicy;
     [CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_MENTION_WHISPER]: OriginalMessageActionableMentionWhisper;
@@ -1931,6 +2021,7 @@ type OriginalMessageMap = {
     [CONST.REPORT.ACTIONS.TYPE.MARKED_REIMBURSED]: OriginalMessageMarkedReimbursed;
     [CONST.REPORT.ACTIONS.TYPE.MERGED_WITH_CASH_TRANSACTION]: never;
     [CONST.REPORT.ACTIONS.TYPE.MERGED_EXPENSE_DELETED]: never;
+    [CONST.REPORT.ACTIONS.TYPE.MERGED_REPORTS]: OriginalMessageMergedReports;
     [CONST.REPORT.ACTIONS.TYPE.MODIFIED_EXPENSE]: OriginalMessageModifiedExpense;
     [CONST.REPORT.ACTIONS.TYPE.CONCIERGE_AUTO_MATCH_VENDOR]: OriginalMessageConciergeAutoMatchVendor;
     [CONST.REPORT.ACTIONS.TYPE.CONCIERGE_AUTO_SELECT_DISTANCE_RATE]: OriginalMessageConciergeAutoSelectDistanceRate;
@@ -1991,6 +2082,7 @@ type OriginalMessageMap = {
     [CONST.REPORT.ACTIONS.TYPE.PERSONAL_CARD_CONNECTION_BROKEN]: OriginalPersonalCard;
     [CONST.REPORT.ACTIONS.TYPE.PERSONAL_CARD_CONNECTION_BROKEN_30_DAYS]: OriginalPersonalCard;
     [CONST.REPORT.ACTIONS.TYPE.INTEGRATION_SYNC_FAILED]: OriginalMessageIntegrationSyncFailed;
+    [CONST.REPORT.ACTIONS.TYPE.EXPORT_FAILED]: OriginalMessageExportFailed;
     [CONST.REPORT.ACTIONS.TYPE.DELETED_TRANSACTION]: OriginalMessageDeletedTransaction;
     [CONST.REPORT.ACTIONS.TYPE.UNDELETED_TRANSACTION]: OriginalMessageUnreportedTransaction;
     [CONST.REPORT.ACTIONS.TYPE.DEW_SUBMIT_FAILED]: OriginalMessageDEWFailed;
@@ -2042,15 +2134,10 @@ export type {
     Decision,
     PolicyRulesModifiedFields,
     PersonalRulesModifiedFields,
-    OriginalMessageChangeLog,
     JoinWorkspaceResolution,
     OriginalMessageModifiedExpense,
     OriginalMessageExportIntegration,
-    OriginalMessageChangePolicy,
-    OriginalMessageMovedTransaction,
-    PolicyBudgetFrequency,
-    OriginalMessageMarkedReimbursed,
+    OriginalMessageMergedReports,
     OriginalMessageReimbursed,
     OriginalMessageSettlementAccountLocked,
-    ViolationsSnapshot,
 };

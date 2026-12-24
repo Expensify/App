@@ -36,7 +36,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type * as OnyxTypes from '@src/types/onyx';
 
-import type {ComponentRef} from 'react';
+import type {ComponentRef, KeyboardEvent} from 'react';
 import type {TextInputKeyPressEvent} from 'react-native';
 
 import React, {useCallback, useContext, useEffect, useMemo, useRef, useState} from 'react';
@@ -183,6 +183,7 @@ function ReportActionItemMessageEdit({action, reportID, originalReportID, policy
             }
             return () => {
                 inputFocusChange(false);
+                // eslint-disable-next-line react-hooks/exhaustive-deps -- false positive: oxlint reports `.current` on any ref accessed through an object, like this module-level one
                 if (ReportActionComposeFocusManager.editComposerRef.current !== composerRef.current) {
                     return;
                 }
@@ -351,6 +352,7 @@ function ReportActionItemMessageEdit({action, reportID, originalReportID, policy
                                 }
                             }}
                             autoFocus={!shouldUseNarrowLayout}
+                            accessibilityLabel={translate('accessibilityHints.editMessage')}
                             onChangeText={updateDraft} // Debounced saveDraftComment
                             onKeyPress={triggerSaveOrCancel}
                             value={draft}

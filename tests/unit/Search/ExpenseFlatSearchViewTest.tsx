@@ -31,7 +31,7 @@ import wrapOnyxWithWaitForBatchedUpdates from '../../utils/wrapOnyxWithWaitForBa
 jest.mock('@hooks/useKeyboardShortcut');
 
 // Exercise the web list's keyboard handling rather than the native list chosen by Jest's resolver.
-jest.mock('@components/Search/SearchList/BaseSearchList', () => jest.requireActual<{default: typeof BaseSearchList}>('@components/Search/SearchList/BaseSearchList/index.tsx'));
+jest.mock('@components/Search/SearchList/BaseSearchList', () => jest.requireActual<{default: typeof BaseSearchList}>('@components/Search/SearchList/BaseSearchList/index.web.tsx'));
 
 jest.mock('@hooks/useLocalize', () =>
     jest.fn(() => ({
@@ -113,10 +113,11 @@ jest.mock('@components/Search/primitives/SelectionTopBar', () => ({
 const mockToggle = jest.fn();
 const mockToggleAll = jest.fn();
 const mockSelectedTransactions: {current: Record<string, {isSelected: boolean}>} = {current: {}};
+const mockCurrentSearchHash = {current: 0};
 jest.mock('@components/Search/SearchContext', () => ({
     useSearchRowSelectionActions: () => ({toggle: mockToggle, toggleAll: mockToggleAll}),
     useSearchSelectionContext: () => ({selectedTransactions: mockSelectedTransactions.current}),
-    useSearchQueryContext: () => ({currentSearchKey: undefined}),
+    useSearchQueryContext: () => ({currentSearchKey: undefined, currentSearchHash: mockCurrentSearchHash.current}),
 }));
 
 function selectKeys(...keys: string[]): Record<string, {isSelected: boolean}> {
@@ -189,21 +190,24 @@ type RenderOverrides = {
 };
 
 function renderView(overrides: RenderOverrides = {}) {
-    const data = overrides.data ?? createMockData(3);
+    let data = overrides.data ?? createMockData(3);
+    let queryJSON = STABLE_QUERY_JSON;
+    let resultsHash = queryJSON.hash;
+    let activeRole: string | null = null;
 
-    function Wrapper() {
+    function Wrapper({rows, query, snapshotHash}: {rows: SearchListItem[]; query: SearchQueryJSON; snapshotHash: number}) {
         const onSelectRow = useCallback((item: SearchListItem) => overrides.onSelectRow?.(item), []);
         const onEndReached = useCallback(() => {}, []);
         const onLayout = useCallback(() => {}, []);
-        const queryJSON = useMemo(() => STABLE_QUERY_JSON, []);
         const columns = useMemo(() => STABLE_COLUMNS, []);
         const contentContainerStyle = useMemo(() => ({}), []);
         const containerStyle = useMemo(() => ({}), []);
 
         const view = (
             <ExpenseFlatSearchView
-                queryJSON={queryJSON}
-                data={data}
+                queryJSON={query}
+                resultsHash={snapshotHash}
+                data={rows}
                 columns={columns}
                 canSelectMultiple={overrides.canSelectMultiple ?? false}
                 isActionColumnWide={false}
@@ -233,19 +237,39 @@ function renderView(overrides: RenderOverrides = {}) {
         );
     }
 
-    const renderWithActiveRole = (role: string | null) => (
-        <ActiveElementRoleContext.Provider value={{role}}>
+    const renderWithCurrentSearch = () => (
+        <ActiveElementRoleContext.Provider value={{role: activeRole}}>
             <ComposeProviders components={[ThemeProviderWithLight, ThemeStylesProvider, OnyxListItemProvider, LocaleContextProvider, ScrollOffsetContextProvider]}>
-                <Wrapper />
+                <Wrapper
+                    rows={data}
+                    query={queryJSON}
+                    snapshotHash={resultsHash}
+                />
             </ComposeProviders>
         </ActiveElementRoleContext.Provider>
     );
-    const result = render(renderWithActiveRole(null));
-    return {...result, setActiveRole: (role: string | null) => result.rerender(renderWithActiveRole(role))};
+    const result = render(renderWithCurrentSearch());
+    return {
+        ...result,
+        setActiveRole: (role: string | null) => {
+            activeRole = role;
+            result.rerender(renderWithCurrentSearch());
+        },
+        setSearch: (query: SearchQueryJSON, rows: SearchListItem[], snapshotHash = query.hash) => {
+            queryJSON = query;
+            resultsHash = snapshotHash;
+            data = rows;
+            result.rerender(renderWithCurrentSearch());
+        },
+    };
+}
+
+function getEnterShortcut() {
+    return jest.mocked(useKeyboardShortcut).mock.calls.findLast(([key]) => key === CONST.KEYBOARD_SHORTCUTS.ENTER);
 }
 
 function pressEnter() {
-    const shortcut = jest.mocked(useKeyboardShortcut).mock.calls.findLast(([key]) => key === CONST.KEYBOARD_SHORTCUTS.ENTER);
+    const shortcut = getEnterShortcut();
     if (!shortcut?.[2]?.isActive) {
         return;
     }
@@ -261,6 +285,7 @@ beforeEach(() => {
     mockToggle.mockClear();
     mockToggleAll.mockClear();
     mockSelectedTransactions.current = {};
+    mockCurrentSearchHash.current = STABLE_QUERY_JSON.hash;
     mockTopBar.current = null;
     jest.mocked(useKeyboardShortcut).mockClear();
     for (const key of Object.keys(mockRowSelect)) {
@@ -273,16 +298,20 @@ beforeEach(() => {
 afterEach(() => Onyx.clear());
 
 describe('ExpenseFlatSearchView', () => {
-    it.each([0, 1])('does not open remembered row %i while a checkbox is focused, and restores Enter after leaving it', async (rowIndex) => {
-        // Given a previously focused expense, Enter must not activate that retained row from a checkbox.
+    it.each([
+        {rowIndex: 0, control: 'checkbox', role: CONST.ROLE.CHECKBOX},
+        {rowIndex: 1, control: 'checkbox', role: CONST.ROLE.CHECKBOX},
+        {rowIndex: 0, control: "column's resize handle", role: CONST.ROLE.SLIDER},
+    ])('does not open remembered row $rowIndex while a $control is focused, and restores Enter after leaving it', async ({rowIndex, role}) => {
+        // Given a previously focused expense, Enter must not activate that retained row from a control that handles Enter itself.
         const data = createMockData(2);
         const onSelectRow = jest.fn();
         const {setActiveRole} = renderView({data, onSelectRow});
         await waitForBatchedUpdates();
         fireEvent(screen.getByTestId(`row-transaction-${rowIndex}`), 'focus', {nativeEvent: {}});
 
-        // When focus moves to the select-all checkbox, the list must leave Enter to that control.
-        setActiveRole(CONST.ROLE.CHECKBOX);
+        // When focus moves to such a control, the list must leave Enter to it.
+        setActiveRole(role);
         pressEnter();
 
         // Then no expense opens, but moving focus back to a row restores normal Enter navigation.
@@ -291,6 +320,72 @@ describe('ExpenseFlatSearchView', () => {
         pressEnter();
         expect(onSelectRow).toHaveBeenCalledTimes(1);
         expect(onSelectRow).toHaveBeenCalledWith(data.at(rowIndex));
+    });
+
+    it('leaves Enter in a text field to that field while a row is focused', async () => {
+        // Given an expense that was focused before the user moved on to type a new search
+        renderView({data: createMockData(2)});
+        await waitForBatchedUpdates();
+
+        // When the row gets focus, which turns on the list's Enter shortcut
+        fireEvent(screen.getByTestId('row-transaction-0'), 'focus', {nativeEvent: {}});
+
+        // Then Enter in a text field stays with that field
+        expect(getEnterShortcut()?.[2]).toEqual(expect.objectContaining({isActive: true, captureOnInputs: false}));
+    });
+
+    it('opens the focused row on Enter while the row itself has DOM focus', async () => {
+        // Given a focused expense row, which is itself a button
+        const data = createMockData(2);
+        const onSelectRow = jest.fn();
+        const {setActiveRole} = renderView({data, onSelectRow});
+        await waitForBatchedUpdates();
+        fireEvent(screen.getByTestId('row-transaction-1'), 'focus', {nativeEvent: {}});
+        setActiveRole(CONST.ROLE.BUTTON);
+
+        // When Enter is pressed
+        pressEnter();
+
+        // Then the list opens that row itself, as it does for a row reached with the arrow keys
+        expect(onSelectRow).toHaveBeenCalledTimes(1);
+        expect(onSelectRow).toHaveBeenCalledWith(data.at(1));
+    });
+
+    it('clears the remembered row focus when a sort reuses the expense list', async () => {
+        // Given a focused row whose position will change when the expenses are sorted
+        const data = createMockData(2);
+        const onSelectRow = jest.fn();
+        const {setSearch, setActiveRole} = renderView({data, onSelectRow});
+        await waitForBatchedUpdates();
+        fireEvent(screen.getByTestId('row-transaction-0'), 'focus', {nativeEvent: {}});
+        await waitForBatchedUpdates();
+        expect(await Onyx.get(`${ONYXKEYS.COLLECTION.RAM_ONLY_SEARCH_ROW_FOCUS}transaction-0`)).toBe(true);
+
+        // When the sort header requests a new order while the previous results are still displayed
+        const sortedQuery = {...STABLE_QUERY_JSON, hash: 1, sortBy: CONST.SEARCH.TABLE_COLUMNS.TAX_RATE};
+        mockCurrentSearchHash.current = sortedQuery.hash;
+        setActiveRole(CONST.ROLE.BUTTON);
+        setSearch(sortedQuery, data, STABLE_QUERY_JSON.hash);
+        pressEnter();
+
+        // Then Enter is available to the header instead of opening the remembered expense
+        expect(onSelectRow).not.toHaveBeenCalled();
+        await waitForBatchedUpdates();
+        expect(await Onyx.get(`${ONYXKEYS.COLLECTION.RAM_ONLY_SEARCH_ROW_FOCUS}transaction-0`)).toBeFalsy();
+
+        // When the user focuses a row again before the new order arrives, and then the same list displays it
+        fireEvent(screen.getByTestId('row-transaction-0'), 'focus', {nativeEvent: {}});
+        setSearch(sortedQuery, data.toReversed());
+        pressEnter();
+
+        // Then neither the old row nor the expense now at its index steals focus, and row navigation still works afterwards
+        expect(onSelectRow).not.toHaveBeenCalled();
+        await waitForBatchedUpdates();
+        expect(await Onyx.get(`${ONYXKEYS.COLLECTION.RAM_ONLY_SEARCH_ROW_FOCUS}transaction-0`)).toBeFalsy();
+        expect(await Onyx.get(`${ONYXKEYS.COLLECTION.RAM_ONLY_SEARCH_ROW_FOCUS}transaction-1`)).toBeFalsy();
+        fireEvent(screen.getByTestId('row-transaction-1'), 'focus', {nativeEvent: {}});
+        pressEnter();
+        expect(onSelectRow).toHaveBeenCalledWith(data.at(1));
     });
 
     it('does not exceed the max render count on initial mount with stable props', async () => {

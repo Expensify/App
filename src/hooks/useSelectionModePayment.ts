@@ -9,6 +9,7 @@ import type {PaymentActionParams} from '@components/SettlementButton/types';
 import {payInvoice} from '@libs/actions/IOU/PayMoneyRequest';
 import {openPaymentMethods} from '@libs/actions/PaymentMethods';
 import {generateDefaultWorkspaceName} from '@libs/actions/Policy/Policy';
+import {isBillReport as isBillReportUtil} from '@libs/BillUtils';
 import deferModalPresentationAfterPopoverDismiss from '@libs/deferModalPresentationAfterPopoverDismiss';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {getIsOffline} from '@libs/NetworkState';
@@ -25,7 +26,6 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type * as OnyxTypes from '@src/types/onyx';
 import type {PaymentMethodType} from '@src/types/onyx/OriginalMessage';
 
-import {delegateEmailSelector} from '@selectors/Account';
 import {hasSeenTourSelector} from '@selectors/Onboarding';
 import {loginSelector} from '@selectors/PersonalDetails';
 import truncate from 'lodash/truncate';
@@ -34,6 +34,7 @@ import {useContext, useEffect, useRef} from 'react';
 import type {ActionHandledType} from './useHoldMenuSubmit';
 
 import useActiveAdminPolicies from './useActiveAdminPolicies';
+import useBillPaymentOptions from './useBillPaymentOptions';
 import {useCurrencyListActions} from './useCurrencyList';
 import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
 import useDelegateAccountID from './useDelegateAccountID';
@@ -110,7 +111,6 @@ function useSelectionModePayment({
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(moneyRequestReport?.policyID)}`);
     const {payReportsViaABA} = usePayViaABA();
     const [session] = useOnyx(ONYXKEYS.SESSION);
-    const [delegateEmail] = useOnyx(ONYXKEYS.ACCOUNT, {selector: delegateEmailSelector});
     const [allTransactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
     const [userBillingGracePeriodEnds] = useOnyx(ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END);
     const [amountOwed] = useOnyx(ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED);
@@ -145,6 +145,7 @@ function useSelectionModePayment({
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['Cash', 'ArrowRight', 'Building'] as const);
 
     const hasViolations = hasViolationsReportUtils(moneyRequestReport?.reportID, allTransactionViolations, accountID, email ?? '');
+    const isBillReport = isBillReportUtil(moneyRequestReport);
     const isInvoiceReport = isInvoiceReportUtil(moneyRequestReport);
     const isAnyTransactionOnHold = hasHeldExpensesFromTransactions(transactions);
 
@@ -296,6 +297,11 @@ function useSelectionModePayment({
         openPaymentMethods();
     }, [hasPayAction]);
 
+    const billPaymentOptions = useBillPaymentOptions({
+        report: moneyRequestReport,
+        onPaymentComplete,
+    });
+
     const paymentButtonOptions = usePaymentOptions({
         currency: moneyRequestReport?.currency,
         iouReport: moneyRequestReport,
@@ -329,8 +335,11 @@ function useSelectionModePayment({
     };
 
     const paymentSubMenuItems: PopoverMenuItem[] = (() => {
+        if (isBillReport) {
+            return billPaymentOptions;
+        }
         if (!workspacePolicyOptions.length) {
-            return [...Object.values(paymentButtonOptions)];
+            return Object.values(paymentButtonOptions);
         }
         const result: PopoverMenuItem[] = [];
         for (const opt of Object.values(paymentButtonOptions)) {
@@ -370,7 +379,6 @@ function useSelectionModePayment({
             userBillingGracePeriodEnds,
             amountOwed,
             ownerBillingGracePeriodEnd,
-            delegateEmail,
             expenseReportPolicy: policy,
             isTrackIntentUser,
             ownerLogin,
@@ -389,7 +397,8 @@ function useSelectionModePayment({
     };
 
     const hasActualPaymentOptions = paymentButtonOptions.some((opt) => Object.values(CONST.IOU.PAYMENT_TYPE).some((type) => type === opt.value));
-    const hasPayInSelectionMode = allExpensesSelected && hasPayAction && hasActualPaymentOptions;
+    // Keep bills off KYCWall here because usePaymentOptions still produces options for USD bills.
+    const hasPayInSelectionMode = !isBillReport && allExpensesSelected && hasPayAction && hasActualPaymentOptions;
 
     return {
         confirmPayment,

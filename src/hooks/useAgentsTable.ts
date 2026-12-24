@@ -14,6 +14,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import {domainNameSelector} from '@src/selectors/Domain';
 import {groupByPolicyAccountIDPoliciesSelector} from '@src/selectors/Policy';
+import type {Agent} from '@src/types/onyx';
 import type {PendingAction} from '@src/types/onyx/OnyxCommon';
 
 import {Str} from 'expensify-common';
@@ -43,7 +44,7 @@ function handleErrorClose(pendingAction: PendingAction | null | undefined, accou
 /**
  * Hook that derives the current user's manageable agent rows from Onyx and exposes selection and bulk-delete helpers for the Agents table.
  */
-function useAgentsTable() {
+function useAgentsTable(shouldIncludeAgent?: (agent: Agent) => boolean) {
     const {translate} = useLocalize();
     const {isOffline} = useNetwork();
     const [allAgents] = useOnyx(ONYXKEYS.COLLECTION.AGENT);
@@ -60,7 +61,7 @@ function useAgentsTable() {
     const mappedRealAccountIDs = new Set(Object.values(agentAccountIDMapping ?? {}));
 
     const agents: AgentRowData[] = Object.entries(allAgents ?? {}).flatMap(([key, agent]) => {
-        if (!agent) {
+        if (!agent || (shouldIncludeAgent && !shouldIncludeAgent(agent))) {
             return [];
         }
         const accountID = Number(key.slice(ONYXKEYS.COLLECTION.AGENT.length));

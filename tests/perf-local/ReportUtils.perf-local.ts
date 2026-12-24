@@ -14,14 +14,14 @@ import {
     getTransactionDetails,
     getWorkspaceChats,
     getWorkspaceIcon,
-    pushTransactionViolationsOnyxData,
     shouldReportBeInOptionList,
     temporary_getMoneyRequestOptions,
 } from '@libs/ReportUtils';
+import {pushTransactionViolationsOnyxData} from '@libs/Violations/policyViolationsOnyxData';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {PersonalDetails, Policy, Report, ReportAction, ReportTransactionsAndViolationsDerivedValue} from '@src/types/onyx';
+import type {PersonalDetails, Policy, Report, ReportAction, ReportTransactionsAndViolationsByReportID} from '@src/types/onyx';
 import type {OnyxData} from '@src/types/onyx/Request';
 
 import {randomInt} from 'crypto';
@@ -192,6 +192,7 @@ describe('ReportUtils', () => {
         await waitForBatchedUpdates();
         await measureFunction(() =>
             shouldReportBeInOptionList({
+                currentUserAccountID: CONST.DEFAULT_NUMBER_ID,
                 report,
                 chatReport,
                 currentReportId,
@@ -205,6 +206,7 @@ describe('ReportUtils', () => {
                 conciergeReportID: undefined,
                 derivedIsEmptyReport: undefined,
                 pendingExpenseActionMetadata: undefined,
+                isOffline: false,
             }),
         );
     });
@@ -262,7 +264,7 @@ describe('ReportUtils', () => {
                 requiresCategory: false,
                 requiresTag: false,
             },
-            transactionsAndViolations: reports.reduce<ReportTransactionsAndViolationsDerivedValue>((acc, report, reportIndex) => {
+            transactionsAndViolations: reports.reduce<ReportTransactionsAndViolationsByReportID>((acc, report, reportIndex) => {
                 // Random number of transactions between 2 and 8
                 const numOfTransactionsInReport = randomInt(2, 8);
 

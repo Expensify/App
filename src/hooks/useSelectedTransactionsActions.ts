@@ -55,6 +55,7 @@ import {useMemoizedLazyExpensifyIcons} from './useLazyAsset';
 import useLocalize from './useLocalize';
 import useNetworkWithOfflineStatus from './useNetworkWithOfflineStatus';
 import useOnyx from './useOnyx';
+import useOutstandingReportsByPolicyID from './useOutstandingReportsByPolicyID';
 import usePermissions from './usePermissions';
 import {useAllPersonalDetails} from './usePersonalDetails';
 import usePersonalPolicy from './usePersonalPolicy';
@@ -100,7 +101,7 @@ function useSelectedTransactionsActions({
     const [allReportActions] = useOnyx(ONYXKEYS.COLLECTION.REPORT_ACTIONS);
     const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
     const [cardList] = useOnyx(ONYXKEYS.CARD_LIST);
-    const [outstandingReportsByPolicyID] = useOnyx(ONYXKEYS.DERIVED.OUTSTANDING_REPORTS_BY_POLICY_ID);
+    const outstandingReportsByPolicyID = useOutstandingReportsByPolicyID();
     const [integrationsExportTemplates] = useOnyx(ONYXKEYS.NVP_INTEGRATION_SERVER_EXPORT_TEMPLATES);
     const [csvExportLayouts] = useOnyx(ONYXKEYS.NVP_CSV_EXPORT_LAYOUTS);
     const [allTransactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
@@ -359,6 +360,8 @@ function useSelectedTransactionsActions({
                 rules,
                 reportOwnerLogin,
                 reportManagerLogin,
+                // The paginated `reportActions` prop can miss the report's latest forward, so the hold check reads its combined history like the delete check
+                getCombinedReportActions(report?.reportID),
             );
 
             canHoldTransactions = canHoldTransactions && canHoldRequest;
@@ -584,12 +587,24 @@ function useSelectedTransactionsActions({
 
         const {isExpenseSplit} = getOriginalTransactionWithSplitInfo(firstTransaction, originalTransaction);
         const parentReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${report?.parentReportID}`];
-        const hasMultipleSplits = getChildTransactions(allTransactions, firstTransaction?.comment?.originalTransactionID).length > 1;
         const canSplitTransaction =
             selectedTransactionsList.length === 1 &&
             report &&
-            !(isExpenseSplit && hasMultipleSplits) &&
-            isSplitAction(report, [firstTransaction], originalTransaction, login ?? '', currentUserAccountID, rules, reportOwnerLogin, policy, parentReport);
+            !(isExpenseSplit && getChildTransactions(allTransactions, firstTransaction?.comment?.originalTransactionID).length > 1) &&
+            isSplitAction({
+                report,
+                reportTransactions: [firstTransaction],
+                originalTransaction,
+                currentUserLogin: login ?? '',
+                currentUserAccountID,
+                rules,
+                reportOwnerLogin,
+                reportManagerLogin,
+                policy,
+                parentReport,
+                // The paginated `reportActions` prop can miss the report's latest forward, so the split check reads its combined history like the delete check
+                reportActions: getCombinedReportActions(report?.reportID),
+            });
 
         if (canSplitTransaction) {
             options.push({

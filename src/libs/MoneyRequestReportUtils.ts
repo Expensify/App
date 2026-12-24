@@ -11,6 +11,7 @@ import type {ValueOf} from 'type-fest';
 
 import {getStableReportSelector} from '@selectors/Report';
 
+import {isBillReport} from './BillUtils';
 import {getCategoryGLCode, hasAnyCategoryGLCode} from './CategoryUtils';
 import {getLatestErrorField} from './ErrorUtils';
 import {hasPendingSubmitWriteForReport} from './pendingSubmitWrite';
@@ -19,11 +20,13 @@ import {getIOUActionsByTransactionID, getOriginalMessage, isDeletedAction, isDel
 import {
     getMoneyRequestSpendBreakdown,
     getNonHeldAndFullAmount,
+    getReimbursableTotal,
     hasHeldExpenses as hasHeldExpensesReportUtils,
     hasOnlyHeldExpenses as hasOnlyHeldExpensesReportUtils,
     hasOnlyNonReimbursableTransactions,
     hasUpdatedTotal,
     isInvoiceReport,
+    isIOUReport,
     isMoneyRequestReport,
     isOneTransactionReport,
     isReportTransactionThread,
@@ -49,12 +52,45 @@ function isSelectableReportTransaction(transaction: OnyxEntry<Transaction>): boo
  * is dismissed, and its checkbox is disabled, so counting it would hide those actions for good.
  */
 function isEveryReportTransactionSelected(transactions: Transaction[], selectedTransactionIDs: string[]): boolean {
-    const selectableTransactions = transactions.filter(isSelectableReportTransaction);
-    if (selectedTransactionIDs.length === 0 || selectableTransactions.length === 0) {
+    if (selectedTransactionIDs.length === 0) {
         return false;
     }
     const selectedTransactionIDSet = new Set(selectedTransactionIDs);
-    return selectableTransactions.every((transaction) => selectedTransactionIDSet.has(transaction.transactionID));
+    let hasSelectableTransaction = false;
+    for (const transaction of transactions) {
+        if (!isSelectableReportTransaction(transaction)) {
+            continue;
+        }
+        if (!selectedTransactionIDSet.has(transaction.transactionID)) {
+            return false;
+        }
+        hasSelectableTransaction = true;
+    }
+    return hasSelectableTransaction;
+}
+
+/** On a Submit workspace, Submit is blocked once this many of the report's expenses are selected */
+const SUBMIT_POLICY_BLOCKING_SELECTION_COUNT = 2;
+
+/**
+ * Counts the selected expenses that are on this report, so an expense the report doesn't hold can't block Submit. It stops
+ * at `limit`, since callers only need to know whether the count reaches it.
+ */
+function getSelectedReportTransactionCountUpTo(transactions: Transaction[], selectedTransactionIDs: string[], limit: number): number {
+    if (selectedTransactionIDs.length === 0) {
+        return 0;
+    }
+    const selectedTransactionIDSet = new Set(selectedTransactionIDs);
+    let count = 0;
+    for (const transaction of transactions) {
+        if (count >= limit) {
+            break;
+        }
+        if (selectedTransactionIDSet.has(transaction.transactionID)) {
+            count++;
+        }
+    }
+    return count;
 }
 
 function isBillableEnabledOnPolicy(policy: Policy | OnyxEntry<Policy> | undefined): boolean {
@@ -162,14 +198,17 @@ function shouldDisplayReportTableView(report: OnyxEntry<Report>, transactions: T
     );
 }
 
-/** Invoices and sent-money reports keep their existing single-expense presentation. */
+/**
+ * Invoices and sent-money reports keep their existing single-expense presentation. Moving a sent-money report to a
+ * workspace turns it into an expense report but keeps its pay action, so only an IOU report counts as one.
+ */
 function canUseSingleExpenseTableView(report: OnyxEntry<Report>, transactions: Transaction[], reportActions: ReportAction[]) {
     return (
         isMoneyRequestReport(report) &&
         !isInvoiceReport(report) &&
         !isReportTransactionThread(report) &&
         isSingleTransactionReport(report, transactions) &&
-        !reportActions.some(isSentMoneyReportAction)
+        !(isIOUReport(report) && reportActions.some(isSentMoneyReportAction))
     );
 }
 
@@ -214,6 +253,11 @@ const getTotalAmountForIOUReportPreviewButton = (
     transactions: Transaction[],
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'],
 ) => {
+    // Bills are paid in full including held expenses, so use the bill's reimbursable total directly.
+    if (reportPreviewAction === CONST.REPORT.REPORT_PREVIEW_ACTIONS.PAY && isBillReport(report)) {
+        return convertToDisplayString(Math.abs(getReimbursableTotal(report)), report?.currency);
+    }
+
     // Determine whether the non-held amount is appropriate to display for the PAY button.
     const {nonHeldAmount, hasValidNonHeldAmount} = getNonHeldAndFullAmount(report, reportPreviewAction === CONST.REPORT.REPORT_PREVIEW_ACTIONS.PAY, transactions, convertToDisplayString);
     const hasOnlyHeldExpenses = hasOnlyHeldExpensesReportUtils(transactions);
@@ -312,7 +356,6 @@ function getReportRowCards(cards: OnyxEntry<CardList>, cardID: number | undefine
 }
 
 export {
-    EMPTY_CARDS,
     EMPTY_VIOLATIONS,
     getReportRowCards,
     getReportRowPolicy,
@@ -331,4 +374,6 @@ export {
     getTransactionRejectErrorKey,
     isSelectableReportTransaction,
     isEveryReportTransactionSelected,
+    getSelectedReportTransactionCountUpTo,
+    SUBMIT_POLICY_BLOCKING_SELECTION_COUNT,
 };

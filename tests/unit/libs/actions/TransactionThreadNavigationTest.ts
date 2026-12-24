@@ -5,9 +5,11 @@ import {
     disownActiveTransactionIDs,
     getActiveTransactionIDs,
     removeActiveTransactionIDsForReport,
+    resetActiveTransactionIDsAfterReload,
     setActiveTransactionIDs,
     shouldRefreshActiveTransactionIDs,
 } from '@libs/actions/TransactionThreadNavigation';
+import type * as JSONSessionStorage from '@libs/JSONSessionStorage/index.web.ts';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 
@@ -17,6 +19,9 @@ import Onyx from 'react-native-onyx';
 
 import createRandomTransaction from '../../../utils/collections/transaction';
 import waitForBatchedUpdates from '../../../utils/waitForBatchedUpdates';
+
+// The React Native preset resolves index.native.ts first, so the web implementation is loaded by its path
+jest.mock('@libs/JSONSessionStorage', () => jest.requireActual<typeof JSONSessionStorage>('@libs/JSONSessionStorage/index.web.ts'));
 
 const SEARCH_HASH = 959171759;
 const SEARCH_SOURCE = CAROUSEL_SOURCE.search(SEARCH_HASH);
@@ -36,6 +41,7 @@ describe('TransactionThreadNavigation carousel ownership', () => {
     });
 
     beforeEach(async () => {
+        window.sessionStorage.clear();
         await clearActiveTransactionIDs();
         await waitForBatchedUpdates();
     });
@@ -167,6 +173,18 @@ describe('TransactionThreadNavigation carousel ownership', () => {
             await setActiveTransactionIDs(SEEDED_IDS, {source: SEARCH_SOURCE, snapshotHash: SEARCH_HASH});
 
             expect(shouldRefreshActiveTransactionIDs(SEARCH_SOURCE, [...SEEDED_IDS])).toBe(false);
+        });
+
+        it('allows a new search snapshot to take over identical transaction IDs after the previous search disowns the carousel', async () => {
+            // Given the previous search still provides the open expense's carousel
+            await setActiveTransactionIDs(SEEDED_IDS, {source: SEARCH_SOURCE, snapshotHash: SEARCH_HASH});
+            expect(shouldRefreshActiveTransactionIDs(OTHER_SEARCH_SOURCE, SEEDED_IDS, 123456)).toBe(false);
+
+            // When the old search disowns it and the new snapshot returns the same IDs
+            disownActiveTransactionIDs(SEARCH_SOURCE);
+
+            // Then the replacement can refresh the snapshot and become the owner without changing the IDs
+            expect(shouldRefreshActiveTransactionIDs(OTHER_SEARCH_SOURCE, SEEDED_IDS, 123456)).toBe(true);
         });
 
         it('leaves a carousel owned by another screen alone', async () => {
@@ -345,6 +363,47 @@ describe('TransactionThreadNavigation carousel ownership', () => {
             // Then report B's carousel is untouched
             expect(getActiveTransactionIDs()).toEqual({ids: REPORT_B_IDS, descriptors: null, source: REPORT_SOURCE, snapshotHash: null});
             expect((await readCarouselFromOnyx()).ids).toEqual(REPORT_B_IDS);
+        });
+    });
+
+    describe('resetActiveTransactionIDsAfterReload', () => {
+        const FLAGGED_IDS = ['F1', 'F2'];
+
+        it('keeps the Home "Review X expenses" carousel across a page refresh', async () => {
+            // Given the user pressed "Review X expenses" on Home
+            await setActiveTransactionIDs(FLAGGED_IDS, {source: CAROUSEL_SOURCE.homeReviewFlagged});
+
+            // When the page refreshes and the app resets the carousel on startup
+            await Onyx.clear();
+            resetActiveTransactionIDsAfterReload();
+
+            // Then the expense keeps its arrows and Home still owns the carousel, so going back to Home can end it
+            expect((await readCarouselFromOnyx()).ids).toEqual(FLAGGED_IDS);
+            expect(getActiveTransactionIDs().source).toBe(CAROUSEL_SOURCE.homeReviewFlagged);
+        });
+
+        it('drops a carousel seeded by any other screen', async () => {
+            // Given the Spend page took the carousel over after the Home review
+            await setActiveTransactionIDs(FLAGGED_IDS, {source: CAROUSEL_SOURCE.homeReviewFlagged});
+            await setActiveTransactionIDs(SEEDED_IDS, {source: SEARCH_SOURCE});
+
+            // When the app resets the carousel on startup
+            resetActiveTransactionIDsAfterReload();
+
+            // Then nothing is restored, because no mounted screen owns the Spend page's list anymore
+            expect((await readCarouselFromOnyx()).ids).toBeUndefined();
+        });
+
+        it('does not bring back a Home review that ended before the refresh', async () => {
+            // Given the user went back to Home, which ends the review
+            await setActiveTransactionIDs(FLAGGED_IDS, {source: CAROUSEL_SOURCE.homeReviewFlagged});
+            await clearActiveTransactionIDsForSource(CAROUSEL_SOURCE.homeReviewFlagged);
+
+            // When the app resets the carousel on startup
+            resetActiveTransactionIDsAfterReload();
+
+            // Then no carousel is restored, so an expense opened later doesn't page through a stale list
+            expect((await readCarouselFromOnyx()).ids).toBeUndefined();
         });
     });
 });

@@ -8,6 +8,9 @@ type ValidateCodeActionContentProps = {
     descriptionPrimary: string;
     descriptionSecondary?: string | null;
 
+    /** Whether the descriptions are masked in FullStory, for one that shows a phone number or another personal detail */
+    shouldMaskDescription?: boolean;
+
     /** Function to call when the user closes the modal */
     onClose?: () => void;
 
@@ -19,6 +22,9 @@ type ValidateCodeActionContentProps = {
 
     /** The error of submitting, this holds any error specific to the flow (e.g invalid reason when replacing a card) but NOT an incorrect validateCode  */
     validateError?: Errors;
+
+    /** Whether the code can be submitted again unchanged after validateError, because the request failed without using it up (ie the network dropped) */
+    shouldAllowResubmittingSameCode?: boolean;
 
     /** The errorField name of validateCodeAction.errorFields, e.g. "addLogin" to store the validateCode error when adding a new contact method */
     validateCodeActionErrorField: string;

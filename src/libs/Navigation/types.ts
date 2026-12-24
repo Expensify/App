@@ -14,6 +14,7 @@ import type {Route as ExpensifyRoute, Route as Routes} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 import type {ConnectionName} from '@src/types/onyx/Policy';
 import type {FileObject} from '@src/types/utils/Attachment';
+import type {WebDataTransferItem} from '@src/types/utils/PlatformTypes';
 
 import type {CommonActions, NavigationContainerRefWithCurrent, NavigationState, NavigatorScreenParams, ParamListBase, PartialRoute, PartialState, Route} from '@react-navigation/native';
 import type {ValueOf} from 'type-fest';
@@ -80,6 +81,11 @@ type DomainCardNavigatorParamList = {
     [SCREENS.DOMAIN_CARD.DOMAIN_CARD_CONFIRM_VALIDATE_CODE]: {
         cardID: string;
     };
+};
+
+type TravelCVVNavigatorParamList = {
+    [SCREENS.SETTINGS.WALLET.TRAVEL_CVV]: undefined;
+    [SCREENS.SETTINGS.WALLET.TRAVEL_CVV_VERIFY_ACCOUNT]: undefined;
 };
 
 type TwoFactorAuthNavigatorParamList = {
@@ -223,6 +229,7 @@ type RoomMembersNavigatorParamList = {
 };
 
 type MoneyRequestNavigatorParamList = {
+    [SCREENS.MONEY_REQUEST.CREATE_BILL]: undefined;
     [SCREENS.MONEY_REQUEST.DYNAMIC_STEP_SEND_FROM]: {
         action: IOUAction;
         iouType: IOUType;
@@ -326,6 +333,13 @@ type MoneyRequestNavigatorParamList = {
         transactionID: string;
         reportID: string;
     };
+    [SCREENS.MONEY_REQUEST.DYNAMIC_STEP_EDIT_MULTIPLE]: undefined;
+    [SCREENS.MONEY_REQUEST.DYNAMIC_STEP_EDIT_MULTIPLE_CATEGORY]: undefined;
+    [SCREENS.MONEY_REQUEST.DYNAMIC_STEP_EDIT_MULTIPLE_TAG]: {
+        tagListIndex: string;
+    };
+    [SCREENS.MONEY_REQUEST.DYNAMIC_STEP_EDIT_MULTIPLE_TAX]: undefined;
+    [SCREENS.MONEY_REQUEST.DYNAMIC_STEP_EDIT_MULTIPLE_ATTENDEES]: undefined;
     [SCREENS.MONEY_REQUEST.DYNAMIC_STEP_WAYPOINT]: {
         iouType: IOUType;
         reportID: string;
@@ -455,8 +469,15 @@ type MoneyRequestNavigatorParamList = {
         transactionID: string;
         reportID: string;
         backToReport?: string;
+
+        /** Page of a draft receipt taken over several photos that the new photo replaces, counted from 1 */
+        receiptPage?: string;
     };
     [SCREENS.MONEY_REQUEST.DYNAMIC_RECEIPT_VIEW]: {
+        transactionID: string;
+    };
+    [SCREENS.MONEY_REQUEST.DYNAMIC_ADD_RECEIPT_PAGE]: {
+        /** ID of the draft transaction whose receipt gets more pages */
         transactionID: string;
     };
     [SCREENS.MONEY_REQUEST.DYNAMIC_HOLD_REASON]: {
@@ -887,6 +908,7 @@ type RightModalNavigatorParamList = {
     [SCREENS.RIGHT_MODAL.SETTINGS_TAGS]: NavigatorScreenParams<SettingsNavigatorParamList>;
     [SCREENS.RIGHT_MODAL.EXPENSIFY_CARD]: NavigatorScreenParams<SettingsNavigatorParamList>;
     [SCREENS.RIGHT_MODAL.DOMAIN_CARD]: NavigatorScreenParams<SettingsNavigatorParamList>;
+    [SCREENS.RIGHT_MODAL.TRAVEL_CVV]: NavigatorScreenParams<TravelCVVNavigatorParamList>;
     [SCREENS.RIGHT_MODAL.REPORT_DESCRIPTION]: NavigatorScreenParams<ReportDescriptionNavigatorParamList>;
     [SCREENS.RIGHT_MODAL.REPORT_HISTORY]: NavigatorScreenParams<ReportHistoryNavigatorParamList>;
     [SCREENS.RIGHT_MODAL.CHRONOS_SCHEDULE_OOO]: NavigatorScreenParams<ChronosScheduleOOONavigatorParamList>;
@@ -950,6 +972,8 @@ type RightModalNavigatorParamList = {
     [SCREENS.RIGHT_MODAL.SEARCH_REPORT]: {
         reportID: string;
         reportActionID?: string;
+        /** The expense thread that holds `reportActionID` when a one-expense report shows that thread's comment inline */
+        transactionThreadReportID?: string;
         anchorTransactionID?: string;
         shouldReplaceWithExpenseReportRHP?: string;
         // eslint-disable-next-line no-restricted-syntax -- `backTo` usages in this file are legacy. Do not add new `backTo` params to screens. See contributingGuides/NAVIGATION.md
@@ -979,6 +1003,10 @@ type TravelNavigatorParamList = {
         transactionID: string;
         sequenceIndex: string;
         pnr: string;
+    };
+    [SCREENS.TRAVEL.DYNAMIC_BOOKING_REJECT]: {
+        reportID: string;
+        pnrID: string;
     };
     [SCREENS.TRAVEL.DYNAMIC_DOMAIN_PERMISSION_INFO]: {
         domain: string;
@@ -1120,6 +1148,7 @@ type WorkspaceSplitNavigatorParamList = {
         policyID: string;
         firstApproverEmail: string;
         memberEmail?: string;
+        memberToMove?: string;
     };
     [SCREENS.WORKSPACE.DYNAMIC_WORKFLOWS_APPROVALS_EXPENSES_FROM]: {
         policyID: string;
@@ -1127,17 +1156,14 @@ type WorkspaceSplitNavigatorParamList = {
     [SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_APPROVER]: {
         policyID: string;
         approverIndex: number;
-    };
-    [SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_APPROVER_CHANGE]: {
-        policyID: string;
-        approverIndex: number;
+        chooserApproverEmail?: string;
     };
     [SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_APPROVAL_LIMIT]: {
         policyID: string;
         approverIndex: number;
 
-        /** Whether the page was reached by picking a new approver, rather than by opening an approver already in the workflow */
-        isAddingApprover?: string;
+        /** Whether the page was opened to add a condition to a step that has none, rather than to edit the step's condition */
+        isAddingCondition?: string;
     };
     [SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_FORK]: {
         policyID: string;
@@ -1424,7 +1450,7 @@ type AttachmentModalScreensParamList = {
         attachmentID?: string;
         source?: AvatarSource;
         file?: FileObject | FileObject[];
-        dataTransferItems?: DataTransferItem[];
+        dataTransferItems?: WebDataTransferItem[];
         type?: ValueOf<typeof CONST.ATTACHMENT_TYPE>;
         isAuthTokenRequired?: boolean;
         originalFileName?: string;
@@ -1554,7 +1580,9 @@ type SearchFullscreenNavigatorParamList = {
         name?: string;
         groupBy?: string;
         searchKey?: SearchKey;
+        resolveCardFeed?: 'true';
     };
+    [SCREENS.SEARCH.SAVED_EMPTY]: undefined;
 };
 
 type MergeATSFiltersNavigatorParamList = {
@@ -1608,8 +1636,14 @@ type InsightsDetailsParamList = {
         /** The clicked member's account ID, merchant, category, tag, violation, or the first day of the clicked period */
         item: string;
 
+        /** First day of a period the panel covers instead of the dashboard's Date range */
+        start?: string;
+
         /** Last day of the clicked period, trimmed to the date range like the chart's label */
         end?: string;
+
+        /** Whether the panel summarizes a day, week, month, quarter or year */
+        period?: string;
 
         /** Tag level of the clicked tag, absent when the chart groups by every level of the tag together */
         level?: string;
@@ -1829,6 +1863,7 @@ export type {
     TaskDetailsNavigatorParamList,
     TeachersUniteNavigatorParamList,
     TransactionDuplicateNavigatorParamList,
+    TravelCVVNavigatorParamList,
     TravelNavigatorParamList,
     WalletStatementNavigatorParamList,
     WorkspaceSplitNavigatorParamList,

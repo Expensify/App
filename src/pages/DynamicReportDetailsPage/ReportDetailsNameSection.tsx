@@ -14,6 +14,7 @@ import convertToLTR from '@libs/convertToLTR';
 import {containsCustomEmoji, containsOnlyCustomEmoji} from '@libs/EmojiUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
+import {isThread as isThreadUtil} from '@libs/ReportTypeAndStatus';
 import {
     getChatRoomSubtitle,
     getPolicyName,
@@ -22,7 +23,6 @@ import {
     isGroupChat as isGroupChatUtil,
     isInvoiceRoom as isInvoiceRoomUtil,
     isPolicyExpenseChat as isPolicyExpenseChatUtil,
-    isThread as isThreadUtil,
     isUserCreatedPolicyRoom as isUserCreatedPolicyRoomUtil,
     isWorkspaceChat as isWorkspaceChatUtil,
     shouldDisableRename as shouldDisableRenameUtil,
@@ -97,12 +97,11 @@ function CenteredReportNameContent({report, name}: CenteredReportNameContentProp
     const isReportArchived = useReportIsArchived(report.reportID);
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${report.policyID}`);
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
-    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
 
     const isWorkspaceChat = isWorkspaceChatUtil(report.chatType ?? '');
     let subtitle = '';
     if (!isGroupChatUtil(report)) {
-        const chatRoomSubtitle = getChatRoomSubtitle(report, policy, conciergeReportID, translate, rules, false, isReportArchived) ?? '';
+        const chatRoomSubtitle = getChatRoomSubtitle(report, policy, conciergeReportID, translate, undefined, isReportArchived) ?? '';
         const isSubtitleBare = isExpenseReportUtil(report) || isPolicyExpenseChatUtil(report) || isInvoiceRoomUtil(report);
         subtitle = chatRoomSubtitle && (isSubtitleBare ? chatRoomSubtitle : `${translate('threads.in')} ${chatRoomSubtitle}`);
     }
