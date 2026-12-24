@@ -1,7 +1,6 @@
 import type {ListItem} from '@components/SelectionList/types';
 import SelectionScreen from '@components/SelectionScreen';
 
-import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -82,8 +81,6 @@ function DynamicQuickbooksDesktopCompanyCardExpenseAccountSelectCardPage({policy
         goBack();
     };
 
-    const draft = useAccountingSelectionDraft(data, selectExportCompanyCard);
-
     return (
         <SelectionScreen
             policyID={policyID}
@@ -91,9 +88,9 @@ function DynamicQuickbooksDesktopCompanyCardExpenseAccountSelectCardPage({policy
             featureName={CONST.POLICY.MORE_FEATURES.ARE_CONNECTIONS_ENABLED}
             displayName="DynamicQuickbooksDesktopCompanyCardExpenseAccountSelectCardPage"
             title="workspace.accounting.exportAs"
-            data={draft.data}
-            onSelectRow={draft.selectRow}
-            confirmButtonOptions={draft.confirmButtonOptions}
+            data={data}
+            onSelectRow={selectExportCompanyCard}
+            shouldSingleExecuteRowSelect
             initiallyFocusedOptionKey={data.find((mode) => mode.isSelected)?.keyForList}
             connectionName={CONST.POLICY.CONNECTIONS.NAME.QBD}
             onBackButtonPress={goBack}
