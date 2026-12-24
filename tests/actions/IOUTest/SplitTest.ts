@@ -8602,6 +8602,7 @@ describe('updateSplitTransactions', () => {
                     getCurrencyDecimals: getCurrencyDecimalsLocal,
                     getCurrencySymbol: getCurrencySymbolLocal,
                     allTransactionsList: allTransactions,
+                    reportTransactionsAndViolations: undefined,
                     allReportsList: allReports,
                     reportDrafts: {},
                     allReportActionsList: allReportActions,
