@@ -774,6 +774,54 @@ describe('useMarkAsRead', () => {
         }
     });
 
+    it.each([true, false])('reads later replies on a cached draft after a manual unread choice (marked during load: %s)', async (markedDuringLoad) => {
+        // Given a draft opened before its first load finishes
+        const first: OnyxTypes.ReportAction = {actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, reportActionID: '7', actorAccountID: 2, created: '2026-01-01 10:00:00.000'};
+        const reply = {...first, reportActionID: '8', created: '2026-01-01 10:01:00.000'};
+        const report = {...REPORT, lastVisibleActionCreated: first.created};
+        const marked = {...report, manuallyMarkedUnreadReportActionID: first.reportActionID};
+        const actionsKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}` as const;
+        await Onyx.set(actionsKey, {[first.reportActionID]: first});
+        const initialProps: {pending: boolean; report: OnyxTypes.Report; actions: OnyxTypes.ReportAction[]} = {
+            pending: true,
+            report: {...REPORT, lastReadTime: undefined},
+            actions: [],
+        };
+        const {rerender, unmount} = renderHook(
+            ({pending, report: currentReport, actions}: typeof initialProps) =>
+                useMarkAsRead({
+                    reportID: REPORT_ID,
+                    report: currentReport,
+                    transactionThreadReport: undefined,
+                    sortedVisibleReportActions: actions,
+                    isScrolledToEnd: true,
+                    hasNewerActions: false,
+                    shouldDeferDraftRead: pending,
+                    hasReportLoadFinished: !pending,
+                }),
+            {initialProps},
+        );
+
+        // When the user marks the first comment unread during or after the initial load
+        if (!markedDuringLoad) {
+            rerender({pending: false, report, actions: [first]});
+            expect(readNewestAction).toHaveBeenCalledWith(REPORT_ID, true);
+            readNewestAction.mockClear();
+        }
+        act(() => {
+            DeviceEventEmitter.emit(`unreadAction_${REPORT_ID}`);
+        });
+        rerender({pending: false, report: marked, actions: [first]});
+        expect(readNewestAction).not.toHaveBeenCalled();
+
+        // Then only a later visible reply should trigger a read while the original marker is still present
+        rerender({pending: false, report: {...marked, lastVisibleActionCreated: reply.created}, actions: [reply, first]});
+        expect(readNewestAction).toHaveBeenCalledTimes(1);
+        expect(readNewestAction).toHaveBeenCalledWith(REPORT_ID, true);
+        unmount();
+        await Onyx.set(actionsKey, null);
+    });
+
     it('does not complete a skipped read when the user marked a message unread before the last newer page loads', () => {
         // Given a read skipped while newer pages were on the server, with the user at the loaded bottom
         const {result, rerender} = renderHook(

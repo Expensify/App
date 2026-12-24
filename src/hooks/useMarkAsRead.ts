@@ -4,7 +4,7 @@ import Log from '@libs/Log';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackRouteProp} from '@libs/Navigation/PlatformStackNavigation/types';
 import {isCurrentActionUnread, isReportPreviewAction} from '@libs/ReportActionsUtils';
-import {getReportNotificationPreference, isArchivedNonExpenseReport, isUnread} from '@libs/ReportUtils';
+import {getReportLastVisibleActionCreated, getReportNotificationPreference, isArchivedNonExpenseReport, isUnread} from '@libs/ReportUtils';
 import {getLHNUnreadState} from '@libs/SidebarUtils';
 import Visibility from '@libs/Visibility';
 
@@ -25,6 +25,7 @@ import {DeviceEventEmitter} from 'react-native';
 
 import useAppFocusEvent from './useAppFocusEvent';
 import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
+import useInitial from './useInitial';
 import useIsAnonymousUser from './useIsAnonymousUser';
 import useIsHiddenWideTabPreMount from './useIsHiddenWideTabPreMount';
 import useIsReportActionsLoaded from './useIsReportActionsLoaded';
@@ -158,8 +159,14 @@ function useMarkAsRead({
         setIsWaitingForUnreadPage(false);
     }
     const [openedCachedDraft] = useState(shouldDeferDraftRead);
-    // The response can bring a manual unread choice at the same time as a new last message.
-    const hasManualDraftUnread = openedCachedDraft && !!(report?.manuallyMarkedUnreadReportActionID || transactionThreadReport?.manuallyMarkedUnreadReportActionID);
+    // Protect a manual unread choice through the first response, including a retry on refocus.
+    // Once a newer comment arrives, the existing marker must not block reading it.
+    const manualDraftUnreadTime =
+        openedCachedDraft && (report?.manuallyMarkedUnreadReportActionID || transactionThreadReport?.manuallyMarkedUnreadReportActionID)
+            ? getReportLastVisibleActionCreated(report, transactionThreadReport)
+            : null;
+    const initialManualUnreadTime = useInitial(shouldDeferDraftRead ? undefined : manualDraftUnreadTime);
+    const hasManualDraftUnread = manualDraftUnreadTime !== null && (shouldDeferDraftRead || manualDraftUnreadTime === initialManualUnreadTime);
     // A response may arrive after another screen covered this draft. Let the normal skipped-read
     // path retry once that first screen is visible again.
     const isDraftReadPending = shouldDeferDraftRead || (openedCachedDraft && !report?.lastReadTime && !isFocused);
