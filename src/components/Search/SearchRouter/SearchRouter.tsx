@@ -94,6 +94,8 @@ type SearchRouterProps = {
     onRouterClose: (afterClose?: () => void) => void;
     shouldHideInputCaret?: TextInputProps['caretHidden'];
     isSearchRouterDisplayed?: boolean;
+    /** Whether a picked chat opens only once the router is hidden, so that its composer can take focus as soon as it mounts */
+    shouldOpenReportAfterClose?: boolean;
     ref?: React.Ref<ComponentRef<typeof View>>;
 };
 
@@ -102,7 +104,7 @@ function searchForReportsAndUsersInServer(searchInput: string) {
     searchUserInServer(searchInput);
 }
 
-function SearchRouter({onRouterClose, shouldHideInputCaret, isSearchRouterDisplayed, ref}: SearchRouterProps) {
+function SearchRouter({onRouterClose, shouldHideInputCaret, isSearchRouterDisplayed, shouldOpenReportAfterClose = false, ref}: SearchRouterProps) {
     const {translate, formatPhoneNumber, dateFnsLocale} = useLocalize();
     const {convertToDisplayString, convertToDisplayStringWithoutCurrency} = useCurrencyListActions();
     const styles = useThemeStyles();
@@ -519,22 +521,31 @@ function SearchRouter({onRouterClose, shouldHideInputCaret, isSearchRouterDispla
                 submitSearch(item.searchQuery, item.keyForList !== CONST.SEARCH.SEARCH_ROUTER_ITEM_TYPE.FIND_ITEM);
             }
         } else {
-            if (item?.reportID) {
-                Navigation.navigate(ROUTES.REPORT_WITH_ID.getRoute(item.reportID));
-            } else if ('login' in item) {
-                navigateToAndOpenReport({
-                    login: item.login ?? '',
-                    personalDetailsByLogin: getPersonalDetailsByLogin(),
-                    personalDetails,
-                    currentUserAccountID,
-                    introSelected,
-                    isSelfTourViewed: guidedSetupAndTourStatus?.isSelfTourViewed,
-                    hasCompletedGuidedSetupFlow: guidedSetupAndTourStatus?.hasCompletedGuidedSetupFlow,
-                    conciergeChat,
-                    isSupportalSession,
-                    shouldDismissModal: false,
-                });
+            const openReport = () => {
+                if (item?.reportID) {
+                    Navigation.navigate(ROUTES.REPORT_WITH_ID.getRoute(item.reportID));
+                } else if ('login' in item) {
+                    navigateToAndOpenReport({
+                        login: item.login ?? '',
+                        personalDetailsByLogin: getPersonalDetailsByLogin(),
+                        personalDetails,
+                        currentUserAccountID,
+                        introSelected,
+                        isSelfTourViewed: guidedSetupAndTourStatus?.isSelfTourViewed,
+                        hasCompletedGuidedSetupFlow: guidedSetupAndTourStatus?.hasCompletedGuidedSetupFlow,
+                        conciergeChat,
+                        isSupportalSession,
+                        shouldDismissModal: false,
+                    });
+                }
+            };
+
+            if (shouldOpenReportAfterClose) {
+                onRouterClose(openReport);
+                return;
             }
+
+            openReport();
             onRouterClose();
         }
     };

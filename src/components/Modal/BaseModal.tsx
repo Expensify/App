@@ -199,6 +199,8 @@ function BaseModal({
 
     const hideModalOnUnmount = (callHideCallback: boolean) => {
         // Unmounting while visible skips the dismiss effect, so resolve the ready-to-focus promise here or delayed composer focus waits on it forever.
+        // It skips the will-hide step too, which gives the browser its theme color back.
+        onModalWillHide?.();
         handleDismissModal();
         hideModal(callHideCallback);
     };

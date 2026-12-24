@@ -44,6 +44,12 @@ function SearchRouterModal() {
         actionAfterModalHideRef.current = undefined;
     };
 
+    // The popover has no closing animation. Unmounting it runs handleModalHide in the same step as the close, so a picked chat opens
+    // without delay and with no modal around it anymore. Otherwise its composer has to wait for the popover before it can take focus.
+    if (!shouldUseNarrowLayout && !isSearchRouterDisplayed) {
+        return null;
+    }
+
     return (
         <Modal
             type={modalType}
@@ -70,6 +76,7 @@ function SearchRouterModal() {
                         onRouterClose={closeSearchRouterAfterModalHide}
                         shouldHideInputCaret={shouldHideInputCaret}
                         isSearchRouterDisplayed={isSearchRouterDisplayed}
+                        shouldOpenReportAfterClose={!shouldUseNarrowLayout}
                     />
                 </FocusTrapForModal>
             </ScreenWrapperContainer>
