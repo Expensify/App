@@ -86,6 +86,8 @@ function MapViewImpl({
     // The token the current map was created with. Mapbox needs a real container size to mount, but the map stays mounted
     // when the container collapses later, so it doesn't load from scratch again.
     const [mapToken, setMapToken] = useState<string | null>(null);
+    // Differs from mapToken if the map failed to load.
+    const loadedMapTokenRef = useRef<string | null>(null);
     // The wrapper unmounts while the map is pending, so the next map has to wait for a real size again.
     const isMapPending = isOffline || !accessToken;
     if (isMapPending && mapToken) {
@@ -290,8 +292,9 @@ function MapViewImpl({
         const observer = new ResizeObserver((entries) => {
             const {width, height} = entries.at(0)?.contentRect ?? {};
             if (!width || !height) {
-                // Mapbox reads the token only on creation, so a hidden map with an old token is replaced.
-                setMapToken((currentToken) => (currentToken === accessToken ? currentToken : null));
+                // Mapbox never retries a failed load or picks up a new token, so such a map is replaced.
+                const shouldKeepMap = loadedMapTokenRef.current === accessToken;
+                setMapToken((currentToken) => (shouldKeepMap ? currentToken : null));
                 return;
             }
             setMapToken((currentToken) => currentToken ?? accessToken);
@@ -432,6 +435,9 @@ function MapViewImpl({
             >
                 {!!mapToken && (
                     <Map
+                        onLoad={() => {
+                            loadedMapTokenRef.current = mapToken;
+                        }}
                         onDrag={onDrag}
                         onMoveEnd={saveViewState}
                         ref={setRef}

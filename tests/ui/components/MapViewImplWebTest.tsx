@@ -13,7 +13,7 @@ import type * as ReactNavigation from '@react-navigation/native';
 import React from 'react';
 
 type Coordinate = [number, number];
-type MapHandlers = {onDrag?: () => void};
+type MapHandlers = {onLoad?: () => void; onDrag?: () => void};
 
 const mockFlyTo = jest.fn();
 const mockFitBounds = jest.fn();
@@ -47,7 +47,7 @@ jest.mock('mapbox-gl/dist/mapbox-gl.css', () => ({}));
 jest.mock('@components/MapView/mapbox.css', () => ({}));
 jest.mock('react-map-gl/mapbox', () => {
     const ReactActual = jest.requireActual<typeof React>('react');
-    function MockMap({ref, onDrag, mapboxAccessToken, children}: {ref?: React.Ref<typeof mockMapRef>; onDrag?: () => void; mapboxAccessToken?: string; children?: React.ReactNode}) {
+    function MockMap({ref, onLoad, onDrag, mapboxAccessToken, children}: MapHandlers & {ref?: React.Ref<typeof mockMapRef>; mapboxAccessToken?: string; children?: React.ReactNode}) {
         // The real map reads the token only on creation too
         const [token] = ReactActual.useState(mapboxAccessToken);
         ReactActual.useEffect(() => {
@@ -57,7 +57,7 @@ jest.mock('react-map-gl/mapbox', () => {
             };
         }, [token]);
         ReactActual.useImperativeHandle(ref, () => mockMapRef, []);
-        mockMapHandlers({onDrag});
+        mockMapHandlers({onLoad, onDrag});
         return children;
     }
     return {__esModule: true, default: MockMap, Marker: () => null};
@@ -187,6 +187,11 @@ function reportContainerSize(entry = CONTAINER_SIZE_ENTRY) {
     });
 }
 
+// Acts as Mapbox finishing the load
+function loadMap() {
+    act(() => mockMapHandlers.mock.lastCall?.[0].onLoad?.());
+}
+
 // Acts as the user dragging the map
 function dragMap() {
     act(() => mockMapHandlers.mock.lastCall?.[0].onDrag?.());
@@ -208,9 +213,12 @@ function showMap() {
 }
 
 // Renders a mounted map and forgets the camera calls made while mounting, so tests count only what happens next
-function renderMap(props: MapViewProps) {
+function renderMap(props: MapViewProps, {shouldLoad = true} = {}) {
     const result = render(<MapViewImpl {...props} />, {createNodeMock: () => ({})});
     reportContainerSize();
+    if (shouldLoad) {
+        loadMap();
+    }
 
     mockFlyTo.mockClear();
     mockFitBounds.mockClear();
@@ -345,6 +353,23 @@ describe('MapViewImpl (web)', () => {
         // Then a new map is created with the refreshed token
         expect(mockMapCreated).toHaveBeenCalledTimes(2);
         expect(mockMapCreated).toHaveBeenLastCalledWith('refreshedToken');
+    });
+
+    it('replaces a hidden map that failed to load once the container is back', () => {
+        // Given a map that never loaded, e.g. after a network drop
+        renderMap(buildProps(), {shouldLoad: false});
+
+        // When the address page covers the form
+        reportContainerSize(COLLAPSED_CONTAINER_SIZE_ENTRY);
+
+        // Then the map is removed, because Mapbox doesn't retry on its own
+        expect(mockMapRemoved).toHaveBeenCalledTimes(1);
+
+        // When the user comes back from the address page
+        reportContainerSize();
+
+        // Then a new map gets another chance to load
+        expect(mockMapCreated).toHaveBeenCalledTimes(2);
     });
 
     it('keeps a visible map after a token refresh', () => {
