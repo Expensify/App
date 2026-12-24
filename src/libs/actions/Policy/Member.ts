@@ -22,6 +22,7 @@ import DateUtils from '@libs/DateUtils';
 import * as ErrorUtils from '@libs/ErrorUtils';
 import fileDownload from '@libs/fileDownload';
 import Log from '@libs/Log';
+import buildDownloadFormData from '@libs/Network/buildDownloadFormData';
 import enhanceParameters from '@libs/Network/enhanceParameters';
 import {rand64} from '@libs/NumberUtils';
 import Parser from '@libs/Parser';
@@ -67,7 +68,6 @@ import type {
 } from '@src/types/onyx';
 import type {ImportFinalModal} from '@src/types/onyx/ImportedSpreadsheet';
 import type {ImportedSpreadsheetApprover} from '@src/types/onyx/ImportedSpreadsheetMemberData';
-import type {JoinWorkspaceResolution} from '@src/types/onyx/OriginalMessage';
 import type {ApprovalRule} from '@src/types/onyx/Policy';
 import type {NotificationPreference, Participant} from '@src/types/onyx/Report';
 import type {AnyOnyxUpdate, OnyxData} from '@src/types/onyx/Request';
@@ -1721,7 +1721,7 @@ function acceptJoinRequest(reportID: string | undefined, reportAction: OnyxEntry
             key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`,
             value: {
                 [reportAction.reportActionID]: {
-                    originalMessage: {choice: '' as JoinWorkspaceResolution},
+                    originalMessage: {choice: ''},
                     pendingAction: null,
                 },
             },
@@ -1783,7 +1783,7 @@ function declineJoinRequest(reportID: string | undefined, reportAction: OnyxEntr
             key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`,
             value: {
                 [reportAction.reportActionID]: {
-                    originalMessage: {choice: '' as JoinWorkspaceResolution},
+                    originalMessage: {choice: ''},
                     pendingAction: null,
                 },
             },
@@ -1816,10 +1816,7 @@ function downloadMembersCSV(policyID: string, shouldIncludeApprovers: boolean, o
 
     const fileName = 'Members.csv';
 
-    const formData = new FormData();
-    for (const [key, value] of Object.entries(finalParameters)) {
-        formData.append(key, String(value));
-    }
+    const formData = buildDownloadFormData(ApiUtils.getCommandURL({command: WRITE_COMMANDS.EXPORT_MEMBERS_CSV}), finalParameters);
 
     fileDownload(translate, ApiUtils.getCommandURL({command: WRITE_COMMANDS.EXPORT_MEMBERS_CSV}), fileName, '', false, formData, CONST.NETWORK.METHOD.POST, onDownloadFailed);
 }

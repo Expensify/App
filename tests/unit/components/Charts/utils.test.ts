@@ -831,6 +831,24 @@ describe('getYAxisTickLayout', () => {
         // Then the axis runs from 0 to one minute rather than to a tenth of a day
         expect(layout.ticks).toEqual([0, CONST.DATE.SECONDS_PER_MINUTE]);
     });
+
+    it('steps a chart written in hours or days by tenths of an hour, even when every duration is under an hour', () => {
+        // Given ranking averages of up to 48 minutes, stepped by the hours-or-days rule
+        // When the Y-axis layout is picked
+        const layout = getYAxisTickLayout([0, 48 * CONST.DATE.SECONDS_PER_MINUTE], DateUtils.getHoursOrDaysTickStep);
+
+        // Then every tick is a multiple of a tenth of an hour, so no two ticks read the same number of hours
+        expect(layout.ticks?.every((tick) => Number.isInteger(tick / (CONST.DATE.SECONDS_PER_HOUR / 10)))).toBe(true);
+    });
+
+    it('steps a chart written in hours or days by tenths of a day when its longest duration is a day or more', () => {
+        // Given ranking averages of up to 11 days, stepped by the hours-or-days rule
+        // When the Y-axis layout is picked
+        const layout = getYAxisTickLayout([0, 11 * CONST.DATE.SECONDS_PER_DAY], DateUtils.getHoursOrDaysTickStep);
+
+        // Then the ticks fall on the same days as the default duration rule
+        expect(layout.ticks?.map((tick) => tick / CONST.DATE.SECONDS_PER_DAY)).toEqual([0, 2, 4, 6, 8, 10, 12]);
+    });
 });
 
 describe('getBarLayout', () => {

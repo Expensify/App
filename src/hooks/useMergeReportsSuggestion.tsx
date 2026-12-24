@@ -173,6 +173,8 @@ function useMergeReportsSuggestion() {
             modalInnerContainerStyle: styles.pt0,
             shouldHandleNavigationBack: true,
             shouldCloseOnConfirm: false,
+            shouldUseScrollView: true,
+            portraitMaxHeightRatio: CONST.MODAL_MAX_HEIGHT_TO_WINDOW_HEIGHT_RATIO,
             children: (
                 <MergeReportsSuggestionModalContent
                     onMove={() => {
