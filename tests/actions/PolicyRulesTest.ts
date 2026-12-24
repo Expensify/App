@@ -32,6 +32,7 @@ import Storage from 'react-native-onyx/dist/storage';
 import type {MockFetch} from '../utils/TestHelper';
 
 import createRandomPolicy from '../utils/collections/policies';
+import buildCategoryFlagRule from '../utils/collections/rules';
 import getOnyxValue from '../utils/getOnyxValue';
 import * as TestHelper from '../utils/TestHelper';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
@@ -746,6 +747,7 @@ describe('actions/PolicyRules', () => {
         const pendingRuleKey = `${ONYXKEYS.COLLECTION.RULE}3` as const;
         const newRuleKey = `${ONYXKEYS.COLLECTION.RULE}4` as const;
         const statusKey = `${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_RULES_FETCH_STATUS}${policyID}` as const;
+        const emptyFlagSnapshotKey = `${ONYXKEYS.COLLECTION.POLICY_HAS_EMPTY_CATEGORY_FLAG_SNAPSHOT}${policyID}` as const;
         const command = SIDE_EFFECT_REQUEST_COMMANDS.GET_RULES;
         const fetchTimeoutMs = 30 * 1000;
 
@@ -819,6 +821,24 @@ describe('actions/PolicyRules', () => {
             expect(respond).toHaveBeenCalledTimes(2);
             expect(await getOnyxValue(ruleKey)).toBeUndefined();
             expect(await getOnyxValue(statusKey)).toBe(CONST.RULES.FETCH_STATUS.LOADED);
+            expect(await Storage.getItem(emptyFlagSnapshotKey)).toBe(true);
+        });
+
+        it('clears an empty category flag marker even if saving the new rule fails', async () => {
+            // Given a previously empty flag snapshot and a cached rule that the next snapshot replaces.
+            await Onyx.set(emptyFlagSnapshotKey, true);
+            await Onyx.set(ruleKey, buildCategoryFlagRule(policyID, 'Meals'));
+            mockFetch.mockAPICommand(command, () => ({jsonCode: CONST.JSON_CODE.SUCCESS, rules: {[newRuleKey]: buildCategoryFlagRule(policyID, 'Travel')}}));
+
+            // When storage removes the stale entries but drops the replacement write.
+            jest.mocked(Storage.multiSet).mockResolvedValueOnce(undefined);
+            await getPolicyRules(policyID);
+
+            // Then an offline reload cannot mistake the missing replacement for an empty snapshot.
+            const storedKeys = await Storage.getAllKeys();
+            expect(storedKeys).not.toContain(ruleKey);
+            expect(storedKeys).not.toContain(newRuleKey);
+            expect(storedKeys).not.toContain(emptyFlagSnapshotKey);
         });
 
         it('preserves the cache when rules change during both attempts', async () => {
@@ -845,6 +865,7 @@ describe('actions/PolicyRules', () => {
             expect(await getOnyxValue(ruleKey)).toEqual(latestRule);
             expect(await getOnyxValue(newRuleKey)).toBeUndefined();
             expect(await getOnyxValue(statusKey)).toBe(CONST.RULES.FETCH_STATUS.FAILED);
+            expect(await getOnyxValue(emptyFlagSnapshotKey)).toBeUndefined();
         });
 
         it('discards a snapshot arriving during cache clear and allows a fresh request', async () => {
