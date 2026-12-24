@@ -9,7 +9,7 @@ import UserPill from '@components/UserPill';
 
 import useConfirmModal from '@hooks/useConfirmModal';
 import useLocalize from '@hooks/useLocalize';
-import {useReportName} from '@hooks/useReportAttributes';
+import {useReportName} from '@hooks/useReportNames';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {getDisplayNameForParticipant, isResolvedSupportTicket} from '@libs/ReportUtils';

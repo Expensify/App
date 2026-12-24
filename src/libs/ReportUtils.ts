@@ -11105,7 +11105,7 @@ function buildOptimisticMoneyRequestEntities({
 /**
  * Check if the report is empty, meaning it has no visible messages (i.e. only a "created" report action).
  *
- * @param derivedIsEmptyReport Always prefer passing this flag for this report from the report attributes (`useDerivedIsEmptyReport`), i.e.
+ * @param derivedIsEmptyReport Always prefer passing this flag for this report from the report attributes (`useIsReportEmpty`), i.e.
  *                             `reportAttributes?.[reportID]?.isEmpty`.
  */
 function isEmptyReport(report: OnyxEntry<Report>, isReportArchived: boolean | undefined, derivedIsEmptyReport: boolean | undefined): boolean {
