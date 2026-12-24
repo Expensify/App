@@ -348,21 +348,19 @@ describe('NumberWithSymbolForm', () => {
                 expect(screen.getByDisplayValue('-0.5')).toBeTruthy();
             });
 
-            // Quirk locked in on purpose: `addLeadingZero('-.', true)` returns `-0-.` (it prepends `-0` to the whole
-            // string instead of inserting the zero after the sign), so the value fails validation and is dropped.
-            it('rejects "-." even when negative input is allowed', async () => {
+            it('adds the leading zero after the sign when "-." is entered', async () => {
                 // Given an empty text input that allows negative input
                 const onInputChange = jest.fn();
                 renderForm({displayAsTextInput: true, value: '', decimals: 2, allowNegativeInput: true, onInputChange});
                 await waitForBatchedUpdatesWithAct();
 
-                // When an invalid negative decimal is entered
+                // When a negative value that starts with the decimal separator is entered
                 fireEvent.changeText(getTextInput(), '-.');
                 await waitForBatchedUpdatesWithAct();
 
-                // Then the invalid value is rejected
-                expect(onInputChange).not.toHaveBeenCalled();
-                expect(screen.getByDisplayValue('')).toBeTruthy();
+                // Then it is kept with its zero, the same as a positive value entered that way
+                expect(onInputChange).toHaveBeenCalledWith('-0.');
+                expect(screen.getByDisplayValue('-0.')).toBeTruthy();
             });
 
             it('rejects "-." when negative input is not allowed', async () => {

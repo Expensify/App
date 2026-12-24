@@ -821,19 +821,20 @@ describe('KeypadAmountEditor', () => {
             expect(screen.getByTestId(INPUT_TEST_ID)).toHaveDisplayValue('1.5');
         });
 
-        // Quirk locked in on purpose, matching NumberWithSymbolForm: `addLeadingZero('-.', true)` prepends `-0` to the whole
-        // string (`-0-.`) instead of inserting the zero after the sign, so the value fails validation.
-        it.each(['-.', '-.5'])('rejects the pasted text %s on an empty input', (pastedText) => {
+        it.each([
+            ['-.', '0.'],
+            ['-.5', '0.5'],
+        ])('adds the leading zero after the sign of the pasted text %s', (pastedText, expectedMagnitude) => {
             // Given an empty negative-capable composition
             renderKeypadAmountEditor({value: '', allowNegative: true});
 
             // When the user pastes a negative value that starts with the decimal separator
             fireEvent.changeText(screen.getByTestId(INPUT_TEST_ID), pastedText);
 
-            // Then the paste is rejected and no sign appears
-            expect(onInputChange).not.toHaveBeenCalled();
-            expect(screen.queryByText(MINUS_SIGN)).not.toBeOnTheScreen();
-            expect(screen.getByTestId(INPUT_TEST_ID)).toHaveDisplayValue('');
+            // Then the value is negative and its magnitude has the zero
+            expect(onInputChange).toHaveBeenLastCalledWith(`-${expectedMagnitude}`);
+            expect(screen.getByText(MINUS_SIGN)).toBeOnTheScreen();
+            expect(screen.getByTestId(INPUT_TEST_ID)).toHaveDisplayValue(expectedMagnitude);
         });
 
         it('rejects a typed minus when negative values are not allowed', () => {

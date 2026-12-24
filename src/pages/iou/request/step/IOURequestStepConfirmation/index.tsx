@@ -800,7 +800,7 @@ function IOURequestStepConfirmationContent({report: reportReal, reportDraft, rou
                             )}
                         </Header>
                     )}
-                    {/* Only the form listens, so moving focus to the header's Back button doesn't count as leaving the field */}
+                    {/* Focus bubbles up here from the form's controls, so moving to one of them leaves the field */}
                     <View
                         style={styles.flex1}
                         onFocus={clearActiveFieldUnlessFocused}

@@ -500,25 +500,23 @@ describe('AmountFormField.Input', () => {
         expect(screen.getByTestId(INPUT_TEST_ID)).toHaveDisplayValue('-0.5');
     });
 
-    // Quirk locked in on purpose: `addLeadingZero('-.', true)` prepends `-0` to the whole string (`-0-.`) instead of
-    // inserting the zero after the sign, so a negative value starting with the separator fails validation.
     it.each([
-        ['-.', true],
-        ['-.5', true],
-    ])('rejects %s when allowNegative is %s', async (typedText, allowNegative) => {
+        ['-.', '-0.'],
+        ['-.5', '-0.5'],
+    ])('adds the leading zero after the sign when %s is typed', async (typedText, expectedValue) => {
         const onInputChange = jest.fn();
 
         // Given an empty field that accepts two decimal places
-        renderAmountFormFieldInput({testID: INPUT_TEST_ID}, {decimals: 2, allowNegative, onInputChange});
+        renderAmountFormFieldInput({testID: INPUT_TEST_ID}, {decimals: 2, allowNegative: true, onInputChange});
         await waitForBatchedUpdatesWithAct();
 
         // When the user types a negative value that starts with the decimal separator
         fireEvent.changeText(screen.getByTestId(INPUT_TEST_ID), typedText);
         await waitForBatchedUpdatesWithAct();
 
-        // Then the edit is rejected and the field stays empty
-        expect(onInputChange).not.toHaveBeenCalled();
-        expect(screen.getByTestId(INPUT_TEST_ID)).toHaveDisplayValue('');
+        // Then it is kept with its zero, the same as a positive value typed that way
+        expect(onInputChange).toHaveBeenLastCalledWith(expectedValue);
+        expect(screen.getByTestId(INPUT_TEST_ID)).toHaveDisplayValue(expectedValue);
     });
 
     it('does not count the minus sign toward maxLength', async () => {
