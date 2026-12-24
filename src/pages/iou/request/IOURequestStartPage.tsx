@@ -126,12 +126,12 @@ function IOURequestStartPage({
     const isFromGlobalCreate = isEmptyObject(report?.reportID);
     const doesPerDiemPolicyExist = !!iouRequestStartPolicies?.hasPerDiemPolicy;
     const moreThanOnePerDiemExist = !!iouRequestStartPolicies?.hasMultiplePerDiemPolicies;
-    const hasCurrentPolicyPerDiemEnabled = isPerDiemEligiblePolicy(destinationPolicy);
-    const hasCurrentPolicyTimeTrackingEnabled = destinationPolicy ? isTimeTrackingEnabled(destinationPolicy) : false;
-    const shouldShowPerDiemOption = shouldShowPerDiemTabOption(iouType, isFromGlobalCreate, hasCurrentPolicyPerDiemEnabled, doesPerDiemPolicyExist);
+    const hasDestinationPolicyPerDiemEnabled = isPerDiemEligiblePolicy(destinationPolicy);
+    const hasDestinationPolicyTimeTrackingEnabled = destinationPolicy ? isTimeTrackingEnabled(destinationPolicy) : false;
+    const shouldShowPerDiemOption = shouldShowPerDiemTabOption(iouType, isFromGlobalCreate, hasDestinationPolicyPerDiemEnabled, doesPerDiemPolicyExist);
     const shouldShowTimeOption =
         (iouType === CONST.IOU.TYPE.SUBMIT || iouType === CONST.IOU.TYPE.CREATE) &&
-        ((!isFromGlobalCreate && hasCurrentPolicyTimeTrackingEnabled) || (isFromGlobalCreate && !!iouRequestStartPolicies?.hasTimePolicy));
+        ((!isFromGlobalCreate && hasDestinationPolicyTimeTrackingEnabled) || (isFromGlobalCreate && !!iouRequestStartPolicies?.hasTimePolicy));
 
     // Mirrors the tabs rendered below so a stale persisted selectedTab that isn't valid for this iouType is rejected.
     let availableTabs: Set<SelectedTabRequest>;
@@ -228,7 +228,9 @@ function IOURequestStartPage({
 
     useAndroidBackButtonHandler(onBackButtonPress);
 
-    const shouldShowWorkspaceSelectForPerDiem = moreThanOnePerDiemExist && !hasCurrentPolicyPerDiemEnabled;
+    // The picker goes by the workspace the flow started in: picking a workspace in it moves the draft there, and going by
+    // the draft would swap the picker for the form it opens.
+    const shouldShowWorkspaceSelectForPerDiem = moreThanOnePerDiemExist && !isPerDiemEligiblePolicy(policy);
 
     // Every flow that reaches this page embeds the confirmation as its landing step except INVOICE, which stays on the
     // amount-first flow. (`shouldUseTab` also excludes the deprecated SEND type, but nothing builds a create route with
