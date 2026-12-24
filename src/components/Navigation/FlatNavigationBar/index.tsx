@@ -37,6 +37,7 @@ import interceptAnonymousUser from '@libs/interceptAnonymousUser';
 import isHTMLElement from '@libs/isHTMLElement';
 import {setIsSearchTabHovered} from '@libs/Navigation/helpers/searchTabPreloadStore';
 import Navigation from '@libs/Navigation/Navigation';
+import {temporaryGetDisplayNameOrDefault} from '@libs/PersonalDetailsUtils';
 
 import useCreateMenuVisibility from '@pages/inbox/sidebar/FABPopoverContent/useCreateMenuVisibility';
 import useAccessibleDashboards from '@pages/Insights/useAccessibleDashboards';
@@ -192,8 +193,13 @@ function FlatNavigationBar({selectedTab}: FlatNavigationBarProps) {
         endPeekIfPointerAndFocusLeft();
     };
 
-    const {displayName} = currentUserPersonalDetails;
-    const accountLabel = displayName?.endsWith(CONST.SMS.DOMAIN) ? formatPhoneNumber(displayName) : displayName || translate('initialSettingsPage.account');
+    const accountLabel = temporaryGetDisplayNameOrDefault({
+        passedPersonalDetails: currentUserPersonalDetails,
+        defaultValue: translate('initialSettingsPage.account'),
+        shouldFallbackToHidden: false,
+        translate,
+        formatPhoneNumber,
+    });
 
     return (
         <PeekSurfaceContext.Provider value={{holdPeekUntilMenuCloses, endPeekIfPointerLeft}}>
