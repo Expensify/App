@@ -14262,6 +14262,8 @@ Hier ist ein *Testbeleg*, um dir zu zeigen, wie es funktioniert:`,
             title: 'Admins',
             findAdmin: 'Admin finden',
             primaryContact: 'Hauptansprechperson',
+            primaryContactDescription: ({domainName, billPayAddress}: {domainName: string; billPayAddress: string}) =>
+                `Die Hauptansprechperson ist die zentrale Kontaktstelle für ${domainName} und erhält Rechnungen, die an die Rechnungszahlungsadresse dieser Domain ${billPayAddress} gesendet werden`,
             addPrimaryContact: 'Hauptkontakt hinzufügen',
             setPrimaryContactError: 'Primären Kontakt konnte nicht festgelegt werden. Bitte versuche es später erneut.',
             consolidatedDomainBilling: 'Konsolidierte Domain-Abrechnung',

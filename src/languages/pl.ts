@@ -14293,6 +14293,8 @@ Oto *paragon testowy*, żeby pokazać Ci, jak to działa:`,
             title: 'Administratorzy',
             findAdmin: 'Znajdź administratora',
             primaryContact: 'Główny kontakt',
+            primaryContactDescription: ({domainName, billPayAddress}: {domainName: string; billPayAddress: string}) =>
+                `Główny kontakt to główna osoba kontaktowa dla ${domainName}, która będzie otrzymywać rachunki wysyłane na adres płatności rachunków tej domeny ${billPayAddress}`,
             addPrimaryContact: 'Dodaj główny kontakt',
             setPrimaryContactError: 'Nie można ustawić głównego kontaktu. Spróbuj ponownie później.',
             consolidatedDomainBilling: 'Zbiorcze rozliczanie domeny',

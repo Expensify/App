@@ -14451,6 +14451,8 @@ ${reportName}`,
             title: 'Διαχειριστές',
             findAdmin: 'Εύρεση διαχειριστή',
             primaryContact: 'Κύρια επαφή',
+            primaryContactDescription: ({domainName, billPayAddress}: {domainName: string; billPayAddress: string}) =>
+                `Η κύρια επαφή είναι το βασικό σημείο επικοινωνίας για το ${domainName} και θα λαμβάνει λογαριασμούς που αποστέλλονται στη διεύθυνση πληρωμής λογαριασμών αυτού του τομέα ${billPayAddress}`,
             addPrimaryContact: 'Προσθήκη κύριου επαφής',
             setPrimaryContactError: 'Δεν είναι δυνατός ο ορισμός κύριου επαφής. Δοκιμάστε ξανά αργότερα.',
             consolidatedDomainBilling: 'Ενοποιημένη χρέωση τομέα',
