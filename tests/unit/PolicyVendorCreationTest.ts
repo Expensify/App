@@ -15,8 +15,10 @@ import createRandomPolicy from '../utils/collections/policies';
 import createRandomTransaction from '../utils/collections/transaction';
 import createMock from '../utils/createMock';
 
+type APIWrite = typeof API.write;
+
 describe('Policy vendor creation', () => {
-    let writeSpy: jest.SpyInstance;
+    let writeSpy: jest.SpyInstance<ReturnType<APIWrite>, Parameters<APIWrite>>;
 
     beforeEach(() => {
         writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
@@ -267,7 +269,8 @@ describe('Policy vendor creation', () => {
             });
 
             // Then the optimistic vendor entry uses intacct as its origin
-            const vendorUpdate = writeSpy.mock.calls.at(0)?.[2]?.optimisticData?.find((update) => update.key === `${ONYXKEYS.COLLECTION.POLICY_VENDORS}policy-intacct`);
+            const onyxData = writeSpy.mock.calls.at(0)?.[2];
+            const vendorUpdate = onyxData?.optimisticData?.find((update) => update.key === `${ONYXKEYS.COLLECTION.POLICY_VENDORS}policy-intacct`);
             const optimisticVendors = vendorUpdate?.value && typeof vendorUpdate.value === 'object' ? Object.values(vendorUpdate.value) : [];
             expect(optimisticVendors).toContainEqual(
                 expect.objectContaining({
