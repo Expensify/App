@@ -1,3 +1,5 @@
+import type {SearchFilterKey, SearchQueryJSON} from '@components/Search/types';
+
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {SearchDataTypes} from '@src/types/onyx/SearchResults';
@@ -79,6 +81,23 @@ function getSearchColumnResizingID(type: SearchDataTypes, searchKey: SearchKey |
     return searchKey ? `${dataTypeResizingID}:${searchKey}` : dataTypeResizingID;
 }
 
+/** Whether both queries filter by the exact same positive values for `filterKey`, ignoring order. A query without that filter matches none. */
+function haveSamePositiveFilterValues(queryJSON: SearchQueryJSON | undefined, otherQueryJSON: SearchQueryJSON | undefined, filterKey: SearchFilterKey): boolean {
+    const getValues = (json: SearchQueryJSON | undefined) => {
+        const filters = json?.flatFilters.filter((filter) => filter.key === filterKey).flatMap((filter) => filter.filters);
+        return filters?.length && filters.every((filter) => filter.operator === CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO)
+            ? new Set(filters.map((filter) => filter.value.toString()))
+            : undefined;
+    };
+    const values = getValues(queryJSON);
+    const otherValues = getValues(otherQueryJSON);
+    return !!values && !!otherValues && values.size === otherValues.size && [...values].every((value) => otherValues.has(value));
+}
+
+function haveSameFromFilter(queryJSON: SearchQueryJSON | undefined, otherQueryJSON: SearchQueryJSON | undefined) {
+    return haveSamePositiveFilterValues(queryJSON, otherQueryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM);
+}
+
 function isReportEntry(key: string): key is ReportKey {
     return key.startsWith(ONYXKEYS.COLLECTION.REPORT);
 }
@@ -90,6 +109,8 @@ export {
     FLAT_NAV_ONLY_SEARCH_KEYS,
     getSearchColumnResizingID,
     getSearchKeyForDataType,
+    haveSameFromFilter,
+    haveSamePositiveFilterValues,
     isExistingSearchKey,
     isReportEntry,
     savedSearchIDToSearchKey,

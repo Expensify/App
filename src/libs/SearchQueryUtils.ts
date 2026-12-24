@@ -97,7 +97,7 @@ import {getCleanedTagName, getValidConnectedIntegration} from './PolicyUtils';
 import {getReportName} from './ReportNameUtils';
 import {parseAmountFilterValue, supportsAmountFilterCurrency} from './SearchAmountFilterUtils';
 import {getCustomColumns, getSortByForColumn, isColumnAvailableForViolationFilter} from './SearchColumnsUtils';
-import {EXPENSE_REPORT_TODO_SEARCH_KEYS, SEARCH_KEY_STRICT_FILTER_KEYS} from './SearchKeyUtils';
+import {EXPENSE_REPORT_TODO_SEARCH_KEYS, haveSameFromFilter, haveSamePositiveFilterValues, SEARCH_KEY_STRICT_FILTER_KEYS} from './SearchKeyUtils';
 import {parse as parseSearchQuery} from './SearchParser/searchParser';
 import {getPinnedColumns, getPinsOnSavedColumns} from './SearchPinnedColumnsUtils';
 import {getExcludedViolationsSegment, sanitizeFilterValue, sanitizeSearchValue, sanitizeTagParentValue} from './SearchQueryValueUtils';
@@ -3809,23 +3809,6 @@ function doesQueryMatchDefaultFilterKeysAndType(queryJSON: SearchQueryJSON | und
     const defaultQueryFilterKeys = new Set(defaultQueryJSON.flatFilters.map((filter) => filter.key).filter((key) => !FOOTER_FILTER_KEYS.has(key)));
 
     return [...defaultQueryFilterKeys].every((value) => queryFilterKeys.has(value)) && queryJSON.type === defaultQueryJSON.type;
-}
-
-/** Whether both queries filter by the exact same positive values for `filterKey`, ignoring order. A query without that filter matches none. */
-function haveSamePositiveFilterValues(queryJSON: SearchQueryJSON | undefined, otherQueryJSON: SearchQueryJSON | undefined, filterKey: SearchFilterKey): boolean {
-    const getValues = (json: SearchQueryJSON | undefined) => {
-        const filters = json?.flatFilters.filter((filter) => filter.key === filterKey).flatMap((filter) => filter.filters);
-        return filters?.length && filters.every((filter) => filter.operator === CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO)
-            ? new Set(filters.map((filter) => filter.value.toString()))
-            : undefined;
-    };
-    const values = getValues(queryJSON);
-    const otherValues = getValues(otherQueryJSON);
-    return !!values && !!otherValues && values.size === otherValues.size && [...values].every((value) => otherValues.has(value));
-}
-
-function haveSameFromFilter(queryJSON: SearchQueryJSON | undefined, otherQueryJSON: SearchQueryJSON | undefined) {
-    return haveSamePositiveFilterValues(queryJSON, otherQueryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM);
 }
 
 function getActionFilters(searchQueryJSON: SearchQueryJSON) {

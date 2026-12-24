@@ -58,12 +58,11 @@ function selectSearchKeyParam(state: NavigationState | undefined) {
  * Resolves search keys from queries. It's kept apart from `useSearchKeyParam` so React Compiler doesn't re-create
  * `getSearchKeyForQuery` with the current query, which would re-render every `useSearchQueryActions` consumer.
  */
-function useSearchKeyResolver(suggestedSearches: Partial<Record<SearchKey, SearchTypeMenuItem>>, shouldResolveMyExpensesFromQuery: boolean) {
+function useSearchKeyResolver(suggestedSearches: Partial<Record<SearchKey, SearchTypeMenuItem>>, shouldResolveMyExpensesFromQuery: boolean, hasBills: boolean) {
     const [searchFilters] = useOnyx(ONYXKEYS.SEARCH_FILTERS);
     const [savedSearches] = useOnyx(ONYXKEYS.SAVED_SEARCHES);
 
     const canSendInvoices = useCanSendInvoice();
-    const {hasBills} = useBillSearchVisibility(isSearchScreenFocused, true);
 
     // The provider already leaves out the searches that exist only for the flatNav beta. Invoices and Bills are also only for
     // users who see those sections. Without them such a search stays keyless, so its last query and column widths are not stored
@@ -161,8 +160,9 @@ function useSearchKeyParam(
     const searchKeyParam = useRootNavigationState((state) => selectSearchKeyParam(state ?? navigation.getState()));
     const definedSearchKeyParam = usePreviousDefined(searchKeyParam, accountID);
     const isSearchScreenFocused = searchKeyParam !== undefined;
+    const {hasBills} = useBillSearchVisibility(isSearchScreenFocused, true);
 
-    const {getSearchKeyForQuery, getDefaultSearchQueryJSON, suggestedSearchKeys, savedSearchIDs} = useSearchKeyResolver(suggestedSearches, shouldResolveMyExpensesFromQuery);
+    const {getSearchKeyForQuery, getDefaultSearchQueryJSON, suggestedSearchKeys, savedSearchIDs} = useSearchKeyResolver(suggestedSearches, shouldResolveMyExpensesFromQuery, hasBills);
 
     // The `searchKey` param is sticky: it survives a `Navigation.setParams({q})`, so tweaking a filter keeps the
     // search key. That also means it can outlive the search it names, so it's validated against the query here.

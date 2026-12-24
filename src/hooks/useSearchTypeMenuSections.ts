@@ -108,7 +108,7 @@ const useSearchTypeMenuSections = (isScreenFocused = true, shouldStayIdleWhileUn
     const shouldWatchForApprovals = isScreenFocused || (shouldWatchApprovalsWhileUnfocused && !isApproveSuggestedByPolicies(allPolicies, currentUserLoginAndAccountID?.email));
     const hasReportAwaitingApproval = useHasReportAwaitingApproval(shouldWatchForApprovals, shouldStayIdleWhileUnfocused);
     const {shouldShowRejectedSuggestion, shouldShowHeldSuggestion} = useRejectedAndHeldSearchVisibility(isScreenFocused);
-    // Compute Bills visibility once on an unfocused mount and then freeze so background report writes do not rescan all reports.
+    // Compute Bills visibility once on an unfocused mount and then freeze so background report writes do not scan all reports again.
     const {hasBills, hasBillReports, hasBillAwaitingApproval, hasStandaloneInvoice} = useBillSearchVisibility(isScreenFocused || shouldWatchBillsWhileUnfocused);
     const [pendingReportCreation, setPendingReportCreation] = useState<{policyID: string; policyName?: string; onConfirm: (shouldDismissEmptyReportsConfirmation: boolean) => void} | null>(
         null,
