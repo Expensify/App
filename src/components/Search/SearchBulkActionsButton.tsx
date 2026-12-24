@@ -22,7 +22,7 @@ import useVerifyAccountAndResume from '@hooks/useVerifyAccountAndResume';
 import {handleBulkPayItemSelected} from '@libs/actions/Search';
 import Navigation from '@libs/Navigation/Navigation';
 import {isExpenseReport} from '@libs/ReportUtils';
-import {isGroupEntry} from '@libs/SearchUIUtils';
+import {isGroupEntry, isReportSearchType} from '@libs/SearchUIUtils';
 import shouldPopoverUseScrollView from '@libs/shouldPopoverUseScrollView';
 
 import CONST from '@src/CONST';
@@ -37,9 +37,9 @@ import type {BulkPaySelectionData, SearchQueryJSON, SelectedTransactions} from '
 
 import BulkDuplicateHandler from './BulkDuplicateHandler';
 import BulkDuplicateReportHandler from './BulkDuplicateReportHandler';
-import useSharedGroupUnion, {SHARED_GROUP_UNION_STATUS} from './hooks/useSharedGroupUnion';
+import useSharedGroupUnion, {getSharedGroupUnionCount, SHARED_GROUP_UNION_STATUS} from './hooks/useSharedGroupUnion';
 import {useSearchResultsContext, useSearchSelectionActions, useSearchSelectionContext} from './SearchContext';
-import {getRowsCheckedInExcludedGroups, mergeRowsIntoPartlyLoadedGroups} from './selectionBuilders';
+import {getCheckedGroupCount, getRowsCheckedInExcludedGroups, mergeRowsIntoPartlyLoadedGroups} from './selectionBuilders';
 
 type SearchBulkActionsButtonProps = {
     queryJSON: SearchQueryJSON;
@@ -59,13 +59,9 @@ function SearchBulkActionsButton({queryJSON}: SearchBulkActionsButtonProps) {
     const {showLockedAccountModal} = useLockedAccountActions();
     const {isDelegateAccessRestricted} = useDelegateNoAccessState();
     const {showDelegateNoAccessModal} = useDelegateNoAccessActions();
-    const [userBillingGracePeriodEnds] = useOnyx(ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END);
-    const [bankAccountList] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
     // Sends an unvalidated user to the verify-account (security code) screen and resumes the stored bulk pay once they validate.
     const {isUserValidated, verifyAccountAndResume} = useVerifyAccountAndResume((retry?: () => void) => retry?.());
     const activeAdminPolicies = useSortedActiveAdminPolicies();
-    const [amountOwed] = useOnyx(ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED);
-    const [ownerBillingGracePeriodEnd] = useOnyx(ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END);
 
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const {
@@ -86,6 +82,10 @@ function SearchBulkActionsButton({queryJSON}: SearchBulkActionsButtonProps) {
         allTransactions,
         allReports,
         searchData,
+        bankAccountList,
+        userBillingGracePeriodEnds,
+        amountOwed,
+        ownerBillingGracePeriodEnd,
     } = useSearchBulkActions({queryJSON});
     const currentSelectedReportID = selectedTransactionReportIDs?.at(0) ?? selectedReportIDs?.at(0);
     const [selectedIOUReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${currentSelectedReportID}`);
@@ -101,7 +101,7 @@ function SearchBulkActionsButton({queryJSON}: SearchBulkActionsButtonProps) {
 
     const selectedTransactionsKeys = Object.keys(selectedTransactions ?? {});
     const isExpenseType = queryJSON.type === CONST.SEARCH.DATA_TYPES.EXPENSE;
-    const isExpenseReportType = queryJSON.type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT;
+    const isExpenseReportType = isReportSearchType(queryJSON.type);
 
     const popoverUseScrollView = shouldPopoverUseScrollView(dropdownButtonsOptions);
     const getItemsCount = (transactionsToCount: typeof selectedTransactions, cashBackCount: number) => {
@@ -118,7 +118,7 @@ function SearchBulkActionsButton({queryJSON}: SearchBulkActionsButtonProps) {
                 const group = searchData?.[key];
                 // Only a withdrawal group carries isCashBack, and the search group types share no field that tells them apart
                 const isCashBack = !!group && 'isCashBack' in group && !!group.isCashBack;
-                return count + (isCashBack ? cashBackCount : (group?.count ?? 0));
+                return count + (isCashBack ? cashBackCount : getCheckedGroupCount(group?.count ?? 0, transactionsToCount[key]));
             }
             return count + 1;
         }, 0);
@@ -131,7 +131,7 @@ function SearchBulkActionsButton({queryJSON}: SearchBulkActionsButtonProps) {
     const {selectedItemsCount, excludedItemsCount} = {
         selectedItemsCount:
             sharedGroupUnion && sharedGroupAnswer
-                ? sharedGroupAnswer.count + sharedGroupUnion.looseEntries.length
+                ? getSharedGroupUnionCount(sharedGroupAnswer.count, sharedGroupUnion)
                 : getItemsCount(mergeRowsIntoPartlyLoadedGroups(selectedTransactions, searchData, areAllMatchingItemsSelected), 1),
         // Excluded items come off the server count, which only sums expenses, so a cash back row takes nothing off.
         excludedItemsCount: getItemsCount(excludedTransactions, 0) - getItemsCount(getRowsCheckedInExcludedGroups(selectedTransactions, excludedTransactions), 0),

@@ -8,7 +8,8 @@ import useReportScrollManager from '@hooks/useReportScrollManager';
 
 import type {PlatformStackRouteProp} from '@libs/Navigation/PlatformStackNavigation/types';
 import REPORT_LINK_ROUTE_PARAMS from '@libs/Navigation/reportLinkRouteParams';
-import {isReportPreviewAction} from '@libs/ReportActionsUtils';
+import {isCreatedAction, isReportPreviewAction} from '@libs/ReportActionsUtils';
+import {isThread} from '@libs/ReportTypeAndStatus';
 import {getReportLastVisibleActionCreated} from '@libs/ReportUtils';
 
 import type {ReportsSplitNavigatorParamList} from '@navigation/types';
@@ -59,10 +60,13 @@ function useReportActionsScrollBehavior({
     const [isComposerFullSize = false] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_IS_COMPOSER_FULL_SIZE}${reportID}`);
     // The list holds the stable report, which leaves out the last action time
     const [reportLastVisibleAction] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {selector: reportLastVisibleActionCreatedSelector});
+    const [isReportThread = false] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {selector: isThread});
 
     const newestAction = sortedVisibleReportActions.at(0);
     const lastVisibleActionCreated = getReportLastVisibleActionCreated(reportLastVisibleAction, transactionThreadReport);
     const hasNewestReportAction = newestAction?.created === lastVisibleActionCreated || isReportPreviewAction(newestAction);
+    // Only a report that isn't a thread shows welcome content in its created row. A thread's created row shows the parent message, the task or the expense, which can be taller than the window.
+    const hasMessages = hasNewerActions || isReportThread || renderedVisibleReportActions.some((action) => !isCreatedAction(action));
 
     const {shouldFocusToTopOnMount, initialScrollKey, maintainVisibleContentPosition, initialScrollIndex, initialScrollIndexParams, releaseAutoscrollToTop} = useReportActionsOpeningPosition(
         {
@@ -121,6 +125,7 @@ function useReportActionsScrollBehavior({
             // An empty viewport comes back as {-1, -2}, which would read as "target above", so fall back to the reported items
             return range && range.startIndex >= 0 ? range : undefined;
         },
+        hasMessages,
     });
 
     const prevIsComposerFullSize = usePrevious(isComposerFullSize);

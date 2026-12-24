@@ -50,6 +50,7 @@ import {hasCompletedGuidedSetupFlowSelector} from '@selectors/Onboarding';
 import {CONST as COMMON_CONST} from 'expensify-common';
 import React, {useEffect, useEffectEvent, useRef, useState} from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 import type {BaseOnboardingWorkEmailValidationProps} from './types';
 
@@ -74,7 +75,6 @@ function BaseOnboardingWorkEmailValidation({shouldUseNativeStyles, route}: BaseO
     const [appDataRefreshID] = useOnyx(ONYXKEYS.APP_DATA_REFRESH_ID);
     const [hasNonPersonalPolicy] = useOnyx(ONYXKEYS.HAS_NON_PERSONAL_POLICY);
     const [loginList] = useOnyx(ONYXKEYS.LOGINS, {selector: expensifyLoginsSelector});
-    const [credentials] = useOnyx(ONYXKEYS.CREDENTIALS);
     const [onboardingEmail] = useOnyx(ONYXKEYS.FORMS.ONBOARDING_WORK_EMAIL_FORM);
     const workEmail = onboardingEmail?.onboardingWorkEmail;
 
@@ -264,8 +264,12 @@ function BaseOnboardingWorkEmailValidation({shouldUseNativeStyles, route}: BaseO
     // onboarding modal while `shouldValidate` is still set. Run the same handler as the header Back button.
     useAndroidBackButtonHandler(handleBackPress);
 
-    const sendValidateCode = () => {
-        if (isValidateCodeFormSubmitting || !credentials?.login) {
+    const sendValidateCode = async () => {
+        if (isValidateCodeFormSubmitting) {
+            return;
+        }
+        const credentials = await Onyx.get(ONYXKEYS.CREDENTIALS);
+        if (!credentials?.login) {
             return;
         }
         resendValidateCode({reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.MERGE_ACCOUNT}, credentials.login);
@@ -390,11 +394,7 @@ function BaseOnboardingWorkEmailValidation({shouldUseNativeStyles, route}: BaseO
         }
         const taskWorkEmail = workEmail ?? '';
         if (validateEmailTaskReport) {
-            editTask(
-                validateEmailTaskReport,
-                {description: getValidateEmailTaskDescription(taskWorkEmail, validateEmailTaskReport.parentReportID, true)},
-                account?.delegatedAccess?.delegate,
-            );
+            editTask(validateEmailTaskReport, {description: getValidateEmailTaskDescription(taskWorkEmail, validateEmailTaskReport.parentReportID, true)}, delegateAccountID);
         }
         const validateEmailTaskReportID =
             validateEmailTaskReport?.reportID ??

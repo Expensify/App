@@ -5,6 +5,7 @@
 import addEncryptedAuthTokenToURL from '@libs/addEncryptedAuthTokenToURL';
 import {getApiRoot} from '@libs/ApiUtils';
 import {hasAnyCategoryRules} from '@libs/CategoryUtils';
+import {getObjectKeys} from '@libs/ObjectUtils';
 
 import CONST from '@src/CONST';
 import type {Policy, PolicyCategories} from '@src/types/onyx';
@@ -99,9 +100,9 @@ function hasConfiguredRules(policy: OnyxEntry<Policy>, policyCategories: PolicyC
     const {prohibitedExpenses} = policy;
     if (
         !!prohibitedExpenses &&
-        Object.entries(CONST.POLICY.DEFAULT_PROHIBITED_EXPENSES).some(([key, defaultValue]) => {
-            const value = prohibitedExpenses[key as keyof typeof CONST.POLICY.DEFAULT_PROHIBITED_EXPENSES];
-            return value !== undefined && value !== defaultValue;
+        getObjectKeys(CONST.POLICY.DEFAULT_PROHIBITED_EXPENSES).some((key) => {
+            const value = prohibitedExpenses[key];
+            return value !== undefined && value !== CONST.POLICY.DEFAULT_PROHIBITED_EXPENSES[key];
         })
     ) {
         return true;

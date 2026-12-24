@@ -26,6 +26,7 @@ import {usePersonalDetail} from '@hooks/usePersonalDetails';
 import useReportTransactions from '@hooks/useReportTransactions';
 import useReportTransactionsCollection from '@hooks/useReportTransactionsCollection';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
+import useSingleExpenseReportView from '@hooks/useSingleExpenseReportView';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -100,6 +101,7 @@ import {useNavigation} from '@react-navigation/native';
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import {displayNameOrDefaultSelector} from '@selectors/PersonalDetails';
 import {agentZeroProcessingAgentIDsSelector, isLinkedToBillSelector} from '@selectors/ReportNameValuePairs';
+import {getReportTransactionsAndViolationsIndex} from '@selectors/ReportTransactionsAndViolations';
 import mapValues from 'lodash/mapValues';
 import React, {useContext, useEffect, useId, useRef, useState} from 'react';
 import {Keyboard, View} from 'react-native';
@@ -224,6 +226,7 @@ function ReportActionItem({
     });
     const isBillPayCreatedAction = action.actionName === CONST.REPORT.ACTIONS.TYPE.CREATED && isBillPayHistoryAction(action, report, isInvoiceLinkedToBill);
     const transactionsOnBillPayReport = useReportTransactions(isBillPayCreatedAction ? report?.reportID : undefined);
+    const {shouldUseSingleExpenseTableView} = useSingleExpenseReportView();
     const IOUOriginalMessage = isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.IOU) ? getOriginalMessage(action) : undefined;
     const transactionID = isMoneyRequestAction(action) && IOUOriginalMessage?.IOUTransactionID;
     const isACHPaymentAction = IOUOriginalMessage?.type === CONST.IOU.REPORT_ACTION_TYPE.PAY && IOUOriginalMessage.paymentType === CONST.IOU.PAYMENT_TYPE.VBBA;
@@ -332,8 +335,12 @@ function ReportActionItem({
     const navigation = useNavigation<PlatformStackNavigationProp<ReportsSplitNavigatorParamList, typeof SCREENS.REPORT>>();
     const dismissError = async () => {
         // Each row would otherwise subscribe to every report's actions just for this dismissal walk, so read them once on press
-        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces ClearReportActionErrors' module-level Onyx.connect fallback, which never read a Search snapshot
-        const [allReportActions, reportTransactionsAndViolations] = await Onyx.multiGet([ONYXKEYS.COLLECTION.REPORT_ACTIONS, ONYXKEYS.DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS]);
+        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces ClearReportActionErrors' module-level Onyx.connect fallback and the REPORT_TRANSACTIONS_AND_VIOLATIONS derived value, neither of which read a Search snapshot
+        const [allReportActions, allTransactions, allTransactionViolations] = await Onyx.multiGet([
+            ONYXKEYS.COLLECTION.REPORT_ACTIONS,
+            ONYXKEYS.COLLECTION.TRANSACTION,
+            ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS,
+        ]);
         const transactionIDToDismiss = isMoneyRequestAction(action) ? getOriginalMessage(action)?.IOUTransactionID : undefined;
         if (isSendingMoney && transactionIDToDismiss && reportID) {
             cleanUpMoneyRequest({
@@ -343,7 +350,7 @@ function ReportActionItem({
                 reportID,
                 transactionThreadReport,
                 iouReport: report,
-                iouReportTransactions: Object.values(reportTransactionsAndViolations?.[reportID]?.transactions ?? {}),
+                iouReportTransactions: Object.values(getReportTransactionsAndViolationsIndex(allTransactions, allTransactionViolations)?.[reportID]?.transactions ?? {}),
                 chatReport,
                 isChatIOUReportArchived: undefined,
                 originalReportID,
@@ -509,6 +516,7 @@ function ReportActionItem({
     const contextMenuActionsValue: ShowContextMenuActionsContextType = {
         checkIfContextMenuActive: toggleContextMenuFromActiveReportAction,
         onShowContextMenu: handleShowContextMenu,
+        showMessageContextMenu: showPopover,
     };
 
     const createdTransactionID = isMoneyRequestAction(parentReportActionForTransactionThread) ? getOriginalMessage(parentReportActionForTransactionThread)?.IOUTransactionID : undefined;
@@ -531,7 +539,8 @@ function ReportActionItem({
 
     // The table view renders its own report header. Other views still need the header above the creation history row.
     const shouldShowBillPayReportHeader =
-        isBillPayCreatedAction && !((isMoneyRequestReport(report) || isInvoiceReport(report)) && shouldDisplayReportTableView(report, transactionsOnBillPayReport));
+        isBillPayCreatedAction &&
+        !((isMoneyRequestReport(report) || isInvoiceReport(report)) && shouldDisplayReportTableView(report, transactionsOnBillPayReport, shouldUseSingleExpenseTableView));
     const shouldShowCreatedAction =
         shouldShowBillPayReportHeader || (action.actionName === CONST.REPORT.ACTIONS.TYPE.CREATED && !!isHarvestCreatedExpenseReport && !!parentReportActionForTransactionThread);
 
@@ -557,7 +566,7 @@ function ReportActionItem({
     // We currently send whispers to all report participants and hide them in the UI for users that shouldn't see them.
     // This is a temporary solution needed for comment-linking.
     // The long term solution will leverage end-to-end encryption and only targeted users will be able to decrypt.
-    if (isWhisperActionTargetedToOthers(action)) {
+    if (isWhisperActionTargetedToOthers(action, currentUserAccountID)) {
         return null;
     }
 

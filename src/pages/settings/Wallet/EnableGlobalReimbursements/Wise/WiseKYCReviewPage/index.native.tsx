@@ -3,10 +3,11 @@ import FullScreenWebView from '@components/FullScreenWebView';
 import ScreenWrapper from '@components/ScreenWrapper';
 
 import useEnvironment from '@hooks/useEnvironment';
-import useOnyxState from '@hooks/useOnyxState';
+import useOnyx from '@hooks/useOnyx';
 import useWiseOnboardingEntryPath from '@hooks/useWiseOnboardingEntryPath';
 
 import getWiseOnboardingStatusRoute from '@libs/Navigation/helpers/getWiseOnboardingStatusRoute';
+import type {WiseEmbeddedFlowRedirectParams} from '@libs/Navigation/helpers/getWiseOnboardingStatusRoute';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import openExternalLink from '@libs/openExternalLink';
 
@@ -24,11 +25,18 @@ import React, {useState} from 'react';
 type WiseKYCReviewPageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.SETTINGS.WALLET.DYNAMIC_WISE_KYC_REVIEW>;
 
 /** Reads how Wise's page ended, and the payment instrument it created, from a navigation to our redirect URL, or returns null for any other navigation, including links to other sites */
-function getRedirectParams(url: string, environmentURL: string): {status: string; paymentInstrumentID?: string} | null {
+function getRedirectParams(url: string, environmentURL: string): WiseEmbeddedFlowRedirectParams | null {
     try {
         const {host, searchParams} = new URL(url);
         const status = host === new URL(environmentURL).host ? searchParams.get(CONST.WISE.KYC_REVIEW_REDIRECT_STATUS_PARAM) : null;
-        return status ? {status, paymentInstrumentID: searchParams.get(CONST.WISE.PAYMENT_INSTRUMENT_REDIRECT_ID_PARAM) ?? undefined} : null;
+        if (!status) {
+            return null;
+        }
+        return {
+            status,
+            paymentInstrumentID: searchParams.get(CONST.WISE.PAYMENT_INSTRUMENT_REDIRECT_ID_PARAM) ?? undefined,
+            shouldContinueToDirectDebit: searchParams.get(CONST.WISE.KYC_REVIEW_REDIRECT_DIRECT_DEBIT_PARAM) === 'true',
+        };
     } catch {
         return null;
     }
@@ -37,12 +45,11 @@ function getRedirectParams(url: string, environmentURL: string): {status: string
 /** Shows Wise's hosted KYC form or direct-debit page in a WebView, as Wise's mobile guides describe, and closes it when the page ends */
 function WiseKYCReviewPage({route}: WiseKYCReviewPageProps) {
     const bankAccountID = Number(route.params.bankAccountID);
-    // The status underneath picks the content that opened this screen, so it also picks the link, since a KYC link fetched before the status changed can still arrive. A link
-    // fetched for another bank account can arrive late too, so only this account's opens
-    const currentLinkURL = useOnyxState((state) => {
-        const isDirectDebitRequired = state[ONYXKEYS.BANK_ACCOUNT_LIST]?.[bankAccountID]?.accountData?.additionalData?.wise?.status === CONST.WISE.ONBOARDING_STATUS.DIRECT_DEBIT_REQUIRED;
-        const link = isDirectDebitRequired ? state[ONYXKEYS.RAM_ONLY_WISE_PAYMENT_INSTRUMENT_EMBEDDED_LINK] : state[ONYXKEYS.RAM_ONLY_WISE_KYC_REVIEW_EMBEDDED_LINK];
-        return link?.bankAccountID === bankAccountID ? link.url : undefined;
+    const isDirectDebit = route.params.isDirectDebit === 'true';
+    // The route names the page that opened this screen, since the status underneath can ask for the direct-debit page before Wise moves on, and a KYC link fetched before the
+    // status changed can still arrive. A link fetched for another bank account can arrive late too, so only this account's opens
+    const [currentLinkURL] = useOnyx(isDirectDebit ? ONYXKEYS.RAM_ONLY_WISE_PAYMENT_INSTRUMENT_EMBEDDED_LINK : ONYXKEYS.RAM_ONLY_WISE_KYC_REVIEW_EMBEDDED_LINK, {
+        selector: (link) => (link?.bankAccountID === bankAccountID ? link.url : undefined),
     });
 
     // A status change while the page is open swaps the content underneath, which clears its link, so the page keeps the link it opened with until Wise redirects
@@ -63,7 +70,7 @@ function WiseKYCReviewPage({route}: WiseKYCReviewPageProps) {
             return true;
         }
         // The status page underneath applies the outcome, the same way it does after Wise's redirect on web
-        Navigation.goBack(getWiseOnboardingStatusRoute(bankAccountID, entryPath, redirectParams.status, redirectParams.paymentInstrumentID), {compareParams: false});
+        Navigation.goBack(getWiseOnboardingStatusRoute(bankAccountID, entryPath, redirectParams), {compareParams: false});
         return false;
     };
 

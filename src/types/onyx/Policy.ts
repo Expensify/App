@@ -597,6 +597,9 @@ type QBOConnectionConfig = OnyxCommon.OnyxValueWithOfflineFeedback<{
      */
     autoCreateVendor: boolean;
 
+    /** Whether workspace admins can create new QuickBooks Online vendors from Expensify. Distinct from autoCreateVendor, which auto-creates employee vendor records on export. */
+    canCreateVendors?: boolean;
+
     /** Default vendor ID for travel expenses */
     travelInvoicingVendorID?: string;
 
@@ -1891,6 +1894,23 @@ type RilletAutoSync = {
     enabled: boolean;
 };
 
+/** Key the backend stores a UK/EU settlement stream under, made of the card program and the currency. */
+type RilletSettlementStreamKey = ValueOf<typeof CONST.RILLET_SETTLEMENT_STREAM>;
+
+/** Currency a UK/EU settlement stream settles in. */
+type RilletSettlementStreamCurrency = keyof typeof CONST.RILLET_SETTLEMENT_STREAM;
+
+/**
+ * Settings of one UK/EU Expensify Card settlement stream in Rillet.
+ */
+type RilletSettlementStream = {
+    /** Whether the stream's settlements are synced. The backend only accepts true once a bank account is selected. */
+    enabled?: boolean;
+
+    /** Bank account the stream's settlements are booked against. It must be in the stream's currency. */
+    bankAccountID?: string;
+};
+
 /**
  * Synchronization settings for importing and updating data in Rillet.
  */
@@ -1915,7 +1935,13 @@ type RilletSync = {
 
     /** Bank account used for travel billing settlements. */
     travelInvoicingSettlementsBankAccountID: string;
+
+    /** UK/EU Expensify Card settlement streams. US settlements use syncExpensifyCardSettlements and settlementsBankAccountID. */
+    settlementStreams?: Partial<Record<RilletSettlementStreamKey, RilletSettlementStream>>;
 };
+
+/** Offline feedback key for one setting of a Rillet settlement stream */
+type RilletSettlementStreamOfflineFeedbackKey = `${typeof CONST.RILLET_CONFIG.SETTLEMENT_STREAM_PREFIX}${RilletSettlementStreamKey}_${keyof RilletSettlementStream}`;
 
 /**
  * Connection config for Rillet
@@ -1948,7 +1974,7 @@ type RilletConnectionsConfig = OnyxCommon.OnyxValueWithOfflineFeedback<
         /** Collection of form field errors  */
         errorFields?: OnyxCommon.ErrorFields;
     },
-    RilletCodingOfflineFeedbackKeys | RilletExportOfflineFeedbackKeys | keyof RilletAutoSync | keyof RilletSync
+    RilletCodingOfflineFeedbackKeys | RilletExportOfflineFeedbackKeys | keyof RilletAutoSync | keyof Omit<RilletSync, 'settlementStreams'> | RilletSettlementStreamOfflineFeedbackKey
 >;
 
 /**
@@ -2198,19 +2224,22 @@ type DualEntryAutoSync = {
     jobID?: string | null;
 };
 
+/** Accounting integrations that support UK/EU Expensify Card settlement streams. */
+type SettlementStreamConnectionName = typeof CONST.POLICY.CONNECTIONS.NAME.CAMPFIRE | typeof CONST.POLICY.CONNECTIONS.NAME.DUALENTRY;
+
 /** Key the backend stores a UK/EU settlement stream under, made of the card program and the currency. */
-type DualEntrySettlementStreamKey = ValueOf<typeof CONST.DUALENTRY_SETTLEMENT_STREAM>;
+type SettlementStreamKey = ValueOf<typeof CONST.ACCOUNTING_SETTLEMENT_STREAM>;
 
 /** Currency a UK/EU settlement stream settles in. */
-type DualEntrySettlementStreamCurrency = keyof typeof CONST.DUALENTRY_SETTLEMENT_STREAM;
+type SettlementStreamCurrency = keyof typeof CONST.ACCOUNTING_SETTLEMENT_STREAM;
 
-/** The two account settings of a settlement stream that an admin picks from the DualEntry accounts. */
-type DualEntrySettlementStreamAccountSetting = typeof CONST.DUALENTRY_SETTLEMENT_STREAM_SETTING.BANK_ACCOUNT_ID | typeof CONST.DUALENTRY_SETTLEMENT_STREAM_SETTING.CARD_ACCOUNT_ID;
+/** The two account settings of a settlement stream that an admin picks from the connected accounts. */
+type SettlementStreamAccountSetting = typeof CONST.ACCOUNTING_SETTLEMENT_STREAM_SETTING.BANK_ACCOUNT_ID | typeof CONST.ACCOUNTING_SETTLEMENT_STREAM_SETTING.CARD_ACCOUNT_ID;
 
 /**
- * Settings of one UK/EU Expensify Card settlement stream in DualEntry.
+ * Settings of one UK/EU Expensify Card settlement stream.
  */
-type DualEntrySettlementStream = {
+type SettlementStream = {
     /** Whether the stream's settlements are synced. The backend only accepts true once both accounts are selected. */
     enabled?: boolean;
 
@@ -2247,11 +2276,11 @@ type DualEntrySync = {
     travelInvoicingSettlementsBankAccountID: string;
 
     /** UK/EU Expensify Card settlement streams. US settlements use syncExpensifyCardSettlements and settlementsBankAccountID. */
-    settlementStreams?: Partial<Record<DualEntrySettlementStreamKey, DualEntrySettlementStream>>;
+    settlementStreams?: Partial<Record<SettlementStreamKey, SettlementStream>>;
 };
 
 /** Offline feedback key for one setting of a settlement stream */
-type DualEntrySettlementStreamOfflineFeedbackKey = `${typeof CONST.DUALENTRY_CONFIG.SETTLEMENT_STREAM_PREFIX}${DualEntrySettlementStreamKey}_${keyof DualEntrySettlementStream}`;
+type SettlementStreamOfflineFeedbackKey = `${typeof CONST.ACCOUNTING_SETTLEMENT_STREAM_PREFIX}${SettlementStreamKey}_${keyof SettlementStream}`;
 
 /**
  * Connection config for DualEntry.
@@ -2284,11 +2313,7 @@ type DualEntryConnectionsConfig = OnyxCommon.OnyxValueWithOfflineFeedback<
         /** Collection of form field errors  */
         errorFields?: OnyxCommon.ErrorFields;
     },
-    | DualEntryCodingOfflineFeedbackKeys
-    | DualEntryExportOfflineFeedbackKeys
-    | keyof DualEntryAutoSync
-    | keyof Omit<DualEntrySync, 'settlementStreams'>
-    | DualEntrySettlementStreamOfflineFeedbackKey
+    DualEntryCodingOfflineFeedbackKeys | DualEntryExportOfflineFeedbackKeys | keyof DualEntryAutoSync | keyof Omit<DualEntrySync, 'settlementStreams'> | SettlementStreamOfflineFeedbackKey
 >;
 
 /**
@@ -2565,6 +2590,9 @@ type CampfireSync = {
 
     /** Bank account used for travel billing settlements. */
     travelInvoicingSettlementsBankAccountID: string;
+
+    /** UK/EU Expensify Card settlement streams. US settlements use syncExpensifyCardSettlements and settlementsBankAccountID. */
+    settlementStreams?: Partial<Record<SettlementStreamKey, SettlementStream>>;
 };
 
 /**
@@ -2599,7 +2627,7 @@ type CampfireConnectionsConfig = OnyxCommon.OnyxValueWithOfflineFeedback<
         /** Collection of form field errors  */
         errorFields?: OnyxCommon.ErrorFields;
     },
-    CampfireCodingOfflineFeedbackKeys | CampfireExportOfflineFeedbackKeys | keyof CampfireAutoSync | keyof CampfireSync
+    CampfireCodingOfflineFeedbackKeys | CampfireExportOfflineFeedbackKeys | keyof CampfireAutoSync | keyof Omit<CampfireSync, 'settlementStreams'> | SettlementStreamOfflineFeedbackKey
 >;
 
 /**
@@ -3474,6 +3502,9 @@ type MergeConnectionConfigBase<Integration> = HRConnectionConfigBase &
         /** Integration provider slug identifying which HR/ATS system is linked */
         integration: Integration;
 
+        /** ID of the Merge Linked Account, which several workspaces can share so Merge bills it once */
+        accountID?: string;
+
         /** Approval mode controlling how reports are routed for approval */
         approvalMode: MergeApprovalMode | null;
     }>;
@@ -3643,6 +3674,15 @@ type QBDConnectionConfig = OnyxCommon.OnyxValueWithOfflineFeedback<
     {
         apiProvider: string;
 
+        /** Credentials of the connected QuickBooks Desktop company file. Backend redaction nulls fields that aren't allowlisted for roles without accounting read access. */
+        credentials?: {
+            /** Codat company ID, present only once the connection is upgraded to Codat. Visible to every role. */
+            companyID?: string;
+
+            /** Name of the connected company file, null for roles without accounting read access */
+            companyFileName?: string | null;
+        };
+
         /** Configuration of automatic synchronization from QuickBooks Desktop to the app */
         autoSync: {
             /** Job ID of the synchronization */
@@ -3732,6 +3772,24 @@ type OdooAccount = {
 };
 
 /**
+ * Journal of the selected Odoo company. Bill payments and card settlements are recorded in a bank journal.
+ */
+type OdooJournal = {
+    id: string;
+
+    name: string;
+
+    /** Short journal code, such as BNK1 */
+    code: string;
+
+    /** Odoo's journal type, such as bank or purchase. The values the Advanced page uses are in `CONST.ODOO_JOURNAL_TYPE`. */
+    type: string;
+
+    /** ISO 4217 code of the journal's currency. It's missing for journals in the company currency, so use the selected company's currency then. */
+    currency?: string;
+};
+
+/**
  * Vendor (an Odoo contact used on purchases) that bills and journal entries can be exported to.
  */
 type OdooVendor = {
@@ -3766,6 +3824,8 @@ type OdooConnectionData = {
     accounts?: OdooAccount[];
 
     vendors?: OdooVendor[];
+
+    journals?: OdooJournal[];
 };
 
 /**
@@ -3787,6 +3847,12 @@ type OdooExport = {
 
     /** Vendor for company card expenses without a matching vendor. When empty, the backend creates a Credit Card Misc vendor once and saves it here. */
     defaultVendorID: string;
+
+    /** When reports export, which only applies with auto-sync on. Missing means accrual. */
+    accountingMethod?: ValueOf<typeof COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD>;
+
+    /** Account that Consolidated Travel Billing settlements pay off */
+    travelInvoicingPayableAccountID?: string;
 };
 
 /**
@@ -3813,6 +3879,27 @@ type OdooAutoSync = {
 };
 
 /**
+ * Settings for what Odoo records when Expensify pays reports and settles Expensify Card and Consolidated Travel Billing balances.
+ * A missing value means reimbursed reports sync, and that the Expensify Card and Consolidated Travel Billing settlements don't.
+ */
+type OdooSync = {
+    syncReimbursedReports?: boolean;
+
+    /** Bank journal the bill payment is registered in when a report is reimbursed */
+    billPaymentJournalID?: string;
+
+    syncExpensifyCardSettlements?: boolean;
+
+    /** Bank journal whose Outstanding Payments account the Expensify Card settlement entry credits */
+    settlementsJournalID?: string;
+
+    syncTravelInvoicingSettlements?: boolean;
+
+    /** Bank journal the Consolidated Travel Billing settlement is recorded in */
+    travelInvoicingSettlementsJournalID?: string;
+};
+
+/**
  * Connection config for Odoo.
  */
 type OdooConnectionsConfig = OnyxCommon.OnyxValueWithOfflineFeedback<
@@ -3832,8 +3919,9 @@ type OdooConnectionsConfig = OnyxCommon.OnyxValueWithOfflineFeedback<
 
         export?: OdooExport;
 
-        /** Auto-sync settings, which the Advanced page adds in a later release */
         autoSync?: OdooAutoSync;
+
+        sync?: OdooSync;
 
         /** Collection of errors coming from BE */
         errors?: OnyxCommon.Errors;
@@ -3845,6 +3933,8 @@ type OdooConnectionsConfig = OnyxCommon.OnyxValueWithOfflineFeedback<
     | typeof CONST.ODOO_CONFIG.SYNC_TAX_RATES
     | OdooCodingFieldMappingsOfflineFeedbackKey
     | keyof OdooExport
+    | typeof CONST.ODOO_CONFIG.AUTO_SYNC
+    | keyof OdooSync
 >;
 
 /**
@@ -3868,6 +3958,26 @@ type CountAccount = {
     id: string;
 
     name: string;
+
+    isActive?: boolean;
+
+    /** Whether the account is a real bank, cash or card account, as opposed to a ledger-only account */
+    isPhysicalAccount?: boolean;
+
+    /** The account's class, like `Assets` or `Liabilities` */
+    type?: string;
+
+    /** The account's group within its class, like `Cash & Bank` */
+    subType?: string;
+
+    /** Hidden accounts aren't offered in COUNT, so the pickers leave them out */
+    isHidden?: boolean;
+
+    /** Whether transactions can be posted to the account. Payments can't go to an account that can't be posted to */
+    isPostable?: boolean;
+
+    /** ISO 4217 code of the account's currency, which can differ from the COUNT workspace's. Unset means the workspace's currency */
+    currency?: string;
 };
 
 /**
@@ -3877,6 +3987,9 @@ type CountVendor = {
     id: string;
 
     name: string;
+
+    /** Whether the vendor is active. The backend only accepts active vendors */
+    isActive: boolean;
 };
 
 /**
@@ -3918,6 +4031,69 @@ type CountCoding = {
 type CountCodingFieldMappingsOfflineFeedbackKey = `${typeof CONST.COUNT_CONFIG.FIELD_MAPPING_PREFIX}${string}`;
 
 /**
+ * Which date the bills exported to COUNT carry.
+ */
+type CountExportDate = ValueOf<typeof CONST.COUNT_EXPORT_DATE>;
+
+/**
+ * Export configuration for COUNT.
+ */
+type CountExport = {
+    /** Email of the workspace admin who exports reports. Unset means the workspace owner */
+    exporter: string;
+
+    /** Defaults to LAST_EXPENSE when unset */
+    exportDate: CountExportDate;
+
+    /** The COUNT vendor that company card expenses fall back to when vendor matching finds none */
+    defaultVendorID: string;
+
+    /** The COUNT account that company card expenses export to */
+    creditCardAccountID: string;
+
+    /**
+     * Whether each company card feed already has a bank feed in COUNT, keyed by feed. Expenses from those feeds export
+     * as expense receipts, and the rest as transactions. Off when unset.
+     */
+    cardHasFeed: Record<CardFeedWithNumber, boolean>;
+
+    /** Whether auto-sync exports reports when they're final approved (accrual) or paid (cash). Accrual when unset */
+    accountingMethod: ValueOf<typeof COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD>;
+
+    /** The COUNT account Consolidated Travel Billing charges are payable to. The backend still calls it travel invoicing */
+    travelInvoicingPayableAccountID: string;
+};
+
+/**
+ * Settings that sync payments and settlements back to COUNT. The travel keys keep the backend's travel invoicing names.
+ */
+type CountSync = {
+    /** On when unset */
+    syncReimbursedReports: boolean;
+
+    /** The COUNT bank account that pays the bills of reports reimbursed in Expensify */
+    billPaymentAccountID: string;
+
+    /** Whether the bill payment account has a bank feed in COUNT. The payment then comes in through the feed, so it isn't created. Off when unset */
+    billPaymentAccountHasFeed: boolean;
+
+    /** Off when unset */
+    syncExpensifyCardSettlements: boolean;
+
+    /** The COUNT bank account that Expensify Card settlements are paid from */
+    settlementsBankAccountID: string;
+
+    /** Off when unset */
+    syncTravelInvoicingSettlements: boolean;
+
+    /** The COUNT bank account that Consolidated Travel Billing settlements are paid from */
+    travelInvoicingSettlementsBankAccountID: string;
+};
+
+/** Offline feedback key for a company card feed's bank feed toggle */
+type CountExportCardHasFeedOfflineFeedbackKey = `${typeof CONST.COUNT_CONFIG.CARD_HAS_FEED_PREFIX}${string}`;
+
+/**
  * Automatic synchronization settings for COUNT.
  */
 type CountAutoSync = {
@@ -3936,7 +4112,11 @@ type CountConnectionsConfig = OnyxCommon.OnyxValueWithOfflineFeedback<
 
         coding?: CountCoding;
 
-        /** Auto-sync settings, which the Advanced page adds in a later release */
+        export?: CountExport;
+
+        sync?: CountSync;
+
+        /** Auto-sync settings. Off when unset */
         autoSync?: CountAutoSync;
 
         /** Collection of errors coming from BE */
@@ -3944,7 +4124,7 @@ type CountConnectionsConfig = OnyxCommon.OnyxValueWithOfflineFeedback<
 
         errorFields?: OnyxCommon.ErrorFields;
     },
-    CountCodingFieldMappingsOfflineFeedbackKey
+    CountCodingFieldMappingsOfflineFeedbackKey | CountExportCardHasFeedOfflineFeedbackKey | keyof CountExport | keyof CountSync
 >;
 
 /** State of integration connection */
@@ -4059,6 +4239,9 @@ type ACHAccount = {
     /** Bank account state */
     state?: string;
 
+    /** Currency of the bank account, from Corpay or Wise. Null when the account has neither */
+    bankCurrency?: string | null;
+
     /** Emails of users who have had the bank account shared with them */
     sharees?: string[];
 };
@@ -4067,6 +4250,12 @@ type ACHAccount = {
 type ReimbursementCountryInfo = OnyxCommon.OnyxValueWithOfflineFeedback<{
     /** ID of the withdrawal account the policy reimburses from in this country, when one is connected */
     bankAccountID?: number;
+
+    /** For AU accounts this is the BSB */
+    routingNumber?: string;
+
+    /** Masked to the last 4 digits */
+    accountNumber?: string;
 
     /** One of `CONST.BANK_ACCOUNT.STATE` */
     state?: string;
@@ -4657,6 +4846,9 @@ type Policy = OnyxCommon.OnyxValueWithOfflineFeedback<
         /** Whether approvals are locked by an Expensify Card with a monthly limit */
         areApprovalsLockedByExpensifyCard?: boolean;
 
+        /** Account manager of the workspace owner's company, loaded with the Workflows page. 0 when that company has none */
+        accountManagerAccountID?: number;
+
         /** Whether the workflows feature is enabled */
         areWorkflowsEnabled?: boolean;
 
@@ -4907,7 +5099,12 @@ export type {
     RilletExport,
     RilletExportReimbursable,
     RilletBankAccount,
+    RilletConnectionData,
     RilletAutoSync,
+    RilletSettlementStream,
+    RilletSettlementStreamCurrency,
+    RilletSettlementStreamKey,
+    RilletSettlementStreamOfflineFeedbackKey,
     RilletSync,
     RilletSubsidiary,
     DualEntryConnectionsConfig,
@@ -4917,11 +5114,12 @@ export type {
     DualEntryVendor,
     DualEntryAccount,
     DualEntryConnectionData,
-    DualEntrySettlementStream,
-    DualEntrySettlementStreamAccountSetting,
-    DualEntrySettlementStreamCurrency,
-    DualEntrySettlementStreamKey,
-    DualEntrySettlementStreamOfflineFeedbackKey,
+    SettlementStream,
+    SettlementStreamAccountSetting,
+    SettlementStreamConnectionName,
+    SettlementStreamCurrency,
+    SettlementStreamKey,
+    SettlementStreamOfflineFeedbackKey,
     DualEntryExport,
     DualEntryAutoSync,
     DualEntrySync,
@@ -4932,6 +5130,7 @@ export type {
     CampfireExportDate,
     CampfireVendor,
     CampfireAccount,
+    CampfireConnectionData,
     CampfireExport,
     CampfireAutoSync,
     CampfireSync,
@@ -4953,6 +5152,12 @@ export type {
     CountConnectionsConfig,
     CountMappingValue,
     CountTagGroup,
+    CountExport,
+    CountExportDate,
+    CountAccount,
+    CountVendor,
+    CountSync,
+    CountAutoSync,
 };
 
 /**
@@ -4969,4 +5174,4 @@ export type {ZohoBooksAutoSync, ZohoBooksCoding, ZohoBooksConnectionsConfig, Zoh
  */
 export type {DigitsAutoSync, DigitsCoding, DigitsConnectionsConfig, DigitsExport, DigitsSync};
 
-export type {OdooAccount, OdooCoding, OdooConnectionData, OdooConnectionsConfig, OdooExport, OdooSubsidiary, OdooVendor};
+export type {OdooAccount, OdooCoding, OdooConnectionData, OdooConnectionsConfig, OdooExport, OdooJournal, OdooSubsidiary, OdooSync, OdooVendor};

@@ -16,7 +16,6 @@ import useStrictPolicyRules from '@hooks/useStrictPolicyRules';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {hasDynamicExternalWorkflow, isSubmitPolicy} from '@libs/PolicyUtils';
 import {
-    hasOnlyHeldExpenses,
     hasViolations as hasViolationsReportUtils,
     shouldBlockSubmitDueToDeletedWorkspace,
     shouldBlockSubmitDueToPreventSelfApproval,
@@ -24,7 +23,7 @@ import {
     shouldShowMarkAsDone,
 } from '@libs/ReportUtils';
 import {filterRulesForPolicy} from '@libs/RuleUtils';
-import {getTransactionsByID, getTransactionViolations, hasOnlyPendingCardTransactions, showHeldExpensesBlockModal, showPendingCardTransactionsBlockModal} from '@libs/TransactionUtils';
+import {getSubmitBlockReason, getTransactionsByID, getTransactionViolations, showSubmitBlockModal} from '@libs/TransactionUtils';
 
 import {submitReport} from '@userActions/IOU/ReportWorkflow';
 
@@ -34,6 +33,7 @@ import type {TransactionViolations} from '@src/types/onyx';
 
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import {getArchiveReason} from '@selectors/Report';
+import {isCardStatementReportSelector} from '@selectors/ReportNameValuePairs';
 import React from 'react';
 
 import {useReportPreviewActions, useReportPreviewAnimationState, useReportPreviewData, useReportPreviewTransactionViolations} from './MoneyRequestReportPreviewContext';
@@ -46,11 +46,11 @@ const ANCHOR_ALIGNMENT = {
 
 function SubmitActionButton() {
     const {iouReportID} = useReportPreviewData();
-    const {startSubmittingAnimation} = useReportPreviewActions();
+    const {startSubmittedAnimation} = useReportPreviewActions();
     return (
         <ReportSubmitToPopoverAnchor
             reportID={iouReportID}
-            onSubmitSuccess={startSubmittingAnimation}
+            onSubmitSuccess={startSubmittedAnimation}
             anchorAlignment={ANCHOR_ALIGNMENT}
         >
             <SubmitActionButtonContent />
@@ -71,7 +71,7 @@ function SubmitActionButtonContent() {
 
     const {iouReportID, transactions} = useReportPreviewData();
     const {isSubmittingAnimationRunning} = useReportPreviewAnimationState();
-    const {stopAnimation, startSubmittingAnimation} = useReportPreviewActions();
+    const {stopAnimation, startSubmittedAnimation} = useReportPreviewActions();
 
     const {
         iouReport,
@@ -80,13 +80,15 @@ function SubmitActionButtonContent() {
         userBillingGracePeriodEnds,
         amountOwed,
         ownerBillingGracePeriodEnd,
-        delegateEmail,
         delegateAccountID,
     } = useReportPreviewActionButtonData(iouReportID);
     const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE, {selector: (allRules) => filterRulesForPolicy(allRules, iouReport?.policyID)});
     const isChatReportArchived = useReportIsArchived(iouReport?.chatReportID);
     const [chatArchiveReason] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(iouReport?.chatReportID)}`, {selector: getArchiveReason});
+    const [isCardStatementReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getNonEmptyStringOnyxID(iouReportID)}`, {
+        selector: isCardStatementReportSelector,
+    });
     const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
     const [submitterPersonalDetails] = usePersonalDetail(iouReport?.ownerAccountID);
 
@@ -148,13 +150,9 @@ function SubmitActionButtonContent() {
             return;
         }
 
-        if (hasOnlyPendingCardTransactions(transactions)) {
-            showPendingCardTransactionsBlockModal(showConfirmModal, translate, shouldShowMarkAsDoneCopy);
-            return;
-        }
-
-        if (hasOnlyHeldExpenses(transactions)) {
-            showHeldExpensesBlockModal(showConfirmModal, translate, shouldShowMarkAsDoneCopy);
+        const submitBlockReason = getSubmitBlockReason(transactions, !!isCardStatementReport);
+        if (submitBlockReason) {
+            showSubmitBlockModal(submitBlockReason, showConfirmModal, translate, shouldShowMarkAsDoneCopy);
             return;
         }
 
@@ -179,9 +177,8 @@ function SubmitActionButtonContent() {
                 userBillingGracePeriodEnds,
                 amountOwed,
                 shouldResolveAcknowledgedViolations,
-                onSubmitted: startSubmittingAnimation,
+                onSubmitted: startSubmittedAnimation,
                 ownerBillingGracePeriodEnd,
-                delegateEmail,
                 delegateAccountID,
                 submitterLogin,
                 personalDetailsByLogins: getPersonalDetailsByLogin(),

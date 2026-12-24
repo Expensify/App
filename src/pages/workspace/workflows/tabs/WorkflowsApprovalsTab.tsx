@@ -11,9 +11,11 @@ import Text from '@components/Text';
 import TextLink from '@components/TextLink';
 
 import useApprovalWorkflows from '@hooks/useApprovalWorkflows';
+import useChatWithAgent from '@hooks/useChatWithAgent';
 import useConfirmModal from '@hooks/useConfirmModal';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useDebouncedAccessibilityAnnouncement from '@hooks/useDebouncedAccessibilityAnnouncement';
+import useHasApprovalWorkflowRules from '@hooks/useHasApprovalWorkflowRules';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
@@ -175,14 +177,15 @@ function WorkflowsApprovalsTab({policyID}: WorkflowsApprovalsTabProps) {
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['Info', 'Plus']);
     const policy = usePolicy(policyID);
+    const hasApprovalWorkflowRules = useHasApprovalWorkflowRules(policyID);
     const {showConfirmModal} = useConfirmModal();
     const {isBetaEnabledOrUnknown} = usePermissions();
 
     const isSmartLimitEnabled = policy?.areApprovalsLockedByExpensifyCard ?? false;
     const [transactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
-    const [account] = useOnyx(ONYXKEYS.ACCOUNT);
     const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
-    const accountManagerReportID = account?.accountManagerReportID;
+    const accountManagerAccountID = policy?.accountManagerAccountID;
+    const chatWithAccountManager = useChatWithAgent();
     const isTrackIntentUser = isTrackOnboardingChoice(introSelected?.choice);
     const {accountID: currentUserAccountID, email: currentUserEmail = ''} = useCurrentUserPersonalDetails();
     const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
@@ -209,7 +212,7 @@ function WorkflowsApprovalsTab({policyID}: WorkflowsApprovalsTabProps) {
         });
     };
 
-    const approvalWorkflowSource = getApprovalWorkflowSource(policy, policyID);
+    const approvalWorkflowSource = getApprovalWorkflowSource(policy, policyID, hasApprovalWorkflowRules);
     const isWorkflowFromIntegration = !!approvalWorkflowSource;
     const workflowSourceName = approvalWorkflowSource?.providerName ?? '';
     const workflowSourceSettingsRoute = approvalWorkflowSource?.settingsRoute;
@@ -244,15 +247,15 @@ function WorkflowsApprovalsTab({policyID}: WorkflowsApprovalsTabProps) {
 
     // User should be allowed to add new Approval Workflow only if he's upgraded to Control Plan, otherwise redirected to the Upgrade Page
     const addApprovalAction = () => {
-        initializeApprovalCreationDraft({availableMembers, usedApproverEmails});
+        initializeApprovalCreationDraft({policyID, availableMembers, usedApproverEmails});
 
-        const expensesFromRoute = createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_EXPENSES_FROM.path);
+        const newWorkflowRoute = ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_NEW.getRoute(policyID);
         if (!isControlPolicy(policy)) {
-            Navigation.navigate(getApprovalsUpgradeRoute(policy, expensesFromRoute));
+            Navigation.navigate(getApprovalsUpgradeRoute(policy, newWorkflowRoute));
             return;
         }
 
-        Navigation.navigate(expensesFromRoute);
+        Navigation.navigate(newWorkflowRoute);
     };
 
     const isHRAdvancedModeEnabled = isHRAdvancedMode(policy);
@@ -289,7 +292,7 @@ function WorkflowsApprovalsTab({policyID}: WorkflowsApprovalsTabProps) {
         return tokenizedSearch([workflow], searchInput, () => searchableTexts).length > 0;
     };
 
-    const shouldBlockApprovalWorkflowEditing = isApprovalWorkflowLockedByIntegration(policy);
+    const shouldBlockApprovalWorkflowEditing = isApprovalWorkflowLockedByIntegration(policy, hasApprovalWorkflowRules);
     const sortedApprovalWorkflows = canWriteApprovals && !shouldBlockApprovalWorkflowEditing ? sortApprovalWorkflowsByErrors(filteredApprovalWorkflows) : filteredApprovalWorkflows;
 
     const dismissWorkflowErrors = (workflow: ApprovalWorkflow) => {
@@ -452,10 +455,16 @@ function WorkflowsApprovalsTab({policyID}: WorkflowsApprovalsTabProps) {
                             <View style={[styles.flex1, styles.ml3]}>
                                 <RenderHTML
                                     html={
-                                        accountManagerReportID
+                                        accountManagerAccountID
                                             ? translate('workflowsPage.customApprovalWorkflowEnabled')
                                             : translate('workflowsPage.customApprovalWorkflowEnabledConciergeOnly')
                                     }
+                                    onAccountManagerLinkPress={() => {
+                                        if (!accountManagerAccountID) {
+                                            return;
+                                        }
+                                        chatWithAccountManager(accountManagerAccountID);
+                                    }}
                                 />
                             </View>
                         </View>
