@@ -1,7 +1,7 @@
 import {waitFor} from '@testing-library/react-native';
 
 import * as API from '@libs/API';
-import {READ_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
+import {READ_COMMANDS, SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import DateUtils from '@libs/DateUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import * as SequentialQueue from '@libs/Network/SequentialQueue';
@@ -88,30 +88,105 @@ describe('actions/App', () => {
         // Given a loaded app with a pending archive and an update ID the server no longer recognizes
         const policyID = '1';
         const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${policyID}` as const;
+        const queuedPolicyKey = `${ONYXKEYS.COLLECTION.POLICY}2` as const;
+        const removedPolicyKey = `${ONYXKEYS.COLLECTION.POLICY}3` as const;
         await Onyx.multiSet({
             [ONYXKEYS.HAS_LOADED_APP]: true,
             [ONYXKEYS.ONYX_UPDATES_LAST_UPDATE_ID_APPLIED_TO_CLIENT]: 100,
             [policyKey]: {id: policyID, isPendingBulkArchive: true},
+            [queuedPolicyKey]: {id: '2', isPendingBulkArchive: true},
+            [removedPolicyKey]: {id: '3', isPendingBulkArchive: true},
         });
+        jest.spyOn(PersistedRequests, 'getAllIncludingOngoing').mockReturnValue([{command: WRITE_COMMANDS.QUEUE_BULK_ARCHIVE_POLICY, data: {policyIDList: '2'}}]);
         await waitForBatchedUpdates();
 
-        // When a response omits the previous update ID, the full reconnect returns the workspace as active
+        // When expired history forces a full reconnect, it returns two active workspaces and removes the third
         const snapshotUpdateID = 5002;
         mockFetch.mockAPICommand(READ_COMMANDS.OPEN_TROUBLESHOOT_SETTINGS_PAGE, () => ({lastUpdateID: 5001}));
         const reconnect = jest.fn(() => ({
             lastUpdateID: snapshotUpdateID,
-            onyxData: [{key: ONYXKEYS.COLLECTION.POLICY, onyxMethod: Onyx.METHOD.MERGE_COLLECTION, value: {[policyKey]: {id: policyID, archivedDate: null}}}],
+            onyxData: [
+                {key: ONYXKEYS.COLLECTION.POLICY, onyxMethod: Onyx.METHOD.MERGE_COLLECTION, value: {[policyKey]: {archivedDate: null}, [queuedPolicyKey]: {archivedDate: null}}},
+                {key: removedPolicyKey, onyxMethod: Onyx.METHOD.SET, value: null},
+            ],
         }));
         mockFetch.mockAPICommand(WRITE_COMMANDS.RECONNECT_APP, reconnect);
         openTroubleshootSettingsPage();
         await waitForBatchedUpdates();
 
-        // Then the client reaches the snapshot's update ID and the workspace can return to Active
+        // Then only the stale flag clears, the removed workspace stays gone, and the client reaches the snapshot
         expect(reconnect).toHaveBeenCalledTimes(1);
         expect(await getOnyxValue(ONYXKEYS.ONYX_UPDATES_LAST_UPDATE_ID_APPLIED_TO_CLIENT)).toBe(snapshotUpdateID);
         const policy = await getOnyxValue(policyKey);
         expect(policy?.id).toBe(policyID);
         expect(policy?.isPendingBulkArchive).toBeFalsy();
+        expect((await getOnyxValue(queuedPolicyKey))?.isPendingBulkArchive).toBe(true);
+        expect(await getOnyxValue(removedPolicyKey)).toBeUndefined();
+    });
+
+    test.each([
+        {scenario: 'a full download', command: WRITE_COMMANDS.OPEN_APP, jsonCode: 200, shouldRemainPending: false},
+        {scenario: 'a failed download', command: WRITE_COMMANDS.OPEN_APP, jsonCode: 400, shouldRemainPending: true},
+        {scenario: 'an incremental replay', command: WRITE_COMMANDS.RECONNECT_APP, jsonCode: 200, previousUpdateID: 100, shouldRemainPending: true},
+        {scenario: 'a full snapshot after history expires', command: WRITE_COMMANDS.RECONNECT_APP, jsonCode: 200, shouldRemainPending: false},
+    ])('$scenario leaves the archive pending: $shouldRemainPending', async ({command, jsonCode, previousUpdateID, shouldRemainPending}) => {
+        // Given a workspace whose archive result was missed
+        const policyKey = `${ONYXKEYS.COLLECTION.POLICY}1` as const;
+        await Onyx.multiSet({
+            [ONYXKEYS.HAS_LOADED_APP]: true,
+            [policyKey]: {id: '1', isPendingBulkArchive: true},
+        });
+        await waitForBatchedUpdates();
+
+        // When the server replays history or returns a full snapshot without a previous update ID
+        const download = jest.fn(() => ({
+            jsonCode,
+            previousUpdateID,
+            lastUpdateID: 200,
+            onyxData: [{key: policyKey, onyxMethod: Onyx.METHOD.MERGE, value: {archivedDate: null}}],
+        }));
+        mockFetch.mockAPICommand(command, download);
+        if (command === WRITE_COMMANDS.OPEN_APP) {
+            App.openApp();
+        } else {
+            App.reconnectApp(100);
+        }
+        await waitForBatchedUpdates();
+
+        // Then a failed or incremental download leaves the pending flag in place
+        expect(download).toHaveBeenCalledTimes(1);
+        expect(!!(await getOnyxValue(policyKey))?.isPendingBulkArchive).toBe(shouldRemainPending);
+    });
+
+    test.each([
+        {clientUpdateID: 100, shouldApplySnapshot: true},
+        {clientUpdateID: 300, shouldApplySnapshot: false},
+    ])('cleans up only workspaces in an applied history fallback (client update $clientUpdateID)', async ({clientUpdateID, shouldApplySnapshot}) => {
+        // Given two pending archives and a client that may have applied updates while waiting for recovery
+        const policyKey = `${ONYXKEYS.COLLECTION.POLICY}1` as const;
+        const omittedPolicyKey = `${ONYXKEYS.COLLECTION.POLICY}2` as const;
+        await Onyx.multiSet({
+            [ONYXKEYS.ONYX_UPDATES_LAST_UPDATE_ID_APPLIED_TO_CLIENT]: clientUpdateID,
+            [policyKey]: {id: '1', isPendingBulkArchive: true},
+            [omittedPolicyKey]: {id: '2', isPendingBulkArchive: true},
+        });
+        await waitForBatchedUpdates();
+
+        // When history has expired, its replacement snapshot confirms just one archive
+        const archivedDate = '2026-12-21 04:17:27';
+        mockFetch.mockAPICommand(SIDE_EFFECT_REQUEST_COMMANDS.GET_MISSING_ONYX_MESSAGES, () => ({
+            lastUpdateID: 200,
+            onyxData: [{key: ONYXKEYS.COLLECTION.POLICY, onyxMethod: Onyx.METHOD.MERGE_COLLECTION, value: {[policyKey]: {archivedDate}}}],
+        }));
+        await App.getMissingOnyxUpdates(100, 200);
+        await waitForBatchedUpdates();
+
+        // Then cleanup only follows an applied snapshot and never makes the omitted workspace active
+        const policy = await getOnyxValue(policyKey);
+        expect(policy?.archivedDate).toBe(shouldApplySnapshot ? archivedDate : undefined);
+        expect(!!policy?.isPendingBulkArchive).toBe(!shouldApplySnapshot);
+        expect((await getOnyxValue(omittedPolicyKey))?.isPendingBulkArchive).toBe(true);
+        expect(await getOnyxValue(ONYXKEYS.ONYX_UPDATES_LAST_UPDATE_ID_APPLIED_TO_CLIENT)).toBe(shouldApplySnapshot ? 200 : clientUpdateID);
     });
 
     test('reconnectAppWithSideEffects falls back to openApp when the app has not finished loading', async () => {

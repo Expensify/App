@@ -215,7 +215,7 @@ const createWorkspaceListPoliciesSelector =
                 pendingAction: policy.pendingAction,
                 errors: policy.errors,
                 isPendingDelete: isPendingDeletePolicy(policy),
-                isPendingBulkArchive: policy.isPendingBulkArchive,
+                isPendingBulkArchive: !!policy.isPendingBulkArchive && !policy.archivedDate,
                 isArchived,
                 isJoinRequestPending,
                 nonMemberDetails,

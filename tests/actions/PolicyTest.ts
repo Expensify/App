@@ -2935,9 +2935,9 @@ describe('actions/Policy', () => {
             apiWriteSpy.mockRestore();
         });
 
-        it('should clear archivedDate optimistically and succeed', async () => {
-            // Given an archived workspace
-            const policy = {...createRandomPolicy(0), archivedDate};
+        it('clears the archive date and pending bulk archive flag optimistically', async () => {
+            // Given an archived workspace whose bulk archive flag has not cleared yet
+            const policy = {...createRandomPolicy(0), archivedDate, isPendingBulkArchive: true};
             await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
             mockFetch.pause();
 
@@ -2945,9 +2945,10 @@ describe('actions/Policy', () => {
             Policy.unarchivePolicy({policyID: policy.id, policyName: policy.name, archivedDate});
             await waitForBatchedUpdates();
 
-            // Then archivedDate should be cleared right away so the workspace shows as active and editable, with a pending update
+            // Then both archive fields clear so the workspace shows as active and editable
             let updatedPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`);
             expect(updatedPolicy?.archivedDate).toBeUndefined();
+            expect(updatedPolicy?.isPendingBulkArchive).toBeUndefined();
             expect(updatedPolicy?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
 
             // When the request succeeds
@@ -10921,6 +10922,8 @@ describe('actions/Policy', () => {
             Policy.queueBulkArchivePolicy(policyIDs);
             const reconnect = jest.fn(() => ({
                 jsonCode: 200,
+                previousUpdateID: 100,
+                lastUpdateID: 200,
                 onyxData: policyIDs.map((policyID) => ({
                     key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}` as const,
                     onyxMethod: Onyx.METHOD.MERGE,
@@ -10964,8 +10967,8 @@ describe('actions/Policy', () => {
                         {
                             eventType: type === CONST.ONYX_UPDATE_TYPES.PUSHER ? Pusher.TYPE.MULTIPLE_EVENT_TYPE.ONYX_API_UPDATE : '',
                             data: [
-                                {key: firstKey, onyxMethod: Onyx.METHOD.MERGE, value: {archivedDate: '2026-12-21 04:17:27'}},
-                                {key: secondKey, onyxMethod: Onyx.METHOD.MERGE, value: {archivedDate: null, pendingAction: null, errors}},
+                                {key: firstKey, onyxMethod: Onyx.METHOD.MERGE, value: {archivedDate: '2026-12-21 04:17:27', isPendingBulkArchive: null}},
+                                {key: secondKey, onyxMethod: Onyx.METHOD.MERGE, value: {archivedDate: null, isPendingBulkArchive: null, pendingAction: null, errors}},
                             ],
                         },
                     ],

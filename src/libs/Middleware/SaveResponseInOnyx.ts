@@ -79,7 +79,7 @@ const SaveResponseInOnyx: Middleware = <TKey extends OnyxKey>(requestResponse: P
                 responseLastUpdateID,
             });
             return OnyxUpdates.apply(responseToApply).then((appliedResponse) => {
-                reconnectApp(undefined, {isRecoveringExpiredOnyxUpdates: true});
+                reconnectApp();
                 return appliedResponse;
             });
         }

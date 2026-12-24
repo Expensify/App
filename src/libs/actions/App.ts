@@ -7,6 +7,7 @@ import Log from '@libs/Log';
 import Navigation, {navigationRef} from '@libs/Navigation/Navigation';
 import {getIsOffline, subscribe as subscribeToNetworkState} from '@libs/NetworkState';
 import {rand64} from '@libs/NumberUtils';
+import {isRecord} from '@libs/ObjectUtils';
 import {isPublicRoom, isValidReport} from '@libs/ReportUtils';
 import {sanitizeUrlForLogging} from '@libs/sanitizeLogParams';
 import {clearSoundAssetsCache} from '@libs/Sound';
@@ -21,7 +22,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type * as OnyxTypes from '@src/types/onyx';
 import type Locale from '@src/types/onyx/Locale';
-import type {OnyxData} from '@src/types/onyx/Request';
+import type {AnyOnyxUpdate, OnyxData} from '@src/types/onyx/Request';
 
 import type {AppStateStatus} from 'react-native';
 import type {OnyxCollection, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
@@ -305,6 +306,50 @@ function getPolicyParamsForOpenOrReconnect(): PolicyParamsForOpenOrReconnect {
     return {policyIDList: getNonOptimisticPolicyIDs(allPolicies)};
 }
 
+function getBulkArchiveCleanupUpdates(responseUpdates: AnyOnyxUpdate[]): Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> {
+    const pendingPolicies = Object.values(allPolicies ?? {}).filter((policy): policy is OnyxTypes.Policy => !!policy?.id && !!policy.isPendingBulkArchive);
+    if (!pendingPolicies.length) {
+        return [];
+    }
+
+    // A full download can finish before the client submits its queued archives.
+    const queuedPolicyIDs = new Set<string>();
+    for (const request of getAllIncludingOngoing()) {
+        const policyIDList = request.data?.policyIDList;
+        if (request.command !== WRITE_COMMANDS.QUEUE_BULK_ARCHIVE_POLICY || typeof policyIDList !== 'string') {
+            continue;
+        }
+        for (const policyID of policyIDList.split(',')) {
+            queuedPolicyIDs.add(policyID);
+        }
+    }
+
+    const snapshotKeys = new Set<string>();
+    for (const update of responseUpdates) {
+        if (update.onyxMethod === Onyx.METHOD.CLEAR) {
+            return [];
+        }
+        if (update.key === ONYXKEYS.COLLECTION.POLICY && isRecord(update.value)) {
+            for (const [key, value] of Object.entries(update.value)) {
+                if (isRecord(value)) {
+                    snapshotKeys.add(key);
+                }
+            }
+        } else if (typeof update.key === 'string' && update.key.startsWith(ONYXKEYS.COLLECTION.POLICY) && isRecord(update.value)) {
+            snapshotKeys.add(update.key);
+        }
+    }
+
+    const updates: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [];
+    for (const policy of pendingPolicies) {
+        const key = `${ONYXKEYS.COLLECTION.POLICY}${policy.id}` as const;
+        if (snapshotKeys.has(key) && !queuedPolicyIDs.has(policy.id)) {
+            updates.push({onyxMethod: Onyx.METHOD.MERGE, key, value: {isPendingBulkArchive: null}});
+        }
+    }
+    return updates;
+}
+
 type OnyxDataForOpenOrReconnectKeys =
     | typeof ONYXKEYS.COLLECTION.REPORT
     | typeof ONYXKEYS.IS_LOADING_REPORT_DATA
@@ -560,7 +605,7 @@ function loadPersonalDetails() {
  * Fetches data when the app reconnects to the network
  * @param [updateIDFrom] the ID of the Onyx update that we want to start fetching from
  */
-function reconnectApp(updateIDFrom: OnyxEntry<number> = 0, {isRecoveringExpiredOnyxUpdates = false}: {isRecoveringExpiredOnyxUpdates?: boolean} = {}) {
+function reconnectApp(updateIDFrom: OnyxEntry<number> = 0) {
     const bootsplashSpan = getSpan(CONST.TELEMETRY.SPAN_BOOTSPLASH.ROOT);
 
     if (bootsplashSpan) {
@@ -606,11 +651,11 @@ function reconnectApp(updateIDFrom: OnyxEntry<number> = 0, {isRecoveringExpiredO
         }
 
         const isFullReconnect = !updateIDFrom;
-        const onyxData = getOnyxDataForOpenOrReconnect(false, isFullReconnect, isSidebarLoaded, undefined, true);
-        if (isRecoveringExpiredOnyxUpdates) {
-            onyxData.isRecoveringExpiredOnyxUpdates = true;
-        }
-        const reconnectAppPromise = API.writeWithNoDuplicatesReconnectConflictAction(WRITE_COMMANDS.RECONNECT_APP, params, onyxData).finally(() => {
+        const reconnectAppPromise = API.writeWithNoDuplicatesReconnectConflictAction(
+            WRITE_COMMANDS.RECONNECT_APP,
+            params,
+            getOnyxDataForOpenOrReconnect(false, isFullReconnect, isSidebarLoaded, undefined, true),
+        ).finally(() => {
             if (!bootsplashSpan) {
                 return;
             }
@@ -833,6 +878,7 @@ export {
     openAppOnceOnline,
     reconnectApp,
     loadPostDataForOpenOrReconnect,
+    getBulkArchiveCleanupUpdates,
     triggerFullReconnect,
     handleRestrictedEvent,
     getMissingOnyxUpdates,

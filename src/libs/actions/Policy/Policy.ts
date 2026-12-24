@@ -864,6 +864,7 @@ function unarchivePolicy(params: UnarchivePolicyActionParams) {
             key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
             value: {
                 archivedDate: null,
+                isPendingBulkArchive: null,
                 pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
                 errors: null,
             },

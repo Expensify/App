@@ -514,6 +514,17 @@ describe('createWorkspaceListPoliciesSelector', () => {
         expect(result).toHaveLength(1);
     });
 
+    it('stops marking an archived workspace as pending once its archive date arrives', () => {
+        // Given a workspace that has an archive date but has not received the worker's cleanup yet
+        const policy = makePolicy({isPendingBulkArchive: true, archivedDate: '2026-12-21 04:17:27'});
+
+        // When the archived workspace list is built
+        const [row] = createWorkspaceListPoliciesSelector(userLogin, true)({[`${P}p1`]: policy});
+
+        // Then the archived row can be used without waiting for a second update
+        expect(row).toMatchObject({isArchived: true, isPendingBulkArchive: false});
+    });
+
     it('excludes a policy whose id has not been merged in yet', () => {
         // A `policy_` record is merged field-by-field, so a freshly joined workspace can pass shouldShowPolicy
         // before its `id` arrives. Such a row has no key, no avatar seed and nothing to navigate to.

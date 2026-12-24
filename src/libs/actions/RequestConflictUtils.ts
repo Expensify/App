@@ -187,11 +187,7 @@ function isFullDownloadRequest(request: AnyRequest): boolean {
  */
 function resolveReconnectDuplicationConflictAction(persistedRequests: AnyRequest[], ongoingRequest: AnyRequest | null, incomingRequest: AnyRequest): ConflictActionData {
     const incomingCoverage = reconnectCoverageFrom(incomingRequest);
-    // A regular reconnect preserves pending states that an expired-history recovery must reconcile.
-    const isCovered = [ongoingRequest, ...persistedRequests].some(
-        (live) =>
-            isReconnectFamilyRequest(live) && reconnectCoverageFrom(live) <= incomingCoverage && (!incomingRequest.isRecoveringExpiredOnyxUpdates || live.isRecoveringExpiredOnyxUpdates),
-    );
+    const isCovered = [ongoingRequest, ...persistedRequests].some((live) => isReconnectFamilyRequest(live) && reconnectCoverageFrom(live) <= incomingCoverage);
 
     if (isCovered) {
         return {
@@ -204,9 +200,7 @@ function resolveReconnectDuplicationConflictAction(persistedRequests: AnyRequest
     // The incoming reconnect is wider than everything live, so drop the now-redundant narrower
     // reconnects still waiting in the queue (never the in-flight one) to avoid an extra fetch.
     const indicesToDelete = persistedRequests.reduce<number[]>((indices, request, index) => {
-        const coverage = reconnectCoverageFrom(request);
-        const needsRecovery = coverage === incomingCoverage && request.command === WRITE_COMMANDS.RECONNECT_APP && !request.isRecoveringExpiredOnyxUpdates;
-        if (isReconnectFamilyRequest(request) && (coverage > incomingCoverage || (incomingRequest.isRecoveringExpiredOnyxUpdates && needsRecovery))) {
+        if (isReconnectFamilyRequest(request) && reconnectCoverageFrom(request) > incomingCoverage) {
             indices.push(index);
         }
         return indices;

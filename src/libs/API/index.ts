@@ -103,7 +103,6 @@ function writeWithNoDuplicatesReconnectConflictAction<TCommand extends WriteComm
     const incomingRequest: AnyRequest = {
         command,
         data: {updateIDFrom: readUpdateIDFrom(apiCommandParameters)},
-        isRecoveringExpiredOnyxUpdates: onyxData.isRecoveringExpiredOnyxUpdates,
     };
     const conflictResolver = {
         checkAndFixConflictingRequest: (persistedRequests: AnyRequest[]) => resolveReconnectDuplicationConflictAction(persistedRequests, getOngoingRequest(), incomingRequest),

@@ -520,7 +520,6 @@ describe('RequestConflictUtils', () => {
 
     describe('resolveReconnectDuplicationConflictAction', () => {
         const incrementalReconnect = (updateIDFrom: number): AnyRequest => ({command: WRITE_COMMANDS.RECONNECT_APP, data: {updateIDFrom}});
-        const recoverExpiredUpdates = {...fullReconnect(), isRecoveringExpiredOnyxUpdates: true};
 
         // Redundant incoming reconnect is dropped (noAction); a wider one is pushed. A wider one also
         // deletes a narrower request that is only queued (redundant now), but can't delete an in-flight one.
@@ -533,8 +532,6 @@ describe('RequestConflictUtils', () => {
             ['incremental(500)', 'full', push, replaceQueued, incrementalReconnect(500), fullReconnect()],
             ['incremental(500)', 'incremental(400)', push, replaceQueued, incrementalReconnect(500), incrementalReconnect(400)],
             ['OpenApp', 'incremental', drop, drop, openApp(), incrementalReconnect(500)],
-            ['full', 'expired update recovery', push, replaceQueued, fullReconnect(), recoverExpiredUpdates],
-            ['expired update recovery', 'expired update recovery', drop, drop, recoverExpiredUpdates, recoverExpiredUpdates],
         ])('live %s vs incoming reconnect %s', (_live, _incoming, expectedOngoing, expectedQueued, live: AnyRequest, incoming: AnyRequest) => {
             // Decided against the in-flight (ongoing) request, which can never be deleted.
             expect(resolveReconnectDuplicationConflictAction([], live, incoming)).toEqual(expectedOngoing);
