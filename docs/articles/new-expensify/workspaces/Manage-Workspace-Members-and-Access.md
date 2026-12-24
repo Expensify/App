@@ -30,7 +30,7 @@ To add a member to your workspace, see [Invite Members to a Workspace](/articles
 2. Select **Members**.
 3. Select the member’s name.
 4. Select **Role**.
-5. Choose the new role and select **Save**.
+5. Choose the new role. If a **Save** button appears, select it.
 
 On web, you can also hover over the member’s **Role** in the member list and select the pencil icon to change it.
 
@@ -63,7 +63,7 @@ Learn how [Category visibility affects automatic categorization and expense viol
 1. In the navigation tabs (on the left on web, at the bottom on mobile), select **Workspaces > [workspace name]**.
 2. Select **Members**.
 3. Select the member you want to remove.
-4. Select **Remove from workspace**.
+4. Select **More > Remove from workspace**.
 5. Select **Remove** to confirm.
 
 If the removed member is an approver on an outstanding report, the workspace owner replaces them as the approver. Learn more about [automatic approver reassignment](/articles/new-expensify/workspaces/Add-Approvals).
@@ -107,10 +107,10 @@ Workspace admins can set a display name for a member who has not added a name of
 1. In the navigation tabs (on the left on web, at the bottom on mobile), select **Workspaces > [workspace name]**.
 2. Select **Members**.
 3. Select the member you want to update.
-4. Select **Display name**.
+4. Select **Add a name**.
 5. Enter a first and last name, then select **Save**.
 
-The name applies in every workspace the member belongs to. After it is saved, **Display name** will not be editable and only the member can change it.
+The name applies in every workspace the member belongs to. After it is saved, only the member can change it.
 
 **Note:** You can only set a display name if the member has not added a name of their own. If the member has already set their name, only they can edit it. [Learn how to update your display name on your account](/articles/new-expensify/settings/Account-Settings#how-to-update-your-display-name-or-legal-name).
 
