@@ -323,7 +323,7 @@ function compareDuplicateTransactionFields(
                 }
             }
         }
-        return Array.from(values);
+        return values;
     }
 
     // Helper function to check if all comments are equal
@@ -340,8 +340,8 @@ function compareDuplicateTransactionFields(
     // Helper function to process changes
     function processChanges(fieldName: string, items: Array<OnyxEntry<Transaction>>, keys: Array<keyof Transaction>) {
         const differentValues = getDifferentValues(items, keys);
-        if (differentValues.length > 0) {
-            change[fieldName] = differentValues;
+        if (differentValues.size > 0) {
+            change[fieldName] = Array.from(differentValues);
         }
     }
 
@@ -377,7 +377,7 @@ function compareDuplicateTransactionFields(
             } else if (fieldName === 'taxCode') {
                 const differentValues = [
                     ...new Set(
-                        getDifferentValues(transactions, keys).map((taxID) => {
+                        Array.from(getDifferentValues(transactions, keys), (taxID) => {
                             if (typeof taxID !== 'string') {
                                 return taxID;
                             }
@@ -403,11 +403,11 @@ function compareDuplicateTransactionFields(
             } else if (fieldName === 'category') {
                 const differentValues = getDifferentValues(transactions, keys);
                 const availableCategories = Object.values(policyCategories ?? {})
-                    .filter((category) => differentValues.includes(category.name) && category.enabled && category.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE)
+                    .filter((category) => differentValues.has(category.name) && category.enabled && category.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE)
                     .map((e) => e.name);
 
-                if (!areAllFieldsEqualForKey && policy?.areCategoriesEnabled && (availableCategories.length > 1 || (availableCategories.length === 1 && differentValues.includes('')))) {
-                    change[fieldName] = [...availableCategories, ...(differentValues.includes('') ? [''] : [])];
+                if (!areAllFieldsEqualForKey && policy?.areCategoriesEnabled && (availableCategories.length > 1 || (availableCategories.length === 1 && differentValues.has('')))) {
+                    change[fieldName] = [...availableCategories, ...(differentValues.has('') ? [''] : [])];
                 } else {
                     keep[fieldName] = firstTransaction?.[keys[0]] ?? firstTransaction?.[keys[1]];
                 }
@@ -423,10 +423,10 @@ function compareDuplicateTransactionFields(
                     const differentValues = getDifferentValues(transactions, keys);
                     const policyTagsObj = Object.values(Object.values(policyTags).at(0)?.tags ?? {});
                     const availableTags = policyTagsObj
-                        .filter((tag) => differentValues.includes(tag.name) && tag.enabled && tag.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE)
+                        .filter((tag) => differentValues.has(tag.name) && tag.enabled && tag.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE)
                         .map((e) => e.name);
-                    if (!areAllFieldsEqualForKey && policy?.areTagsEnabled && (availableTags.length > 1 || (availableTags.length === 1 && differentValues.includes('')))) {
-                        change[fieldName] = [...availableTags, ...(differentValues.includes('') ? [''] : [])];
+                    if (!areAllFieldsEqualForKey && policy?.areTagsEnabled && (availableTags.length > 1 || (availableTags.length === 1 && differentValues.has('')))) {
+                        change[fieldName] = [...availableTags, ...(differentValues.has('') ? [''] : [])];
                     } else {
                         keep[fieldName] = firstTransaction?.[keys[0]] ?? firstTransaction?.[keys[1]];
                     }
