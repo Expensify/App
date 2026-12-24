@@ -319,6 +319,7 @@ describe('getSecondaryAction', () => {
 
         // When the More menu actions are computed
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
@@ -2851,6 +2852,7 @@ describe('getSecondaryAction', () => {
 
         // When the manager opens the More menu
         const result = getSecondaryReportActions({
+            outstandingReportManagersPersonalDetails: undefined,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
