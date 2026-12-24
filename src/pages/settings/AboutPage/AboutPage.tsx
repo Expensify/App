@@ -54,6 +54,7 @@ function getFlavor(): string {
     return '';
 }
 
+// Comment for a CI measurement, not meant to be merged.
 function AboutPage() {
     const icons = useMemoizedLazyExpensifyIcons(['Link', 'Keyboard', 'Eye', 'MoneyBag', 'Bug']);
     const {translate} = useLocalize();
