@@ -2840,7 +2840,7 @@ PODS:
     - React-perflogger (= 0.88.1)
     - React-utils (= 0.88.1)
     - ReactNativeDependencies
-  - ReactNativeBiometrics (0.15.0):
+  - ReactNativeBiometrics (1.0.0):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -4321,7 +4321,7 @@ SPEC CHECKSUMS:
   ReactAppDependencyProvider: 2dbb2d65f3a487b8a69449f5b1b12b44656d2204
   ReactCodegen: f86c7174727b80d18803561bbdfff9f91c098607
   ReactCommon: b63ce798b898ed77c6cfdeb80b18080161f52ed5
-  ReactNativeBiometrics: 7414b468fef3ce6408e1da424a19074cb21ae80d
+  ReactNativeBiometrics: 2c53ffbf84fd94db645528635c74b4836deb4d0c
   ReactNativeDependencies: a5164c3ebbe90d992022b5d9cbabbf770a6d7d05
   ReactNativeHybridApp: 3f53484d576a04f776d11ac1d21c164e793960b2
   RecaptchaInterop: 11e0b637842dfb48308d242afc3f448062325aba

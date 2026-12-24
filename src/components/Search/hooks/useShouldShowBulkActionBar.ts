@@ -4,6 +4,8 @@ import type {SearchQueryJSON} from '@components/Search/types';
 
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 
+import {isReportSearchType} from '@libs/SearchUIUtils';
+
 import CONST from '@src/CONST';
 
 /**
@@ -24,7 +26,7 @@ function useShouldShowBulkActionBar(queryJSON: SearchQueryJSON): boolean {
         return false;
     }
 
-    const supportsAllMatchingExclusions = queryJSON.type === CONST.SEARCH.DATA_TYPES.EXPENSE || queryJSON.type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT;
+    const supportsAllMatchingExclusions = queryJSON.type === CONST.SEARCH.DATA_TYPES.EXPENSE || isReportSearchType(queryJSON.type);
     return supportsAllMatchingExclusions ? hasSelectedTransactions : selected > 0;
 }
 
