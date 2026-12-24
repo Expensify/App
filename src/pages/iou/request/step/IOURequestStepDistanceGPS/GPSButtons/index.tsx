@@ -10,11 +10,12 @@ import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {initGpsDraft, resumeGpsTrip as resumeGpsTripUtil} from '@libs/actions/GPSDraftDetails';
+import {resumeGpsTrip as resumeGpsTripUtil} from '@libs/actions/GPSDraftDetails';
 import {isTripStopped as isTripStoppedUtil, stopGpsTrip as stopGpsTripUtil} from '@libs/GPSDraftDetailsUtils';
 
 import {BACKGROUND_LOCATION_TASK_OPTIONS, BACKGROUND_LOCATION_TRACKING_TASK_NAME} from '@pages/iou/request/step/IOURequestStepDistanceGPS/const';
 import {startGpsTripNotification} from '@pages/iou/request/step/IOURequestStepDistanceGPS/GPSNotifications';
+import startGpsTrip from '@pages/iou/request/step/IOURequestStepDistanceGPS/startGpsTrip';
 import useBackgroundLocationPermissionsFlow from '@pages/iou/request/step/IOURequestStepDistanceGPS/useBackgroundLocationPermissionsFlow';
 
 import CONST from '@src/CONST';
@@ -138,15 +139,13 @@ function GPSButtons({navigateToNextStep, setShouldShowStartError, setShouldShowP
         return true;
     };
 
-    const startGpsTrip = async () => {
-        const locationTrackingInitSuccessfully = await initLocationTracking();
-
-        if (!locationTrackingInitSuccessfully) {
-            return;
+    const startNewGpsTrip = async () => {
+        try {
+            await startGpsTrip({translate, reportID, unit, accountID: session?.accountID});
+        } catch (error) {
+            console.error('[GPS distance request] Failed to start location tracking', error);
+            setShouldShowStartError(true);
         }
-
-        initGpsDraft(reportID, unit, session?.accountID);
-        startGpsTripNotification(translate, reportID, unit);
     };
 
     const resumeGpsTrip = async () => {
@@ -162,7 +161,7 @@ function GPSButtons({navigateToNextStep, setShouldShowStartError, setShouldShowP
 
     const startPermissionsFlow = useBackgroundLocationPermissionsFlow({
         // eslint-disable-next-line @typescript-eslint/no-misused-promises -- the flow starts the trip without awaiting it
-        onGrant: isTripStopped ? resumeGpsTrip : startGpsTrip,
+        onGrant: isTripStopped ? resumeGpsTrip : startNewGpsTrip,
         onDeny: showLocationRequiredModal,
         onError: () => setShouldShowPermissionsError(true),
     });

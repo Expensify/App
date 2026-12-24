@@ -22,6 +22,7 @@ import useNavigationSuggestions, {
 import {setSearchContext} from '@libs/actions/Search';
 import navigateToDomainRouteWithSidebarSync from '@libs/Navigation/helpers/navigateToDomainRouteWithSidebarSync';
 import navigateToWorkspaceSettingsRoute from '@libs/Navigation/helpers/navigateToWorkspaceSettingsRoute';
+import runAfterClosingTopmostModal from '@libs/Navigation/helpers/runAfterClosingTopmostModal';
 import Navigation from '@libs/Navigation/Navigation';
 import navigateToCannedSpendSearch from '@libs/SearchNavigationUtils';
 import type {SearchTypeMenuItem, SearchTypeMenuSection} from '@libs/SearchUIUtils';
@@ -675,21 +676,25 @@ describe('Create Search Router navigation source', () => {
     it('runs an action immediately when no RHP is open', () => {
         jest.mocked(Navigation.isTopmostRouteModalScreen).mockReturnValue(false);
 
-        CreateNavigationSuggestions.replaceTopmostModalWithAction(createAction);
+        runAfterClosingTopmostModal(createAction);
 
         expect(createAction).toHaveBeenCalledTimes(1);
         expect(Navigation.dismissModal).not.toHaveBeenCalled();
     });
 
-    it('dismisses an existing RHP before running the Create action', () => {
+    it('dismisses an existing RHP before running the Create action', async () => {
+        // Given an open RHP
         jest.mocked(Navigation.isTopmostRouteModalScreen).mockReturnValue(true);
 
-        CreateNavigationSuggestions.replaceTopmostModalWithAction(createAction);
+        // When a Create action is picked
+        const result = runAfterClosingTopmostModal(createAction);
 
+        // Then it waits for the RHP to close, so the new flow isn't stacked on the RHP's navigator
         expect(createAction).not.toHaveBeenCalled();
         expect(Navigation.dismissModal).toHaveBeenCalledTimes(1);
         const afterTransition = jest.mocked(Navigation.dismissModal).mock.calls.at(0)?.at(0)?.afterTransition;
         afterTransition?.();
+        await result;
         expect(createAction).toHaveBeenCalledTimes(1);
     });
 });

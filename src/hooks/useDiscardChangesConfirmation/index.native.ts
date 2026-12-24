@@ -3,7 +3,7 @@ import {ModalActions} from '@components/Modal/Global/ModalContext';
 import useConfirmModal from '@hooks/useConfirmModal';
 import useLocalize from '@hooks/useLocalize';
 
-import {isReplayingDiscardedNavigation, runWhileReplayingDiscardedNavigation} from '@libs/Navigation/helpers/discardPromptState';
+import {isReplayingDiscardedNavigation, markDiscardPromptOpen, runWhileReplayingDiscardedNavigation, settleDiscardPrompt} from '@libs/Navigation/helpers/discardPromptState';
 import navigationRef from '@libs/Navigation/navigationRef';
 import {useRegisterTabSwitchGuard} from '@libs/Navigation/TabSwitchGuardContext';
 
@@ -48,12 +48,14 @@ function useDiscardChangesConfirmation({
     const showDiscardModal = (blockedAction?: NavigationAction) => {
         blockedNavigationAction.current = blockedAction;
         isDiscardModalOpen.current = true;
+        markDiscardPromptOpen();
         onVisibilityChange?.(true);
         showConfirmModal(getDiscardChangesModalConfig(translate)).then((result) => {
             isDiscardModalOpen.current = false;
             onVisibilityChange?.(false);
             if (result.action !== ModalActions.CONFIRM) {
                 blockedNavigationAction.current = undefined;
+                settleDiscardPrompt(false);
                 onCancel?.();
                 return;
             }
@@ -66,9 +68,11 @@ function useDiscardChangesConfirmation({
                         navigationRef.current?.goBack();
                     }
                 });
+                settleDiscardPrompt(true);
             };
             runDiscardConfirmation(onConfirm, confirmNavigation, () => {
                 blockedNavigationAction.current = undefined;
+                settleDiscardPrompt(false);
             });
         });
     };

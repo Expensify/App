@@ -10,6 +10,7 @@ import type {SearchQueryItem} from '@components/Search/SearchList/ListItem/Searc
 import SearchRouter from '@components/Search/SearchRouter/SearchRouter';
 
 import Navigation from '@libs/Navigation/Navigation';
+import navigationRef from '@libs/Navigation/navigationRef';
 import {openTravelDotLink} from '@libs/openTravelDotLink';
 
 import CONST from '@src/CONST';
@@ -25,6 +26,19 @@ import type * as MockReanimatedModalModule from '../utils/mockReanimatedModal';
 
 import {translateLocal} from '../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
+
+const rootStateWithRHP: NativeNavigation.NavigationState = {
+    key: 'root',
+    index: 1,
+    routeNames: ['Home', 'RHP'],
+    routes: [
+        {key: 'home', name: 'Home'},
+        {key: 'rhp', name: 'RHP'},
+    ],
+    type: 'stack',
+    stale: false,
+};
+const rootStateWithoutRHP: NativeNavigation.NavigationState = {...rootStateWithRHP, index: 0, routes: [{key: 'home', name: 'Home'}]};
 
 let mockGetAdditionalSections: GetAdditionalSectionsCallback | undefined;
 let mockOnListItemPress: ((item: SearchQueryItem) => void) | undefined;
@@ -98,6 +112,7 @@ describe('SearchRouter Book travel', () => {
         });
         const onRouterClose = jest.fn<void, [afterClose?: () => void]>();
         jest.mocked(Navigation.isTopmostRouteModalScreen).mockReturnValue(hasUnderlyingModal);
+        const getRootState = jest.spyOn(navigationRef, 'getRootState').mockReturnValue(hasUnderlyingModal ? rootStateWithRHP : rootStateWithoutRHP);
         const view = render(
             <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
                 <PortalProvider>
@@ -129,14 +144,21 @@ describe('SearchRouter Book travel', () => {
         expect(screen.queryByText(title)).toBeNull();
         expect(openTravelDotLink).not.toHaveBeenCalled();
         expect(Navigation.navigate).not.toHaveBeenCalled();
-        act(() => onRouterClose.mock.lastCall?.[0]?.());
+        let pendingAction: Promise<void> | undefined;
+        act(() => {
+            pendingAction = Promise.resolve(onRouterClose.mock.lastCall?.[0]?.());
+        });
         if (hasUnderlyingModal) {
             expect(screen.queryByText(title)).toBeNull();
             expect(Navigation.dismissModal).toHaveBeenCalledTimes(1);
             const afterTransition = jest.mocked(Navigation.dismissModal).mock.lastCall?.[0]?.afterTransition;
             expect(afterTransition).toEqual(expect.any(Function));
+            getRootState.mockReturnValue(rootStateWithoutRHP);
             act(() => afterTransition?.());
         }
+        await act(async () => {
+            await pendingAction;
+        });
         await waitForBatchedUpdatesWithAct();
 
         // The real shared guard renders the same title, explanation and single confirmation button as the + menu
@@ -147,5 +169,6 @@ describe('SearchRouter Book travel', () => {
         expect(openTravelDotLink).not.toHaveBeenCalled();
         expect(Navigation.navigate).not.toHaveBeenCalled();
         view.unmount();
+        getRootState.mockRestore();
     });
 });

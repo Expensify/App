@@ -11,6 +11,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {AnyRequest} from '@src/types/onyx';
 
+import AppIntents from '@expensify/react-native-app-intents';
 import Onyx from 'react-native-onyx';
 
 import getOnyxValue from '../utils/getOnyxValue';
@@ -139,6 +140,35 @@ describe('requests kept on a SAML sign-out', () => {
         // Then nothing is kept, so the next person on this device never sees their work
         expect(await getOnyxValue(ONYXKEYS.REQUESTS_KEPT_ON_SAML_SIGN_OUT)).toBeUndefined();
         expect(await getOnyxValue(DRAFT_KEY)).toBeUndefined();
+    });
+
+    it('drops queued Siri requests before storage is cleared when the person signs out themselves', async () => {
+        // Given storage that is still clearing when the next sign-in could start
+        const clearAll = jest.spyOn(AppIntents, 'clearAll');
+        const clear = Onyx.clear.bind(Onyx);
+        jest.spyOn(Onyx, 'clear').mockImplementationOnce((keysToPreserve) => {
+            // Then the queued Siri requests are already gone, so the next account can't run them
+            expect(clearAll).toHaveBeenCalledTimes(1);
+            return clear(keysToPreserve);
+        });
+
+        // When the person signs out themselves
+        await redirectToSignIn(CONST.SIGN_OUT_REASON.USER_SIGN_OUT);
+        await waitForBatchedUpdates();
+
+        expect(clearAll).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps queued Siri requests on a SAML sign-out', async () => {
+        // Given Siri requests may be queued for this account
+        const clearAll = jest.spyOn(AppIntents, 'clearAll');
+
+        // When SAML signs the person out
+        await redirectToSignIn(CONST.SIGN_OUT_REASON.SAML_REQUIRED, undefined, true);
+        await waitForBatchedUpdates();
+
+        // Then they are kept, since the same account signs back in and runs them
+        expect(clearAll).not.toHaveBeenCalled();
     });
 
     it('queues the kept requests again when the same account signs back in', async () => {

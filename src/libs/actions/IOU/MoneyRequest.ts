@@ -396,6 +396,8 @@ type InitMoneyRequestParams = {
     /** New manual expense flow only: seed the fresh transaction with participants so the embedded confirmation step's
      * auto-assign useEffect short-circuits and doesn't re-fire after a tab-switch cleanup. */
     defaultParticipants?: Participant[];
+    /** In the smallest currency unit. Set with the draft, because the amount field reads its value only on mount. */
+    defaultAmount?: number;
 };
 
 /**
@@ -424,6 +426,7 @@ function initMoneyRequest({
     hasOnlyPersonalPolicies,
     draftTransactionIDs,
     defaultParticipants,
+    defaultAmount,
 }: InitMoneyRequestParams): Partial<Transaction> | undefined {
     // Generate a brand new transactionID
     const newTransactionID = CONST.IOU.OPTIMISTIC_TRANSACTION_ID;
@@ -513,7 +516,8 @@ function initMoneyRequest({
     const defaultMerchant = newIouRequestType === CONST.IOU.REQUEST_TYPE.MANUAL ? CONST.TRANSACTION.DEFAULT_MERCHANT : CONST.TRANSACTION.PARTIAL_TRANSACTION_MERCHANT;
 
     const newTransaction = {
-        amount: 0,
+        amount: defaultAmount ?? 0,
+        ...(defaultAmount !== undefined ? {isAmountSet: true} : {}),
         comment,
         created,
         currency,

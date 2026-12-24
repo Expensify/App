@@ -110,6 +110,29 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
+  - ExpensifyAppIntents (0.0.0):
+    - hermes-engine
+    - RCTRequired
+    - RCTTypeSafety
+    - React-bridging
+    - React-Core
+    - React-Core-prebuilt
+    - React-cxxstableapi
+    - React-debug
+    - React-Fabric
+    - React-featureflags
+    - React-graphics
+    - React-ImageManager
+    - React-jsi
+    - React-NativeModulesApple
+    - React-RCTFabric
+    - React-renderercss
+    - React-rendererdebug
+    - React-utils
+    - ReactCodegen
+    - ReactCommon/turbomodule/core
+    - ReactNativeDependencies
+    - Yoga
   - ExpensifyBootSplash (0.0.0):
     - hermes-engine
     - RCTRequired
@@ -3598,6 +3621,7 @@ DEPENDENCIES:
   - DoubleConversion (from `build/rndeps-facades/DoubleConversion`)
   - EXConstants (from `../node_modules/expo-constants/ios`)
   - "expensify-react-native-background-task (from `../node_modules/@expensify/react-native-background-task`)"
+  - "ExpensifyAppIntents (from `../node_modules/@expensify/react-native-app-intents`)"
   - "ExpensifyBootSplash (from `../node_modules/@expensify/react-native-bootsplash`)"
   - "ExpensifyNitroUtils (from `../node_modules/@expensify/nitro-utils`)"
   - Expo (from `../node_modules/expo`)
@@ -3825,6 +3849,8 @@ EXTERNAL SOURCES:
     :path: "../node_modules/expo-constants/ios"
   expensify-react-native-background-task:
     :path: "../node_modules/@expensify/react-native-background-task"
+  ExpensifyAppIntents:
+    :path: "../node_modules/@expensify/react-native-app-intents"
   ExpensifyBootSplash:
     :path: "../node_modules/@expensify/react-native-bootsplash"
   ExpensifyNitroUtils:
@@ -4170,6 +4196,7 @@ SPEC CHECKSUMS:
   DoubleConversion: 501a575c40c0b50c89685762dd3e415e6bb26fb0
   EXConstants: ff5c226215048137ea31d39fa460027a6daeeadc
   expensify-react-native-background-task: 80a396d787da554e3ad3d5eecf85f5c0a46993a5
+  ExpensifyAppIntents: 8653d5de6eaa5de6a3867ef1ae3f847274a07aaf
   ExpensifyBootSplash: 5c6a66756461e84e0796e5b57586b994eff85306
   ExpensifyNitroUtils: 6b08ef1e2254e567a89e0c5129b4a13042abf6ef
   Expo: 5bcab06812bd25b7818f0d0b01382a5bfc18158e

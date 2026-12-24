@@ -23,6 +23,7 @@ import getIconForAction from '@libs/getIconForAction';
 import interceptAnonymousUser from '@libs/interceptAnonymousUser';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import getCreateReportRoute, {getReportsRootRoute, navigateToCreateReportWorkspaceSelection} from '@libs/Navigation/helpers/getCreateReportRoute';
+import runAfterClosingTopmostModal from '@libs/Navigation/helpers/runAfterClosingTopmostModal';
 import Navigation from '@libs/Navigation/Navigation';
 import {openTravelDotLink} from '@libs/openTravelDotLink';
 import {canSendInvoice, shouldShowPolicy} from '@libs/PolicyUtils';
@@ -54,7 +55,7 @@ type CreateNavigationItem = {
     visible: boolean;
     text: string;
     icon: IconAsset;
-    action: () => void;
+    action: () => void | Promise<unknown>;
     keyForList: string;
     matchTerms?: string[];
 };
@@ -69,17 +70,6 @@ function buildCreateNavigationItems(items: CreateNavigationItem[]): NavigationSu
             keyForList,
             matchTerms: matchTerms ?? [text],
         }));
-}
-
-// Search Router is already hidden when this runs, so the topmost modal is an underlying RHP.
-// Wait for it to close before opening the Create flow to avoid stacking modal routes.
-function replaceTopmostModalWithAction(action: () => void | Promise<void>) {
-    if (!Navigation.isTopmostRouteModalScreen()) {
-        action();
-        return;
-    }
-
-    Navigation.dismissModal({afterTransition: action});
 }
 
 function openBookTravel(policyID: string | undefined, isTravelEnabled: boolean) {
@@ -184,7 +174,7 @@ function useCreateNavigationSuggestions(shouldBuildItems = true): NavigationSugg
             icon: getIconForAction(CONST.IOU.TYPE.CREATE, icons),
             matchTerms: matchTerms.createExpense,
             action: () =>
-                replaceTopmostModalWithAction(() => {
+                runAfterClosingTopmostModal(() => {
                     interceptAnonymousUser(() => {
                         startMoneyRequest(CONST.IOU.TYPE.CREATE, reportID, draftTransactionIDs, undefined, undefined, undefined, true);
                     }, session);
@@ -196,7 +186,7 @@ function useCreateNavigationSuggestions(shouldBuildItems = true): NavigationSugg
             text: translate('report.newReport.createReport'),
             icon: icons.Document,
             matchTerms: matchTerms.createReport,
-            action: () => replaceTopmostModalWithAction(createReport),
+            action: () => runAfterClosingTopmostModal(createReport),
             keyForList: 'create_report',
         },
         {
@@ -205,7 +195,7 @@ function useCreateNavigationSuggestions(shouldBuildItems = true): NavigationSugg
             icon: icons.Location,
             matchTerms: matchTerms.trackDistance,
             action: () =>
-                replaceTopmostModalWithAction(() => {
+                runAfterClosingTopmostModal(() => {
                     interceptAnonymousUser(() => {
                         startDistanceRequest(CONST.IOU.TYPE.CREATE, reportID, draftTransactionIDs, lastDistanceExpenseType, undefined, undefined, true);
                     }, session);
@@ -218,7 +208,7 @@ function useCreateNavigationSuggestions(shouldBuildItems = true): NavigationSugg
             icon: icons.ChatBubble,
             matchTerms: matchTerms.chat,
             action: () =>
-                replaceTopmostModalWithAction(() => {
+                runAfterClosingTopmostModal(() => {
                     // Support agents cannot create chats on a user's behalf, so block before the selector opens.
                     if (isSupportalSession) {
                         showSupportalPermissionDenied({command: WRITE_COMMANDS.OPEN_REPORT});
@@ -234,7 +224,7 @@ function useCreateNavigationSuggestions(shouldBuildItems = true): NavigationSugg
             icon: icons.InvoiceGeneric,
             matchTerms: matchTerms.invoice,
             action: () =>
-                replaceTopmostModalWithAction(() => {
+                runAfterClosingTopmostModal(() => {
                     interceptAnonymousUser(() => {
                         startMoneyRequest(CONST.IOU.TYPE.INVOICE, reportID, draftTransactionIDs, undefined, undefined, undefined, true);
                     }, session);
@@ -247,7 +237,7 @@ function useCreateNavigationSuggestions(shouldBuildItems = true): NavigationSugg
             icon: icons.Suitcase,
             matchTerms: matchTerms.travel,
             action: () =>
-                replaceTopmostModalWithAction(() => {
+                runAfterClosingTopmostModal(() => {
                     interceptAnonymousUser(() => {
                         if (blockIfTravelUnavailable()) {
                             return;
@@ -263,7 +253,7 @@ function useCreateNavigationSuggestions(shouldBuildItems = true): NavigationSugg
             icon: icons.NewWorkspace,
             matchTerms: matchTerms.workspace,
             action: () =>
-                replaceTopmostModalWithAction(() => {
+                runAfterClosingTopmostModal(() => {
                     interceptAnonymousUser(() => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_CONFIRMATION.path)), session);
                 }),
             keyForList: 'create_workspace',
@@ -272,5 +262,5 @@ function useCreateNavigationSuggestions(shouldBuildItems = true): NavigationSugg
 }
 
 export default useCreateNavigationSuggestions;
-export {buildCreateNavigationItems, replaceTopmostModalWithAction};
+export {buildCreateNavigationItems};
 export type {CreateNavigationItem};

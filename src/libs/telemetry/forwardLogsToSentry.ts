@@ -41,6 +41,7 @@ const FORWARDED_LOG_PREFIXES = [
     '[withNavigationFallback]',
     '[createDynamicRoute]',
     '[UpdateRequired]',
+    '[AppIntents]',
 ] as const;
 
 type ForwardedLogPrefix = TupleToUnion<typeof FORWARDED_LOG_PREFIXES>;
@@ -111,6 +112,8 @@ const PREFIX_SCOPED_PARAMETERS_WHITELIST = new Map<ForwardedLogPrefix, ReadonlyA
     // The colliding values are never logged in the first place (see `mergeQueryStrings`) because a query param
     // value can carry private data. The param name and the stack are enough to locate the collision.
     ['[createDynamicRoute]', ['key', 'stack']],
+    // Only whether an amount and a merchant came, never the values
+    ['[AppIntents]', ['name', 'outcome', 'hasAmount', 'hasMerchant']],
 ]);
 
 /**
