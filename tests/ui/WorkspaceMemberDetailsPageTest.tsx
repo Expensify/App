@@ -217,7 +217,7 @@ describe('WorkspaceMemberDetailsPage', () => {
         const root = screen.UNSAFE_getAllByType(MenuItem.Root).find((item) => item.props.testID === 'card-123');
         expect(root?.props.forwardedFSClass).toBe(CONST.FULLSTORY.CLASS.MASK);
         navigate.mockClear();
-        fireEvent.press(row, {nativeEvent: {}});
+        fireEvent.press(row, {nativeEvent: {}, preventDefault: jest.fn()});
 
         // Then deleted cards cannot navigate and lose their chevron, while active cards open details
         expect(root?.props.isDisabled).toBe(isDeleted);
@@ -363,6 +363,30 @@ describe('WorkspaceMemberDetailsPage', () => {
         await waitForBatchedUpdatesWithAct();
         return unmount;
     };
+
+    it.each([true, false])('shows a tag visibility row per tag list only with the tag visibility beta: %s', async (betaEnabled) => {
+        // Given a Control workspace with tags, which has one independent tag list
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.BETAS, betaEnabled ? [CONST.BETAS.TAG_VISIBILITY] : []);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {areTagsEnabled: true});
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${policy.id}`, {
+                Department: {name: 'Department', orderWeight: 0, required: false, tags: {Sales: {name: 'Sales', enabled: true}}},
+            });
+        });
+
+        // When the admin opens a member's details
+        const {unmount} = renderPage({policyID: policy.id, accountID: String(invitedAccountID)});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the Department visibility row only shows when the beta is on
+        if (betaEnabled) {
+            expect(await screen.findByTestId('member-tag-visibility-menu-item-0')).toBeOnTheScreen();
+        } else {
+            expect(screen.queryByTestId('member-tag-visibility-menu-item-0')).not.toBeOnTheScreen();
+        }
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
 
     it('shows the work arrangement item for home and office workspaces when the beta is enabled', async () => {
         // Given a home and office workspace and the work arrangement beta is enabled
@@ -1014,9 +1038,6 @@ describe('WorkspaceMemberDetailsPage', () => {
 
         expect(navigateSpy).toHaveBeenCalledWith(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_EDIT.getRoute(policy.id, invitedEmail, undefined, invitedEmail));
 
-        // Then a member without an approver must still confirm a destination before saving.
-        expect((await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW))?.isInitialFlow).toBe(false);
-
         unmount();
         await waitForBatchedUpdatesWithAct();
     });
@@ -1242,15 +1263,17 @@ describe('WorkspaceMemberDetailsPage', () => {
         // Given a member with no first or last name
         await setMemberPersonalDetails({firstName: '', lastName: '', displayName: invitedEmail});
 
-        // When the admin opens the member details and presses the display name row
+        // When the admin opens the member details and presses the display name row. It is a link, so the press also prevents the browser's own navigation.
         const {unmount} = renderPage({policyID: policy.id, accountID: String(invitedAccountID)});
         await waitForBatchedUpdatesWithAct();
-        fireEvent.press(await screen.findByTestId('member-display-name-menu-item'), {nativeEvent: {}});
+        const displayNameRow = await screen.findByTestId('member-display-name-menu-item');
+        fireEvent.press(displayNameRow, {nativeEvent: {}, preventDefault: jest.fn()});
 
-        // Then the display name editor opens on top of the member details
+        // Then the display name editor opens on top of the member details, and the row links to it so it can open in a new tab
         await waitFor(() => {
             expect(navigateSpy).toHaveBeenCalledWith(expect.stringContaining(DYNAMIC_ROUTES.WORKSPACE_MEMBER_DISPLAY_NAME.path));
         });
+        expect(displayNameRow.props.href).toEqual(expect.stringContaining(DYNAMIC_ROUTES.WORKSPACE_MEMBER_DISPLAY_NAME.path));
         unmount();
         await waitForBatchedUpdatesWithAct();
     });

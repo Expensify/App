@@ -1,6 +1,8 @@
 import type {LocalizedTranslate} from '@components/LocaleContextProvider';
 
 import fileURIToPath from '@libs/fileURIToPath';
+import getAPIAuthorizationHeader from '@libs/Network/getAPIAuthorizationHeader';
+import {getAuthToken} from '@libs/Network/NetworkStore';
 
 import CONST from '@src/CONST';
 
@@ -33,6 +35,7 @@ import saveLocalFileToGallery from './saveLocalFileToGallery';
 function handleDownload(
     translate: LocalizedTranslate,
     url: string,
+    authorizationHeader: Record<string, string> | undefined,
     fileName?: string,
     successMessage?: string,
     shouldUnlink = true,
@@ -57,17 +60,22 @@ function handleDownload(
 
         if (!isLocalFile) {
             // Fetching the attachment
-            fetchedAttachment = RNFetchBlob.config({
-                fileCache: true,
-                path: `${path}/${attachmentName}`,
-                android: {
-                    downloadManager: {
-                        useDownloadManager: true,
-                        notification: false,
-                        path: `${path}/Expensify/${attachmentName}`,
-                    },
-                },
-            }).fetch('GET', url);
+            // DownloadManager forwards headers on cross-host redirects, so a request carrying the token uses the plain client
+            fetchedAttachment = RNFetchBlob.config(
+                authorizationHeader
+                    ? {fileCache: true, path: `${dirs.CacheDir}/${attachmentName}`}
+                    : {
+                          fileCache: true,
+                          path: `${path}/${attachmentName}`,
+                          android: {
+                              downloadManager: {
+                                  useDownloadManager: true,
+                                  notification: false,
+                                  path: `${path}/Expensify/${attachmentName}`,
+                              },
+                          },
+                      },
+            ).fetch('GET', url, authorizationHeader);
         }
 
         // Resolving the fetched attachment
@@ -78,6 +86,14 @@ function handleDownload(
                         return Promise.reject();
                     }
                     attachmentPath = attachment.path() ?? undefined;
+
+                    // Unlike DownloadManager, the plain client resolves on an error status and caches the error body
+                    if (authorizationHeader && !attachment.ok) {
+                        if (attachmentPath) {
+                            RNFetchBlob.fs.unlink(attachmentPath);
+                        }
+                        return Promise.reject();
+                    }
                 }
 
                 return saveLocalFileToGallery(isLocalFile ? url : (attachmentPath ?? ''), attachmentName, mimeType);
@@ -105,6 +121,7 @@ function handleDownload(
 const postDownloadFile = async (
     translate: LocalizedTranslate,
     url: string,
+    authorizationHeader: Record<string, string> | undefined,
     fileName?: string,
     formData?: FormData,
     onDownloadFailed?: OnDownloadFailed,
@@ -113,6 +130,7 @@ const postDownloadFile = async (
     const fetchOptions: RequestInit = {
         method: 'POST',
         body: formData,
+        headers: authorizationHeader,
     };
 
     try {
@@ -156,19 +174,24 @@ const downloadWithGalleryWritePermission = (translate: LocalizedTranslate, downl
 /**
  * Checks permission and downloads the file for Android
  */
-const fileDownload: FileDownload = (translate, url, fileName, successMessage, _, formData, requestType, onDownloadFailed, shouldUnlink, appendTimestamp = true) =>
-    downloadWithGalleryWritePermission(translate, () => {
+const fileDownload: FileDownload = (translate, url, fileName, successMessage, _, formData, requestType, onDownloadFailed, shouldUnlink, appendTimestamp = true) => {
+    // Read before the permission prompt, so the header carries the same authToken the caller put in formData
+    const authorizationHeader = getAPIAuthorizationHeader(url, getAuthToken());
+    return downloadWithGalleryWritePermission(translate, () => {
         if (requestType === CONST.NETWORK.METHOD.POST) {
-            return postDownloadFile(translate, url, fileName, formData, onDownloadFailed, appendTimestamp);
+            return postDownloadFile(translate, url, authorizationHeader, fileName, formData, onDownloadFailed, appendTimestamp);
         }
-        return handleDownload(translate, url, fileName, successMessage, shouldUnlink, appendTimestamp);
+        return handleDownload(translate, url, authorizationHeader, fileName, successMessage, shouldUnlink, appendTimestamp);
     });
+};
 
 /**
  * Downloads an attachment and offers to open the saved file
  */
-const downloadAndOfferToOpen = (translate: LocalizedTranslate, url: string, fileName: string, shouldUnlink?: boolean): Promise<void> =>
-    downloadWithGalleryWritePermission(translate, () => handleDownload(translate, url, fileName, undefined, shouldUnlink, true, true));
+const downloadAndOfferToOpen = (translate: LocalizedTranslate, url: string, fileName: string, shouldUnlink?: boolean): Promise<void> => {
+    const authorizationHeader = getAPIAuthorizationHeader(url, getAuthToken());
+    return downloadWithGalleryWritePermission(translate, () => handleDownload(translate, url, authorizationHeader, fileName, undefined, shouldUnlink, true, true));
+};
 
 export default fileDownload;
 export {downloadAndOfferToOpen};
