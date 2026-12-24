@@ -12,8 +12,6 @@ import {updateMoneyRequestTaxRate} from '@libs/actions/IOU/UpdateMoneyRequest';
 import type * as UpdateMoneyRequest from '@libs/actions/IOU/UpdateMoneyRequest';
 import {setForceOffline} from '@libs/NetworkState';
 
-import initOnyxDerivedValues from '@userActions/OnyxDerived';
-
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Policy, PolicyTagLists, Transaction} from '@src/types/onyx';
@@ -155,7 +153,6 @@ describe('MoneyRequestView edit fields', () => {
             keys: ONYXKEYS,
             evictableKeys: [ONYXKEYS.COLLECTION.REPORT_ACTIONS],
         });
-        initOnyxDerivedValues();
     });
 
     afterEach(async () => {

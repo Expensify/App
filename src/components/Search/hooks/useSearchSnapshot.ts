@@ -30,6 +30,8 @@ import type SearchResults from '@src/types/onyx/SearchResults';
 
 import type {OnyxCollection} from 'react-native-onyx';
 
+import {approvalRulesByPolicyIDSelector} from '@selectors/Rule';
+
 import useLiveFilteredReportActions from './useLiveFilteredReportActions';
 import useOptimisticSearchTracking from './useOptimisticSearchTracking';
 import useSearchColumnsToShow from './useSearchColumnsToShow';
@@ -201,7 +203,7 @@ function useSearchSnapshot({queryJSON, searchResults, transactions, reportAction
     const {convertToDisplayString} = useCurrencyListActions();
     const {currentSearchKey} = useSearchQueryContext();
     const {shouldUseLiveData} = useSearchResultsContext();
-    const [approvalRulesByPolicyID] = useOnyx(ONYXKEYS.DERIVED.RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID);
+    const [approvalRulesByPolicyID] = useOnyx(ONYXKEYS.COLLECTION.RULE, {selector: approvalRulesByPolicyIDSelector});
     const isActionLoadingSet = useActionLoadingReportIDs();
     const {policyForMovingExpensesID, policyForMovingExpenses} = usePolicyForMovingExpenses();
     const isAttendeesEnabledForMovingPolicy = shouldShowAttendees(CONST.IOU.TYPE.SUBMIT, policyForMovingExpenses);

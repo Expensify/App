@@ -83,7 +83,7 @@ describe('activeSpans', () => {
         });
 
         it('keeps a caller that opts back into the span on the scope', () => {
-            // Given a caller that passes forceTransaction: false, as the Onyx derived recomputes do because they are short and want whatever transaction is open
+            // Given a caller that passes forceTransaction: false, as a short span that wants whatever transaction is open does
             const options = {name: 'InheritingSpan', forceTransaction: false};
 
             // When the span is started

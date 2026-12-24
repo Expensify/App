@@ -3,11 +3,13 @@ import type {SearchFilterCommonProps} from '@components/Search/types';
 import useBillSearchVisibility from '@hooks/useBillSearchVisibility';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import useOnyxState from '@hooks/useOnyxState';
 
 import {getTypeOptions} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import {hasSentInvoiceReportSelector} from '@src/selectors/Report';
 import {emailSelector} from '@src/selectors/Session';
 import type {Policy} from '@src/types/onyx';
 import type {SearchDataTypes} from '@src/types/onyx/SearchResults';
@@ -54,7 +56,9 @@ function TypeSelector({value = CONST.SEARCH.DATA_TYPES.EXPENSE, selectionListSty
     const {translate} = useLocalize();
     const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: typeOptionsPoliciesSelector});
     const [sessionEmail] = useOnyx(ONYXKEYS.SESSION, {selector: emailSelector});
-    const [hasSentInvoiceReport] = useOnyx(ONYXKEYS.DERIVED.HAS_SENT_INVOICE_REPORT);
+    const hasSentInvoiceReport = useOnyxState((state) => hasSentInvoiceReportSelector(state[ONYXKEYS.COLLECTION.REPORT], state[ONYXKEYS.SESSION]?.accountID), {
+        shouldUseLiveData: true,
+    });
     const {hasBills} = useBillSearchVisibility();
 
     const types = getTypeOptions(translate, allPolicies, sessionEmail, hasSentInvoiceReport, hasBills);

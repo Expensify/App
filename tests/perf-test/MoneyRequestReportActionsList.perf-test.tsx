@@ -14,8 +14,6 @@ import {ActionListContext} from '@pages/inbox/ActionListContext';
 import {ReactionListContext} from '@pages/inbox/ReactionListContext';
 import {AttachmentModalContextProvider} from '@pages/media/AttachmentModalScreen/AttachmentModalContext';
 
-import initOnyxDerivedValues from '@userActions/OnyxDerived';
-
 import ComposeProviders from '@src/components/ComposeProviders';
 import {LocaleContextProvider} from '@src/components/LocaleContextProvider';
 import CONST from '@src/CONST';
@@ -63,7 +61,6 @@ beforeAll(() => {
         keys: ONYXKEYS,
         evictableKeys: [ONYXKEYS.COLLECTION.REPORT_ACTIONS],
     });
-    initOnyxDerivedValues();
 });
 
 const mockOnLayout = jest.fn();

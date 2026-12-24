@@ -44,8 +44,6 @@ beforeAll(() => {
         evictableKeys: [ONYXKEYS.COLLECTION.REPORT_ACTIONS],
     });
     // Required lazily so the navigation mock is registered before the engine's imports load it
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access
-    require('@userActions/OnyxDerived').default();
 });
 
 const mockOnLayout = jest.fn();

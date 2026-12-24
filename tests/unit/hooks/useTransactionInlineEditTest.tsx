@@ -7,8 +7,6 @@ import useTransactionInlineEdit from '@hooks/useTransactionInlineEdit';
 import {editTransactionCategoryInline} from '@libs/actions/TransactionInlineEdit';
 import type * as TransactionInlineEditActions from '@libs/actions/TransactionInlineEdit';
 
-import initOnyxDerivedValues from '@userActions/OnyxDerived';
-
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Policy, PolicyCategories, Transaction} from '@src/types/onyx';
@@ -64,7 +62,6 @@ function renderInlineEditHook() {
 describe('useTransactionInlineEdit', () => {
     beforeAll(() => {
         Onyx.init({keys: ONYXKEYS});
-        initOnyxDerivedValues();
     });
 
     beforeEach(async () => {

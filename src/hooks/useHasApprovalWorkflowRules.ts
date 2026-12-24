@@ -6,11 +6,13 @@ import {hasApprovalWorkflowRules} from '@libs/WorkflowUtils';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 
+import {approvalRulesByPolicyIDSelector} from '@selectors/Rule';
+
 import useOnyx from './useOnyx';
 
 function useHasApprovalWorkflowRules(policyID: string | undefined): boolean {
-    const [hasRules] = useOnyx(ONYXKEYS.DERIVED.RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID, {
-        selector: (approvalRulesByPolicyID) => hasApprovalWorkflowRules(policyID ? approvalRulesByPolicyID?.[policyID] : undefined, policyID),
+    const [hasRules] = useOnyx(ONYXKEYS.COLLECTION.RULE, {
+        selector: (rules) => hasApprovalWorkflowRules(policyID ? approvalRulesByPolicyIDSelector(rules)[policyID] : undefined, policyID),
     });
     return !!hasRules;
 }

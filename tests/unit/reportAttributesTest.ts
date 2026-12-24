@@ -1030,7 +1030,7 @@ describe('reportAttributes compute — policy change code flow', () => {
                     ...personalDetails,
                     [ALICE_ACCOUNT_ID]: {accountID: ALICE_ACCOUNT_ID, displayName: 'Alice Smith', login: 'alice@example.com'},
                 };
-                // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- non-collection source keys aren't modeled by DerivedSourceValues
+                // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- non-collection source keys aren't modeled by ReportAttributesSourceValues
                 const sourceValues = {[ONYXKEYS.PERSONAL_DETAILS_LIST]: renamedPersonalDetails} as unknown as Parameters<ReportAttributesConfig['compute']>[1]['sourceValues'];
                 const result = config.compute(buildPersonalDetailsArgs(renamedPersonalDetails), {
                     currentValue: startupValue,
@@ -1110,7 +1110,7 @@ describe('reportAttributes compute — policy change code flow', () => {
             computeReportName.mockClear();
 
             // When the personal details arrive
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- non-collection source keys aren't modeled by DerivedSourceValues
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- non-collection source keys aren't modeled by ReportAttributesSourceValues
             const sourceValues = {[ONYXKEYS.PERSONAL_DETAILS_LIST]: personalDetails} as unknown as Parameters<ReportAttributesConfig['compute']>[1]['sourceValues'];
             config.compute(buildPersonalDetailsArgs(personalDetails), {
                 currentValue: startupValue,

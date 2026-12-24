@@ -6,7 +6,6 @@ import useIndicatorStatus from '@hooks/useIndicatorStatus';
 import {defaultTheme} from '@styles/theme';
 
 import CONST from '@src/CONST';
-import initWithOnyxDerivedValues from '@src/libs/actions/OnyxDerived';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {ErrorFields, Errors} from '@src/types/onyx/OnyxCommon';
 import type IndicatorStatus from '@src/types/utils/IndicatorStatus';
@@ -316,7 +315,6 @@ describe('useIndicatorStatusTest', () => {
         Onyx.init({
             keys: ONYXKEYS,
         });
-        initWithOnyxDerivedValues();
     });
 
     describe.each(Object.values(TEST_CASES))('$name', (testCase) => {

@@ -11,13 +11,12 @@ import type {ReportNameValuePairs, SearchResults} from '@src/types/onyx';
 import createMock from '../../utils/createMock';
 
 const mockReportCollectionKey = ONYXKEYS.COLLECTION.REPORT;
-const mockRulesByPolicyIDKey = ONYXKEYS.DERIVED.RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID;
 const mockRuleCollectionKey = ONYXKEYS.COLLECTION.RULE;
 const mockReportNameValuePairsCollectionKey = ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS;
 let mockReports: Record<string, {reportID: string}> = {};
 let mockReportNameValuePairs: Record<string, ReportNameValuePairs> = {};
 let mockHasRules = true;
-let mockAreApprovalRulesComputed = true;
+let mockAreRulesLoaded = true;
 
 function mockOnyxValue(key: string) {
     if (key === mockReportCollectionKey) {
@@ -25,9 +24,6 @@ function mockOnyxValue(key: string) {
     }
     if (key === mockRuleCollectionKey) {
         return mockHasRules ? {[`${mockRuleCollectionKey}1`]: {}} : {};
-    }
-    if (key === mockRulesByPolicyIDKey) {
-        return mockAreApprovalRulesComputed ? {} : undefined;
     }
     if (key === mockReportNameValuePairsCollectionKey) {
         return mockReportNameValuePairs;
@@ -37,7 +33,13 @@ function mockOnyxValue(key: string) {
 jest.mock('react-native-onyx', () => ({
     __esModule: true,
     ...jest.requireActual<Record<string, unknown>>('react-native-onyx'),
-    useOnyx: (key: string) => [mockOnyxValue(key), {status: 'loaded'}],
+    useOnyx: (key: string, options?: {selector?: (value: unknown) => unknown}) => {
+        if (key === mockRuleCollectionKey && !mockAreRulesLoaded) {
+            return [undefined, {status: 'loading'}];
+        }
+        const value = mockOnyxValue(key);
+        return [options?.selector ? options.selector(value) : value, {status: 'loaded'}];
+    },
 }));
 
 jest.mock('@hooks/usePersonalDetails', () => ({
@@ -73,7 +75,7 @@ function renderDrafts() {
 describe('useTodoSearchResults', () => {
     beforeEach(() => {
         mockHasRules = true;
-        mockAreApprovalRulesComputed = true;
+        mockAreRulesLoaded = true;
         mockReportNameValuePairs = {};
         listReports([]);
     });
@@ -105,14 +107,14 @@ describe('useTodoSearchResults', () => {
         expect(result.current?.metadata.reportCount).toBe(SERVER_REPORT_COUNT - 1);
     });
 
-    it('only remembers reports listed once the grouped approval rules are computed', () => {
-        // Given Drafts listing A while the grouped approval rules are still being computed, before the rules that could hide it are known
-        mockAreApprovalRulesComputed = false;
+    it('should only remember reports listed once the rules are loaded', () => {
+        // Given Drafts listing A while the rules are still loading, before the rules that could hide it are known
+        mockAreRulesLoaded = false;
         listReports(['A', 'B', 'C']);
         const {result, rerender} = renderDrafts();
 
-        // When the grouped approval rules are computed and A turns out not to be a to-do here
-        mockAreApprovalRulesComputed = true;
+        // When the rules load and A turns out not to be a to-do here
+        mockAreRulesLoaded = true;
         listReports(['B', 'C']);
         rerender(DRAFTS);
 
@@ -139,24 +141,23 @@ describe('useTodoSearchResults', () => {
         expect(result.current?.metadata.reportCount).toBe(SERVER_REPORT_COUNT - 1);
     });
 
-    it("keeps the server's count while the grouped approval rules are still being computed", () => {
+    it("should keep the server's count while the rules are still loading", () => {
         // Given Drafts that listed all three counted reports
         listReports(['A', 'B', 'C']);
         const {result, rerender} = renderDrafts();
 
-        // When the grouped approval rules are being computed again, and A is missing from the list meanwhile
-        mockAreApprovalRulesComputed = false;
+        // When the rules are loading again, and A is missing from the list meanwhile
+        mockAreRulesLoaded = false;
         listReports(['B', 'C']);
         rerender(DRAFTS);
 
-        // Then nothing comes off, because reports that still match can be missing from the list until they are computed
+        // Then nothing comes off, because reports that still match can be missing from the list until the rules load
         expect(result.current?.metadata.reportCount).toBe(SERVER_REPORT_COUNT);
     });
 
-    it('takes reports off when there are no rules, even though the grouped rules were never computed', () => {
-        // Given an account with no rules, where a sign-out cleared the grouped rules and nothing recomputes them
+    it('should take reports off when the loaded rules are empty', () => {
+        // Given an account with no rules, as after a sign-out cleared them
         mockHasRules = false;
-        mockAreApprovalRulesComputed = false;
         listReports(['A', 'B', 'C']);
         const {result, rerender} = renderDrafts();
 

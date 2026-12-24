@@ -4,7 +4,6 @@ import {putOnHold} from '@libs/actions/IOU/Hold';
 import {cancelPayment, completePaymentOnboarding, markReportPaymentReceived, payInvoice, payMoneyRequest, payViaABA, payViaABAOnSearch} from '@libs/actions/IOU/PayMoneyRequest';
 import type {PayMoneyRequestFunctionParams} from '@libs/actions/IOU/PayMoneyRequest';
 import {requestMoney} from '@libs/actions/IOU/TrackExpense';
-import initOnyxDerivedValues from '@libs/actions/OnyxDerived';
 import {settlePaymentWithoutWiseQuote, takePaymentsToPayWithQuote} from '@libs/actions/PaymentsWithoutWiseQuote';
 import {createWorkspace, generatePolicyID} from '@libs/actions/Policy/Policy';
 import {notifyNewAction} from '@libs/actions/Report/reportActionSubscribers';
@@ -123,7 +122,6 @@ describe('actions/IOU/PayMoneyRequest', () => {
                 [ONYXKEYS.SESSION]: {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL},
             },
         });
-        initOnyxDerivedValues();
         IntlStore.load(CONST.LOCALES.EN);
         return waitForBatchedUpdates();
     });

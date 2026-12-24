@@ -757,6 +757,8 @@ const ONYXKEYS = {
     LEGACY_PERSONAL_AND_WORKSPACE_CARD_LIST: 'personalAndWorkspaceCardList',
     /** @deprecated The spend data signature is computed through useOnyxState now. Only read by the RemoveSpendDataSignatureDerivedValue migration. */
     LEGACY_SPEND_DATA_SIGNATURE: 'spendDataSignature',
+    /** @deprecated Whether the user sent an invoice report is computed through useOnyxState now. Only read by the RemoveHasSentInvoiceReportDerivedValue migration. */
+    LEGACY_HAS_SENT_INVOICE_REPORT: 'hasSentInvoiceReport',
 
     /** Which server environment the app talks to */
     ACTIVE_SERVER: 'activeServer',
@@ -1668,11 +1670,6 @@ const ONYXKEYS = {
         ABA_DEPOSIT_ACCOUNT_FORM: 'abaDepositAccountForm',
         ABA_DEPOSIT_ACCOUNT_FORM_DRAFT: 'abaDepositAccountFormDraft',
     },
-    DERIVED: {
-        RAM_ONLY_SORTED_REPORT_ACTIONS: 'sortedReportActions',
-        HAS_SENT_INVOICE_REPORT: 'hasSentInvoiceReport',
-        RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID: 'approvalRulesByPolicyID',
-    },
 
     /** Stores HybridApp specific state required to interoperate with OldDot */
     HYBRID_APP: 'hybridApp',
@@ -2206,6 +2203,8 @@ type OnyxValuesMapping = {
     [ONYXKEYS.LEGACY_PERSONAL_AND_WORKSPACE_CARD_LIST]: OnyxTypes.CardList;
     // eslint-disable-next-line @typescript-eslint/no-deprecated -- the key stays typed until the migration has removed it everywhere
     [ONYXKEYS.LEGACY_SPEND_DATA_SIGNATURE]: OnyxTypes.SpendDataSignatureDerivedValue;
+    // eslint-disable-next-line @typescript-eslint/no-deprecated -- the key stays typed until the migration has removed it everywhere
+    [ONYXKEYS.LEGACY_HAS_SENT_INVOICE_REPORT]: boolean;
     [ONYXKEYS.ACTIVE_SERVER]: ValueOf<typeof CONST.SERVER>;
     [ONYXKEYS.IS_DEBUG_MODE_ENABLED]: boolean;
     [ONYXKEYS.BETA_OVERRIDES]: OnyxTypes.BetaOverrides;
@@ -2332,21 +2331,14 @@ type OnyxValuesMapping = {
     [ONYXKEYS.DOMAIN_GROUP_CREATE_PREFERRED_POLICY_ID]: string | undefined;
 };
 
-type OnyxDerivedValuesMapping = {
-    [ONYXKEYS.DERIVED.RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID]: OnyxTypes.ApprovalRulesByPolicyIDDerivedValue;
-    [ONYXKEYS.DERIVED.RAM_ONLY_SORTED_REPORT_ACTIONS]: OnyxTypes.SortedReportActionsDerivedValue;
-    [ONYXKEYS.DERIVED.HAS_SENT_INVOICE_REPORT]: boolean;
-};
-
-type OnyxValues = OnyxValuesMapping & OnyxCollectionValuesMapping & OnyxFormValuesMapping & OnyxFormDraftValuesMapping & OnyxDerivedValuesMapping;
+type OnyxValues = OnyxValuesMapping & OnyxCollectionValuesMapping & OnyxFormValuesMapping & OnyxFormDraftValuesMapping;
 
 type OnyxCollectionKey = keyof OnyxCollectionValuesMapping;
 type OnyxFormKey = keyof OnyxFormValuesMapping;
 type OnyxFormDraftKey = keyof OnyxFormDraftValuesMapping;
 type OnyxValueKey = keyof OnyxValuesMapping;
-type OnyxDerivedKey = keyof OnyxDerivedValuesMapping;
 
-type OnyxKey = OnyxValueKey | OnyxCollectionKey | OnyxFormKey | OnyxFormDraftKey | OnyxDerivedKey;
+type OnyxKey = OnyxValueKey | OnyxCollectionKey | OnyxFormKey | OnyxFormDraftKey;
 type OnyxPagesKey = typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS_PAGES;
 
 type MissingOnyxKeysError = `Error: Types don't match, OnyxKey type is missing: ${Exclude<AllOnyxKeys, OnyxKey>}`;
@@ -2355,16 +2347,4 @@ type MissingOnyxKeysError = `Error: Types don't match, OnyxKey type is missing: 
 type AssertOnyxKeys = AssertTypesEqual<AllOnyxKeys, OnyxKey, MissingOnyxKeysError>;
 
 export default ONYXKEYS;
-export type {
-    OnyxCollectionKey,
-    OnyxCollectionValuesMapping,
-    OnyxFormDraftKey,
-    OnyxFormKey,
-    OnyxFormValuesMapping,
-    OnyxKey,
-    OnyxPagesKey,
-    OnyxValueKey,
-    OnyxValues,
-    OnyxDerivedKey,
-    OnyxDerivedValuesMapping,
-};
+export type {OnyxCollectionKey, OnyxCollectionValuesMapping, OnyxFormDraftKey, OnyxFormKey, OnyxFormValuesMapping, OnyxKey, OnyxPagesKey, OnyxValueKey, OnyxValues};

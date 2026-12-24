@@ -9,7 +9,8 @@ const MIN_DELTA_SIZE_FOR_VALUE_CHECK = 50;
  * Removes members whose value is deep-equal to their previous value from a reference-based collection delta.
  *
  * A full-dataset write, like a full ReconnectApp or OpenApp, sets every member of a collection to a new object, so a
- * reference-based delta reports all of them as changed and derived values recompute the whole collection. Added and
+ * reference-based delta reports all of them as changed and consumers like the report attributes cache recompute the
+ * whole collection. Added and
  * removed members are always kept. Returns an empty collection when every member was deep-equal, so the caller can
  * tell a collection that fired without a real change from one that has no delta.
  */

@@ -9,8 +9,6 @@ import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import Navigation from '@libs/Navigation/Navigation';
 import {canAddTransaction} from '@libs/ReportUtils';
 
-import initOnyxDerivedValues from '@userActions/OnyxDerived';
-
 import CONST from '@src/CONST';
 import type {IOUAction} from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -114,7 +112,6 @@ const renderReportRow = ({action = CONST.IOU.ACTION.CREATE, isPerDiemRequest = f
 describe('ReportField', () => {
     beforeAll(() => {
         Onyx.init({keys: ONYXKEYS});
-        initOnyxDerivedValues();
     });
 
     beforeEach(async () => {

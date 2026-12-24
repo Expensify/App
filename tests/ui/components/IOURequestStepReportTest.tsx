@@ -8,7 +8,6 @@ import {SearchResultsContext} from '@components/Search/SearchContext';
 
 import type {SuggestMergeReportsParams} from '@hooks/useMergeReportsSuggestion';
 
-import initOnyxDerivedValues from '@libs/actions/OnyxDerived';
 import {fetchOutstandingReports} from '@libs/actions/OutstandingReports';
 import {changeTransactionsReport, setTransactionReport} from '@libs/actions/Transaction';
 import Navigation from '@libs/Navigation/Navigation';
@@ -168,7 +167,6 @@ describe('IOURequestStepReport', () => {
             keys: ONYXKEYS,
             evictableKeys: [ONYXKEYS.COLLECTION.REPORT_ACTIONS],
         });
-        initOnyxDerivedValues();
         return waitForBatchedUpdates();
     });
 

@@ -7,8 +7,6 @@ import PopoverWithMeasuredContent from '@components/PopoverWithMeasuredContent';
 
 import {deleteReportField, updateReportField} from '@libs/actions/Report';
 
-import initOnyxDerivedValues from '@userActions/OnyxDerived';
-
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -210,7 +208,6 @@ const renderReportFields = async (
 describe('MoneyRequestViewReportFields', () => {
     beforeAll(async () => {
         Onyx.init({keys: ONYXKEYS, evictableKeys: [ONYXKEYS.COLLECTION.REPORT_ACTIONS]});
-        initOnyxDerivedValues();
         // Field violation copy comes from `translateLocal`, not the mocked `useLocalize`, so the locale has to be real.
         IntlStore.load('en');
         await waitForBatchedUpdatesWithAct();

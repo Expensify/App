@@ -3,6 +3,7 @@ import CONST from '@src/CONST';
 import Log from './Log';
 import MoveFilesOutOfDocuments from './migrations/MoveFilesOutOfDocuments';
 import MoveSearchQueryByHashToSnapshots from './migrations/MoveSearchQueryByHashToSnapshots';
+import RemoveHasSentInvoiceReportDerivedValue from './migrations/RemoveHasSentInvoiceReportDerivedValue';
 import RemoveNonArrayFrequentlyUsedEmojis from './migrations/RemoveNonArrayFrequentlyUsedEmojis';
 import RemoveNonPersonalAndWorkspaceCardList from './migrations/RemoveNonPersonalAndWorkspaceCardList';
 import RemoveOneOnOneChatReportIDsDerivedValue from './migrations/RemoveOneOnOneChatReportIDsDerivedValue';
@@ -44,6 +45,7 @@ export default function () {
             RemoveOneOnOneChatReportIDsDerivedValue,
             RemovePersonalAndWorkspaceCardListDerivedValue,
             RemoveSpendDataSignatureDerivedValue,
+            RemoveHasSentInvoiceReportDerivedValue,
         ];
 
         // Reduce all promises down to a single promise. All promises run in a linear fashion, waiting for the

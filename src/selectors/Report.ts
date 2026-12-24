@@ -9,6 +9,7 @@ import {
     isArchivedReport,
     isChatRoom,
     isClosedReport,
+    isInvoiceReport,
     isOpenExpenseReport,
     isPolicyExpenseChat,
 } from '@libs/ReportUtils';
@@ -504,12 +505,25 @@ function billPayParticipantsSelector(report: OnyxEntry<Report>): BillPayParticip
     };
 }
 
+/**
+ * Whether the user sent an invoice report, which keeps the invoice option of the Search type filter for someone who sent
+ * invoices but can't send them anymore. An invoice report is owned by the account that sent it, which is also the only
+ * account `type:invoice` returns it to, so received invoices don't count.
+ */
+function hasSentInvoiceReportSelector(reports: OnyxCollection<Report>, accountID: number | undefined): boolean {
+    if (!accountID) {
+        return false;
+    }
+    return Object.values(reports ?? {}).some((report) => isInvoiceReport(report) && report?.ownerAccountID === accountID);
+}
+
 export {
     billPayParticipantsSelector,
     getArchiveReason,
     getReportChatType,
     getReportType,
     groupChatAvatarReportSelector,
+    hasSentInvoiceReportSelector,
     getReportOwnerAccountID,
     getReportParentReportID,
     getReportHasParentAccess,

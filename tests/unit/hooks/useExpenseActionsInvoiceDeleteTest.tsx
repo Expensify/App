@@ -6,7 +6,6 @@ import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
 import useExpenseActions from '@hooks/useExpenseActions';
 
-import initOnyxDerivedValues from '@libs/actions/OnyxDerived';
 import type * as ReportActions from '@libs/actions/Report';
 import Navigation from '@libs/Navigation/Navigation';
 
@@ -81,7 +80,6 @@ const wrapper = ({children}: {children: React.ReactNode}) => (
 describe('useExpenseActions - invoice delete on the /e/:reportID (expense report) page', () => {
     beforeAll(() => {
         Onyx.init({keys: ONYXKEYS, evictableKeys: [ONYXKEYS.COLLECTION.REPORT_ACTIONS]});
-        initOnyxDerivedValues();
         return waitForBatchedUpdatesWithAct();
     });
 

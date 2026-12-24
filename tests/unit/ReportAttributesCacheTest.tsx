@@ -331,7 +331,7 @@ describe('ReportAttributesCache', () => {
 
         // PERSONAL_DETAILS_LIST is a valid runtime source key (hasKeyTriggeredCompute reads it), but the
         // sourceValues type only models collection keys, so there's no representable type for this marker.
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- non-collection source keys aren't modeled by DerivedSourceValues
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- non-collection source keys aren't modeled by ReportAttributesSourceValues
         const personalDetailsSource = {
             sourceValues: {[ONYXKEYS.PERSONAL_DETAILS_LIST]: true},
             triggeredKeys: new Set([ONYXKEYS.PERSONAL_DETAILS_LIST]),

@@ -20,7 +20,7 @@ type ExportRule = {
 // ============================================================
 // 1. KEYS TO REMOVE - dropped from the export entirely
 // ============================================================
-const onyxKeysToRemove = new Set<ValueOf<typeof ONYXKEYS> | ValueOf<typeof ONYXKEYS.DERIVED>>([
+const onyxKeysToRemove = new Set<ValueOf<typeof ONYXKEYS>>([
     ONYXKEYS.NVP_PRIVATE_PUSH_NOTIFICATION_ID,
     ONYXKEYS.NVP_PRIVATE_STRIPE_CUSTOMER_ID,
     ONYXKEYS.NVP_PRIVATE_BILLING_DISPUTE_PENDING,
@@ -44,7 +44,6 @@ const onyxKeysToRemove = new Set<ValueOf<typeof ONYXKEYS> | ValueOf<typeof ONYXK
     ONYXKEYS.AGENT_NEW_AVATAR_DRAFT,
     // eslint-disable-next-line @typescript-eslint/no-deprecated -- a copy of every transaction that the migration deletes, dropped like the derived values it was one of
     ONYXKEYS.LEGACY_REPORT_TRANSACTIONS_AND_VIOLATIONS,
-    ...Object.values(ONYXKEYS.DERIVED),
     // Report attributes and the merged card list the app no longer stores, kept only until the migrations delete them
     // eslint-disable-next-line @typescript-eslint/no-deprecated -- every key must sit in an export bucket, including this leftover
     ONYXKEYS.LEGACY_REPORT_ATTRIBUTES,
@@ -56,6 +55,8 @@ const onyxKeysToRemove = new Set<ValueOf<typeof ONYXKEYS> | ValueOf<typeof ONYXK
     ONYXKEYS.LEGACY_PERSONAL_AND_WORKSPACE_CARD_LIST,
     // eslint-disable-next-line @typescript-eslint/no-deprecated -- same leftover as above, for the old spend data signature
     ONYXKEYS.LEGACY_SPEND_DATA_SIGNATURE,
+    // eslint-disable-next-line @typescript-eslint/no-deprecated -- same leftover as above, for the old sent invoice report flag
+    ONYXKEYS.LEGACY_HAS_SENT_INVOICE_REPORT,
 ]);
 
 // Insights explanations cached by older app versions can contain private spending details.

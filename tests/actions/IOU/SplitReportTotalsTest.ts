@@ -2,7 +2,6 @@ import {buildPersonalDetailsByLogin} from '@components/PersonalDetailsByLoginPro
 
 import '@libs/actions/IOU/MoneyRequest';
 import {createSplitsAndOnyxData} from '@libs/actions/IOU/Split';
-import initOnyxDerivedValues from '@libs/actions/OnyxDerived';
 import {writeWhenReady} from '@libs/API/writeWhenReady';
 import isSearchTopmostFullScreenRoute from '@libs/Navigation/helpers/isSearchTopmostFullScreenRoute';
 import Navigation from '@libs/Navigation/Navigation';
@@ -129,7 +128,6 @@ describe('actions/IOU', () => {
                 [ONYXKEYS.CURRENCY_LIST]: currencyList,
             },
         });
-        initOnyxDerivedValues();
         IntlStore.load(CONST.LOCALES.EN);
         return waitForBatchedUpdates();
     });

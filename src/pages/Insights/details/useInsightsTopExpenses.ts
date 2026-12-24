@@ -18,6 +18,8 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {CardList} from '@src/types/onyx';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
+import {approvalRulesByPolicyIDSelector} from '@selectors/Rule';
+
 import type {InsightsDetailsSectionState} from './insightsDetailsSectionState';
 
 import {getInsightsDetailsSectionState, INSIGHTS_DETAILS_SECTION_STATE} from './insightsDetailsSectionState';
@@ -38,7 +40,7 @@ function useInsightsTopExpenses(queryJSON: Readonly<SearchQueryJSON> | undefined
     const {isOffline} = useNetwork();
     const session = useSession();
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
-    const [approvalRulesByPolicyID] = useOnyx(ONYXKEYS.DERIVED.RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID);
+    const [approvalRulesByPolicyID] = useOnyx(ONYXKEYS.COLLECTION.RULE, {selector: approvalRulesByPolicyIDSelector});
     const [snapshot] = useOnyx(`${ONYXKEYS.COLLECTION.SNAPSHOT}${queryJSON?.hash}`);
     const snapshotData = snapshot?.data;
     const cardList = usePersonalAndWorkspaceCardList((cards) => {

@@ -5,7 +5,6 @@ import HTMLEngineProvider from '@components/HTMLEngineProvider';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
-import initOnyxDerivedValues from '@libs/actions/OnyxDerived';
 import {fetchOutstandingReports} from '@libs/actions/OutstandingReports';
 
 import DynamicIOURequestStepReportWithWritableReportOrNotFound from '@pages/iou/request/step/DynamicIOURequestStepReport';
@@ -193,7 +192,6 @@ async function givenExpenseInWorkspaceChatWithSubmittedReport() {
 describe('IOURequestStepReport with a generated New report ID', () => {
     beforeAll(() => {
         Onyx.init({keys: ONYXKEYS});
-        initOnyxDerivedValues();
         return waitForBatchedUpdates();
     });
 

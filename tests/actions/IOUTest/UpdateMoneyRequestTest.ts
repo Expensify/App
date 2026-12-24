@@ -15,7 +15,6 @@ import {
     updateMoneyRequestTaxAmount,
     updateMoneyRequestTaxRate,
 } from '@libs/actions/IOU/UpdateMoneyRequest';
-import initOnyxDerivedValues from '@libs/actions/OnyxDerived';
 import {editTransactionMerchantInline} from '@libs/actions/TransactionInlineEdit';
 import * as API from '@libs/API';
 import {WRITE_COMMANDS} from '@libs/API/types';
@@ -226,7 +225,6 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
                 [ONYXKEYS.CURRENCY_LIST]: currencyList,
             },
         });
-        initOnyxDerivedValues();
         IntlStore.load(CONST.LOCALES.EN);
         return waitForBatchedUpdates();
     });

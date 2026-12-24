@@ -8,7 +8,6 @@ import {toIndexMap} from '@libs/RuleUtils';
 import * as WorkflowUtils from '@libs/WorkflowUtils';
 
 import CONST from '@src/CONST';
-import initOnyxDerivedValues from '@src/libs/actions/OnyxDerived';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Domain, Policy, PolicyDataLoadingState, Rule} from '@src/types/onyx';
 import type {CustomUnit} from '@src/types/onyx/Policy';
@@ -100,7 +99,6 @@ describe('usePolicyIndicatorChecks', () => {
         Onyx.init({
             keys: ONYXKEYS,
         });
-        initOnyxDerivedValues();
     });
 
     describe('policy error statuses', () => {

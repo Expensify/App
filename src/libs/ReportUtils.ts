@@ -5202,7 +5202,7 @@ function getReasonAndReportActionThatRequiresAttention({
         };
     }
 
-    // Prefer the policies collection callers already have on hand (e.g. reportAttributes.ts's own OnyxDerived
+    // Prefer the policies collection callers already have on hand (e.g. computeReportAttributes' own POLICY
     // dependency) over the deprecated allPolicies module cache, which is populated by its own independently-timed
     // Onyx.connect and can still be stale/missing a policy that's already present in the caller's own snapshot.
     const resolvePolicy = (policyID: string | undefined) => (policiesParam ? policiesParam[`${ONYXKEYS.COLLECTION.POLICY}${policyID}`] : getPolicy(policyID));

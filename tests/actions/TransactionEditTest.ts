@@ -6,8 +6,6 @@ import {
     restoreOriginalTransactionFromBackupWithImageCleanup,
 } from '@libs/actions/TransactionEdit';
 
-import initOnyxDerivedValues from '@userActions/OnyxDerived';
-
 import CONST from '@src/CONST';
 import * as SequentialQueue from '@src/libs/Network/SequentialQueue';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -26,7 +24,6 @@ describe('actions/TransactionEdit', () => {
         Onyx.init({
             keys: ONYXKEYS,
         });
-        initOnyxDerivedValues();
         await waitForBatchedUpdates();
     });
 

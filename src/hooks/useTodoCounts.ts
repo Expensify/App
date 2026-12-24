@@ -52,8 +52,7 @@ function getTodoCounts({reportsToSubmit, reportsToApprove, reportsToPay, reports
 
 /**
  * Computes live to-do report counts and each bucket's report IDs, in the order its Spend search lists them.
- * Runs the to-do classification on demand from live Onyx data, only while a consumer is mounted, replacing the
- * always-on TODOS derived value for count consumers.
+ * Runs the to-do classification on demand from live Onyx data, only while a consumer is mounted.
  *
  * Pass `enabled: false` to freeze the hook: while disabled it skips the expensive classification and returns the
  * last computed result, so e.g. an unfocused screen stops recomputing to-do counts on background Onyx writes.

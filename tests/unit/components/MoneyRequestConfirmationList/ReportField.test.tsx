@@ -4,8 +4,6 @@ import ConfirmationFieldsProvider from '@components/MoneyRequestConfirmationFiel
 import ReportField from '@components/MoneyRequestConfirmationList/sections/ReportField';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
-import initOnyxDerivedValues from '@userActions/OnyxDerived';
-
 import CONST from '@src/CONST';
 import type {IOUAction} from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -102,7 +100,6 @@ const renderReportField = (action: IOUAction = CONST.IOU.ACTION.CREATE) =>
 describe('ReportField', () => {
     beforeAll(() => {
         Onyx.init({keys: ONYXKEYS});
-        initOnyxDerivedValues();
     });
 
     beforeEach(async () => {
