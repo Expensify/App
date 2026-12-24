@@ -1,4 +1,5 @@
 import TextInput from '@components/TextInput';
+import isTextInputRef from '@components/TextInput/BaseTextInput/isTextInputRef';
 import type {BaseTextInputProps, BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 
 import useAccessibilityAnnouncement from '@hooks/useAccessibilityAnnouncement';
@@ -223,7 +224,7 @@ function DatePicker({
         (ref: BaseTextInputRef | null) => {
             textInputRef.current = ref;
             if (autoFocus) {
-                (autoFocusCallbackRefRef.current as unknown as (ref: BaseTextInputRef | null) => void)(ref);
+                autoFocusCallbackRefRef.current(isTextInputRef(ref) ? ref : null);
             }
         },
         // autoFocusCallbackRefRef is a stable ref — its identity never changes, so it's not a dep
