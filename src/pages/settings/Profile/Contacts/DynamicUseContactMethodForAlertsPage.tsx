@@ -59,12 +59,15 @@ function DynamicUseContactMethodForAlertsPage({route}: DynamicUseContactMethodFo
     }, [hasLoginData]);
 
     // The alert contact method is only saved once the server accepts the magic code
-    useEffect(() => {
-        if (!hasLoginData || !isAlertContactMethod || loginData?.pendingFields?.alertLogin) {
-            return;
-        }
-        Navigation.goBack(listPath);
-    }, [hasLoginData, isAlertContactMethod, loginData?.pendingFields?.alertLogin, listPath]);
+    useEffect(
+        () => {
+            if (!hasLoginData || !isAlertContactMethod || loginData?.pendingFields?.alertLogin) {
+                return;
+            }
+            Navigation.goBack(listPath);
+        },
+        [hasLoginData, isAlertContactMethod, loginData?.pendingFields?.alertLogin, listPath] as const,
+    );
 
     // Leaving keeps a queued request pending, so its row stays greyed out until the server answers
     useEffect(() => {

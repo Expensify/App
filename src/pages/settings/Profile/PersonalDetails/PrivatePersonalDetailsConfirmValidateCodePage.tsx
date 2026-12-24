@@ -26,20 +26,22 @@ import React, {useEffect, useRef} from 'react';
 
 type PrivatePersonalDetailsConfirmValidateCodePageProps = PlatformStackScreenProps<
     SettingsNavigatorParamList,
-    typeof SCREENS.SETTINGS.PROFILE.PRIVATE_PERSONAL_DETAILS_CONFIRM_VALIDATE_CODE
+    typeof SCREENS.SETTINGS.PROFILE.PRIVATE_PERSONAL_DETAILS_CONFIRM_VALIDATE_CODE | typeof SCREENS.SETTINGS.PREFERENCES.HOME_ADDRESS_CONFIRM_VALIDATE_CODE
 >;
 
 /**
  * Finds the screen that opened the private personal details form. The domain card detail page lives in its own RHP
  * navigator, so when the form is the first screen of the settings stack, look at the previous RHP navigator instead.
  */
-function getOpenerRoute(navigation: PrivatePersonalDetailsConfirmValidateCodePageProps['navigation']) {
-    const settingsNavigatorState: PlatformStackNavigationState<SettingsNavigatorParamList> = navigation.getState();
-    const privatePersonalDetailsIndex = settingsNavigatorState.routes.findLastIndex((route) => route.name === SCREENS.SETTINGS.PROFILE.PRIVATE_PERSONAL_DETAILS);
-    if (privatePersonalDetailsIndex > 0) {
-        return settingsNavigatorState.routes.at(privatePersonalDetailsIndex - 1);
+function getOpenerRoute(
+    navigation: PrivatePersonalDetailsConfirmValidateCodePageProps['navigation'],
+    settingsNavigatorState: PlatformStackNavigationState<SettingsNavigatorParamList>,
+    formIndex: number,
+) {
+    if (formIndex > 0) {
+        return settingsNavigatorState.routes.at(formIndex - 1);
     }
-    if (privatePersonalDetailsIndex < 0) {
+    if (formIndex < 0) {
         return undefined;
     }
     const rightModalNavigatorState = navigation.getParent()?.getState();
@@ -53,8 +55,17 @@ function getOpenerRoute(navigation: PrivatePersonalDetailsConfirmValidateCodePag
  * The card detail and lost/damaged card flows open the private personal details form to update the shipping address,
  * so return there after a successful save instead of to the Profile page.
  */
-function getBackRouteAfterSave(navigation: PrivatePersonalDetailsConfirmValidateCodePageProps['navigation']): Route {
-    const openerRoute = getOpenerRoute(navigation);
+function getBackRouteAfterSave(navigation: PrivatePersonalDetailsConfirmValidateCodePageProps['navigation'], isPreferences: boolean): Route {
+    const settingsNavigatorState: PlatformStackNavigationState<SettingsNavigatorParamList> = navigation.getState();
+    const formIndex = settingsNavigatorState.routes.findLastIndex(
+        (route) => route.name === SCREENS.SETTINGS.PROFILE.PRIVATE_PERSONAL_DETAILS || route.name === SCREENS.SETTINGS.PREFERENCES.HOME_ADDRESS,
+    );
+    const formRoute = settingsNavigatorState.routes[formIndex];
+    // The Preferences alias shares this verification screen, but its background page is not Profile.
+    if (isPreferences || formRoute?.name === SCREENS.SETTINGS.PREFERENCES.HOME_ADDRESS) {
+        return ROUTES.SETTINGS_PREFERENCES;
+    }
+    const openerRoute = getOpenerRoute(navigation, settingsNavigatorState, formIndex);
     const openerParams = openerRoute?.params;
     if (!openerParams || !('cardID' in openerParams) || typeof openerParams.cardID !== 'string') {
         return ROUTES.SETTINGS_PROFILE.route;
@@ -73,7 +84,8 @@ function getBackRouteAfterSave(navigation: PrivatePersonalDetailsConfirmValidate
     }
 }
 
-function PrivatePersonalDetailsConfirmValidateCodePage({navigation}: PrivatePersonalDetailsConfirmValidateCodePageProps) {
+function PrivatePersonalDetailsConfirmValidateCodePage({navigation, route}: PrivatePersonalDetailsConfirmValidateCodePageProps) {
+    const isPreferences = route.name === SCREENS.SETTINGS.PREFERENCES.HOME_ADDRESS_CONFIRM_VALIDATE_CODE;
     const {translate} = useLocalize();
     const [privatePersonalDetails] = useOnyx(ONYXKEYS.PRIVATE_PERSONAL_DETAILS);
     const [draftValues] = useOnyx(ONYXKEYS.FORMS.PERSONAL_DETAILS_FORM_DRAFT);
@@ -105,10 +117,10 @@ function PrivatePersonalDetailsConfirmValidateCodePage({navigation}: PrivatePers
         if (wasLoading.current && !hasErrors) {
             wasLoading.current = false;
             clearDraftValues(ONYXKEYS.FORMS.PERSONAL_DETAILS_FORM);
-            Navigation.goBack(getBackRouteAfterSave(navigation));
+            Navigation.goBack(getBackRouteAfterSave(navigation, isPreferences));
         }
         wasLoading.current = false;
-    }, [privatePersonalDetails?.isLoading, hasErrors, navigation]);
+    }, [privatePersonalDetails?.isLoading, hasErrors, navigation, isPreferences]);
 
     // The parent page defers clearing the form draft to this page so the submission payload survives navigating
     // to the validateCode RHP. Clear it whenever we leave this page without validating, so an unvalidated edit
@@ -137,6 +149,11 @@ function PrivatePersonalDetailsConfirmValidateCodePage({navigation}: PrivatePers
                 // here would compare params against the existing PrivatePersonalDetails route (which carries a
                 // fieldToFocus param), miss, and REPLACE — leaving a duplicate PrivatePersonalDetails on the stack
                 // so the next back-press only pops the duplicate.
+                if (isPreferences) {
+                    // Deep links can add query params to the existing form; match its screen rather than replacing verification with a duplicate.
+                    Navigation.goBack(ROUTES.SETTINGS_HOME_ADDRESS, {compareParams: false});
+                    return;
+                }
                 Navigation.goBack();
             }}
             isLoading={privatePersonalDetails?.isLoading}

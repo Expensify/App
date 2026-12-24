@@ -65,7 +65,7 @@ describe('PreferencesPage distance preferences', () => {
         await waitForBatchedUpdatesWithAct();
     });
 
-    it('shows the saved home address and opens the address-only page from it', async () => {
+    it('shows the saved home address and opens the home address route from it', async () => {
         // Given a member on the commuter exclusions beta who already saved a home address
         await act(async () => {
             await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.COMMUTER_EXCLUSIONS]);
@@ -86,8 +86,7 @@ describe('PreferencesPage distance preferences', () => {
         // MenuItem only forwards the press to onPress when it receives an event, and the row is a link that prevents the browser's own navigation, so pass a minimal one.
         fireEvent.press(screen.getByText('Home address'), {nativeEvent: {}, preventDefault: jest.fn()});
 
-        // Then the address-only page opens, so changing the address does not require a legal name, date of birth,
-        // phone number or magic code
+        // Then the home address route opens the shared private personal details flow
         expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.SETTINGS_HOME_ADDRESS);
     });
 

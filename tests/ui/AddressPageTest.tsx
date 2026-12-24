@@ -10,7 +10,7 @@ import {navigationRef} from '@libs/Navigation/Navigation';
 import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigator';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
 
-import PersonalAddressPage from '@pages/settings/Profile/PersonalDetails/PersonalAddressPage';
+import PrivatePersonalDetailsPage from '@pages/settings/Profile/PersonalDetails/PrivatePersonalDetailsPage';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -44,7 +44,7 @@ function renderPage() {
                     <Stack.Navigator initialRouteName={SCREENS.SETTINGS.PREFERENCES.HOME_ADDRESS}>
                         <Stack.Screen
                             name={SCREENS.SETTINGS.PREFERENCES.HOME_ADDRESS}
-                            component={PersonalAddressPage}
+                            component={PrivatePersonalDetailsPage}
                         />
                     </Stack.Navigator>
                 </NavigationContainer>
