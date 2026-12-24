@@ -6,6 +6,7 @@ import type {ReceiptImageProps} from '@components/ReceiptImage';
 import ReceiptImage from '@components/ReceiptImage';
 import {useShowContextMenuState} from '@components/ShowContextMenuContext';
 
+import useCachedAuthImage from '@hooks/useCachedAuthImage';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
@@ -157,6 +158,9 @@ function ReportActionItemImage({
     const icons = useMemoizedLazyExpensifyIcons(['Receipt']);
     const {report: contextReport, transactionThreadReport} = useShowContextMenuState();
     const {isOffline} = useNetwork();
+    // The full photo can take seconds to load. If a chat preview already stored the larger thumbnail, show that sharp copy under the spinner instead of the small one
+    const isRemotePhoto = shouldUseThumbnailImage === false && !isLocalFile && typeof thumbnail === 'string' && !Str.isPDF(filename ?? '');
+    const {cachedUri: storedThumbnail} = useCachedAuthImage(isRemotePhoto ? tryResolveUrlFromApiRoot(thumbnail) : undefined, isRemotePhoto);
     const isMapDistanceRequest = !!transaction && isDistanceRequest(transaction) && !isManualDistanceRequest(transaction);
     const hasErrors = !isEmptyObject(transaction?.errors) || !isEmptyObject(transaction?.errorFields?.route) || !isEmptyObject(transaction?.errorFields?.waypoints);
     // While the receipt is regenerating its stored URL is stale, so draw the live route from `routes.coordinates`
@@ -214,7 +218,7 @@ function ReportActionItemImage({
     const effectiveIsLocalFile = isLocalFile || !!localSource;
     const effectiveThumbnail = localSource ?? thumbnail;
     const receiptURIs = transaction ? getThumbnailAndImageURIs(transaction, null, null) : undefined;
-    const effectivePreviewUri = localSource ? undefined : receiptURIs?.thumbnail320;
+    const effectivePreviewUri = localSource ? undefined : receiptURIs?.[storedThumbnail ? 'thumbnail' : 'thumbnail320'];
     const effectiveImage = localSource != null && typeof image === 'string' ? localSource : image;
 
     const originalImageSource = tryResolveUrlFromApiRoot(effectiveImage ?? '');
