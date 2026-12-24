@@ -26,7 +26,7 @@ To connect Workday, you must:
 - Be an administrator in Workday.
 - Ensure every employee in Workday has a work email address.
 
-Workday syncs employees to one Expensify workspace. If your organization uses multiple workspaces, choose the workspace you want to sync before connecting Workday.
+You can reuse a Workday connection across multiple workspaces and choose which groups to sync with each workspace during **Complete setup**.
 
 To prepare access in Workday before you connect, follow the [ISU setup guide](https://expensify.integrations.guide/articles/5699428) or the [OAuth setup guide](https://expensify.integrations.guide/articles/9891389). The [permissions guide](https://expensify.integrations.guide/articles/9176420) lists the Workday permissions the connection needs.
 
@@ -38,7 +38,7 @@ To prepare access in Workday before you connect, follow the [ISU setup guide](ht
 2. Click the workspace you want to connect to Workday.
 3. Select **Connections**.
 4. Select **Workday**.
-5. In the connection window that opens, sign in with your Workday administrator account and authorize Expensify to access your Workday account.
+5. If **Existing connections** opens, select a listed workspace to reuse its connection, then continue to the next step. To connect separately, select **Create new connection**. When the connection window opens, sign in with your Workday administrator account and authorize Expensify to access your Workday account.
 6. Wait for the initial connection to complete.
 7. After the connection is established, Workday displays a green status indicator.
 8. Select **Configure** next to Workday, then select **Complete setup**.
@@ -125,7 +125,7 @@ Disconnecting Workday stops future employee syncs and unlocks the **Approvals** 
 
 ## Can I sync employees to different Expensify workspaces?
 
-No. Workday syncs all employees to a single Expensify workspace. You must choose one workspace when connecting.
+Yes. Reuse an existing Workday connection when connecting another workspace, then select **Complete setup** and choose which groups to sync with that workspace.
 
 ## Why were some employees skipped during sync?
 

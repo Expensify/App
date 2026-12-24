@@ -52,8 +52,8 @@ Expensify connects to Ashby with an API key. Create the key before you connect, 
 ## How to connect Ashby to Expensify
 
 1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Workspaces > [workspace name] > Recruiting**.
-2. Next to **Ashby**, select **Connect**.
-3. In the connection window that opens:
+2. Next to **Ashby**, select **Connect**. If **Existing connections** opens, select a listed workspace to reuse its connection, then continue to step 5 to choose this workspace's import settings. To connect separately, select **Create new connection**.
+3. If you create a new connection, follow these prompts in the connection window:
    - Confirm you're an Ashby admin. Only admins can create the API key.
    - Confirm your API key has read access.
    - Choose how far back to sync applications. By default, Expensify syncs applications modified in the last year. If you only need recent candidates, choose a shorter window. Less data means a faster sync.

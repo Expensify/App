@@ -26,7 +26,7 @@ To connect HiBob, you must:
 - Be an administrator in HiBob.
 - Ensure every employee in HiBob has a work email address.
 
-HiBob syncs employees to one Expensify workspace. If your organization uses multiple workspaces, choose the workspace you want to sync before connecting HiBob.
+You can reuse a HiBob connection across multiple workspaces and choose which groups to sync with each workspace during **Complete setup**.
 
 To prepare access in HiBob before you connect, follow the [Service User setup guide](https://expensify.integrations.guide/articles/6361857) or the [OAuth setup guide](https://expensify.integrations.guide/articles/1525990505).
 
@@ -38,7 +38,7 @@ To prepare access in HiBob before you connect, follow the [Service User setup gu
 2. Click the workspace you want to connect to HiBob.
 3. Select **Connections**.
 4. Select **HiBob**.
-5. In the connection window that opens, sign in with your HiBob administrator account and authorize Expensify to access your HiBob account.
+5. If **Existing connections** opens, select a listed workspace to reuse its connection, then continue to the next step. To connect separately, select **Create new connection**. When the connection window opens, sign in with your HiBob administrator account and authorize Expensify to access your HiBob account.
 6. Wait for the initial connection to complete.
 7. After the connection is established, HiBob displays a green status indicator.
 8. Select **Configure** next to HiBob, then select **Complete setup**.
@@ -125,7 +125,7 @@ Disconnecting HiBob stops future employee syncs and unlocks the **Approvals** se
 
 ## Can I sync employees to different Expensify workspaces?
 
-No. HiBob syncs all employees to a single Expensify workspace. You must choose one workspace when connecting.
+Yes. Reuse an existing HiBob connection when connecting another workspace, then select **Complete setup** and choose which groups to sync with that workspace.
 
 ## Why were some employees skipped during sync?
 
