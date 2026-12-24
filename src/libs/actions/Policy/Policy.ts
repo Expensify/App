@@ -1337,7 +1337,7 @@ function setWorkspaceApprovalMode(
         const {transactionViolations, isASAPSubmitBetaEnabled} = additionalData;
         const resolvedTransactionViolations: OnyxCollection<TransactionViolations> = transactionViolations ?? {};
         const affectedReports = ReportUtils.getAllPolicyReports(policyID).filter(
-            (report) => !!report && ReportUtils.isExpenseReport(report) && report?.statusNum === CONST.REPORT.STATUS_NUM.SUBMITTED,
+            (report) => !!report && ReportUtils.isExpenseOrBillReport(report) && report?.statusNum === CONST.REPORT.STATUS_NUM.SUBMITTED,
         );
 
         for (const report of affectedReports) {

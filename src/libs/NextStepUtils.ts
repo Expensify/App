@@ -231,11 +231,14 @@ function buildOptimisticNextStep(params: BuildOptimisticNextStepParams): ReportN
     const reimburserAccountID = getReimburserAccountID(policy);
     const {reimbursableSpend} = getMoneyRequestSpendBreakdown(report);
 
+    // Use the policy payer when one is set so optimistic payment steps match Auth.
+    // eslint-disable-next-line rulesdir/no-default-id-values -- actorAccountID uses -1 for an unspecified admin
+    const payerAccountID = policy?.achAccount?.reimburser ? reimburserAccountID : (policy?.ownerAccountID ?? -1);
+
     const nextStepFixOrPayExpense: ReportNextStep = {
         messageKey: shouldShowFixMessage ? CONST.NEXT_STEP.MESSAGE_KEY.WAITING_TO_FIX_ISSUES : CONST.NEXT_STEP.MESSAGE_KEY.WAITING_TO_PAY,
         icon: CONST.NEXT_STEP.ICONS.HOURGLASS,
-        // eslint-disable-next-line rulesdir/no-default-id-values
-        actorAccountID: shouldShowFixMessage ? ownerAccountID : (policy?.ownerAccountID ?? -1),
+        actorAccountID: shouldShowFixMessage ? ownerAccountID : payerAccountID,
     };
 
     const nextStepNoActionRequired: ReportNextStep = {
