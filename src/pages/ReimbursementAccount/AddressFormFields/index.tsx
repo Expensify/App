@@ -1,5 +1,3 @@
-import isCountryCode from '@components/DynamicForm/utils/isCountryCode';
-
 import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
 
 import CONST from '@src/CONST';
@@ -90,10 +88,6 @@ function AddressFormFields({
     shouldAllowCountryChange = true,
     forwardedFSClass,
 }: AddressFormProps) {
-    // Only a country code can limit the search. A saved code in lowercase, such as "ca", is passed on as saved, because the search lowercases it anyway, and changing it to upper case here would break the code on Turkish phones
-    const savedCountry = defaultValues?.country;
-    const searchCountry = savedCountry && isCountryCode(savedCountry.toUpperCase()) ? savedCountry : undefined;
-
     return (
         <AddressFields.Provider
             inputKeys={inputKeys}
@@ -108,7 +102,7 @@ function AddressFormFields({
                 <AddressFields.Street
                     translationKey={streetTranslationKey}
                     shouldKeepStateCode={shouldKeepStateCode}
-                    limitSearchesToCountry={shouldAllowCountryChange ? undefined : searchCountry}
+                    limitSearchesToCountry={shouldAllowCountryChange ? undefined : defaultValues?.country}
                     maxInputLength={CONST.FORM_CHARACTER_LIMIT}
                 />
                 <AddressFields.City containerStyles={cityContainerStyles} />

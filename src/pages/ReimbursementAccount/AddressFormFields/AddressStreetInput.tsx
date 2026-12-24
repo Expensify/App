@@ -17,7 +17,7 @@ type AddressStreetInputProps = {
     /** Whether a picked address fills the state with its code outside the US and Canada, for a caller that lists the states of other countries */
     shouldKeepStateCode?: boolean;
 
-    /** Country the address search suggests places in, for an address whose country cannot be changed. A saved code can be in lowercase, which the search accepts */
+    /** Country the address search suggests places in, for an address whose country cannot be changed. The saved country is passed as it is saved, in any case, since the search lowercases it */
     limitSearchesToCountry?: string;
 
     /** Longest street the user can type, in characters. No limit when not set. */

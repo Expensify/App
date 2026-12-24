@@ -72,7 +72,7 @@ type AddressSearchProps = ForwardedFSClassProps & {
     /** Customize the TextInput container */
     containerStyles?: StyleProp<ViewStyle>;
 
-    /** Should address search results be limited to specific country. A country code in either case, since the search lowercases it */
+    /** Should address search results be limited to specific country. A saved country is passed as it is saved, in any case, since the search lowercases it */
     limitSearchesToCountry?: string;
 
     /** Shows a current location button in suggestion list */
