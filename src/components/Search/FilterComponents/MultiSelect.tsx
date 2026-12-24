@@ -25,6 +25,9 @@ import {View} from 'react-native';
 
 import ListFilterView from './ListFilterViewWrapper';
 
+// Cover lists such as currencies while keeping large workspace lists off the typing path.
+const MAX_LOCAL_OPTIONS_WITHOUT_DEBOUNCE = 250;
+
 type MultiSelectItem<T> = {
     text: string;
     value: T;
@@ -147,7 +150,9 @@ function MultiSelect<T extends string>({
     const initialSelectedValues = useInitialValue(() => value.map((item) => item.value));
     const orderedItems = moveInitialSelectionToTop(items, initialSelectedValues);
 
-    const searchLower = debouncedSearchTerm.toLowerCase();
+    // Keep keyboard selection in sync with the query for small local lists.
+    const shouldDebounce = !!onSearchChange || items.length > MAX_LOCAL_OPTIONS_WITHOUT_DEBOUNCE;
+    const searchLower = (shouldDebounce ? debouncedSearchTerm : searchTerm).toLowerCase();
     // When onSearchChange is provided, the parent handles filtering (server-side search)
     const filteredItems =
         isSearchable && !onSearchChange
