@@ -22,7 +22,7 @@ import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/crea
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {ReportChangeApproverParamList} from '@libs/Navigation/types';
-import {getMemberAccountIDsForWorkspace, hasDynamicExternalWorkflow, isPendingDeletePolicy, isPolicyAdmin} from '@libs/PolicyUtils';
+import {getMemberAccountIDsForWorkspace, isApproverChangeBlockedByDynamicExternalWorkflow, isPendingDeletePolicy, isPolicyAdmin} from '@libs/PolicyUtils';
 import {
     canReassignAsApprover,
     getDisplayNameForParticipant,
@@ -74,8 +74,8 @@ function ReportReassignApproverPage({report, policy, isLoadingReportData}: Repor
         (isEmptyObject(policy) && !isLoadingReportData) ||
         (!isPolicyAdmin(policy) && !canMemberReassignApprover) ||
         isPendingDeletePolicy(policy) ||
-        // A dynamic external workflow picks the next approver, so no one can reassign the report to someone else.
-        hasDynamicExternalWorkflow(policy) ||
+        // A dynamic external workflow picks the next approver, so only users on the dewChangeApprover beta can reassign the report.
+        isApproverChangeBlockedByDynamicExternalWorkflow(policy, isBetaEnabled(CONST.BETAS.DEW_CHANGE_APPROVER)) ||
         !isMoneyRequestReport(report) ||
         isMoneyRequestReportPendingDeletion(report) ||
         !isProcessingReport(report) ||

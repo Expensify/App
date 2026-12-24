@@ -1688,6 +1688,7 @@ const CONST = {
         DEFAULT_ROOMS: 'defaultRooms',
         PREVENT_SPOTNANA_TRAVEL: 'preventSpotnanaTravel',
         TRAVEL_MEMBER_ACCESS: 'travelMemberAccess',
+        DEW_CHANGE_APPROVER: 'dewChangeApprover',
         REPORT_FIELDS_FEATURE: 'reportFieldsFeature',
         NETSUITE_USA_TAX: 'netsuiteUsaTax',
         IS_TRAVEL_VERIFIED: 'isTravelVerified',

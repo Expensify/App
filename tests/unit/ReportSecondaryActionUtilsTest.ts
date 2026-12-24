@@ -271,6 +271,53 @@ describe('getSecondaryAction', () => {
         jest.mocked(jest.requireMock<typeof PolicyUtils>('@libs/PolicyUtils').isPolicyAdmin).mockReturnValue(true);
     });
 
+    it.each([
+        [true, true],
+        [false, false],
+    ])(
+        'change approver visibility on a dynamic external workflow with the dewChangeApprover beta: admin=%s, own report with self-approval prevented=%s',
+        (isAdmin, isOwnReportWithSelfApprovalPrevented) => {
+            // Given an outstanding report on a dynamic external workflow, where the caller is the current approver but may not approve the report themselves
+            jest.mocked(jest.requireMock<typeof PolicyUtils>('@libs/PolicyUtils').isPolicyAdmin).mockReturnValue(isAdmin);
+            const report = createMock<Report>({
+                reportID: REPORT_ID,
+                type: CONST.REPORT.TYPE.EXPENSE,
+                stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                managerID: MANAGER_ACCOUNT_ID,
+                ownerAccountID: isOwnReportWithSelfApprovalPrevented ? MANAGER_ACCOUNT_ID : EMPLOYEE_ACCOUNT_ID,
+            });
+            const policy = createMock<Policy>({
+                approvalMode: CONST.POLICY.APPROVAL_MODE.DYNAMICEXTERNAL,
+                preventSelfApproval: isOwnReportWithSelfApprovalPrevented,
+            });
+
+            // When the caller, who is on the dewChangeApprover beta, opens the report menu
+            const actions = getSecondaryReportActions({
+                currentUserLogin: MANAGER_EMAIL,
+                currentUserAccountID: MANAGER_ACCOUNT_ID,
+                submitterLogin: EMPLOYEE_EMAIL,
+                managerLogin: undefined,
+                report,
+                chatReport,
+                reportTransactions: [],
+                originalTransaction: undefined,
+                violations: {},
+                bankAccountList: {},
+                policy,
+                rules: undefined,
+                policyApprovalRules: undefined,
+                cardList: undefined,
+                areStrictPolicyRulesEnabled: false,
+                isDEWChangeApproverBetaEnabled: true,
+            });
+
+            // Then the action stays available, because the beta lets admins and approvers add or reassign an approver even though the workflow picks the next one
+            expect(actions.includes(CONST.REPORT.SECONDARY_ACTIONS.CHANGE_APPROVER)).toBe(true);
+            jest.mocked(jest.requireMock<typeof PolicyUtils>('@libs/PolicyUtils').isPolicyAdmin).mockReturnValue(true);
+        },
+    );
+
     it('should always return default options', () => {
         const report = createMock<Report>({});
         const policy = createMock<Policy>({});

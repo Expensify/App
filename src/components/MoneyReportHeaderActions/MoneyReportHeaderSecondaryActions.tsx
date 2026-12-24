@@ -443,6 +443,7 @@ function MoneyReportHeaderSecondaryActionsInner({reportID, primaryAction, isRepo
         ? getSecondaryReportActions({
               areStrictPolicyRulesEnabled,
               isSingleExpenseTableViewEnabled,
+              isDEWChangeApproverBetaEnabled: isBetaEnabled(CONST.BETAS.DEW_CHANGE_APPROVER),
               currentUserLogin: currentUserLogin ?? '',
               currentUserAccountID: accountID,
               submitterLogin,

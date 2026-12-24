@@ -37,6 +37,7 @@ import {
     isSubmittingToSelf,
     getValidConnectedIntegration,
     hasDynamicExternalWorkflow,
+    isApproverChangeBlockedByDynamicExternalWorkflow,
     isArchivedOrPendingDeletePolicy,
     isGroupPolicy,
     isInstantSubmitEnabled,
@@ -1203,6 +1204,7 @@ function getSecondaryReportActions({
     cardList,
     areStrictPolicyRulesEnabled = true,
     isSingleExpenseTableViewEnabled = false,
+    isDEWChangeApproverBetaEnabled = false,
 }: {
     currentUserLogin: string;
     currentUserAccountID: number;
@@ -1230,6 +1232,7 @@ function getSecondaryReportActions({
     cardList: OnyxEntry<CardList>;
     areStrictPolicyRulesEnabled?: boolean;
     isSingleExpenseTableViewEnabled?: boolean;
+    isDEWChangeApproverBetaEnabled?: boolean;
 }): Array<ValueOf<typeof CONST.REPORT.SECONDARY_ACTIONS>> {
     const options: Array<ValueOf<typeof CONST.REPORT.SECONDARY_ACTIONS>> = [];
     const reportNameValuePairs = moveExpenseReportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${report.reportID}`];
@@ -1428,9 +1431,9 @@ function getSecondaryReportActions({
     });
     // A dynamic external workflow picks the next approver, so members, whose only change is a reassignment, cannot change it,
     // and admins can only bypass the approvers, which needs permission to approve the report.
-    const isDEWPolicy = hasDynamicExternalWorkflow(policy);
-    const canMemberChangeApprover = canReassignReportAsApprover && !isDEWPolicy;
-    const canAdminChangeApprover = isPolicyAdmin(policy) && (!isDEWPolicy || isAllowedToApproveExpenseReport(report, currentUserAccountID, policy));
+    const isApproverChangeBlocked = isApproverChangeBlockedByDynamicExternalWorkflow(policy, isDEWChangeApproverBetaEnabled);
+    const canMemberChangeApprover = canReassignReportAsApprover && !isApproverChangeBlocked;
+    const canAdminChangeApprover = isPolicyAdmin(policy) && (!isApproverChangeBlocked || isAllowedToApproveExpenseReport(report, currentUserAccountID, policy));
     if (isExpenseReportUtils(report) && isProcessingReportUtils(report) && (canAdminChangeApprover || canMemberChangeApprover) && isApprovalEnabled) {
         options.push(CONST.REPORT.SECONDARY_ACTIONS.CHANGE_APPROVER);
     }
