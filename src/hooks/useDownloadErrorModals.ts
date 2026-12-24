@@ -30,7 +30,7 @@ function useDownloadErrorModals() {
     };
 
     const showExportDownloadErrorModal = (error?: DownloadError) => {
-        if (error?.jsonCode !== CONST.HTTP_STATUS.REQUEST_ENTITY_TOO_LARGE && error?.httpStatus !== CONST.HTTP_STATUS.REQUEST_ENTITY_TOO_LARGE) {
+        if (error?.jsonCode !== CONST.JSON_CODE.REQUEST_ENTITY_TOO_LARGE && error?.httpStatus !== CONST.HTTP_STATUS.REQUEST_ENTITY_TOO_LARGE) {
             showDownloadErrorModal();
             return;
         }

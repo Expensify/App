@@ -1804,7 +1804,7 @@ describe('useSearchBulkActions - export options', () => {
             await exportCurrentView();
 
             // When the API reports the oversized export in the body rather than the status, which is how it answers a web download
-            failLastCSVExport({jsonCode: CONST.HTTP_STATUS.REQUEST_ENTITY_TOO_LARGE});
+            failLastCSVExport({jsonCode: CONST.JSON_CODE.REQUEST_ENTITY_TOO_LARGE});
 
             // Then the same actionable copy is shown
             expect(mockShowDecisionModal).toHaveBeenCalledWith(expect.objectContaining({title: 'exportDownload.failedTitle', prompt: 'exportDownload.tooLargeBody'}));
