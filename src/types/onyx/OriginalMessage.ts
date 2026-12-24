@@ -1602,6 +1602,9 @@ type OriginalMessageExportIntegration = {
      */
     reimbursableUrls?: string[];
 
+    /** Whether every record that the URLs link to already existed in the integration, so the export created none */
+    didReuseExistingRecords?: boolean;
+
     /**
      * A list of URLs to the Travel Billing Journal Entry records.
      * The key keeps the legacy spelling because it is stored in existing report actions.

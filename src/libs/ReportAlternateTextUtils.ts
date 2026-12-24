@@ -222,6 +222,7 @@ import {
 import {buildMentionedReportIDToNameMapFromReportNames, buildReportIDToNameMapFromReportNames} from './ReportIDToNameMapUtils';
 import {getReportName} from './ReportNameUtils';
 import {getReportTransactions} from './ReportTransactions';
+import {isThread} from './ReportTypeAndStatus';
 import {
     canUserPerformWriteAction,
     excludeParticipantsForDisplay,
@@ -268,7 +269,6 @@ import {
     isSelfDM as reportUtilsIsSelfDM,
     isSystemChat as isSystemChatUtil,
     isTaskReport,
-    isThread,
     shouldShowMarkAsDone,
 } from './ReportUtils';
 import {getAddExpensifyCardRuleMessage, getRemoveExpensifyCardRuleMessage, getUpdateExpensifyCardRuleMessage} from './SpendRuleChangeLogUtils';

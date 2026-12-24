@@ -13,6 +13,7 @@ import CONST from '@src/CONST';
 import ROUTES from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 import type {FileObject} from '@src/types/utils/Attachment';
+import type {WebDataTransferItem, WebDragEvent} from '@src/types/utils/PlatformTypes';
 
 import {useContext, useState} from 'react';
 
@@ -42,7 +43,7 @@ function useAttachmentPicker(reportID: string) {
         ComposerFocusManager.setReadyToFocus();
     };
 
-    const onFilesValidated = (files: FileObject[], dataTransferItems: DataTransferItem[]) => {
+    const onFilesValidated = (files: FileObject[], dataTransferItems: WebDataTransferItem[]) => {
         if (files.length === 0) {
             return;
         }
@@ -71,7 +72,7 @@ function useAttachmentPicker(reportID: string) {
 
     const {validateFiles, PDFValidationComponent} = useFilesValidation(onFilesValidated);
 
-    const pickAttachments = ({dragEvent, files}: {dragEvent?: DragEvent; files?: FileObject | FileObject[]}) => {
+    const pickAttachments = ({dragEvent, files}: {dragEvent?: WebDragEvent; files?: FileObject | FileObject[]}) => {
         if (isAttachmentPreviewActive) {
             return;
         }
@@ -110,7 +111,7 @@ function useAttachmentPicker(reportID: string) {
 
         const filteredItems =
             dataTransferItems.length > 0 && validIndices.length > 0
-                ? validIndices.reduce<DataTransferItem[]>((acc, index) => {
+                ? validIndices.reduce<WebDataTransferItem[]>((acc, index) => {
                       const item = dataTransferItems.at(index);
                       if (item) {
                           acc.push(item);
