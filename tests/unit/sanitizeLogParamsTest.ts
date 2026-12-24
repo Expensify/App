@@ -51,7 +51,8 @@ describe('sanitizeLogParams', () => {
                 cardCVV: '<redacted>',
                 cardMonth: '04',
                 cardYear: '2030',
-                addressZip: '94105',
+                // The billing ZIP is personal address data, so it's redacted along with the personal details keys.
+                addressZip: '<redacted>',
             },
         });
     });
@@ -171,6 +172,30 @@ describe('sanitizeLogParams', () => {
     it('redacts sensitive keys nested inside arrays', () => {
         const result = sanitizeLogParams({cards: [{cardNumber: '4111111111111111'}, {cardNumber: '5500000000000004'}]});
         expect(result).toEqual({cards: [{cardNumber: '<redacted>'}, {cardNumber: '<redacted>'}]});
+    });
+
+    it('redacts private personal details sent by UpdatePrivatePersonalDetails', () => {
+        // Given the personal details params, which carry the user's legal name, DOB, phone and address
+        const params = {
+            legalFirstName: 'Jane',
+            legalLastName: 'Doe',
+            dob: '1990-01-01',
+            phoneNumber: '+15555555555',
+            addressStreet: '123 Main St',
+            addressStreet2: 'Apt 4B',
+            addressCity: 'Springfield',
+            addressState: 'IL',
+            addressProvince: '',
+            addressZip: '62701',
+            addressCountry: 'US',
+            validateCode: '123456',
+        };
+
+        // When the API logger sanitizes them
+        const result = sanitizeLogParams(params);
+
+        // Then none of the personal values reach the logs
+        expect(result).toEqual(Object.fromEntries(Object.keys(params).map((key) => [key, '<redacted>'])));
     });
 
     it('stops recursing past the max depth', () => {
