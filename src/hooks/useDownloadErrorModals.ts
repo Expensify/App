@@ -35,7 +35,7 @@ function useDownloadErrorModals() {
             return;
         }
         showDecisionModal({
-            title: translate('exportDownload.failedTitle'),
+            title: translate('common.downloadFailedTitle'),
             prompt: translate('exportDownload.tooLargeBody'),
             secondOptionText: translate('common.buttonConfirm'),
         });

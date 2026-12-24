@@ -1796,7 +1796,7 @@ describe('useSearchBulkActions - export options', () => {
             failLastCSVExport({httpStatus: CONST.HTTP_STATUS.REQUEST_ENTITY_TOO_LARGE});
 
             // Then the actionable oversized copy is shown, because the generic download error gives the user nothing to act on
-            expect(mockShowDecisionModal).toHaveBeenCalledWith(expect.objectContaining({title: 'exportDownload.failedTitle', prompt: 'exportDownload.tooLargeBody'}));
+            expect(mockShowDecisionModal).toHaveBeenCalledWith(expect.objectContaining({title: 'common.downloadFailedTitle', prompt: 'exportDownload.tooLargeBody'}));
         });
 
         it('tells the user to narrow the selection when the oversized error comes back as a jsonCode on HTTP 200', async () => {
@@ -1807,7 +1807,7 @@ describe('useSearchBulkActions - export options', () => {
             failLastCSVExport({jsonCode: CONST.JSON_CODE.REQUEST_ENTITY_TOO_LARGE});
 
             // Then the same actionable copy is shown
-            expect(mockShowDecisionModal).toHaveBeenCalledWith(expect.objectContaining({title: 'exportDownload.failedTitle', prompt: 'exportDownload.tooLargeBody'}));
+            expect(mockShowDecisionModal).toHaveBeenCalledWith(expect.objectContaining({title: 'common.downloadFailedTitle', prompt: 'exportDownload.tooLargeBody'}));
         });
 
         it('keeps the generic download error for a failure that is not an oversized export', async () => {
@@ -3454,7 +3454,7 @@ describe('useSearchBulkActions - export options', () => {
             failLastCSVExport({httpStatus: CONST.HTTP_STATUS.REQUEST_ENTITY_TOO_LARGE});
 
             // Then the settlement export shows the same actionable copy as the other CSV exports, since it hits the same backend cap.
-            expect(mockShowDecisionModal).toHaveBeenCalledWith(expect.objectContaining({title: 'exportDownload.failedTitle', prompt: 'exportDownload.tooLargeBody'}));
+            expect(mockShowDecisionModal).toHaveBeenCalledWith(expect.objectContaining({title: 'common.downloadFailedTitle', prompt: 'exportDownload.tooLargeBody'}));
         });
 
         it('does not offer the settlement CSV under "select all matching"', async () => {
