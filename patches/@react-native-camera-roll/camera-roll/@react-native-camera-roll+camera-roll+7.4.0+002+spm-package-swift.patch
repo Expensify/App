@@ -1,0 +1,70 @@
+diff --git a/node_modules/@react-native-camera-roll/camera-roll/Package.swift b/node_modules/@react-native-camera-roll/camera-roll/Package.swift
+new file mode 100644
+index 0000000..7d938d1
+--- /dev/null
++++ b/node_modules/@react-native-camera-roll/camera-roll/Package.swift
+@@ -0,0 +1,43 @@
++// swift-tools-version: 6.0
++
++import PackageDescription
++
++let package = Package(
++    name: "react-native-cameraroll",
++    platforms: [.iOS(.v15)],
++    products: [
++        .library(name: "react-native-cameraroll", targets: ["react-native-cameraroll"]),
++    ],
++    // Paths are relative to the symlink React Native creates in the app's ios/build/generated/autolinking/libs.
++    dependencies: [
++        .package(name: "ReactNative", path: "../../../../xcframeworks"),
++        .package(name: "React-GeneratedCode", path: "../../../ios"),
++    ],
++    targets: [
++        .target(
++            name: "react-native-cameraroll",
++            dependencies: [
++                .product(name: "ReactHeaders", package: "ReactNative"),
++                .product(name: "ReactNativeHeaders", package: "ReactNative"),
++                .product(name: "ReactNativeDependenciesHeaders", package: "ReactNative"),
++                .product(name: "ReactAppHeaders", package: "React-GeneratedCode"),
++            ],
++            path: "ios",
++            exclude: ["RNCCameraRoll.xcodeproj", "RNCCameraroll.xcworkspace", "RNCCameraroll.podspec"],
++            publicHeadersPath: ".",
++            // A CocoaPods build of this library gets the same defines.
++            // Without RCT_NEW_ARCH_ENABLED the library compiles its old architecture code paths.
++            cSettings: [
++                .define("RCT_NEW_ARCH_ENABLED", to: "1"),
++                .define("DEBUG", .when(configuration: .debug)),
++                .define("NDEBUG", .when(configuration: .release)),
++            ],
++            cxxSettings: [
++                .define("RCT_NEW_ARCH_ENABLED", to: "1"),
++                .define("DEBUG", .when(configuration: .debug)),
++                .define("NDEBUG", .when(configuration: .release)),
++            ]
++        ),
++    ],
++    cxxLanguageStandard: .cxx20
++)
+diff --git a/node_modules/@react-native-camera-roll/camera-roll/package.json b/node_modules/@react-native-camera-roll/camera-roll/package.json
+index caaf62b..d34fdb7 100644
+--- a/node_modules/@react-native-camera-roll/camera-roll/package.json
++++ b/node_modules/@react-native-camera-roll/camera-roll/package.json
+@@ -15,6 +15,7 @@
+     "android/",
+     "ios/",
+     "react-native-cameraroll.podspec",
++    "Package.swift",
+     "README.md"
+   ],
+   "scripts": {
+@@ -164,5 +165,8 @@
+   "repository": {
+     "type": "git",
+     "url": "https://github.com/react-native-cameraroll/react-native-cameraroll.git"
++  },
++  "swiftpmConfig": {
++    "name": "react-native-cameraroll"
+   }
+ }
