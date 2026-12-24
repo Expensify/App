@@ -886,8 +886,9 @@ function getTagForDisplay(transaction: OnyxEntry<Pick<Transaction, 'tag'>>, tagI
 }
 
 /**
- * Decides whether an unreported expense without an IOU action (a legacy expense) belongs to the current user.
+ * Decides whether an unreported expense belongs to the current user.
  * Only the owner sees an unreported expense, except a managed card expense, which admins also see on their card feeds.
+ * So a managed card expense belongs to the current user only when they hold its card.
  */
 function isUnreportedTransactionOwnedByCurrentUser(transaction: OnyxEntry<Pick<Transaction, 'managedCard'>>, isCardHeldByCurrentUser: boolean): boolean {
     return !isManagedCardTransaction(transaction) || isCardHeldByCurrentUser;

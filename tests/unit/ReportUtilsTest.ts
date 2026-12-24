@@ -9014,6 +9014,26 @@ describe('ReportUtils', () => {
             expect(canMove).toBe(false);
         });
 
+        it('should not let a card admin move an unreported managed card expense whose action was deleted', async () => {
+            // Given an unreported managed card expense of another member whose track action was deleted
+            const {selfDMReport, workspace, transaction, trackExpenseAction} = await setUpTrackedExpenseOfMember(98104, true);
+            const deletedTrackExpenseAction = {...trackExpenseAction, message: [{type: CONST.REPORT.MESSAGE.TYPE.TEXT, text: '', html: ''}]};
+
+            // When checking whether the admin can change the report of the expense
+            const canMove = canEditFieldOfMoneyRequest({
+                rules: undefined,
+                reportAction: deletedTrackExpenseAction,
+                fieldToEdit: CONST.EDIT_REQUEST_FIELD.REPORT,
+                transaction,
+                report: selfDMReport,
+                policy: workspace,
+                reportNameValuePairs: undefined,
+            });
+
+            // Then moving is not offered, because a deleted expense cannot be moved
+            expect(canMove).toBe(false);
+        });
+
         it('should still let a policy admin edit an expense on an unapproved invoice report', async () => {
             // Invoice reports are workspace reports, so restricting admin rights to reported expenses must not strip
             // them here. Dynamic External Workflow is set deliberately because only the admin check short-circuits

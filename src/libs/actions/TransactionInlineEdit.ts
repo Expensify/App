@@ -33,12 +33,15 @@ import {
     isExpenseUnreported,
     isPerDiemRequest,
     isScanning,
+    isTransactionOwner,
+    isUnreportedTransactionOwnedByCurrentUser,
 } from '@libs/TransactionUtils';
 import {getInlineMerchantErrorMessage} from '@libs/ValidationUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {
+    CardList,
     IntroSelected,
     PersonalDetailsList,
     Policy,
@@ -123,6 +126,9 @@ type TransactionEditPermissionsParams = {
     reportNameValuePairs?: OnyxCollection<ReportNameValuePairs>;
 
     originalTransaction?: OnyxEntry<Transaction>;
+
+    /** The viewer's cards, which tell whether an unreported card expense is theirs. Edits stay off until it is loaded. */
+    cardList?: OnyxEntry<CardList>;
 
     /** When true, all editing is disabled regardless of permissions. */
     disabled?: boolean;
@@ -426,6 +432,7 @@ function resolveTransactionEditPermissions({
     chatReportNVP,
     reportNameValuePairs,
     originalTransaction,
+    cardList,
     disabled,
     shouldSelectPolicyForUnreported,
 }: Omit<TransactionEditPermissionsParams, 'rules'>): RuleDependent<TransactionEditPermissions> {
@@ -449,12 +456,12 @@ function resolveTransactionEditPermissions({
     }
 
     // Matches MoneyRequestView's canEdit.
-    // For unreported expenses, parentReportAction may not be loaded; they are
-    // always editable by the owner.
-    const canEdit =
-        isUnreported ||
-        (isMoneyRequestAction(parentReportAction) &&
-            resolveCanEditMoneyRequest(parentReportAction, transaction, isChatReportArchived, parentReport, policy, parentReportActions, false, reportNameValuePairs));
+    // For unreported expenses, parentReportAction may not be loaded, so their owner comes from the card list.
+    // An unreported managed card expense is only editable by its cardholder, as Auth rejects a card admin.
+    const canEdit = isUnreported
+        ? isUnreportedTransactionOwnedByCurrentUser(transaction, isTransactionOwner(transaction, cardList))
+        : isMoneyRequestAction(parentReportAction) &&
+          resolveCanEditMoneyRequest(parentReportAction, transaction, isChatReportArchived, parentReport, policy, parentReportActions, false, reportNameValuePairs);
     // A function still depends on the rules, so only a settled false returns early.
     if (canEdit === false) {
         return NO_EDIT;
