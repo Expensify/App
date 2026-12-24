@@ -1,6 +1,7 @@
 import {cleanup, fireEvent, render, screen, within} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
+import {CurrentUserPersonalDetailsProvider} from '@components/CurrentUserPersonalDetailsProvider';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import FlatNavSpendSections from '@components/Navigation/FlatNavigationBar/FlatNavSpendSections';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
@@ -122,7 +123,7 @@ type BarProps = {
 
 function Sections({isSearchSelected = true, isVisuallyCollapsed = false}: BarProps) {
     return (
-        <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
+        <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, CurrentUserPersonalDetailsProvider]}>
             <FlatNavSpendSections
                 isSearchSelected={isSearchSelected}
                 isVisuallyCollapsed={isVisuallyCollapsed}
@@ -700,6 +701,49 @@ describe('FlatNavSpendSections', () => {
 
             // Then My reports opens again, since the row of a section that is not on screen returns to where the user left it
             expect(jest.mocked(navigateToFlatNavItem).mock.calls.at(0)?.at(0)).toMatchObject({key: SEARCH_KEYS.MY_REPORTS});
+        });
+
+        describe('while the role of the user is not confirmed', () => {
+            beforeEach(async () => {
+                // Given policies that lack their members, so the Reports section leaves out My reports, and OpenSearchPage
+                // has not returned yet to confirm the user really lost the role
+                jest.mocked(useSearchTypeMenuSectionsForNavigation).mockReturnValue([
+                    {
+                        translationPath: 'search.tabs.expenseReports',
+                        menuItems: ALL_KEYS.filter((key) => key !== SEARCH_KEYS.MY_REPORTS).map((key) => suggestedSearches[key]),
+                    },
+                    {translationPath: 'search.savedSearchesMenuItemTitle', menuItems: []},
+                ]);
+                await Onyx.set(ONYXKEYS.SESSION, {accountID: 1});
+                await Onyx.set(ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA, null);
+                await Onyx.set(ONYXKEYS.FLAT_NAV_LAST_SEARCH_KEY_BY_SECTION, {[FLAT_NAV.SECTION.REPORTS]: SEARCH_KEYS.MY_REPORTS});
+            });
+
+            it('should reopen the remembered My reports from the Reports row when coming from another section', async () => {
+                // Given the user left Reports on My reports and is now on Awaiting export
+                mockCurrentSearchKey = SEARCH_KEYS.EXPORT;
+                await renderSections();
+
+                // When the Reports row is pressed
+                fireEvent.press(getRow(REPORTS()));
+
+                // Then My reports opens, so a stale role doesn't replace the remembered search with all reports for good
+                expect(navigateToFlatNavItem).toHaveBeenCalledTimes(1);
+                expect(jest.mocked(navigateToFlatNavItem).mock.calls.at(0)?.at(0)).toMatchObject({key: SEARCH_KEYS.MY_REPORTS});
+            });
+
+            it('should open all reports from the Reports row while My reports is on screen', async () => {
+                // Given the user is on the remembered My reports
+                mockCurrentSearchKey = SEARCH_KEYS.MY_REPORTS;
+                await renderSections();
+
+                // When the Reports row is pressed
+                fireEvent.press(getRow(REPORTS()));
+
+                // Then all reports open, since the row is the only way back to them and keeping My reports would trap the user
+                expect(navigateToFlatNavItem).toHaveBeenCalledTimes(1);
+                expect(jest.mocked(navigateToFlatNavItem).mock.calls.at(0)?.at(0)).toMatchObject({key: SEARCH_KEYS.REPORTS});
+            });
         });
 
         it('should do nothing when the Reports row is pressed on all reports', async () => {
