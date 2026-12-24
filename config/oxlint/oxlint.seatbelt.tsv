@@ -380,7 +380,6 @@
 "../../src/libs/actions/IOU/DeleteMoneyRequest.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/libs/actions/IOU/DeleteMoneyRequest.ts"	"no-restricted-syntax"	1
 "../../src/libs/actions/IOU/Duplicate.ts"	"no-restricted-syntax"	2
-"../../src/libs/actions/IOU/Duplicate.ts"	"oxc/no-accumulating-spread"	1
 "../../src/libs/actions/IOU/Hold.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	3
 "../../src/libs/actions/IOU/Hold.ts"	"no-restricted-syntax"	2
 "../../src/libs/actions/IOU/index.ts"	"rulesdir/no-onyx-connect"	7
@@ -575,7 +574,6 @@
 "../../src/libs/ShortcutManager/index.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../src/libs/SidebarUtils.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../src/libs/telemetry/TelemetrySynchronizer.ts"	"rulesdir/no-direct-personal-details-list"	1
-"../../src/libs/TransactionUtils/duplicates.ts"	"unicorn/prefer-array-flat-map"	1
 "../../src/libs/TransactionUtils/index.ts"	"import/no-cycle"	2
 "../../src/libs/Violations/ViolationsUtils.ts"	"no-restricted-syntax"	1
 "../../src/libs/WorkspacesSettingsUtils.ts"	"@typescript-eslint/no-unsafe-type-assertion"	2
