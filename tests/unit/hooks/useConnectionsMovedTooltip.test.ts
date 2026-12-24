@@ -19,6 +19,14 @@ jest.mock('@libs/actions/Welcome', () => ({dismissProductTraining: jest.fn()}));
 jest.mock('@hooks/useBeforeRemove', () => jest.fn());
 jest.mock('@hooks/useLocalize', () => () => ({translate: (key: string) => key}));
 
+let mockShouldUseNarrowLayout = false;
+let mockIsFocused = true;
+jest.mock('@hooks/useResponsiveLayout', () => () => ({shouldUseNarrowLayout: mockShouldUseNarrowLayout}));
+jest.mock('@react-navigation/native', () => ({
+    ...jest.requireActual<typeof import('@react-navigation/native')>('@react-navigation/native'),
+    useIsFocused: () => mockIsFocused,
+}));
+
 function ConnectionsTooltip({navigateToConnections}: {navigateToConnections: () => void}) {
     const {renderTooltipContent, hideTooltip} = useConnectionsMovedTooltip(true, SCREENS.WORKSPACE.CATEGORIES, false, true);
     return renderTooltipContent(() => {
@@ -30,6 +38,8 @@ function ConnectionsTooltip({navigateToConnections}: {navigateToConnections: () 
 describe('useConnectionsMovedTooltip', () => {
     beforeEach(() => {
         jest.mocked(dismissProductTraining).mockClear();
+        mockShouldUseNarrowLayout = false;
+        mockIsFocused = true;
     });
 
     it('should hide and dismiss the tooltip when the user is already on Connections', () => {
@@ -75,6 +85,32 @@ describe('useConnectionsMovedTooltip', () => {
 
         // Then the existing navigation shortcut is preserved without recording a close-button dismissal
         expect(navigateToConnections).toHaveBeenCalledTimes(1);
+        expect(dismissProductTraining).not.toHaveBeenCalled();
+    });
+
+    it('should not show the tooltip over a page opened from the workspace menu on narrow layouts', () => {
+        // Given a narrow layout where Categories was opened directly, so the workspace menu is mounted but covered by Categories
+        mockShouldUseNarrowLayout = true;
+        mockIsFocused = false;
+
+        // When the workspace menu renders
+        const {result} = renderHook(() => useConnectionsMovedTooltip(true, SCREENS.WORKSPACE.CATEGORIES, false, true));
+
+        // Then the tooltip is not drawn over Categories, and it is not dismissed so it can still show once the menu is on screen
+        expect(result.current.shouldShowTooltip).toBe(false);
+        expect(dismissProductTraining).not.toHaveBeenCalled();
+    });
+
+    it('should show the tooltip on narrow layouts while the workspace menu is on screen', () => {
+        // Given a narrow layout where the workspace menu itself is the focused screen
+        mockShouldUseNarrowLayout = true;
+        mockIsFocused = true;
+
+        // When the workspace menu renders
+        const {result} = renderHook(() => useConnectionsMovedTooltip(true, SCREENS.WORKSPACE.INITIAL, false, true));
+
+        // Then the tooltip shows under Connections, which is visible in the menu
+        expect(result.current.shouldShowTooltip).toBe(true);
         expect(dismissProductTraining).not.toHaveBeenCalled();
     });
 });

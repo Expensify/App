@@ -6,6 +6,7 @@ import Text from '@components/Text';
 import useBeforeRemove from '@hooks/useBeforeRemove';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
+import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -16,6 +17,7 @@ import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 
+import {useIsFocused} from '@react-navigation/native';
 import React, {useEffect, useRef} from 'react';
 import {View} from 'react-native';
 
@@ -29,7 +31,11 @@ function useConnectionsMovedTooltip(shouldShow: boolean, activeRoute: string | u
     const StyleUtils = useStyleUtils();
     const {translate} = useLocalize();
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['Close']);
-    const {shouldShowProductTrainingTooltip, hideProductTrainingTooltip} = useProductTrainingContext(CONST.PRODUCT_TRAINING_TOOLTIP_NAMES.CONNECTIONS_MOVED, shouldShow);
+    const {shouldUseNarrowLayout} = useResponsiveLayout();
+    const isFocused = useIsFocused();
+    // On narrow layouts the workspace menu stays mounted under the page opened from it, so only show the tooltip while the menu itself is on screen.
+    const isMenuVisible = !shouldUseNarrowLayout || isFocused;
+    const {shouldShowProductTrainingTooltip, hideProductTrainingTooltip} = useProductTrainingContext(CONST.PRODUCT_TRAINING_TOOLTIP_NAMES.CONNECTIONS_MOVED, shouldShow && isMenuVisible);
     const shownOnRouteRef = useRef<string | undefined>(undefined);
 
     useEffect(() => {
