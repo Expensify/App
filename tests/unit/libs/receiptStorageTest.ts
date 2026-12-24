@@ -110,13 +110,13 @@ describe('ReceiptStorage', () => {
             // so the rename fails and the file has to be copied across.
             const SOURCE = '/data/user/0/com.expensify.chat/cache/cropped.jpg';
             const DESTINATION = `${FOLDER}/receipt_1234.jpg`;
-            const PARTIAL_COPY = `${FOLDER}/1234.receipt-partial-copy`;
+            const PARTIAL_COPY = `${FOLDER}/.receipt-partial-copies/1234`;
 
             beforeEach(() => {
                 mockMv.mockImplementation((from: string) => (from === SOURCE ? Promise.reject(new Error('mv failed for unknown reasons')) : Promise.resolve()));
             });
 
-            it('copies the file beside the receipt, renames the copy into place, then removes the source', async () => {
+            it('copies the file into the partial copies folder, renames the copy into place, then removes the source', async () => {
                 // Given a picked file that can't be renamed into the receipts folder
                 // When it is adopted
                 const name = await ReceiptStorage.adopt(`file://${SOURCE}`, 'receipt.jpg');
@@ -404,6 +404,7 @@ describe('ReceiptStorage', () => {
     describe('sweeping leftovers from an interrupted swap', () => {
         const RECEIPT = 'CAM-1.jpg';
         const PENDING_SWAPS = `${FOLDER}/.pending-receipt-swaps`;
+        const PARTIAL_COPIES = `${FOLDER}/.receipt-partial-copies`;
 
         /** The sweep runs once per launch, so a test that wants to watch it needs a module that has not swept yet. */
         function loadFreshStorage(): ReceiptStorageType {
@@ -443,6 +444,124 @@ describe('ReceiptStorage', () => {
             });
             return existing;
         }
+
+        it('removes the copies a killed adoption left in the partial copies folder, without listing the receipts', async () => {
+            // Given a launch after the app was killed while an adoption was copying a picked file across filesystems
+            const storage = loadFreshStorage();
+            setUpFakeDisk([FOLDER, PARTIAL_COPIES, `${PARTIAL_COPIES}/5678`]);
+
+            // When the startup sweep runs
+            await runStartupSweep(storage);
+
+            // Then the folder of partial copies is removed, so the half-written copy doesn't stay in durable storage,
+            // and the receipts folder itself is never listed
+            expect(mockUnlink).toHaveBeenCalledWith(PARTIAL_COPIES);
+            expect(mockLs).not.toHaveBeenCalledWith(FOLDER);
+        });
+
+        it('lets the sweep finish before an adoption copies into the partial copies folder, then creates the folder again', async () => {
+            // Given a launch with a copy a killed adoption left behind, and a picked file that can't be renamed into the receipts folder,
+            // on a disk where removing a folder removes what is in it and a copy fails when its folder is missing
+            const storage = loadFreshStorage();
+            const source = '/data/user/0/com.expensify.chat/cache/cropped.jpg';
+            const folders = new Set([FOLDER, PARTIAL_COPIES]);
+            const existing = setUpFakeDisk([FOLDER, PARTIAL_COPIES, `${PARTIAL_COPIES}/5678`, source]);
+            const parentOf = (path: string) => path.slice(0, path.lastIndexOf('/'));
+            mockIsDir.mockImplementation((path: string) => Promise.resolve(folders.has(path)));
+            mockMkdir.mockImplementation((path: string) => {
+                folders.add(path);
+                existing.add(path);
+                return Promise.resolve();
+            });
+            mockUnlink.mockImplementation((path: string) => {
+                for (const entry of existing) {
+                    if (entry === path || entry.startsWith(`${path}/`)) {
+                        existing.delete(entry);
+                    }
+                }
+                folders.delete(path);
+                return Promise.resolve();
+            });
+            mockMv.mockImplementation((from: string, to: string) => {
+                if (from === source) {
+                    return Promise.reject(new Error('mv failed for unknown reasons'));
+                }
+                existing.delete(from);
+                existing.add(to);
+                return Promise.resolve();
+            });
+            mockCp.mockImplementation((from: string, to: string) => {
+                if (!folders.has(parentOf(to))) {
+                    return Promise.reject(new Error(`Destination directory of '${to}' does not exist`));
+                }
+                existing.add(to);
+                return Promise.resolve();
+            });
+
+            // When the file is adopted before the startup sweep has run
+            await expect(storage.adopt(`file://${source}`, 'receipt.jpg')).resolves.toBe('receipt_1234.jpg');
+
+            // Then the leftovers go first, the folder is created again, and only then is the new copy written and renamed into place
+            const sweepIndex = mockUnlink.mock.calls.findIndex(([path]) => path === PARTIAL_COPIES);
+            expect(sweepIndex).toBeGreaterThanOrEqual(0);
+            expect(mockMkdir).toHaveBeenCalledWith(PARTIAL_COPIES);
+            expect(mockCp).toHaveBeenCalledWith(source, `${PARTIAL_COPIES}/1234`);
+            const sweptAt = mockUnlink.mock.invocationCallOrder.at(sweepIndex) ?? Number.MAX_SAFE_INTEGER;
+            const createdAt = mockMkdir.mock.invocationCallOrder.at(0) ?? Number.MAX_SAFE_INTEGER;
+            expect(sweptAt).toBeLessThan(createdAt);
+            expect(createdAt).toBeLessThan(mockCp.mock.invocationCallOrder.at(0) ?? 0);
+            expect(existing.has(`${PARTIAL_COPIES}/5678`)).toBe(false);
+            expect(existing.has(`${FOLDER}/receipt_1234.jpg`)).toBe(true);
+        });
+
+        it('keeps an adoption waiting until the partial copies are removed, even when the rest of the sweep fails first', async () => {
+            // Given a launch where listing the pending swaps fails at once, while removing a killed adoption's partial copies is still running
+            const storage = loadFreshStorage();
+            const source = '/data/user/0/com.expensify.chat/cache/cropped.jpg';
+            const existing = setUpFakeDisk([FOLDER, PENDING_SWAPS, PARTIAL_COPIES, `${PARTIAL_COPIES}/5678`, source]);
+            mockLs.mockRejectedValue(new Error('Cannot read directory'));
+            let finishRemoval: () => void = () => {};
+            mockUnlink.mockImplementation((path: string) => {
+                if (path !== PARTIAL_COPIES) {
+                    existing.delete(path);
+                    return Promise.resolve();
+                }
+                return new Promise<void>((resolve) => {
+                    finishRemoval = () => {
+                        for (const entry of existing) {
+                            if (entry === path || entry.startsWith(`${path}/`)) {
+                                existing.delete(entry);
+                            }
+                        }
+                        resolve();
+                    };
+                });
+            });
+            mockMv.mockImplementation((from: string, to: string) => {
+                if (from === source || !existing.has(from)) {
+                    return Promise.reject(new Error('mv failed for unknown reasons'));
+                }
+                existing.delete(from);
+                existing.add(to);
+                return Promise.resolve();
+            });
+            mockCp.mockImplementation((from: string, to: string) => {
+                existing.add(to);
+                return Promise.resolve();
+            });
+
+            // When a file is adopted across filesystems before the removal finishes
+            const adoption = storage.adopt(`file://${source}`, 'receipt.jpg');
+            await new Promise<void>((resolve) => {
+                setImmediate(resolve);
+            });
+
+            // Then nothing is copied while the removal could still delete it, and the adoption goes through once the removal is done
+            expect(mockCp).not.toHaveBeenCalled();
+            finishRemoval();
+            await expect(adoption).resolves.toBe('receipt_1234.jpg');
+            expect(existing.has(`${FOLDER}/receipt_1234.jpg`)).toBe(true);
+        });
 
         it('never waits on the swap that asked for it, since `overwrite` registers itself before awaiting the sweep', async () => {
             // Given a receipt a swap the app died in left only under its backup name

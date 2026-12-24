@@ -28,8 +28,9 @@ const BACKUP_SUFFIX = '.receipt-swap-backup';
 // while it runs, so the sweep lists this folder of pending swaps instead.
 const PENDING_SWAPS_FOLDER = '.pending-receipt-swaps';
 
-// The temporary file a cross-filesystem adoption copies into before renaming it onto the receipt's name.
-const PARTIAL_COPY_SUFFIX = '.receipt-partial-copy';
+// A cross-filesystem adoption copies into this folder before renaming the copy onto the receipt's name. Keeping the
+// copies in their own folder lets the startup sweep remove the ones a killed app left behind without listing receipts.
+const PARTIAL_COPIES_FOLDER = '.receipt-partial-copies';
 
 const swapsInFlight = new Map<string, Promise<unknown>>();
 
@@ -93,6 +94,18 @@ async function discardLeftover(path: string): Promise<boolean> {
     }
 }
 
+/**
+ * Picks a temporary name for an adoption's copy. It does not build on the receipt's name, because a long picked file
+ * name plus a suffix can pass the 255-byte filename limit even when the receipt's own name fits.
+ */
+async function preparePartialCopyPath(folder: string): Promise<string> {
+    // The startup sweep deletes the partial copies folder, so a copy is only written there once the sweep is done.
+    await whenLeftoversSwept(folder);
+    const partialCopiesDir = `${folder}/${PARTIAL_COPIES_FOLDER}`;
+    await ensureDirectory(partialCopiesDir);
+    return `${partialCopiesDir}/${rand64()}`;
+}
+
 type MoveIntoFolderOptions = {
     /** The destination is a swap's staged file, which is never read as a receipt and which the startup sweep removes after a crash. */
     isStagedSwapFile?: boolean;
@@ -114,13 +127,10 @@ async function moveIntoFolder(sourcePath: string, destinationPath: string, {isSt
         }
     }
 
-    // A receipt name must never hold a partial file, so an adoption copies into a temporary file in the same folder and
-    // renames it into place. The temporary name does not build on the receipt's: a long picked file name plus a suffix
-    // can pass the 255-byte filename limit even when the receipt's own name fits.
-    // A staged swap file takes the copy directly: the swap only renames it onto the receipt once the copy is complete,
-    // and the startup sweep knows its name, so a copy cut short when the app is killed is removed on the next launch.
-    const folder = destinationPath.slice(0, destinationPath.lastIndexOf('/'));
-    const copyPath = isStagedSwapFile ? destinationPath : `${folder}/${rand64()}${PARTIAL_COPY_SUFFIX}`;
+    // A receipt name must never hold a partial file, so an adoption copies into the partial copies folder and renames
+    // the copy into place. A staged swap file takes the copy directly: the swap only renames it onto the receipt once
+    // the copy is complete. Either way the startup sweep removes a copy cut short when the app is killed.
+    const copyPath = isStagedSwapFile ? destinationPath : await preparePartialCopyPath(destinationPath.slice(0, destinationPath.lastIndexOf('/')));
     try {
         await ReactNativeBlobUtil.fs.cp(sourcePath, copyPath);
         if (!isStagedSwapFile) {
@@ -292,10 +302,18 @@ async function sweepInterruptedSwaps(dir: string) {
     );
 }
 
+async function sweepInterruptedWork(dir: string) {
+    // Adoptions wait for this sweep before they copy into the partial copies folder, so whatever it holds now was left
+    // by an adoption that never finished. It is removed first, on its own, so the sweep can't finish, even by failing,
+    // while that removal is still running and could delete a copy an adoption has just started.
+    await discardLeftover(`${dir}/${PARTIAL_COPIES_FOLDER}`);
+    await sweepInterruptedSwaps(dir);
+}
+
 let leftoversSwept: Promise<void> | undefined;
 
 function whenLeftoversSwept(dir: string): Promise<void> {
-    leftoversSwept ??= sweepInterruptedSwaps(dir).catch((error: unknown) => {
+    leftoversSwept ??= sweepInterruptedWork(dir).catch((error: unknown) => {
         Log.warn('[ReceiptStorage] could not sweep leftover receipt copies', {error: error instanceof Error ? error.message : String(error)});
     });
     return leftoversSwept;

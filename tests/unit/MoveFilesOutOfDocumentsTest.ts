@@ -102,6 +102,63 @@ describe('MoveFilesOutOfDocuments migration (native)', () => {
         expect(mockFs.unlink).not.toHaveBeenCalledWith(OLD_ATTACHMENT_DIR);
     });
 
+    it('rewrites the records of the files that moved and keeps a file left behind on its old path when only some files move', async () => {
+        // Given two offline attachments in the old directory, where a.jpg moves to the new directory and b.jpg can't
+        mockFs.exists.mockImplementation((existsPath: string) => Promise.resolve(existsPath === OLD_ATTACHMENT_DIR || existsPath === NEW_ATTACHMENT_DIR));
+        mockFs.ls.mockImplementation(() => Promise.resolve(['a.jpg', 'b.jpg']));
+        mockFs.mv.mockImplementation((from: string) => (from === `${OLD_ATTACHMENT_DIR}/b.jpg` ? Promise.reject(new Error('move failed')) : Promise.resolve()));
+        await Onyx.set(`${ONYXKEYS.COLLECTION.ATTACHMENT}a`, {attachmentID: 'a', source: `${OLD_ATTACHMENT_DIR}/a.jpg`});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.ATTACHMENT}b`, {attachmentID: 'b', source: `${OLD_ATTACHMENT_DIR}/b.jpg`});
+        await waitForBatchedUpdates();
+
+        // When the migration runs
+        await MoveFilesOutOfDocuments();
+        await waitForBatchedUpdates();
+
+        // Then a.jpg's record follows its only copy into the new directory, so it still renders offline,
+        // b.jpg's record keeps pointing at the old directory where its only copy still is,
+        // and the old directory and the unset flag let the next launch finish the job
+        expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.ATTACHMENT}a`)).toEqual({attachmentID: 'a', source: `${NEW_ATTACHMENT_DIR}/a.jpg`});
+        expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.ATTACHMENT}b`)).toEqual({attachmentID: 'b', source: `${OLD_ATTACHMENT_DIR}/b.jpg`});
+        expect(mockFs.unlink).not.toHaveBeenCalledWith(OLD_ATTACHMENT_DIR);
+        expect(await getOnyxValue(ONYXKEYS.ATTACHMENT_RECORD_PATHS_MIGRATED)).toBeUndefined();
+    });
+
+    it('still rewrites the records when every file moved but the old directory could not be removed', async () => {
+        // Given an old directory whose file moves, but which can't be deleted afterwards
+        mockFs.exists.mockImplementation((existsPath: string) => Promise.resolve(existsPath === OLD_ATTACHMENT_DIR || existsPath === NEW_ATTACHMENT_DIR));
+        mockFs.ls.mockImplementation(() => Promise.resolve(['a.jpg']));
+        mockFs.unlink.mockImplementation((unlinkPath: string) => (unlinkPath === OLD_ATTACHMENT_DIR ? Promise.reject(new Error('unlink failed')) : Promise.resolve()));
+        await Onyx.set(`${ONYXKEYS.COLLECTION.ATTACHMENT}a`, {attachmentID: 'a', source: `${OLD_ATTACHMENT_DIR}/a.jpg`});
+        await waitForBatchedUpdates();
+
+        // When the migration runs
+        await MoveFilesOutOfDocuments();
+        await waitForBatchedUpdates();
+
+        // Then the record follows the file it moved, since the old directory no longer holds it
+        expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.ATTACHMENT}a`)).toEqual({attachmentID: 'a', source: `${NEW_ATTACHMENT_DIR}/a.jpg`});
+    });
+
+    it('finishes moving the files and records a partial run left behind on the next launch', async () => {
+        // Given a previous launch that moved a.jpg but left b.jpg and its record in the old directory
+        mockFs.exists.mockImplementation((existsPath: string) => Promise.resolve(existsPath === OLD_ATTACHMENT_DIR || existsPath === NEW_ATTACHMENT_DIR));
+        mockFs.ls.mockImplementation(() => Promise.resolve(['b.jpg']));
+        await Onyx.set(`${ONYXKEYS.COLLECTION.ATTACHMENT}a`, {attachmentID: 'a', source: `${NEW_ATTACHMENT_DIR}/a.jpg`});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.ATTACHMENT}b`, {attachmentID: 'b', source: `${OLD_ATTACHMENT_DIR}/b.jpg`});
+        await waitForBatchedUpdates();
+
+        // When the migration runs again and b.jpg moves this time
+        await MoveFilesOutOfDocuments();
+        await waitForBatchedUpdates();
+
+        // Then b.jpg's record follows it, the emptied old directory is removed, and the flag stops later launches from scanning again
+        expect(mockFs.mv).toHaveBeenCalledWith(`${OLD_ATTACHMENT_DIR}/b.jpg`, `${NEW_ATTACHMENT_DIR}/b.jpg`);
+        expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.ATTACHMENT}b`)).toEqual({attachmentID: 'b', source: `${NEW_ATTACHMENT_DIR}/b.jpg`});
+        expect(mockFs.unlink).toHaveBeenCalledWith(OLD_ATTACHMENT_DIR);
+        expect(await getOnyxValue(ONYXKEYS.ATTACHMENT_RECORD_PATHS_MIGRATED)).toBe(true);
+    });
+
     it('rewrites attachment record paths to the new cache directory and preserves their other fields', async () => {
         mockFs.exists.mockImplementation((existsPath: string) => Promise.resolve(existsPath === OLD_ATTACHMENT_DIR));
         await Onyx.set(`${ONYXKEYS.COLLECTION.ATTACHMENT}source1`, {attachmentID: 'source1', source: `${OLD_ATTACHMENT_DIR}/file.jpg`, remoteSource: 'https://example.com/file.jpg'});
