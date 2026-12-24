@@ -2,8 +2,8 @@ import {generateThumbnail} from '@pages/iou/request/step/IOURequestStepScan/crop
 
 const mockManipulate = jest.fn();
 const mockResize = jest.fn();
-const mockRenderAsync = jest.fn();
-const mockSaveAsync = jest.fn();
+const mockRenderAsync = jest.fn<Promise<unknown>, []>();
+const mockSaveAsync = jest.fn<Promise<unknown>, [unknown]>();
 const mockContextRelease = jest.fn();
 const mockImageRelease = jest.fn();
 
@@ -15,7 +15,7 @@ jest.mock('expo-image-manipulator', () => ({
                 resize: (size: unknown) => {
                     mockResize(size);
                     return {
-                        renderAsync: () => mockRenderAsync() as unknown,
+                        renderAsync: () => mockRenderAsync(),
                         release: () => {
                             mockContextRelease();
                         },
@@ -36,7 +36,7 @@ const THUMBNAIL_URI = 'file:///thumbnail.jpg';
 
 function buildRenderedImage() {
     return {
-        saveAsync: (options: unknown) => mockSaveAsync(options) as unknown,
+        saveAsync: (options: unknown) => mockSaveAsync(options),
         release: () => {
             mockImageRelease();
         },

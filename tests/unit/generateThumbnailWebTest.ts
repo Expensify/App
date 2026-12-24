@@ -1,5 +1,7 @@
 import {generateThumbnail} from '@pages/iou/request/step/IOURequestStepScan/cropImageToAspectRatio';
 
+import colors from '@styles/theme/colors';
+
 const mockLogWarn = jest.fn<void, [string]>();
 
 // Jest resolves `index.native.ts` first, so the web implementation is loaded by its explicit path.
@@ -23,7 +25,8 @@ describe('generateThumbnail (web)', () => {
     const mockDrawImage = jest.fn<void, [CanvasImageSource, number, number, number, number]>();
     const mockLoadPhoto = jest.fn<void, [string]>();
     const mockReleasePhoto = jest.fn<void, [string]>();
-    const mockContext = {drawImage: mockDrawImage, imageSmoothingQuality: 'low'};
+    const mockFillRect = jest.fn<void, [number, number, number, number]>();
+    const mockContext = {drawImage: mockDrawImage, fillRect: mockFillRect, fillStyle: '#000000', imageSmoothingQuality: 'low'};
     let encodedSizes: Array<[number, number]> = [];
     let photoSize = PHONE_PHOTO;
     let getContextSpy: jest.SpyInstance;
@@ -63,6 +66,7 @@ describe('generateThumbnail (web)', () => {
         photoSize = PHONE_PHOTO;
         encodedSizes = [];
         mockContext.imageSmoothingQuality = 'low';
+        mockContext.fillStyle = '#000000';
         Object.defineProperty(global, 'Image', {value: MockImage, configurable: true, writable: true});
         getContextSpy = jest.spyOn(HTMLCanvasElement.prototype, 'getContext');
         getContextSpy.mockReturnValue(mockContext);
@@ -134,6 +138,23 @@ describe('generateThumbnail (web)', () => {
         // Then it still gets a preview instead of an empty image
         expect(getDrawnSizes()).toEqual([[0, 0, 512, 1]]);
         expect(result).toBe(PREVIEW_URI);
+    });
+
+    it('puts a transparent receipt on a white background', async () => {
+        // Given a canvas that records the color of each fill and the order of the drawing steps
+        const steps: string[] = [];
+        mockFillRect.mockImplementationOnce((x, y, width, height) => {
+            steps.push(`fill ${mockContext.fillStyle} ${x},${y} ${width}x${height}`);
+        });
+        mockDrawImage.mockImplementationOnce(() => {
+            steps.push('draw');
+        });
+
+        // When a preview is made
+        await generateThumbnail(PHOTO_URI);
+
+        // Then the whole canvas is white before the photo goes on top, because JPEG has no transparency and dark text would disappear on black
+        expect(steps).toEqual([`fill ${colors.white} 0,0 512x683`, 'draw']);
     });
 
     it('moves on to the next photo when one cannot be loaded', async () => {

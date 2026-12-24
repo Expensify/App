@@ -1,5 +1,7 @@
 import {JPEG_QUALITY} from '@libs/fileDownload/FileUtils';
 
+import colors from '@styles/theme/colors';
+
 import CONST from '@src/CONST';
 
 import type RenderThumbnail from './types';
@@ -26,6 +28,9 @@ const renderThumbnail: RenderThumbnail = async (sourceUri, maxWidth) => {
         }
         // The default quality loses more of the small text when a phone photo shrinks to a sixth of its size
         context.imageSmoothingQuality = 'high';
+        // JPEG has no transparency, so a transparent PNG would get a black background that hides dark text
+        context.fillStyle = colors.white;
+        context.fillRect(0, 0, canvas.width, canvas.height);
         context.drawImage(image, 0, 0, canvas.width, canvas.height);
 
         // A data URL would put the receipt picture in the page markup, which FullStory records
