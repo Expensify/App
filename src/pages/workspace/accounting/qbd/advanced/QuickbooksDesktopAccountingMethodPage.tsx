@@ -2,6 +2,7 @@ import type {ListItem} from '@components/SelectionList/types';
 import SelectionScreen from '@components/SelectionScreen';
 import Text from '@components/Text';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -53,20 +54,23 @@ function QuickbooksDesktopAccountingMethodPage({policy}: WithPolicyConnectionsPr
     const selectAccountingMethod = (row: MenuListItem) => {
         if (row.value !== accountingMethod) {
             if (!policyID) {
-                return;
+                return false;
             }
             updateQuickbooksDesktopAccountingMethod(policyID, row.value, accountingMethod);
         }
         Navigation.goBack(ROUTES.POLICY_ACCOUNTING_QUICKBOOKS_DESKTOP_AUTO_SYNC.getRoute(policyID));
     };
 
+    const draft = useAccountingSelectionDraft(data, selectAccountingMethod);
+
     return (
         <SelectionScreen
             displayName="QuickbooksDesktopAccountingMethodPage"
             headerTitleAlreadyTranslated={translate('workspace.qbd.accountingMethods.label')}
             headerContent={headerContent}
-            data={data}
-            onSelectRow={selectAccountingMethod}
+            data={draft.data}
+            onSelectRow={draft.selectRow}
+            confirmButtonOptions={draft.confirmButtonOptions}
             initiallyFocusedOptionKey={data.find((mode) => mode.isSelected)?.keyForList}
             policyID={policyID}
             accessVariants={[CONST.POLICY.ACCESS_VARIANTS.ADMIN]}
