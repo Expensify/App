@@ -1,4 +1,8 @@
-import getPaidWisePaymentAmounts, {getLatestPaidWisePaymentAmounts, isLatestWiseReceiptAvailable} from '@components/WisePaymentSummary/utils/getPaidWisePaymentAmounts';
+import getPaidWisePaymentAmounts, {
+    getLatestPaidWisePaymentAmounts,
+    getLatestWiseSandboxTransferState,
+    isLatestWiseReceiptAvailable,
+} from '@components/WisePaymentSummary/utils/getPaidWisePaymentAmounts';
 
 import CONST from '@src/CONST';
 import type {ReportAction, ReportActions} from '@src/types/onyx';
@@ -110,6 +114,21 @@ describe('getPaidWisePaymentAmounts', () => {
             // When the payment details check for a receipt
             // Then Download receipt can show
             expect(isLatestWiseReceiptAvailable({[payment.reportActionID]: payment})).toBe(true);
+        });
+    });
+
+    describe('getLatestWiseSandboxTransferState', () => {
+        it.each([
+            [undefined, undefined, undefined],
+            [true, undefined, CONST.WISE.TRANSFER_STATE.INCOMING_PAYMENT_WAITING],
+            [true, CONST.WISE.TRANSFER_STATE.FUNDS_CONVERTED, CONST.WISE.TRANSFER_STATE.FUNDS_CONVERTED],
+        ])('reads %s sandbox payment with transfer state %s as %s', (isWiseSandbox, wiseTransferState, expected) => {
+            // Given a Wise payment that may have gone through the sandbox, with the transfer state the server copied from Wise's webhooks, if any
+            const payment = buildPayAction('1', '2026-11-05 10:00:00.000', {...wisePayment, isWiseSandbox, wiseTransferState});
+
+            // When the report header reads the sandbox transfer state
+            // Then a real payment has none, and a sandbox payment without a webhook yet waits for the money, where every transfer starts
+            expect(getLatestWiseSandboxTransferState({[payment.reportActionID]: payment})).toBe(expected);
         });
     });
 });

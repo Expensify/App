@@ -30,6 +30,9 @@ type ReportMetadata = {
 
     /** Highlight flags for transactions just added to this report, keyed `${transactionID}:${flaggedAt}`. */
     pendingNewTransactionIDs?: Record<string, true | null>;
+
+    /** Wise sandbox only: the payment simulation the server hasn't answered yet */
+    pendingWiseSimulation?: ValueOf<typeof CONST.WISE.SIMULATION_EVENT>;
 };
 
 export default ReportMetadata;

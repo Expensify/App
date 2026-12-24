@@ -15,11 +15,15 @@ import ROUTES from '@src/ROUTES';
 
 import React from 'react';
 
+import WiseSandboxTestToolButton from './WiseSandboxTestToolButton';
+import WiseSandboxTestToolCard from './WiseSandboxTestToolCard';
+
 type InReviewContentProps = {
+    bankAccountID: number;
     onDone: () => void;
 };
 
-function InReviewContent({onDone}: InReviewContentProps) {
+function InReviewContent({bankAccountID, onDone}: InReviewContentProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const illustrations = useMemoizedLazyIllustrations(['NotebookGremlin']);
@@ -31,6 +35,15 @@ function InReviewContent({onDone}: InReviewContentProps) {
                 <ConfirmationPage.Heading>{translate('walletPage.wiseOnboarding.inReview.heading')}</ConfirmationPage.Heading>
                 <ConfirmationPage.Description style={styles.textSupporting}>{translate('walletPage.wiseOnboarding.inReview.description')}</ConfirmationPage.Description>
             </ConfirmationPage.Content>
+            <WiseSandboxTestToolCard bankAccountID={bankAccountID}>
+                <WiseSandboxTestToolButton
+                    bankAccountID={bankAccountID}
+                    simulationEvent={CONST.WISE.SIMULATION_ONBOARDING_EVENT.APPROVE}
+                    sentryLabel={CONST.SENTRY_LABEL.WISE_ONBOARDING_IN_REVIEW.SANDBOX_APPROVE}
+                >
+                    {translate('common.approve')}
+                </WiseSandboxTestToolButton>
+            </WiseSandboxTestToolCard>
             <FixedFooter>
                 <ConfirmationPage.SecondaryButton
                     text={translate('walletPage.wiseOnboarding.inReview.chatWithConcierge')}

@@ -16,6 +16,9 @@ import ONYXKEYS from '@src/ONYXKEYS';
 
 import React from 'react';
 
+import WiseSandboxTestToolButton from './WiseSandboxTestToolButton';
+import WiseSandboxTestToolCard from './WiseSandboxTestToolCard';
+
 type MoreInfoNeededContentProps = {
     bankAccountID: number;
 
@@ -38,6 +41,22 @@ function MoreInfoNeededContent({bankAccountID, statusPath}: MoreInfoNeededConten
                 <ConfirmationPage.Heading>{translate('walletPage.wiseOnboarding.moreInfoNeeded.title')}</ConfirmationPage.Heading>
                 <ConfirmationPage.Description style={styles.textSupporting}>{translate('walletPage.wiseOnboarding.moreInfoNeeded.subtitle')}</ConfirmationPage.Description>
             </ConfirmationPage.Content>
+            <WiseSandboxTestToolCard bankAccountID={bankAccountID}>
+                <WiseSandboxTestToolButton
+                    bankAccountID={bankAccountID}
+                    simulationEvent={CONST.WISE.SIMULATION_ONBOARDING_EVENT.SKIP_HOSTED_PAGE}
+                    sentryLabel={CONST.SENTRY_LABEL.WISE_MORE_INFO_NEEDED.SANDBOX_SKIP_HOSTED_PAGE}
+                >
+                    {translate('walletPage.wiseOnboarding.sandbox.skipHostedPage')}
+                </WiseSandboxTestToolButton>
+                <WiseSandboxTestToolButton
+                    bankAccountID={bankAccountID}
+                    simulationEvent={CONST.WISE.SIMULATION_ONBOARDING_EVENT.APPROVE}
+                    sentryLabel={CONST.SENTRY_LABEL.WISE_MORE_INFO_NEEDED.SANDBOX_APPROVE}
+                >
+                    {translate('common.approve')}
+                </WiseSandboxTestToolButton>
+            </WiseSandboxTestToolCard>
             <FixedFooter>
                 {/* A read is not queued offline, so the link can only be fetched online */}
                 <ConfirmationPage.PrimaryButton

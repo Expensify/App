@@ -12,11 +12,15 @@ import CONST from '@src/CONST';
 
 import React from 'react';
 
+import WiseSandboxTestToolButton from './WiseSandboxTestToolButton';
+import WiseSandboxTestToolCard from './WiseSandboxTestToolCard';
+
 type ApprovedContentProps = {
+    bankAccountID: number;
     onDone: () => void;
 };
 
-function ApprovedContent({onDone}: ApprovedContentProps) {
+function ApprovedContent({bankAccountID, onDone}: ApprovedContentProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const illustrations = useMemoizedLazyIllustrations(['Fireworks']);
@@ -28,6 +32,15 @@ function ApprovedContent({onDone}: ApprovedContentProps) {
                 <ConfirmationPage.Heading>{translate('walletPage.wiseOnboarding.approved.heading')}</ConfirmationPage.Heading>
                 <ConfirmationPage.Description style={styles.textSupporting}>{translate('walletPage.wiseOnboarding.approved.description')}</ConfirmationPage.Description>
             </ConfirmationPage.Content>
+            <WiseSandboxTestToolCard bankAccountID={bankAccountID}>
+                <WiseSandboxTestToolButton
+                    bankAccountID={bankAccountID}
+                    simulationEvent={CONST.WISE.SIMULATION_ONBOARDING_EVENT.DISCONNECT_DIRECT_DEBIT}
+                    sentryLabel={CONST.SENTRY_LABEL.WISE_ONBOARDING_APPROVED.SANDBOX_DISCONNECT_DIRECT_DEBIT}
+                >
+                    {translate('walletPage.wiseOnboarding.sandbox.disconnectDirectDebit')}
+                </WiseSandboxTestToolButton>
+            </WiseSandboxTestToolCard>
             <FixedFooter>
                 <ConfirmationPage.PrimaryButton
                     text={translate('common.done')}

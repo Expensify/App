@@ -196,6 +196,8 @@ const SENTRY_LABEL = {
     },
     WISE_MORE_INFO_NEEDED: {
         CONTINUE: 'WiseMoreInfoNeeded-Continue',
+        SANDBOX_SKIP_HOSTED_PAGE: 'WiseMoreInfoNeeded-SandboxSkipHostedPage',
+        SANDBOX_APPROVE: 'WiseMoreInfoNeeded-SandboxApprove',
     },
     WISE_KYC_REVIEW_ERROR: {
         TRY_AGAIN: 'WiseKYCReviewError-TryAgain',
@@ -206,6 +208,17 @@ const SENTRY_LABEL = {
     WISE_ONBOARDING_IN_REVIEW: {
         CHAT_WITH_CONCIERGE: 'WiseOnboardingInReview-ChatWithConcierge',
         DONE: 'WiseOnboardingInReview-Done',
+        SANDBOX_APPROVE: 'WiseOnboardingInReview-SandboxApprove',
+    },
+    WISE_SANDBOX_PANEL: {
+        OPEN: 'WiseSandboxPanel-Open',
+        MARK_SENT: 'WiseSandboxPanel-MarkSent',
+        START_PROCESSING: 'WiseSandboxPanel-StartProcessing',
+        DIRECT_DEBIT_SETTLED: 'WiseSandboxPanel-DirectDebitSettled',
+        DIRECT_DEBIT_FAILED: 'WiseSandboxPanel-DirectDebitFailed',
+        BOUNCED_BACK: 'WiseSandboxPanel-BouncedBack',
+        PAYOUT_FAILURE: 'WiseSandboxPanel-PayoutFailure',
+        FUNDS_REFUNDED: 'WiseSandboxPanel-FundsRefunded',
     },
     WISE_ONBOARDING_REJECTED: {
         CHAT_WITH_CONCIERGE: 'WiseOnboardingRejected-ChatWithConcierge',
@@ -216,6 +229,7 @@ const SENTRY_LABEL = {
     },
     WISE_ONBOARDING_APPROVED: {
         DONE: 'WiseOnboardingApproved-Done',
+        SANDBOX_DISCONNECT_DIRECT_DEBIT: 'WiseOnboardingApproved-SandboxDisconnectDirectDebit',
     },
     WISE_QUOTE_CAROUSEL: {
         PREVIOUS: 'WiseQuoteCarousel-Previous',
