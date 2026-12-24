@@ -120,12 +120,7 @@ function BaseModal({
     // This prop does not have a default value, because React Compiler throws an internal error if this is provided as a default value.
     const shouldApplySidePanelOffset = shouldApplySidePanelOffsetProp ?? type === CONST.MODAL.MODAL_TYPE.RIGHT_DOCKED;
     const isModalCovering = shouldTreatModalAsCovering ?? (type !== CONST.MODAL.MODAL_TYPE.POPOVER && type !== CONST.MODAL.MODAL_TYPE.BOTTOM_DOCKED);
-    const sidePanelAnimatedStyle =
-        shouldApplySidePanelOffset && !isSmallScreenWidth
-            ? {
-                  transform: [{translateX: Animated.multiply(sidePanelOffset.current, -1)}],
-              }
-            : undefined;
+    const sidePanelAnimatedStyle = shouldApplySidePanelOffset && !isSmallScreenWidth ? {transform: [{translateX: Animated.multiply(sidePanelOffset.current, -1)}]} : undefined;
     const keyboardStateContextValue = useKeyboardState();
 
     const [modalOverlapsWithTopSafeArea, setModalOverlapsWithTopSafeArea] = useState(false);
@@ -346,12 +341,7 @@ function BaseModal({
         shouldAddSideSafeAreaPadding,
         hasVerticalBar,
     });
-    const modalPaddingStyles = shouldUseModalPaddingStyle
-        ? paddings
-        : {
-              paddingLeft: paddings.paddingLeft,
-              paddingRight: paddings.paddingRight,
-          };
+    const modalPaddingStyles = shouldUseModalPaddingStyle ? paddings : {paddingLeft: paddings.paddingLeft, paddingRight: paddings.paddingRight};
 
     const isFullWidthNarrowSheet =
         (type === CONST.MODAL.MODAL_TYPE.RIGHT_DOCKED || type === CONST.MODAL.MODAL_TYPE.CENTERED_SWIPEABLE_TO_RIGHT) && isSmallScreenWidth && !shouldKeepRightDockedBackdropInNarrowPane;
@@ -473,9 +463,7 @@ function BaseModal({
                                 !isVisible && styles.pointerEventsNone,
                                 sidePanelAnimatedStyle,
                                 isBottomDockedModalInLandscapeMode &&
-                                    shouldLimitHeightIfBottomDockedInLandscapeMode && {
-                                        maxHeight: windowHeight * CONST.MODAL_MAX_HEIGHT_TO_WINDOW_HEIGHT_RATIO_LANDSCAPE_MODE,
-                                    },
+                                    shouldLimitHeightIfBottomDockedInLandscapeMode && {maxHeight: windowHeight * CONST.MODAL_MAX_HEIGHT_TO_WINDOW_HEIGHT_RATIO_LANDSCAPE_MODE},
                             ]}
                             ref={ref}
                             fsClass={forwardedFSClass}

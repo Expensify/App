@@ -168,11 +168,7 @@ function AuthScreens() {
             gestureEnabled: animationEnabled,
             web: {
                 ...rootNavigatorScreenOptions.fullScreenTabPage.web,
-                cardStyleInterpolator: (props: StackCardInterpolationProps) =>
-                    modalCardStyleInterpolator({
-                        props,
-                        enter: animationEnabled ? {kind: 'slide-from-width'} : {kind: 'none'},
-                    }),
+                cardStyleInterpolator: (props: StackCardInterpolationProps) => modalCardStyleInterpolator({props, enter: animationEnabled ? {kind: 'slide-from-width'} : {kind: 'none'}}),
             },
         };
     };
@@ -378,10 +374,7 @@ function AuthScreens() {
                         {!isVisitingSecureLink && (
                             <RootStack.Screen
                                 name={NAVIGATORS.ONBOARDING_MODAL_NAVIGATOR}
-                                options={{
-                                    ...rootNavigatorScreenOptions.onboardingModalNavigator,
-                                    gestureEnabled: false,
-                                }}
+                                options={{...rootNavigatorScreenOptions.onboardingModalNavigator, gestureEnabled: false}}
                                 component={OnboardingModalNavigator}
                                 listeners={{
                                     focus: () => {

@@ -35,13 +35,7 @@ function FreezeWrapper({children, freezeWhenInTabBackground = true, shouldStayUn
     const [freezed, setFreezed] = useState(false);
 
     useEffect(() => {
-        const unsubscribe = navigation.addListener('state', (e) =>
-            setIsScreenBlurred(
-                getIsScreenBlurred(e.data.state, currentRoute.key, {
-                    freezeWhenInTabBackground,
-                }),
-            ),
-        );
+        const unsubscribe = navigation.addListener('state', (e) => setIsScreenBlurred(getIsScreenBlurred(e.data.state, currentRoute.key, {freezeWhenInTabBackground})));
         return () => unsubscribe();
     }, [currentRoute.key, freezeWhenInTabBackground, navigation]);
 
@@ -52,11 +46,7 @@ function FreezeWrapper({children, freezeWhenInTabBackground = true, shouldStayUn
         setPrevShouldStayUnfrozen(shouldStayUnfrozen);
         const state = navigation.getState();
         if (!shouldStayUnfrozen && state) {
-            setIsScreenBlurred(
-                getIsScreenBlurred(state, currentRoute.key, {
-                    freezeWhenInTabBackground,
-                }),
-            );
+            setIsScreenBlurred(getIsScreenBlurred(state, currentRoute.key, {freezeWhenInTabBackground}));
         }
     }
 
