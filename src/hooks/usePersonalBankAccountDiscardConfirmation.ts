@@ -7,6 +7,7 @@ import {getAddressStreetLines, getCurrentAddress} from '@libs/PersonalDetailsUti
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
+import type {PersonalBankAccountForm} from '@src/types/form/PersonalBankAccountForm';
 
 import useFlowDiscardChangesConfirmation from './useFlowDiscardChangesConfirmation';
 import useOnyx from './useOnyx';
@@ -44,6 +45,8 @@ function usePersonalBankAccountDiscardConfirmation({isUpdating = false, onDiscar
     // The phone step saves the number in E.164, so a saved number in another format must not look like an edit
     const normalizePhoneNumber = (phoneNumber: string | undefined) => (phoneNumber ? (formatE164PhoneNumber(phoneNumber, countryCode) ?? phoneNumber) : phoneNumber);
 
+    const normalizeDraft = (values: Partial<PersonalBankAccountForm> | null | undefined) => ({...values, phoneNumber: normalizePhoneNumber(values?.phoneNumber)});
+
     // The saved bank account can't be the baseline, since submitting overwrites it optimistically and a step that replaces another one would then start from the unconfirmed values
     const bankInfo = isUpdating ? bankState?.initialPersonalInfo : undefined;
     const address = normalizeCountryCode(privateDetails?.address);
@@ -76,9 +79,7 @@ function usePersonalBankAccountDiscardConfirmation({isUpdating = false, onDiscar
             return false;
         }
         return (
-            hasFormChanges(bankState?.unconfirmedEdits, initialValues) ||
-            hasFormChanges({...draft, phoneNumber: normalizePhoneNumber(draft?.phoneNumber)}, initialValues) ||
-            hasFormChanges(addressDraft, initialAddress)
+            hasFormChanges(normalizeDraft(bankState?.unconfirmedEdits), initialValues) || hasFormChanges(normalizeDraft(draft), initialValues) || hasFormChanges(addressDraft, initialAddress)
         );
     };
 

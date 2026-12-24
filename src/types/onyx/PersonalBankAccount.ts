@@ -40,7 +40,7 @@ type PersonalBankAccount = {
     initialPersonalInfo?: Partial<PersonalBankAccountForm>;
 
     /** What the user typed in a step opened from the confirmation step and hasn't confirmed yet. It never gets submitted, and only tells the discard guard there is something to lose. */
-    unconfirmedEdits?: Record<string, unknown> | null;
+    unconfirmedEdits?: Partial<PersonalBankAccountForm> | null;
 
     /** API error stored separately from `errors` to avoid blocking FormProvider resubmission */
     updateError?: TranslationPaths | null;

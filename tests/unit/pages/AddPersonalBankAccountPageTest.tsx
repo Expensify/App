@@ -305,8 +305,8 @@ describe('AddPersonalBankAccountPage', () => {
         expect(Object.values((await getOnyxValue(ONYXKEYS.PERSONAL_BANK_ACCOUNT))?.unconfirmedEdits ?? {})).toEqual([typed]);
         expect(await getOnyxValue(ONYXKEYS.FORMS.PERSONAL_BANK_ACCOUNT_FORM_DRAFT)).toEqual(confirmedDraft);
 
-        // And leaving the step without confirming drops the edit
-        screen.unmount();
+        // And the header's Back button drops the edit, even though the step stays mounted under the confirmation step
+        fireEvent.press(screen.getByLabelText('Back'));
         await waitForBatchedUpdatesWithAct();
         expect((await getOnyxValue(ONYXKEYS.PERSONAL_BANK_ACCOUNT))?.unconfirmedEdits).toBeUndefined();
         expect(await getOnyxValue(ONYXKEYS.FORMS.PERSONAL_BANK_ACCOUNT_FORM_DRAFT)).toEqual(confirmedDraft);
@@ -324,11 +324,11 @@ describe('AddPersonalBankAccountPage', () => {
             'edit',
         );
 
-        // When the user edits it and leaves the step without confirming
+        // When the user edits it and presses Back in the header, which keeps the step mounted under the confirmation step
         fireEvent.changeText(screen.getByLabelText('City'), 'Oakland');
         await waitForBatchedUpdatesWithAct();
         expect((await getOnyxValue(ONYXKEYS.FORMS.HOME_ADDRESS_FORM_DRAFT))?.city).toBe('Oakland');
-        screen.unmount();
+        fireEvent.press(screen.getByLabelText('Back'));
         await waitForBatchedUpdatesWithAct();
 
         // Then no leftover draft makes the guard ask about an edit the user already gave up

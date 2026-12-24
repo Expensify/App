@@ -177,7 +177,10 @@ describe('Pending private and bank details', () => {
         // When the phone step is submitted without edits, which saves the number in E.164
         await act(async () => Onyx.set(ONYXKEYS.FORMS.PERSONAL_BANK_ACCOUNT_FORM_DRAFT, {phoneNumber: '+14155550123'}));
         await waitForBatchedUpdatesWithAct();
-        // Then only another number counts as an edit
+        // Then only another number counts as an edit, also while it's typed in a step opened from the confirmation step
+        expect(isDirty()).toBe(false);
+        await act(async () => Onyx.merge(ONYXKEYS.PERSONAL_BANK_ACCOUNT, {unconfirmedEdits: {phoneNumber: '(415) 555-0123'}}));
+        await waitForBatchedUpdatesWithAct();
         expect(isDirty()).toBe(false);
         await act(async () => Onyx.set(ONYXKEYS.FORMS.PERSONAL_BANK_ACCOUNT_FORM_DRAFT, {phoneNumber: '+14155550124'}));
         await waitForBatchedUpdatesWithAct();

@@ -55,10 +55,14 @@ function clearAddressDraft() {
     clearDraftValues(ONYXKEYS.FORMS.HOME_ADDRESS_FORM);
 }
 
-function clearDiscardedEdits() {
-    clearDraftValues(ONYXKEYS.FORMS.PERSONAL_BANK_ACCOUNT_FORM);
+function clearUnconfirmedEdits() {
     clearAddressDraft();
     clearUnconfirmedPersonalBankAccountEdits();
+}
+
+function clearDiscardedEdits() {
+    clearDraftValues(ONYXKEYS.FORMS.PERSONAL_BANK_ACCOUNT_FORM);
+    clearUnconfirmedEdits();
 }
 
 const infoPages = [
@@ -81,7 +85,7 @@ const VALIDATE_CODE_ERROR_SUBSTRINGS = ['magic code', 'failed attempts'];
 function AddressWithDraft(props: SubPageProps) {
     const {isEditing} = props;
 
-    // Going back to the confirmation step without confirming drops the edit, like in the other steps. A confirmed address is already in the bank account form draft.
+    // Browser back and swipe remove the step without the header's Back button, and must drop the edit too. A confirmed address is already in the bank account form draft.
     useEffect(() => {
         if (!isEditing) {
             return;
@@ -230,6 +234,12 @@ function AddPersonalBankAccountPage() {
     const successRoute = buildRoute(SUB_PAGE_NAMES.SUCCESS);
     const isDetailsStep = currentPageName !== SUB_PAGE_NAMES.CONFIRMATION && currentPageName !== SUB_PAGE_NAMES.VALIDATE_CODE && currentPageName !== SUB_PAGE_NAMES.SUCCESS;
 
+    // Returning to the confirmation step opens it on top of the edited step, which stays mounted, so its edits have to be cleared here. Confirmed values are already in the form draft.
+    const returnToConfirmation = () => {
+        clearUnconfirmedEdits();
+        moveTo(confirmationIndex, false);
+    };
+
     const handleNext = (data?: unknown) => {
         // Submitting a details step may change what the user confirmed after an account ownership error, so they need to confirm again
         if (isDetailsStep) {
@@ -238,7 +248,7 @@ function AddPersonalBankAccountPage() {
 
         // When editing a field from the confirmation step, jump straight back to it.
         if (isEditing) {
-            moveTo(confirmationIndex, false);
+            returnToConfirmation();
             return;
         }
         // On the confirmation step we submit the bank account first; the success step is
@@ -273,7 +283,7 @@ function AddPersonalBankAccountPage() {
             return;
         }
         if (isEditing) {
-            moveTo(confirmationIndex, false);
+            returnToConfirmation();
             return;
         }
         if (pageIndex === 0) {
