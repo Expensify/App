@@ -304,6 +304,7 @@ function WorkspaceTravelBillingSection({policyID}: WorkspaceTravelBillingSection
         const result = await showConfirmModal({
             title: translate('workspace.moreFeatures.travel.travelBilling.disableModal.title'),
             prompt,
+            shouldEnablePromptScroll: true,
             confirmText: translate('workspace.moreFeatures.travel.travelBilling.disableModal.confirm'),
             cancelText: translate('common.cancel'),
             buttonVariant: CONST.BUTTON_VARIANT.DANGER,
