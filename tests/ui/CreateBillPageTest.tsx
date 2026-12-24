@@ -123,7 +123,6 @@ jest.mock('@libs/actions/BillPay', () => ({
 const RECEIVER_ACCOUNT_ID = 170;
 const RECEIVER_EMAIL = 'receiver@receiver.com';
 const RECEIVER_DISPLAY_NAME = 'Receiver Contact';
-const BLUR_VALIDATION_DELAY_MS = 250;
 
 function renderCreateBillPage() {
     return render(
@@ -584,13 +583,13 @@ describe('CreateBillPage', () => {
             fireEvent.press(screen.getByLabelText('Currency, USD'));
             fireEvent(amountInput, 'blur');
             act(() => {
-                jest.advanceTimersByTime(BLUR_VALIDATION_DELAY_MS);
+                jest.runOnlyPendingTimers();
             });
             await waitForBatchedUpdatesWithAct();
 
             fireEvent.press(screen.getByText('EUR - €'));
             act(() => {
-                jest.advanceTimersByTime(BLUR_VALIDATION_DELAY_MS);
+                jest.runOnlyPendingTimers();
             });
             await waitForBatchedUpdatesWithAct();
 
@@ -619,7 +618,7 @@ describe('CreateBillPage', () => {
             // When the admin blurs the amount input without opening the currency picker
             fireEvent(amountInput, 'blur');
             act(() => {
-                jest.advanceTimersByTime(BLUR_VALIDATION_DELAY_MS);
+                jest.runOnlyPendingTimers();
             });
             await waitForBatchedUpdatesWithAct();
 
@@ -648,7 +647,7 @@ describe('CreateBillPage', () => {
             fireEvent(amountInput, 'blur', {nativeEvent: {relatedTarget: currencyButtonInstance}});
             fireEvent(currencyButton, 'focus');
             act(() => {
-                jest.advanceTimersByTime(BLUR_VALIDATION_DELAY_MS);
+                jest.runOnlyPendingTimers();
             });
             await waitForBatchedUpdatesWithAct();
 
@@ -661,13 +660,13 @@ describe('CreateBillPage', () => {
             fireEvent(currencyButton, 'blur', {nativeEvent: {relatedTarget: null}});
             fireEvent.press(currencyButton);
             act(() => {
-                jest.advanceTimersByTime(BLUR_VALIDATION_DELAY_MS);
+                jest.runOnlyPendingTimers();
             });
             await waitForBatchedUpdatesWithAct();
 
             fireEvent.press(screen.getByText('EUR - €'));
             act(() => {
-                jest.advanceTimersByTime(BLUR_VALIDATION_DELAY_MS);
+                jest.runOnlyPendingTimers();
             });
             await waitForBatchedUpdatesWithAct();
 
@@ -680,7 +679,7 @@ describe('CreateBillPage', () => {
             fireEvent(updatedCurrencyButton, 'focus');
             fireEvent(updatedCurrencyButton, 'blur', {nativeEvent: {relatedTarget: null}});
             act(() => {
-                jest.advanceTimersByTime(BLUR_VALIDATION_DELAY_MS);
+                jest.runOnlyPendingTimers();
             });
             await waitForBatchedUpdatesWithAct();
 

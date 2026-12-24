@@ -1,7 +1,6 @@
 import AmountFormField from '@components/AmountFormField';
 import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 
-import isHTMLElement from '@libs/isHTMLElement';
 import mergeRefs from '@libs/mergeRefs';
 
 import CONST from '@src/CONST';
@@ -15,20 +14,9 @@ import type {AmountFormInlineProps} from './types';
 
 import useAmountFormCurrency from './useAmountFormCurrency';
 
-function isContainerWithContains(value: unknown): value is {contains: (node: unknown) => boolean} {
-    return typeof value === 'object' && value !== null && 'contains' in value && typeof value.contains === 'function';
-}
-
 function isFocusMovingToElement(event: BlurEvent | undefined, target: unknown): boolean {
     const relatedTarget = event?.nativeEvent && 'relatedTarget' in event.nativeEvent ? event.nativeEvent.relatedTarget : null;
-    if (!relatedTarget || !target) {
-        return false;
-    }
-    if (relatedTarget === target) {
-        return true;
-    }
-    // Check for contains explicitly because native typecheck does not expose DOM Node methods on HTMLElement.
-    return isHTMLElement(target) && isHTMLElement(relatedTarget) && isContainerWithContains(target) && target.contains(relatedTarget);
+    return !!target && relatedTarget === target;
 }
 
 /**
