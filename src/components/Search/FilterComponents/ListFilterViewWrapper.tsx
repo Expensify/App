@@ -32,6 +32,7 @@ function ListFilterView({children, itemCount, itemHeight, hasTitle = true, hasHe
     return (
         <View
             style={[
+                styles.flexShrink1,
                 styles.getSelectionListPopoverHeight({
                     itemCount: heightItemCount,
                     itemHeight,
@@ -42,6 +43,8 @@ function ListFilterView({children, itemCount, itemHeight, hasTitle = true, hasHe
                     isSearchable,
                     isNegatable,
                     extraHeight,
+                    // On wide layouts the popover limits its own height and this view shrinks to fit it, so the list only asks for the height of its content
+                    maxHeight: isSmallScreenWidth ? undefined : windowHeight,
                 }),
             ]}
         >

@@ -4,6 +4,7 @@ import Icon from '@components/Icon';
 import MenuItem from '@components/MenuItem';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import PressableWithoutFeedback from '@components/Pressable/PressableWithoutFeedback';
+import ScrollView from '@components/ScrollView';
 import type {SingleSelectItem} from '@components/Search/FilterComponents/SingleSelect';
 import FilterPopupButton from '@components/Search/FilterDropdowns/FilterPopupButton';
 import type {PopoverComponentProps} from '@components/Search/FilterDropdowns/FilterPopupButton';
@@ -89,7 +90,7 @@ function InsightsChartMenu({graphKey, violationStage, onViolationStageChange, ac
         }
 
         return (
-            <View style={styles.pv4}>
+            <ScrollView contentContainerStyle={styles.pv4}>
                 <MenuItemField
                     name={stageLabel}
                     value={selectedStageItem?.text}
@@ -116,7 +117,7 @@ function InsightsChartMenu({graphKey, violationStage, onViolationStageChange, ac
                         </MenuItem.Root>
                     ))}
                 </CompactMenuContext.Provider>
-            </View>
+            </ScrollView>
         );
     };
 

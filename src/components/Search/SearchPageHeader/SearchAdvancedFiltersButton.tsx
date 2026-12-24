@@ -96,11 +96,12 @@ function SearchAdvancedFiltersButton({queryJSON}: SearchAdvancedFiltersButtonPro
               </Button>
           );
 
-    const filtersPopup = ({closeOverlay}: PopoverComponentProps) => (
+    const filtersPopup = ({closeOverlay, maxHeight}: PopoverComponentProps) => (
         <SearchAdvancedFiltersPopup
             queryJSON={queryJSON}
             closeOverlay={closeOverlay}
             filterSearchInputRef={filterSearchInputRef}
+            maxHeight={maxHeight}
         />
     );
 
@@ -115,6 +116,7 @@ function SearchAdvancedFiltersButton({queryJSON}: SearchAdvancedFiltersButtonPro
                 filterSearchInputRef.current?.focus();
             }}
             popoverWidth={CONST.ADVANCED_FILTERS_POPOVER_WIDTH}
+            popoverBaseMaxHeight={CONST.ADVANCED_FILTERS_POPOVER_HEIGHT}
             popoverAnchorAlignment={{
                 horizontal: CONST.MODAL.ANCHOR_ORIGIN_HORIZONTAL.RIGHT,
                 vertical: CONST.MODAL.ANCHOR_ORIGIN_VERTICAL.TOP,

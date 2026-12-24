@@ -40,7 +40,7 @@ function NegatableFilter({baseFilterKey, isNegated, negationDisabledTooltip, chi
     const negative = translate(baseFilterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.HAS ? 'search.filters.filterType.has.negative' : 'search.filters.filterType.is.negative');
 
     return (
-        <View style={[styles.gap3, style]}>
+        <View style={[styles.gap3, styles.flexShrink1, style]}>
             <View style={[styles.flexRow, styles.alignItemsCenter, styles.justifyContentBetween, styles.ph5, styles.gap2]}>
                 <Text style={[styles.textLabelSupporting]}>{translate('search.filters.filterType.label')}</Text>
                 <View

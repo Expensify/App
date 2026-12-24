@@ -48,7 +48,7 @@ function BasePopup({
     const shouldDisplayLabel = (showLabel ?? isSmallScreenWidth) && !!label;
 
     return (
-        <View style={[styles.pv4, style]}>
+        <View style={[styles.pv4, styles.flexShrink1, style]}>
             {onBackButtonPress ? (
                 <HeaderWithBackButton
                     shouldDisplayHelpButton={false}

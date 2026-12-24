@@ -1,8 +1,8 @@
 import ReportFieldBase from '@components/Search/FilterComponents/ReportField';
 import type {ReportFieldHandle} from '@components/Search/FilterComponents/ReportField';
 
-import useIsInLandscapeMode from '@hooks/useIsInLandscapeMode';
 import useLocalize from '@hooks/useLocalize';
+import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useWindowDimensions from '@hooks/useWindowDimensions';
 
@@ -23,7 +23,9 @@ type ReportFieldPopupProps = {
 function ReportFieldPopup({values, closeOverlay, updateFilterForm}: ReportFieldPopupProps) {
     const {translate} = useLocalize();
     const {windowHeight} = useWindowDimensions();
-    const isInLandscapeMode = useIsInLandscapeMode();
+    // On wide layouts the popover already limits its own height, so only the bottom sheet needs a cap here
+    // eslint-disable-next-line rulesdir/prefer-shouldUseNarrowLayout-instead-of-isSmallScreenWidth
+    const {isSmallScreenWidth, isInLandscapeMode} = useResponsiveLayout();
     const styles = useThemeStyles();
     const [selectedField, setSelectedField] = useState<PolicyReportField | null>(null);
     const reportFieldRef = useRef<ReportFieldHandle>(null);
@@ -49,7 +51,7 @@ function ReportFieldPopup({values, closeOverlay, updateFilterForm}: ReportFieldP
             label={selectedField ? undefined : translate('workspace.common.reportField')}
             onApply={applyChanges}
             applySentryLabel={selectedField ? CONST.SENTRY_LABEL.SEARCH.FILTER_POPUP_APPLY_VALUE.REPORT_FIELD : CONST.SENTRY_LABEL.SEARCH.FILTER_POPUP_APPLY.REPORT_FIELD}
-            style={[styles.getPopoverMaxHeight(windowHeight, isInLandscapeMode)]}
+            style={isSmallScreenWidth && styles.getPopoverMaxHeight(windowHeight, isInLandscapeMode)}
             shouldSubmitOnEnter={selectedField?.type === CONST.REPORT_FIELD_TYPES.TEXT}
         >
             <ReportFieldBase

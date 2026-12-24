@@ -34,6 +34,9 @@ type PopoverComponentProps = {
     isExpanded: boolean;
     closeOverlay: () => void;
     setPopoverWidth?: (width: number | undefined) => void;
+
+    /** Tallest the popover may be. Undefined on small screens, where the content is a bottom sheet */
+    maxHeight?: number;
 };
 
 type ButtonComponentProps = {
@@ -45,6 +48,9 @@ type ButtonComponentProps = {
 type FilterPopupButtonProps = {
     wrapperStyle?: StyleProp<ViewStyle>;
     popoverWidth?: number;
+
+    /** Height the dropdown can always grow to on wide layouts, even when the window has less space below the trigger. Capped at 90% of the window height. Defaults to `CONST.POPOVER_DROPDOWN_MAX_HEIGHT` */
+    popoverBaseMaxHeight?: number;
     popoverAnchorAlignment?: AnchorAlignment;
     PopoverComponent: (props: PopoverComponentProps) => ReactNode;
     renderButton: (props: ButtonComponentProps) => ReactNode;
@@ -66,6 +72,7 @@ const ANCHOR_ORIGIN = {
 
 function FilterPopupButton({
     popoverWidth,
+    popoverBaseMaxHeight = CONST.POPOVER_DROPDOWN_MAX_HEIGHT,
     wrapperStyle,
     popoverAnchorAlignment: popoverAnchorAlignmentProp,
     PopoverComponent,
@@ -150,10 +157,17 @@ function FilterPopupButton({
         });
     };
 
+    // A popover that opens below its trigger can use all the space down to the bottom of the window. One that opens above it has no such space, so it keeps the base height.
+    // In a short window the base height wins over the bottom clearance, because a dropdown squeezed into the remaining space would show less than one option.
+    const opensBelowTrigger = popoverAnchorAlignment.vertical === CONST.MODAL.ANCHOR_ORIGIN_VERTICAL.TOP;
+    const baseMaxHeight = Math.min(popoverBaseMaxHeight, windowHeight * CONST.MODAL_MAX_HEIGHT_TO_WINDOW_HEIGHT_RATIO);
+    const wideLayoutMaxHeight = opensBelowTrigger ? Math.max(windowHeight - popoverTriggerPosition.vertical - CONST.FILTER_POPOVER_BOTTOM_CLEARANCE, baseMaxHeight) : baseMaxHeight;
+    const maxHeight = isSmallScreenWidth ? undefined : wideLayoutMaxHeight;
+
     const actualPopoverWidth = customPopoverWidth ?? popoverWidth ?? CONST.POPOVER_DROPDOWN_WIDTH;
     const containerStyles = isSmallScreenWidth ? styles.w100 : {width: actualPopoverWidth};
 
-    const popoverContent = PopoverComponent({closeOverlay: toggleOverlay, isExpanded: isOverlayVisible, setPopoverWidth: setCustomPopoverWidth});
+    const popoverContent = PopoverComponent({closeOverlay: toggleOverlay, isExpanded: isOverlayVisible, setPopoverWidth: setCustomPopoverWidth, maxHeight});
 
     return (
         <View
@@ -192,7 +206,16 @@ function FilterPopupButton({
                     shouldWrapModalChildrenInScrollViewIfBottomDockedInLandscapeMode={false}
                     enableEdgeToEdgeBottomSafeAreaPadding
                 >
-                    <Animated.View style={[containerStyles, styles.flexShrink1, shouldPadForKeyboard ? keyboardRoomStyle : bottomSafeAreaPaddingStyle]}>{popoverContent}</Animated.View>
+                    <Animated.View
+                        style={[
+                            containerStyles,
+                            styles.flexShrink1,
+                            maxHeight !== undefined && StyleUtils.getMaximumHeight(maxHeight),
+                            shouldPadForKeyboard ? keyboardRoomStyle : bottomSafeAreaPaddingStyle,
+                        ]}
+                    >
+                        {popoverContent}
+                    </Animated.View>
                 </PopoverWithMeasuredContent>
             )}
         </View>

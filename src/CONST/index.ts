@@ -398,6 +398,9 @@ const CONST = {
 
     /** Smallest height a dropdown popover shrinks to before it stops being usable */
     POPOVER_DROPDOWN_MIN_USABLE_HEIGHT: 200,
+
+    /** Space a filter dropdown leaves between its bottom edge and the bottom of the window when it grows to fill the space below its trigger */
+    FILTER_POPOVER_BOTTOM_CLEARANCE: 60,
     POPOVER_REPORT_SUBMIT_TO_CONTENT_HEIGHT: 416,
     POPOVER_MENU_MAX_HEIGHT: 496,
     POPOVER_MENU_MAX_HEIGHT_MOBILE: 432,
