@@ -2,13 +2,13 @@ import ValidateCodeActionContent from '@components/ValidateCodeActionModal/Valid
 
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
-import {getPrimaryContactMethod} from '@hooks/usePrimaryContactMethod';
 
 import AccountUtils from '@libs/AccountUtils';
 import {requestValidateCodeAction} from '@libs/actions/User';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
+import {getContactMethod} from '@libs/UserUtils';
 
 import NotFoundPage from '@pages/ErrorPage/NotFoundPage';
 
@@ -48,7 +48,7 @@ function UpdateDelegateValidateCodePageContent({route, newRole}: UpdateDelegateV
         Navigation.goBack(ROUTES.SETTINGS_COPILOT);
     }, [login, currentDelegate?.role, currentDelegate?.pendingFields?.role, updateDelegateErrors, newRole]);
 
-    const primaryContact = getPrimaryContactMethod(account?.primaryLogin, session?.email);
+    const primaryContact = getContactMethod(account?.primaryLogin, session?.email);
 
     const clearError = () => {
         if (isEmptyObject(updateDelegateErrors) && isEmptyObject(validateCodeAction?.errorFields)) {

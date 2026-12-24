@@ -272,11 +272,9 @@ function generateAccountID(searchValue: string): number {
     return hashText(searchValue, 2 ** 32);
 }
 
-/**
- * Gets the contact method
- */
 function getContactMethod(primaryLogin: string | undefined, email: string | undefined): string {
-    return primaryLogin ?? email ?? '';
+    // A blank primary login should not hide the fallback email.
+    return primaryLogin || email || '';
 }
 
 /**

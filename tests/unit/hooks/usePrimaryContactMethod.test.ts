@@ -39,6 +39,30 @@ describe('usePrimaryContactMethod', () => {
         expect(result.current).toBe('primary@expensify.com');
     });
 
+    it('does not rerender when only the account loading state changes', async () => {
+        // Given a component that reads the primary contact of a loaded account
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.ACCOUNT, {primaryLogin: 'primary@expensify.com', isLoading: false});
+            await waitForBatchedUpdates();
+        });
+        let renderCount = 0;
+        const {result} = renderHook(() => {
+            renderCount++;
+            return usePrimaryContactMethod();
+        });
+        const initialRenderCount = renderCount;
+
+        // When the account starts loading and the primary contact stays the same
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.ACCOUNT, {isLoading: true});
+            await waitForBatchedUpdates();
+        });
+
+        // Then the component keeps the same contact without rendering again
+        expect(result.current).toBe('primary@expensify.com');
+        expect(renderCount).toBe(initialRenderCount);
+    });
+
     it('should fall back to session email when primaryLogin is absent', async () => {
         await act(async () => {
             await Onyx.merge(ONYXKEYS.ACCOUNT, {});

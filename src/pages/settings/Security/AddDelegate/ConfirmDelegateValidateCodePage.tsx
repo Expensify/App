@@ -2,7 +2,6 @@ import ValidateCodeActionContent from '@components/ValidateCodeActionModal/Valid
 
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
-import {getPrimaryContactMethod} from '@hooks/usePrimaryContactMethod';
 
 import AccountUtils from '@libs/AccountUtils';
 import {requestValidateCodeAction} from '@libs/actions/User';
@@ -10,6 +9,7 @@ import {getLatestError} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
+import {getContactMethod} from '@libs/UserUtils';
 
 import NotFoundPage from '@pages/ErrorPage/NotFoundPage';
 
@@ -49,7 +49,7 @@ function ConfirmDelegateValidateCodePage({route}: ConfirmDelegateValidateCodePag
         return <NotFoundPage onBackButtonPress={() => Navigation.goBack(ROUTES.SETTINGS_COPILOT)} />;
     }
 
-    const primaryContact = getPrimaryContactMethod(account?.primaryLogin, session?.email);
+    const primaryContact = getContactMethod(account?.primaryLogin, session?.email);
 
     const clearError = () => {
         if (isEmptyObject(validateLoginError) && isEmptyObject(validateCodeAction?.errorFields)) {

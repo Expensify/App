@@ -12,7 +12,7 @@ import {clearContactMethodErrors, clearUnvalidatedNewContactMethodAction, reques
 import {getEarliestErrorField, getLatestErrorField} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import {addSMSDomainIfPhoneNumber} from '@libs/PhoneNumber';
-import {expensifyLoginsSelector} from '@libs/UserUtils';
+import {expensifyLoginsSelector, getContactMethod} from '@libs/UserUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -43,7 +43,7 @@ function VerifyAccountPageBase({navigateBackTo, navigateForwardTo, handleClose, 
     const [loginList] = useOnyx(ONYXKEYS.LOGINS, {selector: expensifyLoginsSelector});
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const {formatPhoneNumber, translate} = useLocalize();
-    const contactMethod = addSMSDomainIfPhoneNumber((account?.primaryLogin || currentUserPersonalDetails.email) ?? '');
+    const contactMethod = addSMSDomainIfPhoneNumber(getContactMethod(account?.primaryLogin, currentUserPersonalDetails.email));
     const formattedContactMethod = Str.isSMSLogin(contactMethod) ? formatPhoneNumber(contactMethod) : contactMethod;
     const loginData = loginList?.[contactMethod];
     const validateLoginError = getEarliestErrorField(loginData, 'validateLogin');

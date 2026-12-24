@@ -10,6 +10,7 @@ import IssueNewCardConfirmValidateCodePage from '@pages/workspace/expensifyCard/
 import {issueExpensifyCard} from '@userActions/Card';
 
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
 import type * as OnyxKeysModule from '@src/ONYXKEYS';
 import type {IssueNewCardData} from '@src/types/onyx/Card';
 
@@ -17,14 +18,13 @@ import type {PropsWithChildren} from 'react';
 
 import {CONST as COMMON_CONST} from 'expensify-common';
 import React from 'react';
+import Onyx from 'react-native-onyx';
 
 const POLICY_ID = 'policy1';
 const DEFAULT_FUND_ID = 123;
 const VALIDATE_CODE = '123456';
 
 let mockIssueNewCard: {data?: Partial<IssueNewCardData>; isLoading?: boolean} | undefined;
-let mockPrimaryLogin: string | undefined;
-let mockSessionEmail: string | undefined;
 
 jest.mock('@components/ValidateCodeActionModal/ValidateCodeActionContent', () => jest.fn(() => null));
 jest.mock('@pages/workspace/AccessOrNotFoundWrapper', () => jest.fn(({children}: PropsWithChildren) => children));
@@ -38,13 +38,7 @@ jest.mock('@hooks/useDynamicBackPath', () => jest.fn(() => ''));
 jest.mock('@hooks/useLocalize', () => jest.fn(() => ({translate: (key: string) => key})));
 jest.mock('@hooks/useOnyx', () => {
     const onyxKeys = jest.requireActual<typeof OnyxKeysModule>('@src/ONYXKEYS').default;
-    return jest.fn((key: string, options?: {selector?: (session: {email: string | undefined}) => unknown}) => {
-        if (key === onyxKeys.ACCOUNT) {
-            return [{primaryLogin: mockPrimaryLogin}];
-        }
-        if (key === onyxKeys.SESSION) {
-            return [options?.selector?.({email: mockSessionEmail})];
-        }
+    return jest.fn((key: string) => {
         if (typeof key === 'string' && key.startsWith(onyxKeys.COLLECTION.RAM_ONLY_ISSUE_NEW_EXPENSIFY_CARD)) {
             return [mockIssueNewCard];
         }
@@ -73,19 +67,24 @@ function renderPage() {
 }
 
 describe('IssueNewCardConfirmValidateCodePage', () => {
-    beforeEach(() => {
+    beforeAll(() => {
+        Onyx.init({keys: ONYXKEYS});
+    });
+
+    beforeEach(async () => {
         jest.clearAllMocks();
-        mockPrimaryLogin = undefined;
-        mockSessionEmail = undefined;
+        await Onyx.clear();
     });
 
     it.each([
         {primaryLogin: 'admin@example.com', email: 'admin@example.com'},
         {primaryLogin: '', email: 'session@example.com'},
-    ])('requests the card-issuance code at $email', ({primaryLogin, email}) => {
+    ])('requests the card-issuance code at $email', async ({primaryLogin, email}) => {
         // Given an admin issuing a card to someone else. The admin can lack a primary contact.
-        mockPrimaryLogin = primaryLogin;
-        mockSessionEmail = 'session@example.com';
+        await Onyx.multiSet({
+            [ONYXKEYS.ACCOUNT]: {primaryLogin},
+            [ONYXKEYS.SESSION]: {email: 'session@example.com'},
+        });
         mockIssueNewCard = {data: {assigneeEmail: 'assignee@example.com', cardType: CONST.EXPENSIFY_CARD.CARD_TYPE.PHYSICAL}};
         renderPage();
 

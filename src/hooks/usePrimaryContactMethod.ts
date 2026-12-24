@@ -1,19 +1,11 @@
+import {getContactMethod} from '@libs/UserUtils';
+
 import ONYXKEYS from '@src/ONYXKEYS';
 
-import {emailSelector} from '@selectors/Session';
-
-import useOnyx from './useOnyx';
-
-function getPrimaryContactMethod(primaryLogin: string | undefined, sessionEmail: string | undefined): string {
-    // primaryLogin is sometimes stored as an empty string rather than being absent, so treat it as missing and fall back to the session email.
-    return primaryLogin || sessionEmail || '';
-}
+import useOnyxState from './useOnyxState';
 
 function usePrimaryContactMethod(): string {
-    const [account] = useOnyx(ONYXKEYS.ACCOUNT);
-    const [sessionEmail] = useOnyx(ONYXKEYS.SESSION, {selector: emailSelector});
-    return getPrimaryContactMethod(account?.primaryLogin, sessionEmail);
+    return useOnyxState((state) => getContactMethod(state[ONYXKEYS.ACCOUNT]?.primaryLogin, state[ONYXKEYS.SESSION]?.email), {shouldUseLiveData: true});
 }
 
-export {getPrimaryContactMethod};
 export default usePrimaryContactMethod;

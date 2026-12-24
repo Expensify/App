@@ -10,8 +10,7 @@ import useSyncMfaModalNavigatorWithHistory from '@components/MultifactorAuthenti
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useNetwork from '@hooks/useNetwork';
-import useOnyxState from '@hooks/useOnyxState';
-import {getPrimaryContactMethod} from '@hooks/usePrimaryContactMethod';
+import usePrimaryContactMethod from '@hooks/usePrimaryContactMethod';
 
 import {requestValidateCodeAction} from '@libs/actions/User';
 import {getErrorMessage} from '@libs/ErrorUtils';
@@ -25,7 +24,6 @@ import {clearLocalMFAPublicKeyList, getDeviceBiometricsOnyxKey, requestAuthoriza
 import {processRegistration, processScenarioAction} from '@userActions/MultifactorAuthentication/processing';
 
 import CONST from '@src/CONST';
-import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
 import type {DeviceBiometrics} from '@src/types/onyx';
 
@@ -82,7 +80,7 @@ function MultifactorAuthenticationContextProvider({children}: MultifactorAuthent
     const biometrics = useBiometrics();
     const {accountID} = useCurrentUserPersonalDetails();
     const {isOffline} = useNetwork();
-    const primaryContact = useOnyxState((onyxState) => getPrimaryContactMethod(onyxState[ONYXKEYS.ACCOUNT]?.primaryLogin, onyxState[ONYXKEYS.SESSION]?.email));
+    const primaryContact = usePrimaryContactMethod();
     const getPrimaryContact = useEffectEvent(() => primaryContact);
     const platform = getPlatform();
     const promptType = CONST.MULTIFACTOR_AUTHENTICATION.PROMPT_TYPE_MAP[biometrics.deviceVerificationType];
