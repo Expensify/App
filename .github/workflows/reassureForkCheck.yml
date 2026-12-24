@@ -1,0 +1,177 @@
+# Temporary experiment for callstack-internal/expensify-issues#3217. Not meant to be merged.
+#
+# Runs the real Reassure CLI from the instruction count fork (elirangoshen/reassure, feat/instruction-count-mode) on
+# the App perf suites, the way reassurePerformanceTests.yml does: baseline and branch measured on different runners,
+# then compared. Three measure jobs: the baseline, the same code again (expect no significant change), and a
+# synthetic known regression (normalizeAccents without its ASCII early return; expect the search tests to be flagged).
+name: Reassure fork check (temporary experiment)
+
+on:
+  pull_request:
+    types: [opened, synchronize]
+    paths:
+      - '.github/workflows/reassureForkCheck.yml'
+      - 'tests/perf-test/setupAfterEnv.ts'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  FORK_REPO: https://github.com/elirangoshen/reassure.git
+  # Tip at the last change: ac5024e (compare uses the lowest run).
+  FORK_BRANCH: feat/instruction-count-mode
+  # Render tests (default Reassure match) plus the perf-local measureFunction suites.
+  TEST_MATCH: "'**/*.(perf|perf-test).[jt]s?(x)' '<rootDir>/tests/perf-local/**/*.perf-local.ts'"
+
+jobs:
+  build-fork:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6.0.2
+
+      - name: Setup Node
+        # v6.1.0
+        uses: actions/setup-node@395ad3262231945c25e8478fd5baf05154b1d79f
+        with:
+          node-version-file: '.nvmrc'
+
+      - name: Build the fork and pack its packages
+        shell: bash
+        run: |
+          set -e
+          git clone --depth 1 --branch "$FORK_BRANCH" "$FORK_REPO" "$RUNNER_TEMP/reassure"
+          cd "$RUNNER_TEMP/reassure"
+          git log -1 --format='fork commit %H %s' | tee -a "$GITHUB_STEP_SUMMARY"
+          # Node 25+ no longer ships corepack.
+          npm install -g corepack
+          corepack yarn install --immutable
+          corepack yarn build
+          mkdir -p "$RUNNER_TEMP/tgz"
+          for p in logger instruction-counter measure compare danger cli reassure; do
+            (cd "packages/$p" && npm pack --silent --pack-destination "$RUNNER_TEMP/tgz")
+          done
+          ls -l "$RUNNER_TEMP/tgz"
+
+      - name: Upload packages
+        uses: actions/upload-artifact@v6.0.0
+        with:
+          name: reassure-fork-packages
+          path: ${{ runner.temp }}/tgz
+
+  measure:
+    needs: build-fork
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        side: [baseline, same, slow]
+        # One Jest process for every file ran out of its 4 GB heap after 24 files, so shard like reassurePerformanceTests.yml.
+        shard: [1, 2, 3, 4]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6.0.2
+
+      - name: Setup NodeJS
+        uses: $/.github/actions/composite/setupNode
+
+      - name: Download packages
+        uses: actions/download-artifact@v7.0.0
+        with:
+          name: reassure-fork-packages
+          path: ${{ runner.temp }}/tgz
+
+      - name: Install the fork over the App's Reassure
+        shell: bash
+        run: |
+          set -e
+          # --ignore-scripts skips the App's own install scripts; the counter is built by hand below.
+          npm install --no-save --no-audit --no-fund --ignore-scripts "$RUNNER_TEMP"/tgz/*.tgz
+          (cd node_modules/@callstack/reassure-instruction-counter && npx --yes node-gyp@11 rebuild)
+          npm ls reassure @callstack/reassure-measure @callstack/reassure-instruction-counter || true
+
+      - name: Allow counter access
+        shell: bash
+        run: |
+          echo "runner perf_event_paranoid=$(cat /proc/sys/kernel/perf_event_paranoid)"
+          # Ubuntu defaults to 4 (no unprivileged perf). 2 is the documented requirement: user space only.
+          sudo sysctl -w kernel.perf_event_paranoid=2
+
+      - name: Apply the synthetic regression
+        if: matrix.side == 'slow'
+        run: node tests/perf-icount-spike/toggleAsciiFastPath.mjs slow
+
+      - name: Measure
+        shell: bash
+        run: |
+          set -e
+          FLAG=$([[ "${{ matrix.side }}" == baseline ]] && echo --baseline || echo --no-compare)
+          # ExpensesFromMemberList fails in every mode ("Couldn't find a navigation object"), so it is left out.
+          eval "NODE_OPTIONS=--experimental-vm-modules npx reassure $FLAG --mode instruction-count --verbose --testMatch $TEST_MATCH -- --shard=${{ matrix.shard }}/4 --passWithNoTests --testPathIgnorePatterns ExpensesFromMemberList"
+
+      - name: Upload results
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v6.0.0
+        with:
+          name: reassure-fork-${{ matrix.side }}-${{ matrix.shard }}
+          path: .reassure/*.perf
+          # .reassure is a hidden folder, which upload-artifact skips by default.
+          include-hidden-files: true
+
+  compare:
+    needs: measure
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6.0.2
+
+      - name: Setup Node
+        # v6.1.0
+        uses: actions/setup-node@395ad3262231945c25e8478fd5baf05154b1d79f
+        with:
+          node-version-file: '.nvmrc'
+
+      - name: Download packages
+        uses: actions/download-artifact@v7.0.0
+        with:
+          name: reassure-fork-packages
+          path: ${{ runner.temp }}/tgz
+
+      - name: Download results
+        uses: actions/download-artifact@v7.0.0
+        with:
+          pattern: reassure-fork-*-[1-4]
+          path: ${{ runner.temp }}/in
+
+      - name: Compare
+        shell: bash
+        run: |
+          set -e
+          mkdir -p "$RUNNER_TEMP/cmp" && cd "$RUNNER_TEMP/cmp"
+          npm init -y >/dev/null
+          npm install --no-audit --no-fund --ignore-scripts "$RUNNER_TEMP"/tgz/*.tgz
+          # Merge the shards: the header line of the first one, then every entry once.
+          merge() { jq -c --slurp '.[0], (map(select(.name)) | unique_by(.name)[])' "$@"; }
+          for side in same slow; do
+            rm -rf .reassure && mkdir .reassure
+            merge "$RUNNER_TEMP"/in/reassure-fork-baseline-*/baseline.perf > .reassure/baseline.perf
+            merge "$RUNNER_TEMP"/in/reassure-fork-$side-*/current.perf > .reassure/current.perf
+            node -e "require('@callstack/reassure-compare').compare().catch((error) => { console.error(error); process.exit(1); })"
+            { echo "## Baseline vs $side"; cat .reassure/output.md; echo; } >> "$GITHUB_STEP_SUMMARY"
+            mkdir -p "$RUNNER_TEMP/out/$side" && cp .reassure/output.* "$RUNNER_TEMP/out/$side/"
+          done
+
+      - name: Upload compare output
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v6.0.0
+        with:
+          name: reassure-fork-compare
+          path: ${{ runner.temp }}/out
