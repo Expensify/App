@@ -74,7 +74,7 @@ type UseReportSelectionActionsResult = {
      * Handler invoked when the user picks a report from the global-create flow (changes report, and clears the per diem rate
      * and subrates on a policy change). `onDraftsMoved` runs once the drafts are on the report.
      */
-    handleGlobalCreateReport: (item: TransactionGroupListItem, onDraftsMoved?: () => void) => void;
+    handleGlobalCreateReport: (item: TransactionGroupListItem, onDraftsMoved?: () => void) => Promise<void>;
 
     /**
      * Handler invoked for ordinary report selection — schedules the change after the back animation. It moves the one
@@ -126,7 +126,7 @@ function useReportSelectionActions({
         },
     ];
 
-    const handleGlobalCreateReport = (item: TransactionGroupListItem, onDraftsMoved?: () => void) => {
+    const handleGlobalCreateReport = async (item: TransactionGroupListItem, onDraftsMoved?: () => void) => {
         if (!transaction) {
             return;
         }
@@ -151,7 +151,6 @@ function useReportSelectionActions({
                 true,
             ),
         );
-        Promise.all(draftWrites).then(onDraftsMoved);
         setDraftHasUserEdits(transaction.transactionID);
 
         // Clear subrates, and update customUnitID if policy changed for per diem transactions
@@ -163,6 +162,10 @@ function useReportSelectionActions({
         }
 
         handleGoBack();
+
+        // Awaited last, so the edits above and the back navigation do not wait for the draft writes.
+        await Promise.all(draftWrites);
+        onDraftsMoved?.();
     };
 
     const handleRegularReportSelection = async (item: TransactionGroupListItem, report: OnyxEntry<Report>, shouldMoveAllDrafts = false, onDraftsMoved?: () => void) => {
@@ -182,7 +185,7 @@ function useReportSelectionActions({
         TransitionTracker.runAfterTransitions({
             runImmediately: !shouldWriteAfterTransition,
             waitForUpcomingTransition: true,
-            callback: () => {
+            callback: async () => {
                 const participants = buildParticipants(report);
 
                 // A batch of receipts is saved through one path with one recipient, taken from the receipt on screen. So
@@ -198,7 +201,6 @@ function useReportSelectionActions({
                         !isEditing,
                     ),
                 );
-                Promise.all(draftWrites).then(onDraftsMoved);
 
                 if (isEditing) {
                     const policyTagList = item?.policyID ? allPolicyTags?.[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${item.policyID}`] : {};
@@ -232,6 +234,10 @@ function useReportSelectionActions({
                 } else {
                     setDraftHasUserEdits(transaction.transactionID);
                 }
+
+                // Awaited last, so the edits above do not wait for the draft writes.
+                await Promise.all(draftWrites);
+                onDraftsMoved?.();
             },
         });
     };
