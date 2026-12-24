@@ -7,7 +7,7 @@ import type * as MoneyRequestActions from '@userActions/IOU/MoneyRequest';
 import type * as TransactionActions from '@userActions/Transaction';
 
 import CONST from '@src/CONST';
-import type {IOUType} from '@src/CONST';
+import type {IOURequestType, IOUType} from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Policy, Report} from '@src/types/onyx';
 import type {Participant} from '@src/types/onyx/IOU';
@@ -94,8 +94,16 @@ async function selectManualTabFromGlobalCreate() {
 
 const selfDMReport: Report = {reportID: '200', type: CONST.REPORT.TYPE.CHAT, chatType: CONST.REPORT.CHAT_TYPE.SELF_DM};
 
+type SwitchTabParams = {
+    report: Report | undefined;
+    initialIOUType: IOUType;
+    currentIOUType: IOUType;
+    selectedTab?: IOURequestType;
+    isTabOfferedForIOUType?: (requestType: IOURequestType, iouType: IOUType) => boolean;
+};
+
 /** Renders the hook for a flow started with `initialIOUType`, then moves the form to `currentIOUType` as a Report or To pick does, and switches tab. */
-async function switchTabAfterIOUTypeChange({report, initialIOUType, currentIOUType}: {report: Report | undefined; initialIOUType: IOUType; currentIOUType: IOUType}) {
+async function switchTabAfterIOUTypeChange({report, initialIOUType, currentIOUType, selectedTab = CONST.IOU.REQUEST_TYPE.SCAN, isTabOfferedForIOUType}: SwitchTabParams) {
     const onIOUTypeReset = jest.fn();
     const {result, rerender} = renderHook(
         ({iouType}: {iouType: IOUType}) =>
@@ -107,12 +115,13 @@ async function switchTabAfterIOUTypeChange({report, initialIOUType, currentIOUTy
                 iouType,
                 policy: undefined,
                 onIOUTypeReset,
+                isTabOfferedForIOUType,
             }),
         {initialProps: {iouType: initialIOUType}},
     );
     await act(waitForBatchedUpdates);
     rerender({iouType: currentIOUType});
-    act(() => result.current(CONST.IOU.REQUEST_TYPE.SCAN));
+    act(() => result.current(selectedTab));
     return onIOUTypeReset;
 }
 
@@ -209,5 +218,48 @@ describe('useResetIOUType', () => {
         // previous draft must not send every other tab to the self DM, which the per diem recipient list does not offer
         expect(mockedInitMoneyRequest.mock.calls.at(0)?.at(0)?.defaultParticipants).toEqual([workspaceChatParticipant]);
         expect(onIOUTypeReset).toHaveBeenCalledWith(CONST.IOU.TYPE.CREATE);
+    });
+
+    describe('when a tab is only offered for the IOU type a pick set', () => {
+        const workspaceChatReport: Report = {reportID: WORKSPACE_CHAT_REPORT_ID, type: CONST.REPORT.TYPE.CHAT, chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT};
+        // The workspace the flow started in has no per diem, so its tab shows for a track expense only
+        const isTabOfferedForIOUType = (requestType: IOURequestType, iouType: IOUType) => requestType !== CONST.IOU.REQUEST_TYPE.PER_DIEM || iouType === CONST.IOU.TYPE.TRACK;
+
+        beforeEach(() => {
+            mockDefaultParticipants = [workspaceChatParticipant];
+            mockDefaultPolicy = workspacePolicy;
+        });
+
+        it('keeps the IOU type when that tab is opened', async () => {
+            // Given an expense started in a workspace chat without per diem, which Report > None turned into a track
+            // expense, so the per diem tab appeared
+            // When the member opens the per diem tab
+            const onIOUTypeReset = await switchTabAfterIOUTypeChange({
+                report: workspaceChatReport,
+                initialIOUType: CONST.IOU.TYPE.SUBMIT,
+                currentIOUType: CONST.IOU.TYPE.TRACK,
+                selectedTab: CONST.IOU.REQUEST_TYPE.PER_DIEM,
+                isTabOfferedForIOUType,
+            });
+
+            // Then the form stays a track expense, because the type the flow started with has no per diem tab and
+            // setting it back would remove the tab the member just opened
+            expect(onIOUTypeReset).not.toHaveBeenCalled();
+        });
+
+        it('sets the IOU type back when a tab offered for the starting type is opened', async () => {
+            // Given the same expense, turned into a track expense by Report > None
+            // When the member opens the scan tab, which every IOU type offers
+            const onIOUTypeReset = await switchTabAfterIOUTypeChange({
+                report: workspaceChatReport,
+                initialIOUType: CONST.IOU.TYPE.SUBMIT,
+                currentIOUType: CONST.IOU.TYPE.TRACK,
+                selectedTab: CONST.IOU.REQUEST_TYPE.SCAN,
+                isTabOfferedForIOUType,
+            });
+
+            // Then the form goes back to the type it started with, as the rebuilt draft is on the workspace chat again
+            expect(onIOUTypeReset).toHaveBeenCalledWith(CONST.IOU.TYPE.SUBMIT);
+        });
     });
 });

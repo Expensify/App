@@ -48,6 +48,9 @@ type UseResetIOUTypeParams = {
 
     /** Sets the form's IOU type back to the one the flow started with, once a tab switch rebuilds the draft */
     onIOUTypeReset?: (iouType: IOUType) => void;
+
+    /** Whether the tab of a request type is offered for an IOU type. Every tab is, when left out. */
+    isTabOfferedForIOUType?: (requestType: IOURequestType, iouType: IOUType) => boolean;
 };
 
 /**
@@ -63,6 +66,7 @@ function useResetIOUType({
     policy,
     isTrackDistanceExpense = false,
     onIOUTypeReset,
+    isTabOfferedForIOUType,
 }: UseResetIOUTypeParams): (newIOUType: IOURequestType) => void {
     // The Report and To rows change the form's IOU type with the destination they pick, e.g. a workspace report picked
     // from the self DM turns a track expense into a regular one.
@@ -127,8 +131,10 @@ function useResetIOUType({
         });
 
         // The draft is rebuilt for the chat the flow started in, which drops a destination picked in the Report or To
-        // row, so the IOU type that pick set goes too. A self DM default is left to the confirmation's auto-assign effect.
-        if (initialIOUType && iouType !== initialIOUType && !isSelfDMDefault) {
+        // row, so the IOU type that pick set goes too. A self DM default is left to the confirmation's auto-assign effect,
+        // and a tab only the picked type offers keeps that type, or it would be removed as it opens.
+        const isSelectedTabOffered = !initialIOUType || (isTabOfferedForIOUType?.(newIOUType, initialIOUType) ?? true);
+        if (initialIOUType && iouType !== initialIOUType && !isSelfDMDefault && isSelectedTabOffered) {
             onIOUTypeReset?.(initialIOUType);
         }
 

@@ -31,6 +31,7 @@ import {isPerDiemRequest, isScanRequest} from '@libs/TransactionUtils';
 import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
 
 import CONST from '@src/CONST';
+import type {IOUType} from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type SCREENS from '@src/SCREENS';
 import {createIOURequestStartPoliciesSelector} from '@src/selectors/Policy';
@@ -123,10 +124,12 @@ function IOURequestStartPage({
     const moreThanOnePerDiemExist = !!iouRequestStartPolicies?.hasMultiplePerDiemPolicies;
     const hasCurrentPolicyPerDiemEnabled = isPerDiemEligiblePolicy(policy);
     const hasCurrentPolicyTimeTrackingEnabled = policy ? isTimeTrackingEnabled(policy) : false;
-    const shouldShowPerDiemOption = shouldShowPerDiemTabOption(iouType, isFromGlobalCreate, hasCurrentPolicyPerDiemEnabled, doesPerDiemPolicyExist);
-    const shouldShowTimeOption =
-        (iouType === CONST.IOU.TYPE.SUBMIT || iouType === CONST.IOU.TYPE.CREATE) &&
+    const shouldShowPerDiemOptionFor = (type: IOUType) => shouldShowPerDiemTabOption(type, isFromGlobalCreate, hasCurrentPolicyPerDiemEnabled, doesPerDiemPolicyExist);
+    const shouldShowTimeOptionFor = (type: IOUType) =>
+        (type === CONST.IOU.TYPE.SUBMIT || type === CONST.IOU.TYPE.CREATE) &&
         ((!isFromGlobalCreate && hasCurrentPolicyTimeTrackingEnabled) || (isFromGlobalCreate && !!iouRequestStartPolicies?.hasTimePolicy));
+    const shouldShowPerDiemOption = shouldShowPerDiemOptionFor(iouType);
+    const shouldShowTimeOption = shouldShowTimeOptionFor(iouType);
 
     // Mirrors the tabs rendered below so a stale persisted selectedTab that isn't valid for this iouType is rejected.
     let availableTabs: Set<SelectedTabRequest>;
@@ -176,6 +179,8 @@ function IOURequestStartPage({
         iouType,
         policy,
         onIOUTypeReset: (initialIOUType) => navigation.setParams({iouType: initialIOUType}),
+        isTabOfferedForIOUType: (requestType, type) =>
+            (requestType !== CONST.IOU.REQUEST_TYPE.PER_DIEM || shouldShowPerDiemOptionFor(type)) && (requestType !== CONST.IOU.REQUEST_TYPE.TIME || shouldShowTimeOptionFor(type)),
     });
 
     useEffect(() => {
