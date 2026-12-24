@@ -116,6 +116,12 @@ jest.mock('@libs/Navigation/navigationRef', () => {
     };
 });
 
+const mockIsSearchTopmostFullScreenRoute = jest.fn(() => false);
+jest.mock('@libs/Navigation/helpers/isSearchTopmostFullScreenRoute', () => ({
+    __esModule: true,
+    default: () => mockIsSearchTopmostFullScreenRoute(),
+}));
+
 jest.mock('@libs/actions/BillPay', () => ({
     createBill: jest.fn(() => mockCreatedReportID),
 }));
@@ -564,6 +570,35 @@ describe('CreateBillPage', () => {
             );
             expect(dismissModalSpy).toHaveBeenCalledWith({reportID: 'bill-report-1'});
         } finally {
+            createBillSpy.mockRestore();
+            dismissModalSpy.mockRestore();
+        }
+    });
+
+    it('keeps the user on Spend when the bill is created from Spend', async () => {
+        const createBillSpy = jest.spyOn(BillPay, 'createBill').mockReturnValue('bill-report-1');
+        const dismissModalSpy = jest.spyOn(Navigation, 'dismissModal').mockImplementation(() => {});
+        mockIsSearchTopmostFullScreenRoute.mockReturnValue(true);
+
+        try {
+            // Given the Create bill page opened over Spend, where opening the bill report would switch the user to Inbox
+            renderCreateBillPage();
+            await waitForBatchedUpdatesWithAct();
+
+            fireEvent.changeText(screen.getByLabelText('Amount'), '25');
+            fireEvent.changeText(screen.getByLabelText('Vendor email'), 'vendor@example.com');
+            fireEvent.changeText(screen.getByLabelText('Merchant'), 'Acme Supplies');
+
+            // When the user submits the form
+            fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Create bill'}));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the bill is created and only the form closes, so the user stays on Spend instead of going to Inbox
+            expect(createBillSpy).toHaveBeenCalledTimes(1);
+            expect(dismissModalSpy).toHaveBeenCalledTimes(1);
+            expect(dismissModalWithReportSpy).not.toHaveBeenCalled();
+        } finally {
+            mockIsSearchTopmostFullScreenRoute.mockReturnValue(false);
             createBillSpy.mockRestore();
             dismissModalSpy.mockRestore();
         }
