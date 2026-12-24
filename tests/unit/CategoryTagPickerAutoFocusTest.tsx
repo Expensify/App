@@ -2,15 +2,16 @@ import {render} from '@testing-library/react-native';
 
 import CategoryPicker from '@components/CategoryPicker';
 import type {CategoryPickerProps} from '@components/CategoryPicker';
-import type {SelectionListWithSectionsProps} from '@components/SelectionList/SelectionListWithSections/types';
-import type {ListItem} from '@components/SelectionList/types';
 import TagPicker from '@components/TagPicker';
 import type {TagPickerProps} from '@components/TagPicker';
 
 import canFocusInputOnScreenFocus from '@libs/canFocusInputOnScreenFocus';
 import type Navigation from '@libs/Navigation/Navigation';
 
+import ONYXKEYS from '@src/ONYXKEYS';
+
 import React from 'react';
+import Onyx from 'react-native-onyx';
 
 import {setupGlobalFetchMock} from '../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
@@ -25,18 +26,12 @@ import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct'
 
 jest.mock('@libs/API');
 
-// Capture the props the pickers pass down to SelectionList so we can assert on `textInputOptions.disableAutoFocus`.
-// Prefix `mock` so jest allows the variable inside the factory below.
-const mockSelectionList = jest.fn<null, [SelectionListWithSectionsProps<ListItem>]>(() => null);
-const mockTagSearchInput = jest.fn<null, [{shouldAutoFocus: boolean}]>(() => null);
+const mockSearchInput = jest.fn<null, [{shouldAutoFocus: boolean}]>(() => null);
 jest.mock('@components/SelectionList/SelectionListWithSections', () => ({
-    __esModule: true,
-    default: Object.assign((props: SelectionListWithSectionsProps<ListItem>) => mockSelectionList(props), {
-        Root: ({children}: {children: React.ReactNode}) => children,
-        SearchInput: (props: {shouldAutoFocus: boolean}) => mockTagSearchInput(props),
-        SearchStatus: () => null,
-        Viewport: () => null,
-    }),
+    Root: ({children}: {children: React.ReactNode}) => children,
+    SearchInput: (props: {shouldAutoFocus: boolean}) => mockSearchInput(props),
+    SearchStatus: () => null,
+    Viewport: () => null,
 }));
 
 // Drives the second column of the truth table (touch vs non-touch). No mock for this exists in jest/ or
@@ -62,15 +57,15 @@ jest.mock('@react-navigation/native', () => {
 // The pickers fetch categories/tags on mount. Without a mock, that request throws under Jest and fails whichever test is running.
 setupGlobalFetchMock();
 
-function getLastDisableAutoFocus(): boolean | undefined {
-    const lastCall = mockSelectionList.mock.calls.at(-1);
-    return lastCall?.[0].textInputOptions?.disableAutoFocus;
-}
-
 const POLICY_ID = 'A1B2C3';
 
+beforeAll(async () => {
+    Onyx.init({keys: ONYXKEYS});
+    await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${POLICY_ID}`, {Travel: {name: 'Travel', enabled: true}});
+});
+
 const renderCategoryPicker = (shouldAutoFocusSearchInput?: boolean) => {
-    const props: CategoryPickerProps = {policyID: POLICY_ID, onSubmit: jest.fn(), shouldAutoFocusSearchInput};
+    const props: CategoryPickerProps = {policyID: POLICY_ID, onSubmit: jest.fn(), shouldAutoFocusSearchInput, searchInputThreshold: 1};
     return render(<CategoryPicker {...props} />);
 };
 
@@ -89,8 +84,8 @@ const renderTagPicker = (shouldAutoFocusSearchInput?: boolean) => {
 };
 
 const pickers = [
-    {name: 'CategoryPicker', renderPicker: renderCategoryPicker, getDisableAutoFocus: getLastDisableAutoFocus},
-    {name: 'TagPicker', renderPicker: renderTagPicker, getDisableAutoFocus: () => mockTagSearchInput.mock.lastCall?.[0].shouldAutoFocus === false},
+    {name: 'CategoryPicker', renderPicker: renderCategoryPicker},
+    {name: 'TagPicker', renderPicker: renderTagPicker},
 ] as const;
 
 // Truth table for `disableAutoFocus: !(shouldAutoFocusSearchInput && canFocusInputOnScreenFocus())`.
@@ -100,20 +95,22 @@ const cases = [
     {description: 'opted in + canFocus false → disabled (large-screen touch, e.g. iPad)', shouldAutoFocusSearchInput: true, canFocus: false, expectedDisableAutoFocus: true},
 ] as const;
 
-describe.each(pickers)('$name shouldAutoFocusSearchInput threading', ({renderPicker, getDisableAutoFocus}) => {
+describe.each(pickers)('$name shouldAutoFocusSearchInput threading', ({renderPicker}) => {
     beforeEach(() => {
-        mockSelectionList.mockClear();
-        mockTagSearchInput.mockClear();
+        mockSearchInput.mockClear();
         mockedCanFocusInputOnScreenFocus.mockReset();
     });
 
     it.each(cases)('$description', async ({shouldAutoFocusSearchInput, canFocus, expectedDisableAutoFocus}) => {
+        // Given a surface that either permits autofocus or requires a tap
         mockedCanFocusInputOnScreenFocus.mockReturnValue(canFocus);
 
+        // When an expense picker with searchable options renders
         renderPicker(shouldAutoFocusSearchInput);
         // Flush the pickers' async useOnyx subscriptions so their re-render settles inside act().
         await waitForBatchedUpdatesWithAct();
 
-        expect(getDisableAutoFocus()).toBe(expectedDisableAutoFocus);
+        // Then the picker only allows autofocus when both the caller and the surface permit it.
+        expect(mockSearchInput.mock.lastCall?.[0].shouldAutoFocus).toBe(!expectedDisableAutoFocus);
     });
 });

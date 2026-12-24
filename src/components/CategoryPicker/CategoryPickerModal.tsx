@@ -5,7 +5,6 @@ import PressableWithFeedback from '@components/Pressable/PressableWithFeedback';
 import type {ListItem} from '@components/SelectionList/types';
 import Tooltip from '@components/Tooltip';
 
-import useDebouncedState from '@hooks/useDebouncedState';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import usePickerPopoverRowCount from '@hooks/usePickerPopoverRowCount';
 import usePickerPopoverSession from '@hooks/usePickerPopoverSession';
@@ -70,22 +69,12 @@ function CategoryPickerModal({
     const theme = useTheme();
     const icons = useMemoizedLazyExpensifyIcons(['Plus']);
 
-    const {searchKey, shouldPrepareOptions, finishClosing} = usePickerPopoverSession(isVisible, onModalHide);
+    const {searchKey, openKey, shouldPrepareOptions, finishClosing} = usePickerPopoverSession(isVisible, onModalHide);
     const data = useCategoryPickerData(policyID, submitterAccountID);
     const {translate} = data;
     const options = shouldPrepareOptions ? getCategoryPickerOptions(data, {selectedCategory, shouldAlwaysShowGLCode, searchInputThreshold, ownerAccountID, submitterAccountID}) : undefined;
-    const {rowCount, setRowCountFrozen, unfilteredSections} = usePickerPopoverRowCount(options ? () => options.getSections('') : undefined, searchKey);
-    const [search, debouncedSearch, setSearch] = useDebouncedState({searchKey, value: ''}, undefined, {
-        onDebouncedValueChange: (nextSearch) => {
-            // A pending debounce may finish after the list has opened again or switched between sheet and popover.
-            if (nextSearch.searchKey !== searchKey) {
-                return;
-            }
-            setRowCountFrozen(!!nextSearch.value);
-        },
-    });
-    const debouncedSearchValue = debouncedSearch.searchKey === searchKey ? debouncedSearch.value : '';
-    const sections = debouncedSearchValue ? options?.getSections(debouncedSearchValue) : unfilteredSections;
+    const pickerSearchKey = JSON.stringify([searchKey, policyID, ownerAccountID, submitterAccountID, options?.shouldShowTextInput]);
+    const {rowCount, setRowCountFrozen, unfilteredSections} = usePickerPopoverRowCount(options ? () => options.getSections('') : undefined, pickerSearchKey);
 
     // A layout effect, so the span starts before the picker's own effects run and can end it. The popover only renders
     // the picker while it's open, so the picker mounts again on every open.
@@ -143,13 +132,13 @@ function CategoryPickerModal({
                 )
             }
         >
-            {options && sections && (
+            {options && (
                 <CategoryPickerList
+                    searchKey={pickerSearchKey}
+                    openKey={openKey}
                     options={options}
-                    sections={sections}
-                    searchValue={search.searchKey === searchKey ? search.value : ''}
-                    debouncedSearchValue={debouncedSearchValue}
-                    setSearchValue={(value) => setSearch({searchKey, value})}
+                    unfilteredSections={unfilteredSections}
+                    setRowCountFrozen={setRowCountFrozen}
                     selectedCategory={selectedCategory}
                     policyID={policyID}
                     onSubmit={handleCategorySelect}

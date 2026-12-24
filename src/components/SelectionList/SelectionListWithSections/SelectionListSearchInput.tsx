@@ -12,6 +12,7 @@ import {useSelectionListInteractionRefs} from './SelectionListRoot';
 
 type SelectionListSearchInputProps = {
     label: string;
+    hint?: string;
     value: string;
     onChangeText: (value: string) => void;
     shouldAutoFocus?: boolean;
@@ -19,7 +20,7 @@ type SelectionListSearchInputProps = {
     ref?: Ref<BaseTextInputRef | null>;
 };
 
-function SelectionListSearchInput({label, value, onChangeText, shouldAutoFocus = false, isLoading, ref}: SelectionListSearchInputProps) {
+function SelectionListSearchInput({label, hint, value, onChangeText, shouldAutoFocus = false, isLoading, ref}: SelectionListSearchInputProps) {
     const {inputRef, isTextInputFocusedRef, inputQueryRef, viewportRef} = useSelectionListInteractionRefs();
 
     useLayoutEffect(() => {
@@ -50,7 +51,7 @@ function SelectionListSearchInput({label, value, onChangeText, shouldAutoFocus =
     return (
         <SelectionListTextField
             ref={inputRef}
-            options={{label, value, onChangeText: updateQuery, disableAutoFocus: !shouldAutoFocus, ref}}
+            options={{label, hint, value, onChangeText: updateQuery, disableAutoFocus: !shouldAutoFocus, ref}}
             focusTextInput={focusInput}
             onFocusChange={updateInputFocus}
             onKeyPress={handleKeyPress}
