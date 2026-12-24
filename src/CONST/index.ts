@@ -3202,6 +3202,15 @@ const CONST = {
             REPORT_CREATION: 'report_creation',
             API_RESPONSE: 'api_response',
         },
+        PAGE_START_SKIP_REASON: {
+            HIDDEN: 'hidden',
+            STALE: 'stale',
+            UNSUPPORTED: 'unsupported',
+        },
+        STARTUP_START_POINT: {
+            PAGE_START: 'page_start',
+            JS_START: 'js_start',
+        },
         DB_SIZE_SOURCE: {
             SQLITE: 'sqlite',
             INDEXED_DB: 'indexed_db',
@@ -3220,6 +3229,7 @@ const CONST = {
         SPAN_OPEN_REPORT: 'ManualOpenReport',
         SPAN_APP_STARTUP: 'ManualAppStartup',
         SPAN_APP_STARTUP_NETWORK_REQUEST: 'ManualAppStartupNetworkRequest',
+        SPAN_APP_STARTUP_FROM_JS_START: 'AppStartupFromJSStart',
         /** Phases of the OpenApp/ReconnectApp data load. */
         SPAN_STARTUP_DATA: {
             WAIT: 'StartupData.Wait',
@@ -3328,6 +3338,8 @@ const CONST = {
         },
         SPAN_ONYX_DERIVED_COMPUTE: 'OnyxDerivedCompute',
         SPAN_STARTUP_NEW_DOT_JS_INIT: 'StartupNewDotJSInit',
+        SPAN_STARTUP_WEB_DOCUMENT_LOAD: 'StartupWebDocumentLoad',
+        SPAN_STARTUP_WEB_SCRIPT_LOAD: 'StartupWebScriptLoad',
         SPAN_NAVIGATION: {
             ROOT: 'BootsplashVisibleNavigation',
             PUSHER_INIT: 'NavigationPusherInit',
@@ -3359,6 +3371,12 @@ const CONST = {
         ATTRIBUTE_ROUTE_FROM: 'route_from',
         ATTRIBUTE_ROUTE_TO: 'route_to',
         ATTRIBUTE_FINISHED_MANUALLY: 'finished_manually',
+        ATTRIBUTE_STARTUP_START_POINT: 'startup_start_point',
+        ATTRIBUTE_PAGE_START_SKIP_REASON: 'page_start_skip_reason',
+        ATTRIBUTE_NAVIGATION_TYPE: 'navigation_type',
+        ATTRIBUTE_PRE_JS_DURATION_MS: 'pre_js_duration_ms',
+        ATTRIBUTE_SCRIPT_TRANSFER_BYTES: 'script_transfer_bytes',
+        ATTRIBUTE_NETWORK_EFFECTIVE_TYPE: 'network.connection.effective_type',
         ATTRIBUTE_FAILED: 'failed',
         ATTRIBUTE_IS_WARM: 'is_warm',
         ATTRIBUTE_QUERY_LENGTH_BUCKET: 'query_length_bucket',

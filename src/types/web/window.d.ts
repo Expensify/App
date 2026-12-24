@@ -11,6 +11,8 @@ declare global {
         report?: Promise<Report | undefined>;
         transaction?: Promise<Transaction | undefined>;
         receipt?: Promise<Receipt | undefined>;
+        /** Set in web/index.html if the tab went to the background before the app started. */
+        pageHiddenBeforeAppStart?: boolean;
     }
 }
 
