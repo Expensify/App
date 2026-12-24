@@ -26,7 +26,6 @@ import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
 import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
 import usePreferredPolicy from '@hooks/usePreferredPolicy';
-import usePrevious from '@hooks/usePrevious';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useSearchBackPress from '@hooks/useSearchBackPress';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -66,8 +65,8 @@ import {
     createWorkspaceListPoliciesSelector,
 } from '@src/selectors/Policy';
 
-import {useFocusEffect, useIsFocused, useRoute} from '@react-navigation/native';
-import React, {useEffect, useEffectEvent, useRef, useState} from 'react';
+import {useFocusEffect, useRoute} from '@react-navigation/native';
+import React, {useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 
 import ArchiveWorkspaceFlow from './archiveWorkspace/ArchiveWorkspaceFlow';
@@ -88,7 +87,6 @@ function WorkspacesListPage() {
     const {translate, formatPhoneNumber} = useLocalize();
     useDocumentTitle(translate('common.workspaces'));
     const {isOffline} = useNetwork();
-    const isFocused = useIsFocused();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const [session] = useOnyx(ONYXKEYS.SESSION);
     const [activePolicyID] = useOnyx(ONYXKEYS.NVP_ACTIVE_POLICY_ID);
@@ -133,15 +131,6 @@ function WorkspacesListPage() {
     const clearSelection = () => setSelectedPolicyIDs([]);
 
     useCleanupSelectedOptions(clearSelection);
-
-    // Another screen can leave selection mode on, for example when an iOS swipe back skips its back button.
-    const wasFocused = usePrevious(isFocused);
-    useEffect(() => {
-        if (!isFocused || wasFocused || !isMobileSelectionModeEnabled || selectedPolicyIDs.length > 0) {
-            return;
-        }
-        turnOffMobileSelectionMode();
-    }, [isFocused, wasFocused, isMobileSelectionModeEnabled, selectedPolicyIDs.length]);
 
     // Narrow subscription keeping the owner name/avatar columns reactive without re-rendering the page
     // when anything else in the personal details list changes.
@@ -514,24 +503,6 @@ function WorkspacesListPage() {
         clearSelection();
         turnOffMobileSelectionMode();
     };
-
-    // Archived workspaces stay in the table data while the default view hides them, so the table can't tell the list is empty.
-    // Workspaces hidden by a search or filter still count, and archives from any source count, including another admin's.
-    const hasActiveWorkspace = workspaceRows.some((row) => !row.isArchived && !row.disabled);
-    const hadActiveWorkspace = usePrevious(hasActiveWorkspace);
-    const exitSelectionModeUnlessArchivedShown = useEffectEvent(() => {
-        // Archived workspaces stay selectable for Unarchive while the status filter shows them.
-        if (tableRef.current?.getActiveFilters().status?.includes(CONST.POLICY.WORKSPACE_STATUS.ARCHIVED)) {
-            return;
-        }
-        exitSelectionMode();
-    });
-    useEffect(() => {
-        if (!isFocused || !isMobileSelectionModeEnabled || hasActiveWorkspace || !hadActiveWorkspace) {
-            return;
-        }
-        exitSelectionModeUnlessArchivedShown();
-    }, [isFocused, isMobileSelectionModeEnabled, hasActiveWorkspace, hadActiveWorkspace]);
 
     useSearchBackPress({
         onClearSelection: clearSelection,

@@ -665,5 +665,42 @@ describe('WorkspaceListPage', () => {
             expect(await getIsSelectionModeEnabled()).toBe(true);
             expect(screen.getByText('1 selected')).toBeOnTheScreen();
         });
+
+        it('should turn selection mode off when the Archived filter is cleared after the last active workspace is archived', async () => {
+            // Given the archive beta, an active workspace and an archived one
+            await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.ARCHIVE_POLICIES]);
+            await setOwnedWorkspace('policy-a', 'Workspace A');
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}policy-c`, {
+                id: 'policy-c',
+                name: 'Workspace C',
+                role: CONST.POLICY.ROLE.ADMIN,
+                type: CONST.POLICY.TYPE.TEAM,
+                owner: 'test@domain.com',
+                ownerAccountID: TEST_ACCOUNT_ID,
+                archivedDate: '2026-12-20 00:00:00.000',
+            });
+            renderPage();
+            await waitForBatchedUpdatesWithAct();
+
+            // Given the user selects an archived workspace in the Archived view, and the active one is archived elsewhere
+            fireEvent.press(screen.getByLabelText('Filters'));
+            await waitForBatchedUpdatesWithAct();
+            fireEvent.press(screen.getByText('Archived'));
+            await waitForBatchedUpdatesWithAct();
+            await selectFirstRow();
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}policy-a`, {archivedDate: '2026-12-21 00:00:00.000'});
+            });
+            await waitForBatchedUpdatesWithAct();
+            expect(await getIsSelectionModeEnabled()).toBe(true);
+
+            // When the user clears the Archived filter, so the default view has no workspace left to select
+            fireEvent.press(screen.getByText('Archived'));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then selection mode turns off instead of staying on over the empty list
+            expect(await getIsSelectionModeEnabled()).toBe(false);
+            expect(screen.queryByText('1 selected')).not.toBeOnTheScreen();
+        });
     });
 });
