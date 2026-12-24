@@ -1,4 +1,4 @@
-import ProductMarketingWindowPortal from '@components/ProductMarketingWindow/ProductMarketingWindowPortal';
+import ProductMarketingWindowPortal from '@components/ProductMarketingWindow/ProductMarketingWindowPortal.web';
 
 /* eslint-disable testing-library/no-unnecessary-act -- This test drives a react-dom root directly, so render and unmount must be wrapped in act. */
 import type {Root} from 'react-dom/client';

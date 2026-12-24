@@ -1,7 +1,8 @@
 /**
  * Resolves the current user's self DM report ID reactively, as the replacement for reading it through `findSelfDMReportID` during render.
  */
-import {isSelfDM, isThread} from '@libs/ReportUtils';
+import {isThread} from '@libs/ReportTypeAndStatus';
+import {isSelfDM} from '@libs/ReportUtils';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report} from '@src/types/onyx';

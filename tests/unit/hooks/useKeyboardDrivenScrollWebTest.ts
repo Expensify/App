@@ -17,7 +17,7 @@ jest.mock('@src/utils/keyboard', () => ({
 
 type HookModule = {default: UseKeyboardDrivenScroll};
 
-const useKeyboardDrivenScroll = jest.requireActual<HookModule>('@hooks/useKeyboardDrivenScroll/index.ts').default;
+const useKeyboardDrivenScroll = jest.requireActual<HookModule>('@hooks/useKeyboardDrivenScroll/index.web.ts').default;
 
 const KEYBOARD_HEIGHT = 300;
 const CONTENT_HEIGHT = 900;

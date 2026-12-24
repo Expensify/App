@@ -9,6 +9,7 @@ import {
     getReportRowPolicyCategories,
     getReportRowReport,
     getSelectedReportTransactionCountUpTo,
+    getTotalAmountForIOUReportPreviewButton,
     getVisibleReportRowViolations,
     isBillableEnabledOnPolicy,
     isEveryReportTransactionSelected,
@@ -125,6 +126,7 @@ const transactionItemBaseMock: TransactionListItemType = {
         login: undefined,
     },
     reportManagerLogin: undefined,
+    reportOwnerLogin: undefined,
     transactionID: '1',
     receipt: undefined,
     taxAmount: undefined,
@@ -559,6 +561,32 @@ describe('MoneyRequestReportUtils', () => {
             // Then both get one shared empty object, so their value never changes with the card list
             expect(getReportRowCards(cards, undefined)).toBe(getReportRowCards(cards, 99));
             expect(getReportRowCards(cards, undefined)).toEqual({});
+        });
+    });
+
+    describe('getTotalAmountForIOUReportPreviewButton', () => {
+        const formatAmount = (amount = 0, currency: string = CONST.CURRENCY.USD) => `${currency} ${(amount / 100).toFixed(2)}`;
+
+        it('returns the reimbursable total for a bill even when all of its expenses are held', () => {
+            // Given a bill whose single expense is held and whose reimbursable total differs from total
+            const bill = createMock<Report>({
+                ...reportBaseMock,
+                type: CONST.REPORT.TYPE.BILL,
+                currency: CONST.CURRENCY.USD,
+                total: -12500,
+                reimbursableTotal: -10000,
+            });
+            const heldTransaction = createMock<Transaction>({
+                transactionID: 'held1',
+                reportID: bill.reportID,
+                comment: {hold: 'holdAction1'},
+            });
+
+            // When the Pay button formats the bill amount
+            const result = getTotalAmountForIOUReportPreviewButton(bill, policyBaseMock, CONST.REPORT.REPORT_PREVIEW_ACTIONS.PAY, [heldTransaction], formatAmount);
+
+            // Then it formats the bill's reimbursable total instead of returning an empty string for held expenses
+            expect(result).toBe('USD 100.00');
         });
     });
 });
