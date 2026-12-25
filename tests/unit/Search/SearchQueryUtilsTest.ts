@@ -71,7 +71,7 @@ import {
     buildQueryStringWithResetFilters,
     getDisplayDefaultQueryJSON,
 } from '@src/libs/SearchQueryUtils';
-import {getKeywordQueryForSearchInput} from '@src/libs/SearchQueryValueUtils';
+import {getKeywordQueryForSearchInput, getSearchBoxReportReferences} from '@src/libs/SearchQueryValueUtils';
 import NAVIGATORS from '@src/NAVIGATORS';
 import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
@@ -7005,6 +7005,42 @@ describe('SearchQueryUtils', () => {
     });
 
     describe('getKeywordQueryWithCurrentSearchContext', () => {
+        it('replaces the report filter made from a short report reference when the search box is edited or cleared', () => {
+            // Given the search box shows its keywords and report references, and is submitted on top of the current search
+            const submitFromSearchBox = (text: string, queryJSON: SearchQueryJSON | undefined) =>
+                queryJSON ? buildSearchQueryJSON(getQueryWithUpdatedValues(getKeywordQueryWithCurrentSearchContext(text, queryJSON)) ?? '') : undefined;
+            const getReportIDValues = (queryJSON: SearchQueryJSON | undefined) =>
+                queryJSON?.flatFilters.find((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.REPORT_ID)?.filters.map(({value}) => value);
+
+            // When a reference is typed, then replaced by another, then the box is cleared
+            const firstQueryJSON = submitFromSearchBox('R00321AGdhZN', buildSearchQueryJSON('type:expense status:outstanding'));
+            const secondQueryJSON = submitFromSearchBox('R00XfZH8CO33', firstQueryJSON);
+            const clearedQueryJSON = submitFromSearchBox('', secondQueryJSON);
+
+            // Then the box shows the reference it turned into a report filter, and editing or clearing the box replaces that filter
+            // instead of keeping it next to the new text, which would search a report the user no longer asked for
+            expect(getReportIDValues(firstQueryJSON)).toEqual(['R00321AGdhZN']);
+            expect(firstQueryJSON && getSearchBoxReportReferences(firstQueryJSON)).toEqual(['R00321AGdhZN']);
+            expect(getReportIDValues(secondQueryJSON)).toEqual(['R00XfZH8CO33']);
+            expect(getReportIDValues(clearedQueryJSON)).toBeUndefined();
+            expect(clearedQueryJSON?.flatFilters).toContainEqual(expect.objectContaining({key: CONST.SEARCH.SYNTAX_FILTER_KEYS.STATUS}));
+        });
+
+        it('keeps a report filter the search box did not make when the box is submitted', () => {
+            // Given an expense search filtered by a numeric report ID, which the search box never writes
+            const currentQueryJSON = buildSearchQueryJSON('type:expense reportID:123456');
+
+            // When the search box is submitted with a keyword
+            const result = currentQueryJSON ? buildSearchQueryJSON(getKeywordQueryWithCurrentSearchContext('lunch', currentQueryJSON)) : undefined;
+
+            // Then the report filter stays, since only report references shown in the box belong to it
+            expect(currentQueryJSON && getSearchBoxReportReferences(currentQueryJSON)).toEqual([]);
+            expect(result?.flatFilters).toContainEqual({
+                key: CONST.SEARCH.SYNTAX_FILTER_KEYS.REPORT_ID,
+                filters: [{operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, value: '123456'}],
+            });
+        });
+
         it('searches a short report reference typed into the expense search box as a report filter', () => {
             // Given an expense search and a short report reference typed into the search box
             const currentQueryJSON = buildSearchQueryJSON('type:expense status:outstanding');

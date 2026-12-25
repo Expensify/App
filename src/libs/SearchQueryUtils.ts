@@ -100,7 +100,7 @@ import {getCustomColumns, getSortByForColumn, isColumnAvailableForViolationFilte
 import {TODO_SEARCH_KEYS} from './SearchKeyUtils';
 import {parse as parseSearchQuery} from './SearchParser/searchParser';
 import {getPinnedColumns, getPinsOnSavedColumns} from './SearchPinnedColumnsUtils';
-import {getExcludedViolationsSegment, isKeywordReadAsReportID, sanitizeFilterValue, sanitizeSearchValue, sanitizeTagParentValue} from './SearchQueryValueUtils';
+import {getExcludedViolationsSegment, getSearchBoxReportReferences, isKeywordReadAsReportID, sanitizeFilterValue, sanitizeSearchValue, sanitizeTagParentValue} from './SearchQueryValueUtils';
 import {getTravelPlatformDisplayName, getTravelTypeDisplayName, isTravelPlatformValue, isTravelTypeValue, normalizeTravelPlatformValue, normalizeTravelTypeValue} from './SearchTravelUtils';
 import StringUtils from './StringUtils';
 import {hashText} from './UserUtils';
@@ -3260,7 +3260,12 @@ function traverseAndUpdatedQuery(
 }
 
 function getKeywordQueryWithCurrentSearchContext(queryString: SearchQueryString, currentQueryJSON: Readonly<SearchQueryJSON>): SearchQueryString {
-    const currentFiltersWithoutKeywords = currentQueryJSON.flatFilters.filter((filter) => filter.key !== CONST.SEARCH.SYNTAX_FILTER_KEYS.KEYWORD);
+    // The search box shows the report references it turned into a report filter, so the typed text replaces them too
+    const ownedKeys = new Set<string>([
+        CONST.SEARCH.SYNTAX_FILTER_KEYS.KEYWORD,
+        ...(getSearchBoxReportReferences(currentQueryJSON).length ? [CONST.SEARCH.SYNTAX_FILTER_KEYS.REPORT_ID] : []),
+    ]);
+    const currentFiltersWithoutKeywords = currentQueryJSON.flatFilters.filter((filter) => !ownedKeys.has(filter.key));
     const currentQueryString = buildSearchQueryString({...currentQueryJSON, flatFilters: currentFiltersWithoutKeywords});
     return `${currentQueryString} ${escapeKeyword(queryString)}`;
 }

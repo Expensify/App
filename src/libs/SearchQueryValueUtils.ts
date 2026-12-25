@@ -46,6 +46,16 @@ function isKeywordReadAsReportID(keyword: string, searchType: SearchQueryJSON['t
 }
 
 /**
+ * Returns the short report references the search box turned into a report filter. The box shows them with its keywords
+ * and replaces them when it is submitted, so editing or clearing the box changes the report filter too.
+ */
+function getSearchBoxReportReferences(queryJSON: Pick<SearchQueryJSON, 'type' | 'flatFilters'>): string[] {
+    const reportIDFilters = queryJSON.flatFilters.find((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.REPORT_ID)?.filters ?? [];
+    const isOwnedBySearchBox = reportIDFilters.every(({operator, value}) => operator === CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO && isKeywordReadAsReportID(value.toString(), queryJSON.type));
+    return isOwnedBySearchBox ? reportIDFilters.map(({value}) => value.toString()) : [];
+}
+
+/**
  * Writes the keywords of a search back as the text of the search box. In an expense search, a short report reference
  * is quoted, since the box reads a bare one as a report filter when the search is submitted again.
  */
@@ -61,4 +71,4 @@ function getKeywordQueryForSearchInput(keywords: string[], searchType: SearchQue
     return keywordQuery;
 }
 
-export {getExcludedViolationsSegment, getKeywordQueryForSearchInput, isKeywordReadAsReportID, sanitizeFilterValue, sanitizeSearchValue, sanitizeTagParentValue};
+export {getExcludedViolationsSegment, getKeywordQueryForSearchInput, getSearchBoxReportReferences, isKeywordReadAsReportID, sanitizeFilterValue, sanitizeSearchValue, sanitizeTagParentValue};
