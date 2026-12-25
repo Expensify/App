@@ -3905,6 +3905,51 @@ describe('actions/Workflow', () => {
         });
 
         it.each([
+            {shouldUseApprovalWorkflowRules: false, reverseRemovalOrder: false},
+            {shouldUseApprovalWorkflowRules: false, reverseRemovalOrder: true},
+            {shouldUseApprovalWorkflowRules: true, reverseRemovalOrder: false},
+            {shouldUseApprovalWorkflowRules: true, reverseRemovalOrder: true},
+        ])(
+            'keeps a default approver after bulk removal ends with an optional approver (rules=$shouldUseApprovalWorkflowRules, reverse=$reverseRemovalOrder)',
+            async ({shouldUseApprovalWorkflowRules, reverseRemovalOrder}) => {
+                // Given an employeeList default chain with an always-approver followed only by an optional over-limit approver
+                const policy = await setUpPolicy(
+                    {
+                        [ownerEmail]: {email: ownerEmail, role: CONST.POLICY.ROLE.ADMIN, submitsTo: employee1Email, forwardsTo: ''},
+                        [employee1Email]: {
+                            email: employee1Email,
+                            role: CONST.POLICY.ROLE.USER,
+                            submitsTo: employee1Email,
+                            forwardsTo: '',
+                            approvalLimit: 100000,
+                            overLimitForwardsTo: employee2Email,
+                        },
+                        [employee2Email]: {email: employee2Email, role: CONST.POLICY.ROLE.USER, submitsTo: employee1Email, forwardsTo: ''},
+                        [employee3Email]: {email: employee3Email, role: CONST.POLICY.ROLE.USER, submitsTo: employee1Email, forwardsTo: ''},
+                    },
+                    employee1Email,
+                );
+                const {approvalWorkflows} = convertPolicyEmployeesToApprovalWorkflows({policy, personalDetails: {}, localeCompare});
+                expect(approvalWorkflows.find((workflow) => workflow.isDefault)?.approvers).toEqual([
+                    expect.objectContaining({email: employee1Email}),
+                    expect.objectContaining({email: employee2Email, overLimitAmount: 100000}),
+                ]);
+
+                // When both approvers are removed, including the order that leaves the optional approver alone
+                const removedMemberEmails = reverseRemovalOrder ? [employee2Email, employee1Email] : [employee1Email, employee2Email];
+                expect(() => saveApprovalWorkflowsOnApproversRemoval({policy, approvalWorkflows, removedMemberEmails, ownerEmail, rules: {}, shouldUseApprovalWorkflowRules})).not.toThrow();
+                await waitForBatchedUpdates();
+
+                // Then surviving submitters route to the owner through employeeList, without switching to rules
+                const updatedPolicy = await getOnyxValue(policyKey);
+                expect(updatedPolicy?.approver).toBe(ownerEmail);
+                expect(updatedPolicy?.employeeList?.[employee3Email]?.submitsTo).toBe(ownerEmail);
+                expect(updatedPolicy?.employeeList?.[ownerEmail]?.submitsTo).toBe(ownerEmail);
+                expect(getFetchMockCalls(WRITE_COMMANDS.SET_APPROVAL_WORKFLOW)).toHaveLength(0);
+            },
+        );
+
+        it.each([
             ['the workflows are not saved as rules', false],
             ['the workflows could be saved as rules but the policy has none yet', true],
         ])('keeps saving on employeeList when %s', async (_, shouldUseApprovalWorkflowRules) => {
