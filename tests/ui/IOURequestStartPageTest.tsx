@@ -132,7 +132,6 @@ describe('IOURequestStartPage', () => {
                     // A workspace the user can submit to, so it counts when the page asks whether any workspace has per diem.
                     name: 'Per diem workspace',
                     role: CONST.POLICY.ROLE.ADMIN,
-                    isPolicyExpenseChatEnabled: true,
                     arePerDiemRatesEnabled: true,
                     units: {time: {enabled: true}},
                 });
