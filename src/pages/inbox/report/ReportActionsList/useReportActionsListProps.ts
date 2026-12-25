@@ -185,6 +185,8 @@ function useReportActionsListProps({
         hasLoadingOlderReportActionsError: !!hasLoadingOlderReportActionsError,
         hasLoadingNewerReportActionsError: !!hasLoadingNewerReportActionsError,
         isOffline,
+        // Before the initial scroll lands, the list still reports offsets near the top. Loading a page then inserts it
+        // above the target while it is being positioned.
         canLoadOlder: isInitialViewportLoaded,
         canLoadNewer: canLoadNewerChats && isInitialViewportLoaded,
         loadOlderActions: () => loadOlderChats(false),
