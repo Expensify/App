@@ -36,4 +36,4 @@ function ReportActionsPaginationLoadingIndicator({direction}: ReportActionsPagin
 }
 
 export default ReportActionsPaginationLoadingIndicator;
-export type {PaginationDirection, ReportActionsPaginationLoadingIndicatorProps};
+export type {ReportActionsPaginationLoadingIndicatorProps};
