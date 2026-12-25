@@ -1,4 +1,4 @@
-/** Protect a bank operation rather than its individual Next/Back transitions, including a direct-linked substep. */
+/** Asks before leaving the add or update bank account flow with unsaved changes. Moving between its steps doesn't ask. */
 import {normalizeCountryCode} from '@libs/CountryUtils';
 import hasFormChanges from '@libs/hasFormChanges';
 import {formatE164PhoneNumber} from '@libs/LoginUtils';

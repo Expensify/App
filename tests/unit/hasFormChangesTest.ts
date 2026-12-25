@@ -28,4 +28,13 @@ describe('hasFormChanges', () => {
         expect(dirty).toBe(false);
         expect(hasFormChanges({state: 'CA'}, {country: 'GB', state: 'California'})).toBe(true);
     });
+
+    it('compares values that are not text as they are', () => {
+        // Given a saved checkbox
+        const baseline = {isDefault: false};
+        // When it is left alone or toggled
+        const values = [{isDefault: false}, {isDefault: true}];
+        // Then only the toggle counts as a change
+        expect(values.map((value) => hasFormChanges(value, baseline))).toEqual([false, true]);
+    });
 });

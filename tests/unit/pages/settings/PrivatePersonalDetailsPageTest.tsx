@@ -9,6 +9,7 @@ import {setDraftValues} from '@libs/actions/FormActions';
 
 import PrivatePersonalDetailsPage from '@pages/settings/Profile/PersonalDetails/PrivatePersonalDetailsPage';
 
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import INPUT_IDS from '@src/types/form/PersonalDetailsForm';
 
@@ -153,5 +154,38 @@ describe('PrivatePersonalDetailsPage state validation', () => {
         // Then verification receives a US code without changing non-US input or mutating the form
         expect(setDraftValues).toHaveBeenLastCalledWith(ONYXKEYS.FORMS.PERSONAL_DETAILS_FORM, {...values, state: expectedState});
         expect(values.state).toBe(state);
+    });
+
+    it.each([
+        ['', 'common.error.fieldRequired'],
+        ['Jane, Doe', 'privatePersonalDetails.error.cannotIncludeCommaOrSemicolon'],
+        ['a'.repeat(CONST.LEGAL_NAME.MAX_LENGTH + 1), 'common.error.characterLimitExceedCounter'],
+        ['Expensify', 'personalDetails.error.containsReservedWord'],
+    ])('rejects the legal name "%s"', (name, error) => {
+        // Given the personal details form
+        render(<PrivatePersonalDetailsPage />);
+        const validate = jest.mocked(FormProvider).mock.lastCall?.[0].validate;
+
+        // When both names have the same problem
+        const errors = validate?.({[INPUT_IDS.LEGAL_FIRST_NAME]: name, [INPUT_IDS.LEGAL_LAST_NAME]: name}, jest.fn());
+
+        // Then each field gets its own error, so an invalid name never reaches the security code step
+        expect(errors).toHaveProperty(INPUT_IDS.LEGAL_FIRST_NAME, error);
+        expect(errors).toHaveProperty(INPUT_IDS.LEGAL_LAST_NAME, error);
+    });
+
+    it.each([
+        ['US', '', 'common.error.fieldRequired'],
+        ['US', 'ABC', 'privatePersonalDetails.error.incorrectZipFormat'],
+    ])('rejects the %s postal code "%s"', (country, zipPostCode, error) => {
+        // Given the personal details form
+        render(<PrivatePersonalDetailsPage />);
+        const validate = jest.mocked(FormProvider).mock.lastCall?.[0].validate;
+
+        // When the postal code is missing or doesn't match the country
+        const errors = validate?.({country, zipPostCode}, jest.fn());
+
+        // Then the message tells a missing code from a badly formatted one
+        expect(errors).toHaveProperty(INPUT_IDS.ZIP_POST_CODE, error);
     });
 });

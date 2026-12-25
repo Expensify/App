@@ -1,4 +1,4 @@
-/** Elect the earliest mounted step, including direct-linked steps, to guard a Settings or bank operation. */
+/** Asks before leaving a flow with unsaved changes. The first step in the stack guards the whole flow, even when a link opened a later step. */
 import isActionInsideNamedFlow, {doesStateRetainFlow} from '@libs/Navigation/helpers/isActionInsideNamedFlow';
 import {navigationRef} from '@libs/Navigation/Navigation';
 

@@ -1,4 +1,4 @@
-/** Keep pending private-details changes protected through editing, verification, and direct links. */
+/** Asks before leaving Private details, or its security code step, with unsaved changes. */
 import {clearDraftValues} from '@libs/actions/FormActions';
 import {normalizeCountryCode} from '@libs/CountryUtils';
 import hasFormChanges from '@libs/hasFormChanges';

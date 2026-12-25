@@ -1,4 +1,4 @@
-/** Compare editable fields with their initialized values, excluding draft metadata. */
+/** Checks whether any field differs from its initial value. Keys that aren't in the initial values are ignored. */
 import CONST from '@src/CONST';
 import HOME_ADDRESS_INPUT_IDS from '@src/types/form/HomeAddressForm';
 import PERSONAL_BANK_ACCOUNT_INPUT_IDS from '@src/types/form/PersonalBankAccountForm';

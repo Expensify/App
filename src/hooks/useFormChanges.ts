@@ -1,4 +1,4 @@
-/** Track edits from forms that keep values locally instead of writing a resumable draft. */
+/** Tracks edits in forms that don't save a draft. */
 import hasFormChanges from '@libs/hasFormChanges';
 
 import {useState} from 'react';
