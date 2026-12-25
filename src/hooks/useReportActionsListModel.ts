@@ -111,7 +111,7 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
 
     const isMissingReportActions = sortedVisibleReportActions.length === 0;
     // Inbox rows with a to-do link to an action that is already stored. When the report has nothing newer than the newest stored action,
-    // and that action is the linked one or shares a saved page with it, OpenReport cannot add anything below the link, so the list can open before it responds.
+    // and that action is the linked one or shares a saved page with it, nothing newer than the link is known on this device, so the list can open before OpenReport responds.
     const newestAction = reportActions.at(0);
     const isLinkedActionUpToDate =
         !!reportActionIDFromRoute &&

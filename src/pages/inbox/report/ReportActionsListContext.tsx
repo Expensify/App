@@ -97,7 +97,7 @@ function computeReportActionsSkeletonState(readinessSignals: ReportActionsReadin
 
     // When opening a linked message online, wait for the first load before rendering the list: the batch of
     // actions that arrives right after the initial load shifts the list and breaks the anchor to the linked action.
-    // A link whose newer actions are all stored opens right away, because that load cannot add anything below it.
+    // A link with nothing newer known on this device opens right away. Actions the device does not know yet can still arrive below it.
     const shouldShowSkeletonForLinkedMessageLoad =
         !!reportActionIDFromRoute && reportActionIDFromRoute !== upToDateLinkedActionID && !isOffline && !hasOnceLoadedReportActions && isReportLoadPending;
 
