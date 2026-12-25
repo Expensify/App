@@ -10852,15 +10852,10 @@ const CONST = {
             UPDATE: 'update',
             REMOVE: 'remove',
         },
-        /** Which reports a step's approver gets */
+        /** Which reports an approver after the first one gets */
         APPROVER_CONDITION: {
             ALWAYS: 'always',
             OVER_AMOUNT: 'overAmount',
-        },
-        /** How the workflow editor shows the steps: Simple hides the report amount conditions, Advanced shows them */
-        EDITOR_MODE: {
-            SIMPLE: 'simple',
-            ADVANCED: 'advanced',
         },
     },
 

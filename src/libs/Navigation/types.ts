@@ -1158,12 +1158,16 @@ type WorkspaceSplitNavigatorParamList = {
         approverIndex: number;
         chooserApproverEmail?: string;
     };
+    [SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_APPROVER_CHANGE]: {
+        policyID: string;
+        approverIndex: number;
+    };
     [SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_APPROVAL_LIMIT]: {
         policyID: string;
         approverIndex: number;
 
-        /** Whether the page was opened to add a condition to a step that has none, rather than to edit the step's condition */
-        isAddingCondition?: string;
+        /** Whether the page was reached by picking a new approver, rather than by opening an approver already in the workflow */
+        isAddingApprover?: string;
     };
     [SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_FORK]: {
         policyID: string;

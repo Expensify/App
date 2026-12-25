@@ -5,8 +5,6 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import {COPYABLE_TEXT_DATA_SET} from '@libs/SelectionScraper';
 import type {AvatarSource} from '@libs/UserAvatarUtils';
 
-import type {AvatarSizeName} from '@styles/utils';
-
 import CONST from '@src/CONST';
 
 import type {ReactNode} from 'react';
@@ -28,17 +26,11 @@ type UserPillProps = {
     style?: StyleProp<ViewStyle>;
     isSelectable?: boolean;
 
-    /** Size of the avatar before the name */
-    avatarSize?: AvatarSizeName;
-
-    /** Space between the avatar and the name */
-    avatarGapStyle?: StyleProp<ViewStyle>;
-
     /** Shown inside the pill after the name, outside the user details tooltip, so hovering it shows only its own tooltip */
     children?: ReactNode;
 };
 
-function UserPill({avatar, displayName, accountID, email, style, isSelectable = false, avatarSize = CONST.AVATAR_SIZE.XXX_SMALL, avatarGapStyle, children}: UserPillProps) {
+function UserPill({avatar, displayName, accountID, email, style, isSelectable = false, children}: UserPillProps) {
     const styles = useThemeStyles();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const {formatPhoneNumber} = useLocalize();
@@ -56,14 +48,14 @@ function UserPill({avatar, displayName, accountID, email, style, isSelectable = 
                     login: email ?? displayName,
                 }}
             >
-                <View style={[styles.flexRow, styles.alignItemsCenter, styles.flexShrink1, styles.gap1, avatarGapStyle]}>
+                <View style={[styles.flexRow, styles.alignItemsCenter, styles.flexShrink1, styles.gap1]}>
                     <View
                         style={isSelectable && styles.userSelectNone}
                         dataSet={isSelectable ? {[CONST.SELECTION_SCRAPER_HIDDEN_ELEMENT]: true} : undefined}
                     >
                         <UserAvatar
                             source={avatar}
-                            size={avatarSize}
+                            size={CONST.AVATAR_SIZE.XXX_SMALL}
                             accountID={accountID ?? CONST.DEFAULT_NUMBER_ID}
                         />
                     </View>

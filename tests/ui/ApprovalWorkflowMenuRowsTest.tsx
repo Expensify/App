@@ -1,23 +1,17 @@
-/** The approval workflow editor's fields and step cards keep their navigation, step actions and error feedback. */
+/** Approval rows keep their pills, navigation and error feedback when composed. */
 import {fireEvent, render, screen} from '@testing-library/react-native';
 
-import DropdownFieldRow from '@components/DropdownFieldRow';
 import FormHelpMessage from '@components/FormHelpMessage';
 import InlineIcon from '@components/Icon/InlineIcon';
 import MenuItem from '@components/MenuItem';
-import type {PopoverMenuProps} from '@components/PopoverMenu';
 import RadioButton from '@components/RadioButton';
-import ThreeDotsMenu from '@components/ThreeDotsMenu';
 
 import Navigation from '@libs/Navigation/Navigation';
 import type * as WorkflowUtils from '@libs/WorkflowUtils';
 
 import ApprovalWorkflowEditor from '@pages/workspace/workflows/approvals/ApprovalWorkflowEditor';
-import type {ApprovalWorkflowEditorMode} from '@pages/workspace/workflows/approvals/ApprovalWorkflowEditor';
 import ChooseMemberApprovalWorkflow from '@pages/workspace/workflows/approvals/ChooseMemberApprovalWorkflow';
-
-import {clearApprovalWorkflowStepApprover, removeApprovalWorkflowApprover} from '@userActions/Workflow';
-import type * as WorkflowActions from '@userActions/Workflow';
+import WorkspaceWorkflowsApprovalsApprovalLimitPage from '@pages/workspace/workflows/approvals/WorkspaceWorkflowsApprovalsApprovalLimitPage';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -69,8 +63,7 @@ jest.mock('@hooks/useLocalize', () => () => ({
     localeCompare: (a: string, b: string) => a.localeCompare(b),
 }));
 jest.mock('@hooks/useCurrencyList', () => ({useCurrencyListActions: () => ({getCurrencyDecimals: () => 2, convertToDisplayString: () => '$10.00'})}));
-let mockShouldUseApprovalWorkflowRules = false;
-jest.mock('@hooks/useShouldUseApprovalWorkflowRules', () => () => mockShouldUseApprovalWorkflowRules);
+jest.mock('@hooks/useShouldUseApprovalWorkflowRules', () => () => false);
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => () => ({login: 'admin@example.com'}));
 jest.mock('@hooks/usePersonalDetailsByEmail', () => () => ({[mockAdditionalApproverEmail]: {displayName: 'Additional Approver'}}));
 jest.mock('@userActions/Session', () => ({callIfAuthenticated: (callback: () => void) => callback}));
@@ -83,12 +76,7 @@ jest.mock('@libs/WorkflowUtils', () => ({
     ...jest.requireActual<typeof WorkflowUtils>('@libs/WorkflowUtils'),
     isApprovalWorkflowLockedByIntegration: () => false,
 }));
-jest.mock('@userActions/Workflow', () => ({
-    ...jest.requireActual<typeof WorkflowActions>('@userActions/Workflow'),
-    removeApprovalWorkflowApprover: jest.fn(),
-    clearApprovalWorkflowStepApprover: jest.fn(),
-}));
-jest.mock('@libs/Navigation/Navigation', () => ({navigate: jest.fn(), goBack: jest.fn(), getActiveRoute: () => 'active-editor-route'}));
+jest.mock('@libs/Navigation/Navigation', () => ({navigate: jest.fn(), goBack: jest.fn()}));
 jest.mock('@pages/workspace/withPolicyAndFullscreenLoading', () => ({__esModule: true, default: (component: React.ComponentType) => component}));
 jest.mock(
     '@pages/workspace/AccessOrNotFoundWrapper',
@@ -116,23 +104,6 @@ jest.mock(
 );
 jest.mock('@components/AmountFormAdapters/AmountFormInline', () => () => null);
 jest.mock('@components/RenderHTML', () => () => null);
-// The popover doesn't open in this environment, so the menu shows its items while it's visible
-jest.mock('@components/PopoverMenu', () => {
-    const {Text} = jest.requireActual<{Text: React.ComponentType<React.PropsWithChildren<{onPress?: () => void}>>}>('react-native');
-    return ({isVisible, menuItems}: PopoverMenuProps) =>
-        isVisible
-            ? menuItems.map((item) => (
-                  <Text
-                      key={item.text}
-                      onPress={() => {
-                          item.onSelected?.();
-                      }}
-                  >
-                      {item.text}
-                  </Text>
-              ))
-            : null;
-});
 jest.mock('@components/UserPill', () => {
     const {Text} = jest.requireActual<{Text: NativeText}>('react-native');
     return ({displayName}: {displayName: string}) => <Text>{displayName}</Text>;
@@ -140,22 +111,28 @@ jest.mock('@components/UserPill', () => {
 
 const policy = createMock<Policy>({id: policyID, type: CONST.POLICY.TYPE.CORPORATE, outputCurrency: CONST.CURRENCY.USD});
 
-function renderEditor(mode: ApprovalWorkflowEditorMode = CONST.APPROVAL_WORKFLOW.EDITOR_MODE.SIMPLE) {
+function renderEditor() {
     return render(
         <ApprovalWorkflowEditor
             approvalWorkflow={mockWorkflow}
             policy={policy}
             policyID={policyID}
-            mode={mode}
-            onModeChange={jest.fn()}
             ref={null}
+        />,
+    );
+}
+
+function renderLimitPage(approverIndex = 0) {
+    return render(
+        <WorkspaceWorkflowsApprovalsApprovalLimitPage
+            {...createMock<React.ComponentProps<typeof WorkspaceWorkflowsApprovalsApprovalLimitPage>>({route: {params: {policyID, approverIndex}}})}
+            {...{policy}}
         />,
     );
 }
 
 beforeEach(() => {
     jest.clearAllMocks();
-    mockShouldUseApprovalWorkflowRules = false;
     mockWorkflow = {
         action: CONST.APPROVAL_WORKFLOW.ACTION.EDIT,
         isDefault: false,
@@ -167,7 +144,7 @@ beforeEach(() => {
     };
 });
 
-describe('Approval workflow editor', () => {
+describe('Approval workflow composed rows', () => {
     it('offers creation as a plus-icon row with member-specific supporting copy and a chevron', () => {
         // Given the chooser knows the moved member and selected first approver
         const onSelect = jest.fn();
@@ -262,8 +239,8 @@ describe('Approval workflow editor', () => {
         expect(onSelect).not.toHaveBeenCalled();
     });
 
-    it.each([false, true])('describes a confirmed join and keeps who the workflow applies to read-only (default: %s)', (isDefault) => {
-        // Given a member joining an existing workflow from their profile
+    it.each([false, true])('describes a confirmed join and keeps destination submitters read-only (default: %s)', (isDefault) => {
+        // Given a member joining an existing workflow whose submitters are not the moved member
         mockWorkflow.isDefault = isDefault;
         mockWorkflow.memberWorkflow = {
             policyID,
@@ -275,16 +252,18 @@ describe('Approval workflow editor', () => {
         // When the editor displays the confirmed destination
         const view = renderEditor();
 
-        // Then the join helper names only the moved member, and who the workflow applies to can't be changed there
+        // Then the join helper names only the moved member, and Expenses from cannot be edited
         expect(screen.getByText('Moving Member will join this workflow.')).toBeOnTheScreen();
         expect(screen.queryByText('Moving Member will move to this new workflow.')).toBeNull();
         expect(screen.queryByText(/Changing the first approver moves only/)).toBeNull();
-        expect(view.UNSAFE_getByType(DropdownFieldRow).props.isInteractive).toBe(false);
-        expect(screen.getByText(isDefault ? 'workspace.common.everyone' : 'Member One')).toBeOnTheScreen();
+        const expensesFromRow = view.UNSAFE_getAllByType(MenuItem.Root).at(0);
+        expect(expensesFromRow?.props.onPress).toBeUndefined();
+        expect(expensesFromRow?.findAll((node) => node.type === MenuItem.Chevron)).toHaveLength(0);
+        expect(screen.queryByRole('button', {name: isDefault ? 'workspace.common.everyone' : 'Member One'})).toBeNull();
     });
 
     it.each(['new', 'existing', 'unconfirmed', 'ordinary'] as const)('shows new member workflow copy only for a confirmed new destination (%s)', (state) => {
-        // Given a member's draft from their profile, or an ordinary workflow edit, without changing the EDIT action
+        // Given a Members edit draft, or an ordinary workflow edit, without changing the EDIT action
         if (state !== 'ordinary') {
             mockWorkflow.memberWorkflow = {
                 policyID,
@@ -300,13 +279,15 @@ describe('Approval workflow editor', () => {
         // Then only a confirmed new workflow gets the heading and supporting copy, naming the moved member
         expect(screen.queryByText('Add more approvers and confirm.') !== null).toBe(state === 'new');
         expect(screen.queryByText('Moving Member will move to this new workflow.') !== null).toBe(state === 'new');
+        expect(screen.queryByText('workflowsCreateApprovalsPage.header')).toBeNull();
         if (state === 'new') {
             expect(screen.queryByText(/Changing the first approver moves only/)).toBeNull();
+            expect(screen.queryByRole('button', {name: 'Member One'})).toBeNull();
         }
     });
 
     it.each([false, true])('explains the single-member move only before confirmation (default workflow: %s)', (isDefault) => {
-        // Given an unconfirmed draft from a member's profile, including when its source is the default workflow
+        // Given an unconfirmed Members draft, including when its source is the default workflow
         mockWorkflow.isDefault = isDefault;
         mockWorkflow.memberWorkflow = {
             policyID,
@@ -328,8 +309,6 @@ describe('Approval workflow editor', () => {
                 approvalWorkflow={mockWorkflow}
                 policy={policy}
                 policyID={policyID}
-                mode={CONST.APPROVAL_WORKFLOW.EDITOR_MODE.SIMPLE}
-                onModeChange={jest.fn()}
                 ref={null}
             />,
         );
@@ -338,17 +317,19 @@ describe('Approval workflow editor', () => {
         expect(screen.queryByText(description)).toBeNull();
     });
 
-    it('names the members and opens the approver picker from the approver chip', () => {
+    it('keeps member and approver pills outside text value leaves with readable names and edit navigation', () => {
         // Given a workflow with one submitter and one approver
-        renderEditor();
+        const view = renderEditor();
 
-        // When the approver chip is pressed
+        // When the approver row is pressed
         fireEvent.press(screen.getByRole('button', {name: 'Approver One'}), pressEvent);
 
-        // Then the member is named in the field and the picker opens for the first step, since the chip is how the approver is changed
+        // Then pills avoid native text attachment clipping while their rows retain accessible names
+        expect(view.UNSAFE_queryAllByType(MenuItem.FieldValue)).toHaveLength(0);
+        expect(screen.getByRole('button', {name: 'Member One'})).toBeOnTheScreen();
+        expect(screen.getByRole('button', {name: 'Approver One'})).toBeOnTheScreen();
         expect(screen.getByText('Member One')).toBeOnTheScreen();
         expect(screen.getByText('Approver One')).toBeOnTheScreen();
-        expect(screen.getByText('workflowsApprovalPanel.step')).toBeOnTheScreen();
         expect(screen.queryByText(/Changing the first approver moves only/)).toBeNull();
         expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_APPROVER.getRoute(policyID, 0));
     });
@@ -367,16 +348,18 @@ describe('Approval workflow editor', () => {
         expect(screen.queryByRole('button', {name: 'workspace.common.everyone'})).toBeNull();
     });
 
-    it('names every member in the members field', () => {
-        // Given several submitters with long names
+    it('allows multiple long-name member pills to wrap outside text value leaves', () => {
+        // Given several submitters whose real UserPills container can wrap on a narrow screen
         mockWorkflow.members = Array.from({length: 7}, (_, index) => ({email: `member${index}@example.com`, displayName: `Member With A Long Display Name ${index}`}));
 
-        // When the editor renders who the workflow applies to
-        renderEditor();
+        // When the editor composes the member value
+        const view = renderEditor();
 
-        // Then none of them is left out of the field
-        const memberNames = mockWorkflow.members.map((member) => member.displayName).join(', ');
-        expect(screen.getByText(memberNames)).toBeOnTheScreen();
+        // Then every visible pill is retained and the value does not truncate its wrapping container
+        expect(view.UNSAFE_queryAllByType(MenuItem.FieldValue)).toHaveLength(0);
+        for (const member of mockWorkflow.members) {
+            expect(screen.getByText(member.displayName)).toBeOnTheScreen();
+        }
     });
 
     it('retains red dots and plain member errors alongside HTML approver errors', () => {
@@ -396,160 +379,82 @@ describe('Approval workflow editor', () => {
         expect(feedback.find((message) => message.props.message === 'workflowsPage.approverNotWorkspaceMember')?.props.shouldRenderMessageAsHTML).toBe(true);
     });
 
-    it('opens the approver picker for an empty first step of a new workflow', () => {
-        // Given an unfinished new workflow whose first step has no approver yet
+    it('preserves an empty approver field and the create-flow selector', () => {
+        // Given an unfinished new workflow
         mockWorkflow.action = CONST.APPROVAL_WORKFLOW.ACTION.CREATE;
         mockWorkflow.approvers = [undefined];
 
-        // When the step's Add approver button is pressed
-        renderEditor();
-        fireEvent.press(screen.getByText('workflowsApprovalPanel.addApprover'), pressEvent);
+        // When its empty approver row is pressed
+        const view = renderEditor();
+        fireEvent.press(screen.getByRole('button', {name: 'workflowsPage.approver'}), pressEvent);
 
-        // Then the picker opens for the first step
+        // Then the empty value remains a named placeholder, and selection goes to the first approver step
+        expect(view.UNSAFE_queryAllByType(MenuItem.FieldValue)).toHaveLength(0);
         expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_APPROVER.getRoute(policyID, 0));
     });
 
-    it('opens the condition of a step from its report total line in Advanced', () => {
-        // Given a second step that only gets the reports over a set amount
-        mockWorkflow.approvers.push({email: mockAdditionalApproverEmail, displayName: 'Additional Approver', overLimitAmount: 1000});
-
-        // When the editor is in Advanced and the step's report total line is pressed
-        renderEditor(CONST.APPROVAL_WORKFLOW.EDITOR_MODE.ADVANCED);
-        fireEvent.press(screen.getByRole('button', {name: 'If report is over $10.00'}), pressEvent);
-
-        // Then the condition page opens to edit that step's condition rather than to add one
-        expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_APPROVAL_LIMIT.getRoute(policyID, 1, false));
-    });
-
-    it('hides the report total conditions in Simple', () => {
-        // Given a second step that only gets the reports over a set amount
-        mockWorkflow.approvers.push({email: mockAdditionalApproverEmail, displayName: 'Additional Approver', overLimitAmount: 1000});
-
-        // When the editor is in Simple
+    it('keeps the shared-workflow hint as a press target for editing its approver', () => {
+        // Given an approver who is also used by another workflow
+        mockWorkflow.usedApproverEmails = ['approver@example.com'];
         renderEditor();
 
-        // Then neither the condition nor a way to add one is shown, since Simple only shows who approves
-        expect(screen.queryByRole('button', {name: 'If report is over $10.00'})).toBeNull();
-        expect(screen.queryByText('workflowsApprovalLimitPage.addCondition')).toBeNull();
+        // When the admin presses the hint rather than the pill
+        fireEvent.press(screen.getByText('workflowsPage.approverInMultipleWorkflows'), pressEvent);
+
+        // Then the existing approver editor still opens
+        expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_APPROVER.getRoute(policyID, 0));
     });
 
-    it('never offers a condition on the first step, even with rules', () => {
-        // Given approval workflow rules, which can route the later steps by report total
-        mockShouldUseApprovalWorkflowRules = true;
+    it('preserves the primary approver change action in the redesigned editor', () => {
+        // Given an existing workflow with its primary approver
+        renderLimitPage();
 
-        // When the editor is in Advanced
-        renderEditor(CONST.APPROVAL_WORKFLOW.EDITOR_MODE.ADVANCED);
+        // When the named primary approver is pressed
+        fireEvent.press(screen.getByRole('button', {name: 'Approver One'}), pressEvent);
 
-        // Then the first step has no Add condition, since every report goes to the first approver
-        expect(screen.queryByText('workflowsApprovalLimitPage.addCondition')).toBeNull();
+        // Then the current approver-change route opens without restoring the removed over-limit picker
+        expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_APPROVER_CHANGE.getRoute(policyID, 0));
     });
 
-    it('only offers to delete the steps after the first one', () => {
-        // Given a workflow with a second step
-        mockWorkflow.approvers.push({email: mockAdditionalApproverEmail, displayName: 'Additional Approver'});
+    it('retains conditional approver titles and edit navigation', () => {
+        // Given an additional approver who only receives reports over a set amount
+        mockWorkflow.approvers.push({email: 'additional@example.com', displayName: 'Additional Approver', overLimitAmount: 1000});
 
-        // When the editor renders both steps
-        const view = renderEditor();
-
-        // Then only the second step has a menu, since every workflow needs a first step
-        expect(view.UNSAFE_getAllByType(ThreeDotsMenu)).toHaveLength(1);
-    });
-
-    it('deletes a later step from its menu', async () => {
-        // Given a workflow with a second step
-        mockWorkflow.approvers.push({email: mockAdditionalApproverEmail, displayName: 'Additional Approver'});
+        // When the composed additional approver row is pressed
         renderEditor();
+        fireEvent.press(screen.getByRole('button', {name: 'Additional Approver'}), pressEvent);
 
-        // When the admin picks Delete step from the second step's menu
-        fireEvent.press(screen.getByLabelText('common.more'), pressEvent);
-        fireEvent.press(await screen.findByText('workflowsApprovalPanel.deleteStep'));
-
-        // Then that step is taken out of the workflow
-        expect(removeApprovalWorkflowApprover).toHaveBeenCalledWith({approverIndex: 1, currentApprovalWorkflow: mockWorkflow});
-        expect(clearApprovalWorkflowStepApprover).not.toHaveBeenCalled();
+        // Then the new conditional title and approval-limit destination are retained
+        expect(screen.getByText('If report is over $10.00')).toBeOnTheScreen();
+        expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_APPROVAL_LIMIT.getRoute(policyID, 1));
     });
 
-    it('offers to edit and delete a later step with a condition, and hides Edit condition in Simple', async () => {
-        // Given a second step that only gets the reports over an amount
-        mockWorkflow.approvers.push({email: mockAdditionalApproverEmail, displayName: 'Additional Approver', overLimitAmount: 1000});
-
-        // When its menu is opened in Advanced
-        const view = renderEditor(CONST.APPROVAL_WORKFLOW.EDITOR_MODE.ADVANCED);
-        fireEvent.press(screen.getByLabelText('common.more'), pressEvent);
-
-        // Then it offers both actions
-        expect(await screen.findByText('workflowsApprovalLimitPage.editCondition')).toBeOnTheScreen();
-        expect(screen.getByText('workflowsApprovalPanel.deleteStep')).toBeOnTheScreen();
-
-        // When the editor switches to Simple, which hides the conditions
-        view.rerender(
-            <ApprovalWorkflowEditor
-                approvalWorkflow={mockWorkflow}
-                policy={policy}
-                policyID={policyID}
-                mode={CONST.APPROVAL_WORKFLOW.EDITOR_MODE.SIMPLE}
-                onModeChange={jest.fn()}
-                ref={null}
-            />,
+    it('opens an over-limit approver of a new workflow to edit them rather than to pick them again', () => {
+        // Given a new workflow whose second approver only receives reports over a set amount and is followed by a final approver
+        mockWorkflow.action = CONST.APPROVAL_WORKFLOW.ACTION.CREATE;
+        mockWorkflow.approvers.push(
+            {email: mockAdditionalApproverEmail, displayName: 'Additional Approver', overLimitAmount: 1000},
+            {email: 'final@example.com', displayName: 'Final Approver'},
         );
 
-        // Then the menu only offers to delete the step
-        expect(screen.queryByText('workflowsApprovalLimitPage.editCondition')).toBeNull();
-        expect(screen.getByText('workflowsApprovalPanel.deleteStep')).toBeOnTheScreen();
-    });
-
-    it('empties a step without removing it when the approver is removed from its chip', () => {
-        // Given a workflow with a second step
-        mockWorkflow.approvers.push({email: mockAdditionalApproverEmail, displayName: 'Additional Approver'});
+        // When the admin goes back to the over-limit approver's row
         renderEditor();
+        fireEvent.press(screen.getByRole('button', {name: 'Additional Approver'}), pressEvent);
 
-        // When the admin presses the remove button on the second approver's chip
-        const removeButtons = screen.getAllByRole('button', {name: 'workflowsApprovalPanel.removeApprover'});
-        expect(removeButtons).toHaveLength(2);
-        fireEvent.press(removeButtons[1], pressEvent);
-
-        // Then only the approver is taken off, so the step stays in place for a new approver
-        expect(clearApprovalWorkflowStepApprover).toHaveBeenCalledWith({approverIndex: 1, currentApprovalWorkflow: mockWorkflow});
-        expect(removeApprovalWorkflowApprover).not.toHaveBeenCalled();
+        // Then their approval limit page opens, the same way as in an existing workflow, instead of the approver picker
+        expect(Navigation.navigate).toHaveBeenCalledTimes(1);
+        expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_APPROVAL_LIMIT.getRoute(policyID, 1));
     });
 
-    it("keeps the first approver's remove button off when editing from a member's profile", () => {
-        // Given a workflow with a second step, opened from a member's profile
-        mockWorkflow.approvers.push({email: mockAdditionalApproverEmail, displayName: 'Additional Approver'});
-        mockWorkflow.memberWorkflow = {
-            policyID,
-            member: {email: 'moving@example.com', displayName: 'Moving Member'},
-            isConfirmed: false,
-        };
+    it('does not restore the removed additional-approver picker when the primary approver is missing', () => {
+        // Given an edit flow with an unselected primary approver
+        mockWorkflow.approvers = [undefined];
 
-        // When the editor renders
-        renderEditor();
+        // When the redesigned approval-limit editor renders
+        const view = renderLimitPage();
 
-        // Then only the second step can be emptied, since emptying the first one and picking again would move the member to a new workflow without the later steps
-        const removeButtons = screen.getAllByRole('button', {name: 'workflowsApprovalPanel.removeApprover'});
-        expect(removeButtons).toHaveLength(1);
-        fireEvent.press(removeButtons[0], pressEvent);
-        expect(clearApprovalWorkflowStepApprover).toHaveBeenCalledWith({approverIndex: 1, currentApprovalWorkflow: mockWorkflow});
-    });
-
-    it('comes back to the open editor after upgrading from Advanced on a Collect workspace', () => {
-        // Given a Collect workspace whose draft first approver no longer matches the editor's route, as after picking a new first approver from a member's profile
-        mockWorkflow.originalApprovers = [{email: 'new-first@example.com', displayName: 'New First'}];
-        render(
-            <ApprovalWorkflowEditor
-                approvalWorkflow={mockWorkflow}
-                policy={{...policy, type: CONST.POLICY.TYPE.TEAM}}
-                policyID={policyID}
-                mode={CONST.APPROVAL_WORKFLOW.EDITOR_MODE.SIMPLE}
-                onModeChange={jest.fn()}
-                ref={null}
-            />,
-        );
-
-        // When the admin picks Advanced
-        fireEvent.press(screen.getByRole('tab', {name: 'workflowsApprovalPanel.advanced'}), pressEvent);
-
-        // Then the upgrade returns to the editor that is open, so a second editor isn't stacked on top of it
-        expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.WORKSPACE_UPGRADE.getRoute(policyID, CONST.UPGRADE_FEATURE_INTRO_MAPPING.approvals.alias, 'active-editor-route'));
+        // Then only the primary approver field remains, without an obsolete disabled picker
+        expect(view.UNSAFE_getAllByType(MenuItem.Root)).toHaveLength(1);
+        expect(screen.queryByText('workflowsApprovalLimitPage.additionalApproverLabel')).toBeNull();
     });
 });
