@@ -9,6 +9,7 @@ import {isControlPolicy} from '@libs/PolicyUtils';
 
 import CONST from '@src/CONST';
 import type {Policy} from '@src/types/onyx';
+import type {Account} from '@src/types/onyx/Policy';
 
 import type {ComponentType} from 'react';
 
@@ -248,5 +249,29 @@ describe('QBO settings Save', () => {
 
         // Then: the error for the earlier pick is gone, because it no longer describes the picked row.
         expect(getScreen().errors?.[errorKey]).toBeUndefined();
+    });
+
+    it.each([
+        ['export/DynamicQuickbooksOutOfPocketExpenseAccountSelectPage', actions.updateQuickbooksOnlineReimbursableExpensesAccount, 'journalEntryAccounts'],
+        ['export/DynamicQuickbooksExportInvoiceAccountSelectPage', actions.updateQuickbooksOnlineReceivableAccount, 'accountsReceivable'],
+        ['export/DynamicQuickbooksCompanyCardExpenseAccountSelectPage', actions.updateQuickbooksOnlineNonReimbursableExpensesAccount, 'creditCards'],
+    ] as const)('%s saves the picked account when another account has the same name', (path, action, listName) => {
+        // Given: the second and third accounts share a name, so only their IDs tell them apart.
+        const duplicates = [createMock<Account>(ACCOUNTS[0]), createMock<Account>({id: '2', name: 'Same name'}), createMock<Account>({id: '3', name: 'Same name'})];
+        const value = structuredClone(policy);
+        const data = value.connections?.quickbooksOnline?.data;
+        if (!data) {
+            throw new Error('Expected QBO connection');
+        }
+        data[listName] = duplicates;
+        renderPage(path, value);
+
+        // When: the user picks the last of the same-named accounts and saves.
+        select(2);
+        save();
+
+        // Then: only the picked row is checked and that exact account is saved, not the first one with the same name.
+        expect(getScreen().data.filter((row) => row.isSelected)).toHaveLength(1);
+        expect(jest.mocked(action).mock.calls.at(0)?.[1]).toEqual(duplicates[2]);
     });
 });

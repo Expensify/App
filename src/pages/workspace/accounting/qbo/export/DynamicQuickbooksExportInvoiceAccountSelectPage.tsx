@@ -47,7 +47,7 @@ function DynamicQuickbooksExportInvoiceAccountSelectPage({policy}: WithPolicyCon
         accountsReceivable?.map((account) => ({
             value: account,
             text: account.name,
-            keyForList: account.name,
+            keyForList: account.id,
             isSelected: account.id === qboConfig?.receivableAccount?.id,
         })) ?? [];
 

@@ -81,7 +81,7 @@ function DynamicQuickbooksOutOfPocketExpenseAccountSelectPage({policy}: WithPoli
     const data: CardListItem[] = accounts.map((account) => ({
         value: account,
         text: account.name,
-        keyForList: account.name,
+        keyForList: account.id,
         isSelected: account.id === qboConfig?.reimbursableExpensesAccount?.id,
     }));
 
