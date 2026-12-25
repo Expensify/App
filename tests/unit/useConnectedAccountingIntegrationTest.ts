@@ -62,6 +62,7 @@ jest.mock('@libs/DateUtils', () => ({formatToLongDateInUTC: jest.fn()}));
 jest.mock('@libs/Environment/Environment', () => ({
     getEnvironmentURL: () => Promise.resolve(''),
     getOldDotURLFromEnvironment: () => '',
+    getOldDotEnvironmentURL: () => Promise.resolve(''),
 }));
 jest.mock('@components/TextLink', () => ({__esModule: true, default: () => null}));
 jest.mock('@libs/PolicyUtils', () => ({
