@@ -2154,6 +2154,7 @@ const SENTRY_LABEL = {
             },
             FLAG_AMOUNTS_OVER_TYPE: 'WorkspaceCategories-FlagAmountsOverType',
             SETTINGS_APPROVER: 'WorkspaceCategories-SettingsApprover',
+            SETTINGS_APPROVER_BACK: 'WorkspaceCategories-SettingsApproverBack',
             SETTINGS_CREATE_RULE: 'WorkspaceCategories-SettingsCreateRule',
             SETTINGS_DELETE: 'WorkspaceCategories-SettingsDelete',
             SETTINGS_DESCRIPTION_HINT: 'WorkspaceCategories-SettingsDescriptionHint',
@@ -2161,6 +2162,7 @@ const SENTRY_LABEL = {
             SETTINGS_NAME: 'WorkspaceCategories-SettingsName',
             SETTINGS_PAYROLL_CODE: 'WorkspaceCategories-SettingsPayrollCode',
             SETTINGS_VISIBLE_TO: 'WorkspaceCategories-SettingsVisibleTo',
+            SETTINGS_VISIBLE_TO_BACK: 'WorkspaceCategories-SettingsVisibleToBack',
             VISIBLE_TO_SAVE: 'WorkspaceCategories-VisibleToSave',
             SETTINGS_RULE_ROW: {
                 FLAG_FOR_REVIEW: 'WorkspaceCategories-SettingsRuleRow-FlagForReview',
@@ -2592,6 +2594,18 @@ const SENTRY_LABEL = {
                 EXPORT_DATE: 'WorkspaceAccountingCampfire-ExportDate',
                 PREFERRED_EXPORTER: 'WorkspaceAccountingCampfire-PreferredExporter',
                 SETTLEMENT_ACCOUNT: 'WorkspaceAccountingCampfire-SettlementAccount',
+                SETTLEMENT_STREAM_BANK_ACCOUNT: {
+                    GBP: 'WorkspaceAccountingCampfire-SettlementStreamBankAccount-GBP',
+                    EUR: 'WorkspaceAccountingCampfire-SettlementStreamBankAccount-EUR',
+                },
+                SETTLEMENT_STREAM_CARD_ACCOUNT: {
+                    GBP: 'WorkspaceAccountingCampfire-SettlementStreamCardAccount-GBP',
+                    EUR: 'WorkspaceAccountingCampfire-SettlementStreamCardAccount-EUR',
+                },
+                SETTLEMENT_STREAM_SWITCH: {
+                    GBP: 'WorkspaceAccountingCampfire-SettlementStreamSwitch-GBP',
+                    EUR: 'WorkspaceAccountingCampfire-SettlementStreamSwitch-EUR',
+                },
                 TRAVEL_BILLING_PAYABLE_ACCOUNT: 'WorkspaceAccountingCampfire-TravelBillingPayableAccount',
                 TRAVEL_BILLING_SETTLEMENT_ACCOUNT: 'WorkspaceAccountingCampfire-TravelBillingSettlementAccount',
                 SYNC_REIMBURSED_REPORTS_SWITCH: 'WorkspaceAccountingCampfire-SyncReimbursedReportsSwitch',
@@ -3719,6 +3733,8 @@ const SENTRY_LABEL = {
             WORKSPACES_LIST: 'SettingsWallet-AddCompanyCards-WorkspacesList',
         },
         BANK_ACCOUNT_MENU_MAKE_DEFAULT: 'SettingsWallet-BankAccountMenuMakeDefault',
+        FIX_BANK_ACCOUNT_RESEND: 'SettingsWallet-FixBankAccountResend',
+        FIX_BANK_ACCOUNT_SUCCESS_GOT_IT: 'SettingsWallet-FixBankAccountSuccessGotIt',
         UPDATE_PERSONAL_BANK_ACCOUNT_SUCCESS_CONTINUE: 'SettingsWallet-UpdatePersonalBankAccountSuccessContinue',
         PERSONAL_CARD_ADDED_CONTINUE: 'SettingsWallet-PersonalCardAddedContinue',
         INTERNATIONAL_DEPOSIT_ACCOUNT_SUCCESS_CONTINUE: 'SettingsWallet-InternationalDepositAccountSuccessContinue',

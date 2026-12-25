@@ -157,7 +157,7 @@ function MobilePDFGestureCanvas({children, onScaleChanged}: MobilePDFGestureCanv
     );
 }
 
-function PDFView({onToggleKeyboard, fileName, onPress, isFocused, onScaleChanged, sourceURL, style, isUsedInAttachmentModal, isUsedAsChatAttachment, onLoadError, rotation}: PDFViewProps) {
+function PDFView({onToggleKeyboard, fileName, onPress, isFocused, onScaleChanged, sourceURL, isUsedInAttachmentModal, isUsedAsChatAttachment, onLoadError, rotation}: PDFViewProps) {
     const file = useSharedReceiptPDFSource(sourceURL, !!isUsedInAttachmentModal && !isUsedAsChatAttachment);
     const [isKeyboardOpen, setIsKeyboardOpen] = useState(false);
     const styles = useThemeStyles();
@@ -254,9 +254,8 @@ function PDFView({onToggleKeyboard, fileName, onPress, isFocused, onScaleChanged
                 return <LoadingIndicator />;
             }
 
-            const contentContainerStyle = {
-                // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- react-fast-pdf takes a DOM CSSProperties object; the React Native style passed here has no typed conversion to it
-                ...(style as CSSProperties),
+            const contentContainerStyle: CSSProperties = {
+                ...(isUsedInAttachmentModal ? styles.imageModalPDF : styles.flex1),
                 // While zoomed we hand vertical scrolling back to the browser (`pan-y`) instead of blocking all
                 // native scroll (`none`), so a multi-page PDF can still be scrolled to its other pages. The gesture
                 // canvas keeps owning horizontal panning and pinch zoom, and the browser's touch-action arbitration
