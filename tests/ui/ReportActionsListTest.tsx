@@ -8,6 +8,7 @@ import {useIsReportLoadPending} from '@hooks/useInFlightRequests';
 import type * as InFlightRequests from '@hooks/useInFlightRequests';
 import useIsInSidePanel from '@hooks/useIsInSidePanel';
 import useLoadReportActions from '@hooks/useLoadReportActions';
+import type useMarkAsRead from '@hooks/useMarkAsRead';
 import useNetwork from '@hooks/useNetwork';
 import * as NetworkWithOfflineStatus from '@hooks/useNetworkWithOfflineStatus';
 import useOnyx from '@hooks/useOnyx';
@@ -1974,6 +1975,9 @@ describe('ReportActionsList (body)', () => {
             originalMessage: {linkedReportID: expenseReportID},
         } as OnyxTypes.ReportAction;
 
+        const lastUnreadMarkerParams = () => jest.requireMock<jest.MockedFunction<typeof useUnreadMarker>>('@hooks/useUnreadMarker').mock.lastCall?.at(0);
+        const lastMarkAsReadParams = () => jest.requireMock<jest.MockedFunction<typeof useMarkAsRead>>('@hooks/useMarkAsRead').mock.lastCall?.at(0);
+
         function renderOneExpenseReport(threadReport: OnyxTypes.Report) {
             mockUseNetwork.mockReturnValue({isOffline: false});
             mockUseReportTransactionsCollection.mockReturnValue({
@@ -2009,8 +2013,8 @@ describe('ReportActionsList (body)', () => {
             renderOneExpenseReport({reportID: threadReportID, parentReportID: expenseReportID, parentReportActionID: expenseAction.reportActionID, lastVisibleActionCreated: expenseCreated});
 
             // Then the "New" line and the read wait for the read time, because without it every comment of the thread would count as unread
-            expect(mockUseUnreadMarker.mock.lastCall?.at(0)?.shouldWaitForLastReadTime).toBe(true);
-            expect(mockUseMarkAsRead.mock.lastCall?.at(0)?.hasNewerActions).toBe(true);
+            expect(lastUnreadMarkerParams()?.shouldWaitForLastReadTime).toBe(true);
+            expect(lastMarkAsReadParams()?.hasNewerActions).toBe(true);
         });
 
         it.each([
@@ -2030,8 +2034,8 @@ describe('ReportActionsList (body)', () => {
             });
 
             // Then the "New" line and the read behave as on any read report, because there is no read time left to wait for
-            expect(mockUseUnreadMarker.mock.lastCall?.at(0)?.shouldWaitForLastReadTime).toBe(false);
-            expect(mockUseMarkAsRead.mock.lastCall?.at(0)?.hasNewerActions).toBe(false);
+            expect(lastUnreadMarkerParams()?.shouldWaitForLastReadTime).toBe(false);
+            expect(lastMarkAsReadParams()?.hasNewerActions).toBe(false);
         });
     });
 });
