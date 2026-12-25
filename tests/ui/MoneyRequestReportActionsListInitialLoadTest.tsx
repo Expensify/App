@@ -244,6 +244,22 @@ describe('MoneyRequestReportActionsList while the first OpenReport is loading', 
         expect(mockUseUnreadMarker).toHaveBeenLastCalledWith(expect.objectContaining({shouldWaitForLastReadTime: false}));
     });
 
+    it('marks an unread report on the device as read on opening, also when it is closed before the first OpenReport answer', async () => {
+        // Given an unread report on the device with its read time, for example opened from the Inbox, whose first OpenReport has not answered
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {lastReadTime: '2026-08-02 00:00:00.000'});
+        });
+
+        // When the list renders and is closed before the answer
+        const {unmount} = renderComponent();
+        await waitForBatchedUpdatesWithAct();
+        unmount();
+
+        // Then the read was not held back for the answer, so the report was marked as read on opening as before
+        expect(mockUseMarkAsRead).toHaveBeenLastCalledWith(expect.objectContaining({hasNewerActions: false, isScrolledToEnd: true}));
+        expect(mockUseMarkAsRead).not.toHaveBeenCalledWith(expect.objectContaining({hasNewerActions: true}));
+    });
+
     it('does not hold the read back when offline, since no OpenReport answer is coming', async () => {
         // Given an offline user opening a report whose first load has not finished
         mockUseNetwork.mockReturnValue({isOffline: true});

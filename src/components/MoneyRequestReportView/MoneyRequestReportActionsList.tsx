@@ -128,6 +128,9 @@ function MoneyRequestReportActionsListContent({reportIDFromRoute, onLayout, newT
     const showReportActionsLoadingState = reportLoadingState?.isLoadingInitialReportActions && !reportLoadingState?.hasOnceLoadedReportActions;
     const isInitialReportLoadPending = !isOffline && isReportLoadPending && !reportLoadingState?.hasOnceLoadedReportActions;
     const wasInitialReportLoadPending = usePrevious(isInitialReportLoadPending);
+    // A report shown from the search results has no read time until OpenReport brings it, so its read waits for that answer
+    const isLoadPendingWithoutReadTime = isInitialReportLoadPending && !report?.lastReadTime;
+    const wasLoadPendingWithoutReadTime = usePrevious(isLoadPendingWithoutReadTime);
     const [chatReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(report?.chatReportID)}`);
 
     // Set when the report is opened from an "X Replies" link, which should land on the latest message
@@ -228,9 +231,9 @@ function MoneyRequestReportActionsListContent({reportIDFromRoute, onLayout, newT
         sortedVisibleReportActions: visibleReportActionsNewestFirst,
         sortedReportActions: reportActions,
         // The read held back while OpenReport loads happens on the answer, as it would have on opening, even when the report is longer than the panel
-        isScrolledToEnd: !hasScrolledOverThreshold || !!wasInitialReportLoadPending,
+        isScrolledToEnd: !hasScrolledOverThreshold || !!wasLoadPendingWithoutReadTime,
         // A read queued while OpenReport is still loading would hold back its response until the read has finished too
-        hasNewerActions: hasNewerActions || isInitialReportLoadPending,
+        hasNewerActions: hasNewerActions || isLoadPendingWithoutReadTime,
         scopeKey: 'moneyRequestReport',
         shouldRequireScreenFocus: true,
     });
