@@ -16,7 +16,8 @@ import {
     updatePrivatePersonalDetailsForWallet,
 } from '@libs/actions/PersonalDetails';
 import {requestValidateCodeAction} from '@libs/actions/User';
-import type ResendValidateCodeParams from '@libs/API/parameters/ResendValidateCodeParams';
+import type {ResendValidateCodeReasonParams} from '@libs/API/parameters/ResendValidateCodeParams';
+import {isCardDetailsLoadingError} from '@libs/CardUtils';
 import {normalizeCountryCode} from '@libs/CountryUtils';
 import {getLatestError, getLatestErrorField, getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
@@ -74,6 +75,7 @@ function MissingPersonalDetailsValidateCodePage({
     const validateLoginError = getLatestError(privateDetailsErrors);
     const [revealCardError, setRevealCardError] = useState<Errors>({});
     const [hasWalletSaveFailed, setHasWalletSaveFailed] = useState(false);
+    const [shouldAllowResubmittingSameCode, setShouldAllowResubmittingSameCode] = useState(false);
 
     // When the physical card the user is completing details for fails to ship, the backend writes an RBR to its Onyx entry.
     // Surface it inline on this modal so the user sees why, since dismissal is gated on the card actually shipping.
@@ -150,6 +152,7 @@ function MissingPersonalDetailsValidateCodePage({
                 })
                 .catch((error: TranslationPaths) => {
                     setRevealCardError(getMicroSecondOnyxErrorWithTranslationKey(error));
+                    setShouldAllowResubmittingSameCode(isCardDetailsLoadingError(error));
                 });
             return;
         }
@@ -159,11 +162,11 @@ function MissingPersonalDetailsValidateCodePage({
     // The validate code generated here must carry the reasonCode of the command handleSubmitForm will
     // call: virtual cards verify via SetPersonalDetailsAndRevealExpensifyCard (reveal_card_details)
     // and physical cards via SetPersonalDetailsAndShipExpensifyCards (ship_card)
-    let resendValidateCodeParams: ResendValidateCodeParams = {reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.SHIP_CARD};
+    let resendValidateCodeReason: ResendValidateCodeReasonParams = {reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.SHIP_CARD};
     if (walletEnrollmentID) {
-        resendValidateCodeParams = {reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.UPDATE_PERSONAL_DETAILS};
+        resendValidateCodeReason = {reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.UPDATE_PERSONAL_DETAILS};
     } else if (isVirtualCard) {
-        resendValidateCodeParams = {reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.REVEAL_CARD_DETAILS, reasonCardID: Number(cardID)};
+        resendValidateCodeReason = {reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.REVEAL_CARD_DETAILS, reasonCardID: Number(cardID)};
     }
 
     let validateError = validateLoginError;
@@ -179,11 +182,12 @@ function MissingPersonalDetailsValidateCodePage({
         <ValidateCodeActionContent
             title={translate('cardPage.validateCardTitle')}
             descriptionPrimary={translate('cardPage.enterSecurityCode', primaryLogin ?? '')}
-            sendValidateCode={() => requestValidateCodeAction(resendValidateCodeParams)}
+            sendValidateCode={() => requestValidateCodeAction({email: primaryLogin, ...resendValidateCodeReason})}
             validateCodeActionErrorField={CONST.MISSING_PERSONAL_DETAILS_VALIDATE_CODE_FIELD}
-            validateCodeReasonCode={resendValidateCodeParams.reasonCode}
+            validateCodeReasonCode={resendValidateCodeReason.reasonCode}
             handleSubmitForm={handleSubmitForm}
             validateError={validateError}
+            shouldAllowResubmittingSameCode={shouldAllowResubmittingSameCode}
             clearError={clearError}
             onClose={() => {
                 Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.MISSING_PERSONAL_DETAILS.getRoute(cardID, undefined, undefined, walletEnrollmentID), basePath), {forceReplace: true});

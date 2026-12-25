@@ -1,6 +1,8 @@
 /** A range input takes no typing, but moves its own value with the arrows, Home, End and the Page keys. */
 import CONST from '@src/CONST';
 
+import type {KeyboardEvent} from 'react';
+
 import isHTMLElement from './isHTMLElement';
 
 const RANGE_INPUT_KEYS = new Set<string>([

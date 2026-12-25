@@ -11,6 +11,8 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import {getFieldRequiredErrors} from '@libs/ValidationUtils';
 
+import isIncorporationType from '@pages/ReimbursementAccount/USD/utils/isIncorporationType';
+
 import ONYXKEYS from '@src/ONYXKEYS';
 import INPUT_IDS from '@src/types/form/ReimbursementAccountForm';
 
@@ -27,10 +29,19 @@ function TypeBusiness({onNext, isEditing}: SubPageProps) {
 
     const [reimbursementAccount] = useOnyx(ONYXKEYS.REIMBURSEMENT_ACCOUNT);
 
-    const validate = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.REIMBURSEMENT_ACCOUNT_FORM>): FormInputErrors<typeof ONYXKEYS.FORMS.REIMBURSEMENT_ACCOUNT_FORM> =>
-        getFieldRequiredErrors(values, STEP_FIELDS, translate);
+    const validate = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.REIMBURSEMENT_ACCOUNT_FORM>): FormInputErrors<typeof ONYXKEYS.FORMS.REIMBURSEMENT_ACCOUNT_FORM> => {
+        const errors = getFieldRequiredErrors(values, STEP_FIELDS, translate);
+        const incorporationType = values[COMPANY_INCORPORATION_TYPE_KEY];
 
-    const defaultIncorporationType = reimbursementAccount?.achData?.incorporationType ?? '';
+        if (incorporationType && !isIncorporationType(incorporationType)) {
+            errors[COMPANY_INCORPORATION_TYPE_KEY] = translate('common.error.fieldRequired');
+        }
+
+        return errors;
+    };
+
+    const savedIncorporationType = reimbursementAccount?.achData?.incorporationType;
+    const defaultIncorporationType = isIncorporationType(savedIncorporationType) ? savedIncorporationType : '';
 
     const handleSubmit = useReimbursementAccountStepFormSubmit({
         fieldIds: STEP_FIELDS,
@@ -39,6 +50,7 @@ function TypeBusiness({onNext, isEditing}: SubPageProps) {
     });
 
     return (
+        // Trimming a restored draft value could let validation accept a padded key that BusinessTypePicker displays as blank.
         <FormProvider
             formID={ONYXKEYS.FORMS.REIMBURSEMENT_ACCOUNT_FORM}
             submitButtonText={translate(isEditing ? 'common.confirm' : 'common.next')}
@@ -47,6 +59,7 @@ function TypeBusiness({onNext, isEditing}: SubPageProps) {
             style={[styles.flexGrow1]}
             submitButtonStyles={[styles.ph5, styles.mb0]}
             shouldHideFixErrorsAlert
+            shouldTrimValues={false}
         >
             <Text style={[styles.textHeadlineLineHeightXXL, styles.ph5]}>{translate('businessInfoStep.selectYourCompanyType')}</Text>
             <InputWrapper

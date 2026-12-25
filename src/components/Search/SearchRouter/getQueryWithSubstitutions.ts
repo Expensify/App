@@ -1,7 +1,7 @@
 import type {PersonalDetailsByLogin} from '@components/PersonalDetailsByLoginProvider';
-import type {SearchAutocompleteQueryRange, SearchFilterKey} from '@components/Search/types';
+import type {SearchFilterKey} from '@components/Search/types';
 
-import {parse} from '@libs/SearchParser/autocompleteParser';
+import {parseAutocompleteRanges} from '@libs/SearchParser/parseForAutocomplete';
 import {sanitizeSearchValue} from '@libs/SearchQueryUtils';
 
 import CONST from '@src/CONST';
@@ -43,9 +43,7 @@ const getSubstitutionMapKeyWithIndex = (filterKey: SearchFilterKey, value: strin
  * return: `A from:9876 A`
  */
 function getQueryWithSubstitutions(changedQuery: string, substitutions: SubstitutionMap, currentUserAccountID?: number, personalDetailsByLogin?: PersonalDetailsByLogin) {
-    const parsed = parse(changedQuery) as {ranges: SearchAutocompleteQueryRange[]};
-
-    const searchAutocompleteQueryRanges = parsed.ranges;
+    const searchAutocompleteQueryRanges = parseAutocompleteRanges(changedQuery);
 
     if (searchAutocompleteQueryRanges.length === 0) {
         return changedQuery;

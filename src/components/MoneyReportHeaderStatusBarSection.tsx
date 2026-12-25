@@ -69,6 +69,7 @@ function MoneyReportHeaderStatusBarSection({reportID, statusBarType, iouTransact
         }
         return (
             <MoneyReportHeaderHistoryButton
+                reportID={reportID}
                 message={description}
                 sentryLabel={CONST.SENTRY_LABEL.REPORT.MONEY_REPORT_HEADER_STATUS_BAR}
             >

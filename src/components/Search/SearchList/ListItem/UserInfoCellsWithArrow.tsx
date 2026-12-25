@@ -34,9 +34,9 @@ function UserInfoCellsWithArrow({
     isLargeScreenWidth,
 }: {
     shouldShowToRecipient: boolean;
-    participantFrom: PersonalDetails;
+    participantFrom: Partial<PersonalDetails>;
     participantFromDisplayName: string;
-    participantTo: PersonalDetails;
+    participantTo: Partial<PersonalDetails>;
     participantToDisplayName: string;
     style?: StyleProp<ViewStyle>;
     avatarSize?: AvatarSizeName;
