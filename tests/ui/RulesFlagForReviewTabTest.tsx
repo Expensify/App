@@ -22,13 +22,34 @@ import createRandomPolicy from '../utils/collections/policies';
 import buildCategoryFlagRule from '../utils/collections/rules';
 
 jest.mock('@components/ImageSVG', () => () => null);
+jest.mock('@hooks/useScreenWrapperTransitionStatus', () => ({__esModule: true, default: () => ({didScreenTransitionEnd: true})}));
 
 const policy = createRandomPolicy(1);
 const {title: emptyStateTitle} = en.workspace.rules.flagForReviewEmptyState;
 const offlineTitle = en.common.youAppearToBeOffline;
 const fetchErrorTitle = en.common.genericErrorMessage;
 
+function renderFlagForReviewTab() {
+    return render(
+        <ComposeProviders components={[LocaleContextProvider, CurrencyListContextProvider, ThemeProvider, ThemeStylesProvider]}>
+            <NavigationContainer>
+                <RulesFlagForReviewTab
+                    policyID={policy.id}
+                    canWriteRules
+                    selectedKeys={[]}
+                    onSelectionChange={jest.fn()}
+                    showReadOnlyModal={jest.fn()}
+                />
+            </NavigationContainer>
+        </ComposeProviders>,
+    );
+}
+
 describe('RulesFlagForReviewTab after a reload', () => {
+    beforeEach(() => {
+        jest.spyOn(API, 'makeRequestWithSideEffects').mockResolvedValue({jsonCode: CONST.JSON_CODE.NO_RESPONSE});
+    });
+
     afterEach(async () => {
         cleanup();
         jest.restoreAllMocks();
@@ -44,7 +65,6 @@ describe('RulesFlagForReviewTab after a reload', () => {
         {scenario: 'shows the retry state when the fresh fetch fails online', cachedPolicyID: policy.id, isOffline: false, hasUncachedCategory: false, expectedTitle: fetchErrorTitle},
     ])('$scenario', async ({cachedPolicyID, isOffline, hasUncachedCategory, expectedTitle}) => {
         // Given a prior empty snapshot and no session fetch status after a reload.
-        jest.spyOn(API, 'makeRequestWithSideEffects').mockResolvedValue({jsonCode: CONST.JSON_CODE.NO_RESPONSE});
         await act(async () => {
             await Onyx.set(ONYXKEYS.NETWORK, {shouldForceOffline: isOffline});
             await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {...policy, areCategoriesEnabled: true});
@@ -56,23 +76,29 @@ describe('RulesFlagForReviewTab after a reload', () => {
         });
 
         // When the Flag for review tab opens.
-        render(
-            <ComposeProviders components={[LocaleContextProvider, CurrencyListContextProvider, ThemeProvider, ThemeStylesProvider]}>
-                <NavigationContainer>
-                    <RulesFlagForReviewTab
-                        policyID={policy.id}
-                        canWriteRules
-                        selectedKeys={[]}
-                        onSelectionChange={jest.fn()}
-                        showReadOnlyModal={jest.fn()}
-                    />
-                </NavigationContainer>
-            </ComposeProviders>,
-        );
+        renderFlagForReviewTab();
 
         // Then cached emptiness is trustworthy only offline, for this workspace, with no missing categories.
         expect(await screen.findByText(expectedTitle)).toBeOnTheScreen();
         const otherTitle = expectedTitle === emptyStateTitle ? offlineTitle : emptyStateTitle;
         expect(screen.queryByText(otherTitle)).not.toBeOnTheScreen();
+    });
+
+    it('explains a failed refresh without hiding cached rules', async () => {
+        // Given a cached Meals rule and an unavailable rules endpoint.
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.NETWORK, {shouldForceOffline: false});
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {...policy, areCategoriesEnabled: true});
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policy.id}`, {Meals: {name: 'Meals', enabled: true}});
+            await Onyx.set(`${ONYXKEYS.COLLECTION.RULE}1`, buildCategoryFlagRule(policy.id, 'Meals'));
+        });
+
+        // When the Flag for review tab opens.
+        renderFlagForReviewTab();
+
+        // Then the error explains why the list may be stale, with a retry action and the cached rule still visible.
+        expect(await screen.findByText(en.workspace.rules.categoryRules.loadError)).toBeOnTheScreen();
+        expect(screen.getByText(en.common.tryAgain)).toBeOnTheScreen();
+        expect(screen.getByText(/Category is "Meals"/)).toBeOnTheScreen();
     });
 });

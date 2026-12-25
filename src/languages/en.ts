@@ -11375,6 +11375,7 @@ const translations = {
                 defaultTaxRate: 'Default tax rate',
                 enableWorkflows: (moreFeaturesLink: string) => `Go to [More features](${moreFeaturesLink}) and enable workflows, then add approvals to unlock this feature.`,
                 createNewRule: 'Create new rule',
+                loadError: 'Couldn’t load the latest rules.',
                 contextualFlagForReview: (amount: string) => `If amount is above ${amount}, flag for review`,
                 contextualFlagForReviewDaily: (amount: string) => `If a submitter’s daily category total across all workspace reports is above ${amount}, flag for review`,
             },

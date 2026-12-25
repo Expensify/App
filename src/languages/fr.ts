@@ -10132,6 +10132,7 @@ Rendez obligatoires des informations de dépense comme les reçus et les descrip
                 enableWorkflows: (moreFeaturesLink: string) =>
                     `Allez dans [Plus de fonctionnalités](${moreFeaturesLink}) et activez les workflows, puis ajoutez des approbations pour déverrouiller cette fonctionnalité.`,
                 createNewRule: 'Créer une nouvelle règle',
+                loadError: 'Impossible de charger les dernières règles.',
                 contextualFlagForReview: (amount: string) => `Si le montant est supérieur à ${amount}, signaler pour examen`,
                 contextualFlagForReviewDaily: (amount: string) =>
                     `Si le total quotidien par catégorie d’un déclarant dépasse ${amount} sur l’ensemble des notes de frais de l’espace de travail, signaler pour examen`,

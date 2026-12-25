@@ -10135,6 +10135,7 @@ Wymagaj szczegółów wydatków, takich jak paragony i opisy, ustawiaj limity i 
                 enableWorkflows: (moreFeaturesLink: string) =>
                     `Przejdź do [Więcej funkcji](${moreFeaturesLink}) i włącz przepływy pracy, a następnie dodaj zatwierdzenia, aby odblokować tę funkcję.`,
                 createNewRule: 'Utwórz nową regułę',
+                loadError: 'Nie udało się wczytać najnowszych reguł.',
                 contextualFlagForReview: (amount: string) => `Jeśli kwota przekracza ${amount}, oznacz do sprawdzenia`,
                 contextualFlagForReviewDaily: (amount: string) =>
                     `Jeśli dzienna suma wydatków osoby składającej raport w danej kategorii we wszystkich raportach w przestrzeni roboczej przekracza ${amount}, oznacz do sprawdzenia`,

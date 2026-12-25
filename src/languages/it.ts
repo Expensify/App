@@ -10042,6 +10042,7 @@ Richiedi dettagli sulle spese come ricevute e descrizioni, imposta limiti e valo
                 enableWorkflows: (moreFeaturesLink: string) =>
                     `Vai su [Altre funzionalità](${moreFeaturesLink}) e abilita i flussi di lavoro, quindi aggiungi le approvazioni per sbloccare questa funzionalità.`,
                 createNewRule: 'Crea nuova regola',
+                loadError: 'Impossibile caricare le regole più recenti.',
                 contextualFlagForReview: (amount: string) => `Se l'importo è superiore a ${amount}, contrassegna per revisione`,
                 contextualFlagForReviewDaily: (amount: string) =>
                     `Se il totale giornaliero per categoria di chi invia le spese, calcolato su tutti i report dello spazio di lavoro, supera ${amount}, segnala per revisione`,

@@ -10201,6 +10201,7 @@ ${reportName}`,
                 enableWorkflows: (moreFeaturesLink) =>
                     `Ve a [Más características](${moreFeaturesLink}) y habilita los flujos de trabajo, luego añade aprobaciones para desbloquear esta función.`,
                 createNewRule: 'Crear nueva regla',
+                loadError: 'No se pudieron cargar las reglas más recientes.',
                 contextualFlagForReview: (amount: string) => `Si el importe es superior a ${amount}, márcalo para revisión`,
                 contextualFlagForReviewDaily: (amount: string) =>
                     `Si el total diario por categoría de cada remitente supera ${amount} al sumar todos los informes del espacio de trabajo, márcalo para revisión`,

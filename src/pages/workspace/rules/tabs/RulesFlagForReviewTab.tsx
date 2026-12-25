@@ -1,5 +1,6 @@
 import ActivityIndicator from '@components/ActivityIndicator';
 import type {DropdownOption} from '@components/ButtonWithDropdownMenu/types';
+import DotIndicatorMessage from '@components/DotIndicatorMessage';
 import CategoryFlagLimitsLoadError from '@components/Rule/CategoryFlagLimitsLoadError';
 import type {TableEmptyStateProps} from '@components/Table/TableEmptyStates/TableEmptyState';
 import WorkspaceFlagForReviewTable from '@components/Tables/WorkspaceFlagForReviewTable';
@@ -127,6 +128,10 @@ function RulesFlagForReviewTab({policyID, canWriteRules, selectedKeys, onSelecti
                     <>
                         {headerComponent}
                         <View style={styles.mh5}>
+                            <DotIndicatorMessage
+                                type="error"
+                                messages={{rules: translate('workspace.rules.categoryRules.loadError')}}
+                            />
                             <TextLink
                                 sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.RULES.FLAG_FOR_REVIEW_RETRY_CATEGORIES}
                                 onPress={() => {

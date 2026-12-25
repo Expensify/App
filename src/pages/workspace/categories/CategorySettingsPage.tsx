@@ -1,3 +1,4 @@
+import DotIndicatorMessage from '@components/DotIndicatorMessage';
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import MenuItem from '@components/MenuItem';
 import MenuItemAction from '@components/MenuItem/presets/MenuItemAction';
@@ -460,12 +461,19 @@ function CategorySettingsPage({route: {params, name}, navigation}: CategorySetti
                                 </OfflineWithFeedback>
                             ))}
                             {hasRulesFetchFailed && (
-                                <MenuItemAction
-                                    sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.CATEGORIES.SETTINGS_RETRY_FLAG_RULES}
-                                    icon={expensifyIcons.Sync}
-                                    title={translate('common.tryAgain')}
-                                    onPress={retryRulesFetch}
-                                />
+                                <>
+                                    <DotIndicatorMessage
+                                        type="error"
+                                        messages={{rules: translate('workspace.rules.categoryRules.loadError')}}
+                                        style={styles.mh5}
+                                    />
+                                    <MenuItemAction
+                                        sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.CATEGORIES.SETTINGS_RETRY_FLAG_RULES}
+                                        icon={expensifyIcons.Sync}
+                                        title={translate('common.tryAgain')}
+                                        onPress={retryRulesFetch}
+                                    />
+                                </>
                             )}
                             {canWriteRules && (
                                 <MenuItemAction

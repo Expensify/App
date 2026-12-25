@@ -9913,6 +9913,7 @@ ${reportName}`,
                 defaultTaxRate: 'デフォルト税率',
                 enableWorkflows: (moreFeaturesLink: string) => `[その他の機能](${moreFeaturesLink})に移動してワークフローを有効にし、承認を追加してこの機能を有効化してください。`,
                 createNewRule: '新しいルールを作成',
+                loadError: '最新のルールを読み込めませんでした。',
                 contextualFlagForReview: (amount: string) => `金額が${amount}を超える場合は、確認のためフラグを付けます`,
                 contextualFlagForReviewDaily: (amount: string) =>
                     `ワークスペース内のすべてのレポートで、申請者ごとの1日あたりのカテゴリ合計が ${amount} を超える場合は、確認のためフラグを付けます`,

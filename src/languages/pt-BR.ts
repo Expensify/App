@@ -10039,6 +10039,7 @@ Exija dados de despesas como recibos e descrições, defina limites e padrões e
                 enableWorkflows: (moreFeaturesLink: string) =>
                     `Vá para [Mais recursos](${moreFeaturesLink}) e ative os fluxos de trabalho, depois adicione aprovações para desbloquear este recurso.`,
                 createNewRule: 'Criar nova regra',
+                loadError: 'Não foi possível carregar as regras mais recentes.',
                 contextualFlagForReview: (amount: string) => `Se o valor for acima de ${amount}, marcar para revisão`,
                 contextualFlagForReviewDaily: (amount: string) =>
                     `Se o total diário por categoria de quem enviou as despesas ultrapassar ${amount} somando todos os relatórios do workspace, sinalize para revisão`,

@@ -10115,6 +10115,7 @@ Fordern Sie Spesendetails wie Belege und Beschreibungen an, legen Sie Limits und
                 enableWorkflows: (moreFeaturesLink: string) =>
                     `Gehe zu [Weitere Funktionen](${moreFeaturesLink}) und aktiviere Workflows, füge dann Genehmigungen hinzu, um diese Funktion freizuschalten.`,
                 createNewRule: 'Neue Regel erstellen',
+                loadError: 'Die aktuellen Regeln konnten nicht geladen werden.',
                 contextualFlagForReview: (amount: string) => `Wenn der Betrag ${amount} übersteigt, zur Überprüfung markieren`,
                 contextualFlagForReviewDaily: (amount: string) =>
                     `Wenn die tägliche Kategoriesumme einer einreichenden Person über alle Berichte des Arbeitsbereichs hinweg über ${amount} liegt, zur Überprüfung markieren`,

@@ -10025,6 +10025,7 @@ Vereis onkostendetails zoals bonnen en beschrijvingen, stel limieten en standaar
                 enableWorkflows: (moreFeaturesLink: string) =>
                     `Ga naar [Meer functies](${moreFeaturesLink}) en schakel workflows in, voeg daarna goedkeuringen toe om deze functie te ontgrendelen.`,
                 createNewRule: 'Nieuwe regel maken',
+                loadError: 'De nieuwste regels konden niet worden geladen.',
                 contextualFlagForReview: (amount: string) => `Als het bedrag hoger is dan ${amount}, markeren voor controle`,
                 contextualFlagForReviewDaily: (amount: string) =>
                     `Als het dagelijkse categorietotaal van een indiener over alle rapporten van de werkruimte hoger is dan ${amount}, markeren voor controle`,
