@@ -1,5 +1,7 @@
 import isHTMLElement from '@libs/isHTMLElement';
 
+import type {WebFocusEvent} from '@src/types/utils/PlatformTypes';
+
 import type {ComponentRef} from 'react';
 import type React from 'react';
 import type {View} from 'react-native';
@@ -50,7 +52,7 @@ function useListKeyboardNav<T extends ComponentRef<typeof View> | HTMLElement>({
         if (!isHTMLElement(container)) {
             return;
         }
-        const handleFocusIn = (event: FocusEvent) => {
+        const handleFocusIn = (event: WebFocusEvent) => {
             setHasBeenFocused(true);
             setHasFocus(true);
             const target = event.target;
@@ -61,7 +63,7 @@ function useListKeyboardNav<T extends ComponentRef<typeof View> | HTMLElement>({
                 }
             }
         };
-        const handleFocusOut = (event: FocusEvent) => {
+        const handleFocusOut = (event: WebFocusEvent) => {
             if (event.relatedTarget instanceof Node && container.contains(event.relatedTarget)) {
                 return;
             }

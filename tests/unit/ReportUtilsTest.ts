@@ -65,6 +65,7 @@ import {
     buildParticipantsFromAccountIDs,
     buildTransactionThread,
     canAddTransaction,
+    canBeExported,
     canDuplicateExpenseIntoSourceReport,
     canBeAutoReimbursed,
     canCreateRequest,
@@ -261,8 +262,6 @@ import {
     parseMovedTransactionReportIDs,
     parseReportRouteParams,
     prepareOnboardingOnyxData,
-    pushTransactionAutoSelectionsOnyxData,
-    pushTransactionViolationsOnyxData,
     reasonForReportToBeInOptionList,
     replaceLocalAttachmentReferences,
     restoreAttachmentAnchorAttributes,
@@ -292,8 +291,10 @@ import {
 } from '@libs/ReportUtils';
 import {buildTransactionsByReportID} from '@libs/TodosUtils';
 import {buildOptimisticTransaction} from '@libs/TransactionUtils';
+import {hasVisibleViolationsForUser} from '@libs/TransactionUtils/violations';
 import {generateAccountID} from '@libs/UserUtils';
-import ViolationsUtils from '@libs/Violations/ViolationsUtils';
+import getReportApprovalWarningData from '@libs/Violations/getReportApprovalWarningData';
+import {pushTransactionAutoSelectionsOnyxData, pushTransactionViolationsOnyxData} from '@libs/Violations/policyViolationsOnyxData';
 
 import type {ThemeColors} from '@styles/theme/types';
 
@@ -339,6 +340,7 @@ import type IconAsset from '@src/types/utils/IconAsset';
 import type {OnyxCollection, OnyxEntry, OnyxKey, OnyxMergeCollectionInput} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
+import {getReportTransactionsAndViolationsIndex} from '@selectors/ReportTransactionsAndViolations';
 import {addDays, format as formatDate} from 'date-fns';
 import Onyx from 'react-native-onyx';
 
@@ -11524,6 +11526,37 @@ describe('ReportUtils', () => {
             expect(icons.at(0)?.name).toBe('Email Three');
         });
 
+        it.each([
+            [CONST.REPORT.ACTIONS.TYPE.SUBMITTED, 0, CONST.ACCOUNT_ID.CONCIERGE],
+            [CONST.REPORT.ACTIONS.TYPE.SUBMITTED, passedActorAccountID, passedActorAccountID],
+            [CONST.REPORT.ACTIONS.TYPE.SUBMITTED_AND_CLOSED, 0, CONST.ACCOUNT_ID.CONCIERGE],
+        ] as const)('shows the bill processor on a thread replying to a bill %s with processor %s', async (actionName, processor, expectedActorAccountID) => {
+            // Given bill intake saved the submission under the receiver, while the bill's own row credits the processor or Concierge
+            const receiverAccountID = onyxActorAccountID;
+            const createdAction: ReportAction = {
+                actionName: CONST.REPORT.ACTIONS.TYPE.CREATED,
+                reportActionID: '9306',
+                created: '2025-01-20 12:30:02.784',
+                originalMessage: processor ? {processor} : {},
+            };
+            const submittedAction: ReportAction = {
+                actionName,
+                reportActionID: parentReportActionID,
+                actorAccountID: receiverAccountID,
+                created: '2025-01-20 12:30:03.784',
+                message: [{type: 'COMMENT', html: 'submitted', text: 'submitted'}],
+                originalMessage: {amount: 1000, currency: 'USD'},
+            };
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${parentReportID}`, {reportID: parentReportID, type: CONST.REPORT.TYPE.BILL, ownerAccountID: receiverAccountID});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${parentReportID}`, {[createdAction.reportActionID]: createdAction, [parentReportActionID]: submittedAction});
+
+            // When the chat list builds the icon of a thread replying to that submission
+            const icons = getIcons({report: chatThread, formatPhoneNumber, translate: translateLocal, personalDetails: fakePersonalDetails, parentReportAction: submittedAction});
+
+            // Then it shows the same person as the bill's row instead of the receiver
+            expect(icons.at(0)?.id).toBe(expectedActorAccountID);
+        });
+
         it('should build the chat thread avatar from the parent report action passed by the caller', async () => {
             // Given a chat thread whose parent chat is in Onyx but whose parent actions are not loaded there
             await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${parentReportID}`, {reportID: parentReportID, type: CONST.REPORT.TYPE.CHAT});
@@ -19876,6 +19909,245 @@ describe('ReportUtils', () => {
                 ],
             });
         });
+
+        it('skips transactions that use another category while still pushing real additions and removals', () => {
+            // Given expenses that use other categories next to expenses that use an updated one, built with the real index because it
+            // drops empty arrays, so an expense without violations looks the same as one that never loaded them
+            const fakePolicyCategories: PolicyCategories = {
+                Travel: {name: 'Travel', enabled: true},
+                Meals: {name: 'Meals', enabled: true},
+                Supplies: {name: 'Supplies', enabled: false},
+            };
+            const fakePolicyTagListName = 'Tag List';
+            const fakePolicyTagsLists = createRandomPolicyTags(fakePolicyTagListName, 3);
+            const enabledTag = Object.keys(fakePolicyTagsLists[fakePolicyTagListName]?.tags ?? {}).at(0) ?? '';
+            const fakePolicyID = '0';
+            const fakePolicy = {
+                ...createRandomPolicy(0),
+                id: fakePolicyID,
+                requiresTag: true,
+                areTagsEnabled: true,
+                requiresCategory: true,
+                areCategoriesEnabled: true,
+            };
+            const openIOUReport: Report = {...mockIOUReport, policyID: fakePolicyID};
+
+            // 1. Unaffected transaction without violations
+            const unchangedEmptyTxn: Transaction = {...mockTransaction, transactionID: '102', reportID: openIOUReport.reportID, category: 'Travel', tag: enabledTag};
+            // 2. Unaffected transaction that carries an unrelated missingTag violation
+            const unchangedExistingViolationTxn: Transaction = {...mockTransaction, transactionID: '103', reportID: openIOUReport.reportID, category: 'Travel', tag: ''};
+            // 3. Affected transaction whose category is disabled (adds categoryOutOfPolicy)
+            const addedViolationTxn: Transaction = {...mockTransaction, transactionID: '104', reportID: openIOUReport.reportID, category: 'Meals', tag: enabledTag};
+            // 4. Affected transaction whose category is re-enabled (clears categoryOutOfPolicy back to [])
+            const clearedViolationTxn: Transaction = {...mockTransaction, transactionID: '105', reportID: openIOUReport.reportID, category: 'Supplies', tag: enabledTag};
+
+            const existingMissingTagViolation = [
+                {
+                    name: CONST.VIOLATIONS.MISSING_TAG,
+                    type: CONST.VIOLATION_TYPES.VIOLATION,
+                    showInReview: true,
+                    data: {tagName: fakePolicyTagListName},
+                },
+            ];
+            const existingCategoryViolation = [
+                {
+                    name: CONST.VIOLATIONS.CATEGORY_OUT_OF_POLICY,
+                    type: CONST.VIOLATION_TYPES.VIOLATION,
+                    showInReview: true,
+                },
+            ];
+
+            const policyData: PolicyData = {
+                policy: fakePolicy,
+                categories: fakePolicyCategories,
+                tags: fakePolicyTagsLists,
+                reports: [openIOUReport],
+                transactionsAndViolations:
+                    getReportTransactionsAndViolationsIndex(
+                        {
+                            [`${ONYXKEYS.COLLECTION.TRANSACTION}${unchangedEmptyTxn.transactionID}`]: unchangedEmptyTxn,
+                            [`${ONYXKEYS.COLLECTION.TRANSACTION}${unchangedExistingViolationTxn.transactionID}`]: unchangedExistingViolationTxn,
+                            [`${ONYXKEYS.COLLECTION.TRANSACTION}${addedViolationTxn.transactionID}`]: addedViolationTxn,
+                            [`${ONYXKEYS.COLLECTION.TRANSACTION}${clearedViolationTxn.transactionID}`]: clearedViolationTxn,
+                        },
+                        {
+                            [`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${unchangedEmptyTxn.transactionID}`]: [],
+                            [`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${unchangedExistingViolationTxn.transactionID}`]: existingMissingTagViolation,
+                            [`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${clearedViolationTxn.transactionID}`]: existingCategoryViolation,
+                        },
+                    ) ?? {},
+            };
+
+            // When one category is disabled and another is enabled in the same update, so both an addition and a removal are covered
+            const onyxData = {optimisticData: [], failureData: []};
+            pushTransactionViolationsOnyxData(onyxData, policyData, false, {}, {Meals: {enabled: false}, Supplies: {enabled: true}});
+
+            // Then only the 2 expenses that use an updated category are written, because rewriting the rest is what makes a toggle slow in a large workspace.
+            // Each write has a rollback, because a failed request must restore exactly what was there before.
+            expect(onyxData.optimisticData).toHaveLength(2);
+            expect(onyxData.failureData).toHaveLength(2);
+
+            expect(onyxData.optimisticData).toContainEqual({
+                onyxMethod: Onyx.METHOD.SET,
+                key: `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${addedViolationTxn.transactionID}`,
+                value: existingCategoryViolation,
+            });
+            expect(onyxData.failureData).toContainEqual({
+                onyxMethod: Onyx.METHOD.SET,
+                key: `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${addedViolationTxn.transactionID}`,
+                value: null,
+            });
+
+            expect(onyxData.optimisticData).toContainEqual({
+                onyxMethod: Onyx.METHOD.SET,
+                key: `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${clearedViolationTxn.transactionID}`,
+                value: [],
+            });
+            expect(onyxData.failureData).toContainEqual({
+                onyxMethod: Onyx.METHOD.SET,
+                key: `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${clearedViolationTxn.transactionID}`,
+                value: existingCategoryViolation,
+            });
+        });
+
+        it('writes an explicit empty array when the live violations entry is missing so a stale Search warning clears', () => {
+            // Given an expense whose category warning is only in the Search snapshot, because its violations never reached live Onyx
+            const policyID = '0';
+            const report: Report = {...mockIOUReport, policyID};
+            const expense: Transaction = {...mockTransaction, transactionID: '106', reportID: report.reportID, category: 'Supplies', tag: ''};
+            const violationKey = `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${expense.transactionID}` as const;
+            const snapshotViolations = {[violationKey]: [{name: CONST.VIOLATIONS.CATEGORY_OUT_OF_POLICY, type: CONST.VIOLATION_TYPES.VIOLATION, showInReview: true}]};
+            const policyData: PolicyData = {
+                policy: {...createRandomPolicy(0), id: policyID, requiresTag: false, requiresCategory: true, areCategoriesEnabled: true},
+                categories: {Supplies: {name: 'Supplies', enabled: false}},
+                tags: {},
+                reports: [report],
+                transactionsAndViolations: getReportTransactionsAndViolationsIndex({[`${ONYXKEYS.COLLECTION.TRANSACTION}${expense.transactionID}`]: expense}, {}) ?? {},
+            };
+
+            // When the category is enabled again, which makes the expense valid
+            const onyxData = {optimisticData: [], failureData: []};
+            pushTransactionViolationsOnyxData(onyxData, policyData, false, {}, {Supplies: {enabled: true}});
+
+            // Then [] is written, because Search keeps showing the snapshot warning for as long as the live entry is missing
+            expect(onyxData.optimisticData).toEqual([{onyxMethod: Onyx.METHOD.SET, key: violationKey, value: []}]);
+            expect(getReportApprovalWarningData(report.reportID, [expense], [], snapshotViolations, {}).violations[violationKey]).toHaveLength(1);
+            expect(getReportApprovalWarningData(report.reportID, [expense], [], snapshotViolations, {[violationKey]: []}).violations[violationKey]).toEqual([]);
+
+            // Then the rollback removes the entry again, because a failed request must bring the snapshot warning back
+            expect(onyxData.failureData).toEqual([{onyxMethod: Onyx.METHOD.SET, key: violationKey, value: null}]);
+        });
+
+        it('recomputes multi-level independent tag violations accurately', () => {
+            // Given independent tag levels, because the single-level fast path does not cover them and every expense is recomputed
+            const fakePolicyID = '0';
+            const fakePolicy = {
+                ...createRandomPolicy(0),
+                id: fakePolicyID,
+                requiresTag: true,
+                areTagsEnabled: true,
+                hasMultipleTagLists: true,
+            };
+            const openIOUReport: Report = {...mockIOUReport, policyID: fakePolicyID};
+            const multiLevelTags: PolicyTagLists = {
+                Region: {
+                    name: 'Region',
+                    orderWeight: 0,
+                    required: true,
+                    tags: {
+                        US: {name: 'US', enabled: true},
+                        EU: {name: 'EU', enabled: true},
+                    },
+                },
+                Department: {
+                    name: 'Department',
+                    orderWeight: 1,
+                    required: true,
+                    tags: {
+                        Eng: {name: 'Eng', enabled: true},
+                    },
+                },
+            };
+
+            // Disabling EU leaves the valid US:Eng selection unchanged.
+            const unchangedTxn: Transaction = {...mockTransaction, transactionID: '201', reportID: openIOUReport.reportID, category: '', tag: 'US:Eng'};
+            // Disabling EU puts the Region selection out of policy.
+            const affectedTxn: Transaction = {...mockTransaction, transactionID: '202', reportID: openIOUReport.reportID, category: '', tag: 'EU:Eng'};
+            // The missing Department violation is unaffected by the Region change.
+            const missingDeptTxn: Transaction = {...mockTransaction, transactionID: '203', reportID: openIOUReport.reportID, category: '', tag: 'US'};
+            const existingMissingDeptViolation = [
+                {
+                    name: CONST.VIOLATIONS.SOME_TAG_LEVELS_REQUIRED,
+                    type: CONST.VIOLATION_TYPES.VIOLATION,
+                    showInReview: true,
+                    data: {errorIndexes: [1]},
+                },
+            ];
+
+            const policyData: PolicyData = {
+                policy: fakePolicy,
+                categories: {},
+                tags: multiLevelTags,
+                reports: [openIOUReport],
+                transactionsAndViolations: {
+                    [openIOUReport.reportID]: {
+                        transactions: {
+                            [unchangedTxn.transactionID]: unchangedTxn,
+                            [affectedTxn.transactionID]: affectedTxn,
+                            [missingDeptTxn.transactionID]: missingDeptTxn,
+                        },
+                        violations: {
+                            [`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${missingDeptTxn.transactionID}`]: existingMissingDeptViolation,
+                        },
+                    },
+                },
+            };
+
+            // When a tag used by only one expense is disabled
+            const disableEUData = {optimisticData: [], failureData: []};
+            pushTransactionViolationsOnyxData(disableEUData, policyData, false, {}, {}, {Region: {tags: {EU: {name: 'EU', enabled: false}}}});
+
+            // Then only that expense gets a new violation, because the other two do not use the disabled tag
+            expect(disableEUData.optimisticData).toHaveLength(3);
+            expect(disableEUData.optimisticData).toContainEqual({
+                onyxMethod: Onyx.METHOD.SET,
+                key: `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${affectedTxn.transactionID}`,
+                value: [
+                    {
+                        name: CONST.VIOLATIONS.TAG_OUT_OF_POLICY,
+                        type: CONST.VIOLATION_TYPES.VIOLATION,
+                        showInReview: true,
+                        data: {tagName: 'Region'},
+                    },
+                ],
+            });
+            expect(disableEUData.optimisticData).toContainEqual({
+                onyxMethod: Onyx.METHOD.SET,
+                key: `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${unchangedTxn.transactionID}`,
+                value: [],
+            });
+            expect(disableEUData.optimisticData).toContainEqual({
+                onyxMethod: Onyx.METHOD.SET,
+                key: `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${missingDeptTxn.transactionID}`,
+                value: existingMissingDeptViolation,
+            });
+
+            // When the last enabled tag of a required level is disabled
+            const disableLastDeptData = {optimisticData: [], failureData: []};
+            pushTransactionViolationsOnyxData(disableLastDeptData, policyData, false, {}, {}, {Department: {tags: {Eng: {name: 'Eng', enabled: false}}}});
+
+            // Then the missing-level violation clears, because nobody can pick a tag from a level that has none enabled
+            expect(disableLastDeptData.optimisticData).toContainEqual({
+                onyxMethod: Onyx.METHOD.SET,
+                key: `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${missingDeptTxn.transactionID}`,
+                value: [],
+            });
+            expect(disableLastDeptData.failureData).toContainEqual({
+                onyxMethod: Onyx.METHOD.SET,
+                key: `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${missingDeptTxn.transactionID}`,
+                value: existingMissingDeptViolation,
+            });
+        });
     });
 
     describe('pushTransactionAutoSelectionsOnyxData', () => {
@@ -26340,9 +26612,7 @@ describe('ReportUtils', () => {
                     {name: CONST.VIOLATIONS.COMPANY_CARD_REQUIRED, type: CONST.VIOLATION_TYPES.VIOLATION, showInReview: true},
                 ]);
 
-                expect(ViolationsUtils.hasVisibleViolationsForUser(expenseReport, transactionViolationsCollection, currentUserEmail, currentUserAccountID, policyData, [transaction])).toBe(
-                    true,
-                );
+                expect(hasVisibleViolationsForUser(expenseReport, transactionViolationsCollection, currentUserEmail, currentUserAccountID, policyData, [transaction])).toBe(true);
 
                 await Onyx.clear();
             });
@@ -36769,5 +37039,21 @@ describe('getPolicyDescriptionText', () => {
 
         // Then the room shows by name instead of as a hidden room
         expect(text).toBe('Ask in #announce');
+    });
+});
+
+describe('canBeExported', () => {
+    it.each([
+        {statusNum: CONST.REPORT.STATUS_NUM.APPROVED, expected: true},
+        {statusNum: CONST.REPORT.STATUS_NUM.CLOSED, expected: true},
+        {statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED, expected: true},
+        {statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED, expected: false},
+    ])('returns $expected for a bill report with statusNum $statusNum', ({statusNum, expected}) => {
+        // Given a bill report in the specified status
+        const report = {...createRandomReport(1), type: CONST.REPORT.TYPE.BILL, statusNum};
+
+        // When checking whether the report can be exported
+        // Then finished bill reports can be exported and unapproved ones cannot
+        expect(canBeExported(report)).toBe(expected);
     });
 });

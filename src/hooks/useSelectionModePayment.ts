@@ -9,6 +9,7 @@ import type {PaymentActionParams} from '@components/SettlementButton/types';
 import {payInvoice} from '@libs/actions/IOU/PayMoneyRequest';
 import {openPaymentMethods} from '@libs/actions/PaymentMethods';
 import {generateDefaultWorkspaceName} from '@libs/actions/Policy/Policy';
+import {isBillReport as isBillReportUtil} from '@libs/BillUtils';
 import deferModalPresentationAfterPopoverDismiss from '@libs/deferModalPresentationAfterPopoverDismiss';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {getIsOffline} from '@libs/NetworkState';
@@ -33,6 +34,7 @@ import {useContext, useEffect, useRef} from 'react';
 import type {ActionHandledType} from './useHoldMenuSubmit';
 
 import useActiveAdminPolicies from './useActiveAdminPolicies';
+import useBillPaymentOptions from './useBillPaymentOptions';
 import {useCurrencyListActions} from './useCurrencyList';
 import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
 import useDelegateAccountID from './useDelegateAccountID';
@@ -143,6 +145,7 @@ function useSelectionModePayment({
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['Cash', 'ArrowRight', 'Building'] as const);
 
     const hasViolations = hasViolationsReportUtils(moneyRequestReport?.reportID, allTransactionViolations, accountID, email ?? '');
+    const isBillReport = isBillReportUtil(moneyRequestReport);
     const isInvoiceReport = isInvoiceReportUtil(moneyRequestReport);
     const isAnyTransactionOnHold = hasHeldExpensesFromTransactions(transactions);
 
@@ -295,6 +298,11 @@ function useSelectionModePayment({
         openPaymentMethods();
     }, [hasPayAction]);
 
+    const billPaymentOptions = useBillPaymentOptions({
+        report: moneyRequestReport,
+        onPaymentComplete,
+    });
+
     const paymentButtonOptions = usePaymentOptions({
         currency: moneyRequestReport?.currency,
         iouReport: moneyRequestReport,
@@ -328,6 +336,9 @@ function useSelectionModePayment({
     };
 
     const paymentSubMenuItems: PopoverMenuItem[] = (() => {
+        if (isBillReport) {
+            return billPaymentOptions;
+        }
         if (!workspacePolicyOptions.length) {
             return Object.values(paymentButtonOptions);
         }
@@ -387,7 +398,8 @@ function useSelectionModePayment({
     };
 
     const hasActualPaymentOptions = paymentButtonOptions.some((opt) => Object.values(CONST.IOU.PAYMENT_TYPE).some((type) => type === opt.value));
-    const hasPayInSelectionMode = allExpensesSelected && hasPayAction && hasActualPaymentOptions;
+    // Keep bills off KYCWall here because usePaymentOptions still produces options for USD bills.
+    const hasPayInSelectionMode = !isBillReport && allExpensesSelected && hasPayAction && hasActualPaymentOptions;
 
     return {
         confirmPayment,

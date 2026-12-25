@@ -2,7 +2,7 @@ import {act, render} from '@testing-library/react-native';
 
 import ValidateCodeActionContent from '@components/ValidateCodeActionModal/ValidateCodeActionContent';
 
-import {validateSecondaryLogin} from '@libs/actions/User';
+import {requestValidateCodeAction, validateSecondaryLogin} from '@libs/actions/User';
 
 import VerifyAccountPageBase from '@pages/settings/VerifyAccountPageBase';
 
@@ -10,6 +10,7 @@ import CONST from '@src/CONST';
 import type * as OnyxKeysModule from '@src/ONYXKEYS';
 import type {Account} from '@src/types/onyx';
 
+import {CONST as COMMON_CONST} from 'expensify-common';
 import React from 'react';
 
 const VALIDATE_CODE = '123456';
@@ -47,15 +48,12 @@ jest.mock('@libs/actions/User', () => ({
     validateSecondaryLogin: jest.fn(),
 }));
 
-type MockValidateCodeActionContentProps = {
-    descriptionSecondary: string;
-    handleSubmitForm: (validateCode: string) => void;
-    validateError: Record<string, string>;
-};
-
 function getContentProps() {
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the mock receives the page's real props
-    return jest.mocked(ValidateCodeActionContent).mock.lastCall?.[0] as unknown as MockValidateCodeActionContentProps;
+    const props = jest.mocked(ValidateCodeActionContent).mock.lastCall?.[0];
+    if (!props) {
+        throw new Error('Security code form did not render');
+    }
+    return props;
 }
 
 describe('VerifyAccountPageBase', () => {
@@ -70,13 +68,15 @@ describe('VerifyAccountPageBase', () => {
         mockAccount = {primaryLogin: PHONE_NUMBER, validated: false};
         render(<VerifyAccountPageBase />);
 
-        // When the user submits the magic code
-        const {descriptionSecondary, handleSubmitForm} = getContentProps();
+        // When the user requests and submits the security code
+        const {descriptionSecondary, handleSubmitForm, sendValidateCode} = getContentProps();
         act(() => {
+            sendValidateCode();
             handleSubmitForm(VALIDATE_CODE);
         });
 
-        // Then the code is validated against the full login it was generated for, so the backend can match it
+        // Then the request and submission use the same full phone login
+        expect(requestValidateCodeAction).toHaveBeenCalledWith({email: `${PHONE_NUMBER}${CONST.SMS.DOMAIN}`, reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.VALIDATE_ACCOUNT});
         expect(validateSecondaryLogin).toHaveBeenCalledWith(`${PHONE_NUMBER}${CONST.SMS.DOMAIN}`, VALIDATE_CODE);
 
         // And the user sees a readable phone number rather than the raw login
@@ -98,18 +98,32 @@ describe('VerifyAccountPageBase', () => {
     });
 
     it('validates an email login unchanged', () => {
-        // Given an email login account
-        mockAccount = {primaryLogin: 'user@example.com', validated: false};
+        // Given an account with a work email as its primary contact
+        const workEmail = 'user@example.com';
+        mockAccount = {primaryLogin: workEmail, validated: false};
         render(<VerifyAccountPageBase />);
 
-        // When the user submits the magic code
-        const {descriptionSecondary, handleSubmitForm} = getContentProps();
+        // When the user requests and submits the security code
+        const {descriptionSecondary, handleSubmitForm, sendValidateCode} = getContentProps();
         act(() => {
+            sendValidateCode();
             handleSubmitForm(VALIDATE_CODE);
         });
 
-        // Then the email is sent and shown as is
-        expect(validateSecondaryLogin).toHaveBeenCalledWith('user@example.com', VALIDATE_CODE);
-        expect(descriptionSecondary).toBe('contacts.enterSecurityCode user@example.com');
+        // Then the request, submission, and screen all use the work email
+        expect(requestValidateCodeAction).toHaveBeenCalledWith({email: workEmail, reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.VALIDATE_ACCOUNT});
+        expect(validateSecondaryLogin).toHaveBeenCalledWith(workEmail, VALIDATE_CODE);
+        expect(descriptionSecondary).toBe(`contacts.enterSecurityCode ${workEmail}`);
+    });
+
+    it('passes an empty destination when no contact is available', () => {
+        // Given the screen does not have a primary contact yet
+        render(<VerifyAccountPageBase />);
+
+        // When the screen requests a security code
+        act(() => getContentProps().sendValidateCode());
+
+        // Then the empty destination lets the request fall back to the session login
+        expect(requestValidateCodeAction).toHaveBeenCalledWith({email: '', reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.VALIDATE_ACCOUNT});
     });
 });

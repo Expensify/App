@@ -15,7 +15,7 @@ import HttpsError from '@libs/Errors/HttpsError';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import enhanceParameters from '@libs/Network/enhanceParameters';
-import getJWTAuthorizationHeader from '@libs/Network/getJWTAuthorizationHeader';
+import moveJWTAuthTokenToHeader from '@libs/Network/moveJWTAuthTokenToHeader';
 import {getIsOffline} from '@libs/NetworkState';
 import {buildOptimisticNextStep, buildOptimisticWaitingForPaymentNextStep} from '@libs/NextStepUtils';
 import {rand64} from '@libs/NumberUtils';
@@ -586,6 +586,7 @@ function getPayMoneyRequestParams({
             shouldMoveScanFailedTransactions,
             rules,
             personalDetailsByLogins,
+            iouReportTransactions,
         });
 
         onyxData.optimisticData?.push(...holdReportOnyxData.optimisticData);
@@ -1257,10 +1258,6 @@ async function payViaABA(params: PayViaABAFunctionParams): Promise<PayViaABAResu
     completePaymentOnboarding(CONST.IOU.PAYMENT_SELECTED.BBA, introSelected, isSelfTourViewed, currentUserAccountID, conciergeChat, delegateAccountID);
 
     const finalParameters = enhanceParameters(WRITE_COMMANDS.PAY_VIA_ABA, {reportIDList: reportIDs.join(','), shouldReimburseHeldTransactions});
-    const formData = new FormData();
-    for (const [key, value] of Object.entries(finalParameters)) {
-        formData.append(key, String(value));
-    }
 
     // Matches the file names Classic gives ABA files
     const fileName = reportIDs.length === 1 ? `ABA_Report_${reportIDs.at(0)}.aba` : `ABA_Report_Bulk_${format(new Date(), CONST.DATE.FNS_FORMAT_STRING)}.aba`;
@@ -1268,11 +1265,16 @@ async function payViaABA(params: PayViaABAFunctionParams): Promise<PayViaABAResu
     // The file download doesn't go through the write queue, so we wait for queued writes to reach the server first
     await API.waitForWrites(WRITE_COMMANDS.PAY_VIA_ABA);
     const url = getCommandURL({command: WRITE_COMMANDS.PAY_VIA_ABA});
+    const {payloadData, authorizationHeaders} = moveJWTAuthTokenToHeader(url, finalParameters);
+    const formData = new FormData();
+    for (const [key, value] of Object.entries(payloadData)) {
+        formData.append(key, String(value));
+    }
     const response = await fetch(url, {
         method: CONST.NETWORK.METHOD.POST,
         body: formData,
         credentials: 'same-origin',
-        headers: getJWTAuthorizationHeader(url, finalParameters.authToken),
+        headers: authorizationHeaders,
     });
     const {content, skippedReportIDs} = await parsePayViaABAResponse(response);
 

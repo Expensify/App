@@ -4101,7 +4101,7 @@ describe('actions/IOU/PayMoneyRequest', () => {
             expect(result).toEqual({abaFile: {fileName: 'ABA_Report_123.aba', content: 'ABA file'}, skippedReportIDs: {}});
         });
 
-        it('sends a JWT authToken in the Authorization header', async () => {
+        it('sends a JWT authToken in the Authorization header only', async () => {
             // Given a session whose authToken is a JWT
             const jwtAuthToken = 'eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiIxIn0.c2Vzc2lvbg';
             await Onyx.merge(ONYXKEYS.SESSION, {authToken: jwtAuthToken});
@@ -4110,7 +4110,8 @@ describe('actions/IOU/PayMoneyRequest', () => {
             // When a report is paid via ABA, which fetches the file outside the API queue
             await payViaABA({...payViaABAParams, reportIDs: ['123']});
 
-            // Then the request carries the JWT in the header too, so Cloudflare can validate it at the edge
+            // Then the JWT travels in the header, where Cloudflare can validate it at the edge, and not in the body
+            expect(appendSpy).not.toHaveBeenCalledWith('authToken', expect.anything());
             expect(getPayViaABACalls()).toHaveLength(1);
             const [, payViaABARequest] = getPayViaABACalls().at(0) ?? [];
             expect(payViaABARequest?.headers).toEqual({Authorization: `Bearer ${jwtAuthToken}`});

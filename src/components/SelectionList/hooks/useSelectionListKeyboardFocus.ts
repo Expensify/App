@@ -3,6 +3,7 @@ import useArrowKeyFocusManager from '@hooks/useArrowKeyFocusManager';
 import {addKeyDownPressListener, removeKeyDownPressListener} from '@libs/KeyboardShortcut/KeyDownPressListener';
 
 import CONST from '@src/CONST';
+import type {WebKeyboardEvent} from '@src/types/utils/PlatformTypes';
 
 import type {RefObject} from 'react';
 
@@ -72,7 +73,7 @@ function useSelectionListKeyboardFocus({
 
     // Tab isn't an arrow key, so flip the keyboard-nav flag for it here too.
     useEffect(() => {
-        const handleTabKeyDown = (event: KeyboardEvent) => {
+        const handleTabKeyDown = (event: WebKeyboardEvent) => {
             if (event.key !== CONST.KEYBOARD_SHORTCUTS.TAB.shortcutKey) {
                 return;
             }

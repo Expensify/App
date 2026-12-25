@@ -14,6 +14,8 @@ import useOnyx from '@hooks/useOnyx';
 import useSwitchToClassic from '@hooks/useSwitchToClassic';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
+
 import Navigation from '@navigation/Navigation';
 
 import variables from '@styles/variables';
@@ -57,7 +59,7 @@ function DynamicExitSurveyConfirmPage() {
         if (parentBackPath.endsWith(reasonPathSuffix)) {
             backPath = parentBackPath;
         } else {
-            backPath = `${parentBackPath.replace(/\/+$/, '')}/${reasonPathSuffix}` as Route;
+            backPath = createDynamicRoute(reasonPathSuffix, parentBackPath);
         }
     }
 
