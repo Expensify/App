@@ -9,6 +9,7 @@ import type {TodoCounts} from '@hooks/useTodoCounts';
 import {savedSearchIDToSearchKey, searchKeyToSavedSearchID} from '@libs/SearchKeyUtils';
 import type {SearchKey} from '@libs/SearchKeyUtils';
 import {buildSearchQueryJSON, buildSearchQueryString} from '@libs/SearchQueryUtils';
+import {getSuggestedSearches} from '@libs/SearchSuggestionUtils';
 import type {SearchTypeMenuItem} from '@libs/SearchSuggestionUtils';
 import {formatBadgeText, getItemBadgeText, isTodoSearchKey, SAVED_SEARCH_FALLBACK_ICON_NAME} from '@libs/SearchUIUtils';
 import type {SearchTypeMenuSection} from '@libs/SearchUIUtils';
@@ -283,6 +284,26 @@ function getFlatNavSectionItemToOpen(section: FlatNavSection, lastItemKey?: Sear
     return section.rowItem ?? section.items.find(canOpenFlatNavItem);
 }
 
+/** Searches shown only to a user who both submits and approves, by the section that lists them. */
+const DUAL_ROLE_SEARCH_KEY_BY_SECTION: Partial<Record<FlatNavSectionID, FlatNavCannedSearchKey>> = {
+    [FLAT_NAV.SECTION.EXPENSES]: CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES,
+    [FLAT_NAV.SECTION.REPORTS]: CONST.SEARCH.SEARCH_KEYS.MY_REPORTS,
+};
+
+/**
+ * The remembered My expenses or My reports that a section built from unconfirmed roles left out. Policies from the
+ * cache or OpenApp can lack their members and wrongly show no dual role, and opening the row's own search then would
+ * replace the remembered search for good, so until OpenSearchPage has returned it is still opened, as the native
+ * Reports tab does for My reports.
+ */
+function getUnconfirmedDualRoleItem(section: FlatNavSection, lastItemKey: SearchKey | undefined, hasFreshSearchPageData: boolean, accountID: number | undefined): FlatNavItem | undefined {
+    const dualRoleSearchKey = DUAL_ROLE_SEARCH_KEY_BY_SECTION[section.id];
+    if (hasFreshSearchPageData || !accountID || !dualRoleSearchKey || lastItemKey !== dualRoleSearchKey || section.items.some((item) => item.key === dualRoleSearchKey)) {
+        return undefined;
+    }
+    return buildCannedSearchItem(dualRoleSearchKey, getSuggestedSearches(accountID)[dualRoleSearchKey], section.id);
+}
+
 /** Whether a saved search can be opened: one waiting to be deleted is shown greyed out, but leads nowhere. */
 function isSavedSearchOpenable(savedSearch: SaveSearchItem | undefined): boolean {
     return !!savedSearch && savedSearch.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
@@ -470,6 +491,7 @@ export {
     getFlatNavSectionIDForSearchKey,
     getFlatNavSubnavContent,
     getFlatNavSubnavItems,
+    getUnconfirmedDualRoleItem,
     getFlatNavSubnavMarkerTop,
     hasFlatNavSectionTodoSearch,
     isSavedSearchOpenable,

@@ -1,6 +1,6 @@
 /** Keeps the immediate search query local so typing doesn't rebuild the results. */
 import SelectionListWithSections from '@components/SelectionList/SelectionListWithSections';
-import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
+import isTextInputRef from '@components/TextInput/BaseTextInput/isTextInputRef';
 
 import useAutoFocusInput from '@hooks/useAutoFocusInput';
 import useLocalize from '@hooks/useLocalize';
@@ -33,7 +33,7 @@ function TagPickerSearchField({shouldShowSearchInput, isLoading, shouldAutoFocus
 
     return (
         <SelectionListWithSections.SearchInput
-            ref={inputCallbackRef as (ref: BaseTextInputRef | null) => void}
+            ref={(ref) => inputCallbackRef(isTextInputRef(ref) ? ref : null)}
             label={translate('common.search')}
             value={query}
             onChangeText={updateQuery}

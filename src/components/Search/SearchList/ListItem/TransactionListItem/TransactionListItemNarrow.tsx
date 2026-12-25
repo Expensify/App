@@ -1,9 +1,7 @@
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import PressableWithFeedback from '@components/Pressable/PressableWithFeedback';
-import type {TransactionListItemType} from '@components/Search/SearchList/ListItem/types';
 import UserInfoAndActionButtonRow from '@components/Search/SearchList/ListItem/UserInfoAndActionButtonRow';
 import {useRowSelection} from '@components/Search/SearchSelectionProvider';
-import type {ListItem} from '@components/SelectionList/types';
 import TransactionItemRow from '@components/TransactionItemRow';
 
 import useCopyableTextRowPress, {isPressStartOnCopyableText} from '@hooks/useCopyableTextRowPress';
@@ -26,7 +24,7 @@ import type {TransactionListItemNarrowProps} from './types';
 
 import getSelectableRowAccessibilityState from './getSelectableRowAccessibilityState';
 
-function TransactionListItemNarrow<TItem extends ListItem>({
+function TransactionListItemNarrow({
     item,
     isDeletedTransaction,
     isFocused,
@@ -49,7 +47,7 @@ function TransactionListItemNarrow<TItem extends ListItem>({
     reportActions,
     nonPersonalAndWorkspaceCards,
     isAttendeesEnabledForMovingPolicy,
-}: TransactionListItemNarrowProps<TItem>) {
+}: TransactionListItemNarrowProps) {
     const styles = useThemeStyles();
     const {pageGutterMargin} = useLayoutSpacing();
     const theme = useTheme();
@@ -59,7 +57,7 @@ function TransactionListItemNarrow<TItem extends ListItem>({
         useCopyableTextRowPress();
     useSyncFocus(pressableRef, !!isFocused, shouldSyncFocus);
 
-    const transactionItem = item as unknown as TransactionListItemType;
+    const transactionItem = item;
     const {isSelected} = useRowSelection(item.keyForList, transactionItem.selectionGroupKey);
 
     const handleOnPress: React.ComponentProps<typeof PressableWithFeedback>['onPress'] = (event) => {

@@ -3,6 +3,7 @@ import type {ListItem} from '@components/SelectionList/types';
 import SelectionScreen from '@components/SelectionScreen';
 import Text from '@components/Text';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -60,6 +61,8 @@ function QuickbooksAccountSelectPage({policy}: WithPolicyConnectionsProps) {
         Navigation.goBack(ROUTES.WORKSPACE_ACCOUNTING_QUICKBOOKS_ONLINE_ADVANCED.getRoute(policyID));
     };
 
+    const draft = useAccountingSelectionDraft(qboOnlineSelectorOptions, saveSelection);
+
     const listEmptyContent = (
         <BlockingView
             icon={illustrations.Telescope}
@@ -77,10 +80,10 @@ function QuickbooksAccountSelectPage({policy}: WithPolicyConnectionsProps) {
             accessVariants={[CONST.POLICY.ACCESS_VARIANTS.ADMIN, CONST.POLICY.ACCESS_VARIANTS.PAID]}
             featureName={CONST.POLICY.MORE_FEATURES.ARE_CONNECTIONS_ENABLED}
             displayName="QuickbooksAccountSelectPage"
-            data={qboOnlineSelectorOptions}
+            data={draft.data}
             headerContent={listHeaderComponent}
-            onSelectRow={saveSelection}
-            shouldSingleExecuteRowSelect
+            onSelectRow={draft.selectRow}
+            confirmButtonOptions={draft.confirmButtonOptions}
             initiallyFocusedOptionKey={initiallyFocusedOptionKey}
             listEmptyContent={listEmptyContent}
             title="workspace.qbo.advancedConfig.qboBillPaymentAccount"
