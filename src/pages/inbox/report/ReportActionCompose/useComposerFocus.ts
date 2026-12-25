@@ -2,7 +2,7 @@ import willBlurTextInputOnTapOutsideFunc from '@libs/willBlurTextInputOnTapOutsi
 
 import type {WebElement} from '@src/types/utils/PlatformTypes';
 
-import type {ComponentRef, RefObject} from 'react';
+import type {ComponentRef, FocusEvent, RefObject} from 'react';
 import type {BlurEvent, View} from 'react-native';
 
 import {useRef, useState} from 'react';

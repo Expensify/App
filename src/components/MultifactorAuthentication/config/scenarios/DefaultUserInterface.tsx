@@ -30,16 +30,22 @@ const DEFAULT_CONFIG = {
 const defaultCallback = (): Promise<MultifactorAuthenticationCallbackResponse> => Promise.resolve(CONST.MULTIFACTOR_AUTHENTICATION.CALLBACK_RESPONSE.SHOW_OUTCOME_SCREEN);
 
 function customConfig<const T extends MultifactorAuthenticationScenarioCustomConfig<never>>(config: T) {
-    return {
+    const modals = {...DEFAULT_CONFIG.modals, ...config.modals};
+    const readonlyModals: Readonly<typeof modals> = modals;
+    const failureScreens = {...DEFAULT_CONFIG.failureScreens, ...config.failureScreens};
+    const readonlyFailureScreens: Readonly<typeof failureScreens> = failureScreens;
+    const result = {
         ...DEFAULT_CONFIG,
         ...config,
-        modals: {...DEFAULT_CONFIG.modals, ...config.modals},
+        modals: readonlyModals,
         callback: config.callback ?? defaultCallback,
         successScreen: config.successScreen ?? DEFAULT_CONFIG.successScreen,
         defaultClientFailureScreen: config.defaultClientFailureScreen ?? DEFAULT_CONFIG.defaultClientFailureScreen,
         defaultServerFailureScreen: config.defaultServerFailureScreen ?? DEFAULT_CONFIG.defaultServerFailureScreen,
-        failureScreens: {...DEFAULT_CONFIG.failureScreens, ...config.failureScreens},
-    } as const;
+        failureScreens: readonlyFailureScreens,
+    };
+    const readonlyResult: Readonly<typeof result> = result;
+    return readonlyResult;
 }
 
 export default customConfig;

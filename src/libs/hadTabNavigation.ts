@@ -1,3 +1,5 @@
+import type {WebKeyboardEvent} from '@src/types/utils/PlatformTypes';
+
 import {isTextFieldElement} from './FormElementUtils';
 import isHTMLElement from './isHTMLElement';
 
@@ -14,7 +16,7 @@ function setup(): void {
         return;
     }
 
-    const keydownHandler = (e: KeyboardEvent) => {
+    const keydownHandler = (e: WebKeyboardEvent) => {
         // Autofill/password-manager synthetic events can omit `key` — guard before .length access.
         if (typeof e.key !== 'string') {
             return;

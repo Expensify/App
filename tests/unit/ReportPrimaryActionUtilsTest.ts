@@ -2058,6 +2058,50 @@ describe('getPrimaryAction', () => {
         ).toBe('');
     });
 
+    it('should not return EXPORT TO ACCOUNTING for a bill report in SUBMITTED state with CLOSED status', async () => {
+        // Given a bill report left in SUBMITTED state with CLOSED status on a policy with a connected accounting integration
+        const report = createMock<Report>({
+            reportID: REPORT_ID,
+            type: CONST.REPORT.TYPE.BILL,
+            ownerAccountID: CURRENT_USER_ACCOUNT_ID,
+            stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+            statusNum: CONST.REPORT.STATUS_NUM.CLOSED,
+        });
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
+        const policy = createMock<Policy>({
+            connections: {
+                intacct: {
+                    config: {
+                        export: {
+                            exporter: CURRENT_USER_EMAIL,
+                        },
+                    },
+                },
+            },
+        });
+        jest.mocked(getValidConnectedIntegration).mockReturnValue(CONST.POLICY.CONNECTIONS.NAME.NETSUITE);
+
+        // When computing the primary action for the preferred exporter
+        const action = getReportPrimaryAction({
+            rules: undefined,
+            currentUserLogin: CURRENT_USER_EMAIL,
+            currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+            report,
+            ownerLogin: '',
+            chatReport,
+            reportTransactions: [],
+            violations: {},
+            bankAccountList: {},
+            policy,
+            reportNameValuePairs: {},
+            reportActions: [],
+            isChatReportArchived: false,
+        });
+
+        // Then export to accounting is hidden because Auth rejects QueueReportExport below APPROVED state
+        expect(action).not.toBe(CONST.REPORT.PRIMARY_ACTIONS.EXPORT_TO_ACCOUNTING);
+    });
+
     it('should return REMOVE HOLD for an approver who held the expense', async () => {
         const report = createMock<Report>({
             reportID: REPORT_ID,

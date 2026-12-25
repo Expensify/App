@@ -86,6 +86,7 @@ import type {LinkToOptions} from '@libs/Navigation/helpers/linkTo/types';
 import Navigation from '@libs/Navigation/Navigation';
 import REPORT_LINK_ROUTE_PARAMS from '@libs/Navigation/reportLinkRouteParams';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
+import buildDownloadFormData from '@libs/Network/buildDownloadFormData';
 import enhanceParameters from '@libs/Network/enhanceParameters';
 import {getDBTimeWithSkew, getIsOffline as isOfflineNetwork, getServerAnchoredDBTime} from '@libs/NetworkState';
 import {buildOptimisticNextStep} from '@libs/NextStepUtils';
@@ -7945,14 +7946,7 @@ function exportReportToCSV({reportID, transactionIDList}: ExportReportCSVParams,
         transactionIDList,
     });
 
-    const formData = new FormData();
-    for (const [key, value] of Object.entries(finalParameters)) {
-        if (Array.isArray(value)) {
-            formData.append(key, value.join(','));
-        } else {
-            formData.append(key, String(value));
-        }
-    }
+    const formData = buildDownloadFormData(ApiUtils.getCommandURL({command: WRITE_COMMANDS.EXPORT_REPORT_TO_CSV}), finalParameters);
 
     fileDownload(
         translate,
@@ -9399,6 +9393,7 @@ function buildDistanceRatePolicyChangeData({
     const transactionIDToReportActionAndThreadData: Record<string, DistanceRateThreadData> = {};
     const iouActionsByTransactionID = ReportActionsUtils.getIOUActionsByTransactionID(reportActions, true);
     const policyHasDependentTags = hasDependentTags(policy, policyTagList);
+    const enabledTagsByListName = isDestinationGroupPolicy && transactions.length > 0 ? ViolationsUtils.getEnabledTagsByListName(policyTagList, policyHasDependentTags) : undefined;
     let hasFallbackDistanceRate = false;
     let hasRepricedTransaction = false;
     const updatedTransactions = transactions.map((transaction) => {
@@ -9464,6 +9459,7 @@ function buildDistanceRatePolicyChangeData({
                     policyTagList: policyTagList ?? {},
                     policyCategories: policyCategories ?? {},
                     hasDependentTags: policyHasDependentTags,
+                    enabledTagsByListName,
                     isInvoiceTransaction: false,
                     shouldRemoveRejectedExpenseViolation: true,
                     ownerLogin,
