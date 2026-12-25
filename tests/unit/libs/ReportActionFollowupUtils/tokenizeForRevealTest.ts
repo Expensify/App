@@ -1,5 +1,5 @@
 // cspell:ignore dani
-import tokenizeForReveal, {EMPTY_REVEAL_STAGES, findRevealStage} from '@libs/ReportActionFollowupUtils/tokenizeForReveal';
+import tokenizeForReveal, {EMPTY_REVEAL_STAGES, findRevealStage, findRevealStageByText} from '@libs/ReportActionFollowupUtils/tokenizeForReveal';
 
 import {isTag} from 'domhandler';
 import {parseDocument} from 'htmlparser2';
@@ -211,6 +211,19 @@ describe('tokenizeForReveal', () => {
         // Then the reveal continues from that stage, and HTML that is no stage starts it over
         expect(foundStages).toEqual(Array.from({length: stages.length}, (_, index) => index));
         expect(findRevealStage(stages, '<p>Hello</p>')).toBe(-1);
+    });
+
+    it('finds the stage showing the same text as HTML from another renderer', () => {
+        // Given a saved reply, and a draft of it that ExpensiMark rendered from Markdown with different markup
+        const stages = tokenizeForReveal('Open Settings.<br/><br/>See <a href="https://example.com">our docs</a> for more.');
+        const draftHTML = 'Open Settings.<br /><br />See <a href="https://example.com" target="_blank" rel="noreferrer noopener">our docs</a> fo';
+
+        // When the reveal looks for the draft, whose markup matches no stage
+        const stage = findRevealStageByText(stages, draftHTML);
+
+        // Then it continues from the stage showing the same text instead of starting over
+        expect(findRevealStage(stages, draftHTML)).toBe(-1);
+        expect(stages.at(stage)).toBe('Open Settings.<br><br>See <a href="https://example.com">our docs</a> fo');
     });
 
     it('finds the stage of raw text that reads back as fewer characters', () => {
