@@ -2,6 +2,7 @@ import ValidateCodeActionContent from '@components/ValidateCodeActionModal/Valid
 
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import {getPrimaryContactMethod} from '@hooks/usePrimaryContactMethod';
 
 import AccountUtils from '@libs/AccountUtils';
 import {requestValidateCodeAction} from '@libs/actions/User';
@@ -48,6 +49,8 @@ function ConfirmDelegateValidateCodePage({route}: ConfirmDelegateValidateCodePag
         return <NotFoundPage onBackButtonPress={() => Navigation.goBack(ROUTES.SETTINGS_COPILOT)} />;
     }
 
+    const primaryContact = getPrimaryContactMethod(account?.primaryLogin, session?.email);
+
     const clearError = () => {
         if (isEmptyObject(validateLoginError) && isEmptyObject(validateCodeAction?.errorFields)) {
             return;
@@ -62,10 +65,10 @@ function ConfirmDelegateValidateCodePage({route}: ConfirmDelegateValidateCodePag
             onClose={() => Navigation.goBack(ROUTES.SETTINGS_DELEGATE_CONFIRM.getRoute(login, role))}
             validateError={validateLoginError}
             title={translate('delegate.makeSureItIsYou')}
-            sendValidateCode={() => requestValidateCodeAction({reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.ADD_DELEGATE, reasonTargetEmail: login})}
+            sendValidateCode={() => requestValidateCodeAction({email: primaryContact, reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.ADD_DELEGATE, reasonTargetEmail: login})}
             validateCodeReasonCode={COMMON_CONST.VALIDATE_CODE_REASONS.ADD_DELEGATE}
             handleSubmitForm={(validateCode) => addDelegate({email: login, role, validateCode, delegatedAccess: account?.delegatedAccess})}
-            descriptionPrimary={translate('delegate.enterSecurityCode', account?.primaryLogin ?? session?.email ?? '')}
+            descriptionPrimary={translate('delegate.enterSecurityCode', primaryContact)}
         />
     );
 }

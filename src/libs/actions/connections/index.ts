@@ -3,15 +3,16 @@ import type {RemovePolicyConnectionParams, SyncPolicyToQuickbooksDesktopParams, 
 import {READ_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import * as ErrorUtils from '@libs/ErrorUtils';
 import {isMergeConnectionName} from '@libs/merge/MergeUtils';
+import type {MergeConnectionName} from '@libs/merge/MergeUtils';
 import {isCollectPolicy} from '@libs/PolicyUtils/policyType';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {ConnectionName, Connections, PolicyConnectionName, PolicyConnectionSyncProgress} from '@src/types/onyx/Policy';
+import type {ConnectionName, Connections, MergeConnectionLastSync, PolicyConnectionName, PolicyConnectionSyncProgress} from '@src/types/onyx/Policy';
 import type Policy from '@src/types/onyx/Policy';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
-import type {OnyxEntry, OnyxUpdate} from 'react-native-onyx';
+import type {NullishDeep, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
 
 import {differenceInMinutes, isValid, parseISO} from 'date-fns';
 import Onyx from 'react-native-onyx';
@@ -78,6 +79,13 @@ function removePolicyConnection(policy: Policy, connectionName: PolicyConnection
             key: `${MERGE_INITIAL_SYNC_MODAL_SHOWN_KEYS[connectionName]}${policyID}`,
             value: null,
         });
+
+        // A retry clears the error an earlier failed removal left behind
+        optimisticData.push({
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
+            value: {errorFields: {[CONST.POLICY.MORE_FEATURES.ARE_CONNECTIONS_ENABLED]: null}},
+        });
     }
 
     const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [];
@@ -114,6 +122,20 @@ function removePolicyConnection(policy: Policy, connectionName: PolicyConnection
                 pendingFields: {
                     areReportFieldsEnabled: null,
                 },
+            },
+        });
+    }
+
+    // Web-E keeps a Merge connection when it can't delete the Linked Account, so a failed removal must bring it back and say so.
+    // A pending marker belongs to the copy that set it, whose own success or failure data settles it, so the restore leaves it out.
+    const previousConnection = policy.connections?.[connectionName];
+    if (isMergeConnectionName(connectionName) && previousConnection) {
+        failureData.push({
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
+            value: {
+                connections: {[connectionName]: {...previousConnection, config: {...previousConnection.config, pendingFields: null}}},
+                errorFields: {[CONST.POLICY.MORE_FEATURES.ARE_CONNECTIONS_ENABLED]: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage')},
             },
         });
     }
@@ -375,7 +397,61 @@ function setConnectionError(policyID: string, connectionName: PolicyConnectionNa
     });
 }
 
-function copyExistingPolicyConnection(connectedPolicyID: string, targetPolicyID: string, connectionName: ConnectionName) {
+/** Returns the sync state a Merge copy starts with: the source's, without its last sync date and without a sync that is only running for the source. */
+function getCopiedMergeLastSync(lastSync: MergeConnectionLastSync | undefined): MergeConnectionLastSync | undefined {
+    if (!lastSync) {
+        return undefined;
+    }
+    return {
+        ...lastSync,
+        successfulDate: undefined,
+        syncStatus: lastSync.syncStatus === CONST.MERGE.SYNC_STATUS.SYNCING ? CONST.MERGE.SYNC_STATUS.DONE : lastSync.syncStatus,
+    };
+}
+
+/**
+ * Marks a copied connection as unconfirmed. The Connections page keeps it busy, with no setup link or config rows, so no setup write can be queued behind a copy that may still fail.
+ */
+const COPY_PENDING_FIELDS = {integration: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD} as const;
+
+/**
+ * Returns the connection a copy gives the target, the way the server builds it: the shared Linked Account and its provider catalogs, with no setup
+ * chosen yet, so the Connections page shows it as needing setup.
+ */
+function getCopiedMergeSetup<TIntegration extends string>(source: {config?: {integration: TIntegration; accountID?: string}; lastSync?: MergeConnectionLastSync} | undefined) {
+    if (!source?.config?.accountID) {
+        return undefined;
+    }
+    return {
+        config: {
+            integration: source.config.integration,
+            accountID: source.config.accountID,
+            approvalMode: CONST.MERGE.APPROVAL_MODE.BASIC,
+            finalApprover: '',
+            pendingFields: COPY_PENDING_FIELDS,
+        },
+        lastSync: getCopiedMergeLastSync(source.lastSync),
+    };
+}
+
+function getCopiedMergeConnections(connectionName: MergeConnectionName, sourceConnections: Policy['connections']): NullishDeep<Connections> | undefined {
+    if (connectionName === CONST.POLICY.CONNECTIONS.NAME.MERGE_HR) {
+        const source = sourceConnections?.[connectionName];
+        const setup = getCopiedMergeSetup(source);
+        if (!setup) {
+            return undefined;
+        }
+        return {[connectionName]: {...setup, data: {groups: source?.data?.groups, allGroupIDs: source?.data?.allGroupIDs}}};
+    }
+    const source = sourceConnections?.[connectionName];
+    const setup = getCopiedMergeSetup(source);
+    if (!setup) {
+        return undefined;
+    }
+    return {[connectionName]: {...setup, config: {...setup.config, approverField: null}, data: {tags: source?.data?.tags, stages: source?.data?.stages, offices: source?.data?.offices}}};
+}
+
+function copyExistingPolicyConnection(connectedPolicyID: string, targetPolicyID: string, connectionName: ConnectionName, sourceConnections?: Policy['connections']) {
     let stageInProgress;
     switch (connectionName) {
         case CONST.POLICY.CONNECTIONS.NAME.NETSUITE:
@@ -415,8 +491,36 @@ function copyExistingPolicyConnection(connectedPolicyID: string, targetPolicyID:
             stageInProgress = null;
     }
 
-    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY_CONNECTION_SYNC_PROGRESS>> = [
-        {
+    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY_CONNECTION_SYNC_PROGRESS> | OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [];
+    const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [];
+    const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [];
+
+    // A Merge copy has no sync to show progress for. The target gets its copied connection up front, which keeps the provider from being offered again before the server answers.
+    const copiedMergeConnections = isMergeConnectionName(connectionName) ? getCopiedMergeConnections(connectionName, sourceConnections) : undefined;
+    if (isMergeConnectionName(connectionName) && copiedMergeConnections) {
+        optimisticData.push({
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: `${ONYXKEYS.COLLECTION.POLICY}${targetPolicyID}`,
+            value: {
+                connections: copiedMergeConnections,
+                errorFields: {[CONST.POLICY.MORE_FEATURES.ARE_CONNECTIONS_ENABLED]: null},
+            },
+        });
+        successData.push({
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: `${ONYXKEYS.COLLECTION.POLICY}${targetPolicyID}`,
+            value: {connections: {[connectionName]: {config: {pendingFields: {integration: null}}}}},
+        });
+        failureData.push({
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: `${ONYXKEYS.COLLECTION.POLICY}${targetPolicyID}`,
+            value: {
+                connections: {[connectionName]: null},
+                errorFields: {[CONST.POLICY.MORE_FEATURES.ARE_CONNECTIONS_ENABLED]: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage')},
+            },
+        });
+    } else {
+        optimisticData.push({
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.POLICY_CONNECTION_SYNC_PROGRESS}${targetPolicyID}`,
             value: {
@@ -424,8 +528,9 @@ function copyExistingPolicyConnection(connectedPolicyID: string, targetPolicyID:
                 connectionName,
                 timestamp: new Date().toISOString(),
             },
-        },
-    ];
+        });
+    }
+
     API.write(
         WRITE_COMMANDS.COPY_EXISTING_POLICY_CONNECTION,
         {
@@ -433,7 +538,7 @@ function copyExistingPolicyConnection(connectedPolicyID: string, targetPolicyID:
             targetPolicyID,
             connectionName,
         },
-        {optimisticData},
+        {optimisticData, successData, failureData},
     );
 }
 

@@ -54,20 +54,10 @@ function selectSearchKeyParam(state: NavigationState | undefined) {
 }
 
 /**
- * Owns the search key of the current search: resolves it from the `searchKey` route param (or from the query
- * itself when the param can't be trusted), and writes the resolved key back onto the focused search screen.
+ * Resolves search keys from queries. It's kept apart from `useSearchKeyParam` so React Compiler doesn't re-create
+ * `getSearchKeyForQuery` with the current query, which would re-render every `useSearchQueryActions` consumer.
  */
-function useSearchKeyParam(
-    currentSearchQueryJSON: SearchQueryJSON | undefined,
-    suggestedSearches: Partial<Record<SearchKey, SearchTypeMenuItem>>,
-    {shouldResolveMyExpensesFromQuery = true}: {shouldResolveMyExpensesFromQuery?: boolean} = {},
-) {
-    const navigation = useNavigation();
-    const {accountID} = useCurrentUserPersonalDetails();
-    const searchKeyParam = useRootNavigationState((state) => selectSearchKeyParam(state ?? navigation.getState()));
-    const definedSearchKeyParam = usePreviousDefined(searchKeyParam, accountID);
-    const isSearchScreenFocused = searchKeyParam !== undefined;
-
+function useSearchKeyResolver(suggestedSearches: Partial<Record<SearchKey, SearchTypeMenuItem>>, shouldResolveOwnSearchesFromQuery: boolean) {
     const [searchFilters] = useOnyx(ONYXKEYS.SEARCH_FILTERS);
     const [savedSearches] = useOnyx(ONYXKEYS.SAVED_SEARCHES);
 
@@ -88,9 +78,9 @@ function useSearchKeyParam(
 
     // Their similarSearchHash ignores whose expenses or reports the From filter holds, so a plain hash match would take another person's for the user's own.
     // They are also tested before the other searches, because an Expenses or Reports last query with a From filter has the same hash.
-    // When the caller isn't sure the user has My expenses, a query is not given its key. An existing `searchKey` param still keeps it, because that is validated against `suggestedSearches` below.
+    // When the caller isn't sure the user has My expenses and My reports, a query is not given its key. An existing `searchKey` param still keeps it, because that is validated against `suggestedSearches` below.
     const isOwnSearchQuery = (searchKey: OwnSearchKey, queryJSON: SearchQueryJSON | undefined) => {
-        if (searchKey === CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES && !shouldResolveMyExpensesFromQuery) {
+        if (!shouldResolveOwnSearchesFromQuery) {
             return false;
         }
         const ownSearch = suggestedSearches[searchKey];
@@ -138,6 +128,26 @@ function useSearchKeyParam(
         const defaultSearchQueryString = savedSearchID ? savedSearches?.[savedSearchID]?.query : suggestedSearches[searchKey]?.searchQuery;
         return defaultSearchQueryString ? buildSearchQueryJSON(normalizeDatePresetsInQuery(defaultSearchQueryString)) : undefined;
     };
+
+    return {getSearchKeyForQuery, getDefaultSearchQueryJSON, suggestedSearchKeys, savedSearchIDs};
+}
+
+/**
+ * Owns the search key of the current search: resolves it from the `searchKey` route param (or from the query
+ * itself when the param can't be trusted), and writes the resolved key back onto the focused search screen.
+ */
+function useSearchKeyParam(
+    currentSearchQueryJSON: SearchQueryJSON | undefined,
+    suggestedSearches: Partial<Record<SearchKey, SearchTypeMenuItem>>,
+    {shouldResolveOwnSearchesFromQuery = true}: {shouldResolveOwnSearchesFromQuery?: boolean} = {},
+) {
+    const navigation = useNavigation();
+    const {accountID} = useCurrentUserPersonalDetails();
+    const searchKeyParam = useRootNavigationState((state) => selectSearchKeyParam(state ?? navigation.getState()));
+    const definedSearchKeyParam = usePreviousDefined(searchKeyParam, accountID);
+    const isSearchScreenFocused = searchKeyParam !== undefined;
+
+    const {getSearchKeyForQuery, getDefaultSearchQueryJSON, suggestedSearchKeys, savedSearchIDs} = useSearchKeyResolver(suggestedSearches, shouldResolveOwnSearchesFromQuery);
 
     // The `searchKey` param is sticky: it survives a `Navigation.setParams({q})`, so tweaking a filter keeps the
     // search key. That also means it can outlive the search it names, so it's validated against the query here.

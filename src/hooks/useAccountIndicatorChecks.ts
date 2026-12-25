@@ -1,5 +1,5 @@
 import {hasPersonalAgentErrors} from '@libs/AgentUtils';
-import {hasPartiallySetupBankAccount, hasPersonalBankAccountMissingInfo} from '@libs/BankAccountUtils';
+import {hasPartiallySetupBankAccount, hasPersonalBankAccountMissingInfo, hasValidationFailedBankAccount} from '@libs/BankAccountUtils';
 import {hasCardPendingDigitalWalletApproval, hasPendingExpensifyCardAction} from '@libs/CardUtils';
 import {hasGmailConnectionErrorSelector} from '@libs/OAuthConnectionUtils';
 import {hasSubscriptionGreenDotInfo, hasSubscriptionRedDotError} from '@libs/SubscriptionUtils';
@@ -88,6 +88,7 @@ function useAccountIndicatorChecks(): AccountIndicatorChecksResult {
         [CONST.INDICATOR_STATUS.HAS_LOCKED_BANK_ACCOUNT, Object.values(bankAccountList ?? {}).some((bankAccount) => bankAccount?.accountData?.state === CONST.BANK_ACCOUNT.STATE.LOCKED)],
         [CONST.INDICATOR_STATUS.HAS_DEVICE_MANAGEMENT_ERROR, hasDeviceManagementErrorValue],
         [CONST.INDICATOR_STATUS.HAS_AGENT_ERRORS, !!hasAgentError],
+        [CONST.INDICATOR_STATUS.HAS_VALIDATION_FAILED_BANK_ACCOUNT, hasValidationFailedBankAccount(bankAccountList)],
         [CONST.INDICATOR_STATUS.HAS_GMAIL_CONNECTION_ERRORS, isBetaEnabled(CONST.BETAS.RECEIPT_SYNC) && !!hasGmailConnectionError],
     ];
 

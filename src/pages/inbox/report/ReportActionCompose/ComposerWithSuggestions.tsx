@@ -59,6 +59,7 @@ import SCREENS from '@src/SCREENS';
 import type {FileObject} from '@src/types/utils/Attachment';
 import type ChildrenProps from '@src/types/utils/ChildrenProps';
 import type {Dimensions} from '@src/types/utils/Layout';
+import type {WebKeyboardEvent} from '@src/types/utils/PlatformTypes';
 
 import type {Ref, RefObject} from 'react';
 import type {BlurEvent, LayoutChangeEvent, MeasureInWindowOnSuccessCallback, TextInputContentSizeChangeEvent, TextInputKeyPressEvent} from 'react-native';
@@ -221,7 +222,7 @@ function ComposerWithSuggestions({
     const theme = useTheme();
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
-    const {preferredLocale} = useLocalize();
+    const {translate, preferredLocale} = useLocalize();
     const {isOffline} = useNetwork();
     const {isSidePanelHiddenOrLargeScreen, shouldHideSidePanel} = useSidePanelState();
     const isFocused = useIsFocused();
@@ -778,7 +779,7 @@ function ComposerWithSuggestions({
         return !isComposerCoveredUp;
     };
 
-    const focusComposerOnKeyPress = (e: KeyboardEvent) => {
+    const focusComposerOnKeyPress = (e: WebKeyboardEvent) => {
         const isComposerVisible = checkComposerVisibility();
         if (!isComposerVisible) {
             return;
@@ -1016,6 +1017,7 @@ function ComposerWithSuggestions({
                     ref={setComposerRef}
                     placeholder={inputPlaceholder}
                     placeholderTextColor={theme.placeholderText}
+                    accessibilityLabel={translate('accessibilityHints.message')}
                     onChangeText={onChangeText}
                     onKeyPress={handleKeyPress}
                     textAlignVertical="top"
