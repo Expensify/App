@@ -89,12 +89,6 @@ function DynamicXeroNonReimbursableDefaultContactSelectPage({policy}: WithPolicy
             return;
         }
 
-        // Treat the clear row and an already-empty default as the same state so picking
-        // "None" on a workspace that never had a default doesn't fire a no-op write.
-        const isAlreadySelected = value === currentContactID || (!value && !currentContactID);
-        if (isAlreadySelected) {
-            return false;
-        }
         if (policyID) {
             updateManyPolicyConnectionConfigs(
                 policyID,
