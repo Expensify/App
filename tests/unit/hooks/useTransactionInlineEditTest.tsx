@@ -54,6 +54,9 @@ const transaction: Transaction = {
 
 const SEARCH_HASH = 42;
 const EXPENSE_REPORT_ID = 'expenseReport1';
+const SNAPSHOT_TRANSACTION_KEY = `${ONYXKEYS.COLLECTION.TRANSACTION}${TRANSACTION_ID}` as const;
+const SNAPSHOT_REPORT_KEY = `${ONYXKEYS.COLLECTION.REPORT}${EXPENSE_REPORT_ID}` as const;
+const SNAPSHOT_REPORT_NVP_KEY = `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${EXPENSE_REPORT_ID}` as const;
 
 const expenseReport: Report = {reportID: EXPENSE_REPORT_ID, type: CONST.REPORT.TYPE.EXPENSE, policyID: POLICY_ID, ownerAccountID: ACCOUNT_ID};
 
@@ -170,9 +173,9 @@ describe('useTransactionInlineEdit', () => {
         await setUpExpenseReport(liveNVP);
         await Onyx.merge(`${ONYXKEYS.COLLECTION.SNAPSHOT}${SEARCH_HASH}`, {
             data: {
-                [`${ONYXKEYS.COLLECTION.TRANSACTION}${TRANSACTION_ID}`]: {...transaction, reportID: EXPENSE_REPORT_ID},
-                [`${ONYXKEYS.COLLECTION.REPORT}${EXPENSE_REPORT_ID}`]: expenseReport,
-                [`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${EXPENSE_REPORT_ID}`]: staleSnapshotNVP,
+                [SNAPSHOT_TRANSACTION_KEY]: {...transaction, reportID: EXPENSE_REPORT_ID},
+                [SNAPSHOT_REPORT_KEY]: expenseReport,
+                [SNAPSHOT_REPORT_NVP_KEY]: staleSnapshotNVP,
             },
         });
         const {result} = renderInlineEditHook(SearchScreenWrapper);
