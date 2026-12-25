@@ -4,6 +4,7 @@
  */
 import type {LocaleContextProps, LocalizedTranslate} from '@components/LocaleContextProvider';
 
+import {buildAccountIDToNameMap, getMentionedAccountIDs} from '@hooks/useAccountIDToNameMap';
 import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 
 import CONST from '@src/CONST';
@@ -52,11 +53,14 @@ import {
     hasVisibleReportFieldViolations,
     isArchivedReport,
     isChatRoom,
+    isInvoiceReport,
+    isMoneyRequestReport,
     isOpenReport,
     isPolicyAdmin,
     isPolicyExpenseChat,
     isProcessingReport,
     isSupportTicket,
+    isThread,
     isTripRoom,
     getPendingDeleteMemberAccountIDs,
     isValidReport,
@@ -70,6 +74,9 @@ let previousPersonalDetails: OnyxEntry<PersonalDetailsList> | undefined;
 let hasStartedFirstFlush = false;
 let previousPolicies: OnyxCollection<Policy>;
 let previousReportsTransactions: Record<string, Transaction[]> | undefined;
+// Mention map is rebuilt only when PERSONAL_DETAILS_LIST is a new object, since building it walks every account.
+let previousAccountIDToName: Record<string, string> | undefined;
+let previousAccountIDToNameSource: OnyxEntry<PersonalDetailsList> | undefined;
 let previousFraudAlertReportIDs: Set<string> | undefined;
 let previousCardList: OnyxEntry<CardList>;
 let previousChildReportIDsWithError: Set<string> | undefined;
@@ -103,8 +110,9 @@ const hasPolicyRelevantFieldChanged = (prev: Policy | null | undefined, next: Po
     );
 };
 
-// A short string built from the fields a report name can come from: displayName and firstName.
-const displayNameSignature = (details: PersonalDetails | null): string => JSON.stringify([details?.displayName ?? '', details?.firstName ?? '']);
+// A short string built from the fields a report name can come from: displayName, firstName and login.
+// login is included because mentions in report names resolve to it (see buildAccountIDToNameMap).
+const displayNameSignature = (details: PersonalDetails | null): string => JSON.stringify([details?.displayName ?? '', details?.firstName ?? '', details?.login ?? '']);
 
 const snapshotDisplayNames = (personalDetails: PersonalDetailsList): Record<string, string> => {
     const snapshot: Record<string, string> = {};
@@ -172,8 +180,45 @@ const getDisplayNameChanges = (personalDetails: OnyxEntry<PersonalDetailsList>):
     return changedAccountIDs.size > 0 ? changedAccountIDs : null;
 };
 
-// True when the report's name could depend on one of these accounts. We look at the accounts stored on the report itself.
-const reportReferencesAccountIDs = (report: Report, accountIDs: Set<number>): boolean => {
+// Shared by the places in this file that need a report's parent action.
+const getParentReportAction = (report: Report, reportActions: OnyxCollection<ReportActions>): ReportAction | undefined => {
+    if (!report.parentReportActionID) {
+        return undefined;
+    }
+    return reportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.parentReportID}`]?.[report.parentReportActionID];
+};
+
+// A value is an accountID, or HTML that can mention one. Numbers that aren't accountIDs (like amounts) can match too,
+// which only costs an extra recompute.
+const doesValueReferenceAccountIDs = (value: unknown, accountIDs: Set<number>): boolean => {
+    if (typeof value === 'string') {
+        return getMentionedAccountIDs(value).some((accountID) => accountIDs.has(accountID));
+    }
+    return typeof value === 'number' && accountIDs.has(value);
+};
+
+// A thread is named after its parent action, which can name its actor, users it mentions, accounts in its
+// originalMessage (like an approver), or, for payment actions, the parent report's submitter. We also check the
+// thread's own name, because a task is named after its title, which can mention users and changes when edited.
+const doesThreadNameReferenceAccountIDs = (report: Report, accountIDs: Set<number>, reports: OnyxCollection<Report>, reportActions: OnyxCollection<ReportActions>): boolean => {
+    const parentReport = reports?.[`${ONYXKEYS.COLLECTION.REPORT}${report.parentReportID}`];
+    const parentReportAction = getParentReportAction(report, reportActions);
+    const originalMessage: unknown = getOriginalMessage(parentReportAction);
+    const originalMessageValues: unknown[] = originalMessage && typeof originalMessage === 'object' ? Object.values(originalMessage) : [];
+    return [
+        report.reportName,
+        parentReportAction?.actorAccountID,
+        parentReportAction?.delegateAccountID,
+        parentReport?.ownerAccountID,
+        parentReport?.billSenderAccountID,
+        ...[parentReportAction?.message].flat().map((message) => message?.html),
+        ...originalMessageValues.flat(),
+    ].some((value) => doesValueReferenceAccountIDs(value, accountIDs));
+};
+
+// True when the report's name could depend on one of these accounts. We look at the accounts stored on the report and,
+// for a thread, the accounts its name can come from.
+const reportReferencesAccountIDs = (report: Report, accountIDs: Set<number>, reports: OnyxCollection<Report>, reportActions: OnyxCollection<ReportActions>): boolean => {
     if (report.ownerAccountID !== undefined && accountIDs.has(report.ownerAccountID)) {
         return true;
     }
@@ -188,7 +233,9 @@ const reportReferencesAccountIDs = (report: Report, accountIDs: Set<number>): bo
             return true;
         }
     }
-    return false;
+    // A thread can be named after its parent action. Tasks are threads too. Money reports also have a parent action
+    // (REPORT_PREVIEW, or CREATED_REPORT_FOR_UNAPPROVED_TRANSACTIONS), but their names don't come from it.
+    return isThread(report) && !isMoneyRequestReport(report) && !isInvoiceReport(report) && doesThreadNameReferenceAccountIDs(report, accountIDs, reports, reportActions);
 };
 
 // A thread on a bill's or invoice's history is named after the vendor or receiver, who are stored on the parent report or its submission.
@@ -203,7 +250,7 @@ const isBillPayThreadReferencingAccountIDs = (report: Report, reports: OnyxColle
             ? getOriginalMessage(parentAction)?.submittedTo
             : undefined;
     return (
-        reportReferencesAccountIDs(parentReport, accountIDs) ||
+        reportReferencesAccountIDs(parentReport, accountIDs, reports, reportActions) ||
         (parentReport.billSenderAccountID !== undefined && accountIDs.has(parentReport.billSenderAccountID)) ||
         (submittedTo !== undefined && accountIDs.has(submittedTo))
     );
@@ -493,7 +540,11 @@ function computeReportAttributes(
         if (displayNameChanges instanceof Set) {
             for (const reportKey of Object.keys(reports)) {
                 const report = reports[reportKey];
-                if (report && (reportReferencesAccountIDs(report, displayNameChanges) || isBillPayThreadReferencingAccountIDs(report, reports, reportActions, displayNameChanges))) {
+                if (
+                    report &&
+                    (reportReferencesAccountIDs(report, displayNameChanges, reports, reportActions) ||
+                        isBillPayThreadReferencingAccountIDs(report, reports, reportActions, displayNameChanges))
+                ) {
                     reportKeysToRecompute.set(reportKey, true);
                 }
             }
@@ -642,7 +693,7 @@ function computeReportAttributes(
                             continue;
                         }
 
-                        const parentReportAction = reportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.parentReportID}`]?.[report.parentReportActionID];
+                        const parentReportAction = getParentReportAction(report, reportActions);
                         const linkedTransactionID = getLinkedTransactionID(parentReportAction);
                         if (linkedTransactionID && updatedTransactionIDs.has(linkedTransactionID)) {
                             transactionReportKeys.add(`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`);
@@ -709,6 +760,12 @@ function computeReportAttributes(
         previousReportsTransactions = buildTransactionsByReportID(transactions);
     }
     const reportsTransactions = previousReportsTransactions;
+
+    if (!previousAccountIDToName || previousAccountIDToNameSource !== personalDetails) {
+        previousAccountIDToName = buildAccountIDToNameMap(personalDetails ?? undefined);
+        previousAccountIDToNameSource = personalDetails;
+    }
+    const accountIDToName = previousAccountIDToName;
 
     const reportAttributes: ReportAttributesDerivedValue['reports'] = currentValue?.reports ? {...currentValue.reports} : {};
     for (const key of getReportKeysToIterate()) {
@@ -843,6 +900,7 @@ function computeReportAttributes(
                       pendingDeleteMemberAccountIDs,
                       formatPhoneNumber,
                       rules,
+                      accountIDToName,
                   }),
             rawReportName: isChatRoom(report) ? report.reportName : undefined,
             isEmpty: generateIsEmptyReport(report, isReportArchived),
@@ -891,7 +949,7 @@ function computeReportAttributes(
         // When the child IOU's parent action in the chat is deleted (e.g. another user deleted the request
         // while an optimistic pay was queued offline), the chat has no actionable surface for the error.
         // Skip propagation so the parent DM row doesn't show a stale "Fix" for a request that no longer exists.
-        const parentReportAction = report.parentReportActionID ? reportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.parentReportID}`]?.[report.parentReportActionID] : undefined;
+        const parentReportAction = getParentReportAction(report, reportActions);
         if (isDeletedAction(parentReportAction)) {
             continue;
         }
@@ -1009,6 +1067,8 @@ function computeReportAttributes(
 function resetReportAttributesComputeState() {
     previousDisplayNames = {};
     previousPersonalDetails = undefined;
+    previousAccountIDToName = undefined;
+    previousAccountIDToNameSource = undefined;
     hasStartedFirstFlush = false;
     previousPolicies = undefined;
     previousReportsTransactions = undefined;
