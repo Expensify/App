@@ -62,7 +62,7 @@ function DynamicQuickbooksCompanyCardExpenseAccountSelectPage({policy}: WithPoli
         value: card,
         text: card.name,
         keyForList: card.id,
-        isSelected: card.name === qboConfig?.nonReimbursableExpensesAccount?.name,
+        isSelected: card.id === qboConfig?.nonReimbursableExpensesAccount?.id,
     }));
 
     const goBack = () => {

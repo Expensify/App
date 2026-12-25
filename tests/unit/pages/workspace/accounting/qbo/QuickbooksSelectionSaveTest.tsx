@@ -274,4 +274,27 @@ describe('QBO settings Save', () => {
         expect(getScreen().data.filter((row) => row.isSelected)).toHaveLength(1);
         expect(jest.mocked(action).mock.calls.at(0)?.[1]).toEqual(duplicates[2]);
     });
+
+    it('switches the company card account to another account with the same name', () => {
+        // Given: two accounts share a name and the second one is saved, so matching by name would mark the wrong row as saved.
+        const first = createMock<Account>({id: '2', name: 'Same name'});
+        const saved = createMock<Account>({id: '3', name: 'Same name'});
+        const value = structuredClone(policy);
+        const connection = value.connections?.quickbooksOnline;
+        if (!connection?.data || !connection.config) {
+            throw new Error('Expected QBO connection');
+        }
+        connection.data.creditCards = [first, saved];
+        connection.config.nonReimbursableExpensesAccount = saved;
+        renderPage('export/DynamicQuickbooksCompanyCardExpenseAccountSelectPage', value);
+        expect(getScreen().data.map((row) => !!row.isSelected)).toEqual([false, true]);
+
+        // When: the user picks the other account and saves.
+        select(0);
+        expect(getScreen().confirmButtonOptions?.isDisabled).toBe(false);
+        save();
+
+        // Then: the picked account is saved, because it is a different account even though the name is the same.
+        expect(jest.mocked(actions.updateQuickbooksOnlineNonReimbursableExpensesAccount).mock.calls.at(0)?.[1]).toEqual(first);
+    });
 });
