@@ -1914,6 +1914,7 @@ function getChangeTransactionsReportOnyxData({
                 repricedTransaction,
                 false,
                 CONST.ACCOUNT_ID.CONCIERGE,
+                accountID,
             );
             // The explanation must sort after the move that caused it.
             if (movedAction) {

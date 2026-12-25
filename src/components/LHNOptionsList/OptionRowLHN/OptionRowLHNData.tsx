@@ -234,11 +234,19 @@ function OptionRowLHNData({isOptionFocused = false, viewMode = 'default', report
         actionsCollection,
         visibleReportActionsData,
         reportAttributes?.oneTransactionThreadReportID,
+        currentUserAccountID,
     );
     // getLastMessageTextForReport swaps an IOU CREATE/TRACK last action of a one-transaction report for the report's own last action
     const ownLastAction =
         reportAttributes?.oneTransactionThreadReportID && isMoneyRequestAction(lastAction)
-            ? getLastVisibleAction(reportID, canUserPerformWrite, {}, {[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`]: reportActions ?? undefined}, visibleReportActionsData)
+            ? getLastVisibleAction(
+                  reportID,
+                  canUserPerformWrite,
+                  {},
+                  {[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`]: reportActions ?? undefined},
+                  visibleReportActionsData,
+                  currentUserAccountID,
+              )
             : undefined;
     const whisperTransactionID = isActionableTrackExpense(lastAction) ? getOriginalMessage(lastAction)?.transactionID : undefined;
     const lastActionTransactionID = isMoneyRequestAction(lastAction) ? getOriginalMessage(lastAction)?.IOUTransactionID : undefined;

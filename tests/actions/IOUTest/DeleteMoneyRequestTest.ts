@@ -2036,6 +2036,96 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
         });
     });
 
+    describe('deleteMoneyRequest last message of the expense report', () => {
+        it('uses an expense whispered in the report as the last message only for the account it is whispered to', async () => {
+            const WHISPER_TARGET_ACCOUNT_ID = 959;
+            const chatReport: Report = {...createRandomReport(50, undefined)};
+            const expenseReport: Report = {
+                ...createRandomReport(51, undefined),
+                type: CONST.REPORT.TYPE.EXPENSE,
+                chatReportID: chatReport.reportID,
+                total: 20,
+                currency: CONST.CURRENCY.USD,
+            };
+            const transactionToDelete: Transaction = {...createRandomTransaction(50), amount: 10, currency: CONST.CURRENCY.USD, reportID: expenseReport.reportID};
+            const remainingTransaction: Transaction = {...createRandomTransaction(51), amount: 10, currency: CONST.CURRENCY.USD, reportID: expenseReport.reportID};
+            const olderComment: ReportAction = {
+                reportActionID: 'olderComment',
+                reportID: expenseReport.reportID,
+                actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+                created: '2026-01-01 10:00:00.000',
+                message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: 'older comment', text: 'older comment'}],
+            };
+            const whisperedExpense: ReportAction = {
+                reportActionID: 'whisperedExpense',
+                reportID: expenseReport.reportID,
+                actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                created: '2026-01-01 11:00:00.000',
+                message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: 'whispered expense', text: 'whispered expense', whisperedTo: [WHISPER_TARGET_ACCOUNT_ID]}],
+            };
+            const moneyRequestAction: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU> = {
+                ...createRandomReportAction(50),
+                actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                reportID: expenseReport.reportID,
+                created: '2026-01-01 12:00:00.000',
+                childReportID: '50',
+                // eslint-disable-next-line @typescript-eslint/no-deprecated -- deleteMoneyRequest reads the deleted expense's amount and type through getOriginalMessage, which needs this field
+                originalMessage: {amount: transactionToDelete.amount, currency: transactionToDelete.currency, type: CONST.IOU.REPORT_ACTION_TYPE.CREATE},
+                message: undefined,
+                previousMessage: undefined,
+            };
+
+            const deleteAsAndReadLastMessage = async (currentUserAccountID: number) => {
+                // Given an expense report whose newest action besides the deleted expense is an expense whispered to one account, after an older comment
+                await Onyx.clear();
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionToDelete.transactionID}`, transactionToDelete);
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${remainingTransaction.transactionID}`, remainingTransaction);
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`, expenseReport);
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${chatReport.reportID}`, chatReport);
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${expenseReport.reportID}`, {
+                    [olderComment.reportActionID]: olderComment,
+                    [whisperedExpense.reportActionID]: whisperedExpense,
+                    [moneyRequestAction.reportActionID]: moneyRequestAction,
+                });
+                await waitForBatchedUpdates();
+                mockFetch?.pause?.();
+
+                // When one of the two expenses is deleted by a given account
+                deleteMoneyRequest({
+                    isArchivedIOUReport: false,
+                    isChatIOUReportArchived: false,
+                    getCurrencyDecimals: getCurrencyDecimalsLocal,
+                    transactionID: transactionToDelete.transactionID,
+                    reportAction: moneyRequestAction,
+                    transactions: {},
+                    violations: {},
+                    iouReport: expenseReport,
+                    iouReportTransactions: [transactionToDelete, remainingTransaction],
+                    chatReport,
+                    transactionThreadReport: undefined,
+                    transactionThreadReportActions: undefined,
+                    transactionIDsPendingDeletion: [],
+                    selectedTransactionIDs: undefined,
+                    allTransactionViolationsParam: {},
+                    currentUserAccountID,
+                    currentUserEmail: 'test@email.com',
+                });
+                await waitForBatchedUpdates();
+
+                const updatedExpenseReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`);
+                mockFetch?.resume?.();
+                await waitForBatchedUpdates();
+                return updatedExpenseReport?.lastMessageText;
+            };
+
+            // Then the whisper's target sees the whispered expense as the report's last message
+            expect(await deleteAsAndReadLastMessage(WHISPER_TARGET_ACCOUNT_ID)).toBe('whispered expense');
+
+            // Then anyone else sees the older comment, because the expense is whispered to someone else
+            expect(await deleteAsAndReadLastMessage(WHISPER_TARGET_ACCOUNT_ID + 1)).toBe('older comment');
+        });
+    });
+
     describe('deleteMoneyRequest with allTransactionViolationsParam', () => {
         const TEST_USER_ACCOUNT_ID = 1;
         const TEST_USER_LOGIN = 'test@email.com';

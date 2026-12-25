@@ -9531,6 +9531,7 @@ function buildDistanceRatePolicyChangeData({
             repricedTransaction,
             false,
             CONST.ACCOUNT_ID.CONCIERGE,
+            currentUserAccountID,
         );
         modifiedAction.created = modifiedExpenseActionCreated;
         optimisticData.push({
