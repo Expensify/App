@@ -787,7 +787,7 @@ function getRequireFieldsFieldSettingUpdate(
 
 /** Returns the require fields draft for generated values, and the setting fields that the generated settings change */
 function getRequireFieldsDraftFromGeneratedValues(values: GeneratedRuleValues): {draft: GeneratedRuleValues; touchedFieldKeys: Set<RequireFieldsRuleSettingFieldKey>} {
-    let draft = values;
+    let draft: GeneratedRuleValues | undefined;
     const touchedFieldKeys = new Set<RequireFieldsRuleSettingFieldKey>();
     for (const fieldKey of REQUIRE_FIELDS_SETTING_FIELD_KEYS) {
         const setting = values[fieldKey];
@@ -795,12 +795,13 @@ function getRequireFieldsDraftFromGeneratedValues(values: GeneratedRuleValues): 
             continue;
         }
         const update = getRequireFieldsFieldSettingUpdate(fieldKey, setting);
-        draft = {...draft, ...update.formUpdate};
+        draft ??= {...values};
+        Object.assign(draft, update.formUpdate);
         for (const touchedFieldKey of update.touchedFieldKeys) {
             touchedFieldKeys.add(touchedFieldKey);
         }
     }
-    return {draft, touchedFieldKeys};
+    return {draft: draft ?? values, touchedFieldKeys};
 }
 
 /**

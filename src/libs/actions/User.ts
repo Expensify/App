@@ -9,7 +9,6 @@ import type {
     DeleteContactMethodParams,
     GetStatementPDFParams,
     RequestContactMethodValidateCodeParams,
-    ResendValidateCodeParams,
     RevokeDeviceParams,
     SetAlertContactMethodParams,
     SetContactMethodAsDefaultParams,
@@ -25,6 +24,7 @@ import type {
     VerifyAddSecondaryLoginCodeParams,
 } from '@libs/API/parameters';
 import type LockAccountParams from '@libs/API/parameters/LockAccountParams';
+import type {ResendValidateCodeReasonParams} from '@libs/API/parameters/ResendValidateCodeParams';
 import {READ_COMMANDS, SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import {doServersShareDatabase} from '@libs/ApiUtils';
 import type {Server} from '@libs/ApiUtils';
@@ -40,6 +40,7 @@ import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/crea
 import Navigation from '@libs/Navigation/Navigation';
 import * as SequentialQueue from '@libs/Network/SequentialQueue';
 import * as PersonalDetailsUtils from '@libs/PersonalDetailsUtils';
+import {addSMSDomainIfPhoneNumber} from '@libs/PhoneNumber';
 import Pusher from '@libs/Pusher';
 import PusherUtils from '@libs/PusherUtils';
 import * as ReportActionsUtils from '@libs/ReportActionsUtils';
@@ -217,7 +218,7 @@ function closeAccount(reason: string, validateCode: string) {
 /**
  * Resend a validation link to a given login
  */
-function resendValidateCode(reasonParams: ResendValidateCodeParams, login: string) {
+function resendValidateCode(reasonParams: ResendValidateCodeReasonParams, login: string) {
     sessionResendValidateCode(reasonParams, login);
 }
 
@@ -568,17 +569,20 @@ function addNewContactMethod(contactMethod: string, validateCode = '') {
 }
 
 /**
- * Requests a validateCode to verify current user
+ * Requests a security code to verify the current user.
+ * @param params - Pass an empty email if the network layer should use the session login.
  */
-function requestValidateCodeAction(params?: ResendValidateCodeParams) {
+function requestValidateCodeAction(params: ResendValidateCodeReasonParams & {email: string}) {
     const requestedAt = Date.now();
+    const requestParams = {...params, email: addSMSDomainIfPhoneNumber(params.email) || undefined};
+
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.VALIDATE_ACTION_CODE>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key: ONYXKEYS.VALIDATE_ACTION_CODE,
             value: {
                 lastValidateCodeRequestedAt: requestedAt,
-                lastValidateCodeReason: params?.reasonCode ?? null,
+                lastValidateCodeReason: params.reasonCode,
                 isLoading: true,
                 pendingFields: {
                     actionVerified: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
@@ -624,7 +628,7 @@ function requestValidateCodeAction(params?: ResendValidateCodeParams) {
         },
     ];
 
-    API.write(WRITE_COMMANDS.RESEND_VALIDATE_CODE, params ?? null, {optimisticData, successData, failureData});
+    API.write(WRITE_COMMANDS.RESEND_VALIDATE_CODE, requestParams, {optimisticData, successData, failureData});
 }
 
 /**

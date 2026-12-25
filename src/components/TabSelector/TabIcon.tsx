@@ -13,6 +13,9 @@ type TabIconProps = {
     /** Icon to display on tab */
     icon?: IconAsset;
 
+    /** Defaults to the theme's standard icon color. */
+    inactiveIconColor?: string;
+
     /** Animated opacity value while the icon is in inactive state */
     inactiveOpacity?: number | Animated.AnimatedInterpolation<number>;
 
@@ -20,7 +23,7 @@ type TabIconProps = {
     activeOpacity?: number | Animated.AnimatedInterpolation<number>;
 };
 
-function TabIcon({icon, activeOpacity = 0, inactiveOpacity = 1}: TabIconProps) {
+function TabIcon({icon, inactiveIconColor, activeOpacity = 0, inactiveOpacity = 1}: TabIconProps) {
     const theme = useTheme();
     return (
         <View>
@@ -29,7 +32,7 @@ function TabIcon({icon, activeOpacity = 0, inactiveOpacity = 1}: TabIconProps) {
                     <Animated.View style={{opacity: inactiveOpacity}}>
                         <Icon
                             src={icon}
-                            fill={theme.icon}
+                            fill={inactiveIconColor ?? theme.icon}
                             size={CONST.ICON_SIZE.SMALL}
                         />
                     </Animated.View>
