@@ -20,6 +20,8 @@ type InsightsBlankPlotProps = {
 function InsightsBlankPlot({view, shouldShowGroupLabels}: InsightsBlankPlotProps) {
     const StyleUtils = useStyleUtils();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
+    // Mirrors the label props `SearchChartView` passes to each chart and the `getLoadingHeight` of the charts, so keep them in sync.
+    // Insights doesn't use responsive labels. If it starts to, pass them here too, or the card changes height when its chart shows.
     const plotHeights: Record<ChartView, number> = {
         [CONST.SEARCH.VIEW.BAR]: getBarChartLoadingHeight(shouldShowGroupLabels),
         [CONST.SEARCH.VIEW.LINE]: getCartesianChartHeight(),

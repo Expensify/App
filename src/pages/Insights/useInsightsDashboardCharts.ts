@@ -8,7 +8,7 @@ import CONST from '@src/CONST';
 import type {InsightsDashboardID, InsightsExclusions, InsightsSortOrders} from '@src/types/onyx';
 import type InsightsDashboard from '@src/types/onyx/InsightsDashboard';
 
-import type {getScopeEligibility, InsightsChartSpec, InsightsViolationStages} from './dashboardSpecs';
+import type {InsightsChartSpec, InsightsScopeEligibility, InsightsViolationStages} from './dashboardSpecs';
 import type {InsightsFilters} from './insightsFilters';
 import type {InsightsHandledByStages} from './insightsHandledByStage';
 import type {InsightsChartQuery, InsightsQuery} from './insightsQueries';
@@ -46,7 +46,7 @@ type InsightsDashboardChartsParams = {
 
     isCurrentDashboardLoaded: boolean;
     getReusableAverageGraph: ReturnType<typeof useReusableAverageGraph>['getReusableAverageGraph'];
-    scopeEligibility: ReturnType<typeof getScopeEligibility>;
+    scopeEligibility: InsightsScopeEligibility;
 
     /** Whether the dashboard's response is still on its way, so the headline keeps its summary skeleton */
     shouldWaitForSummary: boolean;
@@ -155,4 +155,5 @@ function useInsightsDashboardCharts({
     });
 }
 
+export type {InsightsDashboardChartsParams};
 export default useInsightsDashboardCharts;

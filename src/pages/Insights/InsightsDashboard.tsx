@@ -511,7 +511,12 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
     const {isOffline} = useNetwork();
     const {login} = useCurrentUserPersonalDetails();
     // Building the charts takes most of a dashboard switch, so the tab, the controls and the cards render first and the charts follow in a render React can interrupt
-    const isChartBuildPending = useDeferredValue(dashboardID, null) !== dashboardID;
+    // Defers a new object per switch and not the ID, because going back to a dashboard before the other one's charts are built would find its own ID there and build its charts right away
+    const [dashboardVisit, setDashboardVisit] = useState({dashboardID});
+    if (dashboardVisit.dashboardID !== dashboardID) {
+        setDashboardVisit({dashboardID});
+    }
+    const isChartBuildPending = useDeferredValue(dashboardVisit, null) !== dashboardVisit;
     const isSpendDashboard = dashboardID === CONST.INSIGHTS.DASHBOARD.SPEND;
     // Both policy selectors return IDs and chart keys rather than policies, so a policy write that changes none of them doesn't render the dashboard
     const [policyIndex] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {

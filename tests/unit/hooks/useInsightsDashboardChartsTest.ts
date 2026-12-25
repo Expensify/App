@@ -3,6 +3,7 @@ import {renderHook} from '@testing-library/react-native';
 import {getScopeEligibility} from '@pages/Insights/dashboardSpecs';
 import DEFAULT_INSIGHTS_FILTERS from '@pages/Insights/insightsFilters';
 import buildInsightsJsonQuery from '@pages/Insights/insightsQueries';
+import type {InsightsDashboardChartsParams} from '@pages/Insights/useInsightsDashboardCharts';
 import useInsightsDashboardCharts from '@pages/Insights/useInsightsDashboardCharts';
 
 import CONST from '@src/CONST';
@@ -17,9 +18,7 @@ const mockSnapshots = {[String(query?.headlineChart.queryJSON?.hash)]: createMoc
 
 jest.mock('@hooks/useMultipleSnapshots', () => ({__esModule: true, default: () => mockSnapshots}));
 
-type Params = Parameters<typeof useInsightsDashboardCharts>[0];
-
-const BASE_PARAMS: Params = {
+const BASE_PARAMS: InsightsDashboardChartsParams = {
     dashboardID,
     query,
     eligibleCharts: [],
@@ -41,7 +40,7 @@ const BASE_PARAMS: Params = {
 describe('useInsightsDashboardCharts', () => {
     it('returns the same charts when a render changes none of the inputs', () => {
         // Given the charts of a loaded Spend dashboard
-        const {result, rerender} = renderHook((params: Params) => useInsightsDashboardCharts(params), {initialProps: BASE_PARAMS});
+        const {result, rerender} = renderHook((params: InsightsDashboardChartsParams) => useInsightsDashboardCharts(params), {initialProps: BASE_PARAMS});
         const charts = result.current;
         expect(charts.at(0)?.snapshot).toBe(Object.values(mockSnapshots).at(0));
 
@@ -54,7 +53,7 @@ describe('useInsightsDashboardCharts', () => {
 
     it('returns new charts when the dashboard response changes their graphs', () => {
         // Given the charts of a Spend dashboard whose response had no average
-        const {result, rerender} = renderHook((params: Params) => useInsightsDashboardCharts(params), {initialProps: BASE_PARAMS});
+        const {result, rerender} = renderHook((params: InsightsDashboardChartsParams) => useInsightsDashboardCharts(params), {initialProps: BASE_PARAMS});
 
         // When a new response brings the average of the headline chart
         rerender({...BASE_PARAMS, graphs: {[CONST.INSIGHTS.GRAPH.SPEND_OVER_TIME]: {averageAmount: 500}}});
