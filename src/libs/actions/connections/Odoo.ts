@@ -5,10 +5,12 @@ import type {
     UpdateOdooAccountingMethodParams,
     UpdateOdooAutoSyncParams,
     UpdateOdooBillPaymentJournalParams,
+    UpdateOdooCardProgramAccountParams,
     UpdateOdooCreditCardAccountParams,
     UpdateOdooDefaultVendorParams,
     UpdateOdooEnableNewCategoriesParams,
     UpdateOdooExportDateParams,
+    UpdateOdooExportToMultipleAccountsParams,
     UpdateOdooExporterParams,
     UpdateOdooFieldMappingParams,
     UpdateOdooSettlementsJournalParams,
@@ -25,7 +27,8 @@ import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {OdooCoding, OdooConnectionsConfig, OdooExport, OdooSync} from '@src/types/onyx/Policy';
+import type {CardFeedWithNumber} from '@src/types/onyx/CardFeeds';
+import type {OdooAccount, OdooCoding, OdooConnectionsConfig, OdooExport, OdooSync} from '@src/types/onyx/Policy';
 
 import type {OnyxUpdate} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
@@ -80,7 +83,9 @@ type OdooConfigChange = {
         syncTaxRates?: boolean | null;
         fieldMappings?: Record<string, OdooMappingValue | null>;
     };
-    export?: {[TSettingName in keyof OdooExport]?: OdooExport[TSettingName] | null};
+    export?: {[TSettingName in Exclude<keyof OdooExport, 'cardProgramAccounts'>]?: OdooExport[TSettingName] | null} & {
+        cardProgramAccounts?: Partial<Record<CardFeedWithNumber, string | null>>;
+    };
     autoSync?: {enabled: boolean | null};
     sync?: {[TSettingName in keyof OdooSync]?: OdooSync[TSettingName] | null};
 };
@@ -301,6 +306,23 @@ function updateOdooTravelInvoicingSettlementsJournal(
     );
 }
 
+function updateOdooExportToMultipleAccounts(policyID: string, enabled: boolean, oldEnabled?: boolean) {
+    const parameters: UpdateOdooExportToMultipleAccountsParams = {policyID, enabled};
+    write(WRITE_COMMANDS.UPDATE_ODOO_EXPORT_TO_MULTIPLE_ACCOUNTS, parameters, prepareOdooExportOnyxData(policyID, CONST.ODOO_CONFIG.EXPORT_TO_MULTIPLE_ACCOUNTS, enabled, oldEnabled));
+}
+
+/** Sets the account one card feed exports to. An empty account ID clears it, so the feed uses the company card account again. */
+function updateOdooCardProgramAccount(policyID: string, feedKey: CardFeedWithNumber, cardProgramAccountID: OdooAccount['id'], oldCardProgramAccountID?: OdooAccount['id']) {
+    const onyxData = prepareOdooConfigOnyxData(
+        policyID,
+        `${CONST.ODOO_CONFIG.CARD_PROGRAM_ACCOUNT_PREFIX}${feedKey}`,
+        {export: {cardProgramAccounts: {[feedKey]: cardProgramAccountID || null}}},
+        {export: {cardProgramAccounts: {[feedKey]: oldCardProgramAccountID ?? null}}},
+    );
+    const parameters: UpdateOdooCardProgramAccountParams = {policyID, feedKey, cardProgramAccountID};
+    write(WRITE_COMMANDS.UPDATE_ODOO_CARD_PROGRAM_ACCOUNT, parameters, onyxData);
+}
+
 export {
     connectToOdoo,
     clearOdooErrorField,
@@ -321,4 +343,6 @@ export {
     updateOdooSettlementsJournal,
     updateOdooSyncTravelInvoicingSettlements,
     updateOdooTravelInvoicingSettlementsJournal,
+    updateOdooExportToMultipleAccounts,
+    updateOdooCardProgramAccount,
 };

@@ -10856,6 +10856,35 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
             defaultCompanyCardVendor: {
                 label: 'Fornecedor padrão do cartão corporativo',
             },
+            exportToMultipleAccounts: 'Configurar exportação para várias contas',
+            cardProgramAccount: {
+                label: 'Conta do programa de cartão',
+                description: 'Substituir a conta do workspace para estes programas de cartão.',
+                descriptionLevel2: 'Substituir a conta do workspace para este programa de cartão.',
+                countInfo: ({count}: {count: number}) => {
+                    if (!count) {
+                        return 'Todos os programas usam a conta padrão';
+                    }
+                    return {
+                        one: `${count} programa com conta personalizada`,
+                        other: `${count} programas com contas personalizadas`,
+                    };
+                },
+            },
+            cardAccount: {
+                label: 'Conta por cartão',
+                description: 'Substitua a conta do programa para cartões individuais.',
+                descriptionLevel2: 'Substituir a conta do programa para estes cartões.',
+                countInfo: ({count}: {count: number}) => {
+                    if (!count) {
+                        return 'Todos os cartões usam contas do programa';
+                    }
+                    return {
+                        one: `${count} cartão com conta personalizada`,
+                        other: `${count} cartões com contas personalizadas`,
+                    };
+                },
+            },
             noJournalsFound: 'Nenhum diário bancário encontrado',
             noJournalsFoundDescription: 'Adicione um diário bancário no Odoo e sincronize a conexão novamente',
             autoSyncDescription: 'Sincronize Odoo e Expensify automaticamente todos os dias. Relatórios são sincronizados em tempo real.',

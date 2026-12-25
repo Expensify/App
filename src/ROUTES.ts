@@ -1702,6 +1702,7 @@ const DYNAMIC_ROUTES = {
             SCREENS.WORKSPACE.ACCOUNTING.DIGITS_CARD_ACCOUNT_CARD_LIST,
             SCREENS.WORKSPACE.ACCOUNTING.ZOHO_BOOKS_CARD_ACCOUNT_CARD_LIST,
             SCREENS.WORKSPACE.ACCOUNTING.BUSINESS_CENTRAL_CARD_ACCOUNT_CARD_LIST,
+            SCREENS.WORKSPACE.ACCOUNTING.ODOO_CARD_ACCOUNT_CARD_LIST,
         ],
         getRoute: (feed: CardFeedWithDomainID, cardID: string) => `edit/export/${encodeURIComponent(feed)}/${encodeURIComponent(cardID)}` as const,
     },
@@ -6180,6 +6181,22 @@ const ROUTES = {
     POLICY_ACCOUNTING_ODOO_COMPANY_CARD_ACCOUNT: {
         route: 'workspaces/:policyID/accounting/odoo/export/company-card-account',
         getRoute: (policyID: string) => `workspaces/${policyID}/accounting/odoo/export/company-card-account` as const,
+    },
+    POLICY_ACCOUNTING_ODOO_CARD_PROGRAM_ACCOUNT: {
+        route: 'workspaces/:policyID/accounting/odoo/export/card-program-account',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/odoo/export/card-program-account` as const,
+    },
+    POLICY_ACCOUNTING_ODOO_CARD_PROGRAM_ACCOUNT_SELECTOR: {
+        route: 'workspaces/:policyID/accounting/odoo/export/card-program-account/:feed',
+        getRoute: (policyID: string, feed: CardFeedWithDomainID) => `workspaces/${policyID}/accounting/odoo/export/card-program-account/${encodeURIComponent(feed)}` as const,
+    },
+    POLICY_ACCOUNTING_ODOO_CARD_ACCOUNT: {
+        route: 'workspaces/:policyID/accounting/odoo/export/card-account',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/odoo/export/card-account` as const,
+    },
+    POLICY_ACCOUNTING_ODOO_CARD_ACCOUNT_CARD_LIST: {
+        route: 'workspaces/:policyID/accounting/odoo/export/card-account/:feed',
+        getRoute: (policyID: string, feed: CardFeedWithDomainID) => `workspaces/${policyID}/accounting/odoo/export/card-account/${encodeURIComponent(feed)}` as const,
     },
     POLICY_ACCOUNTING_ODOO_ADVANCED: {
         route: 'workspaces/:policyID/accounting/odoo/advanced',

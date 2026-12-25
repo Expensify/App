@@ -8,10 +8,12 @@ import {
     updateOdooAccountingMethod,
     updateOdooAutoSync,
     updateOdooBillPaymentJournal,
+    updateOdooCardProgramAccount,
     updateOdooCreditCardAccount,
     updateOdooDefaultVendor,
     updateOdooEnableNewCategories,
     updateOdooExportDate,
+    updateOdooExportToMultipleAccounts,
     updateOdooExporter,
     updateOdooFieldMapping,
     updateOdooSettlementsJournal,
@@ -286,6 +288,15 @@ describe('actions/connections/Odoo', () => {
                 value: '61',
                 oldValue: '62',
             },
+            {
+                name: 'export to multiple accounts toggle',
+                update: () => updateOdooExportToMultipleAccounts(MOCK_POLICY_ID, true, false),
+                command: WRITE_COMMANDS.UPDATE_ODOO_EXPORT_TO_MULTIPLE_ACCOUNTS,
+                parameters: {policyID: MOCK_POLICY_ID, enabled: true},
+                settingName: CONST.ODOO_CONFIG.EXPORT_TO_MULTIPLE_ACCOUNTS,
+                value: true,
+                oldValue: false,
+            },
         ])('writes the $name under config.export and restores it when the request fails', ({update, command, parameters, settingName, value, oldValue}) => {
             // Given a policy whose Odoo export setting has an old value
             // When the admin changes the setting
@@ -296,6 +307,38 @@ describe('actions/connections/Odoo', () => {
             expect(getFirstWriteOnyxData()).toMatchObject({
                 optimisticData: [{key: POLICY_KEY, value: {connections: {odoo: {config: {export: {[settingName]: value}, pendingFields: {[settingName]: ANY_VALUE}}}}}}],
                 failureData: [{key: POLICY_KEY, value: {connections: {odoo: {config: {export: {[settingName]: oldValue}, errorFields: {[settingName]: ANY_VALUE}}}}}}],
+            });
+        });
+    });
+
+    describe('updateOdooCardProgramAccount', () => {
+        const feedKey = CONST.COMPANY_CARD.FEED_BANK_NAME.VISA;
+        const offlineFeedbackKey = `${CONST.ODOO_CONFIG.CARD_PROGRAM_ACCOUNT_PREFIX}${feedKey}`;
+
+        it("saves only that feed's account and tracks it under the feed's own pending field", () => {
+            // Given a card feed that uses the company card account
+            // When the admin picks another account for that feed
+            updateOdooCardProgramAccount(MOCK_POLICY_ID, feedKey, '71');
+
+            // Then only that feed's account changes, so a pending or failed update shows on its own row, and a failure clears the account it never had
+            expect(writeSpy).toHaveBeenCalledWith(WRITE_COMMANDS.UPDATE_ODOO_CARD_PROGRAM_ACCOUNT, {policyID: MOCK_POLICY_ID, feedKey, cardProgramAccountID: '71'}, expect.anything());
+            expect(getFirstWriteOnyxData()).toMatchObject({
+                optimisticData: [
+                    {key: POLICY_KEY, value: {connections: {odoo: {config: {export: {cardProgramAccounts: {[feedKey]: '71'}}, pendingFields: {[offlineFeedbackKey]: ANY_VALUE}}}}}},
+                ],
+                failureData: [{key: POLICY_KEY, value: {connections: {odoo: {config: {export: {cardProgramAccounts: {[feedKey]: null}}, errorFields: {[offlineFeedbackKey]: ANY_VALUE}}}}}}],
+            });
+        });
+
+        it("clears the feed's account when the admin picks the company card account", () => {
+            // Given a card feed with its own account
+            // When the admin picks the company card account, which the picker sends as an empty account ID
+            updateOdooCardProgramAccount(MOCK_POLICY_ID, feedKey, '', '71');
+
+            // Then the feed's account is removed so it follows the company card account again, and a failure restores the old account
+            expect(getFirstWriteOnyxData()).toMatchObject({
+                optimisticData: [{key: POLICY_KEY, value: {connections: {odoo: {config: {export: {cardProgramAccounts: {[feedKey]: null}}}}}}}],
+                failureData: [{key: POLICY_KEY, value: {connections: {odoo: {config: {export: {cardProgramAccounts: {[feedKey]: '71'}}}}}}}],
             });
         });
     });

@@ -29,12 +29,7 @@ import type {OdooAccount} from '@src/types/onyx/Policy';
 import React from 'react';
 import {View} from 'react-native';
 
-function isOdooCompanyCardAccount(account: OdooAccount) {
-    if (account.type === CONST.ODOO_ACCOUNT_TYPE.CREDIT_CARD || account.type === CONST.ODOO_ACCOUNT_TYPE.BANK_AND_CASH) {
-        return true;
-    }
-    return account.type === CONST.ODOO_ACCOUNT_TYPE.CURRENT_LIABILITIES && account.isReconcilable;
-}
+import isOdooCompanyCardAccount from './isOdooCompanyCardAccount';
 
 type AccountListItem = ListItem & {
     value: OdooAccount['id'];

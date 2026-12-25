@@ -3853,7 +3853,16 @@ type OdooExport = {
 
     /** Account that Consolidated Travel Billing settlements pay off */
     travelInvoicingPayableAccountID?: string;
+
+    /** Whether company card expenses can export to a different account per card feed and per card. Missing means off. */
+    exportToMultipleAccounts?: boolean;
+
+    /** Account each card feed's expenses export to instead of the company card account. A feed without an entry uses the company card account. */
+    cardProgramAccounts?: Record<CardFeedWithNumber, string>;
 };
+
+/** Offline feedback key for a card feed's account */
+type OdooExportCardProgramAccountsOfflineFeedbackKey = `${typeof CONST.ODOO_CONFIG.CARD_PROGRAM_ACCOUNT_PREFIX}${string}`;
 
 /**
  * Coding settings for what Odoo imports beyond the chart of accounts.
@@ -3933,6 +3942,7 @@ type OdooConnectionsConfig = OnyxCommon.OnyxValueWithOfflineFeedback<
     | typeof CONST.ODOO_CONFIG.SYNC_TAX_RATES
     | OdooCodingFieldMappingsOfflineFeedbackKey
     | keyof OdooExport
+    | OdooExportCardProgramAccountsOfflineFeedbackKey
     | typeof CONST.ODOO_CONFIG.AUTO_SYNC
     | keyof OdooSync
 >;

@@ -899,7 +899,19 @@ function getAccountingIntegrationData(
                     CONST.ODOO_CONFIG.NON_REIMBURSABLE,
                     CONST.ODOO_CONFIG.DEFAULT_VENDOR_ID,
                     CONST.ODOO_CONFIG.CREDIT_CARD_ACCOUNT_ID,
+                    CONST.ODOO_CONFIG.EXPORT_TO_MULTIPLE_ACCOUNTS,
+                    ...Object.values(cardFeeds ?? {}).map((program) => `${CONST.ODOO_CONFIG.CARD_PROGRAM_ACCOUNT_PREFIX}${program.feed}`),
                 ],
+                externalSubscribedExportSettingsPendingAction: getCardsCustomExportPendingAction(
+                    cardFeeds ?? {},
+                    cardList ?? {},
+                    CONST.COMPANY_CARDS.EXPORT_CARD_TYPES.NVP_ODOO_EXPORT_ACCOUNT,
+                ),
+                externalSubscribedExportSettingsHasErrorFields: areCardsCustomExportInErrorFields(
+                    cardFeeds ?? {},
+                    cardList ?? {},
+                    CONST.COMPANY_CARDS.EXPORT_CARD_TYPES.NVP_ODOO_EXPORT_ACCOUNT,
+                ),
                 onAdvancedPagePress: () => Navigation.navigate(ROUTES.POLICY_ACCOUNTING_ODOO_ADVANCED.getRoute(policyID)),
                 subscribedAdvancedSettings: [
                     CONST.ODOO_CONFIG.AUTO_SYNC,
