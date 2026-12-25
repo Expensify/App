@@ -9,6 +9,7 @@ import usePermissions from '@hooks/usePermissions';
 import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
 import useTransactionsByID from '@hooks/useTransactionsByID';
 
+import {isOptimisticVendorID} from '@libs/actions/Policy/Vendor';
 import {completeTestDriveTask} from '@libs/actions/Task';
 import type {WriteReadyBarrier} from '@libs/API';
 import {WRITE_COMMANDS} from '@libs/API/types';
@@ -280,6 +281,7 @@ function useRequestMoneySubmission({
                             ? roundToTwoDecimalPlaces(item.comment.customUnit.quantity)
                             : undefined,
                     attendees: item.comment?.attendees,
+                    vendor: item.comment?.vendor && !isOptimisticVendorID(item.comment.vendor.externalID) ? item.comment.vendor : undefined,
                     currency: itemCurrency,
                     created: item.created,
                     merchant: merchantToUse,

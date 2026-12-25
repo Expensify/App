@@ -15,6 +15,7 @@ import {
     setMoneyRequestCurrency,
     setMoneyRequestParticipants,
     setMoneyRequestTag,
+    setMoneyRequestVendor,
 } from '@userActions/IOU/MoneyRequest';
 import {resetPerDiemCustomUnit} from '@userActions/IOU/PerDiem';
 
@@ -111,6 +112,7 @@ function useConfirmationParticipantSelection({
                     lastSelectedDistanceRates,
                     personalPolicyOutputCurrency: personalPolicy?.outputCurrency,
                 });
+                setMoneyRequestVendor(transactionToUpdate.transactionID, '', '');
             }
 
             if (iouType !== CONST.IOU.TYPE.TRACK) {
@@ -149,6 +151,7 @@ function useConfirmationParticipantSelection({
                     }
                     setMoneyRequestCategory(transactionIDToUpdate, '', undefined);
                     setMoneyRequestTag(transactionIDToUpdate, '');
+                    setMoneyRequestVendor(transactionIDToUpdate, '', '');
                 } else {
                     const workspacePolicy = selectedPolicy;
                     if (isDistanceRequest) {
@@ -173,6 +176,7 @@ function useConfirmationParticipantSelection({
                             isDistanceRequest,
                             isPerDiemRequest: !!perDiemUnit,
                         });
+                        setMoneyRequestVendor(transactionIDToUpdate, '', '');
                     }
                 }
             }

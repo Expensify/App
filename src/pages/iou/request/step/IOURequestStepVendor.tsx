@@ -18,6 +18,7 @@ import useShowNotFoundPageInIOUStep from '@hooks/useShowNotFoundPageInIOUStep';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {setMoneyRequestVendor} from '@libs/actions/IOU/MoneyRequest';
 import {updateMoneyRequestVendor} from '@libs/actions/IOU/UpdateMoneyRequest';
 import {createPolicyVendor, isOptimisticVendorID, openPolicyVendorsPage} from '@libs/actions/Policy/Vendor';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
@@ -89,31 +90,30 @@ function IOURequestStepVendor({
 
     const isVendorMatchingBetaEnabled = isBetaEnabled(CONST.BETAS.VENDOR_MATCHING);
     const isFeatureAvailable = hasVendorFeature(policy, isVendorMatchingBetaEnabled);
-    const canCreateVendor = canCreatePolicyVendor(policy, currentUserPersonalDetails.email);
+    // In-picker vendor creation requires a saved transactionID so the backend can bind the created vendor's real externalID.
+    const canCreateVendor = action === CONST.IOU.ACTION.EDIT && canCreatePolicyVendor(policy, currentUserPersonalDetails.email);
     const integrationName = getQuickbooksOnlineIntegrationName(policy, translate);
 
-    // Stale sessions may never have received the policyVendors_ collection, so fetch it if missing.
-    const fetchVendorsIfMissing = () => {
-        if (!isFeatureAvailable || !policy?.id || policyVendors !== undefined) {
+    const fetchVendors = () => {
+        if (!isFeatureAvailable || !policy?.id) {
             return;
         }
         openPolicyVendorsPage(policy.id);
     };
 
-    const {isOffline} = useNetwork({onReconnect: fetchVendorsIfMissing});
+    const {isOffline} = useNetwork({onReconnect: fetchVendors});
 
     useEffect(() => {
-        fetchVendorsIfMissing();
-        // Re-run when the policy loads or the collection is cleared, so a missing fetch retries.
+        fetchVendors();
+        // Re-run only when the policy becomes available or changes. fetchVendors is omitted to avoid re-fetching on every render.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [isFeatureAvailable, policy?.id, policyVendors]);
+    }, [isFeatureAvailable, policy?.id]);
     const emptyState = getVendorEmptyState(policy, translate);
 
-    // Vendor is scoped to non-reimbursable workspace expenses; block deep-link / stale-open access for reimbursable, invoice, or self-DM tracked expenses.
-    const isReimbursable = !!transaction?.reimbursable;
+    // Block invoice and self-DM track access because those flows do not use expense-level vendors.
     const isInvoice = iouType === CONST.IOU.TYPE.INVOICE;
-    const isTrackExpense = iouType === CONST.IOU.TYPE.TRACK || isExpenseUnreported(transaction) || isSelfDM(parentReport) || isSelfDM(report);
-    const shouldShowNotFoundPage = useShowNotFoundPageInIOUStep(action, iouType, reportActionID, report, transaction) || !isFeatureAvailable || isReimbursable || isInvoice || isTrackExpense;
+    const isTrackExpense = iouType === CONST.IOU.TYPE.TRACK || isExpenseUnreported(transaction) || (action !== CONST.IOU.ACTION.CREATE && (isSelfDM(parentReport) || isSelfDM(report)));
+    const shouldShowNotFoundPage = useShowNotFoundPageInIOUStep(action, iouType, reportActionID, report, transaction) || !isFeatureAvailable || isInvoice || isTrackExpense;
 
     const currentVendorID = transaction?.comment?.vendor?.externalID;
     const currentVendor = currentVendorID ? policyVendors?.[currentVendorID] : undefined;
@@ -211,7 +211,7 @@ function IOURequestStepVendor({
             vendorName: trimmedName,
             failureMessage: translate('workspace.vendors.createFailureMessage', trimmedName, integrationName),
             transactionID,
-            isDraft: action === CONST.IOU.ACTION.CREATE,
+            isDraft: action !== CONST.IOU.ACTION.EDIT,
             transaction,
             transactionThreadReport: report,
             parentReport,
@@ -224,19 +224,24 @@ function IOURequestStepVendor({
 
     const selectVendor = (item: VendorListItem) => {
         if (item.value !== currentVendorID) {
-            updateMoneyRequestVendor({
-                transactionID,
-                vendorID: item.value,
-                // The injected "None" row clears the vendor: its value is '' but its text is the localized "None" label.
-                // Only forward a display name for a real vendor so a clear request never persists a bogus name.
-                vendorName: item.value ? (item.text ?? '') : '',
-                transaction,
-                transactionThreadReport: report,
-                parentReport,
-                policy,
-                delegateAccountID,
-                transactionViolations,
-            });
+            // The injected "None" row clears the vendor: its value is '' but its text is the localized "None" label.
+            // Only forward a display name for a real vendor so a clear request never persists a bogus name.
+            const vendorName = item.value ? (item.text ?? '') : '';
+            if (action !== CONST.IOU.ACTION.EDIT) {
+                setMoneyRequestVendor(transactionID, item.value, vendorName);
+            } else {
+                updateMoneyRequestVendor({
+                    transactionID,
+                    vendorID: item.value,
+                    vendorName,
+                    transaction,
+                    transactionThreadReport: report,
+                    parentReport,
+                    policy,
+                    delegateAccountID,
+                    transactionViolations,
+                });
+            }
         }
         navigateBack();
     };
@@ -296,6 +301,43 @@ function IOURequestStepVendor({
               ]
             : undefined;
 
+    let content: React.ReactNode;
+    if (isAddingVendor && canCreateVendor) {
+        content = (
+            <VendorForm
+                policyVendors={policyVendors}
+                integrationName={integrationName}
+                onSubmit={createVendorFromForm}
+                addBottomSafeAreaPadding={false}
+            />
+        );
+    } else if (isLoading) {
+        content = (
+            <ActivityIndicator
+                size={CONST.ACTIVITY_INDICATOR_SIZE.LARGE}
+                style={[styles.flex1]}
+            />
+        );
+    } else {
+        content = (
+            <SelectionList
+                data={data}
+                onSelectRow={selectOrCreateVendor}
+                confirmButtonOptions={confirmButtonOptions}
+                textInputOptions={{
+                    label: translate('common.search'),
+                    value: searchValue,
+                    onChangeText: setSearchValue,
+                    headerMessage,
+                }}
+                shouldScrollToFocusedIndexOnMount={false}
+                ListItem={SingleSelectListItem}
+                listEmptyContent={listEmptyContent}
+                shouldSingleExecuteRowSelect
+            />
+        );
+    }
+
     return (
         <StepScreenWrapper
             headerTitle={isAddingVendor ? translate('workspace.vendors.addVendor') : translate('common.vendor')}
@@ -307,50 +349,7 @@ function IOURequestStepVendor({
             threeDotsMenuItems={createVendorMenuItems}
             shouldMinimizeMenuButton
         >
-            {({didScreenTransitionEnd}) => {
-                if (isAddingVendor && canCreateVendor) {
-                    return (
-                        <VendorForm
-                            policyVendors={policyVendors}
-                            integrationName={integrationName}
-                            onSubmit={createVendorFromForm}
-                            addBottomSafeAreaPadding={false}
-                        />
-                    );
-                }
-
-                // Defer mounting the SelectionList (and its policy-derived data / lazy illustrations)
-                // until the RHP entry animation ends. First-open cost otherwise lands mid-transition
-                // and shows up as a backdrop flicker on the underlying expense view.
-                if (!didScreenTransitionEnd) {
-                    return null;
-                }
-                if (isLoading) {
-                    return (
-                        <ActivityIndicator
-                            size={CONST.ACTIVITY_INDICATOR_SIZE.LARGE}
-                            style={[styles.flex1]}
-                        />
-                    );
-                }
-                return (
-                    <SelectionList
-                        data={data}
-                        onSelectRow={selectOrCreateVendor}
-                        confirmButtonOptions={confirmButtonOptions}
-                        textInputOptions={{
-                            label: translate('common.search'),
-                            value: searchValue,
-                            onChangeText: setSearchValue,
-                            headerMessage,
-                        }}
-                        shouldScrollToFocusedIndexOnMount={false}
-                        ListItem={SingleSelectListItem}
-                        listEmptyContent={listEmptyContent}
-                        shouldSingleExecuteRowSelect
-                    />
-                );
-            }}
+            {content}
         </StepScreenWrapper>
     );
 }
