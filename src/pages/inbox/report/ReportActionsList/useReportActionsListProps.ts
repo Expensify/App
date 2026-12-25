@@ -140,7 +140,6 @@ function useReportActionsListProps({
     const {startViewportAnchor, deferScrollUntilViewportCorrected, finishViewportCorrection, preserveViewportBottom, renderScrollComponent} = useViewportBottomAnchor({
         legendListRef,
         listData,
-        listID,
         shouldBeAlignedToTop: shouldAlignListToTop,
     });
     const stopAutomaticPositioning = () => {

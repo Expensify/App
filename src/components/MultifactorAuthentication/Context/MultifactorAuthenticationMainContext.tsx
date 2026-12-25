@@ -10,6 +10,8 @@ import useSyncMfaModalNavigatorWithHistory from '@components/MultifactorAuthenti
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useNetwork from '@hooks/useNetwork';
+import useOnyxState from '@hooks/useOnyxState';
+import {getPrimaryContactMethod} from '@hooks/usePrimaryContactMethod';
 
 import {requestValidateCodeAction} from '@libs/actions/User';
 import {getErrorMessage} from '@libs/ErrorUtils';
@@ -23,6 +25,7 @@ import {clearLocalMFAPublicKeyList, getDeviceBiometricsOnyxKey, requestAuthoriza
 import {processRegistration, processScenarioAction} from '@userActions/MultifactorAuthentication/processing';
 
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
 import type {DeviceBiometrics} from '@src/types/onyx';
 
@@ -30,7 +33,7 @@ import type {ReactNode} from 'react';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import {CONST as COMMON_CONST} from 'expensify-common';
-import React, {createContext, useContext, useEffect, useRef} from 'react';
+import React, {createContext, useContext, useEffect, useEffectEvent, useRef} from 'react';
 import Onyx from 'react-native-onyx';
 
 import {useMultifactorAuthenticationActions} from './MultifactorAuthenticationActionsContext';
@@ -79,6 +82,8 @@ function MultifactorAuthenticationContextProvider({children}: MultifactorAuthent
     const biometrics = useBiometrics();
     const {accountID} = useCurrentUserPersonalDetails();
     const {isOffline} = useNetwork();
+    const primaryContact = useOnyxState((onyxState) => getPrimaryContactMethod(onyxState[ONYXKEYS.ACCOUNT]?.primaryLogin, onyxState[ONYXKEYS.SESSION]?.email));
+    const getPrimaryContact = useEffectEvent(() => primaryContact);
     const platform = getPlatform();
     const promptType = CONST.MULTIFACTOR_AUTHENTICATION.PROMPT_TYPE_MAP[biometrics.deviceVerificationType];
 
@@ -188,7 +193,7 @@ function MultifactorAuthenticationContextProvider({children}: MultifactorAuthent
      * Internal process function that runs after each step.
      * Uses if statements to determine and execute the next step in the flow.
      */
-    const process = async () => {
+    const process = async (getContact: () => string) => {
         const {
             error,
             continuableError,
@@ -259,7 +264,7 @@ function MultifactorAuthenticationContextProvider({children}: MultifactorAuthent
             // Need validate code before registration
             if (!validateCode) {
                 addMFABreadcrumb('Validate code requested');
-                requestValidateCodeAction({reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.REGISTER_AUTHENTICATION_KEY});
+                requestValidateCodeAction({email: getContact(), reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.REGISTER_AUTHENTICATION_KEY});
                 mfaNavigate(SCREENS.MULTIFACTOR_AUTHENTICATION.VALIDATE_CODE);
                 return;
             }
@@ -454,7 +459,7 @@ function MultifactorAuthenticationContextProvider({children}: MultifactorAuthent
             return;
         }
 
-        process().catch((error: unknown) => {
+        process(() => getPrimaryContact()).catch((error: unknown) => {
             addMFABreadcrumb('Unhandled error', {message: getErrorMessage(error)}, 'error');
             dispatch({
                 type: 'SET_ERROR',

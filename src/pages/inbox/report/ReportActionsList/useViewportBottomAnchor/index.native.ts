@@ -10,16 +10,17 @@ import type {UseViewportBottomAnchorParams, ViewportBottomAnchor} from './types'
 import useBottomPinnedScrollView from './useBottomPinnedScrollView';
 import useViewportBottomScrollCorrection from './useViewportBottomScrollCorrection';
 
-function useViewportBottomAnchor({legendListRef, listData, listID, shouldBeAlignedToTop}: UseViewportBottomAnchorParams): ViewportBottomAnchor {
-    const scrollCorrection = useViewportBottomScrollCorrection({legendListRef, listData, listID});
-    const pinnedScrollView = useBottomPinnedScrollView({legendListRef, listID});
+function useViewportBottomAnchor({legendListRef, listData, shouldBeAlignedToTop}: UseViewportBottomAnchorParams): ViewportBottomAnchor {
+    const scrollCorrection = useViewportBottomScrollCorrection({legendListRef, listData});
+    const pinnedScrollView = useBottomPinnedScrollView({legendListRef});
 
     const {flushPendingViewportLayout} = pinnedScrollView;
     const {finishViewportCorrection} = scrollCorrection;
-    const positionedAlignmentRef = useRef<{listID: string; shouldBeAlignedToTop: boolean} | undefined>(undefined);
+    // The alignment the list was positioned with, undefined until LegendList has positioned it.
+    const positionedAlignmentRef = useRef<boolean | undefined>(undefined);
 
     const startViewportAnchor = () => {
-        positionedAlignmentRef.current = {listID, shouldBeAlignedToTop};
+        positionedAlignmentRef.current = shouldBeAlignedToTop;
         if (shouldBeAlignedToTop) {
             scrollCorrection.startViewportAnchor();
         } else {
@@ -30,14 +31,14 @@ function useViewportBottomAnchor({legendListRef, listData, listID, shouldBeAlign
     // A thread can become top-aligned when its parent action loads. LegendList keeps the same list and does
     // not signal readiness again, so switch anchors at its current position before painting the new alignment.
     useLayoutEffect(() => {
-        const alignment = positionedAlignmentRef.current;
-        if (alignment?.listID !== listID || alignment.shouldBeAlignedToTop === shouldBeAlignedToTop) {
+        const positionedAlignment = positionedAlignmentRef.current;
+        if (positionedAlignment === undefined || positionedAlignment === shouldBeAlignedToTop) {
             return;
         }
         flushPendingViewportLayout();
         finishViewportCorrection();
         startViewportAnchor();
-    }, [listID, shouldBeAlignedToTop, flushPendingViewportLayout, finishViewportCorrection, startViewportAnchor]);
+    }, [shouldBeAlignedToTop, flushPendingViewportLayout, finishViewportCorrection, startViewportAnchor]);
 
     if (shouldBeAlignedToTop) {
         return {...scrollCorrection, startViewportAnchor, renderScrollComponent: renderTopAlignedScrollView};

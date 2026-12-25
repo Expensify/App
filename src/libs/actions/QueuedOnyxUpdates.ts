@@ -1,17 +1,15 @@
 import Log from '@libs/Log';
-import {isRecord} from '@libs/ObjectUtils';
 import {endOperation, startOperation} from '@libs/telemetry/frameDrops/frameDropTimeline';
 
 import CONFIG from '@src/CONFIG';
 import CONST from '@src/CONST';
-import type {OnyxCollectionKey} from '@src/ONYXKEYS';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {AnyOnyxUpdate} from '@src/types/onyx/Request';
 
-import type {OnyxKey, OnyxUpdate} from 'react-native-onyx';
+import type {OnyxKey, OnyxUpdate, OnyxValue} from 'react-native-onyx';
 
+import {fastMerge} from 'expensify-common';
 import Onyx from 'react-native-onyx';
-import onyxValueUtils from 'react-native-onyx/dist/utils';
 
 // In this file we manage a queue of Onyx updates while the SequentialQueue is processing. There are functions to get the updates and clear the queue after saving the updates in Onyx.
 
@@ -23,6 +21,9 @@ let currentAccountID: number | undefined;
 let flushPromise: Promise<void> | null = null;
 let resolveFlushPromise: (() => void) | undefined;
 let rejectFlushPromise: ((error: unknown) => void) | undefined;
+
+// Settles once every flush that left the queue is written to Onyx, whether it succeeded or not. Flushes can finish in a different order than they started.
+let ongoingFlushPromise: Promise<void> | null = null;
 
 // We use `connectWithoutView` because it is not connected to any UI component.
 Onyx.connectWithoutView({
@@ -58,6 +59,15 @@ function getCurrentFlushPromise(): Promise<void> {
     return flushPromise ?? Promise.resolve();
 }
 
+/** Returns a promise that settles once all flushes that are still being written to Onyx are done, or null. Doesn't cover updates that are still queued. */
+function getOngoingFlushPromise(): Promise<void> | null {
+    return ongoingFlushPromise;
+}
+
+function hasQueuedUpdates(key: OnyxKey): boolean {
+    return queuedOnyxUpdates.some((update) => update.key === key);
+}
+
 function flushQueue(): Promise<void> {
     let copyUpdates = [...queuedOnyxUpdates];
     const resolveCurrentFlush = resolveFlushPromise;
@@ -70,7 +80,7 @@ function flushQueue(): Promise<void> {
     rejectFlushPromise = undefined;
 
     if (!currentAccountID && !CONFIG.IS_TEST_ENV) {
-        const preservedKeys = new Set<OnyxKey>([
+        const preservedKeys = new Set<string>([
             ONYXKEYS.NVP_TRY_NEW_DOT,
             ONYXKEYS.NVP_TRY_FOCUS_MODE,
             ONYXKEYS.PREFERRED_THEME,
@@ -88,13 +98,13 @@ function flushQueue(): Promise<void> {
             ONYXKEYS.PRESERVED_USER_SESSION,
         ]);
 
-        copyUpdates = copyUpdates.filter((update) => preservedKeys.has(update.key as OnyxKey));
+        copyUpdates = copyUpdates.filter((update) => typeof update.key === 'string' && preservedKeys.has(update.key));
     }
     // Each request's operation (see Request.ts) ended when its response was queued, and applying the queued updates is separate work that can cause frame drops, so it needs its own operation.
     const frameDropOperationID = copyUpdates.length > 0 ? startOperation(CONST.TELEMETRY.FRAME_DROPS.OPERATION_QUEUED_UPDATES) : undefined;
     // WRITE requests gate their lastUpdateID watermark advance on this flush (see OnyxUpdates.apply), so a
     // failure here keeps the watermark back and the next reconnect can refetch and reapply the missed updates.
-    return Onyx.update(copyUpdates)
+    const currentFlush = Onyx.update(copyUpdates)
         .finally(() => endOperation(frameDropOperationID))
         .then(() => resolveCurrentFlush?.())
         .catch((error: unknown) => {
@@ -104,44 +114,33 @@ function flushQueue(): Promise<void> {
             rejectCurrentFlush?.(error);
             throw error;
         });
+
+    const allFlushes = Promise.allSettled([ongoingFlushPromise, currentFlush]).then(() => {
+        if (ongoingFlushPromise !== allFlushes) {
+            return;
+        }
+        ongoingFlushPromise = null;
+    });
+    ongoingFlushPromise = allFlushes;
+
+    return currentFlush;
 }
 
-/** Read a buffered pagination value. A deletion returns undefined. A whole-collection replacement makes the result indeterminate (null). */
-function getQueuedCollectionMember<T extends Record<string, unknown> | unknown[]>(
-    collectionKey: OnyxCollectionKey,
-    id: string,
-    cached: T,
-    isValue: (value: unknown) => value is T,
-): T | null | undefined {
-    if (!queuedOnyxUpdates.length) {
-        return cached;
-    }
-
-    const key = `${collectionKey}${id}`;
-    let current: T | undefined = queuedOnyxUpdates.some((update) => update.onyxMethod === Onyx.METHOD.CLEAR) ? undefined : cached;
+/** Includes staged SET and MERGE updates for one key without storing a second copy of the queue. */
+function getQueuedOnyxValue<TKey extends OnyxKey>(key: TKey, cachedValue: OnyxValue<TKey>): OnyxValue<TKey> {
+    let value: unknown = cachedValue;
     for (const update of queuedOnyxUpdates) {
-        // Onyx batches writes differently for one member and several. A whole-collection replacement can win over a later member set.
-        if (update.onyxMethod === Onyx.METHOD.SET_COLLECTION && update.key === collectionKey) {
-            return null;
-        }
-        const isMultiSet = update.onyxMethod === Onyx.METHOD.MULTI_SET;
-        const isCollectionMerge = update.onyxMethod === Onyx.METHOD.MERGE_COLLECTION && update.key === collectionKey;
-        let value: unknown = update.value;
-        if (isMultiSet || isCollectionMerge) {
-            value = isRecord(value) ? value[key] : undefined;
-        } else if (update.key !== key || (update.onyxMethod !== Onyx.METHOD.MERGE && update.onyxMethod !== Onyx.METHOD.SET)) {
+        if (update.key !== key || update.value === undefined) {
             continue;
         }
-        if (value === null) {
-            current = undefined;
-        } else if (isValue(value)) {
-            const shouldMerge = isCollectionMerge || update.onyxMethod === Onyx.METHOD.MERGE;
-            current = onyxValueUtils.fastMerge<T | undefined>(shouldMerge ? current : undefined, value, {shouldRemoveNestedNulls: true, objectRemovalMode: 'replace'}).result;
-        } else if (value !== undefined) {
-            Log.hmmm('[Pagination] Ignoring a buffered value with an unexpected shape', {collectionKey, method: update.onyxMethod});
+        if (update.onyxMethod === Onyx.METHOD.SET) {
+            value = update.value;
+        } else if (update.onyxMethod === Onyx.METHOD.MERGE) {
+            value = fastMerge(value, update.value, true);
         }
     }
-    return current;
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- matching the key preserves its value type, but the queue's union type loses that relationship
+    return (value ?? undefined) as OnyxValue<TKey>;
 }
 
 function isEmpty() {
@@ -152,4 +151,4 @@ function getCurrentAccountID() {
     return currentAccountID;
 }
 
-export {queueOnyxUpdates, flushQueue, getCurrentFlushPromise, getCurrentAccountID, getQueuedCollectionMember, isEmpty};
+export {queueOnyxUpdates, flushQueue, getCurrentFlushPromise, getCurrentAccountID, getQueuedOnyxValue, hasQueuedUpdates, isEmpty, getOngoingFlushPromise};

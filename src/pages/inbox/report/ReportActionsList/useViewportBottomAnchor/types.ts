@@ -12,10 +12,7 @@ type UseViewportBottomAnchorParams = {
     legendListRef: RefObject<LegendListRef | null>;
 
     /** The rows LegendList renders. */
-    listData: OnyxTypes.ReportAction[];
-
-    /** Changes when LegendList remounts, which starts over without an anchor. */
-    listID: string;
+    listData: readonly OnyxTypes.ReportAction[];
 
     /** Whether the rows start at the top edge of the list instead of ending at its bottom edge. */
     shouldBeAlignedToTop: boolean;

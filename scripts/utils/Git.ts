@@ -87,7 +87,7 @@ type DiffResult = {
 
 type ChangedFile = {
     filename: string;
-    status: 'added' | 'modified' | 'removed' | 'renamed';
+    status: 'added' | 'modified' | 'removed' | 'renamed' | 'copied' | 'changed' | 'unchanged';
     previousFilename?: string;
 };
 
@@ -504,7 +504,7 @@ class Git {
 
     /**
      * Get changed files with their status (added, modified, removed, renamed).
-     * In CI, uses the GitHub API with pagination for accuracy.
+     * In CI, uses the GitHub API with pagination for accuracy, which can also return copied, changed or unchanged.
      * Locally, uses git diff against the provided ref.
      */
     static async getChangedFilesWithStatus(fromRef: string, toRef?: string, shouldIncludeUntrackedFiles = false, untrackedFileExtensions?: string[]): Promise<ChangedFile[]> {
@@ -520,7 +520,7 @@ class Git {
 
             return files.map((file) => ({
                 filename: file.filename,
-                status: file.status as 'added' | 'modified' | 'removed' | 'renamed',
+                status: file.status,
                 previousFilename: file.previous_filename,
             }));
         }

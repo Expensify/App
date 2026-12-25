@@ -1,4 +1,4 @@
-import AnimatedSubmitButton from '@components/AnimatedSubmitButton';
+import Button from '@components/Button';
 import ButtonWithDropdownMenu from '@components/ButtonWithDropdownMenu';
 import type {DropdownOption} from '@components/ButtonWithDropdownMenu/types';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
@@ -28,7 +28,7 @@ import useTransactionsAndViolationsForReport from '@hooks/useTransactionsAndViol
 import {search} from '@libs/actions/Search';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {markHomeTodoReviewActionUndone, pauseHomeTodoReview, resumeHomeTodoReview} from '@libs/HomeTodoReviewPause';
-import {hasDynamicExternalWorkflow, isSubmitPolicy} from '@libs/PolicyUtils';
+import {isSubmitPolicy} from '@libs/PolicyUtils';
 import {isSubmitViaPDFAction} from '@libs/ReportPrimaryActionUtils';
 import {
     hasViolations as hasViolationsReportUtils,
@@ -37,7 +37,7 @@ import {
     shouldBlockSubmitDueToStrictPolicyRules,
     shouldShowMarkAsDone,
 } from '@libs/ReportUtils';
-import {hasOnlyPendingCardTransactions, showPendingCardTransactionsBlockModal} from '@libs/TransactionUtils';
+import {getSubmitBlockReason, showSubmitBlockModal} from '@libs/TransactionUtils';
 
 import {retractReport, setPreferredReportSubmissionMethod, submitReport} from '@userActions/IOU/ReportWorkflow';
 
@@ -46,10 +46,11 @@ import ONYXKEYS from '@src/ONYXKEYS';
 
 import type {ValueOf} from 'type-fest';
 
-import {delegateEmailSelector} from '@selectors/Account';
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import {getArchiveReason} from '@selectors/Report';
+import {isCardStatementReportSelector} from '@selectors/ReportNameValuePairs';
 import React from 'react';
+import Onyx from 'react-native-onyx';
 
 const ANCHOR_ALIGNMENT = {
     horizontal: CONST.MODAL.ANCHOR_ORIGIN_HORIZONTAL.RIGHT,
@@ -65,12 +66,12 @@ type SubmitPrimaryActionProps = {
 type SubmissionMethod = ValueOf<typeof CONST.REPORT.SUBMISSION_METHOD>;
 
 function SubmitPrimaryAction({reportID, isDisabled}: SubmitPrimaryActionProps) {
-    const {startSubmittingAnimation} = usePaymentAnimationsContext();
+    const {startSubmittedAnimation} = usePaymentAnimationsContext();
 
     return (
         <ReportSubmitToPopoverAnchor
             reportID={reportID}
-            onSubmitSuccess={startSubmittingAnimation}
+            onSubmitSuccess={startSubmittedAnimation}
             anchorAlignment={ANCHOR_ALIGNMENT}
         >
             <SubmitPrimaryActionContent
@@ -82,7 +83,7 @@ function SubmitPrimaryAction({reportID, isDisabled}: SubmitPrimaryActionProps) {
 }
 
 function SubmitPrimaryActionContent({reportID, isDisabled}: SubmitPrimaryActionProps) {
-    const {isSubmittingAnimationRunning, stopAnimation, startSubmittingAnimation} = usePaymentAnimationsContext();
+    const {startSubmittedAnimation} = usePaymentAnimationsContext();
     const {translate} = useLocalize();
     const {getCurrencyDecimals} = useCurrencyListActions();
     const {isOffline} = useNetwork();
@@ -99,15 +100,14 @@ function SubmitPrimaryActionContent({reportID, isDisabled}: SubmitPrimaryActionP
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(moneyRequestReport?.policyID)}`);
     const [submitterPersonalDetails] = usePersonalDetail(moneyRequestReport?.ownerAccountID);
     const submitterLogin = submitterPersonalDetails?.login;
-    const [userBillingGracePeriodEnds] = useOnyx(ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END);
-    const [amountOwed] = useOnyx(ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED);
-    const [ownerBillingGracePeriodEnd] = useOnyx(ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END);
     const [allTransactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
-    const [delegateEmail] = useOnyx(ONYXKEYS.ACCOUNT, {selector: delegateEmailSelector});
     const delegateAccountID = useDelegateAccountID();
     const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     const [preferredSubmissionMethod] = useOnyx(`${ONYXKEYS.COLLECTION.NVP_PREFERRED_REPORT_SUBMISSION_METHOD}${getNonEmptyStringOnyxID(moneyRequestReport?.policyID)}`);
+    const [isCardStatementReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getNonEmptyStringOnyxID(moneyRequestReport?.reportID)}`, {
+        selector: isCardStatementReportSelector,
+    });
 
     const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
 
@@ -115,7 +115,6 @@ function SubmitPrimaryActionContent({reportID, isDisabled}: SubmitPrimaryActionP
     const {transactions: reportTransactions, violations} = useTransactionsAndViolationsForReport(moneyRequestReport?.reportID);
     const transactions = Object.values(reportTransactions);
     const hasViolations = hasViolationsReportUtils(moneyRequestReport?.reportID, allTransactionViolations, accountID, email ?? '');
-    const isDEWSubmission = hasDynamicExternalWorkflow(policy);
     const shouldShowMarkAsDoneCopy = shouldShowMarkAsDone({
         policy,
         report: moneyRequestReport,
@@ -157,10 +156,17 @@ function SubmitPrimaryActionContent({reportID, isDisabled}: SubmitPrimaryActionP
 
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['Send', 'Document']);
 
-    const handleSubmit = (shouldExportToPDF = false, shouldDeferForPopoverDismiss = false) => {
+    const submitExpenseReport = async (shouldExportToPDF = false, shouldDeferForPopoverDismiss = false, menuHidden?: Promise<void>) => {
         if (!moneyRequestReport || shouldBlockSubmit) {
             return;
         }
+
+        const [userBillingGracePeriodEnds, amountOwed, ownerBillingGracePeriodEnd] = await Onyx.multiGet([
+            ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END,
+            ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED,
+            ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END,
+        ]);
+        await menuHidden;
 
         // The PDF is rendered server-side, so Submit via PDF can't work offline. Show the offline modal instead of
         // opening a PDF modal that would spin indefinitely (mirrors the Download PDF action's offline handling).
@@ -169,8 +175,9 @@ function SubmitPrimaryActionContent({reportID, isDisabled}: SubmitPrimaryActionP
             return;
         }
 
-        if (hasOnlyPendingCardTransactions(transactions)) {
-            showPendingCardTransactionsBlockModal(showConfirmModal, translate, shouldShowMarkAsDoneCopy);
+        const submitBlockReason = getSubmitBlockReason(transactions, !!isCardStatementReport);
+        if (submitBlockReason) {
+            showSubmitBlockModal(submitBlockReason, showConfirmModal, translate, shouldShowMarkAsDoneCopy);
             return;
         }
 
@@ -201,8 +208,8 @@ function SubmitPrimaryActionContent({reportID, isDisabled}: SubmitPrimaryActionP
                     shouldResolveAcknowledgedViolations,
                     // Open the PDF download modal only once submitReport commits to running (it fires onSubmitted after its
                     // billing-restriction guard), so a restricted account that bails out early doesn't leave the modal stuck.
-                    onSubmitted: () => {
-                        startSubmittingAnimation();
+                    onSubmitted: (attempt) => {
+                        const cancelAnimation = startSubmittedAnimation(attempt);
                         if (shouldExportToPDF) {
                             const submittedReportID = moneyRequestReport.reportID;
                             // A Home to-do review would otherwise move on before the user can cancel the PDF.
@@ -217,7 +224,7 @@ function SubmitPrimaryActionContent({reportID, isDisabled}: SubmitPrimaryActionP
 
                                 // Stop the "Submitted" animation in lockstep with the retract so the header goes straight
                                 // back to the Submit button instead of finishing the animation on a report that is open again.
-                                stopAnimation();
+                                cancelAnimation();
                                 retractReport(
                                     moneyRequestReport,
                                     chatReport,
@@ -226,7 +233,7 @@ function SubmitPrimaryActionContent({reportID, isDisabled}: SubmitPrimaryActionP
                                     email ?? '',
                                     hasViolations,
                                     isASAPSubmitBetaEnabled,
-                                    delegateEmail,
+                                    delegateAccountID,
                                     isTrackIntentUser,
                                     rules,
                                 );
@@ -235,7 +242,6 @@ function SubmitPrimaryActionContent({reportID, isDisabled}: SubmitPrimaryActionP
                         }
                     },
                     ownerBillingGracePeriodEnd,
-                    delegateEmail,
                     delegateAccountID,
                     shouldExportToPDF,
                     submitterLogin,
@@ -259,18 +265,17 @@ function SubmitPrimaryActionContent({reportID, isDisabled}: SubmitPrimaryActionP
         );
     };
 
-    // While the submit animation is running, fall through to AnimatedSubmitButton so it can play the animation and call
-    // stopAnimation; the dropdown has no animation lifecycle and would otherwise leave the header stuck on Submit.
-    if (canSubmitViaPDF && !isSubmittingAnimationRunning) {
+    if (canSubmitViaPDF) {
         const submitOptions: Array<DropdownOption<SubmissionMethod>> = [
             {
                 value: CONST.REPORT.SUBMISSION_METHOD.SUBMIT,
                 text: translate('common.submit'),
                 icon: expensifyIcons.Send,
                 sentryLabel: CONST.SENTRY_LABEL.REPORT.MONEY_REPORT_HEADER_SUBMIT_MENU.SUBMIT,
-                onSelected: () => {
+                shouldPassMenuHidden: true,
+                onSelected: (menuHidden?: Promise<void>) => {
                     setPreferredReportSubmissionMethod(moneyRequestReport?.policyID, CONST.REPORT.SUBMISSION_METHOD.SUBMIT);
-                    handleSubmit(false, true);
+                    return submitExpenseReport(false, true, menuHidden);
                 },
             },
             {
@@ -278,9 +283,10 @@ function SubmitPrimaryActionContent({reportID, isDisabled}: SubmitPrimaryActionP
                 text: translate('common.submitViaPDF'),
                 icon: expensifyIcons.Document,
                 sentryLabel: CONST.SENTRY_LABEL.REPORT.MONEY_REPORT_HEADER_SUBMIT_MENU.SUBMIT_VIA_PDF,
-                onSelected: () => {
+                shouldPassMenuHidden: true,
+                onSelected: (menuHidden?: Promise<void>) => {
                     setPreferredReportSubmissionMethod(moneyRequestReport?.policyID, CONST.REPORT.SUBMISSION_METHOD.SUBMIT_VIA_PDF);
-                    handleSubmit(true, true);
+                    return submitExpenseReport(true, true, menuHidden);
                 },
             },
         ];
@@ -297,25 +303,21 @@ function SubmitPrimaryActionContent({reportID, isDisabled}: SubmitPrimaryActionP
                 defaultSelectedIndex={defaultSelectedIndex}
                 onPress={(event, value) => {
                     setPreferredReportSubmissionMethod(moneyRequestReport?.policyID, value);
-                    handleSubmit(value === CONST.REPORT.SUBMISSION_METHOD.SUBMIT_VIA_PDF);
+                    submitExpenseReport(value === CONST.REPORT.SUBMISSION_METHOD.SUBMIT_VIA_PDF);
                 }}
             />
         );
     }
 
     return (
-        <AnimatedSubmitButton
+        <Button
             sentryLabel={CONST.SENTRY_LABEL.REPORT.MONEY_REPORT_HEADER_PRIMARY_ACTION.SUBMIT}
             variant={CONST.BUTTON_VARIANT.SUCCESS}
-            text={shouldShowMarkAsDoneCopy ? translate('common.markAsDone') : translate('common.submit')}
-            shouldShowMarkAsDoneCopy={shouldShowMarkAsDoneCopy}
-            onPress={() => handleSubmit()}
-            isSubmittingAnimationRunning={isSubmittingAnimationRunning}
-            onAnimationFinish={stopAnimation}
+            onPress={() => submitExpenseReport()}
             isDisabled={shouldBlockSubmit || isDisabled}
-            isDEWSubmission={isDEWSubmission}
-            reportID={reportID}
-        />
+        >
+            <Button.Text>{shouldShowMarkAsDoneCopy ? translate('common.markAsDone') : translate('common.submit')}</Button.Text>
+        </Button>
     );
 }
 

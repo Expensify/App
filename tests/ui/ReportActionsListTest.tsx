@@ -121,6 +121,7 @@ jest.mock('@pages/inbox/ConciergeChatHistoryContext', () => ({
     useConciergeChatHistoryActions: jest.fn(),
 }));
 jest.mock('@pages/inbox/ConciergeDraftContext', () => ({
+    ConciergeDraftProvider: ({children}: {children: React.ReactNode}) => children,
     useConciergeDraft: jest.fn(),
     useConciergeDraftActions: jest.fn(),
 }));
@@ -877,7 +878,8 @@ describe('ReportActionsList (body)', () => {
             // When another programmatic scroll supersedes the correction, so native reports the end instead.
             const endScrollEvent = createListScrollEvent({offset: 1800, contentHeight: 2000, viewportHeight: 200});
             act(() => listProps?.onScroll?.(endScrollEvent));
-            const isEndScrollTracked = () => trackVerticalScrolling.mock.calls.some(([event]) => event === endScrollEvent);
+            // The list keeps a copy of a deferred event, because React Native reuses the original once its handler returns.
+            const isEndScrollTracked = () => trackVerticalScrolling.mock.calls.some(([event]) => event?.nativeEvent.contentOffset.y === endScrollEvent.nativeEvent.contentOffset.y);
             expect(isEndScrollTracked()).toBe(false);
             act(() => {
                 jest.advanceTimersByTime(200);
@@ -1881,7 +1883,9 @@ describe('ReportActionsList (body)', () => {
             mockUseMarkAsRead.mockReturnValue({markNewestActionAsRead, completeSkippedMarkAsRead: jest.fn()});
             const scrollToBottom = jest.fn();
             const scrollToIndex = jest.fn();
-            const requestLiveTailJump = jest.fn();
+            const openReportAtLiveTail = jest.fn();
+            const activeRouteSpy = jest.spyOn(Navigation, 'getReportRHPActiveRoute').mockReturnValue('');
+            const navigateSpy = jest.spyOn(Navigation, 'navigate').mockImplementation(() => {});
             const scrollManagerSpy = jest.spyOn(ReportScrollManager, 'default').mockReturnValue(createMock<ReturnType<typeof ReportScrollManager.default>>({scrollToBottom, scrollToIndex}));
             const trackingSpy = jest.spyOn(ReportUnreadMessageScrollTracking, 'default').mockReturnValue(
                 createMock<ReturnType<typeof ReportUnreadMessageScrollTracking.default>>({
@@ -1899,7 +1903,7 @@ describe('ReportActionsList (body)', () => {
                     isScrollToBottomEnabled: false,
                     setIsScrollToBottomEnabled: jest.fn(),
                     completeLiveTailPruneAfterScrollToBottom: jest.fn(),
-                    requestLiveTailJump,
+                    openReportAtLiveTail,
                 }),
             );
             const defaultScrollImplementation = mockUseReportActionsScrollBehavior.getMockImplementation();
@@ -1925,15 +1929,11 @@ describe('ReportActionsList (body)', () => {
                 expect(markNewestActionAsRead).toHaveBeenCalledTimes(hasNewestPage ? 1 : 0);
                 const shouldJumpToUnread = command === 'pill' && hasUnreadMarker;
                 expect(scrollToIndex).toHaveBeenCalledTimes(shouldJumpToUnread ? 1 : 0);
-                const shouldRequestLiveTailJump = !hasNewestPage && !shouldJumpToUnread;
-                expect(requestLiveTailJump).toHaveBeenCalledTimes(shouldRequestLiveTailJump ? 1 : 0);
+                expect(openReportAtLiveTail).toHaveBeenCalledTimes(!hasNewestPage && !shouldJumpToUnread ? 1 : 0);
                 if (shouldJumpToUnread) {
                     expect(scrollToIndex).toHaveBeenCalledWith(0, {viewPosition: 0, viewOffset: CONST.REPORT.ACTIONS.LINKED_MESSAGE_OFFSET});
-                } else if (hasNewestPage) {
-                    expect(scrollToBottom).toHaveBeenCalled();
                 } else {
-                    // The live-tail jump scrolls once the newest page has loaded, not at the end of the old page.
-                    expect(scrollToBottom).not.toHaveBeenCalled();
+                    expect(scrollToBottom).toHaveBeenCalled();
                 }
             } finally {
                 // Unmount first, so deferred list updates cannot render with the restored hooks.
@@ -1943,6 +1943,8 @@ describe('ReportActionsList (body)', () => {
                 scrollManagerSpy.mockRestore();
                 trackingSpy.mockRestore();
                 liveTailSpy.mockRestore();
+                activeRouteSpy.mockRestore();
+                navigateSpy.mockRestore();
                 mockUseReportActionsScrollBehavior.mockReset();
                 if (defaultScrollImplementation) {
                     mockUseReportActionsScrollBehavior.mockImplementation(defaultScrollImplementation);

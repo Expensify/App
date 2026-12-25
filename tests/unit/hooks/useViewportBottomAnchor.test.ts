@@ -3,6 +3,7 @@ import {act, render, renderHook, screen} from '@testing-library/react-native';
 import renderBottomPinnedScrollView from '@pages/inbox/report/ReportActionsList/BottomPinnedScrollView';
 // Jest resolves this hook to its native file anyway. The explicit path keeps these tests on it.
 import useViewportBottomAnchor from '@pages/inbox/report/ReportActionsList/useViewportBottomAnchor/index.native';
+import type useWebViewportBottomAnchorType from '@pages/inbox/report/ReportActionsList/useViewportBottomAnchor/index.ts';
 
 import CONST from '@src/CONST';
 import type {ReportAction} from '@src/types/onyx';
@@ -17,11 +18,12 @@ import createMock from '../../utils/createMock';
 jest.unmock('@components/ActionSheetAwareScrollView');
 jest.mock('@react-navigation/native', () => ({...jest.requireActual<typeof ReactNavigation>('@react-navigation/native'), useIsFocused: jest.fn()}));
 
-const useWebViewportBottomAnchor = jest.requireActual<{default: typeof useViewportBottomAnchor}>('@pages/inbox/report/ReportActionsList/useViewportBottomAnchor/index.ts').default;
+const useWebViewportBottomAnchor = jest.requireActual<{default: typeof useWebViewportBottomAnchorType}>('@pages/inbox/report/ReportActionsList/useViewportBottomAnchor/index.ts').default;
 
 type ScrollEvent = NativeSyntheticEvent<NativeScrollEvent>;
 
 const VIEWPORT_SETTLE_DELAY = 100;
+const VIEWPORT_CORRECTION_SETTLE_DELAY = 200;
 
 const createLayoutEvent = (height: number) => createMock<LayoutChangeEvent>({nativeEvent: {layout: {x: 0, y: 0, width: 300, height}}, persist: jest.fn()});
 
@@ -62,13 +64,9 @@ function renderViewportBottomAnchor({
             },
         }),
     };
-    const initialProps: {listID: string; alignToTop?: boolean} = {listID: 'list', alignToTop: shouldBeAlignedToTop};
-    const hook = renderHook(
-        ({listID, alignToTop = shouldBeAlignedToTop}: typeof initialProps) => useViewportBottomAnchor({legendListRef, listData: [], listID, shouldBeAlignedToTop: alignToTop}),
-        {
-            initialProps,
-        },
-    );
+    const hook = renderHook(({alignToTop}: {alignToTop: boolean}) => useViewportBottomAnchor({legendListRef, listData: [], shouldBeAlignedToTop: alignToTop}), {
+        initialProps: {alignToTop: shouldBeAlignedToTop},
+    });
 
     let distanceFromEnd: number | undefined;
     const layOutList = jest.fn((event: LayoutChangeEvent) => {
@@ -278,6 +276,26 @@ describe('useViewportBottomAnchor on iOS and Android', () => {
         expect(getScrollView()).toMatchObject({height: undefined, raisedBy: 0});
     });
 
+    it('replays a deferred scroll event of a list aligned to the top after React Native reused it', () => {
+        // Given an expense thread whose offset the hook corrects for a keyboard that takes 300 pixels of the viewport.
+        const {hook} = renderViewportBottomAnchor({offset: 900, viewportHeight: 500, rowsHeight: 2000, shouldBeAlignedToTop: true});
+        act(() => hook.result.current.startViewportAnchor());
+        const replayScrollEvent = jest.fn<void, [ScrollEvent]>();
+        act(() => {
+            hook.result.current.preserveViewportBottom(200, replayScrollEvent);
+        });
+
+        // When a scroll event from an earlier keyboard frame waits for the correction, and React Native reuses the
+        // event once its handler returns, before the correction is ever reported.
+        const scrollEvent = createScrollEvent({offset: 900, contentHeight: 2000, viewportHeight: 500});
+        expect(hook.result.current.deferScrollUntilViewportCorrected(scrollEvent)).toBe(true);
+        Object.assign(scrollEvent, {nativeEvent: null});
+        act(() => jest.advanceTimersByTime(VIEWPORT_CORRECTION_SETTLE_DELAY));
+
+        // Then the list still receives the offset that event reported.
+        expect(replayScrollEvent.mock.calls.at(0)?.at(0)?.nativeEvent.contentOffset.y).toBe(900);
+    });
+
     it('keeps the same scroll view and anchors its current position when the parent action changes alignment', () => {
         // Given a positioned report whose parent action has not identified it as an expense thread yet.
         const {hook, listState, getScrollView, resizeContainer, settleContainer, scrollToOffset, getScrollOffsetShift} = renderViewportBottomAnchor({
@@ -290,7 +308,7 @@ describe('useViewportBottomAnchor on iOS and Android', () => {
 
         // When the parent action loads after the reader has scrolled, the list receives no second ready event.
         listState.scroll = 700;
-        hook.rerender({listID: 'list', alignToTop: true});
+        hook.rerender({alignToTop: true});
 
         // Then the native scroll view stays mounted at its offset. The next layout corrects from that position.
         expect(hook.result.current.renderScrollComponent?.({})?.type).toBe(initialScrollViewType);
@@ -301,7 +319,7 @@ describe('useViewportBottomAnchor on iOS and Android', () => {
 
         // When the report returns to end alignment after another scroll, it pins the current viewport immediately.
         listState.scroll = 650;
-        hook.rerender({listID: 'list', alignToTop: false});
+        hook.rerender({alignToTop: false});
 
         // Then switching keeps the same scroll view and offset, and the next keyboard frame preserves the bottom.
         expect(hook.result.current.renderScrollComponent?.({})?.type).toBe(initialScrollViewType);
@@ -312,17 +330,17 @@ describe('useViewportBottomAnchor on iOS and Android', () => {
         expect(getScrollOffsetShift()).toBe(100);
     });
 
-    it('drops a pending resize when the list remounts', () => {
+    it('drops a pending resize when the list unmounts', () => {
         // Given a positioned list whose container just changed height.
         const {hook, layOutList, resizeContainer, settleContainer} = renderViewportBottomAnchor({offset: 900, viewportHeight: 500, rowsHeight: 2000});
         act(() => hook.result.current.startViewportAnchor());
         resizeContainer(200);
 
-        // When the hydrated report remounts the list before the container has settled.
-        hook.rerender({listID: 'hydrated list'});
+        // When the hydrated report replaces the list before the container has settled.
+        hook.unmount();
         settleContainer();
 
-        // Then the new list is not laid out for the container of the list it replaced.
+        // Then the list that is gone is not laid out for that container.
         expect(layOutList).not.toHaveBeenCalled();
     });
 });
@@ -334,7 +352,7 @@ describe('useViewportBottomAnchor on web', () => {
         const state = {scroll: 2300, scrollLength: 150, contentLength: 2450};
         const scrollToOffset = jest.fn();
         const legendListRef = {current: createMock<LegendListRef>({getState: () => createMock<ReturnType<LegendListRef['getState']>>(state), scrollToOffset})};
-        const {result, rerender} = renderHook(() => useWebViewportBottomAnchor({legendListRef, listData: [], listID: 'chat', shouldBeAlignedToTop: false}));
+        const {result, rerender} = renderHook(() => useWebViewportBottomAnchor({legendListRef, listData: [], shouldBeAlignedToTop: false}));
         act(() => result.current.startViewportAnchor());
 
         // When the thread covers the chat, the keyboard closes and the new message adds to the chat's height.
@@ -359,7 +377,7 @@ describe('useViewportBottomAnchor on web', () => {
         const scrollToOffset = jest.fn();
         const scrollToEnd = jest.fn();
         const legendListRef = {current: createMock<LegendListRef>({getState: () => createMock<ReturnType<LegendListRef['getState']>>(state), scrollToOffset, scrollToEnd})};
-        const {result, rerender} = renderHook(() => useWebViewportBottomAnchor({legendListRef, listData: [], listID: 'chat', shouldBeAlignedToTop: false}));
+        const {result, rerender} = renderHook(() => useWebViewportBottomAnchor({legendListRef, listData: [], shouldBeAlignedToTop: false}));
         act(() => result.current.startViewportAnchor());
 
         // When a thread covers the chat, LegendList keeps following the end of the hidden scroller, which has no
@@ -390,7 +408,7 @@ describe('useViewportBottomAnchor on web', () => {
         const state = {scroll: 2171, scrollLength: 245, contentLength: 2576, isFollowingEnd: false};
         const scrollToOffset = jest.fn();
         const legendListRef = {current: createMock<LegendListRef>({getState: () => createMock<ReturnType<LegendListRef['getState']>>(state), scrollToOffset})};
-        const {result, rerender} = renderHook(() => useWebViewportBottomAnchor({legendListRef, listData: [], listID: 'chat', shouldBeAlignedToTop: false}));
+        const {result, rerender} = renderHook(() => useWebViewportBottomAnchor({legendListRef, listData: [], shouldBeAlignedToTop: false}));
         act(() => result.current.startViewportAnchor());
 
         // When a thread covers the chat until the chat is focused again.
@@ -416,7 +434,7 @@ describe('useViewportBottomAnchor on web', () => {
         const state = {scroll: 2300, scrollLength: 180, contentLength: 2480};
         const scrollToOffset = jest.fn();
         const legendListRef = {current: createMock<LegendListRef>({getState: () => createMock<ReturnType<LegendListRef['getState']>>(state), scrollToOffset})};
-        const {result} = renderHook(() => useWebViewportBottomAnchor({legendListRef, listData: [], listID: 'chat', shouldBeAlignedToTop: false}));
+        const {result} = renderHook(() => useWebViewportBottomAnchor({legendListRef, listData: [], shouldBeAlignedToTop: false}));
         act(() => result.current.startViewportAnchor());
 
         // When LegendList scrolls to the sent message, and the composer shows its two-line placeholder again in the
@@ -440,7 +458,7 @@ describe('useViewportBottomAnchor on web', () => {
         const scrollToOffset = jest.fn();
         const legendListRef = {current: createMock<LegendListRef>({getState: () => createMock<ReturnType<LegendListRef['getState']>>(state), scrollToOffset})};
         let listData = [createMock<ReportAction>({reportActionID: 'older', actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT})];
-        const {result, rerender} = renderHook(() => useWebViewportBottomAnchor({legendListRef, listData, listID: 'chat', shouldBeAlignedToTop: false}));
+        const {result, rerender} = renderHook(() => useWebViewportBottomAnchor({legendListRef, listData, shouldBeAlignedToTop: false}));
         act(() => result.current.startViewportAnchor());
 
         // When a new message adds to the content before LegendList scrolls to it, and the composer shrinks back to one
@@ -457,13 +475,104 @@ describe('useViewportBottomAnchor on web', () => {
         expect(scrollToOffset).toHaveBeenCalledWith({offset: expectedOffset, animated: false});
     });
 
+    it('keeps the end in view when the browser moves the offset back to the end of the taller viewport', () => {
+        // Given a chat at the end while the reader types a multi-line message.
+        jest.mocked(ReactNavigation.useIsFocused).mockReturnValue(true);
+        const state = {scroll: 2300, scrollLength: 180, contentLength: 2480, positionByKey: () => undefined};
+        const scrollToOffset = jest.fn();
+        const legendListRef = {current: createMock<LegendListRef>({getState: () => createMock<ReturnType<LegendListRef['getState']>>(state), scrollToOffset})};
+        let listData = [createMock<ReportAction>({reportActionID: 'older', actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT})];
+        const {result, rerender} = renderHook(() => useWebViewportBottomAnchor({legendListRef, listData, shouldBeAlignedToTop: false}));
+        act(() => result.current.startViewportAnchor());
+
+        // When the composer grows by a line and the list follows the end.
+        state.scrollLength = 160;
+        act(() => {
+            result.current.preserveViewportBottom(state.scrollLength, jest.fn());
+        });
+        state.scroll = 2320;
+        result.current.deferScrollUntilViewportCorrected(createScrollEvent({offset: 2320, contentHeight: 2480, viewportHeight: 160}));
+
+        // And Chrome on Android moves the offset back to the end of the taller viewport at the next input.
+        state.scroll = 2300;
+        const isClampDeferred = result.current.deferScrollUntilViewportCorrected(createScrollEvent({offset: 2300, contentHeight: 2480, viewportHeight: 160}));
+        state.scroll = 2320;
+        result.current.deferScrollUntilViewportCorrected(createScrollEvent({offset: 2320, contentHeight: 2480, viewportHeight: 160}));
+
+        // Then the list returns to the end instead of staying a line short of it.
+        expect(isClampDeferred).toBe(true);
+        expect(scrollToOffset).toHaveBeenLastCalledWith({offset: 2320, animated: false});
+
+        // When the reader sends the message, which adds to the content while the composer shrinks back.
+        listData = [
+            ...listData,
+            createMock<ReportAction>({reportActionID: 'sent', actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD}),
+        ];
+        rerender(undefined);
+        Object.assign(state, {scrollLength: 180, contentLength: 2576});
+        act(() => {
+            result.current.preserveViewportBottom(state.scrollLength, jest.fn());
+        });
+
+        // Then the sent message shows above the composer at the new end.
+        expect(scrollToOffset).toHaveBeenLastCalledWith({offset: 2396, animated: false});
+    });
+
+    it('leaves the offset where the reader scrolled after a correction past the end of the taller viewport', () => {
+        // Given a chat that followed its end when the composer grew by a line.
+        jest.mocked(ReactNavigation.useIsFocused).mockReturnValue(true);
+        const state = {scroll: 2300, scrollLength: 180, contentLength: 2480};
+        const scrollToOffset = jest.fn();
+        const legendListRef = {current: createMock<LegendListRef>({getState: () => createMock<ReturnType<LegendListRef['getState']>>(state), scrollToOffset})};
+        const {result} = renderHook(() => useWebViewportBottomAnchor({legendListRef, listData: [], shouldBeAlignedToTop: false}));
+        act(() => result.current.startViewportAnchor());
+        state.scrollLength = 160;
+        act(() => {
+            result.current.preserveViewportBottom(state.scrollLength, jest.fn());
+        });
+        result.current.deferScrollUntilViewportCorrected(createScrollEvent({offset: 2320, contentHeight: 2480, viewportHeight: 160}));
+        scrollToOffset.mockClear();
+
+        // When the reader scrolls up, passing through the end of the taller viewport.
+        result.current.deferScrollUntilViewportCorrected(createScrollEvent({offset: 2310, contentHeight: 2480, viewportHeight: 160}));
+        const isPassingEventDeferred = result.current.deferScrollUntilViewportCorrected(createScrollEvent({offset: 2300, contentHeight: 2480, viewportHeight: 160}));
+
+        // Then the list does not pull the reader back to the end.
+        expect(isPassingEventDeferred).toBe(false);
+        expect(scrollToOffset).not.toHaveBeenCalled();
+    });
+
+    it('leaves the offset where the reader dragged it to the end of the taller viewport after a correction', () => {
+        // Given a chat that followed its end when the composer grew by a line.
+        jest.mocked(ReactNavigation.useIsFocused).mockReturnValue(true);
+        const state = {scroll: 2300, scrollLength: 180, contentLength: 2480};
+        const scrollToOffset = jest.fn();
+        const legendListRef = {current: createMock<LegendListRef>({getState: () => createMock<ReturnType<LegendListRef['getState']>>(state), scrollToOffset})};
+        const {result} = renderHook(() => useWebViewportBottomAnchor({legendListRef, listData: [], shouldBeAlignedToTop: false}));
+        act(() => result.current.startViewportAnchor());
+        state.scrollLength = 160;
+        act(() => {
+            result.current.preserveViewportBottom(state.scrollLength, jest.fn());
+        });
+        result.current.deferScrollUntilViewportCorrected(createScrollEvent({offset: 2320, contentHeight: 2480, viewportHeight: 160}));
+        scrollToOffset.mockClear();
+
+        // When the reader drags the list, and its first scroll event lands exactly on the end of the taller viewport.
+        result.current.finishViewportCorrection();
+        const isDraggedEventDeferred = result.current.deferScrollUntilViewportCorrected(createScrollEvent({offset: 2300, contentHeight: 2480, viewportHeight: 160}));
+
+        // Then the list does not mistake the drag for the browser moving the offset back.
+        expect(isDraggedEventDeferred).toBe(false);
+        expect(scrollToOffset).not.toHaveBeenCalled();
+    });
+
     it('keeps the content at the bottom edge for a reader above the end when the offset moved before the resize', () => {
         // Given a reader 100 pixels above the end with the keyboard open.
         jest.mocked(ReactNavigation.useIsFocused).mockReturnValue(true);
         const state = {scroll: 2200, scrollLength: 180, contentLength: 2480};
         const scrollToOffset = jest.fn();
         const legendListRef = {current: createMock<LegendListRef>({getState: () => createMock<ReturnType<LegendListRef['getState']>>(state), scrollToOffset})};
-        const {result} = renderHook(() => useWebViewportBottomAnchor({legendListRef, listData: [], listID: 'chat', shouldBeAlignedToTop: false}));
+        const {result} = renderHook(() => useWebViewportBottomAnchor({legendListRef, listData: [], shouldBeAlignedToTop: false}));
         act(() => result.current.startViewportAnchor());
 
         // When the keyboard closes, and the browser has already clamped the offset into the taller viewport's range.

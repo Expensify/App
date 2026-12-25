@@ -13,7 +13,7 @@ import {useEffect, useRef} from 'react';
 
 import type {ScrollEvent, UseViewportBottomAnchorParams, ViewportBottomAnchor} from './types';
 
-type UseViewportBottomScrollCorrectionParams = Pick<UseViewportBottomAnchorParams, 'legendListRef' | 'listData' | 'listID'>;
+type UseViewportBottomScrollCorrectionParams = Pick<UseViewportBottomAnchorParams, 'legendListRef' | 'listData'>;
 
 // Native reports a viewport correction within a few frames. Scroll events deferred while waiting for it are
 // replayed after this delay, so a correction that native never reports cannot hold them back for longer.
@@ -38,20 +38,31 @@ type ViewportAnchor = {
     awaitingScroll?: boolean;
 };
 
-function useViewportBottomScrollCorrection({legendListRef, listData, listID}: UseViewportBottomScrollCorrectionParams): Omit<ViewportBottomAnchor, 'renderScrollComponent'> {
+/**
+ * A correction that moved the offset past the end of the taller viewport. At the next input, Chrome on Android can move
+ * the offset back to that end without the reader scrolling, which leaves the list short of its end.
+ */
+type ClampedCorrection = {
+    previousMaxOffset: number;
+    offset: number;
+};
+
+function useViewportBottomScrollCorrection({legendListRef, listData}: UseViewportBottomScrollCorrectionParams): Omit<ViewportBottomAnchor, 'renderScrollComponent'> {
     const viewportAnchorRef = useRef<ViewportAnchor | undefined>(undefined);
     const viewportCorrectionTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
     const deferredScrollEventRef = useRef<ScrollEvent | undefined>(undefined);
+    const clampedCorrectionRef = useRef<ClampedCorrection | undefined>(undefined);
 
     useEffect(
         () => () => {
-            // A remounted list must not wait for, or replay, scroll events of the list it replaces.
+            // An unmounted list must not wait for, or replay, scroll events after it is gone.
             clearTimeout(viewportCorrectionTimeoutRef.current);
             viewportCorrectionTimeoutRef.current = undefined;
             deferredScrollEventRef.current = undefined;
             viewportAnchorRef.current = undefined;
+            clampedCorrectionRef.current = undefined;
         },
-        [listID],
+        [],
     );
 
     const recordViewportBottom = (height: number, bottom: number, awaitingScroll = false) => {
@@ -78,8 +89,8 @@ function useViewportBottomScrollCorrection({legendListRef, listData, listID}: Us
         return rowTop === undefined || viewport.rowTop === undefined ? viewport.bottom : viewport.bottom + rowTop - viewport.rowTop;
     };
 
-    /** Stops waiting for native to report a correction, for example because the reader starts dragging. */
-    const finishViewportCorrection = () => {
+    /** Stops waiting for native to report a correction, but keeps a correction the browser can still move back. */
+    const stopAwaitingViewportCorrection = () => {
         clearTimeout(viewportCorrectionTimeoutRef.current);
         viewportCorrectionTimeoutRef.current = undefined;
         deferredScrollEventRef.current = undefined;
@@ -88,15 +99,40 @@ function useViewportBottomScrollCorrection({legendListRef, listData, listID}: Us
         }
     };
 
+    /** Stops correcting the offset, for example because the reader starts dragging. */
+    const finishViewportCorrection = () => {
+        stopAwaitingViewportCorrection();
+        // The reader can drag the list to the end of the taller viewport, which is not the browser moving it back.
+        clampedCorrectionRef.current = undefined;
+    };
+
     /** Anchors the current bottom edge once LegendList has positioned the list. */
     const startViewportAnchor = () => {
         const state = legendListRef.current?.getState();
         viewportAnchorRef.current = undefined;
+        clampedCorrectionRef.current = undefined;
         if (state) {
             // A chat that returns from behind a thread is still hidden here. LegendList keeps following the end of the
             // hidden scroller, which has no height, so the offset and the row at the bottom edge read as the top of the chat.
             recordViewportBottom(state.scrollLength, state.scroll + state.scrollLength).isFollowingEnd = state.isFollowingEnd;
         }
+    };
+
+    /** Applies a correction again once when the browser moved the offset back to the end of the taller viewport. */
+    const restoreClampedCorrection = (scrollOffset: number) => {
+        const clampedCorrection = clampedCorrectionRef.current;
+        if (!clampedCorrection) {
+            return false;
+        }
+        const isClampedToPreviousEnd = Math.abs(scrollOffset - clampedCorrection.previousMaxOffset) <= 1;
+        // Any other offset than the corrected one means something else moved the list, such as the reader.
+        if (isClampedToPreviousEnd || Math.abs(scrollOffset - clampedCorrection.offset) > 1) {
+            clampedCorrectionRef.current = undefined;
+        }
+        if (isClampedToPreviousEnd) {
+            legendListRef.current?.scrollToOffset({offset: clampedCorrection.offset, animated: false});
+        }
+        return isClampedToPreviousEnd;
     };
 
     /**
@@ -115,10 +151,14 @@ function useViewportBottomScrollCorrection({legendListRef, listData, listID}: Us
             if (!isCorrectionReported) {
                 // Until then, native can report offsets from earlier keyboard frames. The newest event is replayed
                 // if the correction is never reported, so nothing it carries is lost.
-                deferredScrollEventRef.current = event;
+                // React Native reuses a scroll event once its handler returns, so keep a copy.
+                deferredScrollEventRef.current = {...event};
                 return true;
             }
-            finishViewportCorrection();
+            stopAwaitingViewportCorrection();
+        }
+        if (matchesViewport && restoreClampedCorrection(contentOffset.y)) {
+            return true;
         }
         if (matchesViewport) {
             recordViewportBottom(viewport.height, bottom);
@@ -152,13 +192,15 @@ function useViewportBottomScrollCorrection({legendListRef, listData, listID}: Us
         const shouldFollowEnd = !isListAtEnd && !!viewport.isFollowingEnd;
         const offset = shouldKeepEnd || shouldFollowEnd ? maxOffset : Math.max(0, Math.min(getAnchoredViewportBottom(viewport) - height, maxOffset));
         const shouldCorrectOffset = offset !== state.scroll;
+        const previousMaxOffset = Math.max(0, state.contentLength - viewport.height);
+        clampedCorrectionRef.current = offset > previousMaxOffset + 1 ? {previousMaxOffset, offset} : undefined;
         // Consecutive keyboard frames can arrive before native scrolling reports the previous correction.
         recordViewportBottom(height, offset + height, shouldCorrectOffset || !!viewport.awaitingScroll);
         if (shouldCorrectOffset) {
             clearTimeout(viewportCorrectionTimeoutRef.current);
             viewportCorrectionTimeoutRef.current = setTimeout(() => {
                 const deferredScrollEvent = deferredScrollEventRef.current;
-                finishViewportCorrection();
+                stopAwaitingViewportCorrection();
                 if (deferredScrollEvent) {
                     replayScrollEvent(deferredScrollEvent);
                 }

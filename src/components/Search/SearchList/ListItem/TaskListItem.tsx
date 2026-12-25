@@ -2,7 +2,6 @@ import FSClassView from '@components/FSClassView';
 import useIsSearchRowFocused from '@components/Search/hooks/useIsSearchRowFocused';
 import {useRowSelection} from '@components/Search/SearchSelectionProvider';
 import ListItemComposed from '@components/SelectionList/ListItemComposed';
-import type {ListItem} from '@components/SelectionList/types';
 
 import useLayoutSpacing from '@hooks/useLayoutSpacing';
 import useOnyx from '@hooks/useOnyx';
@@ -13,6 +12,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import FS from '@libs/Fullstory';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
+import {isTaskListItemType} from '@libs/SearchUIUtils';
 
 import variables from '@styles/variables';
 
@@ -20,7 +20,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 
 import React from 'react';
 
-import type {TaskListItemProps, TaskListItemType} from './types';
+import type {SearchListItem, TaskListItemProps, TaskListItemType} from './types';
 
 import TaskListItemRow from './TaskListItemRow';
 
@@ -28,7 +28,20 @@ import TaskListItemRow from './TaskListItemRow';
  * A task row in search results showing date, title, description, creator, assignee,
  * and a complete/completed badge action.
  */
-function TaskListItem<TItem extends ListItem>({
+function TaskListItem({item, ...props}: TaskListItemProps<SearchListItem>) {
+    // The task list only renders task rows here. Any other row has no task to show.
+    if (!isTaskListItemType(item)) {
+        return null;
+    }
+    return (
+        <TaskListItemInner
+            {...props}
+            item={item}
+        />
+    );
+}
+
+function TaskListItemInner({
     item,
     showTooltip,
     isDisabled,
@@ -38,15 +51,15 @@ function TaskListItem<TItem extends ListItem>({
     onLongPressRow,
     shouldSyncFocus,
     isLastItem,
-}: TaskListItemProps<TItem>) {
+    delegateAccountID,
+}: Omit<TaskListItemProps<SearchListItem>, 'item'> & {item: TaskListItemType}) {
     const isFocused = useIsSearchRowFocused(item.keyForList);
-    const taskItem = item as unknown as TaskListItemType;
-    const parentReportID = taskItem?.parentReportID;
+    const parentReportID = item.parentReportID;
     // The task is masked like the chat it belongs to, so the row reads that chat itself and keeps only its class
     const [fsClass] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(parentReportID)}`, {selector: FS.getChatFSClass});
     const liveParentReportAttributeName = useReportName(parentReportID);
     const liveTaskItem: TaskListItemType =
-        liveParentReportAttributeName && liveParentReportAttributeName !== taskItem.parentReportName ? {...taskItem, parentReportName: liveParentReportAttributeName} : taskItem;
+        liveParentReportAttributeName && liveParentReportAttributeName !== item.parentReportName ? {...item, parentReportName: liveParentReportAttributeName} : item;
     const styles = useThemeStyles();
     const {pageGutterMargin} = useLayoutSpacing();
     const StyleUtils = useStyleUtils();
@@ -100,6 +113,7 @@ function TaskListItem<TItem extends ListItem>({
                 <TaskListItemRow
                     item={liveTaskItem}
                     showTooltip={showTooltip}
+                    delegateAccountID={delegateAccountID}
                 />
             </FSClassView>
         </ListItemComposed>

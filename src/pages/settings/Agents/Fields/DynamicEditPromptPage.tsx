@@ -20,6 +20,7 @@ import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {updateAgentPrompt} from '@libs/actions/Agent';
+import isHTMLElement from '@libs/isHTMLElement';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
@@ -81,24 +82,29 @@ function DynamicEditPromptPage({route, navigation}: DynamicEditPromptPageProps) 
         Navigation.goBack(backPath);
     };
 
-    useKeyboardShortcut(CONST.KEYBOARD_SHORTCUTS.CTRL_ENTER, (e) => {
-        if (Platform.OS !== 'web') {
-            return;
-        }
+    useKeyboardShortcut(
+        CONST.KEYBOARD_SHORTCUTS.CTRL_ENTER,
+        (e) => {
+            if (Platform.OS !== 'web') {
+                return;
+            }
 
-        const textarea = e?.target as HTMLTextAreaElement;
+            // The prompt editor keeps its text in `value`. Without a focused field like it there is no prompt to save, so the browser keeps the key.
+            const field = e?.target;
+            if (!isHTMLElement(field) || !('value' in field) || typeof field.value !== 'string') {
+                return;
+            }
+            e?.preventDefault();
 
-        if (!textarea) {
-            return;
-        }
+            const errors = validate({[INPUT_IDS.PROMPT]: field.value.trim()});
+            if (Object.keys(errors).length > 0) {
+                return;
+            }
 
-        const errors = validate({[INPUT_IDS.PROMPT]: textarea.value.trim()});
-        if (Object.keys(errors).length > 0) {
-            return;
-        }
-
-        handleSubmit({[INPUT_IDS.PROMPT]: textarea.value.trim()});
-    });
+            handleSubmit({[INPUT_IDS.PROMPT]: field.value.trim()});
+        },
+        {shouldPreventDefault: false},
+    );
 
     return (
         <ScreenWrapper

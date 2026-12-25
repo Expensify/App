@@ -9,6 +9,9 @@ import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
 import {Str} from 'expensify-common';
 
+import type {VisibleToPatches} from './MemberVisibilityUtils';
+
+import {getMemberVisibilityPatches, getMemberVisibleNames, isVisibleToMember} from './MemberVisibilityUtils';
 import StringUtils from './StringUtils';
 import {containsHtmlTag} from './ValidationUtils';
 
@@ -48,9 +51,7 @@ function getEnabledCategoriesCount(policyCategories: PolicyCategories | undefine
  * Returns the names of the enabled categories the member can use: those visible to everyone, or to the member explicitly.
  */
 function getMemberVisibleCategoryNames(policyCategories: PolicyCategories | undefined, accountID: number): string[] {
-    return Object.values(policyCategories ?? {})
-        .filter((policyCategory) => policyCategory.enabled && isCategoryVisibleToMember(policyCategory, accountID))
-        .map((policyCategory) => policyCategory.name);
+    return getMemberVisibleNames(policyCategories, accountID);
 }
 
 /**
@@ -118,21 +119,11 @@ function getMembersWithoutVisibleCategories(policyCategories: PolicyCategories |
     });
 }
 
-type CategoryVisibleToPatches = {
-    /** Merged into the category's visibleTo to make the change. null opens the category to everyone */
-    optimisticVisibleTo: Record<string, boolean | null> | null;
-
-    /** Merged into the category's visibleTo to undo the change */
-    failureVisibleTo: Record<string, boolean | null> | null;
-};
+type CategoryVisibleToPatches = VisibleToPatches;
 
 /**
  * Works out how each enabled category's visibleTo changes so the given members can use exactly the selected
  * categories, keyed by category name. Categories that don't change are left out.
- *
- * visibleTo is merged, so an existing restriction is changed by patching only the members that move: true adds a
- * member and null removes one. A category open to everyone is restricted to every other workspace member when the
- * given members lose access to it. The failure patch is the inverse, so it puts back exactly what was there.
  */
 function getMemberCategoryVisibilityPatches(
     policyCategories: PolicyCategories | undefined,
@@ -140,36 +131,7 @@ function getMemberCategoryVisibilityPatches(
     selectedCategoryNames: string[],
     policyMemberAccountIDs: number[],
 ): Record<string, CategoryVisibleToPatches> {
-    const selectedCategories = new Set(selectedCategoryNames);
-    const changingAccountIDs = new Set(accountIDs);
-    const everyOtherMemberVisibleTo = Object.fromEntries(policyMemberAccountIDs.filter((accountID) => !changingAccountIDs.has(accountID)).map((accountID) => [accountID, true]));
-    const patches: Record<string, CategoryVisibleToPatches> = {};
-
-    for (const category of Object.values(policyCategories ?? {})) {
-        if (!category.enabled) {
-            continue;
-        }
-
-        const previousVisibleTo = category.visibleTo;
-        const shouldBeVisible = selectedCategories.has(category.name);
-        if (!previousVisibleTo) {
-            if (!shouldBeVisible) {
-                patches[category.name] = {optimisticVisibleTo: {...everyOtherMemberVisibleTo}, failureVisibleTo: null};
-            }
-            continue;
-        }
-
-        const changedAccountIDs = accountIDs.filter((accountID) => !!previousVisibleTo[accountID] !== shouldBeVisible);
-        if (changedAccountIDs.length === 0) {
-            continue;
-        }
-        patches[category.name] = {
-            optimisticVisibleTo: Object.fromEntries(changedAccountIDs.map((accountID) => [accountID, shouldBeVisible ? true : null])),
-            failureVisibleTo: Object.fromEntries(changedAccountIDs.map((accountID) => [accountID, shouldBeVisible ? null : true])),
-        };
-    }
-
-    return patches;
+    return getMemberVisibilityPatches(policyCategories, accountIDs, selectedCategoryNames, policyMemberAccountIDs);
 }
 
 function isCategoryMissing(category: string | undefined): boolean {
@@ -184,7 +146,18 @@ function isCategoryMissing(category: string | undefined): boolean {
  * Returns true when the category is visible to everyone or to this member.
  */
 function isCategoryVisibleToMember(policyCategory: PolicyCategory | undefined, accountID: number): boolean {
-    return !!policyCategory && (!policyCategory.visibleTo || !!policyCategory.visibleTo[accountID]);
+    return isVisibleToMember(policyCategory, accountID);
+}
+
+/**
+ * The categories among `categoryNames` whose member visibility can be changed. The server rejects a change on a disabled
+ * category. A pending enabled change means unchecking every member just disabled it, so it still counts while that saves.
+ */
+function getCategoryNamesWithEditableVisibility(policyCategories: PolicyCategories | undefined, categoryNames: string[]): string[] {
+    return categoryNames.filter((name) => {
+        const category = policyCategories?.[name];
+        return !!category && (category.enabled || !!category.pendingFields?.enabled);
+    });
 }
 
 /**
@@ -441,6 +414,7 @@ export {
     getDisabledCategoryKey,
     canCreateCategoryFromSearch,
     isCategoryVisibleToMember,
+    getCategoryNamesWithEditableVisibility,
     getMemberDefaultCategory,
 };
 export type {CategoryVisibleToPatches};
