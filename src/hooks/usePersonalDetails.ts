@@ -3,7 +3,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import {accountIDsForLoginsSelector, personalDetailsForLoginsSelector, personalDetailsListSelector, personalDetailsSelector} from '@src/selectors/PersonalDetails';
 import type {PersonalDetails, PersonalDetailsList} from '@src/types/onyx';
 
-import type {OnyxEntry, UseOnyxResult} from 'react-native-onyx';
+import type {OnyxEntry, OnyxStateView, UseOnyxResult} from 'react-native-onyx';
 
 // We need direct access to useOnyx from react-native-onyx to read the live personal details list instead of the search snapshot
 // eslint-disable-next-line no-restricted-imports
@@ -65,6 +65,10 @@ function useAllPersonalDetailsWithoutSnapshots<TReturn>(selector?: (value: Perso
     return useOnyxWithoutSnapshots(ONYXKEYS.PERSONAL_DETAILS_LIST, {selector});
 }
 
+function selectAllPersonalDetails(state: OnyxStateView): OnyxEntry<PersonalDetailsList> {
+    return state[ONYXKEYS.PERSONAL_DETAILS_LIST];
+}
+
 // Live list, so attendees on Search show current names and avatars like everywhere else
 function usePersonalDetailsForLogins(logins: Array<string | undefined>) {
     return useAllPersonalDetailsWithoutSnapshots(personalDetailsForLoginsSelector(logins));
@@ -74,4 +78,12 @@ function useAccountIDsForLogins(logins: Array<string | undefined>) {
     return useAllPersonalDetailsWithoutSnapshots(accountIDsForLoginsSelector(logins));
 }
 
-export {usePersonalDetail, usePersonalDetailsByIDs, useAllPersonalDetails, useAllPersonalDetailsWithoutSnapshots, usePersonalDetailsForLogins, useAccountIDsForLogins};
+export {
+    usePersonalDetail,
+    usePersonalDetailsByIDs,
+    useAllPersonalDetails,
+    useAllPersonalDetailsWithoutSnapshots,
+    usePersonalDetailsForLogins,
+    useAccountIDsForLogins,
+    selectAllPersonalDetails,
+};

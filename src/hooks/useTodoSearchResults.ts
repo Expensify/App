@@ -11,12 +11,11 @@ import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
+import {shallowEqual} from 'fast-equals';
 import {useState} from 'react';
-// We need direct access to useOnyx from react-native-onyx to avoid reading search snapshots instead of live to-do data
-// eslint-disable-next-line no-restricted-imports
-import {useOnyx} from 'react-native-onyx';
 
-import {useAllPersonalDetailsWithoutSnapshots} from './usePersonalDetails';
+import useOnyxState from './useOnyxState';
+import {selectAllPersonalDetails} from './usePersonalDetails';
 
 type TodoSearchResultsData = SearchResults['data'];
 
@@ -190,24 +189,46 @@ function useTodoSearchResults(
     footerTotal: SearchFooterTotal | undefined,
     serverSearch: SearchResults['search'] | undefined,
 ): {data: TodoSearchResultsData; metadata: TodoMetadata} | undefined {
-    const [allReports] = useOnyx(ONYXKEYS.COLLECTION.REPORT);
-    const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
-    const [allReportNameValuePairs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS);
-    const [allTransactions] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION);
-    const [allReportActions] = useOnyx(ONYXKEYS.COLLECTION.REPORT_ACTIONS);
-    const [allReportMetadata] = useOnyx(ONYXKEYS.COLLECTION.REPORT_METADATA);
-    const [bankAccountList] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
-    const [session] = useOnyx(ONYXKEYS.SESSION);
-    const [personalDetailsList] = useAllPersonalDetailsWithoutSnapshots();
-    const [allTransactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
-    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
-    const [approvalRulesByPolicyID] = useOnyx(ONYXKEYS.DERIVED.RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID);
+    const liveInputs = useOnyxState(
+        (state) =>
+            searchKey
+                ? {
+                      allReports: state[ONYXKEYS.COLLECTION.REPORT],
+                      allPolicies: state[ONYXKEYS.COLLECTION.POLICY],
+                      allReportNameValuePairs: state[ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS],
+                      allTransactions: state[ONYXKEYS.COLLECTION.TRANSACTION],
+                      allReportActions: state[ONYXKEYS.COLLECTION.REPORT_ACTIONS],
+                      allReportMetadata: state[ONYXKEYS.COLLECTION.REPORT_METADATA],
+                      bankAccountList: state[ONYXKEYS.BANK_ACCOUNT_LIST],
+                      session: state[ONYXKEYS.SESSION],
+                      personalDetailsList: selectAllPersonalDetails(state),
+                      allTransactionViolations: state[ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS],
+                      rules: state[ONYXKEYS.COLLECTION.RULE],
+                      approvalRulesByPolicyID: state[ONYXKEYS.DERIVED.RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID],
+                  }
+                : undefined,
+        {shouldUseLiveData: true, selectorEquality: shallowEqual},
+    );
     const [seenReportIDsBySearchKey, setSeenReportIDsBySearchKey] = useState<SeenReportIDsBySearchKey>({});
 
-    if (!searchKey) {
+    if (!searchKey || !liveInputs) {
         return undefined;
     }
 
+    const {
+        allReports,
+        allPolicies,
+        allReportNameValuePairs,
+        allTransactions,
+        allReportActions,
+        allReportMetadata,
+        bankAccountList,
+        session,
+        personalDetailsList,
+        allTransactionViolations,
+        rules,
+        approvalRulesByPolicyID,
+    } = liveInputs;
     const userAccountID = session?.accountID ?? CONST.DEFAULT_NUMBER_ID;
     const login = personalDetailsList?.[userAccountID]?.login ?? session?.email ?? '';
     // The grouped approval rules are computed after the rules, and never when there are none, so wait for them only when there are rules.

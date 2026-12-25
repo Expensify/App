@@ -2,6 +2,7 @@ import {act, renderHook} from '@testing-library/react-native';
 
 import {SearchResultsContext} from '@components/Search/SearchContextDefinitions';
 import SearchResultsProvider from '@components/Search/SearchResultsProvider';
+import type {SearchQueryContextValue} from '@components/Search/types';
 
 import {getSuggestedSearches} from '@libs/SearchSuggestionUtils';
 
@@ -29,12 +30,13 @@ const EXPENSE_AMOUNT = 1000;
 const suggestedSearches = getSuggestedSearches(CURRENT_USER_ACCOUNT_ID);
 const draftsQueryJSON = suggestedSearches[CONST.SEARCH.SEARCH_KEYS.SUBMIT].searchQueryJSON;
 
-const mockQueryContext = {
+const draftsQueryContext = {
     currentSearchHash: draftsQueryJSON?.hash ?? CONST.DEFAULT_NUMBER_ID,
     currentSearchKey: CONST.SEARCH.SEARCH_KEYS.SUBMIT,
     currentSearchQueryJSON: draftsQueryJSON,
     suggestedSearches,
 };
+const mockQueryContext: Pick<SearchQueryContextValue, keyof typeof draftsQueryContext> = {...draftsQueryContext};
 jest.mock('@components/Search/SearchContext', () => ({
     useSearchQueryContext: () => mockQueryContext,
 }));
@@ -178,7 +180,7 @@ describe('SearchResultsProvider live to-do report count', () => {
     });
 
     beforeEach(async () => {
-        mockQueryContext.currentSearchQueryJSON = draftsQueryJSON;
+        Object.assign(mockQueryContext, draftsQueryContext);
         await Onyx.clear();
         await waitForBatchedUpdates();
     });
@@ -220,6 +222,30 @@ describe('SearchResultsProvider live to-do report count', () => {
         // Then "Select all" counts every matching report, not only the three on the device
         expect(result.current.shouldUseLiveData).toBe(true);
         expectFigures(result, SERVER_REPORT_COUNT, DRAFT_REPORT_IDS.length);
+    });
+
+    it('keeps seen drafts and reads current live data after switching back from a snapshot search', async () => {
+        // Given the live Drafts list has shown every draft this device holds
+        const {result, rerender} = await renderDrafts();
+        expectFigures(result, SERVER_REPORT_COUNT, DRAFT_REPORT_IDS.length);
+
+        // When Expenses opens with its own snapshot and a listed draft is submitted while that search is active
+        const expensesQuery = suggestedSearches[CONST.SEARCH.SEARCH_KEYS.EXPENSES].searchQueryJSON;
+        const expensesHash = expensesQuery?.hash ?? CONST.DEFAULT_NUMBER_ID;
+        await Onyx.set(`${ONYXKEYS.COLLECTION.SNAPSHOT}${expensesHash}`, {...draftsSnapshot, search: {...draftsSnapshot.search, hash: expensesHash, count: 99}});
+        mockQueryContext.currentSearchHash = expensesHash;
+        mockQueryContext.currentSearchKey = CONST.SEARCH.SEARCH_KEYS.EXPENSES;
+        mockQueryContext.currentSearchQueryJSON = expensesQuery;
+        rerender({});
+        await submitDraft(firstDraftReportID);
+        expect(result.current.shouldUseLiveData).toBe(false);
+        expect(result.current.currentSearchResults?.search.count).toBe(99);
+
+        // Then returning to Drafts reads the updated store and subtracts the draft that had been seen
+        Object.assign(mockQueryContext, draftsQueryContext);
+        rerender({});
+        expect(result.current.shouldUseLiveData).toBe(true);
+        expectFigures(result, SERVER_REPORT_COUNT - 1, DRAFT_REPORT_IDS.length - 1);
     });
 
     it('keeps a counted report this device never lists on the count, such as one its own rules hide', async () => {
