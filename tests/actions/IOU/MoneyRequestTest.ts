@@ -1377,6 +1377,28 @@ describe('MoneyRequest', () => {
             expect(Split.planDistanceRequest).toHaveBeenCalledWith(expect.objectContaining({existingTransactionDraft}));
         });
 
+        it('tracks the distance expense with the given draft transaction when skipping confirmation', () => {
+            // Given a draft transaction for a tracked distance expense that skips confirmation
+            const existingTransactionDraft = {...fakeTransaction, transactionID: CONST.IOU.OPTIMISTIC_TRANSACTION_ID};
+
+            // When the distance step submits it
+            handleMoneyRequestStepDistanceNavigation({
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                ...baseParams,
+                existingTransactionDraft,
+                shouldSkipConfirmation: true,
+                manualDistance: 20,
+                iouType: CONST.IOU.TYPE.TRACK,
+                draftTransactionIDs: [baseParams.transactionID],
+                delegateAccountID: undefined,
+                getCurrencySymbol: getCurrencySymbolLocal,
+                policyDraft: undefined,
+            });
+
+            // Then the expense is tracked with that draft, which it is built from when its own transaction is missing
+            expect(TrackExpense.trackExpense).toHaveBeenCalledWith(expect.objectContaining({existingTransactionDraft}));
+        });
+
         it('plans the skip-confirm distance request with the given current user details', () => {
             // Given current user details with a display name and avatar, and a submit distance expense that skips confirmation
             const currentUserPersonalDetails = {...baseParams.currentUserPersonalDetails, displayName: 'Distance User', avatar: 'https://example.com/distance-user.png'};
