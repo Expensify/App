@@ -454,6 +454,52 @@ describe('createCopySettingsEligibleTargetsSelector', () => {
         expect(result).toHaveLength(0);
     });
 
+    it.each([undefined, CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE])('excludes archived destinations with pendingAction %s', (pendingAction) => {
+        // Given the only other paid admin workspace is archived, including while archival is still pending
+        const policies = {
+            [`${P}p1`]: makePolicy({employeeList: {[adminLogin]: {role: CONST.POLICY.ROLE.ADMIN}}}),
+            [`${P}p2`]: makePolicy({id: 'p2', archivedDate: '2026-12-18 12:00:00', pendingAction, employeeList: {[adminLogin]: {role: CONST.POLICY.ROLE.ADMIN}}}),
+        };
+
+        // When the workspace menu checks whether another destination exists
+        const result = createCopySettingsEligibleTargetsSelector(adminLogin)(policies);
+
+        // Then only the source remains, so an archived workspace cannot enable Copy settings
+        expect(result).toEqual(['p1']);
+    });
+
+    it('retains other active destinations, including workspaces with unrelated pending updates', () => {
+        // Given an archived workspace alongside two active admin workspaces
+        const policies = {
+            [`${P}p1`]: makePolicy({employeeList: {[adminLogin]: {role: CONST.POLICY.ROLE.ADMIN}}}),
+            [`${P}p2`]: makePolicy({id: 'p2', archivedDate: '2026-12-18 12:00:00', employeeList: {[adminLogin]: {role: CONST.POLICY.ROLE.ADMIN}}}),
+            [`${P}p3`]: makePolicy({id: 'p3', pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE, employeeList: {[adminLogin]: {role: CONST.POLICY.ROLE.ADMIN}}}),
+        };
+
+        // When the menu looks for eligible destinations
+        const result = createCopySettingsEligibleTargetsSelector(adminLogin)(policies);
+
+        // Then the other active workspace still enables copying, even before its update completes
+        expect(result).toEqual(['p1', 'p3']);
+    });
+
+    it('restores destination eligibility when archival is rolled back or the workspace is unarchived', () => {
+        // Given an archived destination that must not enable copying
+        const selectTargets = createCopySettingsEligibleTargetsSelector(adminLogin);
+        const destination = makePolicy({id: 'p2', archivedDate: '2026-12-18 12:00:00', employeeList: {[adminLogin]: {role: CONST.POLICY.ROLE.ADMIN}}});
+        const policies = {
+            [`${P}p1`]: makePolicy({employeeList: {[adminLogin]: {role: CONST.POLICY.ROLE.ADMIN}}}),
+            [`${P}p2`]: destination,
+        };
+        expect(selectTargets(policies)).toEqual(['p1']);
+
+        // When rollback or unarchiving clears archivedDate
+        const result = selectTargets({...policies, [`${P}p2`]: {...destination, archivedDate: undefined}});
+
+        // Then the same selector exposes the restored destination without requiring a new subscription
+        expect(result).toEqual(['p1', 'p2']);
+    });
+
     it('returns an empty array when policies is undefined', () => {
         const result = createCopySettingsEligibleTargetsSelector(adminLogin)(undefined);
         expect(result).toEqual([]);
