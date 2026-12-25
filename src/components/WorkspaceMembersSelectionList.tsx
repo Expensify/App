@@ -42,9 +42,12 @@ type WorkspaceMembersSelectionListProps = {
     policyID: string;
     selectedApprover: string;
     setApprover: (email: string) => void;
+
+    /** Text of an option listed above the members that stands for no specific member. Picking it passes an empty email */
+    anyoneOptionText?: string;
 };
 
-function WorkspaceMembersSelectionList({policyID, selectedApprover, setApprover}: WorkspaceMembersSelectionListProps) {
+function WorkspaceMembersSelectionList({policyID, selectedApprover, setApprover, anyoneOptionText}: WorkspaceMembersSelectionListProps) {
     const icons = useMemoizedLazyExpensifyIcons(['FallbackAvatar']);
     const {translate, localeCompare} = useLocalize();
     const {didScreenTransitionEnd} = useScreenWrapperTransitionStatus();
@@ -98,8 +101,12 @@ function WorkspaceMembersSelectionList({policyID, selectedApprover, setApprover}
         }
     }
 
-    const sortedApprovers = sortAlphabetically(approvers, 'text', localeCompare);
-    const orderedApprovers = moveInitialSelectionToTop(sortedApprovers, initialSelectedApprovers);
+    const anyoneOptions: SelectionListApprover[] = anyoneOptionText
+        ? [{text: anyoneOptionText, alternateText: '', keyForList: CONST.SEARCH.NONE_OPTION_KEY, value: '', isSelected: !selectedApprover, login: '', icons: []}]
+        : [];
+    const sortedMembers = sortAlphabetically(approvers, 'text', localeCompare);
+    const sortedApprovers = [...anyoneOptions, ...sortedMembers];
+    const orderedApprovers = [...anyoneOptions, ...moveInitialSelectionToTop(sortedMembers, initialSelectedApprovers)];
     const searchSourceApprovers = debouncedSearchTerm ? sortedApprovers : orderedApprovers;
     const filteredApprovers = tokenizedSearch(searchSourceApprovers, getSearchValueForPhoneOrEmail(debouncedSearchTerm, countryCode), (approver) => [
         approver.text ?? '',

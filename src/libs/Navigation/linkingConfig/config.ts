@@ -1190,6 +1190,21 @@ const config: LinkingOptions<RootNavigatorParamList>['config'] = {
                         [SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_FORK]: {
                             path: ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_FORK.route,
                         },
+                        [SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_TEST]: {
+                            path: ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_TEST.route,
+                        },
+                        [SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_TEST_SUBMITTER]: {
+                            path: ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_TEST_SUBMITTER.route,
+                        },
+                        [SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_TEST_AMOUNT]: {
+                            path: ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_TEST_AMOUNT.route,
+                        },
+                        [SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_TEST_CATEGORY]: {
+                            path: ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_TEST_CATEGORY.route,
+                        },
+                        [SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_TEST_TAG]: {
+                            path: ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_TEST_TAG.route,
+                        },
                         [SCREENS.WORKSPACE.DYNAMIC_WORKSPACE_INVITE_MESSAGE]: DYNAMIC_ROUTES.WORKSPACE_INVITE_MESSAGE.path,
                         [SCREENS.WORKSPACE.DYNAMIC_WORKSPACE_INVITE_MESSAGE_ROLE]: DYNAMIC_ROUTES.WORKSPACE_INVITE_MESSAGE_ROLE.path,
                         [SCREENS.WORKSPACE.DYNAMIC_WORKSPACE_INVITE_MESSAGE_CATEGORY_VISIBILITY]: DYNAMIC_ROUTES.WORKSPACE_INVITE_MESSAGE_CATEGORY_VISIBILITY.path,

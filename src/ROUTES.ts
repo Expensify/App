@@ -3861,6 +3861,26 @@ const ROUTES = {
         route: 'workspaces/:policyID/workflows/approvals/:firstApproverEmail/fork',
         getRoute: (policyID: string, firstApproverEmail: string) => `workspaces/${policyID}/workflows/approvals/${encodeURIComponent(firstApproverEmail)}/fork` as const,
     },
+    WORKSPACE_WORKFLOWS_APPROVALS_TEST: {
+        route: 'workspaces/:policyID/workflows/approvals/test',
+        getRoute: (policyID: string) => `workspaces/${policyID}/workflows/approvals/test` as const,
+    },
+    WORKSPACE_WORKFLOWS_APPROVALS_TEST_SUBMITTER: {
+        route: 'workspaces/:policyID/workflows/approvals/test/submitter',
+        getRoute: (policyID: string) => `workspaces/${policyID}/workflows/approvals/test/submitter` as const,
+    },
+    WORKSPACE_WORKFLOWS_APPROVALS_TEST_AMOUNT: {
+        route: 'workspaces/:policyID/workflows/approvals/test/amount',
+        getRoute: (policyID: string) => `workspaces/${policyID}/workflows/approvals/test/amount` as const,
+    },
+    WORKSPACE_WORKFLOWS_APPROVALS_TEST_CATEGORY: {
+        route: 'workspaces/:policyID/workflows/approvals/test/category',
+        getRoute: (policyID: string) => `workspaces/${policyID}/workflows/approvals/test/category` as const,
+    },
+    WORKSPACE_WORKFLOWS_APPROVALS_TEST_TAG: {
+        route: 'workspaces/:policyID/workflows/approvals/test/tag/:orderWeight',
+        getRoute: (policyID: string, orderWeight: number) => `workspaces/${policyID}/workflows/approvals/test/tag/${orderWeight}` as const,
+    },
     WORKSPACE_WORKFLOWS_PAYER: {
         route: 'workspaces/:policyID/workflows/payer',
         getRoute: (policyId: string) => `workspaces/${policyId}/workflows/payer` as const,

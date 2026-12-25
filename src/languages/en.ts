@@ -4057,6 +4057,12 @@ const translations = {
         loadMoreWorkflows: ({count}: {count: number}) => `Load ${count} more`,
         editWorkflowAction: 'Edit',
         findWorkflow: 'Find workflow',
+        testWorkflow: {
+            title: 'Test workflow',
+            description: 'Enter a sample of an expense below and you can see the workflow for that sample.',
+            anyone: 'Anyone',
+            reportAmount: 'Report amount',
+        },
         addApprovalTip: 'This default workflow applies to all members, unless a more specific workflow exists.',
         approver: 'Approver',
         addApprovalsDescription: 'Require additional approval before authorizing a payment.',
