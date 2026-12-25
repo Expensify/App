@@ -274,6 +274,8 @@ const policyDerivedSelector = (policies: OnyxCollection<Policy>) => {
         if (!policy) {
             continue;
         }
+        // Category is only offered when there is a group workspace to have categories. Pending join requests and workspaces
+        // pending delete don't count, but archived workspaces still do so old expenses can be filtered by category.
         if (!hasNonPersonalPolicies && isGroupPolicy(policy) && !policy.isJoinRequestPending && !isPendingDeletePolicy(policy)) {
             hasNonPersonalPolicies = true;
         }
