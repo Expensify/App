@@ -110,12 +110,6 @@ function useReportActionsNewActionLiveTail({
         openReportAtLiveTail();
     };
 
-    const leaveLinkForCachedNewestActions = () => {
-        liveTailJumpRef.current = {stage: 'await_prune'};
-        setTreatAsNoPaginationAnchor(true);
-        navigation.setParams({reportActionID: ''});
-    };
-
     const requestLiveTailJump = () => {
         // The side panel cannot clear its link, so a jump there would prune the linked page and keep the link.
         if (!linkedReportActionID || isInSidePanel) {
@@ -124,7 +118,9 @@ function useReportActionsNewActionLiveTail({
             return;
         }
         if (getIsOffline()) {
-            leaveLinkForCachedNewestActions();
+            // Offline the linked page cannot be loaded again, so leave the link without pruning that page from the cache.
+            liveTailJumpRef.current = {stage: 'idle'};
+            navigation.setParams({reportActionID: ''});
             setIsScrollToBottomEnabled(true);
             return;
         }
@@ -161,7 +157,9 @@ function useReportActionsNewActionLiveTail({
 
                 // Release the old pagination anchor so offline sends appear without waiting for openReport.
                 if (isOffline && linkedReportActionID && action?.actionName !== CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW) {
-                    leaveLinkForCachedNewestActions();
+                    liveTailJumpRef.current = {stage: 'await_prune'};
+                    setTreatAsNoPaginationAnchor(true);
+                    navigation.setParams({reportActionID: ''});
                 }
                 const index = sortedVisibleReportActions.findIndex((item) => item.reportActionID === action?.reportActionID);
                 if (action?.actionName === CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW) {

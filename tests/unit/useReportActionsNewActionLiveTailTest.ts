@@ -282,9 +282,13 @@ describe('useReportActionsNewActionLiveTail', () => {
         expect(mockPruneReportActionPages).not.toHaveBeenCalled();
     });
 
-    it('leaves an old message link offline for the cached newest messages without a request', () => {
-        // Given an offline chat at an old message, where there is no newest page to wait for
+    it('leaves an old message link offline for the cached newest messages without a request', async () => {
+        // Given an offline chat at an old message, whose page is cached apart from the newest page and cannot be loaded again
         const params = buildParams({linkedReportActionID: '2'});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS_PAGES}${params.reportID}`, [
+            [CONST.PAGINATION_START_ID, '1'],
+            ['2', CONST.PAGINATION_END_ID],
+        ]);
         const {result} = renderHook(() => useReportActionsNewActionLiveTail(params));
         const offlineStatus = jest.spyOn(NetworkState, 'getIsOffline').mockReturnValue(true);
 
@@ -293,10 +297,12 @@ describe('useReportActionsNewActionLiveTail', () => {
         offlineStatus.mockRestore();
         act(() => result.current.flushPendingScrollToBottom());
 
-        // Then the chat leaves the link at once and scrolls to the cached newest messages
+        // Then the chat leaves the link at once and scrolls to the cached newest messages,
+        // and keeps the old page so the link still shows the messages around it when reopened offline
         expect(mockOpenReport).not.toHaveBeenCalled();
         expect(mockNavigationSetParams.mock.calls).toEqual([[{reportActionID: ''}]]);
         expect(reportScrollManager.scrollToBottom).toHaveBeenCalledTimes(1);
+        expect(mockPruneReportActionPages).not.toHaveBeenCalled();
     });
 
     it('scrolls right away and requests the newest page when there is no link to leave', async () => {
