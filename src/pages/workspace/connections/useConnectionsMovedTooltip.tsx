@@ -35,16 +35,18 @@ function useConnectionsMovedTooltip(shouldShow: boolean, activeRoute: string | u
     const isFocused = useIsFocused();
     // On narrow layouts the workspace menu stays mounted under the page opened from it, so only show the tooltip while the menu itself is on screen.
     const isMenuVisible = !shouldUseNarrowLayout || isFocused;
-    const {shouldShowProductTrainingTooltip, hideProductTrainingTooltip} = useProductTrainingContext(CONST.PRODUCT_TRAINING_TOOLTIP_NAMES.CONNECTIONS_MOVED, shouldShow && isMenuVisible);
+    const {shouldShowProductTrainingTooltip, hideProductTrainingTooltip} = useProductTrainingContext(CONST.PRODUCT_TRAINING_TOOLTIP_NAMES.CONNECTIONS_MOVED, shouldShow);
+    const isTooltipOnScreen = shouldShowProductTrainingTooltip && isMenuVisible;
     const shownOnRouteRef = useRef<string | undefined>(undefined);
 
     useEffect(() => {
+        // Reaching Connections dismisses the tooltip even when the menu is covered, e.g. Connections opened from a link on a narrow layout
         if (shouldShowProductTrainingTooltip && isOnConnectionsPage) {
             shownOnRouteRef.current = undefined;
             dismissProductTraining(CONST.PRODUCT_TRAINING_TOOLTIP_NAMES.CONNECTIONS_MOVED);
             return;
         }
-        if (shouldShowProductTrainingTooltip && !shownOnRouteRef.current) {
+        if (isTooltipOnScreen && !shownOnRouteRef.current) {
             shownOnRouteRef.current = activeRoute;
         }
         const shownOnRoute = shownOnRouteRef.current;
@@ -53,7 +55,7 @@ function useConnectionsMovedTooltip(shouldShow: boolean, activeRoute: string | u
         }
         shownOnRouteRef.current = undefined;
         dismissProductTraining(CONST.PRODUCT_TRAINING_TOOLTIP_NAMES.CONNECTIONS_MOVED);
-    }, [activeRoute, isOnConnectionsPage, isWorkspacesTabFocused, shouldShowProductTrainingTooltip]);
+    }, [activeRoute, isOnConnectionsPage, isTooltipOnScreen, isWorkspacesTabFocused, shouldShowProductTrainingTooltip]);
 
     // Going back from the workspace removes the page without changing the route seen above
     useBeforeRemove(() => {
@@ -108,7 +110,7 @@ function useConnectionsMovedTooltip(shouldShow: boolean, activeRoute: string | u
         </View>
     );
 
-    return {shouldShowTooltip: shouldShowProductTrainingTooltip && !isOnConnectionsPage, hideTooltip, renderTooltipContent};
+    return {shouldShowTooltip: isTooltipOnScreen && !isOnConnectionsPage, hideTooltip, renderTooltipContent};
 }
 
 export default useConnectionsMovedTooltip;

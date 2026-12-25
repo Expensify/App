@@ -115,4 +115,31 @@ describe('useConnectionsMovedTooltip', () => {
         expect(result.current.shouldShowTooltip).toBe(true);
         expect(dismissProductTraining).not.toHaveBeenCalled();
     });
+
+    it('should dismiss the tooltip when Connections is opened directly on narrow layouts', () => {
+        // Given a narrow layout where Connections was opened directly, for example from an old /accounting link, so the workspace menu is mounted but covered
+        mockShouldUseNarrowLayout = true;
+        mockIsFocused = false;
+
+        // When the workspace menu renders
+        const {result} = renderHook(() => useConnectionsMovedTooltip(true, SCREENS.WORKSPACE.ACCOUNTING.ROOT, true, true));
+
+        // Then the tooltip stays hidden and is dismissed, so it does not show again when the user goes back to the menu after visiting Connections
+        expect(result.current.shouldShowTooltip).toBe(false);
+        expect(dismissProductTraining).toHaveBeenCalledWith(CONST.PRODUCT_TRAINING_TOOLTIP_NAMES.CONNECTIONS_MOVED);
+    });
+
+    it('should not dismiss the tooltip when leaving a page opened from the workspace menu on narrow layouts', () => {
+        // Given a narrow layout where Categories was opened directly, so the tooltip was never on screen
+        mockShouldUseNarrowLayout = true;
+        mockIsFocused = false;
+        const initialProps: {activeRoute: string} = {activeRoute: SCREENS.WORKSPACE.CATEGORIES};
+        const {rerender} = renderHook(({activeRoute}: {activeRoute: string}) => useConnectionsMovedTooltip(true, activeRoute, false, true), {initialProps});
+
+        // When the user moves on to another workspace page, such as Tags
+        rerender({activeRoute: SCREENS.WORKSPACE.TAGS});
+
+        // Then it is not dismissed, because the user has not seen it yet
+        expect(dismissProductTraining).not.toHaveBeenCalled();
+    });
 });
