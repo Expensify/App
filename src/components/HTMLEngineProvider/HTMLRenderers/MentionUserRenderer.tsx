@@ -115,7 +115,7 @@ function MentionUserLoginLink({tnode, currentUserPersonalDetails, ...props}: Men
     const accountID = usePersonalDetailsByLogins([login], (personalDetailsByLogins) => getAccountIDsByLogins([login], personalDetailsByLogins).at(0) ?? CONST.DEFAULT_NUMBER_ID);
 
     // The library types data as read only, but this deep copy is ours and its data setter writes to the copy only
-    const tnodeClone: Writable<TText> = cloneDeep(tnode);
+    const tnodeClone: Writable<TText, 'data'> = cloneDeep(tnode);
     // We need to replace tnode.data here because we will pass it to TNodeChildrenRenderer
     const shortMention = getShortMentionIfFound(login, htmlAttributeAccountID, currentUserPersonalDetails) ?? '';
     tnodeClone.data = tnodeClone.data.replace(login, Str.isSMSLogin(shortMention) ? formatPhoneNumber(shortMention) : shortMention);
