@@ -37,7 +37,7 @@ import type {RuleBody} from '@src/types/onyx/Rule';
 
 import type {OnyxCollection, OnyxMultiSetInput, OnyxUpdate} from 'react-native-onyx';
 
-import {getCategoryFlagLimitsForPolicy} from '@selectors/Rule';
+import {getFlagForReviewRulesForPolicy} from '@selectors/Rule';
 import Onyx from 'react-native-onyx';
 
 /** A merchant rule built from an imported file, keyed by a client-generated ruleID */
@@ -240,9 +240,9 @@ async function getPolicyRules(policyID: string | undefined) {
             fetchState.canRetry = false;
             rulesConnection.unsubscribe();
             const updates = getPolicyRulesSnapshotUpdates(policyID, response.rules, cachedRules);
-            const categoryFlagLimits = getCategoryFlagLimitsForPolicy(response.rules, policyID);
+            const flagRules = getFlagForReviewRulesForPolicy(response.rules, policyID);
             // Clear the empty marker with stale rows so a failed write of replacement rows can't look like an empty list.
-            updates[`${ONYXKEYS.COLLECTION.POLICY_HAS_EMPTY_CATEGORY_FLAG_SNAPSHOT}${policyID}`] = Object.keys(categoryFlagLimits.byRuleKey).length ? null : true;
+            updates[`${ONYXKEYS.COLLECTION.POLICY_HAS_EMPTY_CATEGORY_FLAG_SNAPSHOT}${policyID}`] = Object.keys(flagRules).length ? null : true;
             await Onyx.multiSet(updates);
             status = LOADED;
         };
@@ -337,7 +337,8 @@ function setRule(policyID: string, ruleBody: RuleBody | undefined, priority: num
         return;
     }
 
-    const isEditing = !!ruleID;
+    const isRetryingCreate = existingRule?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD && !!existingRule.errors;
+    const isEditing = !!ruleID && !isRetryingCreate;
     const targetRuleID = ruleID ?? rand64();
     const ruleKey = `${ONYXKEYS.COLLECTION.RULE}${targetRuleID}` as const;
     const created = existingRule?.created ?? new Date().toISOString();
@@ -488,6 +489,11 @@ function getTransactionsMatchingRule(policyID: string, filters: string) {
 function deleteRule(ruleID: string, rule: Rule | undefined) {
     if (!ruleID) {
         Log.warn('Invalid params for deleteRule', {ruleID});
+        return;
+    }
+
+    if (rule?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD && rule.errors) {
+        clearRuleErrors(ruleID, rule);
         return;
     }
 
@@ -844,7 +850,7 @@ function deletePolicyAgentRule(policy: Policy, agentRuleID: string) {
     API.write(WRITE_COMMANDS.DELETE_POLICY_AGENT_RULE, parameters, onyxData);
 }
 
-function clearMerchantRuleErrors(ruleID: string, rule: Rule | undefined) {
+function clearRuleErrors(ruleID: string, rule: Pick<Rule, 'pendingAction'> | undefined) {
     if (!rule) {
         return;
     }
@@ -910,7 +916,7 @@ export {
     stopAgentRuleCheckLoading,
     updatePolicyAgentRule,
     deletePolicyAgentRule,
-    clearMerchantRuleErrors,
+    clearRuleErrors,
     clearPolicyAgentRuleErrors,
 };
 export type {AgentRuleFormID, ImportedMerchantRule};

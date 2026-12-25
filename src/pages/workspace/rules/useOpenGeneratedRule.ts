@@ -6,6 +6,7 @@ import useOnyx from '@hooks/useOnyx';
 
 import {setDraftFlagForReviewRule, setDraftMerchantRule, setDraftRequireFieldsRule, setDraftSpendRule} from '@libs/actions/User';
 import {filterInactiveCards} from '@libs/CardUtils';
+import {getDescribedFlagForReviewDraft} from '@libs/FlagForReviewRulesUtils';
 import type {GeneratedRuleDraft} from '@libs/GeneratedRuleUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import {getRequireFieldsDraftFromGeneratedValues} from '@libs/RequireFieldsRulesUtils';
@@ -29,7 +30,7 @@ function useOpenGeneratedRule(policyID: string) {
                 Navigation.navigate(ROUTES.RULES_REQUIRE_FIELDS_RULE_NEW.getRoute(policyID));
                 break;
             case CONST.GENERATED_RULE.RULE_TYPE.FLAG_FOR_REVIEW:
-                setDraftFlagForReviewRule(values);
+                setDraftFlagForReviewRule(getDescribedFlagForReviewDraft(policyID, values));
                 Navigation.navigate(ROUTES.RULES_FLAG_FOR_REVIEW_RULE_NEW.getRoute(policyID));
                 break;
             case CONST.GENERATED_RULE.RULE_TYPE.RESTRICT_CARD_SPEND:

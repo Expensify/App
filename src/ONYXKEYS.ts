@@ -1126,7 +1126,7 @@ const ONYXKEYS = {
         // should not be included as part of the policy object. The policy
         // object should mirror the data as it's stored in the database.
         POLICY_HAS_CONNECTIONS_DATA_BEEN_FETCHED: 'policyHasConnectionsDataBeenFetched_',
-        // An empty category flag snapshot has no rows to tell an offline reader it was fetched.
+        // An empty flag snapshot has no rows to tell an offline reader it was fetched.
         POLICY_HAS_EMPTY_CATEGORY_FLAG_SNAPSHOT: 'policyHasEmptyCategoryFlagSnapshot_',
         POLICY_CONNECTION_SYNC_PROGRESS: 'policyConnectionSyncProgress_',
         POLICY_MERGE_HR_INITIAL_SYNC_MODAL_SHOWN: 'policyMergeHRInitialSyncModalShown_',

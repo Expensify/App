@@ -2,15 +2,14 @@
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {PolicyCategory} from '@src/types/onyx';
 
-import {getCategoryFlagLimitsForPolicy} from '@selectors/Rule';
+import {createCategoryFlagLimitsSelector, getCategoryFlagLimitsForPolicy} from '@selectors/Rule';
 
 import useOnyx from './useOnyx';
 import useRulesPrefetch from './useRulesPrefetch';
 
 function useCategoryFlagLimits(policyID: string) {
     const fetchStatus = useRulesPrefetch(policyID);
-    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
-    const categoryFlagLimits = getCategoryFlagLimitsForPolicy(rules, policyID);
+    const [categoryFlagLimits] = useOnyx(ONYXKEYS.COLLECTION.RULE, {selector: createCategoryFlagLimitsSelector(policyID)});
 
     return {categoryFlagLimits, ...fetchStatus};
 }
