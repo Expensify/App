@@ -5,6 +5,8 @@ import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useThumbnailDimensions from '@hooks/useThumbnailDimensions';
 
+import {getCachedThumbnailSize, cacheThumbnailSize} from '@libs/AttachmentThumbnailUtils';
+
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
@@ -23,11 +25,6 @@ import type {ImageObjectPosition} from './Image/types';
 import AttachmentDeletedIndicator from './AttachmentDeletedIndicator';
 import Icon from './Icon';
 import ImageWithSizeCalculation from './ImageWithSizeCalculation';
-
-// Cache for the dimensions of the thumbnails to avoid flickering incorrect size when the
-// image has already been loaded once. This caches the dimensions based on the URL of
-// the image.
-const thumbnailDimensionsCache = new Map<string, {width: number; height: number}>();
 
 type ThumbnailImageProps = {
     previewSourceURL: string | SingleImageSource;
@@ -105,7 +102,7 @@ function ThumbnailImage({
     const [failedLoadKey, setFailedLoadKey] = useState<{url: string | SingleImageSource; isOffline: boolean} | null>(null);
     const failedToLoad = failedLoadKey !== null && failedLoadKey.url === previewSourceURL && failedLoadKey.isOffline === isOffline;
 
-    const cachedDimensions = shouldDynamicallyResize && typeof previewSourceURL === 'string' ? thumbnailDimensionsCache.get(previewSourceURL) : null;
+    const cachedDimensions = shouldDynamicallyResize && typeof previewSourceURL === 'string' ? getCachedThumbnailSize(previewSourceURL) : null;
     const [measuredDimensions, setMeasuredDimensions] = useState<{url: string | SingleImageSource; width: number; height: number} | null>(null);
     const imageDimensions =
         measuredDimensions?.url === previewSourceURL ? measuredDimensions : {width: cachedDimensions?.width ?? imageWidth, height: cachedDimensions?.height ?? imageHeight};
@@ -113,12 +110,13 @@ function ThumbnailImage({
     const StyleUtils = useStyleUtils();
 
     const updateImageSize = ({width, height}: Dimensions) => {
-        if (!shouldDynamicallyResize || (imageDimensions.width === width && imageDimensions.height === height)) {
-            return;
+        // Kept even when it matches the size already shown, because the attachment view reads it to size the full image
+        if (typeof previewSourceURL === 'string') {
+            cacheThumbnailSize(previewSourceURL, {width, height});
         }
 
-        if (typeof previewSourceURL === 'string') {
-            thumbnailDimensionsCache.set(previewSourceURL, {width, height});
+        if (!shouldDynamicallyResize || (imageDimensions.width === width && imageDimensions.height === height)) {
+            return;
         }
 
         setMeasuredDimensions({url: previewSourceURL, width, height});

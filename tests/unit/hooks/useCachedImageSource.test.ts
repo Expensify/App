@@ -1,4 +1,4 @@
-import {renderHook, waitFor} from '@testing-library/react-native';
+import {act, renderHook, waitFor} from '@testing-library/react-native';
 
 import useCachedImageSource, {clearAuthImagesCache} from '@hooks/useCachedImageSource.web';
 
@@ -9,10 +9,13 @@ import CONST from '@src/CONST';
 import type {ImageSource} from 'expo-image';
 
 import createMock from '../../utils/createMock';
+import waitForBatchedUpdatesWithAct from '../../utils/waitForBatchedUpdatesWithAct';
 
 const MOCK_URI = 'https://example.com/image.png';
 // eslint-disable-next-line @typescript-eslint/naming-convention
 const MOCK_HEADERS = {'X-Auth-Token': 'token123'};
+// eslint-disable-next-line @typescript-eslint/naming-convention -- HTTP header names are not camelCase
+const MOCK_REFRESHED_HEADERS = {'X-Auth-Token': 'token456'};
 const MOCK_BLOB = new Blob(['image-data'], {type: 'image/png'});
 const MOCK_BLOB_URL = 'blob:http://localhost/mock-blob-url';
 
@@ -185,6 +188,78 @@ describe('useCachedImageSource', () => {
 
         // Old URL should be revoked during cleanup
         expect(mockRevokeObjectURL).toHaveBeenCalledWith(MOCK_BLOB_URL);
+    });
+
+    it('does not download the file again when the source is rebuilt with the same headers', async () => {
+        // Given a large file whose download is still running
+        let resolveFetch: (response: Response) => void = () => {};
+        jest.mocked(global.fetch).mockImplementation(
+            () =>
+                new Promise<Response>((resolve) => {
+                    resolveFetch = resolve;
+                }),
+        );
+        const {result, rerender} = renderHook(({source}: {source: ImageSource}) => useCachedImageSource(source), {
+            initialProps: {source: {uri: MOCK_URI, headers: {...MOCK_HEADERS}}},
+        });
+        await waitFor(() => {
+            expect(global.fetch).toHaveBeenCalled();
+        });
+        const fetchCountWhileDownloading = jest.mocked(global.fetch).mock.calls.length;
+
+        // When the image renders again and builds a new headers object with the same token, as it does whenever it recomputes its source
+        rerender({source: {uri: MOCK_URI, headers: {...MOCK_HEADERS}}});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then no second download starts, because it would compete with the first one for the same bytes
+        expect(jest.mocked(global.fetch).mock.calls).toHaveLength(fetchCountWhileDownloading);
+
+        // When the first download finishes
+        await act(async () => {
+            resolveFetch(createMockResponse());
+        });
+
+        // Then the image shows it
+        await waitFor(() => {
+            expect(result.current).toEqual({uri: MOCK_BLOB_URL});
+        });
+    });
+
+    it('fetches the file with the new token when the session is refreshed', async () => {
+        // Given an image whose file was fetched with the user's token
+        const {result, rerender} = renderHook(({source}: {source: ImageSource}) => useCachedImageSource(source), {
+            initialProps: {source: {uri: MOCK_URI, headers: MOCK_HEADERS}},
+        });
+        await waitFor(() => {
+            expect(result.current).toEqual({uri: MOCK_BLOB_URL});
+        });
+
+        // When the session is refreshed and the image gets a new token
+        rerender({source: {uri: MOCK_URI, headers: MOCK_REFRESHED_HEADERS}});
+
+        // Then the file is requested with the new token, since the old one may no longer be accepted
+        await waitFor(() => {
+            expect(global.fetch).toHaveBeenLastCalledWith(MOCK_URI, {headers: MOCK_REFRESHED_HEADERS});
+        });
+    });
+
+    it('tries a failed download again when the image gets a new source with the same token', async () => {
+        // Given a download that failed, for example while the device was offline
+        jest.mocked(global.fetch).mockResolvedValueOnce(createMockResponse(false));
+        const {result, rerender} = renderHook(({source}: {source: ImageSource}) => useCachedImageSource(source), {
+            initialProps: {source: {uri: MOCK_URI, headers: {...MOCK_HEADERS}}},
+        });
+        await waitFor(() => {
+            expect(result.current).toEqual({uri: MOCK_URI, headers: MOCK_HEADERS});
+        });
+
+        // When the image builds a new source, as it does when the network comes back
+        rerender({source: {uri: MOCK_URI, headers: {...MOCK_HEADERS}}});
+
+        // Then the download runs again and the image shows the file, instead of staying on the failed request
+        await waitFor(() => {
+            expect(result.current).toEqual({uri: MOCK_BLOB_URL});
+        });
     });
 
     it.each([

@@ -17,6 +17,7 @@ import useNetwork from '@hooks/useNetwork';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {getPreviewContentSize, getStableThumbnailSize} from '@libs/AttachmentThumbnailUtils';
 import {canUseTouchScreen as canUseTouchScreenUtil} from '@libs/DeviceCapabilities';
 import {isLocalFile} from '@libs/fileDownload/FileUtils';
 
@@ -26,7 +27,7 @@ import type {Dimensions} from '@src/types/utils/Layout';
 import type {ComponentRef} from 'react';
 import type {LayoutChangeEvent} from 'react-native';
 
-import React, {useContext, useRef, useState} from 'react';
+import React, {useContext, useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 
 import type ImageViewProps from './types';
@@ -41,7 +42,7 @@ function calculateZoomScale(containerSize: Dimensions, imageSize: Dimensions) {
 
 const LOADING_CONTEXT = {context: 'ImageView'};
 
-function ImageView({isAuthTokenRequired = false, url, fileName, onError}: ImageViewProps) {
+function ImageView({isAuthTokenRequired = false, url, preview, fileName, onError}: ImageViewProps) {
     // On the web, file names from a masked chat stay out of the label, which FullStory would record. The image has no text inside, so it keeps a generic name
     const isFileNameMasked = useIsFSLabelMasked();
     const {translate} = useLocalize();
@@ -62,6 +63,10 @@ function ImageView({isAuthTokenRequired = false, url, fileName, onError}: ImageV
         setHasLoadTimedOut(value);
     };
     const [reloadKey, setReloadKey] = useState(0);
+    // Natural size of the loaded thumbnail, which gives the full image's orientation before it loads
+    const [previewThumbnailSize, setPreviewThumbnailSize] = useState<Dimensions>();
+    const [isFullImageDisplayed, setIsFullImageDisplayed] = useState(false);
+    const [isPreviewRemoved, setIsPreviewRemoved] = useState(false);
     const [containerSize, setContainerSize] = useState<Dimensions>({width: 0, height: 0});
     const [imageSize, setImageSize] = useState<Dimensions>({width: 0, height: 0});
 
@@ -113,6 +118,8 @@ function ImageView({isAuthTokenRequired = false, url, fileName, onError}: ImageV
         reportImageLoadEvent?.({type: 'retry', component: 'ImageView', source: url});
         updateLoadTimedOut(false);
         setIsLoading(true);
+        setIsFullImageDisplayed(false);
+        setIsPreviewRemoved(false);
         setReloadKey((key) => key + 1);
     };
 
@@ -137,8 +144,24 @@ function ImageView({isAuthTokenRequired = false, url, fileName, onError}: ImageV
     }
 
     const shouldShowOfflineIndicator = isOffline && !isLoading && !isLocalToUserDeviceFile;
-    const shouldShowLoadingIndicator = !isImageLoaded && !shouldShowOfflineIndicator && !hasLoadFailed && !hasLoadTimedOut;
+    const isWaitingForImage = !isImageLoaded && !shouldShowOfflineIndicator && !hasLoadFailed && !hasLoadTimedOut;
+    // The browser can draw a large image a frame or more after onLoad, so the thumbnail stays under it for a moment
+    const isFullImageShown = isImageLoaded && isFullImageDisplayed;
+    useEffect(() => {
+        if (!isFullImageShown) {
+            return;
+        }
+        const timeout = setTimeout(() => setIsPreviewRemoved(true), CONST.TIMING.ATTACHMENT_PREVIEW_REMOVAL_DELAY);
+        return () => clearTimeout(timeout);
+    }, [isFullImageShown]);
+    const shouldShowPreview = !!preview && !isPreviewRemoved && !hasLoadFailed && !hasLoadTimedOut;
+    const shouldShowLoadingIndicator = isWaitingForImage && !(shouldShowPreview && !!previewThumbnailSize);
+    const previewContentSize = preview && previewThumbnailSize ? getPreviewContentSize(previewThumbnailSize, preview.fullImageLongerSide) : undefined;
+    // Built once per preview, not on every render: a new source makes the web load the thumbnail again and blank it meanwhile.
+    // Its size and visibility come from the wrapping view, so the image itself never needs new props.
+    const previewSource = preview ? {uri: preview.uri} : undefined;
 
+    // The stall watch only runs under the spinner: a visible thumbnail is never replaced by the timeout notice
     const reportLoadActivity = useImageLoadStall(shouldShowLoadingIndicator && !isOffline && !canUseTouchScreen, handleLoadTimeout);
 
     if (canUseTouchScreen) {
@@ -146,6 +169,7 @@ function ImageView({isAuthTokenRequired = false, url, fileName, onError}: ImageV
             <Lightbox
                 key={url}
                 uri={url}
+                preview={preview}
                 isAuthTokenRequired={isAuthTokenRequired}
                 onError={onError}
             />
@@ -158,6 +182,38 @@ function ImageView({isAuthTokenRequired = false, url, fileName, onError}: ImageV
             onLayout={onContainerLayoutChanged}
             style={[styles.imageViewContainer, styles.overflowAuto, styles.pRelative]}
         >
+            {!!previewSource && shouldShowPreview && (
+                // The thumbnail is already cached from the chat, so it fills the wait for the full-size download.
+                // It is sized and placed with the full image's dimensions, so the swap doesn't move or resize the image.
+                <View
+                    style={
+                        previewContentSize
+                            ? [
+                                  styles.pAbsolute,
+                                  StyleUtils.getZoomSizingStyle({
+                                      imageSize: previewContentSize,
+                                      containerSize,
+                                      isZoomed: false,
+                                      zoomScale: calculateZoomScale(containerSize, previewContentSize),
+                                      isLoading: false,
+                                  }),
+                              ]
+                            : [styles.pAbsolute, styles.invisibleImage]
+                    }
+                    pointerEvents="none"
+                >
+                    {/* eslint-disable-next-line react-native-a11y/has-valid-accessibility-ignores-invert-colors -- Custom Image wrapper does not support this prop. */}
+                    <Image
+                        source={previewSource}
+                        isAuthTokenRequired={isAuthTokenRequired}
+                        style={[styles.h100, styles.w100]}
+                        resizeMode={RESIZE_MODES.contain}
+                        onLoad={({nativeEvent}) => setPreviewThumbnailSize((size) => getStableThumbnailSize(size, {width: nativeEvent.width, height: nativeEvent.height}))}
+                        // An expired session is handled by the full image, so the thumbnail draws no spinner of its own
+                        waitForSession={() => {}}
+                    />
+                </View>
+            )}
             <PressableWithoutFeedback
                 style={{
                     ...StyleUtils.getZoomSizingStyle({imageSize, containerSize, isZoomed, zoomScale, isLoading: !isImageLoaded}),
@@ -186,9 +242,12 @@ function ImageView({isAuthTokenRequired = false, url, fileName, onError}: ImageV
                         setImageSize({width: 0, height: 0});
                         setIsLoading(true);
                         setHasLoadFailed(false);
+                        setIsFullImageDisplayed(false);
+                        setIsPreviewRemoved(false);
                         resetZoom();
                     }}
                     onError={handleError}
+                    onDisplay={() => setIsFullImageDisplayed(true)}
                 />
             </PressableWithoutFeedback>
 

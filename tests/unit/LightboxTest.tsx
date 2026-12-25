@@ -1,15 +1,18 @@
-import {act, fireEvent, render, screen} from '@testing-library/react-native';
+import {act, fireEvent, render, screen, within} from '@testing-library/react-native';
 
 import {AttachmentCarouselPagerActionsContext, AttachmentCarouselPagerStateContext} from '@components/Attachments/AttachmentCarousel/Pager/AttachmentCarouselPagerContext';
 import type {AttachmentCarouselPagerActionsContextType, AttachmentCarouselPagerStateContextType} from '@components/Attachments/AttachmentCarousel/Pager/types';
 import ImageLoadEventContext from '@components/ImageLoadEventContext';
 import Lightbox from '@components/Lightbox';
 
+import type {AttachmentPreview} from '@libs/AttachmentThumbnailUtils';
+
 import CONST from '@src/CONST';
 
 import type ReactNative from 'react-native';
 
 import React from 'react';
+import {StyleSheet} from 'react-native';
 
 import createSharedValueMock from '../utils/createSharedValueMock';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
@@ -24,9 +27,15 @@ jest.mock('@components/Image', () => {
             ...props,
         });
     }
+    // Same comparator as the real Image: it only renders again when the source, the width or the recycling key changes,
+    // so a test fails when the Lightbox relies on other props reaching an image it already rendered
     return {
         __esModule: true,
-        default: MockReact.memo(MockImage),
+        default: MockReact.memo(
+            MockImage,
+            (prevProps: Record<string, unknown>, nextProps: Record<string, unknown>) =>
+                prevProps.source === nextProps.source && prevProps.imageWidthToCalculateHeight === nextProps.imageWidthToCalculateHeight && prevProps.recyclingKey === nextProps.recyclingKey,
+        ),
     };
 });
 
@@ -55,12 +64,18 @@ jest.mock('@components/Lightbox/numberOfConcurrentLightboxes', () => ({
     default: 3,
 }));
 
+// The size the zoom canvas was last given, which sets how a pinch scales its content
+let mockCanvasContentSize: {width: number; height: number} | undefined;
+
 jest.mock('@components/MultiGestureCanvas', () => {
     const MockReact = jest.requireActual<typeof React>('react');
     const {View} = jest.requireActual<typeof ReactNative>('react-native');
     return {
         __esModule: true,
-        default: ({children}: {children: React.ReactNode}) => MockReact.createElement(View, {testID: 'multi-gesture-canvas'}, children),
+        default: ({children, contentSize}: {children: React.ReactNode; contentSize?: {width: number; height: number}}) => {
+            mockCanvasContentSize = contentSize;
+            return MockReact.createElement(View, {testID: 'multi-gesture-canvas'}, children);
+        },
         DEFAULT_ZOOM_RANGE: {min: 1, max: 5},
     };
 });
@@ -98,6 +113,7 @@ async function renderLightboxInCarousel(
     uri: string,
     stateValue: AttachmentCarouselPagerStateContextType,
     actionsValue: AttachmentCarouselPagerActionsContextType,
+    preview?: AttachmentPreview,
 ) {
     render(
         <AttachmentCarouselPagerStateContext.Provider value={stateValue}>
@@ -105,6 +121,7 @@ async function renderLightboxInCarousel(
                 <Lightbox
                     attachmentID={attachmentID}
                     uri={uri}
+                    preview={preview}
                 />
             </AttachmentCarouselPagerActionsContext.Provider>
         </AttachmentCarouselPagerStateContext.Provider>,
@@ -362,6 +379,256 @@ describe('Lightbox', () => {
             expect(screen.queryByTestId('retry-button')).toBeNull();
             expect(onError).not.toHaveBeenCalled();
         });
+    });
+});
+
+describe('Lightbox chat thumbnail', () => {
+    const PREVIEW = {uri: 'https://example.com/photo.jpg.1024.jpg', fullImageLongerSide: 4000};
+    // The Lightbox keeps the size of every image it loaded for the whole session, so each test gets its own URL
+    // and starts without a known size
+    let FULL_URI = '';
+    let imageCount = 0;
+
+    beforeEach(() => {
+        jest.useFakeTimers();
+        mockIsOffline = false;
+        imageCount += 1;
+        FULL_URI = `https://example.com/photo-${imageCount}.jpg`;
+    });
+
+    afterEach(() => {
+        jest.useRealTimers();
+    });
+
+    function findImage(uri: string) {
+        return screen.queryAllByTestId('image').find((element) => (element.props as {source?: {uri?: string}}).source?.uri === uri);
+    }
+
+    function getImage(uri: string) {
+        const image = findImage(uri);
+        if (!image) {
+            throw new Error(`No image rendered for ${uri}`);
+        }
+        return image;
+    }
+
+    function renderStandaloneLightbox() {
+        render(
+            <Lightbox
+                uri={FULL_URI}
+                preview={PREVIEW}
+            />,
+        );
+        fireEvent(screen.getByTestId('lightbox-wrapper'), 'onLayout', {
+            nativeEvent: {layout: {width: 400, height: 800}},
+        });
+    }
+
+    function getFlatStyle(element: {props: {style?: ReactNative.StyleProp<ReactNative.ViewStyle>}}) {
+        return StyleSheet.flatten(element.props.style);
+    }
+
+    /** The copy of the full image drawn above the canvas, without gestures, while a carousel page loads */
+    function getFallbackImage() {
+        const canvasImages = within(screen.getByTestId('multi-gesture-canvas')).queryAllByTestId('image');
+        const fallbackImage = screen.queryAllByTestId('image').find((image) => !canvasImages.includes(image));
+        if (!fallbackImage) {
+            throw new Error('No fallback image rendered');
+        }
+        return fallbackImage;
+    }
+
+    /** Opacity of the view that shows or hides the zoom canvas */
+    function getCanvasOpacity() {
+        let element = screen.getByTestId('multi-gesture-canvas').parent;
+        while (element) {
+            const style = getFlatStyle(element);
+            if (style?.opacity !== undefined) {
+                return style.opacity;
+            }
+            element = element.parent;
+        }
+        return undefined;
+    }
+
+    function loadThumbnail() {
+        fireEvent(getImage(PREVIEW.uri), 'load', {nativeEvent: {width: 768, height: 1024}});
+    }
+
+    it('shows the thumbnail instead of the spinner and removes it after the full image is drawn', () => {
+        // Given an image the chat already showed as a thumbnail, whose full file is still downloading
+        renderStandaloneLightbox();
+
+        // Then the spinner shows until the thumbnail has its size, so the user never sees an empty screen
+        expect(screen.getByTestId('activity-indicator')).toBeTruthy();
+
+        // When the cached thumbnail loads
+        loadThumbnail();
+
+        // Then the user sees the thumbnail without a spinner over it
+        expect(screen.queryByTestId('activity-indicator')).toBeNull();
+        expect(findImage(PREVIEW.uri)).toBeTruthy();
+
+        // When the full image loads
+        fireEvent(getImage(FULL_URI), 'load', {nativeEvent: {width: 3000, height: 4000}});
+        act(() => {
+            jest.advanceTimersByTime(CONST.TIMING.ATTACHMENT_PREVIEW_REMOVAL_DELAY);
+        });
+
+        // Then the thumbnail stays, because iOS draws a large image a few frames after it loads
+        expect(findImage(PREVIEW.uri)).toBeTruthy();
+
+        // When the full image is drawn
+        fireEvent(getImage(FULL_URI), 'display');
+
+        // Then the thumbnail stays for the whole removal delay to cover the frames the full image takes to show, and then goes away
+        act(() => {
+            jest.advanceTimersByTime(CONST.TIMING.ATTACHMENT_PREVIEW_REMOVAL_DELAY - 1);
+        });
+        expect(findImage(PREVIEW.uri)).toBeTruthy();
+        act(() => {
+            jest.advanceTimersByTime(1);
+        });
+        expect(findImage(PREVIEW.uri)).toBeUndefined();
+    });
+
+    it('shows an image without a thumbnail at its size once it loads', () => {
+        // Given an image with no thumbnail and no known size, such as a PNG opened for the first time
+        const uri = 'https://example.com/no-thumbnail.png';
+        render(<Lightbox uri={uri} />);
+        fireEvent(screen.getByTestId('lightbox-wrapper'), 'onLayout', {nativeEvent: {layout: {width: 400, height: 800}}});
+
+        // When the image loads
+        fireEvent(getImage(uri), 'load', {nativeEvent: {width: 3000, height: 4000}});
+
+        // Then it takes its own size instead of staying at the invisible placeholder size, which needs the image to get
+        // new props after it first rendered
+        expect(getFlatStyle(getImage(uri))).toEqual({width: 3000, height: 4000});
+    });
+
+    it('starts the full download at its final size once the thumbnail gives it', () => {
+        // Given an image whose thumbnail the chat hasn't measured, so its size is unknown when the attachment view opens
+        renderStandaloneLightbox();
+
+        // Then the full image waits for the thumbnail, because starting at a placeholder size and resizing the view later
+        // makes iOS and Android start the download again
+        expect(findImage(FULL_URI)).toBeUndefined();
+
+        // When the thumbnail loads
+        loadThumbnail();
+
+        // Then the full download starts at the size the full image will have
+        expect(getFlatStyle(getImage(FULL_URI))).toEqual({width: 3000, height: 4000});
+    });
+
+    it('starts the full download without waiting when the thumbnail fails', () => {
+        // Given an image whose thumbnail size is unknown
+        renderStandaloneLightbox();
+
+        // When the thumbnail fails to load
+        fireEvent(getImage(PREVIEW.uri), 'error');
+
+        // Then the full image starts downloading at once, since no size is coming
+        expect(findImage(FULL_URI)).toBeTruthy();
+    });
+
+    it('keeps the thumbnail instead of the retry notice when the download is slow', () => {
+        // Given a thumbnail on screen while the full image never sends a byte
+        renderStandaloneLightbox();
+        loadThumbnail();
+
+        // When the download runs past the timeout
+        act(() => {
+            jest.advanceTimersByTime(CONST.TIMING.IMAGE_LOAD_CEILING_TIMEOUT);
+        });
+
+        // Then the user keeps seeing the thumbnail, which is readable while the full image is still on its way, and no timeout notice covers it
+        expect(screen.queryByTestId('load-timeout-notice')).toBeNull();
+        expect(findImage(PREVIEW.uri)).toBeTruthy();
+    });
+
+    it('draws the thumbnail inside the zoom canvas, so pinching zooms it before the full image arrives', () => {
+        // Given an image whose full file is still downloading
+        renderStandaloneLightbox();
+
+        // When the cached thumbnail loads
+        loadThumbnail();
+
+        // Then the thumbnail sits in the same zoom canvas as the full image, so a pinch moves it and the full image takes over at the same zoom
+        expect(
+            within(screen.getByTestId('multi-gesture-canvas'))
+                .queryAllByTestId('image')
+                .some((image) => (image.props as {source?: {uri?: string}}).source?.uri === PREVIEW.uri),
+        ).toBe(true);
+        // Then the canvas is visible and has the full image's size, although it stays hidden for the full image until that one loads
+        expect(getCanvasOpacity()).toBe(1);
+        expect(mockCanvasContentSize).toEqual({width: 3000, height: 4000});
+    });
+
+    it('keeps the spinner and the retry notice when the thumbnail itself cannot load', () => {
+        // Given an image whose thumbnail never loads and whose full file never sends a byte
+        renderStandaloneLightbox();
+
+        // When the download runs past the timeout
+        act(() => {
+            jest.advanceTimersByTime(CONST.TIMING.IMAGE_LOAD_CEILING_TIMEOUT);
+        });
+
+        // Then the user can retry, the same way as without a thumbnail, since there is nothing on screen to look at,
+        // and the thumbnail is no longer drawn, so a late one doesn't cover the notice
+        expect(screen.getByTestId('retry-button')).toBeTruthy();
+        expect(findImage(PREVIEW.uri)).toBeUndefined();
+    });
+
+    it('removes the thumbnail when the full image fails to load', () => {
+        // Given a thumbnail on screen while the full image downloads
+        renderStandaloneLightbox();
+        loadThumbnail();
+
+        // When the full image fails
+        fireEvent(getImage(FULL_URI), 'error');
+
+        // Then the thumbnail goes away, so it doesn't hide that the attachment could not be opened
+        expect(findImage(PREVIEW.uri)).toBeUndefined();
+    });
+
+    it('keeps the canvas size when the hidden fallback loads under the thumbnail', async () => {
+        // Given a carousel page that shows its thumbnail on the canvas while its full image downloads twice: on the canvas and
+        // in the hidden copy drawn without gestures
+        jest.useRealTimers();
+        await renderLightboxInCarousel('attachment-1', FULL_URI, createStateValue(1, 3), createActionsValue(), PREVIEW);
+        loadThumbnail();
+        await waitForBatchedUpdatesWithAct();
+
+        // When the hidden copy loads first and reports a small size, which Android does with the size it decoded the image at
+        fireEvent(getFallbackImage(), 'load', {nativeEvent: {width: 394, height: 525}});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the canvas and the full image on it keep the size the user is zooming, instead of shrinking under their fingers
+        expect(mockCanvasContentSize).toEqual({width: 3000, height: 4000});
+        const canvasFullImage = within(screen.getByTestId('multi-gesture-canvas'))
+            .getAllByTestId('image')
+            .find((image) => (image.props as {source?: {uri?: string}}).source?.uri === FULL_URI);
+        expect(canvasFullImage && getFlatStyle(canvasFullImage)).toEqual({width: 3000, height: 4000});
+    });
+
+    it('lets a pinch on the thumbnail reach the zoom canvas in a carousel', async () => {
+        // Given a carousel image whose full file is still downloading
+        jest.useRealTimers();
+        await renderLightboxInCarousel('attachment-1', FULL_URI, createStateValue(1, 3), createActionsValue(), PREVIEW);
+
+        // When the thumbnail shows
+        loadThumbnail();
+
+        // Then the fallback copy of the full image above the canvas keeps downloading but is hidden and lets touches through,
+        // since it would otherwise take the pinch, pan and double tap meant for the thumbnail, and briefly show the full image
+        // without the zoom when it loads
+        let fallbackContainer = getFallbackImage().parent;
+        while (fallbackContainer && (fallbackContainer.props as {pointerEvents?: string}).pointerEvents === undefined) {
+            fallbackContainer = fallbackContainer.parent;
+        }
+        expect((fallbackContainer?.props as {pointerEvents?: string} | undefined)?.pointerEvents).toBe('none');
+        expect(fallbackContainer && getFlatStyle(fallbackContainer)?.opacity).toBe(0);
     });
 });
 
