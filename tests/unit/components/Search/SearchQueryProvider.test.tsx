@@ -363,7 +363,7 @@ describe('My expenses', () => {
         expect(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.REPORTS]).toBeDefined();
     });
 
-    it('does not offer My expenses to a user who only submits', () => {
+    it('does not offer My expenses or My reports to a user who only submits', () => {
         // Given the beta, a user in a workspace without an approval flow, and this session's Search page data, so the role is final
         mockIsFlatNavEnabled = true;
         mockHasFreshSearchPageData = true;
@@ -373,8 +373,9 @@ describe('My expenses', () => {
         // When the provider builds the suggested searches
         const suggestedSearches = renderSuggestedSearches();
 
-        // Then My expenses is left out, as the saved search was never seeded for them
+        // Then My expenses is left out, as the saved search was never seeded for them, and so is My reports, which follows the same rule
         expect(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES]).toBeUndefined();
+        expect(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.MY_REPORTS]).toBeUndefined();
     });
 
     it('offers My expenses to a user who only submits until the Search page data arrives', () => {

@@ -49,6 +49,7 @@ import Onyx from 'react-native-onyx';
 
 /**
  * Put expense on HOLD
+ * @returns The report with updated unheld totals, so bulk actions can pass them to the next call without waiting for Onyx.
  */
 function putOnHold({
     transactionID,
@@ -143,20 +144,21 @@ function putOnHold({
         },
     ];
 
+    let updatedTransactionReport = transactionReport;
     if (transactionReport && transactionReport.currency === transaction?.currency) {
         const isExpenseReportLocal = isExpenseReport(transactionReport);
         const coefficient = isExpenseReportLocal ? -1 : 1;
         const transactionAmount = getAmount(transaction, isExpenseReportLocal) * coefficient;
+        const updatedUnheldTotals = {
+            unheldTotal: (transactionReport.unheldTotal ?? 0) - transactionAmount,
+            unheldNonReimbursableTotal: !transaction?.reimbursable ? (transactionReport.unheldNonReimbursableTotal ?? 0) - transactionAmount : transactionReport.unheldNonReimbursableTotal,
+            unheldReimbursableTotal: transaction?.reimbursable ? getUnheldReimbursableTotal(transactionReport) - transactionAmount : getUnheldReimbursableTotal(transactionReport),
+        };
+        updatedTransactionReport = {...transactionReport, ...updatedUnheldTotals};
         optimisticData.push({
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.REPORT}${transactionReport.reportID}`,
-            value: {
-                unheldTotal: (transactionReport.unheldTotal ?? 0) - transactionAmount,
-                unheldNonReimbursableTotal: !transaction?.reimbursable
-                    ? (transactionReport.unheldNonReimbursableTotal ?? 0) - transactionAmount
-                    : transactionReport.unheldNonReimbursableTotal,
-                unheldReimbursableTotal: transaction?.reimbursable ? getUnheldReimbursableTotal(transactionReport) - transactionAmount : getUnheldReimbursableTotal(transactionReport),
-            },
+            value: updatedUnheldTotals,
         });
     }
 
@@ -367,6 +369,7 @@ function putOnHold({
 
     const currentReportID = getDisplayedReportID(reportID, isOffline, transactionReportActions);
     Navigation.setNavigationActionToMicrotaskQueue(() => notifyNewAction(currentReportID, undefined, true));
+    return updatedTransactionReport;
 }
 
 function putTransactionsOnHold({
@@ -402,19 +405,23 @@ function putTransactionsOnHold({
 }) {
     const transactionsByID = new Map(transactions.map((t) => [t.transactionID, t]));
     const iouActionsByTransactionID = reportID ? getIOUActionsByTransactionID(getAllReportActions(reportID)) : undefined;
+    // allReports was read before the loop, so each hold starts from the totals the previous hold on the same report
+    // returned. Otherwise every hold subtracts from the original totals and the last one overwrites the others.
+    const updatedReports = new Map<string, OnyxTypes.Report>();
 
     for (const transactionID of transactionsID) {
         const {childReportID} = iouActionsByTransactionID?.get(transactionID) ?? {};
         const transactionViolations = allTransactionViolations?.[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transactionID}`];
         const transaction = transactionsByID.get(transactionID);
+        const transactionReportKey = `${ONYXKEYS.COLLECTION.REPORT}${transaction?.reportID}`;
 
-        putOnHold({
+        const updatedReport = putOnHold({
             transactionID,
             transaction,
             comment,
             initialReportID: childReportID,
             initialReport: allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${childReportID}`],
-            transactionReport: allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${transaction?.reportID}`],
+            transactionReport: updatedReports.get(transactionReportKey) ?? allReports?.[transactionReportKey],
             transactionReportActions: reportActions,
             isOffline,
             currentUserLogin,
@@ -425,11 +432,15 @@ function putTransactionsOnHold({
             rules,
             ancestors,
         });
+        if (updatedReport) {
+            updatedReports.set(transactionReportKey, updatedReport);
+        }
     }
 }
 
 /**
  * Remove expense from HOLD
+ * @returns The report with updated unheld totals, so bulk actions can pass them to the next call without waiting for Onyx.
  */
 function unholdRequest({
     transactionID,
@@ -499,18 +510,21 @@ function unholdRequest({
         },
     ];
 
+    let updatedTransactionReport = iouReport;
     if (iouReport && iouReport.currency === transaction?.currency) {
         const isExpenseReportLocal = isExpenseReport(iouReport);
         const coefficient = isExpenseReportLocal ? -1 : 1;
         const transactionAmount = getAmount(transaction, isExpenseReportLocal) * coefficient;
+        const updatedUnheldTotals = {
+            unheldTotal: (iouReport.unheldTotal ?? 0) + transactionAmount,
+            unheldNonReimbursableTotal: !transaction?.reimbursable ? (iouReport.unheldNonReimbursableTotal ?? 0) + transactionAmount : iouReport.unheldNonReimbursableTotal,
+            unheldReimbursableTotal: transaction?.reimbursable ? getUnheldReimbursableTotal(iouReport) + transactionAmount : getUnheldReimbursableTotal(iouReport),
+        };
+        updatedTransactionReport = {...iouReport, ...updatedUnheldTotals};
         optimisticData.push({
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`,
-            value: {
-                unheldTotal: (iouReport.unheldTotal ?? 0) + transactionAmount,
-                unheldNonReimbursableTotal: !transaction?.reimbursable ? (iouReport.unheldNonReimbursableTotal ?? 0) + transactionAmount : iouReport.unheldNonReimbursableTotal,
-                unheldReimbursableTotal: transaction?.reimbursable ? getUnheldReimbursableTotal(iouReport) + transactionAmount : getUnheldReimbursableTotal(iouReport),
-            },
+            value: updatedUnheldTotals,
         });
     }
 
@@ -627,6 +641,7 @@ function unholdRequest({
 
     const currentReportID = getDisplayedReportID(reportID, isOffline);
     notifyNewAction(currentReportID, undefined, true);
+    return updatedTransactionReport;
 }
 
 type OptimisticHoldReportExpenseActionID = {
