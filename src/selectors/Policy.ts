@@ -125,7 +125,7 @@ const createCopySettingsEligibleTargetsSelector =
     (currentUserLogin: string | undefined) =>
     (policies: OnyxCollection<Policy>): string[] =>
         Object.values(policies ?? {})
-            .filter((policy): policy is Policy => !!policy && isPaidGroupPolicy(policy) && isPolicyAdmin(policy, currentUserLogin) && !isPendingDeletePolicy(policy))
+            .filter((policy): policy is Policy => !!policy && isPaidGroupPolicy(policy) && isPolicyAdmin(policy, currentUserLogin) && !isArchivedOrPendingDeletePolicy(policy))
             .map((policy) => policy.id);
 
 /** IDs of the workspaces whose reimburser is the current user, who can't leave them */
