@@ -299,11 +299,20 @@ describe('useSubmitToEmployerAfterRetract', () => {
             expectedRequest: undefined,
         },
         {
+            name: 'asks for the approver when the report is in the right-hand panel, as when opened from Search',
+            stateNum: CONST.REPORT.STATE_NUM.OPEN,
+            statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+            requestedReportID: REPORT_ID,
+            modal: {isVisible: true, type: CONST.MODAL.MODAL_TYPE.RIGHT_DOCKED},
+            expectedCalls: 1,
+            expectedRequest: undefined,
+        },
+        {
             name: 'drops the request when the user has already opened the picker',
             stateNum: CONST.REPORT.STATE_NUM.OPEN,
             statusNum: CONST.REPORT.STATUS_NUM.OPEN,
             requestedReportID: REPORT_ID,
-            isModalVisible: true,
+            modal: {isVisible: true, willAlertModalBecomeVisible: true, isPopover: true, type: CONST.MODAL.MODAL_TYPE.POPOVER},
             expectedCalls: 0,
             expectedRequest: undefined,
         },
@@ -323,11 +332,11 @@ describe('useSubmitToEmployerAfterRetract', () => {
             expectedCalls: 0,
             expectedRequest: '2',
         },
-    ])('$name', async ({stateNum, statusNum, requestedReportID, isModalVisible = false, expectedCalls, expectedRequest}) => {
+    ])('$name', async ({stateNum, statusNum, requestedReportID, modal = {}, expectedCalls, expectedRequest}) => {
         // Given a confirmed retraction that asked for the submit-to picker
         askForApprover.mockClear();
         await act(async () => {
-            await Onyx.set(ONYXKEYS.MODAL, {isVisible: isModalVisible});
+            await Onyx.set(ONYXKEYS.MODAL, modal);
             await Onyx.set(ONYXKEYS.RAM_ONLY_SUBMIT_TO_EMPLOYER_REPORT_ID, requestedReportID);
         });
 

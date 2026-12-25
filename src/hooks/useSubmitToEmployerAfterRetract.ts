@@ -7,7 +7,7 @@ import type {Report} from '@src/types/onyx';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import {useIsFocused} from '@react-navigation/native';
-import {isModalActiveSelector} from '@selectors/Modal';
+import {willAlertModalBecomeVisibleSelector} from '@selectors/Modal';
 import {useEffect, useEffectEvent} from 'react';
 
 import useOnyx from './useOnyx';
@@ -26,13 +26,14 @@ type UseSubmitToEmployerAfterRetractParams = {
 function useSubmitToEmployerAfterRetract({report, onRetracted}: UseSubmitToEmployerAfterRetractParams) {
     const isFocused = useIsFocused();
     const [retractedReportID] = useOnyx(ONYXKEYS.RAM_ONLY_SUBMIT_TO_EMPLOYER_REPORT_ID);
-    const [isModalActive] = useOnyx(ONYXKEYS.MODAL, {selector: isModalActiveSelector});
+    // Set by either of the header's submit-to pickers, but not by the right-hand panel that a report opened from Search is in
+    const [isModalOpenOverReport] = useOnyx(ONYXKEYS.MODAL, {selector: willAlertModalBecomeVisibleSelector});
     const isRetracted = isFocused && !!retractedReportID && retractedReportID === report?.reportID;
 
     const askForApprover = useEffectEvent(() => {
         clearSubmitToEmployerReportID();
         // Submit already works while the retraction is pending, so the user can have opened the picker or submitted by now.
-        if (isModalActive || !isOpenReport(report)) {
+        if (isModalOpenOverReport || !isOpenReport(report)) {
             return;
         }
         onRetracted();
