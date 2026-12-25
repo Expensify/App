@@ -365,7 +365,8 @@ function resolveEditCommentWithNewAddCommentRequest<TKey extends OnyxKey>(
 
         nextAction = {
             type: 'replace',
-            index: addCommentIndex,
+            // The replace runs after indicesToDelete are removed, so skip past every deleted request before the add comment
+            index: addCommentIndex - indicesToDelete.filter((index) => index < addCommentIndex).length,
             request: currentAddComment,
         };
 
