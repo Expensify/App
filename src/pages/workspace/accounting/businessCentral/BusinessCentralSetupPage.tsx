@@ -17,6 +17,7 @@ import {addErrorMessage} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
+import StringUtils from '@libs/StringUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -28,6 +29,22 @@ import {View} from 'react-native';
 
 type BusinessCentralSetupPageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.ACCOUNTING.BUSINESS_CENTRAL_SETUP>;
 
+type BusinessCentralCredentials = FormOnyxValues<typeof ONYXKEYS.FORMS.BUSINESS_CENTRAL_CREDENTIALS_FORM>;
+
+const GUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// Tenant domains allow internal hyphens in each label, but the final label must contain only letters.
+const TENANT_DOMAIN_REGEX = /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]+$/i;
+
+function normalizeCredentials(values: BusinessCentralCredentials): BusinessCentralCredentials {
+    // The client secret must reach the connection action exactly as entered.
+    return {
+        ...values,
+        tenantID: values.tenantID?.trim() ?? '',
+        clientID: values.clientID?.trim() ?? '',
+        environmentName: StringUtils.removeInvisibleCharacters(values.environmentName ?? ''),
+    };
+}
+
 function BusinessCentralSetupPage({route}: BusinessCentralSetupPageProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
@@ -37,20 +54,28 @@ function BusinessCentralSetupPage({route}: BusinessCentralSetupPageProps) {
     const config = policy?.connections?.businessCentral?.config;
     const shouldBeBlocked = !!config?.isConfigured && !isAuthenticationError(policy, CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL);
 
-    const confirmCredentials = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.BUSINESS_CENTRAL_CREDENTIALS_FORM>) => {
-        connectToBusinessCentral(policyID, values);
+    const confirmCredentials = (values: BusinessCentralCredentials) => {
+        connectToBusinessCentral(policyID, normalizeCredentials(values));
         Navigation.dismissModal();
     };
 
     const formItems = Object.values(INPUT_IDS);
-    const validate = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.BUSINESS_CENTRAL_CREDENTIALS_FORM>) => {
+    const validate = (values: BusinessCentralCredentials) => {
         const errors: FormInputErrors<typeof ONYXKEYS.FORMS.BUSINESS_CENTRAL_CREDENTIALS_FORM> = {};
+        const normalizedValues = normalizeCredentials(values);
 
         for (const formItem of formItems) {
-            if (values[formItem]) {
+            if (StringUtils.removeInvisibleCharacters(normalizedValues[formItem] ?? '')) {
                 continue;
             }
             addErrorMessage(errors, formItem, translate('common.error.fieldRequired'));
+        }
+
+        if (!errors.tenantID && !GUID_REGEX.test(normalizedValues.tenantID) && !TENANT_DOMAIN_REGEX.test(normalizedValues.tenantID)) {
+            addErrorMessage(errors, INPUT_IDS.TENANT_ID, translate('workspace.businessCentral.invalidTenantID'));
+        }
+        if (!errors.clientID && !GUID_REGEX.test(normalizedValues.clientID)) {
+            addErrorMessage(errors, INPUT_IDS.CLIENT_ID, translate('workspace.businessCentral.invalidClientID'));
         }
         return errors;
     };
@@ -74,6 +99,8 @@ function BusinessCentralSetupPage({route}: BusinessCentralSetupPageProps) {
                 formID={ONYXKEYS.FORMS.BUSINESS_CENTRAL_CREDENTIALS_FORM}
                 validate={validate}
                 onSubmit={confirmCredentials}
+                shouldTrimValues={false}
+                shouldPreserveCustomValidationErrors
                 submitButtonText={translate('common.confirm')}
                 shouldValidateOnBlur
                 shouldUseScrollView

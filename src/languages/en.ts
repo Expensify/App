@@ -8288,6 +8288,8 @@ const translations = {
             prerequisitesTitle: 'Before you connect...',
             followSteps: 'Follow the steps in our How-to: Connect to Dynamics 365 Business Central instructions',
             enterCredentials: 'Enter your Dynamics 365 Business Central details',
+            invalidTenantID: 'Copy the Directory (tenant) ID from the Overview page of your Microsoft Entra app registration, or enter your tenant domain name.',
+            invalidClientID: 'Copy the Application (client) ID from the Overview page of your Microsoft Entra app registration.',
             helpArticle: `<muted-text>Refer to this <a href="${CONST.BUSINESS_CENTRAL_HELP_URL}">help article</a> to find this information.</muted-text>`,
             subsidiary: 'Subsidiary',
             subsidiarySelectDescription: 'Select the Dynamics 365 Business Central subsidiary to sync with this workspace.',
