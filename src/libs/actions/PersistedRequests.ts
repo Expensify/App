@@ -83,7 +83,7 @@ function adoptChangedRequests(diskRequests: AnyRequest[]) {
     const getKey = (request: AnyRequest) => {
         const requestIndex = getClientRequestIndex(request);
         const reportActionID = request.data?.reportActionID;
-        return requestIndex == null || !reportActionID ? undefined : `${requestIndex}_${String(reportActionID)}`;
+        return requestIndex == null || typeof reportActionID !== 'string' || !reportActionID ? undefined : `${requestIndex}_${reportActionID}`;
     };
     const diskRequestsByKey = new Map<string, AnyRequest>();
     for (const diskRequest of diskRequests) {
