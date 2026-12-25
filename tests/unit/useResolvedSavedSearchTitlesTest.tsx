@@ -21,7 +21,10 @@ jest.mock('@hooks/useLocalize', () => () => ({
 
 const REPORT_ID = '1';
 const CARD_ID = 1;
+const POLICY_ID = '123';
+const POLICY_KEY = `${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}` as const;
 const UNNAMED_QUERY = `type:expense in:${REPORT_ID}`;
+const WORKSPACE_QUERY = `type:expense policyID:${POLICY_ID}`;
 const NAMED_SAVED_SEARCHES: SaveSearch = {named: {name: 'Team expenses', query: UNNAMED_QUERY}};
 const UNNAMED_SAVED_SEARCHES: SaveSearch = {unnamed: {name: UNNAMED_QUERY, query: UNNAMED_QUERY}};
 
@@ -47,6 +50,58 @@ describe('useResolvedSavedSearchTitles', () => {
     beforeEach(async () => {
         await Onyx.clear();
         await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {reportID: REPORT_ID});
+    });
+
+    it('does not render again for unrelated title input writes when every saved search has a custom name', async () => {
+        // Given a named search that does not need any resolved title
+        let renderCount = 0;
+        const {result} = renderHook(
+            () => {
+                renderCount++;
+                return useResolvedSavedSearchTitles(NAMED_SAVED_SEARCHES);
+            },
+            {wrapper: Wrapper},
+        );
+        await waitForBatchedUpdatesWithAct();
+        const initialRenderCount = renderCount;
+        const initialTitles = result.current;
+
+        // When cached policies, cards, and reports change
+        await act(async () => {
+            await Onyx.merge(POLICY_KEY, {name: 'Finance'});
+        });
+        await writeCardsAndReportAttributes();
+
+        // Then the caller keeps its empty titles map without rendering again
+        expect(initialTitles.size).toBe(0);
+        expect(result.current).toBe(initialTitles);
+        expect(renderCount).toBe(initialRenderCount);
+    });
+
+    it('resolves an unnamed workspace search as the workspace hydrates and is renamed', async () => {
+        // Given an unnamed saved search whose workspace is not cached yet
+        const searches: SaveSearch = {unnamed: {name: WORKSPACE_QUERY, query: WORKSPACE_QUERY}};
+        const {result} = renderHook(() => useResolvedSavedSearchTitles(searches), {wrapper: Wrapper});
+        await waitForBatchedUpdatesWithAct();
+        expect(result.current.get(WORKSPACE_QUERY)).toContain(POLICY_ID);
+
+        // When the workspace arrives
+        await act(async () => {
+            await Onyx.set(POLICY_KEY, {id: POLICY_ID, name: 'Finance'});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the title replaces the ID with its current workspace name
+        expect(result.current.get(WORKSPACE_QUERY)).toContain('Finance');
+
+        // When the same workspace is renamed
+        await act(async () => {
+            await Onyx.merge(POLICY_KEY, {name: 'Accounting'});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the existing resolver reflects the rename without remounting
+        expect(result.current.get(WORKSPACE_QUERY)).toContain('Accounting');
     });
 
     it('resolves the title of a saved search with no custom name', async () => {
