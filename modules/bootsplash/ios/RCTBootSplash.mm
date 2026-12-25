@@ -2,6 +2,8 @@
 
 #import <QuartzCore/QuartzCore.h>
 #import <RNBootSplashSpec/RNBootSplashSpec.h>
+#import <React/RCTBridgeModule.h>
+#import <React/RCTLog.h>
 #import <React/RCTSurfaceHostingProxyRootView.h>
 #import <React/RCTUtils.h>
 
@@ -15,6 +17,10 @@ typedef NS_ENUM(NSInteger, RCTBootSplashExit) {
 static const NSTimeInterval kCrossfadeDuration = 0.25;
 static const NSTimeInterval kBackgroundFadeOutDuration = 0.25;
 static const NSTimeInterval kLogoShrinkDuration = 0.2;
+
+// One frame at 60 Hz.
+static const NSTimeInterval kMountCheckInterval = 1.0 / 60;
+static const NSTimeInterval kAttachTimeout = 5;
 
 static UIView *_rootView = nil;
 static UIView *_loadingView = nil;
@@ -30,6 +36,8 @@ static BOOL shouldBlockHide(void) {
 @end
 
 @implementation RCTBootSplash
+
+@synthesize viewRegistry_DEPRECATED = _viewRegistry_DEPRECATED;
 
 RCT_EXPORT_MODULE();
 
@@ -193,7 +201,8 @@ RCT_EXPORT_MODULE();
   [CATransaction commit];
 }
 
-- (void)hide:(RCTPromiseResolveBlock)resolve
+- (void)hide:(NSNumber *)viewTag
+     resolve:(RCTPromiseResolveBlock)resolve
       reject:(RCTPromiseRejectBlock)reject {
   if (shouldBlockHide()) {
     reject(@"JAILBREAK_DETECTED", @"BootSplash blocked on jailbroken device", nil);
@@ -201,7 +210,44 @@ RCT_EXPORT_MODULE();
   }
 
   [_resolveQueue addObject:resolve];
-  [RCTBootSplash hideWithExit:RCTBootSplashExitShrinkLogo];
+
+  if (viewTag == nil) {
+    [RCTBootSplash hideWithExit:RCTBootSplashExitShrinkLogo];
+    return;
+  }
+  [self hideOnceAttached:viewTag deadline:CACurrentMediaTime() + kAttachTimeout];
+}
+
+// React Native mounts a commit later than JS makes it, and the time between them depends on how busy the JS thread is.
+// Checking on every frame starts the exit as soon as the view is there, without another call from JS.
+// If the view never appears, the splash is hidden at the deadline, because it would block the app until a restart.
+- (void)hideOnceAttached:(NSNumber *)viewTag deadline:(CFTimeInterval)deadline {
+  BOOL isAttached = [_viewRegistry_DEPRECATED viewForReactTag:viewTag].window != nil;
+
+  // Without a loading view, another hide call already removed the splash.
+  if (isAttached || _loadingView == nil) {
+    // react-native-screens attaches its screens in a main queue block queued by the same mount, so the exit has to be queued behind it.
+    dispatch_async(dispatch_get_main_queue(), ^{
+      [RCTBootSplash hideWithExit:RCTBootSplashExitShrinkLogo];
+    });
+    return;
+  }
+
+  if (CACurrentMediaTime() >= deadline) {
+    RCTLogWarn(@"BootSplash: The first screen was not attached within %.0f s, hiding the splash anyway.", kAttachTimeout);
+    [RCTBootSplash hideWithExit:RCTBootSplashExitShrinkLogo];
+    return;
+  }
+
+  __weak RCTBootSplash *weakSelf = self;
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kMountCheckInterval * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+    if (weakSelf == nil) {
+      // The React host is gone, so the view will never appear.
+      [RCTBootSplash hideWithExit:RCTBootSplashExitNone];
+      return;
+    }
+    [weakSelf hideOnceAttached:viewTag deadline:deadline];
+  });
 }
 
 - (std::shared_ptr<facebook::react::TurboModule>)getTurboModule:
