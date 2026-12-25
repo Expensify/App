@@ -14178,6 +14178,7 @@ Aqui está um *comprovante de teste* para mostrar como funciona:`,
         members: {
             title: 'Membros',
             accountMergeRequestDenied: 'Mesclagem de conta negada.',
+            accountMergeRequestApproved: 'Mesclagem de conta aprovada.',
             findMember: 'Encontrar membro',
             addMember: 'Adicionar membro',
             allMembers: 'Todos os membros',

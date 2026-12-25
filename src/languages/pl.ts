@@ -14305,6 +14305,7 @@ Oto *paragon testowy*, żeby pokazać Ci, jak to działa:`,
         members: {
             title: 'Członkowie',
             accountMergeRequestDenied: 'Scalenie konta odrzucone.',
+            accountMergeRequestApproved: 'Scalenie konta zatwierdzone.',
             findMember: 'Znajdź członka',
             addMember: 'Dodaj członka',
             allMembers: 'Wszyscy członkowie',

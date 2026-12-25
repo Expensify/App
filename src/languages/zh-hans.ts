@@ -13630,6 +13630,7 @@ ${reportName}`,
         members: {
             title: '成员',
             accountMergeRequestDenied: '账户合并被拒绝。',
+            accountMergeRequestApproved: '账户合并已批准。',
             findMember: '查找成员',
             addMember: '添加成员',
             allMembers: '所有成员',

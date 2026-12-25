@@ -4,6 +4,7 @@ import * as API from '@libs/API';
 import type {
     AddAdminToDomainParams,
     AddMemberToDomainParams,
+    ApproveDomainAccountMergeRequestParams,
     ChangeDomainSecurityGroupParams,
     CreateDomainSecurityGroupParams,
     DeclineDomainAdminshipRequestParams,
@@ -1150,8 +1151,8 @@ function declineDomainAdminshipRequest(domainAccountID: number, accountID: numbe
     API.write(WRITE_COMMANDS.DECLINE_DOMAIN_ADMINSHIP_REQUEST, parameters, {optimisticData, successData, failureData});
 }
 
-/** Keeps the request visible until denial succeeds so offline and failed submissions remain retryable. */
-function denyDomainAccountMergeRequest(domainAccountID: number, mergeRequestID: string) {
+/** Keeps the request visible until resolution succeeds so offline and failed submissions remain retryable. */
+function resolveDomainAccountMergeRequest(domainAccountID: number, mergeRequestID: string, shouldApprove: boolean) {
     const reviewKey = `${ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW}${domainAccountID}` as const;
     const pendingActionsKey = `${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${domainAccountID}` as const;
     const errorsKey = `${ONYXKEYS.COLLECTION.DOMAIN_ERRORS}${domainAccountID}` as const;
@@ -1167,6 +1168,7 @@ function denyDomainAccountMergeRequest(domainAccountID: number, mergeRequestID: 
             value: {accountMergeRequestErrors: {[mergeRequestID]: {errors: null}}},
         },
     ];
+    const successMarker = shouldApprove ? 'accountMergeRequestApproveSuccess' : 'accountMergeRequestDenySuccess';
     // The backend removes the review entry, so success drops it outright and clears our pending action and error.
     const successData: Array<
         OnyxUpdate<typeof ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW | typeof ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS | typeof ONYXKEYS.COLLECTION.DOMAIN_ERRORS>
@@ -1179,7 +1181,7 @@ function denyDomainAccountMergeRequest(domainAccountID: number, mergeRequestID: 
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key: pendingActionsKey,
-            value: {accountMergeRequest: {[mergeRequestID]: null}, accountMergeRequestDenySuccess: {[mergeRequestID]: true}},
+            value: {accountMergeRequest: {[mergeRequestID]: null}, [successMarker]: {[mergeRequestID]: true}},
         },
         {
             onyxMethod: Onyx.METHOD.MERGE,
@@ -1196,11 +1198,27 @@ function denyDomainAccountMergeRequest(domainAccountID: number, mergeRequestID: 
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key: errorsKey,
-            value: {accountMergeRequestErrors: {[mergeRequestID]: {errors: getMicroSecondOnyxErrorWithTranslationKey('domain.admins.declineRequestError')}}},
+            value: {
+                accountMergeRequestErrors: {
+                    [mergeRequestID]: {errors: getMicroSecondOnyxErrorWithTranslationKey(shouldApprove ? 'domain.admins.approveRequestError' : 'domain.admins.declineRequestError')},
+                },
+            },
         },
     ];
-    const parameters: DenyDomainAccountMergeRequestParams = {domainAccountID, mergeRequestID};
-    return API.write(WRITE_COMMANDS.DENY_DOMAIN_ACCOUNT_MERGE_REQUEST, parameters, {optimisticData, successData, failureData});
+    const parameters: ApproveDomainAccountMergeRequestParams | DenyDomainAccountMergeRequestParams = {domainAccountID, mergeRequestID};
+    return API.write(shouldApprove ? WRITE_COMMANDS.APPROVE_DOMAIN_ACCOUNT_MERGE_REQUEST : WRITE_COMMANDS.DENY_DOMAIN_ACCOUNT_MERGE_REQUEST, parameters, {
+        optimisticData,
+        successData,
+        failureData,
+    });
+}
+
+function approveDomainAccountMergeRequest(domainAccountID: number, mergeRequestID: string) {
+    return resolveDomainAccountMergeRequest(domainAccountID, mergeRequestID, true);
+}
+
+function denyDomainAccountMergeRequest(domainAccountID: number, mergeRequestID: string) {
+    return resolveDomainAccountMergeRequest(domainAccountID, mergeRequestID, false);
 }
 
 function clearDomainAccountMergeRequestError(domainAccountID: number, mergeRequestID: string) {
@@ -1209,10 +1227,11 @@ function clearDomainAccountMergeRequestError(domainAccountID: number, mergeReque
 }
 
 /**
- * Clears a denied account merge request's confirmation marker once its toast has been shown, so it never resurfaces on a later visit.
+ * Clears a resolved account merge request's confirmation marker once its toast has been shown, so it never resurfaces on a later visit.
  */
-function clearDomainAccountMergeRequestDenySuccess(domainAccountID: number, mergeRequestID: string) {
-    Onyx.merge(`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${domainAccountID}`, {accountMergeRequestDenySuccess: {[mergeRequestID]: null}});
+function clearDomainAccountMergeRequestSuccess(domainAccountID: number, mergeRequestID: string, shouldApprove: boolean) {
+    const successMarker = shouldApprove ? 'accountMergeRequestApproveSuccess' : 'accountMergeRequestDenySuccess';
+    Onyx.merge(`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${domainAccountID}`, {[successMarker]: {[mergeRequestID]: null}});
 }
 
 /**
@@ -2906,8 +2925,9 @@ export {
     revokeDomainAdminAccess,
     declineDomainAdminshipRequest,
     denyDomainAccountMergeRequest,
+    approveDomainAccountMergeRequest,
     clearDomainAccountMergeRequestError,
-    clearDomainAccountMergeRequestDenySuccess,
+    clearDomainAccountMergeRequestSuccess,
     clearAdminshipRequesterError,
     clearStaleAdminshipRequesterErrors,
     resetDomain,

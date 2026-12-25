@@ -13988,6 +13988,7 @@ ${reportName}`,
         members: {
             title: 'メンバー',
             accountMergeRequestDenied: 'アカウントの統合は拒否されました。',
+            accountMergeRequestApproved: 'アカウントの統合が承認されました。',
             findMember: 'メンバーを検索',
             addMember: 'メンバーを追加',
             allMembers: 'すべてのメンバー',

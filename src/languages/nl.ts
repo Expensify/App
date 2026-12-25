@@ -14168,6 +14168,7 @@ Hier is een *proefbon* om je te laten zien hoe het werkt:`,
         members: {
             title: 'Leden',
             accountMergeRequestDenied: 'Samenvoegen van accounts geweigerd.',
+            accountMergeRequestApproved: 'Samenvoegen van accounts goedgekeurd.',
             findMember: 'Lid zoeken',
             addMember: 'Lid toevoegen',
             allMembers: 'Alle leden',
