@@ -48,7 +48,7 @@ function DynamicQuickbooksDesktopCompanyCardExpenseAccountSelectPage({policy}: W
     const data: CardListItem[] = accounts.map((card) => ({
         value: card,
         text: card.name,
-        keyForList: card.name,
+        keyForList: card.id,
         isSelected: card.id === nonReimbursableAccount,
     }));
 

@@ -41,7 +41,7 @@ function QuickbooksDesktopNonReimbursableDefaultVendorSelectPage({policy}: WithP
         vendors?.map((vendor) => ({
             value: vendor.id,
             text: vendor.name,
-            keyForList: vendor.name,
+            keyForList: vendor.id,
             isSelected: vendor.id === nonReimbursableBillDefaultVendor,
         })) ?? [];
 
@@ -56,10 +56,6 @@ function QuickbooksDesktopNonReimbursableDefaultVendorSelectPage({policy}: WithP
     const data: CardListItem[] = shouldShowClearOption ? [clearOption, ...vendorOptions] : vendorOptions;
 
     const selectVendor = (row: CardListItem) => {
-        const isAlreadySelected = row.value === nonReimbursableBillDefaultVendor || (row.value === CONST.INTEGRATION_ENTITY_MAP_TYPES.NONE && isNonReimbursableBillDefaultVendorNone);
-        if (isAlreadySelected) {
-            return false;
-        }
         updateQuickbooksDesktopNonReimbursableBillDefaultVendor(policyID, row.value, nonReimbursableBillDefaultVendor);
         Navigation.goBack();
     };

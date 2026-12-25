@@ -5,6 +5,8 @@ import SelectionScreen from '@components/SelectionScreen';
 import * as actions from '@libs/actions/connections/QuickbooksDesktop';
 import Navigation from '@libs/Navigation/Navigation';
 
+import {getQBDReimbursableAccounts} from '@pages/workspace/accounting/utils';
+
 import CONST from '@src/CONST';
 import type {Policy} from '@src/types/onyx';
 
@@ -40,10 +42,10 @@ jest.mock('@libs/PolicyUtils', () => ({
     getAccountingWriterEmployees: () => [{email: 'owner@example.com'}, {email: 'second@example.com'}],
 }));
 jest.mock('@pages/workspace/accounting/utils', () => ({
-    getQBDReimbursableAccounts: () => [
+    getQBDReimbursableAccounts: jest.fn(() => [
         {id: '1', name: 'First'},
         {id: '2', name: 'Second'},
-    ],
+    ]),
 }));
 jest.mock('@userActions/Policy/Policy', () => ({clearQBDErrorField: jest.fn()}));
 
@@ -100,9 +102,9 @@ function select(index: number) {
 function save() {
     act(() => getScreen().confirmButtonOptions?.onConfirm?.());
 }
-function renderPage(path: string) {
+function renderPage(path: string, pagePolicy: Policy = policy) {
     const Page = require<{default: ComponentType<{policy: Policy}>}>(`@pages/workspace/accounting/qbd/${path}`).default;
-    return render(<Page policy={policy} />);
+    return render(<Page policy={pagePolicy} />);
 }
 
 describe('QBD settings Save', () => {
@@ -167,7 +169,7 @@ describe('QBD settings Save', () => {
     });
 
     it('saves the destination with its first account ID rather than the account name', () => {
-        // Given: row keys are display names but QBD persists IDs.
+        // Given: journal entry is the saved export type and its account list starts with the account whose ID is '1'.
         renderPage('export/DynamicQuickbooksDesktopOutOfPocketExpenseEntitySelectPage');
 
         // When: Check is confirmed.
@@ -180,5 +182,70 @@ describe('QBD settings Save', () => {
             {reimbursable: CONST.QUICKBOOKS_DESKTOP_REIMBURSABLE_ACCOUNT_TYPE.CHECK, reimbursableAccount: '1'},
             {reimbursable: CONST.QUICKBOOKS_DESKTOP_REIMBURSABLE_ACCOUNT_TYPE.JOURNAL_ENTRY, reimbursableAccount: '1'},
         );
+    });
+
+    it.each([
+        ['export/DynamicQuickbooksDesktopOutOfPocketExpenseAccountSelectPage', actions.updateQuickbooksDesktopReimbursableExpensesAccount],
+        ['export/DynamicQuickbooksDesktopCompanyCardExpenseAccountSelectPage', actions.updateQuickbooksDesktopNonReimbursableExpensesAccount],
+    ] as const)('%s saves the first of two same-named accounts when the second one is saved', (path, action) => {
+        // Given: two accounts share a name and the second one (ID '2') is the saved account.
+        jest.mocked(getQBDReimbursableAccounts).mockReturnValue([
+            {id: '1', name: 'Same name', currency: 'USD'},
+            {id: '2', name: 'Same name', currency: 'USD'},
+        ]);
+        const config = policy.connections?.quickbooksDesktop?.config;
+        const pagePolicy = createMock<Policy>({
+            ...policy,
+            connections: {
+                quickbooksDesktop: {...policy.connections?.quickbooksDesktop, config: {...config, export: {...config?.export, reimbursableAccount: '2', nonReimbursableAccount: '2'}}},
+            },
+        });
+        renderPage(path, pagePolicy);
+        expect(getScreen().data.map((row) => row.isSelected)).toEqual([false, true]);
+        expect(getScreen().confirmButtonOptions?.isDisabled).toBe(true);
+
+        // When: the first account is picked and saved.
+        select(0);
+        expect(getScreen().data.map((row) => row.isSelected)).toEqual([true, false]);
+        expect(getScreen().confirmButtonOptions?.isDisabled).toBe(false);
+        save();
+
+        // Then: the first account's ID is saved, because rows are matched by ID and not by name.
+        expect(action).toHaveBeenCalledWith('1', '1', '2');
+        jest.mocked(getQBDReimbursableAccounts).mockReturnValue([
+            {id: '1', name: 'First', currency: 'USD'},
+            {id: '2', name: 'Second', currency: 'USD'},
+        ]);
+    });
+
+    it('saves the first of two same-named vendors when the second one is saved', () => {
+        // Given: two vendors share a name and the second one is the saved default vendor.
+        const qbd = policy.connections?.quickbooksDesktop;
+        const pagePolicy = createMock<Policy>({
+            ...policy,
+            connections: {
+                quickbooksDesktop: {
+                    ...qbd,
+                    config: {...qbd?.config, export: {...qbd?.config?.export, nonReimbursableBillDefaultVendor: 'vendor-2'}},
+                    data: {
+                        vendors: [
+                            {id: 'vendor-1', name: 'Same name'},
+                            {id: 'vendor-2', name: 'Same name'},
+                        ],
+                    },
+                },
+            },
+        });
+        renderPage('export/QuickbooksDesktopNonReimbursableDefaultVendorSelectPage', pagePolicy);
+        expect(getScreen().data.map((row) => row.isSelected)).toEqual([false, false, true]);
+        expect(getScreen().confirmButtonOptions?.isDisabled).toBe(true);
+
+        // When: the first vendor (after the None row) is picked and saved.
+        select(1);
+        expect(getScreen().confirmButtonOptions?.isDisabled).toBe(false);
+        save();
+
+        // Then: the first vendor's ID is saved, because rows are matched by ID and not by name.
+        expect(actions.updateQuickbooksDesktopNonReimbursableBillDefaultVendor).toHaveBeenCalledWith('1', 'vendor-1', 'vendor-2');
     });
 });
