@@ -18,7 +18,7 @@ import {
 import {requestValidateCodeAction} from '@libs/actions/User';
 import type ResendValidateCodeParams from '@libs/API/parameters/ResendValidateCodeParams';
 import {normalizeCountryCode} from '@libs/CountryUtils';
-import {getLatestError, getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
+import {getLatestError, getLatestErrorField, getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
@@ -73,6 +73,7 @@ function MissingPersonalDetailsValidateCodePage({
     const privateDetailsErrors = privatePersonalDetails?.errors ?? undefined;
     const validateLoginError = getLatestError(privateDetailsErrors);
     const [revealCardError, setRevealCardError] = useState<Errors>({});
+    const [hasWalletSaveFailed, setHasWalletSaveFailed] = useState(false);
 
     // When the physical card the user is completing details for fails to ship, the backend writes an RBR to its Onyx entry.
     // Surface it inline on this modal so the user sees why, since dismissal is gated on the card actually shipping.
@@ -89,12 +90,20 @@ function MissingPersonalDetailsValidateCodePage({
         Navigation.dismissModal();
     }, [walletEnrollmentID, isVirtualCard, missingDetails, privateDetailsErrors, isTargetCardShipped]);
 
+    // The wallet save goes through UpdatePrivatePersonalDetails, which reports why it failed (e.g. an invalid state code)
+    // in errorFields.personalDetails, so show that instead of a generic message the user can't act on. Other flows (like the
+    // Profile page) write to the same field, so only read it once this page's own save has failed: the save clears the
+    // field optimistically, so by then it holds this save's error.
+    const walletSaveError = hasWalletSaveFailed ? getLatestErrorField(privatePersonalDetails, 'personalDetails') : {};
+    const hasWalletSaveError = !isEmptyObject(walletSaveError);
+
     const clearError = () => {
         setRevealCardError({});
+        setHasWalletSaveFailed(false);
         if (!isEmptyObject(cardErrors) && cardID) {
             clearCardListErrors(Number(cardID));
         }
-        if (isEmptyObject(validateLoginError) && isEmptyObject(validateCodeAction?.errorFields)) {
+        if (isEmptyObject(validateLoginError) && !hasWalletSaveError && isEmptyObject(validateCodeAction?.errorFields)) {
             return;
         }
         clearPersonalDetailsErrors();
@@ -108,6 +117,7 @@ function MissingPersonalDetailsValidateCodePage({
         }
         isSavingWalletRef.current = true;
         setIsSavingWallet(true);
+        setHasWalletSaveFailed(false);
         try {
             await updatePrivatePersonalDetailsForWallet(values, validateCode, countryCode);
             if (completeWalletEnrollment(walletEnrollmentID, cardID, verificationKey)) {
@@ -115,6 +125,7 @@ function MissingPersonalDetailsValidateCodePage({
             }
         } catch {
             if (isWalletEnrollmentActive(walletEnrollmentID, cardID, verificationKey)) {
+                setHasWalletSaveFailed(true);
                 setRevealCardError(getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage'));
             }
         }
@@ -156,7 +167,9 @@ function MissingPersonalDetailsValidateCodePage({
     }
 
     let validateError = validateLoginError;
-    if (!isEmptyObject(revealCardError)) {
+    if (hasWalletSaveError) {
+        validateError = walletSaveError;
+    } else if (!isEmptyObject(revealCardError)) {
         validateError = revealCardError;
     } else if (!walletEnrollmentID && !isEmptyObject(cardErrors)) {
         validateError = cardErrors;

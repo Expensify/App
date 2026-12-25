@@ -25,7 +25,11 @@ jest.mock('@hooks/useLocalize', () => ({__esModule: true, default: () => ({trans
 jest.mock('@hooks/useDynamicBackPath', () => ({__esModule: true, default: () => 'settings/wallet'}));
 jest.mock('@hooks/usePrimaryContactMethod', () => ({__esModule: true, default: () => 'test@example.com'}));
 jest.mock('@hooks/useNetwork', () => ({__esModule: true, default: () => ({isOffline: false})}));
-jest.mock('@hooks/useOnyx', () => ({__esModule: true, default: () => [undefined]}));
+let mockPrivatePersonalDetails: unknown;
+jest.mock('@hooks/useOnyx', () => ({
+    __esModule: true,
+    default: (key: string) => [key === jest.requireActual<{default: typeof ONYXKEYS}>('@src/ONYXKEYS').default.PRIVATE_PERSONAL_DETAILS ? mockPrivatePersonalDetails : undefined],
+}));
 jest.mock('@libs/actions/PersonalDetails', () => ({
     clearPersonalDetailsErrors: jest.fn(),
     updatePrivatePersonalDetailsForWallet: jest.fn(),
@@ -60,6 +64,7 @@ function getVerificationProps() {
 describe('Personal details verification for wallet enrollment', () => {
     beforeEach(() => {
         jest.clearAllMocks();
+        mockPrivatePersonalDetails = undefined;
         jest.mocked(isWalletEnrollmentActive).mockReturnValue(true);
         jest.mocked(completeWalletEnrollment).mockReturnValue(true);
     });
@@ -106,6 +111,34 @@ describe('Personal details verification for wallet enrollment', () => {
         expect(getVerificationProps().validateError).not.toEqual({});
         expect(getVerificationProps().isLoading).toBe(false);
         expect(clearDraftValues).not.toHaveBeenCalled();
+    });
+
+    it('shows the reason the server rejected the save instead of a generic error', async () => {
+        // Given the server rejects the saved address and reports why on the personal details field.
+        const serverError = 'State must be a 2 letter code.';
+        const errorKey = '1735000000000000';
+        jest.mocked(updatePrivatePersonalDetailsForWallet).mockRejectedValue(new Error('Failed to save personal details for wallet enrollment'));
+        mockPrivatePersonalDetails = {errorFields: {personalDetails: {[errorKey]: serverError}}};
+        renderWalletVerification();
+
+        // When the save fails.
+        await act(async () => getVerificationProps().handleSubmitForm('123456'));
+
+        // Then the user sees that reason, so they know to fix their details rather than retry the same save.
+        expect(getVerificationProps().validateError).toEqual({[errorKey]: serverError});
+        expect(completeWalletEnrollment).not.toHaveBeenCalled();
+    });
+
+    it('ignores a personal details error left by another flow until this save fails', () => {
+        // Given a failed save from the Profile page left its error on the shared personal details field.
+        const errorKey = '1735000000000000';
+        mockPrivatePersonalDetails = {errorFields: {personalDetails: {[errorKey]: 'State must be a 2 letter code.'}}};
+
+        // When the wallet verification page opens and the user hasn't submitted yet.
+        renderWalletVerification();
+
+        // Then that unrelated error isn't shown, because it says nothing about this wallet save.
+        expect(getVerificationProps().validateError).toEqual({});
     });
 
     it('does not save from an inactive attempt and preserves the wallet purpose when editing', () => {
