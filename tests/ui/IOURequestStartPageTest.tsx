@@ -13,6 +13,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type SCREENS from '@src/SCREENS';
 
+import type {ParamListBase, TabNavigationState} from '@react-navigation/native';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import {PortalProvider} from '@gorhom/portal';
@@ -43,10 +44,10 @@ jest.mock('react-native-vision-camera', () => ({
     useFrameOutput: jest.fn(() => ({})),
 }));
 
-type TabNavigationState = {routes: Array<{name: string}>};
+type MockedTabViewState = Pick<TabNavigationState<ParamListBase>, 'routes'>;
 
 /** The tab view is mocked, so the tabs the page offers are read from the navigation state it is handed. */
-function isTabNavigationState(value: unknown): value is TabNavigationState {
+function isMockedTabViewState(value: unknown): value is MockedTabViewState {
     return typeof value === 'object' && value !== null && 'routes' in value && Array.isArray(value.routes);
 }
 
@@ -109,6 +110,8 @@ describe('IOURequestStartPage', () => {
         const SELF_DM_REPORT_ID = '10';
         const WORKSPACE_REPORT_ID = '20';
         const WORKSPACE_POLICY_ID = 'perDiemWorkspace';
+        const PLAIN_WORKSPACE_REPORT_ID = '30';
+        const PLAIN_WORKSPACE_POLICY_ID = 'plainWorkspace';
 
         const renderFromSelfDM = async (draftReportID: string) => {
             await act(async () => {
@@ -126,7 +129,21 @@ describe('IOURequestStartPage', () => {
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${WORKSPACE_POLICY_ID}`, {
                     id: WORKSPACE_POLICY_ID,
                     type: CONST.POLICY.TYPE.CORPORATE,
+                    // A workspace the user can submit to, so it counts when the page asks whether any workspace has per diem.
+                    name: 'Per diem workspace',
+                    role: CONST.POLICY.ROLE.ADMIN,
+                    isPolicyExpenseChatEnabled: true,
                     arePerDiemRatesEnabled: true,
+                    units: {time: {enabled: true}},
+                });
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${PLAIN_WORKSPACE_REPORT_ID}`, {
+                    reportID: PLAIN_WORKSPACE_REPORT_ID,
+                    type: CONST.REPORT.TYPE.EXPENSE,
+                    policyID: PLAIN_WORKSPACE_POLICY_ID,
+                });
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${PLAIN_WORKSPACE_POLICY_ID}`, {
+                    id: PLAIN_WORKSPACE_POLICY_ID,
+                    type: CONST.POLICY.TYPE.CORPORATE,
                 });
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_TRANSACTION_ID}`, {
                     transactionID: CONST.IOU.OPTIMISTIC_TRANSACTION_ID,
@@ -156,7 +173,7 @@ describe('IOURequestStartPage', () => {
             );
             await waitForBatchedUpdatesWithAct();
             const navigationState: unknown = root.findAll((node) => typeof node.type === 'string' && String(node.type) === 'TabView').at(0)?.props.navigationState;
-            return isTabNavigationState(navigationState) ? navigationState.routes.map((tabRoute) => tabRoute.name) : [];
+            return isMockedTabViewState(navigationState) ? navigationState.routes.map((tabRoute) => tabRoute.name) : [];
         };
 
         it('keeps the per diem tab when a report of a per diem workspace is picked for an expense started in the self DM', async () => {
@@ -168,6 +185,29 @@ describe('IOURequestStartPage', () => {
             // Then the per diem tab is offered, because the tabs follow the workspace the expense is going to rather
             // than the self DM it was started in
             expect(tabNames).toContain(CONST.TAB_REQUEST.PER_DIEM);
+        });
+
+        it('offers no time tab when a report of a time tracking workspace is picked for an expense started in the self DM', async () => {
+            // Given an expense started in the self DM whose draft the Report row moved to a report of a workspace with
+            // time tracking
+            // When the create expense page renders its tabs
+            const tabNames = await renderFromSelfDM(WORKSPACE_REPORT_ID);
+
+            // Then the time tab is not offered, because opening it rebuilds the draft on the self DM and its form reads
+            // the hourly rate from the self DM's workspace, which has none
+            expect(tabNames).not.toContain(CONST.TAB_REQUEST.TIME);
+        });
+
+        it('offers no per diem tab when a report of a workspace without per diem is picked, even though another workspace has it', async () => {
+            // Given an expense started in the self DM whose draft the Report row moved to a report of a workspace
+            // without per diem, while the user also belongs to a workspace that has it
+            // When the create expense page renders its tabs
+            const tabNames = await renderFromSelfDM(PLAIN_WORKSPACE_REPORT_ID);
+
+            // Then the per diem tab is not offered, because the tab goes by the workspace the expense is going to and
+            // not by whether any workspace has per diem
+            expect(tabNames).toContain(CONST.TAB_REQUEST.MANUAL);
+            expect(tabNames).not.toContain(CONST.TAB_REQUEST.PER_DIEM);
         });
 
         it('offers no per diem tab for a regular expense that is still on the self DM', async () => {

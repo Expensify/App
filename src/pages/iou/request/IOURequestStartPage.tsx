@@ -104,7 +104,7 @@ function IOURequestStartPage({
         selector: iouRequestStartDraftSelector,
     });
     // The Report or To row can move the expense to another workspace than the one it was started in, and the per diem
-    // and time tabs depend on the workspace the expense is going to.
+    // tab depends on the workspace the expense is going to.
     const [destinationPolicyID] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(transaction?.reportID)}`, {selector: getReportPolicyID});
     const destinationPolicy = usePolicy(destinationPolicyID) ?? policy;
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
@@ -127,11 +127,13 @@ function IOURequestStartPage({
     const doesPerDiemPolicyExist = !!iouRequestStartPolicies?.hasPerDiemPolicy;
     const moreThanOnePerDiemExist = !!iouRequestStartPolicies?.hasMultiplePerDiemPolicies;
     const hasDestinationPolicyPerDiemEnabled = isPerDiemEligiblePolicy(destinationPolicy);
-    const hasDestinationPolicyTimeTrackingEnabled = destinationPolicy ? isTimeTrackingEnabled(destinationPolicy) : false;
+    // The time tab stays on the workspace the flow started in: opening it rebuilds the draft on the starting report, and
+    // its form reads the rate from that report's workspace.
+    const hasCurrentPolicyTimeTrackingEnabled = policy ? isTimeTrackingEnabled(policy) : false;
     const shouldShowPerDiemOption = shouldShowPerDiemTabOption(iouType, isFromGlobalCreate, hasDestinationPolicyPerDiemEnabled, doesPerDiemPolicyExist);
     const shouldShowTimeOption =
         (iouType === CONST.IOU.TYPE.SUBMIT || iouType === CONST.IOU.TYPE.CREATE) &&
-        ((!isFromGlobalCreate && hasDestinationPolicyTimeTrackingEnabled) || (isFromGlobalCreate && !!iouRequestStartPolicies?.hasTimePolicy));
+        ((!isFromGlobalCreate && hasCurrentPolicyTimeTrackingEnabled) || (isFromGlobalCreate && !!iouRequestStartPolicies?.hasTimePolicy));
 
     // Mirrors the tabs rendered below so a stale persisted selectedTab that isn't valid for this iouType is rejected.
     let availableTabs: Set<SelectedTabRequest>;
