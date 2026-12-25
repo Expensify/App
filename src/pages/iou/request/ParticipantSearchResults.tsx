@@ -257,7 +257,7 @@ function ParticipantSearchResults({
         onParticipantsAdded(sanitizedParticipants);
     };
 
-    const {searchTerm, debouncedSearchTerm, setSearchTerm, availableOptions, selectedOptions, toggleSelection, areOptionsInitialized, onListEndReached, contactState} =
+    const {searchTerm, deferredSearchTerm, debouncedSearchTerm, setSearchTerm, availableOptions, selectedOptions, toggleSelection, areOptionsInitialized, onListEndReached, contactState} =
         useSearchSelector<Participant>({
             selectionMode: isIOUSplit ? CONST.SEARCH_SELECTOR.SELECTION_MODE_MULTI : CONST.SEARCH_SELECTOR.SELECTION_MODE_SINGLE,
             searchContext: CONST.SEARCH_SELECTOR.SEARCH_CONTEXT_GENERAL,
@@ -278,7 +278,7 @@ function ParticipantSearchResults({
             },
         });
 
-    const cleanSearchTerm = debouncedSearchTerm.trim().toLowerCase();
+    const cleanSearchTerm = deferredSearchTerm.trim().toLowerCase();
 
     const {userToInviteExpenseReport} = useUserToInviteReports(availableOptions?.userToInvite);
     const userToInviteExpenseReportPolicy = allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${userToInviteExpenseReport?.policyID}`];
@@ -294,7 +294,7 @@ function ParticipantSearchResults({
         translate,
         hasAvailableOptions,
         !!availableOptions?.userToInvite,
-        debouncedSearchTerm.trim(),
+        deferredSearchTerm.trim(),
         countryCode,
         participants.some((participant) => doesPersonalDetailMatchSearchTerm(participant, currentUserAccountID, cleanSearchTerm, translate)),
     );
@@ -407,7 +407,7 @@ function ParticipantSearchResults({
         }
 
         if (initiallySelectedReportID !== undefined) {
-            if (shouldMoveSelectedToTop && debouncedSearchTerm.trim() === '') {
+            if (shouldMoveSelectedToTop && deferredSearchTerm.trim() === '') {
                 const selectedEntry = sections
                     .flatMap((section) => section.data.map((item, index) => ({item, section, index})))
                     .find((entry) => entry.item.reportID === initiallySelectedReportID);
@@ -581,6 +581,7 @@ function ParticipantSearchResults({
             sections={sections}
             ListItem={ParticipantPickerListItem}
             textInputOptions={textInputOptions}
+            searchValueForFocusSync={deferredSearchTerm}
             shouldPreventDefaultFocusOnSelectRow={!canUseTouchScreen()}
             onSelectRow={addParticipant}
             shouldSingleExecuteRowSelect

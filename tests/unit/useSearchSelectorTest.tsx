@@ -827,6 +827,29 @@ describe('useSearchSelector search term trimming', () => {
         expect(mockGetSearchOptions.mock.calls.at(-1)?.[0]?.searchQuery).toBe('user@example.com');
     });
 
+    it('filters the options as soon as the user types, while the server search term waits', async () => {
+        // Given a list whose options are already on the device, so filtering them needs no server request
+        jest.useFakeTimers();
+        const {result} = renderHook(() =>
+            useSearchSelectorBase({
+                selectionMode: CONST.SEARCH_SELECTOR.SELECTION_MODE_SINGLE,
+                searchContext: CONST.SEARCH_SELECTOR.SEARCH_CONTEXT_GENERAL,
+            }),
+        );
+        await waitForBatchedUpdatesWithAct();
+
+        // When the user types and no time passes, because pressing Enter right away selects from the list on screen
+        act(() => {
+            result.current.setSearchTerm('user@example.com');
+        });
+
+        // Then the options match the typed text, and the term used for server requests still waits for typing to stop
+        expect(result.current.deferredSearchTerm).toBe('user@example.com');
+        expect(mockGetValidOptions.mock.calls.at(-1)?.[7]?.searchString).toBe('user@example.com');
+        expect(result.current.debouncedSearchTerm).toBe('');
+        jest.useRealTimers();
+    });
+
     it('still resolves a padded phone number to its e164 form', async () => {
         await renderWithSearchTerm(CONST.SEARCH_SELECTOR.SEARCH_CONTEXT_GENERAL, ' +1 (234) 567-8901 ');
 

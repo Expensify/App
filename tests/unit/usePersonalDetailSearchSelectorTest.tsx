@@ -604,6 +604,29 @@ describe('usePersonalDetailSearchSelector search term trimming', () => {
         expect(result.current.availableOptions.userToInvite?.login).toBe('+12345678901');
     });
 
+    it('shows the invite option as soon as the user types, while the server search term waits', async () => {
+        // Given a list that can offer to invite the typed email, which needs no server request
+        jest.useFakeTimers();
+        const {result} = renderHook(() =>
+            usePersonalDetailSearchSelectorBase({
+                selectionMode: CONST.SEARCH_SELECTOR.SELECTION_MODE_MULTI,
+                includeUserToInvite: true,
+                includeRecentReports: false,
+            }),
+        );
+        await waitForBatchedUpdatesWithAct();
+
+        // When the user types and no time passes, because pressing Enter right away selects from the list on screen
+        act(() => {
+            result.current.setSearchTerm('invitee@gmail.com');
+        });
+
+        // Then the option is there, and the term used for server requests still waits for typing to stop
+        expect(result.current.availableOptions.userToInvite?.login).toBe('invitee@gmail.com');
+        expect(result.current.debouncedSearchTerm).toBe('');
+        jest.useRealTimers();
+    });
+
     it('does not show an invite option for a search term that is only whitespace', async () => {
         const result = await renderWithSearchTerm('   ');
 

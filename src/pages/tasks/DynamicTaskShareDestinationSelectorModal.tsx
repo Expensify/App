@@ -62,7 +62,7 @@ function DynamicTaskShareDestinationSelectorModal() {
         Navigation.goBack(backPath);
     };
 
-    const {searchTerm, debouncedSearchTerm, setSearchTerm, availableOptions, areOptionsInitialized, onListEndReached, getReportByID} = useSearchSelector({
+    const {searchTerm, deferredSearchTerm, debouncedSearchTerm, setSearchTerm, availableOptions, areOptionsInitialized, onListEndReached, getReportByID} = useSearchSelector({
         selectionMode: CONST.SEARCH_SELECTOR.SELECTION_MODE_SINGLE,
         searchContext: CONST.SEARCH_SELECTOR.SEARCH_CONTEXT_SHARE_DESTINATION,
         includeUserToInvite: false,
@@ -120,6 +120,7 @@ function DynamicTaskShareDestinationSelectorModal() {
                         data={areOptionsInitialized ? data : []}
                         onSelectRow={selectReportHandler}
                         textInputOptions={textInputOptions}
+                        searchValueForFocusSync={deferredSearchTerm}
                         shouldShowLoadingPlaceholder={areOptionsInitialized && searchTerm.trim() === '' ? false : !didScreenTransitionEnd}
                         isLoadingNewOptions={!!isSearchingForReports}
                         onEndReached={onListEndReached}

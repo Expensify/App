@@ -57,7 +57,7 @@ function DynamicTaskAssigneeSelectorModal() {
     const delegateAccountID = useDelegateAccountID();
     const currentUserEmail = currentUserPersonalDetails.email ?? '';
 
-    const {searchTerm, debouncedSearchTerm, setSearchTerm, availableOptions, areOptionsInitialized} = usePersonalDetailSearchSelector({
+    const {searchTerm, deferredSearchTerm, debouncedSearchTerm, setSearchTerm, availableOptions, areOptionsInitialized} = usePersonalDetailSearchSelector({
         selectionMode: CONST.SEARCH_SELECTOR.SELECTION_MODE_SINGLE,
         includeUserToInvite: true,
         excludeLogins: CONST.EXPENSIFY_EMAILS_OBJECT,
@@ -211,7 +211,7 @@ function DynamicTaskAssigneeSelectorModal() {
         searchUserInServer(debouncedSearchTerm);
     }, [debouncedSearchTerm]);
 
-    const searchValue = debouncedSearchTerm.trim().toLowerCase();
+    const searchValue = deferredSearchTerm.trim().toLowerCase();
     const headerMessage = (() => {
         if (sections.length > 0) {
             return '';
@@ -258,6 +258,7 @@ function DynamicTaskAssigneeSelectorModal() {
                         confirmButtonOptions={confirmButtonOptions}
                         shouldSingleExecuteRowSelect
                         textInputOptions={textInputOptions}
+                        searchValueForFocusSync={deferredSearchTerm}
                         initialScrollIndex={0}
                         initiallyFocusedItemKey={initiallyFocusedOptionKey}
                         shouldShowLoadingPlaceholder={!areOptionsInitialized}

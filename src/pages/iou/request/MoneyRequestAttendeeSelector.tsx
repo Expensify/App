@@ -173,7 +173,7 @@ function MoneyRequestAttendeeSelector({
                   },
         );
 
-    const {searchTerm, debouncedSearchTerm, setSearchTerm, availableOptions, selectedOptions, toggleSelection, areOptionsInitialized} = usePersonalDetailSearchSelector({
+    const {searchTerm, deferredSearchTerm, debouncedSearchTerm, setSearchTerm, availableOptions, selectedOptions, toggleSelection, areOptionsInitialized} = usePersonalDetailSearchSelector({
         selectionMode: CONST.SEARCH_SELECTOR.SELECTION_MODE_MULTI,
         includeUserToInvite: true,
         excludeLogins: CONST.EXPENSIFY_EMAILS_OBJECT,
@@ -260,11 +260,11 @@ function MoneyRequestAttendeeSelector({
         header = '';
     } else {
         const newSections: Array<Section<OptionData>> = [];
-        // The options come from the debounced search term, so the sections have to follow it too. Using the live term
+        // The options come from the deferred search term, so the sections have to follow it too. Using the live term
         // regroups the old results before the new ones arrive and briefly shows the empty state.
-        const cleanSearchTerm = debouncedSearchTerm.trim().toLowerCase();
+        const cleanSearchTerm = deferredSearchTerm.trim().toLowerCase();
 
-        const isSearching = debouncedSearchTerm.trim().length > 0;
+        const isSearching = deferredSearchTerm.trim().length > 0;
         const selectedContacts = availableOptions.selectedOptions.filter((option) => !option.isNameOnlyAttendee);
         const recentContacts = availableOptions.recentOptions.filter((option) => !option.isNameOnlyAttendee);
         const externalOptions = [...availableOptions.selectedOptions, ...availableOptions.recentOptions].filter((option) => option.isNameOnlyAttendee);
@@ -335,6 +335,7 @@ function MoneyRequestAttendeeSelector({
             ListItem={MoneyRequestAttendeeListItem}
             onSelectRow={toggleSelection}
             textInputOptions={textInputOptions}
+            searchValueForFocusSync={deferredSearchTerm}
             confirmButtonOptions={{
                 onConfirm: confirmSelection,
                 onConfirmFocusedOption: confirmFocusedOption,

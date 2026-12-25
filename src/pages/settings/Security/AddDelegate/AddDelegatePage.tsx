@@ -37,7 +37,7 @@ function AddDelegatePage() {
             {} as Record<string, boolean>,
         ) ?? {};
 
-    const {searchTerm, debouncedSearchTerm, setSearchTerm, availableOptions, selectedOptions, selectedNonExistingOptions, areOptionsInitialized, toggleSelection} =
+    const {searchTerm, deferredSearchTerm, debouncedSearchTerm, setSearchTerm, availableOptions, selectedOptions, selectedNonExistingOptions, areOptionsInitialized, toggleSelection} =
         usePersonalDetailSearchSelector({
             selectionMode: CONST.SEARCH_SELECTOR.SELECTION_MODE_SINGLE,
             includeUserToInvite: true,
@@ -116,7 +116,7 @@ function AddDelegatePage() {
         })),
     }));
 
-    const searchValue = debouncedSearchTerm.trim().toLowerCase();
+    const searchValue = deferredSearchTerm.trim().toLowerCase();
     const headerMessage = (() => {
         if (sections.length > 0) {
             return '';
@@ -148,6 +148,7 @@ function AddDelegatePage() {
                             headerMessage,
                             label: translate('selectionList.nameEmailOrPhoneNumber'),
                         }}
+                        searchValueForFocusSync={deferredSearchTerm}
                         shouldShowLoadingPlaceholder={!areOptionsInitialized}
                         isLoadingNewOptions={!!isSearchingForUsers}
                         shouldShowTextInput

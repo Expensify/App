@@ -30,7 +30,7 @@ import type {OnyxEntry} from 'react-native-onyx';
 import type {PermissionStatus} from 'react-native-permissions';
 
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
-import {useState} from 'react';
+import {useDeferredValue, useState} from 'react';
 
 type SearchSelectorContext = (typeof CONST.SEARCH_SELECTOR)[keyof Pick<
     typeof CONST.SEARCH_SELECTOR,
@@ -126,6 +126,10 @@ type UseSearchSelectorReturn<TSelected extends Option = OptionData> = {
     /** Current search term */
     searchTerm: string;
 
+    /** Search term the options are filtered by. It follows the input as soon as React is free, so it can trail fast typing. */
+    deferredSearchTerm: string;
+
+    /** Search term for server requests, which wait until the user stops typing */
     debouncedSearchTerm: string;
 
     /** Function to update search term */
@@ -220,6 +224,7 @@ function useSearchSelectorBase<TSelected extends Option = OptionData>({
     const accountIDToName = useAccountIDToNameMap();
     const reportAttributesDerived = useReportAttributes();
     const [searchTerm, debouncedSearchTerm, setSearchTerm] = useDebouncedState('');
+    const deferredSearchTerm = useDeferredValue(searchTerm);
     const [selectedOptions, setSelectedOptions] = useState<Array<SelectedOption<TSelected>>>(() => [...(initialSelected ?? [])]);
     const [maxResults, setMaxResults] = useState(maxResultsPerPage);
     const [countryCode = CONST.DEFAULT_COUNTRY_CODE] = useOnyx(ONYXKEYS.COUNTRY_CODE);
@@ -242,7 +247,7 @@ function useSearchSelectorBase<TSelected extends Option = OptionData>({
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
 
     // Searching bypasses the recent-reports pre-filter so a typed query can still match reports outside the top 500 most recently active ones.
-    const isSearchingOptions = !!debouncedSearchTerm.trim();
+    const isSearchingOptions = !!deferredSearchTerm.trim();
 
     // Keep option-list contact building aligned with downstream includeP2P filtering.
     const appliesGetValidOptionsConfig = CONTEXTS_APPLYING_GET_VALID_OPTIONS_CONFIG.has(searchContext);
@@ -314,7 +319,7 @@ function useSearchSelectorBase<TSelected extends Option = OptionData>({
 
     // Trim before deriving the phone/email search value, otherwise a leading/trailing space makes Str.isValidEmail fail
     // and the "invite user" option disappears for logins that don't have an account yet.
-    const trimmedSearchInput = debouncedSearchTerm.trim();
+    const trimmedSearchInput = deferredSearchTerm.trim();
     const computedSearchTerm = getSearchValueForPhoneOrEmail(trimmedSearchInput, countryCode);
 
     const {options: baseOptions, hasMore} = (() => {
@@ -639,6 +644,7 @@ function useSearchSelectorBase<TSelected extends Option = OptionData>({
 
     return {
         searchTerm,
+        deferredSearchTerm,
         debouncedSearchTerm,
         setSearchTerm,
         searchOptions,

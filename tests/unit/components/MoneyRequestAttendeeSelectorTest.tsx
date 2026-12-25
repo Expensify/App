@@ -58,6 +58,7 @@ describe('MoneyRequestAttendeeSelector', () => {
         jest.clearAllMocks();
         mockSelector.mockReturnValue({
             searchTerm: 'Jordan Kim',
+            deferredSearchTerm: 'Jordan Kim',
             debouncedSearchTerm: 'Jordan Kim',
             setSearchTerm: jest.fn(),
             selectedOptions: [],
@@ -77,7 +78,13 @@ describe('MoneyRequestAttendeeSelector', () => {
             throw new Error('Missing selector mock');
         }
         const typedGuest = createNameOnlyAttendeeOption(name);
-        mockSelector.mockReturnValue({...defaults, searchTerm: name, debouncedSearchTerm: name, availableOptions: {...defaults.availableOptions, userToInvite: typedGuest}});
+        mockSelector.mockReturnValue({
+            ...defaults,
+            searchTerm: name,
+            deferredSearchTerm: name,
+            debouncedSearchTerm: name,
+            availableOptions: {...defaults.availableOptions, userToInvite: typedGuest},
+        });
 
         // When the shared desktop/mobile selector renders
         renderSelector();
@@ -127,6 +134,7 @@ describe('MoneyRequestAttendeeSelector', () => {
         mockSelector.mockReturnValue({
             ...defaults,
             searchTerm,
+            deferredSearchTerm: searchTerm,
             debouncedSearchTerm: searchTerm,
             selectedOptions: [selectedMember, selectedGuest],
             availableOptions: {
@@ -197,10 +205,10 @@ describe('MoneyRequestAttendeeSelector', () => {
     });
 
     it.each([
-        {description: 'typing, while the options still match the old search', searchTerm: 'Jordan', debouncedSearchTerm: '', expectedTitles: ['common.contacts']},
-        {description: 'clearing, while the options still match the old search', searchTerm: '', debouncedSearchTerm: 'Jordan', expectedTitles: ['common.contacts', 'common.external']},
-    ])('builds the sections from the debounced search term while $description', async ({searchTerm, debouncedSearchTerm, expectedTitles}) => {
-        // Given the input and the debounced term disagree, as they do for a moment after every keystroke
+        {description: 'typing, while the options still match the old search', searchTerm: 'Jordan', deferredSearchTerm: '', expectedTitles: ['common.contacts']},
+        {description: 'clearing, while the options still match the old search', searchTerm: '', deferredSearchTerm: 'Jordan', expectedTitles: ['common.contacts', 'common.external']},
+    ])('builds the sections from the deferred search term while $description', async ({searchTerm, deferredSearchTerm, expectedTitles}) => {
+        // Given the input and the deferred term disagree, as they do for a moment after every keystroke
         const defaults = mockSelector.getMockImplementation()?.({selectionMode: CONST.SEARCH_SELECTOR.SELECTION_MODE_MULTI});
         if (!defaults) {
             throw new Error('Missing selector mock');
@@ -209,7 +217,8 @@ describe('MoneyRequestAttendeeSelector', () => {
         mockSelector.mockReturnValue({
             ...defaults,
             searchTerm,
-            debouncedSearchTerm,
+            deferredSearchTerm,
+            debouncedSearchTerm: deferredSearchTerm,
             availableOptions: {...defaults.availableOptions, personalDetails: [member], userToInvite: typedGuest},
         });
 
@@ -218,7 +227,7 @@ describe('MoneyRequestAttendeeSelector', () => {
         await waitForBatchedUpdatesWithAct();
         const sections = mockList.mock.calls.at(-1)?.[0]?.sections ?? [];
 
-        // Then the sections follow the options (the debounced term), so nothing regroups early and the list is never empty
+        // Then the sections follow the options (the deferred term), so nothing regroups early and the list is never empty
         expect(sections.map((section) => section.title)).toEqual(expectedTitles);
         expect(sections.length).toBeGreaterThan(0);
     });

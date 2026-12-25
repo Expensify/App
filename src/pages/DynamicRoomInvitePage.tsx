@@ -88,7 +88,7 @@ function DynamicRoomInvitePage({report, policy, didScreenTransitionEnd}: Dynamic
         excludedUsers[smsDomain] = true;
     }
 
-    const {searchTerm, debouncedSearchTerm, setSearchTerm, selectedOptions, availableOptions, selectedNonExistingOptions, toggleSelection, areOptionsInitialized} =
+    const {searchTerm, deferredSearchTerm, debouncedSearchTerm, setSearchTerm, selectedOptions, availableOptions, selectedNonExistingOptions, toggleSelection, areOptionsInitialized} =
         usePersonalDetailSearchSelector({
             shouldInitialize: didScreenTransitionEnd,
             selectionMode: CONST.SEARCH_SELECTOR.SELECTION_MODE_MULTI,
@@ -184,14 +184,14 @@ function DynamicRoomInvitePage({report, policy, didScreenTransitionEnd}: Dynamic
         if (sections.length > 0) {
             return '';
         }
-        const searchValue = debouncedSearchTerm.trim().toLowerCase();
+        const searchValue = deferredSearchTerm.trim().toLowerCase();
         if (CONST.EXPENSIFY_EMAILS_OBJECT[searchValue]) {
             return translate('messages.errorMessageInvalidEmail');
         }
         if (excludedUsers[parsePhoneNumber(appendCountryCode(searchValue, countryCode)).possible ? addSMSDomainIfPhoneNumber(appendCountryCode(searchValue, countryCode)) : searchValue]) {
             return translate('messages.userIsAlreadyMember', searchValue, reportName);
         }
-        return getHeaderMessage(translate, debouncedSearchTerm, countryCode);
+        return getHeaderMessage(translate, deferredSearchTerm, countryCode);
     };
 
     useEffect(() => {
@@ -245,6 +245,7 @@ function DynamicRoomInvitePage({report, policy, didScreenTransitionEnd}: Dynamic
                     sections={sections}
                     ListItem={InviteMemberListItem}
                     textInputOptions={textInputOptions}
+                    searchValueForFocusSync={deferredSearchTerm}
                     onSelectRow={toggleSelection}
                     confirmButtonOptions={{
                         isDisabled: !validSelectedOptions.length,

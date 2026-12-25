@@ -7,6 +7,7 @@ import Header from '@components/Header';
 import HTMLEngineProvider from '@components/HTMLEngineProvider';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
+import type SelectionList from '@components/SelectionList';
 
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 
@@ -63,6 +64,19 @@ jest.mock('@userActions/Workflow', () => {
 // can't reference an out-of-scope import.
 const mockShowConfirmModal = jest.fn<Promise<{action: string}>, [{title: string}]>(() => Promise.resolve({action: 'CONFIRM'}));
 // Wrapped so a test can switch to the narrow layout, where the members list opens without measuring the field
+// Keeps the rows of every members list render, since rows shown for a single render are gone by the time a test looks
+const mockMembersListRender = jest.fn<void, [{search?: string; rows: string[]}]>();
+jest.mock('@components/SelectionList', () => {
+    const {default: ActualSelectionList} = jest.requireActual<{default: typeof SelectionList}>('@components/SelectionList');
+    return {
+        __esModule: true,
+        default: (props: React.ComponentProps<typeof SelectionList>) => {
+            mockMembersListRender({search: props.textInputOptions?.value, rows: props.data.map((item) => item.keyForList)});
+            return <ActualSelectionList {...props} />;
+        },
+    };
+});
+
 jest.mock('@hooks/useResponsiveLayout', () => {
     const actual = jest.requireActual<{default: typeof useResponsiveLayout}>('@hooks/useResponsiveLayout');
     return jest.fn(actual.default);
@@ -903,6 +917,31 @@ describe('WorkspaceWorkflowsApprovalsEditPage', () => {
         const approvalWorkflow = await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW);
         expect(approvalWorkflow?.pendingInviteMembers?.map((member) => member.email).sort()).toEqual([BOB_EMAIL, newMemberEmail]);
         expect(approvalWorkflow?.members.map((member) => member.email)).toEqual([BOB_EMAIL]);
+    });
+
+    it('shows every member in the same render that empties the search', async () => {
+        // Given the members list open and searched for someone outside the workspace
+        const newMemberEmail = 'dave@example.com';
+        renderEditPage({...mockRoute, params: {policyID: POLICY_ID, firstApproverEmail: CAROL_EMAIL}});
+        await waitForBatchedUpdatesWithAct();
+        fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: new RegExp(`^${translateLocal('workflowsApprovalPanel.workflowAppliesTo')}`)}), {nativeEvent: {}});
+        await waitForBatchedUpdatesWithAct();
+        const searchInput = screen.getByLabelText(translateLocal('workflowsApprovalPanel.searchMembers'));
+        fireEvent.changeText(searchInput, newMemberEmail);
+        await waitForBatchedUpdatesWithAct();
+        expect(mockMembersListRender).toHaveBeenLastCalledWith({search: newMemberEmail, rows: [newMemberEmail]});
+
+        // When the admin empties the search
+        mockMembersListRender.mockClear();
+        fireEvent.changeText(searchInput, '');
+        await waitForBatchedUpdatesWithAct();
+
+        // Then no render keeps the searched person, because closing the list empties the search too and would flash `No results found`
+        expect(mockMembersListRender).toHaveBeenCalled();
+        for (const [{search, rows}] of mockMembersListRender.mock.calls) {
+            expect(search).toBe('');
+            expect(rows).toEqual(expect.arrayContaining([ALICE_EMAIL, BOB_EMAIL]));
+        }
     });
 
     it('closes the members list before it asks about or applies the change, since iOS cannot show a modal over the open sheet', async () => {

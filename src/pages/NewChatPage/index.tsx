@@ -128,22 +128,23 @@ function NewChatPage({ref}: NewChatPageProps) {
         setGroupDraft({participants});
     };
 
-    const {searchTerm, debouncedSearchTerm, setSearchTerm, availableOptions, selectedOptions, setSelectedOptions, areOptionsInitialized, onListEndReached, contactState} = useSearchSelector({
-        selectionMode: CONST.SEARCH_SELECTOR.SELECTION_MODE_MULTI,
-        searchContext: CONST.SEARCH_SELECTOR.SEARCH_CONTEXT_GENERAL,
-        includeUserToInvite: true,
-        includeSelfDM: true,
-        maxRecentReportsToShow: CONST.IOU.MAX_RECENT_REPORTS_TO_SHOW,
-        enablePhoneContacts: true,
-        // Keep selected options in place (marked with isSelected) so they stay put when toggled instead of jumping to a separate section.
-        shouldKeepSelectedInAvailableOptions: true,
-        shouldInitialize: didScreenTransitionEnd,
-        onSelectionChange: updateGroupDraft,
-        getValidOptionsConfig: {
-            includeP2P: true,
-            shouldAlwaysIncludeDM: true,
-        },
-    });
+    const {searchTerm, deferredSearchTerm, debouncedSearchTerm, setSearchTerm, availableOptions, selectedOptions, setSelectedOptions, areOptionsInitialized, onListEndReached, contactState} =
+        useSearchSelector({
+            selectionMode: CONST.SEARCH_SELECTOR.SELECTION_MODE_MULTI,
+            searchContext: CONST.SEARCH_SELECTOR.SEARCH_CONTEXT_GENERAL,
+            includeUserToInvite: true,
+            includeSelfDM: true,
+            maxRecentReportsToShow: CONST.IOU.MAX_RECENT_REPORTS_TO_SHOW,
+            enablePhoneContacts: true,
+            // Keep selected options in place (marked with isSelected) so they stay put when toggled instead of jumping to a separate section.
+            shouldKeepSelectedInAvailableOptions: true,
+            shouldInitialize: didScreenTransitionEnd,
+            onSelectionChange: updateGroupDraft,
+            getValidOptionsConfig: {
+                includeP2P: true,
+                shouldAlwaysIncludeDM: true,
+            },
+        });
 
     useGroupChatDraftParticipantSync(areOptionsInitialized, allPersonalDetails, loginList, currentUserEmail, currentUserAccountID, translate, selectedOptions, setSelectedOptions);
 
@@ -171,12 +172,12 @@ function NewChatPage({ref}: NewChatPageProps) {
 
     const {userToInvite, personalDetails, recentReports} = availableOptions;
 
-    const cleanSearchTerm = debouncedSearchTerm.trim().toLowerCase();
+    const cleanSearchTerm = deferredSearchTerm.trim().toLowerCase();
     const headerMessage = getHeaderMessage(
         translate,
         personalDetails.length + recentReports.length !== 0,
         !!userToInvite,
-        debouncedSearchTerm.trim(),
+        deferredSearchTerm.trim(),
         countryCode,
         selectedOptions.some((participant) => doesPersonalDetailMatchSearchTerm(participant, currentUserAccountID, cleanSearchTerm, translate)),
     );
@@ -442,6 +443,7 @@ function NewChatPage({ref}: NewChatPageProps) {
                 onSelectRow={selectOption}
                 shouldShowTextInput
                 textInputOptions={textInputOptions}
+                searchValueForFocusSync={deferredSearchTerm}
                 customListHeaderContent={importContactsButton}
                 canSelectMultiple
                 shouldPreventAutoScrollOnSelect
