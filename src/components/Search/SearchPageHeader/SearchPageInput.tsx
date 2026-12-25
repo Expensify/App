@@ -9,7 +9,8 @@ import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import Navigation from '@libs/Navigation/Navigation';
-import {getKeywordQueryForSearchInput, getKeywordQueryWithCurrentSearchContext, getQueryWithUpdatedValues} from '@libs/SearchQueryUtils';
+import {getKeywordQueryWithCurrentSearchContext, getQueryWithUpdatedValues} from '@libs/SearchQueryUtils';
+import {getKeywordQueryForSearchInput} from '@libs/SearchQueryValueUtils';
 
 import variables from '@styles/variables';
 

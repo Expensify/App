@@ -100,7 +100,7 @@ import {getCustomColumns, getSortByForColumn, isColumnAvailableForViolationFilte
 import {TODO_SEARCH_KEYS} from './SearchKeyUtils';
 import {parse as parseSearchQuery} from './SearchParser/searchParser';
 import {getPinnedColumns, getPinsOnSavedColumns} from './SearchPinnedColumnsUtils';
-import {getExcludedViolationsSegment, sanitizeFilterValue, sanitizeSearchValue, sanitizeTagParentValue} from './SearchQueryValueUtils';
+import {getExcludedViolationsSegment, isKeywordReadAsReportID, sanitizeFilterValue, sanitizeSearchValue, sanitizeTagParentValue} from './SearchQueryValueUtils';
 import {getTravelPlatformDisplayName, getTravelTypeDisplayName, isTravelPlatformValue, isTravelTypeValue, normalizeTravelPlatformValue, normalizeTravelTypeValue} from './SearchTravelUtils';
 import StringUtils from './StringUtils';
 import {hashText} from './UserUtils';
@@ -347,18 +347,6 @@ const userFriendlyValuesByKey = new Map(Object.entries(CONST.SEARCH.SEARCH_USER_
 /** Converts a value to its user-friendly spelling only for keys that read that spelling back, so a merchant named `drafts` stays `drafts` */
 function getUserFriendlyValueForKey(key: string, value: string): string {
     return userFriendlyValuesByKey.get(key)?.has(value) ? getUserFriendlyValue(value) : value;
-}
-
-function getKeywordQueryForSearchInput(keywords: string[]) {
-    const keywordQuery = keywords.map(sanitizeSearchValue).join(' ');
-
-    // An unmatched opening quote is a literal keyword character, not a phrase delimiter.
-    // Show it as entered only when there is no later quote that could close it on resubmission.
-    if (keywords.at(0)?.startsWith('"') && keywordQuery.startsWith('\\"') && !keywordQuery.slice(2).includes('"')) {
-        return keywordQuery.slice(1);
-    }
-
-    return keywordQuery;
 }
 
 function sanitizeSearchValuePreservingEscapes(str: string) {
@@ -750,7 +738,7 @@ function buildAmountFilterQuery(filterKey: SearchAmountFilterKeys, filterValues:
  * @private
  * Returns string of correctly formatted filter values from QueryFilters object.
  */
-function buildFilterValuesString(filterName: string, queryFilters: QueryFilter[]) {
+function buildFilterValuesString(filterName: string, queryFilters: QueryFilter[], searchType?: SearchQueryJSON['type']) {
     const delimiter = filterName === CONST.SEARCH.SYNTAX_FILTER_KEYS.KEYWORD ? ' ' : ',';
     const allowedOps = new Set<string>([CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, CONST.SEARCH.SYNTAX_OPERATORS.NOT_EQUAL_TO]);
     if (filterName === CONST.SEARCH.SYNTAX_FILTER_KEYS.MERCHANT) {
@@ -763,7 +751,9 @@ function buildFilterValuesString(filterName: string, queryFilters: QueryFilter[]
         const nextValueHasSameOp = allowedOps.has(queryFilter.operator) && queryFilters?.at(index + 1)?.operator === queryFilter.operator;
 
         // If the previous queryFilter has the same operator and that operator supports comma-delimited values, append the current value
-        if (filterName === CONST.SEARCH.SYNTAX_FILTER_KEYS.KEYWORD) {
+        if (filterName === CONST.SEARCH.SYNTAX_FILTER_KEYS.KEYWORD && isKeywordReadAsReportID(queryFilter.value.toString(), searchType)) {
+            filterValueString += `${delimiter}${CONST.SEARCH.SYNTAX_FILTER_KEYS.KEYWORD}:${queryFilter.value.toString()}`;
+        } else if (filterName === CONST.SEARCH.SYNTAX_FILTER_KEYS.KEYWORD) {
             filterValueString += `${delimiter}${escapeKeyword(sanitizeSearchValue(queryFilter.value.toString()))}`;
         } else if (index !== 0 && (previousValueHasSameOp || nextValueHasSameOp)) {
             filterValueString += `${delimiter}${sanitizeFilterValue(queryFilter.value.toString())}`;
@@ -1543,7 +1533,7 @@ function buildSearchQueryString(queryJSON?: SearchQueryJSON | Readonly<SearchQue
     const filters = queryJSON.flatFilters;
 
     for (const filter of filters) {
-        const filterValueString = buildFilterValuesString(filter.key, filter.filters).trim();
+        const filterValueString = buildFilterValuesString(filter.key, filter.filters, queryJSON.type).trim();
         queryParts.push(filterValueString);
     }
 
@@ -3097,7 +3087,7 @@ function buildUserReadableQueryString({
                 continue;
             }
 
-            const segment = buildFilterValuesString(getUserFriendlyKey(rawFilter.key), displayQueryFilters).trim();
+            const segment = buildFilterValuesString(getUserFriendlyKey(rawFilter.key), displayQueryFilters, type).trim();
 
             if (segment) {
                 segments.push(segment);
@@ -3161,7 +3151,7 @@ function buildUserReadableQueryString({
             continue;
         }
 
-        title += buildFilterValuesString(getUserFriendlyKey(key), displayQueryFilters);
+        title += buildFilterValuesString(getUserFriendlyKey(key), displayQueryFilters, type);
     }
 
     if (limit !== undefined) {
@@ -3944,7 +3934,6 @@ export {
     sanitizeSearchValue,
     sanitizeFilterValue,
     sanitizeTagParentValue,
-    getKeywordQueryForSearchInput,
     getQueryWithUpdatedValues,
     getQueryWithPreservedSort,
     getKeywordQueryWithCurrentSearchContext,

@@ -1,4 +1,6 @@
 /** Writes values into search query syntax, escaped and quoted so the search parser reads them back unchanged. */
+import type {SearchQueryJSON} from '@components/Search/types';
+
 import CONST from '@src/CONST';
 
 /**
@@ -30,4 +32,30 @@ function getExcludedViolationsSegment(excludedViolations: readonly string[] | un
     return excludedViolations?.length ? `${CONST.SEARCH.SYNTAX_ROOT_KEYS.EXCLUDED_VIOLATIONS}:${excludedViolations.map((name) => sanitizeFilterValue(name)).join(',')}` : '';
 }
 
-export {getExcludedViolationsSegment, sanitizeFilterValue, sanitizeSearchValue, sanitizeTagParentValue};
+/** Writes the keywords of a search back as the text of the search box */
+function getKeywordQueryForSearchInput(keywords: string[]) {
+    const keywordQuery = keywords.map(sanitizeSearchValue).join(' ');
+
+    // An unmatched opening quote is a literal keyword character, not a phrase delimiter.
+    // Show it as entered only when there is no later quote that could close it on resubmission.
+    if (keywords.at(0)?.startsWith('"') && keywordQuery.startsWith('\\"') && !keywordQuery.slice(2).includes('"')) {
+        return keywordQuery.slice(1);
+    }
+
+    return keywordQuery;
+}
+
+/**
+ * The parser turns a bare short report reference in an expense search into a `reportID` filter, so a keyword with that
+ * value has to keep its `keyword:` prefix to still be a keyword search after the query is saved and parsed again.
+ */
+function isKeywordReadAsReportID(keyword: string, searchType: SearchQueryJSON['type'] | undefined) {
+    return (
+        typeof searchType === 'string' &&
+        searchType.toLowerCase() === CONST.SEARCH.DATA_TYPES.EXPENSE &&
+        CONST.SEARCH.SHORT_REPORT_REFERENCE_REGEX.test(keyword) &&
+        keyword !== CONST.SEARCH.UNREPORTED_SHORT_REPORT_REFERENCE
+    );
+}
+
+export {getExcludedViolationsSegment, getKeywordQueryForSearchInput, isKeywordReadAsReportID, sanitizeFilterValue, sanitizeSearchValue, sanitizeTagParentValue};

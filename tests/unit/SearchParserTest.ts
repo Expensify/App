@@ -2307,3 +2307,38 @@ describe('search parser - sortBy list', () => {
         expect(result).toMatchObject(expected);
     });
 });
+
+describe('search parser - bare short report references', () => {
+    test.each([
+        {query: 'R00321AGdhZN', expectedReportIDs: 'R00321AGdhZN', expectedOtherFilter: undefined},
+        {query: 'type:expense R00321AGdhZN R00XfZH8CO33', expectedReportIDs: ['R00321AGdhZN', 'R00XfZH8CO33'], expectedOtherFilter: undefined},
+        {query: 'R00321AGdhZN type:expense', expectedReportIDs: 'R00321AGdhZN', expectedOtherFilter: undefined},
+        {query: 'type:expense category:Travel R00321AGdhZN', expectedReportIDs: 'R00321AGdhZN', expectedOtherFilter: {operator: 'eq', left: 'category', right: 'Travel'}},
+    ])('reads $query as a report filter', ({query, expectedReportIDs, expectedOtherFilter}) => {
+        // Given an expense search whose bare words are all short report references
+        // When the query is parsed
+        const result: unknown = parse(query);
+
+        // Then they become one reportID filter matching any of them, since Auth finds those through the report's index
+        const reportIDFilter = {operator: 'eq', left: 'reportID', right: expectedReportIDs};
+        expect(result).toHaveProperty('filters', expectedOtherFilter ? {operator: 'and', left: expectedOtherFilter, right: reportIDFilter} : reportIDFilter);
+        expect(result).toHaveProperty('rawFilterList', expect.arrayContaining([{key: 'reportID', operator: 'eq', value: expectedReportIDs, isDefault: false}]));
+    });
+
+    test.each([
+        {description: 'a keyword: value', query: 'type:expense keyword:R00321AGdhZN', expectedKeywords: ['R00321AGdhZN']},
+        {description: 'a quoted word', query: 'type:expense "R00321AGdhZN"', expectedKeywords: ['R00321AGdhZN']},
+        {description: 'a reference next to other words', query: 'type:expense lunch R00321AGdhZN', expectedKeywords: ['lunch', 'R00321AGdhZN']},
+        {description: 'another search type', query: 'type:expense-report R00321AGdhZN', expectedKeywords: ['R00321AGdhZN']},
+        {description: 'the unreported reference', query: 'type:expense R00000000000', expectedKeywords: ['R00000000000']},
+        {description: 'a lowercase prefix', query: 'type:expense r00321AGdhZN', expectedKeywords: ['r00321AGdhZN']},
+        {description: 'a reference of the wrong length', query: 'type:expense R00321AGdhZ', expectedKeywords: ['R00321AGdhZ']},
+    ])('keeps $description as a keyword search', ({query, expectedKeywords}) => {
+        // Given a reference the user marked as text, mixed with other words, or outside an expense search
+        // When the query is parsed
+        const result: unknown = parse(query);
+
+        // Then it stays a keyword search, which also matches the reference in names and descriptions
+        expect(result).toHaveProperty('filters', {operator: 'eq', left: 'keyword', right: expectedKeywords});
+    });
+});

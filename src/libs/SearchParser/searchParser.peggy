@@ -159,6 +159,38 @@
     defaultValues[field] = value;
   }
 
+  // Matches Auth's FilterUtils::isShortReportIDKeyword. Keep in sync with CONST.SEARCH.SHORT_REPORT_REFERENCE_REGEX.
+  const SHORT_REPORT_REFERENCE_REGEX = /^R00[0-9A-Za-z]{9}$/;
+
+  // R00000000000 decodes to reportID 0, which means unreported expenses, so expense searches reject it as a report filter.
+  // Keep in sync with CONST.SEARCH.UNREPORTED_SHORT_REPORT_REFERENCE.
+  const UNREPORTED_SHORT_REPORT_REFERENCE = "R00000000000";
+
+  function isShortReportReference(word) {
+    return typeof word === "string" && SHORT_REPORT_REFERENCE_REGEX.test(word) && word !== UNREPORTED_SHORT_REPORT_REFERENCE;
+  }
+
+  // Auth finds an expense search by short report references through the report's index, while a keyword search reads
+  // every expense the user can see. So when every bare word of an expense search is a short report reference, they
+  // become one `reportID` filter that matches any of them. Quoted words and `keyword:` values stay keyword searches.
+  function convertBareReportReferences(filters) {
+    if (String(defaultValues.type).toLowerCase() !== "expense") {
+      return filters;
+    }
+
+    const bareWords = filters.filter((filter) => filter.isBareWord);
+    if (!bareWords.length || !bareWords.every((filter) => isShortReportReference(filter.right))) {
+      return filters;
+    }
+
+    const reportIDs = bareWords.map((filter) => filter.right);
+    const reportIDFilter = buildFilter("eq", "reportID", reportIDs.length > 1 ? reportIDs : reportIDs[0]);
+    const firstBareWordIndex = filters.indexOf(bareWords[0]);
+    return filters
+      .map((filter, index) => (index === firstBareWordIndex ? reportIDFilter : filter))
+      .filter((filter) => !filter.isBareWord);
+  }
+
   // Keeps an empty tag parent, since it narrows the search to tags without a parent
   function hasRawFilterValue(filter) {
     return !!filter.right || (filter.left === "tagParent" && filter.right === "");
@@ -189,9 +221,11 @@ query = _ filters:filterList? _ { return applyDefaults(filters); }
 
 filterList
   = head:filter tail:(logicalAnd filter)* {
-      const allFilters = [head, ...tail.map(([_, filter]) => filter)]
-        .filter(Boolean)
-        .filter(hasRawFilterValue);
+      const allFilters = convertBareReportReferences(
+        [head, ...tail.map(([_, filter]) => filter)]
+          .filter(Boolean)
+          .filter(hasRawFilterValue)
+      );
       rawFilterList = allFilters.map(createRawFilter).filter(Boolean);
 
       const filtersWithoutDefaults = allFilters.filter((filter) => !filter.isDefault);
@@ -275,7 +309,8 @@ freeTextFilter
       } else {
         word = value;
       }
-      return buildFilter("eq", "keyword", word);
+      // A quoted or escaped word is literal text, so only plain words can become report filters.
+      return {...buildFilter("eq", "keyword", word), isBareWord: Array.isArray(value) && text().trim() === word};
     }
 
 standardFilter

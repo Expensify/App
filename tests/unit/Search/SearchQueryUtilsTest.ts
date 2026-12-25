@@ -40,7 +40,6 @@ import {
     getPositiveHasFilterValues,
     shouldRefetchSearchOnReportActionChange,
     getDateFilterRange,
-    getKeywordQueryForSearchInput,
     getKeywordQueryWithCurrentSearchContext,
     getLastRouteByName,
     getParamsState,
@@ -72,6 +71,7 @@ import {
     buildQueryStringWithResetFilters,
     getDisplayDefaultQueryJSON,
 } from '@src/libs/SearchQueryUtils';
+import {getKeywordQueryForSearchInput} from '@src/libs/SearchQueryValueUtils';
 import NAVIGATORS from '@src/NAVIGATORS';
 import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
@@ -2069,6 +2069,38 @@ describe('SearchQueryUtils', () => {
             });
 
             expect(result).toBe('type:expense date:this-month group-by:from tag:travel');
+        });
+
+        test.each([
+            {query: 'type:expense keyword:R00321AGdhZN', expected: 'type:expense keyword:R00321AGdhZN'},
+            {query: 'type:expense R00321AGdhZN', expected: 'type:expense report-id:R00321AGdhZN'},
+            {query: 'type:expense-report R00321AGdhZN', expected: 'type:expense-report R00321AGdhZN'},
+            {query: 'type:expense R00000000000', expected: 'type:expense R00000000000'},
+        ])('shows the short report reference in $query in the search box as it will be searched', ({query, expected}) => {
+            // Given a search with a short report reference
+            const queryJSON = buildSearchQueryJSON(query, query);
+            if (!queryJSON) {
+                throw new Error('Failed to parse query string');
+            }
+
+            // When the query is shown in the search box
+            const result = buildUserReadableQueryString({
+                queryJSON,
+                PersonalDetails: undefined,
+                reports: emptyReports,
+                taxRates: emptyTaxRates,
+                cardList: emptyCardList,
+                cardFeeds: emptyCardFeeds,
+                policies: emptyPolicies,
+                currentUserAccountID,
+                autoCompleteWithSpace: false,
+                translate: translateLocal,
+                formatPhoneNumber,
+                reportAttributes: undefined,
+            });
+
+            // Then a reference searched as text keeps its keyword: prefix, so pressing Enter again doesn't turn it into a report filter
+            expect(result).toBe(expected);
         });
 
         /** Shows a query in the search box and parses that text again, as when the user presses Enter without edits */
@@ -5126,6 +5158,25 @@ describe('SearchQueryUtils', () => {
     });
 
     describe('buildSearchQueryString', () => {
+        test.each([
+            {query: 'type:expense R00321AGdhZN', expected: 'reportID:R00321AGdhZN'},
+            {query: 'type:expense keyword:R00321AGdhZN', expected: 'keyword:R00321AGdhZN'},
+            {query: 'type:expense "R00321AGdhZN"', expected: 'keyword:R00321AGdhZN'},
+            {query: 'type:expense lunch R00321AGdhZN', expected: 'lunch keyword:R00321AGdhZN'},
+            {query: 'type:expense-report R00321AGdhZN', expected: 'R00321AGdhZN'},
+        ])('keeps the meaning of the short report reference in $query after saving and reopening', ({query, expected}) => {
+            // Given a search with a short report reference, which the parser reads as a report filter when it is the only bare text
+            const queryJSON = buildSearchQueryJSON(query);
+
+            // When the search is written back to a query string and parsed again, as saving and reopening it does
+            const result = buildSearchQueryString(queryJSON);
+            const reopenedQueryJSON = buildSearchQueryJSON(result);
+
+            // Then a reference searched as text keeps its keyword: prefix, so reopening it doesn't turn it into a report filter
+            expect(result).toContain(expected);
+            expect(reopenedQueryJSON?.filters).toEqual(queryJSON?.filters);
+        });
+
         test('includes view when explicitly set in rawFilterList', () => {
             const queryJSON = buildSearchQueryJSON('type:expense view:line', 'type:expense view:line');
 
@@ -6932,6 +6983,20 @@ describe('SearchQueryUtils', () => {
     });
 
     describe('getKeywordQueryWithCurrentSearchContext', () => {
+        it('searches a short report reference typed into the expense search box as a report filter', () => {
+            // Given an expense search and a short report reference typed into the search box
+            const currentQueryJSON = buildSearchQueryJSON('type:expense status:outstanding');
+
+            // When the typed text is combined with the current search
+            const result = currentQueryJSON ? getKeywordQueryWithCurrentSearchContext('R00321AGdhZN', currentQueryJSON) : '';
+
+            // Then the reference becomes a reportID filter, which Auth finds through the report's index instead of reading every expense
+            expect(buildSearchQueryJSON(result)?.flatFilters).toContainEqual({
+                key: CONST.SEARCH.SYNTAX_FILTER_KEYS.REPORT_ID,
+                filters: [{operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, value: 'R00321AGdhZN'}],
+            });
+        });
+
         it('should prepend current search context to keyword-only input', () => {
             const currentQueryJSON = buildSearchQueryJSON('type:trip status:outstanding');
 
