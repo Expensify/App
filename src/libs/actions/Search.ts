@@ -326,7 +326,6 @@ type HandleActionButtonPressParams = {
     chatReportPolicy?: OnyxEntry<Policy>;
     searchData?: SearchResultDataType;
     chatReportActions: OnyxEntry<ReportActions>;
-    delegateEmail?: string;
     delegateAccountID: number | undefined;
     isTrackIntentUser: boolean | undefined;
     allViolations: OnyxCollection<TransactionViolations>;
@@ -377,7 +376,6 @@ function handleActionButtonPress({
     chatReportPolicy,
     searchData,
     chatReportActions,
-    delegateEmail,
     delegateAccountID,
     isTrackIntentUser,
     allViolations,
@@ -468,7 +466,6 @@ function handleActionButtonPress({
                     userBillingGracePeriodEnds,
                     ownerBillingGracePeriodEnd,
                     amountOwed,
-                    delegateEmail,
                     delegateAccountID,
                     isTrackIntentUser,
                     ownerLogin: submitterLogin,
@@ -512,7 +509,7 @@ function handleActionButtonPress({
                                 managerEmail,
                                 managerAccountID,
                                 currentUserAccountID,
-                                delegateEmail,
+                                delegateAccountID,
                                 shouldResolveAcknowledgedViolations,
                             });
                         },
@@ -531,7 +528,7 @@ function handleActionButtonPress({
                     personalDetailsByLogins,
                     currentSearchKey,
                     currentUserAccountID,
-                    delegateEmail,
+                    delegateAccountID,
                     shouldResolveAcknowledgedViolations,
                 });
             });
@@ -656,11 +653,16 @@ function getSearchActionOnyxData(hash: number, reportID: string, currentSearchKe
 }
 
 function getSearchPayOnyxData(hash: number, reportID: string, currentSearchKey?: SearchKey): AdditionalPayOnyxData {
-    return getSearchActionOnyxData(hash, reportID, currentSearchKey, [CONST.SEARCH.SEARCH_KEYS.PAY]);
+    return getSearchActionOnyxData(hash, reportID, currentSearchKey, [CONST.SEARCH.SEARCH_KEYS.PAY, CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]);
 }
 
 function getSearchApproveOnyxData(hash: number, reportID: string, currentSearchKey?: SearchKey): AdditionalPayOnyxData {
-    return getSearchActionOnyxData(hash, reportID, currentSearchKey, [CONST.SEARCH.SEARCH_KEYS.APPROVE, CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CASH, CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CARD]);
+    return getSearchActionOnyxData(hash, reportID, currentSearchKey, [
+        CONST.SEARCH.SEARCH_KEYS.APPROVE,
+        CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE,
+        CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CASH,
+        CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CARD,
+    ]);
 }
 
 // An unapproved report goes back to submitted, so it no longer belongs in the lists of reports waiting to be paid or exported.
@@ -855,7 +857,6 @@ type GetApproveActionCallbackParams = {
     userBillingGracePeriodEnds: OnyxCollection<BillingGraceEndPeriod>;
     ownerBillingGracePeriodEnd: OnyxEntry<number>;
     amountOwed: OnyxEntry<number>;
-    delegateEmail?: string;
     delegateAccountID: number | undefined;
     isTrackIntentUser: boolean | undefined;
     ownerLogin: string | undefined;
@@ -880,7 +881,6 @@ function getApproveActionCallback({
     userBillingGracePeriodEnds,
     ownerBillingGracePeriodEnd,
     amountOwed,
-    delegateEmail,
     delegateAccountID,
     isTrackIntentUser,
     ownerLogin,
@@ -911,7 +911,6 @@ function getApproveActionCallback({
         amountOwed,
         ownerBillingGracePeriodEnd,
         ownerLogin,
-        delegateEmail,
         delegateAccountID,
         full: true,
         additionalOnyxData: getSearchApproveOnyxData(hash, item.reportID, currentSearchKey),
@@ -2079,11 +2078,11 @@ type SubmitMoneyRequestOnSearchParams = {
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
     rules: OnyxCollection<Rule>;
     personalDetailsByLogins: PersonalDetailsByLogin;
+    delegateAccountID: number | undefined;
     currentSearchKey?: SearchKey;
     managerEmail?: string;
     managerAccountID?: number;
     currentUserAccountID?: number;
-    delegateEmail?: string;
     shouldResolveAcknowledgedViolations?: boolean;
 };
 
@@ -2099,7 +2098,7 @@ function submitMoneyRequestOnSearch({
     managerEmail,
     managerAccountID,
     currentUserAccountID,
-    delegateEmail,
+    delegateAccountID,
     shouldResolveAcknowledgedViolations,
 }: SubmitMoneyRequestOnSearchParams) {
     const firstReport = reportList.at(0);
@@ -2118,7 +2117,7 @@ function submitMoneyRequestOnSearch({
         firstReport.reportID,
         adminAccountID,
         firstPolicy?.approvalMode,
-        delegateEmail,
+        delegateAccountID,
         getCurrencyDecimals,
     );
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE | typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS>> = [
