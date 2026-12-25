@@ -1,6 +1,7 @@
 import type {ListItem} from '@components/SelectionList/types';
 import SelectionScreen from '@components/SelectionScreen';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -50,6 +51,8 @@ function CertiniaReportExportStatusPage({policy}: WithPolicyConnectionsProps) {
         Navigation.goBack(backPath);
     };
 
+    const draft = useAccountingSelectionDraft(data, selectReportExportStatus);
+
     return (
         <SelectionScreen
             policyID={policyID}
@@ -57,8 +60,9 @@ function CertiniaReportExportStatusPage({policy}: WithPolicyConnectionsProps) {
             featureName={CONST.POLICY.MORE_FEATURES.ARE_CONNECTIONS_ENABLED}
             displayName="CertiniaReportExportStatusPage"
             shouldBeBlocked={!config?.hasPSA}
-            data={data}
-            onSelectRow={selectReportExportStatus}
+            data={draft.data}
+            onSelectRow={draft.selectRow}
+            confirmButtonOptions={draft.confirmButtonOptions}
             shouldSingleExecuteRowSelect
             initiallyFocusedOptionKey={selectedReportExportStatusKey}
             onBackButtonPress={() => Navigation.goBack(backPath)}
