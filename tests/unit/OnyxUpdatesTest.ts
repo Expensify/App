@@ -537,6 +537,25 @@ describe('OnyxUpdatesTest', () => {
             // Then the result says the request failed, because the page that pagination added to the skipped data never reached Onyx
             expect(await getOnyxValue(resultKey)).toStrictEqual({id: '1', created: 1, hasFailed: true});
         });
+
+        it('records a failed result when the flush that carries the response fails', async () => {
+            // Given the client applied update 99
+            await Onyx.merge(ONYXKEYS.ONYX_UPDATES_LAST_UPDATE_ID_APPLIED_TO_CLIENT, 99);
+            await waitForBatchedUpdates();
+
+            // When an OpenReport response for update 100 is staged, and the flush that writes it fails
+            await OnyxUpdates.apply(openReportResponse(100));
+            const updateSpy = jest.spyOn(Onyx, 'update').mockRejectedValueOnce(new Error('storage write failed'));
+            await expect(flushQueue()).rejects.toThrow('storage write failed');
+            updateSpy.mockRestore();
+            await waitForBatchedUpdates();
+
+            // And a later successful flush publishes the stored flush data
+            await Onyx.update(openReportRequest.queueFlushedData);
+
+            // Then the result says the request failed, because the page in the failed flush never reached Onyx
+            expect(await getOnyxValue(resultKey)).toStrictEqual({id: '1', created: 1, hasFailed: true});
+        });
     });
 
     describe('request data', () => {

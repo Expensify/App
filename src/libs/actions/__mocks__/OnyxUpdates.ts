@@ -13,10 +13,10 @@ const OnyxUpdatesImplementation = jest.requireActual<typeof OnyxUpdatesImport>('
 const {
     doesClientNeedToBeUpdated,
     getEffectiveLastUpdateID,
-    getFlushDataFailureUpdates,
     getPersistedLastUpdateID,
     hasRequestOnyxData,
     saveUpdateInformation,
+    writeFlushDataFailures,
     INTERNAL_DO_NOT_USE_applyHTTPSOnyxUpdates: applyHTTPSOnyxUpdates,
 } = OnyxUpdatesImplementation;
 
@@ -50,10 +50,10 @@ export {
     // Actual OnyxUpdates implementation
     doesClientNeedToBeUpdated,
     getEffectiveLastUpdateID,
-    getFlushDataFailureUpdates,
     getPersistedLastUpdateID,
     hasRequestOnyxData,
     saveUpdateInformation,
+    writeFlushDataFailures,
 };
 
 type ManualOnyxUpdateCheckIds = OnyxUpdatesImport.ManualOnyxUpdateCheckIds;
