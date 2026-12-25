@@ -13,7 +13,7 @@ import type * as OnyxTypes from '@src/types/onyx';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
-import React, {useEffect, useEffectEvent, useRef} from 'react';
+import React, {useEffect, useRef} from 'react';
 import {View} from 'react-native';
 
 import useConfirmModal from './useConfirmModal';
@@ -42,8 +42,7 @@ type ResetBankAccountModalOptions = {
 };
 
 /**
- * Watches `reimbursementAccount.shouldShowResetModal` and opens the global confirm modal that lets the user
- * reset (disconnect / start over) their bank account when the flag transitions to `true`.
+ * Keeps reset confirmation owned by the clicked screen so retained setup screens cannot open duplicates.
  */
 function useResetBankAccountModal({
     reimbursementAccount,
@@ -60,7 +59,6 @@ function useResetBankAccountModal({
     const policyID = reimbursementAccount?.achData?.policyID;
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
     const achData = reimbursementAccount?.achData;
-    const shouldShowResetModal = reimbursementAccount?.shouldShowResetModal ?? false;
     const isInOpenState = achData?.state === CONST.BANK_ACCOUNT.STATE.OPEN;
     const bankAccountID = achData?.bankAccountID ?? policy?.achAccount?.bankAccountID;
     const bankShortName = `${achData?.addressName ?? ''} ${(achData?.accountNumber ?? '').slice(-4)}`;
@@ -104,7 +102,7 @@ function useResetBankAccountModal({
         }
     };
 
-    // Guards against showing the modal more than once (e.g. React StrictMode double-invoking effects)
+    // Ignore repeated presses while this confirmation is open.
     const isModalOpenRef = useRef(false);
     // Tracks whether the consuming component is still mounted so we can discard the modal resolution
     // (destructive reset actions, parent state setters and navigation) if it unmounts while the modal is open.
@@ -116,12 +114,12 @@ function useResetBankAccountModal({
         };
     }, []);
 
-    const showResetModal = useEffectEvent(() => {
+    const showResetModal = async () => {
         if (isModalOpenRef.current) {
             return;
         }
         isModalOpenRef.current = true;
-        showConfirmModal({
+        const {action} = await showConfirmModal({
             title: translate('workspace.bankAccount.areYouSure'),
             confirmText: isInOpenState ? translate('workspace.bankAccount.yesDisconnectMyBankAccount') : translate('workspace.bankAccount.yesStartOver'),
             cancelText: translate('common.cancel'),
@@ -134,27 +132,20 @@ function useResetBankAccountModal({
             ),
             buttonVariant: CONST.BUTTON_VARIANT.DANGER,
             shouldShowCancelButton: true,
-        }).then(({action}) => {
-            isModalOpenRef.current = false;
-            // Discard the resolution if the consuming component unmounted while the modal was open
-            if (!isMountedRef.current) {
-                return;
-            }
-            if (action !== ModalActions.CONFIRM) {
-                cancelResetBankAccount();
-                return;
-            }
-            handleConfirm();
         });
-    });
-
-    useEffect(() => {
-        if (!shouldShowResetModal) {
-            isModalOpenRef.current = false;
+        isModalOpenRef.current = false;
+        // Discard the resolution if the consuming component unmounted while the modal was open
+        if (!isMountedRef.current) {
             return;
         }
-        showResetModal();
-    }, [shouldShowResetModal]);
+        if (action !== ModalActions.CONFIRM) {
+            cancelResetBankAccount();
+            return;
+        }
+        handleConfirm();
+    };
+
+    return showResetModal;
 }
 
 export default useResetBankAccountModal;

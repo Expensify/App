@@ -13,7 +13,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import Navigation from '@libs/Navigation/Navigation';
 
-import {goToWithdrawalAccountSetupStep, requestResetBankAccount, setBankAccountSubStep} from '@userActions/BankAccounts';
+import {goToWithdrawalAccountSetupStep, setBankAccountSubStep} from '@userActions/BankAccounts';
 import {navigateToConciergeChat} from '@userActions/Report';
 
 import CONST from '@src/CONST';
@@ -55,7 +55,7 @@ function FinishChatCard({requiresTwoFactorAuth, reimbursementAccount, policy, ba
     const hasCompletedGuidedSetupFlow = guidedSetupAndTourStatus?.hasCompletedGuidedSetupFlow;
     const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
 
-    useResetBankAccountModal({
+    const showResetBankAccountModal = useResetBankAccountModal({
         reimbursementAccount,
         isNonUSDWorkspace: false,
     });
@@ -113,7 +113,7 @@ function FinishChatCard({requiresTwoFactorAuth, reimbursementAccount, policy, ba
                         sentryLabel={CONST.SENTRY_LABEL.REIMBURSEMENT_ACCOUNT.CONNECT_BANK_ACCOUNT_START_OVER}
                         icon={icons.RotateLeft}
                         title={translate('workspace.bankAccount.startOver')}
-                        onPress={requestResetBankAccount}
+                        onPress={showResetBankAccountModal}
                     />
                 </View>
             </Section>
