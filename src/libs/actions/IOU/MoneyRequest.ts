@@ -212,6 +212,7 @@ function createTransaction({
                 isDraftPolicy: false,
                 isDraftChatReport,
                 existingTransaction: transaction,
+                existingTransactionDraft: allTransactionDrafts?.[CONST.IOU.OPTIMISTIC_TRANSACTION_ID],
                 participantParams: {
                     payeeEmail: currentUserEmail,
                     payeeAccountID: currentUserAccountID,
