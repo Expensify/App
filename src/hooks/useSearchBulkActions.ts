@@ -160,7 +160,7 @@ import {getReportSubmitViolationSummary, mergeReportSubmitViolationSummaries} fr
 
 import variables from '@styles/variables';
 
-import {initBulkEditDraftTransaction} from '@userActions/IOU/BulkEdit';
+import {initBulkEditDraftTransaction, initBulkEditDraftTransactionForAllMatchingExpenses} from '@userActions/IOU/BulkEdit';
 import {dismissRejectUseExplanation} from '@userActions/IOU/RejectMoneyRequest';
 
 import CONST from '@src/CONST';
@@ -3181,6 +3181,25 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                 currentUserLogin,
                 personalDetails,
             });
+        const editMultipleOption: DropdownOption<SearchHeaderOptionValue> = {
+            icon: expensifyIcons.Pencil,
+            text: translate('search.bulkActions.editMultiple'),
+            value: CONST.SEARCH.BULK_ACTION_TYPES.EDIT,
+            sentryLabel: CONST.SENTRY_LABEL.SEARCH.BULK_ACTIONS_EDIT_MULTIPLE,
+            shouldCloseModalOnSelect: true,
+            onSelected: () => {
+                const selectedTransactionIDs = Object.keys(selectedTransactions).filter((transactionID) => {
+                    const selectedTransaction = selectedTransactions[transactionID];
+                    return !!selectedTransaction?.transaction?.transactionID || !!allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`];
+                });
+                if (areAllMatchingItemsSelected) {
+                    initBulkEditDraftTransactionForAllMatchingExpenses(selectedTransactionIDs);
+                } else {
+                    initBulkEditDraftTransaction(selectedTransactionIDs);
+                }
+                Navigation.navigate(ROUTES.SEARCH_EDIT_MULTIPLE_TRANSACTIONS_RHP);
+            },
+        };
         const changeWorkspaceOption: DropdownOption<SearchHeaderOptionValue> = {
             icon: expensifyIcons.Buildings,
             text: translate('iou.changeWorkspace'),
@@ -3260,6 +3279,10 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             if (shouldShowDeleteOptionForAllMatchingItems) {
                 allMatchingOptions.push(deleteOption);
             }
+            // The bulk edit has the same limits as the bulk delete, and the backend only edits the matching expenses the user can edit.
+            if (isExpenseType && canQueueDelete && isBetaEnabled(CONST.BETAS.BULK_EDIT)) {
+                allMatchingOptions.push(editMultipleOption);
+            }
             allMatchingOptions.push(exportButtonOption);
             if (isExpenseReportSearch) {
                 allMatchingOptions.push(downloadPDFOption);
@@ -3326,21 +3349,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             canEditMultipleTransactions(selectedTransactionsList, allReportActions, allReports, policies, rules, isExpenseReportSearch, searchResults?.data);
 
         if (canEditMultiple) {
-            options.push({
-                icon: expensifyIcons.Pencil,
-                text: translate('search.bulkActions.editMultiple'),
-                value: CONST.SEARCH.BULK_ACTION_TYPES.EDIT,
-                sentryLabel: CONST.SENTRY_LABEL.SEARCH.BULK_ACTIONS_EDIT_MULTIPLE,
-                shouldCloseModalOnSelect: true,
-                onSelected: () => {
-                    const selectedTransactionIDs = Object.keys(selectedTransactions).filter((transactionID) => {
-                        const selectedTransaction = selectedTransactions[transactionID];
-                        return !!selectedTransaction?.transaction?.transactionID || !!allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`];
-                    });
-                    initBulkEditDraftTransaction(selectedTransactionIDs);
-                    Navigation.navigate(ROUTES.SEARCH_EDIT_MULTIPLE_TRANSACTIONS_RHP);
-                },
-            });
+            options.push(editMultipleOption);
         }
 
         const areSelectedTransactionsIncludedInReports = selectedTransactionsKeys.every((id) =>

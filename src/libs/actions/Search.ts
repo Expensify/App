@@ -135,6 +135,7 @@ import type {ConnectionName} from '@src/types/onyx/Policy';
 import type {AnyOnyxUpdate, OnyxData} from '@src/types/onyx/Request';
 import type SearchFooterConversion from '@src/types/onyx/SearchFooterConversion';
 import type {SearchResultDataType, SearchTransactionAction} from '@src/types/onyx/SearchResults';
+import type {TransactionChanges} from '@src/types/onyx/Transaction';
 import type Nullable from '@src/types/utils/Nullable';
 
 import type {NullishDeep, OnyxCollection, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
@@ -2887,6 +2888,29 @@ function queueBulkDeleteExpenses(jsonQuery: string, excludedTransactionIDList: s
     write(WRITE_COMMANDS.QUEUE_BULK_DELETE_EXPENSES, {jsonQuery, bulkActionID, excludedTransactionIDList: excludedTransactionIDList.join(',')}, onyxData);
 }
 
+/** The fields an edit of every expense matching a Select all search can set */
+type BulkEditExpensesChanges = Pick<TransactionChanges, 'merchant' | 'comment' | 'category' | 'reimbursable' | 'billable'>;
+
+/** Queues an edit of the given fields on every expense matching a Select all search that the user can edit. */
+function queueBulkEditExpenses(allMatchingQuery: {jsonQuery: string; excludedTransactionIDList: string[]} | undefined, changes: BulkEditExpensesChanges) {
+    if (!allMatchingQuery) {
+        Log.info('[BulkEditExpenses] Dropping bulk edit: an excluded row could not be resolved');
+        return;
+    }
+    const {bulkActionID, onyxData} = buildBulkActionOnyxData(CONST.BULK_ACTION.EDIT_EXPENSES);
+    const {merchant, comment, category, reimbursable, billable} = changes;
+    write(
+        WRITE_COMMANDS.QUEUE_BULK_EDIT_EXPENSES,
+        {
+            jsonQuery: allMatchingQuery.jsonQuery,
+            bulkActionID,
+            excludedTransactionIDList: allMatchingQuery.excludedTransactionIDList.join(','),
+            changes: JSON.stringify({merchant, comment: comment === undefined ? undefined : getParsedComment(comment), category, reimbursable, billable}),
+        },
+        onyxData,
+    );
+}
+
 /**
  * Queues a manual bulk "Mark as exported" for every report matching the given search query on the given connection.
  * The backend pages through all matches itself, so this covers reports beyond the currently loaded page(s) when
@@ -3364,6 +3388,7 @@ export {
     queueBulkChangeReportPolicy,
     queueBulkDeleteReports,
     queueBulkDeleteExpenses,
+    queueBulkEditExpenses,
     queueBulkMarkAsExported,
     updateAdvancedFilters,
     setSearchContext,
