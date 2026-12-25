@@ -174,9 +174,6 @@ type ApprovalWorkflowOnyx = Omit<ApprovalWorkflow, 'approvers'> & {
      */
     usedApproverEmails: string[];
 
-    /** Workspace a new workflow is being created in, so opening another workspace's create page starts a new draft */
-    policyID?: string;
-
     errors?: Record<string, TranslationPaths>;
 
     /**
@@ -212,6 +209,11 @@ type ApprovalWorkflowOnyx = Omit<ApprovalWorkflow, 'approvers'> & {
         /** First approver whose workflow chooser opened this editor. */
         chooserApprover?: Approver;
     };
+
+    /**
+     * Whether the user is in the initial creation flow
+     */
+    isInitialFlow?: boolean;
 
     /**
      * Whether this edit session was opened from the "+N more" shortcut on the workflows page. No edit page is

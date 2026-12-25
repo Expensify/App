@@ -10,7 +10,6 @@ import {
     buildApprovalWorkflowRules,
     buildApprovalWorkflowRulesForSave,
     calculateApprovers,
-    canApprovalStepHaveCondition,
     convertApprovalWorkflowRulesToWorkflows,
     convertApprovalWorkflowToPolicyEmployees,
     convertPolicyEmployeesToApprovalWorkflows,
@@ -36,7 +35,6 @@ import {
     hasMultiLevelApprovalWorkflow,
     getRulesSubmitterToWorkflowKey,
     groupApprovalWorkflowRulesBySubmitter,
-    hasApprovalWorkflowChanged,
     hasApprovalWorkflowForks,
     hasApprovalWorkflowRules,
     hasApprovalWorkflowWithNonMemberApprover,
@@ -1306,48 +1304,6 @@ describe('WorkflowUtils', () => {
 
             expect(result).toHaveLength(2);
             expect(result.map((m) => m.email)).toEqual(['1@example.com', '2@example.com']);
-        });
-    });
-
-    describe('canApprovalStepHaveCondition', () => {
-        it('only lets the steps after the first one have a condition', () => {
-            // Given the first step, which every report reaches, and a later one
-            // When checking whether each can only get the reports over an amount
-            // Then only the later step can
-            expect(canApprovalStepHaveCondition(0)).toBe(false);
-            expect(canApprovalStepHaveCondition(1)).toBe(true);
-        });
-    });
-
-    describe('hasApprovalWorkflowChanged', () => {
-        const member: Member = {email: 'member@example.com', displayName: 'Member'};
-        const approver: Approver = {email: 'approver@example.com', displayName: 'Approver'};
-
-        it('ignores the order of members and the empty steps', () => {
-            // Given a workflow whose members were picked in another order and that has an unfilled step slot
-            const otherMember: Member = {email: 'other@example.com', displayName: 'Other'};
-            const initialWorkflow = {members: [member, otherMember], approvers: [approver]};
-
-            // When comparing it with the one it started from
-            // Then it hasn't changed, so closing it doesn't ask to discard anything
-            expect(hasApprovalWorkflowChanged({members: [otherMember, member], approvers: [approver, undefined]}, initialWorkflow)).toBe(false);
-        });
-
-        it('sees a new condition as a change', () => {
-            // Given a workflow whose step now only gets the reports over an amount
-            const initialWorkflow = {members: [member], approvers: [approver]};
-
-            // When comparing it with the one it started from
-            // Then it has changed, so closing it asks to discard
-            expect(hasApprovalWorkflowChanged({members: [member], approvers: [{...approver, overLimitAmount: 10000}]}, initialWorkflow)).toBe(true);
-        });
-
-        it('compares a workflow that started from nothing with an empty one', () => {
-            // Given a new workflow opened by a direct link, which had no draft when it opened
-            // When a member is picked
-            // Then it has changed, while a workflow with nothing picked hasn't
-            expect(hasApprovalWorkflowChanged({members: [member], approvers: []}, undefined)).toBe(true);
-            expect(hasApprovalWorkflowChanged({members: [], approvers: []}, undefined)).toBe(false);
         });
     });
 
@@ -3480,15 +3436,6 @@ describe('WorkflowUtils', () => {
             it('Should map each submitter to the first approver in their chain', () => {
                 const rules = keyRules(buildApprovalWorkflowRules(buildWorkflow([5], [1, 2])));
 
-                expect(getRulesSubmitterToFirstApprover(rules)).toEqual({'5@example.com': '1@example.com'});
-            });
-
-            it('Should map a submitter to the first step when it only gets the reports over an amount', () => {
-                // Given a workflow whose first step only gets the reports over 500.00, so the smaller ones skip it
-                const rules = keyRules(buildApprovalWorkflowRules(buildWorkflow([5], [], {approvers: [buildApprover(1, {overLimitAmount: 50000}), buildApprover(2)]})));
-
-                // When the submitter's first approver is read from the rules
-                // Then it is the first step's approver, the one the warning about moving a member should name
                 expect(getRulesSubmitterToFirstApprover(rules)).toEqual({'5@example.com': '1@example.com'});
             });
         });
