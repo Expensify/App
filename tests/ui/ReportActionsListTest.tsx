@@ -1295,6 +1295,100 @@ describe('ReportActionsList (body)', () => {
             expect(getCapturedVisibleActions()).toEqual(visibleActions);
         });
 
+        describe('Linked message opened while OpenReport is pending', () => {
+            const createComment = (reportActionID: string, created: string): OnyxTypes.ReportAction => ({...mockReportActions[1], reportActionID, created});
+            const createdAction = mockReportActions[0];
+            const linkedAction = createComment('2', '2023-01-02');
+            const newestAction = createComment('3', '2023-01-03');
+            const storedActions = [newestAction, linkedAction, createdAction];
+            const storedPages = [[CONST.PAGINATION_START_ID, '3', '2', '1', CONST.PAGINATION_END_ID]];
+            const readReport = {...mockReport, lastVisibleActionCreated: newestAction.created, lastReadTime: '2023-01-04'};
+
+            type LinkedChatState = {
+                report: OnyxTypes.Report;
+                reportActions: OnyxTypes.ReportAction[];
+                pages: string[][] | undefined;
+                hasNewerActions: boolean;
+            };
+
+            // Opens the chat at a link with OpenReport still pending, and returns a way to change what is stored before it responds
+            const openLinkedChat = (reportActionID: string, initialState: Partial<LinkedChatState> = {}) => {
+                const linkedChatState: LinkedChatState = {report: readReport, reportActions: storedActions, pages: storedPages, hasNewerActions: false, ...initialState};
+                mockRouteParams = {reportID: mockReport.reportID, reportActionID};
+                mockUseNetwork.mockReturnValue({isOffline: false});
+                mockUseIsReportLoadPending.mockReturnValue(true);
+                mockUsePaginatedReportActions.mockImplementation(() => ({
+                    ...defaultPaginatedReportActionsResult,
+                    reportActions: linkedChatState.reportActions,
+                    hasNewerActions: linkedChatState.hasNewerActions,
+                }));
+                mockUseOnyx.mockImplementation((key, options) => {
+                    if (key === `${ONYXKEYS.COLLECTION.REPORT_ACTIONS_PAGES}${mockReport.reportID}`) {
+                        return [linkedChatState.pages, {status: 'loaded'}];
+                    }
+                    if (key === `${ONYXKEYS.COLLECTION.REPORT}${mockReport.reportID}`) {
+                        return [linkedChatState.report, {status: 'loaded'}];
+                    }
+                    if (key.includes('reportLoadingState')) {
+                        return [getMockReportLoadingState(options?.selector, false), {status: 'loaded'}];
+                    }
+                    return getMockOnyxValue(key, options);
+                });
+                const renderList = () => (
+                    <ReportActionsSkeletonGuard reportID={mockReport.reportID}>
+                        <ReportActionsListContent reportID={mockReport.reportID} />
+                    </ReportActionsSkeletonGuard>
+                );
+                const view = render(renderList());
+                const update = (changes: Partial<LinkedChatState>) => {
+                    Object.assign(linkedChatState, changes);
+                    view.rerender(renderList());
+                };
+                return {update};
+            };
+
+            it.each([
+                ['the linked action is the newest stored action', newestAction.reportActionID],
+                ['the newer actions below the link are in its saved page', linkedAction.reportActionID],
+            ])('opens the chat right away when %s', (_, reportActionID) => {
+                // Given the report has nothing newer than the stored actions, and nothing can be missing between them and the link
+                // When the chat opens at that link before OpenReport responds
+                openLinkedChat(reportActionID);
+
+                // Then the stored actions show at once, because the response cannot add anything below the link
+                expect(screen.queryByTestId('ReportActionsSkeletonView')).toBeNull();
+                expect(getCapturedVisibleActions()?.map((action) => action.reportActionID)).toEqual(['3', '2', '1']);
+            });
+
+            it.each<[string, Partial<LinkedChatState>]>([
+                ['the saved page has newer actions on the server', {hasNewerActions: true}],
+                ['the newest stored action is in no saved page', {pages: [[CONST.PAGINATION_START_ID, '2', '1', CONST.PAGINATION_END_ID]]}],
+                ['the report has a newer action than the stored ones', {report: {...readReport, lastVisibleActionCreated: '2023-01-05'}}],
+                ['the report has no saved pages', {pages: undefined}],
+            ])('keeps the skeleton until OpenReport responds when %s', (_, initialState) => {
+                // Given an action newer than the stored ones may still arrive below the link
+                // When the chat opens at that link before OpenReport responds
+                openLinkedChat(linkedAction.reportActionID, initialState);
+
+                // Then it waits as before, because actions that arrive below the link would move the list away from it
+                expect(screen.getByTestId('ReportActionsSkeletonView')).toBeTruthy();
+            });
+
+            it('keeps the open chat on screen when a new action arrives before OpenReport responds', () => {
+                // Given a chat opened right away at an up-to-date link
+                const {update} = openLinkedChat(linkedAction.reportActionID);
+                expect(screen.queryByTestId('ReportActionsSkeletonView')).toBeNull();
+
+                // When a new comment arrives before OpenReport responds, so it is in no saved page yet
+                const newComment = createComment('4', '2023-01-04');
+                update({reportActions: [newComment, ...storedActions], report: {...readReport, lastVisibleActionCreated: newComment.created}});
+
+                // Then the chat stays open with the new comment instead of going back to the skeleton
+                expect(screen.queryByTestId('ReportActionsSkeletonView')).toBeNull();
+                expect(getCapturedVisibleActions()?.map((action) => action.reportActionID)).toEqual(['4', '3', '2', '1']);
+            });
+        });
+
         it('keeps the offline history skeleton after reconnecting until the older actions have loaded', () => {
             // Given a cached chat without its oldest actions or pagination pages, opened offline with OpenReport queued
             // and the history skeleton above its messages. Without pages, pagination reports no older actions yet.

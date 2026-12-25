@@ -87,6 +87,7 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
     const isAppLoadPending = useIsAppLoadPending();
 
     const [reportPaginationState] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_PAGINATION_STATE}${reportID}`);
+    const [reportActionPages] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS_PAGES}${reportID}`);
 
     const {loadOlderChats, loadNewerChats, currentReportOldestActionID} = useLoadReportActions({
         reportID,
@@ -109,6 +110,19 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
     });
 
     const isMissingReportActions = sortedVisibleReportActions.length === 0;
+    // Inbox rows with a to-do link to an action that is already stored. When the report has nothing newer than the newest stored action,
+    // and that action is the linked one or shares a saved page with it, OpenReport cannot add anything below the link, so the list can open before it responds.
+    const newestAction = reportActions.at(0);
+    const isLinkedActionUpToDate =
+        !!reportActionIDFromRoute &&
+        !!newestAction &&
+        !hasNewerActions &&
+        newestAction.created >= (report?.lastVisibleActionCreated ?? '') &&
+        !!reportActionPages?.some(
+            (page) => newestAction.reportActionID === reportActionIDFromRoute || (page.includes(reportActionIDFromRoute) && page.includes(newestAction.reportActionID)),
+        );
+    // Decided once per link. A new action that arrives before the response is in no saved page yet, and must not bring the skeleton back over the open list.
+    const upToDateLinkedActionID = useInitial(isLinkedActionUpToDate ? reportActionIDFromRoute : undefined);
     const isSingleExpenseReport = reportPreviewAction?.childMoneyRequestCount === 1;
 
     // Readiness signals for the skeleton decision (some also read by the guard's effect hooks). Off the
@@ -134,6 +148,7 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
         oldestUnreadReportAction,
         isSingleExpenseReport,
         isMissingReportActions,
+        upToDateLinkedActionID,
         hasVisibleReportActionsData,
         derivedIsEmptyReport,
         hasUnreadConciergeMessageFromOthers,
