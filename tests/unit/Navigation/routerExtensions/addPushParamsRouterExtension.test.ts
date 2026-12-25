@@ -1009,6 +1009,99 @@ describe('addPushParamsRouterExtension', () => {
         expect(getStringParam(cursorEntryParams, 'q')).toBe('C');
         expect(getStringParam(cursorEntryParams, 'sort')).toBe('desc');
     });
+
+    it('GO_BACK evaluated without being committed (canGoBack) does not consume the snapshot the committed GO_BACK reverts to', () => {
+        // Given a Search route that went from the Reports search to the Expenses search with PUSH_PARAMS
+        const factory = createMockRouterFactory();
+        const enhancedRouter = addPushParamsRouterExtension(factory)(createMock<PlatformStackRouterOptions>({}));
+        const initial = makeRoute('Search', 'search-1', {q: 'reports'});
+        const stateOnReports: TestState = makeState([initial], {history: [{...initial}] satisfies CustomHistoryEntry[]});
+        const stateOnExpenses = getTestStateForAction(enhancedRouter, stateOnReports, {type: CONST.NAVIGATION.ACTION_TYPE.PUSH_PARAMS, payload: {params: {q: 'expenses'}}});
+
+        // When Back is pressed, because React Navigation first runs GO_BACK through the router in canGoBack(), throws that result away, and only then dispatches GO_BACK on the same state
+        const probedState = enhancedRouter.getStateForAction(stateOnExpenses, CommonActions.goBack(), CONFIG_OPTIONS);
+        const committedState = getTestStateForAction(enhancedRouter, stateOnExpenses, CommonActions.goBack());
+
+        // Then the committed GO_BACK returns to the Reports search, because the discarded evaluation must leave no trace
+        expect(probedState).not.toBeNull();
+        expect(getStringParam(committedState.routes.at(0), 'q')).toBe('reports');
+        expect(committedState.history).toHaveLength(1);
+    });
+
+    it('each Back press steps one snapshot back however many times canGoBack is evaluated first, and bubbles up once the snapshots run out', () => {
+        // Given a Search route that went through three searches with PUSH_PARAMS
+        const factory = createMockRouterFactory();
+        const enhancedRouter = addPushParamsRouterExtension(factory)(createMock<PlatformStackRouterOptions>({}));
+        const initial = makeRoute('Search', 'search-1', {q: 'A'});
+        let state: TestState = makeState([initial], {history: [{...initial}] satisfies CustomHistoryEntry[]});
+        state = getTestStateForAction(enhancedRouter, state, {type: CONST.NAVIGATION.ACTION_TYPE.PUSH_PARAMS, payload: {params: {q: 'B'}}});
+        state = getTestStateForAction(enhancedRouter, state, {type: CONST.NAVIGATION.ACTION_TYPE.PUSH_PARAMS, payload: {params: {q: 'C'}}});
+
+        // When every Back press is preceded by two discarded evaluations, because both the Android back handler and Navigation.goBack call canGoBack() before dispatching
+        const pressBack = (currentState: TestState) => {
+            enhancedRouter.getStateForAction(currentState, CommonActions.goBack(), CONFIG_OPTIONS);
+            enhancedRouter.getStateForAction(currentState, CommonActions.goBack(), CONFIG_OPTIONS);
+            return enhancedRouter.getStateForAction(currentState, CommonActions.goBack(), CONFIG_OPTIONS);
+        };
+        const stateAfterFirstBack = pressBack(state);
+        const stateAfterSecondBack = isTestState(stateAfterFirstBack) ? pressBack(stateAfterFirstBack) : null;
+        const stateAfterThirdBack = isTestState(stateAfterSecondBack) ? pressBack(stateAfterSecondBack) : undefined;
+
+        // Then the presses show B, then A, and the third one is not handled so the parent navigator can take it, because a press must never skip a snapshot
+        expect(getStringParam(stateAfterFirstBack?.routes.at(0), 'q')).toBe('B');
+        expect(getStringParam(stateAfterSecondBack?.routes.at(0), 'q')).toBe('A');
+        expect(stateAfterThirdBack).toBeNull();
+    });
+
+    it('GO_BACK evaluated mid-cursor without being committed leaves the forward entries reachable from the original state', () => {
+        // Given a Search route on B in history [A, B, C], after a browser back from C arrived as a RESET
+        const factory = createMockRouterFactory();
+        const enhancedRouter = addPushParamsRouterExtension(factory)(createMock<PlatformStackRouterOptions>({}));
+        const initial = makeRoute('Search', 'search-1', {q: 'A'});
+        let state: TestState = makeState([initial], {history: [{...initial}] satisfies CustomHistoryEntry[]});
+        state = getTestStateForAction(enhancedRouter, state, {type: CONST.NAVIGATION.ACTION_TYPE.PUSH_PARAMS, payload: {params: {q: 'B'}}});
+        state = getTestStateForAction(enhancedRouter, state, {type: CONST.NAVIGATION.ACTION_TYPE.PUSH_PARAMS, payload: {params: {q: 'C'}}});
+        state = getTestStateForAction(enhancedRouter, state, {type: CONST.NAVIGATION.ACTION_TYPE.RESET, payload: {routes: [{name: 'Search', key: 'search-1', params: {q: 'B'}}], index: 0}});
+
+        // When GO_BACK is evaluated and discarded, and a new search is then pushed from the same state
+        enhancedRouter.getStateForAction(state, CommonActions.goBack(), CONFIG_OPTIONS);
+        const stateAfterPush = getTestStateForAction(enhancedRouter, state, {type: CONST.NAVIGATION.ACTION_TYPE.PUSH_PARAMS, payload: {params: {q: 'D'}}});
+
+        // Then the push branches from B and not from A, because the discarded evaluation must not move the position the push truncates at
+        expect(stateAfterPush.history).toHaveLength(3);
+        expect(getStringParam(getRouteEntry(stateAfterPush.history?.at(1)), 'q')).toBe('B');
+        expect(getStringParam(getRouteEntry(stateAfterPush.history?.at(2)), 'q')).toBe('D');
+    });
+
+    it('REPLACE_PARAMS restarts the params history, so the next GO_BACK is left to the parent navigator', () => {
+        // Given a Search route on the Expenses search with the Reports search behind it in the params history, on a router that replaces params the way StackRouter does
+        const factory = createMockRouterFactory((currentState, action) => {
+            if (action.type !== 'SET_PARAMS' && action.type !== 'REPLACE_PARAMS') {
+                return null;
+            }
+            const focused = currentState.routes.at(currentState.index);
+            if (!focused) {
+                return currentState;
+            }
+            const params = action.type === 'REPLACE_PARAMS' ? action.payload.params : {...focused.params, ...action.payload.params};
+            return {...currentState, routes: currentState.routes.map((route, index) => (index === currentState.index ? createMock<TestRoute>({...route, params}) : route))};
+        });
+        const enhancedRouter = addPushParamsRouterExtension(factory)(createMock<PlatformStackRouterOptions>({}));
+        const initial = makeRoute('Search', 'search-1', {q: 'reports'});
+        let state: TestState = makeState([initial], {history: [{...initial}] satisfies CustomHistoryEntry[]});
+        state = getTestStateForAction(enhancedRouter, state, {type: CONST.NAVIGATION.ACTION_TYPE.PUSH_PARAMS, payload: {params: {q: 'expenses'}}});
+        expect(state.history).toHaveLength(2);
+
+        // When the params are replaced, as a tab bar press does when it opens a search on the mounted Search page from another tab
+        state = getTestStateForAction(enhancedRouter, state, CommonActions.replaceParams({q: 'expenses'}));
+        const stateAfterBack = enhancedRouter.getStateForAction(state, CommonActions.goBack(), CONFIG_OPTIONS);
+
+        // Then only the replaced search is left in the history and Back is not handled here, because Back must return to the tab the press came from instead of a search from an earlier visit
+        expect(state.history).toHaveLength(1);
+        expect(getRouteKey(state.history?.at(0))).toBe('search-1');
+        expect(getStringParam(state.history?.at(0), 'q')).toBe('expenses');
+        expect(stateAfterBack).toBeNull();
+    });
 });
 
 describe('resolveCursorForReset (pure function)', () => {

@@ -117,16 +117,16 @@ function showSpendTabSearchOnMountedSearchPage(
         navigationRef.dispatch({type: CONST.NAVIGATION.ACTION_TYPE.PUSH_PARAMS, payload: {params}, target: searchNavigatorState.key});
         return;
     }
-    // From another tab the new search replaces the one Search had instead of adding a step to its params history. Such
-    // a step would take a Back of its own on Android, which on an unchanged search appears to do nothing. The routes
-    // keep their keys, so the page stays mounted.
-    navigationRef.dispatch({
-        ...CommonActions.reset({
-            ...searchNavigatorState,
-            routes: searchNavigatorState.routes.map((route, index) => (index === searchNavigatorState.index ? {...route, params: {...route.params, ...params}} : route)),
-        }),
-        target: searchNavigatorState.key,
-    });
+    // From another tab the new search replaces the one Search had, and the params history of the page starts again from
+    // it. A step kept from an earlier visit would take a Back of its own on Android before Back returns to the tab the
+    // press came from. The route keeps its key, so the page stays mounted.
+    const focusedRoute = searchNavigatorState.routes.at(searchNavigatorState.index);
+    // Pages an earlier visit left under the Search page, such as the search a More menu entry was opened from, would
+    // each take a Back of their own in the same way, so only the Search page is kept.
+    if (focusedRoute && searchNavigatorState.routes.length > 1) {
+        navigationRef.dispatch({...CommonActions.reset({...searchNavigatorState, index: 0, routes: [focusedRoute]}), target: searchNavigatorState.key});
+    }
+    navigationRef.dispatch({...CommonActions.replaceParams({...focusedRoute?.params, ...params}), target: searchNavigatorState.key});
     navigationRef.dispatch({...TabActions.jumpTo(NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR), target: tabNavigatorStateKeyToFocusSearchIn});
 }
 
