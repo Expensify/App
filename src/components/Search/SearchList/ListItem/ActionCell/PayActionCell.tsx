@@ -12,6 +12,7 @@ import {getParticipantsInvoiceReport} from '@hooks/useParticipantsInvoiceReport'
 import {useReportPaymentContext} from '@hooks/usePaymentContext';
 import usePayViaABA from '@hooks/usePayViaABA';
 import usePayWithWiseQuote from '@hooks/usePayWithWiseQuote';
+import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
 import usePolicy from '@hooks/usePolicy';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 import useReportWithTransactionsAndViolations from '@hooks/useReportWithTransactionsAndViolations';
@@ -58,6 +59,7 @@ function PayActionCell({isLoading, policyID, reportID, hash, amount, shouldDisab
     const policy = usePolicy(policyID);
     const {payReportsViaABA, isDownloadingABAFile} = usePayViaABA();
     const [bankAccountList] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
+    const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
 
     const invoiceReceiverPolicyID = chatReport?.invoiceReceiver && 'policyID' in chatReport.invoiceReceiver ? chatReport.invoiceReceiver.policyID : undefined;
     const invoiceReceiverPolicy = usePolicy(invoiceReceiverPolicyID);
@@ -247,6 +249,7 @@ function PayActionCell({isLoading, policyID, reportID, hash, amount, shouldDisab
             conciergeChat,
             rules,
             isChatIOUReportArchived: isChatReportArchived,
+            personalDetailsByLogins: getPersonalDetailsByLogin(),
         });
     };
 

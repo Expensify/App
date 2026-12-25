@@ -10,6 +10,7 @@ import useDelegateAccountID from '@hooks/useDelegateAccountID';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
+import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
 
 import {clearErrorFields, clearErrors} from '@libs/actions/FormActions';
 import {queueBulkExpenseAction, rejectExpenseReportsOnSearch, rejectMoneyRequestsOnSearch} from '@libs/actions/Search';
@@ -47,6 +48,7 @@ function SearchRejectReasonPage({route}: SearchRejectReasonPageProps) {
     const allReportsTransactionsAndViolations = useAllReportsTransactionsAndViolations();
     const {translate} = useLocalize();
     const {getCurrencyDecimals} = useCurrencyListActions();
+    const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
 
     const {isBetaEnabled} = usePermissions();
     const {accountID: currentUserAccountID, login: currentUserLogin, displayName: currentUserDisplayName, avatar: currentUserAvatar} = useCurrentUserPersonalDetails();
@@ -135,6 +137,7 @@ function SearchRejectReasonPage({route}: SearchRejectReasonPageProps) {
             allReportsTransactionsAndViolations,
             allTransactions,
             rules,
+            personalDetailsByLogins: getPersonalDetailsByLogin(),
         });
         if (route.name === SCREENS.SEARCH.MONEY_REQUEST_REPORT_REJECT_TRANSACTIONS) {
             clearSelectedTransactions(true);
