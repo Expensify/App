@@ -11,9 +11,10 @@ import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/crea
 import getReportRouteForCurrentContext from '@libs/Navigation/helpers/getReportRouteForCurrentContext';
 import Navigation from '@libs/Navigation/Navigation';
 import {getAllPersonalDetails} from '@libs/PersonalDetailsStore';
-import {getIOUReportIDFromReportActionPreview, isSplitBillAction, isTrackExpenseAction} from '@libs/ReportActionsUtils';
+import {getIOUReportIDFromReportActionPreview, getLinkedTransactionID, isSplitBillAction, isTrackExpenseAction} from '@libs/ReportActionsUtils';
+import {getReportOrDraftReport} from '@libs/ReportUtils';
 
-import {createTransactionThreadReport} from '@userActions/Report';
+import {createTransactionThreadReport, setOptimisticTransactionThread} from '@userActions/Report';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
@@ -80,6 +81,15 @@ function ChatTransactionPreview({action, reportID, chatReport, iouReport, should
         Navigation.navigate(getReportRouteForCurrentContext({reportID: createdTransactionThreadReport.reportID}));
     };
 
+    // The expense page shows only placeholders without its thread, so set a thread that has not been loaded yet, once the expense is stored. Its read time is not known.
+    // A card in Search shows the search results, not the stored data, so it is left out.
+    const openTransactionThread = async (threadReportID: string) => {
+        if (!isOnSearch && !getReportOrDraftReport({reportID: threadReportID, reportDraft: {}}) && (await Onyx.get(`${ONYXKEYS.COLLECTION.TRANSACTION}${getLinkedTransactionID(action)}`))) {
+            setOptimisticTransactionThread(threadReportID, reportID, action.reportActionID, iouReport?.policyID, false);
+        }
+        Navigation.navigate(getReportRouteForCurrentContext({reportID: threadReportID}));
+    };
+
     const reportPreviewStyles = StyleUtils.getMoneyRequestReportPreviewStyle(shouldUseNarrowLayout, 1, undefined, undefined);
 
     return (
@@ -105,7 +115,7 @@ function ChatTransactionPreview({action, reportID, chatReport, iouReport, should
                         return;
                     }
 
-                    Navigation.navigate(getReportRouteForCurrentContext({reportID: action.childReportID}));
+                    openTransactionThread(action.childReportID);
                 }}
                 isTrackExpense={isTrackExpenseAction(action)}
             />
