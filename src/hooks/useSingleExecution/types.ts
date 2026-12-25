@@ -1,6 +1,11 @@
 type Action<T extends unknown[]> = (...params: T) => void | Promise<void>;
 
-type UseSingleExecution = () => {
+type SingleExecutionOptions = {
+    /** Disable render updates when only the synchronous guard is needed. */
+    shouldTrackExecution?: boolean;
+};
+
+type UseSingleExecution = (options?: SingleExecutionOptions) => {
     /** Whether an action passed to `singleExecution` is still running */
     isExecuting: boolean;
 

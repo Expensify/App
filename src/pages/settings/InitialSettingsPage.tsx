@@ -64,7 +64,7 @@ function InitialSettingsPage({currentUserPersonalDetails}: InitialSettingsPagePr
     const styles = useThemeStyles();
     const tabRootScreenWrapperProps = useTabRootScreenWrapperProps(NAVIGATION_TABS.SETTINGS);
     const tabRootScrollProps = useTabRootScrollProps(styles.w100);
-    const {isExecuting, singleExecution} = useSingleExecution();
+    const {singleExecution} = useSingleExecution({shouldTrackExecution: false});
     const {translate} = useLocalize();
     const focusedRouteName = useNavigationState((state) => findFocusedRoute(state)?.name);
     const navigation = useNavigation();
@@ -144,7 +144,6 @@ function InitialSettingsPage({currentUserPersonalDetails}: InitialSettingsPagePr
                             keyTitle={keyTitle}
                             isFocused={isFocused}
                             flatNavRowProps={getFlatNavRowProps(isFocused)}
-                            isExecuting={isExecuting}
                             isScreenFocused={isScreenFocused}
                             onPress={singleExecution(item.action)}
                             wrapperStyle={styles.sectionMenuItem(shouldUseNarrowLayout)}
