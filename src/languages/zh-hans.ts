@@ -5837,6 +5837,16 @@ ${amount}，商户：${merchant} - 日期：${date}`,
             roleSelectorDescription: `为成员分配一个角色以管理其工作区权限。<a href="${CONST.HELP_DOC_LINKS.WORKSPACE_ROLES_AND_PERMISSIONS}">比较工作区角色</a>。`,
             roleSelectorFeedback: '没有找到你需要的角色？',
             roleSelectorFeedbackLink: '告诉我们',
+            changeDefaultWorkspace: {
+                title: '更改默认工作区？',
+                confirm: '切换工作区',
+                upcomingHotelStays: ({count, workspaceName}: {count: number; workspaceName: string}) => ({
+                    one: `您目前有 1 笔即将到来的酒店预订，使用的是来自 ${workspaceName} 的 Expensify Travel Card。更改您的默认工作区会停用该卡，如果登记在酒店的卡被拒付，酒店可能会取消预订。您需要先取消该次入住并使用其他银行卡重新预订。即使之后切换回原来的默认工作区，系统也会为您生成一张新卡，但该预订中的卡信息不会被更新。`,
+                    other: `您在 ${workspaceName} 的 Expensify Travel Card 上已预订了 ${count} 个即将入住的酒店。更改您的默认工作区会停用该卡，如果留档的银行卡被拒付，酒店可能会取消预订。您需要使用其他银行卡取消并重新预订这些入住。即使之后切换回原工作区也会生成新卡，但这些预订中的银行卡信息不会随之更新。`,
+                }),
+                upcomingReservations: ({workspaceName}: {workspaceName: string}) =>
+                    `更改您的默认工作区会停用来自 ${workspaceName} 的 Expensify Travel Card。使用该卡预订的即将到来的酒店预订，可能需要改用其他银行卡重新预订，以避免被取消。`,
+            },
             archiveWorkspacesConfirmation: '确定要归档这些工作区吗？',
             archiveWorkspacesConfirmationWithConsequences: '确定要归档这些工作区吗？这将：',
             archiveConsequenceExpensifyCardLimits: '将所有 Expensify 卡的限额设置为 $0',

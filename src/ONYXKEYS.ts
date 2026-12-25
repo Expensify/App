@@ -1289,6 +1289,9 @@ const ONYXKEYS = {
         /** The collection of card feeds */
         SHARED_NVP_PRIVATE_DOMAIN_MEMBER: 'sharedNVP_private_domain_member_',
 
+        /** Upcoming hotel stays that making a workspace the default would affect, keyed by that workspace's policyID */
+        UPCOMING_HOTEL_STAYS_FOR_DEFAULT_WORKSPACE_CHANGE: 'upcomingHotelStaysForDefaultWorkspaceChange_',
+
         /** Collection of domain security groups, keyed as <securityGroupID>_<domainAccountID> (the domain account owns the shared NVP) */
         SHARED_NVP_SECURITY_GROUP: 'sharedNVP_domain_securityGroup_',
 
@@ -1925,6 +1928,7 @@ type OnyxCollectionValuesMapping = {
     [ONYXKEYS.COLLECTION.SHARED_NVP_AGENT_PROMPT]: OnyxTypes.Agent;
     [ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END]: OnyxTypes.BillingGraceEndPeriod;
     [ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER]: OnyxTypes.CardFeeds;
+    [ONYXKEYS.COLLECTION.UPCOMING_HOTEL_STAYS_FOR_DEFAULT_WORKSPACE_CHANGE]: OnyxTypes.UpcomingHotelStays;
     [ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_SETTINGS]: OnyxTypes.ExpensifyCardSettings;
     [ONYXKEYS.COLLECTION.EXPENSIFY_CARD_BANK_ACCOUNT_METADATA]: OnyxTypes.ExpensifyCardBankAccountMetadata;
     [ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_MANUAL_BILLING]: boolean;

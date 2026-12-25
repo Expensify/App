@@ -6038,6 +6038,16 @@ ${amount} voor ${merchant} - ${date}`,
             roleSelectorDescription: `Wijs een rol toe om de werkruimte­rechten van een lid te beheren. <a href="${CONST.HELP_DOC_LINKS.WORKSPACE_ROLES_AND_PERMISSIONS}">Werkruimterollen vergelijken</a>.`,
             roleSelectorFeedback: 'Zie je de rol die je nodig hebt niet?',
             roleSelectorFeedbackLink: 'Laat het ons weten',
+            changeDefaultWorkspace: {
+                title: 'Standaardwerkruimte wijzigen?',
+                confirm: 'Werkruimte wijzigen',
+                upcomingHotelStays: ({count, workspaceName}: {count: number; workspaceName: string}) => ({
+                    one: `Je hebt 1 aankomend hotelverblijf geboekt met je Expensify Travel Card van ${workspaceName}. Als je je standaardwerkruimte wijzigt, wordt die kaart gedeactiveerd en hotels kunnen reserveringen annuleren wanneer de kaart die ze hebben geregistreerd wordt geweigerd. Je moet dat verblijf annuleren en opnieuw boeken met een andere kaart. Als je later terugwisselt, krijg je een nieuwe kaart, maar die wordt niet automatisch bijgewerkt bij die reservering.`,
+                    other: `Je hebt ${count} aankomende hotelverblijven geboekt met je Expensify Travel Card van ${workspaceName}. Als je je standaardwerkruimte wijzigt, wordt die kaart gedeactiveerd en kunnen hotels reserveringen annuleren wanneer de kaart in het dossier wordt geweigerd. Je moet die verblijven annuleren en opnieuw boeken met een andere kaart. Als je later weer terugschakelt, krijg je een nieuwe kaart, maar die wordt niet automatisch bijgewerkt bij die reserveringen.`,
+                }),
+                upcomingReservations: ({workspaceName}: {workspaceName: string}) =>
+                    `Als je je standaardwerkruimte wijzigt, wordt je Expensify Travel Card van ${workspaceName} gedeactiveerd. Toekomstige hotelreserveringen die met deze kaart zijn gemaakt, moeten mogelijk met een andere kaart opnieuw worden geboekt om annulering te voorkomen.`,
+            },
             archiveWorkspacesConfirmation: 'Weet je zeker dat je deze werkruimtes wilt archiveren?',
             archiveWorkspacesConfirmationWithConsequences: 'Weet je zeker dat je deze werkruimtes wilt archiveren? Dit zal:',
             archiveConsequenceExpensifyCardLimits: 'Stel alle Expensify Kaart-limieten in op $0',
