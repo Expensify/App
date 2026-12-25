@@ -51,7 +51,6 @@ import * as SequentialQueue from '@src/libs/Network/SequentialQueue';
 import * as NetworkState from '@src/libs/NetworkState';
 import {setHasRadio} from '@src/libs/NetworkState';
 import * as ReportUtils from '@src/libs/ReportUtils';
-import {buildSearchQueryJSON, getCurrentSearchQueryJSON} from '@src/libs/SearchQueryUtils';
 import type * as SearchQueryUtilsType from '@src/libs/SearchQueryUtils';
 import {generateAccountID} from '@src/libs/UserUtils';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -5790,8 +5789,6 @@ describe('actions/Report', () => {
             value: 'Apollo',
         });
         const report: OnyxTypes.Report = {...createRandomReport(1, undefined), reportID, type: CONST.REPORT.TYPE.EXPENSE};
-        const mockGetCurrentSearchQueryJSON = jest.mocked(getCurrentSearchQueryJSON);
-        const originalGetCurrentSearchQueryJSON = mockGetCurrentSearchQueryJSON.getMockImplementation();
 
         const getShownValue = async () => {
             const snapshot = await getOnyxValue(snapshotKey);
@@ -5815,15 +5812,9 @@ describe('actions/Report', () => {
             });
 
         beforeEach(async () => {
-            const reportsQueryJSON = buildSearchQueryJSON('type:expense-report');
-            mockGetCurrentSearchQueryJSON.mockImplementation(() => (reportsQueryJSON ? {...reportsQueryJSON, hash: currentHash} : undefined));
             const data: SearchResultDataType = {};
             data[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`] = {...report, reportFieldValues: {[column]: 'Apollo'}};
             await Onyx.set(snapshotKey, createMock<OnyxTypes.SearchResults>({data}));
-        });
-
-        afterEach(() => {
-            mockGetCurrentSearchQueryJSON.mockImplementation(originalGetCurrentSearchQueryJSON);
         });
 
         it('should show an edited value right away', async () => {

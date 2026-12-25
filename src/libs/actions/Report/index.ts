@@ -290,7 +290,7 @@ import type {ConnectionName} from '@src/types/onyx/Policy';
 import type {NotificationPreference, Participants, Participant as ReportParticipant, RoomVisibility, WriteCapability} from '@src/types/onyx/Report';
 import type {Message, ReportActions} from '@src/types/onyx/ReportAction';
 import type {OnyxData} from '@src/types/onyx/Request';
-import type {SearchResultDataType} from '@src/types/onyx/SearchResults';
+import type {SearchReport, SearchResultDataType} from '@src/types/onyx/SearchResults';
 import type {FileObject} from '@src/types/utils/Attachment';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import type {Dimensions} from '@src/types/utils/Layout';
@@ -4795,33 +4795,17 @@ function clearReportFieldKeyErrors(reportID: string | undefined, fieldKey: strin
     });
 }
 
+/**
+ * Builds the report update that shows a report field's value in its Search column. It goes on the report itself because Onyx copies
+ * report changes to the search results that show the report, and to-do searches read their rows from the reports.
+ */
+function buildReportFieldColumnUpdate(reportField: PolicyReportField, value: string | null): Pick<SearchReport, 'reportFieldValues'> {
+    return {reportFieldValues: {[getReportFieldKeyFromName(reportField.name)]: value}};
+}
+
 /** Returns the value a report field's Search column shows. A formula field's initial value is its formula, so only its calculated value counts. */
 function getReportFieldColumnValue(reportField: PolicyReportField): string | null {
     return reportField.value ?? (reportField.type === CONST.REPORT_FIELD_TYPES.FORMULA ? null : reportField.defaultValue);
-}
-
-/**
- * Builds the update that shows a report field's new value in the open Reports search. The search results keep their own copy of
- * the values their columns show, so changing the report alone would leave the old value there until the next search.
- */
-function buildReportFieldSnapshotUpdates(reportID: string, reportField: PolicyReportField, value: string | null): Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.SNAPSHOT>> {
-    const currentSearchQueryJSON = getCurrentSearchQueryJSON();
-    if (currentSearchQueryJSON?.type !== CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT) {
-        return [];
-    }
-
-    // Initializing as an empty typed object to allow dynamic key assignment resolves TypeScript type inference issue
-    const snapshotData: NullishDeep<SearchResultDataType> = {};
-    snapshotData[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`] = {
-        reportFieldValues: {[getReportFieldKeyFromName(reportField.name)]: value},
-    };
-    return [
-        {
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.SNAPSHOT}${currentSearchQueryJSON.hash}` as const,
-            value: {data: snapshotData},
-        },
-    ];
 }
 
 function updateReportField({
@@ -4880,11 +4864,7 @@ function updateReportField({
 
     const optimisticData: Array<
         OnyxUpdate<
-            | typeof ONYXKEYS.COLLECTION.REPORT
-            | typeof ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS
-            | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS
-            | typeof ONYXKEYS.COLLECTION.SNAPSHOT
-            | typeof ONYXKEYS.RECENTLY_USED_REPORT_FIELDS
+            typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS | typeof ONYXKEYS.RECENTLY_USED_REPORT_FIELDS
         >
     > = [
         {
@@ -4894,6 +4874,7 @@ function updateReportField({
                 fieldList: {
                     [fieldKey]: optimisticReportFieldValue,
                 },
+                ...buildReportFieldColumnUpdate(reportField, getReportFieldColumnValue(reportField)),
                 nextStep: optimisticNextStep,
                 pendingFields: {
                     [fieldKey]: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
@@ -4908,7 +4889,6 @@ function updateReportField({
                 [optimisticChangeFieldAction.reportActionID]: optimisticChangeFieldAction,
             },
         },
-        ...buildReportFieldSnapshotUpdates(reportID, reportField, getReportFieldColumnValue(reportField)),
     ];
 
     if (isInvoiceField) {
@@ -4934,11 +4914,7 @@ function updateReportField({
 
     const failureData: Array<
         OnyxUpdate<
-            | typeof ONYXKEYS.COLLECTION.REPORT
-            | typeof ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS
-            | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS
-            | typeof ONYXKEYS.COLLECTION.SNAPSHOT
-            | typeof ONYXKEYS.RECENTLY_USED_REPORT_FIELDS
+            typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS | typeof ONYXKEYS.RECENTLY_USED_REPORT_FIELDS
         >
     > = [
         {
@@ -4948,6 +4924,7 @@ function updateReportField({
                 fieldList: {
                     [fieldKey]: failureReportFieldValue,
                 },
+                ...buildReportFieldColumnUpdate(previousReportField, getReportFieldColumnValue(previousReportField)),
                 nextStep: report.nextStep ?? null,
                 pendingFields: {
                     [fieldKey]: null,
@@ -4967,7 +4944,6 @@ function updateReportField({
                 },
             },
         },
-        ...buildReportFieldSnapshotUpdates(reportID, previousReportField, getReportFieldColumnValue(previousReportField)),
     ];
 
     if (isInvoiceField) {
@@ -5043,7 +5019,7 @@ function updateReportField({
 function deleteReportField(reportID: string, reportField: PolicyReportField) {
     const fieldKey = getReportFieldKey(reportField.fieldID);
 
-    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.SNAPSHOT>> = [
+    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`,
@@ -5051,15 +5027,15 @@ function deleteReportField(reportID: string, reportField: PolicyReportField) {
                 fieldList: {
                     [fieldKey]: null,
                 },
+                ...buildReportFieldColumnUpdate(reportField, null),
                 pendingFields: {
                     [fieldKey]: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
                 },
             },
         },
-        ...buildReportFieldSnapshotUpdates(reportID, reportField, null),
     ];
 
-    const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.SNAPSHOT>> = [
+    const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`,
@@ -5067,6 +5043,7 @@ function deleteReportField(reportID: string, reportField: PolicyReportField) {
                 fieldList: {
                     [fieldKey]: reportField,
                 },
+                ...buildReportFieldColumnUpdate(reportField, getReportFieldColumnValue(reportField)),
                 pendingFields: {
                     [fieldKey]: null,
                 },
@@ -5075,7 +5052,6 @@ function deleteReportField(reportID: string, reportField: PolicyReportField) {
                 },
             },
         },
-        ...buildReportFieldSnapshotUpdates(reportID, reportField, getReportFieldColumnValue(reportField)),
     ];
 
     const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT>> = [
