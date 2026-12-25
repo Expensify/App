@@ -6122,6 +6122,88 @@ describe('actions/Report', () => {
             // Then the report preview action is treated as deleted, so the badge logic skips it
             expect(isDeletedAction(chatReportActions?.[reportPreviewActionID])).toBe(true);
         });
+
+        it('restores the report and its preview after a failed delete', async () => {
+            // Given an expense report and its preview in the current search and in another saved search, because Onyx copies updates into every snapshot that contains them
+            const chatReportID = '30';
+            const expenseReportID = '31';
+            const chatReport: OnyxTypes.Report = {...createRandomReport(30, CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT), reportID: chatReportID};
+            const reportPreview: OnyxTypes.ReportAction = {
+                ...createRandomReportAction(300),
+                reportActionID: '300',
+                actionName: CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW,
+                message: [{type: 'COMMENT', html: 'Report preview', text: 'Report preview'}],
+                originalMessage: {linkedReportID: expenseReportID},
+                pendingAction: undefined,
+            };
+            const expenseReport: OnyxTypes.Report = {
+                ...createRandomReport(31, undefined),
+                reportID: expenseReportID,
+                type: CONST.REPORT.TYPE.EXPENSE,
+                ownerAccountID: currentUserAccountID,
+                parentReportID: chatReportID,
+                parentReportActionID: reportPreview.reportActionID,
+                pendingAction: undefined,
+                pendingFields: undefined,
+            };
+            const hash = 12345;
+            const reportKey = `${ONYXKEYS.COLLECTION.REPORT}${expenseReportID}` as const;
+            const chatActionsKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${chatReportID}` as const;
+            const currentSnapshotKey = `${ONYXKEYS.COLLECTION.SNAPSHOT}${hash}` as const;
+            const otherSnapshotKey = `${ONYXKEYS.COLLECTION.SNAPSHOT}${hash + 1}` as const;
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${chatReportID}`, chatReport);
+            await Onyx.merge(reportKey, expenseReport);
+            await Onyx.merge(chatActionsKey, {[reportPreview.reportActionID]: reportPreview});
+            await Onyx.merge(currentSnapshotKey, {data: {[reportKey]: expenseReport, [chatActionsKey]: {[reportPreview.reportActionID]: reportPreview}}});
+            await Onyx.merge(otherSnapshotKey, {data: {[reportKey]: expenseReport, [chatActionsKey]: {[reportPreview.reportActionID]: reportPreview}}});
+            await waitForBatchedUpdates();
+            const mockFetch = TestHelper.createGlobalFetchMock();
+            global.fetch = mockFetch;
+            mockFetch.pause();
+
+            // When the report is deleted from the current search, so only its hash is passed
+            Report.deleteAppReport({
+                isChatReportArchived: false,
+                report: expenseReport,
+                reportActions: undefined,
+                parentReportAction: reportPreview,
+                selfDMReport: undefined,
+                currentUserEmailParam: '',
+                currentUserAccountIDParam: currentUserAccountID,
+                reportTransactions: {},
+                allTransactionViolations: {},
+                bankAccountList: {},
+                delegateAccountID: undefined,
+                hash,
+            });
+            await waitForBatchedUpdates();
+
+            // Then the report and its preview are pending deletion, because the request is still in progress
+            expect((await getOnyxValue(reportKey))?.pendingFields?.preview).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
+            expect((await getOnyxValue(chatActionsKey))?.[reportPreview.reportActionID]?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
+
+            // When the server rejects the delete, so the failure data has to undo the optimistic delete
+            mockFetch.fail();
+            await mockFetch.resume();
+            await waitForBatchedUpdates();
+
+            // Then the preview is restored with an error and is no longer pending deletion, because a report with a deleted preview can't be opened or merged
+            const currentSnapshot = (await getOnyxValue(currentSnapshotKey))?.data;
+            const otherSnapshot = (await getOnyxValue(otherSnapshotKey))?.data;
+            for (const chatActions of [await getOnyxValue(chatActionsKey), currentSnapshot?.[chatActionsKey], otherSnapshot?.[chatActionsKey]]) {
+                const restoredPreview = chatActions?.[reportPreview.reportActionID];
+                expect(restoredPreview?.message).toEqual(reportPreview.message);
+                expect(restoredPreview?.pendingAction).toBeUndefined();
+                expect(restoredPreview?.errors).toBeDefined();
+            }
+
+            // Then no delete marker is left on the report, because Search would keep hiding a report that still exists
+            for (const restoredReport of [await getOnyxValue(reportKey), currentSnapshot?.[reportKey], otherSnapshot?.[reportKey]]) {
+                expect(restoredReport?.reportID).toBe(expenseReportID);
+                expect(restoredReport?.pendingAction).toBeUndefined();
+                expect(restoredReport?.pendingFields?.preview).toBeUndefined();
+            }
+        });
     });
 
     describe('changeReportPolicy', () => {

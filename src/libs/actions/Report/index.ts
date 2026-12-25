@@ -8155,6 +8155,8 @@ function buildOptimisticDeleteParentReportAction(
             value: {
                 [parentReportActionID]: {
                     ...parentReportAction,
+                    // A report whose preview is pending deletion can't be opened or merged, so the preview has to stop being pending once the request fails.
+                    pendingAction: parentReportAction?.pendingAction ?? null,
                     errors: getMicroSecondOnyxErrorWithTranslationKey('iou.error.genericDeleteFailureMessage'),
                 },
             },
@@ -8162,6 +8164,18 @@ function buildOptimisticDeleteParentReportAction(
     ];
 
     return {optimisticData, successData, failureData};
+}
+
+/**
+ * Returns the value that restores a report after the request that would delete it fails.
+ * Onyx merges this value into every Search snapshot that lists the report, even when it is applied with SET, so the delete markers have to be reset explicitly or Search keeps hiding the report.
+ */
+function getReportRestoredAfterFailedDelete(report: Report) {
+    return {
+        ...report,
+        pendingAction: report.pendingAction ?? null,
+        pendingFields: {...report.pendingFields, preview: report.pendingFields?.preview ?? null},
+    };
 }
 
 function clearChatIOUReportID(
@@ -8563,7 +8577,7 @@ function deleteAppReport({
     failureData.push({
         onyxMethod: Onyx.METHOD.SET,
         key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`,
-        value: report,
+        value: getReportRestoredAfterFailedDelete(report),
     });
 
     // 8. Mark chat report preview action as deleted
@@ -10580,12 +10594,7 @@ function mergeReports({
         deleteFailureData.push({
             onyxMethod: Onyx.METHOD.SET,
             key: `${ONYXKEYS.COLLECTION.REPORT}${sourceReportID}`,
-            // Onyx merges this value into every Search snapshot that lists the report, so the delete markers have to be reset explicitly or Search keeps hiding the report.
-            value: {
-                ...sourceReport,
-                pendingAction: sourceReport.pendingAction ?? null,
-                pendingFields: {...sourceReport.pendingFields, preview: sourceReport.pendingFields?.preview ?? null},
-            },
+            value: getReportRestoredAfterFailedDelete(sourceReport),
         });
 
         // Mark comments on the source report as deleted
@@ -10607,26 +10616,14 @@ function mergeReports({
         const parentReportActionID = sourceReport.parentReportActionID;
         if (parentReportID && parentReportActionID) {
             const parentReportAction = allReportActions[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${parentReportID}`]?.[parentReportActionID];
-            const {optimisticData: parentOptimisticData, successData: parentSuccessData} = buildOptimisticDeleteParentReportAction(
-                parentReportID,
-                parentReportActionID,
-                parentReportAction,
-                true,
-            );
+            const {
+                optimisticData: parentOptimisticData,
+                successData: parentSuccessData,
+                failureData: parentFailureData,
+            } = buildOptimisticDeleteParentReportAction(parentReportID, parentReportActionID, parentReportAction, true);
             deleteOptimisticData.push(...parentOptimisticData);
             deleteSuccessData.push(...parentSuccessData);
-            deleteFailureData.push({
-                onyxMethod: Onyx.METHOD.MERGE,
-                key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${parentReportID}`,
-                value: {
-                    [parentReportActionID]: {
-                        ...parentReportAction,
-                        // A report whose preview is pending deletion can't be opened or merged, so the preview has to stop being pending once the merge fails.
-                        pendingAction: parentReportAction?.pendingAction ?? null,
-                        errors: getMicroSecondOnyxErrorWithTranslationKey('iou.error.genericDeleteFailureMessage'),
-                    },
-                },
-            });
+            deleteFailureData.push(...parentFailureData);
         }
     }
 
