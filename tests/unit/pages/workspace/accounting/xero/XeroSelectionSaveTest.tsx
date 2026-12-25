@@ -255,4 +255,27 @@ describe('Xero settings Save', () => {
             policy.connections?.xero?.config.export?.billStatus,
         );
     });
+
+    it('selects the saved organization and keeps Save disabled when the route has no organization ID', () => {
+        // Given: the saved organization is '1' and the route params carry no organizationID.
+        const Page = require<{
+            default: ComponentType<{policy: Policy; route: {params: Record<string, string>}}>;
+        }>('@pages/workspace/accounting/xero/XeroOrganizationConfigurationPage').default;
+        render(
+            <Page
+                policy={policy}
+                route={{params: {}}}
+            />,
+        );
+
+        // Then: the saved organization is selected and Save is disabled.
+        expect(getScreen().data.map((row) => row.isSelected)).toEqual([true, false]);
+        expect(getScreen().confirmButtonOptions?.isDisabled).toBe(true);
+
+        // When: the saved organization is picked again.
+        select(0);
+
+        // Then: Save stays disabled because nothing changed.
+        expect(getScreen().confirmButtonOptions?.isDisabled).toBe(true);
+    });
 });

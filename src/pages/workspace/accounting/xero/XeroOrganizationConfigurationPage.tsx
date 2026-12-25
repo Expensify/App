@@ -29,12 +29,7 @@ import React from 'react';
 import {View} from 'react-native';
 
 type XeroOrganizationConfigurationPageProps = WithPolicyProps & PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.ACCOUNTING.XERO_ORGANIZATION>;
-function XeroOrganizationConfigurationPage({
-    policy,
-    route: {
-        params: {organizationID},
-    },
-}: XeroOrganizationConfigurationPageProps) {
+function XeroOrganizationConfigurationPage({policy}: XeroOrganizationConfigurationPageProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
     const tenants = getXeroTenants(policy ?? undefined);
@@ -49,7 +44,7 @@ function XeroOrganizationConfigurationPage({
             value: tenant.id,
             text: tenant.name,
             keyForList: tenant.id,
-            isSelected: tenant.id === organizationID,
+            isSelected: tenant.id === currentXeroOrganization?.id,
         })) ?? [];
 
     const listHeaderComponent = (
