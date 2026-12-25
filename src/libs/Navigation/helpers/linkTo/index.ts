@@ -62,11 +62,20 @@ const ROOT_TAB_SCREENS = new Set<string>([
     SCREENS.WORKSPACES_LIST,
 ]);
 
-function areNamesAndParamsEqual(currentState: NavigationState, stateFromPath: PartialState<NavigationState>) {
-    const currentFocusedRoute = findFocusedRoute(currentState);
-    const targetFocusedRoute = findFocusedRoute(stateFromPath);
+function areNamesAndParamsEqual(currentState: NavigationState | PartialState<NavigationState>, stateFromPath: PartialState<NavigationState>): boolean {
+    const currentFocusedRoute = currentState.routes[currentState.index ?? currentState.routes.length - 1];
+    const targetFocusedRoute = stateFromPath.routes[stateFromPath.index ?? stateFromPath.routes.length - 1];
 
     const areNamesEqual = currentFocusedRoute?.name === targetFocusedRoute?.name;
+    if (!areNamesEqual) {
+        return false;
+    }
+    if (currentFocusedRoute?.state && targetFocusedRoute?.state) {
+        return areNamesAndParamsEqual(currentFocusedRoute.state, targetFocusedRoute.state);
+    }
+    if (currentFocusedRoute?.state || targetFocusedRoute?.state) {
+        return false;
+    }
     const areParamsEqual = shallowCompare(
         isRecord(currentFocusedRoute?.params) ? currentFocusedRoute.params : undefined,
         isRecord(targetFocusedRoute?.params) ? targetFocusedRoute.params : undefined,
@@ -182,7 +191,14 @@ function getMatchingFullScreenRouteParams(matchingFullScreenRoute: FullScreenRou
     };
 }
 
-export {isSwitchingTabsWithinTabNavigator, getActiveScreenInRoute, getMatchingFullScreenRouteParams, shouldChangeToMatchingFullScreen, isNavigatingToReportActionWithinSameReport};
+export {
+    areNamesAndParamsEqual,
+    isSwitchingTabsWithinTabNavigator,
+    getActiveScreenInRoute,
+    getMatchingFullScreenRouteParams,
+    shouldChangeToMatchingFullScreen,
+    isNavigatingToReportActionWithinSameReport,
+};
 
 export default function linkTo(navigation: NavigationContainerRef<RootNavigatorParamList> | null, path: Route, options?: LinkToOptions) {
     if (!navigation) {

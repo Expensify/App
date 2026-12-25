@@ -2,6 +2,7 @@
 import {read} from '@libs/API';
 import {READ_COMMANDS} from '@libs/API/types';
 import Navigation from '@libs/Navigation/Navigation';
+import {getUrlWithParams} from '@libs/Url';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
@@ -34,11 +35,11 @@ function loadConciergeThreads(cursor?: string) {
 }
 
 /** Opens a Concierge conversation on the Concierge page. The Concierge DM is where a new conversation starts. */
-function openConciergeConversation(reportID: string | undefined) {
+function openConciergeConversation(reportID: string | undefined, sourceReportID?: string, sourcePolicyID?: string) {
     if (!reportID) {
         return;
     }
-    Navigation.navigate(ROUTES.CONCIERGE_CONVERSATION.getRoute(reportID));
+    Navigation.navigate(getUrlWithParams(ROUTES.CONCIERGE_CONVERSATION.getRoute(reportID), {sourceReportID, sourcePolicyID}));
 }
 
 type CreateConciergeMessageThreadParams = {

@@ -59,10 +59,6 @@ function SidePanelButton({style}: SidePanelButtonProps) {
                 role={CONST.ROLE.BUTTON}
                 style={[styles.flexRow, styles.touchableButtonImage, style]}
                 onPress={() => {
-                    if (shouldOpenConciergePage) {
-                        openConciergeConversation(conciergeReportID);
-                        return;
-                    }
                     // Capture the report the user is viewing (still topmost at press time) so Concierge can act on it
                     // after we navigate away. This is the only entry that threads a source report, so context is scoped
                     // to Concierge opened via this sidebar button. Search, LHN, and deep links never carry it.
@@ -70,6 +66,10 @@ function SidePanelButton({style}: SidePanelButtonProps) {
                     // send only the workspace.
                     const sourcePolicyID = getFocusedWorkspacePolicyID(navigationRef.getRootState());
                     const sourceReportID = sourcePolicyID ? undefined : Navigation.getTopmostReportId();
+                    if (shouldOpenConciergePage) {
+                        openConciergeConversation(conciergeReportID, sourceReportID && sourceReportID !== conciergeReportID ? sourceReportID : undefined, sourcePolicyID);
+                        return;
+                    }
                     navigateToConciergeChat({
                         conciergeReportID,
                         introSelected,

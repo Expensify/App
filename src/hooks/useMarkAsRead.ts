@@ -342,6 +342,9 @@ function useMarkAsRead({
     // isFocused is passed as an arg because the Effect Event closure can be stale (stuck true) on frozen screens,
     // re-marking a just-unread report as read on report switch
     const handleAppVisibilityMarkAsRead = useEffectEvent((isFocusedArg: boolean) => {
+        if (isHiddenFromUser) {
+            return;
+        }
         if (didMarkOnReportChangeRef.current) {
             didMarkOnReportChangeRef.current = false;
             return;

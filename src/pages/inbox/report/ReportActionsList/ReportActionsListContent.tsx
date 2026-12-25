@@ -41,7 +41,7 @@ import ReportActionsListPaddingView from '@pages/inbox/report/ReportActionsListP
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type SCREENS from '@src/SCREENS';
+import SCREENS from '@src/SCREENS';
 
 import {useRoute} from '@react-navigation/native';
 import React, {useState} from 'react';
@@ -119,6 +119,7 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
 
     const {markNewestActionAsRead, completeSkippedMarkAsRead} = useMarkAsRead({
         reportID,
+        scopeKey: isInConciergePage ? SCREENS.CONCIERGE : undefined,
         transactionThreadReport,
         sortedVisibleReportActions,
         isScrolledToEnd: !hasScrolledOverThreshold,

@@ -1,11 +1,16 @@
 import {fireEvent, render, screen} from '@testing-library/react-native';
 
+import NativeSidePanelButton from '@components/SidePanel/SidePanelButton/index.native';
 import SidePanelExpandButton from '@components/SidePanel/SidePanelExpandButton';
 
+import type * as OnyxHook from '@hooks/useOnyx';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 
+import getFocusedWorkspacePolicyID from '@libs/Navigation/helpers/getFocusedWorkspacePolicyID';
 import Navigation from '@libs/Navigation/Navigation';
 
+import CONST from '@src/CONST';
+import type ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 
 import React from 'react';
@@ -13,6 +18,8 @@ import React from 'react';
 import createMock from '../utils/createMock';
 
 const REPORT_ID = '1';
+const CONCIERGE_REPORT_ID = '3';
+const SOURCE_POLICY_ID = 'workspace-policy';
 const mockCloseSidePanel = jest.fn();
 let mockFocusedReportID: string | undefined;
 
@@ -21,7 +28,26 @@ jest.mock('@hooks/useResponsiveLayout', () => jest.fn());
 jest.mock('@hooks/useSidePanelActions', () => jest.fn(() => ({closeSidePanel: mockCloseSidePanel, openSidePanel: jest.fn()})));
 jest.mock('@hooks/useLocalize', () => jest.fn(() => ({translate: (key: string) => key})));
 jest.mock('@hooks/useRootNavigationState', () => jest.fn((selector: (state: undefined) => unknown) => selector(undefined)));
-jest.mock('@libs/Navigation/Navigation', () => ({navigate: jest.fn(), getFocusedReportId: () => mockFocusedReportID}));
+jest.mock('@libs/Navigation/Navigation', () => ({
+    navigate: jest.fn(),
+    getFocusedReportId: () => mockFocusedReportID,
+    getTopmostReportId: () => REPORT_ID,
+    navigationRef: {getRootState: jest.fn()},
+}));
+jest.mock('@libs/Navigation/helpers/getFocusedWorkspacePolicyID', () => jest.fn());
+jest.mock('@hooks/usePermissions', () => () => ({isBetaEnabled: () => true}));
+jest.mock('@hooks/useSidePanelState', () => () => ({
+    shouldHideHelpButton: false,
+}));
+jest.mock('@hooks/useOnyx', () => {
+    const actual = jest.requireActual<typeof OnyxHook>('@hooks/useOnyx');
+    const {default: keys} = jest.requireActual<{default: typeof ONYXKEYS}>('@src/ONYXKEYS');
+    return {
+        ...actual,
+        __esModule: true,
+        default: (...args: Parameters<typeof actual.default>) => (args[0] === keys.CONCIERGE_REPORT_ID ? [CONCIERGE_REPORT_ID] : actual.default(...args)),
+    };
+});
 
 const mockUseResponsiveLayout = jest.mocked(useResponsiveLayout);
 const mockNavigate = jest.mocked(Navigation.navigate);
@@ -34,6 +60,7 @@ describe('SidePanelExpandButton', () => {
     beforeEach(() => {
         jest.clearAllMocks();
         mockFocusedReportID = undefined;
+        jest.mocked(getFocusedWorkspacePolicyID).mockReturnValue(undefined);
         mockUseResponsiveLayout.mockReturnValue(createMock<ReturnType<typeof useResponsiveLayout>>({shouldUseNarrowLayout: false}));
     });
 
@@ -80,5 +107,29 @@ describe('SidePanelExpandButton', () => {
 
         // Then the button is not shown
         expect(screen.queryByLabelText('common.expand')).toBeNull();
+    });
+
+    it.each([
+        {
+            sourcePolicyID: undefined,
+            expectedParams: {sourceReportID: REPORT_ID},
+        },
+        {
+            sourcePolicyID: SOURCE_POLICY_ID,
+            expectedParams: {sourcePolicyID: SOURCE_POLICY_ID},
+        },
+    ])('keeps the native Help context when sourcePolicyID is $sourcePolicyID', ({sourcePolicyID, expectedParams}) => {
+        // Given Help opened from a report or workspace with the Concierge page enabled
+        jest.mocked(getFocusedWorkspacePolicyID).mockReturnValue(sourcePolicyID);
+        render(<NativeSidePanelButton />);
+
+        // When the user asks for help
+        fireEvent.press(screen.getByLabelText('common.help'));
+
+        // Then the Concierge route carries only the context of the page the user was viewing
+        const route = mockNavigate.mock.calls.at(-1)?.[0];
+        const url = new URL(route ?? '', CONST.NEW_EXPENSIFY_URL);
+        expect(url.pathname).toBe(`/${ROUTES.CONCIERGE_CONVERSATION.getRoute(CONCIERGE_REPORT_ID)}`);
+        expect(Object.fromEntries(url.searchParams)).toEqual(expectedParams);
     });
 });

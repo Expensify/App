@@ -10684,6 +10684,34 @@ describe('ReportActionsUtils', () => {
             expect(ReportActionsUtils.getLatestConciergeFeedbackActionID([], persisted([]))).toBeUndefined();
         });
 
+        it('offers feedback on the first answer when the user question belongs to the parent report', () => {
+            // Given a question thread whose own actions contain only CREATED and the first answer
+            const created = conciergeComment('1', question.created, {
+                actionName: CONST.REPORT.ACTIONS.TYPE.CREATED,
+                actorAccountID: question.actorAccountID,
+            });
+            const answer = conciergeComment('100', '2026-09-01 00:00:00.000');
+            const actions = [answer, created];
+
+            // When the thread supplies its parent question
+            const actionIDs = ReportActionsUtils.getFeedbackPromptActionIDs(actions, persisted(actions), [], question);
+
+            // Then the first answer can be rated without requiring another user message in the thread
+            expect(actionIDs).toEqual([answer.reportActionID]);
+        });
+
+        it('does not treat a Concierge opening message as a parent question', () => {
+            // Given a thread opened on an unsolicited Concierge message with no user question
+            const openingMessage = conciergeComment('50', question.created);
+            const answer = conciergeComment('100', '2026-09-01 00:00:00.000');
+
+            // When the thread checks the opening message as its parent
+            const actionIDs = ReportActionsUtils.getFeedbackPromptActionIDs([answer], persisted([answer]), [], openingMessage);
+
+            // Then the parent does not turn an unsolicited message into an answer to rate
+            expect(actionIDs).toEqual([]);
+        });
+
         it('returns the newest comment of Concierge and of each custom agent', () => {
             // Given a report where Concierge and two custom agents each wrote twice, and a human wrote last
             const firstAgentAccountID = 1001;

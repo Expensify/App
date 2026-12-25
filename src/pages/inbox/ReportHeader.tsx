@@ -67,7 +67,7 @@ function ReportHeader() {
             closeSidePanel({afterTransition: options?.afterTransition});
             return;
         }
-        if (isInConciergePage && shouldUseNarrowLayout) {
+        if (isInConciergePage && shouldUseNarrowLayout && (reportIDFromRoute === conciergeReportID || report?.parentReportID === conciergeReportID)) {
             // The Concierge DM is the first screen of the narrow Concierge page, so going back from it closes the page
             if (reportIDFromRoute === conciergeReportID) {
                 closeConciergePage(ROUTES.CONCIERGE_CHATS, options);

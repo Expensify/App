@@ -6,6 +6,7 @@ import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails'
 import {useIsReportLoadPending} from '@hooks/useInFlightRequests';
 /* eslint-disable @typescript-eslint/no-unsafe-type-assertion */
 import type * as InFlightRequests from '@hooks/useInFlightRequests';
+import {IsInConciergePageContext} from '@hooks/useIsInConciergePage';
 import useIsInSidePanel from '@hooks/useIsInSidePanel';
 import useLoadReportActions from '@hooks/useLoadReportActions';
 import useNetwork from '@hooks/useNetwork';
@@ -43,6 +44,7 @@ import useScrollToEditingReportAction from '@pages/inbox/report/useScrollToEditi
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import SCREENS from '@src/SCREENS';
 import {canLoadNewerReportActionsSelector, reportActionsListLoadingStateSelector} from '@src/selectors/ReportMetaData';
 import type * as OnyxTypes from '@src/types/onyx';
 
@@ -424,6 +426,21 @@ describe('ReportActionsList (body)', () => {
         expect(counterProps?.onClick).toBe(scrollResult?.scrollToBottomAndMarkReportAsRead);
         expect(counterProps?.onActionBadgePress).toBe(scrollResult?.scrollToActionBadgeTarget);
         expect(counterProps).not.toHaveProperty('shouldShowMarkAsDoneCopy');
+    });
+
+    it.each([false, true])('isolates Concierge read tracking from Inbox (Concierge page: %s)', (isInConciergePage) => {
+        // Given an Inbox chat or a retained Concierge conversation
+        mockUseNetwork.mockReturnValue({isOffline: false});
+
+        // When its message list mounts
+        render(
+            <IsInConciergePageContext.Provider value={isInConciergePage}>
+                <ReportActionsList reportID={mockReport.reportID} />
+            </IsInConciergePageContext.Provider>,
+        );
+
+        // Then Concierge has its own scope, so a retained tab cannot take Inbox's read tracking
+        expect(mockUseMarkAsRead).toHaveBeenLastCalledWith(expect.objectContaining({scopeKey: isInConciergePage ? SCREENS.CONCIERGE : undefined}));
     });
 
     describe('Support survey unread markers', () => {
@@ -883,6 +900,21 @@ describe('ReportActionsList (body)', () => {
 
             renderReportActionsList();
 
+            expect(getRenderedReportActionsListItemProps(conciergeReply).isLatestConciergeFeedbackAction).toBe(true);
+        });
+
+        it('offers feedback on the first reply to the parent question', () => {
+            // Given a fresh thread with its user question stored only in the parent report
+            mockUseParentReportAction.mockReturnValue(mockReportActions[1]);
+            mockUsePaginatedReportActions.mockReturnValue({
+                ...defaultPaginatedReportActionsResult,
+                reportActions: [mockReportActions[0], conciergeReply],
+            });
+
+            // When the thread renders its first Concierge answer
+            renderReportActionsList();
+
+            // Then that answer receives feedback controls without requiring an in-thread question
             expect(getRenderedReportActionsListItemProps(conciergeReply).isLatestConciergeFeedbackAction).toBe(true);
         });
 

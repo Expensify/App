@@ -2309,26 +2309,26 @@ function getLatestConciergeFeedbackActionID(
     sortedVisibleReportActions: ReportAction[],
     persistedReportActionIDs: string[],
     authorAccountID: number = CONST.ACCOUNT_ID.CONCIERGE,
+    parentReportAction?: ReportAction,
 ): string | undefined {
     const latestComment = sortedVisibleReportActions.find((action) => action.actorAccountID === authorAccountID && isConciergeFeedbackCandidate(action));
 
-    if (!latestComment || !persistedReportActionIDs.includes(latestComment.reportActionID) || !isAnswer(latestComment, sortedVisibleReportActions)) {
+    if (!latestComment || !persistedReportActionIDs.includes(latestComment.reportActionID) || !isAnswer(latestComment, sortedVisibleReportActions, parentReportAction)) {
         return undefined;
     }
 
     return latestComment.reportActionID;
 }
 
-/** Concierge's welcome message comes before anything the user did, so only a Concierge comment that follows someone else's action is an answer to rate */
-function isAnswer(comment: ReportAction, reportActions: ReportAction[]): boolean {
+/** A thread's opening question lives in its parent report; Concierge's welcome message is not a question. */
+function isAnswer(comment: ReportAction, reportActions: ReportAction[], parentReportAction?: ReportAction): boolean {
     if (comment.actorAccountID !== CONST.ACCOUNT_ID.CONCIERGE) {
         return true;
     }
 
-    return reportActions.some(
-        (action) =>
-            action.created < comment.created && action.actorAccountID !== comment.actorAccountID && !isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.CREATED) && !isDeletedAction(action),
-    );
+    const isEarlierQuestion = (action: ReportAction) =>
+        action.created < comment.created && action.actorAccountID !== comment.actorAccountID && !isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.CREATED) && !isDeletedAction(action);
+    return (!!parentReportAction && isEarlierQuestion(parentReportAction)) || reportActions.some(isEarlierQuestion);
 }
 
 /**
@@ -2337,11 +2337,17 @@ function isAnswer(comment: ReportAction, reportActions: ReportAction[]): boolean
  * @param sortedVisibleReportActions - visible report actions sorted newest first
  * @param persistedReportActionIDs - IDs of the report actions stored in Onyx
  * @param customAgentAccountIDs - accountIDs of the custom agents that wrote in the report
+ * @param parentReportAction - the opening question when the user asked it in the parent report
  */
-function getFeedbackPromptActionIDs(sortedVisibleReportActions: ReportAction[], persistedReportActionIDs: string[], customAgentAccountIDs: number[]): string[] {
+function getFeedbackPromptActionIDs(
+    sortedVisibleReportActions: ReportAction[],
+    persistedReportActionIDs: string[],
+    customAgentAccountIDs: number[],
+    parentReportAction?: ReportAction,
+): string[] {
     const actionIDs: string[] = [];
     for (const authorAccountID of [CONST.ACCOUNT_ID.CONCIERGE, ...customAgentAccountIDs]) {
-        const actionID = getLatestConciergeFeedbackActionID(sortedVisibleReportActions, persistedReportActionIDs, authorAccountID);
+        const actionID = getLatestConciergeFeedbackActionID(sortedVisibleReportActions, persistedReportActionIDs, authorAccountID, parentReportAction);
         if (actionID) {
             actionIDs.push(actionID);
         }
