@@ -6,6 +6,7 @@ import usePolicyForMovingExpenses from '@hooks/usePolicyForMovingExpenses';
 
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {getForReportAction, getMovedReportID} from '@libs/ModifiedExpenseMessage';
+import {getHtmlWithAttachmentID} from '@libs/ReportActionsUtils';
 
 import ReportActionItemMessageWithExplain from '@pages/inbox/report/ReportActionItemMessageWithExplain';
 
@@ -56,7 +57,7 @@ function ModifiedExpenseContent({action, policyID, originalReport}: ModifiedExpe
 
     return (
         <ReportActionItemMessageWithExplain
-            message={modifiedExpenseMessage}
+            message={getHtmlWithAttachmentID(modifiedExpenseMessage, action.reportActionID)}
             action={action}
             childReport={childReport}
             originalReport={originalReport}
