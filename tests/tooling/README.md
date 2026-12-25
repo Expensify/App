@@ -64,7 +64,7 @@ Bun's `jest` object is close to Jest's but not identical. The gaps that come up 
 | `jest.requireActual('foo')` | `await import('foo')` before the `mock.module()` call. |
 | `jest.advanceTimersByTimeAsync(ms)` | No equivalent; alternate `await Promise.resolve()` with `jest.advanceTimersByTime(ms)`. |
 | `jest.mocked(fn)` / `jest.SpiedFunction<T>` | `Mock<T>` from `bun:test`. |
-| `core.getInput = mock` | `jest.spyOn(core, 'getInput')` — real ESM namespace exports are read-only. |
+| Replacing a module export (`core.getInput`) | `jest.spyOn(core, 'getInput')` — real ESM namespace exports are read-only. |
 
 Because `mock.module()` is hoisting-sensitive, files that use it import the module under test with a top-level
 `await import(...)` placed after the mock.
