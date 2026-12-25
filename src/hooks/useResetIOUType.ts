@@ -69,8 +69,13 @@ function useResetIOUType({
     isTabOfferedForIOUType,
 }: UseResetIOUTypeParams): (newIOUType: IOURequestType) => void {
     // The Report and To rows change the form's IOU type with the destination they pick, e.g. a workspace report picked
-    // from the self DM turns a track expense into a regular one.
-    const [initialIOUType] = useState(iouType);
+    // from the self DM turns a track expense into a regular one. The page can stay mounted while another flow opens it
+    // with a new report, so the starting type is taken again for each report.
+    const [startedFlow, setStartedFlow] = useState({reportID, iouType});
+    if (startedFlow.reportID !== reportID) {
+        setStartedFlow({reportID, iouType});
+    }
+    const initialIOUType = startedFlow.reportID === reportID ? startedFlow.iouType : iouType;
     const [parentReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${report?.parentReportID}`);
     const [hasOnlyPersonalPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: hasOnlyPersonalPoliciesSelector});
     const [lastSelectedDistanceRates] = useOnyx(ONYXKEYS.NVP_LAST_SELECTED_DISTANCE_RATES);
@@ -133,8 +138,7 @@ function useResetIOUType({
         // The draft is rebuilt for the chat the flow started in, which drops a destination picked in the Report or To
         // row, so the IOU type that pick set goes too. A self DM default is left to the confirmation's auto-assign effect,
         // and a tab only the picked type offers keeps that type, or it would be removed as it opens.
-        const isSelectedTabOffered = !initialIOUType || (isTabOfferedForIOUType?.(newIOUType, initialIOUType) ?? true);
-        if (initialIOUType && iouType !== initialIOUType && !isSelfDMDefault && isSelectedTabOffered) {
+        if (initialIOUType && iouType !== initialIOUType && !isSelfDMDefault && (isTabOfferedForIOUType?.(newIOUType, initialIOUType) ?? true)) {
             onIOUTypeReset?.(initialIOUType);
         }
 

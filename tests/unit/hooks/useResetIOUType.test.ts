@@ -40,11 +40,13 @@ let mockDefaultPolicy: Policy | undefined;
 
 // From global create a track expense always defaults to the self DM, whatever the default workspace is.
 let mockTrackDefaultParticipants: Participant[] | undefined;
+// A mock factory can only read variables named `mock*`, so the constant is held in one.
+const mockTrackIOUType = CONST.IOU.TYPE.TRACK;
 
 jest.mock('@hooks/useDefaultParticipants', () => ({
     __esModule: true,
     default: ({iouType}: {iouType?: IOUType}) => ({
-        participants: iouType === 'track' && mockTrackDefaultParticipants ? mockTrackDefaultParticipants : mockDefaultParticipants,
+        participants: iouType === mockTrackIOUType && mockTrackDefaultParticipants ? mockTrackDefaultParticipants : mockDefaultParticipants,
         defaultPolicy: mockDefaultPolicy,
         isLoading: false,
     }),
@@ -176,6 +178,38 @@ describe('useResetIOUType', () => {
         // reimbursable fields
         expect(onIOUTypeReset).toHaveBeenCalledTimes(1);
         expect(onIOUTypeReset).toHaveBeenCalledWith(CONST.IOU.TYPE.TRACK);
+    });
+
+    it('takes the starting IOU type again when the page is reused for another report', async () => {
+        // Given a track expense started in the self DM, whose page stays mounted while another flow opens it for a
+        // workspace chat as a regular expense
+        mockDefaultParticipants = [];
+        mockDefaultPolicy = undefined;
+        const onIOUTypeReset = jest.fn();
+        const workspaceChatReport: Report = {reportID: WORKSPACE_CHAT_REPORT_ID, type: CONST.REPORT.TYPE.CHAT, chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT};
+        const selfDMFlow: {report: Report; iouType: IOUType} = {report: selfDMReport, iouType: CONST.IOU.TYPE.TRACK};
+        const {result, rerender} = renderHook(
+            ({report, iouType}: {report: Report; iouType: IOUType}) =>
+                useResetIOUType({
+                    reportID: report.reportID,
+                    report,
+                    transaction: undefined,
+                    transactionRequestType: CONST.IOU.REQUEST_TYPE.MANUAL,
+                    iouType,
+                    policy: undefined,
+                    onIOUTypeReset,
+                }),
+            {initialProps: selfDMFlow},
+        );
+        await act(waitForBatchedUpdates);
+        rerender({report: workspaceChatReport, iouType: CONST.IOU.TYPE.SUBMIT});
+
+        // When the member switches tab in the new flow
+        act(() => result.current(CONST.IOU.REQUEST_TYPE.SCAN));
+
+        // Then the IOU type is not set back to the track expense of the flow before, because the new flow started as
+        // a regular expense and nothing changed it since
+        expect(onIOUTypeReset).not.toHaveBeenCalled();
     });
 
     it('leaves the IOU type alone on a tab switch when nothing changed it', async () => {

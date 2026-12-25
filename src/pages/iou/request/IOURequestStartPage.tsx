@@ -131,23 +131,25 @@ function IOURequestStartPage({
     const shouldShowPerDiemOption = shouldShowPerDiemOptionFor(iouType);
     const shouldShowTimeOption = shouldShowTimeOptionFor(iouType);
 
-    // Mirrors the tabs rendered below so a stale persisted selectedTab that isn't valid for this iouType is rejected.
-    let availableTabs: Set<SelectedTabRequest>;
-    if (!shouldUseTab) {
-        availableTabs = new Set();
-    } else {
+    // Mirrors the tabs rendered below, for the IOU type they would be rendered for.
+    const getAvailableTabs = (type: IOUType): Set<SelectedTabRequest> => {
+        if (!shouldUseTab) {
+            return new Set();
+        }
         const tabs = new Set<SelectedTabRequest>([CONST.TAB_REQUEST.MANUAL, CONST.TAB_REQUEST.SCAN]);
-        if (iouType === CONST.IOU.TYPE.SPLIT) {
+        if (type === CONST.IOU.TYPE.SPLIT) {
             tabs.add(CONST.TAB_REQUEST.DISTANCE);
         }
-        if (shouldShowPerDiemOption) {
+        if (shouldShowPerDiemOptionFor(type)) {
             tabs.add(CONST.TAB_REQUEST.PER_DIEM);
         }
-        if (shouldShowTimeOption) {
+        if (shouldShowTimeOptionFor(type)) {
             tabs.add(CONST.TAB_REQUEST.TIME);
         }
-        availableTabs = tabs;
-    }
+        return tabs;
+    };
+    // A stale persisted selectedTab that isn't valid for this iouType is rejected against these.
+    const availableTabs = getAvailableTabs(iouType);
 
     // A quick-action deeplink (e.g. iOS home-screen "Scan receipt") bypasses startMoneyRequest
     // and leaves the previous flow's draft in place under OPTIMISTIC_TRANSACTION_ID. Detect it
@@ -179,8 +181,7 @@ function IOURequestStartPage({
         iouType,
         policy,
         onIOUTypeReset: (initialIOUType) => navigation.setParams({iouType: initialIOUType}),
-        isTabOfferedForIOUType: (requestType, type) =>
-            (requestType !== CONST.IOU.REQUEST_TYPE.PER_DIEM || shouldShowPerDiemOptionFor(type)) && (requestType !== CONST.IOU.REQUEST_TYPE.TIME || shouldShowTimeOptionFor(type)),
+        isTabOfferedForIOUType: (requestType, type) => getAvailableTabs(type).has(requestType),
     });
 
     useEffect(() => {
