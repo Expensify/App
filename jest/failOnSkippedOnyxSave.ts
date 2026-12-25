@@ -9,6 +9,6 @@ afterEach(() => {
     const keys = [...skippedKeys];
     skippedKeys.clear();
     if (keys.length > 0) {
-        throw new Error(`Onyx skipped saving ${keys.join(', ')} because the cached value was edited in place. Edit a copy instead.`);
+        throw new Error(`${keys.join(', ')} was edited in place, so Onyx saw no change and did not save or broadcast it. Edit a copy instead.`);
     }
 });

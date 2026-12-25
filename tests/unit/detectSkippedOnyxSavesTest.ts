@@ -15,13 +15,15 @@ const KEY = `${ONYXKEYS.COLLECTION.POLICY}1`;
 describe('detectSkippedOnyxSaves', () => {
     const onSkippedSave = jest.fn();
     let cache: TestCache;
+    let install: typeof detectSkippedOnyxSaves;
 
     beforeEach(() => {
         onSkippedSave.mockClear();
         // A separate cache, because the global check in jest/failOnSkippedOnyxSave.ts would fail these tests on purpose
         jest.isolateModules(() => {
             cache = jest.requireActual<{default: TestCache}>('react-native-onyx/dist/OnyxCache').default;
-            jest.requireActual<{default: typeof detectSkippedOnyxSaves}>('@libs/detectSkippedOnyxSaves').default(onSkippedSave);
+            install = jest.requireActual<{default: typeof detectSkippedOnyxSaves}>('@libs/detectSkippedOnyxSaves').default;
+            install(onSkippedSave);
         });
     });
 
@@ -59,6 +61,31 @@ describe('detectSkippedOnyxSaves', () => {
         expect(hasCopyChanged).toBe(true);
         expect(hasEqualValueChanged).toBe(false);
         expect(onSkippedSave).not.toHaveBeenCalled();
+    });
+
+    it('should report a skipped save once when it is installed twice', () => {
+        // Given a second install
+        install(onSkippedSave);
+        const policy = {id: '1', name: 'Old'};
+        cache.set(KEY, policy);
+
+        // When a cached value is edited in place and saved
+        policy.name = 'New';
+        cache.hasValueChanged(KEY, policy);
+
+        // Then it is reported once
+        expect(onSkippedSave).toHaveBeenCalledTimes(1);
+    });
+
+    it('should not break a write whose value cannot be serialized', () => {
+        // Given a value that refers to itself
+        const policy: Record<string, unknown> = {id: '1'};
+        policy.self = policy;
+
+        // When it is saved
+        // Then the write goes through
+        expect(() => cache.set(KEY, policy)).not.toThrow();
+        expect(cache.get(KEY)).toBe(policy);
     });
 
     it('should not report the session creationDate, which is edited in place on purpose', () => {
