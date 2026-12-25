@@ -11,6 +11,7 @@ import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
+import useReviewWorkspaceSettingsTaskCompletion from '@hooks/useReviewWorkspaceSettingsTaskCompletion';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {getCompanyFeeds} from '@libs/CardUtils';
@@ -54,6 +55,7 @@ function DynamicWorkspaceDowngradePage({route}: DynamicWorkspaceDowngradePagePro
     const {showConfirmModal, closeModal} = useConfirmModal();
     const {translate} = useLocalize();
     const {isOffline} = useNetwork();
+    const getReviewWorkspaceSettingsTaskCompletion = useReviewWorkspaceSettingsTaskCompletion();
 
     const canPerformDowngrade = () => canModifyPlan(ownerPolicies, policy);
     const isDowngraded = isCollectPolicy(policy);
@@ -99,7 +101,7 @@ function DynamicWorkspaceDowngradePage({route}: DynamicWorkspaceDowngradePagePro
             return;
         }
         const policyCategories = await Onyx.get(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`);
-        downgradeToTeam(policy.id, policy.type, policy.isAttendeeTrackingEnabled, arePolicyRulesEnabled(policy, policyCategories));
+        downgradeToTeam(policy.id, policy.type, policy.isAttendeeTrackingEnabled, arePolicyRulesEnabled(policy, policyCategories), getReviewWorkspaceSettingsTaskCompletion());
     };
 
     if (!canPerformDowngrade()) {

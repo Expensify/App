@@ -6,6 +6,9 @@ import {isMergeConnectionName} from '@libs/merge/MergeUtils';
 import type {MergeConnectionName} from '@libs/merge/MergeUtils';
 import {isCollectPolicy} from '@libs/PolicyUtils/policyType';
 
+import type {OnboardingTaskCompletionOnyxData} from '@userActions/withReviewWorkspaceSettingsTaskData';
+import withReviewWorkspaceSettingsTaskData from '@userActions/withReviewWorkspaceSettingsTaskData';
+
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {ConnectionName, Connections, MergeConnectionLastSync, PolicyConnectionName, PolicyConnectionSyncProgress} from '@src/types/onyx/Policy';
@@ -21,7 +24,7 @@ import {MERGE_INITIAL_SYNC_MODAL_SHOWN_KEYS, syncMerge} from './merge';
 
 type ConnectionNameExceptNetSuite = Exclude<ConnectionName, typeof CONST.POLICY.CONNECTIONS.NAME.NETSUITE>;
 
-function removePolicyConnection(policy: Policy, connectionName: PolicyConnectionName) {
+function removePolicyConnection(policy: Policy, connectionName: PolicyConnectionName, reviewWorkspaceSettingsTaskData: OnboardingTaskCompletionOnyxData = {}) {
     const policyID = policy.id;
     const workspaceAccountID = policy?.policyAccountID ?? CONST.DEFAULT_NUMBER_ID;
 
@@ -143,8 +146,9 @@ function removePolicyConnection(policy: Policy, connectionName: PolicyConnection
     const parameters: RemovePolicyConnectionParams = {
         policyID,
         connectionName,
+        completedTaskReportActionID: reviewWorkspaceSettingsTaskData.completedTaskReportActionID,
     };
-    API.write(WRITE_COMMANDS.REMOVE_POLICY_CONNECTION, parameters, {optimisticData, successData, failureData});
+    API.write(WRITE_COMMANDS.REMOVE_POLICY_CONNECTION, parameters, withReviewWorkspaceSettingsTaskData({optimisticData, successData, failureData}, reviewWorkspaceSettingsTaskData));
 }
 
 /**
