@@ -300,6 +300,8 @@ function useMarkAsRead({
 
         const isLastActionUnread = !!lastAction && isCurrentActionUnread(report, lastAction, sortedVisibleReportActions);
         if (!isUnread(report, transactionThreadReport, isReportArchived, derivedIsEmptyReport) && !isLastActionUnread) {
+            // A read held back while the report looked unread is not needed once it is read, for example when OpenReport brings its read time
+            readActionSkippedRef.current = false;
             return;
         }
         const isFromNotification = route?.params?.referrer === CONST.REFERRER.NOTIFICATION;

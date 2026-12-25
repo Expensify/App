@@ -937,6 +937,45 @@ describe('reportAttributes compute — policy change code flow', () => {
         SidebarUtils.getReasonAndReportActionThatHasRedBrickRoad.mockImplementation(() => undefined);
     });
 
+    it('does not put the error of a thread the server refused to open on its parent report', () => {
+        // Given an expense report with two threads: one the server refused to open, one with another error
+        const {default: SidebarUtils} = jest.requireMock<{default: {getReasonAndReportActionThatHasRedBrickRoad: jest.Mock}}>('@libs/SidebarUtils');
+        SidebarUtils.getReasonAndReportActionThatHasRedBrickRoad.mockImplementation(({report}: {report: Report}) =>
+            report.reportID === 'refusedThread' || report.reportID === 'failedThread' ? {reason: 'hasErrors'} : undefined,
+        );
+        const refusedThread = createMock<Report>({
+            reportID: 'refusedThread',
+            chatReportID: 'expense1',
+            parentReportID: 'expense1',
+            errorFields: {notFound: {error: 'Not found'}},
+            participants: {},
+        });
+        const failedThread = createMock<Report>({
+            reportID: 'failedThread',
+            chatReportID: 'expense2',
+            parentReportID: 'expense2',
+            errorFields: {addComment: {error: 'Failed'}},
+            participants: {},
+        });
+        const expenseReport = createMock<Report>({reportID: 'expense1', chatReportID: undefined, participants: {}});
+        const otherExpenseReport = createMock<Report>({reportID: 'expense2', chatReportID: undefined, participants: {}});
+        const reportsWithThreads: OnyxCollection<Report> = {
+            [`${ONYXKEYS.COLLECTION.REPORT}refusedThread`]: refusedThread,
+            [`${ONYXKEYS.COLLECTION.REPORT}failedThread`]: failedThread,
+            [`${ONYXKEYS.COLLECTION.REPORT}expense1`]: expenseReport,
+            [`${ONYXKEYS.COLLECTION.REPORT}expense2`]: otherExpenseReport,
+        };
+
+        // When the attributes are computed
+        const result = config.compute(buildArgs(undefined, reportsWithThreads), {currentValue: undefined, sourceValues: undefined});
+
+        // Then the refused thread leaves its parent without an error, since nothing can be fixed there, while the other error still shows on its parent
+        expect(result?.reports.expense1?.brickRoadStatus).toBeUndefined();
+        expect(result?.reports.expense1?.actionBadge).toBeUndefined();
+        expect(result?.reports.expense2?.brickRoadStatus).toBe(CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR);
+        SidebarUtils.getReasonAndReportActionThatHasRedBrickRoad.mockImplementation(() => undefined);
+    });
+
     it('points the chat Fix badge at a report with a violation that moved into the chat after the first run', () => {
         // Given a chat whose only child with an error is settled, and an open report with a violation that sits in another chat
         const {default: SidebarUtils} = jest.requireMock<{default: {getReasonAndReportActionThatHasRedBrickRoad: jest.Mock}}>('@libs/SidebarUtils');

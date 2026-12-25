@@ -10061,6 +10061,31 @@ describe('actions/Report', () => {
             expect(report?.lastVisibleActionCreated).toBeTruthy();
         });
 
+        it('leaves the read time out for a thread that was never loaded, so OpenReport sends none', async () => {
+            // Given a thread set before its first load, whose read time only the server knows
+            const reportID = 'report13';
+            Report.setOptimisticTransactionThread(reportID, 'parentReport34', 'parentAction56', 'policy78', false);
+            await waitForBatchedUpdates();
+            const report = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
+            expect(report?.reportID).toBe(reportID);
+            expect(report?.lastReadTime).toBeUndefined();
+
+            // When the page opens it
+            Report.openReport({
+                conciergeChat: undefined,
+                hasReportActions: false,
+                reportID,
+                introSelected: undefined,
+                hasCompletedGuidedSetupFlow: undefined,
+                personalDetails: undefined,
+                currentUserAccountID: 1,
+            });
+            await waitForBatchedUpdates();
+
+            // Then OpenReport leaves with an empty read time, as for a thread that is not stored at all, because the server takes over the read time it is sent
+            TestHelper.expectAPICommandToHaveBeenCalledWith(WRITE_COMMANDS.OPEN_REPORT, 0, {reportID, clientLastReadTime: ''});
+        });
+
         it('should not set anything if no reportID was provided', async () => {
             const reportID = undefined;
 

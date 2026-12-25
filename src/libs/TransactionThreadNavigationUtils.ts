@@ -85,21 +85,28 @@ function getReportIDToOpenForExpense(expense: TransactionThreadNavigationDescrip
         return reportID;
     }
 
-    // Prefer the transaction thread resolved from the Search snapshot. The main reportActions_ collection
-    // may be empty (e.g. right after clearing Onyx) so the local lookup can fail and incorrectly
-    // fall back to the whole parent expense report; the snapshot already carries the correct childReportID.
-    if (expense.reportAction?.childReportID) {
-        return expense.reportAction.childReportID;
-    }
-
     // An unreported (tracked) expense's IOU action lives in the self-DM, not under report "0", so that is where
     // its thread has to be resolved from. Falling back to local report actions also lets an optimistic (offline)
     // expense — absent from the snapshot — resolve to its real thread.
     const iouActionReportID = isUnreported ? findSelfDMReportID() : reportID;
+    const liveIOUAction = getExpenseCreationIOUActionForReportID(iouActionReportID, transaction.transactionID);
+
+    // Prefer the transaction thread resolved from the Search snapshot. The main reportActions_ collection
+    // may be empty (e.g. right after clearing Onyx) so the local lookup can fail and incorrectly
+    // fall back to the whole parent expense report; the snapshot already carries the correct childReportID.
+    // A truth test, so an empty childReportID on the snapshot still falls through to the stored action.
+    const threadReportID = expense.reportAction?.childReportID || liveIOUAction?.childReportID;
+    if (threadReportID) {
+        // The expense page shows only placeholders without its thread, so set a thread that has not been loaded yet. Its read time is not known.
+        if (liveIOUAction && !getReportOrDraftReport({reportID: threadReportID, reportDraft: {}})) {
+            setOptimisticTransactionThread(threadReportID, iouActionReportID, liveIOUAction.reportActionID, expense.report?.policyID, false);
+        }
+        return threadReportID;
+    }
 
     // Prefer the live action from the main collection (it may carry a newer childReportID), fall back to the
     // snapshot action carried on the descriptor so a snapshot-only expense can still resolve/create its thread.
-    const iouAction = getExpenseCreationIOUActionForReportID(iouActionReportID, transaction.transactionID) ?? expense.reportAction;
+    const iouAction = liveIOUAction ?? expense.reportAction;
     if (!iouAction) {
         // An unreported card expense can arrive without an IOU action. Spend can open it by transaction ID
         // and resolve the cardholder's self-DM even when the viewer is an admin.
@@ -123,9 +130,6 @@ function getReportIDToOpenForExpense(expense: TransactionThreadNavigationDescrip
             );
         }
         return reportID;
-    }
-    if (iouAction.childReportID) {
-        return iouAction.childReportID;
     }
 
     // No thread yet, so create one. An unreported expense used to return report "0" here instead, which is not a

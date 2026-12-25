@@ -151,6 +151,8 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
         hasNewerActions,
         sortedAllReportActions,
         oldestUnreadReportAction,
+        // An expense thread opened from Home has no read time until OpenReport brings it
+        shouldWaitForLastReadTime: !shouldWaitForUnreadAnchor && !hasOnceLoadedReportActions && !report?.lastReadTime,
         transactionThreadReport,
         parentReportActionForTransactionThread,
         treatAsNoPaginationAnchor,

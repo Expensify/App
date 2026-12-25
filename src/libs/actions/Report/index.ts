@@ -10438,7 +10438,7 @@ function resolveConciergeDescriptionOptions(
  * Use this when navigating to existing transaction threads that need additional context
  * like policyID, parentReportID, etc. for proper threading and navigation.
  */
-function setOptimisticTransactionThread(reportID?: string, parentReportID?: string, parentReportActionID?: string, policyID?: string) {
+function setOptimisticTransactionThread(reportID?: string, parentReportID?: string, parentReportActionID?: string, policyID?: string, isReadNow = true) {
     if (!reportID) {
         return;
     }
@@ -10452,8 +10452,8 @@ function setOptimisticTransactionThread(reportID?: string, parentReportID?: stri
         parentReportActionID,
         chatReportID: parentReportID,
         type: CONST.REPORT.TYPE.CHAT,
-        // Add additional fields to ensure complete report structure
-        lastReadTime: DateUtils.getDBTime(),
+        // Add additional fields to ensure complete report structure. The server takes over the read time that OpenReport sends, so a made-up one marks unread comments as read.
+        ...(isReadNow && {lastReadTime: DateUtils.getDBTime()}),
         lastVisibleActionCreated: DateUtils.getDBTime(),
     });
 }

@@ -19,6 +19,7 @@ import type {Report, Transaction} from '@src/types/onyx';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
+import getOnyxValue from '../utils/getOnyxValue';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 jest.mock('@libs/Navigation/Navigation', () => ({
@@ -522,6 +523,38 @@ describe('RecentlyAddedSection', () => {
             await waitForBatchedUpdatesWithAct();
 
             expect(mockNavigate).toHaveBeenCalledTimes(1);
+            expect(mockNavigate).toHaveBeenCalledWith(ROUTES.SEARCH_REPORT.getRoute({reportID: threadReportID, backTo: ROUTES.HOME, anchorTransactionID: ROW_1.transactionID}));
+        });
+
+        it('stores the known thread of the tapped expense without a read time, so its page can show the expense at once', async () => {
+            // Given an expense whose IOU action is stored with its thread ID, while the thread itself was never opened on this device
+            setWideLayout();
+            const parentReportID = 'report_multi';
+            const threadReportID = 'thread_for_t1';
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${parentReportID}`, {reportID: parentReportID, type: CONST.REPORT.TYPE.EXPENSE, transactionCount: 2});
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${parentReportID}`, {
+                    a1: {
+                        reportActionID: 'a1',
+                        actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                        childReportID: threadReportID,
+                        originalMessage: {IOUTransactionID: 't1'},
+                    },
+                });
+            });
+            await waitForBatchedUpdatesWithAct();
+            mockUseRecentlyAddedData.mockReturnValue({transactions: [{...ROW_1, reportID: parentReportID}], isAwaitingFirstResult: false});
+            renderRecentlyAddedSection();
+            await waitForBatchedUpdatesWithAct();
+
+            // When the row is pressed
+            fireEvent.press(screen.getByTestId('recentlyAddedRow-t1'));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the thread is stored under its parent before the page opens, and its read time is left to OpenReport
+            const threadReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${threadReportID}`);
+            expect(threadReport).toMatchObject({reportID: threadReportID, parentReportID, parentReportActionID: 'a1'});
+            expect(threadReport?.lastReadTime).toBeUndefined();
             expect(mockNavigate).toHaveBeenCalledWith(ROUTES.SEARCH_REPORT.getRoute({reportID: threadReportID, backTo: ROUTES.HOME, anchorTransactionID: ROW_1.transactionID}));
         });
 
