@@ -1118,6 +1118,95 @@ describe('OnyxUpdatesTest', () => {
         expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_SEARCH_TRANSACTION_WRITES)).toBeUndefined();
     });
 
+    it('signals bill report writes from Pusher, Airship, and HTTPS updates and ignores unrelated reports', async () => {
+        // Given a Pusher update carrying only a chat report
+        const triggerSpy = jest.spyOn(PusherUtils, 'triggerMultiEventHandler').mockResolvedValue(undefined);
+        try {
+            await OnyxUpdates.apply({
+                type: CONST.ONYX_UPDATE_TYPES.PUSHER,
+                previousUpdateID: 0,
+                lastUpdateID: 1,
+                updates: [
+                    {
+                        eventType: Pusher.TYPE.MULTIPLE_EVENT_TYPE.ONYX_API_UPDATE,
+                        data: [{onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT}chat1`, value: {type: CONST.REPORT.TYPE.CHAT}}],
+                    },
+                ],
+            });
+            await waitForBatchedUpdates();
+
+            // Then the bill write signal stays unset
+            expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_BILL_REPORT_WRITE_ID)).toBeUndefined();
+
+            // When Pusher, Airship, and HTTPS responses deliver bill or invoice reports
+            await OnyxUpdates.apply({
+                type: CONST.ONYX_UPDATE_TYPES.PUSHER,
+                previousUpdateID: 1,
+                lastUpdateID: 2,
+                updates: [
+                    {
+                        eventType: Pusher.TYPE.MULTIPLE_EVENT_TYPE.ONYX_API_UPDATE,
+                        data: [{onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT}bill1`, value: {type: CONST.REPORT.TYPE.BILL}}],
+                    },
+                ],
+            });
+            await waitForBatchedUpdates();
+            const pusherWriteID = await getOnyxValue(ONYXKEYS.RAM_ONLY_BILL_REPORT_WRITE_ID);
+
+            await OnyxUpdates.apply({
+                type: CONST.ONYX_UPDATE_TYPES.AIRSHIP,
+                previousUpdateID: 2,
+                lastUpdateID: 3,
+                updates: [
+                    {
+                        eventType: '',
+                        data: [{onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT}invoice1`, value: {type: CONST.REPORT.TYPE.INVOICE}}],
+                    },
+                ],
+            });
+            await waitForBatchedUpdates();
+            const airshipWriteID = await getOnyxValue(ONYXKEYS.RAM_ONLY_BILL_REPORT_WRITE_ID);
+
+            await OnyxUpdates.apply({
+                type: CONST.ONYX_UPDATE_TYPES.HTTPS,
+                previousUpdateID: 3,
+                lastUpdateID: 4,
+                request: {command: WRITE_COMMANDS.OPEN_REPORT, data: {}},
+                response: {
+                    jsonCode: CONST.JSON_CODE.SUCCESS,
+                    onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT}bill2`, value: {type: CONST.REPORT.TYPE.BILL}}],
+                },
+            });
+            await waitForBatchedUpdates();
+            const httpsWriteID = await getOnyxValue(ONYXKEYS.RAM_ONLY_BILL_REPORT_WRITE_ID);
+
+            await OnyxUpdates.apply({
+                type: CONST.ONYX_UPDATE_TYPES.HTTPS,
+                previousUpdateID: 4,
+                lastUpdateID: 5,
+                request: {command: WRITE_COMMANDS.CREATE_BILL, data: {apiRequestType: CONST.API_REQUEST_TYPE.WRITE}},
+                response: {
+                    jsonCode: CONST.JSON_CODE.SUCCESS,
+                    onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT}bill3`, value: {type: CONST.REPORT.TYPE.BILL}}],
+                },
+            });
+            await waitForBatchedUpdates();
+            // A queued WRITE response waits until flushQueue applies its onyxData before signaling watchers.
+            expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_BILL_REPORT_WRITE_ID)).toBe(httpsWriteID);
+            await flushQueue();
+            await waitForBatchedUpdates();
+            const queuedWriteID = await getOnyxValue(ONYXKEYS.RAM_ONLY_BILL_REPORT_WRITE_ID);
+
+            // Then each transport increments RAM_ONLY_BILL_REPORT_WRITE_ID so unfocused Bills watchers refresh once
+            expect(typeof pusherWriteID).toBe('number');
+            expect(airshipWriteID).toBe(Number(pusherWriteID) + 1);
+            expect(httpsWriteID).toBe(Number(airshipWriteID) + 1);
+            expect(queuedWriteID).toBe(Number(httpsWriteID) + 1);
+        } finally {
+            triggerSpy.mockRestore();
+        }
+    });
+
     it('applies full ReconnectApp Onyx updates even if they appear old', async () => {
         // Given the current lastUpdateIDAppliedToClient is merged
         const currentUpdateID = 100;

@@ -89,6 +89,9 @@ const ONYXKEYS = {
 
     /** Transactions (and the reports they left) that successful user writes or server pushes changed, each with the ID of the write that last changed it (only recent writes are kept), so Search can refetch the snapshot that shows them */
     RAM_ONLY_SEARCH_TRANSACTION_WRITES: 'searchTransactionWrites',
+
+    /** Monotonic counter incremented when a server or optimistic update writes a bill or invoice report, so unfocused Bills watchers scan once without watching unrelated report writes */
+    RAM_ONLY_BILL_REPORT_WRITE_ID: 'billReportWriteID',
     /** Boolean flag set whenever we are searching for users in the server */
     RAM_ONLY_IS_SEARCHING_FOR_USERS: 'isSearchingForUsers',
 
@@ -2179,6 +2182,7 @@ type OnyxValuesMapping = {
     [ONYXKEYS.RAM_ONLY_SEARCH_RESULT_REPORT_IDS]: string[] | null;
     [ONYXKEYS.RAM_ONLY_HOME_TODO_REVIEW]: OnyxTypes.HomeTodoReview | null;
     [ONYXKEYS.RAM_ONLY_SEARCH_TRANSACTION_WRITES]: {writeID: number; oldestWriteID: number; transactionIDs: Record<string, number>; reportIDs: Record<string, number>};
+    [ONYXKEYS.RAM_ONLY_BILL_REPORT_WRITE_ID]: number;
     [ONYXKEYS.RAM_ONLY_IS_SEARCHING_FOR_USERS]: boolean;
     [ONYXKEYS.RAM_ONLY_IS_AUTHENTICATING_WITH_SHORT_LIVED_TOKEN]: boolean;
     [ONYXKEYS.EXPENSE_TABLE_EDIT]: OnyxTypes.ExpenseTableEdit;

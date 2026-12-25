@@ -2,13 +2,17 @@ import {act, renderHook} from '@testing-library/react-native';
 
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
+import {apply as applyOnyxUpdates} from '@libs/actions/OnyxUpdates';
 import FLAT_NAV from '@libs/Navigation/FlatNav/FLAT_NAV';
 import useFlatNavSectionRows from '@libs/Navigation/FlatNav/useFlatNavSectionRows';
+import Pusher from '@libs/Pusher';
+import PusherUtils from '@libs/PusherUtils';
 import type {SearchKey} from '@libs/SearchKeyUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Policy, Report, Transaction} from '@src/types/onyx';
+import type {OnyxKey} from '@src/ONYXKEYS';
+import type {OnyxUpdatesFromServer, Policy, Report, Transaction} from '@src/types/onyx';
 
 import Onyx from 'react-native-onyx';
 
@@ -341,5 +345,84 @@ describe('useFlatNavSectionRows', () => {
         // Then Bills visibility stays frozen and report writes do not re-render the rows
         expect(renderCount).toBe(renderCountAfterLoad);
         expect(hook.result.current.some((section) => section.id === FLAT_NAV.SECTION.BILLS)).toBe(true);
+    });
+
+    it('should show Bills off Search when the first bill arrives via Pusher without re-rendering on unrelated report updates', async () => {
+        // Given a beta user on Home after initial app load with no bills yet
+        await seed({approver: CURRENT_USER_EMAIL, rememberedReportsSearchKey: SEARCH_KEYS.REPORTS});
+        await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.NEW_DOT_BILL_PAY]);
+        await Onyx.set(ONYXKEYS.IS_LOADING_APP, false);
+        await waitForBatchedUpdates();
+
+        let renderCount = 0;
+        const hook = renderHook(
+            () => {
+                renderCount++;
+                return useFlatNavSectionRows(false);
+            },
+            {wrapper: OnyxListItemProvider},
+        );
+        await waitForBatchedUpdatesWithAct();
+        expect(hook.result.current.some((section) => section.id === FLAT_NAV.SECTION.BILLS)).toBe(false);
+        const renderCountAfterMount = renderCount;
+
+        // When unrelated chat report updates arrive via Pusher while the user stays on Home
+        const triggerSpy = jest.spyOn(PusherUtils, 'triggerMultiEventHandler').mockImplementation((_eventType, data) => Onyx.update(data));
+        try {
+            const unrelatedUpdate: OnyxUpdatesFromServer<OnyxKey> = {
+                type: CONST.ONYX_UPDATE_TYPES.PUSHER,
+                previousUpdateID: 0,
+                lastUpdateID: 1,
+                updates: [
+                    {
+                        eventType: Pusher.TYPE.MULTIPLE_EVENT_TYPE.ONYX_API_UPDATE,
+                        data: [{onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT}chatUnrelated`, value: {...createRandomReport(30), reportID: 'chatUnrelated'}}],
+                    },
+                ],
+            };
+            await act(async () => {
+                await applyOnyxUpdates(unrelatedUpdate);
+                await waitForBatchedUpdates();
+            });
+
+            // Then the rows do not re-render and Bills stays hidden
+            expect(renderCount).toBe(renderCountAfterMount);
+            expect(hook.result.current.some((section) => section.id === FLAT_NAV.SECTION.BILLS)).toBe(false);
+
+            // When the user receives their first bill via Pusher while still on Home
+            const firstBill: Report = {
+                ...createRandomReport(31),
+                reportID: 'firstBill',
+                policyID: POLICY_ID,
+                type: CONST.REPORT.TYPE.BILL,
+                stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                ownerAccountID: SUBMITTER_ACCOUNT_ID,
+                managerID: CURRENT_USER_ACCOUNT_ID,
+            };
+            const firstBillUpdate: OnyxUpdatesFromServer<OnyxKey> = {
+                type: CONST.ONYX_UPDATE_TYPES.PUSHER,
+                previousUpdateID: 1,
+                lastUpdateID: 2,
+                updates: [
+                    {
+                        eventType: Pusher.TYPE.MULTIPLE_EVENT_TYPE.ONYX_API_UPDATE,
+                        data: [{onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT}${firstBill.reportID}`, value: firstBill}],
+                    },
+                ],
+            };
+            await act(async () => {
+                await applyOnyxUpdates(firstBillUpdate);
+                await waitForBatchedUpdates();
+            });
+
+            // Then the Bills row appears immediately while staying frozen for subsequent unrelated report writes
+            expect(hook.result.current.some((section) => section.id === FLAT_NAV.SECTION.BILLS)).toBe(true);
+            const renderCountAfterFirstBill = renderCount;
+            await writeUnrelatedReports(5);
+            expect(renderCount).toBe(renderCountAfterFirstBill);
+        } finally {
+            triggerSpy.mockRestore();
+        }
     });
 });

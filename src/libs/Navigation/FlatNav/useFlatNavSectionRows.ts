@@ -30,7 +30,7 @@ function useFlatNavSectionRows(isSearchFocused: boolean): FlatNavSection[] {
     const {localeCompare} = useLocalize();
     const [isNeedsApprovalRemembered = false] = useOnyx(ONYXKEYS.FLAT_NAV_LAST_SEARCH_KEY_BY_SECTION, {selector: isNeedsApprovalRememberedSelector});
     const [isLoadingApp = false] = useOnyx(ONYXKEYS.IS_LOADING_APP);
-    // Watch Bills during initial app load so the sidebar row populates once OpenApp hydrates reports, then freeze while Search is unfocused.
+    // Watch Bills during initial app load so the sidebar row populates once OpenApp hydrates reports, then freeze off Search until a bill or invoice report arrives.
     const typeMenuSections = useSearchTypeMenuSectionsForNavigation(isSearchFocused, true, isNeedsApprovalRemembered, isLoadingApp);
     const [savedSearches] = useOnyx(ONYXKEYS.SAVED_SEARCHES);
 

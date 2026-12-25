@@ -3,6 +3,7 @@ import {act, renderHook} from '@testing-library/react-native';
 import useBillSearchVisibility from '@hooks/useBillSearchVisibility';
 import usePermissions from '@hooks/usePermissions';
 
+import notifyBillReportWrites from '@libs/actions/notifyBillReportWrites';
 import {buildSearchQueryJSON, getSearchQueryError} from '@libs/SearchQueryUtils';
 import {createTypeMenuSections, getSuggestedSearchesVisibility} from '@libs/SearchUIUtils';
 
@@ -343,6 +344,71 @@ describe('useBillSearchVisibility', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then it scans the reports again and reflects the removed bill
+        expect(result.current).toEqual({hasBills: false, hasBillReports: false, hasBillAwaitingApproval: false, hasStandaloneInvoice: false});
+    });
+
+    it('updates a frozen unfocused hook once when a bill write signal arrives and stays frozen for unrelated writes', async () => {
+        // Given a beta user with no bills whose menu mounted unfocused and froze at NO_BILLS
+        mockBillPayBeta(true);
+        await setReports([expenseReportToApprove]);
+        let renderCount = 0;
+        const {result} = renderHook(() => {
+            renderCount++;
+            return useBillSearchVisibility(false);
+        });
+        await waitForBatchedUpdatesWithAct();
+        expect(result.current).toEqual({hasBills: false, hasBillReports: false, hasBillAwaitingApproval: false, hasStandaloneInvoice: false});
+        const renderCountWhenFrozen = renderCount;
+
+        // When unrelated report updates arrive without a bill write signal
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}unrelated`, {...expenseReportToApprove, reportID: 'unrelated'});
+            notifyBillReportWrites([{key: `${ONYXKEYS.COLLECTION.REPORT}unrelated`, value: {type: CONST.REPORT.TYPE.EXPENSE}}]);
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        // Then the frozen hook does not re-render or scan reports
+        expect(renderCount).toBe(renderCountWhenFrozen);
+        expect(result.current.hasBills).toBe(false);
+
+        // When the first bill arrives and notifyBillReportWrites signals the bill report write
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${billToApprove.reportID}`, billToApprove);
+            notifyBillReportWrites([{key: `${ONYXKEYS.COLLECTION.REPORT}${billToApprove.reportID}`, value: billToApprove}]);
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        // Then the hook scans once, exposes the new bill, and freezes again for subsequent unrelated report writes
+        expect(result.current).toEqual({hasBills: true, hasBillReports: true, hasBillAwaitingApproval: true, hasStandaloneInvoice: false});
+        const renderCountAfterFirstBill = renderCount;
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}unrelated2`, {...expenseReportToApprove, reportID: 'unrelated2'});
+            await waitForBatchedUpdatesWithAct();
+        });
+        expect(renderCount).toBe(renderCountAfterFirstBill);
+    });
+
+    it('keeps an idle unfocused hook idle even when a bill write signal arrives', async () => {
+        // Given a beta user with a hook configured to stay idle while unfocused
+        mockBillPayBeta(true);
+        await setReports([]);
+        let renderCount = 0;
+        const {result} = renderHook(() => {
+            renderCount++;
+            return useBillSearchVisibility(false, true);
+        });
+        await waitForBatchedUpdatesWithAct();
+        const renderCountWhenIdle = renderCount;
+
+        // When a bill report and its write signal arrive while unfocused
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${billToApprove.reportID}`, billToApprove);
+            notifyBillReportWrites([{key: `${ONYXKEYS.COLLECTION.REPORT}${billToApprove.reportID}`, value: billToApprove}]);
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        // Then the idle hook does not re-render and keeps returning NO_BILLS
+        expect(renderCount).toBe(renderCountWhenIdle);
         expect(result.current).toEqual({hasBills: false, hasBillReports: false, hasBillAwaitingApproval: false, hasStandaloneInvoice: false});
     });
 });

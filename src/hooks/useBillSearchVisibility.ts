@@ -11,6 +11,7 @@ import type {OnyxStateView} from 'react-native-onyx';
 
 import {useState} from 'react';
 
+import useOnyx from './useOnyx';
 import useOnyxState from './useOnyxState';
 import usePermissions from './usePermissions';
 
@@ -34,6 +35,7 @@ const NO_BILLS: BillSearchVisibility = {hasBills: false, hasBillReports: false, 
 const LIVE_DATA_OPTIONS = {shouldUseLiveData: true};
 
 const getNoBills = (): BillSearchVisibility => NO_BILLS;
+const noBillReportWriteIDSelector = (): number => 0;
 
 /**
  * Returns whether the user has bills or standalone received invoices, and whether any submitted bill awaits their approval.
@@ -91,15 +93,19 @@ function getBillSearchVisibility(state: OnyxStateView): BillSearchVisibility {
 /**
  * Returns Spend > Bills visibility flags for always mounted menus without reading transaction collections.
  *
- * When `shouldWatch` is false, it stops scanning the report collection on background report writes and keeps
- * the last computed result. Pass `shouldStayIdleWhileNotWatching: true` to stay idle from mount until watching starts.
+ * When `shouldWatch` is false, it stops scanning the report collection on unrelated report writes, keeps
+ * the last computed result, and runs one scan when a bill or invoice report write arrives.
+ * Pass `shouldStayIdleWhileNotWatching: true` to stay idle from mount until watching starts.
  */
 function useBillSearchVisibility(shouldWatch = true, shouldStayIdleWhileNotWatching = false): BillSearchVisibility {
     const {isBetaEnabled} = usePermissions();
     const isBillPayEnabled = isBetaEnabled(CONST.BETAS.NEW_DOT_BILL_PAY);
-    const [frozen, setFrozen] = useState<BillSearchVisibility | null>(null);
     const isIdle = shouldStayIdleWhileNotWatching && !shouldWatch;
-    const isFrozen = !shouldWatch && frozen !== null;
+    const [billReportWriteID = 0] = useOnyx(ONYXKEYS.RAM_ONLY_BILL_REPORT_WRITE_ID, {
+        selector: isBillPayEnabled && !isIdle ? undefined : noBillReportWriteIDSelector,
+    });
+    const [frozen, setFrozen] = useState<{visibility: BillSearchVisibility; writeID: number} | null>(null);
+    const isFrozen = !shouldWatch && frozen !== null && frozen.writeID === billReportWriteID;
     // The scan runs inside useOnyxState rather than after an early return, so both idle and frozen states switch to getNoBills.
     const visibility = useOnyxState(isBillPayEnabled && !isIdle && !isFrozen ? getBillSearchVisibility : getNoBills, LIVE_DATA_OPTIONS);
 
@@ -108,20 +114,21 @@ function useBillSearchVisibility(shouldWatch = true, shouldStayIdleWhileNotWatch
     }
 
     if (isIdle) {
-        return frozen ?? NO_BILLS;
+        return frozen?.visibility ?? NO_BILLS;
     }
 
-    if (!shouldWatch && frozen !== null) {
-        return frozen;
+    if (isFrozen) {
+        return frozen.visibility;
     }
 
-    // Store the latest value so the hook can keep returning it after it unsubscribes while unfocused.
-    const hasChanged = ObjectUtils.typedKeys(visibility).some((key) => frozen?.[key] !== visibility[key]);
-    if (hasChanged) {
-        setFrozen(visibility);
+    // Store the latest value and write ID so the hook unsubscribes while unfocused and scans once when a bill or invoice arrives.
+    const hasVisibilityChanged = !frozen || ObjectUtils.typedKeys(visibility).some((key) => frozen.visibility[key] !== visibility[key]);
+    const nextVisibility = hasVisibilityChanged ? visibility : frozen.visibility;
+    if (hasVisibilityChanged || frozen.writeID !== billReportWriteID) {
+        setFrozen({visibility: nextVisibility, writeID: billReportWriteID});
     }
 
-    return visibility;
+    return nextVisibility;
 }
 
 export default useBillSearchVisibility;
