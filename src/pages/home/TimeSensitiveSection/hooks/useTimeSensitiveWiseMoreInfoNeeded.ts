@@ -36,7 +36,7 @@ const wiseMoreInfoNeededBankAccountsSelector = (bankAccountList: OnyxEntry<BankA
 };
 
 /** Bank accounts whose global reimbursements onboarding is waiting on more info Wise asked for */
-function useTimeSensitiveWiseMoreInfoNeeded() {
+function useTimeSensitiveWiseMoreInfoNeeded(): {wiseMoreInfoNeededBankAccounts: readonly WiseMoreInfoNeededBankAccount[]} {
     const {isBetaEnabled} = usePermissions();
     const [wiseMoreInfoNeededBankAccounts = CONST.EMPTY_ARRAY] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST, {selector: wiseMoreInfoNeededBankAccountsSelector});
 
