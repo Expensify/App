@@ -2107,6 +2107,7 @@ describe('actions/IOU/Hold', () => {
                 isASAPSubmitBetaEnabled: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 rules: undefined,
+                personalDetailsByLogins: {},
             });
 
             // Then the held transaction is moved to the new report
@@ -2139,6 +2140,7 @@ describe('actions/IOU/Hold', () => {
                 isASAPSubmitBetaEnabled: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 rules: undefined,
+                personalDetailsByLogins: {},
             });
 
             // Then nothing is moved, because only the transactions passed in are checked

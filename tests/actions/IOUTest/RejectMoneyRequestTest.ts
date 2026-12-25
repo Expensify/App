@@ -207,6 +207,7 @@ describe('actions/IOU/RejectMoneyRequest', () => {
                 delegateAccountID: undefined,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 rules: undefined,
+                personalDetailsByLogins: MANAGER_PERSONAL_DETAILS_BY_LOGINS,
                 reportTransactionsCollection: {[transaction.transactionID]: transaction},
                 isChatReportArchived: false,
                 allReports: await getOnyxValue(ONYXKEYS.COLLECTION.REPORT),
