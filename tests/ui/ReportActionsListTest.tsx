@@ -1978,7 +1978,10 @@ describe('ReportActionsList (body)', () => {
         const lastUnreadMarkerParams = () => jest.requireMock<jest.MockedFunction<typeof useUnreadMarker>>('@hooks/useUnreadMarker').mock.lastCall?.at(0);
         const lastMarkAsReadParams = () => jest.requireMock<jest.MockedFunction<typeof useMarkAsRead>>('@hooks/useMarkAsRead').mock.lastCall?.at(0);
 
-        function renderOneExpenseReport(threadReport: OnyxTypes.Report) {
+        const renderOneExpenseReport = async (threadReport: OnyxTypes.Report) => {
+            // The list tells an expense report from a chat through the store itself, not through useOnyx
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${expenseReportID}`, expenseReport);
+            await waitForBatchedUpdatesWithAct();
             mockUseNetwork.mockReturnValue({isOffline: false});
             mockUseReportTransactionsCollection.mockReturnValue({
                 [`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`]: {transactionID, reportID: expenseReportID} as OnyxTypes.Transaction,
@@ -2003,14 +2006,19 @@ describe('ReportActionsList (body)', () => {
                 reportActions: [expenseAction],
             });
             renderReportActionsList({reportID: expenseReportID});
-        }
+        };
 
-        it('holds the "New" line and the read back while the stored thread of its expense has no read time', () => {
+        it('holds the "New" line and the read back while the stored thread of its expense has no read time', async () => {
             // Given a read one-expense report whose thread was stored without a read time, because only OpenReport knows it
             mockUseIsReportLoadPending.mockReturnValue(true);
 
             // When the list renders before OpenReport answers
-            renderOneExpenseReport({reportID: threadReportID, parentReportID: expenseReportID, parentReportActionID: expenseAction.reportActionID, lastVisibleActionCreated: expenseCreated});
+            await renderOneExpenseReport({
+                reportID: threadReportID,
+                parentReportID: expenseReportID,
+                parentReportActionID: expenseAction.reportActionID,
+                lastVisibleActionCreated: expenseCreated,
+            });
 
             // Then the "New" line and the read wait for the read time, because without it every comment of the thread would count as unread
             expect(lastUnreadMarkerParams()?.shouldWaitForLastReadTime).toBe(true);
@@ -2020,12 +2028,12 @@ describe('ReportActionsList (body)', () => {
         it.each([
             ['the stored thread has its read time', true, '2023-01-05 00:00:00.000'],
             ['OpenReport has finished without bringing the thread', false, undefined],
-        ] as const)('does not hold the read back when %s', (_name, isReportLoadPending, lastReadTime) => {
+        ] as const)('does not hold the read back when %s', async (_name, isReportLoadPending, lastReadTime) => {
             // Given a read one-expense report whose thread is stored
             mockUseIsReportLoadPending.mockReturnValue(isReportLoadPending);
 
             // When the list renders
-            renderOneExpenseReport({
+            await renderOneExpenseReport({
                 reportID: threadReportID,
                 parentReportID: expenseReportID,
                 parentReportActionID: expenseAction.reportActionID,
