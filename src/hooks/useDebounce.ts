@@ -9,7 +9,7 @@ type GenericFunction = (...args: any[]) => void;
 
 type DebounceControls<T extends GenericFunction> = {
     /** Calls the debounced function, restarting the wait. */
-    invoke: T;
+    invoke: (...args: Parameters<T>) => void;
 
     cancel: () => void;
 };
@@ -23,11 +23,13 @@ type UseDebounceOptions = DebounceSettings & {
 };
 
 /**
- * Non-generic implementation so OXC's React Compiler can memoize the hook.
- * OXC bails on type params inside hooks ("Unsupported declaration type for hoisting").
+ * Same as `useDebounce`, with a `cancel` that drops a pending invocation. See `useDebounce` for the parameters.
+ *
+ * Returns an object because OXC's React Compiler fails on a function value whose methods read a ref
+ * ("Ref type environment did not converge").
  */
-function useDebounceImpl(func: GenericFunction, wait: number, options?: UseDebounceOptions): DebounceControls<GenericFunction> {
-    const debouncedFnRef = useRef<DebouncedFunc<GenericFunction> | undefined>(undefined);
+function useDebounceWithControls<T extends GenericFunction>(func: T, wait: number, options?: UseDebounceOptions): DebounceControls<T> {
+    const debouncedFnRef = useRef<DebouncedFunc<T> | undefined>(undefined);
     const {leading, maxWait, trailing = true, shouldExecuteOnUnmount = false} = options ?? {};
 
     // Registered before the debounce effect so this cleanup runs first on unmount and can flush
@@ -53,23 +55,13 @@ function useDebounceImpl(func: GenericFunction, wait: number, options?: UseDebou
     }, [func, wait, leading, maxWait, trailing]);
 
     return {
-        invoke: (...args: unknown[]) => {
+        invoke: (...args: Parameters<T>) => {
             debouncedFnRef.current?.(...args);
         },
         cancel: () => {
             debouncedFnRef.current?.cancel();
         },
     };
-}
-
-/**
- * Same as `useDebounce`, with a `cancel` that drops a pending invocation. See `useDebounce` for the parameters.
- *
- * Returns an object because OXC's React Compiler fails on a function value whose methods read a ref
- * ("Ref type environment did not converge").
- */
-function useDebounceWithControls<T extends GenericFunction>(func: T, wait: number, options?: UseDebounceOptions): DebounceControls<T> {
-    return useDebounceImpl(func, wait, options) as DebounceControls<T>;
 }
 
 /**
@@ -89,7 +81,7 @@ function useDebounceWithControls<T extends GenericFunction>(func: T, wait: numbe
  * @param options.shouldExecuteOnUnmount When true, flush pending invocations on unmount instead of cancelling them.
  * @returns Returns a function to call the debounced function.
  */
-export default function useDebounce<T extends GenericFunction>(func: T, wait: number, options?: UseDebounceOptions): T {
+export default function useDebounce<T extends GenericFunction>(func: T, wait: number, options?: UseDebounceOptions): (...args: Parameters<T>) => void {
     return useDebounceWithControls(func, wait, options).invoke;
 }
 
