@@ -1,6 +1,8 @@
 import {act, render} from '@testing-library/react-native';
 
 import CountrySelectorModal from '@components/CountryPicker/CountrySelectorModal';
+import Modal from '@components/Modal';
+import ScreenWrapper from '@components/ScreenWrapper';
 import SelectionList from '@components/SelectionList';
 
 import searchOptions from '@libs/searchOptions';
@@ -112,5 +114,23 @@ describe('CountrySelectorModal', () => {
         );
 
         expect(searchedProps?.data.map((item) => item.keyForList)).toEqual(expectedSearchResults.map((item) => item.keyForList));
+    });
+
+    it('masks the picker in FullStory', () => {
+        // Given a saved country
+        // When the picker opens
+        render(
+            <CountrySelectorModal
+                isVisible
+                currentCountry="US"
+                onCountrySelected={jest.fn()}
+                onClose={jest.fn()}
+                label="Country"
+            />,
+        );
+
+        // Then both its modal and its screen are masked, since each defaults to unmasked and would record the list and the search
+        expect(jest.mocked(Modal).mock.lastCall?.[0].forwardedFSClass).toBe(CONST.FULLSTORY.CLASS.MASK);
+        expect(jest.mocked(ScreenWrapper).mock.lastCall?.[0].forwardedFSClass).toBe(CONST.FULLSTORY.CLASS.MASK);
     });
 });

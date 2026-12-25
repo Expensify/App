@@ -1,5 +1,6 @@
 import {act, render} from '@testing-library/react-native';
 
+import ScreenWrapper from '@components/ScreenWrapper';
 import SelectionList from '@components/SelectionList';
 
 import searchOptions from '@libs/searchOptions';
@@ -124,5 +125,21 @@ describe('DynamicCountrySelectionPage', () => {
         const selectionListProps = mockedSelectionList.mock.lastCall?.[0];
         expect(selectionListProps?.initiallyFocusedItemKey).toBeUndefined();
         expect(selectionListProps?.data.every((item) => !item.isSelected)).toBe(true);
+    });
+
+    it('masks the screen in FullStory', () => {
+        // Given a saved country
+        const route = createMock<DynamicCountrySelectionPageProps['route']>({params: {country: 'US'}});
+
+        // When the page renders
+        render(
+            <DynamicCountrySelectionPage
+                route={route}
+                navigation={createMock<DynamicCountrySelectionPageProps['navigation']>({})}
+            />,
+        );
+
+        // Then its ScreenWrapper is masked, since it would otherwise default to unmasked and record the list and the search
+        expect(jest.mocked(ScreenWrapper).mock.lastCall?.[0].forwardedFSClass).toBe(CONST.FULLSTORY.CLASS.MASK);
     });
 });

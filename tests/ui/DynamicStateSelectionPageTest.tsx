@@ -1,5 +1,6 @@
 import {act, render} from '@testing-library/react-native';
 
+import ScreenWrapper from '@components/ScreenWrapper';
 import SelectionList from '@components/SelectionList';
 
 import Navigation from '@libs/Navigation/Navigation';
@@ -7,6 +8,8 @@ import searchOptions from '@libs/searchOptions';
 import StringUtils from '@libs/StringUtils';
 
 import DynamicStateSelectionPage from '@pages/settings/Profile/PersonalDetails/DynamicStateSelectionPage';
+
+import CONST from '@src/CONST';
 
 import type * as ReactNavigation from '@react-navigation/native';
 import type {ComponentProps} from 'react';
@@ -161,5 +164,21 @@ describe('DynamicStateSelectionPage', () => {
 
         // Then navigation keeps the selected ISO in the dynamic back path.
         expect(Navigation.goBack).toHaveBeenCalledWith('settings/profile/address?state=NY', {compareParams: false});
+    });
+
+    it('masks the screen in FullStory', () => {
+        // Given a saved state
+        const route = createMock<DynamicStateSelectionPageProps['route']>({params: {state: 'NY'}});
+
+        // When the page renders
+        render(
+            <DynamicStateSelectionPage
+                route={route}
+                navigation={createMock<DynamicStateSelectionPageProps['navigation']>({})}
+            />,
+        );
+
+        // Then its ScreenWrapper is masked, since it would otherwise default to unmasked and record the list and the search
+        expect(jest.mocked(ScreenWrapper).mock.lastCall?.[0].forwardedFSClass).toBe(CONST.FULLSTORY.CLASS.MASK);
     });
 });

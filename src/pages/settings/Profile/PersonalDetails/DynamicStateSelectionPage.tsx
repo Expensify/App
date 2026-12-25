@@ -21,6 +21,7 @@ import moveInitialSelectionToTop from '@libs/SelectionListOrderUtils';
 import StringUtils from '@libs/StringUtils';
 import {appendParam} from '@libs/Url';
 
+import CONST from '@src/CONST';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 
@@ -72,6 +73,7 @@ function DynamicStateSelectionPage({route}: DynamicStateSelectionPageProps) {
         <ScreenWrapper
             testID="DynamicStateSelectionPage"
             enableEdgeToEdgeBottomSafeAreaPadding
+            forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
         >
             <HeaderWithBackButtonAndTitle
                 // Label can be an empty string

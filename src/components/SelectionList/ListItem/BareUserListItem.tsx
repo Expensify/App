@@ -1,4 +1,5 @@
 import ListItemComposed from '@components/SelectionList/ListItemComposed';
+import getAccessibilityLabel from '@components/SelectionList/utils/getAccessibilityLabel';
 import shouldShowRBRIndicator from '@components/SelectionList/utils/shouldShowRBRIndicator';
 
 import useIsFSLabelMasked from '@hooks/useIsFSLabelMasked';
@@ -36,7 +37,8 @@ function BareUserListItem<TItem extends ListItem>({
     // Disable accessible grouping when a right-side button is visible, so VoiceOver can focus it independently.
     const shouldDisableAccessibleGrouping = !!item.actionElement;
     // A masked row's subtitle can be a chat preview, which mustn't end up in the row's label on the web. There the row points at
-    // the (masked) subtitle instead, so screen readers still read it as the row's description
+    // the (masked) subtitle instead, so screen readers still read it as the row's description. Native labels aren't recorded, so there
+    // the row passes its full label itself, because a masked row would otherwise get none
     const isRowMasked = useIsFSLabelMasked(forwardedFSClass);
     const subtitleID = useId();
     const shouldDescribeWithSubtitle = isRowMasked && !!item.alternateText && !shouldDisableAccessibleGrouping;
@@ -57,7 +59,7 @@ function BareUserListItem<TItem extends ListItem>({
             accessible={shouldDisableAccessibleGrouping ? false : undefined}
             shouldDisableHoverStyle={shouldDisableHoverStyle}
             shouldHighlightSelectedItem={shouldHighlightSelectedItem}
-            accessibilityLabel={isRowMasked ? (item.text ?? '') : undefined}
+            accessibilityLabel={isRowMasked ? (item.text ?? '') : getAccessibilityLabel(item)}
             accessibilityDescribedBy={shouldDescribeWithSubtitle ? subtitleID : undefined}
         >
             <ListItemComposed.Row style={[wrapperStyle, item.itemStyle]}>
