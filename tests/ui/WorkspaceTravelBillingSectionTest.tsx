@@ -6,7 +6,8 @@ import {CurrencyListContextProvider} from '@components/CurrencyListContextProvid
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
-import {deactivateTravelBilling, payTravelBillingSpend} from '@libs/actions/TravelBilling';
+import {deactivateTravelBilling, getUpcomingHotelStaysForTravelBillingDeactivation, payTravelBillingSpend} from '@libs/actions/TravelBilling';
+import {setForceOffline} from '@libs/NetworkState';
 import {getTravelBillingCardSettingsKey} from '@libs/TravelBillingUtils';
 
 import WorkspaceTravelBillingSection from '@pages/workspace/travel/WorkspaceTravelBillingSection';
@@ -72,14 +73,25 @@ jest.mock('@libs/Navigation/Navigation', () => ({
     },
 }));
 
+// What the mocked upcoming hotel stays check answers with, and whether it answers at all
+let mockUpcomingHotelStayCount: number | undefined = 0;
+let mockShouldAnswerUpcomingHotelStays = true;
+
 jest.mock('@libs/actions/TravelBilling', () => {
     // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
     const actual = jest.requireActual('@libs/actions/TravelBilling');
+    const MockOnyx = jest.requireActual<{default: typeof Onyx}>('react-native-onyx').default;
     // eslint-disable-next-line @typescript-eslint/no-unsafe-return
     return {
         ...actual,
         payTravelBillingSpend: jest.fn().mockResolvedValue(undefined),
         deactivateTravelBilling: jest.fn(),
+        getUpcomingHotelStaysForTravelBillingDeactivation: jest.fn((policyID: string, checkID: string) => {
+            if (!mockShouldAnswerUpcomingHotelStays) {
+                return;
+            }
+            MockOnyx.set(`travelBilling_upcomingHotelStays_${policyID}`, {checkID, isLoading: false, upcomingHotelStayCount: mockUpcomingHotelStayCount});
+        }),
     };
 });
 
@@ -121,7 +133,10 @@ describe('WorkspaceTravelBillingSection', () => {
 
     afterEach(async () => {
         jest.clearAllMocks();
+        mockUpcomingHotelStayCount = 0;
+        mockShouldAnswerUpcomingHotelStays = true;
         await act(async () => {
+            setForceOffline(false);
             await Onyx.clear();
             await waitForBatchedUpdatesWithAct();
         });
@@ -666,6 +681,129 @@ describe('WorkspaceTravelBillingSection', () => {
 
             // Then the toggle was on and the workspace account's travel billing is deactivated
             expect(deactivateTravelBilling).toHaveBeenCalledWith(POLICY_ID, WORKSPACE_ACCOUNT_ID);
+        });
+
+        it('should warn about the upcoming hotel stays turning travel billing off would affect', async () => {
+            // Given two upcoming hotel stays on the Expensify Travel Cards turning it off would deactivate
+            mockUpcomingHotelStayCount = 2;
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, mockPolicy);
+                await Onyx.merge(cardSettingsKey, {
+                    TRAVEL_US: {
+                        isEnabled: true,
+                        paymentBankAccountID: 12345,
+                        currentBalance: 0,
+                        pendingSettlementAmount: 0,
+                    },
+                });
+                await waitForBatchedUpdatesWithAct();
+            });
+
+            // When the admin turns travel billing off
+            renderWorkspaceTravelBillingSection();
+            await waitForBatchedUpdatesWithAct();
+            fireEvent.press(screen.getByRole('switch'));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the confirmation names those stays, so the admin knows travelers will need to rebook them
+            expect(getUpcomingHotelStaysForTravelBillingDeactivation).toHaveBeenCalledWith(POLICY_ID, expect.any(String));
+            expect(mockShowConfirmModal).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    prompt: "2 upcoming hotel stays were booked with Expensify Travel Cards from this workspace. Turning off Consolidated Travel Billing deactivates those cards, and hotels may cancel reservations when the card on file is declined. Those travelers will need to rebook with a different card. We'll message each traveler letting them know that they need to rebook if you still decide to turn off Consolidated Travel Billing.",
+                }),
+            );
+            expect(deactivateTravelBilling).toHaveBeenCalledWith(POLICY_ID, WORKSPACE_ACCOUNT_ID);
+        });
+
+        it('should warn about reservations when the upcoming hotel stays are unknown', async () => {
+            // Given the check fails, so there's no count
+            mockUpcomingHotelStayCount = undefined;
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, mockPolicy);
+                await Onyx.merge(cardSettingsKey, {
+                    TRAVEL_US: {
+                        isEnabled: true,
+                        paymentBankAccountID: 12345,
+                        currentBalance: 0,
+                        pendingSettlementAmount: 0,
+                    },
+                });
+                await waitForBatchedUpdatesWithAct();
+            });
+
+            // When the admin turns travel billing off
+            renderWorkspaceTravelBillingSection();
+            await waitForBatchedUpdatesWithAct();
+            fireEvent.press(screen.getByRole('switch'));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the confirmation still warns that reservations may need rebooking, since none can be ruled out
+            expect(mockShowConfirmModal).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    prompt: "Travelers' Expensify Travel Cards from this workspace will be deactivated. Upcoming hotel reservations booked with them may need to be rebooked with a different card to avoid cancellation.",
+                }),
+            );
+        });
+
+        it('should warn about reservations without checking the upcoming hotel stays when offline', async () => {
+            // Given the admin is offline, so the upcoming hotel stays can't be checked
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, mockPolicy);
+                await Onyx.merge(cardSettingsKey, {
+                    TRAVEL_US: {
+                        isEnabled: true,
+                        paymentBankAccountID: 12345,
+                        currentBalance: 0,
+                        pendingSettlementAmount: 0,
+                    },
+                });
+                setForceOffline(true);
+                await waitForBatchedUpdatesWithAct();
+            });
+
+            // When the admin turns travel billing off
+            renderWorkspaceTravelBillingSection();
+            await waitForBatchedUpdatesWithAct();
+            fireEvent.press(screen.getByRole('switch'));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then no check is sent, the confirmation still warns about reservations, and confirming turns it off
+            expect(getUpcomingHotelStaysForTravelBillingDeactivation).not.toHaveBeenCalled();
+            expect(mockShowConfirmModal).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    prompt: "Travelers' Expensify Travel Cards from this workspace will be deactivated. Upcoming hotel reservations booked with them may need to be rebooked with a different card to avoid cancellation.",
+                }),
+            );
+            expect(deactivateTravelBilling).toHaveBeenCalledWith(POLICY_ID, WORKSPACE_ACCOUNT_ID);
+        });
+
+        it('should ignore another tap while the upcoming hotel stays are being checked', async () => {
+            // Given a check that hasn't answered yet
+            mockShouldAnswerUpcomingHotelStays = false;
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, mockPolicy);
+                await Onyx.merge(cardSettingsKey, {
+                    TRAVEL_US: {
+                        isEnabled: true,
+                        paymentBankAccountID: 12345,
+                        currentBalance: 0,
+                        pendingSettlementAmount: 0,
+                    },
+                });
+                await waitForBatchedUpdatesWithAct();
+            });
+
+            // When the admin taps the toggle twice
+            renderWorkspaceTravelBillingSection();
+            await waitForBatchedUpdatesWithAct();
+            fireEvent.press(screen.getByRole('switch'));
+            await waitForBatchedUpdatesWithAct();
+            fireEvent.press(screen.getByRole('switch'));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then only one check is sent, so two confirmations can't turn it off twice
+            expect(getUpcomingHotelStaysForTravelBillingDeactivation).toHaveBeenCalledTimes(1);
+            expect(mockShowConfirmModal).not.toHaveBeenCalled();
         });
 
         it('should not deactivate when the confirmation modal is dismissed', async () => {

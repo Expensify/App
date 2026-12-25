@@ -4,6 +4,7 @@ import * as API from '@libs/API';
 import type {
     ConfigureTravelBillingForPolicyParams,
     DeactivateTravelBillingParams,
+    GetUpcomingHotelStaysForTravelBillingDeactivationParams,
     OpenPolicyTravelPageParams,
     PayTravelBillingSpendParams,
     RetryTravelCardsProvisioningParams,
@@ -514,6 +515,22 @@ function deactivateTravelBilling(policyID: string, workspaceAccountID: number) {
 }
 
 /**
+ * Gets how many upcoming hotel stays are booked with the Expensify Travel Cards that turning off Consolidated Travel Billing for policyID would deactivate.
+ * checkID tags the answer, so the page only acts on its own check.
+ */
+function getUpcomingHotelStaysForTravelBillingDeactivation(policyID: string, checkID: string) {
+    const key = `${ONYXKEYS.COLLECTION.TRAVEL_BILLING_UPCOMING_HOTEL_STAYS}${policyID}` as const;
+    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.TRAVEL_BILLING_UPCOMING_HOTEL_STAYS>> = [{onyxMethod: Onyx.METHOD.SET, key, value: {checkID, isLoading: true}}];
+
+    // The server sets the count without the checkID, so it's merged back in once the count lands.
+    const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.TRAVEL_BILLING_UPCOMING_HOTEL_STAYS>> = [{onyxMethod: Onyx.METHOD.MERGE, key, value: {checkID, isLoading: false}}];
+    const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.TRAVEL_BILLING_UPCOMING_HOTEL_STAYS>> = [{onyxMethod: Onyx.METHOD.SET, key, value: {checkID, isLoading: false}}];
+    const parameters: GetUpcomingHotelStaysForTravelBillingDeactivationParams = {policyID};
+
+    API.read(READ_COMMANDS.GET_UPCOMING_HOTEL_STAYS_FOR_TRAVEL_BILLING_DEACTIVATION, parameters, {optimisticData, successData, failureData});
+}
+
+/**
  * Clears any errors from the Travel Billing toggle action.
  */
 function clearTravelBillingErrors(workspaceAccountID: number) {
@@ -754,6 +771,7 @@ export {
     exportTravelBillingStatementCSV,
     configureTravelBillingForPolicy,
     deactivateTravelBilling,
+    getUpcomingHotelStaysForTravelBillingDeactivation,
     toggleTravelBillingContinuousReconciliation,
     setTravelBillingReconciliationBankAccount,
     clearTravelBillingErrors,
