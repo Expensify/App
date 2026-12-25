@@ -79,6 +79,7 @@ export default function () {
             [ONYXKEYS.RAM_ONLY_IS_SIDEBAR_LOADED]: false,
             [ONYXKEYS.MODAL]: {
                 isVisible: false,
+                isModalComponentVisible: false,
                 willAlertModalBecomeVisible: false,
             },
             [ONYXKEYS.RAM_ONLY_IS_PRODUCT_MARKETING_WINDOW_COVERED]: false,
