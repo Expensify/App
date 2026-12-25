@@ -1,4 +1,5 @@
-import Icon from '@components/Icon';
+import IconWithStatusIndicator from '@components/Navigation/IconWithStatusIndicator';
+import StatusIndicator from '@components/Navigation/StatusIndicator';
 
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useTheme from '@hooks/useTheme';
@@ -11,6 +12,7 @@ import type IconAsset from '@src/types/utils/IconAsset';
 import React from 'react';
 import {View} from 'react-native';
 
+import getTabIconFill from './getTabIconFill';
 import TabBarLabel from './TabBarLabel';
 
 type TabBarItemProps = {
@@ -22,40 +24,38 @@ type TabBarItemProps = {
     numberOfLines?: number;
 };
 
-function getIconFill(isSelected: boolean, isHovered: boolean, theme: ReturnType<typeof useTheme>) {
-    if (isSelected) {
-        return theme.iconMenu;
-    }
-    if (isHovered) {
-        return theme.success;
-    }
-    return theme.icon;
-}
-
 function TabBarItem({icon, label, isSelected, isHovered = false, statusIndicatorColor, numberOfLines = 2}: TabBarItemProps) {
     const theme = useTheme();
     const styles = useThemeStyles();
-    const {shouldUseNarrowLayout} = useResponsiveLayout();
+    const {shouldUseNarrowLayout, isInLandscapeMode} = useResponsiveLayout();
     const iconSize = shouldUseNarrowLayout ? variables.iconFloatingTabBar : variables.iconBottomBar;
 
     return (
-        <View style={[styles.navigationTabBarItem, shouldUseNarrowLayout && styles.navigationTabBarItemNarrow, shouldUseNarrowLayout && isSelected && styles.navigationTabBarItemSelected]}>
-            <View>
-                <Icon
-                    src={icon}
-                    fill={getIconFill(isSelected, isHovered, theme)}
-                    width={iconSize}
-                    height={iconSize}
-                />
+        <View
+            style={[
+                styles.navigationTabBarItem,
+                shouldUseNarrowLayout && styles.navigationTabBarItemNarrow,
+                shouldUseNarrowLayout && isSelected && styles.navigationTabBarItemSelected,
+                isInLandscapeMode && [styles.flexRow, styles.gap1Half],
+            ]}
+        >
+            <IconWithStatusIndicator
+                src={icon}
+                fill={getTabIconFill(isSelected, isHovered, theme)}
+                size={iconSize}
+            >
                 {!!statusIndicatorColor && (
-                    <View style={[styles.navigationTabBarStatusIndicator, styles.statusIndicatorColor(statusIndicatorColor), isHovered && {borderColor: theme.sidebarHover}]} />
+                    <StatusIndicator
+                        color={statusIndicatorColor}
+                        borderColor={isHovered ? theme.sidebarHover : undefined}
+                    />
                 )}
-            </View>
+            </IconWithStatusIndicator>
             <TabBarLabel
                 label={label}
                 isSelected={isSelected}
                 numberOfLines={numberOfLines}
-                style={shouldUseNarrowLayout ? styles.mt1 : styles.mt1Half}
+                style={!isInLandscapeMode && (shouldUseNarrowLayout ? styles.mt1 : styles.mt1Half)}
             />
         </View>
     );

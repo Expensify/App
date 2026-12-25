@@ -38,6 +38,7 @@ import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
 import htmlDivElementRef from '@src/types/utils/htmlDivElementRef';
+import type {WebElement} from '@src/types/utils/PlatformTypes';
 import viewRef from '@src/types/utils/viewRef';
 
 import type {ComponentRef} from 'react';
@@ -229,7 +230,7 @@ function BaseLoginForm({submitBehavior = 'submit', isVisible, ref}: BaseLoginFor
     const isSigningWithAppleOrGoogle = useRef(false);
     const setIsSigningWithAppleOrGoogle = (isPressed: boolean) => (isSigningWithAppleOrGoogle.current = isPressed);
 
-    const submitContainerRef = useRef<ComponentRef<typeof View> | HTMLDivElement>(null);
+    const submitContainerRef = useRef<ComponentRef<typeof View> | WebElement<HTMLDivElement>>(null);
     const handleFocus = () => {
         if (!isMobileWebKit()) {
             return;
@@ -257,7 +258,9 @@ function BaseLoginForm({submitBehavior = 'submit', isVisible, ref}: BaseLoginFor
                     accessibilityLabel={translate('loginForm.phoneOrEmail')}
                     value={login}
                     returnKeyType="go"
-                    autoCompleteType="username"
+                    autoComplete="username"
+                    shouldIgnorePasswordManager={false}
+                    sentryLabel={CONST.SENTRY_LABEL.SIGN_IN.USERNAME_INPUT}
                     textContentType="username"
                     id="username"
                     name="username"

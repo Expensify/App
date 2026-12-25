@@ -1,7 +1,7 @@
 import FullPageOfflineBlockingView from '@components/BlockingViews/FullPageOfflineBlockingView';
 import Button from '@components/Button';
 import FormHelpMessage from '@components/FormHelpMessage';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
@@ -191,10 +191,9 @@ function MultifactorAuthenticationRevokePage() {
 
     return (
         <ScreenWrapper testID={MultifactorAuthenticationRevokePage.displayName}>
-            <HeaderWithBackButton
+            <HeaderWithBackButtonAndTitle
                 title={translate('multifactorAuthentication.revoke.title')}
                 onBackButtonPress={onGoBackPress}
-                shouldShowBackButton
             />
             <FullPageOfflineBlockingView>
                 <ScrollView contentContainerStyle={styles.flexGrow1}>
@@ -208,6 +207,7 @@ function MultifactorAuthenticationRevokePage() {
                             {isCurrentDeviceRegistered && (
                                 <RevokeRow
                                     title={translate('multifactorAuthentication.revoke.thisDevice')}
+                                    sentryLabel={CONST.SENTRY_LABEL.MULTIFACTOR_AUTHENTICATION.REVOKE_THIS_DEVICE}
                                     isLoading={isThisDeviceLoading}
                                     onPress={() => {
                                         if (!localCredentialID) {
@@ -220,6 +220,7 @@ function MultifactorAuthenticationRevokePage() {
                             {otherDeviceCount > 0 && (
                                 <RevokeRow
                                     title={translate('multifactorAuthentication.revoke.otherDevices', {count: otherDeviceCount})}
+                                    sentryLabel={CONST.SENTRY_LABEL.MULTIFACTOR_AUTHENTICATION.REVOKE_OTHER_DEVICES}
                                     isLoading={isOtherDevicesLoading}
                                     onPress={() => {
                                         promptRevoke(otherDevicesConfirmMode());
@@ -238,6 +239,7 @@ function MultifactorAuthenticationRevokePage() {
                 <View style={[styles.flexRow, styles.m5, styles.mt0]}>
                     {hasDevices ? (
                         <Button
+                            sentryLabel={CONST.SENTRY_LABEL.MULTIFACTOR_AUTHENTICATION.REVOKE_ALL}
                             size={CONST.BUTTON_SIZE.LARGE}
                             variant={CONST.BUTTON_VARIANT.DANGER}
                             style={styles.flex1}
@@ -248,6 +250,7 @@ function MultifactorAuthenticationRevokePage() {
                         </Button>
                     ) : (
                         <Button
+                            sentryLabel={CONST.SENTRY_LABEL.MULTIFACTOR_AUTHENTICATION.REVOKE_DISMISS}
                             size={CONST.BUTTON_SIZE.LARGE}
                             variant={CONST.BUTTON_VARIANT.SUCCESS}
                             style={styles.flex1}

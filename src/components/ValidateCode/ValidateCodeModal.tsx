@@ -17,10 +17,13 @@ import {isValidValidateCode} from '@libs/ValidationUtils';
 
 import variables from '@styles/variables';
 
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import {authTokenSelector} from '@src/selectors/Session';
 
 import React from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 type ValidateCodeModalProps = {
     /** Code to display. */
@@ -33,9 +36,11 @@ function ValidateCodeModal({code, accountID}: ValidateCodeModalProps) {
     const theme = useTheme();
     const styles = useThemeStyles();
     const illustrations = useMemoizedLazyIllustrations(['ValidateCode']);
-    const [session] = useOnyx(ONYXKEYS.SESSION);
-    const [preferredLocale] = useOnyx(ONYXKEYS.NVP_PREFERRED_LOCALE);
-    const signInHere = () => signInWithValidateCode(accountID, code, preferredLocale, undefined, undefined, undefined, session);
+    const [authToken] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenSelector});
+    const signInHere = async () => {
+        const [session, preferredLocale] = await Onyx.multiGet([ONYXKEYS.SESSION, ONYXKEYS.NVP_PREFERRED_LOCALE]);
+        signInWithValidateCode(accountID, code, preferredLocale, session);
+    };
     const {translate} = useLocalize();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const isValidCode = isValidValidateCode(code);
@@ -66,16 +71,27 @@ function ValidateCodeModal({code, accountID}: ValidateCodeModalProps) {
                     <View style={[styles.mt2, styles.mb2]}>
                         <Text style={styles.textAlignCenter}>
                             {translate('validateCodeModal.description')}
-                            {!session?.authToken && (
+                            {!authToken && (
                                 <>
-                                    {translate('validateCodeModal.or')} <TextLink onPress={signInHere}>{translate('validateCodeModal.signInHere')}</TextLink>
+                                    {translate('validateCodeModal.or')}{' '}
+                                    <TextLink
+                                        onPress={signInHere}
+                                        sentryLabel={CONST.SENTRY_LABEL.VALIDATE_CODE_MODAL.SIGN_IN_HERE_LINK}
+                                    >
+                                        {translate('validateCodeModal.signInHere')}
+                                    </TextLink>
                                 </>
                             )}
                             .
                         </Text>
                     </View>
                     <View style={styles.mt6}>
-                        <Text style={styles.validateCodeDigits}>{code}</Text>
+                        <Text
+                            style={styles.validateCodeDigits}
+                            fsClass={CONST.FULLSTORY.CLASS.MASK}
+                        >
+                            {code}
+                        </Text>
                     </View>
                     <View style={[styles.mt6]}>
                         <Text style={styles.textAlignCenter}>{translate('validateCodeModal.doNotShare')}</Text>

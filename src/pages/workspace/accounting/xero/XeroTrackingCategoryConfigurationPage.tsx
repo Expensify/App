@@ -12,6 +12,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import {getTrackingCategories, updateXeroImportTrackingCategories} from '@libs/actions/connections/Xero';
 import {getDecodedCategoryName} from '@libs/CategoryUtils';
 import {getLatestErrorField} from '@libs/ErrorUtils';
+import {translatePlainTextOrKey} from '@libs/Localize';
 import Navigation from '@libs/Navigation/Navigation';
 import {areSettingsInErrorFields, settingsPendingAction} from '@libs/PolicyUtils';
 import StringUtils from '@libs/StringUtils';
@@ -23,7 +24,6 @@ import ToggleSettingOptionRow from '@pages/workspace/workflows/ToggleSettingsOpt
 import {clearXeroErrorField} from '@userActions/Policy/Policy';
 
 import CONST from '@src/CONST';
-import type {TranslationPaths} from '@src/languages/types';
 import ROUTES from '@src/ROUTES';
 import type {XeroTrackingCategory} from '@src/types/onyx/Policy';
 
@@ -47,13 +47,13 @@ function XeroTrackingCategoryConfigurationPage({policy}: WithPolicyProps) {
             },
         ) => {
             const decodedCategoryName = getDecodedCategoryName(category.name);
+            // The option comes from the saved mapping, so it may have no text; show the path then, as translate() does in production
+            const optionPath = `workspace.xero.trackingCategoriesOptions.${!StringUtils.isEmptyString(category.value) ? category.value.toUpperCase() : CONST.XERO_CONFIG.TRACKING_CATEGORY_OPTIONS.DEFAULT}`;
             return {
                 id: category.id,
-                description: translate('workspace.xero.mapTrackingCategoryTo', decodedCategoryName) as TranslationPaths,
+                description: translate('workspace.xero.mapTrackingCategoryTo', decodedCategoryName),
                 onPress: () => Navigation.navigate(ROUTES.POLICY_ACCOUNTING_XERO_TRACKING_CATEGORIES_MAP.getRoute(policyID, category.id, category.name)),
-                title: translate(
-                    `workspace.xero.trackingCategoriesOptions.${!StringUtils.isEmptyString(category.value) ? category.value.toUpperCase() : CONST.XERO_CONFIG.TRACKING_CATEGORY_OPTIONS.DEFAULT}` as TranslationPaths,
-                ),
+                title: translatePlainTextOrKey(optionPath, translate),
             };
         },
     );
@@ -72,6 +72,7 @@ function XeroTrackingCategoryConfigurationPage({policy}: WithPolicyProps) {
             <ToggleSettingOptionRow
                 title={translate('workspace.accounting.import')}
                 switchAccessibilityLabel={translate('workspace.xero.trackingCategories')}
+                switchSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.XERO.IMPORT_TRACKING_CATEGORIES_SWITCH}
                 isActive={isSwitchOn}
                 wrapperStyle={styles.mv3}
                 onToggle={() => updateXeroImportTrackingCategories(policyID, !xeroConfig?.importTrackingCategories, xeroConfig?.importTrackingCategories)}
@@ -89,7 +90,10 @@ function XeroTrackingCategoryConfigurationPage({policy}: WithPolicyProps) {
                             key={menuItem.id}
                             pendingAction={settingsPendingAction([`${CONST.XERO_CONFIG.TRACKING_CATEGORY_PREFIX}${menuItem.id}`], xeroConfig?.pendingFields)}
                         >
-                            <MenuItemSectionRoot onPress={menuItem.onPress}>
+                            <MenuItemSectionRoot
+                                onPress={menuItem.onPress}
+                                sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.XERO.TRACKING_CATEGORY_ROW}
+                            >
                                 <MenuItemField.Row
                                     name={menuItem.description}
                                     value={menuItem.title}

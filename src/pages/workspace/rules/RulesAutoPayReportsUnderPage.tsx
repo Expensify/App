@@ -1,7 +1,6 @@
-import AmountForm from '@components/AmountForm';
+import AmountFormInline from '@components/AmountFormAdapters/AmountFormInline';
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
-import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import Text from '@components/Text';
@@ -9,11 +8,13 @@ import Text from '@components/Text';
 import useAutoFocusInput from '@hooks/useAutoFocusInput';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useLocalize from '@hooks/useLocalize';
+import useOnyx from '@hooks/useOnyx';
 import usePolicy from '@hooks/usePolicy';
 import useReviewWorkspaceSettingsTaskCompletion from '@hooks/useReviewWorkspaceSettingsTaskCompletion';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {convertToBackendAmount, convertToFrontendAmountAsString} from '@libs/CurrencyUtils';
+import {isWiseEnabledOrOnboarding} from '@libs/BankAccountUtils';
+import {convertToFrontendAmountAsString} from '@libs/CurrencyUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
@@ -27,6 +28,9 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type SCREENS from '@src/SCREENS';
 import INPUT_IDS from '@src/types/form/RulesAutoPayReportsUnderModalForm';
+import type {BankAccountList} from '@src/types/onyx';
+
+import type {OnyxEntry} from 'react-native-onyx';
 
 import React from 'react';
 import {View} from 'react-native';
@@ -40,11 +44,10 @@ function RulesAutoPayReportsUnderPage({route}: RulesAutoPayReportsUnderPageProps
     const {inputCallbackRef} = useAutoFocusInput();
     const {translate} = useLocalize();
     const getReviewWorkspaceSettingsTaskCompletion = useReviewWorkspaceSettingsTaskCompletion();
-    const {getCurrencySymbol, getCurrencyDecimals} = useCurrencyListActions();
+    const {getCurrencyDecimals} = useCurrencyListActions();
     const styles = useThemeStyles();
 
     const currency = policy?.outputCurrency ?? CONST.CURRENCY.USD;
-    const currencySymbol = getCurrencySymbol(currency);
     const autoPayApprovedReportsUnavailable = getReimbursementChoice(policy) === CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_NO;
     const isWorkflowsEnabled = isPolicyFeatureEnabled(policy, CONST.POLICY.MORE_FEATURES.ARE_WORKFLOWS_ENABLED);
     const defaultValue = convertToFrontendAmountAsString(
@@ -52,13 +55,10 @@ function RulesAutoPayReportsUnderPage({route}: RulesAutoPayReportsUnderPageProps
         getCurrencyDecimals(policy?.outputCurrency),
     );
 
-    const validateLimit = ({maxExpenseAutoPayAmount}: FormOnyxValues<typeof ONYXKEYS.FORMS.RULES_AUTO_PAY_REPORTS_UNDER_MODAL_FORM>) => {
-        const errors: FormInputErrors<typeof ONYXKEYS.FORMS.RULES_AUTO_PAY_REPORTS_UNDER_MODAL_FORM> = {};
-        if (convertToBackendAmount(parseFloat(maxExpenseAutoPayAmount)) > CONST.POLICY.AUTO_REIMBURSEMENT_MAX_LIMIT_CENTS) {
-            errors[INPUT_IDS.MAX_EXPENSE_AUTO_PAY_AMOUNT] = translate('workspace.rules.expenseReportRules.autoPayApprovedReportsLimitError', currencySymbol);
-        }
-        return errors;
-    };
+    // Auto-pay skips the confirmation modal that shows Wise's fees before a payment, so Wise requires them disclosed here
+    const bankAccountID = policy?.achAccount?.bankAccountID;
+    const shouldShowWiseFeesSelector = (bankAccountList: OnyxEntry<BankAccountList>) => !!bankAccountID && isWiseEnabledOrOnboarding(bankAccountList?.[bankAccountID]);
+    const [shouldShowWiseFees = false] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST, {selector: shouldShowWiseFeesSelector});
 
     return (
         <AccessOrNotFoundWrapper
@@ -78,7 +78,6 @@ function RulesAutoPayReportsUnderPage({route}: RulesAutoPayReportsUnderPageProps
                 <FormProvider
                     style={[styles.flexGrow1, styles.mh5]}
                     formID={ONYXKEYS.FORMS.RULES_AUTO_PAY_REPORTS_UNDER_MODAL_FORM}
-                    validate={validateLimit}
                     onSubmit={({maxExpenseAutoPayAmount}) => {
                         setPolicyAutoReimbursementLimit(
                             policyID,
@@ -92,19 +91,22 @@ function RulesAutoPayReportsUnderPage({route}: RulesAutoPayReportsUnderPageProps
                     enabledWhenOffline
                     shouldHideFixErrorsAlert
                     addBottomSafeAreaPadding
+                    submitFlexEnabled={false}
                 >
                     <View style={styles.mb4}>
                         <InputWrapper
                             label={translate('iou.amount')}
-                            InputComponent={AmountForm}
+                            InputComponent={AmountFormInline}
                             inputID={INPUT_IDS.MAX_EXPENSE_AUTO_PAY_AMOUNT}
                             currency={currency}
                             defaultValue={defaultValue}
-                            isCurrencyPressable={false}
                             ref={inputCallbackRef}
-                            displayAsTextInput
                         />
                         <Text style={[styles.mutedNormalTextLabel, styles.mt2]}>{translate('workspace.rules.expenseReportRules.autoPayReportsUnderDescription')}</Text>
+                    </View>
+                    {/* Takes the free space instead of the submit container, so the disclosure sits right above Save */}
+                    <View style={[styles.flexGrow1, styles.justifyContentEnd]}>
+                        {shouldShowWiseFees && <Text style={styles.mutedNormalTextLabel}>{translate('workspace.rules.expenseReportRules.autoPayCrossBorderFeesDisclosure')}</Text>}
                     </View>
                 </FormProvider>
             </ScreenWrapper>

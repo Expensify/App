@@ -1,8 +1,9 @@
 import FormAlertWithSubmitButton from '@components/FormAlertWithSubmitButton';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import RadioButtons from '@components/RadioButtons';
 import ScreenWrapper from '@components/ScreenWrapper';
+import SidePanelButton from '@components/SidePanel/SidePanelButton';
 import Text from '@components/Text';
 
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
@@ -23,10 +24,12 @@ import {getFormattedAddress} from '@libs/PersonalDetailsUtils';
 
 import NotFoundPage from '@pages/ErrorPage/NotFoundPage';
 
+import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
+import INPUT_IDS from '@src/types/form/PersonalDetailsForm';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import React, {useEffect, useState} from 'react';
@@ -144,21 +147,25 @@ function ReportCardLostPage({
             includeSafeAreaPaddingBottom
             testID="ReportCardLostPage"
         >
-            <HeaderWithBackButton
+            <HeaderWithBackButtonAndTitle
                 title={translate('reportCardLostOrDamaged.screenTitle')}
                 onBackButtonPress={handleBackButtonPress}
-                shouldDisplayHelpButton
-            />
+            >
+                <SidePanelButton />
+            </HeaderWithBackButtonAndTitle>
             <View style={[styles.flex1, styles.justifyContentBetween, styles.pt3, !paddingBottom ? styles.pb5 : null]}>
                 {isReasonConfirmed ? (
                     <>
                         <View>
                             <Text style={[styles.textHeadline, styles.mb3, styles.mh5]}>{translate('reportCardLostOrDamaged.confirmAddressTitle')}</Text>
                             <MenuItemField
+                                sentryLabel={CONST.SENTRY_LABEL.EXPENSIFY_CARD_PAGE.REPORT_LOST_ADDRESS}
                                 name={translate('reportCardLostOrDamaged.address')}
                                 value={formattedAddress}
                                 numberOfLinesValue={2}
-                                onPress={() => Navigation.navigate(ROUTES.SETTINGS_ADDRESS)}
+                                onPress={() => Navigation.navigate(ROUTES.SETTINGS_PRIVATE_PERSONAL_DETAILS.getRoute(INPUT_IDS.ADDRESS_LINE_1))}
+                                linkRoute={ROUTES.SETTINGS_PRIVATE_PERSONAL_DETAILS.getRoute(INPUT_IDS.ADDRESS_LINE_1)}
+                                forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
                             />
                             {isDamaged ? (
                                 <Text style={[styles.mt3, styles.mh5]}>{translate('reportCardLostOrDamaged.cardDamagedInfo')}</Text>
@@ -168,6 +175,7 @@ function ReportCardLostPage({
                         </View>
                         <View style={styles.mh5}>
                             <FormAlertWithSubmitButton
+                                sentryLabel={isDamaged ? CONST.SENTRY_LABEL.EXPENSIFY_CARD_PAGE.REPORT_LOST_SUBMIT.DAMAGED : CONST.SENTRY_LABEL.EXPENSIFY_CARD_PAGE.REPORT_LOST_SUBMIT.STOLEN}
                                 isAlertVisible={shouldShowAddressError}
                                 onSubmit={handleSubmitSecondStep}
                                 message={translate('reportCardLostOrDamaged.addressError')}
@@ -189,6 +197,7 @@ function ReportCardLostPage({
                         </View>
                         <View style={styles.mh5}>
                             <FormAlertWithSubmitButton
+                                sentryLabel={CONST.SENTRY_LABEL.EXPENSIFY_CARD_PAGE.REPORT_LOST_NEXT}
                                 isAlertVisible={shouldShowReasonError}
                                 onSubmit={handleSubmitFirstStep}
                                 message={translate('reportCardLostOrDamaged.reasonError')}

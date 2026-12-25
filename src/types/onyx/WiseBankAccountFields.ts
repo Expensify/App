@@ -18,10 +18,14 @@ type WiseBankAccountFields = {
     /** The form's pages as the server groups them */
     schema?: DynamicFormSchema;
 
+    /** GetWiseBankAccountFields is in flight, for the first form of a country or after a field marked refreshOnChange changed */
     isLoading?: boolean;
 
     /** Errors from the last fetch */
     errors?: Errors;
+
+    /** The answers the form was last sent with, serialized by the App, so the screen can tell whether the bank's check of the holder's name still applies */
+    nameCheckedAnswers?: string;
 };
 
 export default WiseBankAccountFields;

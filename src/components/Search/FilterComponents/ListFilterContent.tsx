@@ -6,8 +6,8 @@ import useOnyx from '@hooks/useOnyx';
 import useShouldReturnTripRooms from '@hooks/useShouldReturnTripRooms';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {isFilterNegatable} from '@libs/SearchQueryUtils';
-import {getHasOptions, getMultiSelectFilterOptions, getSingleSelectFilterOptions, normalizeTripStatuses} from '@libs/SearchUIUtils';
+import {hasValuesIncludeViolationFilter, isFilterNegatable} from '@libs/SearchQueryUtils';
+import {getHasOptions, getMultiSelectFilterOptions, getSingleSelectFilterOptions, getViolationFilterOptions, normalizeTripStatuses} from '@libs/SearchUIUtils';
 import type {SearchFilter} from '@libs/SearchUIUtils';
 
 import variables from '@styles/variables';
@@ -19,7 +19,7 @@ import type {SearchDataTypes} from '@src/types/onyx/SearchResults';
 
 import type {StyleProp, ViewStyle} from 'react-native';
 
-import React from 'react';
+import React, {useState} from 'react';
 
 import BankAccountSelector from './BankAccountSelector';
 import CardSelector from './CardSelector';
@@ -43,6 +43,7 @@ type ListFilterContentProps = SearchFilterCommonProps<SearchAdvancedFiltersForm[
     baseFilterKey: FilterKeys;
     isNegated: boolean;
     type?: SearchDataTypes;
+    violationNames?: SearchAdvancedFiltersForm['violationName'];
     policyID: Filter | undefined;
     style?: StyleProp<ViewStyle>;
     onNegationChange: (isNegated: boolean) => void;
@@ -64,12 +65,17 @@ type MultiSelectFilterKeys =
     | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.IS
     | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPENSE_TYPE
     | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.RECEIPT_TYPE
+    | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.VIOLATION
+    | typeof CONST.SEARCH.SYNTAX_ROOT_KEYS.EXCLUDED_VIOLATIONS
+    | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.TRAVEL_TYPE
+    | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.TRAVEL_PLATFORM
     | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.WITHDRAWAL_STATUS
     | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.PAID_STATUS
     | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.STATUS;
 type MultiSelectListFilterContentProps = SearchFilterCommonProps<SearchAdvancedFiltersForm[MultiSelectFilterKeys] | undefined> & {
     baseFilterKey: MultiSelectFilterKeys;
     type: SearchDataTypes | undefined;
+    violationNames?: SearchAdvancedFiltersForm['violationName'];
 };
 
 /** Matches `styles.mv3` applied to the hint below. */
@@ -77,6 +83,7 @@ const HINT_VERTICAL_MARGIN = 12;
 
 type HasMultiSelectListFilterContentProps = SearchFilterCommonProps<SearchAdvancedFiltersForm[MultiSelectFilterKeys] | undefined> & {
     type: SearchDataTypes | undefined;
+    violationNames?: SearchAdvancedFiltersForm['violationName'];
 };
 
 function SingleSelectListFilterContent({baseFilterKey, value, selectionListStyle, footer, onChange}: SingleSelectListFilterContentProps) {
@@ -106,21 +113,22 @@ function SingleSelectListFilterContent({baseFilterKey, value, selectionListStyle
 }
 
 /**
- * HAS is split out so other multi-select filters do not subscribe to the hot policy collections.
- * Availability is computed in render (not a POLICY selector that closes over categories) so a late
- * POLICY_CATEGORIES load still recomputes submitted-violation for migrated Control workspaces.
+ * HAS is split out so other multi-select filters do not subscribe to the policy collection.
  */
-function HasMultiSelectListFilterContent({value = [], type = CONST.SEARCH.DATA_TYPES.EXPENSE, selectionListStyle, footer, onChange}: HasMultiSelectListFilterContentProps) {
+function HasMultiSelectListFilterContent({value = [], type = CONST.SEARCH.DATA_TYPES.EXPENSE, violationNames, selectionListStyle, footer, onChange}: HasMultiSelectListFilterContentProps) {
     const {translate} = useLocalize();
     const [policies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
-    const [policyCategories] = useOnyx(ONYXKEYS.COLLECTION.POLICY_CATEGORIES);
     const selectedValues = value as string[];
+    const selectedStages = selectedValues.filter((selectedValue) => hasValuesIncludeViolationFilter([selectedValue]));
+    const lockedStage = violationNames?.length && selectedStages.length === 1 ? selectedStages.at(0) : undefined;
     // Include already-selected values even when the matching workspace feature is off, otherwise
     // toggling another option would call onChange without them and clear the saved/query selection.
     const items = getHasOptions(translate, type, {
         policies: policies ?? {},
-        policyCategories,
         selectedValues,
+    }).map((item) => {
+        const isDisabled = item.value === lockedStage;
+        return {...item, isDisabled, tooltipText: isDisabled ? translate('search.filters.requiredWithViolationFilter') : undefined};
     });
     const multiSelectValues = items.filter((item) => selectedValues.includes(item.value));
 
@@ -138,15 +146,26 @@ function HasMultiSelectListFilterContent({value = [], type = CONST.SEARCH.DATA_T
     );
 }
 
-function MultiSelectListFilterContent({baseFilterKey, value = [], type = CONST.SEARCH.DATA_TYPES.EXPENSE, selectionListStyle, footer, onChange}: MultiSelectListFilterContentProps) {
-    const {translate} = useLocalize();
+function MultiSelectListFilterContent({
+    baseFilterKey,
+    value = [],
+    type = CONST.SEARCH.DATA_TYPES.EXPENSE,
+    violationNames,
+    selectionListStyle,
+    footer,
+    onChange,
+}: MultiSelectListFilterContentProps) {
+    const {translate, localeCompare} = useLocalize();
     const shouldReturnTripRooms = useShouldReturnTripRooms(type);
+    // Violation types outside the default list are offered only while selected, so keep the ones selected on open to let people re-check them before applying
+    const [initialValue] = useState(value as string[]);
 
     if (baseFilterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.HAS) {
         return (
             <HasMultiSelectListFilterContent
                 value={value}
                 type={type}
+                violationNames={violationNames}
                 selectionListStyle={selectionListStyle}
                 footer={footer}
                 onChange={onChange}
@@ -154,7 +173,10 @@ function MultiSelectListFilterContent({baseFilterKey, value = [], type = CONST.S
         );
     }
 
-    const items = getMultiSelectFilterOptions(baseFilterKey, type, translate, undefined, undefined, shouldReturnTripRooms);
+    const items =
+        baseFilterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.VIOLATION || baseFilterKey === CONST.SEARCH.SYNTAX_ROOT_KEYS.EXCLUDED_VIOLATIONS
+            ? getViolationFilterOptions(translate, localeCompare, [...initialValue, ...(value as string[])])
+            : getMultiSelectFilterOptions(baseFilterKey, type, translate, undefined, shouldReturnTripRooms);
     const selectedValues = shouldReturnTripRooms && baseFilterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.STATUS ? normalizeTripStatuses(value as string[]) : (value as string[]);
     const multiSelectValues = items.filter((item) => selectedValues.includes(item.value));
 
@@ -164,6 +186,7 @@ function MultiSelectListFilterContent({baseFilterKey, value = [], type = CONST.S
             value={multiSelectValues}
             selectionListStyle={selectionListStyle}
             isNegatable={isFilterNegatable(baseFilterKey)}
+            isSearchable={items.length >= CONST.STANDARD_LIST_ITEM_LIMIT}
             footer={footer}
             onChange={(selectedItems) => {
                 onChange(selectedItems.map((item) => item.value));
@@ -177,6 +200,7 @@ function ListFilterContent({
     value,
     isNegated,
     type,
+    violationNames,
     policyID,
     style,
     selectionListTextInputStyle: selectionListTextInputStyleProp,
@@ -188,7 +212,11 @@ function ListFilterContent({
     onNegationChange,
 }: ListFilterContentProps) {
     const styles = useThemeStyles();
+    const {translate} = useLocalize();
     const isFilterKeyNegatable = isFilterNegatable(baseFilterKey);
+    // Only violation-stage selections need to stay positive; other Has values can still be negated.
+    const isNegationDisabled =
+        baseFilterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.HAS && !!violationNames?.length && !isNegated && hasValuesIncludeViolationFilter(Array.isArray(value) ? value : undefined);
     const selectionListTextInputStyle = [selectionListTextInputStyleProp, isFilterKeyNegatable && styles.pt2];
 
     let content;
@@ -282,6 +310,10 @@ function ListFilterContent({
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.IS:
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPENSE_TYPE:
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.RECEIPT_TYPE:
+        case CONST.SEARCH.SYNTAX_FILTER_KEYS.VIOLATION:
+        case CONST.SEARCH.SYNTAX_ROOT_KEYS.EXCLUDED_VIOLATIONS:
+        case CONST.SEARCH.SYNTAX_FILTER_KEYS.TRAVEL_TYPE:
+        case CONST.SEARCH.SYNTAX_FILTER_KEYS.TRAVEL_PLATFORM:
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.WITHDRAWAL_STATUS:
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.PAID_STATUS:
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.STATUS: {
@@ -291,6 +323,7 @@ function ListFilterContent({
                     baseFilterKey={baseFilterKey}
                     value={typeof value === 'object' ? value : undefined}
                     type={type}
+                    violationNames={isNegated ? undefined : violationNames}
                     selectionListStyle={selectionListStyle}
                     footer={footer}
                     onChange={onChange}
@@ -343,6 +376,7 @@ function ListFilterContent({
             style={style}
             baseFilterKey={baseFilterKey}
             isNegated={isNegated}
+            negationDisabledTooltip={isNegationDisabled ? translate('search.filters.notAvailableWithViolationFilter') : undefined}
             onNegationChange={onNegationChange}
         >
             {content}

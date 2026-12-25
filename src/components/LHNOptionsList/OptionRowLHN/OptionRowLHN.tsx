@@ -2,7 +2,7 @@ import type {OptionRowLHNProps} from '@components/LHNOptionsList/types';
 
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import React from 'react';
+import React, {useId} from 'react';
 import {View} from 'react-native';
 
 import OptionRow from './OptionRow';
@@ -17,14 +17,17 @@ function OptionRowLHN({
     hasDraftComment,
     testID,
     shouldShowMarkAsDoneCopy,
+    shouldUseFlatNavigationBar = false,
 }: OptionRowLHNProps) {
     const styles = useThemeStyles();
-    const {setHovered, sidebarInnerRowStyle, contentContainerStyles, avatarBackgroundColor} = useOptionRowChrome({
+    const {setHovered, sidebarInnerRowStyle, contentContainerStyles, avatarBackgroundColor, selectedStyle, hoveredStyle} = useOptionRowChrome({
         isOptionFocused,
         viewMode,
+        shouldUseFlatNavigationBar,
     });
 
     const brickRoadIndicator = optionItem.brickRoadIndicator;
+    const previewID = useId();
 
     return (
         <OptionRow.OfflineWrapper
@@ -35,11 +38,14 @@ function OptionRowLHN({
                 <OptionRow.Pressable
                     optionItem={optionItem}
                     isOptionFocused={isOptionFocused}
+                    selectedStyle={selectedStyle}
+                    hoveredStyle={hoveredStyle}
                     onSelectRow={onSelectRow}
                     onLayout={onLayout}
                     onHoverIn={() => setHovered(true)}
                     onHoverOut={() => setHovered(false)}
                     shouldShowMarkAsDoneCopy={shouldShowMarkAsDoneCopy}
+                    previewNativeID={previewID}
                 >
                     <View style={sidebarInnerRowStyle}>
                         <View style={[styles.flexRow, styles.alignItemsCenter]}>
@@ -60,6 +66,7 @@ function OptionRowLHN({
                                 <OptionRow.Subtitle
                                     optionItem={optionItem}
                                     viewMode={viewMode}
+                                    previewNativeID={previewID}
                                 />
                             </View>
                             <OptionRow.DescriptiveText optionItem={optionItem} />

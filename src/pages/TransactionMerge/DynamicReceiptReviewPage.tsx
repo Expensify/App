@@ -1,8 +1,7 @@
 import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView';
 import Button from '@components/Button';
 import FixedFooter from '@components/FixedFooter';
-import FullScreenLoadingIndicator from '@components/FullscreenLoadingIndicator';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
 import Text from '@components/Text';
@@ -28,7 +27,6 @@ import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 import type {Transaction} from '@src/types/onyx';
 import type {Receipt} from '@src/types/onyx/Transaction';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import React from 'react';
 import {View} from 'react-native';
@@ -44,7 +42,7 @@ function DynamicReceiptReviewPage({route}: DynamicReceiptReviewPageProps) {
     const {transactionID, isOnSearch} = route.params;
     const backPath = useDynamicBackPath(DYNAMIC_ROUTES.MERGE_TRANSACTION_RECEIPT.path);
 
-    const [mergeTransaction, mergeTransactionMetadata] = useOnyx(`${ONYXKEYS.COLLECTION.MERGE_TRANSACTION}${getNonEmptyStringOnyxID(transactionID)}`);
+    const [mergeTransaction] = useOnyx(`${ONYXKEYS.COLLECTION.MERGE_TRANSACTION}${getNonEmptyStringOnyxID(transactionID)}`);
     const {targetTransaction, sourceTransaction, targetTransactionPolicy, sourceTransactionPolicy} = useMergeTransactions({mergeTransaction});
 
     const transactions = [targetTransaction, sourceTransaction].filter((transaction): transaction is Transaction => !!transaction);
@@ -62,6 +60,7 @@ function DynamicReceiptReviewPage({route}: DynamicReceiptReviewPageProps) {
             targetTransaction,
             sourceTransaction,
             localeCompare,
+            translate,
             getCurrencyDecimals,
             [],
             targetTransactionPolicy,
@@ -76,10 +75,6 @@ function DynamicReceiptReviewPage({route}: DynamicReceiptReviewPageProps) {
         Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.MERGE_TRANSACTION_DETAILS.getRoute(transactionID, isOnSearch), backPath));
     };
 
-    if (isLoadingOnyxValue(mergeTransactionMetadata)) {
-        return <FullScreenLoadingIndicator />;
-    }
-
     return (
         <ScreenWrapper
             testID="ReceiptReviewPage"
@@ -87,12 +82,7 @@ function DynamicReceiptReviewPage({route}: DynamicReceiptReviewPageProps) {
             includeSafeAreaPaddingBottom
         >
             <FullPageNotFoundView shouldShow={!mergeTransaction}>
-                <HeaderWithBackButton
-                    title={translate('transactionMerge.receiptPage.header')}
-                    onBackButtonPress={() => {
-                        Navigation.goBack();
-                    }}
-                />
+                <HeaderWithBackButtonAndTitle title={translate('transactionMerge.receiptPage.header')} />
                 <ScrollView style={[styles.pv3, styles.ph5]}>
                     <View style={[styles.mb5]}>
                         <Text>{translate('transactionMerge.receiptPage.pageTitle')}</Text>
@@ -105,6 +95,7 @@ function DynamicReceiptReviewPage({route}: DynamicReceiptReviewPageProps) {
                 </ScrollView>
                 <FixedFooter>
                     <Button
+                        sentryLabel={CONST.SENTRY_LABEL.MERGE_EXPENSE.RECEIPT_REVIEW_CONTINUE_BUTTON}
                         variant={CONST.BUTTON_VARIANT.SUCCESS}
                         size={CONST.BUTTON_SIZE.LARGE}
                         onPress={handleContinue}

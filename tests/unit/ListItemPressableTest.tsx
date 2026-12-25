@@ -1,7 +1,7 @@
 import {fireEvent, render, screen} from '@testing-library/react-native';
 
 import ListItemComposed from '@components/SelectionList/ListItemComposed';
-import {useListItemHovered} from '@components/SelectionList/ListItemContext';
+import {ListItemOptionRoleContext, useListItemHovered} from '@components/SelectionList/ListItemContext';
 
 import useHover from '@hooks/useHover';
 
@@ -75,6 +75,60 @@ describe('ListItemPressable', () => {
         expect(screen.getByLabelText('Item text')).toBeTruthy();
     });
 
+    it.each([
+        ['selects a checkbox row, since the list Enter shortcut stands down while a checkbox is focused', CONST.ROLE.CHECKBOX, 1],
+        ['leaves an option row to the list Enter shortcut, so the row is not selected twice', undefined, 0],
+    ])('Enter on a focused row %s', (_case, accessibilityRole, expectedSelections) => {
+        // Given a row that leaves Enter to the list, as every row of a list with its Enter shortcut on does
+        const onSelectRow = jest.fn();
+        render(
+            <ListItemComposed
+                item={{keyForList: '1', text: 'Item text'}}
+                accessibilityRole={accessibilityRole}
+                canSelectMultiple={accessibilityRole === CONST.ROLE.CHECKBOX}
+                shouldPreventEnterKeySubmit
+                onSelectRow={onSelectRow}
+                shouldShowTooltip={false}
+                isFocused
+            />,
+        );
+
+        // When the browser turns Enter on the focused row into a press
+        fireEvent.press(screen.getByTestId(`${CONST.BASE_LIST_ITEM_TEST_ID}1`), {key: CONST.KEYBOARD_SHORTCUTS.ENTER.shortcutKey});
+
+        // Then only a checkbox row is selected by it
+        expect(onSelectRow).toHaveBeenCalledTimes(expectedSelections);
+    });
+
+    it.each([
+        ['selects the row when the row itself has focus', 'div', 1],
+        ['leaves Enter to a text field typed into inside the row', 'input', 0],
+        ['leaves Enter to a multiline text field typed into inside the row', 'textarea', 0],
+    ])('Enter handled by the row %s', (_case, targetTagName, expectedSelections) => {
+        // Given a row that handles Enter itself, as rows of a list with its Enter shortcut off do
+        const onSelectRow = jest.fn();
+        render(
+            <ListItemComposed
+                item={{keyForList: '1', text: 'Item text'}}
+                onSelectRow={onSelectRow}
+                shouldShowTooltip={false}
+                isFocused
+            />,
+        );
+
+        // When Enter reaches the row from the row or from a text field nested in it
+        const preventDefault = jest.fn();
+        fireEvent(screen.getByTestId(`${CONST.BASE_LIST_ITEM_TEST_ID}1`), 'keyDown', {
+            nativeEvent: {key: CONST.KEYBOARD_SHORTCUTS.ENTER.shortcutKey},
+            target: document.createElement(targetTagName),
+            preventDefault,
+        });
+
+        // Then the row takes the key only when it was not meant for the text field, so a textarea still gets its newline
+        expect(onSelectRow).toHaveBeenCalledTimes(expectedSelections);
+        expect(preventDefault).toHaveBeenCalledTimes(expectedSelections);
+    });
+
     it('should keep the button role for a navigational row when shouldUseOptionRole is false', () => {
         render(
             <ListItemComposed
@@ -98,6 +152,44 @@ describe('ListItemPressable', () => {
             />,
         );
         expect(screen.queryByRole(CONST.ROLE.BUTTON)).toBeNull();
+    });
+
+    it('should take the button role from a list whose rows are not options', () => {
+        // Given a row inside a list whose rows are not choices, which tells its rows through context
+        // When the row renders without a role preference of its own
+        render(
+            <ListItemOptionRoleContext.Provider value={false}>
+                <ListItemComposed
+                    item={{keyForList: '1', text: 'Item text'}}
+                    onSelectRow={() => {}}
+                    shouldShowTooltip={false}
+                    isFocused={false}
+                />
+            </ListItemOptionRoleContext.Provider>,
+        );
+
+        // Then it stays a button like its list expects, instead of becoming an option outside a listbox
+        expect(screen.getByRole(CONST.ROLE.BUTTON)).toBeTruthy();
+        expect(screen.queryByRole(CONST.ROLE.OPTION)).toBeNull();
+    });
+
+    it('should let the row prop override the role from its list', () => {
+        // Given a row that sets shouldUseOptionRole itself, like a Search row, inside a list that uses the option role
+        // When the row renders
+        render(
+            <ListItemOptionRoleContext.Provider value>
+                <ListItemComposed
+                    item={{keyForList: '1', text: 'Item text'}}
+                    shouldUseOptionRole={false}
+                    onSelectRow={() => {}}
+                    shouldShowTooltip={false}
+                    isFocused={false}
+                />
+            </ListItemOptionRoleContext.Provider>,
+        );
+
+        // Then the row's own preference wins, so rows rendered in a list that is not a SelectionList keep their role
+        expect(screen.getByRole(CONST.ROLE.BUTTON)).toBeTruthy();
     });
 
     it('should be presentational (not a button) when accessible is false, so nested controls stay reachable', () => {
@@ -127,6 +219,30 @@ describe('ListItemPressable', () => {
             />,
         );
         expect(screen.getByTestId(`${CONST.BASE_LIST_ITEM_TEST_ID}1`).props.accessibilityState).toEqual(expect.objectContaining({selected: true}));
+    });
+
+    it.each([
+        ['a checkbox row presses itself', CONST.ROLE.CHECKBOX, 1],
+        ['an option row leaves it to the list', undefined, 0],
+    ])('on Enter while the list owns the key, %s', (_case, accessibilityRole, expectedSelections) => {
+        // Given a row in a list whose Enter shortcut stands aside while a checkbox is focused
+        const onSelectRow = jest.fn();
+        render(
+            <ListItemComposed
+                item={{keyForList: '1', text: 'Item text'}}
+                accessibilityRole={accessibilityRole}
+                shouldPreventEnterKeySubmit
+                onSelectRow={onSelectRow}
+                shouldShowTooltip={false}
+                isFocused
+            />,
+        );
+
+        // When Enter presses the focused row
+        fireEvent.press(screen.getByTestId(`${CONST.BASE_LIST_ITEM_TEST_ID}1`), {key: CONST.KEYBOARD_SHORTCUTS.ENTER.shortcutKey});
+
+        // Then only the checkbox row selects itself, so an option row is not selected twice with the list's shortcut
+        expect(onSelectRow).toHaveBeenCalledTimes(expectedSelections);
     });
 
     it.each([

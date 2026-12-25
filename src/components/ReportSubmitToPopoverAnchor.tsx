@@ -3,6 +3,7 @@ import type {ReportSubmitToPopoverOpenOptions} from '@hooks/useReportSubmitToPop
 
 import CONST from '@src/CONST';
 import type {SearchTransactionAction} from '@src/types/onyx/SearchResults';
+import type ReportActionAttempt from '@src/types/ReportActionAttempt';
 import type AnchorAlignment from '@src/types/utils/AnchorAlignment';
 
 import type {ComponentRef, RefObject} from 'react';
@@ -61,6 +62,11 @@ function useOpenReportSubmitToPopover(): OpenReportSubmitToPopover {
     return useContext(ReportSubmitToPopoverContext);
 }
 
+/** Lets controls with their own measurable view share the submit-to popover anchor. */
+function useReportSubmitToPopoverAnchorRef() {
+    return useContext(ReportSubmitToPopoverAnchorRefContext);
+}
+
 /** Opens the shared Search submit-to popover for a report (e.g. bulk actions outside a list row). */
 function useOpenSearchReportSubmitToPopover() {
     const host = useContext(ReportSubmitToPopoverHostContext);
@@ -72,7 +78,7 @@ function useOpenSearchReportSubmitToPopover() {
 
 type ReportSubmitToPopoverRootProps = {
     reportID: string | undefined;
-    onSubmitSuccess?: () => void;
+    onSubmitSuccess?: (attempt?: ReportActionAttempt) => void;
     children: React.ReactNode;
     anchorAlignment?: AnchorAlignment;
 };
@@ -306,5 +312,6 @@ export {
     SEARCH_REPORT_SUBMIT_TO_POPOVER_ANCHOR_ALIGNMENT,
     useOpenReportSubmitToPopover,
     useOpenSearchReportSubmitToPopover,
+    useReportSubmitToPopoverAnchorRef,
     useSearchSubmitPopoverGuard,
 };

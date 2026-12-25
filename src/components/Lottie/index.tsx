@@ -12,22 +12,21 @@ import TransitionTracker from '@libs/Navigation/TransitionTracker';
 import CONST from '@src/CONST';
 import {useSplashScreenState} from '@src/SplashScreenStateContext';
 
-import type {AnimationObject, LottieViewProps} from 'lottie-react-native';
-import type {ForwardedRef} from 'react';
-
 import {NavigationContainerRefContext, NavigationContext} from '@react-navigation/native';
-import LottieView from 'lottie-react-native';
 import React, {useContext, useEffect, useRef, useState} from 'react';
-import {View} from 'react-native';
+
+import type {LottieViewProps, LottieViewRef} from './LottieView/types';
+
+import LottiePlaceholder from './LottiePlaceholder';
+import LottieView from './LottieView';
 
 type Props = {
-    ref?: ForwardedRef<LottieView | null>;
     source: DotLottieAnimation;
     shouldLoadAfterInteractions?: boolean;
 } & Omit<LottieViewProps, 'source'>;
 
 function Lottie({ref, source, webStyle, shouldLoadAfterInteractions, ...props}: Props) {
-    const animationRef = useRef<LottieView | null>(null);
+    const animationRef = useRef<LottieViewRef | null>(null);
     const appState = useAppState();
     const {splashScreenState} = useSplashScreenState();
     const styles = useThemeStyles();
@@ -36,29 +35,34 @@ function Lottie({ref, source, webStyle, shouldLoadAfterInteractions, ...props}: 
 
     useNetwork({onReconnect: () => setIsError(false)});
 
-    const [animationFile, setAnimationFile] = useState<string | AnimationObject | {uri: string}>();
-    const [isInteractionComplete, setIsInteractionComplete] = useState(false);
+    const [animationFile, setAnimationFile] = useState<LottieViewProps['source']>();
+    // A resize can release the initial wait, but narrowing again must not restart it.
+    const [isWaitingForInitialTransition, setIsWaitingForInitialTransition] = useState(!!shouldLoadAfterInteractions);
+    if (isWaitingForInitialTransition && !shouldLoadAfterInteractions) {
+        setIsWaitingForInitialTransition(false);
+    }
 
     useEffect(() => {
         setAnimationFile(source.file);
     }, [setAnimationFile, source.file]);
 
     useEffect(() => {
-        if (!shouldLoadAfterInteractions) {
+        if (!isWaitingForInitialTransition) {
             return;
         }
 
         const handle = TransitionTracker.runAfterTransitions({
-            callback: () => setIsInteractionComplete(true),
+            callback: () => setIsWaitingForInitialTransition(false),
         });
 
         return () => {
             handle.cancel();
         };
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
+    }, [isWaitingForInitialTransition]);
 
     const aspectRatioStyle = styles.aspectRatioLottie(source);
+    const animationStyle = [aspectRatioStyle, props.style];
+    const animationWebStyle = {...aspectRatioStyle, ...webStyle};
 
     const browser = getBrowser();
     const [hasNavigatedAway, setHasNavigatedAway] = React.useState(false);
@@ -105,18 +109,11 @@ function Lottie({ref, source, webStyle, shouldLoadAfterInteractions, ...props}: 
     // we'll just render an empty view as the fallback to prevent
     // 1. heavy rendering, see issues: https://github.com/Expensify/App/issues/34696 and https://github.com/Expensify/App/issues/47273
     // 2. lag on react navigation transitions, see issue: https://github.com/Expensify/App/issues/44812
-    if (
-        isError ||
-        appState.isBackground ||
-        !animationFile ||
-        hasNavigatedAway ||
-        splashScreenState !== CONST.BOOT_SPLASH_STATE.HIDDEN ||
-        (!isInteractionComplete && shouldLoadAfterInteractions)
-    ) {
+    if (isError || appState.isBackground || !animationFile || hasNavigatedAway || splashScreenState !== CONST.BOOT_SPLASH_STATE.HIDDEN || isWaitingForInitialTransition) {
         return (
-            <View
-                style={[aspectRatioStyle, props.style]}
-                testID={CONST.LOTTIE_VIEW_TEST_ID}
+            <LottiePlaceholder
+                style={animationStyle}
+                webStyle={animationWebStyle}
             />
         );
     }
@@ -137,8 +134,8 @@ function Lottie({ref, source, webStyle, shouldLoadAfterInteractions, ...props}: 
                 }
             }}
             autoPlay={props.autoPlay && !isReduceMotionEnabled}
-            style={[aspectRatioStyle, props.style]}
-            webStyle={{...aspectRatioStyle, ...webStyle}}
+            style={animationStyle}
+            webStyle={animationWebStyle}
             onAnimationFailure={() => setIsError(true)}
             testID={CONST.LOTTIE_VIEW_TEST_ID}
         />

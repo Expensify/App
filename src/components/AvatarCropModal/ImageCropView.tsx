@@ -5,6 +5,7 @@ import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import ControlSelection from '@libs/ControlSelection';
+import isHTMLElement from '@libs/isHTMLElement';
 
 import type IconAsset from '@src/types/utils/IconAsset';
 
@@ -77,7 +78,7 @@ function ImageCropView({imageUri = '', containerSize = 0, panGesture, maskImage,
     return (
         <GestureDetector gesture={panGesture}>
             <Animated.View
-                ref={(el: ComponentRef<typeof View> | null) => ControlSelection.blockElement(el as HTMLElement | null)}
+                ref={(el: ComponentRef<typeof View> | null) => ControlSelection.blockElement(isHTMLElement(el) ? el : null)}
                 style={[containerStyle, styles.imageCropContainer]}
             >
                 <Animated.Image

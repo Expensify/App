@@ -37,7 +37,7 @@ function renderFilter(key: SearchFilter['key'], value: SearchFilter['value']) {
         value,
         label: 'Filter',
         PopoverComponent: () => null,
-        sentryLabel: 'Search-Filter',
+        sentryLabel: CONST.SENTRY_LABEL.SEARCH.FILTER.CATEGORY,
         onClosePress: undefined,
     };
     return render(<SearchFilterBar item={item} />);
@@ -70,7 +70,7 @@ describe('SearchFilterBar value adapters', () => {
         const card12 = createMock<Card>({cardID: 12, bank: CONST.COMPANY_CARD.FEED_BANK_NAME.CSV, cardName: 'Card 12'});
         const card123 = createMock<Card>({cardID: 123, bank: CONST.COMPANY_CARD.FEED_BANK_NAME.CSV, cardName: 'Card 123'});
         const card456 = createMock<Card>({cardID: 456, bank: CONST.COMPANY_CARD.FEED_BANK_NAME.CSV, cardName: 'Card 456'});
-        await Onyx.merge(ONYXKEYS.DERIVED.PERSONAL_AND_WORKSPACE_CARD_LIST, {
+        await Onyx.merge(ONYXKEYS.CARD_LIST, {
             [String(card12.cardID)]: card12,
             [String(card123.cardID)]: card123,
             [String(card456.cardID)]: card456,

@@ -1,6 +1,6 @@
 import {useFullScreenLoaderActions} from '@components/FullScreenLoaderContext';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
-import PDFThumbnail from '@components/PDFThumbnail';
+import PDFThumbnail, {PDFBatchValidation} from '@components/PDFThumbnail';
 import Text from '@components/Text';
 import TextLink from '@components/TextLink';
 
@@ -8,10 +8,14 @@ import {getFileValidationErrorText, hasHeicOrHeifExtension, resizeImageIfNeeded,
 import type {FileValidationError} from '@libs/fileDownload/FileUtils';
 import convertHeicImage from '@libs/fileDownload/heicConverter';
 import Log from '@libs/Log';
+import ReceiptStorage from '@libs/ReceiptStorage';
+import adoptDerivedFile from '@libs/ReceiptStorage/adoptDerivedFile';
+import {isInDurableFolder} from '@libs/ReceiptStorage/durableFolder';
 import validateAttachmentFile from '@libs/validateAttachmentFile';
 
 import CONST from '@src/CONST';
 import type {FileObject} from '@src/types/utils/Attachment';
+import type {WebDataTransferItem} from '@src/types/utils/PlatformTypes';
 
 import {Str} from 'expensify-common';
 import React, {useEffect, useRef, useState} from 'react';
@@ -38,7 +42,16 @@ const sortFilesByOriginalOrder = (files: FileObject[], orderMap: Map<string, num
 
 const isImageFile = (file: FileObject) => !!hasHeicOrHeifExtension(file) || Str.isImage(file.name ?? '');
 
-function useFilesValidation(onFilesValidated: (files: FileObject[], dataTransferItems: DataTransferItem[]) => void) {
+function discardRejectedReceiptFile(file: FileObject | undefined) {
+    if (!file?.uri || !isInDurableFolder(file.uri)) {
+        return;
+    }
+    ReceiptStorage.discard(file.uri).catch((error: unknown) => {
+        Log.warn('[useFilesValidation] could not delete a rejected receipt file', {error: error instanceof Error ? error.message : String(error)});
+    });
+}
+
+function useFilesValidation(onFilesValidated: (files: FileObject[], dataTransferItems: WebDataTransferItem[]) => void | Promise<void>) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const {showConfirmModal} = useConfirmModal();
@@ -54,7 +67,7 @@ function useFilesValidation(onFilesValidated: (files: FileObject[], dataTransfer
     const validatedPDFs = useRef<FileObject[]>([]);
     const validFiles = useRef<FileObject[]>([]);
     const filesToValidate = useRef<FileObject[]>([]);
-    const dataTransferItemList = useRef<DataTransferItem[]>([]);
+    const dataTransferItemList = useRef<WebDataTransferItem[]>([]);
     const collectedErrors = useRef<FileValidationError[]>([]);
     const originalFileOrder = useRef<Map<string, number>>(new Map());
     const pendingAfterHide = useRef<() => void>(() => {});
@@ -132,7 +145,13 @@ function useFilesValidation(onFilesValidated: (files: FileObject[], dataTransfer
             return (
                 <Text>
                     {prompt}
-                    <TextLink href={CONST.BULK_UPLOAD_HELP_URL}> {translate('attachmentPicker.learnMoreAboutSupportedFiles')}</TextLink>
+                    <TextLink
+                        sentryLabel={CONST.SENTRY_LABEL.FILES_VALIDATION.SUPPORTED_FILES_LINK}
+                        href={CONST.BULK_UPLOAD_HELP_URL}
+                    >
+                        {' '}
+                        {translate('attachmentPicker.learnMoreAboutSupportedFiles')}
+                    </TextLink>
                 </Text>
             );
         }
@@ -142,6 +161,13 @@ function useFilesValidation(onFilesValidated: (files: FileObject[], dataTransfer
     const showErrorModal = async (error: FileValidationError, currentIndex: number, allErrors: FileValidationError[]) => {
         const fileValidationErrorText = getFileValidationErrorText(translate, error, {
             isValidatingReceipt: currentValidationState.current.isValidatingReceipts,
+        });
+
+        Log.info('[useFilesValidation] File validation error shown', true, {
+            error: error.error,
+            isValidatingReceipts: currentValidationState.current.isValidatingReceipts,
+            isValidatingMultipleFiles: currentValidationState.current.isValidatingMultipleFiles,
+            maxFileSize: CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE,
         });
 
         const result = await showConfirmModal({
@@ -235,7 +261,7 @@ function useFilesValidation(onFilesValidated: (files: FileObject[], dataTransfer
         }
     };
 
-    const validateAndResizeFiles = async (files: FileObject[], items: DataTransferItem[], validationState: ValidationState) => {
+    const validateAndResizeFiles = async (files: FileObject[], items: WebDataTransferItem[], validationState: ValidationState) => {
         if (files.length === 0) {
             return;
         }
@@ -305,38 +331,43 @@ function useFilesValidation(onFilesValidated: (files: FileObject[], dataTransfer
             for (const file of filesToConvert) {
                 // Convert sequentially to avoid the native memory pressure caused by processing multiple HEIC/DNG images in parallel.
                 // eslint-disable-next-line no-await-in-loop
-                await new Promise<void>((resolve) => {
+                const convertedFile = await new Promise<FileObject | undefined>((resolve) => {
                     convertHeicImage(file, {
-                        onSuccess: (convertedFile) => {
-                            if (validationState.isValidatingReceipts && convertedFile.size && convertedFile.size > CONST.API_ATTACHMENT_VALIDATIONS.RECEIPT_MAX_SIZE) {
-                                convertedFilesToResize.push(convertedFile);
-                                resolve();
-                                return;
-                            }
-
-                            if (!validationState.isValidatingReceipts && convertedFile.size && convertedFile.size > CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE) {
-                                collectedErrors.current.push({
-                                    error: CONST.FILE_VALIDATION_ERRORS.FILE_TOO_LARGE,
-                                    isValidatingMultipleFiles: validationState.isValidatingMultipleFiles,
-                                });
-                                resolve();
-                                return;
-                            }
-
-                            convertedFiles.push(convertedFile);
-                            updateFileOrderMapping(file, convertedFile);
-                            resolve();
-                        },
+                        onSuccess: resolve,
                         onError: () => {
                             Log.warn('Image conversion to JPEG failed, blocking file', {fileName: file.name});
                             collectedErrors.current.push({
                                 error: CONST.FILE_VALIDATION_ERRORS.IMAGE_CONVERSION_FAILED,
                                 isValidatingMultipleFiles: validationState.isValidatingMultipleFiles,
                             });
-                            resolve();
+                            resolve(undefined);
                         },
                     });
                 });
+
+                if (!convertedFile) {
+                    continue;
+                }
+
+                if (!validationState.isValidatingReceipts && convertedFile.size && convertedFile.size > CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE) {
+                    collectedErrors.current.push({
+                        error: CONST.FILE_VALIDATION_ERRORS.FILE_TOO_LARGE,
+                        isValidatingMultipleFiles: validationState.isValidatingMultipleFiles,
+                    });
+                    continue;
+                }
+
+                // Adopt before resizing, so the resize reads the kept file and adopting its output can delete that file.
+                // eslint-disable-next-line no-await-in-loop -- one file at a time, like the conversion above
+                const keptFile = await adoptDerivedFile(file, convertedFile, 'convert');
+                updateFileOrderMapping(file, keptFile);
+
+                if (validationState.isValidatingReceipts && keptFile.size && keptFile.size > CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE) {
+                    convertedFilesToResize.push(keptFile);
+                    continue;
+                }
+
+                convertedFiles.push(keptFile);
             }
 
             filesToResize.push(...convertedFilesToResize);
@@ -346,7 +377,9 @@ function useFilesValidation(onFilesValidated: (files: FileObject[], dataTransfer
         if (filesToResize.length > 0) {
             showLoader();
 
-            const toResizeResults = await Promise.allSettled(filesToResize.map((file) => resizeImageIfNeeded(file)));
+            const toResizeResults = await Promise.allSettled(
+                filesToResize.map((file) => resizeImageIfNeeded(file, CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE).then((resizedFile) => adoptDerivedFile(file, resizedFile, 'resize'))),
+            );
 
             for (const [index, result] of toResizeResults.entries()) {
                 if (result.status === 'fulfilled') {
@@ -354,6 +387,7 @@ function useFilesValidation(onFilesValidated: (files: FileObject[], dataTransfer
                     validNonPdfFiles.push(value);
                     updateFileOrderMapping(filesToResize.at(index), value);
                 } else {
+                    discardRejectedReceiptFile(filesToResize.at(index));
                     const errorMessage = result.reason instanceof Error ? result.reason.message : undefined;
                     if (errorMessage === CONST.FILE_VALIDATION_ERRORS.IMAGE_DIMENSIONS_TOO_LARGE) {
                         collectedErrors.current.push({
@@ -426,7 +460,7 @@ function useFilesValidation(onFilesValidated: (files: FileObject[], dataTransfer
         extendLoaderIfNeeded();
     };
 
-    const validateFiles = (files: FileObject[], items?: DataTransferItem[], validationOptions?: ValidationOptions) => {
+    const validateFiles = (files: FileObject[], items?: WebDataTransferItem[], validationOptions?: ValidationOptions) => {
         if (isValidatingFiles) {
             Log.warn('Files are already being validated. Please wait for the current validation to complete before calling `validateFiles` again.');
             return;
@@ -455,15 +489,11 @@ function useFilesValidation(onFilesValidated: (files: FileObject[], dataTransfer
         }
     };
 
-    // Validate the PDFs one at a time: every mounted PDFThumbnail is a full PDF.js document parse (its own
-    // worker + parsed document), so rendering the whole batch at once multiplies peak memory by the number of
-    // selected PDFs — the same batch-decode problem the sequential image validation above avoids — which can
-    // kill the WebContent process on memory-constrained mobile Safari and reload the tab. Each thumbnail
-    // advances validatedPDFCount when it settles (success/password/error), mounting the next one.
+    // Keep only one document open at a time to limit peak memory on mobile Safari.
     const pdfFileToValidate = pdfFilesToRender.at(validatedPDFCount);
+    const Validator = pdfFilesToRender.length > 1 ? PDFBatchValidation : PDFThumbnail;
     const PDFValidationComponent = pdfFileToValidate ? (
-        <PDFThumbnail
-            key={pdfFileToValidate.uri}
+        <Validator
             style={styles.invisiblePDF}
             previewSourceURL={pdfFileToValidate.uri ?? ''}
             onLoadSuccess={() => {

@@ -2,7 +2,7 @@ import ActivityIndicator from '@components/ActivityIndicator';
 import BlockingView from '@components/BlockingViews/BlockingView';
 import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView';
 import Button from '@components/Button';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import Icon from '@components/Icon';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
@@ -68,6 +68,7 @@ function AgentTemplateCard({template, avatarID, onAdd}: AgentTemplateCardProps) 
                     <Text style={[styles.textLabelSupporting, styles.lh16]}>{translate('newAgentPage.role')}</Text>
                 </View>
                 <Button
+                    sentryLabel={CONST.SENTRY_LABEL.NEW_AGENT_PAGE.TEMPLATE_ADD}
                     size={CONST.BUTTON_SIZE.SMALL}
                     onPress={onAdd}
                 >
@@ -122,6 +123,7 @@ function DynamicNewAgentPage({route}: DynamicNewAgentPageProps) {
 
     const buildCustomAgentButton = (
         <Button
+            sentryLabel={CONST.SENTRY_LABEL.NEW_AGENT_PAGE.BUILD_CUSTOM_AGENT}
             variant={CONST.BUTTON_VARIANT.SUCCESS}
             size={CONST.BUTTON_SIZE.LARGE}
             onPress={handleBuildCustomAgent}
@@ -194,7 +196,7 @@ function DynamicNewAgentPage({route}: DynamicNewAgentPageProps) {
             offlineIndicatorStyle={styles.mtAuto}
         >
             <FullPageNotFoundView shouldShow={!canWriteAgents}>
-                <HeaderWithBackButton
+                <HeaderWithBackButtonAndTitle
                     title={translate('newAgentPage.title')}
                     onBackButtonPress={() => Navigation.goBack(backPath)}
                 />

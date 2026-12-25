@@ -4,9 +4,10 @@ import type {TranslationPaths} from '@src/languages/types';
 import type {AnchorPosition} from '@src/styles';
 import type AnchorAlignment from '@src/types/utils/AnchorAlignment';
 import type IconAsset from '@src/types/utils/IconAsset';
-import type WithSentryLabel from '@src/types/utils/SentryLabel';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
+import type {WithRequiredSentryLabel} from '@src/types/utils/SentryLabel';
 
-import type {GestureResponderEvent, StyleProp, ViewStyle} from 'react-native';
+import type {StyleProp, ViewStyle} from 'react-native';
 
 type ThreeDotsMenuHandle = {
     hidePopoverMenu: () => void;
@@ -14,11 +15,17 @@ type ThreeDotsMenuHandle = {
 
     /** Re-measures the anchor of the open menu, for callers that know the anchor has moved */
     updateMenuPosition?: () => void;
+
+    /** Toggles the popover menu as if the trigger button were pressed */
+    onThreeDotsPress?: () => void;
 };
 
-type ThreeDotsMenuProps = WithSentryLabel & {
+type ThreeDotsMenuProps = WithRequiredSentryLabel & {
     /** Tooltip for the popup icon */
     iconTooltip?: TranslationPaths;
+
+    /** Screen reader name of the trigger, when it should say more than the tooltip, such as which card it belongs to */
+    accessibilityLabel?: string;
 
     /** icon for the popup trigger */
     icon?: IconAsset;
@@ -42,7 +49,10 @@ type ThreeDotsMenuProps = WithSentryLabel & {
     shouldChangeFillOnOpen?: boolean;
 
     testID?: string;
-    onIconPress?: (() => void) | ((e?: GestureResponderEvent | KeyboardEvent | undefined) => void);
+    onIconPress?: (() => void) | ((e?: PressEvent | undefined) => void);
+
+    /** Called once the menu has fully closed and its modal is gone from the screen */
+    onModalHide?: () => void;
 
     /** menuItems that'll show up on toggle of the popup menu */
     menuItems: PopoverMenuItem[];
@@ -65,7 +75,6 @@ type ThreeDotsMenuProps = WithSentryLabel & {
     isNested?: boolean;
 
     threeDotsMenuRef?: React.RefObject<ThreeDotsMenuHandle | null>;
-    isContainerFocused?: boolean;
 };
 
 type ThreeDotsMenuWithOptionalAnchorProps =

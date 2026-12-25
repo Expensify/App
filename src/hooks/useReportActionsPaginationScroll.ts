@@ -54,6 +54,8 @@ function useReportActionsPaginationScroll(options: UseReportActionsPaginationScr
         newerCursor,
         isLoadingOlderReportActions,
         isLoadingNewerReportActions,
+        hasLoadingOlderReportActionsError,
+        hasLoadingNewerReportActionsError,
         isOffline,
         canLoadOlder,
         canLoadNewer,
@@ -136,7 +138,7 @@ function useReportActionsPaginationScroll(options: UseReportActionsPaginationScr
         transitionHandlesRef.current.add(handle);
     };
 
-    const checkPaginationBoundaries = () => {
+    const checkPaginationBoundaries = (isDirectCheck: boolean) => {
         const latestArguments = latestArgumentsRef.current;
         const listState = latestArguments.listRef.current?.getState();
         if (!listState || listState.scrollLength <= 0) {
@@ -154,9 +156,10 @@ function useReportActionsPaginationScroll(options: UseReportActionsPaginationScr
             lastRequestedNewerCursorRef.current = undefined;
         }
 
-        // A failed page is retried only after the reader leaves that edge and comes back, not on every scroll event.
-        const canRetryOlderError = !wasNearOlderBoundaryRef.current;
-        const canRetryNewerError = !wasNearNewerBoundaryRef.current;
+        // Scheduled checks retry a failed page only after the reader left that edge, so a still list can't loop on errors.
+        // A direct check, such as a scroll event, asks again once per failure, because the error cleared that edge's last request.
+        const canRetryOlderError = isDirectCheck || !wasNearOlderBoundaryRef.current;
+        const canRetryNewerError = isDirectCheck || !wasNearNewerBoundaryRef.current;
 
         if (
             isNearOlderBoundary &&
@@ -190,7 +193,7 @@ function useReportActionsPaginationScroll(options: UseReportActionsPaginationScr
         wasNearNewerBoundaryRef.current = isNearNewerBoundary;
     };
 
-    const schedulePaginationBoundaryCheck = () => scheduleFrame(checkPaginationBoundaries);
+    const schedulePaginationBoundaryCheck = () => scheduleFrame(() => checkPaginationBoundaries(false));
     const cancelScheduledFramesEffect = useEffectEvent(cancelScheduledFrames);
     const schedulePaginationBoundaryCheckEffect = useEffectEvent(schedulePaginationBoundaryCheck);
 
@@ -213,6 +216,20 @@ function useReportActionsPaginationScroll(options: UseReportActionsPaginationScr
         lastRequestedNewerCursorRef.current = undefined;
         schedulePaginationBoundaryCheckEffect();
     }, [newerCursor]);
+
+    useEffect(() => {
+        if (!hasLoadingOlderReportActionsError) {
+            return;
+        }
+        lastRequestedOlderCursorRef.current = undefined;
+    }, [hasLoadingOlderReportActionsError]);
+
+    useEffect(() => {
+        if (!hasLoadingNewerReportActionsError) {
+            return;
+        }
+        lastRequestedNewerCursorRef.current = undefined;
+    }, [hasLoadingNewerReportActionsError]);
 
     useEffect(() => {
         const finishedLoadingOlder = wasLoadingOlderRef.current && !isLoadingOlderReportActions;
@@ -273,7 +290,7 @@ function useReportActionsPaginationScroll(options: UseReportActionsPaginationScr
     );
 
     return {
-        onScroll: checkPaginationBoundaries,
+        onScroll: () => checkPaginationBoundaries(true),
         onContentSizeChange: schedulePaginationBoundaryCheck,
     };
 }

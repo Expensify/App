@@ -700,6 +700,7 @@ describe('Check valid amount for IOU/Expense request', () => {
 
     test('Expense amount should be negative', () => {
         const expenseReport = ReportUtils.buildOptimisticExpenseReport({
+            personalDetailsByLogins: {},
             rules: undefined,
             getCurrencyDecimals: getCurrencyDecimalsLocal,
             chatReportID: '212',
@@ -874,6 +875,79 @@ describe('canApproveIOU', () => {
         // When checking if approve action is available while DEW approval is pending
         // Then it should return false because DEW is already processing an approval
         expect(ReportUtils.canApproveIOU(report, policy, reportMetadata, currentUserAccountID, [transaction])).toBe(false);
+    });
+
+    it('should return false when the only expense failed SmartScan with missing fields', async () => {
+        // Given a submitted expense report whose only expense failed SmartScan and has no amount
+        const report = createMock<Report>({
+            reportID: REPORT_ID,
+            type: CONST.REPORT.TYPE.EXPENSE,
+            ownerAccountID: currentUserAccountID,
+            stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+            statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+            managerID: currentUserAccountID,
+        });
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
+
+        const policy = createMock<Policy>({
+            type: CONST.POLICY.TYPE.TEAM,
+            approver: CURRENT_USER_EMAIL,
+            approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
+        });
+
+        const scanFailedTransaction = createMock<Transaction>({
+            reportID: `${REPORT_ID}`,
+            transactionID: '123',
+            iouRequestType: CONST.IOU.REQUEST_TYPE.SCAN,
+            receipt: {source: 'receipt.jpg', state: CONST.IOU.RECEIPT_STATE.SCAN_FAILED},
+            amount: 0,
+            merchant: 'Merchant',
+            created: '2025-01-01',
+        });
+
+        // When checking if approve action is available
+        // Then it should return false because there is nothing the approver can approve until the missing fields are filled in
+        expect(ReportUtils.canApproveIOU(report, policy, {}, currentUserAccountID, [scanFailedTransaction])).toBe(false);
+    });
+
+    it('should return true when a report mixes a complete expense with an expense that failed SmartScan', async () => {
+        // Given a submitted expense report with one complete expense and one expense that failed SmartScan
+        const report = createMock<Report>({
+            reportID: REPORT_ID,
+            type: CONST.REPORT.TYPE.EXPENSE,
+            ownerAccountID: currentUserAccountID,
+            stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+            statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+            managerID: currentUserAccountID,
+        });
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
+
+        const policy = createMock<Policy>({
+            type: CONST.POLICY.TYPE.TEAM,
+            approver: CURRENT_USER_EMAIL,
+            approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
+        });
+
+        const completeTransaction = createMock<Transaction>({
+            reportID: `${REPORT_ID}`,
+            transactionID: '123',
+            amount: 10,
+            merchant: 'Merchant',
+            created: '2025-01-01',
+        });
+        const scanFailedTransaction = createMock<Transaction>({
+            reportID: `${REPORT_ID}`,
+            transactionID: '456',
+            iouRequestType: CONST.IOU.REQUEST_TYPE.SCAN,
+            receipt: {source: 'receipt.jpg', state: CONST.IOU.RECEIPT_STATE.SCAN_FAILED},
+            amount: 0,
+            merchant: 'Merchant',
+            created: '2025-01-01',
+        });
+
+        // When checking if approve action is available
+        // Then it should return true because one expense that still needs fixing shouldn't block approving the complete one
+        expect(ReportUtils.canApproveIOU(report, policy, {}, currentUserAccountID, [completeTransaction, scanFailedTransaction])).toBe(true);
     });
 
     it('should return true for Submit workspace report when user is manager', async () => {
@@ -1215,61 +1289,6 @@ describe('getExistingTransactionID', () => {
             expect(updated?.unheldTotal).toBe(5000);
             expect(updated?.unheldReimbursableTotal).toBe(5000);
         });
-    });
-});
-
-describe('formatCurrentUserToAttendee', () => {
-    test('returns undefined when current user has no login or display name', () => {
-        const currentUser = {
-            accountID: 2840332,
-        };
-
-        expect(IOUUtils.formatCurrentUserToAttendee(currentUser)).toBeUndefined();
-    });
-
-    test('returns undefined when current user has only a display name', () => {
-        const currentUser = {
-            accountID: 2840332,
-            displayName: 'John Smith',
-        };
-
-        expect(IOUUtils.formatCurrentUserToAttendee(currentUser)).toBeUndefined();
-    });
-
-    test('uses login and display name when current user login exists', () => {
-        const currentUser = {
-            accountID: 2840332,
-            login: 'john.smith@example.com',
-            displayName: 'John Smith',
-        };
-
-        const attendees = IOUUtils.formatCurrentUserToAttendee(currentUser);
-
-        expect(attendees).toEqual([
-            {
-                email: 'john.smith@example.com',
-                displayName: 'John Smith',
-                avatarUrl: '',
-            },
-        ]);
-    });
-
-    test('uses session email when current user login is missing', () => {
-        const currentUser = {
-            accountID: 2840332,
-            email: 'john.smith@example.com',
-            displayName: '',
-        };
-
-        const attendees = IOUUtils.formatCurrentUserToAttendee(currentUser);
-
-        expect(attendees).toEqual([
-            {
-                email: 'john.smith@example.com',
-                displayName: 'john.smith@example.com',
-                avatarUrl: '',
-            },
-        ]);
     });
 });
 
@@ -1615,5 +1634,59 @@ describe('calculateDefaultReimbursable', () => {
 
         // Then the expense stays reimbursable, because the unrelated workspace's lock does not reach P2P expenses
         expect(result).toBe(true);
+    });
+});
+
+describe('canLeaveExpenseUnreported', () => {
+    it.each([CONST.IOU.TYPE.SUBMIT, CONST.IOU.TYPE.CREATE, CONST.IOU.TYPE.TRACK])('offers None while creating a %s expense', (iouType) => {
+        // Given an expense being created, which can start without a report
+        // When the report list asks whether to offer None
+        const canLeaveUnreported = IOUUtils.canLeaveExpenseUnreported(CONST.IOU.ACTION.CREATE, iouType, false, false);
+
+        // Then it is offered
+        expect(canLeaveUnreported).toBe(true);
+    });
+
+    it.each([
+        ['an expense being edited', CONST.IOU.ACTION.EDIT, CONST.IOU.TYPE.SUBMIT, false, false],
+        ['a tracked expense being submitted', CONST.IOU.ACTION.SUBMIT, CONST.IOU.TYPE.SUBMIT, false, false],
+        ['a split', CONST.IOU.ACTION.CREATE, CONST.IOU.TYPE.SPLIT, false, false],
+        ['an invoice', CONST.IOU.ACTION.CREATE, CONST.IOU.TYPE.INVOICE, false, false],
+        ['a per diem expense', CONST.IOU.ACTION.CREATE, CONST.IOU.TYPE.SUBMIT, true, false],
+        ['a time expense', CONST.IOU.ACTION.CREATE, CONST.IOU.TYPE.SUBMIT, false, true],
+    ] as const)('does not offer None for %s', (_label, action, iouType, isPerDiemRequest, isTimeRequest) => {
+        // Given an expense that can't be left off a report: it already exists, needs a report or only lives on a workspace
+        // When the report list asks whether to offer None
+        const canLeaveUnreported = IOUUtils.canLeaveExpenseUnreported(action, iouType, isPerDiemRequest, isTimeRequest);
+
+        // Then it isn't offered, so the list never shows a choice that would fail
+        expect(canLeaveUnreported).toBe(false);
+    });
+});
+
+describe('canCreateReportForExpense', () => {
+    const noWorkspace = {policyForMovingExpensesID: undefined, shouldSelectPolicy: false, isPerDiemRequest: false, isUnreportedManagedCardTransaction: false};
+
+    it('offers no new report without a workspace to make it on', () => {
+        // Given someone with no workspace the expense could go to
+        // When the report list asks whether to offer a new report
+        const canCreateReport = IOUUtils.canCreateReportForExpense(noWorkspace);
+
+        // Then it isn't offered, since there is nowhere to make it
+        expect(canCreateReport).toBe(false);
+    });
+
+    it.each([
+        ['a workspace to make it on', {policyForMovingExpensesID: 'policy1'}],
+        ['several workspaces to pick from', {shouldSelectPolicy: true}],
+        ['a per diem expense, which uses its own workspace', {isPerDiemRequest: true}],
+        ['a managed card expense, whose workspace the server picks', {isUnreportedManagedCardTransaction: true}],
+    ])('offers a new report with %s', (_label, overrides) => {
+        // Given a workspace for the new report, or one that is found later
+        // When the report list asks whether to offer a new report
+        const canCreateReport = IOUUtils.canCreateReportForExpense({...noWorkspace, ...overrides});
+
+        // Then it is offered
+        expect(canCreateReport).toBe(true);
     });
 });

@@ -1,24 +1,36 @@
 import type {ExtendedTargetedEvent} from '@components/SelectionList/ListItem/types';
 
 import useCopySelectionEvent from '@hooks/useCopySelectionEvent';
+import usePrevious from '@hooks/usePrevious';
+
+import {NO_PINNED_COLUMNS} from '@libs/SearchPinnedColumnsUtils';
 
 import CONST from '@src/CONST';
 
 import type {NativeSyntheticEvent} from 'react-native';
 
-import React from 'react';
+import React, {useLayoutEffect} from 'react';
 
 import type {SearchListItem} from './SearchList/ListItem/types';
 import type {CommonSearchViewProps, TransactionViewExtras} from './searchViewProps';
+import type {SearchColumnType} from './types';
 
 import useSearchListViewState from './hooks/useSearchListViewState';
+import {PinnedColumnsContext} from './PinnedColumnsContext';
 import AnimatedExitRow from './primitives/AnimatedExitRow';
 import SelectionTopBar from './primitives/SelectionTopBar';
 import BaseSearchList from './SearchList/BaseSearchList';
 import TransactionListItem from './SearchList/ListItem/TransactionListItem';
 import SearchListViewLayout from './SearchListViewLayout';
 
-type ExpenseFlatSearchViewProps = CommonSearchViewProps & TransactionViewExtras;
+type ExpenseFlatSearchViewProps = CommonSearchViewProps &
+    TransactionViewExtras & {
+        /** Shown left-pinned columns. Only views whose rows can hold pins get them, so a new two-axis view doesn't hold pins by accident. */
+        leftPinnedColumns?: SearchColumnType[];
+
+        /** Hash of the snapshot whose rows are currently displayed. */
+        resultsHash: number;
+    };
 
 const keyExtractor = (item: SearchListItem, index: number) => item.keyForList ?? `${index}`;
 
@@ -38,6 +50,7 @@ const isRowDeleted = (item: SearchListItem) => item.pendingAction === CONST.RED_
  */
 function ExpenseFlatSearchView({
     queryJSON,
+    resultsHash,
     data,
     columns,
     canSelectMultiple,
@@ -47,6 +60,7 @@ function ExpenseFlatSearchView({
     nonPersonalAndWorkspaceCards,
     policyCategories,
     policyTags,
+    leftPinnedColumns = NO_PINNED_COLUMNS.left,
     isMobileSelectionModeEnabled,
     SearchTableHeader: searchTableHeader,
     tableHeaderVisible,
@@ -84,6 +98,16 @@ function ExpenseFlatSearchView({
         handleSelectRow,
         scrollToListIndex,
     } = useSearchListViewState({data, isMobileSelectionModeEnabled, onSelectRow, shouldPreventLongPressRow: false});
+
+    const previousHash = usePrevious(queryJSON.hash);
+    const previousResultsHash = usePrevious(resultsHash);
+    useLayoutEffect(() => {
+        if (previousHash === queryJSON.hash && previousResultsHash === resultsHash) {
+            return;
+        }
+        // A reused list keeps its old offset, which could trigger page two as soon as the sorted first page arrives.
+        listRef.current?.scrollToOffset({offset: 0, animated: false});
+    }, [listRef, previousHash, previousResultsHash, queryJSON.hash, resultsHash]);
 
     // Flat lists have no group children to skip, so visibility is computed straight off the rendered rows.
     const isItemVisible = (item: SearchListItem) => !isRowDeleted(item) || isOffline;
@@ -147,44 +171,48 @@ function ExpenseFlatSearchView({
     ) : undefined;
 
     return (
-        <SearchListViewLayout
-            columns={columns}
-            type={type}
-            isActionColumnWide={isActionColumnWide}
-            columnSizeOptions={columnSizeOptions}
-            isHeaderVisible={!!searchTableHeader}
-            dataKey={data}
-            data={data}
-            nonPersonalAndWorkspaceCards={nonPersonalAndWorkspaceCards}
-            policyCategories={policyCategories}
-            policyTags={policyTags}
-            isKeyboardShown={isKeyboardShown}
-            safeAreaPaddingBottomStyle={safeAreaPaddingBottomStyle}
-            containerStyle={containerStyle}
-        >
-            <BaseSearchList
-                selectionTopBar={selectionTopBar}
+        <PinnedColumnsContext.Provider value={leftPinnedColumns}>
+            <SearchListViewLayout
+                shouldListScrollBothAxes
+                columns={[CONST.SEARCH.TABLE_ROW_SLOTS.SELECTION, ...columns, CONST.SEARCH.TABLE_ROW_SLOTS.ARROW]}
+                type={type}
+                isActionColumnWide={isActionColumnWide}
+                columnSizeOptions={columnSizeOptions}
+                isHeaderVisible={!!searchTableHeader}
+                dataKey={data}
                 data={data}
-                renderItem={renderItem}
-                onSelectRow={handleSelectRow}
-                keyExtractor={keyExtractor}
-                onScroll={onScroll}
-                onViewableItemsChanged={onViewableItemsChanged}
-                showsVerticalScrollIndicator={false}
-                ref={listRef}
-                columns={columns}
-                scrollToIndex={scrollToListIndex}
-                flattenedItemsLength={data.length}
-                onEndReached={onEndReached}
-                onEndReachedThreshold={0.75}
-                ListFooterComponent={ListFooterComponent}
-                onLayout={onLayout}
-                contentContainerStyle={contentContainerStyle}
-                newTransactions={newTransactions}
-                isAttendeesEnabledForMovingPolicy={isAttendeesEnabledForMovingPolicy}
                 nonPersonalAndWorkspaceCards={nonPersonalAndWorkspaceCards}
-            />
-        </SearchListViewLayout>
+                policyCategories={policyCategories}
+                policyTags={policyTags}
+                isKeyboardShown={isKeyboardShown}
+                safeAreaPaddingBottomStyle={safeAreaPaddingBottomStyle}
+                containerStyle={containerStyle}
+            >
+                <BaseSearchList
+                    selectionTopBar={selectionTopBar}
+                    data={data}
+                    resultsHash={resultsHash}
+                    renderItem={renderItem}
+                    onSelectRow={handleSelectRow}
+                    keyExtractor={keyExtractor}
+                    onScroll={onScroll}
+                    onViewableItemsChanged={onViewableItemsChanged}
+                    showsVerticalScrollIndicator={false}
+                    ref={listRef}
+                    columns={columns}
+                    scrollToIndex={scrollToListIndex}
+                    flattenedItemsLength={data.length}
+                    onEndReached={onEndReached}
+                    onEndReachedThreshold={0.75}
+                    ListFooterComponent={ListFooterComponent}
+                    onLayout={onLayout}
+                    contentContainerStyle={contentContainerStyle}
+                    newTransactions={newTransactions}
+                    isAttendeesEnabledForMovingPolicy={isAttendeesEnabledForMovingPolicy}
+                    nonPersonalAndWorkspaceCards={nonPersonalAndWorkspaceCards}
+                />
+            </SearchListViewLayout>
+        </PinnedColumnsContext.Provider>
     );
 }
 

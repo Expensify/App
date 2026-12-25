@@ -88,7 +88,7 @@ If you’re the new Workspace Admin, make sure reimbursements continue without i
 
 Once the shared bank account is verified by the new Workspace Admin, they can [revoke the previous admin’s access](https://help.expensify.com/articles/new-expensify/wallet-and-payments/Unshare-a-Business-Bank-Account) to maintain secure control.
 
-**Note:** If you can’t unshare the account because the previous admin is still the Expensify Card settlement account owner, contact Concierge or your Account Manager to update the ownership.
+**Note:** If you can’t unshare the account because the previous admin is still the Expensify Card settlement account owner, select **Account > Help > Talk to a human** to request an ownership update. If you have an assigned account manager, you can contact them directly instead.
 
 ---
 
@@ -96,10 +96,10 @@ Once the shared bank account is verified by the new Workspace Admin, they can [r
 
 As the new Workspace Admin, check that all integrations are reconnected under your integration system login.
 
-1. In the navigation tabs (on the left on web, and at the bottom on mobile), go to **Workspaces > [Workspace Name] > Accounting**.
-2. Select the three dots **(⋮)** next to the integration name.
-3. Choose **Disconnect**
-4. Choose **Connect** to reconnect the integration under your own login credentials.
+1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Workspaces > [workspace name] > Connections**.
+2. Select **Configure** next to the integration name.
+3. Select **More (⋮)**, then select **Disconnect**.
+4. Select the integration again to reconnect it under your own login credentials.
 
 ---
 
@@ -150,5 +150,3 @@ Yes. A verified business bank account can be shared with multiple Workspace Admi
 - **Domain Admins** manage company-wide permissions like SAML. 
 
 If you’re unsure which role applies to you, check your permissions under **Workspaces** or the **Domains** tab.
-
-

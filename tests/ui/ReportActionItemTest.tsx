@@ -1,4 +1,4 @@
-import {act, fireEvent, render, screen} from '@testing-library/react-native';
+import {act, fireEvent, render, screen, waitFor} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
 import {CurrencyListContextProvider} from '@components/CurrencyListContextProvider';
@@ -12,7 +12,10 @@ import {PlaybackContextProvider} from '@components/VideoPlayerContexts/PlaybackC
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {openLink} from '@libs/actions/Link';
+import * as API from '@libs/API';
+import {SIDE_EFFECT_REQUEST_COMMANDS} from '@libs/API/types';
 import DateUtils from '@libs/DateUtils';
+import Navigation from '@libs/Navigation/Navigation';
 import {setHasRadio} from '@libs/NetworkState';
 import Parser from '@libs/Parser';
 import {getIOUActionForReportID} from '@libs/ReportActionsUtils';
@@ -25,20 +28,24 @@ import ReportActionItemParentAction from '@pages/inbox/report/ReportActionItemPa
 
 import colors from '@styles/theme/colors';
 
+import {onModalDidClose} from '@userActions/Modal';
+import * as ReportActions from '@userActions/Report';
+
 import type CONFIGType from '@src/CONFIG';
 import type CONSTType from '@src/CONST';
 import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
 import * as ReportActionUtils from '@src/libs/ReportActionsUtils';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {BankAccountList, DecisionName, Report, ReportAction} from '@src/types/onyx';
+import ROUTES from '@src/ROUTES';
+import type {BankAccountList, DecisionName, Report, ReportAction, Transaction} from '@src/types/onyx';
 import type {OriginalMessage} from '@src/types/onyx/ReportAction';
 import type ReportActionName from '@src/types/onyx/ReportActionName';
 
 import {PortalProvider} from '@gorhom/portal';
 import * as NativeNavigation from '@react-navigation/native';
 import React from 'react';
-import {StyleSheet} from 'react-native';
+import {Linking, StyleSheet} from 'react-native';
 import Onyx from 'react-native-onyx';
 
 import createMock from '../utils/createMock';
@@ -50,7 +57,7 @@ jest.mock('@react-navigation/native');
 
 // Stub `@libs/actions/Link` without spreading `requireActual` — its transitive Navigation/ReportUtils
 // chain races with the lightweight `useOnyx → SearchContext` import path and can hand consumers
-// (e.g. ReportActionItemMessageWithExplain) the real `openLink` reference before the mock factory
+// (e.g. AnchorRenderer) the real `openLink` reference before the mock factory
 // finishes wiring up. Reimplement only the URL helpers AnchorRenderer needs for internal-link detection.
 jest.mock('@libs/actions/Link', () => {
     const Url = jest.requireActual<typeof UrlType>('@libs/Url');
@@ -74,7 +81,7 @@ jest.mock('@libs/actions/Link', () => {
                 Url.hasSameExpensifyOrigin(href, CONSTreal.STAGING_NEW_EXPENSIFY_URL) ||
                 Url.hasSameExpensifyOrigin(href, CONSTreal.QA_NEW_EXPENSIFY_URL) ||
                 href.startsWith(CONSTreal.DEV_NEW_EXPENSIFY_URL)) &&
-                !CONSTreal.PATHS_TO_TREAT_AS_EXTERNAL.find((p) => attrPath.startsWith(p))
+                !CONSTreal.PATHS_TO_TREAT_AS_EXTERNAL.some((p) => attrPath.startsWith(p))
                 ? attrPath
                 : '';
         },
@@ -93,6 +100,11 @@ jest.mock('@libs/actions/Link', () => {
 });
 
 jest.mock('@hooks/useCardFeedsForDisplay', () => jest.fn(() => ({defaultCardFeed: null, cardFeedsByPolicy: {}})));
+
+jest.mock('@pages/inbox/report/AnimatedEmptyStateBackground', () => {
+    const RN = jest.requireActual<Record<string, React.ComponentType<{testID?: string}>>>('react-native');
+    return () => <RN.View testID="animated-bg" />;
+});
 
 const ACTOR_ACCOUNT_ID = 123456789;
 const actorEmail = 'test@test.com';
@@ -187,7 +199,7 @@ describe('ReportActionItem', () => {
             const senderAccountID = 321;
             const bill: Report = {
                 reportID: '9876',
-                type: CONST.REPORT.UNSUPPORTED_TYPE.BILL,
+                type: CONST.REPORT.TYPE.BILL,
                 ownerAccountID: ACTOR_ACCOUNT_ID,
                 managerID: 789,
                 billSenderAccountID: senderAccountID,
@@ -272,8 +284,8 @@ describe('ReportActionItem', () => {
         });
 
         it.each([
-            [CONST.REPORT.UNSUPPORTED_TYPE.BILL, CONST.REPORT.ACTIONS.TYPE.CREATED, 'created this bill on behalf of sender1@sender.com'],
-            [CONST.REPORT.UNSUPPORTED_TYPE.BILL, CONST.REPORT.ACTIONS.TYPE.SUBMITTED, 'sent this bill to receiver@receiver.com'],
+            [CONST.REPORT.TYPE.BILL, CONST.REPORT.ACTIONS.TYPE.CREATED, 'created this bill on behalf of sender1@sender.com'],
+            [CONST.REPORT.TYPE.BILL, CONST.REPORT.ACTIONS.TYPE.SUBMITTED, 'sent this bill to receiver@receiver.com'],
             [CONST.REPORT.TYPE.INVOICE, CONST.REPORT.ACTIONS.TYPE.CREATED, 'created this invoice on behalf of sender1@sender.com'],
             [CONST.REPORT.TYPE.INVOICE, CONST.REPORT.ACTIONS.TYPE.SUBMITTED, 'sent this invoice to receiver@receiver.com'],
         ] as const)('uses the submission emails when personal details omit names for %s %s', async (type, actionName, message) => {
@@ -360,6 +372,99 @@ describe('ReportActionItem', () => {
             expect(screen.getByText('Sender')).toBeOnTheScreen();
             expect(screen.queryByText(/created this invoice on behalf of/)).not.toBeOnTheScreen();
             expect(screen.queryByText(/sent this invoice to/)).not.toBeOnTheScreen();
+        });
+
+        it.each([
+            ['hides the inline report header when a single-expense bill uses table view', [CONST.BETAS.SINGLE_EXPENSE_TABLE_VIEW], CONST.REPORT_LAYOUT.SINGLE_EXPENSE_VIEW.TABLE, false],
+            ['shows the inline report header when a single-expense bill uses expense view', [CONST.BETAS.SINGLE_EXPENSE_TABLE_VIEW], CONST.REPORT_LAYOUT.SINGLE_EXPENSE_VIEW.EXPENSE, true],
+            ['shows the inline report header when the single-expense table view beta is off', [], CONST.REPORT_LAYOUT.SINGLE_EXPENSE_VIEW.TABLE, true],
+        ] as const)('%s', async (_label, betas, viewPreference, shouldRenderHeader) => {
+            // Given a bill with one transaction, where the table view renders its own report header above the action list.
+            const senderAccountID = 321;
+            const bill: Report = {
+                reportID: '9884',
+                type: CONST.REPORT.TYPE.BILL,
+                ownerAccountID: ACTOR_ACCOUNT_ID,
+                managerID: 789,
+                billSenderAccountID: senderAccountID,
+            };
+            const transaction = createMock<Transaction>({
+                transactionID: '988401',
+                reportID: bill.reportID,
+            });
+            const createdAction = {
+                ...createReportAction(CONST.REPORT.ACTIONS.TYPE.CREATED, {}),
+                reportActionID: '12344',
+                reportID: bill.reportID,
+                created: '2025-07-12 08:03:17.653',
+            };
+            await act(async () => {
+                await Onyx.set(ONYXKEYS.BETAS, [...betas]);
+                await Onyx.set(ONYXKEYS.NVP_SINGLE_EXPENSE_REPORT_VIEW, viewPreference);
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${bill.reportID}`, bill);
+                await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`, transaction);
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${bill.reportID}`, {[createdAction.reportActionID]: createdAction});
+                await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+                    [ACTOR_ACCOUNT_ID]: {accountID: ACTOR_ACCOUNT_ID, displayName: 'Receiver'},
+                    [senderAccountID]: {accountID: senderAccountID, displayName: 'Sender'},
+                    [CONST.ACCOUNT_ID.CONCIERGE]: {accountID: CONST.ACCOUNT_ID.CONCIERGE, displayName: 'Concierge', login: CONST.EMAIL.CONCIERGE},
+                });
+            });
+
+            // When NewDot renders the bill creation row with the selected table view preference.
+            renderItemWithAction(createdAction, false, bill);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the bill creation history stays visible, while the inline report header appears only outside table view.
+            expect(screen.getByText('created this bill on behalf of Sender')).toBeOnTheScreen();
+            if (shouldRenderHeader) {
+                expect(screen.getByTestId('animated-bg')).toBeOnTheScreen();
+            } else {
+                expect(screen.queryByTestId('animated-bg')).not.toBeOnTheScreen();
+            }
+        });
+
+        it('keeps the inline report header for a single-expense invoice linked to a bill when table view is selected', async () => {
+            // Given an invoice with one transaction linked to a bill, which stays in expense view even when the table view preference is enabled.
+            const senderAccountID = 321;
+            const invoice: Report = {
+                reportID: '9885',
+                type: CONST.REPORT.TYPE.INVOICE,
+                ownerAccountID: senderAccountID,
+                managerID: ACTOR_ACCOUNT_ID,
+            };
+            const transaction = createMock<Transaction>({
+                transactionID: '988501',
+                reportID: invoice.reportID,
+            });
+            const createdAction = {
+                ...createReportAction(CONST.REPORT.ACTIONS.TYPE.CREATED, {}),
+                reportActionID: '12344',
+                reportID: invoice.reportID,
+                actorAccountID: senderAccountID,
+                created: '2025-07-12 08:03:17.653',
+            };
+            await act(async () => {
+                await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.SINGLE_EXPENSE_TABLE_VIEW]);
+                await Onyx.set(ONYXKEYS.NVP_SINGLE_EXPENSE_REPORT_VIEW, CONST.REPORT_LAYOUT.SINGLE_EXPENSE_VIEW.TABLE);
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${invoice.reportID}`, invoice);
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${invoice.reportID}`, {billID: 9886});
+                await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`, transaction);
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${invoice.reportID}`, {[createdAction.reportActionID]: createdAction});
+                await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+                    [ACTOR_ACCOUNT_ID]: {accountID: ACTOR_ACCOUNT_ID, displayName: 'Receiver'},
+                    [senderAccountID]: {accountID: senderAccountID, displayName: 'Sender'},
+                    [CONST.ACCOUNT_ID.CONCIERGE]: {accountID: CONST.ACCOUNT_ID.CONCIERGE, displayName: 'Concierge', login: CONST.EMAIL.CONCIERGE},
+                });
+            });
+
+            // When NewDot renders the invoice creation row with the table view preference enabled.
+            renderItemWithAction(createdAction, false, invoice);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then both the inline report header and the invoice creation history stay visible.
+            expect(screen.getByText('created this invoice on behalf of Sender')).toBeOnTheScreen();
+            expect(screen.getByTestId('animated-bg')).toBeOnTheScreen();
         });
     });
 
@@ -1173,11 +1278,16 @@ describe('ReportActionItem', () => {
             const workspaceRulesLink = screen.getByText('workspace rules');
             expect(workspaceRulesLink).toBeOnTheScreen();
 
-            fireEvent.press(workspaceRulesLink);
+            const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue();
+            try {
+                fireEvent.press(workspaceRulesLink);
 
-            expect(openLink).toHaveBeenCalledTimes(1);
-            // Without areRulesEnabled on policy, the link points to the help URL
-            expect(openLink).toHaveBeenCalledWith(CONST.CONFIGURE_EXPENSE_REPORT_RULES_HELP_URL, expect.any(String), false, undefined);
+                // Without areRulesEnabled on policy, the link points to the help URL, which opens like any public link in chat
+                expect(openURL).toHaveBeenCalledTimes(1);
+                expect(openURL).toHaveBeenCalledWith(CONST.CONFIGURE_EXPENSE_REPORT_RULES_HELP_URL);
+            } finally {
+                openURL.mockRestore();
+            }
         });
     });
 
@@ -1681,6 +1791,25 @@ describe('ReportActionItem', () => {
             ).toBeOnTheScreen();
         });
 
+        it('names a user mention by its visible text rather than by its profile route', async () => {
+            // Given an action whose message mentions a user by account ID
+            const action = createReportAction(CONST.REPORT.ACTIONS.TYPE.AGENT_PROMPT_UPDATED, {
+                previousPrompt: 'Categorize coffee as Meals.',
+                newPrompt: 'Categorize coffee as Meals and taxi trips as Travel.',
+                updatedByAccountID: ACTOR_ACCOUNT_ID,
+                updatedBy: actorEmail,
+            });
+            action.message = [];
+
+            // When the action renders
+            renderItemWithAction(action);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the mention link is announced as the mention the user sees, since a route path means nothing when read aloud
+            expect(screen.getByLabelText(`@${actorEmail}`)).toBeOnTheScreen();
+            expect(screen.queryByLabelText(new RegExp(`/a/${ACTOR_ACCOUNT_ID}`))).toBeNull();
+        });
+
         it('DELETED_TRANSACTION action shows deleted transaction message', async () => {
             const action = createReportAction(CONST.REPORT.ACTIONS.TYPE.DELETED_TRANSACTION, {
                 amount: 1500,
@@ -1747,6 +1876,26 @@ describe('ReportActionItem', () => {
 
             expect(screen.getByText(/Amazon/)).toBeOnTheScreen();
         });
+
+        it('ACTIONABLE_CARD_FRAUD_TRANSACTION_APPROVAL action shows the declined transaction message', async () => {
+            // Given a Concierge message about a transaction declined on suspicion of fraud
+            const action = createReportAction(CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_CARD_FRAUD_TRANSACTION_APPROVAL, {
+                transactionID: '1',
+                amount: 4000,
+                currency: 'USD',
+                merchant: 'Amazon',
+                created: '2026-11-03 10:00:00',
+                lastFourPAN: '1234',
+                cardID: 1,
+            });
+
+            // When the message is rendered in the chat
+            renderItemWithAction(action);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then it names the merchant and amount and says why the transaction was declined, so the user knows what to review
+            expect(screen.getByText('A transaction from Amazon ($40.00) has been declined due to fraud suspicion.')).toBeOnTheScreen();
+        });
     });
 
     describe('IOU PAY actions', () => {
@@ -1783,6 +1932,48 @@ describe('ReportActionItem', () => {
             await waitForBatchedUpdatesWithAct();
 
             expect(screen.getByText(/paid with Expensify/i)).toBeOnTheScreen();
+        });
+
+        it('IOU PAY through Wise links to the payment details', async () => {
+            // Given a bank account payment that Wise has created the transfer for, so the backend added its final amounts
+            const action = createReportAction(CONST.REPORT.ACTIONS.TYPE.IOU, {
+                type: CONST.IOU.REPORT_ACTION_TYPE.PAY,
+                paymentType: CONST.IOU.PAYMENT_TYPE.VBBA,
+                amount: 10000,
+                currency: CONST.CURRENCY.USD,
+                creditedAmount: 7743,
+                creditedCurrency: CONST.CURRENCY.GBP,
+                fee: 129,
+                rate: 0.7743,
+                debitedAmount: 10129,
+            });
+
+            // When the paid message is rendered in its report
+            renderItemWithAction(action, false, createMock<Report>({reportID: '1'}));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then View details follows it, since the payment details have every amount to show
+            expect(screen.getByText(translateLocal('iou.viewDetails'))).toBeOnTheScreen();
+        });
+
+        it('IOU PAY through Corpay has no link to the payment details', async () => {
+            // Given a cross-border payment with only the employee's amount and currency, as Corpay records it
+            const action = createReportAction(CONST.REPORT.ACTIONS.TYPE.IOU, {
+                type: CONST.IOU.REPORT_ACTION_TYPE.PAY,
+                paymentType: CONST.IOU.PAYMENT_TYPE.VBBA,
+                amount: 10000,
+                currency: CONST.CURRENCY.USD,
+                creditedAmount: 7743,
+                creditedCurrency: CONST.CURRENCY.GBP,
+            });
+
+            // When the paid message is rendered in its report
+            renderItemWithAction(action, false, createMock<Report>({reportID: '1'}));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the message shows without View details, since there are no fees or rate to show behind it
+            expect(screen.getByText(/paid £77.43/i)).toBeOnTheScreen();
+            expect(screen.queryByText(translateLocal('iou.viewDetails'))).toBeNull();
         });
     });
 
@@ -2133,6 +2324,43 @@ describe('ReportActionItem', () => {
             await waitForBatchedUpdatesWithAct();
 
             expect(screen.getByText(/Chase Visa connection has been broken for 30 days/)).toBeOnTheScreen();
+        });
+
+        it('COMPANY_CARD_CONNECTION_BROKEN_30_DAYS action shows the bank name when the feed has no custom name', async () => {
+            // Given a reminder for a feed that had no custom name, so the saved feed name is the bank itself
+            const action = createReportAction(CONST.REPORT.ACTIONS.TYPE.COMPANY_CARD_CONNECTION_BROKEN_30_DAYS, {
+                feedName: CONST.COMPANY_CARD.FEED_BANK_NAME.CHASE,
+                bank: CONST.COMPANY_CARD.FEED_BANK_NAME.CHASE,
+                policyID: 'pol123',
+            });
+
+            // When the reminder is shown
+            renderItemWithAction(action);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then it names the feed the way the company cards page does, not by the bank
+            expect(screen.getByText(/The Chase connection has been broken for 30 days/)).toBeOnTheScreen();
+            expect(screen.queryByText(/oauth\.chase\.com/)).not.toBeOnTheScreen();
+        });
+
+        it('COMPANY_CARD_CONSENT_EXPIRING action', async () => {
+            // Given an upcoming consent-expiry warning for an Amex company card feed
+            const action = createReportAction(CONST.REPORT.ACTIONS.TYPE.COMPANY_CARD_CONSENT_EXPIRING, {
+                policyID: 'pol123',
+                bank: 'oauth.americanexpressfdx.com 1001',
+                feedName: 'American Express Business',
+                consentGrantedAt: 1790000000,
+                consentExpiresAt: 1797776000,
+                warningDaysBeforeExpiry: 14,
+            });
+
+            // When the warning is displayed in the admins room
+            renderItemWithAction(action);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then it explains the upcoming expiry and offers the workspace connection link
+            expect(screen.getByText(/American Express Business card connection will need renewed consent in two weeks/)).toBeOnTheScreen();
+            expect(screen.getByText(/Reconnect the card connection before consent expires/)).toBeOnTheScreen();
         });
 
         it('PLAID_BALANCE_FAILURE action', async () => {
@@ -2679,6 +2907,7 @@ describe('ReportActionItem', () => {
                 <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, HTMLEngineProvider]}>
                     <PaymentContent
                         action={action}
+                        reportID={undefined}
                         expectedDate={undefined}
                         policyID={undefined}
                     />
@@ -2980,6 +3209,49 @@ describe('ReportActionItem', () => {
             await waitForBatchedUpdatesWithAct();
 
             expect(screen.getByLabelText(translateLocal('accessibilityHints.chatWelcomeMessage'))).toBeOnTheScreen();
+        });
+
+        it('CREATED names the chat whose details its avatar opens', async () => {
+            // Given a new chat with Concierge, whose welcome avatar opens the chat's details. The chat is named after its
+            // participant, so Concierge is a participant with its personal details.
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.PERSONAL_DETAILS_LIST}`, {
+                    [CONST.ACCOUNT_ID.CONCIERGE]: {accountID: CONST.ACCOUNT_ID.CONCIERGE, displayName: 'Concierge', login: CONST.EMAIL.CONCIERGE},
+                });
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}testReport`, {
+                    reportID: 'testReport',
+                    type: CONST.REPORT.TYPE.CHAT,
+                    reportName: 'Concierge',
+                    participants: {[CONST.ACCOUNT_ID.CONCIERGE]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS}},
+                });
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // When the created action renders
+            const action = createReportAction(CONST.REPORT.ACTIONS.TYPE.CREATED, {});
+            render(
+                <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, HTMLEngineProvider]}>
+                    <ScreenWrapper testID="test">
+                        <PortalProvider>
+                            <ReportActionItem
+                                reportsParentHierarchy={undefined}
+                                chatReport={undefined}
+                                report={{reportID: 'testReport', type: CONST.REPORT.TYPE.CHAT}}
+                                transactionThreadReport={undefined}
+                                parentReportAction={undefined}
+                                action={action}
+                                displayAsGroup={false}
+                                shouldDisplayNewMarker={false}
+                                isFirstVisibleReportAction={false}
+                            />
+                        </PortalProvider>
+                    </ScreenWrapper>
+                </ComposeProviders>,
+            );
+            await waitForBatchedUpdatesWithAct();
+
+            // Then a screen reader hears whose details the avatar opens instead of a bare "Details"
+            expect(screen.getByRole(CONST.ROLE.BUTTON, {name: translateLocal('accessibilityHints.chatDetails', 'Concierge')})).toBeOnTheScreen();
         });
 
         it('isChronosOOOListAction renders ChronosOOOListActions', async () => {
@@ -3321,6 +3593,263 @@ describe('ReportActionItem', () => {
     });
 
     describe('Actionable alerts, previews, and remaining action types', () => {
+        it('keeps the export failure visible after the viewer loses access to Connections', async () => {
+            // Given an admin viewing an export failure on a Control workspace
+            const policyID = 'export-failure-policy';
+            const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${policyID}` as const;
+            const action = createReportAction(CONST.REPORT.ACTIONS.TYPE.EXPORT_FAILED, {policyID, failedReportCount: 1});
+            const report = createMock<Report>({reportID: 'export-failure-room', policyID, type: CONST.REPORT.TYPE.CHAT});
+
+            await act(async () => {
+                await Onyx.merge(ONYXKEYS.SESSION, {accountID: ACTOR_ACCOUNT_ID, email: actorEmail});
+                await Onyx.merge(policyKey, {id: policyID, type: CONST.POLICY.TYPE.CORPORATE, role: CONST.POLICY.ROLE.ADMIN});
+            });
+            renderItemWithAction(action, false, report);
+            await waitForBatchedUpdatesWithAct();
+            expect(screen.queryAllByRole('link', {name: 'workspace settings'}).length).toBeGreaterThan(0);
+
+            // When the viewer becomes a People Admin
+            await act(async () => {
+                await Onyx.merge(policyKey, {role: CONST.POLICY.ROLE.PEOPLE_ADMIN});
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then they can still read the alert without being sent to an inaccessible page
+            expect(screen.getByText('1 report failed to export. Please fix the issue in workspace settings.')).toBeOnTheScreen();
+            expect(screen.queryAllByRole('link', {name: 'workspace settings'})).toHaveLength(0);
+        });
+
+        it.each([false, true])('keeps sync failures readable without a settings link for People Admins (Classic: %s)', async (isClassicPreferred) => {
+            // Given a workspace admin who can open Connections in their preferred app
+            const policyID = 'sync-failure-policy';
+            const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${policyID}` as const;
+            const action = createReportAction(CONST.REPORT.ACTIONS.TYPE.INTEGRATION_SYNC_FAILED, {
+                label: 'QuickBooks Online',
+                errorMessage: 'Invalid &lt;token&gt; &amp; credentials',
+                recurrenceCount: 3,
+            });
+            const report = createMock<Report>({reportID: 'sync-failure-room', policyID, type: CONST.REPORT.TYPE.CHAT});
+            await act(async () => {
+                await Onyx.merge(ONYXKEYS.SESSION, {accountID: ACTOR_ACCOUNT_ID, email: actorEmail});
+                await Onyx.merge(ONYXKEYS.NVP_TRY_NEW_DOT, {classicRedirect: {dismissed: isClassicPreferred}});
+                await Onyx.merge(policyKey, {id: policyID, type: CONST.POLICY.TYPE.CORPORATE, role: CONST.POLICY.ROLE.ADMIN});
+            });
+            renderItemWithAction(action, false, report);
+            await waitForBatchedUpdatesWithAct();
+            expect(screen.queryAllByRole('link', {name: 'workspace settings'}).length).toBeGreaterThan(0);
+
+            // When their role changes to People Admin, Connections is no longer accessible
+            await act(async () => {
+                await Onyx.merge(policyKey, {role: CONST.POLICY.ROLE.PEOPLE_ADMIN});
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the error and recurrence remain readable without a link to an inaccessible page
+            expect(
+                screen.getByText('there was a problem syncing with QuickBooks Online ("Invalid <token> & credentials"). Please fix the issue in workspace settings. (Repeated 3 times.)'),
+            ).toBeOnTheScreen();
+            expect(screen.queryAllByRole('link', {name: 'workspace settings'})).toHaveLength(0);
+        });
+
+        it.each([
+            {isOffline: false, didFetchNames: true},
+            {isOffline: false, didFetchNames: false},
+            {isOffline: true, didFetchNames: false},
+        ])('lets an admin choose among failed reports from different chats (offline: $isOffline, loaded names: $didFetchNames)', async ({isOffline, didFetchNames}) => {
+            // Given a manual retry alert with failures across chats and a cached policy that still has Auto Sync enabled
+            const policyID = 'manual-export-policy';
+            const report = createMock<Report>({
+                reportID: 'manual-export-room',
+                policyID,
+                type: CONST.REPORT.TYPE.CHAT,
+            });
+            const cachedReportIDs = Array.from({length: CONST.STANDARD_LIST_ITEM_LIMIT - 4}, (_unused, index) => 10_000 + index);
+            const failedReportIDs = [123, 456, 789, 790, ...cachedReportIDs];
+            const action = createReportAction(CONST.REPORT.ACTIONS.TYPE.EXPORT_FAILED, {
+                policyID,
+                failedReportCount: failedReportIDs.length,
+                failedReportIDs,
+                actionableForAccountIDs: [ACTOR_ACCOUNT_ID],
+                isManualRetryOnly: true,
+            });
+            const openReport = jest.spyOn(ReportActions, 'openReport').mockImplementation(() => {});
+            const fetchReportList = jest.spyOn(API, 'makeRequestWithSideEffects').mockResolvedValue(
+                didFetchNames
+                    ? {
+                          reportNames: Object.fromEntries([
+                              ['789', 'Uncached trip'],
+                              ['790', 'Uncached invoice'],
+                          ]),
+                      }
+                    : {jsonCode: 404},
+            );
+            const navigate = jest.spyOn(Navigation, 'navigate').mockImplementation(() => {});
+            const isTopmostRouteModalScreen = jest.spyOn(Navigation, 'isTopmostRouteModalScreen').mockReturnValue(false);
+
+            await act(async () => {
+                await Onyx.merge(ONYXKEYS.SESSION, {
+                    accountID: ACTOR_ACCOUNT_ID,
+                    email: actorEmail,
+                });
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {
+                    id: policyID,
+                    type: CONST.POLICY.TYPE.CORPORATE,
+                    role: CONST.POLICY.ROLE.ADMIN,
+                    connections: {
+                        [CONST.POLICY.CONNECTIONS.NAME.QBO]: {
+                            config: {realmId: 'test-realm', autoSync: {enabled: true}},
+                            lastSync: {isConnected: true},
+                        },
+                    },
+                });
+                setHasRadio(!isOffline);
+                await Promise.all(
+                    cachedReportIDs.map((failedReportID) =>
+                        Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${failedReportID}`, {
+                            reportID: String(failedReportID),
+                            reportName: `Expense ${failedReportID}`,
+                        }),
+                    ),
+                );
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}123`, {
+                    reportID: '123',
+                    reportName: '出張経費',
+                    parentReportID: '100',
+                    type: CONST.REPORT.TYPE.EXPENSE,
+                });
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}456`, {
+                    reportID: '456',
+                    reportName: 'Alice trip &amp; meals &lt;QBO&gt;',
+                    parentReportID: '200',
+                    type: CONST.REPORT.TYPE.INVOICE,
+                });
+            });
+            // When the assigned admin views the reports
+            const {unmount} = renderItemWithAction(action, false, report);
+            await waitForBatchedUpdatesWithAct();
+            expect(openReport).not.toHaveBeenCalled();
+            fireEvent.press(screen.getByText(translateLocal('bulkAction.viewFailedReports')));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then they can search reports from both chats by name or ID and open the result they choose
+            expect(screen.queryByText(translateLocal('report.actions.type.reExportFailedReports'))).toBeNull();
+            const expenseReportLabel = `出張経費 (${translateLocal('common.reportID')} 123)`;
+            const invoiceReportLabel = `Alice trip & meals <QBO> (${translateLocal('common.reportID')} 456)`;
+            const uncachedReportLabel = `${translateLocal('common.reportID')} 789`;
+            expect(await screen.findByText(expenseReportLabel)).toBeOnTheScreen();
+            expect(screen.getByText(invoiceReportLabel)).toBeOnTheScreen();
+            expect(navigate).not.toHaveBeenCalled();
+            expect(openReport).not.toHaveBeenCalled();
+
+            const loadedReportLabel = `Uncached trip (${translateLocal('common.reportID')} 789)`;
+            if (isOffline) {
+                expect(fetchReportList).not.toHaveBeenCalled();
+            } else {
+                expect(fetchReportList).toHaveBeenCalledTimes(1);
+                expect(fetchReportList).toHaveBeenCalledWith(SIDE_EFFECT_REQUEST_COMMANDS.GET_REPORT_NAMES, {returnValueList: 'reportNames', reportIDList: '789,790'});
+            }
+            if (didFetchNames) {
+                expect(await screen.findByText(loadedReportLabel)).toBeOnTheScreen();
+                expect(screen.getByText(`Uncached invoice (${translateLocal('common.reportID')} 790)`)).toBeOnTheScreen();
+            } else {
+                expect(screen.getByText(uncachedReportLabel)).toBeOnTheScreen();
+            }
+
+            const searchInput = screen.getByLabelText(translateLocal('common.search'));
+            // Advance the search debounce explicitly so CI load cannot delay filtering past the assertions.
+            jest.useFakeTimers();
+            const search = async (value: string) => {
+                fireEvent.changeText(searchInput, value);
+                await act(async () => {
+                    jest.advanceTimersByTime(CONST.TIMING.SEARCH_OPTION_LIST_DEBOUNCE_TIME);
+                });
+            };
+            try {
+                await search('出張');
+                expect(screen.queryByText(invoiceReportLabel)).toBeNull();
+                expect(screen.getByText(expenseReportLabel)).toBeOnTheScreen();
+                await search('789');
+                expect(screen.getByText(didFetchNames ? loadedReportLabel : uncachedReportLabel)).toBeOnTheScreen();
+                if (didFetchNames) {
+                    await search('Uncached trip');
+                    expect(screen.getByText(loadedReportLabel)).toBeOnTheScreen();
+                    expect(screen.queryByText(invoiceReportLabel)).toBeNull();
+                }
+                await search('trip & meals');
+                expect(screen.getByText(invoiceReportLabel)).toBeOnTheScreen();
+                expect(screen.queryByText(uncachedReportLabel)).toBeNull();
+                await search('456');
+                fireEvent.press(screen.getByText(invoiceReportLabel));
+                // The test renderer does not finish the modal's exit animation.
+                act(() => onModalDidClose());
+                await waitFor(() => expect(navigate).toHaveBeenCalledWith(ROUTES.REPORT_WITH_ID.getRoute('456')));
+                expect(navigate).toHaveBeenCalledTimes(1);
+            } finally {
+                unmount();
+                jest.useRealTimers();
+                navigate.mockRestore();
+                isTopmostRouteModalScreen.mockRestore();
+                openReport.mockRestore();
+                fetchReportList.mockRestore();
+            }
+        });
+
+        it.each([CONST.REPORT.TYPE.CHAT, CONST.REPORT.TYPE.SUPPORT_TICKET])('shows the appropriate mention invite options for %s', async (type) => {
+            // Given a workspace admin mentioning someone outside their workspace
+            const policyID = 'mention-invite-policy';
+            const report = createMock<Report>({
+                reportID: '123',
+                policyID,
+                type,
+                ownerAccountID: ACTOR_ACCOUNT_ID,
+                stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+            });
+            await act(async () => {
+                await Onyx.merge(ONYXKEYS.SESSION, {accountID: ACTOR_ACCOUNT_ID, email: actorEmail});
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {id: policyID, role: CONST.POLICY.ROLE.ADMIN});
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`, report);
+            });
+            const action = createReportAction(CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_MENTION_WHISPER, {inviteeAccountIDs: [999], inviteeEmails: ['stranger@test.com']});
+
+            // When the mention invite prompt appears
+            renderItemWithAction(action, false, report);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then tickets offer only chat invitations and dismissal
+            expect(screen.getByText(translateLocal('actionableMentionWhisperOptions.inviteToChat'))).toBeOnTheScreen();
+            expect(screen.getByText(translateLocal('actionableMentionWhisperOptions.nothing'))).toBeOnTheScreen();
+            expect(!!screen.queryByText(translateLocal('actionableMentionWhisperOptions.inviteToSubmitExpense'))).toBe(type !== CONST.REPORT.TYPE.SUPPORT_TICKET);
+        });
+
+        it('hides an unanswered mention invitation when the support ticket is resolved', async () => {
+            // Given a customer who has not answered a mention invitation on an open ticket
+            const report = createMock<Report>({
+                reportID: '123',
+                type: CONST.REPORT.TYPE.SUPPORT_TICKET,
+                ownerAccountID: ACTOR_ACCOUNT_ID,
+                stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+            });
+            await act(async () => {
+                await Onyx.merge(ONYXKEYS.SESSION, {accountID: ACTOR_ACCOUNT_ID, email: actorEmail});
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`, report);
+            });
+            const action = createReportAction(CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_MENTION_WHISPER, {inviteeAccountIDs: [999], inviteeEmails: ['stranger@test.com']});
+            renderItemWithAction(action, false, report);
+            await waitForBatchedUpdatesWithAct();
+            expect(screen.getByText(translateLocal('actionableMentionWhisperOptions.inviteToChat'))).toBeOnTheScreen();
+
+            // When the rep resolves the ticket before the customer accepts the invitation
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`, {stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.CLOSED});
+            });
+
+            // Then the customer can dismiss the prompt but cannot invite anyone
+            expect(screen.queryByText(translateLocal('actionableMentionWhisperOptions.inviteToChat'))).not.toBeOnTheScreen();
+            expect(screen.getByText(translateLocal('actionableMentionWhisperOptions.nothing'))).toBeOnTheScreen();
+        });
+
         it('CHANGE_POLICY renders changed workspace message', async () => {
             const action = createReportAction(CONST.REPORT.ACTIONS.TYPE.CHANGE_POLICY, {fromPolicy: 'pA', toPolicy: 'pB'});
             renderItemWithAction(action);
@@ -3798,7 +4327,9 @@ describe('ReportActionItem', () => {
             renderItemWithAction(action);
             await waitForBatchedUpdatesWithAct();
 
-            expect(screen.getByText(/Jan 1-3/)).toBeOnTheScreen();
+            // A same-month range is joined the way the language writes it, which in English is an en dash. `\s` also
+            // matches the thin spaces `Intl` puts around it.
+            expect(screen.getByText(/Jan 1\s–\s3/)).toBeOnTheScreen();
         });
 
         it('isCreatedTaskReportAction renders TaskPreview', async () => {
@@ -3929,6 +4460,22 @@ describe('ReportActionItem', () => {
             await waitForBatchedUpdatesWithAct();
 
             expect(screen.queryByText(actorEmail)).not.toBeOnTheScreen();
+        });
+
+        it('renders a whisper sent to the current user', async () => {
+            // Given the current user is the account a comment is whispered to
+            await act(async () => {
+                await Onyx.merge(ONYXKEYS.SESSION, {accountID: ACTOR_ACCOUNT_ID});
+            });
+            await waitForBatchedUpdatesWithAct();
+            const action = createReportAction(CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, {whisperedTo: [ACTOR_ACCOUNT_ID]});
+
+            // When the whisper is rendered
+            renderItemWithAction(action);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then it is shown, because the current user is its target
+            expect(screen.getByText(actorEmail)).toBeOnTheScreen();
         });
 
         it('isTripPreview + isThreadReportParentAction takes early return', async () => {
@@ -4154,6 +4701,53 @@ describe('ReportActionItem', () => {
     });
 
     describe('ChatMessageContent moderation and actionable buttons', () => {
+        function createModeratedComment(decision?: DecisionName, reportActionID = '12345') {
+            const action = createReportAction(CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, {});
+            action.reportActionID = reportActionID;
+            action.message = [
+                {
+                    type: 'COMMENT',
+                    html: 'flagged receipt',
+                    text: 'flagged receipt',
+                    ...(decision ? {moderationDecision: {decision}} : {}),
+                },
+            ];
+            return action;
+        }
+
+        // The reaction response replaces the action object while leaving the moderation decision alone.
+        function replaceActionLikeReactionResponse(action: ReportAction): ReportAction {
+            return {
+                ...action,
+                created: '2026-11-23 12:00:00.000',
+                message: Array.isArray(action.message) ? [...action.message] : action.message,
+            };
+        }
+
+        function ModeratedReportActionItem({action}: {action: ReportAction}) {
+            return (
+                <ComposeProviders
+                    components={[OnyxListItemProvider, CurrentUserPersonalDetailsProvider, LocaleContextProvider, CurrencyListContextProvider, HTMLEngineProvider, PlaybackContextProvider]}
+                >
+                    <ScreenWrapper testID="test">
+                        <PortalProvider>
+                            <ReportActionItem
+                                reportsParentHierarchy={undefined}
+                                chatReport={undefined}
+                                report={undefined}
+                                transactionThreadReport={undefined}
+                                parentReportAction={undefined}
+                                action={action}
+                                displayAsGroup={false}
+                                shouldDisplayNewMarker={false}
+                                isFirstVisibleReportAction={false}
+                            />
+                        </PortalProvider>
+                    </ScreenWrapper>
+                </ComposeProviders>
+            );
+        }
+
         it('flagged message shows "Reveal message" button when moderation decision is hidden', async () => {
             const action = createReportAction(CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, {});
             action.message = [{type: 'COMMENT', html: 'bad message', text: 'bad message', moderationDecision: {decision: CONST.MODERATION.MODERATOR_DECISION_HIDDEN}}];
@@ -4174,6 +4768,85 @@ describe('ReportActionItem', () => {
 
             expect(screen.getByText('Hide message')).toBeOnTheScreen();
         });
+
+        it('keeps a revealed flagged attachment visible when a reaction replaces the action object', async () => {
+            // Given a bullying flag hides the attachment until the receiver chooses to reveal it
+            const action = createModeratedComment(CONST.MODERATION.MODERATOR_DECISION_PENDING_HIDE);
+            const {rerender} = render(<ModeratedReportActionItem action={action} />);
+            await waitForBatchedUpdatesWithAct();
+            expect(screen.getByText(translateLocal('moderation.flaggedContent'))).toBeOnTheScreen();
+            expect(screen.queryByText('flagged receipt')).not.toBeOnTheScreen();
+
+            // When the receiver reveals it and the reaction response merges a new action object with the same decision
+            fireEvent.press(screen.getByText('Reveal message'));
+            await waitForBatchedUpdatesWithAct();
+            rerender(<ModeratedReportActionItem action={replaceActionLikeReactionResponse(action)} />);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the reveal sticks, because the moderation decision did not change
+            expect(screen.getByText('flagged receipt')).toBeOnTheScreen();
+            expect(screen.getByText('Hide message')).toBeOnTheScreen();
+            expect(screen.queryByText(translateLocal('moderation.flaggedContent'))).not.toBeOnTheScreen();
+        });
+
+        it('requires a fresh reveal when the moderation decision changes, including a return to the revealed decision', async () => {
+            // Given the receiver has revealed a pending-hide attachment
+            const action = createModeratedComment(CONST.MODERATION.MODERATOR_DECISION_PENDING_HIDE);
+            const {rerender} = render(<ModeratedReportActionItem action={action} />);
+            await waitForBatchedUpdatesWithAct();
+            fireEvent.press(screen.getByText('Reveal message'));
+            await waitForBatchedUpdatesWithAct();
+
+            // When a moderator hides it, then the decision returns to pending hide
+            const hiddenAction = createModeratedComment(CONST.MODERATION.MODERATOR_DECISION_HIDDEN);
+            rerender(<ModeratedReportActionItem action={hiddenAction} />);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the new decision hides the attachment again
+            expect(screen.getByText(translateLocal('moderation.flaggedContent'))).toBeOnTheScreen();
+            expect(screen.queryByText('flagged receipt')).not.toBeOnTheScreen();
+
+            const pendingHideAgain = createModeratedComment(CONST.MODERATION.MODERATOR_DECISION_PENDING_HIDE);
+            rerender(<ModeratedReportActionItem action={pendingHideAgain} />);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then returning to the previously revealed decision still requires a fresh reveal
+            expect(screen.getByText(translateLocal('moderation.flaggedContent'))).toBeOnTheScreen();
+            expect(screen.getByText('Reveal message')).toBeOnTheScreen();
+        });
+
+        it('hides a different flagged action rendered by the same row', async () => {
+            // Given the receiver revealed one flagged attachment
+            const action = createModeratedComment(CONST.MODERATION.MODERATOR_DECISION_PENDING_HIDE, 'action-a');
+            const {rerender} = render(<ModeratedReportActionItem action={action} />);
+            await waitForBatchedUpdatesWithAct();
+            fireEvent.press(screen.getByText('Reveal message'));
+            await waitForBatchedUpdatesWithAct();
+
+            // When the row is reused for another attachment with the same decision
+            rerender(<ModeratedReportActionItem action={createModeratedComment(CONST.MODERATION.MODERATOR_DECISION_PENDING_HIDE, 'action-b')} />);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then that attachment starts hidden, so a reveal does not leak across actions
+            expect(screen.getByText(translateLocal('moderation.flaggedContent'))).toBeOnTheScreen();
+            expect(screen.queryByText('flagged receipt')).not.toBeOnTheScreen();
+        });
+
+        it.each([CONST.MODERATION.MODERATOR_DECISION_APPROVED, CONST.MODERATION.MODERATOR_DECISION_PENDING, CONST.MODERATION.MODERATOR_DECISION_PENDING_REMOVE, undefined])(
+            'keeps a comment visible when the moderation decision is %s',
+            async (decision) => {
+                // Given approved, pending, pending-remove, and an absent decision are not hide decisions
+                const action = createModeratedComment(decision);
+
+                // When the row mounts, because these decisions must stay visible from the first render
+                render(<ModeratedReportActionItem action={action} />);
+                await waitForBatchedUpdatesWithAct();
+
+                // Then the comment stays visible and offers no reveal control
+                expect(screen.getByText('flagged receipt')).toBeOnTheScreen();
+                expect(screen.queryByText('Reveal message')).not.toBeOnTheScreen();
+            },
+        );
 
         it('actionable track expense whisper renders track expense buttons', async () => {
             const action = createReportAction(CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_TRACK_EXPENSE_WHISPER, {

@@ -7,20 +7,28 @@ import {fontScale, lineHeightScale} from '@styles/typography';
 
 import CONST from '@src/CONST';
 
-import type {TNode} from 'react-native-render-html';
+import type {TNode} from '@native-html/render';
 
+import {TNodeChildrenRenderer} from '@native-html/render';
 import React from 'react';
 import {View} from 'react-native';
-import {TNodeChildrenRenderer} from 'react-native-render-html';
 
 function BulletItemRenderer({tnode}: {tnode: TNode}) {
     const styles = useThemeStyles();
     const theme = useTheme();
+    const ariaLabel = tnode.attributes?.['aria-label'];
 
     return (
-        <View style={[styles.flexRow, styles.w100]}>
+        <View
+            style={[styles.flexRow, styles.w100]}
+            dataSet={{[CONST.SELECTION_SCRAPER_LIST_ITEM_ELEMENT]: true}}
+        >
             <Text style={{color: theme.text, fontSize: fontScale.text, lineHeight: lineHeightScale.text, paddingHorizontal: 8}}>{CONST.DOT_SEPARATOR}</Text>
-            <View style={styles.flex1}>
+            <View
+                style={styles.flex1}
+                accessible={!!ariaLabel}
+                accessibilityLabel={ariaLabel}
+            >
                 <TNodeChildrenRenderer tnode={tnode} />
             </View>
         </View>

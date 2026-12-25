@@ -20,7 +20,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 
 import type {MapState} from '@rnmapbox/maps';
 
-import {useFocusEffect} from '@react-navigation/native';
+import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import Mapbox, {MarkerView} from '@rnmapbox/maps';
 import {getForegroundPermissionsAsync} from 'expo-location';
 import {useCallback, useEffect, useRef, useState} from 'react';
@@ -35,6 +35,7 @@ import MapMarkerIcon from './MapMarkerIcon';
 import PendingMapView from './PendingMapView';
 import responder from './responder';
 import useAccessToken from './useAccessToken';
+import useMapboxLanguage from './useMapboxLanguage';
 import utils from './utils';
 
 // Default is 1000ms which feels a bit too long for the animations when coming back from waypoints
@@ -62,6 +63,7 @@ function MapView({
     const [userLocation] = useOnyx(ONYXKEYS.USER_LOCATION);
     const {isOffline} = useNetwork();
     const {translate, preferredLocale} = useLocalize();
+    const navigation = useNavigation();
     const styles = useThemeStyles();
     const theme = useTheme();
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['Crosshair', 'Expand', 'MapCurrentLocation']);
@@ -76,12 +78,14 @@ function MapView({
     const [isWaypointsNextCenterTarget, setIsWaypointsNextCenterTarget] = useState(false);
     const shouldInitializeCurrentPosition = useRef(true);
     const isAccessTokenReady = useAccessToken({accessToken});
+    useMapboxLanguage(preferredLocale);
 
     // Determines if map can be panned to user's detected
-    // location without bothering the user. It will return
+    // location without bothering the user. It will be
     // false if user has already started dragging the map or
     // if there are one or more waypoints present.
-    const shouldPanMapToCurrentPosition = () => !userInteractedWithMap && shouldDisplayCurrentLocation && (!waypoints || waypoints.length === 0);
+    const hasWaypoints = !!waypoints?.length;
+    const shouldPanMapToCurrentPosition = !userInteractedWithMap && shouldDisplayCurrentLocation && !hasWaypoints;
 
     const setCurrentPositionToInitialState: GeolocationErrorCallback = (error) => {
         if (error?.code !== GeolocationErrorCode.PERMISSION_DENIED || !initialLocation) {
@@ -102,7 +106,7 @@ function MapView({
 
             shouldInitializeCurrentPosition.current = false;
 
-            if (!shouldPanMapToCurrentPosition()) {
+            if (!shouldPanMapToCurrentPosition) {
                 setCurrentPositionToInitialState();
                 return;
             }
@@ -131,11 +135,16 @@ function MapView({
     );
 
     useEffect(() => {
-        if (!currentPosition || !cameraRef.current) {
+        if (currentPositionLongitude === undefined || currentPositionLatitude === undefined || !cameraRef.current) {
             return;
         }
 
-        if (!shouldPanMapToCurrentPosition()) {
+        if (!shouldPanMapToCurrentPosition) {
+            return;
+        }
+
+        // A hidden map does not need to move, because the focus effect below frames it when it is shown again.
+        if (!navigation.isFocused()) {
             return;
         }
 
@@ -143,9 +152,9 @@ function MapView({
             zoomLevel: CONST.MAPBOX.DEFAULT_ZOOM,
             animationDuration: CONST.MAPBOX.ANIMATION_DURATION_LONG,
             animationMode: CONST.MAPBOX.CAMERA_ANIMATION_MODE,
-            centerCoordinate: [currentPosition.longitude, currentPosition.latitude],
+            centerCoordinate: [currentPositionLongitude, currentPositionLatitude],
         });
-    }, [currentPosition, shouldPanMapToCurrentPosition]);
+    }, [currentPositionLongitude, currentPositionLatitude, navigation, shouldPanMapToCurrentPosition]);
 
     const allDirectionCoordinates = utils.getCoordinatesFromAllDirections(directionCoordinates, alternateDirection);
 
@@ -299,8 +308,6 @@ function MapView({
         };
     }
 
-    const hasWaypoints = !!waypoints?.length;
-
     let defaultSettings: Mapbox.CameraStop | undefined;
     if (interactive) {
         // Start framed on the waypoints the same way the focus effect frames them, so the map does not fly in from the current location
@@ -334,24 +341,11 @@ function MapView({
     const initCenterCoordinate = interactive && !hasWaypoints ? centerCoordinate : undefined;
     const initBounds = interactive ? undefined : waypointsBounds;
 
-    // Localize the map labels to the user's preferred app locale so they match the rest of the app.
-    const language = utils.getNativeMapboxLanguage(preferredLocale);
-    const localizeLabels:
-        | {
-              locale: string;
-          }
-        | undefined = language
-        ? {
-              locale: language,
-          }
-        : undefined;
-
     return !isOffline && isAccessTokenReady && !!defaultSettings ? (
         <View style={[style, !interactive ? styles.pointerEventsNone : {}]}>
             <Mapbox.MapView
                 style={{flex: 1}}
                 styleURL={styleURL}
-                localizeLabels={localizeLabels}
                 onMapIdle={setMapIdle}
                 onCameraChanged={onCameraChanged}
                 onTouchStart={() => {
@@ -432,6 +426,7 @@ function MapView({
             {interactive && (
                 <View style={[styles.pAbsolute, styles.p5, styles.t0, styles.r0, styles.zIndex1]}>
                     <Button
+                        sentryLabel={CONST.SENTRY_LABEL.MAP_VIEW.CENTER_BUTTON}
                         onPress={centerMap}
                         accessibilityLabel={translate('common.center')}
                     >

@@ -1,12 +1,15 @@
 import ActivityIndicator from '@components/ActivityIndicator';
 import AddressForm from '@components/AddressForm';
 import DelegateNoAccessWrapper from '@components/DelegateNoAccessWrapper';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import getAddressPartChange from '@libs/AddressUtils';
+import {getCountryCode} from '@libs/CountryUtils';
+import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
 import Navigation from '@libs/Navigation/Navigation';
 import type {BackToParams} from '@libs/Navigation/types';
 
@@ -17,12 +20,13 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import INPUT_IDS from '@src/types/form/HomeAddressForm';
 import type {Address} from '@src/types/onyx/PrivatePersonalDetails';
 
+import type {ReactNode} from 'react';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import React, {useEffect, useState} from 'react';
 import {View} from 'react-native';
 
-type AddressPageProps = {
+type AddressPageProps = ForwardedFSClassProps & {
     /** User's private personal details */
     address?: Address;
     isLoadingApp: OnyxEntry<boolean>;
@@ -37,9 +41,11 @@ type AddressPageProps = {
     shouldRequireZip?: boolean;
 
     defaultCountry?: Country;
+    /** Custom address inputs, rendered inside the form's address context and privacy mask. */
+    children?: ReactNode;
 } & BackToParams;
 
-function AddressPage({title, address, updateAddress, isLoadingApp = true, backTo, defaultCountry, shouldRequireZip}: AddressPageProps) {
+function AddressPage({title, address, updateAddress, isLoadingApp = true, backTo, defaultCountry, shouldRequireZip, children, forwardedFSClass}: AddressPageProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
 
@@ -65,14 +71,14 @@ function AddressPage({title, address, updateAddress, isLoadingApp = true, backTo
     }, [address?.state, address?.country, address?.city, address?.zip]);
 
     const handleAddressChange = (value: unknown, key: unknown) => {
-        const addressPart = value as string;
-        const addressPartKey = key as keyof Address;
-
-        if (addressPartKey !== INPUT_IDS.COUNTRY && addressPartKey !== INPUT_IDS.STATE && addressPartKey !== INPUT_IDS.CITY && addressPartKey !== INPUT_IDS.ZIP_POST_CODE) {
+        const addressPartChange = getAddressPartChange(value, key);
+        if (!addressPartChange) {
             return;
         }
+        const {key: addressPartKey, value: addressPart} = addressPartChange;
+
         if (addressPartKey === INPUT_IDS.COUNTRY && addressPart !== currentCountry) {
-            setCurrentCountry(addressPart as Country | '');
+            setCurrentCountry(getCountryCode(addressPart) ?? '');
             setState('');
             setCity('');
             setZipcode('');
@@ -98,9 +104,8 @@ function AddressPage({title, address, updateAddress, isLoadingApp = true, backTo
             testID="AddressPage"
         >
             <DelegateNoAccessWrapper accessDeniedVariants={[CONST.DELEGATE.DENIED_ACCESS_VARIANTS.DELEGATE]}>
-                <HeaderWithBackButton
+                <HeaderWithBackButtonAndTitle
                     title={title}
-                    shouldShowBackButton
                     onBackButtonPress={() => Navigation.goBack(backTo)}
                 />
                 {isLoadingApp ? (
@@ -120,7 +125,10 @@ function AddressPage({title, address, updateAddress, isLoadingApp = true, backTo
                         street2={street2}
                         zip={zipcode}
                         shouldRequireZip={shouldRequireZip}
-                    />
+                        forwardedFSClass={forwardedFSClass}
+                    >
+                        {children}
+                    </AddressForm>
                 )}
             </DelegateNoAccessWrapper>
         </ScreenWrapper>

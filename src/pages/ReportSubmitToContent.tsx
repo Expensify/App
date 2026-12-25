@@ -44,15 +44,16 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type Policy from '@src/types/onyx/Policy';
 import type Report from '@src/types/onyx/Report';
+import type ReportActionAttempt from '@src/types/ReportActionAttempt';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {RefObject} from 'react';
 import type {OnyxEntry} from 'react-native-onyx';
 
-import {delegateEmailSelector} from '@selectors/Account';
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import React, {useEffect, useState} from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 type WorkspaceMemberItem = ListItem & {email: string; accountID?: number};
 
@@ -62,7 +63,7 @@ type ReportSubmitToContentProps = {
     isLoadingReportData: OnyxEntry<boolean>;
     onDismiss: () => void;
     /** Called after submit API path invokes success (e.g. primary-action payment animation). */
-    onSubmitSuccess?: () => void;
+    onSubmitSuccess?: (attempt?: ReportActionAttempt) => void;
     /** When false, skips closing the RHP stack after submit (e.g. submit-to popover on report screen). */
     shouldDismissRHPAfterSubmit?: boolean;
     /** When set (e.g. Search row submit), called with the selected submit-to email instead of `submitReport`. */
@@ -97,14 +98,9 @@ function ReportSubmitToContent({
     const currentUserDetails = useCurrentUserPersonalDetails();
     const {isBetaEnabled} = usePermissions();
     const [transactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
-    const [userBillingGracePeriodEnds] = useOnyx(ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END);
-    const [amountOwed] = useOnyx(ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED);
-    const [ownerBillingGracePeriodEnd] = useOnyx(ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END);
-    const [delegateEmail] = useOnyx(ONYXKEYS.ACCOUNT, {selector: delegateEmailSelector});
     const delegateAccountID = useDelegateAccountID();
     const [loginList] = useOnyx(ONYXKEYS.LOGINS, {selector: expensifyLoginsSelector});
     const [personalDetails] = useAllPersonalDetails();
-    const submitterLogin = getLoginByAccountID(report?.ownerAccountID, personalDetails);
     const [countryCode = CONST.DEFAULT_COUNTRY_CODE] = useOnyx(ONYXKEYS.COUNTRY_CODE);
     const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
@@ -115,12 +111,7 @@ function ReportSubmitToContent({
     const {currentSearchResults} = useSearchResultsContext();
     const shouldCalculateTotals = useSearchShouldCalculateTotals(currentSearchKey, true);
     const lazyIllustrations = useMemoizedLazyIllustrations(['PaperAirplane']);
-    const isASAPSubmitBetaEnabled = isBetaEnabled(CONST.BETAS.ASAP_SUBMIT);
-    const hasViolations = hasViolationsReportUtils(report?.reportID, transactionViolations, currentUserDetails.accountID, currentUserDetails.login ?? '');
     const reportTransactions = useReportTransactions(report?.reportID);
-
-    const prepopulatedEmail = getSubmitToEmail(policy, report, submitterLogin, rules);
-    const prepopulatedAccountID = usePersonalDetailByLogin(prepopulatedEmail?.trim(), (details) => details?.accountID);
 
     const [userSelectedManagerEmail, setUserSelectedManagerEmail] = useState<string | undefined>();
     const [extraSubmitToRecipients, setExtraSubmitToRecipients] = useState<WorkspaceMemberItem[]>([]);
@@ -132,12 +123,22 @@ function ReportSubmitToContent({
 
     const employeePersonalDetails = usePersonalDetailsByLogins([...Object.keys(policy?.employeeList ?? {}), managerEmail]);
 
+    useEffect(() => {
+        searchUserInServer(debouncedSearchTerm.trim());
+    }, [debouncedSearchTerm]);
+
+    const submitterLogin = getLoginByAccountID(report?.ownerAccountID, personalDetails);
+    const prepopulatedEmail = getSubmitToEmail(policy, report, submitterLogin, rules).trim();
+    const prepopulatedAccountID = usePersonalDetailByLogin(prepopulatedEmail, (details) => details?.accountID);
+    const isASAPSubmitBetaEnabled = isBetaEnabled(CONST.BETAS.ASAP_SUBMIT);
+    const hasViolations = hasViolationsReportUtils(report?.reportID, transactionViolations, currentUserDetails.accountID, currentUserDetails.login ?? '');
+
     let workspaceMembers: WorkspaceMemberItem[];
     const employeeList = policy?.employeeList;
     if (!employeeList) {
         workspaceMembers = [];
     } else {
-        const prepopulatedEmailLower = prepopulatedEmail?.trim().toLowerCase();
+        const prepopulatedEmailLower = prepopulatedEmail.toLowerCase();
         const emailsToAccountIDs = getMemberAccountIDsForWorkspace(employeeList, employeePersonalDetails, true, false);
         workspaceMembers = Object.values(employeeList).flatMap((employee): WorkspaceMemberItem[] => {
             const email = employee.email?.trim();
@@ -166,7 +167,7 @@ function ReportSubmitToContent({
     }
 
     let prepopulatedSubmitToRecipient: WorkspaceMemberItem | null;
-    const email = prepopulatedEmail?.trim();
+    const email = prepopulatedEmail;
     if (!email) {
         prepopulatedSubmitToRecipient = null;
     } else {
@@ -205,10 +206,6 @@ function ReportSubmitToContent({
         filteredWorkspaceMembers = tokenizedSearch(combinedSubmitToMembers, normalized, (item) => [item.text ?? '', item.alternateText ?? '', item.email]);
     }
 
-    useEffect(() => {
-        searchUserInServer(debouncedSearchTerm.trim());
-    }, [debouncedSearchTerm]);
-
     let nonWorkspaceInviteRow: WorkspaceMemberItem | null;
     const trimmedSearchTerm = searchTerm.trim();
     if (!trimmedSearchTerm || filteredWorkspaceMembers.length !== 0) {
@@ -243,6 +240,8 @@ function ReportSubmitToContent({
 
     const submitToSelectionData = !nonWorkspaceInviteRow ? filteredWorkspaceMembers : [nonWorkspaceInviteRow, ...filteredWorkspaceMembers];
 
+    const initiallyFocusedItemKey = submitToSelectionData.find((m) => m.isSelected)?.keyForList;
+
     const selectedSubmitToMember: WorkspaceMemberItem | undefined = nonWorkspaceInviteRow?.isSelected ? nonWorkspaceInviteRow : combinedSubmitToMembers.find((item) => item.isSelected);
 
     const noMatchingMembers = !!searchTerm.trim() && submitToSelectionData.length === 0;
@@ -256,7 +255,7 @@ function ReportSubmitToContent({
 
     const hasSelectedSubmitToMember = !!selectedSubmitToMember;
 
-    const handleSubmit = () => {
+    const handleSubmit = async () => {
         if (canSubmitRef && !canSubmitRef.current) {
             return;
         }
@@ -294,6 +293,11 @@ function ReportSubmitToContent({
             return;
         }
 
+        const [userBillingGracePeriodEnds, amountOwed, ownerBillingGracePeriodEnd] = await Onyx.multiGet([
+            ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END,
+            ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED,
+            ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END,
+        ]);
         submitReport({
             getCurrencyDecimals,
             expenseReport: report,
@@ -308,14 +312,13 @@ function ReportSubmitToContent({
             amountOwed,
             shouldResolveAcknowledgedViolations,
             ownerBillingGracePeriodEnd,
-            delegateEmail,
             delegateAccountID,
             submitterLogin,
             personalDetailsByLogins: getPersonalDetailsByLogin(),
             managerEmail: trimmed,
             managerAccountID: resolvedManagerAccountID,
             isTrackIntentUser,
-            onSubmitted: () => {
+            onSubmitted: (attempt) => {
                 if (currentSearchQueryJSON && !isOffline) {
                     search({
                         searchKey: currentSearchKey,
@@ -325,7 +328,7 @@ function ReportSubmitToContent({
                         isLoading: !!currentSearchResults?.search?.isLoading,
                     });
                 }
-                onSubmitSuccess?.();
+                onSubmitSuccess?.(attempt);
                 onDismiss();
                 if (shouldDismissRHPAfterSubmit) {
                     Navigation.dismissToPreviousRHP();
@@ -429,7 +432,7 @@ function ReportSubmitToContent({
                 shouldShowTextInput
                 shouldPreventDefaultFocusOnSelectRow={!canUseTouchScreen()}
                 shouldSingleExecuteRowSelect
-                initiallyFocusedItemKey={submitToSelectionData.find((m) => m.isSelected)?.keyForList}
+                initiallyFocusedItemKey={initiallyFocusedItemKey}
                 style={{containerStyle: styles.flex1}}
                 disableMaintainingScrollPosition
                 addBottomSafeAreaPadding={!isInLandscapeMode && !isKeyboardActive}

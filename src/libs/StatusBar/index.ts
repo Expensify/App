@@ -1,10 +1,13 @@
-import StatusBar from './types';
+import type {StatusBarExtended} from './types';
 
-// Only has custom web implementation
-StatusBar.getBackgroundColor = () => null;
+import StatusBarRN from './types';
 
-// Overwrite setTranslucent and setBackgroundColor suppress warnings on iOS
-StatusBar.setTranslucent = () => {};
-StatusBar.setBackgroundColor = () => {};
+const StatusBar: StatusBarExtended = Object.assign(StatusBarRN, {
+    // Only has custom web implementation
+    getBackgroundColor: () => null,
+
+    // Native apps draw edge-to-edge, so there is no status bar background to set; keep the wrapper API as a no-op
+    setBackgroundColor: () => {},
+});
 
 export default StatusBar;

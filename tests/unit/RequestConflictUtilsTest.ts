@@ -7,17 +7,58 @@ import {
     resolveOpenAppDuplicationConflictAction,
     resolveOpenReportDuplicationConflictAction,
     resolveReconnectDuplicationConflictAction,
+    resolveReplaceReceiptConflicts,
     resolveVacationDelegateDeletionConflicts,
 } from '@libs/actions/RequestConflictUtils';
+import AgentZeroOptimisticStore from '@libs/AgentZeroOptimisticStore';
 import {WRITE_COMMANDS} from '@libs/API/types';
 
-import type {AnyRequest} from '@src/types/onyx/Request';
+import CONST from '@src/CONST';
+import type {AnyRequest, ConflictActionData} from '@src/types/onyx/Request';
 
 import type {OnyxKey} from 'react-native-onyx';
 
 import Onyx from 'react-native-onyx';
 
 describe('RequestConflictUtils', () => {
+    describe('resolveReplaceReceiptConflicts', () => {
+        const replace = (transactionID: string, isRollback?: boolean): AnyRequest => ({command: WRITE_COMMANDS.REPLACE_RECEIPT, data: {transactionID}, isRollback});
+        const detach = (transactionID: string): AnyRequest => ({command: WRITE_COMMANDS.DETACH_RECEIPT, data: {transactionID}});
+
+        it.each<[string, AnyRequest[], ConflictActionData]>([
+            ['empty queue', [], {conflictAction: {type: 'push'}}],
+            ['another transaction', [replace('2')], {conflictAction: {type: 'push'}}],
+            [
+                'multiple replacements with dependencies',
+                [replace('1'), {command: WRITE_COMMANDS.OPEN_REPORT, data: {reportID: '3'}}, replace('2'), replace('1')],
+                {conflictAction: {type: 'delete', indices: [0, 3], pushNewRequest: true}},
+            ],
+            ['same transaction detach', [replace('1'), detach('1'), replace('1')], {conflictAction: {type: 'delete', indices: [2], pushNewRequest: true}}],
+            ['another transaction detach', [replace('1'), detach('2'), replace('1')], {conflictAction: {type: 'delete', indices: [0, 2], pushNewRequest: true}}],
+            ['previously attempted replacement', [replace('1'), replace('1', true), replace('1')], {conflictAction: {type: 'delete', indices: [2], pushNewRequest: true}}],
+        ])('preserves receipt history and unrelated requests with %s', (_case, persistedRequests, expected) => {
+            // Given waiting requests that may include a receipt history boundary or another transaction
+            // When a new replacement for transaction 1 is prepared
+            const result = resolveReplaceReceiptConflicts(persistedRequests, '1');
+
+            // Then only eligible unsent uploads are removed and the new upload is appended after its dependencies
+            expect(result).toEqual(expected);
+        });
+
+        it('returns the same result without mutating requests when evaluated twice', () => {
+            // Given frozen requests, since preparation and insertion both evaluate the resolver
+            const persistedRequests = Object.freeze([Object.freeze(replace('1')), Object.freeze(replace('1'))]);
+
+            // When both phases resolve the same requests
+            const first = resolveReplaceReceiptConflicts([...persistedRequests], '1');
+            const second = resolveReplaceReceiptConflicts([...persistedRequests], '1');
+
+            // Then both phases agree without changing the queue or performing optimistic cleanup
+            expect(first).toEqual(second);
+            expect(first).toEqual({conflictAction: {type: 'delete', indices: [0, 1], pushNewRequest: true}});
+        });
+    });
+
     it.each([['OpenApp'], ['ReconnectApp']])('resolveDuplicationConflictAction when %s do not exist in the queue should push %i', (command) => {
         const persistedRequests = [{command: 'OpenReport'}, {command: 'AddComment'}, {command: 'CloseAccount'}];
         const result = resolveDuplicationConflictAction(persistedRequests, (request) => request.command === command);
@@ -61,6 +102,24 @@ describe('RequestConflictUtils', () => {
         const originalReportID = '1';
         const result = resolveCommentDeletionConflicts(persistedRequests, reportActionID, originalReportID);
         expect(result).toEqual({conflictAction: {type: 'delete', indices: [0], pushNewRequest: false}});
+    });
+
+    it('resolveCommentDeletionConflicts completes a pending Concierge turn when an unsent message is deleted offline', () => {
+        // Given a Concierge message queued offline with a pending optimistic turn.
+        const reportActionID = '2';
+        const originalReportID = '1';
+        AgentZeroOptimisticStore.addTurn(originalReportID, CONST.ACCOUNT_ID.CONCIERGE, null, {
+            questionReportActionID: reportActionID,
+            responseReportActionID: 'reply-2',
+        });
+        const persistedRequests = [{command: WRITE_COMMANDS.ADD_COMMENT, data: {reportActionID}}];
+
+        // When the user deletes that message before the queued send reaches the server.
+        const result = resolveCommentDeletionConflicts(persistedRequests, reportActionID, originalReportID);
+
+        // Then the queued send is dropped and the local Concierge turn is cleared so thinking does not linger on reconnect.
+        expect(result).toEqual({conflictAction: {type: 'delete', indices: [0], pushNewRequest: false}});
+        expect(AgentZeroOptimisticStore.getEntry(originalReportID, CONST.ACCOUNT_ID.CONCIERGE)).toBeUndefined();
     });
 
     it.each([['AddComment'], ['AddAttachment'], ['AddTextAndAttachment']])(
@@ -349,6 +408,50 @@ describe('RequestConflictUtils', () => {
             const persistedRequests = [{command: 'OpenApp'}, {command: WRITE_COMMANDS.OPEN_REPORT, data: {reportID: '2'}}];
             const result = resolveOpenReportDuplicationConflictAction<OnyxKey>(persistedRequests, {reportID: '1'});
             expect(result).toEqual({conflictAction: {type: 'push'}});
+        });
+
+        it('keeps a queued newest-page request when the same report is opened at a linked message', () => {
+            // Given a queued OpenReport that loads the newest page of a report
+            const persistedRequests = [{command: WRITE_COMMANDS.OPEN_REPORT, data: {reportID: '1'}}];
+
+            // When the same report is opened at a linked message, which loads the page around that message
+            const result = resolveOpenReportDuplicationConflictAction<OnyxKey>(persistedRequests, {reportID: '1', reportActionID: '100'});
+
+            // Then both requests stay queued, because replacing the first one would mean the newest page is never loaded
+            expect(result).toEqual({conflictAction: {type: 'push'}});
+        });
+
+        it('keeps a queued linked-message request when the newest page of the same report is requested', () => {
+            // Given a queued OpenReport that loads the page around a linked message
+            const persistedRequests = [{command: WRITE_COMMANDS.OPEN_REPORT, data: {reportID: '1', reportActionID: '100'}}];
+
+            // When the newest page of the same report is requested
+            const result = resolveOpenReportDuplicationConflictAction<OnyxKey>(persistedRequests, {reportID: '1'});
+
+            // Then both requests stay queued, because they load different pages
+            expect(result).toEqual({conflictAction: {type: 'push'}});
+        });
+
+        it('replaces a queued request for the same linked message', () => {
+            // Given a queued OpenReport for a linked message
+            const persistedRequests = [{command: WRITE_COMMANDS.OPEN_REPORT, data: {reportID: '1', reportActionID: '100'}}];
+
+            // When the same linked message is requested again
+            const result = resolveOpenReportDuplicationConflictAction<OnyxKey>(persistedRequests, {reportID: '1', reportActionID: '100'});
+
+            // Then the new request replaces the queued one, because both load the same page
+            expect(result).toEqual({conflictAction: {type: 'replace', index: 0}});
+        });
+
+        it('treats an empty reportActionID as a request for the newest page', () => {
+            // Given a queued OpenReport without a linked message
+            const persistedRequests = [{command: WRITE_COMMANDS.OPEN_REPORT, data: {reportID: '1'}}];
+
+            // When the report is requested again with the empty reportActionID that a cleared route param leaves behind
+            const result = resolveOpenReportDuplicationConflictAction<OnyxKey>(persistedRequests, {reportID: '1', reportActionID: ''});
+
+            // Then the new request replaces the queued one, because both load the newest page
+            expect(result).toEqual({conflictAction: {type: 'replace', index: 0}});
         });
 
         it('returns noAction when the queued OpenReport carries guidedSetupData', () => {

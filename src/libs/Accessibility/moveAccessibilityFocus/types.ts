@@ -1,7 +1,9 @@
-import type {ComponentRef, RefObject} from 'react';
-import type {HostComponent, View} from 'react-native';
+import type {WebElement} from '@src/types/utils/PlatformTypes';
 
-type AccessibilityFocusTarget = ComponentRef<HostComponent<unknown>> & RefObject<HTMLOrSVGElement | null>;
+import type {ComponentRef, RefObject} from 'react';
+import type {HostInstance, View} from 'react-native';
+
+type AccessibilityFocusTarget = HostInstance & RefObject<WebElement<HTMLElement | SVGElement> | null>;
 
 /** An input's focus target, or a view itself, such as a button the caller holds a ref to */
 type MoveAccessibilityFocus = (target?: AccessibilityFocusTarget | ComponentRef<typeof View> | null) => void;

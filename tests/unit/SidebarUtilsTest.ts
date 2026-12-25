@@ -1,3 +1,4 @@
+// cspell:ignore Zote Čeněk Øresund øresund
 /* eslint-disable @typescript-eslint/naming-convention */
 import {act, renderHook} from '@testing-library/react-native';
 
@@ -18,7 +19,9 @@ import {
     getReasonAndReportActionThatRequiresAttention,
     getReportPreviewMessage,
 } from '@libs/ReportUtils';
+import type {getAllReportActionsErrorsAndReportActionThatRequiresAttention, isUnread} from '@libs/ReportUtils';
 import SidebarUtils, {_buildSortKey, _categorizeReportsForLHN, _combineReportCategories, _sortCategorizedReports} from '@libs/SidebarUtils';
+import StringUtils from '@libs/StringUtils';
 
 import initOnyxDerivedValues from '@userActions/OnyxDerived';
 
@@ -416,6 +419,7 @@ describe('SidebarUtils', () => {
             };
 
             const optionDataPinned = SidebarUtils.getOptionData({
+                lastOriginalAction: undefined,
                 dateFnsLocale: undefined,
                 report: MOCK_REPORT_PINNED,
                 reportAttributes: undefined,
@@ -443,6 +447,7 @@ describe('SidebarUtils', () => {
                 rules: undefined,
             });
             const optionDataUnpinned = SidebarUtils.getOptionData({
+                lastOriginalAction: undefined,
                 dateFnsLocale: undefined,
                 report: MOCK_REPORT_UNPINNED,
                 reportAttributes: undefined,
@@ -505,6 +510,7 @@ describe('SidebarUtils', () => {
                 convertToDisplayStringWithoutCurrency,
                 localeCompare,
                 lastAction: undefined,
+                lastOriginalAction: undefined,
                 lastActionReport: undefined,
                 isReportArchived: undefined,
                 currentUserAccountID: 0,
@@ -531,6 +537,7 @@ describe('SidebarUtils', () => {
                 convertToDisplayStringWithoutCurrency,
                 localeCompare,
                 lastAction: undefined,
+                lastOriginalAction: undefined,
                 lastActionReport: undefined,
                 isReportArchived: undefined,
                 currentUserAccountID: 0,
@@ -1118,6 +1125,126 @@ describe('SidebarUtils', () => {
             expect(nonMatchingResult?.reason).toBe(CONST.RBR_REASONS.HAS_ERRORS);
             expect(nonMatchingResult?.reportAction).toBeUndefined();
         });
+
+        describe('scanning report actions for errors', () => {
+            const report: Report = {reportID: '1', type: CONST.REPORT.TYPE.CHAT};
+            const erroredAction: ReportAction = {
+                reportActionID: '10',
+                actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+                created: '2025-01-01 00:00:00.000',
+                message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: 'Hello', text: 'Hello'}],
+                errors: {someError: 'Some error occurred'},
+            };
+            const reportActions: ReportActions = {[erroredAction.reportActionID]: erroredAction};
+            let scanSpy: jest.SpyInstance;
+
+            beforeEach(() => {
+                scanSpy = jest.spyOn(
+                    jest.requireActual<{getAllReportActionsErrorsAndReportActionThatRequiresAttention: typeof getAllReportActionsErrorsAndReportActionThatRequiresAttention}>(
+                        '@libs/ReportUtils',
+                    ),
+                    'getAllReportActionsErrorsAndReportActionThatRequiresAttention',
+                );
+            });
+
+            afterEach(() => {
+                scanSpy.mockRestore();
+            });
+
+            it('skips the scan and returns null when the report has no errors and no violations', () => {
+                // Given a report whose computed report errors are empty, which is the case for almost every report the derived value goes through
+                const params = {
+                    report,
+                    policy: undefined,
+                    chatReport: undefined,
+                    reportActions,
+                    hasViolations: false,
+                    reportErrors: {},
+                    transactions: {},
+                    isOffline: false,
+                    currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                    transactionViolations: {},
+                };
+
+                // When the red brick road reason is computed
+                const result = SidebarUtils.getReasonAndReportActionThatHasRedBrickRoad(params);
+
+                // Then no reason is returned, and the actions are not scanned, because only the error branch reads the scanned action
+                expect(result).toBeNull();
+                expect(scanSpy).not.toHaveBeenCalled();
+            });
+
+            it('skips the scan and returns the violations reason when the report has violations but no errors', () => {
+                // Given a report with violations and no report errors
+                const params = {
+                    report,
+                    policy: undefined,
+                    chatReport: undefined,
+                    reportActions,
+                    hasViolations: true,
+                    reportErrors: {},
+                    transactions: {},
+                    isOffline: false,
+                    currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                    transactionViolations: {},
+                };
+
+                // When the red brick road reason is computed
+                const result = SidebarUtils.getReasonAndReportActionThatHasRedBrickRoad(params);
+
+                // Then the violations reason comes back without an action, so the scan isn't needed
+                expect(result).toEqual({reason: CONST.RBR_REASONS.HAS_VIOLATIONS});
+                expect(scanSpy).not.toHaveBeenCalled();
+            });
+
+            it('scans once and returns the action with the error when the report has errors', () => {
+                // Given a report whose report errors are set, so the error branch needs the action to link to
+                const params = {
+                    report,
+                    policy: undefined,
+                    chatReport: undefined,
+                    reportActions,
+                    hasViolations: true,
+                    reportErrors: {someError: 'Some error occurred'},
+                    transactions: {},
+                    isOffline: false,
+                    currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                    transactionViolations: {},
+                };
+
+                // When the red brick road reason is computed
+                const result = SidebarUtils.getReasonAndReportActionThatHasRedBrickRoad(params);
+
+                // Then errors win over violations, and the action comes from a single scan
+                expect(result?.reason).toBe(CONST.RBR_REASONS.HAS_ERRORS);
+                expect(result?.reportAction?.reportActionID).toBe(erroredAction.reportActionID);
+                expect(scanSpy).toHaveBeenCalledTimes(1);
+            });
+
+            it('returns null without scanning for an archived report, even with errors', () => {
+                // Given an archived report with report errors
+                const params = {
+                    report,
+                    policy: undefined,
+                    chatReport: undefined,
+                    reportActions,
+                    hasViolations: false,
+                    reportErrors: {someError: 'Some error occurred'},
+                    transactions: {},
+                    isOffline: false,
+                    currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                    transactionViolations: {},
+                    isReportArchived: true,
+                };
+
+                // When the red brick road reason is computed
+                const result = SidebarUtils.getReasonAndReportActionThatHasRedBrickRoad(params);
+
+                // Then archived reports never show a red brick road
+                expect(result).toBeNull();
+                expect(scanSpy).not.toHaveBeenCalled();
+            });
+        });
     });
 
     describe('shouldDisplayReportInLHN', () => {
@@ -1190,7 +1317,7 @@ describe('SidebarUtils', () => {
                 isInFocusMode: true,
                 isDefaultRoomsBetaEnabled: false,
                 transactionViolations: {},
-                draftComment: undefined,
+                hasDraftComment: false,
                 transactions: MOCK_TRANSACTIONS,
                 isOffline: false,
                 currentUserLogin: CURRENT_USER_LOGIN,
@@ -1306,7 +1433,7 @@ describe('SidebarUtils', () => {
                 isInFocusMode: true,
                 isDefaultRoomsBetaEnabled: false,
                 transactionViolations: {},
-                draftComment: undefined,
+                hasDraftComment: false,
                 transactions: MOCK_TRANSACTIONS,
                 isOffline: false,
                 currentUserLogin: CURRENT_USER_LOGIN,
@@ -1328,7 +1455,7 @@ describe('SidebarUtils', () => {
                 currentReportId: undefined,
                 isInFocusMode: false,
                 transactionViolations: {},
-                draftComment: undefined,
+                hasDraftComment: false,
                 transactions: {},
                 isOffline: false,
                 currentUserLogin: CURRENT_USER_LOGIN,
@@ -1353,7 +1480,7 @@ describe('SidebarUtils', () => {
                 isInFocusMode: false,
                 isDefaultRoomsBetaEnabled: false,
                 transactionViolations: {},
-                draftComment: undefined,
+                hasDraftComment: false,
                 transactions: {},
                 isOffline: false,
                 currentUserLogin: CURRENT_USER_LOGIN,
@@ -1364,6 +1491,82 @@ describe('SidebarUtils', () => {
             });
 
             expect(result).toStrictEqual({shouldDisplay: false});
+        });
+
+        describe('bill reports', () => {
+            const billReport = {
+                ...createRandomReport(1, undefined),
+                reportName: 'Bill',
+                type: CONST.REPORT.TYPE.BILL,
+                errorFields: undefined,
+            } as Report;
+
+            const getBillDisplayResult = (isBillPayBetaEnabled: boolean) =>
+                SidebarUtils.shouldDisplayReportInLHN({
+                    policy: undefined,
+                    report: billReport,
+                    reports: {[`${ONYXKEYS.COLLECTION.REPORT}${billReport.reportID}`]: billReport},
+                    currentReportId: undefined,
+                    isInFocusMode: false,
+                    isDefaultRoomsBetaEnabled: false,
+                    isBillPayBetaEnabled,
+                    transactionViolations: {},
+                    // A draft makes the report show in any mode, so only the bill check can hide it.
+                    hasDraftComment: true,
+                    transactions: {},
+                    isOffline: false,
+                    currentUserLogin: CURRENT_USER_LOGIN,
+                    currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                    hasGuidesEmails: false,
+                    conciergeReportID: undefined,
+                    session: undefined,
+                });
+
+            it('hides a bill from users without the newDotBillPay beta', () => {
+                // Given a bill with a draft and a user without the newDotBillPay beta
+                // When the LHN decides whether to show the bill
+                const result = getBillDisplayResult(false);
+
+                // Then the bill stays hidden, because NewDot only shows bills behind the beta
+                expect(result).toStrictEqual({shouldDisplay: false});
+            });
+
+            it('shows a bill to users with the newDotBillPay beta', () => {
+                // Given a bill with a draft and a user with the newDotBillPay beta
+                // When the LHN decides whether to show the bill
+                const result = getBillDisplayResult(true);
+
+                // Then the bill shows like any other report with a draft
+                expect(result).toStrictEqual({shouldDisplay: true});
+            });
+
+            it('still hides a paycheck from users with the newDotBillPay beta', () => {
+                // Given a paycheck and a user with the newDotBillPay beta
+                const paycheckReport = {...billReport, type: CONST.REPORT.UNSUPPORTED_TYPE.PAYCHECK} as Report;
+
+                // When the LHN decides whether to show the paycheck
+                const result = SidebarUtils.shouldDisplayReportInLHN({
+                    policy: undefined,
+                    report: paycheckReport,
+                    reports: {[`${ONYXKEYS.COLLECTION.REPORT}${paycheckReport.reportID}`]: paycheckReport},
+                    currentReportId: undefined,
+                    isInFocusMode: false,
+                    isDefaultRoomsBetaEnabled: false,
+                    isBillPayBetaEnabled: true,
+                    transactionViolations: {},
+                    hasDraftComment: true,
+                    transactions: {},
+                    isOffline: false,
+                    currentUserLogin: CURRENT_USER_LOGIN,
+                    currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                    hasGuidesEmails: false,
+                    conciergeReportID: undefined,
+                    session: undefined,
+                });
+
+                // Then the paycheck stays hidden, because the beta only covers bills
+                expect(result).toStrictEqual({shouldDisplay: false});
+            });
         });
 
         it('accepts isOffline=true without error', () => {
@@ -1380,7 +1583,7 @@ describe('SidebarUtils', () => {
                 isInFocusMode: false,
                 isDefaultRoomsBetaEnabled: false,
                 transactionViolations: {},
-                draftComment: undefined,
+                hasDraftComment: false,
                 transactions: {},
                 isOffline: true,
                 currentUserLogin: CURRENT_USER_LOGIN,
@@ -1408,7 +1611,7 @@ describe('SidebarUtils', () => {
                 isInFocusMode: false,
                 isDefaultRoomsBetaEnabled: false,
                 transactionViolations: {},
-                draftComment: undefined,
+                hasDraftComment: false,
                 transactions: {},
                 isOffline: false,
                 currentUserLogin: CURRENT_USER_LOGIN,
@@ -1458,7 +1661,7 @@ describe('SidebarUtils', () => {
                 isInFocusMode: false,
                 isDefaultRoomsBetaEnabled: false,
                 transactionViolations: {},
-                draftComment: undefined,
+                hasDraftComment: false,
                 transactions: {},
                 isOffline: false,
                 currentUserLogin: CURRENT_USER_LOGIN,
@@ -1500,7 +1703,7 @@ describe('SidebarUtils', () => {
                 isInFocusMode: false,
                 isDefaultRoomsBetaEnabled: false,
                 transactionViolations: {},
-                draftComment: undefined,
+                hasDraftComment: false,
                 transactions: {},
                 isOffline: false,
                 currentUserLogin: CURRENT_USER_LOGIN,
@@ -1555,7 +1758,7 @@ describe('SidebarUtils', () => {
                     isInFocusMode: false,
                     isDefaultRoomsBetaEnabled: false,
                     transactionViolations: {},
-                    draftComment: undefined,
+                    hasDraftComment: false,
                     transactions: {},
                     isOffline: false,
                     currentUserLogin: CURRENT_USER_LOGIN,
@@ -1593,7 +1796,7 @@ describe('SidebarUtils', () => {
                     isInFocusMode: false,
                     isDefaultRoomsBetaEnabled: false,
                     transactionViolations: {},
-                    draftComment: undefined,
+                    hasDraftComment: false,
                     transactions: {},
                     isOffline: false,
                     currentUserLogin: CURRENT_USER_LOGIN,
@@ -1630,7 +1833,7 @@ describe('SidebarUtils', () => {
                     isInFocusMode: false,
                     isDefaultRoomsBetaEnabled: false,
                     transactionViolations: {},
-                    draftComment: undefined,
+                    hasDraftComment: false,
                     transactions: {},
                     isOffline: false,
                     currentUserLogin: CURRENT_USER_LOGIN,
@@ -1749,6 +1952,7 @@ describe('SidebarUtils', () => {
 
             // When the LHN option data is built and the derived attributes report the chat as not empty
             const result = SidebarUtils.getOptionData({
+                lastOriginalAction: undefined,
                 dateFnsLocale: undefined,
                 report,
                 reportAttributes: {
@@ -1837,6 +2041,7 @@ describe('SidebarUtils', () => {
                 convertToDisplayStringWithoutCurrency,
                 localeCompare,
                 lastAction: undefined,
+                lastOriginalAction: undefined,
                 lastActionReport: undefined,
                 isReportArchived: undefined,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
@@ -1905,6 +2110,7 @@ describe('SidebarUtils', () => {
             // reportAttributes is left undefined so the emptiness check has to resolve the last visible message
             // from the report actions itself instead of reading a value the test handed it.
             return SidebarUtils.getOptionData({
+                lastOriginalAction: undefined,
                 dateFnsLocale: undefined,
                 report,
                 reportAttributes: undefined,
@@ -2002,6 +2208,7 @@ describe('SidebarUtils', () => {
             });
 
             const result = SidebarUtils.getOptionData({
+                lastOriginalAction: undefined,
                 dateFnsLocale: undefined,
                 report,
                 reportAttributes: undefined,
@@ -2073,6 +2280,7 @@ describe('SidebarUtils', () => {
             });
 
             const result = SidebarUtils.getOptionData({
+                lastOriginalAction: undefined,
                 dateFnsLocale: undefined,
                 report,
                 reportAttributes: undefined,
@@ -2119,6 +2327,7 @@ describe('SidebarUtils', () => {
             });
 
             const result = SidebarUtils.getOptionData({
+                lastOriginalAction: undefined,
                 dateFnsLocale: undefined,
                 report,
                 reportAttributes: undefined,
@@ -2164,6 +2373,7 @@ describe('SidebarUtils', () => {
             });
 
             const result = SidebarUtils.getOptionData({
+                lastOriginalAction: undefined,
                 dateFnsLocale: undefined,
                 report,
                 reportAttributes: undefined,
@@ -2209,6 +2419,7 @@ describe('SidebarUtils', () => {
             });
 
             const result = SidebarUtils.getOptionData({
+                lastOriginalAction: undefined,
                 dateFnsLocale: undefined,
                 report,
                 reportAttributes: undefined,
@@ -2260,6 +2471,7 @@ describe('SidebarUtils', () => {
             });
 
             const result = SidebarUtils.getOptionData({
+                lastOriginalAction: undefined,
                 dateFnsLocale: undefined,
                 report,
                 reportAttributes: undefined,
@@ -2305,6 +2517,7 @@ describe('SidebarUtils', () => {
             });
 
             const enabledResult = SidebarUtils.getOptionData({
+                lastOriginalAction: undefined,
                 dateFnsLocale: undefined,
                 report,
                 reportAttributes: undefined,
@@ -2343,6 +2556,7 @@ describe('SidebarUtils', () => {
             });
 
             const disabledResult = SidebarUtils.getOptionData({
+                lastOriginalAction: undefined,
                 dateFnsLocale: undefined,
                 report,
                 reportAttributes: undefined,
@@ -2388,6 +2602,7 @@ describe('SidebarUtils', () => {
             });
 
             const enabledResult = SidebarUtils.getOptionData({
+                lastOriginalAction: undefined,
                 dateFnsLocale: undefined,
                 report,
                 reportAttributes: undefined,
@@ -2426,6 +2641,7 @@ describe('SidebarUtils', () => {
             });
 
             const disabledResult = SidebarUtils.getOptionData({
+                lastOriginalAction: undefined,
                 dateFnsLocale: undefined,
                 report,
                 reportAttributes: undefined,
@@ -2477,6 +2693,7 @@ describe('SidebarUtils', () => {
             });
 
             const result = SidebarUtils.getOptionData({
+                lastOriginalAction: undefined,
                 dateFnsLocale: undefined,
                 report,
                 reportAttributes: undefined,
@@ -2522,6 +2739,7 @@ describe('SidebarUtils', () => {
             });
 
             const enabledResult = SidebarUtils.getOptionData({
+                lastOriginalAction: undefined,
                 dateFnsLocale: undefined,
                 report,
                 reportAttributes: undefined,
@@ -2560,6 +2778,7 @@ describe('SidebarUtils', () => {
             });
 
             const disabledResult = SidebarUtils.getOptionData({
+                lastOriginalAction: undefined,
                 dateFnsLocale: undefined,
                 report,
                 reportAttributes: undefined,
@@ -2604,6 +2823,7 @@ describe('SidebarUtils', () => {
             });
 
             const companyPaysResult = SidebarUtils.getOptionData({
+                lastOriginalAction: undefined,
                 dateFnsLocale: undefined,
                 report,
                 reportAttributes: undefined,
@@ -2641,6 +2861,7 @@ describe('SidebarUtils', () => {
             });
 
             const employeePaysResult = SidebarUtils.getOptionData({
+                lastOriginalAction: undefined,
                 dateFnsLocale: undefined,
                 report,
                 reportAttributes: undefined,
@@ -2688,6 +2909,7 @@ describe('SidebarUtils', () => {
             });
 
             const setResult = SidebarUtils.getOptionData({
+                lastOriginalAction: undefined,
                 dateFnsLocale: undefined,
                 report,
                 reportAttributes: undefined,
@@ -2726,6 +2948,7 @@ describe('SidebarUtils', () => {
             });
 
             const removedResult = SidebarUtils.getOptionData({
+                lastOriginalAction: undefined,
                 dateFnsLocale: undefined,
                 report,
                 reportAttributes: undefined,
@@ -2778,6 +3001,7 @@ describe('SidebarUtils', () => {
             });
 
             const result = SidebarUtils.getOptionData({
+                lastOriginalAction: undefined,
                 dateFnsLocale: undefined,
                 report,
                 reportAttributes: undefined,
@@ -2823,6 +3047,7 @@ describe('SidebarUtils', () => {
             });
 
             const enabledResult = SidebarUtils.getOptionData({
+                lastOriginalAction: undefined,
                 dateFnsLocale: undefined,
                 report,
                 reportAttributes: undefined,
@@ -2861,6 +3086,7 @@ describe('SidebarUtils', () => {
             });
 
             const disabledResult = SidebarUtils.getOptionData({
+                lastOriginalAction: undefined,
                 dateFnsLocale: undefined,
                 report,
                 reportAttributes: undefined,
@@ -2906,6 +3132,7 @@ describe('SidebarUtils', () => {
             });
 
             const result = SidebarUtils.getOptionData({
+                lastOriginalAction: undefined,
                 dateFnsLocale: undefined,
                 report,
                 reportAttributes: undefined,
@@ -2951,6 +3178,7 @@ describe('SidebarUtils', () => {
             });
 
             const result = SidebarUtils.getOptionData({
+                lastOriginalAction: undefined,
                 dateFnsLocale: undefined,
                 report,
                 reportAttributes: undefined,
@@ -2996,6 +3224,7 @@ describe('SidebarUtils', () => {
             });
 
             const result = SidebarUtils.getOptionData({
+                lastOriginalAction: undefined,
                 dateFnsLocale: undefined,
                 report,
                 reportAttributes: undefined,
@@ -3041,6 +3270,7 @@ describe('SidebarUtils', () => {
             });
 
             const result = SidebarUtils.getOptionData({
+                lastOriginalAction: undefined,
                 dateFnsLocale: undefined,
                 report,
                 reportAttributes: undefined,
@@ -3086,6 +3316,7 @@ describe('SidebarUtils', () => {
             });
 
             const result = SidebarUtils.getOptionData({
+                lastOriginalAction: undefined,
                 dateFnsLocale: undefined,
                 report,
                 reportAttributes: undefined,
@@ -3131,6 +3362,7 @@ describe('SidebarUtils', () => {
             });
 
             const result = SidebarUtils.getOptionData({
+                lastOriginalAction: undefined,
                 dateFnsLocale: undefined,
                 report,
                 reportAttributes: undefined,
@@ -3176,6 +3408,7 @@ describe('SidebarUtils', () => {
             });
 
             const result = SidebarUtils.getOptionData({
+                lastOriginalAction: undefined,
                 dateFnsLocale: undefined,
                 report,
                 reportAttributes: undefined,
@@ -3249,6 +3482,7 @@ describe('SidebarUtils', () => {
             });
 
             const result = SidebarUtils.getOptionData({
+                lastOriginalAction: undefined,
                 dateFnsLocale: undefined,
                 report,
                 reportAttributes: undefined,
@@ -3307,6 +3541,7 @@ describe('SidebarUtils', () => {
                 });
 
                 const optionData = SidebarUtils.getOptionData({
+                    lastOriginalAction: undefined,
                     dateFnsLocale: undefined,
                     report,
                     reportAttributes: undefined,
@@ -3356,6 +3591,7 @@ describe('SidebarUtils', () => {
                 });
 
                 const optionData = SidebarUtils.getOptionData({
+                    lastOriginalAction: undefined,
                     dateFnsLocale: undefined,
                     report,
                     reportAttributes: undefined,
@@ -3404,6 +3640,7 @@ describe('SidebarUtils', () => {
                 });
 
                 const optionData = SidebarUtils.getOptionData({
+                    lastOriginalAction: undefined,
                     dateFnsLocale: undefined,
                     report,
                     reportAttributes: undefined,
@@ -3550,6 +3787,7 @@ describe('SidebarUtils', () => {
                 };
 
                 const optionData = SidebarUtils.getOptionData({
+                    lastOriginalAction: undefined,
                     dateFnsLocale: undefined,
                     report: policyExpenseChat,
                     reportAttributes: undefined,
@@ -3561,7 +3799,7 @@ describe('SidebarUtils', () => {
                     conciergeReportID: '',
                     oneTransactionThreadReport: undefined,
                     card: undefined,
-                    lastAction: undefined,
+                    lastAction: lastReportPreviewAction,
                     translate: translateLocal,
                     convertToDisplayString,
                     convertToDisplayStringWithoutCurrency,
@@ -3603,6 +3841,7 @@ describe('SidebarUtils', () => {
                 });
 
                 const optionData = SidebarUtils.getOptionData({
+                    lastOriginalAction: undefined,
                     dateFnsLocale: undefined,
                     report,
                     reportAttributes: undefined,
@@ -3684,6 +3923,7 @@ describe('SidebarUtils', () => {
                     await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}1`, policy);
                 });
                 const result = SidebarUtils.getOptionData({
+                    lastOriginalAction: undefined,
                     dateFnsLocale: undefined,
                     report,
                     reportAttributes: undefined,
@@ -3753,6 +3993,7 @@ describe('SidebarUtils', () => {
                 });
 
                 const result = SidebarUtils.getOptionData({
+                    lastOriginalAction: undefined,
                     dateFnsLocale: undefined,
                     report,
                     reportAttributes: undefined,
@@ -3810,6 +4051,7 @@ describe('SidebarUtils', () => {
                 });
 
                 const result = SidebarUtils.getOptionData({
+                    lastOriginalAction: undefined,
                     dateFnsLocale: undefined,
                     report,
                     reportAttributes: undefined,
@@ -3900,15 +4142,10 @@ describe('SidebarUtils', () => {
                         [linkedCreateAction.reportActionID]: linkedCreateAction,
                         [lastAction.reportActionID]: lastAction,
                     });
-                    await Onyx.set(ONYXKEYS.DERIVED.VISIBLE_REPORT_ACTIONS, {
-                        [iouReportR14932.reportID]: {
-                            [linkedCreateAction.reportActionID]: true,
-                            [lastAction.reportActionID]: true,
-                        },
-                    });
                 });
 
                 const result = SidebarUtils.getOptionData({
+                    lastOriginalAction: undefined,
                     dateFnsLocale: undefined,
                     report: {...iouReportR14932, lastActorAccountID: session.accountID},
                     reportAttributes: undefined,
@@ -4042,6 +4279,7 @@ describe('SidebarUtils', () => {
                 });
 
                 const result = SidebarUtils.getOptionData({
+                    lastOriginalAction: undefined,
                     dateFnsLocale: undefined,
                     report: MOCK_REPORT,
                     reportAttributes: undefined,
@@ -4137,6 +4375,7 @@ describe('SidebarUtils', () => {
                 await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.reportID}`, reportActions);
                 await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, PERSONAL_DETAILS);
                 const result = SidebarUtils.getOptionData({
+                    lastOriginalAction: undefined,
                     dateFnsLocale: undefined,
                     report,
                     reportAttributes: undefined,
@@ -4243,6 +4482,7 @@ describe('SidebarUtils', () => {
                 });
 
                 const result = SidebarUtils.getOptionData({
+                    lastOriginalAction: undefined,
                     dateFnsLocale: undefined,
                     report: dmChat,
                     reportAttributes: undefined,
@@ -4278,10 +4518,11 @@ describe('SidebarUtils', () => {
                         policy: null,
                         isForListPreview: true,
                         originalReportAction: lastReportPreviewAction,
+                        bankAccountList: undefined,
                     },
                     formatPhoneNumber,
                 );
-                expect(result?.alternateText).toBe(`${getLastActorDisplayName({accountID: managerID}, managerID, translateLocal)}: ${reportPreviewMessage}`);
+                expect(result?.alternateText).toBe(`${getLastActorDisplayName({accountID: managerID}, managerID, translateLocal, formatPhoneNumber)}: ${reportPreviewMessage}`);
             });
 
             it("shouldn't add current user prefix if the current user isn't the report's manager for report preview action in a DM chat", async () => {
@@ -4363,6 +4604,7 @@ describe('SidebarUtils', () => {
                 });
 
                 const result = SidebarUtils.getOptionData({
+                    lastOriginalAction: undefined,
                     dateFnsLocale: undefined,
                     report: dmChat,
                     reportAttributes: undefined,
@@ -4398,6 +4640,7 @@ describe('SidebarUtils', () => {
                         policy: null,
                         isForListPreview: true,
                         originalReportAction: lastReportPreviewAction,
+                        bankAccountList: undefined,
                     },
                     formatPhoneNumber,
                 );
@@ -4415,6 +4658,7 @@ describe('SidebarUtils', () => {
 
                 // When getOptionData is called with matching conciergeReportID
                 const result = SidebarUtils.getOptionData({
+                    lastOriginalAction: undefined,
                     dateFnsLocale: undefined,
                     report: MOCK_REPORT,
                     reportAttributes: undefined,
@@ -4452,6 +4696,7 @@ describe('SidebarUtils', () => {
 
                 // When getOptionData is called with non-matching conciergeReportID
                 const result = SidebarUtils.getOptionData({
+                    lastOriginalAction: undefined,
                     dateFnsLocale: undefined,
                     report: MOCK_REPORT,
                     reportAttributes: undefined,
@@ -4488,6 +4733,7 @@ describe('SidebarUtils', () => {
 
                 // When getOptionData is called with empty conciergeReportID
                 const result = SidebarUtils.getOptionData({
+                    lastOriginalAction: undefined,
                     dateFnsLocale: undefined,
                     report: MOCK_REPORT,
                     reportAttributes: undefined,
@@ -4541,6 +4787,7 @@ describe('SidebarUtils', () => {
             });
 
             const result = SidebarUtils.getOptionData({
+                lastOriginalAction: undefined,
                 dateFnsLocale: undefined,
                 report,
                 reportAttributes: undefined,
@@ -4573,14 +4820,14 @@ describe('SidebarUtils', () => {
     describe('sortReportsToDisplayInLHN', () => {
         describe('categorizeReportsForLHN', () => {
             it('should categorize reports into correct groups', () => {
-                const {reports, reportNameValuePairs} = createSidebarTestData();
+                const {reports} = createSidebarTestData();
 
                 const reportsDrafts: Record<string, boolean> = {
                     '2': true,
                 };
 
                 // When the reports are categorized
-                const result = _categorizeReportsForLHN(reports, reportsDrafts, undefined, reportNameValuePairs);
+                const result = _categorizeReportsForLHN(reports, reportsDrafts, undefined, new Set(['4']));
 
                 // Then the reports are categorized into the correct groups
                 expect(result.pinnedAndGBRReports).toHaveLength(1);
@@ -4661,6 +4908,27 @@ describe('SidebarUtils', () => {
 
         describe('sortCategorizedReports', () => {
             const mockLocaleCompare = (a: string, b: string) => a.localeCompare(b);
+
+            it('should sort folded accented names with the fast sort key', () => {
+                // Given reports whose accented names are folded before their sort keys are compared
+                const categories = {
+                    pinnedAndGBRReports: [
+                        {reportID: '1', displayName: 'Nuevo Budget', sortKey: _buildSortKey('Nuevo Budget')},
+                        {reportID: '2', displayName: 'Ñu Safari', sortKey: _buildSortKey('Ñu Safari')},
+                        {reportID: '3', displayName: 'Zote Report', sortKey: _buildSortKey('Zote Report')},
+                    ],
+                    errorReports: [],
+                    draftReports: [],
+                    nonArchivedReports: [],
+                    archivedReports: [],
+                };
+
+                // When the pinned reports are sorted
+                const result = _sortCategorizedReports(categories, true, mockLocaleCompare);
+
+                // Then the folded key order is used instead of placing Ñ after Z by code point
+                expect(result.pinnedAndGBRReports.map((report) => report.displayName)).toEqual(['Ñu Safari', 'Nuevo Budget', 'Zote Report']);
+            });
 
             it('should sort reports correctly in default mode', () => {
                 // Given the reports are created
@@ -4803,13 +5071,48 @@ describe('SidebarUtils', () => {
         });
 
         describe('buildSortKey', () => {
-            it('should sort accented characters by Unicode code point, not locale-aware order', () => {
-                // Given names with accented characters
+            it('should fold accents so accented and plain names share a sort key', () => {
+                // Given names that differ only by an accent
                 const cafeAccented = _buildSortKey('Café');
                 const cafePlain = _buildSortKey('Cafe');
 
-                // Then accented "é" sorts after plain "e" by code point
-                expect(cafeAccented > cafePlain).toBe(true);
+                // Then the accent-folded keys are equal and the comparator can use its locale fallback
+                expect(cafeAccented).toBe(cafePlain);
+            });
+
+            it('should create the same key for composed and decomposed accents', () => {
+                // Given equivalent composed and decomposed Unicode display names
+                const composedName = 'Café';
+                const decomposedName = 'Cafe\u0301';
+
+                // When sort keys are created for both forms
+                const composedKey = _buildSortKey(composedName);
+                const decomposedKey = _buildSortKey(decomposedName);
+
+                // Then the canonical forms produce the same key
+                expect(composedKey).toBe(decomposedKey);
+            });
+
+            it('should use StringUtils accent folding when building the sort key', () => {
+                // Given a display name containing accents
+                const displayName = 'Čeněk';
+
+                // When its sort key is created
+                const sortKey = _buildSortKey(displayName);
+
+                // Then the key uses the shared accent normalization result
+                expect(sortKey).toBe(StringUtils.normalizeAccents(displayName.toLowerCase()));
+            });
+
+            it('should leave unmapped characters unchanged', () => {
+                // Given a display name with a character that does not decompose into a base letter and mark
+                const displayName = 'Øresund';
+
+                // When its sort key is created
+                const sortKey = _buildSortKey(displayName);
+
+                // Then the unmapped character remains in the key
+                expect(sortKey).toBe('øresund');
             });
 
             it('should be case-insensitive', () => {
@@ -5162,6 +5465,170 @@ describe('SidebarUtils', () => {
                 expect(displayedReports[expenseReportKey]).toBeUndefined();
                 expect(result[expenseReportKey]?.isUnreadReport).toBe(true);
             });
+
+            describe('flagged entries', () => {
+                // A never-read DM: it is stored in the LHN set as a spread copy of the report with the flags on it
+                const makeUnreadChat = (overrides: Partial<Report> = {}): Report => ({
+                    reportID: '1',
+                    reportName: 'Chat',
+                    type: CONST.REPORT.TYPE.CHAT,
+                    lastMessageText: 'hello',
+                    lastReadTime: undefined,
+                    lastActorAccountID: 18921695,
+                    lastVisibleActionCreated: '2025-01-20 12:30:03.784',
+                    participants: {
+                        [CURRENT_USER_ACCOUNT_ID]: {notificationPreference: 'always'},
+                        18921695: {notificationPreference: 'always'},
+                    },
+                    ...overrides,
+                });
+
+                const buildParams = (reports: OnyxCollection<Report>, reportAttributes: ReportAttributesDerivedValue['reports'], currentReportId?: string) => ({
+                    currentReportId,
+                    policies: {},
+                    reports,
+                    isDefaultRoomsBetaEnabled: false,
+                    priorityMode: CONST.PRIORITY_MODE.DEFAULT,
+                    draftComments: {},
+                    transactionViolations: {},
+                    transactions: {},
+                    isOffline: false,
+                    currentUserLogin: CURRENT_USER_LOGIN,
+                    currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                    reportNameValuePairs: {},
+                    reportAttributes,
+                    guideAccountIDs: [],
+                    conciergeReportID: undefined,
+                    session: undefined,
+                });
+
+                const updateParams = (
+                    displayedReports: ReportsToDisplayInLHN,
+                    reports: OnyxCollection<Report>,
+                    reportAttributes: ReportAttributesDerivedValue['reports'],
+                    currentReportId?: string,
+                ) => {
+                    const {priorityMode, ...rest} = buildParams(reports, reportAttributes, currentReportId);
+                    return {
+                        ...rest,
+                        displayedReports,
+                        updatedReportsKeys: Object.keys(displayedReports),
+                        isInFocusMode: (priorityMode as string) === CONST.PRIORITY_MODE.GSD,
+                    };
+                };
+
+                const chatAttributes = (requiresAttention = false): ReportAttributesDerivedValue['reports'] => ({
+                    '1': {reportName: 'Chat', isEmpty: false, brickRoadStatus: undefined, requiresAttention, reportErrors: {}},
+                });
+
+                // The chat is hidden unless the current user's participant preference says otherwise, and that lookup
+                // reads the signed-in account from the SESSION connection
+                const signIn = async () => {
+                    await Onyx.set(ONYXKEYS.SESSION, {accountID: CURRENT_USER_ACCOUNT_ID, email: CURRENT_USER_LOGIN});
+                    await waitForBatchedUpdatesWithAct();
+                };
+
+                it('should return the same map and entry when a flagged report is rechecked with unchanged input', async () => {
+                    // Given an LHN set holding one unread chat (a flagged entry, stored as a spread copy of the report)
+                    await signIn();
+                    const reportKey = `${ONYXKEYS.COLLECTION.REPORT}1`;
+                    const reports: OnyxCollection<Report> = {[reportKey]: makeUnreadChat()};
+                    const displayedReports = SidebarUtils.getReportsToDisplayInLHN(buildParams(reports, chatAttributes()));
+                    expect(displayedReports[reportKey]?.isUnreadReport).toBe(true);
+
+                    // When the set is rechecked twice with the same report reference and the same flags, feeding each
+                    // result back in (as the provider does with its cache)
+                    const second = SidebarUtils.updateReportsToDisplayInLHN(updateParams(displayedReports, reports, chatAttributes()));
+                    const third = SidebarUtils.updateReportsToDisplayInLHN(updateParams(second, reports, chatAttributes()));
+
+                    // Then nothing changed, so the lazy copy is never taken: the same map and the same entry come back
+                    expect(second).toBe(displayedReports);
+                    expect(third).toBe(displayedReports);
+                    expect(third[reportKey]).toBe(displayedReports[reportKey]);
+                });
+
+                it('should return a new entry when the flagged report itself changes', async () => {
+                    // Given an LHN set holding one unread chat
+                    await signIn();
+                    const reportKey = `${ONYXKEYS.COLLECTION.REPORT}1`;
+                    const reports: OnyxCollection<Report> = {[reportKey]: makeUnreadChat()};
+                    const displayedReports = SidebarUtils.getReportsToDisplayInLHN(buildParams(reports, chatAttributes()));
+
+                    // When the report gets a new message (a new report object from Onyx) and is rechecked
+                    const updatedReports: OnyxCollection<Report> = {[reportKey]: makeUnreadChat({lastVisibleActionCreated: '2025-01-20 12:31:00.000'})};
+                    const result = SidebarUtils.updateReportsToDisplayInLHN(updateParams(displayedReports, updatedReports, chatAttributes()));
+
+                    // Then the entry is rebuilt from the new report and the map is a new object
+                    expect(result).not.toBe(displayedReports);
+                    expect(result[reportKey]).not.toBe(displayedReports[reportKey]);
+                    expect(result[reportKey]?.lastVisibleActionCreated).toBe('2025-01-20 12:31:00.000');
+                    expect(result[reportKey]?.isUnreadReport).toBe(true);
+                });
+
+                it('should return a new entry when only a flag of the flagged report changes', async () => {
+                    // Given an LHN set holding one unread chat that does not require attention
+                    await signIn();
+                    const reportKey = `${ONYXKEYS.COLLECTION.REPORT}1`;
+                    const reports: OnyxCollection<Report> = {[reportKey]: makeUnreadChat()};
+                    const displayedReports = SidebarUtils.getReportsToDisplayInLHN(buildParams(reports, chatAttributes()));
+                    expect(displayedReports[reportKey]?.requiresAttention).toBe(false);
+
+                    // When its derived attributes flip requiresAttention, with the same report reference
+                    const result = SidebarUtils.updateReportsToDisplayInLHN(updateParams(displayedReports, reports, chatAttributes(true)));
+
+                    // Then the entry is rebuilt with the new flag
+                    expect(result).not.toBe(displayedReports);
+                    expect(result[reportKey]?.requiresAttention).toBe(true);
+                });
+
+                it('should return a new entry when only the one-transaction thread of a flagged report gets a newer message', () => {
+                    // Given an unread single-expense report whose hidden transaction thread decides its Inbox message time.
+                    // The expense report object itself and its flags will not change below; only the thread does.
+                    const expenseReport: Report = {
+                        ...createRandomReport(1, undefined),
+                        type: CONST.REPORT.TYPE.EXPENSE,
+                        lastReadTime: '2025-01-20 10:00:00.000',
+                        lastVisibleActionCreated: '2025-01-20 11:00:00.000',
+                        lastActorAccountID: 18921695,
+                    };
+                    const makeThread = (lastVisibleActionCreated: string): Report => ({
+                        ...createRandomReport(2, undefined),
+                        type: CONST.REPORT.TYPE.CHAT,
+                        parentReportID: expenseReport.reportID,
+                        lastReadTime: '2025-01-20 10:00:00.000',
+                        lastVisibleActionCreated,
+                        lastActorAccountID: 18921695,
+                    });
+                    const expenseReportKey = `${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`;
+                    const threadKey = `${ONYXKEYS.COLLECTION.REPORT}2`;
+                    const attributes: ReportAttributesDerivedValue['reports'] = {
+                        [expenseReport.reportID]: {reportName: '', isEmpty: false, brickRoadStatus: undefined, requiresAttention: false, reportErrors: {}, oneTransactionThreadReportID: '2'},
+                    };
+                    const oldThread = makeThread('2025-01-20 12:00:00.000');
+                    const displayedReports = SidebarUtils.getReportsToDisplayInLHN(
+                        buildParams({[expenseReportKey]: expenseReport, [threadKey]: oldThread}, attributes, expenseReport.reportID),
+                    );
+                    expect(displayedReports[expenseReportKey]?.isUnreadReport).toBe(true);
+                    expect(displayedReports[expenseReportKey]?.lastVisibleActionCreatedForInboxTab).toBe('2025-01-20 12:00:00.000');
+
+                    // When the expense report is rechecked with an unchanged thread, and then again after the thread got a newer comment
+                    const unchanged = SidebarUtils.updateReportsToDisplayInLHN(
+                        updateParams(displayedReports, {[expenseReportKey]: expenseReport, [threadKey]: oldThread}, attributes, expenseReport.reportID),
+                    );
+                    const newThread = makeThread('2025-01-20 13:00:00.000');
+                    const result = SidebarUtils.updateReportsToDisplayInLHN(
+                        updateParams(displayedReports, {[expenseReportKey]: expenseReport, [threadKey]: newThread}, attributes, expenseReport.reportID),
+                    );
+
+                    // Then the unchanged recheck keeps the map, while the thread's newer message rebuilds the entry even though the
+                    // expense report object and all of its flags are the same, so the Inbox tab sees the new message time
+                    expect(unchanged).toBe(displayedReports);
+                    expect(result).not.toBe(displayedReports);
+                    expect(result[expenseReportKey]).not.toBe(displayedReports[expenseReportKey]);
+                    expect(result[expenseReportKey]?.lastVisibleActionCreatedForInboxTab).toBe('2025-01-20 13:00:00.000');
+                    expect(result[expenseReportKey]?.isUnreadReport).toBe(true);
+                });
+            });
         });
 
         describe('getReportsToDisplayInLHN', () => {
@@ -5356,6 +5823,51 @@ describe('SidebarUtils', () => {
                 expect(result[`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`]?.isUnreadReport).toBeFalsy();
             });
 
+            it('should not check whether a muted chat is unread for the Unread tab', async () => {
+                // Given a never-read chat the current user muted, which the Unread tab never shows. The session tells which participant is the current user.
+                await act(async () => {
+                    await Onyx.set(ONYXKEYS.SESSION, {accountID: CURRENT_USER_ACCOUNT_ID, email: CURRENT_USER_LOGIN});
+                });
+                const report: Report = {
+                    ...createRandomReport(3, undefined),
+                    type: CONST.REPORT.TYPE.CHAT,
+                    lastMessageText: 'hey',
+                    lastReadTime: undefined,
+                    lastVisibleActionCreated: '2025-01-20 12:30:03.784',
+                    participants: {
+                        [CURRENT_USER_ACCOUNT_ID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.MUTE},
+                        18921695: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS},
+                    },
+                };
+                const isUnreadSpy = jest.spyOn(jest.requireActual<{isUnread: typeof isUnread}>('@libs/ReportUtils'), 'isUnread');
+
+                // When the LHN report set is built
+                const result = SidebarUtils.getReportsToDisplayInLHN({
+                    currentReportId: report.reportID,
+                    policies: {},
+                    reports: {[`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`]: report},
+                    isDefaultRoomsBetaEnabled: false,
+                    priorityMode: CONST.PRIORITY_MODE.DEFAULT,
+                    draftComments: {},
+                    transactionViolations: {},
+                    transactions: {},
+                    isOffline: false,
+                    currentUserLogin: CURRENT_USER_LOGIN,
+                    currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                    reportNameValuePairs: {},
+                    reportAttributes: undefined,
+                    guideAccountIDs: [],
+                    conciergeReportID: undefined,
+                    session: undefined,
+                });
+
+                // Then the chat is displayed but not flagged for the Unread tab, and isUnread never runs, because the muted check alone decides the flag
+                expect(result[`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`]).toBeDefined();
+                expect(result[`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`]?.isUnreadReport).toBeFalsy();
+                expect(isUnreadSpy).not.toHaveBeenCalled();
+                isUnreadSpy.mockRestore();
+            });
+
             it('should flag a single-expense report as unread for the Unread tab when only its transaction thread is unread', () => {
                 // Given a read expense report with a single expense, whose transaction thread (hidden from the LHN) has a newer comment from someone else
                 const expenseReport: Report = {
@@ -5511,6 +6023,47 @@ describe('SidebarUtils', () => {
                 });
 
                 expect(result[`${ONYXKEYS.COLLECTION.REPORT}1`]).toBeUndefined();
+            });
+
+            it.each([
+                {isBillPayBetaEnabled: false, shouldShowBill: false},
+                {isBillPayBetaEnabled: true, shouldShowBill: true},
+            ])('shows a bill only when isBillPayBetaEnabled is true (isBillPayBetaEnabled: $isBillPayBetaEnabled)', ({isBillPayBetaEnabled, shouldShowBill}) => {
+                // Given a bill with a draft, so the draft alone would make it show
+                const report = {
+                    ...createRandomReport(1, undefined),
+                    reportID: '1',
+                    reportName: 'Bill',
+                    type: CONST.REPORT.TYPE.BILL,
+                    errorFields: undefined,
+                };
+                const reports: OnyxCollection<Report> = {
+                    [`${ONYXKEYS.COLLECTION.REPORT}1`]: report,
+                };
+
+                // When the LHN builds its list for a user with or without the newDotBillPay beta
+                const result = SidebarUtils.getReportsToDisplayInLHN({
+                    currentReportId: undefined,
+                    policies: {},
+                    reports,
+                    isDefaultRoomsBetaEnabled: false,
+                    isBillPayBetaEnabled,
+                    priorityMode: CONST.PRIORITY_MODE.DEFAULT,
+                    draftComments: {[`${ONYXKEYS.COLLECTION.REPORT_DRAFT_COMMENT}1`]: 'Draft'},
+                    transactionViolations: {},
+                    transactions: {},
+                    isOffline: false,
+                    currentUserLogin: CURRENT_USER_LOGIN,
+                    currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                    reportNameValuePairs: {},
+                    reportAttributes: undefined,
+                    guideAccountIDs: [],
+                    conciergeReportID: undefined,
+                    session: undefined,
+                });
+
+                // Then only users with the beta see the bill
+                expect(!!result[`${ONYXKEYS.COLLECTION.REPORT}1`]).toBe(shouldShowBill);
             });
 
             it('should use the correct draft comment per report', () => {
@@ -5707,6 +6260,7 @@ describe('SidebarUtils', () => {
          */
         function callGetOptionData(report: Report, lastAction: ReportAction, policy?: Policy) {
             return SidebarUtils.getOptionData({
+                lastOriginalAction: undefined,
                 dateFnsLocale: undefined,
                 report,
                 reportAttributes: undefined,
@@ -5911,15 +6465,31 @@ describe('SidebarUtils', () => {
 
         type InboxTabReport = Pick<
             ReportsToDisplayInLHN[string],
-            'reportID' | 'isUnreadReport' | 'requiresAttention' | 'hasErrorsOtherThanFailedReceipt' | 'lastVisibleActionCreated' | 'lastVisibleActionCreatedForInboxTab'
+            | 'reportID'
+            | 'isUnreadReport'
+            | 'requiresAttention'
+            | 'hasErrorsOtherThanFailedReceipt'
+            | 'lastVisibleActionCreated'
+            | 'lastVisibleActionCreatedForInboxTab'
+            | 'lastReadTime'
+            | 'participants'
         >;
 
+        /** Unless a test overrides it, every report has the current user as a participant who is notified about it. */
+        const currentUserAsParticipant = {[CURRENT_USER_ACCOUNT_ID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS}};
+        const fourMonthsAgo = () => DateUtils.getDBTime(subMonths(new Date(), 4).valueOf());
+
         function buildReportsToDisplay(reports: InboxTabReport[]): ReportsToDisplayInLHN {
-            return Object.fromEntries(reports.map((report) => [`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`, {...createRandomReport(Number(report.reportID)), ...report}]));
+            return Object.fromEntries(
+                reports.map((report) => [
+                    `${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`,
+                    {...createRandomReport(Number(report.reportID)), participants: currentUserAsParticipant, ...report},
+                ]),
+            );
         }
 
         it('returns zero counts and no stale report for an empty list', () => {
-            expect(SidebarUtils.getInboxTabSummary([], {})).toEqual({
+            expect(SidebarUtils.getInboxTabSummary([], {}, CURRENT_USER_ACCOUNT_ID)).toEqual({
                 counts: {[CONST.INBOX_TAB.TODO]: 0, [CONST.INBOX_TAB.UNREAD]: 0},
                 hasStaleUnreadReport: false,
             });
@@ -5935,7 +6505,7 @@ describe('SidebarUtils', () => {
                 {reportID: '5'},
             ]);
 
-            expect(SidebarUtils.getInboxTabSummary(['1', '2', '3', '4', '5'], reportsToDisplay).counts).toEqual({
+            expect(SidebarUtils.getInboxTabSummary(['1', '2', '3', '4', '5'], reportsToDisplay, CURRENT_USER_ACCOUNT_ID).counts).toEqual({
                 [CONST.INBOX_TAB.TODO]: 3,
                 [CONST.INBOX_TAB.UNREAD]: 2,
             });
@@ -5944,19 +6514,19 @@ describe('SidebarUtils', () => {
         it('skips report IDs with no matching report', () => {
             const reportsToDisplay = buildReportsToDisplay([{reportID: '1', isUnreadReport: true, lastVisibleActionCreated: DateUtils.getDBTime()}]);
 
-            expect(SidebarUtils.getInboxTabSummary(['1', '404'], reportsToDisplay).counts[CONST.INBOX_TAB.UNREAD]).toBe(1);
+            expect(SidebarUtils.getInboxTabSummary(['1', '404'], reportsToDisplay, CURRENT_USER_ACCOUNT_ID).counts[CONST.INBOX_TAB.UNREAD]).toBe(1);
         });
 
         it('flags a stale unread report when its newest message predates the cutoff', () => {
             const reportsToDisplay = buildReportsToDisplay([{reportID: '1', isUnreadReport: true, lastVisibleActionCreated: DateUtils.getDBTime(subMonths(new Date(), 4).valueOf())}]);
 
-            expect(SidebarUtils.getInboxTabSummary(['1'], reportsToDisplay).hasStaleUnreadReport).toBe(true);
+            expect(SidebarUtils.getInboxTabSummary(['1'], reportsToDisplay, CURRENT_USER_ACCOUNT_ID).hasStaleUnreadReport).toBe(true);
         });
 
         it('does not flag an unread report whose newest message is recent', () => {
             const reportsToDisplay = buildReportsToDisplay([{reportID: '1', isUnreadReport: true, lastVisibleActionCreated: DateUtils.getDBTime(subMonths(new Date(), 1).valueOf())}]);
 
-            expect(SidebarUtils.getInboxTabSummary(['1'], reportsToDisplay).hasStaleUnreadReport).toBe(false);
+            expect(SidebarUtils.getInboxTabSummary(['1'], reportsToDisplay, CURRENT_USER_ACCOUNT_ID).hasStaleUnreadReport).toBe(false);
         });
 
         it('does not flag a single-expense report whose old expense report has a recent comment on its transaction thread', () => {
@@ -5971,7 +6541,7 @@ describe('SidebarUtils', () => {
             ]);
 
             // When the Inbox tab row is summarized
-            const {hasStaleUnreadReport} = SidebarUtils.getInboxTabSummary(['1'], reportsToDisplay);
+            const {hasStaleUnreadReport} = SidebarUtils.getInboxTabSummary(['1'], reportsToDisplay, CURRENT_USER_ACCOUNT_ID);
 
             // Then the report is not stale, because the unread message is the new thread comment
             expect(hasStaleUnreadReport).toBe(false);
@@ -5980,7 +6550,7 @@ describe('SidebarUtils', () => {
         it('ignores the age of reports that are not unread', () => {
             const reportsToDisplay = buildReportsToDisplay([{reportID: '1', lastVisibleActionCreated: DateUtils.getDBTime(subMonths(new Date(), 4).valueOf())}]);
 
-            expect(SidebarUtils.getInboxTabSummary(['1'], reportsToDisplay)).toEqual({
+            expect(SidebarUtils.getInboxTabSummary(['1'], reportsToDisplay, CURRENT_USER_ACCOUNT_ID)).toEqual({
                 counts: {[CONST.INBOX_TAB.TODO]: 0, [CONST.INBOX_TAB.UNREAD]: 0},
                 hasStaleUnreadReport: false,
             });
@@ -5992,15 +6562,96 @@ describe('SidebarUtils', () => {
                 {reportID: '2', isUnreadReport: true, lastVisibleActionCreated: DateUtils.getDBTime(subMonths(new Date(), 4).valueOf())},
             ]);
 
-            expect(SidebarUtils.getInboxTabSummary(['1', '2'], reportsToDisplay).hasStaleUnreadReport).toBe(true);
+            expect(SidebarUtils.getInboxTabSummary(['1', '2'], reportsToDisplay, CURRENT_USER_ACCOUNT_ID).hasStaleUnreadReport).toBe(true);
         });
 
         it('treats a message just before the cutoff as stale and one just after it as fresh', () => {
             const stale = buildReportsToDisplay([{reportID: '1', isUnreadReport: true, lastVisibleActionCreated: DateUtils.getDBTime(subMinutes(staleCutoff(), 1).valueOf())}]);
             const fresh = buildReportsToDisplay([{reportID: '1', isUnreadReport: true, lastVisibleActionCreated: DateUtils.getDBTime(addMinutes(staleCutoff(), 1).valueOf())}]);
 
-            expect(SidebarUtils.getInboxTabSummary(['1'], stale).hasStaleUnreadReport).toBe(true);
-            expect(SidebarUtils.getInboxTabSummary(['1'], fresh).hasStaleUnreadReport).toBe(false);
+            expect(SidebarUtils.getInboxTabSummary(['1'], stale, CURRENT_USER_ACCOUNT_ID).hasStaleUnreadReport).toBe(true);
+            expect(SidebarUtils.getInboxTabSummary(['1'], fresh, CURRENT_USER_ACCOUNT_ID).hasStaleUnreadReport).toBe(false);
+        });
+
+        it('does not flag an unread report that has no message date', () => {
+            // Given unread reports whose newest message date is missing or empty
+            const reportsToDisplay = buildReportsToDisplay([
+                {reportID: '1', isUnreadReport: true, lastVisibleActionCreated: undefined, lastVisibleActionCreatedForInboxTab: undefined},
+                {reportID: '2', isUnreadReport: true, lastVisibleActionCreated: '', lastVisibleActionCreatedForInboxTab: ''},
+            ]);
+
+            // When the Inbox tab row is summarized
+            const {counts, hasStaleUnreadReport} = SidebarUtils.getInboxTabSummary(['1', '2'], reportsToDisplay, CURRENT_USER_ACCOUNT_ID);
+
+            // Then both still count as unread, but an empty date must not read as older than the cutoff
+            expect(counts[CONST.INBOX_TAB.UNREAD]).toBe(2);
+            expect(hasStaleUnreadReport).toBe(false);
+        });
+
+        it('does not flag an unread report whose message date is not a valid date', () => {
+            // Given an unread report with a zero date, which sorts before the cutoff when compared as a string
+            const reportsToDisplay = buildReportsToDisplay([{reportID: '1', isUnreadReport: true, lastVisibleActionCreatedForInboxTab: '0000-00-00 00:00:00'}]);
+
+            // When the Inbox tab row is summarized
+            const {hasStaleUnreadReport} = SidebarUtils.getInboxTabSummary(['1'], reportsToDisplay, CURRENT_USER_ACCOUNT_ID);
+
+            // Then the report is not stale, because the date does not describe a real message time
+            expect(hasStaleUnreadReport).toBe(false);
+        });
+
+        it('does not flag an old unread report the current user is not a participant of', () => {
+            // Given old unread reports with no read state for the current user: one whose participants exclude them,
+            // as when an admin opens another member's report from Search, and one from a search payload without participants
+            const reportsToDisplay = buildReportsToDisplay([
+                {
+                    reportID: '1',
+                    isUnreadReport: true,
+                    lastReadTime: undefined,
+                    lastVisibleActionCreatedForInboxTab: fourMonthsAgo(),
+                    participants: {[CURRENT_USER_ACCOUNT_ID + 1]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS}},
+                },
+                {reportID: '2', isUnreadReport: true, lastReadTime: undefined, lastVisibleActionCreatedForInboxTab: fourMonthsAgo(), participants: undefined},
+            ]);
+
+            // When the Inbox tab row is summarized
+            const {counts, hasStaleUnreadReport} = SidebarUtils.getInboxTabSummary(['1', '2'], reportsToDisplay, CURRENT_USER_ACCOUNT_ID);
+
+            // Then they still count as unread, but neither is an old chat the user was meant to read
+            expect(counts[CONST.INBOX_TAB.UNREAD]).toBe(2);
+            expect(hasStaleUnreadReport).toBe(false);
+        });
+
+        it('flags an old unread chat the current user never opened', () => {
+            // Given an old chat the current user was added to but never opened, so the backend sends no lastReadTime for them
+            const reportsToDisplay = buildReportsToDisplay([
+                {
+                    reportID: '1',
+                    isUnreadReport: true,
+                    lastReadTime: undefined,
+                    lastVisibleActionCreatedForInboxTab: fourMonthsAgo(),
+                    participants: {[CURRENT_USER_ACCOUNT_ID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.DAILY}},
+                },
+            ]);
+
+            // When the Inbox tab row is summarized
+            const {hasStaleUnreadReport} = SidebarUtils.getInboxTabSummary(['1'], reportsToDisplay, CURRENT_USER_ACCOUNT_ID);
+
+            // Then the chat is stale, because a missing lastReadTime alone does not mean the user is not a participant
+            expect(hasStaleUnreadReport).toBe(true);
+        });
+
+        it('flags a stale chat the user participates in even when a non-participant report is also unread', () => {
+            // Given an old unread report the user is not a participant of, next to an old unread chat they are in
+            const reportsToDisplay = buildReportsToDisplay([
+                {reportID: '1', isUnreadReport: true, lastVisibleActionCreatedForInboxTab: fourMonthsAgo(), participants: undefined},
+                {reportID: '2', isUnreadReport: true, lastVisibleActionCreatedForInboxTab: fourMonthsAgo()},
+            ]);
+
+            // When the Inbox tab row is summarized
+            const {hasStaleUnreadReport} = SidebarUtils.getInboxTabSummary(['1', '2'], reportsToDisplay, CURRENT_USER_ACCOUNT_ID);
+
+            // Then skipping the non-participant report does not hide the real stale chat
+            expect(hasStaleUnreadReport).toBe(true);
         });
     });
 });

@@ -6,6 +6,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
+import type {SentryLabel} from '@src/types/utils/SentryLabel';
 
 import React, {useLayoutEffect, useRef} from 'react';
 import Animated, {cancelAnimation, interpolateColor, useAnimatedStyle, useSharedValue, withTiming} from 'react-native-reanimated';
@@ -19,9 +20,13 @@ type SwitchProps = {
     isOn: boolean;
 
     /** Callback to fire when the switch is toggled */
-    onToggle: (isOn: boolean) => void;
+    onToggle: (isOn: boolean) => void | Promise<void>;
 
     accessibilityLabel: string;
+
+    /** Label for Sentry tracking, from `CONST.SENTRY_LABEL`. */
+    sentryLabel: SentryLabel;
+
     disabled?: boolean;
 
     /** Whether the switch is mid-flight (an optimistic update is pending). Shows a spinner and blocks interaction. */
@@ -43,15 +48,29 @@ type SwitchProps = {
     focusable?: boolean;
 };
 
+// ON is the switchTrack width (50) minus the switchThumb width (22) minus its left inset (3) on both sides, so the thumb sits 3px from every edge.
 const OFFSET_X = {
     OFF: 0,
-    ON: 20,
+    ON: 22,
 };
 
-function Switch({isOn, onToggle, accessibilityLabel, disabled, pending = false, showLockIcon, disabledAction, isNested, shouldAnimateOnExternalChange = false, focusable}: SwitchProps) {
+function Switch({
+    isOn,
+    onToggle,
+    accessibilityLabel,
+    sentryLabel,
+    disabled,
+    pending = false,
+    showLockIcon,
+    disabledAction,
+    isNested,
+    shouldAnimateOnExternalChange = false,
+    focusable,
+}: SwitchProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const offsetX = useSharedValue(isOn ? OFFSET_X.ON : OFFSET_X.OFF);
+    const isHovered = useSharedValue(false);
     const theme = useTheme();
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['Lock']);
 
@@ -103,12 +122,21 @@ function Switch({isOn, onToggle, accessibilityLabel, disabled, pending = false, 
         transform: [{translateX: offsetX.get()}],
     }));
 
-    const animatedSwitchTrackStyle = useAnimatedStyle(() => ({
-        backgroundColor: interpolateColor(offsetX.get(), [OFFSET_X.OFF, OFFSET_X.ON], [theme.icon, theme.success]),
-    }));
-
-    // Announce the locked state whenever the switch is disabled or shows the lock icon (e.g. a pressable switch that routes to an upgrade)
+    // A switch is locked when it is disabled or shows the lock icon (e.g. a pressable switch that routes to an upgrade)
     const isLocked = !!disabled || !!showLockIcon;
+
+    // While hovered, the track uses one shade stronger (textSupporting instead of icon when off, successHover instead of success when on), unless the switch is locked or pending.
+    const canShowHover = !isLocked && !pending;
+    const animatedSwitchTrackStyle = useAnimatedStyle(() => {
+        const shouldShowHover = canShowHover && isHovered.get();
+        const offColor = shouldShowHover ? theme.textSupporting : theme.icon;
+        const onColor = shouldShowHover ? theme.successHover : theme.success;
+        return {
+            backgroundColor: interpolateColor(offsetX.get(), [OFFSET_X.OFF, OFFSET_X.ON], [offColor, onColor]),
+        };
+    });
+
+    // Announce the locked state to screen readers
     const enhancedAccessibilityLabel = isLocked ? `${accessibilityLabel}, ${translate('common.locked')}` : accessibilityLabel;
 
     return (
@@ -126,6 +154,8 @@ function Switch({isOn, onToggle, accessibilityLabel, disabled, pending = false, 
                 e.stopPropagation();
             }}
             onLongPress={handleSwitchPress}
+            onHoverIn={() => isHovered.set(true)}
+            onHoverOut={() => isHovered.set(false)}
             role={CONST.ROLE.SWITCH}
             aria-checked={isOn}
             aria-busy={pending}
@@ -133,7 +163,7 @@ function Switch({isOn, onToggle, accessibilityLabel, disabled, pending = false, 
             // disable hover dim for switch
             hoverDimmingValue={1}
             pressDimmingValue={0.8}
-            sentryLabel={enhancedAccessibilityLabel}
+            sentryLabel={sentryLabel}
         >
             <Animated.View style={[styles.switchTrack, animatedSwitchTrackStyle]}>
                 <Animated.View style={[styles.switchThumb, animatedThumbStyle]}>

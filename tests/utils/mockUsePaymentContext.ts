@@ -12,7 +12,6 @@ const defaultMockPaymentContextValue: PaymentContextValue = {
     activePolicyID: undefined,
     activePolicy: undefined,
     defaultWorkspaceName: 'Test Workspace',
-    delegateEmail: undefined,
     delegateAccountID: undefined,
     readSearchActionInputs: () => Promise.resolve({conciergeChat: undefined, introSelected: undefined, isSelfTourViewed: false, amountOwed: undefined, bankAccountList: undefined}),
 };
@@ -34,5 +33,5 @@ function createMockUsePaymentContextModule(overrides: MockPaymentContextOverride
     };
 }
 
+/** @public Read only through `jest.requireActual` in tests, which knip cannot see. Remove this tag together with the last such call. */
 export default createMockUsePaymentContextModule();
-export {createMockUsePaymentContextModule, defaultMockPaymentContextValue};

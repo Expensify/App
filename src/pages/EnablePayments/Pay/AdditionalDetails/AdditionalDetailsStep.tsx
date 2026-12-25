@@ -2,7 +2,7 @@ import DatePicker from '@components/DatePicker';
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import Text from '@components/Text';
 import TextInput from '@components/TextInput';
@@ -30,7 +30,7 @@ import {
 
 import getWalletPersonalDetailsParams from '@pages/EnablePayments/shared/getWalletPersonalDetailsParams';
 import IdologyQuestions from '@pages/EnablePayments/shared/IdologyQuestions';
-import useWalletPhoneValidateCode from '@pages/EnablePayments/shared/useWalletPhoneValidateCode';
+import submitWalletPersonalDetails from '@pages/EnablePayments/shared/submitWalletPersonalDetails';
 import AddressFormFields from '@pages/ReimbursementAccount/AddressFormFields';
 
 import {setAdditionalDetailsQuestions} from '@userActions/Wallet';
@@ -43,6 +43,7 @@ import INPUT_IDS from '@src/types/form/AdditionalDetailStepForm';
 import {subYears} from 'date-fns';
 import React from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 const DEFAULT_WALLET_ADDITIONAL_DETAILS = {
     errorFields: {},
@@ -84,9 +85,6 @@ function AdditionalDetailsStep({currentUserPersonalDetails}: AdditionalDetailsSt
     const maxDate = subYears(currentDate, CONST.DATE_BIRTH.MIN_AGE_FOR_PAYMENT);
     const shouldAskForFullSSN = walletAdditionalDetails?.errorCode === CONST.WALLET.ERROR.SSN;
 
-    // Open the validateCode screen on top of this flow, so accepting the code returns here instead of to the Settings wallet flow
-    const {submitPersonalDetails} = useWalletPhoneValidateCode(() => createDynamicRoute(DYNAMIC_ROUTES.ENABLE_PAYMENTS_CONFIRM_VALIDATE_CODE.path));
-
     const validate = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.WALLET_ADDITIONAL_DETAILS>): FormInputErrors<typeof ONYXKEYS.FORMS.WALLET_ADDITIONAL_DETAILS> => {
         const errors = getFieldRequiredErrors(values, STEP_FIELDS, translate);
 
@@ -124,8 +122,12 @@ function AdditionalDetailsStep({currentUserPersonalDetails}: AdditionalDetailsSt
         return errors;
     };
 
-    const activateWallet = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.WALLET_ADDITIONAL_DETAILS>) => {
-        submitPersonalDetails(getWalletPersonalDetailsParams(values));
+    const activateWallet = async (values: FormOnyxValues<typeof ONYXKEYS.FORMS.WALLET_ADDITIONAL_DETAILS>) => {
+        const privatePersonalDetails = await Onyx.get(ONYXKEYS.PRIVATE_PERSONAL_DETAILS);
+        // Open the validateCode screen on top of this flow, so accepting the code returns here instead of to the Settings wallet flow
+        submitWalletPersonalDetails(getWalletPersonalDetailsParams(values), privatePersonalDetails?.phoneNumber, () =>
+            createDynamicRoute(DYNAMIC_ROUTES.ENABLE_PAYMENTS_CONFIRM_VALIDATE_CODE.path),
+        );
     };
 
     if (walletAdditionalDetails?.questions && walletAdditionalDetails.questions.length > 0) {
@@ -136,7 +138,7 @@ function AdditionalDetailsStep({currentUserPersonalDetails}: AdditionalDetailsSt
                 keyboardAvoidingViewBehavior="height"
                 testID="AdditionalDetailsStep"
             >
-                <HeaderWithBackButton
+                <HeaderWithBackButtonAndTitle
                     title={translate('additionalDetailsStep.headerTitle')}
                     onBackButtonPress={() => setAdditionalDetailsQuestions(null)}
                 />
@@ -150,11 +152,12 @@ function AdditionalDetailsStep({currentUserPersonalDetails}: AdditionalDetailsSt
 
     return (
         <>
-            <HeaderWithBackButton title={translate('additionalDetailsStep.headerTitle')} />
+            <HeaderWithBackButtonAndTitle title={translate('additionalDetailsStep.headerTitle')} />
             <View style={[styles.flex1]}>
                 <View style={[styles.ph5]}>
                     <Text style={styles.mb3}>{translate('additionalDetailsStep.helpText')}</Text>
                     <TextLink
+                        sentryLabel={CONST.SENTRY_LABEL.ENABLE_PAYMENTS.PAY_ADDITIONAL_DETAILS_HELP_LINK}
                         style={styles.mb3}
                         href={CONST.HELP_LINK_URL}
                     >

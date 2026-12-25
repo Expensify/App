@@ -7,9 +7,9 @@ import type * as ChartWebFontModule from '@components/Charts/utils/chartWebFont'
 
 import type Log from '@libs/Log';
 
-import type {SkData, SkTypeface, SkTypefaceFontProvider, Skia} from '@shopify/react-native-skia';
-import type * as SkiaDataModule from '@shopify/react-native-skia/src/skia/types/Data/Data';
 import type ReactNativeModule from 'react-native';
+import type {SkData, SkTypeface, SkTypefaceFontProvider, Skia} from 'react-native-skia';
+import type * as SkiaDataModule from 'react-native-skia/src/skia/types/Data/Data';
 
 import createMock from '../utils/createMock';
 
@@ -28,7 +28,7 @@ const CHART_FONT_FILES: Record<ChartSkiaTypefaceKey, string> = {
     EXP_NEW_KANSAS_MEDIUM_ITALIC: 'ExpensifyNewKansas-MediumItalic',
     CUSTOM_EMOJI_FONT: 'CustomEmoji',
 };
-const SUPPLEMENTAL_FONT_FILES = ['NotoSans-Symbols.ttf', 'NotoSansSC-Months.ttf'] as const;
+const SUPPLEMENTAL_FONT_FILES = ['NotoSans-Symbols.ttf', 'NotoSansSC-Months.ttf', 'NotoSansSC-Timestamps.ttf'] as const;
 const PRIMARY_FONT_COUNT = Object.keys(CHART_FONT_FILES).length;
 const SUPPLEMENTAL_FONT_COUNT = SUPPLEMENTAL_FONT_FILES.length;
 const TOTAL_FONT_COUNT = PRIMARY_FONT_COUNT + SUPPLEMENTAL_FONT_COUNT;
@@ -44,8 +44,8 @@ const mockResolveAssetSource = jest.fn<ReturnType<typeof ReactNativeModule.Image
 const mockLoadedTypefaces = new Map<string, SkTypeface>();
 const mockFontDataURIs = new Map<SkData, string>();
 
-jest.mock('@shopify/react-native-skia', () => ({
-    unwrapModule: jest.requireActual<typeof SkiaDataModule>('@shopify/react-native-skia/src/skia/types/Data/Data').unwrapModule,
+jest.mock('react-native-skia', () => ({
+    unwrapModule: jest.requireActual<typeof SkiaDataModule>('react-native-skia/src/skia/types/Data/Data').unwrapModule,
     Skia: {
         Data: {fromURI: (...args: Parameters<typeof Skia.Data.fromURI>) => mockFromURI(...args)},
         Typeface: {MakeFreeTypeFaceFromData: (...args: Parameters<typeof Skia.Typeface.MakeFreeTypeFaceFromData>) => mockMakeTypeface(...args)},
@@ -142,7 +142,7 @@ describe('chartFontAssets', () => {
 
         // Then every primary/supplemental association and its insertion order survives interop.
         expect(Object.keys(assets.CHART_SKIA_TYPEFACE_ASSETS)).toEqual(Object.keys(CHART_FONT_FILES));
-        expect(Object.keys(assets.CHART_FONT_MGR_SUPPLEMENTAL_ASSETS)).toEqual(['NotoSansSymbols', 'NotoSansSCMonths']);
+        expect(Object.keys(assets.CHART_FONT_MGR_SUPPLEMENTAL_ASSETS)).toEqual(['NotoSansSymbols', 'NotoSansSCMonths', 'NotoSansSCTimestamps']);
         expect(Object.values(assets.CHART_SKIA_TYPEFACE_ASSETS)).toEqual(
             expectedAssetValues.slice(0, PRIMARY_FONT_COUNT).map((asset) => (platform === 'native' ? asset : {__esModule: true, default: asset})),
         );
@@ -159,6 +159,7 @@ describe('chartFontAssets', () => {
         }
         expect(mockResolveAssetSource.mock.calls.map(([source]) => source)).toEqual(expectedAssetValues.filter((asset) => typeof asset === 'number'));
         expect(fonts.fontManager).not.toBeNull();
+        expect(fonts.fallbackTypefaces).toEqual(SUPPLEMENTAL_FONT_FILES.map((file) => mockLoadedTypefaces.get(`mock://font/${file}`)));
         expect(mockRegisterFont.mock.calls.map(([, family]) => family)).toEqual([
             'ExpensifyNeue',
             'ExpensifyNeue',
@@ -172,6 +173,7 @@ describe('chartFontAssets', () => {
             'ExpensifyNewKansas',
             'NotoSansSymbols',
             'NotoSansSCMonths',
+            'NotoSansSCTimestamps',
         ]);
         for (const [index, file] of SUPPLEMENTAL_FONT_FILES.entries()) {
             const family = Object.keys(assets.CHART_FONT_MGR_SUPPLEMENTAL_ASSETS).at(index);

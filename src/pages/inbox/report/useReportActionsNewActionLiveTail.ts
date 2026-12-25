@@ -1,4 +1,6 @@
 import useIsInSidePanel from '@hooks/useIsInSidePanel';
+import useOnyx from '@hooks/useOnyx';
+import usePrevious from '@hooks/usePrevious';
 import type useReportScrollManager from '@hooks/useReportScrollManager';
 
 import {openReport, pruneReportActionPagesToNewestWindow} from '@libs/actions/Report';
@@ -8,19 +10,20 @@ import isReportTopmostSplitNavigator from '@libs/Navigation/helpers/isReportTopm
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackNavigationProp} from '@libs/Navigation/PlatformStackNavigation/types';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
+import {getIsOffline} from '@libs/NetworkState';
 
 import type {ReportsSplitNavigatorParamList} from '@navigation/types';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type SCREENS from '@src/SCREENS';
+import {isLoadingInitialReportActionsSelector} from '@src/selectors/ReportMetaData';
 import type * as OnyxTypes from '@src/types/onyx';
-
-import type {OnyxEntry} from 'react-native-onyx';
 
 import {useNavigation} from '@react-navigation/native';
 import {guidedSetupAndTourStatusSelector} from '@selectors/Onboarding';
 import {fullPolicySnapshotLastModifiedSelector} from '@selectors/Policy';
+import {getReportPolicyID} from '@selectors/Report';
 import {useEffect, useEffectEvent, useRef, useState} from 'react';
 import Onyx from 'react-native-onyx';
 
@@ -32,17 +35,10 @@ const newActionUnsubscribeMap: Record<string, () => void> = {};
 
 type ReportScrollManager = ReturnType<typeof useReportScrollManager>;
 
-type RAMOnlyReportLoadingState = OnyxEntry<{
-    isLoadingInitialReportActions?: boolean;
-}>;
-
 type UseReportActionsNewActionLiveTailParams = {
     reportID: string;
-    policyID: string | undefined;
-    isOffline: boolean;
     reportScrollManager: ReportScrollManager;
     setIsFloatingMessageCounterVisible: (visible: boolean) => void;
-    setActionIdToHighlight: (actionID: string) => void;
     unreadMarkerReportActionID: string | null;
     hasNewerActions: boolean;
     linkedReportActionID: string | undefined;
@@ -50,11 +46,8 @@ type UseReportActionsNewActionLiveTailParams = {
     /** Actions rendered by the list in chronological order. */
     renderedVisibleReportActions: OnyxTypes.ReportAction[];
     sortedAllReportActionsForPagination: OnyxTypes.ReportAction[];
-    reportActionPages: OnyxTypes.Pages | undefined;
     setTreatAsNoPaginationAnchor: (value: boolean) => void;
     treatAsNoPaginationAnchor: boolean;
-    prevIsLoadingInitialReportActions: boolean | undefined;
-    reportLoadingState: RAMOnlyReportLoadingState;
 };
 
 type LiveTailJumpStage = 'idle' | 'open_report' | 'await_scroll' | 'await_prune';
@@ -62,30 +55,27 @@ const PENDING_SENT_ACTION_TIMEOUT_MS = 5000;
 
 /**
  * Owns subscribe-to-new-action scrolling, live-tail jump (openReport → scroll → prune), and the
- * deferred scroll + pagination prune after the data render. Uses useEffectEvent for the Pusher subscription handler so it
- * always sees the latest props without mirror refs. The prune callback completes the explicit scroll request in the caller.
+ * deferred scroll + pagination prune after the data render. The prune callback completes the explicit scroll request in the caller.
  */
 function useReportActionsNewActionLiveTail({
     reportID,
-    policyID,
-    isOffline,
     reportScrollManager,
     setIsFloatingMessageCounterVisible,
-    setActionIdToHighlight,
     unreadMarkerReportActionID,
     hasNewerActions,
     linkedReportActionID,
     hasNewestReportAction,
     renderedVisibleReportActions,
     sortedAllReportActionsForPagination,
-    reportActionPages,
     setTreatAsNoPaginationAnchor,
     treatAsNoPaginationAnchor,
-    prevIsLoadingInitialReportActions,
-    reportLoadingState,
 }: UseReportActionsNewActionLiveTailParams) {
     const navigation = useNavigation<PlatformStackNavigationProp<ReportsSplitNavigatorParamList, typeof SCREENS.REPORT>>();
     const isInSidePanel = useIsInSidePanel();
+    const [policyID] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {selector: getReportPolicyID});
+    const [reportActionPages] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS_PAGES}${getNonEmptyStringOnyxID(reportID)}`);
+    const [isLoadingInitialReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${reportID}`, {selector: isLoadingInitialReportActionsSelector});
+    const prevIsLoadingInitialReportActions = usePrevious(isLoadingInitialReportActions);
     const liveTailJumpRef = useRef<{stage: LiveTailJumpStage}>({stage: 'idle'});
     const [isScrollToBottomEnabled, setIsScrollToBottomEnabled] = useState(false);
     const [pendingScrollActionID, setPendingScrollActionID] = useState<string>();
@@ -128,23 +118,6 @@ function useReportActionsNewActionLiveTail({
         });
     };
 
-    const requestLiveTailJump = () => {
-        if (liveTailJumpRef.current.stage !== 'idle') {
-            return;
-        }
-        if (isOffline) {
-            // Cached newest messages can be outside the linked page. Release that anchor without waiting for a network request.
-            liveTailJumpRef.current = {stage: 'await_scroll'};
-            setTreatAsNoPaginationAnchor(true);
-            if (!isInSidePanel) {
-                navigation.setParams({reportActionID: ''});
-            }
-            return;
-        }
-        liveTailJumpRef.current = {stage: 'open_report'};
-        openReportAtLiveTail();
-    };
-
     useEffect(() => {
         if (!pendingScrollActionID) {
             return;
@@ -166,10 +139,12 @@ function useReportActionsNewActionLiveTail({
                 }
                 // A realtime echo can represent an edit or deletion, whereas local payload-less
                 // notifications from money requests still need the usual live-tail behavior.
-                if (!action && source === 'realtime') {
+                const isRealtimeEventWithoutAction = !action && source === 'realtime';
+                if (isRealtimeEventWithoutAction) {
                     return;
                 }
 
+                const isOffline = getIsOffline();
                 // An unread marker only needs openReport when the newest actions are not loaded yet. When they are, they are
                 // just off-screen, so scroll to them directly instead of waiting on a network round trip.
                 const shouldJumpToLiveTail =
@@ -178,7 +153,10 @@ function useReportActionsNewActionLiveTail({
                     (hasNewerActions || !!linkedReportActionID || (!!unreadMarkerReportActionID && !hasNewestReportAction));
 
                 if (shouldJumpToLiveTail) {
-                    requestLiveTailJump();
+                    if (liveTailJumpRef.current.stage === 'idle') {
+                        liveTailJumpRef.current = {stage: 'open_report'};
+                        openReportAtLiveTail();
+                    }
                     return;
                 }
 
@@ -188,18 +166,16 @@ function useReportActionsNewActionLiveTail({
                     setTreatAsNoPaginationAnchor(true);
                     navigation.setParams({reportActionID: ''});
                 }
-                const index = renderedVisibleReportActions.findIndex((item) => item.reportActionID === action?.reportActionID);
                 if (action?.actionName === CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW) {
+                    const index = renderedVisibleReportActions.findIndex((item) => item.reportActionID === action.reportActionID);
                     setIsFloatingMessageCounterVisible(false);
-                    if (index >= 0 && index < renderedVisibleReportActions.length - 1) {
+                    const isPreviewBeforeNewestAction = index >= 0 && index < renderedVisibleReportActions.length - 1;
+                    if (isPreviewBeforeNewestAction) {
                         setTimeout(() => {
                             reportScrollManager.scrollToIndex(index);
                         }, 100);
                     } else {
                         reportScrollManager.scrollToBottom();
-                    }
-                    if (action?.reportActionID) {
-                        setActionIdToHighlight(action.reportActionID);
                     }
                 } else {
                     setIsFloatingMessageCounterVisible(false);
@@ -242,16 +218,15 @@ function useReportActionsNewActionLiveTail({
             return;
         }
 
-        const finishedInitialLoad = prevIsLoadingInitialReportActions === true && reportLoadingState?.isLoadingInitialReportActions === false;
-
-        if (!finishedInitialLoad) {
+        const didFinishInitialLoad = prevIsLoadingInitialReportActions === true && isLoadingInitialReportActions === false;
+        if (!didFinishInitialLoad) {
             return;
         }
 
         setTreatAsNoPaginationAnchor(true);
         clearLinkedActionParam();
         liveTailJumpRef.current = {stage: 'await_scroll'};
-    }, [prevIsLoadingInitialReportActions, reportLoadingState?.isLoadingInitialReportActions, setTreatAsNoPaginationAnchor]);
+    }, [prevIsLoadingInitialReportActions, isLoadingInitialReportActions, setTreatAsNoPaginationAnchor]);
 
     useEffect(() => {
         if (liveTailJumpRef.current.stage !== 'await_scroll') {
@@ -300,7 +275,7 @@ function useReportActionsNewActionLiveTail({
         isScrollToBottomEnabled: isScrollToBottomEnabled || isPendingScrollActionRendered,
         setIsScrollToBottomEnabled: setShouldScrollToBottom,
         completeLiveTailPruneAfterScrollToBottom,
-        requestLiveTailJump,
+        openReportAtLiveTail,
     };
 }
 

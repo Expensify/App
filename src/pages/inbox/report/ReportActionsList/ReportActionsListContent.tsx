@@ -1,34 +1,38 @@
 /** Renders report messages with history controls, unread indicators, and loading states. */
-import {renderScrollComponent as renderActionSheetAwareScrollView} from '@components/ActionSheetAwareScrollView';
 import MerchantRuleSuggestionBanner from '@components/MerchantRuleSuggestionBanner';
 import {ReportActionsAnimatedSkeletonCover} from '@components/ReportActionsSkeletonCover';
 import ReportActionsSkeletonView from '@components/ReportActionsSkeletonView';
 
 import useEnvironment from '@hooks/useEnvironment';
+import useInitial from '@hooks/useInitial';
+import useIsFinancialReportOrExpenseThread from '@hooks/useIsFinancialReportOrExpenseThread';
+import useIsInSidePanel from '@hooks/useIsInSidePanel';
 import useLinkedMessageOfflineLoading from '@hooks/useLinkedMessageOfflineLoading';
 import useLocalize from '@hooks/useLocalize';
 import useMarkAsRead from '@hooks/useMarkAsRead';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
+import {useReportStatus} from '@hooks/useReportAttributes';
+import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useRetireMerchantRuleSuggestionOnLeave from '@hooks/useRetireMerchantRuleSuggestionOnLeave';
-import useSidePanelState from '@hooks/useSidePanelState';
+import useSidePanelActions from '@hooks/useSidePanelActions';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useUnreadMarker from '@hooks/useUnreadMarker';
 
-import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
+import {isMobilePhoneWeb} from '@libs/isInLandscapeMode';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackRouteProp} from '@libs/Navigation/PlatformStackNavigation/types';
-import {shouldHidePayAction} from '@libs/ReportActionsUtils';
-import {isArchivedReport, shouldShowMarkAsDone} from '@libs/ReportUtils';
+import {isArchivedReport} from '@libs/ReportUtils';
 
 import type {ReportsSplitNavigatorParamList} from '@navigation/types';
 
-import {useActionListContext} from '@pages/inbox/ActionListContext';
+import {useActionListContext, useActionListReady} from '@pages/inbox/ActionListContext';
 import {useConciergeChatHistoryActions} from '@pages/inbox/ConciergeChatHistoryContext';
 import AskConciergeWelcome from '@pages/inbox/report/AskConciergeWelcome';
+import CollapsedReportHeaderSpacer from '@pages/inbox/report/CollapsibleReportHeader/CollapsedReportHeaderSpacer';
 import ConciergeChatHistoryToggle from '@pages/inbox/report/ConciergeChatHistoryToggle';
-import FloatingMessageCounter from '@pages/inbox/report/FloatingMessageCounter';
-import {useReportActionsListState} from '@pages/inbox/report/ReportActionsListContext';
+import {ReportActionAllowOverflowContext} from '@pages/inbox/report/ReportActionIndexContext';
+import {useReportActionsListActions, useReportActionsListState} from '@pages/inbox/report/ReportActionsListContext';
 import ReportActionsListHeader from '@pages/inbox/report/ReportActionsListHeader';
 import ReportActionsListPaddingView from '@pages/inbox/report/ReportActionsListPaddingView';
 import ReportActionsPaginationLoadingIndicator from '@pages/inbox/report/ReportActionsPaginationLoadingIndicator';
@@ -36,22 +40,20 @@ import ReportActionsPaginationLoadingIndicator from '@pages/inbox/report/ReportA
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type SCREENS from '@src/SCREENS';
-import type * as OnyxTypes from '@src/types/onyx';
 
-import type {OnyxEntry} from 'react-native-onyx';
-
-import {LegendList} from '@legendapp/list/react-native';
 import {useRoute} from '@react-navigation/native';
-import {isTrackIntentUserSelector} from '@selectors/Onboarding';
-import React, {useState} from 'react';
-import {Platform, View} from 'react-native';
+import React, {useEffect, useState} from 'react';
+import {Platform, StyleSheet, View} from 'react-native';
 
 import type {ReportActionsListProps} from './types';
 
+import ReportActionsListFloatingMessageCounter from './ReportActionsListFloatingMessageCounter';
 import useReportActionsListData from './useReportActionsListData';
+import useReportActionsListProps from './useReportActionsListProps';
 import useReportActionsListRenderItem from './useReportActionsListRenderItem';
-import useReportActionsListScroll from './useReportActionsListScroll';
 import useReportActionsListTelemetry from './useReportActionsListTelemetry';
+import useRevealFocusedInputInList from './useRevealFocusedInputInList';
+import ViewportBottomAnchoredLegendList from './ViewportBottomAnchoredLegendList';
 
 const REPORT_ACTIONS_DRAW_DISTANCE = 1500;
 // Close to a typical message row. Unmeasured rows keep this estimate, and LegendList's 100px default made every
@@ -60,7 +62,7 @@ const REPORT_ACTIONS_ESTIMATED_ITEM_SIZE = 50;
 
 /**
  * Renders the report-actions list. Reads its data from `ReportActionsListStateContext` / `ReportActionsListActionsContext` and holds the
- * UI-close hooks (`useUnreadMarker` / `useMarkAsRead` / `useReportActionsScroll`). `ReportActionsSkeletonGuard`
+ * UI-close hooks (`useUnreadMarker` / `useMarkAsRead` / `useReportActionsScrollBehavior`). `ReportActionsSkeletonGuard`
  * mounts it only once content is ready, so those hooks never run while a skeleton shows.
  */
 function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) {
@@ -71,27 +73,28 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
     const {
         report,
         hasOnceLoadedReportActions,
+        isWaitingForOlderActions,
+        hasReportLoadFinished,
         hasNewerActions,
         oldestUnreadReportAction,
         transactionThreadReport,
-        sortedReportActions: unfilteredReportActions,
-        sortedVisibleReportActions: unfilteredVisibleReportActions,
-        isConciergeHiddenHistory,
+        sortedReportActions,
+        sortedVisibleReportActions,
+        visibleActionsWithHiddenSurveys,
         shouldShowConciergeWelcome,
         isConciergeHistoryExpanded,
     } = useReportActionsListState();
+    const shouldAlignListToTop = useIsFinancialReportOrExpenseThread(reportID);
 
-    // Remove rows hidden by the renderer before calculating summary counts, headers, and scroll positions.
-    const sortedReportActions = report?.isWaitingOnBankAccount ? unfilteredReportActions.filter((action) => !shouldHidePayAction(action, true)) : unfilteredReportActions;
-    const sortedVisibleReportActions = report?.isWaitingOnBankAccount
-        ? unfilteredVisibleReportActions.filter((action) => !shouldHidePayAction(action, true))
-        : unfilteredVisibleReportActions;
+    const {handleShowPreviousMessages: onShowPreviousMessages} = useReportActionsListActions();
 
     const {isOffline} = useNetwork();
+    const {isInNarrowPaneModal} = useResponsiveLayout();
     const route = useRoute<PlatformStackRouteProp<ReportsSplitNavigatorParamList, typeof SCREENS.REPORT>>();
     const linkedReportActionID = route?.params?.reportActionID;
-    const {sessionStartTime} = useSidePanelState();
     const {collapseHistory: collapseConciergeHistory} = useConciergeChatHistoryActions();
+    const isInSidePanel = useIsInSidePanel();
+    const {openSidePanel} = useSidePanelActions();
 
     useLinkedMessageOfflineLoading({reportID: report?.reportID ?? reportID, reportActionIDFromRoute: linkedReportActionID});
 
@@ -100,24 +103,8 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
 
     const [reportNameValuePairs] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`);
     const isReportArchived = !!isArchivedReport(reportNameValuePairs);
-    const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
-    const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(report?.policyID)}`);
-    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
 
-    const reportAttributesSelector = (value: OnyxEntry<OnyxTypes.ReportAttributesDerivedValue>) => {
-        const attrs = value?.reports?.[reportID];
-        if (!attrs) {
-            return undefined;
-        }
-        return {
-            actionBadge: attrs.actionBadge,
-            actionTargetReportActionID: attrs.actionTargetReportActionID,
-            brickRoadStatus: attrs.brickRoadStatus,
-        };
-    };
-    const [reportAttributes] = useOnyx(ONYXKEYS.DERIVED.REPORT_ATTRIBUTES, {
-        selector: reportAttributesSelector,
-    });
+    const reportAttributes = useReportStatus(reportID);
 
     const {getScrollOffset} = useActionListContext();
     const [hasScrolledOverThreshold, setHasScrolledOverThreshold] = useState(() => getScrollOffset() >= CONST.REPORT.ACTIONS.ACTION_VISIBLE_THRESHOLD);
@@ -128,23 +115,23 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
         oldestUnreadReportActionID: oldestUnreadReportAction?.reportActionID,
         isScrolledOverThreshold: hasScrolledOverThreshold,
         hasOnceLoadedReportActions: !!hasOnceLoadedReportActions,
-        newMessageBoundaryTime: isConciergeHiddenHistory ? sessionStartTime : undefined,
     });
 
     const {markNewestActionAsRead, completeSkippedMarkAsRead} = useMarkAsRead({
         reportID,
-        report,
         transactionThreadReport,
         sortedVisibleReportActions,
         isScrolledToEnd: !hasScrolledOverThreshold,
         hasNewerActions,
+        // An RHP left under another screen is still mounted, so don't mark it read while it's out of focus
+        shouldRequireScreenFocus: isInNarrowPaneModal,
+        oldestUnreadReportActionID: oldestUnreadReportAction?.reportActionID,
+        hasReportLoadFinished,
     });
 
     const reportActionsListData = useReportActionsListData({
         sortedVisibleReportActions,
-        reportNameValuePairs,
         isOffline,
-        sessionStartTime,
         linkedReportActionID,
         unreadMarkerReportActionID,
     });
@@ -156,18 +143,23 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
         loadedInitialViewportListID,
         shouldShowInitialViewportSkeleton,
         shouldShowNewerActionsSkeleton,
-        shouldBeAlignedToTop,
-        onShowPreviousMessages,
+        shouldShowSkeletonBelowLinkedAction,
+        hasRowsBelowLinkedAction,
+        hideSkeletonBelowLinkedAction,
         isFloatingMessageCounterVisible,
         isActionBadgeAboveViewport,
+        isActionBadgeBelowViewport,
         scrollToBottomAndMarkReportAsRead,
         scrollToActionBadgeTarget,
+        allowActionOverflow,
         shouldShowOlderPaginationLoadingIndicator,
         shouldShowNewerPaginationLoadingIndicator,
         onNewerFooterLayout,
-    } = useReportActionsListScroll({
+    } = useReportActionsListProps({
         reportID,
-        sortedVisibleReportActions,
+        isDraftPendingCompletion,
+        // Hidden surveys still prove that the selected page contains the newest action.
+        sortedVisibleReportActions: visibleActionsWithHiddenSurveys,
         renderedVisibleReportActions: listData,
         reportActionIDToDisplayIndex,
         markNewestActionAsRead,
@@ -184,6 +176,16 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
 
     useReportActionsListTelemetry({reportID, listID, loadedInitialViewportListID, shouldShowInitialViewportSkeleton});
 
+    const {setIsReady} = useActionListReady();
+    useEffect(() => {
+        const isComposerReady = shouldShowConciergeWelcome || (!shouldShowInitialViewportSkeleton && loadedInitialViewportListID === listID);
+        setIsReady(isComposerReady);
+    }, [listID, loadedInitialViewportListID, setIsReady, shouldShowConciergeWelcome, shouldShowInitialViewportSkeleton]);
+
+    useRevealFocusedInputInList();
+
+    const shouldShowActionBadgePill = !isProduction && (isActionBadgeAboveViewport || isActionBadgeBelowViewport);
+
     const {renderItem, extraData} = useReportActionsListRenderItem({
         ...reportActionsListData,
         reportID,
@@ -193,7 +195,9 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
         sortedReportActions,
         unreadMarkerReportActionID,
         linkedReportActionID,
-        onShowPreviousMessages,
+        shouldShowSkeletonBelowLinkedAction,
+        hasRowsBelowLinkedAction,
+        hideSkeletonBelowLinkedAction,
     });
 
     const latestActionsFooter = (
@@ -204,9 +208,15 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
                         isHistoryShown
                         onPress={() => {
                             collapseConciergeHistory();
-                            if (linkedReportActionID) {
-                                Navigation.setParams({reportActionID: ''}, route.key);
+                            if (!linkedReportActionID) {
+                                return;
                             }
+                            // The side panel's route is built from its NVP, so the linked message is cleared there instead of in the route.
+                            if (isInSidePanel) {
+                                openSidePanel({reportID: route.params.reportID});
+                                return;
+                            }
+                            Navigation.setParams({reportActionID: ''}, route.key);
                         }}
                     />
                 )}
@@ -214,27 +224,33 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
                     reportID={reportID}
                     isDraftPendingCompletion={isDraftPendingCompletion}
                 />
-                {shouldShowNewerActionsSkeleton && <ReportActionsSkeletonView shouldAnimate={!isOffline} />}
+                {shouldShowNewerActionsSkeleton && (
+                    // While the linked row shows its own skeleton, this one only keeps the content tall enough for the link to open near the top
+                    <View style={shouldShowSkeletonBelowLinkedAction && styles.opacity0}>
+                        <ReportActionsSkeletonView shouldAnimate={!isOffline && !shouldShowSkeletonBelowLinkedAction} />
+                    </View>
+                )}
             </View>
             {shouldShowNewerPaginationLoadingIndicator && <ReportActionsPaginationLoadingIndicator direction="newer" />}
         </>
     );
 
-    const shouldShowOfflineSkeleton = isOffline && !sortedVisibleReportActions.some((action) => action.actionName === CONST.REPORT.ACTIONS.TYPE.CREATED);
+    const isMissingOldestAction = !sortedVisibleReportActions.some((action) => action.actionName === CONST.REPORT.ACTIONS.TYPE.CREATED);
+    const hasShownOfflineHistorySkeleton = useInitial(isOffline && isMissingOldestAction ? true : undefined);
 
-    const olderHistoryHeader = (
-        <>
-            {shouldShowOlderPaginationLoadingIndicator && <ReportActionsPaginationLoadingIndicator direction="older" />}
-            {shouldShowOfflineSkeleton && <ReportActionsSkeletonView shouldAnimate={false} />}
-        </>
-    );
+    // Once shown offline, the skeleton keeps holding the space of the missing history after reconnecting until older
+    // actions replace it. Removing it on reconnect would shrink the list and move the messages the user is reading.
+    const shouldShowHistorySkeleton = isMissingOldestAction && (isOffline || (!!hasShownOfflineHistorySkeleton && isWaitingForOlderActions));
 
-    const shouldShowMarkAsDoneCopy = shouldShowMarkAsDone({
-        policy,
-        report,
-        isTrackIntentUser,
-        rules,
-    });
+    // The list is not inverted, so its header is the oldest end, where the collapsed header's spacer goes.
+    const olderHistoryHeader =
+        isMobilePhoneWeb || shouldShowOlderPaginationLoadingIndicator || shouldShowHistorySkeleton ? (
+            <>
+                <CollapsedReportHeaderSpacer />
+                {shouldShowOlderPaginationLoadingIndicator && <ReportActionsPaginationLoadingIndicator direction="older" />}
+                {shouldShowHistorySkeleton && <ReportActionsSkeletonView shouldAnimate={false} />}
+            </>
+        ) : undefined;
 
     // The guard only mounts this content when the report is loaded, so this is effectively unreachable.
     // It narrows `report` to non-undefined for the render below and stays a safe fallback if the report
@@ -262,49 +278,51 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
                 containerStyles={[styles.mh4, styles.mt2]}
                 overlayStyles={styles.merchantRuleCalloutOverlay}
             />
-            <FloatingMessageCounter
+            <ReportActionsListFloatingMessageCounter
+                report={report}
                 hasNewMessages={!!unreadMarkerReportActionID}
                 isActive={isFloatingMessageCounterVisible}
                 onClick={scrollToBottomAndMarkReportAsRead}
-                actionBadge={!isProduction && isActionBadgeAboveViewport ? reportAttributes?.actionBadge : undefined}
-                actionBadgeBrickRoadStatus={!isProduction && isActionBadgeAboveViewport ? reportAttributes?.brickRoadStatus : undefined}
+                actionBadge={shouldShowActionBadgePill ? reportAttributes?.actionBadge : undefined}
+                actionBadgeBrickRoadStatus={shouldShowActionBadgePill ? reportAttributes?.brickRoadStatus : undefined}
+                isActionBadgeTargetBelow={isActionBadgeBelowViewport}
                 onActionBadgePress={scrollToActionBadgeTarget}
-                shouldShowMarkAsDoneCopy={shouldShowMarkAsDoneCopy}
             />
             <ReportActionsListPaddingView
                 report={report}
                 isReportArchived={isReportArchived}
             >
-                <LegendList
-                    {...legendListProps}
-                    accessibilityLabel={Platform.OS === 'web' ? undefined : translate('sidebarScreen.listOfChatMessages')}
-                    aria-label={Platform.OS === 'web' ? translate('sidebarScreen.listOfChatMessages') : undefined}
-                    data-testid={Platform.OS === 'web' ? 'report-actions-list' : undefined}
-                    testID={Platform.OS === 'web' ? undefined : 'report-actions-list'}
-                    style={[styles.flex1, styles.overscrollBehaviorContain]}
-                    data={listData}
-                    renderItem={renderItem}
-                    drawDistance={REPORT_ACTIONS_DRAW_DISTANCE}
-                    estimatedItemSize={REPORT_ACTIONS_ESTIMATED_ITEM_SIZE}
-                    recycleItems
-                    experimental_hideItemsUntilMeasured
-                    renderScrollComponent={Platform.OS === 'web' ? undefined : renderActionSheetAwareScrollView}
-                    scrollEventThrottle={16}
-                    contentContainerStyle={[styles.chatContentScrollView, styles.pb0]}
-                    ListHeaderComponent={olderHistoryHeader}
-                    ListFooterComponent={latestActionsFooter}
-                    ListFooterComponentStyle={shouldBeAlignedToTop ? styles.flex1 : undefined}
-                    keyboardShouldPersistTaps="handled"
-                    extraData={extraData}
-                    key={listID}
-                    // Keep the existing pixel-based new-message policy in useReportActionsScroll.
-                    maintainScrollAtEnd={false}
-                    maintainVisibleContentPosition
-                />
+                <ReportActionAllowOverflowContext.Provider value={allowActionOverflow}>
+                    <ViewportBottomAnchoredLegendList
+                        {...legendListProps}
+                        accessibilityLabel={Platform.OS === 'web' ? undefined : translate('sidebarScreen.listOfChatMessages')}
+                        aria-label={Platform.OS === 'web' ? translate('sidebarScreen.listOfChatMessages') : undefined}
+                        role={Platform.OS === 'web' ? CONST.ROLE.GROUP : undefined}
+                        data-testid={Platform.OS === 'web' ? CONST.TEST_ID.REPORT_ACTIONS_LIST : undefined}
+                        testID={Platform.OS === 'web' ? undefined : CONST.TEST_ID.REPORT_ACTIONS_LIST}
+                        style={[styles.flex1, styles.overscrollBehaviorContain]}
+                        data={listData}
+                        renderItem={renderItem}
+                        drawDistance={REPORT_ACTIONS_DRAW_DISTANCE}
+                        estimatedItemSize={REPORT_ACTIONS_ESTIMATED_ITEM_SIZE}
+                        recycleItems
+                        experimental_hideItemsUntilMeasured
+                        scrollEventThrottle={16}
+                        contentContainerStyle={[styles.chatContentScrollView, styles.pb0]}
+                        ListHeaderComponent={olderHistoryHeader}
+                        ListFooterComponent={latestActionsFooter}
+                        ListFooterComponentStyle={shouldAlignListToTop ? styles.flex1 : undefined}
+                        keyboardShouldPersistTaps="handled"
+                        extraData={extraData}
+                        key={listID}
+                        // Chats are read from the bottom, so keep the last visible message in place when rows above it resize or load.
+                        maintainVisibleContentPosition={{data: true, size: true, anchor: shouldAlignListToTop ? 'start' : 'end'}}
+                    />
+                </ReportActionAllowOverflowContext.Provider>
                 {shouldShowInitialViewportSkeleton && (
                     <View
                         pointerEvents="none"
-                        style={[styles.pAbsolute, styles.t0, styles.r0, styles.b0, styles.l0, styles.zIndex10]}
+                        style={[StyleSheet.absoluteFill, styles.zIndex10]}
                     >
                         <ReportActionsAnimatedSkeletonCover />
                     </View>

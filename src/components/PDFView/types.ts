@@ -1,5 +1,5 @@
 import type {RotationDegrees} from 'react-fast-pdf';
-import type {GestureResponderEvent, StyleProp, ViewStyle} from 'react-native';
+import type {GestureResponderEvent} from 'react-native';
 
 type PDFViewProps = {
     /** URL to full-sized image */
@@ -7,8 +7,6 @@ type PDFViewProps = {
 
     /** PDF file name */
     fileName?: string;
-
-    style?: StyleProp<ViewStyle>;
 
     /** Notify parent that the keyboard has opened or closed */
     onToggleKeyboard?: (isKeyboardOpen: boolean) => void;

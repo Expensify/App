@@ -1,5 +1,5 @@
 import Button from '@components/Button';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import MenuItem from '@components/MenuItem';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import ScreenWrapper from '@components/ScreenWrapper';
@@ -10,19 +10,22 @@ import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {setImportTransactionSettings} from '@libs/actions/ImportSpreadsheet';
+import {closeImportPage, setImportTransactionCardName, setImportTransactionSettings} from '@libs/actions/ImportSpreadsheet';
+import {getExistingCardImportSettings} from '@libs/actions/ImportTransactions';
+import {isPersonalCard} from '@libs/CardUtils';
+import getNextCardUploadName from '@libs/getNextCardUploadName';
 import Navigation from '@libs/Navigation/Navigation';
 
 import ToggleSettingOptionRow from '@pages/workspace/workflows/ToggleSettingsOptionRow';
 
-import {callFunctionIfActionIsAllowed} from '@userActions/Session';
+import {callIfAuthenticated} from '@userActions/Session';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 
 import {authTokenTypeSelector} from '@selectors/Session';
-import React, {useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 
 function ImportTransactionsPage() {
@@ -30,6 +33,43 @@ function ImportTransactionsPage() {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const [importedSpreadsheet] = useOnyx(ONYXKEYS.IMPORTED_SPREADSHEET);
+    const [cards] = useOnyx(ONYXKEYS.CARD_LIST);
+    const [customNames] = useOnyx(ONYXKEYS.NVP_EXPENSIFY_COMPANY_CARDS_CUSTOM_NAMES);
+    const [savedLayouts] = useOnyx(ONYXKEYS.NVP_SAVED_CSV_COLUMN_LAYOUT_LIST);
+    const hasInitializedName = useRef(false);
+
+    useEffect(() => {
+        if (hasInitializedName.current) {
+            return;
+        }
+        hasInitializedName.current = true;
+        // Preserve both custom names and intentionally cleared names when returning from the editor.
+        if (importedSpreadsheet?.importTransactionSettings?.cardDisplayName !== undefined) {
+            return;
+        }
+        const personalCardIDs = new Set<string>();
+        const existingNames = Object.values(cards ?? {}).flatMap((card) => {
+            if (!card || card.cardName === CONST.COMPANY_CARDS.CARD_NAME.CASH || !isPersonalCard(card)) {
+                return [];
+            }
+            personalCardIDs.add(String(card.cardID));
+            return [getExistingCardImportSettings(card, savedLayouts?.[card.cardID], customNames?.[card.cardID]).cardDisplayName];
+        });
+        existingNames.push(
+            ...Object.entries(savedLayouts ?? {})
+                .filter(([cardID]) => !personalCardIDs.has(cardID))
+                .map(([, layout]) => layout.name),
+        );
+        setImportTransactionCardName(getNextCardUploadName(CONST.PERSONAL_CARDS.DEFAULT_UPLOAD_NAME_PREFIX, existingNames));
+    }, [importedSpreadsheet?.importTransactionSettings?.cardDisplayName, cards, customNames, savedLayouts]);
+
+    useEffect(() => {
+        // The root stays mounted while editing settings or uploading; reset the draft only once the whole flow has unmounted,
+        // so pages still animating out keep their data.
+        return () => {
+            closeImportPage();
+        };
+    }, []);
 
     const cardDisplayName = importedSpreadsheet?.importTransactionSettings?.cardDisplayName ?? '';
     const currency = importedSpreadsheet?.importTransactionSettings?.currency ?? 'USD';
@@ -60,14 +100,14 @@ function ImportTransactionsPage() {
 
     return (
         <ScreenWrapper testID="ImportTransactionsPage">
-            <HeaderWithBackButton
-                title={translate('workspace.companyCards.importTransactions.title')}
-                onBackButtonPress={Navigation.goBack}
-            />
+            <HeaderWithBackButtonAndTitle title={translate('workspace.companyCards.importTransactions.title')} />
             <ScrollView contentContainerStyle={[styles.flexGrow1, styles.justifyContentBetween]}>
                 <View>
                     <Text style={[styles.textNormal, styles.mh5, styles.mb5]}>{translate('workspace.companyCards.importTransactions.description')}</Text>
-                    <MenuItem.Root onPress={callFunctionIfActionIsAllowed(navigateToCardNameSelection, false, session)}>
+                    <MenuItem.Root
+                        onPress={callIfAuthenticated(navigateToCardNameSelection, session)}
+                        sentryLabel={CONST.SENTRY_LABEL.SETTINGS_WALLET.IMPORT_TRANSACTIONS_CARD_NAME}
+                    >
                         <MenuItemField.Row
                             name={translate('workspace.companyCards.importTransactions.cardDisplayName')}
                             value={cardDisplayName || undefined}
@@ -84,6 +124,7 @@ function ImportTransactionsPage() {
                         )}
                     </MenuItem.Root>
                     <MenuItemField
+                        sentryLabel={CONST.SENTRY_LABEL.SETTINGS_WALLET.IMPORT_TRANSACTIONS_CURRENCY}
                         value={currency}
                         name={translate('workspace.companyCards.importTransactions.currency')}
                         onPress={navigateToCurrencySelection}
@@ -92,6 +133,7 @@ function ImportTransactionsPage() {
                         <ToggleSettingOptionRow
                             title={translate('workspace.companyCards.importTransactions.transactionsAreReimbursable')}
                             switchAccessibilityLabel={translate('workspace.companyCards.importTransactions.transactionsAreReimbursable')}
+                            switchSentryLabel={CONST.SENTRY_LABEL.SETTINGS_WALLET.IMPORT_TRANSACTIONS_REIMBURSABLE_SWITCH}
                             onToggle={setIsReimbursable}
                             isActive={isReimbursable}
                         />
@@ -100,6 +142,7 @@ function ImportTransactionsPage() {
                         <ToggleSettingOptionRow
                             title={translate('workspace.companyCards.importTransactions.flipAmountSign')}
                             switchAccessibilityLabel={translate('workspace.companyCards.importTransactions.flipAmountSign')}
+                            switchSentryLabel={CONST.SENTRY_LABEL.SETTINGS_WALLET.IMPORT_TRANSACTIONS_FLIP_AMOUNT_SIGN_SWITCH}
                             onToggle={setFlipAmountSign}
                             isActive={flipAmountSign}
                         />
@@ -107,6 +150,7 @@ function ImportTransactionsPage() {
                 </View>
                 <View style={[styles.mh5, styles.mb5]}>
                     <Button
+                        sentryLabel={CONST.SENTRY_LABEL.SETTINGS_WALLET.IMPORT_TRANSACTIONS_NEXT}
                         variant={CONST.BUTTON_VARIANT.SUCCESS}
                         size={CONST.BUTTON_SIZE.LARGE}
                         onPress={handleNext}

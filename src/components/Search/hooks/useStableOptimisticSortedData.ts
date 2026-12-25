@@ -111,7 +111,6 @@ function useStableOptimisticSortedData(sortedData: SearchListItem[], searchResul
 
         const watchKey = tracking.optimisticWatchKey;
         const optimisticItem = sortedData.find((item): item is TransactionListItemType => 'transactionID' in item && `${ONYXKEYS.COLLECTION.TRANSACTION}${item.transactionID}` === watchKey);
-        const isOptimisticItemInSearchSnapshot = !!watchKey && !!searchResults?.data?.[watchKey as `${typeof ONYXKEYS.COLLECTION.TRANSACTION}${string}`];
         if (optimisticItem) {
             if (tracking.rollbackTimeout) {
                 clearTimeout(tracking.rollbackTimeout);
@@ -126,6 +125,8 @@ function useStableOptimisticSortedData(sortedData: SearchListItem[], searchResul
             setCachedItem(optimisticItem);
             setCachedItemIndex(itemIndex);
 
+            // optimisticItem was matched by `${ONYXKEYS.COLLECTION.TRANSACTION}${item.transactionID} === watchKey`, so this key is watchKey.
+            const isOptimisticItemInSearchSnapshot = !!searchResults?.data?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${optimisticItem.transactionID}`];
             if (optimisticItem.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD && isOptimisticItemInSearchSnapshot) {
                 clearOptimisticTracking();
                 setCachedItem(null);

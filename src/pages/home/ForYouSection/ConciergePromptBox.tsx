@@ -11,7 +11,7 @@ import Text from '@components/Text';
 import PopoverAnchorTooltip from '@components/Tooltip/PopoverAnchorTooltip';
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
-import useKeyboardState from '@hooks/useKeyboardState';
+import useKeyboardShownRef from '@hooks/useKeyboardShownRef';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
@@ -28,6 +28,7 @@ import DateUtils from '@libs/DateUtils';
 import getButtonState from '@libs/getButtonState';
 import interceptAnonymousUser from '@libs/interceptAnonymousUser';
 
+import {toSuggestionHotkeyEvent} from '@pages/inbox/report/ReportActionCompose/ComposerContext';
 import SubmitDraftButton from '@pages/inbox/report/ReportActionCompose/SubmitDraftButton';
 import Suggestions from '@pages/inbox/report/ReportActionCompose/Suggestions';
 import useComposerSuggestions from '@pages/inbox/report/ReportActionCompose/useComposerSuggestions';
@@ -43,6 +44,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {AnchorPosition} from '@src/styles';
 import type {FileObject} from '@src/types/utils/Attachment';
+import type {WebElement} from '@src/types/utils/PlatformTypes';
 
 import type {ComponentRef} from 'react';
 import type {TextInputKeyPressEvent} from 'react-native';
@@ -92,7 +94,7 @@ function ConciergePromptBox({isMenuVisible, setIsMenuVisible, isCopyLoading}: Co
     const theme = useTheme();
     const {translate, getLocalDateFromDatetime, dateFnsLocale} = useLocalize();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
-    const {isKeyboardShown} = useKeyboardState();
+    const isKeyboardShownRef = useKeyboardShownRef();
     const {firstName} = useCurrentUserPersonalDetails();
     const {askConcierge, askConciergeWithAttachment, shouldShowAskConcierge, conciergeTargetReportID} = useAskConcierge({forceConcierge: true});
     const icons = useMemoizedLazyExpensifyIcons(['Plus', 'Send', 'Paperclip']);
@@ -130,7 +132,7 @@ function ConciergePromptBox({isMenuVisible, setIsMenuVisible, isCopyLoading}: Co
     const [isFocused, setIsFocused] = useState(false);
     const [longPlaceholderHeight, setLongPlaceholderHeight] = useState<number | null>(null);
     const [popoverAnchorPosition, setPopoverAnchorPosition] = useState<AnchorPosition | null>(null);
-    const actionButtonRef = useRef<ComponentRef<typeof View> | HTMLDivElement | null>(null);
+    const actionButtonRef = useRef<ComponentRef<typeof View> | WebElement<HTMLDivElement> | null>(null);
     const animatedRef = useAnimatedRef<ComposerRef>();
 
     const containerRef = useRef<ComponentRef<typeof View>>(null);
@@ -220,11 +222,12 @@ function ConciergePromptBox({isMenuVisible, setIsMenuVisible, isCopyLoading}: Co
     };
 
     const handleKeyPress = (event: TextInputKeyPressEvent) => {
-        if (canSkipTriggerHotkeys(shouldUseNarrowLayout, isKeyboardShown)) {
+        if (canSkipTriggerHotkeys(shouldUseNarrowLayout, isKeyboardShownRef.current)) {
             return;
         }
 
-        if (suggestionsRef.current?.triggerHotkeyActions(event as unknown as KeyboardEvent)) {
+        const hotkeyEvent = toSuggestionHotkeyEvent(event);
+        if (hotkeyEvent && suggestionsRef.current?.triggerHotkeyActions(hotkeyEvent)) {
             return;
         }
 
@@ -301,7 +304,7 @@ function ConciergePromptBox({isMenuVisible, setIsMenuVisible, isCopyLoading}: Co
                                                 <PopoverAnchorTooltip text={translate('reportActionCompose.addAttachment')}>
                                                     <PressableWithoutFeedback
                                                         ref={actionButtonRef}
-                                                        accessibilityLabel={translate('accessibilityHints.openActionsMenu')}
+                                                        accessibilityLabel={translate('accessibilityHints.openConciergeActionsMenu')}
                                                         role={CONST.ROLE.BUTTON}
                                                         sentryLabel={CONST.SENTRY_LABEL.CONCIERGE_PROMPT_BOX.ADD_ATTACHMENT}
                                                         disabled={!canAddAttachment}
@@ -350,6 +353,7 @@ function ConciergePromptBox({isMenuVisible, setIsMenuVisible, isCopyLoading}: Co
                                                         {
                                                             icon: icons.Paperclip,
                                                             text: translate('reportActionCompose.addAttachment'),
+                                                            sentryLabel: CONST.SENTRY_LABEL.CONCIERGE_PROMPT_BOX.ADD_ATTACHMENT_MENU_ITEM,
                                                             shouldCallAfterModalHide: shouldUseNarrowLayout,
                                                         },
                                                     ]}
@@ -405,7 +409,7 @@ function ConciergePromptBox({isMenuVisible, setIsMenuVisible, isCopyLoading}: Co
                             // Blanked while the bar stands in for it, so the two never paint on top of each other.
                             placeholder={shouldWithholdPlaceholderCopy ? '' : placeholder}
                             placeholderTextColor={theme.placeholderText}
-                            accessibilityLabel={placeholder}
+                            accessibilityLabel={translate('accessibilityHints.message')}
                         />
                         {/* Hidden probe stretched to the input's width. Its height reveals whether the long placeholder wraps past one line. */}
                         <View

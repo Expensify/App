@@ -19,11 +19,12 @@ import variables from '@styles/variables';
 
 import {emojiPickerRef, resetEmojiPopoverAnchor, showEmojiPicker} from '@userActions/EmojiPickerAction';
 import type {AnchorOrigin} from '@userActions/EmojiPickerAction';
-import {callFunctionIfActionIsAllowed} from '@userActions/Session';
+import {callIfAuthenticated} from '@userActions/Session';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {ReportAction} from '@src/types/onyx';
+import type {WebElement} from '@src/types/utils/PlatformTypes';
 
 import type {ComponentRef} from 'react';
 
@@ -63,7 +64,7 @@ function AddReactionBubble({onSelectEmoji, reportAction, onPressOpenPicker, onWi
     const icons = useMemoizedLazyExpensifyIcons(['AddReaction']);
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
-    const ref = useRef<ComponentRef<typeof View> | HTMLDivElement>(null);
+    const ref = useRef<ComponentRef<typeof View> | WebElement<HTMLDivElement>>(null);
     const {translate} = useLocalize();
 
     useEffect(() => resetEmojiPopoverAnchor, []);
@@ -103,7 +104,7 @@ function AddReactionBubble({onSelectEmoji, reportAction, onPressOpenPicker, onWi
             <PressableWithFeedback
                 ref={ref}
                 style={({hovered, pressed}) => [styles.emojiReactionBubble, styles.userSelectNone, StyleUtils.getEmojiReactionBubbleStyle(hovered || pressed, false, isContextMenu)]}
-                onPress={callFunctionIfActionIsAllowed(onPress, false, session)}
+                onPress={callIfAuthenticated(onPress, session)}
                 onMouseDown={(event) => {
                     // Allow text input blur when Add reaction is right clicked
                     if (!event || event.button === 2) {

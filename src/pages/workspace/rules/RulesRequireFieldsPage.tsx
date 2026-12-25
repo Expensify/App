@@ -37,7 +37,10 @@ import type {ValueOf} from 'type-fest';
 
 import React, {useEffect, useRef, useState} from 'react';
 
-type RulesRequireFieldsPageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.RULES_REQUIRE_FIELDS>;
+type RulesRequireFieldsPageProps = PlatformStackScreenProps<
+    SettingsNavigatorParamList,
+    typeof SCREENS.WORKSPACE.RULES_REQUIRE_FIELDS | typeof SCREENS.WORKSPACE.DYNAMIC_INSIGHTS_RULES_REQUIRE_FIELDS
+>;
 
 function RulesRequireFieldsPage({
     route: {
@@ -313,6 +316,7 @@ function RulesRequireFieldsPage({
                     <ToggleSettingOptionRow
                         title={translate('workspace.rules.requireFields.category')}
                         switchAccessibilityLabel={translate('workspace.rules.requireFields.category')}
+                        switchSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.RULES.REQUIRE_CATEGORY_SWITCH}
                         shouldPlaceSubtitleBelowSwitch
                         wrapperStyle={styles.pv3}
                         isActive={categoryRequired}
@@ -337,6 +341,7 @@ function RulesRequireFieldsPage({
                                     key={tagList.name}
                                     title={label}
                                     switchAccessibilityLabel={label}
+                                    switchSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.RULES.REQUIRE_TAG_LEVEL_SWITCH}
                                     shouldPlaceSubtitleBelowSwitch
                                     wrapperStyle={styles.pv3}
                                     isActive={getLevelRequired(tagList)}
@@ -355,6 +360,7 @@ function RulesRequireFieldsPage({
                         <ToggleSettingOptionRow
                             title={singleTagRowLabel}
                             switchAccessibilityLabel={singleTagRowLabel}
+                            switchSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.RULES.REQUIRE_TAG_SWITCH}
                             shouldPlaceSubtitleBelowSwitch
                             wrapperStyle={styles.pv3}
                             isActive={tagRequired}

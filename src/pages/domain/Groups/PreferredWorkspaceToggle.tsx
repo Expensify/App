@@ -5,6 +5,7 @@ import useConfirmModal from '@hooks/useConfirmModal';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
+import useVerifyDomainForPreferredWorkspace from '@hooks/useVerifyDomainForPreferredWorkspace';
 
 import Navigation from '@navigation/Navigation';
 
@@ -12,6 +13,7 @@ import ToggleSettingOptionRow from '@pages/workspace/workflows/ToggleSettingsOpt
 
 import {clearDomainSecurityGroupSettingError, updateDomainSecurityGroup} from '@userActions/Domain';
 
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 
@@ -31,6 +33,7 @@ function PreferredWorkspaceToggle({domainAccountID, groupID}: PreferredWorkspace
     const styles = useThemeStyles();
     const {translate, localeCompare} = useLocalize();
     const {showConfirmModal} = useConfirmModal();
+    const {isDomainValidated, showVerifyDomainModal} = useVerifyDomainForPreferredWorkspace(domainAccountID);
 
     const [group] = useOnyx(`${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`, {
         selector: selectGroupByID(groupID),
@@ -70,10 +73,16 @@ function PreferredWorkspaceToggle({domainAccountID, groupID}: PreferredWorkspace
                     title={translate('domain.groups.preferredWorkspace')}
                     subtitle={translate('domain.groups.preferredWorkspaceDescription', isEnabled)}
                     switchAccessibilityLabel={translate('domain.groups.preferredWorkspace')}
+                    switchSentryLabel={CONST.SENTRY_LABEL.DOMAIN.GROUPS.PREFERRED_WORKSPACE_SWITCH}
                     shouldPlaceSubtitleBelowSwitch
                     isActive={isEnabled}
-                    disabled={!hasAdminPolicies && !isEnabled}
+                    // An enabled toggle stays usable, so the admin can still turn it off after the domain or its workspaces change.
+                    disabled={(!isDomainValidated || !hasAdminPolicies) && !isEnabled}
                     disabledAction={() => {
+                        if (!isDomainValidated) {
+                            showVerifyDomainModal();
+                            return;
+                        }
                         showConfirmModal({
                             title: translate('workspace.distanceRates.oopsNotSoFast'),
                             prompt: translate('domain.groups.noWorkspacesMessage'),
@@ -118,8 +127,16 @@ function PreferredWorkspaceToggle({domainAccountID, groupID}: PreferredWorkspace
                     errorRowStyles={[styles.mh5]}
                 >
                     <MenuItemField
+                        sentryLabel={CONST.SENTRY_LABEL.DOMAIN.GROUPS.PREFERRED_WORKSPACE}
                         name={translate('domain.groups.preferredWorkspace')}
-                        onPress={() => Navigation.navigate(ROUTES.DOMAIN_SECURITY_GROUPS_PREFERRED_WORKSPACE.getRoute(domainAccountID, groupID))}
+                        onPress={() => {
+                            if (!isDomainValidated) {
+                                showVerifyDomainModal();
+                                return;
+                            }
+                            Navigation.navigate(ROUTES.DOMAIN_SECURITY_GROUPS_PREFERRED_WORKSPACE.getRoute(domainAccountID, groupID));
+                        }}
+                        linkRoute={isDomainValidated ? ROUTES.DOMAIN_SECURITY_GROUPS_PREFERRED_WORKSPACE.getRoute(domainAccountID, groupID) : undefined}
                         isDisabled={!isEnabled || (!hasAdminPolicies && !!preferredPolicyName)}
                         value={preferredWorkspaceName}
                     />

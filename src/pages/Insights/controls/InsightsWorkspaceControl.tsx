@@ -5,18 +5,14 @@ import DropdownButton from '@components/Search/FilterDropdowns/DropdownButton';
 import type {PopoverComponentProps} from '@components/Search/FilterDropdowns/FilterPopupButton';
 import useFilterWorkspaceValue from '@components/Search/hooks/useFilterWorkspaceValue';
 
-import {advancedSearchPoliciesSelector, useAdvancedSearchFiltersWorkspaces} from '@hooks/useAdvancedSearchFilters';
 import useLocalize from '@hooks/useLocalize';
-import useOnyx from '@hooks/useOnyx';
 
 import CONST from '@src/CONST';
-import ONYXKEYS from '@src/ONYXKEYS';
+import type {Policy} from '@src/types/onyx';
 
 import React, {useState} from 'react';
 
-import type {InsightsControlProps} from './insightsControls';
-
-import INSIGHTS_CONTROL_ANCHOR_ALIGNMENT from './insightsControls';
+import type {InsightsControlPopoverProps, InsightsControlProps} from './insightsControls';
 
 type InsightsWorkspacePopupProps = {
     label: string;
@@ -26,9 +22,23 @@ type InsightsWorkspacePopupProps = {
 
     onChange: (policyIDs: string[]) => void;
     closeOverlay: () => void;
+
+    /** Shows a back button in the popup header that calls this */
+    onBackButtonPress?: () => void;
+
+    /** Limits the list to the workspaces the dashboard reports on */
+    isPolicyAvailable?: (policy: Policy) => boolean;
 };
 
-function InsightsWorkspacePopup({label, value, onChange, closeOverlay}: InsightsWorkspacePopupProps) {
+type InsightsWorkspaceControlProps = InsightsControlProps<string[]> & {
+    /** Limits the list to the workspaces the dashboard reports on, or lists every workspace when absent */
+    isPolicyAvailable?: (policy: Policy) => boolean;
+
+    /** Shows a remove button on the pill that calls this */
+    onClosePress?: () => void;
+};
+
+function InsightsWorkspacePopup({label, value, onChange, closeOverlay, onBackButtonPress, isPolicyAvailable}: InsightsWorkspacePopupProps) {
     const [selectedPolicyIDs, setSelectedPolicyIDs] = useState(value);
 
     const applyChanges = () => {
@@ -46,25 +56,25 @@ function InsightsWorkspacePopup({label, value, onChange, closeOverlay}: Insights
             label={label}
             onApply={applyChanges}
             onReset={resetChanges}
-            applySentryLabel={CONST.SENTRY_LABEL.SEARCH.FILTER_POPUP_APPLY_MULTI_SELECT}
-            resetSentryLabel={CONST.SENTRY_LABEL.SEARCH.FILTER_POPUP_RESET_MULTI_SELECT}
+            onBackButtonPress={onBackButtonPress}
+            applySentryLabel={CONST.SENTRY_LABEL.INSIGHTS.CONTROL_POPUP_APPLY.WORKSPACE}
+            resetSentryLabel={CONST.SENTRY_LABEL.INSIGHTS.CONTROL_POPUP_RESET.WORKSPACE}
         >
             <ListFilterHeightContextProvider>
                 <WorkspaceSelector
                     value={selectedPolicyIDs}
                     onChange={(policyIDs) => setSelectedPolicyIDs(policyIDs ?? [])}
+                    isPolicyAvailable={isPolicyAvailable}
                 />
             </ListFilterHeightContextProvider>
         </BasePopup>
     );
 }
 
-function InsightsWorkspaceControl({value, onChange}: InsightsControlProps<string[]>) {
+function InsightsWorkspaceControl({value, onChange, isPolicyAvailable, onClosePress, popoverAnchorAlignment}: InsightsWorkspaceControlProps & InsightsControlPopoverProps) {
     const {translate} = useLocalize();
     const workspaceNames = useFilterWorkspaceValue(value);
     const label = translate('workspace.common.workspace');
-    const [policies] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: advancedSearchPoliciesSelector});
-    const {workspaces} = useAdvancedSearchFiltersWorkspaces(policies);
 
     const workspacePopover = ({closeOverlay}: PopoverComponentProps) => (
         <InsightsWorkspacePopup
@@ -72,22 +82,21 @@ function InsightsWorkspaceControl({value, onChange}: InsightsControlProps<string
             value={value}
             onChange={onChange}
             closeOverlay={closeOverlay}
+            isPolicyAvailable={isPolicyAvailable}
         />
     );
-
-    if (!workspaces.some((section) => section.data.length > 1)) {
-        return null;
-    }
 
     return (
         <DropdownButton
             label={label}
             value={workspaceNames || null}
             sentryLabel={CONST.SENTRY_LABEL.INSIGHTS.CONTROL_WORKSPACE}
-            popoverAnchorAlignment={INSIGHTS_CONTROL_ANCHOR_ALIGNMENT}
+            popoverAnchorAlignment={popoverAnchorAlignment}
             PopoverComponent={workspacePopover}
+            onClosePress={onClosePress}
         />
     );
 }
 
 export default InsightsWorkspaceControl;
+export {InsightsWorkspacePopup};

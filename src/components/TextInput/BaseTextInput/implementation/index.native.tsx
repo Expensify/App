@@ -15,6 +15,7 @@ import TextInputClearButton from '@components/TextInput/TextInputClearButton';
 import TextInputLabel from '@components/TextInput/TextInputLabel';
 import TextInputMeasurement from '@components/TextInput/TextInputMeasurement';
 
+import useInputFSClass from '@hooks/useInputFSClass';
 import useIsInLandscapeMode from '@hooks/useIsInLandscapeMode';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
@@ -24,20 +25,34 @@ import useTextInputAccessibility from '@hooks/useTextInputAccessibility';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import getSecretInputFSClass from '@libs/Fullstory/getSecretInputFSClass';
 import getLandscapeTextInputRefProxy from '@libs/getLandscapeTextInputRefProxy';
+import getPlatform from '@libs/getPlatform';
 import isInputAutoFilled from '@libs/isInputAutoFilled';
+import {recordTyping} from '@libs/telemetry/frameDrops/frameDropTimeline';
 
+import formSpacingStyles from '@styles/formSpacingStyles';
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 
 import type {ComponentRef} from 'react';
-import type {BlurEvent, FocusEvent, GestureResponderEvent, LayoutChangeEvent, StyleProp, TextInput, ViewStyle} from 'react-native';
+import type {BlurEvent, FocusEvent, GestureResponderEvent, LayoutChangeEvent, StyleProp, TextInput, TextInputSelectionChangeEvent, ViewStyle} from 'react-native';
 
 import {Str} from 'expensify-common';
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {StyleSheet, View} from 'react-native';
 import {Easing, useSharedValue, withTiming} from 'react-native-reanimated';
+
+type InputSelection = TextInputSelectionChangeEvent['nativeEvent']['selection'];
+
+// On iOS, setting the current selection also scrolls it into view without moving the caret.
+function revealSelection(input: ComponentRef<typeof TextInput> | null, selection: InputSelection | null) {
+    if (!selection || !input?.isFocused()) {
+        return;
+    }
+    input.setSelection(selection.start, selection.end);
+}
 
 function BaseTextInput({
     label = '',
@@ -90,12 +105,15 @@ function BaseTextInput({
     onClearInput,
     iconContainerStyle,
     clearButtonStyle,
+    clearButtonSentryLabel,
     clearButtonIconSize,
     shouldUseDefaultLineHeightForPrefix = true,
     ref,
-    sentryLabel,
+    // A press on the field focuses the input, so inputs without a label of their own report under a shared one.
+    sentryLabel = CONST.SENTRY_LABEL.TEXT_INPUT.FIELD,
     rightHandSideComponent,
     shouldAllowFocusInLandscapeMode = false,
+    shouldIgnorePasswordManager: _shouldIgnorePasswordManager,
     ...props
 }: BaseTextInputProps) {
     const InputComponent = InputComponentMap.get(type) ?? RNTextInput;
@@ -127,6 +145,11 @@ function BaseTextInput({
     const labelScale = useSharedValue<number>(initialActiveLabel ? styleConst.ACTIVE_LABEL_SCALE : styleConst.INACTIVE_LABEL_SCALE);
     const labelTranslateY = useSharedValue<number>(initialActiveLabel ? styleConst.ACTIVE_LABEL_TRANSLATE_Y : styleConst.INACTIVE_LABEL_TRANSLATE_Y);
     const input = useRef<ComponentRef<typeof TextInput> | null>(null);
+    const selectionRef = useRef<InputSelection | null>(null);
+    const layoutMaxAutoGrowHeightRef = useRef(maxAutoGrowHeight);
+    const wasBelowMaxHeightRef = useRef(false);
+    const pendingScrollSelectionRef = useRef<InputSelection | null>(null);
+    const shouldTrackWrapper = autoGrowHeight && !isMarkdownEnabled && maxAutoGrowHeight !== undefined && getPlatform() === CONST.PLATFORM.IOS;
     const isLabelActive = useRef(initialActiveLabel);
     const hasLabel = !!label?.length;
 
@@ -176,11 +199,12 @@ function BaseTextInput({
     };
 
     const onBlur = (event: BlurEvent) => {
+        pendingScrollSelectionRef.current = null;
         inputProps.onBlur?.(event);
         setIsFocused(false);
     };
 
-    const onPress = (event?: GestureResponderEvent | KeyboardEvent) => {
+    const onPress = (event?: GestureResponderEvent) => {
         if (!!inputProps.disabled || !event) {
             return;
         }
@@ -200,6 +224,17 @@ function BaseTextInput({
 
             const layout = event.nativeEvent.layout;
 
+            // A paste can grow the wrapper to its limit while the inner input is already that tall. In that case
+            // iOS leaves the caret offscreen and the inner input gets no layout event. Allow for pixel rounding.
+            if (shouldTrackWrapper) {
+                const isAtMaxHeight = Math.abs(layout.height - maxAutoGrowHeight) < 1;
+                if (wasBelowMaxHeightRef.current && isAtMaxHeight && layoutMaxAutoGrowHeightRef.current === maxAutoGrowHeight) {
+                    pendingScrollSelectionRef.current = selectionRef.current;
+                    revealSelection(input.current, selectionRef.current);
+                }
+                wasBelowMaxHeightRef.current = !isAtMaxHeight;
+            }
+
             // We need to increase the height for single line inputs to escape cursor jumping on ios
             const heightToFitEmojis = 1;
 
@@ -208,7 +243,7 @@ function BaseTextInput({
             const labelPadding = hasLabel ? styles.textInputContainer.padding : 0;
             setHeight((prevHeight: number) => (!multiline ? layout.height + heightToFitEmojis - (labelPadding + borderWidth) : prevHeight));
         },
-        [autoGrowHeight, multiline, styles.textInputContainer, hasLabel],
+        [autoGrowHeight, multiline, styles.textInputContainer, hasLabel, shouldTrackWrapper, maxAutoGrowHeight],
     );
 
     // The ref is needed when the component is uncontrolled and we don't have a value prop
@@ -217,12 +252,14 @@ function BaseTextInput({
     const inputValue = value ?? '';
     const hasValue = inputValue.length > 0 || hasValueRef.current;
 
-    // Activate or deactivate the label when either focus changes, or for controlled
-    // components when the value prop changes:
+    // Keep the label clear of values and adornments, including changes while the input is blurred.
     useEffect(() => {
         if (
             hasValue ||
             isFocused ||
+            forceActiveLabel ||
+            !!prefixCharacter ||
+            !!suffixCharacter ||
             // If the text has been supplied by Chrome autofill, the value state is not synced with the value
             // as Chrome doesn't trigger a change event. When there is autofill text, keep the label activated.
             isInputAutoFilled(input.current)
@@ -231,7 +268,7 @@ function BaseTextInput({
         } else {
             deactivateLabel();
         }
-    }, [activateLabel, deactivateLabel, hasValue, isFocused]);
+    }, [activateLabel, deactivateLabel, forceActiveLabel, hasValue, isFocused, prefixCharacter, suffixCharacter]);
 
     // When the value prop gets cleared externally, we need to keep the ref in sync:
     useEffect(() => {
@@ -265,6 +302,49 @@ function BaseTextInput({
         }
     };
 
+    const onChangeText = (newValue: string) => {
+        recordTyping();
+        setValue(newValue);
+    };
+
+    const onSelectionChange = (event: TextInputSelectionChangeEvent) => {
+        pendingScrollSelectionRef.current = null;
+        selectionRef.current = event.nativeEvent.selection;
+        inputProps.onSelectionChange?.(event);
+    };
+
+    const cancelPendingSelectionRestore: NonNullable<BaseTextInputProps['onTouchStart']> = (event) => {
+        pendingScrollSelectionRef.current = null;
+        inputProps.onTouchStart?.(event);
+    };
+
+    const revealSelectionAtScrollEnd: NonNullable<BaseTextInputProps['onScroll']> = (event) => {
+        inputProps.onScroll?.(event);
+        const selection = pendingScrollSelectionRef.current;
+        if (!selection) {
+            return;
+        }
+
+        // iOS estimates the height of a long paste as it scrolls. The first scroll can stop at that estimate
+        // with the caret still below the last visible line. Check the same selection once more at that edge.
+        const {contentOffset, contentSize, layoutMeasurement} = event.nativeEvent;
+        if (contentOffset.y <= 0 || contentOffset.y + layoutMeasurement.height < contentSize.height - 1) {
+            return;
+        }
+        pendingScrollSelectionRef.current = null;
+        revealSelection(input.current, selection);
+    };
+
+    const onInputLayout = (event: LayoutChangeEvent) => {
+        inputProps.onLayout?.(event);
+        if (getPlatform() !== CONST.PLATFORM.IOS || !autoGrowHeight || layoutMaxAutoGrowHeightRef.current === maxAutoGrowHeight) {
+            return;
+        }
+        pendingScrollSelectionRef.current = null;
+        layoutMaxAutoGrowHeightRef.current = maxAutoGrowHeight;
+        revealSelection(input.current, selectionRef.current);
+    };
+
     const togglePasswordVisibility = useCallback(() => {
         setPasswordHidden((prevPasswordHidden) => !prevPasswordHidden);
     }, []);
@@ -275,20 +355,21 @@ function BaseTextInput({
 
     const inputHelpText = errorText || hint;
     const placeholderValue = !!prefixCharacter || !!suffixCharacter || isFocused || !hasLabel || (hasLabel && forceActiveLabel) ? placeholder : undefined;
-    const newTextInputContainerStyles: StyleProp<ViewStyle> = StyleSheet.flatten([
-        styles.textInputContainer,
-        !hasLabel && styles.pt0,
-        textInputContainerStyles,
-        !shouldApplyPaddingToContainer && styles.p0,
-        !!contentWidth && StyleUtils.getWidthStyle(textInputWidth + (shouldApplyPaddingToContainer ? styles.textInputContainer.padding * 2 : 0)),
-        autoGrow && StyleUtils.getAutoGrowWidthInputContainerStyles(textInputWidth, autoGrowExtraSpace, autoGrowMarginSide),
-        !hideFocusedState && isFocused && styles.borderColorFocus,
-        (!!hasError || !!errorText) && styles.borderColorDanger,
-        autoGrowHeight && {scrollPaddingTop: typeof maxAutoGrowHeight === 'number' ? 2 * maxAutoGrowHeight : undefined},
-        isAutoGrowHeightMarkdown && styles.pb2,
-        inputProps.disabled && styles.textInputDisabledContainer,
-        shouldAddPaddingBottom && styles.pb1,
-    ]);
+    const newTextInputContainerStyles: StyleProp<ViewStyle> =
+        StyleSheet.flatten([
+            styles.textInputContainer,
+            !hasLabel && styles.pt0,
+            textInputContainerStyles,
+            !shouldApplyPaddingToContainer && styles.p0,
+            !!contentWidth && StyleUtils.getWidthStyle(textInputWidth + (shouldApplyPaddingToContainer ? styles.textInputContainer.padding * 2 : 0)),
+            autoGrow && StyleUtils.getAutoGrowWidthInputContainerStyles(textInputWidth, autoGrowExtraSpace, autoGrowMarginSide),
+            !hideFocusedState && isFocused && styles.borderColorFocus,
+            (!!hasError || !!errorText) && styles.borderColorDanger,
+            autoGrowHeight && {scrollPaddingTop: typeof maxAutoGrowHeight === 'number' ? 2 * maxAutoGrowHeight : undefined},
+            isAutoGrowHeightMarkdown && styles.pb2,
+            inputProps.disabled && styles.textInputDisabledContainer,
+            shouldAddPaddingBottom && styles.pb1,
+        ]) ?? {};
 
     // TextInputMeasurement is absolutely positioned, so it doesn’t inherit padding/border.
     // We extract the horizontal padding/border from the input container to get an accurate width.
@@ -304,7 +385,11 @@ function BaseTextInput({
     const shouldApplyHeight = !shouldUseFullInputHeight && !isMultiline && !isMarkdownEnabled;
     const accessibilityLabel = [label, hint].filter(Boolean).join(', ');
     const resolvedAccessibilityLabel = inputProps.accessibilityLabel ?? accessibilityLabel;
-    const {accessibilityValue, accessibilityLabelledBy, hiddenLabel} = useTextInputAccessibility(value, resolvedAccessibilityLabel);
+    const inputFSClass = useInputFSClass(getSecretInputFSClass(inputProps.forwardedFSClass, inputProps.secureTextEntry), inputProps);
+    // A masked or secret input's value stays out of its accessibility value, which FullStory can record and which would make
+    // VoiceOver read a password instead of its dots. VoiceOver then falls back to the field's own value handling.
+    const shouldHideAccessibilityValue = inputFSClass === CONST.FULLSTORY.CLASS.MASK || !!inputProps.secureTextEntry;
+    const {accessibilityValue, accessibilityLabelledBy, hiddenLabel} = useTextInputAccessibility(value, resolvedAccessibilityLabel, shouldHideAccessibilityValue);
     const isKeyboardType = props.keyboardType ? undefined : props.inputMode;
 
     return (
@@ -370,7 +455,7 @@ function BaseTextInput({
                                 </View>
                             )}
                             {!!prefixCharacter && (
-                                <View style={[styles.textInputPrefixWrapper, prefixContainerStyle, shouldApplyHeight && {height}]}>
+                                <View style={[styles.textInputPrefixWrapper, isMultiline && styles.textInputPrefixWrapperMultiline, prefixContainerStyle, shouldApplyHeight && {height}]}>
                                     <Text
                                         onLayout={(event) => {
                                             if (event.nativeEvent.layout.width === 0 && event.nativeEvent.layout.height === 0) {
@@ -441,8 +526,9 @@ function BaseTextInput({
                                 maxLength={maxLength}
                                 onFocus={onFocus}
                                 onBlur={onBlur}
-                                onChangeText={setValue}
+                                onChangeText={onChangeText}
                                 secureTextEntry={passwordHidden}
+                                forwardedFSClass={inputFSClass}
                                 onPressOut={inputProps.onPress}
                                 showSoftInputOnFocus={!disableKeyboard}
                                 keyboardType={inputProps.keyboardType}
@@ -451,6 +537,10 @@ function BaseTextInput({
                                 readOnly={isReadOnly}
                                 defaultValue={defaultValue}
                                 markdownStyle={markdownStyle}
+                                onSelectionChange={onSelectionChange}
+                                onScroll={shouldTrackWrapper ? revealSelectionAtScrollEnd : inputProps.onScroll}
+                                onTouchStart={shouldTrackWrapper ? cancelPendingSelectionRestore : inputProps.onTouchStart}
+                                onLayout={onInputLayout}
                                 disableFullscreenUI
                             />
                             {!!suffixCharacter && (
@@ -471,7 +561,9 @@ function BaseTextInput({
                                         onClearInput?.();
                                     }}
                                     iconSize={clearButtonIconSize}
+                                    fieldLabel={label}
                                     style={[StyleUtils.getTextInputIconContainerStyles(hasLabel, false, verticalPaddingDiff), clearButtonStyle]}
+                                    sentryLabel={clearButtonSentryLabel}
                                 />
                             )}
                             {!!inputProps.isLoading && !shouldShowClearButton && (
@@ -487,6 +579,7 @@ function BaseTextInput({
                             )}
                             {!!inputProps.secureTextEntry && (
                                 <Checkbox
+                                    sentryLabel={CONST.SENTRY_LABEL.TEXT_INPUT.PASSWORD_VISIBILITY_TOGGLE}
                                     style={StyleUtils.getTextInputIconContainerStyles(hasLabel, true, verticalPaddingDiff)}
                                     onPress={togglePasswordVisibility}
                                     onMouseDown={(event) => {
@@ -522,6 +615,7 @@ function BaseTextInput({
                         isError={!!errorText}
                         message={inputHelpText}
                         shouldRenderMessageAsHTML={!errorText && shouldRenderHintAsHTML}
+                        style={formSpacingStyles.fieldMessage}
                     />
                 )}
             </View>

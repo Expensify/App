@@ -9,6 +9,8 @@ import CONST from '@src/CONST';
 
 import type {TextInputSelectionChangeEvent} from 'react-native';
 
+import {View} from 'react-native';
+
 /** Text input primitive connected to an AmountFormField root. */
 function AmountFormFieldInput({
     prefixCharacter = '',
@@ -24,12 +26,16 @@ function AmountFormFieldInput({
     label,
     onFocus,
     prefixContainerStyle,
+    sentryLabel,
+    readOnly,
     shouldApplyPaddingToContainer,
     shouldUseDefaultLineHeightForPrefix,
     onSubmitEditing,
+    submitBehavior = 'submit',
     testID,
     touchableInputWrapperStyle,
     style,
+    children,
 }: AmountFormFieldInputProps) {
     const styles = useThemeStyles();
     const {errorText, formattedNumber, selection} = useAmountFormFieldState();
@@ -43,6 +49,7 @@ function AmountFormFieldInput({
     return (
         <TextInput
             accessibilityLabel={accessibilityLabel}
+            sentryLabel={sentryLabel ?? CONST.SENTRY_LABEL.AMOUNT_FORM_FIELD.INPUT}
             // On android autoCapitalize="words" is necessary when keyboardType="decimal-pad" or inputMode="decimal" to prevent input lag.
             // See https://github.com/Expensify/App/issues/51868 for more information
             autoCapitalize="words"
@@ -63,12 +70,15 @@ function AmountFormFieldInput({
             onSubmitEditing={onSubmitEditing}
             prefixCharacter={prefixCharacter}
             prefixContainerStyle={prefixContainerStyle}
+            readOnly={readOnly}
             prefixStyle={styles.colorMuted}
             ref={ref}
+            // BaseTextInput only exposes the area inside its border through this prop
+            rightHandSideComponent={children ? <View style={[styles.flexRow, styles.gap2, styles.alignItemsCenter]}>{children}</View> : undefined}
             selection={selection}
             shouldApplyPaddingToContainer={shouldApplyPaddingToContainer}
             shouldUseDefaultLineHeightForPrefix={shouldUseDefaultLineHeightForPrefix}
-            submitBehavior="submit"
+            submitBehavior={submitBehavior}
             testID={testID}
             touchableInputWrapperStyle={touchableInputWrapperStyle}
             value={formattedNumber}

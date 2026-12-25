@@ -6,7 +6,7 @@ import useConfirmModal from '@hooks/useConfirmModal';
 import useDefaultWorkspaceTravelGuard from '@hooks/useDefaultWorkspaceTravelGuard';
 import {useMemoizedLazyExpensifyIcons, useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
-import usePermissions from '@hooks/usePermissions';
+import useOnyx from '@hooks/useOnyx';
 import usePolicy from '@hooks/usePolicy';
 import usePolicyFeatureWriteAccess from '@hooks/usePolicyFeatureWriteAccess';
 import useStyleUtils from '@hooks/useStyleUtils';
@@ -21,6 +21,8 @@ import ToggleSettingOptionRow from '@pages/workspace/workflows/ToggleSettingsOpt
 import colors from '@styles/theme/colors';
 
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
+import {isTravelOptedOutSelector} from '@src/selectors/Account';
 
 import React from 'react';
 import {View} from 'react-native';
@@ -39,10 +41,9 @@ function BookOrManageYourTrip({policyID}: BookOrManageYourTripProps) {
     const {canWrite: canWriteMoreFeatures, withReadOnlyFallback} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.MORE_FEATURES);
     const icons = useMemoizedLazyExpensifyIcons(['LuggageWithLines']);
     const illustrations = useMemoizedLazyIllustrations(['RocketDude']);
-    const {isBetaEnabled} = usePermissions();
     const {showConfirmModal} = useConfirmModal();
-    const blockIfDefaultWorkspaceLacksTravel = useDefaultWorkspaceTravelGuard();
-    const isPreventSpotnanaTravelEnabled = isBetaEnabled(CONST.BETAS.PREVENT_SPOTNANA_TRAVEL);
+    const blockIfTravelUnavailable = useDefaultWorkspaceTravelGuard();
+    const [isTravelOptedOut] = useOnyx(ONYXKEYS.ACCOUNT, {selector: isTravelOptedOutSelector});
 
     const autoAddTripName = policy?.travelSettings?.autoAddTripName !== false;
 
@@ -59,7 +60,7 @@ function BookOrManageYourTrip({policyID}: BookOrManageYourTripProps) {
     };
 
     const handleManageTravel = () => {
-        if (isPreventSpotnanaTravelEnabled) {
+        if (isTravelOptedOut) {
             showConfirmModal({
                 title: translate('travel.blockedFeatureModal.title'),
                 titleStyles: styles.textHeadlineH1,
@@ -74,7 +75,7 @@ function BookOrManageYourTrip({policyID}: BookOrManageYourTripProps) {
             return;
         }
 
-        if (blockIfDefaultWorkspaceLacksTravel()) {
+        if (blockIfTravelUnavailable()) {
             return;
         }
 
@@ -113,6 +114,7 @@ function BookOrManageYourTrip({policyID}: BookOrManageYourTripProps) {
                     subtitle={translate('workspace.moreFeatures.travel.settings.autoAddTripName.subtitle')}
                     shouldPlaceSubtitleBelowSwitch
                     switchAccessibilityLabel={translate('workspace.moreFeatures.travel.settings.autoAddTripName.title')}
+                    switchSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.TRAVEL.AUTO_ADD_TRIP_NAME_SWITCH}
                     isActive={autoAddTripName}
                     onToggle={toggleAutoAddTripName}
                     disabled={!canWriteMoreFeatures}
@@ -128,6 +130,7 @@ function BookOrManageYourTrip({policyID}: BookOrManageYourTripProps) {
                     subtitle={translate('workspace.moreFeatures.travel.settings.codingSync.subtitle')}
                     shouldPlaceSubtitleBelowSwitch
                     switchAccessibilityLabel={translate('workspace.moreFeatures.travel.settings.codingSync.title')}
+                    switchSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.TRAVEL.CODING_SYNC_SWITCH}
                     isActive={isCodingSyncEnabled}
                     onToggle={toggleCodingSync}
                     disabled={!canWriteMoreFeatures}

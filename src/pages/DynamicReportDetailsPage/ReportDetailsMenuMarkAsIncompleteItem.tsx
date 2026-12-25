@@ -1,6 +1,7 @@
 import MenuItemAction from '@components/MenuItem/presets/MenuItemAction';
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import useDelegateAccountID from '@hooks/useDelegateAccountID';
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
@@ -13,10 +14,10 @@ import {isCanceledTaskReport as isCanceledTaskReportUtil, isCompletedTaskReport,
 
 import {canActionTask, reopenTask} from '@userActions/Task';
 
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
 
-import {delegateEmailSelector} from '@selectors/Account';
 import React from 'react';
 
 type ReportDetailsMenuMarkAsIncompleteItemProps = {
@@ -28,7 +29,7 @@ function ReportDetailsMenuMarkAsIncompleteItem({reportID}: ReportDetailsMenuMark
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['Checkmark']);
     const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
     const [parentReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${report?.parentReportID}`);
-    const [delegateEmail] = useOnyx(ONYXKEYS.ACCOUNT, {selector: delegateEmailSelector});
+    const delegateAccountID = useDelegateAccountID();
     const parentReportAction = useParentReportAction(report);
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const currentUserAccountID = currentUserPersonalDetails?.accountID;
@@ -47,11 +48,12 @@ function ReportDetailsMenuMarkAsIncompleteItem({reportID}: ReportDetailsMenuMark
 
     return (
         <MenuItemAction
+            sentryLabel={CONST.SENTRY_LABEL.REPORT_DETAILS.MARK_AS_INCOMPLETE}
             title={translate('task.markAsIncomplete')}
             icon={expensifyIcons.Checkmark}
             onPress={() => {
                 Navigation.goBack(navigateBackFromReportDetailsPath);
-                reopenTask(report, parentReport, currentUserAccountID, delegateEmail);
+                reopenTask(report, parentReport, currentUserAccountID, delegateAccountID);
             }}
         />
     );

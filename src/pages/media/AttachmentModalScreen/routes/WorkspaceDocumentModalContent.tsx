@@ -30,7 +30,7 @@ function WorkspaceDocumentModalContent({navigation, route}: AttachmentModalScree
 
     const rulesDocumentSourceURL = getRulesDocumentSourceURL(policy?.rulesDocumentURL, policyID, session?.encryptedAuthToken ?? '');
 
-    const onDownloadAttachment = useDownloadAttachment();
+    const {downloadAttachment: onDownloadAttachment, downloadingSources} = useDownloadAttachment();
 
     const contentProps: AttachmentModalBaseContentProps = {
         source: rulesDocumentSourceURL,
@@ -39,6 +39,7 @@ function WorkspaceDocumentModalContent({navigation, route}: AttachmentModalScree
         shouldShowNotFoundPage: !isDocumentAvailable,
         isLoading,
         onDownloadAttachment,
+        downloadingSources,
         shouldAllowDownloadOutsideReportContext: true,
         shouldCloseOnSwipeDown: true,
     };

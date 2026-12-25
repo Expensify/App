@@ -4,6 +4,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import type {AvatarSource} from '@libs/UserAvatarUtils';
 
 import CONST from '@src/CONST';
+import type {SentryLabel} from '@src/types/utils/SentryLabel';
 
 import {Str} from 'expensify-common';
 import React from 'react';
@@ -31,7 +32,7 @@ type UserPillsProps = {
           /** When provided, the "+X more" text becomes its own tap target — bypasses any parent row's onPress. */
           onShowAllPress: () => void;
           /** Sentry label for the "+X more" pressable. */
-          showAllSentryLabel: string;
+          showAllSentryLabel: SentryLabel;
       }
 );
 
@@ -58,7 +59,7 @@ function UserPills({users, maxVisible = DEFAULT_MAX_VISIBLE, onShowAllPress, sho
                 const hasRealAccountID = user.accountID !== undefined && user.accountID !== CONST.DEFAULT_NUMBER_ID;
                 return (
                     <UserPill
-                        key={hasRealAccountID ? user.accountID : (user.email ?? user.displayName)}
+                        key={hasRealAccountID ? user.accountID : user.email || user.displayName}
                         avatar={user.avatar}
                         displayName={user.displayName}
                         accountID={user.accountID}

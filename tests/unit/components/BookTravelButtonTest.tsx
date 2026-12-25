@@ -54,7 +54,7 @@ jest.mock('@libs/actions/Travel', () => {
     return {
         ...actual,
         cleanupTravelProvisioningSession: jest.fn(),
-        requestTravelAccess: jest.fn(),
+        requestTravelAccess: jest.fn(() => Promise.resolve(false)),
         setTravelProvisioningNextStep: jest.fn(),
     };
 });
@@ -126,6 +126,7 @@ const renderBookTravelButton = (shouldShowVerifyAccountModal = true) =>
                     text="Book a trip"
                     activePolicyID={POLICY_ID}
                     shouldShowVerifyAccountModal={shouldShowVerifyAccountModal}
+                    sentryLabel={CONST.SENTRY_LABEL.TEST.LABEL}
                 />
             </ComposeProviders>
         </NavigationContainer>,
@@ -221,6 +222,41 @@ describe('BookTravelButton', () => {
             expect(Navigation.navigate).not.toHaveBeenCalled();
         });
 
+        it('sends an admin who can skip verification straight to enabling travel', async () => {
+            // Given an unprovisioned workspace and a validated admin whose account can skip the guide review
+            jest.mocked(requestTravelAccess).mockResolvedValueOnce(true);
+            await seedOnyx(true, unprovisionedPolicy);
+            renderBookTravelButton();
+            await waitForBatchedUpdatesWithAct();
+
+            // When the admin presses the book travel button
+            fireEvent.press(screen.getByText('Book a trip'));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then they go to the enablement stepper instead of being told their request is under review
+            expect(requestTravelAccess).toHaveBeenCalled();
+            expect(cleanupTravelProvisioningSession).toHaveBeenCalled();
+            expect(Navigation.navigate).toHaveBeenCalledWith(ENABLE_TRAVEL_ROUTE);
+            expect(mockShowConfirmModal).not.toHaveBeenCalled();
+        });
+
+        it('shows an error instead of the verify-company modal when the request fails', async () => {
+            // Given an unprovisioned workspace and a validated admin whose request cannot reach the server
+            jest.mocked(requestTravelAccess).mockRejectedValueOnce(new Error('Failed to fetch'));
+            await seedOnyx(true, unprovisionedPolicy);
+            renderBookTravelButton();
+            await waitForBatchedUpdatesWithAct();
+
+            // When the admin presses the book travel button
+            fireEvent.press(screen.getByText('Book a trip'));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then they see the generic error and are neither told their request is under review nor sent to enable travel
+            expect(screen.getByText(/something went wrong/)).toBeTruthy();
+            expect(mockShowConfirmModal).not.toHaveBeenCalled();
+            expect(Navigation.navigate).not.toHaveBeenCalled();
+        });
+
         it('routes an unvalidated admin to verify their account, then resumes the request and shows the verify-company modal', async () => {
             // Given an unprovisioned workspace and an admin who has not validated their account
             await seedOnyx(false, unprovisionedPolicy);
@@ -272,6 +308,91 @@ describe('BookTravelButton', () => {
 
             expect(mockShowConfirmModal).toHaveBeenCalled();
             expect(mockShowConfirmModal.mock.lastCall?.[0].prompt).toContain('default workspace');
+            expect(openTravelDotLink).not.toHaveBeenCalled();
+        });
+
+        it('tells a member their admin turned travel off instead of opening Expensify Travel', async () => {
+            // Given a member whose default workspace is ready for travel, but whose admin turned their travel access off
+            const turnedOffPolicy: Policy = {
+                ...travelEnabledPolicy,
+                role: CONST.POLICY.ROLE.USER,
+                employeeList: {
+                    ...travelEnabledPolicy.employeeList,
+                    [USER_LOGIN]: {role: CONST.POLICY.ROLE.USER, canUseTravel: false},
+                },
+            };
+            await seedWorkspaces(turnedOffPolicy, POLICY_ID);
+            await act(async () => {
+                await Onyx.merge(ONYXKEYS.SESSION, {email: USER_LOGIN});
+                await waitForBatchedUpdatesWithAct();
+            });
+            renderBookTravelButton();
+            await waitForBatchedUpdatesWithAct();
+
+            // When they press Book a trip
+            fireEvent.press(screen.getByText('Book a trip'));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the shared travel guard tells them to ask their admin, and no travel session opens
+            expect(mockShowConfirmModal).toHaveBeenCalled();
+            expect(mockShowConfirmModal.mock.lastCall?.[0].prompt).toContain('Reach out to your admin');
+            expect(openTravelDotLink).not.toHaveBeenCalled();
+        });
+
+        it('tells an admin whose travel is turned off where to turn it back on', async () => {
+            // Given an admin whose default workspace is ready for travel, but whose own travel access is turned off
+            const turnedOffPolicy: Policy = {
+                ...travelEnabledPolicy,
+                role: CONST.POLICY.ROLE.ADMIN,
+                employeeList: {
+                    ...travelEnabledPolicy.employeeList,
+                    [USER_LOGIN]: {role: CONST.POLICY.ROLE.ADMIN, canUseTravel: false},
+                },
+            };
+            await seedWorkspaces(turnedOffPolicy, POLICY_ID);
+            await act(async () => {
+                await Onyx.merge(ONYXKEYS.SESSION, {email: USER_LOGIN});
+                await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.TRAVEL_MEMBER_ACCESS]);
+                await waitForBatchedUpdatesWithAct();
+            });
+            renderBookTravelButton();
+            await waitForBatchedUpdatesWithAct();
+
+            // When they press Book a trip
+            fireEvent.press(screen.getByText('Book a trip'));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then they are pointed to the Members page they can fix it from, instead of being told to ask an admin
+            expect(mockShowConfirmModal).toHaveBeenCalled();
+            expect(mockShowConfirmModal.mock.lastCall?.[0].prompt).toContain('Members > Travel access');
+            expect(openTravelDotLink).not.toHaveBeenCalled();
+        });
+
+        it('tells an admin without the travel member access beta to reach out to an admin, since they have no control to turn it back on', async () => {
+            // Given an admin whose travel access is turned off, without the beta that shows the Members page control
+            const turnedOffPolicy: Policy = {
+                ...travelEnabledPolicy,
+                role: CONST.POLICY.ROLE.ADMIN,
+                employeeList: {
+                    ...travelEnabledPolicy.employeeList,
+                    [USER_LOGIN]: {role: CONST.POLICY.ROLE.ADMIN, canUseTravel: false},
+                },
+            };
+            await seedWorkspaces(turnedOffPolicy, POLICY_ID);
+            await act(async () => {
+                await Onyx.merge(ONYXKEYS.SESSION, {email: USER_LOGIN});
+                await Onyx.set(ONYXKEYS.BETAS, []);
+                await waitForBatchedUpdatesWithAct();
+            });
+            renderBookTravelButton();
+            await waitForBatchedUpdatesWithAct();
+
+            // When they press Book a trip
+            fireEvent.press(screen.getByText('Book a trip'));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then they get the member message instead of being sent to a control they can't see
+            expect(mockShowConfirmModal.mock.lastCall?.[0].prompt).toContain('Reach out to your admin');
             expect(openTravelDotLink).not.toHaveBeenCalled();
         });
 

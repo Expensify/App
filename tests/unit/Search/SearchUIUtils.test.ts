@@ -3,16 +3,26 @@ import type {LocaleContextProps, LocalizedTranslate} from '@components/LocaleCon
 import type {TransactionCategoryGroupListItemType, TransactionMonthGroupListItemType} from '@components/Search/SearchList/ListItem/types';
 import type {SearchQueryJSON} from '@components/Search/types';
 
+import {convertToDisplayStringWithoutCurrencyForLocale} from '@libs/CurrencyUtils';
 import {buildSearchQueryJSON} from '@libs/SearchQueryUtils';
-import {getSections, getSortedTransactionData, isTransactionCategoryGroupListItemType, isTransactionMonthGroupListItemType, mapFiltersFormToLabelValueList} from '@libs/SearchUIUtils';
+import {
+    getDateDisplayValue,
+    getSections,
+    getSortedTransactionData,
+    isTransactionCategoryGroupListItemType,
+    isTransactionMonthGroupListItemType,
+    mapFiltersFormToLabelValueList,
+} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
 import type {TranslationParameters, TranslationPaths} from '@src/languages/types';
 import type {SearchAdvancedFiltersForm} from '@src/types/form';
+import type {Policy, Report} from '@src/types/onyx';
 import type SearchResults from '@src/types/onyx/SearchResults';
 
 import {buildTransactionRow} from '../../utils/collections/searchListItems';
 import createMock from '../../utils/createMock';
+import {getCurrencyDecimalsLocal} from '../../utils/TestHelper';
 
 const localeCompare = (a: string, b: string) => a.localeCompare(b);
 const translate: LocalizedTranslate = <TPath extends TranslationPaths>(path: TPath, ...parameters: TranslationParameters<TPath>) => {
@@ -25,10 +35,10 @@ const baseGetSectionsParams = {
     currentAccountID: 1,
     currentUserEmail: '',
     bankAccountList: undefined,
-    rules: undefined,
+    approvalRulesByPolicyID: undefined,
     conciergeReportID: undefined,
     convertToDisplayString,
-    reportAttributesDerivedValue: undefined,
+    reportAttributes: undefined,
 };
 
 const buildGroupedQueryJSON = (groupBy: SearchQueryJSON['groupBy'], sortBy: SearchQueryJSON['sortBy']): SearchQueryJSON => {
@@ -40,15 +50,59 @@ const buildGroupedQueryJSON = (groupBy: SearchQueryJSON['groupBy'], sortBy: Sear
 };
 
 describe('SearchUIUtils', () => {
-    it.each([CONST.SEARCH.SYNTAX_FILTER_KEYS.AMOUNT, CONST.SEARCH.SYNTAX_FILTER_KEYS.PURCHASE_AMOUNT])('shows the currency in the %s filter chip', (key) => {
-        // Given a qualified amount in the advanced filters form.
-        const form: Partial<SearchAdvancedFiltersForm> = {type: CONST.SEARCH.DATA_TYPES.EXPENSE, [`${key}EqualTo`]: '12.00 USD'};
+    describe('getDateDisplayValue', () => {
+        it.each(['unknown-preset', '2026-02-30'])('omits an invalid On date %s without leaving a label prefix', (on) => {
+            // Given a malformed literal date in the single-date field
+            const form: Partial<SearchAdvancedFiltersForm> = {dateOn: on};
 
-        // When filter chips format their values with a localized hundredths formatter.
-        const filters = mapFiltersFormToLabelValueList(form, new Set(), undefined, translate, undefined, localeCompare, (amount) => (amount / 100).toFixed(2));
+            // When the date label is built during render
+            const label = getDateDisplayValue(CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE, form, translate, undefined);
 
-        // Then the chip shows the comparison currency instead of NaN or a hundredfold amount.
-        expect(filters).toContainEqual(expect.objectContaining({key, value: 'search.filters.amount.equalTo:12.00 USD'}));
+            // Then no dangling On fragment is produced
+            expect(label).toBe('');
+        });
+
+        it.each(Object.values(CONST.SEARCH.DATE_PRESETS))('translates the recognized preset %s', (preset) => {
+            // Given a known preset, regardless of whether the Insights picker offers it
+            const form: Partial<SearchAdvancedFiltersForm> = {dateOn: preset};
+
+            // When the date label is built
+            const label = getDateDisplayValue(CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE, form, translate, undefined);
+
+            // Then the preset uses its translated label rather than calendar-date formatting
+            expect(label).toBe(`search.filters.date.presets.${preset}`);
+        });
+
+        it('continues to display a valid custom day', () => {
+            // Given a valid calendar day
+            const form: Partial<SearchAdvancedFiltersForm> = {dateOn: '2026-11-08'};
+
+            // When the date label is built
+            const label = getDateDisplayValue(CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE, form, translate, undefined);
+
+            // Then the existing localized day label is preserved
+            expect(label).toBe('common.on November 8, 2026');
+        });
+    });
+
+    describe.each([CONST.SEARCH.SYNTAX_FILTER_KEYS.AMOUNT, CONST.SEARCH.SYNTAX_FILTER_KEYS.PURCHASE_AMOUNT])('%s filter chip', (key) => {
+        it.each([
+            {operand: '1200.00 JPY', expected: '1,200 JPY'},
+            {operand: '-12.00 JPY', expected: '-12 JPY'},
+            {operand: '0.00 VND', expected: '0 VND'},
+            {operand: '12.00 USD', expected: '12.00 USD'},
+            {operand: '1250', expected: '12.50'},
+        ])('displays $operand as $expected', ({operand, expected}) => {
+            // Given a saved amount whose comparison currency determines its display precision.
+            const form: Partial<SearchAdvancedFiltersForm> = {type: CONST.SEARCH.DATA_TYPES.EXPENSE, [`${key}EqualTo`]: operand};
+            const formatAmount = (amount: number, currency?: string) => convertToDisplayStringWithoutCurrencyForLocale(CONST.LOCALES.EN, amount, currency, getCurrencyDecimalsLocal);
+
+            // When the chip uses the same localized formatter as the currency context.
+            const filters = mapFiltersFormToLabelValueList(form, new Set(), undefined, translate, undefined, localeCompare, formatAmount);
+
+            // Then zero-decimal currencies omit fractions while USD and Any currency keep their precision.
+            expect(filters).toContainEqual(expect.objectContaining({key, value: `search.filters.amount.equalTo:${expected}`}));
+        });
     });
 
     it('resets grouped child queries to date-desc sorting', () => {
@@ -103,6 +157,52 @@ describe('SearchUIUtils', () => {
             sortBy: CONST.SEARCH.TABLE_COLUMNS.DATE,
             sortOrder: CONST.SEARCH.SORT_ORDER.DESC,
         });
+    });
+
+    it('sorts tax names using the workspace of each expense', () => {
+        // Given two workspaces that use the same code for different taxes and an expense without a tax
+        const localPolicy = createMock<Policy>({taxRates: {taxes: {sales: {name: 'Local', value: '5%'}}}});
+        const cityPolicy = createMock<Policy>({taxRates: {taxes: {sales: {name: 'City', value: '2%'}}}});
+        const local = buildTransactionRow(1, 'local', {taxCode: 'sales', policy: localPolicy});
+        const city = buildTransactionRow(2, 'city', {taxCode: 'sales', policy: cityPolicy});
+        const exempt = buildTransactionRow(3, 'exempt');
+
+        // When the user changes the sort direction
+        const rows = [local, city, exempt];
+        const sort = (order: 'asc' | 'desc') => getSortedTransactionData([...rows], localeCompare, translate, CONST.SEARCH.TABLE_COLUMNS.TAX_RATE, order);
+
+        // Then the displayed tax names determine order and the blank moves to the opposite end
+        expect(sort(CONST.SEARCH.SORT_ORDER.ASC)).toEqual([exempt, city, local]);
+        expect(sort(CONST.SEARCH.SORT_ORDER.DESC)).toEqual([local, city, exempt]);
+    });
+
+    it('computes each row status rank once and retains the order of tied rows', () => {
+        // Given mixed statuses and two rows with the same status in a non-ID order
+        let statusReads = 0;
+        const draft = createMock<Report>({
+            get stateNum() {
+                statusReads += 1;
+                return CONST.REPORT.STATE_NUM.OPEN;
+            },
+            statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+        });
+        const outstanding = createMock<Report>({
+            get stateNum() {
+                statusReads += 1;
+                return CONST.REPORT.STATE_NUM.SUBMITTED;
+            },
+            statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+        });
+        const first = buildTransactionRow(1, 'first', {report: outstanding});
+        const second = buildTransactionRow(2, 'second', {report: draft});
+        const third = buildTransactionRow(3, 'third', {report: outstanding});
+
+        // When sorting the flat table by status
+        const sorted = getSortedTransactionData([third, second, first], localeCompare, translate, CONST.SEARCH.TABLE_COLUMNS.STATUS, CONST.SEARCH.SORT_ORDER.ASC);
+
+        // Then the server's status order is preserved, each rank is computed once, and equal statuses stay in input order
+        expect(sorted).toEqual([second, third, first]);
+        expect(statusReads).toBe(3);
     });
 
     it('sorts grouped transactions newest first', () => {

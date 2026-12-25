@@ -35,17 +35,28 @@ function BusinessCentralDefaultVendorSelectPage({policy}: WithPolicyConnectionsP
     const policyID = policy?.id;
     const businessCentralConfig = policy?.connections?.businessCentral?.config;
     const defaultVendorID = businessCentralConfig?.export?.defaultVendorID;
+    const isJournalEntry = businessCentralConfig?.export?.nonReimbursable === CONST.BUSINESS_CENTRAL_EXPORT_DESTINATION.JOURNAL_ENTRY;
     const backPath = policyID ? ROUTES.POLICY_ACCOUNTING_BUSINESS_CENTRAL_EXPORT.getRoute(policyID) : undefined;
 
     // Business Central rejects documents with a vendor blocked for all transactions, so it can't be the fallback vendor
     const vendors = (policy?.connections?.businessCentral?.data?.vendors ?? []).filter((vendor) => vendor.blocked !== CONST.BUSINESS_CENTRAL_VENDOR_BLOCKED.ALL);
-    const data: VendorListItem[] = sortVendors(vendors, localeCompare).map((vendor) => ({
+    const vendorOptions: VendorListItem[] = sortVendors(vendors, localeCompare).map((vendor) => ({
         value: vendor.id,
         text: vendor.name,
         keyForList: vendor.id,
         isSelected: defaultVendorID === vendor.id,
     }));
-    const {filteredData, textInputOptions} = useSelectionListSearch(data);
+    const noneOption: VendorListItem = {
+        value: '',
+        text: translate('common.none'),
+        keyForList: '',
+        isSelected: !defaultVendorID,
+    };
+    const options = isJournalEntry ? [noneOption, ...vendorOptions] : vendorOptions;
+    const {filteredData, textInputOptions} = useSelectionListSearch(options, translate('common.noResultsFound'), true);
+
+    // Search pins the selected vendor first, but the empty-value "None" option should remain at the top when it matches.
+    const data = isJournalEntry ? [...filteredData.filter((item) => item.value === ''), ...filteredData.filter((item) => item.value !== '')] : filteredData;
 
     const headerContent = (
         <View>
@@ -58,14 +69,15 @@ function BusinessCentralDefaultVendorSelectPage({policy}: WithPolicyConnectionsP
             icon={illustrations.Telescope}
             iconWidth={variables.emptyListIconWidth}
             iconHeight={variables.emptyListIconHeight}
-            title={translate('workspace.businessCentral.noVendorsFound')}
+            title={translate('workspace.common.noVendorsFound')}
             subtitle={translate('workspace.businessCentral.noVendorsFoundDescription')}
             containerStyle={styles.pb10}
         />
     );
 
     const selectVendor = (item: VendorListItem) => {
-        if (item.value !== defaultVendorID && policyID) {
+        // Selecting "None" only needs an update when there is an existing vendor to clear.
+        if ((item.value ? item.value !== defaultVendorID : !!defaultVendorID) && policyID) {
             updateBusinessCentralDefaultVendor(policyID, item.value, defaultVendorID);
         }
         Navigation.goBack(backPath);
@@ -78,10 +90,11 @@ function BusinessCentralDefaultVendorSelectPage({policy}: WithPolicyConnectionsP
             featureName={CONST.POLICY.MORE_FEATURES.ARE_CONNECTIONS_ENABLED}
             displayName="BusinessCentralDefaultVendorSelectPage"
             title="workspace.businessCentral.defaultCompanyCardVendor.label"
-            data={filteredData}
-            textInputOptions={{...textInputOptions, label: textInputOptions.label ? translate('workspace.vendors.findVendor') : undefined}}
+            data={data}
+            textInputOptions={textInputOptions}
             headerContent={headerContent}
             listEmptyContent={listEmptyContent}
+            shouldShowListEmptyContent={!textInputOptions.value}
             onSelectRow={selectVendor}
             shouldSingleExecuteRowSelect
             initiallyFocusedOptionKey={defaultVendorID}

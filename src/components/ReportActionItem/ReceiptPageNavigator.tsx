@@ -9,10 +9,13 @@ import useLocalize from '@hooks/useLocalize';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {getWidestNumberWithSameDigitCount} from '@libs/NumberUtils';
+
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 import type IconAsset from '@src/types/utils/IconAsset';
+import type {SentryLabel} from '@src/types/utils/SentryLabel';
 
 import React from 'react';
 import {View} from 'react-native';
@@ -31,7 +34,7 @@ type PageButtonProps = {
     onPress: () => void;
 
     /** Label used to identify the button in Sentry */
-    sentryLabel: string;
+    sentryLabel: SentryLabel;
 };
 
 function PageButton({icon, label, isDisabled, onPress, sentryLabel}: PageButtonProps) {
@@ -80,10 +83,13 @@ type ReceiptPageNavigatorProps = {
 
     /** Called with the page to show when a navigation button is pressed */
     onChangePage: (page: number) => void;
+
+    /** Returns the label for a page, such as "Page 2 of 3" for a PDF or "2 of 3" for photos */
+    getLabel: (page: number) => string;
 };
 
-/** "Page X of N" pill with previous/next buttons for flipping through a multi-page PDF receipt. */
-function ReceiptPageNavigator({page, pageCount, isLoading, onChangePage}: ReceiptPageNavigatorProps) {
+/** Page count pill with previous/next buttons for flipping through a multi-page receipt. */
+function ReceiptPageNavigator({page, pageCount, isLoading, onChangePage, getLabel}: ReceiptPageNavigatorProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const icons = useMemoizedLazyExpensifyIcons(['ArrowRight', 'BackArrow']);
@@ -102,19 +108,20 @@ function ReceiptPageNavigator({page, pageCount, isLoading, onChangePage}: Receip
                 sentryLabel={CONST.SENTRY_LABEL.RECEIPT.PREVIOUS_PAGE_BUTTON}
             />
             <View style={styles.receiptPageNavigatorLabelContainer}>
-                {/* Hidden copy of the widest label (the last page) that sizes the pill, so it neither clips a long translation nor resizes between pages. */}
+                {/* Hidden copy of the widest label that sizes the pill, so it neither clips a long translation nor resizes between pages.
+                    The font's digits differ in width, so the last page isn't always the widest. */}
                 <Text
                     style={[labelStyle, styles.opacity0]}
                     aria-hidden
                 >
-                    {translate('receipt.pageCount', {page: pageCount, pageCount})}
+                    {getLabel(getWidestNumberWithSameDigitCount(pageCount))}
                 </Text>
                 <View
                     style={styles.receiptPageNavigatorCurrentLabel}
                     accessibilityLiveRegion="polite"
                     role={CONST.ROLE.STATUS}
                 >
-                    <Text style={labelStyle}>{translate('receipt.pageCount', {page, pageCount})}</Text>
+                    <Text style={labelStyle}>{getLabel(page)}</Text>
                 </View>
             </View>
             <PageButton

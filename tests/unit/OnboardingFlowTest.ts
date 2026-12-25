@@ -1,15 +1,29 @@
-import {getOnboardingInitialPath, getOnboardingMessages, getRequired2FAOnboardingResumePath, startOnboardingFlow} from '@libs/actions/Welcome/OnboardingFlow';
+import {
+    getIntroSelectedCompanySize,
+    getOnboardingInitialPath,
+    getOnboardingMessages,
+    getRequired2FAOnboardingResumePath,
+    markOnboardingCompletedByThisClient,
+    startOnboardingFlow,
+    wasOnboardingCompletedByThisClient,
+} from '@libs/actions/Welcome/OnboardingFlow';
 import type {GetOnboardingInitialPathParamsType} from '@libs/actions/Welcome/OnboardingFlow';
 import getAdaptedStateFromPath from '@libs/Navigation/helpers/getAdaptedStateFromPath';
 import navigationRef from '@libs/Navigation/navigationRef';
+import {runSessionCleanupCallbacks} from '@libs/SessionCleanup';
 
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
 import NAVIGATORS from '@src/NAVIGATORS';
+import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 
 import type * as NativeNavigation from '@react-navigation/native';
+
+import Onyx from 'react-native-onyx';
+
+import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 jest.mock('@libs/Navigation/navigationRef', () => ({
     getRootState: jest.fn(),
@@ -102,6 +116,58 @@ describe('OnboardingFlow', () => {
             };
             const path = getOnboardingInitialPath(params);
             expect(path).toBe('/onboarding/employees');
+        });
+
+        it('should resume a later team step for VSB once a company size is picked', () => {
+            // Given a VSB signup who reached Interested Features and picked a company size, then reopened the app
+            const params: GetOnboardingInitialPathParamsType = {
+                isUserFromPublicDomain: false,
+                hasAccessiblePolicies: false,
+                onboardingValuesParam: {
+                    hasCompletedGuidedSetupFlow: false,
+                    shouldRedirectToClassicAfterMerge: false,
+                    shouldValidate: false,
+                    isMergingAccountBlocked: false,
+                    isMergeAccountStepCompleted: false,
+                    signupQualifier: CONST.ONBOARDING_SIGNUP_QUALIFIERS.VSB,
+                },
+                currentOnboardingPurposeSelected: CONST.ONBOARDING_CHOICES.MANAGE_TEAM,
+                currentOnboardingCompanySize: CONST.ONBOARDING_COMPANY_SIZE.SMALL,
+                onboardingInitialPath: `/${ROUTES.ONBOARDING_INTERESTED_FEATURES.route}`,
+                onboardingValues: undefined,
+            };
+
+            // When the onboarding flow picks where to resume
+            const path = getOnboardingInitialPath(params);
+
+            // Then the saved step is kept, because the reopened app no longer restores the onboarding screen itself
+            expect(path).toBe(`/${ROUTES.ONBOARDING_INTERESTED_FEATURES.route}`);
+        });
+
+        it('should send VSB back to Employees when a later step is saved without a company size', () => {
+            // Given a VSB signup whose saved step is Accounting but who has no company size yet
+            const params: GetOnboardingInitialPathParamsType = {
+                isUserFromPublicDomain: false,
+                hasAccessiblePolicies: false,
+                onboardingValuesParam: {
+                    hasCompletedGuidedSetupFlow: false,
+                    shouldRedirectToClassicAfterMerge: false,
+                    shouldValidate: false,
+                    isMergingAccountBlocked: false,
+                    isMergeAccountStepCompleted: false,
+                    signupQualifier: CONST.ONBOARDING_SIGNUP_QUALIFIERS.VSB,
+                },
+                currentOnboardingPurposeSelected: CONST.ONBOARDING_CHOICES.MANAGE_TEAM,
+                currentOnboardingCompanySize: undefined,
+                onboardingInitialPath: `/${ROUTES.ONBOARDING_ACCOUNTING.route}`,
+                onboardingValues: undefined,
+            };
+
+            // When the onboarding flow picks where to resume
+            const path = getOnboardingInitialPath(params);
+
+            // Then the user starts at Employees, because the later steps depend on the company size picked there
+            expect(path).toBe(`/${ROUTES.ONBOARDING_EMPLOYEES.route}`);
         });
 
         it('should return the correct path for SMB and is not from public domain', () => {
@@ -280,6 +346,54 @@ describe('OnboardingFlow', () => {
             expect(path).toBe('/onboarding/work-email');
         });
 
+        it.each([
+            {shouldValidate: true, signupQualifier: CONST.ONBOARDING_SIGNUP_QUALIFIERS.INDIVIDUAL, expectedPath: '/onboarding/work-email-validation'},
+            {shouldValidate: true, signupQualifier: CONST.ONBOARDING_SIGNUP_QUALIFIERS.SMB, expectedPath: '/onboarding/work-email-validation'},
+            {shouldValidate: undefined, signupQualifier: CONST.ONBOARDING_SIGNUP_QUALIFIERS.INDIVIDUAL, expectedPath: '/onboarding/work-email'},
+        ])('resumes the saved work email code step at $expectedPath with shouldValidate=$shouldValidate for $signupQualifier', ({shouldValidate, signupQualifier, expectedPath}) => {
+            // Given an unvalidated public-domain user who closed the app on the code step
+            const params: GetOnboardingInitialPathParamsType = {
+                isUserFromPublicDomain: true,
+                isAccountValidated: false,
+                hasAccessiblePolicies: false,
+                onboardingValuesParam: {hasCompletedGuidedSetupFlow: false, signupQualifier, shouldValidate},
+                onboardingValues: undefined,
+                currentOnboardingPurposeSelected: CONST.ONBOARDING_CHOICES.JOIN_WORKSPACE,
+                currentOnboardingCompanySize: undefined,
+                onboardingInitialPath: `/${ROUTES.ONBOARDING_WORK_EMAIL_VALIDATION.route}`,
+            };
+
+            // When the app is reopened
+            const path = getOnboardingInitialPath(params);
+
+            // Then the code step comes back while a code is expected, because Join a workspace would otherwise ask for the same email again.
+            // Pressing Back clears shouldValidate, and then the user belongs on the work email form.
+            expect(path).toBe(expectedPath);
+        });
+
+        it.each([
+            {state: 'the account is already validated', isAccountValidated: true, isMergeAccountStepCompleted: undefined},
+            {state: 'the merge step is already completed', isAccountValidated: false, isMergeAccountStepCompleted: true},
+        ])('sends a VSB user to Employees instead of the code step with a stale shouldValidate when $state', ({isAccountValidated, isMergeAccountStepCompleted}) => {
+            // Given a public-domain VSB user whose saved path is the code step, with shouldValidate still true from before the code was entered
+            const params: GetOnboardingInitialPathParamsType = {
+                isUserFromPublicDomain: true,
+                isAccountValidated,
+                hasAccessiblePolicies: false,
+                onboardingValuesParam: {hasCompletedGuidedSetupFlow: false, signupQualifier: CONST.ONBOARDING_SIGNUP_QUALIFIERS.VSB, shouldValidate: true, isMergeAccountStepCompleted},
+                onboardingValues: undefined,
+                currentOnboardingPurposeSelected: CONST.ONBOARDING_CHOICES.MANAGE_TEAM,
+                currentOnboardingCompanySize: undefined,
+                onboardingInitialPath: `/${ROUTES.ONBOARDING_WORK_EMAIL_VALIDATION.route}`,
+            };
+
+            // When the app is reopened
+            const path = getOnboardingInitialPath(params);
+
+            // Then the user goes to Employees, the next team step, because there is no code left to enter once the account is validated or merged
+            expect(path).toBe(`/${ROUTES.ONBOARDING_EMPLOYEES.route}`);
+        });
+
         it('should not redirect away from a work-email-validation URL for a public-domain user', () => {
             const params: GetOnboardingInitialPathParamsType = {
                 isUserFromPublicDomain: true,
@@ -326,6 +440,26 @@ describe('OnboardingFlow', () => {
 
             expect(emptyMessage.message).toBe("It doesn't look like your company has any joinable workspaces. Please reach out to your admin and have them invite you to their workspace.");
             expect(emptyMessage.tasks).toEqual([]);
+        });
+    });
+
+    describe('getIntroSelectedCompanySize', () => {
+        it('keeps current and legacy company sizes', () => {
+            // Given company sizes saved by the current onboarding UI and by an older one that the UI no longer offers
+            // When they are read back for the onboarding request
+            // Then both are sent, so users who onboarded with a legacy range keep their company size
+            expect(getIntroSelectedCompanySize({companySize: '5-9'})).toBe(CONST.ONBOARDING_COMPANY_SIZE.MICRO_MEDIUM);
+            expect(getIntroSelectedCompanySize({companySize: '1-10'})).toBe(CONST.ONBOARDING_COMPANY_SIZE.LEGACY_MICRO);
+        });
+
+        it('drops a company size that is not a known size', () => {
+            // Given a stored value that is not one of the known sizes, and no saved value at all
+            // When they are read back for the onboarding request
+            // Then no company size is returned, so an unknown string is never sent as a company size
+            expect(getIntroSelectedCompanySize({companySize: '7-8'})).toBeUndefined();
+            expect(getIntroSelectedCompanySize({companySize: ''})).toBeUndefined();
+            expect(getIntroSelectedCompanySize({})).toBeUndefined();
+            expect(getIntroSelectedCompanySize(undefined)).toBeUndefined();
         });
     });
 
@@ -419,6 +553,38 @@ describe('OnboardingFlow', () => {
             startOnboardingFlow(params);
 
             expect(mockedResetRoot).toHaveBeenCalledTimes(1);
+        });
+    });
+
+    describe('wasOnboardingCompletedByThisClient', () => {
+        beforeAll(() => {
+            Onyx.init({keys: ONYXKEYS});
+        });
+
+        it('stays set for the page load and resets on sign-out', () => {
+            // Given this client sends the onboarding completion
+            markOnboardingCompletedByThisClient();
+
+            // Then the router can tell the completion came from here and leaves navigation to the caller
+            expect(wasOnboardingCompletedByThisClient()).toBe(true);
+
+            // When the user signs out
+            runSessionCleanupCallbacks();
+
+            // Then the flag is cleared, so a different account signing in on this client is not treated as the one who completed
+            expect(wasOnboardingCompletedByThisClient()).toBe(false);
+        });
+
+        it('resets when the completion rolls back', async () => {
+            // Given this client sent a completion
+            markOnboardingCompletedByThisClient();
+
+            // When CompleteGuidedSetup fails and its failure data marks onboarding incomplete again
+            await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: false});
+            await waitForBatchedUpdates();
+
+            // Then a later completion from another device is no longer treated as this client's, so the router closes onboarding
+            expect(wasOnboardingCompletedByThisClient()).toBe(false);
         });
     });
 });

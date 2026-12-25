@@ -34,14 +34,14 @@ import {
     buildOptimisticRetractedReportAction,
     buildOptimisticSubmittedReportAction,
     buildOptimisticUnapprovedReportAction,
-    getAllHeldTransactions as getAllHeldTransactionsReportUtils,
     getNextApproverAccountID,
     getReimbursableTotal,
     getReportOrDraftReport,
-    getReportTransactions,
+    getReportMetadata,
     getUnheldReimbursableTotal,
     hasHeldExpenses as hasHeldExpensesReportUtils,
     hasOutstandingChildRequest,
+    shouldShowMarkAsDone,
 } from '@libs/ReportUtils';
 import playSound, {SOUNDS} from '@libs/Sound';
 import {shouldRestrictUserBillableActions} from '@libs/SubscriptionUtils';
@@ -53,6 +53,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type * as OnyxTypes from '@src/types/onyx';
 import type {OnyxData} from '@src/types/onyx/Request';
+import type ReportActionAttempt from '@src/types/ReportActionAttempt';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {OnyxCollection, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
@@ -62,12 +63,12 @@ import Onyx from 'react-native-onyx';
 
 import type AdditionalPayOnyxData from './types/AdditionalPayOnyxData';
 
-import {getAllTransactionViolations} from '.';
 import {getReportFromHoldRequestsOnyxData} from './Hold';
 import mergeAdditionalPayOnyxData from './mergeAdditionalPayOnyxData';
 
 type ApproveMoneyRequestFunctionParams = {
     expenseReport: OnyxEntry<OnyxTypes.Report>;
+    expenseReportTransactions: OnyxTypes.Transaction[];
     expenseReportPolicy: OnyxEntry<OnyxTypes.Policy>;
     rules: OnyxCollection<OnyxTypes.Rule>;
     currentUserAccountIDParam: number;
@@ -78,15 +79,16 @@ type ApproveMoneyRequestFunctionParams = {
     userBillingGracePeriodEnds: OnyxCollection<OnyxTypes.BillingGraceEndPeriod>;
     amountOwed: OnyxEntry<number>;
     full?: boolean;
-    onApproved?: () => void;
+    onApproved?: (attempt: ReportActionAttempt) => void;
     ownerBillingGracePeriodEnd: OnyxEntry<number>;
-    delegateEmail: string | undefined;
     delegateAccountID: number | undefined;
     ownerLogin: string | undefined;
     additionalOnyxData?: AdditionalPayOnyxData;
     shouldPlaySuccessSound?: boolean;
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
+    allTransactionViolations: OnyxCollection<OnyxTypes.TransactionViolations>;
     personalDetailsByLogins: PersonalDetailsByLogin;
+    isChatReportArchived: boolean;
 };
 
 type SubmitReportFunctionParams = {
@@ -101,9 +103,8 @@ type SubmitReportFunctionParams = {
     isASAPSubmitBetaEnabled: boolean;
     userBillingGracePeriodEnds: OnyxCollection<OnyxTypes.BillingGraceEndPeriod>;
     amountOwed: OnyxEntry<number>;
-    onSubmitted?: () => void;
+    onSubmitted?: (attempt: ReportActionAttempt) => void;
     ownerBillingGracePeriodEnd: OnyxEntry<number>;
-    delegateEmail: string | undefined;
     delegateAccountID: number | undefined;
     submitterLogin: string | undefined;
     personalDetailsByLogins: PersonalDetailsByLogin;
@@ -122,6 +123,31 @@ type SubmitReportFunctionParams = {
     shouldResolveAcknowledgedViolations?: boolean;
 };
 
+/** Persist request completion separately from pendingExpenseAction, which also clears on failure. */
+function buildActionFeedback(reportID: string, reportActionID: string, requiresServerValidation: boolean) {
+    const key = `${ONYXKEYS.COLLECTION.REPORT_METADATA}${reportID}` as const;
+    const previousOutcomes = getReportMetadata(reportID)?.actionFeedback ?? {};
+    const settledOutcomes = Object.fromEntries(
+        Object.entries(previousOutcomes)
+            .filter(([, outcome]) => outcome.isSettled)
+            .map(([id]) => [id, null]),
+    );
+    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_METADATA>> = [
+        {onyxMethod: Onyx.METHOD.MERGE, key, value: {actionFeedback: {...settledOutcomes, [reportActionID]: {isSettled: false, isSuccessful: false}}}},
+    ];
+    const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_METADATA>> = [
+        {onyxMethod: Onyx.METHOD.MERGE, key, value: {actionFeedback: {[reportActionID]: {isSettled: true, isSuccessful: true}}}},
+    ];
+    // A request abandoned after its retries applies only failureData, so it must settle the outcome too.
+    const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_METADATA>> = [
+        {onyxMethod: Onyx.METHOD.MERGE, key, value: {actionFeedback: {[reportActionID]: {isSettled: true, isSuccessful: false}}}},
+    ];
+    // Some failures (e.g. ADMIN_REQUIRED) skip failureData. Only successData can authorize success.
+    const finallyData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_METADATA>> = [{onyxMethod: Onyx.METHOD.MERGE, key, value: {actionFeedback: {[reportActionID]: {isSettled: true}}}}];
+    const attempt: ReportActionAttempt = {reportActionID, requiresServerValidation};
+    return {optimisticData, successData, failureData, finallyData, attempt};
+}
+
 /**
  * Gets the original creation timestamp from a report's CREATED action or falls back to report.created
  */
@@ -139,6 +165,7 @@ function getReportOriginalCreationTimestamp(expenseReport?: OnyxEntry<OnyxTypes.
 function approveMoneyRequest(params: ApproveMoneyRequestFunctionParams) {
     const {
         expenseReport,
+        expenseReportTransactions,
         rules,
         currentUserAccountIDParam,
         currentUserEmailParam,
@@ -149,7 +176,6 @@ function approveMoneyRequest(params: ApproveMoneyRequestFunctionParams) {
         full,
         onApproved,
         ownerBillingGracePeriodEnd,
-        delegateEmail,
         delegateAccountID,
         ownerLogin,
         expenseReportPolicy,
@@ -157,7 +183,9 @@ function approveMoneyRequest(params: ApproveMoneyRequestFunctionParams) {
         shouldPlaySuccessSound = true,
         isTrackIntentUser,
         getCurrencyDecimals,
+        allTransactionViolations,
         personalDetailsByLogins,
+        isChatReportArchived,
     } = params;
     if (!expenseReport) {
         return;
@@ -177,10 +205,9 @@ function approveMoneyRequest(params: ApproveMoneyRequestFunctionParams) {
         return;
     }
 
-    const reportTransactions = getReportTransactions(expenseReport.reportID);
     const unheldTotal = getUnheldReimbursableTotal(expenseReport) + (expenseReport.unheldNonReimbursableTotal ?? 0);
     let total = getReimbursableTotal(expenseReport) + (expenseReport.nonReimbursableTotal ?? 0);
-    const hasHeldExpenses = hasHeldExpensesReportUtils(reportTransactions);
+    const hasHeldExpenses = hasHeldExpensesReportUtils(expenseReportTransactions);
     if (hasHeldExpenses && !full && !!unheldTotal) {
         total = unheldTotal;
     }
@@ -189,14 +216,14 @@ function approveMoneyRequest(params: ApproveMoneyRequestFunctionParams) {
         expenseReport.currency ?? '',
         expenseReport.reportID,
         currentUserAccountIDParam,
-        delegateEmail,
+        delegateAccountID,
         getCurrencyDecimals,
     );
 
     const isDEWPolicy = hasDynamicExternalWorkflow(expenseReportPolicy);
     const shouldAddOptimisticApproveAction = !isDEWPolicy || getIsOffline();
 
-    const nextApproverAccountID = getNextApproverAccountID(expenseReport, rules, undefined, undefined, personalDetailsByLogins);
+    const nextApproverAccountID = getNextApproverAccountID(expenseReport, rules, personalDetailsByLogins);
     const predictedNextStatus = !nextApproverAccountID ? CONST.REPORT.STATUS_NUM.APPROVED : CONST.REPORT.STATUS_NUM.SUBMITTED;
     const predictedNextState = !nextApproverAccountID ? CONST.REPORT.STATE_NUM.APPROVED : CONST.REPORT.STATE_NUM.SUBMITTED;
     const managerID = !nextApproverAccountID ? expenseReport.managerID : nextApproverAccountID;
@@ -213,6 +240,7 @@ function approveMoneyRequest(params: ApproveMoneyRequestFunctionParams) {
               isASAPSubmitBetaEnabled,
               predictedNextStatus,
               isTrackIntentUser,
+              personalDetailsByLogins,
           });
     const chatReport = getReportOrDraftReport({reportID: expenseReport.chatReportID});
 
@@ -272,7 +300,8 @@ function approveMoneyRequest(params: ApproveMoneyRequestFunctionParams) {
         value: updatedExpenseReport,
     });
 
-    if (chatReport) {
+    // An approver without parent access never receives the server reset of hasOutstandingChildRequest, so skip the optimistic update. undefined means access is unknown, so the update still runs.
+    if (chatReport && expenseReport.hasParentAccess !== false) {
         optimisticData.push({
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.REPORT}${expenseReport.chatReportID}`,
@@ -282,10 +311,9 @@ function approveMoneyRequest(params: ApproveMoneyRequestFunctionParams) {
                     updatedExpenseReport,
                     currentUserEmailParam,
                     currentUserAccountIDParam,
-                    // TODO: https://github.com/Expensify/App/issues/66512
-                    // eslint-disable-next-line @typescript-eslint/no-deprecated
-                    getAllTransactionViolations(),
+                    allTransactionViolations,
                     undefined,
+                    isChatReportArchived,
                 ),
             },
         });
@@ -346,15 +374,17 @@ function approveMoneyRequest(params: ApproveMoneyRequestFunctionParams) {
             | typeof ONYXKEYS.COLLECTION.TRANSACTION
             | typeof ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS
         >
-    > = [
-        {
+    > = [];
+
+    if (expenseReport.hasParentAccess !== false) {
+        failureData.push({
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.REPORT}${expenseReport.chatReportID}`,
             value: {
                 hasOutstandingChildRequest: chatReport?.hasOutstandingChildRequest,
             },
-        },
-    ];
+        });
+    }
 
     if (!isDEWPolicy) {
         failureData.push({
@@ -407,7 +437,7 @@ function approveMoneyRequest(params: ApproveMoneyRequestFunctionParams) {
 
     // Clear hold reason of all transactions if we approve all requests
     if (full && hasHeldExpenses) {
-        const heldTransactions = getAllHeldTransactionsReportUtils(expenseReport.reportID);
+        const heldTransactions = expenseReportTransactions.filter((transaction) => isOnHold(transaction));
         for (const heldTransaction of heldTransactions) {
             optimisticData.push({
                 onyxMethod: Onyx.METHOD.MERGE,
@@ -435,7 +465,7 @@ function approveMoneyRequest(params: ApproveMoneyRequestFunctionParams) {
     let optimisticHoldReportExpenseActionIDs;
     let optimisticReportActionCopyIDs;
     let optimisticCreatedReportForUnapprovedTransactionsActionID;
-    if (!full && !!chatReport && !!expenseReport) {
+    if (!full && !!expenseReport) {
         const originalCreated = getReportOriginalCreationTimestamp(expenseReport);
         const holdReportOnyxData = getReportFromHoldRequestsOnyxData({
             chatReport,
@@ -448,11 +478,22 @@ function approveMoneyRequest(params: ApproveMoneyRequestFunctionParams) {
             delegateAccountID,
             getCurrencyDecimals,
             rules,
+            iouReportTransactions: expenseReportTransactions,
         });
 
-        optimisticData.push(...holdReportOnyxData.optimisticData);
-        successData.push(...holdReportOnyxData.successData);
-        failureData.push(...holdReportOnyxData.failureData);
+        // A vacation delegate can approve before the policy chat is ever loaded, so chatReport is missing.
+        // Hold skips parent-chat updates in that case; fall back to the id on the expense report so the filter still matches when the chat is loaded.
+        const parentChatReportID = chatReport?.reportID ?? expenseReport.chatReportID;
+        const parentChatKeys = new Set<string>(
+            parentChatReportID ? [`${ONYXKEYS.COLLECTION.REPORT}${parentChatReportID}`, `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${parentChatReportID}`] : [],
+        );
+        const shouldSkipParentChatUpdates = expenseReport.hasParentAccess === false;
+        const filterParentChatUpdates = <TUpdate extends {key: string}>(updates: TUpdate[]) =>
+            shouldSkipParentChatUpdates ? updates.filter((update) => !parentChatKeys.has(update.key)) : updates;
+
+        optimisticData.push(...filterParentChatUpdates(holdReportOnyxData.optimisticData));
+        successData.push(...filterParentChatUpdates(holdReportOnyxData.successData));
+        failureData.push(...filterParentChatUpdates(holdReportOnyxData.failureData));
         optimisticHoldReportID = holdReportOnyxData.optimisticHoldReportID;
         optimisticHoldActionID = holdReportOnyxData.optimisticHoldActionID;
         optimisticCreatedReportForUnapprovedTransactionsActionID = holdReportOnyxData.optimisticCreatedReportForUnapprovedTransactionsActionID;
@@ -461,7 +502,7 @@ function approveMoneyRequest(params: ApproveMoneyRequestFunctionParams) {
     }
 
     // Remove duplicates violations if we approve the report
-    const duplicatedTransactions = getReportTransactions(expenseReport.reportID).filter((transaction) =>
+    const duplicatedTransactions = expenseReportTransactions.filter((transaction) =>
         isDuplicate(
             transaction,
             currentUserEmailParam,
@@ -469,17 +510,13 @@ function approveMoneyRequest(params: ApproveMoneyRequestFunctionParams) {
             expenseReport,
             ownerLogin,
             expenseReportPolicy,
-            // TODO: https://github.com/Expensify/App/issues/66512
-            // eslint-disable-next-line @typescript-eslint/no-deprecated
-            getAllTransactionViolations()?.[ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS + transaction.transactionID],
+            allTransactionViolations?.[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transaction.transactionID}`],
         ),
     );
     if (duplicatedTransactions.length) {
         const filteredTransactions = !full ? duplicatedTransactions.filter((transaction) => !isOnHold(transaction)) : duplicatedTransactions;
         for (const transaction of filteredTransactions) {
-            // TODO: https://github.com/Expensify/App/issues/66512
-            // eslint-disable-next-line @typescript-eslint/no-deprecated
-            const transactionViolations = getAllTransactionViolations()?.[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transaction.transactionID}`] ?? [];
+            const transactionViolations = allTransactionViolations?.[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transaction.transactionID}`] ?? [];
             const newTransactionViolations = transactionViolations.filter((violation) => violation.name !== CONST.VIOLATIONS.DUPLICATED_TRANSACTION);
             optimisticData.push({
                 onyxMethod: Onyx.METHOD.MERGE,
@@ -506,11 +543,19 @@ function approveMoneyRequest(params: ApproveMoneyRequestFunctionParams) {
         optimisticCreatedReportForUnapprovedTransactionsActionID,
     };
 
-    onApproved?.();
+    const feedbackData = buildActionFeedback(expenseReport.reportID, optimisticApprovedReportAction.reportActionID, isDEWPolicy);
+    optimisticData.push(...feedbackData.optimisticData);
+    successData.push(...feedbackData.successData);
+    failureData.push(...feedbackData.failureData);
+    onApproved?.(feedbackData.attempt);
     if (shouldPlaySuccessSound) {
         playSound(SOUNDS.SUCCESS);
     }
-    API.write(WRITE_COMMANDS.APPROVE_MONEY_REQUEST, parameters, mergeAdditionalPayOnyxData({optimisticData, successData, failureData}, additionalOnyxData));
+    API.write(
+        WRITE_COMMANDS.APPROVE_MONEY_REQUEST,
+        parameters,
+        mergeAdditionalPayOnyxData({optimisticData, successData, failureData, finallyData: feedbackData.finallyData}, additionalOnyxData),
+    );
     return optimisticHoldReportID;
 }
 
@@ -543,6 +588,7 @@ function reopenReport(
     const predictedNextState = CONST.REPORT.STATE_NUM.OPEN;
     const predictedNextStatus = CONST.REPORT.STATUS_NUM.OPEN;
 
+    // An open report has no next approver, so personalDetailsByLogins isn't needed.
     const optimisticNextStep = buildOptimisticNextStep({
         report: expenseReport,
         predictedNextStatus: CONST.REPORT.STATUS_NUM.OPEN,
@@ -554,6 +600,7 @@ function reopenReport(
         isASAPSubmitBetaEnabled,
         isReopen: true,
         isTrackIntentUser,
+        personalDetailsByLogins: undefined,
     });
     const optimisticReportActionsData: OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS> = {
         onyxMethod: Onyx.METHOD.MERGE,
@@ -695,7 +742,7 @@ function retractReport(
     currentUserEmailParam: string,
     hasViolations: boolean,
     isASAPSubmitBetaEnabled: boolean,
-    delegateEmail: string | undefined,
+    delegateAccountID: number | undefined,
     isTrackIntentUser: boolean | undefined,
     rules: OnyxCollection<OnyxTypes.Rule>,
 ) {
@@ -703,10 +750,11 @@ function retractReport(
         return;
     }
 
-    const optimisticRetractReportAction = buildOptimisticRetractedReportAction(delegateEmail);
+    const optimisticRetractReportAction = buildOptimisticRetractedReportAction(delegateAccountID);
     const predictedNextState = CONST.REPORT.STATE_NUM.OPEN;
     const predictedNextStatus = CONST.REPORT.STATUS_NUM.OPEN;
 
+    // An open report has no next approver, so personalDetailsByLogins isn't needed.
     const optimisticNextStep = buildOptimisticNextStep({
         report: expenseReport,
         predictedNextStatus: CONST.REPORT.STATUS_NUM.OPEN,
@@ -716,7 +764,10 @@ function retractReport(
         currentUserEmailParam,
         hasViolations,
         isASAPSubmitBetaEnabled,
+        // Retracted reports require manual submission, just like reopened reports.
+        isReopen: true,
         isTrackIntentUser,
+        personalDetailsByLogins: undefined,
     });
     const optimisticReportActionsData: OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS> = {
         onyxMethod: Onyx.METHOD.MERGE,
@@ -843,18 +894,34 @@ function retractReport(
     });
 }
 
-function unapproveExpenseReport(
-    expenseReport: OnyxEntry<OnyxTypes.Report>,
-    policy: OnyxEntry<OnyxTypes.Policy>,
-    currentUserAccountIDParam: number,
-    currentUserEmailParam: string,
-    hasViolations: boolean,
-    isASAPSubmitBetaEnabled: boolean,
-    delegateEmail: string | undefined,
-    isTrackIntentUser: boolean | undefined,
-    getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'],
-    rules: OnyxCollection<OnyxTypes.Rule>,
-) {
+type UnapproveExpenseReportFunctionParams = {
+    expenseReport: OnyxEntry<OnyxTypes.Report>;
+    policy: OnyxEntry<OnyxTypes.Policy>;
+    currentUserAccountIDParam: number;
+    currentUserEmailParam: string;
+    hasViolations: boolean;
+    isASAPSubmitBetaEnabled: boolean;
+    delegateAccountID: number | undefined;
+    isTrackIntentUser: boolean | undefined;
+    getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
+    rules: OnyxCollection<OnyxTypes.Rule>;
+    /** Extra Onyx updates sent with the request, such as Search's row loading state */
+    additionalOnyxData?: AdditionalPayOnyxData;
+};
+
+function unapproveExpenseReport({
+    expenseReport,
+    policy,
+    currentUserAccountIDParam,
+    currentUserEmailParam,
+    hasViolations,
+    isASAPSubmitBetaEnabled,
+    delegateAccountID,
+    isTrackIntentUser,
+    getCurrencyDecimals,
+    rules,
+    additionalOnyxData,
+}: UnapproveExpenseReportFunctionParams) {
     if (isEmptyObject(expenseReport)) {
         return;
     }
@@ -863,10 +930,11 @@ function unapproveExpenseReport(
         expenseReport.total ?? 0,
         expenseReport.currency ?? '',
         expenseReport.reportID,
-        delegateEmail,
+        delegateAccountID,
         getCurrencyDecimals,
     );
 
+    // Unapproving looks up the next approver by accountID, so personalDetailsByLogins isn't needed.
     const optimisticNextStep = buildOptimisticNextStep({
         report: expenseReport,
         predictedNextStatus: CONST.REPORT.STATUS_NUM.SUBMITTED,
@@ -879,6 +947,7 @@ function unapproveExpenseReport(
         shouldFixViolations: false,
         isUnapprove: true,
         isTrackIntentUser,
+        personalDetailsByLogins: undefined,
     });
 
     const optimisticReportActionData: OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS> = {
@@ -986,11 +1055,7 @@ function unapproveExpenseReport(
         reportActionID: optimisticUnapprovedReportAction.reportActionID,
     };
 
-    API.write(WRITE_COMMANDS.UNAPPROVE_EXPENSE_REPORT, parameters, {
-        optimisticData,
-        successData,
-        failureData,
-    });
+    API.write(WRITE_COMMANDS.UNAPPROVE_EXPENSE_REPORT, parameters, mergeAdditionalPayOnyxData({optimisticData, successData, failureData}, additionalOnyxData));
 }
 
 function submitReport({
@@ -1006,7 +1071,6 @@ function submitReport({
     amountOwed,
     onSubmitted,
     ownerBillingGracePeriodEnd,
-    delegateEmail,
     delegateAccountID,
     submitterLogin,
     personalDetailsByLogins,
@@ -1059,12 +1123,13 @@ function submitReport({
         expenseReport.reportID,
         adminAccountID,
         policy?.approvalMode,
-        delegateEmail,
+        delegateAccountID,
         getCurrencyDecimals,
     );
     // For DEW policies, only add optimistic submit action when offline
     const shouldAddOptimisticSubmitAction = !isDEWPolicy || getIsOffline();
 
+    // Submitting looks up the next approver by accountID (isUnapprove), so personalDetailsByLogins isn't needed.
     const optimisticNextStep = isDEWPolicy
         ? null
         : buildOptimisticNextStep({
@@ -1079,6 +1144,7 @@ function submitReport({
               isUnapprove: true,
               bypassNextApproverID: optimisticNextStepApproverID,
               isTrackIntentUser,
+              personalDetailsByLogins: undefined,
           });
     const optimisticData: Array<
         OnyxUpdate<
@@ -1125,6 +1191,7 @@ function submitReport({
                           managerID,
                           stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
                           statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                          approvedAccountIDs: [],
                           nextStep: optimisticNextStep,
                           pendingFields: {
                               nextStep: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
@@ -1235,6 +1302,7 @@ function submitReport({
                 ...(isDEWPolicy
                     ? {}
                     : {
+                          approvedAccountIDs: expenseReport.approvedAccountIDs ?? null,
                           nextStep: expenseReport.nextStep ?? null,
                           pendingFields: {
                               nextStep: null,
@@ -1305,6 +1373,7 @@ function submitReport({
             delegateAccountID,
             getCurrencyDecimals,
             rules,
+            iouReportTransactions: expenseReportTransactions,
         });
 
         optimisticData.push(...holdReportOnyxData.optimisticData);
@@ -1355,11 +1424,19 @@ function submitReport({
         ...(shouldResolveAcknowledgedViolations ? {shouldResolveAcknowledgedViolations} : {}),
     };
 
-    onSubmitted?.();
+    const feedbackData = buildActionFeedback(expenseReport.reportID, optimisticSubmittedReportAction.reportActionID, isDEWPolicy);
+    optimisticData.push(...feedbackData.optimisticData);
+    successData.push(...feedbackData.successData);
+    failureData.push(...feedbackData.failureData);
+    onSubmitted?.({
+        ...feedbackData.attempt,
+        shouldShowMarkAsDoneCopy: shouldShowMarkAsDone({policy, report: expenseReport, isTrackIntentUser, rules}),
+    });
     API.write(WRITE_COMMANDS.SUBMIT_REPORT, parameters, {
         optimisticData,
         successData,
         failureData,
+        finallyData: feedbackData.finallyData,
     });
 }
 
@@ -1389,6 +1466,7 @@ function assignReportToMe(
     // Taking the report over bypasses the remaining approvers, so the current user becomes the final approver.
     const takeControlReportAction = buildOptimisticChangeApproverReportAction(accountID, accountID, formatPhoneNumber, false, undefined, true);
 
+    // The current user is passed as bypassNextApproverID, so personalDetailsByLogins isn't needed.
     const optimisticNextStep = buildOptimisticNextStep({
         report: {...report, managerID: accountID},
         predictedNextStatus: report.statusNum ?? CONST.REPORT.STATUS_NUM.SUBMITTED,
@@ -1402,6 +1480,7 @@ function assignReportToMe(
         isASAPSubmitBetaEnabled,
         bypassNextApproverID: accountID,
         isTrackIntentUser,
+        personalDetailsByLogins: undefined,
     });
 
     const onyxData: OnyxData<typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS> = {
@@ -1524,6 +1603,7 @@ function addReportApprover({
 }: AddReportApproverOptions) {
     const takeControlReportAction = buildOptimisticChangeApproverReportAction(newApproverAccountID, accountID, formatPhoneNumber, isReassignment, report.managerID);
 
+    // The new approver is passed as bypassNextApproverID, so personalDetailsByLogins isn't needed.
     const optimisticNextStep = buildOptimisticNextStep({
         report: {...report, managerID: newApproverAccountID},
         predictedNextStatus: report.statusNum ?? CONST.REPORT.STATUS_NUM.SUBMITTED,
@@ -1537,6 +1617,7 @@ function addReportApprover({
         isASAPSubmitBetaEnabled,
         bypassNextApproverID: newApproverAccountID,
         isTrackIntentUser,
+        personalDetailsByLogins: undefined,
     });
     const onyxData: OnyxData<typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS> = {
         optimisticData: [

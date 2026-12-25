@@ -2,9 +2,9 @@ import type {LocaleContextProps} from '@components/LocaleContextProvider';
 
 import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 
-import {convertAttendeesToArray, getAttendeesMinusOwnerCount, getIsMissingAttendeesViolation} from '@libs/AttendeeUtils';
+import {convertAttendeesToArray, getAttendeesMinusOwnerCount} from '@libs/AttendeeUtils';
 import {isPersonalCard} from '@libs/CardUtils';
-import {getDecodedCategoryName, isCategoryMissing} from '@libs/CategoryUtils';
+import {getDecodedCategoryName, isCategoryMissing, isCategoryVisibleToMember} from '@libs/CategoryUtils';
 import DateUtils from '@libs/DateUtils';
 import DistanceRequestUtils from '@libs/DistanceRequestUtils';
 import {isReceiptError} from '@libs/ErrorUtils';
@@ -26,7 +26,7 @@ import {
 import {isCurrentUserSubmitter} from '@libs/ReportUtils';
 import {isRuleFilterNode} from '@libs/RuleUtils';
 import * as TransactionUtils from '@libs/TransactionUtils';
-import {hasValidModifiedAmount, isViolationDismissed, shouldShowViolation} from '@libs/TransactionUtils';
+import {hasValidModifiedAmount} from '@libs/TransactionUtils';
 
 import CONST, {HAS_VALUE_TRANSLATION_KEYS} from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -51,7 +51,7 @@ import type {ReceiptError, ReceiptErrors} from '@src/types/onyx/Transaction';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {Locale as DateFnsLocale} from 'date-fns';
-import type {OnyxCollection, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
+import type {OnyxEntry, OnyxUpdate} from 'react-native-onyx';
 
 import isEmpty from 'lodash/isEmpty';
 import keyBy from 'lodash/keyBy';
@@ -59,6 +59,8 @@ import reject from 'lodash/reject';
 import Onyx from 'react-native-onyx';
 
 import type ViolationFixParams from './types';
+
+import {getNonDefaultViolationTranslation, isNonDefaultViolationName} from './getNonDefaultViolationTranslation';
 
 type ViolationTranslationParams = {
     violation: TransactionViolation;
@@ -81,7 +83,7 @@ type ViolationTranslationParams = {
  * Filters out receiptRequired violation when itemizedReceiptRequired is also present.
  * Itemized receipt requirement supersedes regular receipt requirement.
  */
-function filterReceiptViolations(violations: TransactionViolation[]): TransactionViolation[] {
+function filterReceiptViolations<TViolation extends {name: string}>(violations: TViolation[]): TViolation[] {
     const hasItemizedReceiptViolation = violations.some((v) => v.name === CONST.VIOLATIONS.ITEMIZED_RECEIPT_REQUIRED);
     const hasReceiptRequiredViolation = violations.some((v) => v.name === CONST.VIOLATIONS.RECEIPT_REQUIRED);
 
@@ -96,7 +98,39 @@ function isMaxExpenseAmountRuleEnabled(maxAmount: number | undefined) {
 }
 
 function hasEnabledTags(tags?: PolicyTags): boolean {
-    return !!tags && Object.values(tags).some((tag) => !!tag.enabled);
+    if (!tags) {
+        return false;
+    }
+
+    for (const tagName in tags) {
+        if (!Object.hasOwn(tags, tagName)) {
+            continue;
+        }
+
+        if (tags[tagName]?.enabled) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+/**
+ * Batch callers share this lookup so each tag list is scanned at most once per batch.
+ */
+function getEnabledTagsByListName(policyTagList: PolicyTagLists | undefined, hasDependentTags: boolean): Map<string, boolean> {
+    const enabledTagsByListName = new Map<string, boolean>();
+    const tagLists = Object.entries(policyTagList ?? {});
+    // Dependent levels use the selected path. A single loaded list still uses the single-level check.
+    if (hasDependentTags && tagLists.length > 1) {
+        return enabledTagsByListName;
+    }
+
+    for (const [tagListName, tagList] of tagLists) {
+        enabledTagsByListName.set(tagListName, hasEnabledTags(tagList?.tags));
+    }
+
+    return enabledTagsByListName;
 }
 
 /**
@@ -107,6 +141,7 @@ function getTagViolationsForSingleLevelTags(
     transactionViolations: TransactionViolation[],
     policyRequiresTags: boolean,
     policyTagList: PolicyTagLists,
+    enabledTagsByListName?: ReadonlyMap<string, boolean>,
 ): TransactionViolation[] {
     const policyTagKeys = Object.keys(policyTagList);
     const policyTagListName = policyTagKeys.at(0) ?? '';
@@ -114,7 +149,7 @@ function getTagViolationsForSingleLevelTags(
     const hasTagOutOfPolicyViolation = transactionViolations.some((violation) => violation.name === CONST.VIOLATIONS.TAG_OUT_OF_POLICY);
     const hasMissingTagViolation = transactionViolations.some((violation) => violation.name === CONST.VIOLATIONS.MISSING_TAG);
     const isTagInPolicy = policyTags ? !!policyTags[updatedTransaction.tag ?? '']?.enabled : false;
-    const hasEnabledTagsInList = hasEnabledTags(policyTags);
+    const hasEnabledTagsInList = () => enabledTagsByListName?.get(policyTagListName) ?? hasEnabledTags(policyTags);
     let newTransactionViolations = [...transactionViolations];
 
     // Add 'tagOutOfPolicy' if the tag is not in policy. Not gated on enabled tags remaining, so deleting the
@@ -131,12 +166,12 @@ function getTagViolationsForSingleLevelTags(
     }
 
     // Remove 'missingTag' violation if tag is valid according to policy or there are no enabled tags
-    if (hasMissingTagViolation && (isTagInPolicy || !hasEnabledTagsInList)) {
+    if (hasMissingTagViolation && (isTagInPolicy || !hasEnabledTagsInList())) {
         newTransactionViolations = reject(newTransactionViolations, {name: CONST.VIOLATIONS.MISSING_TAG});
     }
 
     // Add 'missingTag violation' if tag is required, not set, and there are enabled tags
-    if (!hasMissingTagViolation && !updatedTransaction.tag && policyRequiresTags && hasEnabledTagsInList) {
+    if (!hasMissingTagViolation && !updatedTransaction.tag && policyRequiresTags && hasEnabledTagsInList()) {
         const tagName = policyTagList[policyTagListName]?.name;
         const tagNameToShow = isDefaultTagName(tagName) ? undefined : tagName;
         newTransactionViolations.push({name: CONST.VIOLATIONS.MISSING_TAG, type: CONST.VIOLATION_TYPES.VIOLATION, showInReview: true, data: {tagName: tagNameToShow}});
@@ -184,7 +219,12 @@ function getTagViolationsForDependentTags(policyTagList: PolicyTagLists, transac
 /**
  * Calculates missing tag violations for policies with independent tags
  */
-function getTagViolationForIndependentTags(policyTagList: PolicyTagLists, transactionViolations: TransactionViolation[], transaction: Transaction) {
+function getTagViolationForIndependentTags(
+    policyTagList: PolicyTagLists,
+    transactionViolations: TransactionViolation[],
+    transaction: Transaction,
+    enabledTagsByListName?: ReadonlyMap<string, boolean>,
+) {
     const policyTagKeys = getSortedTagKeys(policyTagList);
     const selectedTags = TransactionUtils.getTagArrayFromName(transaction?.tag ?? '');
     let newTransactionViolations = [...transactionViolations];
@@ -197,16 +237,16 @@ function getTagViolationForIndependentTags(policyTagList: PolicyTagLists, transa
     // Otherwise, we put TAG_OUT_OF_POLICY in Onyx (when applicable)
     const errorIndexes = [];
     for (let i = 0; i < policyTagKeys.length; i++) {
-        const tags = policyTagList[policyTagKeys[i]].tags;
-        const listHasEnabledTags = hasEnabledTags(tags);
+        const tagListName = policyTagKeys[i];
+        const isTagRequired = policyTagList[tagListName].required ?? true;
+        if (!isTagRequired || selectedTags.at(i)) {
+            continue;
+        }
+        const listHasEnabledTags = enabledTagsByListName?.get(tagListName) ?? hasEnabledTags(policyTagList[tagListName].tags);
         if (!listHasEnabledTags) {
             continue;
         }
-        const isTagRequired = policyTagList[policyTagKeys[i]].required ?? true;
-        const isTagSelected = !!selectedTags.at(i);
-        if (isTagRequired && (!isTagSelected || (selectedTags.length === 1 && selectedTags.at(0) === ''))) {
-            errorIndexes.push(i);
-        }
+        errorIndexes.push(i);
     }
     if (errorIndexes.length !== 0) {
         newTransactionViolations.push({
@@ -225,7 +265,7 @@ function getTagViolationForIndependentTags(policyTagList: PolicyTagLists, transa
                 continue;
             }
             const tags = policyTagList[policyTagKeys[i]].tags;
-            const isTagInPolicy = !!tags[selectedTag]?.enabled;
+            const isTagInPolicy = !!tags?.[selectedTag]?.enabled;
             if (!isTagInPolicy) {
                 newTransactionViolations.push({
                     name: CONST.VIOLATIONS.TAG_OUT_OF_POLICY,
@@ -259,6 +299,7 @@ function getTagViolationsForMultiLevelTags(
     transactionViolations: TransactionViolation[],
     policyTagList: PolicyTagLists,
     hasDependentTags: boolean,
+    enabledTagsByListName?: ReadonlyMap<string, boolean>,
 ): TransactionViolation[] {
     const tagViolations = [
         CONST.VIOLATIONS.SOME_TAG_LEVELS_REQUIRED,
@@ -272,7 +313,7 @@ function getTagViolationsForMultiLevelTags(
         return getTagViolationsForDependentTags(policyTagList, filteredTransactionViolations, updatedTransaction.tag ?? '');
     }
 
-    return getTagViolationForIndependentTags(policyTagList, filteredTransactionViolations, updatedTransaction);
+    return getTagViolationForIndependentTags(policyTagList, filteredTransactionViolations, updatedTransaction, enabledTagsByListName);
 }
 
 /**
@@ -291,7 +332,7 @@ function formatViolationDate(date: string | undefined, dateFnsLocale: DateFnsLoc
         return undefined;
     }
 
-    return DateUtils.formatWithUTCTimeZone(date, CONST.DATE.MONTH_DAY_YEAR_FORMAT, dateFnsLocale);
+    return DateUtils.formatToLongDateInUTC(date, dateFnsLocale);
 }
 
 const RULE_VIOLATION_FILTER_ORDER = [
@@ -507,24 +548,27 @@ function buildRuleViolationMessage(
 function extractErrorMessages(errors: Errors | ReceiptErrors, errorActions: ReportAction[], translate: LocaleContextProps['translate']): string[] {
     const uniqueMessages = new Set<string>();
 
-    // Combine transaction and action errors
-    let allErrors: Record<string, string | Errors | ReceiptError | null | undefined> = {...errors};
+    const errorsByKey = new Map<string, string | Errors | ReceiptError | null | undefined>(Object.entries(errors));
     for (const action of errorActions) {
         if (!action.errors) {
             continue;
         }
-        allErrors = {...allErrors, ...action.errors};
+        for (const [key, error] of Object.entries<string | Errors | null | undefined>(action.errors)) {
+            errorsByKey.set(key, error);
+        }
     }
 
-    // Extract error messages
-    for (const errorValue of Object.values(allErrors)) {
+    // Use object key order so numeric index keys still appear in ascending order when actions add them later.
+    for (const errorValue of Object.values(Object.fromEntries(errorsByKey))) {
         if (!errorValue) {
             continue;
         }
         if (typeof errorValue === 'string') {
             uniqueMessages.add(errorValue);
         } else if (isReceiptError(errorValue)) {
-            uniqueMessages.add(translate('iou.error.receiptFailureMessageShort'));
+            // Use the server rejection message attached by reconcileFailureDataWithServerErrors when present
+            // so it deduplicates with transaction.errors, while keeping the generic copy for ordinary upload failures.
+            uniqueMessages.add(errorValue.message?.trim() ? errorValue.message : translate('iou.error.receiptFailureMessageShort'));
         } else {
             for (const nestedErrorValue of Object.values(errorValue)) {
                 if (!nestedErrorValue) {
@@ -543,21 +587,7 @@ function extractErrorMessages(errors: Errors | ReceiptErrors, errorActions: Repo
  * Returns true if the violation should be cleared, false if it should persist.
  */
 function getIsViolationFixed(violationError: string, params: ViolationFixParams): boolean {
-    const {
-        category,
-        tag,
-        taxCode,
-        taxValue,
-        policyCategories,
-        policyTagLists,
-        policyTaxRates,
-        iouAttendees,
-        ownerLogin,
-        isAttendeeTrackingEnabled,
-        isControlPolicy,
-        mileageRate,
-        expenseDate,
-    } = params;
+    const {category, tag, taxCode, taxValue, policyCategories, policyTagLists, policyTaxRates, isMissingAttendees, mileageRate, expenseDate} = params;
 
     const violationValidators: Record<string, () => boolean> = {
         [`${CONST.VIOLATIONS_PREFIX}${CONST.VIOLATIONS.CATEGORY_OUT_OF_POLICY}`]: () => {
@@ -589,10 +619,7 @@ function getIsViolationFixed(violationError: string, params: ViolationFixParams)
             // If taxValue is provided, check that it matches the policy tax rate. If taxValue is not provided, just check that the tax code exists in the policy.
             return taxValue !== undefined ? matchingTaxRate.value === taxValue : true;
         },
-        [`${CONST.VIOLATIONS_PREFIX}${CONST.VIOLATIONS.MISSING_ATTENDEES}`]: () => {
-            // Attendees violation is fixed if getIsMissingAttendeesViolation returns false
-            return !getIsMissingAttendeesViolation(policyCategories, category, iouAttendees, ownerLogin, isAttendeeTrackingEnabled, isControlPolicy);
-        },
+        [`${CONST.VIOLATIONS_PREFIX}${CONST.VIOLATIONS.MISSING_ATTENDEES}`]: () => !isMissingAttendees,
         [`${CONST.VIOLATIONS_PREFIX}${CONST.VIOLATIONS.CUSTOM_UNIT_RATE_OUT_OF_DATE_RANGE}`]: () => {
             if (!expenseDate || !mileageRate) {
                 return true;
@@ -744,6 +771,7 @@ const ViolationsUtils = {
         ownerLogin: ownerLoginParam,
         isVendorMatchingBetaEnabled,
         policyVendors: policyVendorsParam,
+        enabledTagsByListName,
     }: {
         updatedTransaction: Transaction;
         transactionViolations: TransactionViolation[];
@@ -761,6 +789,8 @@ const ViolationsUtils = {
         /** Undefined while the account betas are still loading, which leaves the inactive vendor violation untouched */
         isVendorMatchingBetaEnabled: boolean | undefined;
         policyVendors?: OnyxEntry<PolicyVendors>;
+        /** Lists absent from the batch lookup are checked directly. */
+        enabledTagsByListName?: ReadonlyMap<string, boolean>;
     }): OnyxUpdate<typeof ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS> {
         const isScanning = TransactionUtils.isScanning(updatedTransaction);
         const isScanRequest = TransactionUtils.isScanRequest(updatedTransaction);
@@ -801,9 +831,14 @@ const ViolationsUtils = {
             newTransactionViolations = reject(newTransactionViolations, {name: CONST.VIOLATIONS.SMARTSCAN_FAILED});
         }
 
+        // A cleared category cannot be restricted, even when the policy does not require categories.
+        if (isCategoryMissing(updatedTransaction.category)) {
+            newTransactionViolations = reject(newTransactionViolations, {name: CONST.VIOLATIONS.CATEGORY_NOT_ALLOWED});
+        }
+
         // Calculate client-side category violations. Also run when the transaction has a category (not just
         // when the policy requires one) so disabling that category flags it optimistically. Mirrors tags below.
-        const policyRequiresCategories = (!!policy.requiresCategory || !!updatedTransaction.category) && !isSelfDM;
+        const policyRequiresCategories = (!!policy.requiresCategory || !isCategoryMissing(updatedTransaction.category)) && !isSelfDM;
         if (policyRequiresCategories) {
             const hasCategoryOutOfPolicyViolation = transactionViolations.some((violation) => violation.name === 'categoryOutOfPolicy');
             const hasMissingCategoryViolation = transactionViolations.some((violation) => violation.name === 'missingCategory');
@@ -821,6 +856,13 @@ const ViolationsUtils = {
             // Remove 'categoryOutOfPolicy' violation if category is in policy
             if (hasCategoryOutOfPolicyViolation && updatedTransaction.category && isCategoryInPolicy) {
                 newTransactionViolations = reject(newTransactionViolations, {name: 'categoryOutOfPolicy'});
+            }
+
+            // Category restrictions belong to the expense owner, not the user editing the expense.
+            const ownerAccountID = iouReport?.ownerAccountID;
+            const hasRestrictedCategoryViolation = transactionViolations.some((violation) => violation.name === CONST.VIOLATIONS.CATEGORY_NOT_ALLOWED);
+            if (hasRestrictedCategoryViolation && ownerAccountID && isCategoryVisibleToMember(categoryData, ownerAccountID)) {
+                newTransactionViolations = reject(newTransactionViolations, {name: CONST.VIOLATIONS.CATEGORY_NOT_ALLOWED});
             }
 
             // Remove 'missingCategory' violation if category is valid according to policy
@@ -844,8 +886,8 @@ const ViolationsUtils = {
         if (policyRequiresTags) {
             newTransactionViolations =
                 Object.keys(policyTagList).length === 1
-                    ? getTagViolationsForSingleLevelTags(updatedTransaction, newTransactionViolations, policyRequiresTags, policyTagList)
-                    : getTagViolationsForMultiLevelTags(updatedTransaction, newTransactionViolations, policyTagList, hasDependentTags);
+                    ? getTagViolationsForSingleLevelTags(updatedTransaction, newTransactionViolations, policyRequiresTags, policyTagList, enabledTagsByListName)
+                    : getTagViolationsForMultiLevelTags(updatedTransaction, newTransactionViolations, policyTagList, hasDependentTags, enabledTagsByListName);
         }
 
         // Inactive vendor violation, gated on `hasVendorFeature`, which only consults the
@@ -1235,6 +1277,10 @@ const ViolationsUtils = {
             missingFields = [],
         } = violation.data ?? {};
 
+        if (isNonDefaultViolationName(violation.name)) {
+            return getNonDefaultViolationTranslation(violation.name, translate);
+        }
+
         switch (violation.name) {
             case 'allTagLevelsRequired':
                 return translate('violations.allTagLevelsRequired');
@@ -1244,6 +1290,8 @@ const ViolationsUtils = {
                 return translate('violations.billableExpense');
             case 'cashExpenseWithNoReceipt':
                 return translate('violations.cashExpenseWithNoReceipt', !isEmptyObject(violation.data) ? convertToDisplayString(amount, currency) : undefined);
+            case 'categoryNotAllowed':
+                return translate('violations.categoryNotAllowed');
             case 'categoryOutOfPolicy':
                 return translate('violations.categoryOutOfPolicy');
             case 'conversionSurcharge':
@@ -1440,46 +1488,8 @@ const ViolationsUtils = {
             .filter(Boolean)
             .join(' ');
     },
-
-    /**
-     * Checks if any transactions in the report have violations that should be visible to the current user.
-     * Filters violations based on user role (submitter, admin, policy member) and report state.
-     * Also filters out dismissed violations.
-     *
-     * `excludedViolationNames` lets a caller that is answering a narrower question than "is anything visible" drop
-     * violations by name first. Callers that pair this with their own name-filtered check must pass the same list here,
-     * otherwise an excluded-but-visible violation vouches for a violation that the caller has already filtered out.
-     */
-    hasVisibleViolationsForUser(
-        report: OnyxEntry<Report>,
-        violations: OnyxCollection<TransactionViolation[]>,
-        currentUserEmail: string,
-        currentUserAccountID: number,
-        policy: OnyxEntry<Policy>,
-        transactions: Transaction[],
-        excludedViolationNames: ViolationName[] = [],
-    ): boolean {
-        if (!report || !violations || !transactions) {
-            return false;
-        }
-
-        // Check if any transaction has at least one violation visible to the current user
-        return transactions.some((transaction) => {
-            const transactionViolations = violations[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transaction.transactionID}`];
-            if (!transactionViolations) {
-                return false;
-            }
-
-            // Check if any violation is not dismissed and should be shown based on user role and violation type
-            return transactionViolations.some((violation: TransactionViolation) => {
-                return (
-                    !excludedViolationNames.includes(violation.name) &&
-                    !isViolationDismissed(transaction, violation, currentUserEmail, currentUserAccountID, report, currentUserEmail, policy) &&
-                    shouldShowViolation(report, policy, violation.name, currentUserEmail, currentUserAccountID, true, transaction)
-                );
-            });
-        });
-    },
+    hasEnabledTags,
+    getEnabledTagsByListName,
 };
 
 export {getIsViolationFixed, isHardViolationOrRateDateWarning, syncCustomUnitOutOfPolicyViolation, syncCustomUnitRateOutOfDateRangeViolation};

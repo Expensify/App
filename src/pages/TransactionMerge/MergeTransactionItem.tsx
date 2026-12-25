@@ -1,6 +1,5 @@
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import {PressableWithFeedback} from '@components/Pressable';
-import type {TransactionListItemType} from '@components/Search/SearchList/ListItem/types';
 import type {ListItem, ListItemProps} from '@components/SelectionList/ListItem/types';
 import TransactionItemRow from '@components/TransactionItemRow';
 
@@ -22,7 +21,9 @@ import type {View} from 'react-native';
 import React, {useRef} from 'react';
 
 /** A transaction rendered as a selectable row in the merge-expenses list */
-type MergeTransactionListItemType = Transaction & ListItem;
+type MergeTransactionListItemType = ListItem & {
+    transaction: Transaction;
+};
 
 function MergeTransactionItem<TItem extends MergeTransactionListItemType>({
     item,
@@ -35,26 +36,25 @@ function MergeTransactionItem<TItem extends MergeTransactionListItemType>({
     isLastItem,
 }: ListItemProps<TItem>) {
     const styles = useThemeStyles();
-    const transactionItem = item as unknown as TransactionListItemType;
     const theme = useTheme();
-    const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${transactionItem.reportID}`);
+    const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${item.transaction.reportID}`);
     const policy = usePolicy(report?.policyID);
 
-    const animatedHighlightStyle = useRowHighlightAnimation({shouldHighlight: item?.shouldAnimateInHighlight ?? false, borderRadius: 0});
+    const animatedHighlightStyle = useRowHighlightAnimation({shouldHighlight: item?.shouldAnimateInHighlight ?? false, highlightKey: item?.keyForList, borderRadius: 0});
     const StyleUtils = useStyleUtils();
     const pressableRef = useRef<ComponentRef<typeof View>>(null);
 
     useSyncFocus(pressableRef, !!isFocused, shouldSyncFocus);
 
     return (
-        <OfflineWithFeedback pendingAction={item.pendingAction}>
+        <OfflineWithFeedback pendingAction={item.transaction.pendingAction}>
             <PressableWithFeedback
                 ref={pressableRef}
                 sentryLabel={CONST.SENTRY_LABEL.MERGE_EXPENSE.MERGE_TRANSACTION_ITEM}
                 onPress={() => {
                     onSelectRow(item);
                 }}
-                disabled={isDisabled && !item.isSelected}
+                disabled={!!isDisabled && !item.isSelected}
                 accessibilityLabel={item.text ?? ''}
                 role={CONST.ROLE.BUTTON}
                 isNested
@@ -71,7 +71,7 @@ function MergeTransactionItem<TItem extends MergeTransactionListItemType>({
                 wrapperStyle={[styles.flex1, animatedHighlightStyle, styles.userSelectNone, !isLastItem && styles.borderBottom]}
             >
                 <TransactionItemRow
-                    transactionItem={transactionItem}
+                    transactionItem={item.transaction}
                     report={report}
                     policy={policy}
                     shouldUseNarrowLayout

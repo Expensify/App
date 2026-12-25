@@ -1,6 +1,7 @@
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
 import {getInvalidAddressErrorTranslationPath, isRequiredFulfilled} from '@libs/ValidationUtils';
 
 import type {Country} from '@src/CONST';
@@ -8,19 +9,20 @@ import CONST from '@src/CONST';
 import type ONYXKEYS from '@src/ONYXKEYS';
 import INPUT_IDS from '@src/types/form/HomeAddressForm';
 
-import type {ReactNode} from 'react';
+import type {ReactNode, Ref} from 'react';
 
 import {CONST as COMMON_CONST} from 'expensify-common';
 import React, {createContext, useContext} from 'react';
 import {View} from 'react-native';
 
 import type {FormInputErrors, FormOnyxValues} from './Form/types';
-import type {State} from './StateSelector';
+import type {AnimatedTextInputRef} from './RNTextInput';
 
 import AddressSearch from './AddressSearch';
 import CountrySelector from './CountrySelector';
 import FormProvider from './Form/FormProvider';
 import InputWrapper from './Form/InputWrapper';
+import FSClassView from './FSClassView';
 import StateSelector from './StateSelector';
 import TextInput from './TextInput';
 
@@ -29,9 +31,11 @@ type CountryZipRegex = {
     samples?: string;
 };
 
+const countryZipRegexData: Partial<Record<string, CountryZipRegex>> = COMMON_CONST.COUNTRY_ZIP_REGEX_DATA;
+
 type AddressFormID = typeof ONYXKEYS.FORMS.HOME_ADDRESS_FORM | typeof ONYXKEYS.FORMS.WORKSPACE_OFFICE_LOCATION_FORM;
 
-type AddressFormProps<TFormID extends AddressFormID> = {
+type AddressFormProps<TFormID extends AddressFormID> = ForwardedFSClassProps & {
     /** Address city field */
     city?: string;
 
@@ -120,13 +124,18 @@ const AddressFieldsContext = createContext<AddressFieldsSettings>({
     shouldHideCountrySelector: false,
 });
 
+type AddressFormFieldsProps = {
+    /** Ref to Address line 1, so the containing screen can manage focus. */
+    ref?: Ref<AnimatedTextInputRef>;
+};
+
 /** The address inputs of an AddressForm */
-function AddressFormFields() {
+function AddressFormFields({ref}: AddressFormFieldsProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const {city, country, state, street1, street2, zip, onAddressChanged, shouldSaveDraft, shouldHideCountrySelector} = useContext(AddressFieldsContext);
 
-    const zipSampleFormat = (country && (COMMON_CONST.COUNTRY_ZIP_REGEX_DATA[country] as CountryZipRegex)?.samples) ?? '';
+    const zipSampleFormat = (country && countryZipRegexData[country]?.samples) ?? '';
 
     const zipFormat = translate('common.zipCodeExampleFormat', zipSampleFormat);
 
@@ -137,6 +146,7 @@ function AddressFormFields() {
             <View>
                 <InputWrapper
                     InputComponent={AddressSearch}
+                    ref={ref}
                     inputID={INPUT_IDS.ADDRESS_LINE_1}
                     label={translate('common.addressLine', 1)}
                     onValueChange={(data: unknown, key: unknown) => {
@@ -149,7 +159,7 @@ function AddressFormFields() {
                         city: INPUT_IDS.CITY,
                         state: INPUT_IDS.STATE,
                         zipCode: INPUT_IDS.ZIP_POST_CODE,
-                        country: INPUT_IDS.COUNTRY as Country,
+                        country: INPUT_IDS.COUNTRY,
                     }}
                     shouldSaveDraft={shouldSaveDraft}
                     autoComplete="address-line1"
@@ -187,7 +197,7 @@ function AddressFormFields() {
                     <InputWrapper
                         InputComponent={StateSelector}
                         inputID={INPUT_IDS.STATE}
-                        value={state as State}
+                        value={state}
                         onValueChange={onAddressChanged}
                         shouldSaveDraft={shouldSaveDraft}
                     />
@@ -252,6 +262,7 @@ function AddressForm<TFormID extends AddressFormID>({
     shouldRequireZip = false,
     shouldValidatePhysicalAddress = false,
     addBottomSafeAreaPadding = true,
+    forwardedFSClass,
     children,
     validate,
 }: AddressFormProps<TFormID>) {
@@ -313,7 +324,7 @@ function AddressForm<TFormID extends AddressFormID>({
         }
 
         // If no country is selected, default value is an empty string and there's no related regex data so we default to an empty object
-        const countryRegexDetails = (values.country ? COMMON_CONST.COUNTRY_ZIP_REGEX_DATA?.[values.country] : {}) as CountryZipRegex;
+        const countryRegexDetails = values.country ? countryZipRegexData?.[values.country] : {};
 
         // The postal code system might not exist for a country, so no regex either for them.
         const countrySpecificZipRegex = countryRegexDetails?.regex;
@@ -347,7 +358,8 @@ function AddressForm<TFormID extends AddressFormID>({
             addBottomSafeAreaPadding={addBottomSafeAreaPadding}
         >
             <AddressFieldsContext.Provider value={{city, country, state, street1, street2, zip, onAddressChanged, shouldSaveDraft, shouldHideCountrySelector}}>
-                {children ?? <AddressFormFields />}
+                {/* The class goes on the fields, not the form, so a masked address keeps the submit button readable in session recordings */}
+                <FSClassView forwardedFSClass={forwardedFSClass}>{children ?? <AddressFormFields />}</FSClassView>
             </AddressFieldsContext.Provider>
         </FormProvider>
     );

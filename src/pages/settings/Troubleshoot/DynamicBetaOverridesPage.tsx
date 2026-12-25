@@ -1,7 +1,7 @@
 import Badge from '@components/Badge';
 import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView';
 import Button from '@components/Button';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
 import Switch from '@components/Switch';
@@ -66,7 +66,7 @@ function DynamicBetaOverridesPage() {
             includeSafeAreaPaddingBottom
         >
             <FullPageNotFoundView shouldShow={!canApplyBetaOverrides(environment)}>
-                <HeaderWithBackButton
+                <HeaderWithBackButtonAndTitle
                     title={translate('initialSettingsPage.troubleshoot.betaOverrides')}
                     onBackButtonPress={() => Navigation.goBack(backPath)}
                 />
@@ -92,6 +92,7 @@ function DynamicBetaOverridesPage() {
                             <View style={[styles.flexGrow0, styles.flexShrink0, styles.alignItemsEnd]}>
                                 <Switch
                                     accessibilityLabel={beta}
+                                    sentryLabel={CONST.SENTRY_LABEL.SETTINGS_TROUBLESHOOT.BETA_OVERRIDE_SWITCH}
                                     isOn={isBetaEnabled(beta)}
                                     onToggle={() => toggleBeta(beta)}
                                 />
@@ -100,6 +101,7 @@ function DynamicBetaOverridesPage() {
                     ))}
                     <View style={styles.mt4}>
                         <Button
+                            sentryLabel={CONST.SENTRY_LABEL.SETTINGS_TROUBLESHOOT.RESET_ALL_BETA_OVERRIDES}
                             size={CONST.BUTTON_SIZE.LARGE}
                             onPress={clearBetaOverrides}
                         >

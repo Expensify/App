@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/naming-convention */
+import {generateDefaultWorkspaceName} from '@libs/actions/Policy/PolicyDraft';
 import {getDefaultAvatarURL} from '@libs/UserAvatarUtils';
 
 import CONST from '@src/CONST';
@@ -13,6 +14,7 @@ import {
     createMemberCustomFieldsSelector,
     createPoliciesByIDsSelector,
     createWorkspaceListPoliciesSelector,
+    homeAndOfficeCommuterExclusionPolicyNameSelector,
     isAdminForPolicyByIDSelector,
     lastWorkspaceNumberSelector,
     policyNameSelector,
@@ -80,6 +82,99 @@ describe('lastWorkspaceNumberSelector', () => {
             [`${ONYXKEYS.COLLECTION.POLICY}2`]: createMock<Policy>({name: `${workspaceName.toUpperCase()} 4`}),
         };
         expect(lastWorkspaceNumberSelector(policies, email, displayName, translateLocal)).toBe(4);
+    });
+
+    it.each([
+        ['an internal C1 control', 'J\u0085Doe'],
+        ['a leading tab', '\tJ Doe'],
+        ['a trailing line feed', 'J Doe\n'],
+    ])('should count group workspace names when a legacy display name has %s', (_invalidPart, legacyDisplayName) => {
+        // Given a public domain user whose legacy display name has a control character that Auth rejects, even at either end where the
+        // default name trims valid names, so their default names use the group workspace name
+        const publicEmail = 'jdoe@gmail.com';
+        const groupWorkspaceName = translateLocal('workspace.new.myGroupWorkspace', {});
+        const policies = {
+            [`${ONYXKEYS.COLLECTION.POLICY}1`]: buildPolicy({name: groupWorkspaceName}),
+            [`${ONYXKEYS.COLLECTION.POLICY}2`]: createMock<Policy>({name: `${groupWorkspaceName} 2`}),
+            [`${ONYXKEYS.COLLECTION.POLICY}3`]: createMock<Policy>({name: `${legacyDisplayName}'s Workspace 7`}),
+        };
+
+        // When the last number and the next default name are computed from the same user details
+        const lastWorkspaceNumber = lastWorkspaceNumberSelector(policies, publicEmail, legacyDisplayName, translateLocal);
+        const nextWorkspaceName = generateDefaultWorkspaceName(publicEmail, legacyDisplayName, lastWorkspaceNumber, translateLocal);
+
+        // Then only the group workspace names are counted, so the next name continues that series instead of repeating one
+        expect(lastWorkspaceNumber).toBe(2);
+        expect(nextWorkspaceName).toBe(translateLocal('workspace.new.myGroupWorkspace', {workspaceNumber: 3}));
+    });
+
+    describe('group workspace names in other languages', () => {
+        const publicEmail = 'jdoe@gmail.com';
+        const legacyDisplayName = 'J\u0085Doe';
+        const smsEmail = `+15555555555${CONST.SMS.DOMAIN}`;
+
+        afterEach(() => IntlStore.load(CONST.LOCALES.DEFAULT));
+
+        it('should continue the numbering of group workspaces created in other languages after a language switch', async () => {
+            // Given group workspaces created in English and French, and names that only start with a group workspace name. The French and
+            // Spanish names come from the translation files. A failed load keeps the previous locale, so each load is checked
+            await IntlStore.load(CONST.LOCALES.FR);
+            expect(IntlStore.getCurrentLocale()).toBe(CONST.LOCALES.FR);
+            const frenchWorkspaceName = translateLocal('workspace.new.myGroupWorkspace', {workspaceNumber: 4});
+            await IntlStore.load(CONST.LOCALES.ES);
+            expect(IntlStore.getCurrentLocale()).toBe(CONST.LOCALES.ES);
+            const spanishNameWithExtraWord = `${translateLocal('workspace.new.myGroupWorkspace', {})} Team 8`;
+            const policies = {
+                [`${ONYXKEYS.COLLECTION.POLICY}1`]: createMock<Policy>({name: 'My Group Workspace 2'}),
+                [`${ONYXKEYS.COLLECTION.POLICY}2`]: createMock<Policy>({name: frenchWorkspaceName}),
+                [`${ONYXKEYS.COLLECTION.POLICY}3`]: createMock<Policy>({name: 'My Group Workspace Team 9'}),
+                [`${ONYXKEYS.COLLECTION.POLICY}4`]: createMock<Policy>({name: spanishNameWithExtraWord}),
+            };
+
+            // When a user whose legacy display name falls back to the group workspace name creates a workspace in Spanish
+            expect(IntlStore.getCurrentLocale()).toBe(CONST.LOCALES.ES);
+            const lastWorkspaceNumber = lastWorkspaceNumberSelector(policies, publicEmail, legacyDisplayName, translateLocal);
+            const nextWorkspaceName = generateDefaultWorkspaceName(publicEmail, legacyDisplayName, lastWorkspaceNumber, translateLocal);
+
+            // Then the numbering continues from the other languages, while names with extra words are not group workspace names
+            expect(lastWorkspaceNumber).toBe(4);
+            expect(nextWorkspaceName).toBe(translateLocal('workspace.new.myGroupWorkspace', {workspaceNumber: 5}));
+        });
+
+        it('should continue the numbering of an SMS login after a language switch', async () => {
+            // Given an SMS login, which always uses the group workspace name, with a group workspace created in English
+            const policies = {
+                [`${ONYXKEYS.COLLECTION.POLICY}1`]: createMock<Policy>({name: 'My Group Workspace 3'}),
+            };
+
+            // When the user switches to Spanish, checked because a failed load keeps the previous locale
+            await IntlStore.load(CONST.LOCALES.ES);
+            expect(IntlStore.getCurrentLocale()).toBe(CONST.LOCALES.ES);
+            const lastWorkspaceNumber = lastWorkspaceNumberSelector(policies, smsEmail, undefined, translateLocal);
+
+            // Then the English group workspace is still counted
+            expect(lastWorkspaceNumber).toBe(3);
+        });
+
+        it.each([...new Set(Object.values(CONST.LOCALES))])('should count a group workspace created in %s after switching to another language', async (sourceLocale) => {
+            // Given a group workspace named in the source language, built from the translation file instead of the hardcoded list, so a changed or
+            // added translation fails here. A failed load keeps the previous locale, so each switch is checked
+            await IntlStore.load(sourceLocale);
+            expect(IntlStore.getCurrentLocale()).toBe(sourceLocale);
+            const sourceWorkspaceName = translateLocal('workspace.new.myGroupWorkspace', {workspaceNumber: 6});
+            const policies = {
+                [`${ONYXKEYS.COLLECTION.POLICY}1`]: createMock<Policy>({name: sourceWorkspaceName}),
+            };
+
+            // When the user switches to a different language, so the current translation cannot match the source name
+            const destinationLocale = sourceLocale === CONST.LOCALES.EN ? CONST.LOCALES.ES : CONST.LOCALES.EN;
+            await IntlStore.load(destinationLocale);
+            expect(IntlStore.getCurrentLocale()).toBe(destinationLocale);
+            const lastWorkspaceNumber = lastWorkspaceNumberSelector(policies, smsEmail, undefined, translateLocal);
+
+            // Then the hardcoded group workspace names still find the source language name
+            expect(lastWorkspaceNumber).toBe(6);
+        });
     });
 });
 
@@ -231,6 +326,34 @@ describe('createMemberCustomFieldsSelector', () => {
                 'c@d.com': {employeeUserID: undefined, employeePayrollID: undefined},
             },
         });
+    });
+
+    it.each([null, undefined])('skips a %s employee without losing valid member custom fields', (missingEmployee) => {
+        // Given an employee entry missing at runtime despite the employee list's declared type
+        const employeeList: NonNullable<Policy['employeeList']> = {};
+        Reflect.set(employeeList, 'missing@example.com', missingEmployee);
+        employeeList['valid@example.com'] = {employeeUserID: 'U1', employeePayrollID: 'P1'};
+        const policies = {[`${P}1`]: buildPolicy({id: '1', employeeList})};
+
+        // When Search selects custom fields, a missing employee must not prevent later members from being selected
+        const result = createMemberCustomFieldsSelector(['1'])(policies);
+
+        // Then only the valid member remains, with both custom fields preserved
+        expect(result).toEqual({'1': {'valid@example.com': {employeeUserID: 'U1', employeePayrollID: 'P1'}}});
+    });
+
+    it('returns an empty member map when every employee entry is null', () => {
+        // Given a list with no valid employees, which must not produce member placeholders
+        const employeeList: NonNullable<Policy['employeeList']> = {};
+        Reflect.set(employeeList, 'missing@example.com', null);
+        Reflect.set(employeeList, 'other@example.com', null);
+        const policies = {[`${P}1`]: buildPolicy({id: '1', employeeList})};
+
+        // When Search selects custom fields for that policy
+        const result = createMemberCustomFieldsSelector(['1'])(policies);
+
+        // Then the policy remains present with no members rather than throwing
+        expect(result).toEqual({'1': {}});
     });
 
     it('omits a requested policy that is missing or has no employee list', () => {
@@ -549,7 +672,7 @@ describe('createFilteredPoliciesInfoSelector', () => {
         expect(createFilteredPoliciesInfoSelector(userLogin)({})).toEqual({filteredPoliciesCount: 0, firstPolicy: undefined});
     });
 
-    it('reports no workspace when nothing passes the shouldShowPolicy filter', () => {
+    it('reports no workspace when nothing passes the destination filter', () => {
         const policies = {
             [`${P}p1`]: makePolicy({type: CONST.POLICY.TYPE.PERSONAL}),
         };
@@ -584,6 +707,36 @@ describe('createFilteredPoliciesInfoSelector', () => {
 
         expect(result.filteredPoliciesCount).toBe(2);
         expect(result.firstPolicy).toStrictEqual({id: 'p1', ownerAccountID: 1});
+    });
+
+    it('excludes workspaces where the member cannot create expenses', () => {
+        // Given an approve-only workspace and a regular member workspace
+        // When "Submit to my employer" counts the workspaces it can route to
+        // Then only the member workspace counts, so the shortcut never picks the approve-only one
+        const policies = {
+            [`${P}p1`]: makePolicy({id: 'p1', role: CONST.POLICY.ROLE.APPROVE_ONLY, ownerAccountID: 1}),
+            [`${P}p2`]: makePolicy({id: 'p2', role: CONST.POLICY.ROLE.USER, ownerAccountID: 2}),
+        };
+        const result = createFilteredPoliciesInfoSelector(userLogin)(policies);
+
+        expect(result.filteredPoliciesCount).toBe(1);
+        expect(result.firstPolicy).toStrictEqual({id: 'p2', ownerAccountID: 2});
+    });
+
+    it('excludes workspaces no flow would pick as a destination', () => {
+        // Given an archived workspace, one pending deletion that has errors, and a regular one
+        const policies = {
+            [`${P}p1`]: makePolicy({id: 'p1', archivedDate: '2024-01-01', ownerAccountID: 1}),
+            [`${P}p2`]: makePolicy({id: 'p2', pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE, errors: {error: 'Failed'}, ownerAccountID: 2}),
+            [`${P}p3`]: makePolicy({id: 'p3', ownerAccountID: 3}),
+        };
+
+        // When "Submit to my employer" counts the workspaces it can route to
+        const result = createFilteredPoliciesInfoSelector(userLogin)(policies);
+
+        // Then only the regular workspace counts, matching the default workspace every other flow resolves
+        expect(result.filteredPoliciesCount).toBe(1);
+        expect(result.firstPolicy).toStrictEqual({id: 'p3', ownerAccountID: 3});
     });
 });
 
@@ -834,5 +987,43 @@ describe('createIOURequestStartPoliciesSelector', () => {
             [`${P}p1`]: makePolicy({id: 'p1', role: CONST.POLICY.ROLE.ADMIN, areInvoicesEnabled: false}),
         });
         expect(result.canSendInvoiceFromAnyWorkspace).toBe(false);
+    });
+});
+
+describe('homeAndOfficeCommuterExclusionPolicyNameSelector', () => {
+    const P = ONYXKEYS.COLLECTION.POLICY;
+    const makePolicy = (overrides: Partial<Policy>): Policy =>
+        createMock<Policy>({
+            name: 'Workspace',
+            commuterExclusions: {method: CONST.POLICY.COMMUTER_EXCLUSION_METHOD.HOME_AND_OFFICE},
+            ...overrides,
+        });
+
+    it('names the active workspace that measures commutes from the home address', () => {
+        // Given an archived workspace and an active one, both measuring commutes from the member's home
+        const policies = {
+            [`${P}archived`]: makePolicy({id: 'archived', name: 'Archived Workspace', archivedDate: '2026-10-28 00:00:00.000'}),
+            [`${P}active`]: makePolicy({id: 'active', name: 'Active Workspace'}),
+        };
+
+        // When resolving which workspace relies on the home address
+        const result = homeAndOfficeCommuterExclusionPolicyNameSelector(policies);
+
+        // Then the active one is named, because an archived workspace no longer takes expenses that need the address
+        expect(result).toBe('Active Workspace');
+    });
+
+    it.each([
+        ['archived', {archivedDate: '2026-10-28 00:00:00.000'}],
+        ['being deleted', {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}],
+    ])('names no workspace when the only one measuring commutes from home is %s', (_case, workspaceState) => {
+        // Given the only workspace measuring commutes from the member's home is no longer usable
+        const policies = {[`${P}p1`]: makePolicy({id: 'p1', ...workspaceState})};
+
+        // When resolving which workspace relies on the home address
+        const result = homeAndOfficeCommuterExclusionPolicyNameSelector(policies);
+
+        // Then none is named, so the profile doesn't point the member at a workspace they can't use
+        expect(result).toBeUndefined();
     });
 });

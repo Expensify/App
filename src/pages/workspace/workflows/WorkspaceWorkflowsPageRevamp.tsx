@@ -7,14 +7,16 @@ import type {TabSelectorBaseItem} from '@components/TabSelector/types';
 
 import useConfirmModal from '@hooks/useConfirmModal';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import useHasApprovalWorkflowRules from '@hooks/useHasApprovalWorkflowRules';
+import useHasApprovalWorkflowWithNonMemberApprover from '@hooks/useHasApprovalWorkflowWithNonMemberApprover';
 import useLayoutSpacing from '@hooks/useLayoutSpacing';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
-import usePermissions from '@hooks/usePermissions';
 import usePolicyFeatureWriteAccess from '@hooks/usePolicyFeatureWriteAccess';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
+import useShouldUseApprovalWorkflowRules from '@hooks/useShouldUseApprovalWorkflowRules';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useWorkspaceDocumentTitle from '@hooks/useWorkspaceDocumentTitle';
 
@@ -65,6 +67,7 @@ type WorkspaceWorkflowsPageRevampProps = WithPolicyProps & PlatformStackScreenPr
 
 function WorkspaceWorkflowsPageRevamp({policy, route}: WorkspaceWorkflowsPageRevampProps) {
     const {policyID} = route.params;
+    const hasApprovalWorkflowRules = useHasApprovalWorkflowRules(policyID);
     useWorkspaceDocumentTitle(policy?.name, 'workspace.common.workflows');
     const {translate} = useLocalize();
     const styles = useThemeStyles();
@@ -73,8 +76,8 @@ function WorkspaceWorkflowsPageRevamp({policy, route}: WorkspaceWorkflowsPageRev
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const {showConfirmModal} = useConfirmModal();
     const {login: currentUserLogin = ''} = useCurrentUserPersonalDetails();
-    const {isBetaEnabled} = usePermissions();
-    const isMultipleApproversBetaEnabled = isBetaEnabled(CONST.BETAS.MULTIPLE_APPROVERS);
+    const shouldUseApprovalWorkflowRules = useShouldUseApprovalWorkflowRules();
+    const hasBrokenApprovalWorkflow = useHasApprovalWorkflowWithNonMemberApprover(policyID);
 
     const isSubmitPolicyWorkspace = isSubmitPolicy(policy);
 
@@ -149,6 +152,7 @@ function WorkspaceWorkflowsPageRevamp({policy, route}: WorkspaceWorkflowsPageRev
     const tabs: Array<TabSelectorBaseItem<WorkflowsTab>> = [
         {
             key: WORKFLOWS_TAB.SUBMISSIONS,
+            sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.TAB.SUBMISSIONS,
             title: translate('workflowsPage.submissionFrequency'),
             icon: expensifyIcons.Send,
             isDisabled: !canAccessSubmissions,
@@ -156,11 +160,14 @@ function WorkspaceWorkflowsPageRevamp({policy, route}: WorkspaceWorkflowsPageRev
         },
         {
             key: WORKFLOWS_TAB.APPROVALS,
+            sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.TAB.APPROVALS,
             title: translate('workflowsPage.addApprovalsTitle'),
             icon: expensifyIcons.ThumbsUp,
+            shouldShowRedDotIndicator: hasBrokenApprovalWorkflow,
         },
         {
             key: WORKFLOWS_TAB.PAYMENTS,
+            sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.TAB.PAYMENTS,
             title: translate('workflowsPage.makeOrTrackPaymentsTitle'),
             icon: expensifyIcons.MoneyBag,
             isDisabled: !canReadPayments,
@@ -168,6 +175,7 @@ function WorkspaceWorkflowsPageRevamp({policy, route}: WorkspaceWorkflowsPageRev
         },
         {
             key: WORKFLOWS_TAB.ADVANCED,
+            sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.TAB.ADVANCED,
             title: translate('workspace.rules.expenseReportRules.title'),
             icon: expensifyIcons.Wrench,
         },
@@ -235,7 +243,7 @@ function WorkspaceWorkflowsPageRevamp({policy, route}: WorkspaceWorkflowsPageRev
         }
         downloadMembersCSV(
             policyID,
-            isMultipleApproversBetaEnabled,
+            shouldUseApprovalWorkflowRules,
             () => {
                 showConfirmModal({
                     title: translate('common.downloadFailedTitle'),
@@ -251,10 +259,10 @@ function WorkspaceWorkflowsPageRevamp({policy, route}: WorkspaceWorkflowsPageRev
     // A Dynamic External Workflow with "Hide People Table Columns" keeps the approval workflows out of the customer's
     // hands entirely, so the importer that would edit them is blocked too.
     const shouldHideApprovalWorkflows = shouldHideDynamicExternalWorkflowPeople(policy);
-    const shouldBlockApprovalWorkflowEditing = isApprovalWorkflowLockedByIntegration(policy) || shouldHideApprovalWorkflows;
+    const shouldBlockApprovalWorkflowEditing = isApprovalWorkflowLockedByIntegration(policy, hasApprovalWorkflowRules) || shouldHideApprovalWorkflows;
 
-    // With multiple approvers, the spreadsheet sets up approval workflows, which don't route anything while approvals are off
-    const shouldHideImportWithoutApprovals = isMultipleApproversBetaEnabled && getApprovalWorkflow(policy) === CONST.POLICY.APPROVAL_MODE.OPTIONAL;
+    // With rules, the spreadsheet sets up approval workflow rules, which don't route anything while approvals are off
+    const shouldHideImportWithoutApprovals = shouldUseApprovalWorkflowRules && getApprovalWorkflow(policy) === CONST.POLICY.APPROVAL_MODE.OPTIONAL;
 
     const approvalSecondaryActions: Array<DropdownOption<ValueOf<typeof CONST.POLICY.SECONDARY_ACTIONS>>> = [];
     // Importing modifies the workflows, so only offer it when editing is allowed.
@@ -264,6 +272,7 @@ function WorkspaceWorkflowsPageRevamp({policy, route}: WorkspaceWorkflowsPageRev
             text: translate('spreadsheet.importWorkflows'),
             onSelected: importWorkflowsAction,
             value: CONST.POLICY.SECONDARY_ACTIONS.IMPORT_SPREADSHEET,
+            sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.MORE_MENU_IMPORT_SPREADSHEET,
         });
     }
     // Downloading is read-only, so the read-only HR modes keep it. Hiding the workflow drops it too, because the
@@ -274,6 +283,7 @@ function WorkspaceWorkflowsPageRevamp({policy, route}: WorkspaceWorkflowsPageRev
             text: translate('spreadsheet.downloadWorkflows'),
             onSelected: downloadWorkflowsAction,
             value: CONST.POLICY.SECONDARY_ACTIONS.DOWNLOAD_CSV,
+            sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.MORE_MENU_DOWNLOAD_CSV,
         });
     }
 
@@ -337,6 +347,7 @@ function WorkspaceWorkflowsPageRevamp({policy, route}: WorkspaceWorkflowsPageRev
                             canWritePayments={canWritePayments}
                             withApprovalsReadOnlyFallback={withApprovalsReadOnlyFallback}
                             withPaymentsReadOnlyFallback={withPaymentsReadOnlyFallback}
+                            onPaymentsLinkPress={() => handleTabPress(WORKFLOWS_TAB.PAYMENTS)}
                         />
                     )}
                 </View>

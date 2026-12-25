@@ -1,7 +1,7 @@
-import {render, waitFor} from '@testing-library/react-native';
+import {render, screen, waitFor} from '@testing-library/react-native';
 
+import type {DropdownFieldRenderProps} from '@components/DropdownField';
 import ConfirmationFieldsProvider from '@components/MoneyRequestConfirmationFields/Provider';
-import type {ExpenseFieldDropdownRenderProps} from '@components/MoneyRequestConfirmationList/sections/ExpenseFieldDropdown';
 import ExpenseFormLayoutContext, {dropdownRowsExpenseFormLayout} from '@components/MoneyRequestConfirmationList/sections/ExpenseFormLayoutContext';
 import TagFields from '@components/MoneyRequestConfirmationList/sections/TagFields';
 
@@ -25,16 +25,12 @@ jest.mock('@hooks/useThemeStyles', () => () => ({}));
 jest.mock('@libs/Navigation/Navigation', () => ({navigate: jest.fn()}));
 // The new-row flash needs a screen's transition context, which the row is rendered without here.
 jest.mock('@components/MoneyRequestConfirmationList/sections/useFieldRowHighlightStyle', () => () => ({}));
-
-let mockIsAnchoredDropdownsBetaEnabled = true;
-jest.mock('@hooks/usePermissions', () => () => ({
-    isBetaEnabled: (beta: string) => mockIsAnchoredDropdownsBetaEnabled && beta === jest.requireActual<{default: typeof CONST}>('@src/CONST').default.BETAS.ANCHORED_FIELD_DROPDOWNS,
-}));
+jest.mock('@hooks/useScreenWrapperTransitionStatus', () => () => ({didScreenTransitionEnd: true}));
 
 // Records what the row decided and renders its list straight away, so each test can read both without pressing anything.
 let mockShouldOpenInDropdown: boolean | undefined;
-jest.mock('@components/MoneyRequestConfirmationList/sections/ExpenseFieldDropdown', () => {
-    return ({shouldOpenInDropdown, renderDropdown}: {shouldOpenInDropdown: boolean; renderDropdown: (props: ExpenseFieldDropdownRenderProps) => ReactNode}) => {
+jest.mock('@components/DropdownField', () => {
+    return ({shouldOpenInDropdown, renderDropdown}: {shouldOpenInDropdown: boolean; renderDropdown: (props: DropdownFieldRenderProps) => ReactNode}) => {
         mockShouldOpenInDropdown = shouldOpenInDropdown;
         return renderDropdown({
             isVisible: true,
@@ -78,9 +74,20 @@ type RenderParams = {
     isReadOnly?: boolean;
     didConfirm?: boolean;
     hasDependentTags?: boolean;
+    shouldUseDropdownRows?: boolean;
+    isTagRequired?: boolean;
 };
 
-const renderTagRow = ({tagIndex = 0, tags = independentTags, action = CONST.IOU.ACTION.CREATE, isReadOnly = false, didConfirm = false, hasDependentTags = false}: RenderParams = {}) => {
+const renderTagRow = ({
+    tagIndex = 0,
+    tags = independentTags,
+    action = CONST.IOU.ACTION.CREATE,
+    isReadOnly = false,
+    didConfirm = false,
+    hasDependentTags = false,
+    shouldUseDropdownRows = true,
+    isTagRequired = false,
+}: RenderParams = {}) => {
     const policyTagList = Object.values(tags).at(tagIndex);
     if (!policyTagList) {
         throw new Error('Missing tag list for the test');
@@ -92,13 +99,13 @@ const renderTagRow = ({tagIndex = 0, tags = independentTags, action = CONST.IOU.
             action={action}
             iouType={CONST.IOU.TYPE.SUBMIT}
         >
-            <ExpenseFormLayoutContext.Provider value={dropdownRowsExpenseFormLayout}>
+            <ExpenseFormLayoutContext.Provider value={shouldUseDropdownRows ? dropdownRowsExpenseFormLayout : {shouldUseDropdownRows: false}}>
                 <TagFields
                     tagIndex={tagIndex}
                     policy={policy}
                     hasDependentTags={hasDependentTags}
                     policyTagList={policyTagList}
-                    isTagRequired={false}
+                    isTagRequired={isTagRequired}
                     previousShouldShow
                     didConfirm={didConfirm}
                     isReadOnly={isReadOnly}
@@ -120,7 +127,6 @@ describe('TagFields', () => {
     });
 
     beforeEach(async () => {
-        mockIsAnchoredDropdownsBetaEnabled = true;
         mockShouldOpenInDropdown = undefined;
         mockTagListIndexes.length = 0;
         jest.mocked(Navigation.navigate).mockClear();
@@ -133,8 +139,30 @@ describe('TagFields', () => {
         await waitForBatchedUpdates();
     };
 
+    it.each([
+        {tag: '', isTagRequired: true, shouldShowRequired: true},
+        {tag: 'Engineering', isTagRequired: true, shouldShowRequired: false},
+        {tag: '', isTagRequired: false, shouldShowRequired: false},
+    ])('shows Required only for an empty required push row: %j', async ({tag, isTagRequired, shouldShowRequired}) => {
+        // Given an expense whose tag is empty or already selected, and a required or optional tag field
+        await givenPolicyTags(independentTags);
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${TRANSACTION_ID}`, {tag});
+        await waitForBatchedUpdates();
+
+        // When the non-dropdown confirmation row renders
+        renderTagRow({shouldUseDropdownRows: false, isTagRequired});
+        expect(await screen.findByText(tag || 'Department')).toBeOnTheScreen();
+
+        // Then Required prompts only for a missing value, never alongside a selected tag
+        if (shouldShowRequired) {
+            expect(screen.getByText('common.required')).toBeOnTheScreen();
+        } else {
+            expect(screen.queryByText('common.required')).toBeNull();
+        }
+    });
+
     it('opens the tag list in place while creating an expense', async () => {
-        // Given a workspace with independent tag lists and the anchored dropdowns beta on
+        // Given a workspace with independent tag lists
         await givenPolicyTags(independentTags);
 
         // When the expense form renders a tag row
@@ -168,20 +196,6 @@ describe('TagFields', () => {
         renderTagRow({tags: dependentTags, hasDependentTags: true});
 
         // Then the row keeps opening the full-page selector
-        await waitFor(() => {
-            expect(mockShouldOpenInDropdown).toBe(false);
-        });
-    });
-
-    it('keeps the full-page selector when the beta is off', async () => {
-        // Given a workspace with independent tags, for a user without the anchored dropdowns beta
-        mockIsAnchoredDropdownsBetaEnabled = false;
-        await givenPolicyTags(independentTags);
-
-        // When the form renders a tag row
-        renderTagRow();
-
-        // Then the row opens the full-page selector as before
         await waitFor(() => {
             expect(mockShouldOpenInDropdown).toBe(false);
         });

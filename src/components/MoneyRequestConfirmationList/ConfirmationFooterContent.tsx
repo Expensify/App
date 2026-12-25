@@ -1,4 +1,3 @@
-import Button from '@components/Button';
 import ButtonWithDropdownMenu from '@components/ButtonWithDropdownMenu';
 import FormHelpMessage from '@components/FormHelpMessage';
 import type {ReceiptOptions} from '@components/MoneyRequestConfirmationListFooter/fieldGroupTypes';
@@ -6,14 +5,13 @@ import SettlementButton from '@components/SettlementButton';
 import type {PaymentActionParams} from '@components/SettlementButton/types';
 import EducationalTooltip from '@components/Tooltip/EducationalTooltip';
 
-import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import type {IOUType} from '@src/CONST';
 import CONST from '@src/CONST';
 import ROUTES from '@src/ROUTES';
 import type {Policy, Transaction} from '@src/types/onyx';
-import type {PaymentMethodType} from '@src/types/onyx/OriginalMessage';
+import type {SentryLabel} from '@src/types/utils/SentryLabel';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
@@ -30,7 +28,7 @@ import useReceiptTraining from './hooks/useReceiptTraining';
  * instead of blending submit, split, track and invoice into a single INP measurement. Flows absent from this map fall
  * back to CONFIRMATION_SUBMIT_BUTTON.
  */
-const CONFIRMATION_SENTRY_LABEL_BY_IOU_TYPE: Partial<Record<IOUType, string>> = {
+const CONFIRMATION_SENTRY_LABEL_BY_IOU_TYPE: Partial<Record<IOUType, SentryLabel>> = {
     [CONST.IOU.TYPE.SPLIT]: CONST.SENTRY_LABEL.MONEY_REQUEST.CONFIRMATION_SPLIT_BUTTON,
     [CONST.IOU.TYPE.SPLIT_EXPENSE]: CONST.SENTRY_LABEL.MONEY_REQUEST.CONFIRMATION_SPLIT_BUTTON,
     [CONST.IOU.TYPE.TRACK]: CONST.SENTRY_LABEL.MONEY_REQUEST.CONFIRMATION_TRACK_BUTTON,
@@ -65,11 +63,8 @@ type ConfirmationFooterContentProps = {
     /** Form error rendered above the button */
     errorMessage: string | undefined;
 
-    /** How many receipts this confirmation submits. Above one, the CTA reads as plural and a remove-this-expense button appears. */
+    /** How many receipts this confirmation submits. Above one, the CTA reads as plural. */
     expensesNumber: number;
-
-    /** Opens the modal that drops this receipt out of a multi-receipt confirmation */
-    showRemoveExpenseConfirmModal: (() => void) | undefined;
 
     /** Only its receipt is read: a test-drive receipt shows the scan training tooltip over the button */
     transaction: OnyxEntry<Transaction>;
@@ -104,7 +99,6 @@ function ConfirmationFooterContent({
     receiptOptions,
     errorMessage,
     expensesNumber,
-    showRemoveExpenseConfirmModal,
     transaction,
     policy,
     iouAmount,
@@ -114,12 +108,12 @@ function ConfirmationFooterContent({
     isDistanceRequestWithPendingRoute,
 }: ConfirmationFooterContentProps) {
     const styles = useThemeStyles();
-    const {translate} = useLocalize();
 
     const {receiptPath = '', isLoadingReceipt = false} = receiptOptions;
 
     const {shouldShowProductTrainingTooltip, renderProductTrainingTooltip} = useReceiptTraining({transaction});
 
+    const confirmButtonSentryLabel = CONFIRMATION_SENTRY_LABEL_BY_IOU_TYPE[iouType] ?? CONST.SENTRY_LABEL.MONEY_REQUEST.CONFIRMATION_SUBMIT_BUTTON;
     const splitOrRequestOptions = useConfirmationCtaText({
         expensesNumber,
         isTypeInvoice: iouType === CONST.IOU.TYPE.INVOICE,
@@ -132,6 +126,7 @@ function ConfirmationFooterContent({
         receiptPath,
         isDistanceRequestWithPendingRoute,
         isPerDiemRequest,
+        sentryLabel: confirmButtonSentryLabel,
     });
 
     const shouldShowSettlementButton = iouType === CONST.IOU.TYPE.PAY;
@@ -161,44 +156,32 @@ function ConfirmationFooterContent({
             sentryLabel={CONST.SENTRY_LABEL.MONEY_REQUEST.CONFIRMATION_PAY_BUTTON}
         />
     ) : (
-        <>
-            {expensesNumber > 1 && (
-                <Button
+        <EducationalTooltip
+            shouldRender={shouldShowProductTrainingTooltip}
+            renderTooltipContent={renderProductTrainingTooltip}
+            anchorAlignment={{
+                horizontal: CONST.MODAL.ANCHOR_ORIGIN_HORIZONTAL.CENTER,
+                vertical: CONST.MODAL.ANCHOR_ORIGIN_VERTICAL.BOTTOM,
+            }}
+            wrapperStyle={styles.productTrainingTooltipWrapper}
+            shouldHideOnNavigate
+            shiftVertical={-10}
+        >
+            <View>
+                <ButtonWithDropdownMenu
+                    variant={CONST.BUTTON_VARIANT.SUCCESS}
+                    pressOnEnter
+                    onPress={() => confirm()}
+                    options={splitOrRequestOptions}
                     size={CONST.BUTTON_SIZE.LARGE}
-                    onPress={showRemoveExpenseConfirmModal}
-                    style={styles.mb3}
-                    sentryLabel={CONST.SENTRY_LABEL.MONEY_REQUEST.CONFIRMATION_REMOVE_EXPENSE_BUTTON}
-                >
-                    <Button.Text>{translate('iou.removeThisExpense')}</Button.Text>
-                </Button>
-            )}
-            <EducationalTooltip
-                shouldRender={shouldShowProductTrainingTooltip}
-                renderTooltipContent={renderProductTrainingTooltip}
-                anchorAlignment={{
-                    horizontal: CONST.MODAL.ANCHOR_ORIGIN_HORIZONTAL.CENTER,
-                    vertical: CONST.MODAL.ANCHOR_ORIGIN_VERTICAL.BOTTOM,
-                }}
-                wrapperStyle={styles.productTrainingTooltipWrapper}
-                shouldHideOnNavigate
-                shiftVertical={-10}
-            >
-                <View>
-                    <ButtonWithDropdownMenu
-                        variant={CONST.BUTTON_VARIANT.SUCCESS}
-                        pressOnEnter
-                        onPress={(event, value) => confirm({paymentType: value as PaymentMethodType})}
-                        options={splitOrRequestOptions}
-                        size={CONST.BUTTON_SIZE.LARGE}
-                        enterKeyEventListenerPriority={1}
-                        useKeyboardShortcuts
-                        // Using || because we want undefined and false to both be treated as falsy for isLoading
-                        isLoading={isConfirmed || isConfirming || isLoadingReceipt}
-                        sentryLabel={CONFIRMATION_SENTRY_LABEL_BY_IOU_TYPE[iouType] ?? CONST.SENTRY_LABEL.MONEY_REQUEST.CONFIRMATION_SUBMIT_BUTTON}
-                    />
-                </View>
-            </EducationalTooltip>
-        </>
+                    enterKeyEventListenerPriority={1}
+                    useKeyboardShortcuts
+                    // Using || because we want undefined and false to both be treated as falsy for isLoading
+                    isLoading={isConfirmed || isConfirming || isLoadingReceipt}
+                    sentryLabel={confirmButtonSentryLabel}
+                />
+            </View>
+        </EducationalTooltip>
     );
 
     return (

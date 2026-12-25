@@ -5,7 +5,7 @@ import Text from '@components/Text';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
-import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
+import {usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
@@ -24,7 +24,7 @@ import {
     isUserCreatedPolicyRoom as isUserCreatedPolicyRoomUtil,
 } from '@libs/ReportUtils';
 
-import {callFunctionIfActionIsAllowed} from '@userActions/Session';
+import {callIfAuthenticated} from '@userActions/Session';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -47,7 +47,8 @@ function ReportDetailsMenuMembersOrInviteItem({reportID}: ReportDetailsMenuMembe
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${report?.policyID}`);
     const [reportMetadata] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_METADATA}${reportID}`, {selector: pendingChatMembersSelector});
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
-    const [personalDetails] = useAllPersonalDetails();
+    // Only the report participants (keys are account IDs, hence Number) are read, so writes to anyone else's profile skip this menu item
+    const [personalDetails] = usePersonalDetailsByIDs(Object.keys(report?.participants ?? {}).map(Number));
 
     if (!report) {
         return null;
@@ -65,9 +66,12 @@ function ReportDetailsMenuMembersOrInviteItem({reportID}: ReportDetailsMenuMembe
     const shouldOpenRoomMembersPage = isUserCreatedPolicyRoom || isChatThread || (isPolicyExpenseChat && isPolicyAdmin);
     const participants = getParticipantsList(report, personalDetails, shouldOpenRoomMembersPage);
 
+    // A member can have several pending entries and the latest one wins. The Map constructor keeps the last entry per key.
+    const lastPendingChatMemberByAccountID = new Map((reportMetadata?.pendingChatMembers ?? []).map((member) => [member.accountID, member]));
+
     // Get the active chat members by filtering out the pending members with delete action
     const activeChatMembers = participants.flatMap((accountID) => {
-        const pendingMember = reportMetadata?.pendingChatMembers?.findLast((member) => member.accountID === accountID.toString());
+        const pendingMember = lastPendingChatMemberByAccountID.get(accountID.toString());
         const detail = personalDetails?.[accountID];
         if (!detail) {
             return [];
@@ -91,17 +95,14 @@ function ReportDetailsMenuMembersOrInviteItem({reportID}: ReportDetailsMenuMembe
     ) {
         return (
             <MenuItem.Root
-                onPress={callFunctionIfActionIsAllowed(
-                    () => {
-                        if (shouldOpenRoomMembersPage) {
-                            Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.ROOM_MEMBERS.path));
-                        } else {
-                            Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.REPORT_PARTICIPANTS.path));
-                        }
-                    },
-                    false,
-                    session,
-                )}
+                sentryLabel={CONST.SENTRY_LABEL.REPORT_DETAILS.MEMBERS}
+                onPress={callIfAuthenticated(() => {
+                    if (shouldOpenRoomMembersPage) {
+                        Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.ROOM_MEMBERS.path));
+                    } else {
+                        Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.REPORT_PARTICIPANTS.path));
+                    }
+                }, session)}
                 accessibilityLabel={translate('common.members')}
             >
                 <MenuItem.Row>
@@ -123,6 +124,7 @@ function ReportDetailsMenuMembersOrInviteItem({reportID}: ReportDetailsMenuMembe
     if (!isGuestAnnounceRoom && ((isUserCreatedPolicyRoom && (!participants.length || !isPolicyEmployee)) || ((isDefaultRoom || isPolicyExpenseChat) && isChatThread && !isPolicyEmployee))) {
         return (
             <MenuItemNavigation
+                sentryLabel={CONST.SENTRY_LABEL.REPORT_DETAILS.INVITE}
                 title={translate('common.invite')}
                 icon={expensifyIcons.Users}
                 onPress={() => {

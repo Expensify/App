@@ -1,6 +1,6 @@
 import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView';
 import FormAlertWithSubmitButton from '@components/FormAlertWithSubmitButton';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import InviteMemberListItem from '@components/SelectionList/ListItem/InviteMemberListItem';
 import SelectionListWithSections from '@components/SelectionList/SelectionListWithSections';
@@ -169,6 +169,7 @@ function DynamicReportParticipantsInvitePage({report}: DynamicReportParticipants
 
     const footerContent = (
         <FormAlertWithSubmitButton
+            sentryLabel={CONST.SENTRY_LABEL.REPORT.PARTICIPANTS_INVITE_SUBMIT_BUTTON}
             isDisabled={!selectedOptions.length}
             buttonText={translate('common.invite')}
             onSubmit={() => {
@@ -197,7 +198,7 @@ function DynamicReportParticipantsInvitePage({report}: DynamicReportParticipants
                 shouldShow={!canInviteMembers}
                 onBackButtonPress={goBack}
             >
-                <HeaderWithBackButton
+                <HeaderWithBackButtonAndTitle
                     title={translate('workspace.invite.members')}
                     subtitle={reportName}
                     onBackButtonPress={goBack}

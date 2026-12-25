@@ -1,7 +1,6 @@
 import type {LocaleContextProps, LocalizedTranslate} from '@components/LocaleContextProvider';
-import type {SearchAutocompleteQueryRange} from '@components/Search/types';
 
-import {parse} from '@libs/SearchParser/autocompleteParser';
+import {parseAutocompleteRanges} from '@libs/SearchParser/parseForAutocomplete';
 import {getFilterDisplayValue} from '@libs/SearchQueryUtils';
 
 import CONST from '@src/CONST';
@@ -45,9 +44,7 @@ function buildSubstitutionsMap(
     reportAttributes: ReportAttributesDerivedValue['reports'] | undefined,
     bankAccountList?: BankAccountList,
 ): SubstitutionMap {
-    const parsedQuery = parse(query) as {ranges: SearchAutocompleteQueryRange[]};
-
-    const searchAutocompleteQueryRanges = parsedQuery.ranges;
+    const searchAutocompleteQueryRanges = parseAutocompleteRanges(query);
     if (searchAutocompleteQueryRanges.length === 0) {
         return {};
     }
@@ -88,7 +85,10 @@ function buildSubstitutionsMap(
             filterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTER ||
             filterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.PAYER ||
             filterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.PAID_BY ||
-            filterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.ATTENDEE
+            filterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.ATTENDEE ||
+            filterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.VIOLATION ||
+            filterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.TRAVEL_TYPE ||
+            filterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.TRAVEL_PLATFORM
         ) {
             const displayValue = getFilterDisplayValue({
                 filterName: filterKey,

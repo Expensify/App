@@ -1,4 +1,4 @@
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import SelectionList from '@components/SelectionList';
 import SingleSelectListItem from '@components/SelectionList/ListItem/SingleSelectListItem';
@@ -8,17 +8,16 @@ import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import useInitialSelection from '@hooks/useInitialSelection';
 import useLocalize from '@hooks/useLocalize';
 
+import {getCountryOptions} from '@libs/CountryUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
 import type {Option} from '@libs/searchOptions';
 import searchOptions from '@libs/searchOptions';
 import moveInitialSelectionToTop from '@libs/SelectionListOrderUtils';
-import StringUtils from '@libs/StringUtils';
 import {appendParam} from '@libs/Url';
 
 import CONST from '@src/CONST';
-import type {TranslationPaths} from '@src/languages/types';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 
@@ -34,16 +33,7 @@ function DynamicCountrySelectionPage({route}: DynamicCountrySelectionPageProps) 
     const initialSelectedValue = useInitialSelection(currentCountry ?? undefined, {resetOnFocus: true});
     const initialSelectedValues = initialSelectedValue ? [initialSelectedValue] : [];
 
-    const countries = Object.keys(CONST.ALL_COUNTRIES).map((countryISO) => {
-        const countryName = translate(`allCountries.${countryISO}` as TranslationPaths);
-        return {
-            value: countryISO,
-            keyForList: countryISO,
-            text: countryName,
-            isSelected: currentCountry === countryISO,
-            searchValue: StringUtils.sanitizeString(`${countryISO}${countryName}`),
-        };
-    });
+    const countries = getCountryOptions(Object.keys(CONST.ALL_COUNTRIES), currentCountry, translate);
 
     const orderedCountries = moveInitialSelectionToTop(countries, initialSelectedValues);
     const searchResults = searchOptions(debouncedSearchValue, debouncedSearchValue ? countries : orderedCountries);
@@ -64,9 +54,8 @@ function DynamicCountrySelectionPage({route}: DynamicCountrySelectionPageProps) 
             testID="DynamicCountrySelectionPage"
             enableEdgeToEdgeBottomSafeAreaPadding
         >
-            <HeaderWithBackButton
+            <HeaderWithBackButtonAndTitle
                 title={translate('common.country')}
-                shouldShowBackButton
                 onBackButtonPress={() => {
                     Navigation.goBack(currentCountry ? appendParam(backPath, 'country', currentCountry) : backPath, {compareParams: false});
                 }}

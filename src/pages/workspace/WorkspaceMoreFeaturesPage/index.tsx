@@ -1,4 +1,4 @@
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderCentralPane from '@components/Header/composed/HeaderCentralPane';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
@@ -6,7 +6,6 @@ import Text from '@components/Text';
 
 import useCardFeeds from '@hooks/useCardFeeds';
 import useConfirmModal from '@hooks/useConfirmModal';
-import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useDefaultFundID from '@hooks/useDefaultFundID';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
@@ -17,7 +16,6 @@ import {usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
 import usePolicyConnectionsPrefetch from '@hooks/usePolicyConnectionsPrefetch';
 import usePolicyData from '@hooks/usePolicyData';
 import usePolicyFeatureWriteAccess from '@hooks/usePolicyFeatureWriteAccess';
-import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useWorkspaceDocumentTitle from '@hooks/useWorkspaceDocumentTitle';
 
@@ -26,6 +24,7 @@ import {filterInactiveCards, getAllCardsForWorkspace, getCardSettings, getCompan
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {WorkspaceSplitNavigatorParamList} from '@libs/Navigation/types';
+import {isCommuterExclusionEnabled} from '@libs/PolicyDistanceRatesUtils';
 import {
     arePolicyRulesEnabled,
     canPolicyAccessFeature,
@@ -70,7 +69,9 @@ import type SCREENS from '@src/SCREENS';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import {guidedSetupAndTourStatusSelector} from '@selectors/Onboarding';
+import {accountIDSelector} from '@selectors/Session';
 import React, {useEffect} from 'react';
+import Onyx from 'react-native-onyx';
 
 import MoreFeaturesSection from './MoreFeaturesSection';
 import MoreFeatureToggle from './MoreFeatureToggle';
@@ -80,12 +81,10 @@ type WorkspaceMoreFeaturesPageProps = WithPolicyAndFullscreenLoadingProps & Plat
 function WorkspaceMoreFeaturesPage({policy, route}: WorkspaceMoreFeaturesPageProps) {
     useWorkspaceDocumentTitle(policy?.name, 'workspace.common.moreFeatures');
     const styles = useThemeStyles();
-    const {shouldUseNarrowLayout} = useResponsiveLayout();
     const {translate} = useLocalize();
     const {isBetaEnabledOrUnknown} = usePermissions();
     // Undefined until the betas load. The action calls below need that distinction, the UI gating just treats it as off
     const isVendorMatchingBetaEnabled = isBetaEnabledOrUnknown(CONST.BETAS.VENDOR_MATCHING);
-    const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
     const {showConfirmModal} = useConfirmModal();
     const illustrations = useMemoizedLazyIllustrations([
         'FolderOpen',
@@ -107,21 +106,13 @@ function WorkspaceMoreFeaturesPage({policy, route}: WorkspaceMoreFeaturesPagePro
     const policyID = policy?.id;
     const workspaceAccountID = policy?.policyAccountID ?? CONST.DEFAULT_NUMBER_ID;
     const hasAccountingConnection = hasAccountingConnections(policy);
-    const perDiemCustomUnit = getPerDiemCustomUnit(policy);
-    const distanceRateCustomUnit = getDistanceRateCustomUnit(policy);
 
     const [cardFeeds] = useCardFeeds(policyID);
     const policyData = usePolicyData(policyID);
     const {categories: policyCategories} = policyData;
     const defaultFundID = useDefaultFundID(policyID);
 
-    const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
-    const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
     const [conciergePersonalDetails] = usePersonalDetailsByIDs([CONST.ACCOUNT_ID.CONCIERGE]);
-    const [guidedSetupAndTourStatus] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {selector: guidedSetupAndTourStatusSelector});
-    const isSelfTourViewed = guidedSetupAndTourStatus?.isSelfTourViewed;
-    const hasCompletedGuidedSetupFlow = guidedSetupAndTourStatus?.hasCompletedGuidedSetupFlow;
-    const [quickAction] = useOnyx(ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE);
     const [cardsList] = useOnyx(`${ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST}${workspaceAccountID.toString()}_${CONST.EXPENSIFY_CARD.BANK}`, {
         selector: filterInactiveCards,
     });
@@ -136,8 +127,8 @@ function WorkspaceMoreFeaturesPage({policy, route}: WorkspaceMoreFeaturesPagePro
     const paymentBankAccountID = settings?.paymentBankAccountID;
     const isTravelBillingEnabled = getIsTravelBillingEnabled(getCardSettings(travelCardSettings, CONST.TRAVEL.PROGRAM_TRAVEL_US));
     const {canWrite: canWriteMoreFeatures, withReadOnlyFallback} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.MORE_FEATURES);
-    const hasHomeAndOfficeCommuterExclusions = policy?.commuterExclusions?.method === CONST.POLICY.COMMUTER_EXCLUSION_METHOD.HOME_AND_OFFICE;
-    const isDistanceRatesLockedByCommuterExclusions = !!policy?.areDistanceRatesEnabled && hasHomeAndOfficeCommuterExclusions;
+    const hasCommuterExclusions = isCommuterExclusionEnabled(policy);
+    const isDistanceRatesLockedByCommuterExclusions = !!policy?.areDistanceRatesEnabled && hasCommuterExclusions;
 
     // The Vendors toggle reads policy.connections (via hasVendorFeature), which is empty on a
     // non-active workspace until a connections-aware read runs. OpenPolicyMoreFeaturesPage doesn't
@@ -148,18 +139,9 @@ function WorkspaceMoreFeaturesPage({policy, route}: WorkspaceMoreFeaturesPagePro
     // connection, and when the data has already been fetched.
     usePolicyConnectionsPrefetch(policy, true);
 
-    // Visibility is gated on a supported integration (QBO / Xero / Sage Intacct / DualEntry) being connected,
-    // not on the export config actually scoping vendors. That way members on a supported workspace
-    // still see the row so they can discover the feature even when the row is locked OFF (export
-    // config not yet set). NetSuite / QuickBooks Desktop / no connection hide the row.
-    // `hasVendorFeature` stays as the narrower `isActive` predicate (is the export config scoping
-    // vendors right now), so it can't double as the visibility gate.
-    //
-    // Use the active vendor source so a stale GA connection cannot bypass the beta for another
-    // integration. When no source is active, keep the connected integration's discovery row.
-    // QBO (R1), Sage Intacct (R2), Xero (R3), Rillet, DualEntry, and Campfire are GA. Business Central and Certinia require the vendorMatching beta.
-    // Certinia is deliberately not in the discovery list. It reaches the row only through
-    // getActiveVendorMatchingIntegration's strict FFA gate, so PSA connections never see it.
+    // Keep the Vendors row discoverable for supported integrations, including Business Central and COUNT, while their connection settings are incomplete. QBD and NetSuite only
+    // show it when their vendor matching configuration is active and the beta is enabled.
+    // Certinia only shows it for an FFA connection, never for PSA.
     const vendorMatchingConnection =
         getActiveVendorMatchingIntegration(policy) ??
         getConnectedIntegration(policy, [
@@ -169,6 +151,9 @@ function WorkspaceMoreFeaturesPage({policy, route}: WorkspaceMoreFeaturesPagePro
             CONST.POLICY.CONNECTIONS.NAME.RILLET,
             CONST.POLICY.CONNECTIONS.NAME.DUALENTRY,
             CONST.POLICY.CONNECTIONS.NAME.CAMPFIRE,
+            CONST.POLICY.CONNECTIONS.NAME.ZOHO_BOOKS,
+            CONST.POLICY.CONNECTIONS.NAME.DIGITS,
+            CONST.POLICY.CONNECTIONS.NAME.COUNT,
             CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL,
         ]);
     const isGenerallyAvailableVendorConnection =
@@ -177,7 +162,13 @@ function WorkspaceMoreFeaturesPage({policy, route}: WorkspaceMoreFeaturesPagePro
         vendorMatchingConnection === CONST.POLICY.CONNECTIONS.NAME.XERO ||
         vendorMatchingConnection === CONST.POLICY.CONNECTIONS.NAME.RILLET ||
         vendorMatchingConnection === CONST.POLICY.CONNECTIONS.NAME.DUALENTRY ||
-        vendorMatchingConnection === CONST.POLICY.CONNECTIONS.NAME.CAMPFIRE;
+        vendorMatchingConnection === CONST.POLICY.CONNECTIONS.NAME.CAMPFIRE ||
+        vendorMatchingConnection === CONST.POLICY.CONNECTIONS.NAME.ZOHO_BOOKS ||
+        vendorMatchingConnection === CONST.POLICY.CONNECTIONS.NAME.DIGITS ||
+        vendorMatchingConnection === CONST.POLICY.CONNECTIONS.NAME.COUNT ||
+        vendorMatchingConnection === CONST.POLICY.CONNECTIONS.NAME.CERTINIA ||
+        vendorMatchingConnection === CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL;
+
     const shouldShowVendorsFeature = isGenerallyAvailableVendorConnection || (!!isVendorMatchingBetaEnabled && !!vendorMatchingConnection);
 
     const warnAccountingManagesOrganizeFeature = async () => {
@@ -205,6 +196,18 @@ function WorkspaceMoreFeaturesPage({policy, route}: WorkspaceMoreFeaturesPagePro
         });
     };
 
+    const navigateToConcierge = async () => {
+        const [conciergeReportID, introSelected, onboarding, session] = await Onyx.multiGet([
+            ONYXKEYS.CONCIERGE_REPORT_ID,
+            ONYXKEYS.NVP_INTRO_SELECTED,
+            ONYXKEYS.NVP_ONBOARDING,
+            ONYXKEYS.SESSION,
+        ]);
+        const currentUserAccountID = accountIDSelector(session) ?? CONST.DEFAULT_NUMBER_ID;
+        const {isSelfTourViewed, hasCompletedGuidedSetupFlow} = guidedSetupAndTourStatusSelector(onboarding);
+        navigateToConciergeChat({conciergeReportID, introSelected, currentUserAccountID, isSelfTourViewed, hasCompletedGuidedSetupFlow, conciergePersonalDetails, shouldDismissModal: false});
+    };
+
     const promptDisableExpensifyCardViaConcierge = async () => {
         const {action} = await showConfirmModal({
             title: translate('workspace.moreFeatures.expensifyCard.disableCardTitle'),
@@ -215,7 +218,7 @@ function WorkspaceMoreFeaturesPage({policy, route}: WorkspaceMoreFeaturesPagePro
         if (action !== ModalActions.CONFIRM) {
             return;
         }
-        navigateToConciergeChat({conciergeReportID, introSelected, currentUserAccountID, isSelfTourViewed, hasCompletedGuidedSetupFlow, conciergePersonalDetails, shouldDismissModal: false});
+        navigateToConcierge();
     };
 
     const promptDisableTravelViaInvoicing = async () => {
@@ -241,7 +244,7 @@ function WorkspaceMoreFeaturesPage({policy, route}: WorkspaceMoreFeaturesPagePro
         if (action !== ModalActions.CONFIRM) {
             return;
         }
-        navigateToConciergeChat({conciergeReportID, introSelected, currentUserAccountID, isSelfTourViewed, hasCompletedGuidedSetupFlow, conciergePersonalDetails, shouldDismissModal: false});
+        navigateToConcierge();
     };
 
     const promptDisableDistanceRatesForCommuterExclusions = async () => {
@@ -275,6 +278,27 @@ function WorkspaceMoreFeaturesPage({policy, route}: WorkspaceMoreFeaturesPagePro
 
     useNetwork({onReconnect: () => openPolicyMoreFeaturesPage(route.params.policyID)});
 
+    const togglePerDiem = async (isEnabled: boolean) => {
+        if (!policyID) {
+            return;
+        }
+        if (isEnabled && !isControlPolicy(policy)) {
+            Navigation.navigate(ROUTES.WORKSPACE_UPGRADE.getRoute(policyID, CONST.UPGRADE_FEATURE_INTRO_MAPPING.perDiem.alias, ROUTES.WORKSPACE_MORE_FEATURES.getRoute(policyID)));
+            return;
+        }
+        const perDiemCustomUnit = getPerDiemCustomUnit(policy);
+        const quickAction = await Onyx.get(ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE);
+        enablePerDiem(policyID, isEnabled, perDiemCustomUnit?.customUnitID, true, quickAction);
+    };
+
+    const toggleTaxes = async (isEnabled: boolean) => {
+        if (!policyID) {
+            return;
+        }
+        const governmentMileageRates = await Onyx.get(ONYXKEYS.GOVERNMENT_MILEAGE_RATES);
+        enablePolicyTaxes(policyID, isEnabled, isVendorMatchingBetaEnabled, {policy, governmentMileageRates, policyData});
+    };
+
     return (
         <AccessOrNotFoundWrapper
             accessVariants={[CONST.POLICY.ACCESS_VARIANTS.ADMIN, CONST.POLICY.ACCESS_VARIANTS.PAID]}
@@ -287,13 +311,7 @@ function WorkspaceMoreFeaturesPage({policy, route}: WorkspaceMoreFeaturesPagePro
                 testID="WorkspaceMoreFeaturesPage"
                 shouldShowOfflineIndicatorInWideScreen
             >
-                <HeaderWithBackButton
-                    shouldUseHeadlineHeader
-                    title={translate('workspace.common.moreFeatures')}
-                    shouldShowBackButton={shouldUseNarrowLayout}
-                    shouldDisplayHelpButton
-                    onBackButtonPress={() => Navigation.goBack()}
-                />
+                <HeaderCentralPane title={translate('workspace.common.moreFeatures')} />
 
                 <ScrollView addBottomSafeAreaPadding>
                     <Text style={[styles.ph5, styles.mb5, styles.mt3, styles.textSupporting, styles.workspaceSectionMobile]}>{translate('workspace.moreFeatures.subtitle')}</Text>
@@ -303,6 +321,7 @@ function WorkspaceMoreFeaturesPage({policy, route}: WorkspaceMoreFeaturesPagePro
                             icon={illustrations.FolderOpen}
                             title={translate('workspace.moreFeatures.categories.title')}
                             subtitle={translate('workspace.moreFeatures.categories.subtitle')}
+                            switchSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MORE_FEATURES.CATEGORIES_SWITCH}
                             isActive={policy?.areCategoriesEnabled ?? false}
                             pendingAction={policy?.pendingFields?.areCategoriesEnabled}
                             disabled={!canWriteMoreFeatures || hasAccountingConnection}
@@ -324,6 +343,7 @@ function WorkspaceMoreFeaturesPage({policy, route}: WorkspaceMoreFeaturesPagePro
                             icon={illustrations.Tag}
                             title={translate('workspace.moreFeatures.tags.title')}
                             subtitle={translate('workspace.moreFeatures.tags.subtitle')}
+                            switchSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MORE_FEATURES.TAGS_SWITCH}
                             isActive={policy?.areTagsEnabled ?? false}
                             pendingAction={policy?.pendingFields?.areTagsEnabled}
                             disabled={!canWriteMoreFeatures || hasAccountingConnection}
@@ -342,20 +362,12 @@ function WorkspaceMoreFeaturesPage({policy, route}: WorkspaceMoreFeaturesPagePro
                             icon={illustrations.Coins}
                             title={translate('workspace.moreFeatures.taxes.title')}
                             subtitle={translate('workspace.moreFeatures.taxes.subtitle')}
+                            switchSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MORE_FEATURES.TAXES_SWITCH}
                             isActive={isPolicyTaxEnabled(policy)}
                             pendingAction={policy?.pendingFields?.tax}
                             disabled={!canWriteMoreFeatures || hasAccountingConnection}
                             disabledAction={withReadOnlyFallback(warnAccountingManagesOrganizeFeature)}
-                            onToggle={(isEnabled) => {
-                                if (!policyID) {
-                                    return;
-                                }
-                                if (isEnabled) {
-                                    enablePolicyTaxes(policyID, true, isVendorMatchingBetaEnabled, policy?.taxRates, policyData);
-                                    return;
-                                }
-                                enablePolicyTaxes(policyID, false, isVendorMatchingBetaEnabled, undefined, policyData);
-                            }}
+                            onToggle={toggleTaxes}
                             onPress={() => {
                                 if (!policyID) {
                                     return;
@@ -368,6 +380,7 @@ function WorkspaceMoreFeaturesPage({policy, route}: WorkspaceMoreFeaturesPagePro
                                 icon={illustrations.Briefcase}
                                 title={translate('workspace.moreFeatures.vendors.title')}
                                 subtitle={translate('workspace.moreFeatures.vendors.subtitle')}
+                                switchSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MORE_FEATURES.VENDORS_SWITCH}
                                 isActive={hasVendorFeature(policy, isVendorMatchingBetaEnabled ?? false)}
                                 // The Vendors switch is locked for everyone until the EnablePolicyVendors backend command exists.
                                 // Its active state is derived from policy.connections (via hasVendorFeature), so there's nothing
@@ -392,6 +405,7 @@ function WorkspaceMoreFeaturesPage({policy, route}: WorkspaceMoreFeaturesPagePro
                             icon={illustrations.Workflows}
                             title={translate('workspace.moreFeatures.workflows.title')}
                             subtitle={translate('workspace.moreFeatures.workflows.subtitle')}
+                            switchSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MORE_FEATURES.WORKFLOWS_SWITCH}
                             isActive={policy?.areWorkflowsEnabled ?? false}
                             pendingAction={policy?.pendingFields?.areWorkflowsEnabled}
                             disabled={!canWriteMoreFeatures || isSmartLimitEnabled}
@@ -413,6 +427,7 @@ function WorkspaceMoreFeaturesPage({policy, route}: WorkspaceMoreFeaturesPagePro
                             icon={illustrations.Flash}
                             title={translate('workspace.moreFeatures.rules.title')}
                             subtitle={translate('workspace.moreFeatures.rules.subtitle')}
+                            switchSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MORE_FEATURES.RULES_SWITCH}
                             isActive={arePolicyRulesEnabled(policy, policyCategories)}
                             pendingAction={policy?.pendingFields?.areRulesEnabled}
                             disabled={!canWriteMoreFeatures}
@@ -443,58 +458,10 @@ function WorkspaceMoreFeaturesPage({policy, route}: WorkspaceMoreFeaturesPagePro
 
                     <MoreFeaturesSection title={translate('workspace.moreFeatures.spendSection.title')}>
                         <MoreFeatureToggle
-                            icon={illustrations.Car}
-                            title={translate('workspace.moreFeatures.distanceRates.title')}
-                            subtitle={translate('workspace.moreFeatures.distanceRates.subtitle')}
-                            isActive={policy?.areDistanceRatesEnabled ?? false}
-                            pendingAction={policy?.pendingFields?.areDistanceRatesEnabled}
-                            disabled={!canWriteMoreFeatures || isDistanceRatesLockedByCommuterExclusions}
-                            disabledAction={withReadOnlyFallback(promptDisableDistanceRatesForCommuterExclusions)}
-                            onToggle={(isEnabled) => {
-                                if (!policyID) {
-                                    return;
-                                }
-                                if (!isEnabled && hasHomeAndOfficeCommuterExclusions) {
-                                    promptDisableDistanceRatesForCommuterExclusions();
-                                    return;
-                                }
-                                enablePolicyDistanceRates(policyID, isEnabled, distanceRateCustomUnit);
-                            }}
-                            onPress={() => {
-                                if (!policyID) {
-                                    return;
-                                }
-                                Navigation.navigate(ROUTES.WORKSPACE_DISTANCE_RATES.getRoute(policyID));
-                            }}
-                        />
-                        <MoreFeatureToggle
-                            icon={illustrations.Luggage}
-                            title={translate('workspace.moreFeatures.travel.title')}
-                            subtitle={translate('workspace.moreFeatures.travel.subtitle')}
-                            isActive={policy?.isTravelEnabled ?? false}
-                            pendingAction={policy?.pendingFields?.isTravelEnabled}
-                            disabled={!canWriteMoreFeatures || isTravelBillingEnabled}
-                            disabledAction={withReadOnlyFallback(promptDisableTravelViaInvoicing)}
-                            onToggle={(isEnabled) => {
-                                if (!policyID) {
-                                    return;
-                                }
-                                if (tryNavigateToSubmitWorkspaceUpgrade(policy, isEnabled, CONST.UPGRADE_FEATURE_INTRO_MAPPING.travelSubmit.alias)) {
-                                    return;
-                                }
-                                enablePolicyTravel(policyID, isEnabled);
-                            }}
-                            onPress={() => {
-                                if (!policyID) {
-                                    return;
-                                }
-                                Navigation.navigate(ROUTES.WORKSPACE_TRAVEL.getRoute(policyID));
-                            }}
-                        />
-                        <MoreFeatureToggle
                             icon={illustrations.HandCard}
                             title={translate('workspace.moreFeatures.expensifyCard.title')}
                             subtitle={translate('workspace.moreFeatures.expensifyCard.subtitle')}
+                            switchSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MORE_FEATURES.EXPENSIFY_CARD_SWITCH}
                             isActive={policy?.areExpensifyCardsEnabled ?? false}
                             pendingAction={policy?.pendingFields?.areExpensifyCardsEnabled}
                             disabled={!canWriteMoreFeatures || (!!policy?.areExpensifyCardsEnabled && !!paymentBankAccountID) || !isEmptyObject(cardsList)}
@@ -519,6 +486,7 @@ function WorkspaceMoreFeaturesPage({policy, route}: WorkspaceMoreFeaturesPagePro
                             icon={illustrations.CompanyCard}
                             title={translate('workspace.moreFeatures.companyCards.title')}
                             subtitle={translate('workspace.moreFeatures.companyCards.subtitle')}
+                            switchSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MORE_FEATURES.COMPANY_CARDS_SWITCH}
                             isActive={policy?.areCompanyCardsEnabled ?? false}
                             pendingAction={policy?.pendingFields?.areCompanyCardsEnabled}
                             disabled={!canWriteMoreFeatures || !isEmptyObject(getCompanyFeeds(cardFeeds))}
@@ -540,25 +508,67 @@ function WorkspaceMoreFeaturesPage({policy, route}: WorkspaceMoreFeaturesPagePro
                             }}
                         />
                         <MoreFeatureToggle
-                            icon={illustrations.PerDiem}
-                            title={translate('workspace.moreFeatures.perDiem.title')}
-                            subtitle={translate('workspace.moreFeatures.perDiem.subtitle')}
-                            isActive={isPerDiemEnabled(policy) && canPolicyAccessFeature(policy, CONST.POLICY.MORE_FEATURES.ARE_PER_DIEM_RATES_ENABLED)}
-                            pendingAction={policy?.pendingFields?.arePerDiemRatesEnabled}
-                            disabled={!canWriteMoreFeatures}
-                            disabledAction={withReadOnlyFallback()}
+                            icon={illustrations.Luggage}
+                            title={translate('workspace.moreFeatures.travel.title')}
+                            subtitle={translate('workspace.moreFeatures.travel.subtitle')}
+                            switchSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MORE_FEATURES.TRAVEL_SWITCH}
+                            isActive={policy?.isTravelEnabled ?? false}
+                            pendingAction={policy?.pendingFields?.isTravelEnabled}
+                            disabled={!canWriteMoreFeatures || isTravelBillingEnabled}
+                            disabledAction={withReadOnlyFallback(promptDisableTravelViaInvoicing)}
                             onToggle={(isEnabled) => {
                                 if (!policyID) {
                                     return;
                                 }
-                                if (isEnabled && !isControlPolicy(policy)) {
-                                    Navigation.navigate(
-                                        ROUTES.WORKSPACE_UPGRADE.getRoute(policyID, CONST.UPGRADE_FEATURE_INTRO_MAPPING.perDiem.alias, ROUTES.WORKSPACE_MORE_FEATURES.getRoute(policyID)),
-                                    );
+                                if (tryNavigateToSubmitWorkspaceUpgrade(policy, isEnabled, CONST.UPGRADE_FEATURE_INTRO_MAPPING.travelSubmit.alias)) {
                                     return;
                                 }
-                                enablePerDiem(policyID, isEnabled, perDiemCustomUnit?.customUnitID, true, quickAction);
+                                enablePolicyTravel(policyID, isEnabled);
                             }}
+                            onPress={() => {
+                                if (!policyID) {
+                                    return;
+                                }
+                                Navigation.navigate(ROUTES.WORKSPACE_TRAVEL.getRoute(policyID));
+                            }}
+                        />
+                        <MoreFeatureToggle
+                            icon={illustrations.Car}
+                            title={translate('workspace.moreFeatures.distanceRates.title')}
+                            subtitle={translate('workspace.moreFeatures.distanceRates.subtitle')}
+                            switchSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MORE_FEATURES.DISTANCE_RATES_SWITCH}
+                            isActive={policy?.areDistanceRatesEnabled ?? false}
+                            pendingAction={policy?.pendingFields?.areDistanceRatesEnabled}
+                            disabled={!canWriteMoreFeatures || isDistanceRatesLockedByCommuterExclusions}
+                            disabledAction={withReadOnlyFallback(promptDisableDistanceRatesForCommuterExclusions)}
+                            onToggle={(isEnabled) => {
+                                if (!policyID) {
+                                    return;
+                                }
+                                if (!isEnabled && hasCommuterExclusions) {
+                                    promptDisableDistanceRatesForCommuterExclusions();
+                                    return;
+                                }
+                                const distanceRateCustomUnit = getDistanceRateCustomUnit(policy);
+                                enablePolicyDistanceRates(policyID, isEnabled, distanceRateCustomUnit);
+                            }}
+                            onPress={() => {
+                                if (!policyID) {
+                                    return;
+                                }
+                                Navigation.navigate(ROUTES.WORKSPACE_DISTANCE_RATES.getRoute(policyID));
+                            }}
+                        />
+                        <MoreFeatureToggle
+                            icon={illustrations.PerDiem}
+                            title={translate('workspace.moreFeatures.perDiem.title')}
+                            subtitle={translate('workspace.moreFeatures.perDiem.subtitle')}
+                            switchSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MORE_FEATURES.PER_DIEM_SWITCH}
+                            isActive={isPerDiemEnabled(policy) && canPolicyAccessFeature(policy, CONST.POLICY.MORE_FEATURES.ARE_PER_DIEM_RATES_ENABLED)}
+                            pendingAction={policy?.pendingFields?.arePerDiemRatesEnabled}
+                            disabled={!canWriteMoreFeatures}
+                            disabledAction={withReadOnlyFallback()}
+                            onToggle={togglePerDiem}
                             onPress={() => {
                                 if (!policyID) {
                                     return;
@@ -570,6 +580,7 @@ function WorkspaceMoreFeaturesPage({policy, route}: WorkspaceMoreFeaturesPagePro
                             icon={illustrations.Clock}
                             title={translate('workspace.moreFeatures.timeTracking.title')}
                             subtitle={translate('workspace.moreFeatures.timeTracking.subtitle')}
+                            switchSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MORE_FEATURES.TIME_TRACKING_SWITCH}
                             isActive={isTimeTrackingEnabled(policy)}
                             pendingAction={policy?.pendingFields?.isTimeTrackingEnabled}
                             disabled={!canWriteMoreFeatures}
@@ -594,6 +605,7 @@ function WorkspaceMoreFeaturesPage({policy, route}: WorkspaceMoreFeaturesPagePro
                             icon={illustrations.InvoiceBlue}
                             title={translate('workspace.moreFeatures.invoices.title')}
                             subtitle={translate('workspace.moreFeatures.invoices.subtitle')}
+                            switchSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MORE_FEATURES.INVOICES_SWITCH}
                             isActive={policy?.areInvoicesEnabled ?? false}
                             pendingAction={policy?.pendingFields?.areInvoicesEnabled}
                             disabled={!canWriteMoreFeatures}

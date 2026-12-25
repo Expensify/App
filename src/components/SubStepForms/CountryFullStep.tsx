@@ -144,6 +144,7 @@ function CountryFullStep({onBackButtonPress, stepNames, onSubmit, policyID, isCo
                             <TextLink
                                 style={[styles.label]}
                                 onPress={handleSettingsPress}
+                                sentryLabel={CONST.SENTRY_LABEL.COUNTRY_FULL_STEP.SETTINGS_LINK}
                             >
                                 {translate('common.settings').toLowerCase()}
                             </TextLink>
@@ -154,12 +155,13 @@ function CountryFullStep({onBackButtonPress, stepNames, onSubmit, policyID, isCo
                 <InputWrapper
                     InputComponent={PushRowWithModal}
                     optionsList={isUkEuCurrencySupported ? countriesSupportedForExpensifyCard : defaultCountries}
-                    onValueChange={(value) => setUserSelectedCountry(value as string)}
+                    onValueChange={(value) => setUserSelectedCountry(value)}
                     description={translate('common.country')}
                     modalHeaderTitle={translate('countryStep.selectCountry')}
                     searchInputTitle={translate('countryStep.findCountry')}
                     shouldAllowChange={shouldAllowChange}
                     value={selectedCountry}
+                    valueType="string"
                     inputID={COUNTRY}
                     shouldSaveDraft={false}
                 />

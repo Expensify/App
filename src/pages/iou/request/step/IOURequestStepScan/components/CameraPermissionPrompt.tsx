@@ -8,14 +8,12 @@ import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import CONST from '@src/CONST';
+import type {SentryLabel} from '@src/types/utils/SentryLabel';
 
 import React from 'react';
 import {View} from 'react-native';
 
 type CameraPermissionPromptProps = {
-    /** Whether the device is currently in landscape orientation */
-    isInLandscapeMode: boolean;
-
     /** Callback fired when the continue button is pressed */
     onPress: () => void;
 
@@ -23,17 +21,17 @@ type CameraPermissionPromptProps = {
     subtitle?: string;
 
     /** Sentry label for the continue button */
-    sentryLabel?: string;
+    sentryLabel?: SentryLabel;
 };
 
-function CameraPermissionPrompt({isInLandscapeMode, onPress, subtitle, sentryLabel = CONST.SENTRY_LABEL.IOU_REQUEST_STEP.SCAN_CAMERA_PERMISSION_PROMPT_BUTTON}: CameraPermissionPromptProps) {
+function CameraPermissionPrompt({onPress, subtitle, sentryLabel = CONST.SENTRY_LABEL.IOU_REQUEST_STEP.SCAN_CAMERA_PERMISSION_PROMPT_BUTTON}: CameraPermissionPromptProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const lazyIllustrations = useMemoizedLazyIllustrations(['Hand']);
 
     return (
         <ScrollView contentContainerStyle={styles.flexGrow1}>
-            <View style={[styles.cameraView, isInLandscapeMode ? styles.permissionViewLandscape : styles.permissionView, styles.userSelectNone]}>
+            <View style={[styles.cameraView, styles.permissionView, styles.userSelectNone]}>
                 <ImageSVG
                     contentFit="contain"
                     src={lazyIllustrations.Hand}
@@ -46,7 +44,7 @@ function CameraPermissionPrompt({isInLandscapeMode, onPress, subtitle, sentryLab
                 <Button
                     variant={CONST.BUTTON_VARIANT.SUCCESS}
                     accessibilityLabel={translate('common.continue')}
-                    style={[styles.p9, styles.pt5]}
+                    style={[styles.ph9, styles.pt5]}
                     onPress={onPress}
                     sentryLabel={sentryLabel}
                 >

@@ -1,12 +1,10 @@
 import {useDelegateNoAccessActions, useDelegateNoAccessState} from '@components/DelegateNoAccessModalProvider';
 import FeatureList from '@components/FeatureList';
-import type {FeatureListItem} from '@components/FeatureList';
 import Text from '@components/Text';
 
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
-import useOtherFeedsForFeedSelector from '@hooks/useOtherFeedsForFeedSelector';
 import usePolicy from '@hooks/usePolicy';
 import usePolicyFeatureWriteAccess from '@hooks/usePolicyFeatureWriteAccess';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
@@ -32,11 +30,12 @@ import WorkspaceCompanyCardExpensifyCardPromotionBanner from './WorkspaceCompany
 
 type WorkspaceCompanyCardPageEmptyStateProps = {
     policyID: string;
+    hasOtherFeeds: boolean;
     shouldShowGBDisclaimer?: boolean;
     canWriteCompanyCards?: boolean;
 };
 
-function WorkspaceCompanyCardPageEmptyState({policyID, shouldShowGBDisclaimer, canWriteCompanyCards = true}: WorkspaceCompanyCardPageEmptyStateProps) {
+function WorkspaceCompanyCardPageEmptyState({policyID, hasOtherFeeds, shouldShowGBDisclaimer, canWriteCompanyCards = true}: WorkspaceCompanyCardPageEmptyStateProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
@@ -48,7 +47,6 @@ function WorkspaceCompanyCardPageEmptyState({policyID, shouldShowGBDisclaimer, c
     const {showReadOnlyModal, withReadOnlyFallback} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.COMPANY_CARDS);
     const workspaceAccountID = policy?.policyAccountID ?? CONST.DEFAULT_NUMBER_ID;
     const shouldShowExpensifyCardPromotionBanner = !hasIssuedExpensifyCard(workspaceAccountID, allWorkspaceCards);
-    const otherFeeds = useOtherFeedsForFeedSelector(policyID);
 
     const illustrations = useMemoizedLazyIllustrations([
         'CreditCardsNew',
@@ -58,29 +56,6 @@ function WorkspaceCompanyCardPageEmptyState({policyID, shouldShowGBDisclaimer, c
         'CompanyCardsEmptyStateUKEU',
         'CompanyCardsEmptyStateGeneric',
     ]);
-
-    const features = [
-        {
-            icon: illustrations.CreditCardsNew,
-            translationKey: 'workspace.moreFeatures.companyCards.feed.features.support' as const,
-        },
-
-        {
-            icon: illustrations.HandCard,
-            translationKey: 'workspace.moreFeatures.companyCards.feed.features.assignCards' as const,
-        },
-
-        {
-            icon: illustrations.MagnifyingGlassMoney,
-            translationKey: 'workspace.moreFeatures.companyCards.feed.features.automaticImport' as const,
-        },
-    ];
-    const companyCardFeatures = features
-        .filter((feature) => feature.icon !== null)
-        .map((feature) => ({
-            icon: feature.icon,
-            translationKey: feature.translationKey,
-        }));
 
     const getCompanyCardIllustration = () => {
         const currency = policy?.outputCurrency ?? '';
@@ -100,7 +75,7 @@ function WorkspaceCompanyCardPageEmptyState({policyID, shouldShowGBDisclaimer, c
         if (!policy?.id) {
             return;
         }
-        if (otherFeeds.length > 0) {
+        if (hasOtherFeeds) {
             Navigation.navigate(ROUTES.WORKSPACE_COMPANY_CARDS_SELECT_FEED.getRoute(policy.id));
             return;
         }
@@ -136,7 +111,6 @@ function WorkspaceCompanyCardPageEmptyState({policyID, shouldShowGBDisclaimer, c
                 />
             )}
             <FeatureList
-                menuItems={companyCardFeatures as FeatureListItem[]}
                 title={translate('workspace.moreFeatures.companyCards.feed.title')}
                 subtitle={translate('workspace.moreFeatures.companyCards.feed.subtitle')}
                 ctaText={translate('workspace.companyCards.addCards')}
@@ -149,8 +123,18 @@ function WorkspaceCompanyCardPageEmptyState({policyID, shouldShowGBDisclaimer, c
                 illustrationStyle={styles.getEmptyStateCompanyCardsIllustration(shouldUseNarrowLayout)}
                 illustrationContainerStyle={styles.getEmptyStateCompanyCardsIllustrationContainer(shouldUseNarrowLayout)}
                 titleStyles={styles.textHeadlineH1}
-                isButtonDisabled={workspaceAccountID === CONST.DEFAULT_NUMBER_ID}
-            />
+                isButtonDisabled={workspaceAccountID === CONST.DEFAULT_NUMBER_ID && !hasOtherFeeds}
+            >
+                {illustrations.CreditCardsNew !== null && (
+                    <FeatureList.Item icon={illustrations.CreditCardsNew}>{translate('workspace.moreFeatures.companyCards.feed.features.support')}</FeatureList.Item>
+                )}
+                {illustrations.HandCard !== null && (
+                    <FeatureList.Item icon={illustrations.HandCard}>{translate('workspace.moreFeatures.companyCards.feed.features.assignCards')}</FeatureList.Item>
+                )}
+                {illustrations.MagnifyingGlassMoney !== null && (
+                    <FeatureList.Item icon={illustrations.MagnifyingGlassMoney}>{translate('workspace.moreFeatures.companyCards.feed.features.automaticImport')}</FeatureList.Item>
+                )}
+            </FeatureList>
             {!!shouldShowGBDisclaimer && <Text style={[styles.textMicroSupporting, styles.m5]}>{translate('workspace.companyCards.ukRegulation')}</Text>}
         </View>
     );

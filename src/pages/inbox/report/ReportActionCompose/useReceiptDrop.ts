@@ -24,6 +24,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type * as OnyxTypes from '@src/types/onyx';
 import type {FileObject} from '@src/types/utils/Attachment';
+import type {WebDragEvent} from '@src/types/utils/PlatformTypes';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
@@ -63,16 +64,21 @@ function useReceiptDrop({reportID, report, shouldAddOrReplaceReceipt, transactio
     const delegateAccountID = useDelegateAccountID();
 
     const onFilesValidated = (files: FileObject[]) => {
-        if (files.length === 0) {
+        // Dropped files come from the browser, so they are always Files. Check all of them before any draft is written.
+        if (files.length === 0 || !files.every((file): file is FileObject & File => file instanceof File)) {
             return;
         }
 
         if (shouldAddOrReplaceReceipt && transactionID) {
-            const source = URL.createObjectURL(files.at(0) as Blob);
+            const file = files.at(0);
+            if (!file) {
+                return;
+            }
+            const source = URL.createObjectURL(file);
             replaceReceipt({
                 isVendorMatchingBetaEnabled,
                 transaction,
-                file: files.at(0) as File,
+                file,
                 source,
                 transactionPolicy: policy,
                 transactionPolicyCategories: policyCategories,
@@ -98,12 +104,12 @@ function useReceiptDrop({reportID, report, shouldAddOrReplaceReceipt, transactio
         });
 
         for (const [index, file] of files.entries()) {
-            const source = URL.createObjectURL(file as Blob);
+            const source = URL.createObjectURL(file);
             const newTransaction =
                 index === 0
-                    ? (initialTransaction as Partial<OnyxTypes.Transaction>)
+                    ? initialTransaction
                     : buildOptimisticTransactionAndCreateDraft({
-                          initialTransaction: initialTransaction as Partial<OnyxTypes.Transaction>,
+                          initialTransaction: initialTransaction ?? {},
                           reportID,
                       });
             const newTransactionID = newTransaction?.transactionID ?? CONST.IOU.OPTIMISTIC_TRANSACTION_ID;
@@ -122,7 +128,7 @@ function useReceiptDrop({reportID, report, shouldAddOrReplaceReceipt, transactio
 
     const {validateFiles, PDFValidationComponent} = useFilesValidation(onFilesValidated);
 
-    const onReceiptDropped = (e: DragEvent) => {
+    const onReceiptDropped = (e: WebDragEvent) => {
         if (policy && shouldRestrictUserBillableActions(policy, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed, currentUserPersonalDetails.accountID)) {
             Navigation.navigate(ROUTES.RESTRICTED_ACTION.getRoute(policy.id));
             return;

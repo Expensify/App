@@ -6,7 +6,7 @@ import path from 'node:path';
 import type {LintFileResult, LintMessage, LintSeverity, LinterResult} from '../types';
 
 // eslint-disable-next-line import/extensions
-import {oxlintCodeToESLintRuleID} from '../../../config/oxlint/ruleNames.mjs';
+import oxlintCodeToESLintRuleID from '../../../config/oxlint/ruleNames.mjs';
 import Linter from '../Linter';
 import {LINT_SEVERITY} from '../types';
 
@@ -81,7 +81,7 @@ const GIB = 1073741824;
 
 // oxlint runs every JS plugin on one thread (oxc#26621), so JS-plugin rules are split across
 // `--threads=1` processes without type information. Type-aware rules run in one separate process,
-// because each oxlint process spawns its own multi-GB `oxlint-tsgolint` type program.
+// because each oxlint process spawns its own multi-GB `tsrs-lint` type program.
 const JS_SHARD_MEM_GB = 2;
 const TYPE_AWARE_MEM_GB = 10;
 
@@ -270,8 +270,8 @@ function extractJSONObject(text: string): string | null {
     return text.slice(start, end + 1);
 }
 
-// A killed oxlint writes nothing; a killed `oxlint-tsgolint` makes oxlint print
-// `Error running tsgolint: "exit status: exit status: 1"` instead of a report and exit 1.
+// A killed oxlint writes nothing; a killed `tsrs-lint` makes oxlint print
+// `Error running tsgolint: "exit status: signal: 9 (SIGKILL)"` instead of a report and exit 1.
 function producedNoJSON(stdout: string): boolean {
     return extractJSONObject(stdout) === null;
 }

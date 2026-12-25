@@ -2,22 +2,23 @@ import ValidateCodeActionContent from '@components/ValidateCodeActionModal/Valid
 
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import {getPrimaryContactMethod} from '@hooks/usePrimaryContactMethod';
 
+import AccountUtils from '@libs/AccountUtils';
 import {requestValidateCodeAction} from '@libs/actions/User';
 import {getLatestError} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
 
+import NotFoundPage from '@pages/ErrorPage/NotFoundPage';
+
 import {addDelegate, clearDelegateErrorsByField} from '@userActions/Delegate';
 
-import type CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
-
-import type {ValueOf} from 'type-fest';
 
 import {CONST as COMMON_CONST} from 'expensify-common';
 import React, {useEffect} from 'react';
@@ -27,7 +28,7 @@ type ConfirmDelegateValidateCodePageProps = PlatformStackScreenProps<SettingsNav
 function ConfirmDelegateValidateCodePage({route}: ConfirmDelegateValidateCodePageProps) {
     const {translate} = useLocalize();
     const login = route.params.login;
-    const role = route.params.role as ValueOf<typeof CONST.DELEGATE_ROLE>;
+    const role = AccountUtils.getDelegateRole(route.params.role);
     const [account] = useOnyx(ONYXKEYS.ACCOUNT);
     const [validateCodeAction] = useOnyx(ONYXKEYS.VALIDATE_ACTION_CODE);
     const currentDelegate = account?.delegatedAccess?.delegates?.find((d) => d.email === login);
@@ -36,13 +37,19 @@ function ConfirmDelegateValidateCodePage({route}: ConfirmDelegateValidateCodePag
     const [session] = useOnyx(ONYXKEYS.SESSION);
 
     useEffect(() => {
-        if (!currentDelegate || !!currentDelegate.pendingFields?.email || !!addDelegateErrors) {
+        if (!role || !currentDelegate || !!currentDelegate.pendingFields?.email || !!addDelegateErrors) {
             return;
         }
 
         // Dismiss modal on successful validateCode verification
         Navigation.goBack(ROUTES.SETTINGS_COPILOT);
     }, [login, currentDelegate, role, addDelegateErrors]);
+
+    if (!role) {
+        return <NotFoundPage onBackButtonPress={() => Navigation.goBack(ROUTES.SETTINGS_COPILOT)} />;
+    }
+
+    const primaryContact = getPrimaryContactMethod(account?.primaryLogin, session?.email);
 
     const clearError = () => {
         if (isEmptyObject(validateLoginError) && isEmptyObject(validateCodeAction?.errorFields)) {
@@ -58,10 +65,10 @@ function ConfirmDelegateValidateCodePage({route}: ConfirmDelegateValidateCodePag
             onClose={() => Navigation.goBack(ROUTES.SETTINGS_DELEGATE_CONFIRM.getRoute(login, role))}
             validateError={validateLoginError}
             title={translate('delegate.makeSureItIsYou')}
-            sendValidateCode={() => requestValidateCodeAction({reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.ADD_DELEGATE, reasonTargetEmail: login})}
+            sendValidateCode={() => requestValidateCodeAction({email: primaryContact, reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.ADD_DELEGATE, reasonTargetEmail: login})}
             validateCodeReasonCode={COMMON_CONST.VALIDATE_CODE_REASONS.ADD_DELEGATE}
             handleSubmitForm={(validateCode) => addDelegate({email: login, role, validateCode, delegatedAccess: account?.delegatedAccess})}
-            descriptionPrimary={translate('delegate.enterSecurityCode', account?.primaryLogin ?? session?.email ?? '')}
+            descriptionPrimary={translate('delegate.enterSecurityCode', primaryContact)}
         />
     );
 }

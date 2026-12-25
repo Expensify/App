@@ -1,3 +1,4 @@
+import AutoGrowHeightInputContainer from '@components/AutoGrowHeightInputContainer';
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
@@ -13,6 +14,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import {addErrorMessage} from '@libs/ErrorUtils';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
+import StringUtils from '@libs/StringUtils';
 import {getFieldRequiredErrors, isValidInputLength} from '@libs/ValidationUtils';
 
 import Navigation from '@navigation/Navigation';
@@ -27,7 +29,6 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 import INPUT_IDS from '@src/types/form/EditBankAccountNicknameForm';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import React from 'react';
 
@@ -35,14 +36,14 @@ type EditBankAccountNicknamePageProps = PlatformStackScreenProps<SettingsNavigat
 
 function EditBankAccountNicknamePage({route}: EditBankAccountNicknamePageProps) {
     const bankAccountID = Number(route.params.bankAccountID);
-    const [bankAccountList, bankAccountListMetadata] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
+    const [bankAccountList] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
     const bankAccount = bankAccountList?.[bankAccountID];
 
     // Match the name shown on the Wallet row, which falls back to the bank name when the title is a masked account number
     const defaultValue = bankAccount?.title?.includes(CONST.MASKED_PAN_PREFIX) ? bankAccount?.accountData?.additionalData?.bankName : bankAccount?.title;
 
     const {translate} = useLocalize();
-    const {inputCallbackRef} = useAutoFocusInput();
+    const {inputCallbackRef} = useAutoFocusInput(true);
     const styles = useThemeStyles();
 
     const submit = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.EDIT_BANK_ACCOUNT_NICKNAME_FORM>) => {
@@ -64,10 +65,6 @@ function EditBankAccountNicknamePage({route}: EditBankAccountNicknamePageProps) 
         return errors;
     };
 
-    if (isLoadingOnyxValue(bankAccountListMetadata)) {
-        return null;
-    }
-
     // Only open bank accounts can be renamed, matching Expensify Classic
     if (bankAccount?.accountData?.state !== CONST.BANK_ACCOUNT.STATE.OPEN) {
         return <NotFoundPage />;
@@ -85,23 +82,31 @@ function EditBankAccountNicknamePage({route}: EditBankAccountNicknamePageProps) 
             />
             <Text style={[styles.mh5, styles.mt3, styles.mb5]}>{translate('walletPage.editNicknameInstruction')}</Text>
             <FormProvider
+                shouldConstrainWebContentHeight
+                submitFlexEnabled={false}
                 formID={ONYXKEYS.FORMS.EDIT_BANK_ACCOUNT_NICKNAME_FORM}
                 submitButtonText={translate('common.save')}
-                onSubmit={submit}
+                onSubmit={(values) => submit({...values, [INPUT_IDS.NICKNAME]: StringUtils.lineBreaksToSpaces(values[INPUT_IDS.NICKNAME])})}
                 style={[styles.flex1, styles.mh5]}
                 enabledWhenOffline
-                validate={validate}
+                validate={(values) => validate({...values, [INPUT_IDS.NICKNAME]: StringUtils.lineBreaksToSpaces(values[INPUT_IDS.NICKNAME])})}
                 shouldHideFixErrorsAlert
             >
-                <InputWrapper
-                    InputComponent={TextInput}
-                    inputID={INPUT_IDS.NICKNAME}
-                    label={translate('walletPage.nickname')}
-                    aria-label={translate('walletPage.nickname')}
-                    role={CONST.ROLE.PRESENTATION}
-                    defaultValue={defaultValue}
-                    ref={inputCallbackRef}
-                />
+                <AutoGrowHeightInputContainer shouldKeepMinimumHeight>
+                    {(maxAutoGrowHeight) => (
+                        <InputWrapper
+                            InputComponent={TextInput}
+                            inputID={INPUT_IDS.NICKNAME}
+                            label={translate('walletPage.nickname')}
+                            aria-label={translate('walletPage.nickname')}
+                            role={CONST.ROLE.PRESENTATION}
+                            defaultValue={defaultValue}
+                            ref={inputCallbackRef}
+                            maxAutoGrowHeight={maxAutoGrowHeight}
+                            autoGrowSingleLine
+                        />
+                    )}
+                </AutoGrowHeightInputContainer>
             </FormProvider>
         </ScreenWrapper>
     );

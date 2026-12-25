@@ -4,7 +4,6 @@ import useMappedPolicies from '@hooks/useMappedPolicies';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import usePreferredPolicy from '@hooks/usePreferredPolicy';
-import useResponsiveLayout from '@hooks/useResponsiveLayout';
 
 import interceptAnonymousUser from '@libs/interceptAnonymousUser';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
@@ -26,13 +25,12 @@ import type {ImageContentFit} from 'expo-image';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import React from 'react';
+import Onyx from 'react-native-onyx';
 
 const ITEM_ID = CONST.FAB_MENU_ITEM_IDS.NEW_WORKSPACE;
 
 function NewWorkspaceMenuItem() {
-    const [session] = useOnyx(ONYXKEYS.SESSION);
     const {translate} = useLocalize();
-    const {shouldUseNarrowLayout} = useResponsiveLayout();
     const icons = useMemoizedLazyExpensifyIcons(['NewWorkspace']);
     const {isOffline} = useNetwork();
     const [isLoading = false] = useOnyx(ONYXKEYS.IS_LOADING_APP);
@@ -44,8 +42,15 @@ function NewWorkspaceMenuItem() {
 
     const isVisible = !isLoading && shouldShowNewWorkspaceButton;
 
+    const createWorkspace = async (menuHidden?: Promise<void>) => {
+        const session = await Onyx.get(ONYXKEYS.SESSION);
+        await menuHidden;
+        interceptAnonymousUser(() => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_CONFIRMATION.path)), session);
+    };
+
     return (
         <FABFocusableMenuItem
+            sentryLabel={CONST.SENTRY_LABEL.FAB_MENU.NEW_WORKSPACE}
             itemId={ITEM_ID}
             isVisible={isVisible}
             pressableTestID={CONST.SENTRY_LABEL.FAB_MENU.NEW_WORKSPACE}
@@ -56,8 +61,8 @@ function NewWorkspaceMenuItem() {
             iconHeight={variables.h40}
             title={translate('workspace.new.newWorkspace')}
             description={translate('workspace.new.getTheExpensifyCardAndMore')}
-            onPress={() => interceptAnonymousUser(() => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_CONFIRMATION.path)), session)}
-            shouldCallAfterModalHide={shouldUseNarrowLayout}
+            onPress={createWorkspace}
+            shouldPassMenuHidden
             shouldIgnoreCompactStyle
         />
     );

@@ -20,6 +20,7 @@ type ThemeColors = {
     border: Color;
     borderLighter: Color;
     borderFocus: Color;
+    borderSelected: Color;
     icon: Color;
     iconMenu: Color;
     iconHovered: Color;
@@ -108,11 +109,14 @@ type ThemeColors = {
     badgeDangerBG: Color;
     badgeSuccessText: Color;
     badgeDangerText: Color;
+    badgeInfoBG: Color;
+    badgeInfoText: Color;
     badgeAdHoc: Color;
     badgeAdHocHover: Color;
     badgeOfferBG: Color;
     badgeOfferText: Color;
     bordersBold: Color;
+    checkboxBorder: Color;
     buttonIcon: Color;
     mentionText: Color;
     mentionBG: Color;
@@ -136,7 +140,7 @@ type ThemeColors = {
     trialTimer: Color;
 
     reportStatusBadge: Record<
-        'draft' | 'outstanding' | 'paid' | 'approved' | 'closed' | 'deleted' | 'unreported',
+        'draft' | 'outstanding' | 'paid' | 'approved' | 'closed' | 'deleted' | 'unreported' | 'canceled',
         {
             backgroundColor: Color;
             textColor: Color;

@@ -5,6 +5,7 @@ import {PressableWithFeedback} from '@components/Pressable';
 import {useSearchResultsContext, useSearchSelectionActions} from '@components/Search/SearchContext';
 import Text from '@components/Text';
 
+import useExpenseTableEditMode from '@hooks/useExpenseTableEditMode';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import usePopoverPosition from '@hooks/usePopoverPosition';
@@ -24,11 +25,23 @@ type SearchSelectAllMenuProps = {
     totalItems: number;
     shouldShowTextButton: boolean;
     onAllCheckboxPress: () => void;
+
+    /** Renders the select-all checkbox, e.g. TableCheckbox in a table header so it reacts across the header's full height */
+    CheckboxComponent?: typeof Checkbox;
 };
 
-function SearchSelectAllMenu({isSelectAllChecked, isIndeterminate, selectedItemsLength, totalItems, shouldShowTextButton, onAllCheckboxPress}: SearchSelectAllMenuProps) {
+function SearchSelectAllMenu({
+    isSelectAllChecked,
+    isIndeterminate,
+    selectedItemsLength,
+    totalItems,
+    shouldShowTextButton,
+    onAllCheckboxPress,
+    CheckboxComponent = Checkbox,
+}: SearchSelectAllMenuProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
+    const {isActive: isTableEditActive} = useExpenseTableEditMode();
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['Checkmark', 'CheckSquare']);
     const {currentSearchResults} = useSearchResultsContext();
     const {selectAllMatchingItems} = useSearchSelectionActions();
@@ -52,8 +65,18 @@ function SearchSelectAllMenu({isSelectAllChecked, isIndeterminate, selectedItems
     };
 
     const selectAllMenuItems: PopoverMenuItem[] = [
-        {icon: expensifyIcons.Checkmark, text: translate('search.exportAll.selectAllOnThisPage'), onSelected: selectAllOnPage},
-        {icon: expensifyIcons.CheckSquare, text: translate('workspace.people.selectAll'), onSelected: selectAllMatching},
+        {
+            icon: expensifyIcons.Checkmark,
+            text: translate('search.exportAll.selectAllOnThisPage'),
+            onSelected: selectAllOnPage,
+            sentryLabel: CONST.SENTRY_LABEL.SEARCH.SELECT_ALL_MENU.SELECT_ALL_ON_PAGE,
+        },
+        {
+            icon: expensifyIcons.CheckSquare,
+            text: translate('workspace.people.selectAll'),
+            onSelected: selectAllMatching,
+            sentryLabel: CONST.SENTRY_LABEL.SEARCH.SELECT_ALL_MENU.SELECT_ALL_MATCHING,
+        },
     ];
 
     const showSelectAllMenu = () => {
@@ -94,20 +117,22 @@ function SearchSelectAllMenu({isSelectAllChecked, isIndeterminate, selectedItems
                 }}
                 enableEdgeToEdgeBottomSafeAreaPadding
             />
-            <Checkbox
+            <CheckboxComponent
                 ref={selectAllAnchorRef}
                 accessibilityLabel={translate('accessibilityHints.selectAllItems')}
                 isChecked={isSelectAllChecked}
                 isIndeterminate={isIndeterminate}
                 onPress={handleSelectAllPress}
-                disabled={totalItems === 0}
+                disabled={totalItems === 0 || isTableEditActive}
                 containerStyle={styles.m0}
+                style={styles.br1}
                 sentryLabel={CONST.SENTRY_LABEL.SEARCH.SELECT_ALL_CHECKBOX}
             />
             {shouldShowTextButton && (
                 <PressableWithFeedback
                     style={[styles.userSelectNone, styles.alignItemsCenter]}
                     onPress={handleSelectAllPress}
+                    disabled={isTableEditActive}
                     accessibilityLabel={translate('accessibilityHints.selectAllItems')}
                     role="button"
                     accessibilityState={{checked: isSelectAllChecked}}

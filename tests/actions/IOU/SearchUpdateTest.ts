@@ -6,6 +6,7 @@ import initOnyxDerivedValues from '@libs/actions/OnyxDerived';
 import '@libs/actions/IOU/MoneyRequest';
 import type * as PolicyUtils from '@libs/PolicyUtils';
 import type * as SearchQueryUtils from '@libs/SearchQueryUtils';
+import * as SearchSuggestionUtils from '@libs/SearchSuggestionUtils';
 import {isTransactionMatchWithGroupItem} from '@libs/SearchUIUtils';
 import {hasMissingSmartscanFields} from '@libs/TransactionUtils';
 
@@ -17,12 +18,13 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {Policy, Report, Transaction} from '@src/types/onyx';
 import type {SearchResultDataType} from '@src/types/onyx/SearchResults';
 
-import type {OnyxEntry} from 'react-native-onyx';
+import type {OnyxEntry, OnyxUpdate} from 'react-native-onyx';
 
 /* eslint-disable @typescript-eslint/no-unsafe-assignment */
 import Onyx from 'react-native-onyx';
 
 import currencyList from '../../unit/currencyList.json';
+import createRandomPolicy from '../../utils/collections/policies';
 import {createRandomReport} from '../../utils/collections/reports';
 import createRandomTransaction from '../../utils/collections/transaction';
 import createMock from '../../utils/createMock';
@@ -123,6 +125,70 @@ describe('actions/IOU', () => {
     });
 
     describe('shouldOptimisticallyUpdateSearch', () => {
+        it.each([
+            ['merchant:Unique', true],
+            ['merchant:unique', true],
+            ['merchant:Other', false],
+            ['merchant="Unique merchant"', true],
+            ['merchant=Unique', false],
+            ['merchant!=Other', true],
+            ['merchant!="Unique merchant"', false],
+            ['merchant:Other,Unique', true],
+            ['merchant:Other,Elsewhere', false],
+            ['merchant!="Unique merchant",Other', false],
+            ['merchant!=Other,Elsewhere', true],
+            ['merchant:Unique merchant:merchant', true],
+            ['merchant:Unique merchant:Other', false],
+            [`merchant:Unique from:${RORY_ACCOUNT_ID} footer-currency:EUR`, true],
+            ['merchant:Unique category:Travel', false],
+            ['merchant:Unique policyID:other', false],
+            ['merchant:Unique status:paid', false],
+        ])('evaluates merchant filters before inserting optimistic expenses: %s', (filters, expected) => {
+            // Given a pending expense and the actual parsed merchant query, including its operators and clause groups
+            const transaction = {...createRandomTransaction(1), merchant: 'Unique merchant', modifiedMerchant: undefined};
+            const queryJSON = buildSearchQueryJSON(`type:expense ${filters}`);
+            if (!queryJSON) {
+                throw new Error('Expected a valid merchant query');
+            }
+
+            // When deciding whether to insert the expense without waiting for the server
+            const shouldUpdate = shouldOptimisticallyUpdateSearch(queryJSON, undefined, false, RORY_ACCOUNT_ID, transaction);
+
+            // Then matching merchants are admitted without bypassing other restrictive filters
+            expect(shouldUpdate).toBe(expected);
+        });
+
+        it('inserts an expense on a Submitted and Closed report into the Done search', () => {
+            // Given a report that a canceled payment on a policy with optional approval left Submitted and Closed
+            const queryJSON = buildSearchQueryJSON('type:expense status:done');
+            if (!queryJSON) {
+                throw new Error('Expected a valid status query');
+            }
+            const iouReport = {...createRandomReport(1, undefined), stateNum: CONST.REPORT.STATE_NUM.SUBMITTED, statusNum: CONST.REPORT.STATUS_NUM.CLOSED};
+
+            // When deciding whether to insert an expense on that report without waiting for the server
+            const shouldUpdate = shouldOptimisticallyUpdateSearch(queryJSON, iouReport, false, RORY_ACCOUNT_ID);
+
+            // Then it is inserted, because the server returns Submitted and Closed reports for status:done
+            expect(shouldUpdate).toBe(true);
+        });
+
+        it('matches the edited merchant and requires a transaction to evaluate merchant filters', () => {
+            // Given a transaction whose merchant was edited to match the active filter
+            const queryJSON = buildSearchQueryJSON('type:expense merchant:Unique');
+            if (!queryJSON) {
+                throw new Error('Expected a valid merchant query');
+            }
+            const transaction = {...createRandomTransaction(1), merchant: 'Other', modifiedMerchant: 'Unique'};
+
+            // When evaluating the edited merchant rather than its original value
+            const shouldUpdate = shouldOptimisticallyUpdateSearch(queryJSON, undefined, false, RORY_ACCOUNT_ID, transaction);
+
+            // Then the edit matches, while an unknown transaction is not inserted
+            expect(shouldUpdate).toBe(true);
+            expect(shouldOptimisticallyUpdateSearch(queryJSON, undefined, false, RORY_ACCOUNT_ID)).toBe(false);
+        });
+
         it('puts a new expense on "My expenses" even when the query carries a Spend footer selection', () => {
             const transaction = {...createRandomTransaction(1)};
             const iouReport: Report = {
@@ -138,17 +204,17 @@ describe('actions/IOU', () => {
 
             // Then a footer selection alongside it changes nothing: it picks which figures the footer prints, it does
             // not narrow the rows, and offline the server's answer never comes to correct the list
-            const withFooterCurrency = buildSearchQueryJSON(`type:expense from:${RORY_ACCOUNT_ID} footerCurrency:EUR`);
+            const withFooterCurrency = buildSearchQueryJSON(`type:expense from:${RORY_ACCOUNT_ID} footer-currency:EUR`);
             expect(withFooterCurrency && shouldOptimisticallyUpdateSearch(withFooterCurrency, iouReport, false, RORY_ACCOUNT_ID, transaction)).toBeTruthy();
 
-            const withEveryFooterSelection = buildSearchQueryJSON(`type:expense from:${RORY_ACCOUNT_ID} footerCount:reports footerTotal:billable footerCurrency:EUR`);
+            const withEveryFooterSelection = buildSearchQueryJSON(`type:expense from:${RORY_ACCOUNT_ID} footer-count:reports footer-total:billable footer-currency:EUR`);
             expect(withEveryFooterSelection && shouldOptimisticallyUpdateSearch(withEveryFooterSelection, iouReport, false, RORY_ACCOUNT_ID, transaction)).toBeTruthy();
 
             // While a filter that does narrow the rows still keeps the expense off the list
-            const someoneElsesExpenses = buildSearchQueryJSON(`type:expense from:${RORY_ACCOUNT_ID + 1} footerCurrency:EUR`);
+            const someoneElsesExpenses = buildSearchQueryJSON(`type:expense from:${RORY_ACCOUNT_ID + 1} footer-currency:EUR`);
             expect(someoneElsesExpenses && shouldOptimisticallyUpdateSearch(someoneElsesExpenses, iouReport, false, RORY_ACCOUNT_ID, transaction)).toBeFalsy();
 
-            const narrowedByCategory = buildSearchQueryJSON(`type:expense from:${RORY_ACCOUNT_ID} category:Travel footerCurrency:EUR`);
+            const narrowedByCategory = buildSearchQueryJSON(`type:expense from:${RORY_ACCOUNT_ID} category:Travel footer-currency:EUR`);
             expect(narrowedByCategory && shouldOptimisticallyUpdateSearch(narrowedByCategory, iouReport, false, RORY_ACCOUNT_ID, transaction)).toBeFalsy();
         });
 
@@ -163,7 +229,7 @@ describe('actions/IOU', () => {
 
             // Given the current user's drafts, which pairs the "from" filter with a status
             const myDrafts = buildSearchQueryJSON(`type:expense from:${RORY_ACCOUNT_ID} status:drafts`);
-            const myDraftsWithFooterSelection = buildSearchQueryJSON(`type:expense from:${RORY_ACCOUNT_ID} status:drafts footerCurrency:EUR`);
+            const myDraftsWithFooterSelection = buildSearchQueryJSON(`type:expense from:${RORY_ACCOUNT_ID} status:drafts footer-currency:EUR`);
 
             // Then neither gets a new expense inserted: the footer keys are ignored, and nothing else is widened
             expect(myDrafts && shouldOptimisticallyUpdateSearch(myDrafts, iouReport, false, RORY_ACCOUNT_ID, transaction)).toBeFalsy();
@@ -576,6 +642,60 @@ describe('actions/IOU', () => {
     });
 
     describe('getSearchOnyxUpdate', () => {
+        it.each([
+            ['Unique', true],
+            ['Other', false],
+        ])('writes only the matching merchant snapshot before a server response: %s', (merchant, expected) => {
+            // Given an active merchant search with no server snapshot yet
+            const queryJSON = buildSearchQueryJSON('type:expense merchant:Unique');
+            if (!queryJSON) {
+                throw new Error('Expected a valid merchant query');
+            }
+            jest.mocked(getCurrentSearchQueryJSON).mockReturnValueOnce(queryJSON);
+            const transaction = {...createRandomTransaction(1), merchant, modifiedMerchant: undefined};
+
+            // When the expense creation builds its optimistic data, including while offline
+            const result = getSearchOnyxUpdate({
+                transaction,
+                participant: {accountID: 42, login: 'test@test.com'},
+                transactionThreadReportID: undefined,
+                isInvoice: false,
+            });
+            const update = result?.optimisticData?.find((entry) => entry.key === `${ONYXKEYS.COLLECTION.SNAPSHOT}${queryJSON.hash}`);
+
+            // Then only a matching expense is inserted, with the hash needed to render immediately
+            expect(!!update).toBe(expected);
+            if (expected) {
+                expect(update?.value).toHaveProperty(`data.${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}.merchant`, merchant);
+                expect(update?.value).toHaveProperty('search.hash', queryJSON.hash);
+            }
+        });
+
+        it('records access for every snapshot it writes, in the same batch as the snapshots', () => {
+            // Given an active merchant search the new expense matches
+            const queryJSON = buildSearchQueryJSON('type:expense merchant:Unique');
+            if (!queryJSON) {
+                throw new Error('Expected a valid merchant query');
+            }
+            jest.mocked(getCurrentSearchQueryJSON).mockReturnValueOnce(queryJSON);
+
+            // When the expense creation builds its optimistic data
+            const result = getSearchOnyxUpdate({
+                transaction: {...createRandomTransaction(1), merchant: 'Unique', modifiedMerchant: undefined},
+                participant: {accountID: 42, login: 'test@test.com'},
+                transactionThreadReportID: undefined,
+                isInvoice: false,
+            });
+
+            // Then each written snapshot gets an access record applied with it, so one evicted before the deferred write lands is still tracked
+            const writtenHashes = (result?.optimisticData ?? [])
+                .filter((update) => update.key.startsWith(ONYXKEYS.COLLECTION.SNAPSHOT))
+                .map((update) => update.key.slice(ONYXKEYS.COLLECTION.SNAPSHOT.length));
+            const accessUpdate = result?.optimisticData?.find((update) => update.key === ONYXKEYS.SEARCH_SNAPSHOT_ACCESS);
+            expect(writtenHashes).toContain(String(queryJSON.hash));
+            expect(Object.keys(accessUpdate?.value ?? {}).sort()).toEqual(writtenHashes.sort());
+        });
+
         it('returns undefined when the participant has no accountID', () => {
             const result = getSearchOnyxUpdate({
                 transaction: {...createRandomTransaction(1)},
@@ -875,7 +995,7 @@ describe('actions/IOU', () => {
             if (!snapshotTransaction) {
                 return;
             }
-            const monthGroup = createMock<TransactionMonthGroupListItemType>({groupedBy: CONST.SEARCH.GROUP_BY.MONTH, year: 2026, month: 9});
+            const monthGroup = createMock<TransactionMonthGroupListItemType>({groupedBy: CONST.SEARCH.GROUP_BY.MONTH, year: 2026, month: 9, transactions: []});
             expect(isTransactionMatchWithGroupItem(snapshotTransaction, monthGroup, CONST.SEARCH.GROUP_BY.MONTH)).toBe(true);
         });
 
@@ -885,6 +1005,35 @@ describe('actions/IOU', () => {
             const {update, transactionKey} = getSnapshotUpdateForModifiedMerchant('Edited Merchant');
             expect(update).toBeDefined();
             expect(update?.value).toHaveProperty(['data', transactionKey, 'modifiedMerchant'], 'Edited Merchant');
+        });
+
+        it('writes the given current user details as the sender in the snapshot', () => {
+            // Given an expense search and current user details whose display name and avatar differ from the stored personal details
+            jest.mocked(getCurrentSearchQueryJSON).mockReturnValueOnce(buildSearchQueryJSON('type:expense'));
+            const transaction = createRandomTransaction(1);
+            const currentUserPersonalDetails = {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL, displayName: 'Rory Given', avatar: 'https://example.com/rory.png'};
+
+            // When the search update is built for an expense from Rory to another user
+            const result = getSearchOnyxUpdate({
+                transaction,
+                participant: {accountID: RORY_ACCOUNT_ID + 1, login: 'other@expensifail.com'},
+                iouReport: undefined,
+                iouAction: undefined,
+                policy: undefined,
+                transactionThreadReportID: undefined,
+                isFromOneTransactionReport: false,
+                isInvoice: false,
+                currentUserPersonalDetails,
+            });
+
+            // Then the snapshot lists Rory with the given display name, avatar and login
+            const snapshotUpdate = result?.optimisticData?.find((update) => String(update.key).startsWith(ONYXKEYS.COLLECTION.SNAPSHOT));
+            expect(snapshotUpdate?.value).toHaveProperty(['data', ONYXKEYS.PERSONAL_DETAILS_LIST, String(RORY_ACCOUNT_ID)], {
+                accountID: RORY_ACCOUNT_ID,
+                avatar: 'https://example.com/rory.png',
+                displayName: 'Rory Given',
+                login: RORY_EMAIL,
+            });
         });
 
         it('writes the money-request action under the self-DM chat when there is no iouReport', () => {
@@ -1180,6 +1329,310 @@ describe('actions/IOU', () => {
             const optimisticKeys = result?.optimisticData?.map((update) => update.key) ?? [];
             expect(optimisticKeys).toContain(`${ONYXKEYS.COLLECTION.SNAPSHOT}${fromMeHash}`);
             expect(optimisticKeys).not.toContain(`${ONYXKEYS.COLLECTION.SNAPSHOT}${unrecordedHash}`);
+        });
+
+        it('deduplicates policy writes per distinct snapshot hash in a batch while preserving byte-identical final snapshots across fresh and stale policies', async () => {
+            // Given two matching loaded snapshots (one already holding a stale policy, one with no policy yet)
+            jest.mocked(buildCannedSearchQuery).mockReturnValue('');
+            const actualSearchQueryUtils = jest.requireActual<typeof SearchQueryUtils>('@src/libs/SearchQueryUtils');
+            const expensesQuery = 'type:expense sortBy:date sortOrder:desc';
+            const fromMeQuery = `type:expense from:${RORY_ACCOUNT_ID} sortBy:date sortOrder:desc`;
+            const expensesQueryJSON = actualSearchQueryUtils.buildSearchQueryJSON(expensesQuery);
+            const fromMeQueryJSON = actualSearchQueryUtils.buildSearchQueryJSON(fromMeQuery);
+            if (!expensesQueryJSON || !fromMeQueryJSON) {
+                throw new Error('Failed to build test search queries');
+            }
+
+            const policyID = 'policy-batch-1';
+            const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${policyID}` as const;
+            const stalePolicy: Policy = {
+                ...createRandomPolicy(1),
+                id: policyID,
+                name: 'Stale Workspace Name',
+            };
+            const freshPolicy: Policy = {
+                ...createRandomPolicy(2),
+                id: policyID,
+                name: 'Fresh Xero Workspace',
+            };
+            const report: Report = {
+                ...createRandomReport(101, undefined),
+                reportID: 'report-101',
+                policyID,
+                type: CONST.REPORT.TYPE.EXPENSE,
+                stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+                currency: CONST.CURRENCY.USD,
+            };
+            const transactions: Transaction[] = [1, 2, 3].map((idx) => ({
+                ...createRandomTransaction(idx),
+                transactionID: `tx-batch-${idx}`,
+                reportID: report.reportID,
+                merchant: `Vendor ${idx}`,
+                amount: -1000 * idx,
+                currency: CONST.CURRENCY.USD,
+            }));
+
+            const expensesSnapKey = `${ONYXKEYS.COLLECTION.SNAPSHOT}${expensesQueryJSON.hash}` as const;
+            const fromMeSnapKey = `${ONYXKEYS.COLLECTION.SNAPSHOT}${fromMeQueryJSON.hash}` as const;
+            const seedSnapshots = async () => {
+                await Onyx.clear();
+                await Onyx.set(ONYXKEYS.SESSION, {email: RORY_EMAIL, accountID: RORY_ACCOUNT_ID});
+                await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {[RORY_ACCOUNT_ID]: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL, displayName: 'Rory'}});
+                await Onyx.merge(expensesSnapKey, {
+                    search: {hash: expensesQueryJSON.hash, type: expensesQueryJSON.type, inputQuery: expensesQuery},
+                    data: {[policyKey]: stalePolicy},
+                });
+                await Onyx.merge(fromMeSnapKey, {
+                    search: {hash: fromMeQueryJSON.hash, type: fromMeQueryJSON.type, inputQuery: fromMeQuery},
+                    data: {},
+                });
+                await waitForBatchedUpdates();
+            };
+
+            // First run standalone (unbatched) calls to capture the reference final Onyx snapshots
+            await seedSnapshots();
+            const unbatchedUpdates: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.SNAPSHOT | typeof ONYXKEYS.SEARCH_SNAPSHOT_ACCESS>> = [];
+            for (const tx of transactions) {
+                jest.mocked(getCurrentSearchQueryJSON).mockReturnValueOnce(expensesQueryJSON);
+                const unbatched = getSearchOnyxUpdate({
+                    transaction: tx,
+                    participant: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
+                    iouReport: report,
+                    policy: freshPolicy,
+                    transactionThreadReportID: undefined,
+                });
+                // Standalone calls always preserve policy on every snapshot update
+                expect(unbatched?.optimisticData.find((u) => u.key === expensesSnapKey)?.value).toHaveProperty(['data', policyKey], freshPolicy);
+                expect(unbatched?.optimisticData.find((u) => u.key === fromMeSnapKey)?.value).toHaveProperty(['data', policyKey], freshPolicy);
+                if (unbatched?.optimisticData) {
+                    unbatchedUpdates.push(...unbatched.optimisticData);
+                }
+            }
+            await Onyx.update(unbatchedUpdates);
+            await waitForBatchedUpdates();
+            const expectedExpensesSnap = await getOnyxValue(expensesSnapKey);
+            const expectedFromMeSnap = await getOnyxValue(fromMeSnapKey);
+
+            await seedSnapshots();
+            const writtenSnapshotPolicyKeys = new Set<string>();
+            const batchedUpdates: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.SNAPSHOT | typeof ONYXKEYS.SEARCH_SNAPSHOT_ACCESS>> = [];
+            for (const tx of transactions) {
+                jest.mocked(getCurrentSearchQueryJSON).mockReturnValueOnce(expensesQueryJSON);
+                const batched = getSearchOnyxUpdate({
+                    transaction: tx,
+                    participant: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
+                    iouReport: report,
+                    policy: freshPolicy,
+                    transactionThreadReportID: undefined,
+                    writtenSnapshotPolicyKeys,
+                });
+                if (batched?.optimisticData) {
+                    batchedUpdates.push(...batched.optimisticData);
+                }
+            }
+
+            // Policy should appear exactly once per distinct snapshot hash (2 total, not 6)
+            const hasPolicyInUpdate = (update: OnyxUpdate<typeof ONYXKEYS.COLLECTION.SNAPSHOT | typeof ONYXKEYS.SEARCH_SNAPSHOT_ACCESS>, targetKey: string): boolean => {
+                if (update.key !== targetKey || !update.value || typeof update.value !== 'object' || !('data' in update.value)) {
+                    return false;
+                }
+                const updateData = update.value.data;
+                return !!updateData && typeof updateData === 'object' && policyKey in updateData;
+            };
+            const updatesWithPolicyForExpenses = batchedUpdates.filter((u) => hasPolicyInUpdate(u, expensesSnapKey));
+            const updatesWithPolicyForFromMe = batchedUpdates.filter((u) => hasPolicyInUpdate(u, fromMeSnapKey));
+            expect(updatesWithPolicyForExpenses).toHaveLength(1);
+            expect(updatesWithPolicyForFromMe).toHaveLength(1);
+
+            await Onyx.update(batchedUpdates);
+            await waitForBatchedUpdates();
+
+            const actualExpensesSnap = await getOnyxValue(expensesSnapKey);
+            const actualFromMeSnap = await getOnyxValue(fromMeSnapKey);
+            expect(actualExpensesSnap).toEqual(expectedExpensesSnap);
+            expect(actualFromMeSnap).toEqual(expectedFromMeSnap);
+            expect(actualExpensesSnap?.data?.[policyKey]).toEqual(freshPolicy);
+            expect(actualFromMeSnap?.data?.[policyKey]).toEqual(freshPolicy);
+
+            // A snapshot can contain expenses from more than one workspace.
+            const otherPolicy = {...freshPolicy, id: 'policy-batch-2'};
+            jest.mocked(getCurrentSearchQueryJSON).mockReturnValueOnce(expensesQueryJSON);
+            const otherUpdate = getSearchOnyxUpdate({
+                transaction: {...createRandomTransaction(4), reportID: report.reportID},
+                participant: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
+                iouReport: {...report, policyID: otherPolicy.id},
+                policy: otherPolicy,
+                transactionThreadReportID: undefined,
+                writtenSnapshotPolicyKeys,
+            });
+            expect(otherUpdate?.optimisticData.find((update) => update.key === expensesSnapKey)?.value).toHaveProperty(
+                ['data', `${ONYXKEYS.COLLECTION.POLICY}${otherPolicy.id}`],
+                otherPolicy,
+            );
+        });
+
+        it('still writes policy to a late-matching merchant-filtered snapshot on its first matching transaction in a batch', async () => {
+            jest.mocked(buildCannedSearchQuery).mockReturnValue('');
+            const actualSearchQueryUtils = jest.requireActual<typeof SearchQueryUtils>('@src/libs/SearchQueryUtils');
+            const allQuery = 'type:expense sortBy:date sortOrder:desc';
+            const coffeeQuery = 'type:expense merchant:Coffee sortBy:date sortOrder:desc';
+            const allQueryJSON = actualSearchQueryUtils.buildSearchQueryJSON(allQuery);
+            const coffeeQueryJSON = actualSearchQueryUtils.buildSearchQueryJSON(coffeeQuery);
+            if (!allQueryJSON || !coffeeQueryJSON) {
+                throw new Error('Failed to build merchant filter queries');
+            }
+
+            const policyID = 'policy-merchant-1';
+            const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${policyID}` as const;
+            const policy: Policy = {...createRandomPolicy(3), id: policyID, name: 'Merchant Workspace'};
+            const report: Report = {
+                ...createRandomReport(102, undefined),
+                reportID: 'report-102',
+                policyID,
+                type: CONST.REPORT.TYPE.EXPENSE,
+                stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+            };
+
+            const allSnapKey = `${ONYXKEYS.COLLECTION.SNAPSHOT}${allQueryJSON.hash}` as const;
+            const coffeeSnapKey = `${ONYXKEYS.COLLECTION.SNAPSHOT}${coffeeQueryJSON.hash}` as const;
+            await Onyx.merge(allSnapKey, {search: {hash: allQueryJSON.hash, type: allQueryJSON.type, inputQuery: allQuery}, data: {}});
+            await Onyx.merge(coffeeSnapKey, {search: {hash: coffeeQueryJSON.hash, type: coffeeQueryJSON.type, inputQuery: coffeeQuery}, data: {}});
+            await waitForBatchedUpdates();
+
+            const writtenSnapshotPolicyKeys = new Set<string>();
+
+            // Expense #1 does NOT match merchant:Coffee, so only allSnapKey receives policy
+            jest.mocked(getCurrentSearchQueryJSON).mockReturnValueOnce(allQueryJSON);
+            const firstResult = getSearchOnyxUpdate({
+                transaction: {...createRandomTransaction(1), transactionID: 'tx-flight', reportID: report.reportID, merchant: 'Delta Air', modifiedMerchant: undefined},
+                participant: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
+                iouReport: report,
+                policy,
+                transactionThreadReportID: undefined,
+                writtenSnapshotPolicyKeys,
+            });
+            expect(firstResult?.optimisticData.find((u) => u.key === allSnapKey)?.value).toHaveProperty(['data', policyKey], policy);
+            expect(firstResult?.optimisticData.find((u) => u.key === coffeeSnapKey)).toBeUndefined();
+
+            // Expense #2 matches merchant:Coffee for the FIRST time, so coffeeSnapKey MUST still receive policy while allSnapKey omits it
+            jest.mocked(getCurrentSearchQueryJSON).mockReturnValueOnce(allQueryJSON);
+            const secondResult = getSearchOnyxUpdate({
+                transaction: {...createRandomTransaction(2), transactionID: 'tx-coffee', reportID: report.reportID, merchant: 'Blue Bottle Coffee', modifiedMerchant: undefined},
+                participant: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
+                iouReport: report,
+                policy,
+                transactionThreadReportID: undefined,
+                writtenSnapshotPolicyKeys,
+            });
+            const secondAllUpdate = secondResult?.optimisticData.find((u) => u.key === allSnapKey);
+            const secondCoffeeUpdate = secondResult?.optimisticData.find((u) => u.key === coffeeSnapKey);
+            expect(secondAllUpdate?.value).not.toHaveProperty(['data', policyKey]);
+            expect(secondCoffeeUpdate?.value).toHaveProperty(['data', policyKey], policy);
+        });
+
+        it('writes policy once to both parent and child snapshots for groupBy:from queries in a batch', async () => {
+            jest.mocked(buildCannedSearchQuery).mockReturnValue('');
+            const actualSearchQueryUtils = jest.requireActual<typeof SearchQueryUtils>('@src/libs/SearchQueryUtils');
+            const groupedQuery = 'type:expense groupBy:from';
+            const groupedQueryJSON = actualSearchQueryUtils.buildSearchQueryJSON(groupedQuery);
+            if (!groupedQueryJSON) {
+                throw new Error('Failed to build grouped query');
+            }
+            const childQueryJSON = actualSearchQueryUtils.buildSearchQueryJSON(
+                actualSearchQueryUtils.buildSearchQueryString({
+                    ...groupedQueryJSON,
+                    groupBy: undefined,
+                    limit: undefined,
+                    flatFilters: [
+                        {
+                            key: CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM,
+                            filters: [{operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, value: RORY_ACCOUNT_ID}],
+                        },
+                    ],
+                }),
+            );
+            if (!childQueryJSON) {
+                throw new Error('Failed to build grouped child query');
+            }
+
+            const policyID = 'policy-grouped-1';
+            const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${policyID}` as const;
+            const policy: Policy = {...createRandomPolicy(4), id: policyID, name: 'Grouped Workspace'};
+            const report: Report = {
+                ...createRandomReport(103, undefined),
+                reportID: 'report-103',
+                policyID,
+                type: CONST.REPORT.TYPE.EXPENSE,
+                stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+                currency: CONST.CURRENCY.USD,
+            };
+
+            const parentSnapKey = `${ONYXKEYS.COLLECTION.SNAPSHOT}${groupedQueryJSON.hash}` as const;
+            const childSnapKey = `${ONYXKEYS.COLLECTION.SNAPSHOT}${childQueryJSON.hash}` as const;
+            const groupKey = `${CONST.SEARCH.GROUP_PREFIX}${RORY_ACCOUNT_ID}` as const;
+
+            await Onyx.merge(parentSnapKey, {
+                search: {hash: groupedQueryJSON.hash, type: groupedQueryJSON.type, inputQuery: groupedQuery},
+                data: {[groupKey]: {accountID: RORY_ACCOUNT_ID, count: 0, total: 0, currency: CONST.CURRENCY.USD}},
+            });
+            await waitForBatchedUpdates();
+
+            const writtenSnapshotPolicyKeys = new Set<string>();
+
+            // Expense #1 writes policy to BOTH parent grouped snapshot and per-member child snapshot
+            jest.mocked(getCurrentSearchQueryJSON).mockReturnValueOnce(groupedQueryJSON);
+            const res1 = getSearchOnyxUpdate({
+                transaction: {...createRandomTransaction(1), transactionID: 'tx-g1', reportID: report.reportID, amount: -2500, currency: CONST.CURRENCY.USD},
+                participant: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
+                iouReport: report,
+                policy,
+                transactionThreadReportID: undefined,
+                writtenSnapshotPolicyKeys,
+            });
+            expect(res1?.optimisticData.find((u) => u.key === parentSnapKey)?.value).toHaveProperty(['data', policyKey], policy);
+            expect(res1?.optimisticData.find((u) => u.key === childSnapKey)?.value).toHaveProperty(['data', policyKey], policy);
+
+            // Expense #2 omits policy on BOTH parent and child snapshots, while still passing full policy for group totals
+            jest.mocked(getCurrentSearchQueryJSON).mockReturnValueOnce(groupedQueryJSON);
+            const res2 = getSearchOnyxUpdate({
+                transaction: {...createRandomTransaction(2), transactionID: 'tx-g2', reportID: report.reportID, amount: -3500, currency: CONST.CURRENCY.USD},
+                participant: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
+                iouReport: report,
+                policy,
+                transactionThreadReportID: undefined,
+                writtenSnapshotPolicyKeys,
+            });
+            expect(res2?.optimisticData.find((u) => u.key === parentSnapKey)?.value).not.toHaveProperty(['data', policyKey]);
+            expect(res2?.optimisticData.find((u) => u.key === childSnapKey)?.value).not.toHaveProperty(['data', policyKey]);
+            expect(res2?.optimisticData.find((u) => u.key === parentSnapKey)?.value).toHaveProperty(['data', groupKey, 'total'], 3500);
+        });
+
+        it('skips suggested searches for unrestricted and current user queries', () => {
+            const suggestedSpy = jest.spyOn(SearchSuggestionUtils, 'getSuggestedSearches');
+            const actualSearchQueryUtils = jest.requireActual<typeof SearchQueryUtils>('@src/libs/SearchQueryUtils');
+            const expensesQueryJSON = actualSearchQueryUtils.buildSearchQueryJSON('type:expense sortBy:date sortOrder:desc');
+            const fromMeQueryJSON = actualSearchQueryUtils.buildSearchQueryJSON(`type:expense from:${RORY_ACCOUNT_ID} sortBy:date sortOrder:desc`);
+            if (!expensesQueryJSON || !fromMeQueryJSON) {
+                throw new Error('Failed to build common search queries');
+            }
+
+            const report: Report = {
+                ...createRandomReport(104, undefined),
+                reportID: 'report-104',
+                type: CONST.REPORT.TYPE.EXPENSE,
+                stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+            };
+            const tx: Transaction = {...createRandomTransaction(1), reportID: report.reportID, reimbursable: true};
+
+            suggestedSpy.mockClear();
+            expect(shouldOptimisticallyUpdateSearch(expensesQueryJSON, report, false, RORY_ACCOUNT_ID, tx)).toBe(true);
+            expect(shouldOptimisticallyUpdateSearch(fromMeQueryJSON, report, false, RORY_ACCOUNT_ID, tx)).toBe(true);
+            expect(suggestedSpy).not.toHaveBeenCalled();
+            suggestedSpy.mockRestore();
         });
     });
 

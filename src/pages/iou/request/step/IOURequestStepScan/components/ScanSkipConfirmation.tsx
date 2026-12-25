@@ -12,6 +12,7 @@ import useOnyx from '@hooks/useOnyx';
 import useOptimisticDraftTransactions from '@hooks/useOptimisticDraftTransactions';
 import useParticipantsPolicyTags from '@hooks/useParticipantsPolicyTags';
 import usePermissions from '@hooks/usePermissions';
+import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
 import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
 import usePolicy from '@hooks/usePolicy';
 import usePolicyForMovingExpenses from '@hooks/usePolicyForMovingExpenses';
@@ -40,6 +41,7 @@ import hasLocationPermission from '@pages/iou/request/step/IOURequestStepScan/Lo
 import type {ReceiptFile} from '@pages/iou/request/step/IOURequestStepScan/types';
 import buildReceiptFiles from '@pages/iou/request/step/IOURequestStepScan/utils/buildReceiptFiles';
 import getFileSource from '@pages/iou/request/step/IOURequestStepScan/utils/getFileSource';
+import type {ScanTransactionKey} from '@pages/iou/request/step/IOURequestStepScan/utils/getScanStepTransactionKey';
 import useScanFileReadabilityCheck from '@pages/iou/request/step/IOURequestStepScan/utils/useScanFileReadabilityCheck';
 import {resolveChatTargetForScan} from '@pages/iou/request/step/resolveChatTarget';
 
@@ -48,7 +50,6 @@ import type {IOUAction, IOUType} from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {validTransactionDraftIDsSelector, validTransactionDraftsSelector} from '@src/selectors/TransactionDraft';
 import type {Report} from '@src/types/onyx';
-import type Transaction from '@src/types/onyx/Transaction';
 import type {Receipt} from '@src/types/onyx/Transaction';
 import type {FileObject} from '@src/types/utils/Attachment';
 
@@ -56,6 +57,7 @@ import type {OnyxEntry} from 'react-native-onyx';
 
 import {hasSeenTourSelector} from '@selectors/Onboarding';
 import React, {useState} from 'react';
+import Onyx from 'react-native-onyx';
 
 import Camera from './Camera';
 import {useMultiScanActions, useMultiScanState} from './MultiScanContext';
@@ -66,7 +68,8 @@ type ScanSkipConfirmationProps = WithCurrentUserPersonalDetailsProps & {
     iouType: IOUType;
     reportID: string;
     transactionID: string;
-    transaction: OnyxEntry<Transaction>;
+    /** Onyx key of the expense. This variant subscribes to all of it, since it never opens the confirmation page */
+    transactionKey: ScanTransactionKey;
     backToReport: string | undefined;
 };
 
@@ -75,7 +78,9 @@ type ScanSkipConfirmationProps = WithCurrentUserPersonalDetailsProps & {
  * Handles GPS permission flow, split bills, and direct submission.
  * Most complex variant with the most Onyx subscriptions.
  */
-function ScanSkipConfirmation({report, action, iouType, reportID, transactionID, transaction, backToReport, currentUserPersonalDetails}: ScanSkipConfirmationProps) {
+function ScanSkipConfirmation({report, action, iouType, reportID, transactionID, transactionKey, backToReport, currentUserPersonalDetails}: ScanSkipConfirmationProps) {
+    // This variant creates the expense without opening the confirmation page, so nothing mounts on top of it when a receipt is written
+    const [transaction] = useOnyx(transactionKey);
     const policy = usePolicy(report?.policyID);
     const {policyForMovingExpenses} = usePolicyForMovingExpenses();
     const isArchived = useReportIsArchived(report?.reportID);
@@ -87,23 +92,16 @@ function ScanSkipConfirmation({report, action, iouType, reportID, transactionID,
     const isASAPSubmitBetaEnabled = isBetaEnabled(CONST.BETAS.ASAP_SUBMIT);
 
     const [personalDetails] = useAllPersonalDetails();
-    const [quickAction] = useOnyx(ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE);
-    const [policyRecentlyUsedCurrencies] = useOnyx(ONYXKEYS.RECENTLY_USED_CURRENCIES);
     const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
-    const [activePolicyID] = useOnyx(ONYXKEYS.NVP_ACTIVE_POLICY_ID);
-    const [isSelfTourViewed = false] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {selector: hasSeenTourSelector});
     const [transactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
-    const [recentWaypoints] = useOnyx(ONYXKEYS.NVP_RECENT_WAYPOINTS);
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
-    const [conciergeChat] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
+    const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
     const reportIDToCheck = isMoneyRequestReportReportUtils(report) ? report?.chatReportID : report?.reportID;
     const [reportDraft] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_DRAFT}${reportIDToCheck}`);
-    const [allTransactionDrafts] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_DRAFT, {selector: validTransactionDraftsSelector});
     const [draftTransactionIDs] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_DRAFT, {
         selector: validTransactionDraftIDsSelector,
     });
-    const [userLocation] = useOnyx(ONYXKEYS.USER_LOCATION);
     const isTrackIntentUser = isTrackOnboardingChoice(introSelected?.choice);
     const {isOffline} = useNetwork();
     const isLookingAroundUser = isLookingAroundSearchRoutingActive(introSelected?.choice === CONST.ONBOARDING_CHOICES.LOOKING_AROUND, isOffline);
@@ -115,6 +113,11 @@ function ScanSkipConfirmation({report, action, iouType, reportID, transactionID,
     const {disableMultiScan} = useMultiScanActions();
     const {setIsLoaderVisible} = useFullScreenLoaderActions();
     const [receiptFiles, setReceiptFiles] = useState<ReceiptFile[]>([]);
+    const [prevIOURequestType, setPrevIOURequestType] = useState(transaction?.iouRequestType);
+    if (transaction?.iouRequestType !== prevIOURequestType) {
+        setPrevIOURequestType(transaction?.iouRequestType);
+        setReceiptFiles([]);
+    }
 
     const participants = getMoneyRequestParticipantOptions({
         currentUserAccountID: currentUserPersonalDetails.accountID,
@@ -167,7 +170,7 @@ function ScanSkipConfirmation({report, action, iouType, reportID, transactionID,
         currentUserAccountID: currentUserPersonalDetails.accountID,
     });
 
-    const submitDirectly = (files: ReceiptFile[], locationPermissionGranted: boolean) => {
+    const submitDirectly = async (files: ReceiptFile[], locationPermissionGranted: boolean) => {
         cancelShutterSpans();
 
         const {chatReportID, optimisticChatReportID} = resolveChatTargetForScan({
@@ -182,6 +185,16 @@ function ScanSkipConfirmation({report, action, iouType, reportID, transactionID,
         const isFromGlobalCreate = getIsFromGlobalCreate(transaction);
 
         const firstReceiptFile = files.at(0);
+        const [quickAction, policyRecentlyUsedCurrencies, activePolicyID, recentWaypoints, userLocation, onboarding, transactionDrafts, conciergeChat] = await Onyx.multiGet([
+            ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE,
+            ONYXKEYS.RECENTLY_USED_CURRENCIES,
+            ONYXKEYS.NVP_ACTIVE_POLICY_ID,
+            ONYXKEYS.NVP_RECENT_WAYPOINTS,
+            ONYXKEYS.USER_LOCATION,
+            ONYXKEYS.NVP_ONBOARDING,
+            ONYXKEYS.COLLECTION.TRANSACTION_DRAFT,
+            `${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`,
+        ]);
 
         // Split bill flow
         if (iouType === CONST.IOU.TYPE.SPLIT && firstReceiptFile) {
@@ -266,6 +279,7 @@ function ScanSkipConfirmation({report, action, iouType, reportID, transactionID,
             report,
             currentUserAccountID: currentUserPersonalDetails.accountID,
             currentUserEmail: currentUserPersonalDetails.login,
+            currentUserPersonalDetails,
             backToReport,
             shouldGenerateTransactionThreadReport: false,
             isASAPSubmitBetaEnabled,
@@ -279,8 +293,8 @@ function ScanSkipConfirmation({report, action, iouType, reportID, transactionID,
             policyParams: {policy, policyTagList},
             billable: false,
             reimbursable: defaultReimbursable,
-            isSelfTourViewed,
-            allTransactionDrafts,
+            isSelfTourViewed: hasSeenTourSelector(onboarding),
+            allTransactionDrafts: validTransactionDraftsSelector(transactionDrafts),
             personalDetails,
             recentWaypoints,
             optimisticTransactionIDs,
@@ -292,6 +306,7 @@ function ScanSkipConfirmation({report, action, iouType, reportID, transactionID,
             conciergeChat,
             formatPhoneNumber,
             rules,
+            personalDetailsByLogins: getPersonalDetailsByLogin(),
         };
 
         const scanDestinationReportID = iouType === CONST.IOU.TYPE.TRACK ? (report?.reportID ?? selfDMReport?.reportID) : report?.reportID;

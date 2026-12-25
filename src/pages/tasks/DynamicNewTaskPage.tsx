@@ -1,14 +1,14 @@
+import ReportAvatar from '@components/Avatar/connected/ReportAvatar';
 import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView';
 import DisplayNames from '@components/DisplayNames';
 import FormAlertWithSubmitButton from '@components/FormAlertWithSubmitButton';
 import FormHelpMessage from '@components/FormHelpMessage';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import Header from '@components/Header';
 import MenuItem from '@components/MenuItem';
 import {useMenuItemConfig, useMenuItemInteraction} from '@components/MenuItem/MenuItemContext';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import MenuItemFieldHTML from '@components/MenuItem/presets/MenuItemFieldHTML';
 import MenuItemWithLabel from '@components/MenuItem/presets/MenuItemWithLabel';
-import ReportActionAvatars from '@components/ReportActionAvatars';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
 import UserPill from '@components/UserPill';
@@ -22,7 +22,7 @@ import useOnyx from '@hooks/useOnyx';
 import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
 import usePolicy from '@hooks/usePolicy';
 import usePressLoading from '@hooks/usePressLoading';
-import {useDerivedReportNameByReportID} from '@hooks/useReportAttributes';
+import {useReportName} from '@hooks/useReportAttributes';
 import useSafeAreaPaddings from '@hooks/useSafeAreaPaddings';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -34,7 +34,7 @@ import Parser from '@libs/Parser';
 import {getPersonalDetailsListByIDs} from '@libs/PersonalDetailsUtils';
 import {isAllowedToComment} from '@libs/ReportUtils';
 
-import {callFunctionIfActionIsAllowed} from '@userActions/Session';
+import {callIfAuthenticated} from '@userActions/Session';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -47,6 +47,7 @@ import type {ComponentRef} from 'react';
 import {authTokenTypeSelector} from '@selectors/Session';
 import React, {useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 /**
  * The leading avatar of the participant field below. A component of its own so that it renders inside
@@ -61,7 +62,7 @@ function TaskFieldAvatar({reportID}: {reportID?: string}) {
     const borderColor = isPressed ? theme.buttonHoveredBG : theme.hoverComponentBG;
 
     return (
-        <ReportActionAvatars
+        <ReportAvatar
             singleAvatarContainerStyle={styles.actionAvatar}
             subscriptAvatarContainerStyle={styles.mr0}
             backdropColor={isInteractive && (isHovered || isPressed) ? borderColor : undefined}
@@ -77,10 +78,8 @@ function DynamicNewTaskPage() {
     const [pendingDeleteMemberAccountIDs] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_METADATA}${task?.shareDestination}`, {selector: pendingDeleteMemberAccountIDsSelector});
     const policy = usePolicy(parentReport?.policyID);
     const [personalDetails] = useAllPersonalDetails();
-    const [quickAction] = useOnyx(ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE);
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
-    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
-    const derivedSharedDestinationReportName = useDerivedReportNameByReportID(parentReport?.reportID);
+    const derivedSharedDestinationReportName = useReportName(parentReport?.reportID);
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const delegateAccountID = useDelegateAccountID();
     const taskCreatorAndAssigneeDetails = getPersonalDetailsListByIDs([currentUserPersonalDetails.accountID, task?.assigneeAccountID], personalDetails);
@@ -97,7 +96,6 @@ function DynamicNewTaskPage() {
               policy,
               conciergeReportID,
               translate,
-              rules,
               derivedSharedDestinationReportName,
               pendingDeleteMemberAccountIDs,
           )
@@ -131,7 +129,7 @@ function DynamicNewTaskPage() {
 
     // On submit, we want to call the createTask function and wait to validate
     // the response
-    const onSubmit = () => {
+    const confirmTask = async () => {
         if (!task?.title && !task?.shareDestination) {
             setError({message: translate('newTaskPage.confirmError'), taskKey});
             return;
@@ -153,6 +151,7 @@ function DynamicNewTaskPage() {
             return;
         }
 
+        const quickAction = await Onyx.get(ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE);
         const taskParams = {
             parentReport,
             title: task.title,
@@ -186,15 +185,17 @@ function DynamicNewTaskPage() {
                 onBackButtonPress={() => dismissModalAndClearOutTaskInfo()}
                 shouldShowLink={false}
             >
-                <HeaderWithBackButton
-                    title={translate('newTaskPage.confirmTask')}
-                    shouldShowBackButton
-                    onBackButtonPress={() => {
-                        Navigation.goBack(detailsBackPath);
-                    }}
+                <Header
                     /** Skip focus of the first interactive element in the header to make sure that Enter key confirms the task instead of navigating back. */
                     shouldSkipFocusAfterTransition
-                />
+                >
+                    <Header.BackButton
+                        onPress={() => {
+                            Navigation.goBack(detailsBackPath);
+                        }}
+                    />
+                    <Header.Title title={translate('newTaskPage.confirmTask')} />
+                </Header>
                 {!!hasDestinationError && (
                     <FormHelpMessage
                         style={[styles.ph4, styles.mb4]}
@@ -203,17 +204,11 @@ function DynamicNewTaskPage() {
                         message={translate('quickAction.noLongerHaveReportAccess')}
                     />
                 )}
-                <ScrollView
-                    contentContainerStyle={styles.flexGrow1}
-                    // on iOS, navigation animation sometimes cause the scrollbar to appear
-                    // on middle/left side of ScrollView. scrollIndicatorInsets with right
-                    // to closest value to 0 fixes this issue, 0 (default) doesn't work
-                    // See: https://github.com/Expensify/App/issues/31441
-                    scrollIndicatorInsets={{right: Number.MIN_VALUE}}
-                >
+                <ScrollView contentContainerStyle={styles.flexGrow1}>
                     <View style={styles.flex1}>
                         <View style={styles.mb5}>
                             <MenuItemFieldHTML
+                                sentryLabel={CONST.SENTRY_LABEL.TASK.NEW_TASK_TITLE_FIELD}
                                 name={translate('task.title')}
                                 value={task?.title ? Parser.replace(task.title, {disabledRules: [...CONST.TASK_TITLE_DISABLED_RULES]}) : undefined}
                                 onPress={() => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.NEW_TASK_TITLE.path))}
@@ -221,14 +216,16 @@ function DynamicNewTaskPage() {
                                 {!task?.title && <MenuItem.RightLabel>{translate('common.required')}</MenuItem.RightLabel>}
                             </MenuItemFieldHTML>
                             <MenuItemFieldHTML
+                                sentryLabel={CONST.SENTRY_LABEL.TASK.NEW_TASK_DESCRIPTION_FIELD}
                                 name={translate('task.description')}
                                 value={task?.description ? Parser.replace(task.description) : undefined}
                                 onPress={() => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.NEW_TASK_DESCRIPTION.path))}
                             />
                             {assignee?.displayName ? (
                                 <MenuItem.Root
+                                    sentryLabel={CONST.SENTRY_LABEL.TASK.NEW_TASK_ASSIGNEE_FIELD}
                                     accessibilityLabel={`${translate('task.assignee')}, ${assignee.displayName}`}
-                                    onPress={callFunctionIfActionIsAllowed(navigateToAssignee, false, session)}
+                                    onPress={callIfAuthenticated(navigateToAssignee, session)}
                                 >
                                     <MenuItem.Row>
                                         <MenuItem.Content>
@@ -248,12 +245,14 @@ function DynamicNewTaskPage() {
                                 </MenuItem.Root>
                             ) : (
                                 <MenuItemField
+                                    sentryLabel={CONST.SENTRY_LABEL.TASK.NEW_TASK_ASSIGNEE_FIELD}
                                     name={translate('task.assignee')}
                                     onPress={navigateToAssignee}
                                 />
                             )}
                             {shareDestination?.displayName ? (
                                 <MenuItemWithLabel
+                                    sentryLabel={CONST.SENTRY_LABEL.TASK.NEW_TASK_SHARE_FIELD}
                                     label={translate('common.share')}
                                     onPress={navigateToShareDestination}
                                 >
@@ -285,6 +284,7 @@ function DynamicNewTaskPage() {
                                 </MenuItemWithLabel>
                             ) : (
                                 <MenuItemField
+                                    sentryLabel={CONST.SENTRY_LABEL.TASK.NEW_TASK_SHARE_FIELD}
                                     name={translate('common.share')}
                                     onPress={navigateToShareDestination}
                                 >
@@ -295,11 +295,12 @@ function DynamicNewTaskPage() {
                     </View>
                     <View style={styles.flexShrink0}>
                         <FormAlertWithSubmitButton
+                            sentryLabel={CONST.SENTRY_LABEL.TASK.NEW_TASK_CONFIRM_BUTTON}
                             isAlertVisible={!!errorMessage}
                             message={errorMessage}
                             shouldShowLoadingImmediatelyOnPress={false}
                             isLoading={isLoading}
-                            onSubmit={onSubmit}
+                            onSubmit={confirmTask}
                             enabledWhenOffline
                             buttonRef={confirmButtonRef}
                             buttonText={translate('newTaskPage.confirmTask')}

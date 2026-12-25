@@ -55,6 +55,7 @@ import {useMemoizedLazyExpensifyIcons} from './useLazyAsset';
 import useLocalize from './useLocalize';
 import useNetworkWithOfflineStatus from './useNetworkWithOfflineStatus';
 import useOnyx from './useOnyx';
+import useOutstandingReportsByPolicyID from './useOutstandingReportsByPolicyID';
 import usePermissions from './usePermissions';
 import {useAllPersonalDetails} from './usePersonalDetails';
 import usePersonalPolicy from './usePersonalPolicy';
@@ -100,7 +101,7 @@ function useSelectedTransactionsActions({
     const [allReportActions] = useOnyx(ONYXKEYS.COLLECTION.REPORT_ACTIONS);
     const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
     const [cardList] = useOnyx(ONYXKEYS.CARD_LIST);
-    const [outstandingReportsByPolicyID] = useOnyx(ONYXKEYS.DERIVED.OUTSTANDING_REPORTS_BY_POLICY_ID);
+    const outstandingReportsByPolicyID = useOutstandingReportsByPolicyID();
     const [integrationsExportTemplates] = useOnyx(ONYXKEYS.NVP_INTEGRATION_SERVER_EXPORT_TEMPLATES);
     const [csvExportLayouts] = useOnyx(ONYXKEYS.NVP_CSV_EXPORT_LAYOUTS);
     const [allTransactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
@@ -165,7 +166,8 @@ function useSelectedTransactionsActions({
             continue;
         }
 
-        const parentReport = getReportOrDraftReport({reportID, report: allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`]});
+        // reportID is the selected expense's own report, which is never a draft, so there is nothing to look up in REPORT_DRAFT.
+        const parentReport = getReportOrDraftReport({reportID, report: allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`], reportDraft: {}});
         const ownerAccountID = parentReport?.ownerAccountID;
 
         if (typeof ownerAccountID === 'number') {
@@ -313,13 +315,15 @@ function useSelectedTransactionsActions({
     if (selectedTransactionIDs.length) {
         const options = [];
 
-        const canEditMultiple = canEditMultipleTransactions(selectedTransactionsList, allReportActions, allReports, allPolicies, rules) && isBetaEnabled(CONST.BETAS.BULK_EDIT);
+        // Check the beta first, so users without it skip checking edit permissions for every selected expense on each selection change
+        const canEditMultiple = isBetaEnabled(CONST.BETAS.BULK_EDIT) && canEditMultipleTransactions(selectedTransactionsList, allReportActions, allReports, allPolicies, rules);
 
         if (canEditMultiple) {
             options.push({
                 text: translate('search.bulkActions.editMultiple'),
                 icon: expensifyIcons.Pencil,
                 value: CONST.SEARCH.BULK_ACTION_TYPES.EDIT,
+                sentryLabel: CONST.SENTRY_LABEL.REPORT.SELECTED_EXPENSES_MENU_EDIT_MULTIPLE,
                 onSelected: () => {
                     initBulkEditDraftTransaction(selectedTransactionIDs);
                     Navigation.navigate(ROUTES.SEARCH_EDIT_MULTIPLE_TRANSACTIONS_RHP);
@@ -331,6 +335,8 @@ function useSelectedTransactionsActions({
 
         let canHoldTransactions = selectedTransactionsList.length > 0 && isMoneyRequestReport && !isReportReimbursed;
         let canUnholdTransactions = selectedTransactionsList.length > 0 && isMoneyRequestReport;
+        const reportOwnerLogin = getLoginByAccountID(report?.ownerAccountID, personalDetails);
+        const reportManagerLogin = getLoginByAccountID(report?.managerID, personalDetails);
 
         for (const selectedTransaction of selectedTransactionsList) {
             if (!canHoldTransactions && !canUnholdTransactions) {
@@ -344,7 +350,19 @@ function useSelectedTransactionsActions({
             }
             const iouReportAction = getTransactionIOUAction(selectedTransaction, selectedTransaction.transactionID);
             const holdReportAction = getReportAction(iouReportAction?.childReportID, `${selectedTransaction?.comment?.hold ?? ''}`);
-            const {canHoldRequest, canUnholdRequest} = canHoldUnholdReportAction(report, iouReportAction, holdReportAction, selectedTransaction, policy, currentUserAccountID, rules);
+            const {canHoldRequest, canUnholdRequest} = canHoldUnholdReportAction(
+                report,
+                iouReportAction,
+                holdReportAction,
+                selectedTransaction,
+                policy,
+                currentUserAccountID,
+                rules,
+                reportOwnerLogin,
+                reportManagerLogin,
+                // The paginated `reportActions` prop can miss the report's latest forward, so the hold check reads its combined history like the delete check
+                getCombinedReportActions(report?.reportID),
+            );
 
             canHoldTransactions = canHoldTransactions && canHoldRequest;
             canUnholdTransactions = canUnholdTransactions && canUnholdRequest;
@@ -355,6 +373,7 @@ function useSelectedTransactionsActions({
                 text: translate('iou.hold'),
                 icon: expensifyIcons.Stopwatch,
                 value: HOLD,
+                sentryLabel: CONST.SENTRY_LABEL.REPORT.SELECTED_EXPENSES_MENU_HOLD,
                 onSelected: () => {
                     if (isDelegateAccessRestricted) {
                         showDelegateNoAccessModal();
@@ -374,12 +393,16 @@ function useSelectedTransactionsActions({
                 text: translate('iou.unhold'),
                 icon: expensifyIcons.Stopwatch,
                 value: UNHOLD,
+                sentryLabel: CONST.SENTRY_LABEL.REPORT.SELECTED_EXPENSES_MENU_UNHOLD,
                 onSelected: () => {
                     if (isDelegateAccessRestricted) {
                         showDelegateNoAccessModal();
                         return;
                     }
 
+                    // allReports is a render snapshot, so each unhold starts from the totals the previous unhold on the same
+                    // report returned. Otherwise every unhold adds to the original totals and the last one overwrites the others.
+                    const updatedReports = new Map<string, Report>();
                     for (const transactionID of selectedTransactionIDs) {
                         const transaction = allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`];
                         const action = getTransactionIOUAction(transaction, transactionID);
@@ -387,10 +410,13 @@ function useSelectedTransactionsActions({
                             continue;
                         }
                         const transactionViolations = allTransactionViolations?.[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transactionID}`];
-                        unholdRequest({
+                        const transactionReportKey = `${ONYXKEYS.COLLECTION.REPORT}${transaction?.reportID}`;
+                        const updatedReport = unholdRequest({
                             transactionID,
                             transaction,
                             reportID: action.childReportID,
+                            transactionReport: updatedReports.get(transactionReportKey) ?? allReports?.[transactionReportKey],
+                            report: allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${action.childReportID}`],
                             policy,
                             isOffline,
                             currentUserLogin: login ?? '',
@@ -400,6 +426,9 @@ function useSelectedTransactionsActions({
                             delegateAccountID,
                             rules,
                         });
+                        if (updatedReport) {
+                            updatedReports.set(transactionReportKey, updatedReport);
+                        }
                     }
                     clearSelectedTransactions(true);
                 },
@@ -414,6 +443,7 @@ function useSelectedTransactionsActions({
                 text: translate('search.bulkActions.reject'),
                 icon: expensifyIcons.ThumbsDown,
                 value: CONST.REPORT.SECONDARY_ACTIONS.REJECT,
+                sentryLabel: CONST.SENTRY_LABEL.REPORT.SELECTED_EXPENSES_MENU_REJECT,
                 onSelected: () => {
                     if (isDelegateAccessRestricted) {
                         showDelegateNoAccessModal();
@@ -450,6 +480,7 @@ function useSelectedTransactionsActions({
                     text: template.name,
                     icon: isDefaultTemplate ? expensifyIcons.Table : expensifyIcons.TablePencil,
                     description: template.description,
+                    sentryLabel: CONST.SENTRY_LABEL.REPORT.SELECTED_EXPENSES_EXPORT_TEMPLATE,
                     onSelected: isBasicExport
                         ? () => {
                               if (!report) {
@@ -488,6 +519,7 @@ function useSelectedTransactionsActions({
 
         options.push({
             value: CONST.REPORT.SECONDARY_ACTIONS.EXPORT,
+            sentryLabel: CONST.SENTRY_LABEL.REPORT.SELECTED_EXPENSES_MENU_EXPORT,
             text: translate('common.export'),
             backButtonText: translate('common.export'),
             icon: expensifyIcons.Export,
@@ -525,11 +557,13 @@ function useSelectedTransactionsActions({
                     text: translate('common.merge'),
                     icon: expensifyIcons.ArrowCollapse,
                     value: MERGE,
+                    sentryLabel: CONST.SENTRY_LABEL.REPORT.SELECTED_EXPENSES_MENU_MERGE,
                     onSelected: () =>
                         setupMergeTransactionDataAndNavigate(
                             transactionID,
                             selectedTransactionsList,
                             localeCompare,
+                            translate,
                             getCurrencyDecimals,
                             [],
                             false,
@@ -546,6 +580,7 @@ function useSelectedTransactionsActions({
                 text: translate('iou.moveExpenses'),
                 icon: expensifyIcons.DocumentMerge,
                 value: MOVE,
+                sentryLabel: CONST.SENTRY_LABEL.REPORT.SELECTED_EXPENSES_MENU_MOVE_EXPENSES,
                 onSelected: () => {
                     const shouldTurnOffSelectionMode = allTransactionsLength - selectedTransactionIDs.length <= 1;
                     const route = createDynamicRoute(DYNAMIC_ROUTES.MONEY_REQUEST_EDIT_REPORT.getRoute(CONST.IOU.ACTION.EDIT, iouType, report?.reportID, shouldTurnOffSelectionMode));
@@ -559,28 +594,31 @@ function useSelectedTransactionsActions({
 
         const {isExpenseSplit} = getOriginalTransactionWithSplitInfo(firstTransaction, originalTransaction);
         const parentReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${report?.parentReportID}`];
-        const hasMultipleSplits = getChildTransactions(allTransactions, firstTransaction?.comment?.originalTransactionID).length > 1;
         const canSplitTransaction =
             selectedTransactionsList.length === 1 &&
             report &&
-            !(isExpenseSplit && hasMultipleSplits) &&
-            isSplitAction(
+            !(isExpenseSplit && getChildTransactions(allTransactions, firstTransaction?.comment?.originalTransactionID).length > 1) &&
+            isSplitAction({
                 report,
-                [firstTransaction],
+                reportTransactions: [firstTransaction],
                 originalTransaction,
-                login ?? '',
+                currentUserLogin: login ?? '',
                 currentUserAccountID,
                 rules,
-                getLoginByAccountID(report?.ownerAccountID, personalDetails),
+                reportOwnerLogin,
+                reportManagerLogin,
                 policy,
                 parentReport,
-            );
+                // The paginated `reportActions` prop can miss the report's latest forward, so the split check reads its combined history like the delete check
+                reportActions: getCombinedReportActions(report?.reportID),
+            });
 
         if (canSplitTransaction) {
             options.push({
                 text: translate('iou.split'),
                 icon: expensifyIcons.ArrowSplit,
                 value: SPLIT,
+                sentryLabel: CONST.SENTRY_LABEL.REPORT.SELECTED_EXPENSES_MENU_SPLIT,
                 onSelected: () => {
                     initSplitExpense(
                         firstTransaction,
@@ -603,6 +641,7 @@ function useSelectedTransactionsActions({
                 text: translate('search.bulkActions.duplicateExpense', {count: selectedTransactionIDs.length}),
                 icon: expensifyIcons.ExpenseCopy,
                 value: DUPLICATE,
+                sentryLabel: CONST.SENTRY_LABEL.REPORT.SELECTED_EXPENSES_MENU_DUPLICATE,
                 shouldCloseModalOnSelect: true,
                 onSelected: () => {
                     if (exceedsBulkDuplicateLimit) {
@@ -619,40 +658,43 @@ function useSelectedTransactionsActions({
             });
         }
 
-        const canAllSelectedTransactionsBeRemoved = selectedTransactionsList.every((transaction) => {
-            const action = getTransactionIOUAction(transaction, transaction.transactionID);
+        const canAllSelectedTransactionsBeRemoved =
+            !isReportArchived &&
+            selectedTransactionsList.every((transaction) => {
+                const action = getTransactionIOUAction(transaction, transaction.transactionID);
 
-            // Some reported expenses have no IOU action, and the API still deletes them by transactionID, so the report-level delete rules decide.
-            // The paginated `reportActions` prop can miss the latest workflow actions, so the check gets the report's combined history instead:
-            // ownership still fails closed on unreported and IOU reports while expense reports check the submitter, and a forward since the
-            // last submit is not missed.
-            if (!action) {
-                return (
-                    !!report &&
-                    typeof session?.accountID === 'number' &&
-                    canDeleteMoneyRequestReport(
-                        report,
-                        [transaction],
-                        getCombinedReportActions(report.reportID),
-                        session.accountID,
-                        rules,
-                        getLoginByAccountID(report?.ownerAccountID, personalDetails),
-                        policy,
-                        cardList,
-                    )
-                );
-            }
+                // Some reported expenses have no IOU action, and the API still deletes them by transactionID, so the report-level delete rules decide.
+                // The paginated `reportActions` prop can miss the latest workflow actions, so the check gets the report's combined history instead:
+                // ownership fails closed on IOU reports, unreported expenses fall back to the card holder for managed cards, expense reports check
+                // the submitter, and a forward since the last submit is not missed.
+                if (!action) {
+                    return (
+                        !!report &&
+                        typeof session?.accountID === 'number' &&
+                        canDeleteMoneyRequestReport({
+                            report,
+                            reportTransactions: [transaction],
+                            reportActions: getCombinedReportActions(report.reportID),
+                            currentUserAccountID: session.accountID,
+                            rules,
+                            reportOwnerLogin,
+                            reportManagerLogin,
+                            policy,
+                            cardList,
+                        })
+                    );
+                }
 
-            if (isDeletedAction(action)) {
-                return false;
-            }
+                if (isDeletedAction(action)) {
+                    return false;
+                }
 
-            if (isManagedCardTransaction(transaction)) {
-                return canDeleteCardTransaction(transaction, policy, cardList);
-            }
+                if (isManagedCardTransaction(transaction)) {
+                    return canDeleteCardTransaction(transaction, policy, cardList);
+                }
 
-            return typeof action?.actorAccountID === 'number' && typeof session?.accountID === 'number' && action.actorAccountID === session?.accountID;
-        });
+                return typeof action?.actorAccountID === 'number' && typeof session?.accountID === 'number' && action.actorAccountID === session?.accountID;
+            });
 
         const canRemoveReportTransaction = canDeleteTransaction(report, rules, isReportArchived);
 
@@ -663,6 +705,7 @@ function useSelectedTransactionsActions({
                 text: shouldShowEditSplitOnDeleteAction ? translate('iou.editSplits') : translate('common.delete'),
                 icon: shouldShowEditSplitOnDeleteAction ? expensifyIcons.ArrowSplit : expensifyIcons.Trashcan,
                 value: CONST.REPORT.SECONDARY_ACTIONS.DELETE,
+                sentryLabel: shouldShowEditSplitOnDeleteAction ? CONST.SENTRY_LABEL.REPORT.SELECTED_EXPENSES_MENU_SPLIT : CONST.SENTRY_LABEL.REPORT.SELECTED_EXPENSES_MENU_DELETE,
                 shouldSkipDeleteModal: shouldShowEditSplitOnDeleteAction,
                 onSelected: () => {
                     if (shouldShowEditSplitOnDeleteAction) {

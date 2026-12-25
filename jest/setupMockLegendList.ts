@@ -1,6 +1,6 @@
 import type * as LegendListModule from '@legendapp/list/react-native';
 import type React from 'react';
-import type {ScrollViewProps, View as ReactNativeView} from 'react-native';
+import type {ScrollViewProps, StyleProp, View as ReactNativeView, ViewStyle} from 'react-native';
 
 export default function setupMockLegendList() {
     jest.mock('@legendapp/list/react-native', () => {
@@ -57,6 +57,7 @@ export default function setupMockLegendList() {
                 ReactActual.useImperativeHandle(
                     ref,
                     () => ({
+                        anchorVisibleContent: jest.fn(),
                         clearCaches: jest.fn(),
                         flashScrollIndicators: jest.fn(),
                         getAnimatableRef: () => null,
@@ -68,6 +69,7 @@ export default function setupMockLegendList() {
                             elementAtIndex: () => undefined,
                             positionByKey: () => undefined,
                             endBuffered: (data?.length ?? 0) - 1,
+                            indexByKey: () => undefined,
                             startBuffered: 0,
                             ...listMetricsRef.current,
                         }),
@@ -99,7 +101,9 @@ export default function setupMockLegendList() {
                         scroll: offset,
                         scrollLength: visibleLength,
                     };
-                    onScroll?.(event);
+                    // The jest typecheck resolves LegendList's web typings, whose scroll event differs from the React Native event this mock receives.
+                    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the mismatch is only in the typings, so a type guard can't narrow it
+                    onScroll?.(event as Parameters<NonNullable<typeof onScroll>>[0]);
 
                     if (!isWithinEndThreshold) {
                         reachedEdgesRef.current.end = false;
@@ -137,13 +141,17 @@ export default function setupMockLegendList() {
                     content = data.length > 0 ? renderedItems : empty;
                 }
 
+                // This mock replaces LegendList with React Native's ScrollView and View, but the Jest typecheck loads LegendList's web typings,
+                // which type these props for the DOM. The mismatch is only in the typings, so a type guard can't narrow it.
+                /* eslint-disable @typescript-eslint/no-unsafe-type-assertion */
                 return ReactActual.createElement(
                     ScrollView,
-                    {...scrollViewProps, onScroll: handleScroll},
-                    header && ReactActual.createElement(View, {style: ListHeaderComponentStyle}, header),
+                    {...(scrollViewProps as ScrollViewProps), onScroll: handleScroll},
+                    header && ReactActual.createElement(View, {style: ListHeaderComponentStyle as StyleProp<ViewStyle>}, header),
                     content,
-                    footer && ReactActual.createElement(View, {style: ListFooterComponentStyle}, footer),
+                    footer && ReactActual.createElement(View, {style: ListFooterComponentStyle as StyleProp<ViewStyle>}, footer),
                 );
+                /* eslint-enable @typescript-eslint/no-unsafe-type-assertion */
             },
         );
         const LegendList = jest.fn((props: MockLegendListProps & {ref?: React.Ref<unknown>}) => ReactActual.createElement(MockLegendList, props));

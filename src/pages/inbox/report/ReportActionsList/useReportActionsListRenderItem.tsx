@@ -17,7 +17,7 @@ import {
     chatIncludesChronosWithID,
     isArchivedNonExpenseReport,
     isCanceledTaskReport,
-    isExpenseReport,
+    isExpenseOrBillReport,
     isHarvestCreatedExpenseReport,
     isInvoiceReport,
     isIOUReport,
@@ -43,6 +43,7 @@ import React from 'react';
 import type {UseReportActionsListRenderItemParams} from './types';
 
 import ReportActionsListRow from './ReportActionsListRow';
+import SkeletonBelowLinkedAction from './SkeletonBelowLinkedAction';
 
 /** Builds the report-actions row renderer and the `extraData` values that must re-render rows when they change. */
 function useReportActionsListRenderItem({
@@ -65,20 +66,11 @@ function useReportActionsListRenderItem({
     isDraftPendingCompletion,
     unreadMarkerReportActionID,
     linkedReportActionID,
-    onShowPreviousMessages,
+    shouldShowSkeletonBelowLinkedAction,
+    hasRowsBelowLinkedAction,
+    hideSkeletonBelowLinkedAction,
 }: UseReportActionsListRenderItemParams) {
-    const {
-        report,
-        hasNewerActions,
-        transactionThreadReport,
-        parentReportActionForTransactionThread,
-        parentReportAction,
-        isConciergeHiddenHistory,
-        showFullHistory,
-        hasPreviousMessages,
-        persistedReportActionIDs,
-    } = useReportActionsListState();
-    const showHiddenHistory = isConciergeHiddenHistory && !showFullHistory;
+    const {report, hasNewerActions, transactionThreadReport, parentReportActionForTransactionThread, parentReportAction, persistedReportActionIDs} = useReportActionsListState();
 
     const [reportStable] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {selector: getStableReportSelector});
     const [chatReportStable] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(reportStable?.chatReportID)}`, {selector: getStableReportSelector});
@@ -125,7 +117,7 @@ function useReportActionsListRenderItem({
             return true;
         }
 
-        return isExpenseReport(report) || isIOUReport(report) || isInvoiceReport(report);
+        return isExpenseOrBillReport(report) || isIOUReport(report) || isInvoiceReport(report);
     })();
 
     const renderItem = ({item: reportAction, index}: LegendListRenderItemProps<OnyxTypes.ReportAction>) => {
@@ -137,24 +129,24 @@ function useReportActionsListRenderItem({
         const shouldDisableContextMenuForConciergeDraft = isDraftPendingCompletion && draftReportActionID === reportAction.reportActionID;
 
         const collapsedSystemMessageRun = systemMessageRun && !systemMessageRun.isExpanded ? systemMessageRun : undefined;
+        const collapsedRunUnreadMarkerReportActionID =
+            unreadMarkerReportActionID && collapsedSystemMessageRun?.reportActionIDs.includes(unreadMarkerReportActionID) && (!shouldUseThreadDividerLine || !shouldHideThreadDividerLine)
+                ? unreadMarkerReportActionID
+                : undefined;
+        const shouldGroupWithPreviousActor =
+            !isAfterCollapsedRun &&
+            !shouldKeepBillPayActorHeader(reportAction, previousReportAction, reportStable, isInvoiceLinkedToBill) &&
+            !isConsecutiveChronosAutomaticTimerAction(reportActionsToRender, canonicalIndex, chatIncludesChronosWithID(reportAction?.reportID), isOffline) &&
+            isConsecutiveActionMadeByPreviousActor(reportActionsToRender, canonicalIndex, isOffline);
 
-        return (
+        const row = (
             <ReportActionsListRow
                 index={index}
                 isNewest={index === listData.length - 1}
                 collapsedSystemMessageRun={collapsedSystemMessageRun}
-                collapsedSystemMessageRunUnreadMarkerReportActionID={
-                    unreadMarkerReportActionID &&
-                    collapsedSystemMessageRun?.reportActionIDs.includes(unreadMarkerReportActionID) &&
-                    (!shouldUseThreadDividerLine || !shouldHideThreadDividerLine)
-                        ? unreadMarkerReportActionID
-                        : undefined
-                }
+                collapsedSystemMessageRunUnreadMarkerReportActionID={collapsedRunUnreadMarkerReportActionID}
                 expandSystemMessageRun={expandSystemMessageRun}
                 onExpandedSystemMessageReady={reportAction.reportActionID === focusRequestedReportActionID ? onExpandedSystemMessageReady : undefined}
-                hasPreviousMessages={!!hasPreviousMessages}
-                showFullHistory={!showHiddenHistory}
-                onShowPreviousMessages={onShowPreviousMessages}
                 reportAction={reportAction}
                 parentReportAction={parentReportAction}
                 parentReportActionForTransactionThread={parentReportActionForTransactionThread}
@@ -162,12 +154,7 @@ function useReportActionsListRenderItem({
                 transactionThreadReport={transactionThreadReport}
                 chatReport={chatReportStable}
                 linkedReportActionID={linkedReportActionID}
-                displayAsGroup={
-                    !isAfterCollapsedRun &&
-                    !shouldKeepBillPayActorHeader(reportAction, previousReportAction, reportStable, isInvoiceLinkedToBill) &&
-                    !isConsecutiveChronosAutomaticTimerAction(reportActionsToRender, canonicalIndex, chatIncludesChronosWithID(reportAction?.reportID), isOffline) &&
-                    isConsecutiveActionMadeByPreviousActor(reportActionsToRender, canonicalIndex, isOffline)
-                }
+                displayAsGroup={shouldGroupWithPreviousActor}
                 shouldHideThreadDividerLine={shouldHideThreadDividerLine}
                 shouldDisplayNewMarker={reportAction.reportActionID === unreadMarkerReportActionID}
                 shouldDisplayReplyDivider={reportActionsToRender.length > 1}
@@ -178,6 +165,23 @@ function useReportActionsListRenderItem({
                 isHarvestCreatedExpenseReport={isHarvestCreatedExpenseReportAction}
                 shouldDisableContextMenuForConciergeDraft={shouldDisableContextMenuForConciergeDraft}
             />
+        );
+        if (reportAction.reportActionID !== linkedReportActionID) {
+            return row;
+        }
+        // The linked row always renders as a fragment, so removing the skeleton does not remount the row.
+        return (
+            <>
+                {row}
+                {shouldShowSkeletonBelowLinkedAction && (
+                    <SkeletonBelowLinkedAction
+                        linkedAction={reportAction}
+                        linkedActionIndex={index}
+                        hasNewerRows={hasRowsBelowLinkedAction}
+                        onNewerRowMeasured={hideSkeletonBelowLinkedAction}
+                    />
+                )}
+            </>
         );
     };
 
@@ -191,6 +195,8 @@ function useReportActionsListRenderItem({
         latestConciergeFeedbackActionIDs,
         expandedSystemMessageReportActionIDs,
         focusRequestedReportActionID,
+        shouldShowSkeletonBelowLinkedAction,
+        hasRowsBelowLinkedAction,
     ];
 
     return {renderItem, extraData};

@@ -110,8 +110,8 @@ type TableContextValue<DataType extends TableData, ColumnKey extends string = st
     /** The order `initialSortColumn` is initially sorted in, used as the reset target for sort controls. */
     initialSortOrder: SortOrder;
 
-    /** The column sorting is locked to on narrow layouts, where user sorting is ignored. */
-    narrowLayoutSortColumn: ColumnKey | undefined;
+    /** Whether the current sort column or order is different from the initial sort. */
+    isSortingChanged: boolean;
 
     activeSearchString: string;
 
@@ -146,6 +146,8 @@ type TableContextValue<DataType extends TableData, ColumnKey extends string = st
     onSearchStringChange?: (searchString: string) => void;
 };
 
+const defaultActiveFilters: Record<string, string[]> = {};
+
 const defaultTableContextValue: TableContextValue<TableData, string> = {
     listRef: React.createRef(),
     measureScrollbarRef: () => {},
@@ -159,18 +161,30 @@ const defaultTableContextValue: TableContextValue<TableData, string> = {
     scrollWidth: undefined,
     rowWidth: undefined,
     tableWidth: 0,
-    activeFilters: {},
+    activeFilters: defaultActiveFilters,
     activeSorting: {
         columnKey: undefined,
         order: 'asc',
     },
     initialSortColumn: undefined,
     initialSortOrder: CONST.SEARCH.SORT_ORDER.ASC,
-    narrowLayoutSortColumn: undefined,
+    isSortingChanged: false,
     activeSearchString: '',
-    tableMethods: {} as TableMethods<string, string>,
+    tableMethods: {
+        updateSorting: () => {},
+        toggleColumnSorting: () => {},
+        getActiveSorting: () => ({...defaultTableContextValue.activeSorting}),
+        updateFilter: () => {},
+        updateSearchString: () => {},
+        getActiveSearchString: () => defaultTableContextValue.activeSearchString,
+        handleSelectAll: () => {},
+        handleMultipleRowSelection: () => {},
+        handleSingleRowSelection: () => {},
+        clearSelection: () => {},
+        highlightItems: () => {},
+    },
     filterConfig: undefined,
-    listProps: {} as SharedListProps<TableData>,
+    listProps: {renderItem: undefined},
     hasActiveFilters: false,
     hasSearchString: false,
     tableListMetadata: {
@@ -189,6 +203,7 @@ const defaultTableContextValue: TableContextValue<TableData, string> = {
 };
 
 const TableContext = createContext(defaultTableContextValue);
+const TableActionsContext = createContext<{showSelectionMenu: (rowKey: string) => void}>({showSelectionMenu: () => {}});
 const TableRowSemanticIDContext = createContext<string | null | undefined>(undefined);
 
 /**
@@ -223,5 +238,5 @@ function useTableRowSemanticID() {
 }
 
 export default TableContext;
-export {TableRowSemanticIDContext, useTableContext, useTableRowSemanticID};
+export {TableActionsContext, TableRowSemanticIDContext, useTableContext, useTableRowSemanticID};
 export type {TableContextValue};

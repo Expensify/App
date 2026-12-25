@@ -2,6 +2,7 @@ import FormHelpMessage from '@components/FormHelpMessage';
 import ScrollView from '@components/ScrollView';
 import DatePresetFilterBase from '@components/Search/FilterComponents/DatePresetFilterBase';
 import type {CustomDateModifier, SearchDatePresetFilterBaseHandle} from '@components/Search/FilterComponents/DatePresetFilterBase';
+import type {RangeDatePickerProps} from '@components/Search/FilterComponents/RangeDatePicker';
 import ActionButtons from '@components/Search/FilterDropdowns/ActionButtons';
 import type {SearchDatePreset} from '@components/Search/types';
 import Text from '@components/Text';
@@ -17,8 +18,9 @@ import {getDateModifierTitle, getDateRangeDisplayValueFromFormValue} from '@libs
 import type {SearchDateModifier} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
+import type {SentryLabel} from '@src/types/utils/SentryLabel';
 
-import type {ComponentRef} from 'react';
+import type {ComponentRef, ComponentType} from 'react';
 import type {StyleProp, ViewStyle} from 'react-native';
 
 import React, {useEffect, useRef, useState} from 'react';
@@ -33,15 +35,34 @@ type DateSelectPopupProps = {
     value: SearchDateValues;
     presets?: SearchDatePreset[];
     allowedCustomDateModifiers?: readonly CustomDateModifier[];
+    /** Replaces the built-in calendars and range summary with a self-contained editor using the normal popup width. */
+    RangePicker?: ComponentType<RangeDatePickerProps>;
     style?: StyleProp<ViewStyle>;
     onChange: (value: SearchDateValues) => void;
     closeOverlay: () => void;
 
     /** Function to set the popover width dynamically */
     setPopoverWidth?: (width: number | undefined) => void;
+
+    /** Called when the back button is pressed. When set, a back-button header with `label` replaces the plain label above the preset list. */
+    onBackButtonPress?: () => void;
+
+    applySentryLabel: SentryLabel;
 };
 
-function DateSelectPopup({label, value, presets, allowedCustomDateModifiers = CONST.SEARCH.CUSTOM_DATE_MODIFIERS, style, closeOverlay, onChange, setPopoverWidth}: DateSelectPopupProps) {
+function DateSelectPopup({
+    label,
+    value,
+    presets,
+    allowedCustomDateModifiers = CONST.SEARCH.CUSTOM_DATE_MODIFIERS,
+    RangePicker,
+    style,
+    closeOverlay,
+    onChange,
+    setPopoverWidth,
+    onBackButtonPress,
+    applySentryLabel,
+}: DateSelectPopupProps) {
     // eslint-disable-next-line rulesdir/prefer-shouldUseNarrowLayout-instead-of-isSmallScreenWidth
     const {isSmallScreenWidth, isInLandscapeMode} = useResponsiveLayout();
 
@@ -69,14 +90,14 @@ function DateSelectPopup({label, value, presets, allowedCustomDateModifiers = CO
         setRangeText(searchDatePresetFilterBaseRef.current?.getRangeDisplayText() ?? '');
     };
 
-    // Widen the popover when Range is selected, reset when not
+    // Only the built-in pair of calendars needs a wider popover.
     useEffect(() => {
-        if (selectedDateModifier === CONST.SEARCH.DATE_MODIFIERS.RANGE) {
+        if (!RangePicker && selectedDateModifier === CONST.SEARCH.DATE_MODIFIERS.RANGE) {
             setPopoverWidth?.(CONST.POPOVER_DATE_RANGE_WIDTH);
         } else {
             setPopoverWidth?.(undefined);
         }
-    }, [selectedDateModifier, setPopoverWidth]);
+    }, [RangePicker, selectedDateModifier, setPopoverWidth]);
 
     const clearSelection = () => {
         setSelectedDateModifier(null);
@@ -114,8 +135,7 @@ function DateSelectPopup({label, value, presets, allowedCustomDateModifiers = CO
 
     const maxPopupHeight = Math.round(windowHeight * 0.875);
 
-    // For non-Range modes, use original simple styles. For Range, use custom layout
-    const useRangeLayout = selectedDateModifier === CONST.SEARCH.DATE_MODIFIERS.RANGE;
+    const useRangeLayout = !RangePicker && selectedDateModifier === CONST.SEARCH.DATE_MODIFIERS.RANGE;
 
     if (!isSmallScreenWidth) {
         const popoverMaxHeightStyle = selectedDateModifier ? StyleUtils.getMaximumHeight(maxPopupHeight) : styles.getPopoverMaxHeight(windowHeight, isInLandscapeMode);
@@ -130,6 +150,13 @@ function DateSelectPopup({label, value, presets, allowedCustomDateModifiers = CO
                             onBackPress={handleBackPress}
                         />
                     )}
+                    {!selectedDateModifier && !!onBackButtonPress && (
+                        <SelectedDateModifierHeader
+                            isCompact={false}
+                            title={label ?? ''}
+                            onBackPress={onBackButtonPress}
+                        />
+                    )}
                     <DatePresetFilterBase
                         ref={searchDatePresetFilterBaseRef}
                         defaultDateValues={value}
@@ -139,6 +166,7 @@ function DateSelectPopup({label, value, presets, allowedCustomDateModifiers = CO
                         allowedCustomDateModifiers={allowedCustomDateModifiers}
                         onDateValuesChange={updateRangeText}
                         onRangeValidationErrorChange={setShouldShowRangeError}
+                        RangePicker={RangePicker}
                     />
                     {shouldShowRangeError && (
                         <FormHelpMessage
@@ -162,6 +190,7 @@ function DateSelectPopup({label, value, presets, allowedCustomDateModifiers = CO
                     <View style={[styles.flex1, useRangeLayout && styles.ml2]}>
                         <ActionButtons
                             containerStyle={[styles.flexRow, styles.gap2]}
+                            applySentryLabel={applySentryLabel}
                             onApply={applyChanges}
                         />
                     </View>
@@ -177,7 +206,14 @@ function DateSelectPopup({label, value, presets, allowedCustomDateModifiers = CO
 
     return (
         <View style={[styles.pv4, {maxHeight: maxPopupHeight}, mobileContainerStyle, style, isInLandscapeMode ? styles.h100 : undefined]}>
-            {!selectedDateModifier && !!label && <Text style={mobileLabelStyle}>{label}</Text>}
+            {!selectedDateModifier && !!onBackButtonPress && (
+                <SelectedDateModifierHeader
+                    isCompact={isSmallScreenWidth && useRangeLayout}
+                    title={label ?? ''}
+                    onBackPress={onBackButtonPress}
+                />
+            )}
+            {!selectedDateModifier && !onBackButtonPress && !!label && <Text style={mobileLabelStyle}>{label}</Text>}
             <ScrollView
                 ref={scrollViewRef}
                 keyboardShouldPersistTaps="handled"
@@ -200,6 +236,7 @@ function DateSelectPopup({label, value, presets, allowedCustomDateModifiers = CO
                     allowedCustomDateModifiers={allowedCustomDateModifiers}
                     onDateValuesChange={updateRangeText}
                     onRangeValidationErrorChange={setShouldShowRangeError}
+                    RangePicker={RangePicker}
                 />
             </ScrollView>
             {shouldShowRangeError && (
@@ -209,7 +246,7 @@ function DateSelectPopup({label, value, presets, allowedCustomDateModifiers = CO
                     style={[styles.mh5, styles.mt2]}
                 />
             )}
-            {!!displayedRangeText && selectedDateModifier === CONST.SEARCH.DATE_MODIFIERS.RANGE && (
+            {!!displayedRangeText && useRangeLayout && (
                 <Text style={[styles.textLabelSupporting, styles.ph5, styles.mt2, styles.textAlignLeft]}>
                     {`${translate('common.range')}: `}
                     <Text style={[styles.textLabel]}>{displayedRangeText}</Text>
@@ -217,7 +254,7 @@ function DateSelectPopup({label, value, presets, allowedCustomDateModifiers = CO
             )}
             <ActionButtons
                 containerStyle={mobileButtonRowStyle}
-                applySentryLabel={CONST.SENTRY_LABEL.SEARCH.FILTER_POPUP_APPLY_DATE}
+                applySentryLabel={applySentryLabel}
                 onApply={applyChanges}
             />
         </View>

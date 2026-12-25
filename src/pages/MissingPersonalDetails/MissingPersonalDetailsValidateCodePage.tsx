@@ -14,7 +14,8 @@ import {
     updatePersonalDetailsAndShipExpensifyCards,
 } from '@libs/actions/PersonalDetails';
 import {requestValidateCodeAction} from '@libs/actions/User';
-import type ResendValidateCodeParams from '@libs/API/parameters/ResendValidateCodeParams';
+import type {ResendValidateCodeReasonParams} from '@libs/API/parameters/ResendValidateCodeParams';
+import {isCardDetailsLoadingError} from '@libs/CardUtils';
 import {normalizeCountryCode} from '@libs/CountryUtils';
 import {getLatestError, getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
@@ -29,7 +30,6 @@ import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
-import type {PersonalDetailsForm} from '@src/types/form';
 import type {CardList} from '@src/types/onyx';
 import type {Errors} from '@src/types/onyx/OnyxCommon';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
@@ -67,6 +67,7 @@ function MissingPersonalDetailsValidateCodePage({
     const privateDetailsErrors = privatePersonalDetails?.errors ?? undefined;
     const validateLoginError = getLatestError(privateDetailsErrors);
     const [revealCardError, setRevealCardError] = useState<Errors>({});
+    const [shouldAllowResubmittingSameCode, setShouldAllowResubmittingSameCode] = useState(false);
 
     // When the physical card the user is completing details for fails to ship, the backend writes an RBR to its Onyx entry.
     // Surface it inline on this modal so the user sees why, since dismissal is gated on the card actually shipping.
@@ -94,7 +95,7 @@ function MissingPersonalDetailsValidateCodePage({
         clearPersonalDetailsErrors();
     };
 
-    const values = normalizeCountryCode(getSubPageValues(privatePersonalDetails, draftValues)) as PersonalDetailsForm;
+    const values = normalizeCountryCode(getSubPageValues(privatePersonalDetails, draftValues));
 
     const handleSubmitForm = (validateCode: string) => {
         if (isVirtualCard) {
@@ -107,6 +108,7 @@ function MissingPersonalDetailsValidateCodePage({
                 })
                 .catch((error: TranslationPaths) => {
                     setRevealCardError(getMicroSecondOnyxErrorWithTranslationKey(error));
+                    setShouldAllowResubmittingSameCode(isCardDetailsLoadingError(error));
                 });
             return;
         }
@@ -116,7 +118,7 @@ function MissingPersonalDetailsValidateCodePage({
     // The validate code generated here must carry the reasonCode of the command handleSubmitForm will
     // call: virtual cards verify via SetPersonalDetailsAndRevealExpensifyCard (reveal_card_details)
     // and physical cards via SetPersonalDetailsAndShipExpensifyCards (ship_card)
-    const resendValidateCodeParams: ResendValidateCodeParams = isVirtualCard
+    const resendValidateCodeReason: ResendValidateCodeReasonParams = isVirtualCard
         ? {reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.REVEAL_CARD_DETAILS, reasonCardID: Number(cardID)}
         : {reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.SHIP_CARD};
 
@@ -131,10 +133,11 @@ function MissingPersonalDetailsValidateCodePage({
         <ValidateCodeActionContent
             title={translate('cardPage.validateCardTitle')}
             descriptionPrimary={translate('cardPage.enterSecurityCode', primaryLogin ?? '')}
-            sendValidateCode={() => requestValidateCodeAction(resendValidateCodeParams)}
+            sendValidateCode={() => requestValidateCodeAction({email: primaryLogin, ...resendValidateCodeReason})}
             validateCodeActionErrorField={CONST.MISSING_PERSONAL_DETAILS_VALIDATE_CODE_FIELD}
             handleSubmitForm={handleSubmitForm}
             validateError={validateError}
+            shouldAllowResubmittingSameCode={shouldAllowResubmittingSameCode}
             clearError={clearError}
             onClose={() => {
                 Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.MISSING_PERSONAL_DETAILS.getRoute(cardID), basePath), {forceReplace: true});

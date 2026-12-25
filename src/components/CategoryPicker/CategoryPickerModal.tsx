@@ -5,24 +5,24 @@ import PressableWithFeedback from '@components/Pressable/PressableWithFeedback';
 import type {ListItem} from '@components/SelectionList/types';
 import Tooltip from '@components/Tooltip';
 
+import useDebouncedState from '@hooks/useDebouncedState';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
-import useLocalize from '@hooks/useLocalize';
-import useOnyx from '@hooks/useOnyx';
+import usePickerPopoverRowCount from '@hooks/usePickerPopoverRowCount';
+import usePickerPopoverSession from '@hooks/usePickerPopoverSession';
 import useTheme from '@hooks/useTheme';
 
-import {getEnabledCategoriesCount} from '@libs/CategoryUtils';
-import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
+import startOpenCategoryPickerSpan from '@libs/telemetry/startOpenCategoryPickerSpan';
 
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
-import ONYXKEYS from '@src/ONYXKEYS';
+import type {WithSentryLabelWhenPressable} from '@src/types/utils/SentryLabel';
 
-import React, {useState} from 'react';
+import React, {useLayoutEffect} from 'react';
 
-import CategoryPicker from '.';
+import {CategoryPickerList, getCategoryPickerOptions, useCategoryPickerData} from '.';
 
-type CategoryPickerModalProps = {
+type CategoryPickerModalProps = WithSentryLabelWhenPressable<'onAddCategory', 'addCategorySentryLabel'> & {
     /** The policy whose categories should be shown */
     policyID: string | undefined;
 
@@ -40,12 +40,15 @@ type CategoryPickerModalProps = {
     /** Shows a header with a back button and an add button, for users who can add a category to the workspace */
     onAddCategory?: () => void;
 
-    /** Sentry label for the add button, so each caller's presses are attributed to it */
-    addCategorySentryLabel?: string;
-
     /** Receives the searched-for name when the user taps the create row. The row is offered only when this is passed. */
     onCreateCategory?: (categoryName: string) => void;
-} & Omit<AnchoredSelectionListPopoverProps, 'optionCount' | 'isSearchable' | 'title' | 'backButtonSentryLabel' | 'headerActions' | 'shouldShowHeader' | 'children'>;
+
+    /** The account the expense belongs to, passed only when the current user owns it, so the list shows just the categories they can use */
+    ownerAccountID?: number;
+
+    /** The account the expense belongs to, passed when someone else owns it, so the picker splits the categories by what that member can use */
+    submitterAccountID?: number;
+} & Omit<AnchoredSelectionListPopoverProps, 'optionCount' | 'isSearchable' | 'title' | 'backButtonSentryLabel' | 'headerActions' | 'children'>;
 
 function CategoryPickerModal({
     policyID,
@@ -56,17 +59,42 @@ function CategoryPickerModal({
     onAddCategory,
     addCategorySentryLabel,
     onCreateCategory,
+    ownerAccountID,
+    submitterAccountID,
+    isVisible,
     onClose,
+    onModalHide,
+    shouldShowHeader = false,
     ...popoverProps
 }: CategoryPickerModalProps) {
     const theme = useTheme();
-    const {translate} = useLocalize();
     const icons = useMemoizedLazyExpensifyIcons(['Plus']);
 
-    const [policyCategories] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${getNonEmptyStringOnyxID(policyID)}`, {selector: getEnabledCategoriesCount});
-    const [renderedRowCount, setRenderedRowCount] = useState<number>();
+    const {searchKey, shouldPrepareOptions, finishClosing} = usePickerPopoverSession(isVisible, onModalHide);
+    const data = useCategoryPickerData(policyID, submitterAccountID);
+    const {translate} = data;
+    const options = shouldPrepareOptions ? getCategoryPickerOptions(data, {selectedCategory, shouldAlwaysShowGLCode, searchInputThreshold, ownerAccountID, submitterAccountID}) : undefined;
+    const {rowCount, setRowCountFrozen, unfilteredSections} = usePickerPopoverRowCount(options ? () => options.getSections('') : undefined, searchKey);
+    const [search, debouncedSearch, setSearch] = useDebouncedState({searchKey, value: ''}, undefined, {
+        onDebouncedValueChange: (nextSearch) => {
+            // A pending debounce may finish after the list has opened again or switched between sheet and popover.
+            if (nextSearch.searchKey !== searchKey) {
+                return;
+            }
+            setRowCountFrozen(!!nextSearch.value);
+        },
+    });
+    const debouncedSearchValue = debouncedSearch.searchKey === searchKey ? debouncedSearch.value : '';
+    const sections = debouncedSearchValue ? options?.getSections(debouncedSearchValue) : unfilteredSections;
 
-    const categoriesCount = policyCategories ?? 0;
+    // A layout effect, so the span starts before the picker's own effects run and can end it. The popover only renders
+    // the picker while it's open, so the picker mounts again on every open.
+    useLayoutEffect(() => {
+        if (!isVisible) {
+            return;
+        }
+        startOpenCategoryPickerSpan();
+    }, [isVisible]);
 
     const handleCategorySelect = (item: ListItem) => {
         // If clicking the same category that's already selected, treat it as deselection
@@ -86,12 +114,14 @@ function CategoryPickerModal({
     return (
         <AnchoredSelectionListPopover
             {...popoverProps}
+            isVisible={isVisible}
             onClose={onClose}
-            optionCount={renderedRowCount ?? categoriesCount}
-            isSearchable={categoriesCount >= searchInputThreshold}
+            onModalHide={finishClosing}
+            optionCount={rowCount}
+            isSearchable={options?.hasSearchablePolicyCategories ?? false}
             title={translate('common.category')}
             backButtonSentryLabel={CONST.SENTRY_LABEL.CATEGORY_PICKER_MODAL.BACK_BUTTON}
-            shouldShowHeader={!!onAddCategory}
+            shouldShowHeader={shouldShowHeader || !!onAddCategory}
             headerActions={
                 !!onAddCategory && (
                     <Tooltip text={translate('workspace.categories.addCategory')}>
@@ -113,18 +143,24 @@ function CategoryPickerModal({
                 )
             }
         >
-            <CategoryPicker
-                onRenderedRowCountChange={setRenderedRowCount}
-                selectedCategory={selectedCategory}
-                policyID={policyID}
-                onSubmit={handleCategorySelect}
-                onCreateCategory={onCreateCategory ? createCategory : undefined}
-                shouldAutoFocusSearchInput
-                shouldAlwaysShowGLCode={shouldAlwaysShowGLCode}
-                searchInputThreshold={searchInputThreshold}
-            />
+            {options && sections && (
+                <CategoryPickerList
+                    options={options}
+                    sections={sections}
+                    searchValue={search.searchKey === searchKey ? search.value : ''}
+                    debouncedSearchValue={debouncedSearchValue}
+                    setSearchValue={(value) => setSearch({searchKey, value})}
+                    selectedCategory={selectedCategory}
+                    policyID={policyID}
+                    onSubmit={handleCategorySelect}
+                    onCreateCategory={onCreateCategory ? createCategory : undefined}
+                    shouldAutoFocusSearchInput
+                    ownerAccountID={ownerAccountID}
+                />
+            )}
         </AnchoredSelectionListPopover>
     );
 }
 
 export default CategoryPickerModal;
+export type {CategoryPickerModalProps};

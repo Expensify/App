@@ -8,6 +8,8 @@ import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {hasOwnKey, isRecord} from '@libs/ObjectUtils';
+
 import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
 import type {OnyxFormKey} from '@src/ONYXKEYS';
@@ -47,16 +49,19 @@ type RuleBooleanBaseProps = {
 
     /** Whether to use string values ('true'/'false') instead of boolean values (for ExpenseRuleForm compatibility) */
     useStringValues?: boolean;
+
+    /** Label for the unset option. A condition leaves the field unmatched rather than unchanged, so it reads differently */
+    unsetTranslationKey?: TranslationPaths;
 };
 
 const booleanValues = Object.values(CONST.SEARCH.BOOLEAN);
 
-function RuleBooleanBase({fieldID, titleKey, formID, onSelect, onBack, hash, useStringValues = false}: RuleBooleanBaseProps) {
+function RuleBooleanBase({fieldID, titleKey, formID, onSelect, onBack, hash, useStringValues = false, unsetTranslationKey = 'common.dontChange'}: RuleBooleanBaseProps) {
     const {translate} = useLocalize();
-    const [form] = useOnyx(formID);
+    const [form] = useOnyx<OnyxFormKey, unknown>(formID);
     const styles = useThemeStyles();
 
-    const formValue = (form as Record<string, boolean | string | undefined>)?.[fieldID];
+    const formValue = isRecord(form) && hasOwnKey(form, fieldID) ? form[fieldID] : undefined;
 
     // When the field is unset the selector defaults to "Don't change" - it is a true radio group that can never be cleared to nothing
     let selectedItem: ValueOf<typeof CONST.SEARCH.BOOLEAN> | typeof KEEP_UNCHANGED = KEEP_UNCHANGED;
@@ -71,7 +76,7 @@ function RuleBooleanBase({fieldID, titleKey, formID, onSelect, onBack, hash, use
     const items = selectableValues.map((value) => ({
         value,
         keyForList: value,
-        text: translate(`common.${value}`),
+        text: translate(value === KEEP_UNCHANGED ? unsetTranslationKey : `common.${value}`),
         isSelected: selectedItem === value,
     }));
 

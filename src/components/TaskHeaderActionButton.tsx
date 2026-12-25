@@ -1,4 +1,5 @@
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import useDelegateAccountID from '@hooks/useDelegateAccountID';
 import useHasOutstandingChildTask from '@hooks/useHasOutstandingChildTask';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
@@ -10,13 +11,12 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import {canWriteInReport, isCompletedTaskReport} from '@libs/ReportUtils';
 import {isActiveTaskEditRoute} from '@libs/TaskUtils';
 
-import {callFunctionIfActionIsAllowed} from '@userActions/Session';
+import {callIfAuthenticated} from '@userActions/Session';
 import {canActionTask, completeTask, reopenTask} from '@userActions/Task';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
-import {delegateEmailSelector} from '@selectors/Account';
 import {authTokenTypeSelector} from '@selectors/Session';
 import React from 'react';
 import {View} from 'react-native';
@@ -37,7 +37,7 @@ function TaskHeaderActionButton({reportID}: TaskHeaderActionButtonProps) {
     const isParentReportArchived = useReportIsArchived(parentReport?.reportID);
     const hasOutstandingChildTask = useHasOutstandingChildTask(report);
     const parentReportAction = useParentReportAction(report);
-    const [delegateEmail] = useOnyx(ONYXKEYS.ACCOUNT, {selector: delegateEmailSelector});
+    const delegateAccountID = useDelegateAccountID();
     const isTaskActionable = canActionTask(report, parentReportAction, currentUserPersonalDetails?.accountID, parentReport, isParentReportArchived);
 
     if (!report || !canWriteInReport(report)) {
@@ -49,21 +49,17 @@ function TaskHeaderActionButton({reportID}: TaskHeaderActionButtonProps) {
             <Button
                 variant={CONST.BUTTON_VARIANT.SUCCESS}
                 isDisabled={!isTaskActionable}
-                onPress={callFunctionIfActionIsAllowed(
-                    () => {
-                        // If we're already navigating to these task editing pages, early return not to mark as completed, otherwise we would have not found page.
-                        if (isActiveTaskEditRoute(reportID)) {
-                            return;
-                        }
-                        if (isCompletedTaskReport(report)) {
-                            reopenTask(report, parentReport, currentUserPersonalDetails.accountID, delegateEmail);
-                        } else {
-                            completeTask(report, parentReport?.hasOutstandingChildTask ?? false, hasOutstandingChildTask, parentReportAction, delegateEmail);
-                        }
-                    },
-                    false,
-                    session,
-                )}
+                onPress={callIfAuthenticated(() => {
+                    // If we're already navigating to these task editing pages, early return not to mark as completed, otherwise we would have not found page.
+                    if (isActiveTaskEditRoute(reportID)) {
+                        return;
+                    }
+                    if (isCompletedTaskReport(report)) {
+                        reopenTask(report, parentReport, currentUserPersonalDetails.accountID, delegateAccountID);
+                    } else {
+                        completeTask(report, parentReport?.hasOutstandingChildTask ?? false, hasOutstandingChildTask, parentReportAction, delegateAccountID);
+                    }
+                }, session)}
                 style={styles.flex1}
                 sentryLabel={CONST.SENTRY_LABEL.TASK.HEADER_ACTION_BUTTON}
             >

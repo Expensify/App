@@ -1,19 +1,23 @@
 import {isCard, isCardPendingActivate, isCardPendingIssue, isCardWithPotentialFraud, isExpensifyCard} from '@libs/CardUtils';
 
 import CONST from '@src/CONST';
-import type {Card, CardList, WorkspaceCardsList} from '@src/types/onyx';
+import ONYXKEYS from '@src/ONYXKEYS';
+import type {Card, CardList, ExpensifyCardSettings, WorkspaceCardsList} from '@src/types/onyx';
 
-import type {OnyxEntry} from 'react-native-onyx';
+import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
 /* eslint-disable @typescript-eslint/naming-convention */
 import {
-    areAllExpensifyCardsShipped,
     defaultExpensifyCardSelector,
     filterCardsHiddenFromSearch,
     filterOutPersonalCards,
     hasActiveExpensifyCardSelector,
+    hasDisplayableAssignedCardsSelector,
     hasIssuedExpensifyCardSelector,
+    isTravelBillingEnabledSelector,
+    nonPersonalAndWorkspaceCardListSelector,
+    personalAndWorkspaceCardListSelector,
 } from '@selectors/Card';
 
 import createRandomCard, {createRandomCompanyCard, createRandomExpensifyCard} from '../../utils/collections/card';
@@ -669,86 +673,6 @@ describe('timeSensitiveCardsSelector', () => {
     });
 });
 
-describe('areAllExpensifyCardsShipped', () => {
-    it('returns true when cardList is undefined or empty', () => {
-        expect(areAllExpensifyCardsShipped(undefined)).toBe(true);
-        expect(areAllExpensifyCardsShipped({})).toBe(true);
-    });
-
-    it('returns true when all Expensify cards are shipped (not STATE_NOT_ISSUED)', () => {
-        const cardList: CardList = {
-            '1': createRandomExpensifyCard(1, {state: CONST.EXPENSIFY_CARD.STATE.NOT_ACTIVATED}),
-            '2': createRandomExpensifyCard(2, {state: CONST.EXPENSIFY_CARD.STATE.OPEN}),
-        };
-        expect(areAllExpensifyCardsShipped(cardList)).toBe(true);
-    });
-
-    it('returns false when any Expensify card is in STATE_NOT_ISSUED', () => {
-        const cardList: CardList = {
-            '1': createRandomExpensifyCard(1, {state: CONST.EXPENSIFY_CARD.STATE.OPEN}),
-            '2': createRandomExpensifyCard(2, {state: CONST.EXPENSIFY_CARD.STATE.STATE_NOT_ISSUED}),
-        };
-        expect(areAllExpensifyCardsShipped(cardList)).toBe(false);
-    });
-
-    // CRITICAL: This test ensures the personal cards should not affect the result
-    it('returns true when Expensify cards are shipped even if user has personal cards', () => {
-        const personalCard = createRandomCard(1, {bank: CONST.PERSONAL_CARDS.BANK_NAME.CSV});
-        const expensifyCard = createRandomExpensifyCard(2, {state: CONST.EXPENSIFY_CARD.STATE.NOT_ACTIVATED});
-
-        const cardList: CardList = {
-            '1': personalCard,
-            '2': expensifyCard,
-        };
-        expect(areAllExpensifyCardsShipped(cardList)).toBe(true);
-    });
-
-    // CRITICAL: This test ensures the company cards should not affect the result
-    it('returns true when Expensify cards are shipped even if user has company cards', () => {
-        const companyCard = createRandomCompanyCard(1, {bank: 'vcf'});
-        const expensifyCard = createRandomExpensifyCard(2, {state: CONST.EXPENSIFY_CARD.STATE.OPEN});
-
-        const cardList: CardList = {
-            '1': companyCard,
-            '2': expensifyCard,
-        };
-        expect(areAllExpensifyCardsShipped(cardList)).toBe(true);
-    });
-
-    it('ignores invalid card entries (missing cardID or bank)', () => {
-        const validCard = createRandomExpensifyCard(1, {state: CONST.EXPENSIFY_CARD.STATE.OPEN});
-        const invalidCard = {cardID: 2}; // Missing bank
-
-        const cardList = {
-            '1': validCard,
-            '2': invalidCard,
-        };
-        // @ts-expect-error -- intentionally passes a malformed card to exercise the selector's runtime validation.
-        expect(areAllExpensifyCardsShipped(cardList)).toBe(true);
-    });
-
-    it('returns true when only non-Expensify cards exist', () => {
-        const cardList: CardList = {
-            '1': createRandomCompanyCard(1, {bank: 'vcf'}),
-            '2': createRandomCard(2, {bank: CONST.PERSONAL_CARDS.BANK_NAME.CSV}),
-        };
-        expect(areAllExpensifyCardsShipped(cardList)).toBe(true);
-    });
-
-    it('returns false when mixing shipped and unshipped Expensify cards with other card types', () => {
-        const companyCard = createRandomCompanyCard(1, {bank: 'vcf'});
-        const shippedExpensifyCard = createRandomExpensifyCard(2, {state: CONST.EXPENSIFY_CARD.STATE.OPEN});
-        const unshippedExpensifyCard = createRandomExpensifyCard(3, {state: CONST.EXPENSIFY_CARD.STATE.STATE_NOT_ISSUED});
-
-        const cardList: CardList = {
-            '1': companyCard,
-            '2': shippedExpensifyCard,
-            '3': unshippedExpensifyCard,
-        };
-        expect(areAllExpensifyCardsShipped(cardList)).toBe(false);
-    });
-});
-
 describe('filterOutPersonalCards', () => {
     it('should return only cards with a valid fundID', () => {
         const cardList: CardList = {
@@ -998,5 +922,283 @@ describe('hasActiveExpensifyCardSelector', () => {
         // When the missing value is reduced
         // Then it stays false rather than throwing, so the surfaces render before the card list arrives
         expect(hasActiveExpensifyCardSelector(undefined)).toBe(false);
+    });
+});
+
+describe('nonPersonalAndWorkspaceCardListSelector', () => {
+    const workspaceFeedKey = `${ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST}workspace_123`;
+    const otherWorkspaceFeedKey = `${ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST}workspace_456`;
+
+    it('should return an empty list when neither input is set', () => {
+        // Given no card list and no workspace feeds, as before they are loaded
+        // When the merged list is selected
+        // Then it is an empty list rather than undefined, so consumers can look cards up right away
+        expect(nonPersonalAndWorkspaceCardListSelector(undefined, undefined)).toEqual({});
+    });
+
+    it('should merge the card list with the workspace feed cards', () => {
+        // Given two non-personal cards in the card list and a third card in a workspace feed
+        const cardList: CardList = {
+            '1': createRandomExpensifyCard(1, {fundID: '123'}),
+            '2': createRandomExpensifyCard(2, {fundID: '456'}),
+        };
+        const workspaceCardFeeds: OnyxCollection<WorkspaceCardsList> = {[workspaceFeedKey]: {'3': createRandomCompanyCard(3, {bank: 'vcf'})}};
+
+        // When the merged list is selected
+        // Then every card from both sources is in it
+        expect(nonPersonalAndWorkspaceCardListSelector(cardList, workspaceCardFeeds)).toMatchObject({
+            '1': expect.objectContaining({cardID: 1}),
+            '2': expect.objectContaining({cardID: 2}),
+            '3': expect.objectContaining({cardID: 3}),
+        });
+    });
+
+    it('should leave out the personal cards of the card list', () => {
+        // Given a non-personal card, a personal card (fundID '0') and a workspace feed card
+        const cardList: CardList = {
+            '1': createRandomExpensifyCard(1, {fundID: '123'}),
+            '2': createRandomExpensifyCard(2, {fundID: '0'}),
+        };
+        const workspaceCardFeeds: OnyxCollection<WorkspaceCardsList> = {[workspaceFeedKey]: {'3': createRandomCompanyCard(3, {bank: 'vcf'})}};
+
+        // When the merged list is selected
+        const result = nonPersonalAndWorkspaceCardListSelector(cardList, workspaceCardFeeds);
+
+        // Then only the personal card is dropped, since this list is for company and workspace cards
+        expect(result['1']).toMatchObject({cardID: 1});
+        expect(result['2']).toBeUndefined();
+        expect(result['3']).toMatchObject({cardID: 3});
+    });
+
+    it('should keep the workspace feed cards when the card list is empty', () => {
+        // Given an empty card list and one workspace feed card
+        const workspaceCardFeeds: OnyxCollection<WorkspaceCardsList> = {[workspaceFeedKey]: {'1': createRandomCompanyCard(1, {bank: 'vcf'})}};
+
+        // When the merged list is selected
+        // Then the workspace card is still there, since the two sources are independent
+        expect(nonPersonalAndWorkspaceCardListSelector({}, workspaceCardFeeds)).toMatchObject({'1': expect.objectContaining({cardID: 1})});
+    });
+
+    it('should keep the card list cards when there are no workspace feeds', () => {
+        // Given one non-personal card and no workspace feeds
+        const cardList: CardList = {'1': createRandomExpensifyCard(1, {fundID: '123'})};
+
+        // When the merged list is selected
+        // Then the card is there, since a missing feed collection must not hide the user's own cards
+        expect(nonPersonalAndWorkspaceCardListSelector(cardList, undefined)).toMatchObject({'1': expect.objectContaining({cardID: 1})});
+    });
+
+    it('should include the cards of every workspace feed', () => {
+        // Given two workspace feeds with one card each
+        const workspaceCardFeeds: OnyxCollection<WorkspaceCardsList> = {
+            [workspaceFeedKey]: {'1': createRandomCompanyCard(1, {bank: 'vcf'})},
+            [otherWorkspaceFeedKey]: {'2': createRandomCompanyCard(2, {bank: 'stripe'})},
+        };
+
+        // When the merged list is selected
+        // Then cards from both feeds are in it
+        expect(nonPersonalAndWorkspaceCardListSelector({}, workspaceCardFeeds)).toMatchObject({
+            '1': expect.objectContaining({cardID: 1}),
+            '2': expect.objectContaining({cardID: 2}),
+        });
+    });
+
+    it('should return the same list while the merged content is unchanged and a new one when it changes', () => {
+        // Given a card list and a workspace feed collection
+        const cardList: CardList = {'1': createRandomExpensifyCard(1, {fundID: '123'})};
+        const workspaceCardFeeds: OnyxCollection<WorkspaceCardsList> = {[workspaceFeedKey]: {'2': createRandomCompanyCard(2, {bank: 'vcf'})}};
+        const first = nonPersonalAndWorkspaceCardListSelector(cardList, workspaceCardFeeds);
+
+        // When the list is selected again from the same inputs, from a new card list that only adds a personal card,
+        // and from a new card list with another non-personal card
+        const fromSameInputs = nonPersonalAndWorkspaceCardListSelector(cardList, workspaceCardFeeds);
+        const afterPersonalCardAdded = nonPersonalAndWorkspaceCardListSelector({...cardList, '3': createRandomExpensifyCard(3, {fundID: '0'})}, workspaceCardFeeds);
+        const afterCardAdded = nonPersonalAndWorkspaceCardListSelector({...cardList, '4': createRandomExpensifyCard(4, {fundID: '123'})}, workspaceCardFeeds);
+
+        // Then the first two reuse the same object, so consumers skip their selectors and re-renders,
+        // and only a real change gives a new list
+        expect(fromSameInputs).toBe(first);
+        expect(afterPersonalCardAdded).toBe(first);
+        expect(afterCardAdded).not.toBe(first);
+        expect(afterCardAdded['4']).toMatchObject({cardID: 4});
+    });
+
+    it('should keep the result of each pair of inputs while callers alternate between them', () => {
+        // Given two callers with different inputs, like a Search screen and an expense view mounted at the same time
+        const firstCardList: CardList = {'1': createRandomExpensifyCard(1, {fundID: '123'})};
+        const firstWorkspaceCardFeeds: OnyxCollection<WorkspaceCardsList> = {[workspaceFeedKey]: {'2': createRandomCompanyCard(2, {bank: 'vcf'})}};
+        const secondCardList: CardList = {'5': createRandomExpensifyCard(5, {fundID: '123'})};
+        const secondWorkspaceCardFeeds: OnyxCollection<WorkspaceCardsList> = {[otherWorkspaceFeedKey]: {'6': createRandomCompanyCard(6, {bank: 'vcf'})}};
+        const firstResult = nonPersonalAndWorkspaceCardListSelector(firstCardList, firstWorkspaceCardFeeds);
+        const secondResult = nonPersonalAndWorkspaceCardListSelector(secondCardList, secondWorkspaceCardFeeds);
+
+        // When they select again in turn from the same inputs
+        const firstResultAgain = nonPersonalAndWorkspaceCardListSelector(firstCardList, firstWorkspaceCardFeeds);
+        const secondResultAgain = nonPersonalAndWorkspaceCardListSelector(secondCardList, secondWorkspaceCardFeeds);
+
+        // Then each gets its own earlier object, so one caller never evicts the other's merge
+        expect(secondResult).not.toBe(firstResult);
+        expect(firstResultAgain).toBe(firstResult);
+        expect(secondResultAgain).toBe(secondResult);
+    });
+});
+
+describe('personalAndWorkspaceCardListSelector', () => {
+    const workspaceFeedKey = `${ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST}workspace_123`;
+    const otherWorkspaceFeedKey = `${ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST}workspace_456`;
+
+    it('should return an empty list when neither input is set', () => {
+        // Given no card list and no workspace feeds, as before they are loaded
+        // When the merged list is selected
+        // Then it is an empty list rather than undefined, so consumers can look cards up right away
+        expect(personalAndWorkspaceCardListSelector(undefined, undefined)).toEqual({});
+    });
+
+    it('should merge every card of the card list, personal ones included, with the workspace feed cards', () => {
+        // Given two non-personal cards, a personal card (fundID '0') and a workspace feed card
+        const cardList: CardList = {
+            '1': createRandomExpensifyCard(1, {fundID: '123'}),
+            '2': createRandomExpensifyCard(2, {fundID: '456'}),
+            '3': createRandomExpensifyCard(3, {fundID: '0'}),
+        };
+        const workspaceCardFeeds: OnyxCollection<WorkspaceCardsList> = {[workspaceFeedKey]: {'4': createRandomCompanyCard(4, {bank: 'vcf'})}};
+
+        // When the merged list is selected
+        // Then every card is in it, since Search filters on personal cards too
+        expect(personalAndWorkspaceCardListSelector(cardList, workspaceCardFeeds)).toMatchObject({
+            '1': expect.objectContaining({cardID: 1}),
+            '2': expect.objectContaining({cardID: 2}),
+            '3': expect.objectContaining({cardID: 3}),
+            '4': expect.objectContaining({cardID: 4}),
+        });
+    });
+
+    it('should keep the workspace feed cards when the card list is empty', () => {
+        // Given an empty card list and one workspace feed card
+        const workspaceCardFeeds: OnyxCollection<WorkspaceCardsList> = {[workspaceFeedKey]: {'1': createRandomCompanyCard(1, {bank: 'vcf'})}};
+
+        // When the merged list is selected
+        // Then the workspace card is still there, since the two sources are independent
+        expect(personalAndWorkspaceCardListSelector({}, workspaceCardFeeds)).toMatchObject({'1': expect.objectContaining({cardID: 1})});
+    });
+
+    it('should keep the card list cards when there are no workspace feeds', () => {
+        // Given one card and no workspace feeds
+        const cardList: CardList = {'1': createRandomExpensifyCard(1, {fundID: '123'})};
+
+        // When the merged list is selected
+        // Then the card is there, since a missing feed collection must not hide the user's own cards
+        expect(personalAndWorkspaceCardListSelector(cardList, undefined)).toMatchObject({'1': expect.objectContaining({cardID: 1})});
+    });
+
+    it('should include the cards of every workspace feed', () => {
+        // Given two workspace feeds with one card each
+        const workspaceCardFeeds: OnyxCollection<WorkspaceCardsList> = {
+            [workspaceFeedKey]: {'1': createRandomCompanyCard(1, {bank: 'vcf'})},
+            [otherWorkspaceFeedKey]: {'2': createRandomCompanyCard(2, {bank: 'stripe'})},
+        };
+
+        // When the merged list is selected
+        // Then cards from both feeds are in it
+        expect(personalAndWorkspaceCardListSelector({}, workspaceCardFeeds)).toMatchObject({
+            '1': expect.objectContaining({cardID: 1}),
+            '2': expect.objectContaining({cardID: 2}),
+        });
+    });
+
+    it('should return the same list while the merged content is unchanged and a new one when it changes', () => {
+        // Given a card list and a workspace feed collection
+        const cardList: CardList = {'1': createRandomExpensifyCard(1, {fundID: '0'})};
+        const workspaceCard = createRandomCompanyCard(2, {bank: 'vcf'});
+        const workspaceCardFeeds: OnyxCollection<WorkspaceCardsList> = {[workspaceFeedKey]: {'2': workspaceCard}};
+        const first = personalAndWorkspaceCardListSelector(cardList, workspaceCardFeeds);
+        const feedWithCardsToAssign: WorkspaceCardsList = {'2': workspaceCard};
+        Object.assign(feedWithCardsToAssign, {cardList: {'Visa 1234': 'encrypted'}});
+
+        // When the list is selected again from the same inputs, from new feeds that only add a card still to assign,
+        // and from a new card list with another card
+        const fromSameInputs = personalAndWorkspaceCardListSelector(cardList, workspaceCardFeeds);
+        const afterUnassignedCardAdded = personalAndWorkspaceCardListSelector(cardList, {[workspaceFeedKey]: feedWithCardsToAssign});
+        const afterCardAdded = personalAndWorkspaceCardListSelector({...cardList, '3': createRandomExpensifyCard(3, {fundID: '0'})}, workspaceCardFeeds);
+
+        // Then the first two reuse the same object, so consumers skip their selectors and re-renders,
+        // and only a real change gives a new list
+        expect(fromSameInputs).toBe(first);
+        expect(afterUnassignedCardAdded).toBe(first);
+        expect(afterCardAdded).not.toBe(first);
+        expect(afterCardAdded['3']).toMatchObject({cardID: 3});
+    });
+
+    it('should forget the last list once both inputs are gone', () => {
+        // Given a merged list, then a selection with both inputs missing, as after sign-out
+        const card = createRandomExpensifyCard(1, {fundID: '0'});
+        const beforeSignOut = personalAndWorkspaceCardListSelector({'1': card}, undefined);
+        personalAndWorkspaceCardListSelector(undefined, undefined);
+
+        // When a new card list with the same content is selected
+        const afterSignIn = personalAndWorkspaceCardListSelector({'1': card}, undefined);
+
+        // Then it gets a new object, since the list from before sign-out is no longer held in memory
+        expect(afterSignIn).toEqual(beforeSignOut);
+        expect(afterSignIn).not.toBe(beforeSignOut);
+    });
+});
+
+describe('hasDisplayableAssignedCardsSelector', () => {
+    const assignedCompanyCard = createMock<Card>({
+        cardID: 1,
+        state: CONST.EXPENSIFY_CARD.STATE.OPEN,
+        bank: CONST.COMPANY_CARD.FEED_BANK_NAME.VISA,
+        domainName: 'expensify-policy1.exfy',
+        cardName: 'Visa 1234',
+    });
+
+    it('returns true when the user holds an open company card', () => {
+        // Given a cardholder with an open company card from a workspace domain
+        const cardList: CardList = {'1': assignedCompanyCard};
+
+        // When the card list is reduced to a boolean
+        const result = hasDisplayableAssignedCardsSelector(cardList);
+
+        // Then the Wallet knows it shows an assigned card, so it hides the prompt to add company cards
+        expect(result).toBe(true);
+    });
+
+    it('returns false when the only card is closed', () => {
+        // Given a cardholder whose only company card was closed
+        const cardList: CardList = {'1': {...assignedCompanyCard, state: CONST.EXPENSIFY_CARD.STATE.CLOSED}};
+
+        // When the card list is reduced to a boolean
+        const result = hasDisplayableAssignedCardsSelector(cardList);
+
+        // Then it stays false, because the Wallet doesn't list a closed card
+        expect(result).toBe(false);
+    });
+
+    it('returns false when there is no card list at all', () => {
+        // Given Onyx has not delivered the card list yet
+        // When the missing value is reduced
+        // Then it stays false rather than throwing, so the Wallet renders before the card list arrives
+        expect(hasDisplayableAssignedCardsSelector(undefined)).toBe(false);
+    });
+});
+
+describe('isTravelBillingEnabledSelector', () => {
+    it('reads whether the US travel program has Consolidated Travel Billing on', () => {
+        // Given card settings where only the US travel program turned Consolidated Travel Billing on
+        const enabledSettings = createMock<ExpensifyCardSettings>({[CONST.TRAVEL.PROGRAM_TRAVEL_US]: {isEnabled: true}});
+        const disabledSettings = createMock<ExpensifyCardSettings>({[CONST.TRAVEL.PROGRAM_TRAVEL_US]: {isEnabled: false}});
+
+        // When the settlement pages reduce the settings to the flag they show
+        // Then each gets the travel program's own value, so a page only rerenders when that flag changes
+        expect(isTravelBillingEnabledSelector(enabledSettings)).toBe(true);
+        expect(isTravelBillingEnabledSelector(disabledSettings)).toBe(false);
+    });
+
+    it('treats missing card settings as off', () => {
+        // Given a workspace whose card settings haven't loaded
+        // When the selector reduces them
+        // Then Consolidated Travel Billing reads as off, so the travel settlement toggle stays hidden
+        expect(isTravelBillingEnabledSelector(undefined)).toBe(false);
     });
 });

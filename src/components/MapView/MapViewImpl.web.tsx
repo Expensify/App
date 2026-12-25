@@ -5,7 +5,6 @@ import ImageSVG from '@components/ImageSVG';
 
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useOnyx from '@hooks/useOnyx';
-import usePrevious from '@hooks/usePrevious';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -20,6 +19,7 @@ import useLocalize from '@src/hooks/useLocalize';
 import useNetwork from '@src/hooks/useNetwork';
 import getCurrentPosition from '@src/libs/getCurrentPosition';
 import ONYXKEYS from '@src/ONYXKEYS';
+import type {UserLocation} from '@src/types/onyx';
 
 import type {MapMouseEvent, MapProps, MapRef, ViewState, ViewStateChangeEvent} from 'react-map-gl/mapbox';
 
@@ -27,8 +27,8 @@ import type {MapMouseEvent, MapProps, MapRef, ViewState, ViewStateChangeEvent} f
 // This is why we have separate components for web and native to handle the specific implementations.
 // For the web version, we use the Mapbox Web library called react-map-gl, while for the native mobile version,
 // we utilize a different Mapbox library @rnmapbox/maps tailored for mobile development.
-import {useFocusEffect} from '@react-navigation/native';
-import React, {useCallback, useEffect, useRef, useState} from 'react';
+import {useFocusEffect, useNavigation} from '@react-navigation/native';
+import React, {useCallback, useEffect, useEffectEvent, useRef, useState} from 'react';
 import Map, {Marker} from 'react-map-gl/mapbox';
 import {View} from 'react-native';
 
@@ -67,6 +67,7 @@ function MapViewImpl({
     const {isOffline} = useNetwork();
     const {translate, preferredLocale} = useLocalize();
 
+    const navigation = useNavigation();
     const theme = useTheme();
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
@@ -75,7 +76,10 @@ function MapViewImpl({
     const [mapRef, setMapRef] = useState<MapRef | null>(null);
     const initialLocation = {longitude: initialState.location[0], latitude: initialState.location[1]};
     const currentPosition = userLocation ?? initialLocation;
-    const prevUserPosition = usePrevious(currentPosition);
+    const currentPositionLongitude = currentPosition?.longitude;
+    const currentPositionLatitude = currentPosition?.latitude;
+    const prevPannedPositionRef = useRef<UserLocation | null>(null);
+    const isPanHeldRef = useRef(false);
     const [userInteractedWithMap, setUserInteractedWithMap] = useState(false);
     const [isWaypointsNextCenterTarget, setIsWaypointsNextCenterTarget] = useState(false);
     const [isHoveringDirection, setIsHoveringDirection] = useState(false);
@@ -84,16 +88,16 @@ function MapViewImpl({
     // only while the container has a real size and unmounts whenever it collapses.
     const [hasValidContainerSize, setHasValidContainerSize] = useState(false);
     const containerRef = useRef<HTMLDivElement | null>(null);
-    const resetBoundariesRef = useRef<() => void>(() => {});
     const setRef = (newRef: MapRef | null) => setMapRef(newRef);
     const shouldInitializeCurrentPosition = useRef(true);
     const [lastViewState, setLastViewState] = useState<ViewState>();
 
     // Determines if map can be panned to user's detected
-    // location without bothering the user. It will return
+    // location without bothering the user. It will be
     // false if user has already started dragging the map or
     // if there are one or more waypoints present.
-    const shouldPanMapToCurrentPosition = () => !userInteractedWithMap && shouldDisplayCurrentLocation && (!waypoints || waypoints.length === 0);
+    const hasWaypoints = !!waypoints?.length;
+    const shouldPanMapToCurrentPosition = !userInteractedWithMap && shouldDisplayCurrentLocation && !hasWaypoints;
 
     const setCurrentPositionToInitialState: GeolocationErrorCallback = (error) => {
         if (error?.code !== GeolocationErrorCode.PERMISSION_DENIED || !initialLocation) {
@@ -114,7 +118,7 @@ function MapViewImpl({
 
             shouldInitializeCurrentPosition.current = false;
 
-            if (!shouldPanMapToCurrentPosition()) {
+            if (!shouldPanMapToCurrentPosition) {
                 setCurrentPositionToInitialState();
                 return;
             }
@@ -127,26 +131,56 @@ function MapViewImpl({
     );
 
     useEffect(() => {
-        if (!currentPosition || !mapRef) {
+        if (currentPositionLongitude === undefined || currentPositionLatitude === undefined || !mapRef) {
             return;
         }
 
-        if (!shouldPanMapToCurrentPosition()) {
+        if (!shouldPanMapToCurrentPosition) {
             return;
         }
 
-        // Avoid animating the navigation to the same location
-        const shouldAnimatePan = prevUserPosition.longitude !== currentPosition.longitude || prevUserPosition.latitude !== currentPosition.latitude;
+        // A hidden map (e.g. the user switched to another Distance tab before their location arrived) holds the pan until it is shown again.
+        if (!navigation.isFocused()) {
+            isPanHeldRef.current = true;
+            return;
+        }
+
+        // Avoid animating the navigation to the same location. The first pan only places the map, so it has nothing to animate from.
+        const prevPosition = prevPannedPositionRef.current;
+        const shouldAnimatePan = !!prevPosition && (prevPosition.longitude !== currentPositionLongitude || prevPosition.latitude !== currentPositionLatitude);
+        prevPannedPositionRef.current = {longitude: currentPositionLongitude, latitude: currentPositionLatitude};
 
         mapRef.flyTo({
-            center: [currentPosition.longitude, currentPosition.latitude],
+            center: [currentPositionLongitude, currentPositionLatitude],
             zoom: CONST.MAPBOX.DEFAULT_ZOOM,
             animate: shouldAnimatePan,
             speed: CONST.MAPBOX.FLY_TO_SPEED,
         });
-    }, [currentPosition, mapRef, prevUserPosition.longitude, prevUserPosition.latitude, shouldPanMapToCurrentPosition]);
+    }, [currentPositionLongitude, currentPositionLatitude, mapRef, navigation, shouldPanMapToCurrentPosition]);
 
-    const resetBoundaries = () => {
+    // Applies the pan that was held while the map was hidden. It skips the animation so showing the map is not slowed down.
+    useFocusEffect(
+        useCallback(() => {
+            if (!isPanHeldRef.current) {
+                return;
+            }
+            isPanHeldRef.current = false;
+
+            if (currentPositionLongitude === undefined || currentPositionLatitude === undefined || !mapRef || !shouldPanMapToCurrentPosition) {
+                return;
+            }
+
+            prevPannedPositionRef.current = {longitude: currentPositionLongitude, latitude: currentPositionLatitude};
+            mapRef.flyTo({
+                center: [currentPositionLongitude, currentPositionLatitude],
+                zoom: CONST.MAPBOX.DEFAULT_ZOOM,
+                animate: false,
+                speed: CONST.MAPBOX.FLY_TO_SPEED,
+            });
+        }, [currentPositionLongitude, currentPositionLatitude, mapRef, shouldPanMapToCurrentPosition]),
+    );
+
+    const resetBoundaries = useEffectEvent(() => {
         if (!waypoints || waypoints.length === 0) {
             return;
         }
@@ -182,15 +216,18 @@ function MapViewImpl({
             allDirectionCoordinates,
         );
         map.fitBounds([northEast, southWest], {padding: mapPadding, speed: CONST.MAPBOX.FLY_TO_SPEED});
-    };
+    });
 
-    // The ResizeObserver outlives renders, so it reads the latest reset logic through a ref.
+    // Key the camera framing effect on a primitive so unrelated parent re-renders (such as switching Distance tabs)
+    // do not re-trigger flyTo/fitBounds when the waypoints and routes have not changed.
+    const boundariesKey = utils.getBoundariesKey(waypoints, allDirectionCoordinates, mapPadding);
+
     useEffect(() => {
-        resetBoundariesRef.current = resetBoundaries;
-    }, [resetBoundaries]);
-
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- we need to reset Center button target when camera moves on waypoints change
-    useEffect(resetBoundaries, [resetBoundaries]);
+        if (!boundariesKey || !mapRef) {
+            return;
+        }
+        resetBoundaries();
+    }, [boundariesKey, mapRef]);
 
     useEffect(() => {
         if (!mapRef) {
@@ -205,7 +242,7 @@ function MapViewImpl({
                 return;
             }
             mapRef.resize();
-            resetBoundariesRef.current();
+            resetBoundaries();
         });
         resizeObserver.observe(mapRef.getContainer());
 
@@ -214,7 +251,6 @@ function MapViewImpl({
         };
     }, [mapRef]);
 
-    // cspell:ignore styledata
     // Keep the map labels in the user's preferred app locale and its disputed borders drawn from the user's
     // own worldview, reapplying whenever the map, the locale or the country changes.
     useEffect(() => {
@@ -233,10 +269,10 @@ function MapViewImpl({
             return;
         }
 
-        // The style must be loaded before labels and borders can be localized, so defer until it is ready.
-        map.once('styledata', applyLocalization);
+        // Wait until the style's sources exist so localization can reload their tiles.
+        map.once('style.load', applyLocalization);
         return () => {
-            map.off('styledata', applyLocalization);
+            map.off('style.load', applyLocalization);
         };
     }, [mapRef, preferredLocale, countryByIp]);
 
@@ -377,6 +413,9 @@ function MapViewImpl({
     return !isOffline && !!accessToken && !!initialViewState ? (
         <View
             style={[style, !interactive ? styles.pointerEventsNone : {}]}
+            // A click on the map can pick a route, and the canvas it lands on has no label, so the map reports every click
+            // under its own label. The map's buttons have labels of their own, which Sentry finds first.
+            dataSet={{sentryLabel: CONST.SENTRY_LABEL.MAP_VIEW.MAP, sentryLabelExact: true}}
             {...responder.panHandlers}
         >
             <div
@@ -445,6 +484,7 @@ function MapViewImpl({
             {interactive && (
                 <View style={[styles.pAbsolute, styles.p5, styles.t0, styles.r0, styles.zIndex1]}>
                     <Button
+                        sentryLabel={CONST.SENTRY_LABEL.MAP_VIEW.CENTER_BUTTON}
                         onPress={centerMap}
                         accessibilityLabel={translate('common.center')}
                     >

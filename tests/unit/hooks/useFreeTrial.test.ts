@@ -27,6 +27,7 @@ jest.mock('@hooks/useSubscriptionPlan', () => ({
 }));
 
 jest.mock('@libs/PolicyUtils', () => ({
+    ...jest.requireActual<Record<string, unknown>>('@libs/PolicyUtils'),
     getOwnedPaidPolicies: jest.fn(() => [{id: 'policyID'}]),
 }));
 
@@ -99,6 +100,22 @@ describe('useFreeTrial', () => {
 
             const {result} = renderHook(() => useFreeTrial());
 
+            expect(result.current.shouldShowFreeTrialSection).toBe(false);
+        });
+
+        it.each([
+            {state: 'archived', change: {archivedDate: '2026-12-14 00:06:54'}},
+            {state: 'pending delete', change: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}},
+        ])('should not show section when all the owned paid workspaces are $state', ({change}) => {
+            // Given a trial user with no billing card whose only owned paid workspace was archived or is being deleted
+            mockedIsUserOnFreeTrial.mockReturnValue(true);
+            mockedDoesUserHavePaymentCardAdded.mockReturnValue(false);
+            mockedGetOwnedPaidPolicies.mockReturnValue([createMock<ReturnType<typeof getOwnedPaidPolicies>[number]>({id: 'policyID', ...change})]);
+
+            // When the hook renders
+            const {result} = renderHook(() => useFreeTrial());
+
+            // Then the free trial section is hidden, since there is no workspace left to pay for
             expect(result.current.shouldShowFreeTrialSection).toBe(false);
         });
     });
@@ -233,12 +250,15 @@ describe('useFreeTrial', () => {
 
             renderHook(() => useFreeTrial());
 
-            expect(mockedShouldShowDiscountBanner).toHaveBeenCalledWith(CONST.DEFAULT_NUMBER_ID, true, 'team', firstDayFreeTrial, lastDayFreeTrial, userBillingFundID, {});
+            expect(mockedShouldShowDiscountBanner).toHaveBeenCalledWith(true, true, 'team', firstDayFreeTrial, lastDayFreeTrial, userBillingFundID);
         });
 
-        it('should call calculateRemainingFreeTrialDays with lastDayFreeTrial', async () => {
+        it('should call calculateRemainingFreeTrialDays with correct trial dates from Onyx', async () => {
+            // Given a user on a free trial without a payment card
+            const firstDayFreeTrial = '2026-03-01 00:00:00';
             const lastDayFreeTrial = '2026-03-31 00:00:00';
 
+            await Onyx.merge(ONYXKEYS.NVP_FIRST_DAY_FREE_TRIAL, firstDayFreeTrial);
             await Onyx.merge(ONYXKEYS.NVP_LAST_DAY_FREE_TRIAL, lastDayFreeTrial);
             await waitForBatchedUpdates();
 
@@ -246,9 +266,11 @@ describe('useFreeTrial', () => {
             mockedDoesUserHavePaymentCardAdded.mockReturnValue(false);
             mockedCalculateRemainingFreeTrialDays.mockReturnValue(20);
 
+            // When the hook renders
             renderHook(() => useFreeTrial());
 
-            expect(mockedCalculateRemainingFreeTrialDays).toHaveBeenCalledWith(lastDayFreeTrial);
+            // Then both dates are passed, because the days left can't be capped without the trial start
+            expect(mockedCalculateRemainingFreeTrialDays).toHaveBeenCalledWith(firstDayFreeTrial, lastDayFreeTrial);
         });
     });
 

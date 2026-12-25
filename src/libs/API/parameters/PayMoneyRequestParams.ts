@@ -2,12 +2,15 @@ import type {PaymentMethodType} from '@src/types/onyx/OriginalMessage';
 
 type PayMoneyRequestParams = {
     iouReportID: string | undefined;
-    chatReportID: string;
+    /** A bill has no parent chat, so payBill sends it only when the bill has one */
+    chatReportID?: string;
     reportActionID: string;
     paymentMethodType: PaymentMethodType;
     full: boolean;
     amount?: number;
     bankAccountID?: number;
+    /** The Wise quote the admin confirmed, required to pay a cross-currency report through Wise */
+    wiseQuoteID?: string;
     optimisticHoldReportID?: string;
     optimisticHoldActionID?: string;
     /**

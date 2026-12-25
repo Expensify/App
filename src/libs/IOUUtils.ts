@@ -4,22 +4,19 @@ import type {IOUAction, IOURequestType, IOUType} from '@src/CONST';
 import CONST from '@src/CONST';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type {OnyxInputOrEntry, Policy, Report, ReportAction, ReportNameValuePairs, Rule, Transaction} from '@src/types/onyx';
-import type {Attendee, Participant} from '@src/types/onyx/IOU';
-import type {CurrentUserPersonalDetails} from '@src/types/onyx/PersonalDetails';
+import type {Participant} from '@src/types/onyx/IOU';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
-
-import {SafeString} from 'expensify-common';
 
 import createDynamicRoute from './Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from './Navigation/Navigation';
 import {isGroupPolicy} from './PolicyUtils';
 import {getOriginalMessage} from './ReportActionMessageUtils';
 import {isMoneyRequestAction} from './ReportActionTypeGuards';
-import {canAddTransaction, generateReportID, getChatByParticipants, isArchivedReport, isSelfDM} from './ReportUtils';
+import {canAddTransaction, generateReportID, getChatByParticipants, isArchivedReport, isSelfDM, shouldEnableNegative, willScanRequestCreateNewReport} from './ReportUtils';
 import {endSpan, getSpan, startSpan} from './telemetry/activeSpans';
-import {getTagArrayFromName, hasRoute, isDistanceRequest} from './TransactionUtils';
+import {getTagArrayFromName, hasRoute, isDistanceRequest, isScanRequest} from './TransactionUtils';
 
 function navigateToStartMoneyRequestStep(requestType: IOURequestType, iouType: IOUType, transactionID: string, reportID: string, iouAction?: IOUAction, backToReport?: string): void {
     if (iouAction === CONST.IOU.ACTION.CATEGORIZE || iouAction === CONST.IOU.ACTION.SUBMIT || iouAction === CONST.IOU.ACTION.SHARE) {
@@ -379,24 +376,32 @@ function shouldUseTransactionDraft(action: IOUAction | undefined, type?: IOUType
     return action === CONST.IOU.ACTION.CREATE || type === CONST.IOU.TYPE.SPLIT_EXPENSE || isMovingTransactionFromTrackExpense(action);
 }
 
-function formatCurrentUserToAttendee(currentUser?: CurrentUserPersonalDetails) {
-    if (!currentUser) {
-        return;
-    }
-    const login = currentUser.login ? currentUser.login : (currentUser.email ?? '');
-    const displayName = currentUser.displayName ? currentUser.displayName : login;
+/**
+ * Whether the report list offers None, which leaves the expense off any report. Only an expense being created can start
+ * without one, and a per diem or time expense only exists on a workspace.
+ */
+function canLeaveExpenseUnreported(action: IOUAction | undefined, iouType: IOUType, isPerDiemRequest: boolean, isTimeRequest: boolean): boolean {
+    const isTypeWithoutReport = iouType === CONST.IOU.TYPE.SUBMIT || iouType === CONST.IOU.TYPE.CREATE || iouType === CONST.IOU.TYPE.TRACK;
+    return action === CONST.IOU.ACTION.CREATE && isTypeWithoutReport && !isPerDiemRequest && !isTimeRequest;
+}
 
-    if (!login) {
-        return;
-    }
+type CanCreateReportForExpenseParams = {
+    /** Workspace a new report would be made on, from `usePolicyForMovingExpenses` */
+    policyForMovingExpensesID: string | undefined;
 
-    const initialAttendee: Attendee = {
-        email: login,
-        displayName,
-        avatarUrl: SafeString(currentUser.avatar),
-    };
+    /** Whether the user has to pick that workspace first, from `usePolicyForMovingExpenses` */
+    shouldSelectPolicy: boolean;
 
-    return [initialAttendee];
+    isPerDiemRequest: boolean;
+    isUnreportedManagedCardTransaction: boolean;
+};
+
+/**
+ * Whether the report list offers a new report, which needs a workspace to make it on. A per diem expense makes it on its
+ * own workspace, and the server picks one for a managed card expense.
+ */
+function canCreateReportForExpense({policyForMovingExpensesID, shouldSelectPolicy, isPerDiemRequest, isUnreportedManagedCardTransaction}: CanCreateReportForExpenseParams): boolean {
+    return !!policyForMovingExpensesID || shouldSelectPolicy || isPerDiemRequest || isUnreportedManagedCardTransaction;
 }
 
 function navigateToConfirmationPage(
@@ -656,6 +661,20 @@ function isP2PRecipient(participant: Participant | undefined, currentUserAccount
 }
 
 /**
+ * Whether the amount of an expense being created may be negative. The route report doesn't reflect a recipient picked
+ * from the confirmation page's "To" field, so a 1:1 recipient is read from the participants.
+ */
+function canEnterNegativeAmount(
+    report: OnyxEntry<Report>,
+    policy: OnyxEntry<Policy>,
+    iouType: IOUType,
+    participants: Participant[] | undefined,
+    currentUserAccountID: number | undefined,
+): boolean {
+    return shouldEnableNegative(report, policy, iouType, participants) && !isP2PRecipient(participants?.at(0), currentUserAccountID);
+}
+
+/**
  * An expense targets the current user's self-DM (and therefore must be tracked rather than requested) when it has a
  * single selected participant that resolves to the current user's self-DM. SPLIT/INVOICE/PAY are never self-DM
  * destinations. This is the single source of truth shared by the confirmation step (to resolve the destination report)
@@ -668,6 +687,16 @@ function isSelfDMSoleDestination(participants: Participant[], iouType: IOUType, 
     const selectedParticipants = participants.filter((participant) => participant.selected);
     const soleSelectedParticipant = selectedParticipants.length === 1 ? selectedParticipants.at(0) : undefined;
     return isSelfDMParticipant(soleSelectedParticipant, currentUserAccountID);
+}
+
+/**
+ * Whether an expense that is still being created is headed to the self DM, where it is saved off any report. A draft
+ * says so with the unreported report ID once the user picks None or themselves as the recipient, but one started in
+ * the self DM chat keeps that chat's ID, so the recipient is what tells. The Report row and its list go by this, so
+ * they treat the expense the same however it got there.
+ */
+function isDraftExpenseOnSelfDM(action: IOUAction | undefined, iouType: IOUType, participants: Participant[] | undefined, currentUserAccountID: number | undefined): boolean {
+    return action === CONST.IOU.ACTION.CREATE && isSelfDMSoleDestination(participants ?? [], iouType, currentUserAccountID);
 }
 
 /**
@@ -696,6 +725,32 @@ function resolveEarlyReportID(isFromGlobalCreate: boolean, participants: Partici
     return firstParticipant?.reportID;
 }
 
+/** Parameters used to decide if a batch item should defer instant auto-submit. */
+type ShouldDeferAutoSubmitForBatchItemParams = {
+    /** Next transaction in the batch, or undefined when the next receipt has no draft transaction. */
+    nextTransaction: OnyxEntry<Transaction>;
+    hasNextItem: boolean;
+    /** True when the batch targets an existing expense report rather than a chat report. */
+    isFromExistingReport: boolean;
+    isASAPSubmitBetaEnabled: boolean;
+    /** IOU action for the batch, used to keep tracked-expense submissions on the same report. */
+    action?: IOUAction;
+};
+
+/**
+ * Whether an item in a multi-expense batch should defer instant auto-submit.
+ * Defers only when another item follows and will land on the same report, so earlier items do not close
+ * the report before the rest arrive and no report stays open when the next item starts a new report.
+ */
+function shouldDeferAutoSubmitForBatchItem({nextTransaction, hasNextItem, isFromExistingReport, isASAPSubmitBetaEnabled, action}: ShouldDeferAutoSubmitForBatchItemParams): boolean {
+    if (!hasNextItem) {
+        return false;
+    }
+
+    // Under ASAP Submit, a SmartScan next item starts a new report unless it targets an existing report or submits a tracked expense.
+    return !willScanRequestCreateNewReport(isScanRequest(nextTransaction), isASAPSubmitBetaEnabled, action, isFromExistingReport);
+}
+
 export {
     calculateAmount,
     calculateSplitAmountFromPercentage,
@@ -705,10 +760,11 @@ export {
     insertTagIntoTransactionTagsString,
     isMovingTransactionFromTrackExpense,
     shouldUseTransactionDraft,
+    canLeaveExpenseUnreported,
+    canCreateReportForExpense,
     isValidMoneyRequestType,
     navigateToStartMoneyRequestStep,
     updateIOUOwnerAndTotal,
-    formatCurrentUserToAttendee,
     navigateToParticipantPage,
     shouldShowReceiptEmptyState,
     shouldShowPerDiemTabOption,
@@ -720,7 +776,9 @@ export {
     getReusableP2PReportID,
     isParticipantP2P,
     isP2PRecipient,
+    canEnterNegativeAmount,
     isSelfDMSoleDestination,
+    isDraftExpenseOnSelfDM,
     isLookingAroundSearchRoutingActive,
     resolveOptimisticChatReportID,
     resolveReportForMoneyRequest,
@@ -728,4 +786,5 @@ export {
     reportHasRealPolicy,
     pickReportForPolicy,
     getSelectedWorkspacePolicyID,
+    shouldDeferAutoSubmitForBatchItem,
 };

@@ -2,6 +2,8 @@ import useCardFeedErrors from '@hooks/useCardFeedErrors';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
+import useShowSearchSnapshots from '@hooks/useShowSearchSnapshots';
+import useSpendDataSignature from '@hooks/useSpendDataSignature';
 import useTabFocusedRefresh from '@hooks/useTabFocusedRefresh';
 
 import {search} from '@libs/actions/Search';
@@ -85,6 +87,8 @@ function getYourSpendApplicability(policies: OnyxCollection<Policy> | undefined)
         paidGroupPolicyIDs,
     };
 }
+
+const EMPTY_APPLICABILITY: YourSpendApplicability = {isApprovalApplicable: false, isPaymentApplicable: false, paidGroupPolicyIDs: []};
 
 type YourSpendRowTotals = {
     total: number | undefined;
@@ -402,11 +406,11 @@ function useYourSpendData(): UseYourSpendDataReturn {
     const {accountID} = useCurrentUserPersonalDetails();
     const {isOffline} = useNetwork();
 
-    const [policies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
+    const [applicability] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: getYourSpendApplicability});
     const [cardList] = useOnyx(ONYXKEYS.CARD_LIST);
-    const [spendDataSignature] = useOnyx(ONYXKEYS.DERIVED.SPEND_DATA_SIGNATURE);
+    const spendDataSignature = useSpendDataSignature();
 
-    const {isApprovalApplicable, isPaymentApplicable, paidGroupPolicyIDs} = getYourSpendApplicability(policies);
+    const {isApprovalApplicable, isPaymentApplicable, paidGroupPolicyIDs} = applicability ?? EMPTY_APPLICABILITY;
 
     const awaitingApprovalQuery = buildAwaitingApprovalQuery(accountID, paidGroupPolicyIDs);
     const repaidLast30DaysQuery = buildRepaidLast30DaysQuery(accountID);
@@ -439,7 +443,7 @@ function useYourSpendData(): UseYourSpendDataReturn {
     const pendingSpendBuckets = getYourSpendPendingBuckets(reportsSignature ?? EMPTY_SPEND_REPORTS_SIGNATURE, [...(queuedSpendRequests ?? []), ...(ongoingSpendRequests ?? [])]);
 
     // Destructure here so downstream memos depend only on the sub-records, not on
-    // the parent value that's rebuilt on every CARD_FEED_ERRORS tick.
+    // the parent value that's rebuilt whenever a card input changes.
     const {cardsWithBrokenFeedConnection, personalCardsWithBrokenConnection} = useCardFeedErrors();
 
     // Memo anchor: the compiler does not auto-cache these calls, so downstream
@@ -455,6 +459,7 @@ function useYourSpendData(): UseYourSpendDataReturn {
 
     const cardGroupQueryJSON = displayableCards.length > 0 ? buildSearchQueryJSON(buildCardGroupQuery(accountID)) : undefined;
     const [cardTotalsByCardID] = useOnyx(`${ONYXKEYS.COLLECTION.SNAPSHOT}${cardGroupQueryJSON?.hash}`, {selector: getCardTotalsByCardID});
+    useShowSearchSnapshots([approvalQueryJSON?.hash, paymentQueryJSON?.hash, cardGroupQueryJSON?.hash].filter((hash): hash is number => hash !== undefined));
 
     const cardRows: YourSpendCardRow[] = displayableCards.reduce<YourSpendCardRow[]>((acc, {card, kind}) => {
         const totals = cardTotalsByCardID?.[card.cardID];
@@ -604,11 +609,11 @@ function useYourSpendData(): UseYourSpendDataReturn {
         });
     };
 
-    useTabFocusedRefresh(SCREENS.HOME, [isOffline, accountID, cardGroupQueryJSON?.hash, spendDataSignature?.cardExpenses ?? 0].join('|'), fireCardSearch);
+    useTabFocusedRefresh(SCREENS.HOME, [isOffline, accountID, cardGroupQueryJSON?.hash, spendDataSignature.cardExpenses].join('|'), fireCardSearch);
     useTabFocusedRefresh(
         SCREENS.HOME,
         // The expense counter catches edits on a report that is already outstanding, which leave the report list unchanged.
-        [isOffline, accountID, approvalQueryJSON?.hash, isApprovalApplicable ? 1 : 0, paidGroupPolicyIDs.join(','), outstandingReportTotals, spendDataSignature?.expenses ?? 0].join('|'),
+        [isOffline, accountID, approvalQueryJSON?.hash, isApprovalApplicable ? 1 : 0, paidGroupPolicyIDs.join(','), outstandingReportTotals, spendDataSignature.expenses].join('|'),
         fireApprovalSearch,
     );
     useTabFocusedRefresh(SCREENS.HOME, [isOffline, accountID, paymentQueryJSON?.hash, isPaymentApplicable ? 1 : 0, reimbursedReportsSignature].join('|'), firePaymentSearch);
@@ -626,27 +631,4 @@ function useYourSpendData(): UseYourSpendDataReturn {
     };
 }
 
-export {
-    YOUR_SPEND_CARD_KIND,
-    YOUR_SPEND_ROW_STATE,
-    getYourSpendApplicability,
-    getYourSpendPendingBuckets,
-    getYourSpendReportsSignature,
-    getYourSpendRowState,
-    projectQueuedSpendRequests,
-    useOfflineFrozenSpendRow,
-    useYourSpendData,
-};
-export type {
-    FrozenSpendRow,
-    GetYourSpendRowStateParams,
-    QueuedSpendRequest,
-    UseYourSpendDataReturn,
-    YourSpendApplicability,
-    YourSpendCardKind,
-    YourSpendCardRow,
-    YourSpendPendingBuckets,
-    YourSpendReportsSignature,
-    YourSpendRowState,
-    YourSpendRowTotals,
-};
+export {YOUR_SPEND_CARD_KIND, YOUR_SPEND_ROW_STATE, getYourSpendApplicability, getYourSpendReportsSignature, getYourSpendRowState, useYourSpendData};

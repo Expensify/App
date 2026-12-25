@@ -110,25 +110,52 @@ describe('canSubmitAndIsAwaitingForCurrentUser', () => {
         const transactionViolations: Record<string, TransactionViolations> = {
             [`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transaction.transactionID}`]: [{name: CONST.VIOLATIONS.AUTO_REPORTED_REJECTED_EXPENSE, type: 'violation'}],
         };
-        const result = canSubmitAndIsAwaitingForCurrentUser(managerReport, chatReport, basePolicy, transactions, transactionViolations, 'user@test.com', CURRENT_USER_ACCOUNT_ID, undefined);
+        const result = canSubmitAndIsAwaitingForCurrentUser(managerReport, chatReport, basePolicy, transactions, transactionViolations, 'user@test.com', CURRENT_USER_ACCOUNT_ID);
         expect(result).toBe(false);
     });
 
     it('returns false when the report is not submittable', () => {
         const submittedReport: Report = {...iouReport, statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED};
-        const result = canSubmitAndIsAwaitingForCurrentUser(submittedReport, chatReport, basePolicy, transactions, {}, 'user@test.com', CURRENT_USER_ACCOUNT_ID, undefined);
+        const result = canSubmitAndIsAwaitingForCurrentUser(submittedReport, chatReport, basePolicy, transactions, {}, 'user@test.com', CURRENT_USER_ACCOUNT_ID);
         expect(result).toBe(false);
     });
 
     it('returns false when report is not waiting for submission from current user', () => {
         const otherChatReport = createPolicyExpenseChat(1, false);
-        const result = canSubmitAndIsAwaitingForCurrentUser(iouReport, otherChatReport, basePolicy, transactions, {}, 'user@test.com', CURRENT_USER_ACCOUNT_ID, undefined);
+        const result = canSubmitAndIsAwaitingForCurrentUser(iouReport, otherChatReport, basePolicy, transactions, {}, 'user@test.com', CURRENT_USER_ACCOUNT_ID);
         expect(result).toBe(false);
     });
 
+    it('does not check whether the report can be submitted when it is not waiting on the current user', () => {
+        // Given a report whose workspace chat is not waiting for the current user to submit, so the submit checks cannot change the result
+        const otherChatReport = createPolicyExpenseChat(1, false);
+        const allHavePendingRTERViolationSpy = jest.spyOn(require('@libs/TransactionUtils/violations'), 'allHavePendingRTERViolation');
+
+        // When the badge logic asks whether the report is waiting on the current user to submit it
+        const result = canSubmitAndIsAwaitingForCurrentUser(iouReport, otherChatReport, basePolicy, transactions, {}, 'user@test.com', CURRENT_USER_ACCOUNT_ID);
+
+        // Then it returns false without running the transaction and violation checks of canSubmitReport, because a report that is not waiting on the current user gets no badge either way
+        expect(result).toBe(false);
+        expect(allHavePendingRTERViolationSpy).not.toHaveBeenCalled();
+        allHavePendingRTERViolationSpy.mockRestore();
+    });
+
     it('returns true when all conditions are met', () => {
-        const result = canSubmitAndIsAwaitingForCurrentUser(iouReport, chatReport, basePolicy, transactions, {}, 'user@test.com', CURRENT_USER_ACCOUNT_ID, undefined);
+        const result = canSubmitAndIsAwaitingForCurrentUser(iouReport, chatReport, basePolicy, transactions, {}, 'user@test.com', CURRENT_USER_ACCOUNT_ID);
         expect(result).toBe(true);
+    });
+
+    it('resolves the owner login without reading the personal details store', () => {
+        // Given a submittable report the current user owns, in their own workspace chat
+        const getAllPersonalDetailsSpy = jest.spyOn(require('@libs/PersonalDetailsStore'), 'getAllPersonalDetails');
+
+        // When the badge logic asks whether the report is waiting on the current user to submit it
+        const result = canSubmitAndIsAwaitingForCurrentUser(iouReport, chatReport, basePolicy, transactions, {}, 'user@test.com', CURRENT_USER_ACCOUNT_ID);
+
+        // Then it answers from the current user's login, so the badge doesn't depend on the owner's personal details having loaded
+        expect(result).toBe(true);
+        expect(getAllPersonalDetailsSpy).not.toHaveBeenCalled();
+        getAllPersonalDetailsSpy.mockRestore();
     });
 });
 
@@ -175,5 +202,72 @@ describe('canSubmitReport reportOwnerLogin', () => {
         // Then only the call with the login sees the dismissal, so only that call allows submitting
         expect(withOwnerLogin).toBe(true);
         expect(withoutOwnerLogin).toBe(false);
+    });
+});
+
+describe('canSubmitReport approve-only role', () => {
+    const openExpenseReport: Report = {
+        ...createExpenseReport(4),
+        ownerAccountID: CURRENT_USER_ACCOUNT_ID,
+        stateNum: CONST.REPORT.STATE_NUM.OPEN,
+        statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+    };
+    const transaction: Transaction = {
+        transactionID: '3',
+        reportID: openExpenseReport.reportID,
+        amount: 1000,
+        currency: CONST.CURRENCY.USD,
+        created: '2024-01-01 12:00:00.000',
+        merchant: 'Test merchant',
+        status: CONST.TRANSACTION.STATUS.POSTED,
+        reimbursable: true,
+    };
+    const approveOnlyPolicy: Policy = {...basePolicy, type: CONST.POLICY.TYPE.CORPORATE, role: CONST.POLICY.ROLE.APPROVE_ONLY};
+
+    beforeAll(async () => {
+        Onyx.init({keys: ONYXKEYS});
+        await Onyx.set(ONYXKEYS.SESSION, {email: 'user@test.com', accountID: CURRENT_USER_ACCOUNT_ID});
+        return waitForBatchedUpdates();
+    });
+
+    it('returns false when the report owner has the approve-only role', () => {
+        // Given an open expense report owned by the current user on a policy where they have the approve-only role
+        // When the owner submits it
+        const canSubmit = canSubmitReport(openExpenseReport, 'user@test.com', approveOnlyPolicy, [transaction], {}, false, 'user@test.com', CURRENT_USER_ACCOUNT_ID);
+
+        // Then the submit is not allowed
+        expect(canSubmit).toBe(false);
+    });
+
+    it('returns true when a member with the user role submits their own report', () => {
+        // Given the same report on a policy where the current user has the user role
+        // When the owner submits it
+        const canSubmit = canSubmitReport(openExpenseReport, 'user@test.com', basePolicy, [transaction], {}, false, 'user@test.com', CURRENT_USER_ACCOUNT_ID);
+
+        // Then the submit is allowed
+        expect(canSubmit).toBe(true);
+    });
+
+    it('returns true for a report on the personal policy', () => {
+        // Given the same report on the personal policy, where roles do not restrict submits
+        const personalPolicy: Policy = {...basePolicy, type: CONST.POLICY.TYPE.PERSONAL, role: CONST.POLICY.ROLE.ADMIN};
+
+        // When the owner submits it
+        const canSubmit = canSubmitReport(openExpenseReport, 'user@test.com', personalPolicy, [transaction], {}, false, 'user@test.com', CURRENT_USER_ACCOUNT_ID);
+
+        // Then the submit is allowed
+        expect(canSubmit).toBe(true);
+    });
+
+    it('returns true when an admin submits the report of an approve-only member', () => {
+        // Given an open expense report owned by an approve-only member, managed by the current admin
+        const reportOwnedByMember: Report = {...openExpenseReport, ownerAccountID: OTHER_USER_ACCOUNT_ID, managerID: CURRENT_USER_ACCOUNT_ID};
+        const adminPolicy: Policy = {...approveOnlyPolicy, role: CONST.POLICY.ROLE.ADMIN};
+
+        // When the admin submits it on the member's behalf
+        const canSubmit = canSubmitReport(reportOwnedByMember, 'other.user@test.com', adminPolicy, [transaction], {}, false, 'user@test.com', CURRENT_USER_ACCOUNT_ID);
+
+        // Then the submit is allowed
+        expect(canSubmit).toBe(true);
     });
 });

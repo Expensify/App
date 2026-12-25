@@ -1,5 +1,9 @@
 import {
     isWiseOnboardingPendingSubmit,
+    shouldConfirmWiseQuoteBeforePaying,
+    shouldGetWiseQuote,
+    normalizeBSB,
+    getABABankDetailsErrors,
     getBankAccountConnectionStatus,
     getBankAccountState,
     getCompletedStepsForBankAccount,
@@ -9,17 +13,27 @@ import {
     getWiseGlobalReimbursementsBannerBankAccountID,
     getWorkspaceWiseGlobalReimbursementsBannerBankAccountID,
     hasBankAccountAllowDebit,
+    hasDebitBlockedError,
+    hasInsufficientFundsError,
     hasPartiallySetupBankAccount,
     hasPersonalBankAccountMissingInfo,
     canLinkPlaid,
+    canUseMismatchedCurrencyBankAccount,
+    canUseMismatchedCurrencyPolicyBankAccount,
+    getPolicyBankAccountCurrency,
+    isPolicyBankAccountCurrencyMismatched,
     isBankAccountPartiallySetup,
     isBankAccountEligibleForGlobalReimbursements,
     isGlobalReimbursementsEnabled,
+    isWiseOnboardingSubmitted,
     isPersonalBankAccountMissingInfo,
     isUserAddressVerificationRequired,
     isUserDOBVerificationRequired,
+    getDisplayedWiseOnboardingStatus,
     isWiseOnboardingAwaitingDecision,
+    isWiseDirectDebitRequired,
     isWiseOnboardingMoreInfoNeeded,
+    isWiseEnabledOrOnboarding,
     PERSONAL_INFO_STEP,
     shouldSetUpGlobalReimbursementsBeforePaying,
 } from '@libs/BankAccountUtils';
@@ -30,10 +44,12 @@ import INPUT_IDS from '@src/types/form/ReimbursementAccountForm';
 import type {Account, BankAccount, BankAccountList, Policy, Session} from '@src/types/onyx';
 import type AccountData from '@src/types/onyx/AccountData';
 import type {BankAccountAdditionalData} from '@src/types/onyx/BankAccount';
+import type {ACHAccount} from '@src/types/onyx/Policy';
 
 import type {ValueOf} from 'type-fest';
 
 import createMock from '../utils/createMock';
+import {translateLocal} from '../utils/TestHelper';
 
 describe('BankAccountUtils', () => {
     describe('isPersonalBankAccountMissingInfo', () => {
@@ -322,16 +338,18 @@ describe('BankAccountUtils', () => {
             accountData: {type, state: CONST.BANK_ACCOUNT.STATE.OPEN, additionalData: {currency: CONST.CURRENCY.USD, ...additionalData}},
         });
 
-        it('returns true when a USD business account has global reimbursements disabled', () => {
-            // Given a USD business account the backend marks as not set up for global reimbursements
+        it.each([
+            ['has global reimbursements disabled', buildBankAccount({isGlobalReimbursementEnabled: false})],
+            ['comes without the global reimbursements flag', buildBankAccount({})],
+        ])('returns true when a USD business account %s', (_label, bankAccount) => {
+            // Given a USD business account that has not enabled global reimbursements
             // When checking it before paying
-            // Then onboarding should open, because the backend rejects every payment from this account
-            expect(shouldSetUpGlobalReimbursementsBeforePaying(buildBankAccount({isGlobalReimbursementEnabled: false}))).toBe(true);
+            // Then onboarding should open, because the backend only pays through global reimbursements once the flag is true
+            expect(shouldSetUpGlobalReimbursementsBeforePaying(bankAccount)).toBe(true);
         });
 
         it.each([
             ['global reimbursements are already enabled', buildBankAccount({isGlobalReimbursementEnabled: true})],
-            ['the backend did not send the flag', buildBankAccount({})],
             ['the account is personal', buildBankAccount({isGlobalReimbursementEnabled: false}, CONST.BANK_ACCOUNT.TYPE.PERSONAL)],
             ['the account is unknown', undefined],
         ])('returns false when %s', (_label, bankAccount) => {
@@ -417,6 +435,146 @@ describe('BankAccountUtils', () => {
             expect(isWiseOnboardingAwaitingDecision(bankAccount)).toBe(false);
             expect(isWiseOnboardingMoreInfoNeeded(bankAccount)).toBe(false);
         });
+
+        it.each([
+            ['the admin left the onboarding before Submit', buildBankAccount(undefined)],
+            ['Wise reviews the account', buildBankAccount({status: CONST.WISE.ONBOARDING_STATUS.IN_REVIEW})],
+            ['Wise needs more info', buildBankAccount({status: CONST.WISE.ONBOARDING_STATUS.ACTION_REQUIRED})],
+            ['Wise approved the account', buildBankAccount({status: CONST.WISE.ONBOARDING_STATUS.APPROVED})],
+        ])('counts the account as Wise enabled or onboarding when %s', (_label, bankAccount) => {
+            // Given an account that pays through Wise, or will once its onboarding finishes
+            // When checking whether Wise's fees apply to its payments
+            // Then they do, so the auto-pay page discloses them
+            expect(isWiseEnabledOrOnboarding(bankAccount)).toBe(true);
+        });
+
+        it.each([
+            ['the onboarding has not started', buildBankAccount(undefined, {provider: undefined})],
+            ['the account goes through Corpay', buildBankAccount(undefined, {provider: CONST.GLOBAL_REIMBURSEMENT_PROVIDER.CORPAY})],
+            ['Wise rejected the account', buildBankAccount({status: CONST.WISE.ONBOARDING_STATUS.NOT_APPROVED})],
+            ['the account was deleted offline', buildBankAccount({status: CONST.WISE.ONBOARDING_STATUS.APPROVED}, {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE})],
+            ['the account is unknown', undefined],
+        ])('does not count the account as Wise enabled or onboarding when %s', (_label, bankAccount) => {
+            // Given an account that will not pay through Wise
+            // When checking whether Wise's fees apply to its payments
+            // Then they don't, so the auto-pay page shows no Wise disclosure
+            expect(isWiseEnabledOrOnboarding(bankAccount)).toBe(false);
+        });
+    });
+
+    describe('Wise quotes', () => {
+        const wiseBankAccountID = 1;
+        const corpayBankAccountID = 2;
+        const buildBankAccount = (globalReimbursementProvider: ValueOf<typeof CONST.GLOBAL_REIMBURSEMENT_PROVIDER>): BankAccount => ({
+            bankCurrency: CONST.CURRENCY.USD,
+            bankCountry: CONST.COUNTRY.US,
+            accountData: {additionalData: {isGlobalReimbursementEnabled: true, globalReimbursementProvider}},
+        });
+        const bankAccountList: BankAccountList = {
+            [wiseBankAccountID]: buildBankAccount(CONST.GLOBAL_REIMBURSEMENT_PROVIDER.WISE),
+            [corpayBankAccountID]: buildBankAccount(CONST.GLOBAL_REIMBURSEMENT_PROVIDER.CORPAY),
+        };
+        const buildNextStep = (depositCurrency?: string, requiresGlobalReimbursement?: boolean) => ({
+            messageKey: CONST.NEXT_STEP.MESSAGE_KEY.WAITING_TO_PAY,
+            icon: CONST.NEXT_STEP.ICONS.HOURGLASS,
+            depositCurrency,
+            requiresGlobalReimbursement,
+        });
+        const buildPolicy = (bankAccountID: number) => ({achAccount: {bankAccountID, accountNumber: '', routingNumber: '', addressName: '', bankName: '', reimburser: ''}});
+        const crossCurrencyPayment = {
+            paymentType: CONST.IOU.PAYMENT_TYPE.VBBA,
+            methodID: wiseBankAccountID,
+            bankAccountList,
+            isWiseReimbursementsBetaEnabled: true,
+            iouReport: {currency: CONST.CURRENCY.USD, nextStep: buildNextStep(CONST.CURRENCY.EUR)},
+        };
+        const sameCurrencyPayment = {
+            ...crossCurrencyPayment,
+            iouReport: {currency: CONST.CURRENCY.USD, nextStep: buildNextStep(CONST.CURRENCY.USD)},
+        };
+
+        it('asks for a quote when Wise converts the report into another currency', () => {
+            // Given a report whose submitter is paid in EUR through a global provider, from a USD Wise account
+            // When deciding whether to get and show the quote first
+            // Then both hold, because Wise requires the admin to see its fees and rate before paying
+            expect(shouldGetWiseQuote(crossCurrencyPayment)).toBe(true);
+            expect(shouldConfirmWiseQuoteBeforePaying(crossCurrencyPayment)).toBe(true);
+        });
+
+        it('pays a domestic report without a quote', () => {
+            // Given a report whose submitter is paid in USD to a US account, from a USD Wise account, which the backend doesn't flag
+            // When deciding whether to get and show the quote first
+            // Then neither holds, because the payment needs no conversion and Wise gives no quote for it
+            expect(shouldGetWiseQuote(sameCurrencyPayment)).toBe(false);
+            expect(shouldConfirmWiseQuoteBeforePaying(sameCurrencyPayment)).toBe(false);
+        });
+
+        it('gets a quote without asking when the backend flags a report in the bank account currency, paid from the workspace account', () => {
+            // Given a flagged report whose submitter is paid in USD abroad, from the workspace USD Wise account
+            const payment = {...sameCurrencyPayment, policy: buildPolicy(wiseBankAccountID), iouReport: {currency: CONST.CURRENCY.USD, nextStep: buildNextStep(CONST.CURRENCY.USD, true)}};
+
+            // When deciding whether to get and show the quote first
+            // Then it gets the quote for the fees, but pays without asking since nothing is converted
+            expect(shouldGetWiseQuote(payment)).toBe(true);
+            expect(shouldConfirmWiseQuoteBeforePaying(payment)).toBe(false);
+        });
+
+        it('ignores the flag when the admin pays from an account that is not the workspace account', () => {
+            // Given a flagged report in the bank account currency, paid from a chosen Wise account while the workspace pays from another account
+            const payment = {...sameCurrencyPayment, policy: buildPolicy(corpayBankAccountID), iouReport: {currency: CONST.CURRENCY.USD, nextStep: buildNextStep(CONST.CURRENCY.USD, true)}};
+
+            // When deciding whether to get the quote
+            // Then it doesn't, because the backend computes the flag for the workspace account only
+            expect(shouldGetWiseQuote(payment)).toBe(false);
+        });
+
+        it.each([
+            ['the Wise beta is off', {isWiseReimbursementsBetaEnabled: false}],
+            ['the payment is made elsewhere', {paymentType: CONST.IOU.PAYMENT_TYPE.ELSEWHERE}],
+            ['the account is set up through Corpay', {methodID: corpayBankAccountID}],
+            ['the account is unknown', {methodID: 3}],
+            ['the backend names no deposit currency', {iouReport: {currency: CONST.CURRENCY.USD, nextStep: buildNextStep()}}],
+        ])('pays without a quote when %s', (_label, overrides) => {
+            // Given a payment that Wise does not price
+            // When deciding whether to get and show the quote first
+            // Then neither holds and it pays straight away
+            expect(shouldGetWiseQuote({...crossCurrencyPayment, ...overrides})).toBe(false);
+            expect(shouldConfirmWiseQuoteBeforePaying({...crossCurrencyPayment, ...overrides})).toBe(false);
+        });
+
+        it('asks for a quote when the payment uses the workspace account without choosing one', () => {
+            // Given a cross-currency payment with no chosen account, where the workspace pays from its Wise account
+            const payment = {
+                ...crossCurrencyPayment,
+                methodID: undefined,
+                policy: buildPolicy(wiseBankAccountID),
+            };
+
+            // When deciding whether to get and show the quote first
+            // Then both hold, because the backend pays from the workspace account
+            expect(shouldGetWiseQuote(payment)).toBe(true);
+            expect(shouldConfirmWiseQuoteBeforePaying(payment)).toBe(true);
+        });
+
+        it('asks for a quote when the admin pays from a Wise account that is not the workspace account', () => {
+            // Given a cross-currency payment from a chosen Wise account while the workspace pays from another account
+            const payment = {
+                ...crossCurrencyPayment,
+                policy: buildPolicy(corpayBankAccountID),
+            };
+
+            // When deciding whether to get and show the quote first
+            // Then both hold, because the deposit currency and the chosen account decide it, whatever the workspace account is
+            expect(shouldGetWiseQuote(payment)).toBe(true);
+            expect(shouldConfirmWiseQuoteBeforePaying(payment)).toBe(true);
+        });
+
+        it('does not ask again once the admin confirmed a quote', () => {
+            // Given a cross-currency payment that already carries the confirmed quote
+            // When deciding whether to show the quote first
+            // Then it pays with that quote instead of asking again
+            expect(shouldConfirmWiseQuoteBeforePaying({...crossCurrencyPayment, wiseQuoteID: 'quote'})).toBe(false);
+        });
     });
 
     describe('isGlobalReimbursementsEnabled', () => {
@@ -451,6 +609,22 @@ describe('BankAccountUtils', () => {
         });
     });
 
+    describe('isWiseOnboardingSubmitted', () => {
+        it('returns true once Wise has a status for the business', () => {
+            // Given an account whose business Wise already reviews
+            // When checking whether its onboarding was submitted
+            // Then it was, because Wise only has a status for a submitted business
+            expect(isWiseOnboardingSubmitted({additionalData: {wise: {status: CONST.WISE.ONBOARDING_STATUS.ACTION_REQUIRED}}})).toBe(true);
+        });
+
+        it('returns false when Wise has no status for the business', () => {
+            // Given an account whose business was never sent to Wise
+            // When checking whether its onboarding was submitted
+            // Then it wasn't, so the intro still starts the business onboarding
+            expect(isWiseOnboardingSubmitted({additionalData: {}})).toBe(false);
+        });
+    });
+
     describe('getLastFourDigits', () => {
         it.each([
             {input: '123456789012', expected: '9012', description: 'long account number'},
@@ -459,6 +633,49 @@ describe('BankAccountUtils', () => {
             {input: '1234', expected: '1234', description: 'exactly 4 characters'},
         ])('returns $expected for $description', ({input, expected}) => {
             expect(getLastFourDigits(input)).toBe(expected);
+        });
+    });
+
+    describe('normalizeBSB', () => {
+        // Given a BSB typed in either form the form accepts, then the back end gets the dashed form it requires
+        it.each([
+            {input: '123-456', description: 'a BSB with the dash'},
+            {input: '123456', description: 'a BSB without the dash'},
+        ])('returns 123-456 for $description', ({input}) => {
+            expect(normalizeBSB(input)).toBe('123-456');
+        });
+    });
+
+    describe('getABABankDetailsErrors', () => {
+        it('accepts a BSB with or without the dash and a 5 to 9 digit account number', () => {
+            // Given bank details in the forms an AU bank account form takes, since the BSB is normalized before it is sent
+            // When the form validates them
+            const errors = getABABankDetailsErrors('123456', '12345', translateLocal);
+
+            // Then there are no errors
+            expect(errors).toEqual({});
+            expect(getABABankDetailsErrors('123-456', '123456789', translateLocal)).toEqual({});
+        });
+
+        it('rejects a malformed BSB and account number', () => {
+            // Given a BSB that is too short and an account number with letters
+            // When the form validates them
+            const errors = getABABankDetailsErrors('12345', '1234abc', translateLocal);
+
+            // Then each field gets its own error, so the user sees what to fix in both
+            expect(errors).toEqual({
+                bsbNumber: translateLocal('bankAccount.error.bsbNumber'),
+                accountNumber: translateLocal('bankAccount.error.accountNumber'),
+            });
+        });
+
+        it('leaves empty fields to the required field check', () => {
+            // Given a form submitted with both fields empty
+            // When the form validates them
+            const errors = getABABankDetailsErrors('', '', translateLocal);
+
+            // Then there are no format errors, so the form shows its required field errors instead
+            expect(errors).toEqual({});
         });
     });
 
@@ -504,8 +721,52 @@ describe('BankAccountUtils', () => {
         });
     });
 
+    describe('hasInsufficientFundsError', () => {
+        it.each(CONST.BANK_ACCOUNT.NOC_CODE.INSUFFICIENT_FUNDS)('returns true when lastNocCode is %s', (code) => {
+            expect(hasInsufficientFundsError({additionalData: {lastNocCode: code}})).toBe(true);
+        });
+
+        it.each(CONST.BANK_ACCOUNT.NOC_CODE.DEBIT_BLOCKED)('returns false when lastNocCode is debit-blocked code %s', (code) => {
+            expect(hasInsufficientFundsError({additionalData: {lastNocCode: code}})).toBe(false);
+        });
+
+        it('returns false when lastNocCode is unrelated', () => {
+            expect(hasInsufficientFundsError({additionalData: {lastNocCode: 'R99'}})).toBe(false);
+        });
+
+        it('returns false when accountData is undefined', () => {
+            expect(hasInsufficientFundsError(undefined)).toBe(false);
+        });
+
+        it('returns false when additionalData is missing', () => {
+            expect(hasInsufficientFundsError({})).toBe(false);
+        });
+
+        it('returns false when lastNocCode is missing', () => {
+            expect(hasInsufficientFundsError({additionalData: {}})).toBe(false);
+        });
+    });
+
+    describe('hasDebitBlockedError', () => {
+        it.each(CONST.BANK_ACCOUNT.NOC_CODE.DEBIT_BLOCKED)('returns true when lastNocCode is %s', (code) => {
+            expect(hasDebitBlockedError({additionalData: {lastNocCode: code}})).toBe(true);
+        });
+
+        it.each(CONST.BANK_ACCOUNT.NOC_CODE.INSUFFICIENT_FUNDS)('returns false when lastNocCode is insufficient-funds code %s', (code) => {
+            expect(hasDebitBlockedError({additionalData: {lastNocCode: code}})).toBe(false);
+        });
+
+        it('returns false when lastNocCode is unrelated', () => {
+            expect(hasDebitBlockedError({additionalData: {lastNocCode: 'R99'}})).toBe(false);
+        });
+
+        it('returns false when accountData is undefined', () => {
+            expect(hasDebitBlockedError(undefined)).toBe(false);
+        });
+    });
+
     describe('getBankAccountConnectionStatus', () => {
-        const accountFor = (state: string | undefined): AccountData => ({state}) as AccountData;
+        const accountFor = (state: string | undefined, lastNocCode?: string): AccountData => ({state, additionalData: {lastNocCode}}) as AccountData;
 
         it('maps OPEN bank accounts to Active without an RBR', () => {
             expect(getBankAccountConnectionStatus(accountFor(CONST.BANK_ACCOUNT.STATE.OPEN))).toEqual({
@@ -554,7 +815,7 @@ describe('BankAccountUtils', () => {
         });
 
         it.each([CONST.CURRENCY.USD, undefined])('keeps the confirm action for a PENDING account in currency "%s"', (currency) => {
-            expect(getBankAccountConnectionStatus({state: CONST.BANK_ACCOUNT.STATE.PENDING}, currency)).toEqual(
+            expect(getBankAccountConnectionStatus(accountFor(CONST.BANK_ACCOUNT.STATE.PENDING), currency)).toEqual(
                 expect.objectContaining({
                     labelKey: 'walletPage.bankAccountStatus.pending',
                     actionKey: 'common.confirm',
@@ -563,7 +824,7 @@ describe('BankAccountUtils', () => {
         });
 
         it.each(['GBP', 'EUR', 'AUD'])('maps a PENDING account in currency "%s" to Incomplete, since only USD accounts have test transactions', (currency) => {
-            expect(getBankAccountConnectionStatus({state: CONST.BANK_ACCOUNT.STATE.PENDING}, currency)).toEqual({
+            expect(getBankAccountConnectionStatus(accountFor(CONST.BANK_ACCOUNT.STATE.PENDING), currency)).toEqual({
                 labelKey: 'walletPage.bankAccountStatus.incomplete',
                 messageKey: 'walletPage.bankAccountStatus.finishAddingBankAccount',
                 actionKey: 'walletPage.bankAccountStatus.finish',
@@ -575,12 +836,44 @@ describe('BankAccountUtils', () => {
         it.each([CONST.BANK_ACCOUNT.STATE.OPEN, CONST.BANK_ACCOUNT.STATE.SETUP, CONST.BANK_ACCOUNT.STATE.VERIFYING, CONST.BANK_ACCOUNT.STATE.LOCKED])(
             'is unaffected by a non-USD currency in state "%s"',
             (state) => {
-                expect(getBankAccountConnectionStatus({state}, 'GBP')).toEqual(getBankAccountConnectionStatus({state}));
+                expect(getBankAccountConnectionStatus(accountFor(state), 'GBP')).toEqual(getBankAccountConnectionStatus({state}));
             },
         );
 
         it.each([undefined, '', 'UNKNOWN'])('returns undefined for unsupported state "%s"', (state) => {
             expect(getBankAccountConnectionStatus(accountFor(state))).toBeUndefined();
+        });
+
+        it.each(CONST.BANK_ACCOUNT.NOC_CODE.INSUFFICIENT_FUNDS)('maps VALIDATION_FAILED with insufficient-funds code %s to the insufficient-funds Fix status', (code) => {
+            expect(getBankAccountConnectionStatus(accountFor(CONST.BANK_ACCOUNT.STATE.VALIDATION_FAILED, code))).toEqual({
+                labelKey: 'walletPage.bankAccountStatus.pending',
+                messageKey: 'walletPage.bankAccountStatus.insufficientFunds',
+                actionKey: 'common.actionBadge.fix',
+                requiresFixHandler: true,
+                tone: 'danger',
+                brickRoadIndicator: CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR,
+            });
+        });
+
+        it.each(CONST.BANK_ACCOUNT.NOC_CODE.DEBIT_BLOCKED)('maps VALIDATION_FAILED with debit-blocked code %s to the debit-blocked Fix status', (code) => {
+            expect(getBankAccountConnectionStatus(accountFor(CONST.BANK_ACCOUNT.STATE.VALIDATION_FAILED, code))).toEqual({
+                labelKey: 'walletPage.bankAccountStatus.pending',
+                messageKey: 'walletPage.bankAccountStatus.debitBlocked',
+                actionKey: 'common.actionBadge.fix',
+                requiresFixHandler: true,
+                tone: 'danger',
+                brickRoadIndicator: CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR,
+            });
+        });
+
+        it.each([undefined, '', 'R99'])('maps VALIDATION_FAILED with unknown NOC bucket (lastNocCode: "$lastNocCode") to the Concierge fallback status', (code) => {
+            expect(getBankAccountConnectionStatus(accountFor(CONST.BANK_ACCOUNT.STATE.VALIDATION_FAILED, code))).toEqual({
+                labelKey: 'walletPage.bankAccountStatus.pending',
+                messageKey: 'walletPage.bankAccountStatus.validationFailedFallback',
+                requiresFixHandler: true,
+                tone: 'danger',
+                brickRoadIndicator: CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR,
+            });
         });
 
         it('returns undefined when accountData is undefined', () => {
@@ -837,9 +1130,6 @@ describe('BankAccountUtils', () => {
     });
 
     describe('getCompletedStepsForBankAccount', () => {
-        const bankAccountID = 12345;
-        const bankAccountKey = String(bankAccountID);
-
         const fullAdditionalData = {
             firstName: 'John',
             lastName: 'Doe',
@@ -851,95 +1141,70 @@ describe('BankAccountUtils', () => {
         };
 
         it('returns all steps when all data is present', () => {
-            const bankAccountList = createMock<BankAccountList>({
-                [bankAccountKey]: {accountData: {additionalData: fullAdditionalData}, bankCurrency: 'USD', bankCountry: 'US'},
-            });
-            const result = getCompletedStepsForBankAccount(bankAccountList, bankAccountID);
+            const bankAccount = createMock<BankAccount>({accountData: {additionalData: fullAdditionalData}, bankCurrency: 'USD', bankCountry: 'US'});
+            const result = getCompletedStepsForBankAccount(bankAccount);
             expect(result).toEqual([PERSONAL_INFO_STEP.NAME, PERSONAL_INFO_STEP.ADDRESS, PERSONAL_INFO_STEP.PHONE]);
         });
 
-        it('returns empty array when bank account is not found', () => {
-            const bankAccountList = {} as BankAccountList;
-            expect(getCompletedStepsForBankAccount(bankAccountList, bankAccountID)).toEqual([]);
-        });
-
-        it('returns empty array when bankAccountList is undefined', () => {
-            expect(getCompletedStepsForBankAccount(undefined, bankAccountID)).toEqual([]);
+        it('returns empty array when the bank account is undefined', () => {
+            expect(getCompletedStepsForBankAccount(undefined)).toEqual([]);
         });
 
         it('returns only NAME step when only name fields are present', () => {
-            const bankAccountList = createMock<BankAccountList>({
-                [bankAccountKey]: {accountData: {additionalData: {firstName: 'John', lastName: 'Doe'}}, bankCurrency: 'USD', bankCountry: 'US'},
-            });
-            expect(getCompletedStepsForBankAccount(bankAccountList, bankAccountID)).toEqual([PERSONAL_INFO_STEP.NAME]);
+            const bankAccount = createMock<BankAccount>({accountData: {additionalData: {firstName: 'John', lastName: 'Doe'}}, bankCurrency: 'USD', bankCountry: 'US'});
+            expect(getCompletedStepsForBankAccount(bankAccount)).toEqual([PERSONAL_INFO_STEP.NAME]);
         });
 
         it('returns only ADDRESS step when only address fields are present', () => {
-            const bankAccountList = createMock<BankAccountList>({
-                [bankAccountKey]: {
-                    accountData: {additionalData: {addressStreet: '123 Main St', addressCity: 'New York', addressState: 'NY', addressZipCode: '10001'}},
-                    bankCurrency: 'USD',
-                    bankCountry: 'US',
-                },
+            const bankAccount = createMock<BankAccount>({
+                accountData: {additionalData: {addressStreet: '123 Main St', addressCity: 'New York', addressState: 'NY', addressZipCode: '10001'}},
+                bankCurrency: 'USD',
+                bankCountry: 'US',
             });
-            expect(getCompletedStepsForBankAccount(bankAccountList, bankAccountID)).toEqual([PERSONAL_INFO_STEP.ADDRESS]);
+            expect(getCompletedStepsForBankAccount(bankAccount)).toEqual([PERSONAL_INFO_STEP.ADDRESS]);
         });
 
         it('returns only PHONE step when only phone is present', () => {
-            const bankAccountList = createMock<BankAccountList>({
-                [bankAccountKey]: {accountData: {additionalData: {companyPhone: '+15551234567'}}, bankCurrency: 'USD', bankCountry: 'US'},
-            });
-            expect(getCompletedStepsForBankAccount(bankAccountList, bankAccountID)).toEqual([PERSONAL_INFO_STEP.PHONE]);
+            const bankAccount = createMock<BankAccount>({accountData: {additionalData: {companyPhone: '+15551234567'}}, bankCurrency: 'USD', bankCountry: 'US'});
+            expect(getCompletedStepsForBankAccount(bankAccount)).toEqual([PERSONAL_INFO_STEP.PHONE]);
         });
 
         it('returns empty array when accountData has no additionalData', () => {
-            const bankAccountList = createMock<BankAccountList>({
-                [bankAccountKey]: {accountData: {}, bankCurrency: 'USD', bankCountry: 'US'},
-            });
-            expect(getCompletedStepsForBankAccount(bankAccountList, bankAccountID)).toEqual([]);
+            const bankAccount = createMock<BankAccount>({accountData: {}, bankCurrency: 'USD', bankCountry: 'US'});
+            expect(getCompletedStepsForBankAccount(bankAccount)).toEqual([]);
         });
 
         it('does not include NAME when only firstName is present (lastName missing)', () => {
-            const bankAccountList = createMock<BankAccountList>({
-                [bankAccountKey]: {accountData: {additionalData: {firstName: 'John'}}, bankCurrency: 'USD', bankCountry: 'US'},
-            });
-            expect(getCompletedStepsForBankAccount(bankAccountList, bankAccountID)).toEqual([]);
+            const bankAccount = createMock<BankAccount>({accountData: {additionalData: {firstName: 'John'}}, bankCurrency: 'USD', bankCountry: 'US'});
+            expect(getCompletedStepsForBankAccount(bankAccount)).toEqual([]);
         });
 
         it('returns multiple steps when some groups are complete', () => {
-            const bankAccountList = createMock<BankAccountList>({
-                [bankAccountKey]: {
-                    accountData: {additionalData: {firstName: 'John', lastName: 'Doe', companyPhone: '+15551234567'}},
-                    bankCurrency: 'USD',
-                    bankCountry: 'US',
-                },
+            const bankAccount = createMock<BankAccount>({
+                accountData: {additionalData: {firstName: 'John', lastName: 'Doe', companyPhone: '+15551234567'}},
+                bankCurrency: 'USD',
+                bankCountry: 'US',
             });
-            expect(getCompletedStepsForBankAccount(bankAccountList, bankAccountID)).toEqual([PERSONAL_INFO_STEP.NAME, PERSONAL_INFO_STEP.PHONE]);
+            expect(getCompletedStepsForBankAccount(bankAccount)).toEqual([PERSONAL_INFO_STEP.NAME, PERSONAL_INFO_STEP.PHONE]);
         });
 
         it('does not include ADDRESS when one address field is missing', () => {
-            const bankAccountList = createMock<BankAccountList>({
-                [bankAccountKey]: {
-                    accountData: {additionalData: {addressStreet: '123 Main St', addressCity: 'New York', addressState: 'NY'}},
-                    bankCurrency: 'USD',
-                    bankCountry: 'US',
-                },
+            const bankAccount = createMock<BankAccount>({
+                accountData: {additionalData: {addressStreet: '123 Main St', addressCity: 'New York', addressState: 'NY'}},
+                bankCurrency: 'USD',
+                bankCountry: 'US',
             });
-            expect(getCompletedStepsForBankAccount(bankAccountList, bankAccountID)).toEqual([]);
+            expect(getCompletedStepsForBankAccount(bankAccount)).toEqual([]);
         });
 
         it('includes NAME step when only NewDot legalFirstName/legalLastName are present', () => {
-            const bankAccountList = createMock<BankAccountList>({
-                [bankAccountKey]: {accountData: {additionalData: {legalFirstName: 'John', legalLastName: 'Doe'}}, bankCurrency: 'USD', bankCountry: 'US'},
-            });
-            expect(getCompletedStepsForBankAccount(bankAccountList, bankAccountID)).toEqual([PERSONAL_INFO_STEP.NAME]);
+            const bankAccount = createMock<BankAccount>({accountData: {additionalData: {legalFirstName: 'John', legalLastName: 'Doe'}}, bankCurrency: 'USD', bankCountry: 'US'});
+            expect(getCompletedStepsForBankAccount(bankAccount)).toEqual([PERSONAL_INFO_STEP.NAME]);
         });
 
         it('does not include NAME when only legalFirstName is present (legalLastName missing)', () => {
-            const bankAccountList = createMock<BankAccountList>({
-                [bankAccountKey]: {accountData: {additionalData: {legalFirstName: 'John'}}, bankCurrency: 'USD', bankCountry: 'US'},
-            });
-            expect(getCompletedStepsForBankAccount(bankAccountList, bankAccountID)).toEqual([]);
+            const bankAccount = createMock<BankAccount>({accountData: {additionalData: {legalFirstName: 'John'}}, bankCurrency: 'USD', bankCountry: 'US'});
+            expect(getCompletedStepsForBankAccount(bankAccount)).toEqual([]);
         });
     });
 
@@ -1172,6 +1437,37 @@ describe('BankAccountUtils', () => {
             expect(getWiseGlobalReimbursementsBannerBankAccountID(bankAccountList)).toBe(2);
         });
 
+        it('returns undefined once Wise onboarding started for any account', () => {
+            // Given an eligible account and an older one whose first Wise onboarding page was saved
+            const bankAccountList = createMock<BankAccountList>({
+                accountOne: buildBankAccount(1, '2026-05-01 10:00:00'),
+                accountTwo: buildBankAccount(2, '2026-03-01 10:00:00', {
+                    additionalData: {currency: CONST.CURRENCY.USD, globalReimbursementProvider: CONST.GLOBAL_REIMBURSEMENT_PROVIDER.WISE},
+                }),
+            });
+
+            // When picking the account for the Wallet banner
+            // Then nothing is returned, because Wallet already offers to continue the started onboarding
+            expect(getWiseGlobalReimbursementsBannerBankAccountID(bankAccountList)).toBeUndefined();
+        });
+
+        it('returns undefined while the account with started onboarding is pending deletion', () => {
+            // Given an eligible account and an account with started Wise onboarding that was deleted offline
+            const bankAccountList = createMock<BankAccountList>({
+                accountOne: buildBankAccount(1, '2026-03-01 10:00:00'),
+                accountTwo: {
+                    ...buildBankAccount(2, '2026-05-01 10:00:00', {
+                        additionalData: {currency: CONST.CURRENCY.USD, globalReimbursementProvider: CONST.GLOBAL_REIMBURSEMENT_PROVIDER.WISE},
+                    }),
+                    pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
+                },
+            });
+
+            // When picking the account for the Wallet banner
+            // Then nothing is returned, so the banner doesn't show up before the server confirms the deletion
+            expect(getWiseGlobalReimbursementsBannerBankAccountID(bankAccountList)).toBeUndefined();
+        });
+
         it('returns undefined when no account is eligible', () => {
             // Given only an account already set up for global reimbursements
             const bankAccountList = createMock<BankAccountList>({
@@ -1245,6 +1541,343 @@ describe('BankAccountUtils', () => {
             // When picking the account for the Workspace banner
             // Then nothing is returned, so the banner never points to an account queued for removal
             expect(getWorkspaceWiseGlobalReimbursementsBannerBankAccountID(policy, bankAccountList)).toBeUndefined();
+        });
+
+        it('returns undefined once Wise onboarding started for any account', () => {
+            // Given an eligible connected account and another account whose first Wise onboarding page was saved
+            const otherBankAccountID = 2;
+            const bankAccountList = createMock<BankAccountList>({
+                [bankAccountID]: {accountData: eligibleAccountData},
+                [otherBankAccountID]: {
+                    accountData: {
+                        ...eligibleAccountData,
+                        bankAccountID: otherBankAccountID,
+                        additionalData: {currency: CONST.CURRENCY.USD, globalReimbursementProvider: CONST.GLOBAL_REIMBURSEMENT_PROVIDER.WISE},
+                    },
+                },
+            });
+
+            // When picking the account for the Workspace banner
+            // Then nothing is returned, because Wallet already offers to continue the started onboarding
+            expect(getWorkspaceWiseGlobalReimbursementsBannerBankAccountID(policy, bankAccountList)).toBeUndefined();
+        });
+    });
+
+    describe('isWiseOnboardingMoreInfoNeeded', () => {
+        const createBankAccount = (status?: ValueOf<typeof CONST.WISE.ONBOARDING_STATUS>, pendingAction?: BankAccount['pendingAction']) =>
+            createMock<BankAccount>({
+                accountData: {bankAccountID: 1, additionalData: {wise: {status}}},
+                pendingAction,
+            });
+
+        it.each([CONST.WISE.ONBOARDING_STATUS.ACTION_REQUIRED, CONST.WISE.ONBOARDING_STATUS.DIRECT_DEBIT_REQUIRED])('returns true when the onboarding status is %s', (status) => {
+            // Given an account whose Wise onboarding waits on the admin, for more info Wise asked for or for the direct-debit authorization
+            const bankAccount = createBankAccount(status);
+
+            // When checking whether the admin has to act on Wise's page
+            // Then it does, so the Wallet row and the Home task send the admin to the status page, which opens the right page
+            expect(isWiseOnboardingMoreInfoNeeded(bankAccount)).toBe(true);
+        });
+
+        it.each([CONST.WISE.ONBOARDING_STATUS.IN_REVIEW, CONST.WISE.ONBOARDING_STATUS.APPROVED, CONST.WISE.ONBOARDING_STATUS.NOT_APPROVED, undefined])(
+            'returns false when the onboarding status is %s',
+            (status) => {
+                // Given an account whose Wise onboarding is not waiting on the admin
+                const bankAccount = createBankAccount(status);
+
+                // When checking whether the admin has to send Wise more info
+                // Then it does not, so the prompts go away once the admin sends the info
+                expect(isWiseOnboardingMoreInfoNeeded(bankAccount)).toBe(false);
+            },
+        );
+
+        it.each([CONST.WISE.ONBOARDING_STATUS.ACTION_REQUIRED, CONST.WISE.ONBOARDING_STATUS.DIRECT_DEBIT_REQUIRED])(
+            "shows an account in review while the instrument from Wise's redirect is recorded, although its status is %s",
+            (status) => {
+                // Given the app records the instrument Wise named in its redirect, and the updates missed during the redirect replayed a status waiting on the admin
+                const bankAccount = createMock<BankAccount>({
+                    accountData: {bankAccountID: 1, additionalData: {wise: {status}}},
+                    pendingFields: {[CONST.WISE.PAYMENT_INSTRUMENT_FIELD]: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+                });
+
+                // When the helpers evaluate the account
+                // Then it waits on Wise, so the Wallet row and the Home task don't ask for the authorization the admin just gave
+                expect(getDisplayedWiseOnboardingStatus(bankAccount)).toBe(CONST.WISE.ONBOARDING_STATUS.IN_REVIEW);
+                expect(isWiseOnboardingMoreInfoNeeded(bankAccount)).toBe(false);
+                expect(isWiseOnboardingAwaitingDecision(bankAccount)).toBe(true);
+            },
+        );
+
+        it("keeps a decided status while the instrument from Wise's redirect is recorded", () => {
+            // Given the app records the instrument while Wise already approved the account
+            const bankAccount = createMock<BankAccount>({
+                accountData: {bankAccountID: 1, additionalData: {wise: {status: CONST.WISE.ONBOARDING_STATUS.APPROVED}}},
+                pendingFields: {[CONST.WISE.PAYMENT_INSTRUMENT_FIELD]: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+            });
+
+            // When the app reads the status to show
+            // Then it is the server's, since only a status waiting on the admin can be one the redirect left behind
+            expect(getDisplayedWiseOnboardingStatus(bankAccount)).toBe(CONST.WISE.ONBOARDING_STATUS.APPROVED);
+        });
+
+        it.each([
+            [CONST.WISE.ONBOARDING_STATUS.DIRECT_DEBIT_REQUIRED, true],
+            [CONST.WISE.ONBOARDING_STATUS.ACTION_REQUIRED, false],
+        ])('tells whether the onboarding status %s waits for the direct-debit authorization', (status, isDirectDebitRequired) => {
+            // Given an account whose Wise onboarding waits on the admin
+            const bankAccount = createBankAccount(status);
+
+            // When the Wallet row and the Home task pick their copy
+            // Then only the direct-debit status asks for the authorization, since the other one waits for more info on the business
+            expect(isWiseDirectDebitRequired(bankAccount)).toBe(isDirectDebitRequired);
+        });
+
+        it('returns false when the account is pending deletion', () => {
+            // Given an account Wise asked for more info on, deleted while offline
+            const bankAccount = createBankAccount(CONST.WISE.ONBOARDING_STATUS.ACTION_REQUIRED, CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
+
+            // When checking whether the admin has to send Wise more info
+            // Then it does not, so nothing points to an account queued for removal
+            expect(isWiseOnboardingMoreInfoNeeded(bankAccount)).toBe(false);
+        });
+    });
+
+    describe('canUseMismatchedCurrencyBankAccount', () => {
+        const buildAccount = (overrides: {provider?: ValueOf<typeof CONST.GLOBAL_REIMBURSEMENT_PROVIDER>; bankCountry?: string; state?: string} = {}) =>
+            createMock<BankAccount>({
+                bankCountry: overrides.bankCountry ?? 'NO',
+                accountData: {
+                    state: overrides.state ?? CONST.BANK_ACCOUNT.STATE.OPEN,
+                    additionalData: {globalReimbursementProvider: overrides.provider ?? CONST.GLOBAL_REIMBURSEMENT_PROVIDER.CORPAY},
+                },
+            });
+
+        it('returns true for an open non-US Corpay account when the beta is on', () => {
+            // Given an open Corpay account outside the US
+            const account = buildAccount();
+
+            // When the beta is on
+            const result = canUseMismatchedCurrencyBankAccount(account, true);
+
+            // Then the account can pay a workspace in another currency
+            expect(result).toBe(true);
+        });
+
+        it('returns false when the beta is off', () => {
+            // Given an account that meets every other condition
+            const account = buildAccount();
+
+            // When the beta is off
+            const result = canUseMismatchedCurrencyBankAccount(account, false);
+
+            // Then behavior stays the same as before the beta
+            expect(result).toBe(false);
+        });
+
+        it('returns false when the provider is not Corpay', () => {
+            // Given a Wise account
+            const account = buildAccount({provider: CONST.GLOBAL_REIMBURSEMENT_PROVIDER.WISE});
+
+            // When the beta is on
+            const result = canUseMismatchedCurrencyBankAccount(account, true);
+
+            // Then the account is not allowed
+            expect(result).toBe(false);
+        });
+
+        it('returns false for a US account', () => {
+            // Given a US Corpay account
+            const account = buildAccount({bankCountry: CONST.COUNTRY.US});
+
+            // When the beta is on
+            const result = canUseMismatchedCurrencyBankAccount(account, true);
+
+            // Then the account is not allowed
+            expect(result).toBe(false);
+        });
+
+        it('returns false when the account is not open', () => {
+            // Given a locked Corpay account
+            const account = buildAccount({state: CONST.BANK_ACCOUNT.STATE.LOCKED});
+
+            // When the beta is on
+            const result = canUseMismatchedCurrencyBankAccount(account, true);
+
+            // Then the account is not allowed
+            expect(result).toBe(false);
+        });
+    });
+
+    describe('isPolicyBankAccountCurrencyMismatched', () => {
+        const achAccount = createMock<ACHAccount>({bankAccountID: 1, state: CONST.BANK_ACCOUNT.STATE.OPEN, bankCurrency: 'EUR'});
+
+        it('returns true when the beta is on and the account currency differs from the currency', () => {
+            // Given an open EUR linked account
+            // When the beta is on and the currency is USD
+            const result = isPolicyBankAccountCurrencyMismatched(achAccount, 'USD', true, {});
+
+            // Then the account currency is a mismatch
+            expect(result).toBe(true);
+        });
+
+        it('returns false when the account currency is the same as the currency', () => {
+            // Given an open EUR linked account
+            // When the currency is also EUR
+            const result = isPolicyBankAccountCurrencyMismatched(achAccount, 'EUR', true, {});
+
+            // Then no mismatch exists
+            expect(result).toBe(false);
+        });
+
+        it('returns false when the beta is off', () => {
+            // Given an open EUR linked account
+            // When the beta is off and the currency is USD
+            const result = isPolicyBankAccountCurrencyMismatched(achAccount, 'USD', false, {});
+
+            // Then behavior stays the same as before the beta
+            expect(result).toBe(false);
+        });
+    });
+
+    describe('canUseMismatchedCurrencyPolicyBankAccount', () => {
+        const achAccount = createMock<ACHAccount>({bankAccountID: 1, state: CONST.BANK_ACCOUNT.STATE.OPEN, bankCurrency: 'EUR'});
+
+        it('returns true for an open account with a currency when the beta is on', () => {
+            // Given an open linked account with a bank currency
+            // When the beta is on
+            const result = canUseMismatchedCurrencyPolicyBankAccount(achAccount, true, false, {});
+
+            // Then the account is allowed
+            expect(result).toBe(true);
+        });
+
+        it('returns false when the beta is off', () => {
+            // Given an open linked account with a bank currency
+            // When the beta is off
+            const result = canUseMismatchedCurrencyPolicyBankAccount(achAccount, false, false, {});
+
+            // Then behavior stays the same as before the beta
+            expect(result).toBe(false);
+        });
+
+        it('returns true for a locked account when locked accounts are allowed', () => {
+            // Given a locked linked account with a bank currency
+            const locked = {...achAccount, state: CONST.BANK_ACCOUNT.STATE.LOCKED};
+
+            // When the beta is on and locked accounts are allowed
+            const result = canUseMismatchedCurrencyPolicyBankAccount(locked, true, true, {});
+
+            // Then the account is allowed, so the conversion fees page keeps Employee pays disabled for it
+            expect(result).toBe(true);
+        });
+
+        it('returns false for a locked account', () => {
+            // Given a locked linked account
+            const locked = {...achAccount, state: CONST.BANK_ACCOUNT.STATE.LOCKED};
+
+            // When the beta is on
+            const result = canUseMismatchedCurrencyPolicyBankAccount(locked, true, false, {});
+
+            // Then the account is not allowed, because only open accounts can pay
+            expect(result).toBe(false);
+        });
+
+        it.each(['USD', 'AUD', 'CAD'])('returns false without a copy of the account when the bank currency is %s', (bankCurrency) => {
+            // Given an open linked account in a Direct currency, which can be a US account, and no copy of it in the list
+            const directAccount = {...achAccount, bankCurrency};
+
+            // When the beta is on
+            const result = canUseMismatchedCurrencyPolicyBankAccount(directAccount, true, false, {});
+
+            // Then the account is not allowed, because the server only accepts non-US Corpay accounts
+            expect(result).toBe(false);
+        });
+
+        it('returns false without a copy of the account when the bank currency is not a Corpay currency', () => {
+            // Given an open linked account in CHF, which only a Wise account can hold, and no copy of it in the list
+            const wiseAccount = {...achAccount, bankCurrency: 'CHF'};
+
+            // When the beta is on
+            const result = canUseMismatchedCurrencyPolicyBankAccount(wiseAccount, true, false, {});
+
+            // Then the account is not allowed, because the server would reject the change
+            expect(result).toBe(false);
+        });
+
+        it('reads the currency from the linked bank account when achAccount has none', () => {
+            // Given an open achAccount without a bank currency and a linked non-US Corpay EUR account
+            const achAccountWithoutCurrency = {...achAccount, bankCurrency: undefined};
+            const bankAccountList = createMock<BankAccountList>({
+                [String(achAccount.bankAccountID)]: {
+                    methodID: achAccount.bankAccountID,
+                    bankCurrency: 'EUR',
+                    bankCountry: 'DE',
+                    accountData: {state: CONST.BANK_ACCOUNT.STATE.OPEN, additionalData: {globalReimbursementProvider: CONST.GLOBAL_REIMBURSEMENT_PROVIDER.CORPAY}},
+                },
+            });
+
+            // When the beta is on
+            const result = canUseMismatchedCurrencyPolicyBankAccount(achAccountWithoutCurrency, true, false, bankAccountList);
+
+            // Then the account is allowed, because the list supplies the currency
+            expect(result).toBe(true);
+            expect(getPolicyBankAccountCurrency(achAccountWithoutCurrency, bankAccountList)).toBe('EUR');
+        });
+
+        describe('with a copy of the linked account in the bank account list', () => {
+            const buildList = (provider: ValueOf<typeof CONST.GLOBAL_REIMBURSEMENT_PROVIDER>, bankCountry: string) =>
+                createMock<BankAccountList>({
+                    [String(achAccount.bankAccountID)]: {
+                        methodID: achAccount.bankAccountID,
+                        bankCountry,
+                        accountData: {state: CONST.BANK_ACCOUNT.STATE.OPEN, additionalData: {globalReimbursementProvider: provider}},
+                    },
+                });
+
+            it('returns true for a non-US Corpay copy', () => {
+                // Given a non-US Corpay copy of the linked account
+                const bankAccountList = buildList(CONST.GLOBAL_REIMBURSEMENT_PROVIDER.CORPAY, 'DE');
+
+                // When the beta is on
+                const result = canUseMismatchedCurrencyPolicyBankAccount(achAccount, true, false, bankAccountList);
+
+                // Then the account is allowed, the same as in the payment menu
+                expect(result).toBe(true);
+            });
+
+            it('returns false for a Wise copy', () => {
+                // Given a Wise copy of the linked account
+                const bankAccountList = buildList(CONST.GLOBAL_REIMBURSEMENT_PROVIDER.WISE, 'DE');
+
+                // When the beta is on
+                const result = canUseMismatchedCurrencyPolicyBankAccount(achAccount, true, false, bankAccountList);
+
+                // Then the account is rejected, because the payment menu rejects it too
+                expect(result).toBe(false);
+            });
+
+            it('returns false for a non-US Corpay CAD copy', () => {
+                // Given a non-US Corpay copy of the linked account, and a CAD linked account
+                const bankAccountList = buildList(CONST.GLOBAL_REIMBURSEMENT_PROVIDER.CORPAY, 'CA');
+                const cadAccount = {...achAccount, bankCurrency: 'CAD'};
+
+                // When the beta is on
+                const result = canUseMismatchedCurrencyPolicyBankAccount(cadAccount, true, false, bankAccountList);
+
+                // Then the account is rejected, because the no-copy path rejects Direct currencies too
+                expect(result).toBe(false);
+            });
+
+            it('returns false for a US Corpay copy', () => {
+                // Given a US Corpay copy of the linked account
+                const bankAccountList = buildList(CONST.GLOBAL_REIMBURSEMENT_PROVIDER.CORPAY, CONST.COUNTRY.US);
+
+                // When the beta is on
+                const result = canUseMismatchedCurrencyPolicyBankAccount(achAccount, true, false, bankAccountList);
+
+                // Then the account is rejected, because the payment menu rejects it too
+                expect(result).toBe(false);
+            });
         });
     });
 });

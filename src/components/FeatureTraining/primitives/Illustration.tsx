@@ -1,6 +1,8 @@
+import useHasFixedWidth from '@components/FeatureTraining/hooks/useHasFixedWidth';
 import ImageSVG from '@components/ImageSVG';
 import type ImageSVGProps from '@components/ImageSVG/types';
 import Lottie from '@components/Lottie';
+import type {LottieViewRef} from '@components/Lottie/LottieView/types';
 import LottieAnimations from '@components/LottieAnimations';
 import type DotLottieAnimation from '@components/LottieAnimations/types';
 import VideoPlayer from '@components/VideoPlayer';
@@ -22,7 +24,6 @@ import type IconAsset from '@src/types/utils/IconAsset';
 
 import type {ImageContentFit} from 'expo-image';
 import type {SourceLoadEventPayload} from 'expo-video';
-import type LottieView from 'lottie-react-native';
 import type {StyleProp, ViewStyle} from 'react-native';
 import type {MergeExclusive} from 'type-fest';
 
@@ -87,12 +88,13 @@ function Illustration({
     const styles = useThemeStyles();
     const isReduceMotionEnabled = Accessibility.useReducedMotion();
     const illustrations = useMemoizedLazyIllustrations(['Hands']);
-    const {onboardingIsMediumOrLargerScreenWidth, shouldUseNarrowLayout, isInLandscapeMode} = useResponsiveLayout();
+    const {shouldUseNarrowLayout, isInLandscapeMode} = useResponsiveLayout();
+    const hasFixedWidth = useHasFixedWidth();
     const videoStatus = useVideoStatus();
     const {windowHeight} = useWindowDimensions();
     const [measuredAspectRatio, setMeasuredAspectRatio] = useState(aspectRatioProp ?? VIDEO_ASPECT_RATIO);
 
-    const animationRef = useRef<LottieView | null>(null);
+    const animationRef = useRef<LottieViewRef | null>(null);
     useEffect(() => {
         if (isMobile() || !animationRef.current || isReduceMotionEnabled) {
             return;
@@ -117,7 +119,7 @@ function Illustration({
     return (
         <View
             style={[
-                onboardingIsMediumOrLargerScreenWidth ? {padding: CONTENT_PADDING} : {paddingHorizontal: CONTENT_PADDING},
+                hasFixedWidth ? {padding: CONTENT_PADDING} : {paddingHorizontal: CONTENT_PADDING},
                 outerContainerStyle,
                 isInLandscapeMode ? [{maxHeight: windowHeight * LANDSCAPE_ILLUSTRATION_MAX_HEIGHT_TO_WINDOW_HEIGHT_RATIO}, styles.alignSelfCenter] : undefined,
             ]}

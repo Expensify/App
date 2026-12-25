@@ -1,16 +1,16 @@
 /** Decides whether a failed receipt upload can be retried and rebuilds its `RequestMoney` call from Onyx. */
 import {isLocalFile} from '@libs/fileDownload/FileUtils';
+import ReceiptStorage from '@libs/ReceiptStorage';
 import {getAllReportActions, isCreatedAction} from '@libs/ReportActionsUtils';
-import {getTransactionDetails} from '@libs/ReportUtils';
+import {getTransactionDetails, isMoneyRequestReport} from '@libs/ReportUtils';
 import {getIsFromGlobalCreate, isDistanceRequest, isPerDiemRequest, isTimeRequest} from '@libs/TransactionUtils';
 
-import {getAllPersonalDetails, getAllReports, getAllTransactionViolations} from '@userActions/IOU';
+import {getAllPersonalDetails, getAllTransactionViolations} from '@userActions/IOU';
 import {getMoneyRequestParticipantsFromReport} from '@userActions/IOU/MoneyRequest';
 import {getReportPreviewReportAction} from '@userActions/IOU/MoneyRequestBuilder';
 import type {RequestMoneyInformation} from '@userActions/IOU/MoneyRequestBuilder';
 
 import CONST from '@src/CONST';
-import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report} from '@src/types/onyx';
 import type {Participant} from '@src/types/onyx/IOU';
 import type {Receipt, ReceiptError} from '@src/types/onyx/Transaction';
@@ -18,13 +18,11 @@ import type {FileObject} from '@src/types/utils/Attachment';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
-import type {ReceiptRetryContext} from './types';
-
-import isRetrySupported from './isRetrySupported';
+import type {ReceiptRetryContext, ReceiptRetryDispatchContext} from './types';
 
 function isRetryableFlow(context: ReceiptRetryContext): boolean {
     const {transaction} = context;
-    if (!isRetrySupported || !transaction) {
+    if (!ReceiptStorage.resolve(context.receiptError.source) || !transaction) {
         return false;
     }
 
@@ -81,7 +79,7 @@ function buildRetryTransactionParams(context: ReceiptRetryContext, receiptFile: 
     if (!transaction || !details) {
         return undefined;
     }
-    const receipt: Receipt = {...receiptFile, source: context.receiptError.source, state: CONST.IOU.RECEIPT_STATE.SCAN_READY};
+    const receipt: Receipt = Object.assign(receiptFile, {source: context.receiptError.source, state: CONST.IOU.RECEIPT_STATE.SCAN_READY});
 
     return {
         amount: details.amount,
@@ -104,14 +102,15 @@ function buildRetryTransactionParams(context: ReceiptRetryContext, receiptFile: 
 /** Checks the action here too, not only in `retryReceiptUpload`, so the button is hidden instead of doing nothing. */
 function canBuildRetryPayload(context: ReceiptRetryContext): boolean {
     const {transaction, iouReport, receiptError, currentUserPersonalDetails} = context;
-    if (receiptError.action !== CONST.IOU.ACTION_PARAMS.MONEY_REQUEST) {
+    const wouldOverwriteReportWithExpense = !isMoneyRequestReport(iouReport);
+    if (receiptError.action !== CONST.IOU.ACTION_PARAMS.MONEY_REQUEST || wouldOverwriteReportWithExpense) {
         return false;
     }
     return isRetryableFlow(context) && !!iouReport?.reportID && !!transaction?.transactionID && !!resolveParticipant(iouReport, currentUserPersonalDetails.accountID);
 }
 
 /** Rebuilds the `RequestMoney` call behind a failed receipt upload from the records the failure left in Onyx. */
-function buildRetryPayload(context: ReceiptRetryContext, receiptFile: FileObject): RequestMoneyInformation | undefined {
+function buildRetryPayload(context: ReceiptRetryDispatchContext, receiptFile: FileObject): RequestMoneyInformation | undefined {
     const {
         transaction,
         iouReport,
@@ -120,7 +119,8 @@ function buildRetryPayload(context: ReceiptRetryContext, receiptFile: FileObject
         policyParams,
         isVendorMatchingBetaEnabled,
         rules,
-        conciergeReportID,
+        personalDetailsByLogins,
+        conciergeChat,
         isSelfTourViewed,
         isASAPSubmitBetaEnabled,
         isTrackIntentUser,
@@ -166,13 +166,15 @@ function buildRetryPayload(context: ReceiptRetryContext, receiptFile: FileObject
         personalDetails: getAllPersonalDetails(),
         isVendorMatchingBetaEnabled,
         rules,
-        conciergeChat: conciergeReportID ? getAllReports()?.[`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`] : undefined,
+        personalDetailsByLogins,
+        conciergeChat,
         isSelfTourViewed,
         isASAPSubmitBetaEnabled,
         isTrackIntentUser,
         delegateAccountID,
         currentUserAccountIDParam: currentUser.accountID,
         currentUserEmailParam: currentUser.login ?? '',
+        currentUserPersonalDetails: currentUser,
         quickAction: undefined,
         policyRecentlyUsedCurrencies: [],
         formatPhoneNumber,

@@ -27,6 +27,8 @@ type ImportSpreadsheetColumnsProps = {
     spreadsheetColumns: string[][];
     columnNames: string[];
     columnRoles?: ColumnRole[];
+    /** Omit irrelevant columns without compacting indexes used by saved mappings. Unset preserves blank columns for clearing imported fields. */
+    shouldSkipColumn?: (column: string[]) => boolean;
     importFunction: () => void | Promise<void>;
     errors?: Errors | null;
     isButtonLoading?: boolean;
@@ -53,6 +55,7 @@ function ImportSpreadsheetColumns({
     spreadsheetColumns,
     columnNames,
     columnRoles,
+    shouldSkipColumn,
     errors,
     importFunction,
     isButtonLoading,
@@ -77,7 +80,11 @@ function ImportSpreadsheetColumns({
                         {customHeaderText ?? (
                             <>
                                 {translate('spreadsheet.importDescription')}
-                                <TextLink href={learnMoreLink ?? ''}>{` ${translate('common.learnMore')}`}</TextLink>.
+                                <TextLink
+                                    href={learnMoreLink ?? ''}
+                                    sentryLabel={CONST.SENTRY_LABEL.IMPORT_SPREADSHEET.LEARN_MORE_LINK}
+                                >{` ${translate('common.learnMore')}`}</TextLink>
+                                .
                             </>
                         )}
                     </Text>
@@ -92,6 +99,7 @@ function ImportSpreadsheetColumns({
                             </Text>
                             <Switch
                                 accessibilityLabel={translate('spreadsheet.fileContainsHeader')}
+                                sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.IMPORT_SPREADSHEET_FILE_CONTAINS_HEADER_SWITCH}
                                 isOn={containsHeader}
                                 // eslint-disable-next-line @typescript-eslint/no-misused-promises
                                 onToggle={setContainsHeader}
@@ -99,6 +107,9 @@ function ImportSpreadsheetColumns({
                         </View>
                     )}
                     {spreadsheetColumns.map((column, index) => {
+                        if (shouldSkipColumn?.(column)) {
+                            return null;
+                        }
                         return (
                             <ImportColumn
                                 key={columnNames.at(index)}
@@ -120,6 +131,7 @@ function ImportSpreadsheetColumns({
                     errorRowStyles={styles.mv2}
                 >
                     <Button
+                        sentryLabel={CONST.SENTRY_LABEL.IMPORT_SPREADSHEET.IMPORT_BUTTON}
                         variant={CONST.BUTTON_VARIANT.SUCCESS}
                         size={CONST.BUTTON_SIZE.LARGE}
                         onPress={importFunction}

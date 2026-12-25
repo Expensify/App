@@ -3,19 +3,19 @@ name: Validate Patches
 on:
   pull_request:
     types: [opened, synchronize]
-    branches: [main, staging]
+    branches: [main, staging, production]
     paths: ['patches/**']
 
 jobs:
   validate-patches:
     if: github.actor != 'os-botify[bot]'
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: blacksmith-2vcpu-ubuntu-2404-arm
     env:
-      # The PR's target branch, so a PR into staging is not compared with main.
+      # Use the PR's target branch so staging and production PRs are not compared with main.
       BASE_REF: ${{ github.base_ref || 'main' }}
     steps:
       - name: Checkout
-        uses: useblacksmith/checkout@0647fdbab2614a5eb86d2971070e325060d91056 # v1.7.0
+        uses: useblacksmith/checkout@v1.7.0
 
       - name: Fetch base branch
         run: git fetch origin "$BASE_REF" --no-tags --depth=1

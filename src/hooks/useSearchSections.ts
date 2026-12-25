@@ -1,3 +1,4 @@
+import {getEffectiveSortBy} from '@libs/SearchQueryUtils';
 import {getSections, getSortedSections} from '@libs/SearchUIUtils';
 
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -5,12 +6,15 @@ import type LastSearchParams from '@src/types/onyx/ReportNavigation';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
+import useAccountIDToNameMap from './useAccountIDToNameMap';
 import useActionLoadingReportIDs from './useActionLoadingReportIDs';
 import {useCurrencyListActions} from './useCurrencyList';
 import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
 import useFilterPendingDeleteReports from './useFilterPendingDeleteReports';
 import useLocalize from './useLocalize';
+import useNonPersonalAndWorkspaceCardList from './useNonPersonalAndWorkspaceCardList';
 import useOnyx from './useOnyx';
+import usePersonalAndWorkspaceCardList from './usePersonalAndWorkspaceCardList';
 import useReportAttributes from './useReportAttributes';
 
 type UseSearchSectionsResult = {
@@ -28,16 +32,17 @@ function useSearchSections(): UseSearchSectionsResult {
     const {convertToDisplayString} = useCurrencyListActions();
 
     const [cardFeeds] = useOnyx(ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER);
-    const [personalAndWorkspaceCards] = useOnyx(ONYXKEYS.DERIVED.PERSONAL_AND_WORKSPACE_CARD_LIST);
-    const [nonPersonalAndWorkspaceCards] = useOnyx(ONYXKEYS.DERIVED.NON_PERSONAL_AND_WORKSPACE_CARD_LIST);
+    const personalAndWorkspaceCards = usePersonalAndWorkspaceCardList();
+    const nonPersonalAndWorkspaceCards = useNonPersonalAndWorkspaceCardList();
     const [bankAccountList] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
 
     const [reportNameValuePairs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS);
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
-    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
-    const reportAttributesDerivedValue = useReportAttributes();
+    const [approvalRulesByPolicyID] = useOnyx(ONYXKEYS.DERIVED.RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID);
+    const reportAttributes = useReportAttributes();
+    const accountIDToName = useAccountIDToNameMap();
 
-    const {type, sortBy, sortOrder, groupBy} = lastSearchQuery?.queryJSON ?? {};
+    const {type, sortOrder, groupBy} = lastSearchQuery?.queryJSON ?? {};
     const searchResultsData = currentSearchResults?.data;
     const searchResultsSearch = currentSearchResults?.search;
     const currentAccountID = currentUserDetails.accountID;
@@ -55,7 +60,7 @@ function useSearchSections(): UseSearchSectionsResult {
             translate,
             formatPhoneNumber,
             bankAccountList,
-            rules,
+            approvalRulesByPolicyID,
             groupBy,
             queryJSON: lastSearchQuery?.queryJSON,
             currentSearch: searchKey,
@@ -66,9 +71,10 @@ function useSearchSections(): UseSearchSectionsResult {
             nonPersonalAndWorkspaceCardList: nonPersonalAndWorkspaceCards,
             conciergeReportID,
             convertToDisplayString,
-            reportAttributesDerivedValue,
+            reportAttributes,
+            accountIDToName,
         });
-        results = getSortedSections(type, searchData, localeCompare, translate, sortBy, sortOrder, groupBy).map((value) => value.reportID);
+        results = getSortedSections(type, searchData, localeCompare, translate, getEffectiveSortBy(lastSearchQuery?.queryJSON), sortOrder, groupBy).map((value) => value.reportID);
     }
 
     return {allReports: useFilterPendingDeleteReports(results), isSearchLoading: !!currentSearchResults?.search?.isLoading, lastSearchQuery};

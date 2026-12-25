@@ -10,10 +10,18 @@ type ReportKey = `${typeof ONYXKEYS.COLLECTION.REPORT}${string}`;
 
 const TODO_SEARCH_KEYS: ReadonlySet<SearchKey> = new Set([CONST.SEARCH.SEARCH_KEYS.SUBMIT, CONST.SEARCH.SEARCH_KEYS.APPROVE, CONST.SEARCH.SEARCH_KEYS.PAY, CONST.SEARCH.SEARCH_KEYS.EXPORT]);
 
+/** Searches that exist only for the flatNav beta. My Expenses replaces the seeded saved search of the same name. */
+const FLAT_NAV_ONLY_SEARCH_KEYS: ReadonlySet<SearchKey> = new Set([CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES, CONST.SEARCH.SEARCH_KEYS.MY_REPORTS, CONST.SEARCH.SEARCH_KEYS.INVOICES]);
+
+/** Searches that exist only for the flatNav and accountingWorkflows betas, because they live in an Accounting subtab */
+const ACCOUNTING_WORKFLOWS_SEARCH_KEYS: ReadonlySet<SearchKey> = new Set([CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT, CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY]);
+
 const DATA_TYPE_TO_SEARCH_KEY: Partial<Record<SearchDataTypes, SearchKey>> = {
     [CONST.SEARCH.DATA_TYPES.EXPENSE]: CONST.SEARCH.SEARCH_KEYS.EXPENSES,
     [CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT]: CONST.SEARCH.SEARCH_KEYS.REPORTS,
+    [CONST.SEARCH.DATA_TYPES.BILL]: CONST.SEARCH.SEARCH_KEYS.BILLS,
     [CONST.SEARCH.DATA_TYPES.TRIP]: CONST.SEARCH.SEARCH_KEYS.TRIPS,
+    [CONST.SEARCH.DATA_TYPES.INVOICE]: CONST.SEARCH.SEARCH_KEYS.INVOICES,
 };
 
 function savedSearchIDToSearchKey(id: string): SearchKey {
@@ -41,9 +49,28 @@ function getSearchKeyForDataType(type: SearchDataTypes | undefined): SearchKey |
     return type ? DATA_TYPE_TO_SEARCH_KEY[type] : undefined;
 }
 
+/**
+ * One stored layout per search, kept across filter changes. Includes the data type, since a saved search can be edited
+ * to another type with other columns. Queries matching no search share their data type's layout.
+ */
+function getSearchColumnResizingID(type: SearchDataTypes, searchKey: SearchKey | undefined): string {
+    const dataTypeResizingID = `${CONST.TABLES.COLUMN_RESIZING_IDS.SEARCH_PREFIX}:${type}`;
+    return searchKey ? `${dataTypeResizingID}:${searchKey}` : dataTypeResizingID;
+}
+
 function isReportEntry(key: string): key is ReportKey {
     return key.startsWith(ONYXKEYS.COLLECTION.REPORT);
 }
 
-export {getSearchKeyForDataType, isExistingSearchKey, isReportEntry, savedSearchIDToSearchKey, searchKeyToSavedSearchID, TODO_SEARCH_KEYS};
+export {
+    ACCOUNTING_WORKFLOWS_SEARCH_KEYS,
+    FLAT_NAV_ONLY_SEARCH_KEYS,
+    getSearchColumnResizingID,
+    getSearchKeyForDataType,
+    isExistingSearchKey,
+    isReportEntry,
+    savedSearchIDToSearchKey,
+    searchKeyToSavedSearchID,
+    TODO_SEARCH_KEYS,
+};
 export type {ReportKey, SearchKey};

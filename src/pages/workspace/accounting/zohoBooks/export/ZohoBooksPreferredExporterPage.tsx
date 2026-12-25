@@ -13,7 +13,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import {clearZohoBooksErrorField, updateZohoBooksExporter} from '@libs/actions/connections/ZohoBooks';
 import {getLatestErrorField} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
-import {getAdminEmployees, isExpensifyTeam, settingsPendingAction} from '@libs/PolicyUtils';
+import {getAccountingWriterEmployees, isExpensifyTeam, settingsPendingAction} from '@libs/PolicyUtils';
 
 import type {WithPolicyConnectionsProps} from '@pages/workspace/withPolicyConnections';
 import withPolicyConnections from '@pages/workspace/withPolicyConnections';
@@ -35,8 +35,8 @@ function ZohoBooksPreferredExporterPage({policy}: WithPolicyConnectionsProps) {
     const policyID = policy?.id;
     const policyOwner = policy?.owner;
     const zohoBooksConfig = policy?.connections?.zohoBooks?.config;
-    const exporter = zohoBooksConfig?.export?.exporter ?? policyOwner;
-    const exporters = getAdminEmployees(policy);
+    const exporter = zohoBooksConfig?.export?.exporter || policyOwner;
+    const exporters = getAccountingWriterEmployees(policy);
     const {login: currentUserLogin} = useCurrentUserPersonalDetails();
     const backPath = policyID ? ROUTES.POLICY_ACCOUNTING_ZOHO_BOOKS_EXPORT.getRoute(policyID) : undefined;
 

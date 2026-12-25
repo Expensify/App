@@ -28,7 +28,10 @@ import type {ValueOf} from 'type-fest';
 import React, {useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 
-type ProhibitedExpensesProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.RULES_PROHIBITED_DEFAULT>;
+type ProhibitedExpensesProps = PlatformStackScreenProps<
+    SettingsNavigatorParamList,
+    typeof SCREENS.WORKSPACE.RULES_PROHIBITED_DEFAULT | typeof SCREENS.WORKSPACE.DYNAMIC_INSIGHTS_RULES_PROHIBITED_EXPENSES
+>;
 
 type ProhibitedExpenseKey = ValueOf<typeof CONST.POLICY.PROHIBITED_EXPENSES>;
 
@@ -136,6 +139,7 @@ function RulesProhibitedDefaultPage({
                                 <Switch
                                     isOn={draftProhibitedExpenses[prohibitedExpense]}
                                     accessibilityLabel={translate(`workspace.rules.individualExpenseRules.${prohibitedExpense}`)}
+                                    sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.RULES.PROHIBITED_EXPENSE_SWITCH}
                                     onToggle={() => handleToggle(prohibitedExpense)}
                                 />
                             </View>

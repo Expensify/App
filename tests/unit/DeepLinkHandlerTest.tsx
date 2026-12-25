@@ -2,6 +2,7 @@ import {act, render, waitFor} from '@testing-library/react-native';
 
 import {openReportFromDeepLink} from '@libs/actions/Link';
 import * as Report from '@libs/actions/Report';
+import Log from '@libs/Log';
 
 import CONST from '@src/CONST';
 import DeepLinkHandler from '@src/DeepLinkHandler';
@@ -10,6 +11,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import {Linking} from 'react-native';
 import Onyx from 'react-native-onyx';
 
+import {setInitialURL} from '../utils/ReactNativeMockUtils';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 jest.mock('@libs/actions/Link', () => ({
@@ -48,7 +50,7 @@ describe('DeepLinkHandler', () => {
             await Onyx.clear();
         });
         jest.clearAllMocks();
-        Linking.setInitialURL(DEFAULT_URL);
+        setInitialURL(DEFAULT_URL);
     });
 
     afterEach(() => {
@@ -69,7 +71,7 @@ describe('DeepLinkHandler', () => {
         });
 
         // Cold deep link straight into the public room.
-        Linking.setInitialURL(`new-expensify://r/${PUBLIC_ROOM_ID}`);
+        setInitialURL(`new-expensify://r/${PUBLIC_ROOM_ID}`);
 
         render(<DeepLinkHandler onInitialUrl={jest.fn()} />);
         await waitForBatchedUpdatesWithAct();
@@ -100,7 +102,7 @@ describe('DeepLinkHandler', () => {
             });
         });
 
-        Linking.setInitialURL(`new-expensify://r/${PUBLIC_ROOM_ID}`);
+        setInitialURL(`new-expensify://r/${PUBLIC_ROOM_ID}`);
 
         render(<DeepLinkHandler onInitialUrl={jest.fn()} />);
         await waitForBatchedUpdatesWithAct();
@@ -121,6 +123,38 @@ describe('DeepLinkHandler', () => {
         );
     });
 
+    it.each([true, false])('passes the stored guided setup flag %s to a cold public room deep link (#108342)', async (hasCompletedGuidedSetupFlow) => {
+        // Given a signed-out visitor whose onboarding NVP is loaded, because openReportFromDeepLink forwards this flag to
+        // openReport instead of openReport reading NVP_ONBOARDING through its module-level Onyx.connect
+        await prepareDeepLinkSession();
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow});
+        });
+        setInitialURL(`new-expensify://r/${PUBLIC_ROOM_ID}`);
+
+        // When the app starts from the public room link
+        render(<DeepLinkHandler onInitialUrl={jest.fn()} />);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the flag read by the handler is the one handed to openReportFromDeepLink
+        const deepLinkArgs = jest.mocked(openReportFromDeepLink).mock.calls.at(0);
+        expect(deepLinkArgs?.[0]).toBe(`new-expensify://r/${PUBLIC_ROOM_ID}`);
+        expect(deepLinkArgs?.[6]).toBe(hasCompletedGuidedSetupFlow);
+    });
+
+    it('leaves the guided setup flag undefined for a cold public room deep link when the onboarding NVP is missing (#108342)', async () => {
+        // Given a signed-out visitor who has no onboarding NVP at all, which is the usual state for a public room visitor
+        await prepareDeepLinkSession();
+        setInitialURL(`new-expensify://r/${PUBLIC_ROOM_ID}`);
+
+        // When the app starts from the public room link
+        render(<DeepLinkHandler onInitialUrl={jest.fn()} />);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the stored flag is passed on as undefined instead of the selector's `true`, so openReport applies its own fallback
+        expect(jest.mocked(openReportFromDeepLink).mock.calls.at(0)?.[6]).toBeUndefined();
+    });
+
     it('does not refetch when the public room is already present in Onyx', async () => {
         await act(async () => {
             await Onyx.multiSet({
@@ -133,7 +167,7 @@ describe('DeepLinkHandler', () => {
             });
         });
 
-        Linking.setInitialURL(`new-expensify://r/${PUBLIC_ROOM_ID}`);
+        setInitialURL(`new-expensify://r/${PUBLIC_ROOM_ID}`);
 
         render(<DeepLinkHandler onInitialUrl={jest.fn()} />);
         await waitForBatchedUpdatesWithAct();
@@ -158,7 +192,7 @@ describe('DeepLinkHandler', () => {
             });
         });
 
-        Linking.setInitialURL(`new-expensify://r/${PUBLIC_ROOM_ID}`);
+        setInitialURL(`new-expensify://r/${PUBLIC_ROOM_ID}`);
 
         render(<DeepLinkHandler onInitialUrl={jest.fn()} />);
         await waitForBatchedUpdatesWithAct();
@@ -228,6 +262,30 @@ describe('DeepLinkHandler', () => {
         const dispatchedUrl = jest.mocked(openReportFromDeepLink).mock.calls.at(0)?.[0];
         expect(dispatchedUrl).toBeDefined();
         expect(dispatchedUrl).toBe(url);
+    });
+
+    it('keeps native SAML callback URLs out of ordinary deep links and diagnostics', async () => {
+        // Given the auth session can receive its callback on either a cold start or a warm return
+        await prepareDeepLinkSession();
+        const url = 'https://new.expensify.com/saml/native-callback?code=example&state=example';
+        jest.spyOn(Linking, 'getInitialURL').mockResolvedValue(url);
+        const addEventListener = jest.spyOn(Linking, 'addEventListener');
+        const logInfo = jest.spyOn(Log, 'info');
+        const publishInitialUrl = jest.fn<void, [string | null]>();
+
+        // When the ordinary handler sees the callback through both paths
+        render(<DeepLinkHandler onInitialUrl={publishInitialUrl} />);
+        await waitForBatchedUpdatesWithAct();
+        const urlChangeHandler = addEventListener.mock.calls.find(([eventType]) => eventType === 'url')?.[1];
+        if (!urlChangeHandler) {
+            throw new Error('DeepLinkHandler must register its URL listener');
+        }
+        act(() => urlChangeHandler({url}));
+
+        // Then only the auth session can use the callback, and ordinary diagnostics never include it
+        expect(publishInitialUrl).toHaveBeenCalledWith(null);
+        expect(openReportFromDeepLink).not.toHaveBeenCalled();
+        expect(logInfo).not.toHaveBeenCalledWith(expect.any(String), expect.anything(), expect.objectContaining({url}));
     });
 
     it('publishes null for an initial URL that resolves without a link', async () => {

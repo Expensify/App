@@ -1,15 +1,14 @@
 import Button from '@components/Button';
 import FixedFooter from '@components/FixedFooter';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import SelectionList from '@components/SelectionList';
 import SingleSelectListItem from '@components/SelectionList/ListItem/SingleSelectListItem';
-import type {ListItem} from '@components/SelectionList/ListItem/types';
 import Text from '@components/Text';
 
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
-import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
+import {usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {changeDomainSecurityGroup, clearDomainMembersSelectedForMove} from '@libs/actions/Domain';
@@ -29,11 +28,10 @@ import type SCREENS from '@src/SCREENS';
 import {domainNameSelector, groupsSelector} from '@selectors/Domain';
 import React, {useEffect, useState} from 'react';
 
-import useDomainGroupMoveValidation from './useDomainGroupMoveValidation';
+import type {SecurityGroupItem} from './useDomainGroupOptions';
 
-type SecurityGroupItem = ListItem & {
-    value: string;
-};
+import useDomainGroupMoveValidation from './useDomainGroupMoveValidation';
+import useDomainGroupOptions from './useDomainGroupOptions';
 
 type MoveUsersBetweenGroupsPageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.DOMAIN.MEMBERS_MOVE_TO_GROUP>;
 
@@ -46,7 +44,7 @@ function MoveUsersBetweenGroupsPage({route}: MoveUsersBetweenGroupsPageProps) {
     const [domainName] = useOnyx(`${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`, {selector: domainNameSelector});
     const [securityGroups] = useOnyx(`${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`, {selector: groupsSelector});
     const [selectedMemberAccountIDs] = useOnyx(ONYXKEYS.RAM_ONLY_DOMAIN_MEMBERS_SELECTED_FOR_MOVE);
-    const [personalDetails] = useAllPersonalDetails();
+    const [personalDetails] = usePersonalDetailsByIDs(selectedMemberAccountIDs?.map(Number));
 
     const memberCount = selectedMemberAccountIDs?.length ?? 0;
 
@@ -61,12 +59,7 @@ function MoveUsersBetweenGroupsPage({route}: MoveUsersBetweenGroupsPageProps) {
         Navigation.navigate(ROUTES.DOMAIN_MEMBERS.getRoute(domainAccountID));
     }, [memberCount, domainAccountID]);
 
-    const data: SecurityGroupItem[] = (securityGroups ?? []).map(({id, details}) => ({
-        text: details.name ?? '',
-        keyForList: id,
-        value: id,
-        isSelected: id === selectedGroupId,
-    }));
+    const {data, textInputOptions} = useDomainGroupOptions(securityGroups, selectedGroupId);
 
     const handleSelectRow = (item: SecurityGroupItem) => {
         setSelectedGroupId(item.value);
@@ -107,7 +100,7 @@ function MoveUsersBetweenGroupsPage({route}: MoveUsersBetweenGroupsPageProps) {
                 testID="MoveUsersBetweenGroupsPage"
                 includeSafeAreaPaddingBottom
             >
-                <HeaderWithBackButton
+                <HeaderWithBackButtonAndTitle
                     title={translate('domain.members.moveToGroup')}
                     onBackButtonPress={() => {
                         Navigation.goBack(ROUTES.DOMAIN_MEMBERS.getRoute(domainAccountID));
@@ -119,9 +112,13 @@ function MoveUsersBetweenGroupsPage({route}: MoveUsersBetweenGroupsPageProps) {
                     onSelectRow={handleSelectRow}
                     ListItem={SingleSelectListItem}
                     initiallyFocusedItemKey={selectedGroupId}
+                    shouldUpdateFocusedIndex
+                    disableMaintainingScrollPosition
+                    textInputOptions={textInputOptions}
                 />
                 <FixedFooter>
                     <Button
+                        sentryLabel={CONST.SENTRY_LABEL.DOMAIN.MEMBERS.BULK_MOVE_TO_GROUP_SAVE}
                         variant={CONST.BUTTON_VARIANT.SUCCESS}
                         size={CONST.BUTTON_SIZE.LARGE}
                         onPress={moveSelectedMembersToGroup}

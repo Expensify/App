@@ -55,6 +55,7 @@ function ConnectionsReceiptPartnersPage({route}: ConnectionsReceiptPartnersPageP
     } = useReceiptPartnersSettings(policyID, {
         // These settings have nothing to show once Uber is disconnected
         onDisconnectConfirmed: (disconnect) => Navigation.goBack(ROUTES.WORKSPACE_CONNECTIONS.getRoute(policyID), {afterTransition: disconnect}),
+        onRevokePageOpened: () => Navigation.goBack(ROUTES.WORKSPACE_CONNECTIONS.getRoute(policyID)),
     });
     useWorkspaceDocumentTitle(policy?.name, 'workspace.common.receiptPartners');
     const isLoading = policy?.isLoading;
@@ -67,7 +68,7 @@ function ConnectionsReceiptPartnersPage({route}: ConnectionsReceiptPartnersPageP
             accessVariants={[CONST.POLICY.ACCESS_VARIANTS.ADMIN]}
             policyID={policyID}
             featureName={CONST.POLICY.MORE_FEATURES.ARE_RECEIPT_PARTNERS_ENABLED}
-            policyFeature={CONST.POLICY.POLICY_FEATURE.MORE_FEATURES}
+            policyFeature={CONST.POLICY.POLICY_FEATURE.ACCOUNTING}
             shouldBeBlocked={!isLoading && !isUberConnected && !shouldShowEnterCredentialsError}
             fullPageNotFoundViewProps={{onBackButtonPress: () => Navigation.goBack(ROUTES.WORKSPACE_CONNECTIONS.getRoute(policyID))}}
         >
@@ -93,11 +94,7 @@ function ConnectionsReceiptPartnersPage({route}: ConnectionsReceiptPartnersPageP
                             subtitle={uberData?.description}
                             titleStyles={[styles.textNormal, styles.lineHeightLarge]}
                         />
-                        {!!uberData && canWriteMoreFeatures && (
-                            <Header.Right>
-                                <Header.ThreeDotsMenu items={getOverflowMenu(CONST.POLICY.RECEIPT_PARTNERS.NAME.UBER)} />
-                            </Header.Right>
-                        )}
+                        {!!uberData && canWriteMoreFeatures && <Header.ThreeDotsMenu items={getOverflowMenu(CONST.POLICY.RECEIPT_PARTNERS.NAME.UBER)} />}
                     </Header>
                     <ScrollView
                         contentContainerStyle={styles.pt3}
@@ -117,6 +114,7 @@ function ConnectionsReceiptPartnersPage({route}: ConnectionsReceiptPartnersPageP
                                         titleStyle={styles.pr3}
                                         title={translate('workspace.receiptPartners.uber.autoInvite')}
                                         switchAccessibilityLabel={translate('workspace.receiptPartners.uber.autoInvite')}
+                                        switchSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.UBER_AUTO_INVITE_SWITCH}
                                         onToggle={toggleUberAutoInvite}
                                         isActive={isAutoInvite}
                                         disabled={!canWriteMoreFeatures}
@@ -130,6 +128,7 @@ function ConnectionsReceiptPartnersPage({route}: ConnectionsReceiptPartnersPageP
                                         titleStyle={styles.pr3}
                                         title={translate('workspace.receiptPartners.uber.autoRemove')}
                                         switchAccessibilityLabel={translate('workspace.receiptPartners.uber.autoRemove')}
+                                        switchSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.UBER_AUTO_REMOVE_SWITCH}
                                         onToggle={toggleUberAutoRemove}
                                         isActive={isAutoRemove}
                                         disabled={!canWriteMoreFeatures}
@@ -141,6 +140,7 @@ function ConnectionsReceiptPartnersPage({route}: ConnectionsReceiptPartnersPageP
                                 {centralBillingAccountEmail && (
                                     <OfflineWithFeedback pendingAction={integrations?.uber?.pendingFields?.centralBillingAccountEmail}>
                                         <MenuItemField
+                                            sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.UBER_CENTRAL_BILLING_ACCOUNT}
                                             name={translate('workspace.receiptPartners.uber.centralBillingAccount')}
                                             value={integrations?.uber?.centralBillingAccountEmail}
                                             onPress={
@@ -151,16 +151,19 @@ function ConnectionsReceiptPartnersPage({route}: ConnectionsReceiptPartnersPageP
                                                           )
                                                     : undefined
                                             }
+                                            linkRoute={ROUTES.WORKSPACE_RECEIPT_PARTNERS_CHANGE_BILLING_ACCOUNT.getRoute(policyID, CONST.POLICY.RECEIPT_PARTNERS.NAME.UBER)}
                                         />
                                     </OfflineWithFeedback>
                                 )}
                                 {canWriteMoreFeatures && (
                                     <MenuItemNavigation
+                                        sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.UBER_MANAGE_INVITES}
                                         icon={icons.Mail}
                                         title={translate('workspace.receiptPartners.uber.manageInvites')}
                                         onPress={() =>
                                             Navigation.navigate(buildDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_RECEIPT_PARTNERS_INVITE_EDIT.getRoute(CONST.POLICY.RECEIPT_PARTNERS.NAME.UBER)))
                                         }
+                                        linkRoute={buildDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_RECEIPT_PARTNERS_INVITE_EDIT.getRoute(CONST.POLICY.RECEIPT_PARTNERS.NAME.UBER))}
                                     />
                                 )}
                             </>

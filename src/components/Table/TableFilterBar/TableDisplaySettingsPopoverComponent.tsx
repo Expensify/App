@@ -1,3 +1,4 @@
+import Button from '@components/Button';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import ScrollView from '@components/ScrollView';
 import ListFilterWrapper from '@components/Search/FilterComponents/ListFilterViewWrapper';
@@ -59,8 +60,8 @@ function TableDisplaySettingsSortByPopup({columns, pendingSorting, setPendingSor
             onReset={onReset}
             onApply={onApply}
             onBackButtonPress={onBackButtonPress}
-            resetSentryLabel={CONST.SENTRY_LABEL.SEARCH.FILTER_POPUP_RESET_SINGLE_SELECT}
-            applySentryLabel={CONST.SENTRY_LABEL.SEARCH.FILTER_POPUP_APPLY_SINGLE_SELECT}
+            resetSentryLabel={CONST.SENTRY_LABEL.TABLE.DISPLAY_SETTINGS_POPUP_RESET.SORT_BY}
+            applySentryLabel={CONST.SENTRY_LABEL.TABLE.DISPLAY_SETTINGS_POPUP_APPLY.SORT_BY}
         >
             <ListFilterWrapper
                 itemCount={columns.length}
@@ -69,6 +70,7 @@ function TableDisplaySettingsSortByPopup({columns, pendingSorting, setPendingSor
                 extraHeight={variables.optionRowHeight + DIVIDER_HEIGHT}
             >
                 <MenuItemField
+                    sentryLabel={CONST.SENTRY_LABEL.TABLE.SORT_ORDER_FIELD}
                     name={translate('search.display.sortOrder')}
                     onPress={onSortOrderPress}
                     value={translate(`search.filters.sortOrder.${pendingSorting.order}`)}
@@ -94,6 +96,7 @@ export default function TableDisplaySettingsPopoverComponent({closeOverlay}: Tab
         activeSorting,
         initialSortColumn,
         initialSortOrder,
+        isSortingChanged,
         tableMethods: {updateSorting},
     } = useTableContext();
     const [selectedSetting, setSelectedSetting] = useState<'sortBy' | 'sortOrder' | null>(null);
@@ -174,10 +177,13 @@ export default function TableDisplaySettingsPopoverComponent({closeOverlay}: Tab
                 closeOverlay={closeSettingsOverlay}
                 onChange={(item) => {
                     const order = item?.value ?? defaultSorting.order;
-                    setPendingSorting((previousSorting) => ({...previousSorting, order}));
-                    // Only commit the order — a column picked in the Sort by list but never applied must stay pending
-                    updateSorting({columnKey: activeSorting.columnKey ?? defaultSorting.columnKey, order});
+                    const newSorting = {...pendingSorting, order};
+                    setPendingSorting(newSorting);
+                    // Apply closes the whole overlay, so the pending column must be committed too.
+                    updateSorting(newSorting);
                 }}
+                applySentryLabel={CONST.SENTRY_LABEL.TABLE.DISPLAY_SETTINGS_POPUP_APPLY.SORT_ORDER}
+                resetSentryLabel={CONST.SENTRY_LABEL.TABLE.DISPLAY_SETTINGS_POPUP_RESET.SORT_ORDER}
             />
         );
     }
@@ -190,6 +196,17 @@ export default function TableDisplaySettingsPopoverComponent({closeOverlay}: Tab
                 sentryLabel={CONST.SENTRY_LABEL.SEARCH.FILTER_SORT_BY}
                 value={sortByTitle}
             />
+            {isSortingChanged && (
+                <View style={[styles.ph5, styles.mt2]}>
+                    <Button
+                        size={CONST.BUTTON_SIZE.MEDIUM}
+                        onPress={() => resetSorting(closeOverlay)}
+                        sentryLabel={CONST.SENTRY_LABEL.TABLE.RESET_DISPLAY_BUTTON}
+                    >
+                        <Button.Text>{translate('common.reset')}</Button.Text>
+                    </Button>
+                </View>
+            )}
         </ScrollView>
     );
 }

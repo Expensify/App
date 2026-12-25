@@ -1,17 +1,20 @@
-import {act, fireEvent, render, screen, waitFor} from '@testing-library/react-native';
+import {act, fireEvent, render, renderHook, screen, waitFor} from '@testing-library/react-native';
 
 import {CurrentUserPersonalDetailsProvider} from '@components/CurrentUserPersonalDetailsProvider';
 import HTMLEngineProvider from '@components/HTMLEngineProvider';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import * as ConfirmAction from '@components/MoneyRequestConfirmationList/confirmAction';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
-import type {ParticipantPickerProps} from '@components/ParticipantPicker/types';
 import ScreenWrapper from '@components/ScreenWrapper';
+
+import useConfirmationParticipantSelection from '@hooks/useConfirmationParticipantSelection';
+import type UseDiscardChangesConfirmationOptions from '@hooks/useDiscardChangesConfirmation/types';
 
 import {startSplitBill} from '@libs/actions/IOU/Split';
 import getCurrentPosition from '@libs/getCurrentPosition';
 import getIsNarrowLayout from '@libs/getIsNarrowLayout';
 import * as IOUUtils from '@libs/IOUUtils';
+import * as IsReportTopmostSplitNavigator from '@libs/Navigation/helpers/isReportTopmostSplitNavigator';
 import * as SubmitWithDismissFirst from '@libs/Navigation/helpers/submitWithDismissFirst';
 import Navigation from '@libs/Navigation/Navigation';
 // eslint-disable-next-line no-restricted-imports -- Namespace import is required to spy on getChatByParticipants without replacing the production module.
@@ -96,7 +99,8 @@ jest.mock('@libs/actions/IOU/Split', () => {
     const actual = jest.requireActual<typeof Split>('@libs/actions/IOU/Split');
     return {
         ...actual,
-        createDistanceRequest: jest.fn(() => ({iouReport: undefined, chatReportID: undefined})),
+        planDistanceRequest: jest.fn(() => ({iouReport: undefined, chatReportID: undefined})),
+        commitDistanceRequest: jest.fn(),
         startSplitBill: jest.fn(),
     };
 });
@@ -104,51 +108,17 @@ jest.mock('@libs/actions/IOU/TrackExpense', () => {
     const actual = jest.requireActual<typeof TrackExpense>('@libs/actions/IOU/TrackExpense');
     return {
         ...actual,
-        requestMoney: jest.fn(() => ({iouReport: undefined})),
-        trackExpense: jest.fn(),
+        planRequestMoney: jest.fn(),
+        commitRequestMoney: jest.fn(),
+        planTrackExpense: jest.fn(),
+        commitTrackExpense: jest.fn(),
     };
 });
 jest.mock('@components/ProductTrainingContext', () => ({
     useProductTrainingContext: () => [false],
 }));
 
-// Stands in for the participant picker so a test can hand the page a selection without driving the real selector.
-// The picker is only rendered under the new manual expense flow beta, so this is inert for every other test here.
-let mockSelectedParticipants: Participant[] = [];
-let mockSelectedPolicy: OnyxEntry<Policy>;
-type MockParticipantPickerProps = Pick<ParticipantPickerProps, 'onParticipantsAdded' | 'isVisible' | 'onClose' | 'onCloseForReferralNavigation'>;
-jest.mock('@components/ParticipantPicker', () => {
-    const ReactModule = jest.requireActual<typeof React>('react');
-    const {Text, TouchableOpacity} = jest.requireActual<{
-        Text: React.ComponentType<{testID?: string; children?: React.ReactNode}>;
-        TouchableOpacity: React.ComponentType<{testID: string; onPress: () => void; children?: React.ReactNode}>;
-    }>('react-native');
-    return {
-        __esModule: true,
-        // `MockParticipantPickerVisible` stands in for the docked overlay itself, so tests can assert whether the picker
-        // is showing. `MockParticipantPickerReferralBanner` stands in for the referral CTA inside it, and
-        // `MockParticipantPickerDismiss` for a real dismissal (the back button), which must not arm the reopen.
-        default: ({onParticipantsAdded, isVisible, onClose, onCloseForReferralNavigation}: MockParticipantPickerProps) =>
-            ReactModule.createElement(
-                ReactModule.Fragment,
-                null,
-                ReactModule.createElement(
-                    TouchableOpacity,
-                    {testID: 'MockParticipantPicker', onPress: () => onParticipantsAdded(mockSelectedParticipants, mockSelectedPolicy)},
-                    ReactModule.createElement(Text, null, 'Select participant'),
-                ),
-                ReactModule.createElement(
-                    TouchableOpacity,
-                    {testID: 'MockParticipantPickerReferralBanner', onPress: () => onCloseForReferralNavigation?.()},
-                    ReactModule.createElement(Text, null, 'Referral banner'),
-                ),
-                ReactModule.createElement(TouchableOpacity, {testID: 'MockParticipantPickerDismiss', onPress: () => onClose?.()}, ReactModule.createElement(Text, null, 'Dismiss picker')),
-                isVisible ? ReactModule.createElement(Text, {testID: 'MockParticipantPickerVisible'}, 'Participant picker is open') : null,
-            ),
-    };
-});
-
-const {navigation: mockNavigation, emitScreenFocus, resetScreenFocusListeners} = createMockScreenNavigation();
+const {navigation: mockNavigation, resetScreenFocusListeners} = createMockScreenNavigation();
 jest.mock('@src/hooks/useResponsiveLayout');
 jest.mock('@libs/getCurrentPosition');
 jest.mock('@libs/getIsNarrowLayout', () => jest.fn(() => false));
@@ -156,6 +126,7 @@ jest.mock('@libs/getIsNarrowLayout', () => jest.fn(() => false));
 jest.mock('@libs/Navigation/navigationRef', () => ({
     __esModule: true,
     default: {
+        isReady: jest.fn(() => false),
         getCurrentRoute: jest.fn(() => ({
             name: 'Money_Request_Step_Confirmation',
             params: {},
@@ -219,6 +190,17 @@ jest.mock('@react-navigation/native', () => {
         usePreventRemove: jest.fn(),
     };
 });
+
+// The page renders outside a navigator screen, so the discard guard, which reads the route, is replaced by one that keeps its dirty check
+let mockGetHasUnsavedChanges: () => boolean = () => false;
+const mockSuppressDiscardPrompt = jest.fn();
+jest.mock('@hooks/useDiscardChangesConfirmation', () => ({
+    __esModule: true,
+    default: ({getHasUnsavedChanges}: UseDiscardChangesConfirmationOptions) => {
+        mockGetHasUnsavedChanges = getHasUnsavedChanges;
+        return {suppressDiscardPrompt: mockSuppressDiscardPrompt};
+    },
+}));
 
 const ACCOUNT_ID = 1;
 const ACCOUNT_LOGIN = 'test@user.com';
@@ -513,7 +495,7 @@ describe('IOURequestStepConfirmationPageTest', () => {
 
             // Entering two of the three turns this into a manual expense, so the untouched date is now required.
             expect(screen.getByText(translateLocal('common.error.fieldRequired'))).toBeOnTheScreen();
-            expect(TrackExpense.requestMoney).not.toHaveBeenCalled();
+            expect(TrackExpense.planRequestMoney).not.toHaveBeenCalled();
         });
 
         it('stops requiring the blank fields once the partially filled ones are cleared back to an untouched scan', async () => {
@@ -541,7 +523,7 @@ describe('IOURequestStepConfirmationPageTest', () => {
             fireEvent.press(screen.getByText(translateLocal('iou.createExpense')));
             await waitForBatchedUpdatesWithAct();
             expect(screen.queryByText(translateLocal('common.error.fieldRequired'))).not.toBeOnTheScreen();
-            await waitFor(() => expect(TrackExpense.requestMoney).toHaveBeenCalledTimes(1));
+            await waitFor(() => expect(TrackExpense.planRequestMoney).toHaveBeenCalledTimes(1));
         });
 
         it('drops the "Automatic" label from all three fields as soon as any one of them is entered', async () => {
@@ -651,8 +633,8 @@ describe('IOURequestStepConfirmationPageTest', () => {
             fireEvent.press(screen.getByText(translateLocal('iou.createExpense')));
             await waitForBatchedUpdatesWithAct();
 
-            expect(TrackExpense.requestMoney).toHaveBeenCalledTimes(1);
-            expect(jest.mocked(TrackExpense.requestMoney).mock.calls.at(0)?.[0].transactionParams).toEqual(
+            expect(TrackExpense.planRequestMoney).toHaveBeenCalledTimes(1);
+            expect(jest.mocked(TrackExpense.planRequestMoney).mock.calls.at(0)?.[0].transactionParams).toEqual(
                 expect.objectContaining({amount: 1234, merchant: 'Starbucks', created: '2025-01-15'}),
             );
         });
@@ -671,8 +653,8 @@ describe('IOURequestStepConfirmationPageTest', () => {
                 await waitForBatchedUpdatesWithAct();
 
                 // Then the expense is created carrying the cached position, with no location read holding the tap up
-                expect(TrackExpense.requestMoney).toHaveBeenCalledTimes(1);
-                expect(jest.mocked(TrackExpense.requestMoney).mock.calls.at(0)?.[0].gpsPoint).toEqual({lat: 40.7128, long: -74.006});
+                expect(TrackExpense.planRequestMoney).toHaveBeenCalledTimes(1);
+                expect(jest.mocked(TrackExpense.planRequestMoney).mock.calls.at(0)?.[0].gpsPoint).toEqual({lat: 40.7128, long: -74.006});
                 expect(getCurrentPosition).not.toHaveBeenCalled();
             });
         });
@@ -1265,7 +1247,7 @@ describe('IOURequestStepConfirmationPageTest', () => {
             // transaction's optimistic report ID rather than one a builder would otherwise mint
             const optimisticP2PReportID = 'optimistic-p2p-report-1';
             const transactionID = 'tx-new-p2p';
-            let sendMoney: ((paymentMethod: PaymentMethodType | undefined) => void) | undefined;
+            let sendMoney: ((paymentMethod: PaymentMethodType | undefined) => Promise<void>) | undefined;
             const originalBuildConfirmAction = ConfirmAction.default;
             const buildConfirmActionSpy = jest.spyOn(ConfirmAction, 'default').mockImplementation((params) => {
                 sendMoney = params.onSendMoney;
@@ -1332,7 +1314,9 @@ describe('IOURequestStepConfirmationPageTest', () => {
                 );
 
                 // When the user sends money
-                act(() => sendMoney?.(CONST.IOU.PAYMENT_TYPE.ELSEWHERE));
+                await act(async () => {
+                    await sendMoney?.(CONST.IOU.PAYMENT_TYPE.ELSEWHERE);
+                });
 
                 // Then submission also uses that same optimistic report ID, so the pre-mounted screen ends up
                 // subscribed to the report that actually gets created
@@ -1351,7 +1335,7 @@ describe('IOURequestStepConfirmationPageTest', () => {
             // Given a wide pre-mount of the pay destination, which puts it on top of a background Reports stack
             const optimisticP2PReportID = 'optimistic-p2p-report-2';
             const transactionID = 'tx-wide-pay';
-            let sendMoney: ((paymentMethod: PaymentMethodType | undefined) => void) | undefined;
+            let sendMoney: ((paymentMethod: PaymentMethodType | undefined) => Promise<void>) | undefined;
             const originalBuildConfirmAction = ConfirmAction.default;
             const buildConfirmActionSpy = jest.spyOn(ConfirmAction, 'default').mockImplementation((params) => {
                 sendMoney = params.onSendMoney;
@@ -1405,7 +1389,9 @@ describe('IOURequestStepConfirmationPageTest', () => {
                 jest.mocked(Navigation.getTopmostReportId).mockReturnValue(optimisticP2PReportID);
 
                 // When the user sends money
-                act(() => sendMoney?.(CONST.IOU.PAYMENT_TYPE.ELSEWHERE));
+                await act(async () => {
+                    await sendMoney?.(CONST.IOU.PAYMENT_TYPE.ELSEWHERE);
+                });
 
                 // Then it goes through the reveal instead of the plain path that dismisses first and drops the pre-mount
                 expect(submitWithDismissFirstSpy).toHaveBeenCalledWith(expect.objectContaining({destinationReportID: optimisticP2PReportID}));
@@ -1423,7 +1409,7 @@ describe('IOURequestStepConfirmationPageTest', () => {
             // Given a narrow pre-insert of the pay destination, which already sits under the RHP as the topmost report
             const optimisticP2PReportID = 'optimistic-p2p-report-3';
             const transactionID = 'tx-narrow-pay';
-            let sendMoney: ((paymentMethod: PaymentMethodType | undefined) => void) | undefined;
+            let sendMoney: ((paymentMethod: PaymentMethodType | undefined) => Promise<void>) | undefined;
             const originalBuildConfirmAction = ConfirmAction.default;
             const buildConfirmActionSpy = jest.spyOn(ConfirmAction, 'default').mockImplementation((params) => {
                 sendMoney = params.onSendMoney;
@@ -1477,7 +1463,9 @@ describe('IOURequestStepConfirmationPageTest', () => {
                 jest.mocked(Navigation.getTopmostReportId).mockReturnValue(optimisticP2PReportID);
 
                 // When the user sends money
-                act(() => sendMoney?.(CONST.IOU.PAYMENT_TYPE.ELSEWHERE));
+                await act(async () => {
+                    await sendMoney?.(CONST.IOU.PAYMENT_TYPE.ELSEWHERE);
+                });
 
                 // Then sendMoney navigates on its own as it did before wide pre-mounts, because only a wide pre-mount hides the topmost report
                 expect(submitWithDismissFirstSpy).not.toHaveBeenCalled();
@@ -1492,7 +1480,8 @@ describe('IOURequestStepConfirmationPageTest', () => {
         });
 
         it('keeps the IOU report as pre-mount destination when the flow starts from it, instead of the participant chat', async () => {
-            // Given an existing 1:1 chat and an IOU report under it, and a flow started from that IOU report to add another expense
+            // Given an existing 1:1 chat and an IOU report under it, and a flow started from that IOU report to add another expense.
+            // The chat has exactly the current user and the participant, so the 1:1 chat lookup finds it.
             const chatReportID = 'p2p-chat-1';
             const iouReportID = 'p2p-iou-report-1';
             const transactionID = 'tx-from-iou-report';
@@ -1522,12 +1511,6 @@ describe('IOURequestStepConfirmationPageTest', () => {
                         created: '2025-01-15',
                         iouRequestType: CONST.IOU.REQUEST_TYPE.MANUAL,
                         participants: [{accountID: PARTICIPANT_ACCOUNT_ID, reportID: chatReportID, selected: true}],
-                    });
-                    // The page resolves the participant chat through the derived index, so seed the entry the
-                    // derived value would produce for this chat report.
-                    await Onyx.merge(ONYXKEYS.DERIVED.ONE_ON_ONE_CHAT_REPORT_IDS, {
-                        reportIDs: {[ReportUtils.getParticipantsChatKey([PARTICIPANT_ACCOUNT_ID, ACCOUNT_ID])]: chatReportID},
-                        accountID: ACCOUNT_ID,
                     });
                 });
 
@@ -1562,6 +1545,173 @@ describe('IOURequestStepConfirmationPageTest', () => {
                 await waitFor(() => expect(Navigation.preInsertFullscreenUnderRHP).toHaveBeenCalledWith(ROUTES.REPORT_WITH_ID.getRoute(iouReportID)), {timeout: 2000});
                 expect(Navigation.preInsertFullscreenUnderRHP).not.toHaveBeenCalledWith(expect.stringContaining(chatReportID));
             } finally {
+                jest.mocked(getIsNarrowLayout).mockReturnValue(false);
+            }
+        });
+
+        it('pre-mounts the picked workspace chat when the expense was moved away from the route workspace chat', async () => {
+            // Given a global create from the Inbox, where the route was seeded with the default workspace chat and the
+            // "To" picker (only editable from global create) then moved the expense to another workspace chat.
+            // The route still points at the default chat, so the screen can't resolve a report and has to rely on the participant.
+            const routeWorkspaceChatReportID = 'route-workspace-chat';
+            const pickedWorkspaceChatReportID = 'picked-workspace-chat';
+            const transactionID = 'tx-picked-workspace';
+            jest.mocked(getIsNarrowLayout).mockReturnValue(true);
+            const isReportTopmostSplitNavigatorSpy = jest.spyOn(IsReportTopmostSplitNavigator, 'default').mockReturnValue(true);
+
+            try {
+                await act(async () => {
+                    await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${routeWorkspaceChatReportID}`, {
+                        reportID: routeWorkspaceChatReportID,
+                        policyID: 'route-policy',
+                        type: CONST.REPORT.TYPE.CHAT,
+                        chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT,
+                    });
+                    await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${pickedWorkspaceChatReportID}`, {
+                        reportID: pickedWorkspaceChatReportID,
+                        policyID: POLICY_ID,
+                        type: CONST.REPORT.TYPE.CHAT,
+                        chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT,
+                    });
+                    await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${transactionID}`, {
+                        transactionID,
+                        reportID: pickedWorkspaceChatReportID,
+                        amount: 1000,
+                        isAmountSet: true,
+                        currency: 'USD',
+                        merchant: 'Test',
+                        created: '2025-01-15',
+                        isFromGlobalCreate: true,
+                        iouRequestType: CONST.IOU.REQUEST_TYPE.MANUAL,
+                        participants: [{accountID: 0, reportID: pickedWorkspaceChatReportID, policyID: POLICY_ID, isPolicyExpenseChat: true, selected: true}],
+                    });
+                });
+
+                render(
+                    <OnyxListItemProvider>
+                        <HTMLProviderWrapper>
+                            <CurrentUserPersonalDetailsProvider>
+                                <LocaleContextProvider>
+                                    <IOURequestStepConfirmationWithWritableReportOrNotFound
+                                        route={{
+                                            key: 'Money_Request_Step_Confirmation',
+                                            name: 'Money_Request_Step_Confirmation',
+                                            params: {
+                                                action: CONST.IOU.ACTION.CREATE,
+                                                iouType: CONST.IOU.TYPE.SUBMIT,
+                                                transactionID,
+                                                reportID: routeWorkspaceChatReportID,
+                                            },
+                                        }}
+                                        navigation={mockNavigation}
+                                    />
+                                </LocaleContextProvider>
+                            </CurrentUserPersonalDetailsProvider>
+                        </HTMLProviderWrapper>
+                    </OnyxListItemProvider>,
+                );
+
+                // When the screen renders and resolves the pre-mount destination
+                await waitForBatchedUpdatesWithAct();
+
+                // Then the picked workspace chat - where the expense lands - is pre-inserted, so dismissing reveals it
+                // directly instead of flashing the screen underneath before navigating there
+                await waitFor(() => expect(Navigation.preInsertFullscreenUnderRHP).toHaveBeenCalledWith(ROUTES.REPORT_WITH_ID.getRoute(pickedWorkspaceChatReportID)), {
+                    timeout: 2000,
+                });
+                expect(Navigation.preInsertFullscreenUnderRHP).not.toHaveBeenCalledWith(expect.stringContaining(routeWorkspaceChatReportID));
+            } finally {
+                isReportTopmostSplitNavigatorSpy.mockRestore();
+                jest.mocked(getIsNarrowLayout).mockReturnValue(false);
+            }
+        });
+
+        it('pre-mounts the workspace chat picked on the receipt being viewed when there are multiple receipts', async () => {
+            // Given a global create with two receipts, where the first one is still on the default workspace chat the route
+            // was seeded with and the "To" picker moved only the second one to another workspace chat. The picker writes to the
+            // receipt being viewed, so the route's (first) transaction no longer reflects where the expenses are submitted.
+            const routeWorkspaceChatReportID = 'route-workspace-chat';
+            const pickedWorkspaceChatReportID = 'picked-workspace-chat';
+            const firstTransactionID = 'tx-first-receipt';
+            const secondTransactionID = 'tx-second-receipt';
+            jest.mocked(getIsNarrowLayout).mockReturnValue(true);
+            const isReportTopmostSplitNavigatorSpy = jest.spyOn(IsReportTopmostSplitNavigator, 'default').mockReturnValue(true);
+            const baseTransaction = {
+                amount: 1000,
+                isAmountSet: true,
+                currency: 'USD',
+                merchant: 'Test',
+                created: '2025-01-15',
+                isFromGlobalCreate: true,
+                iouRequestType: CONST.IOU.REQUEST_TYPE.MANUAL,
+            };
+
+            try {
+                await act(async () => {
+                    await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${routeWorkspaceChatReportID}`, {
+                        reportID: routeWorkspaceChatReportID,
+                        policyID: 'route-policy',
+                        type: CONST.REPORT.TYPE.CHAT,
+                        chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT,
+                    });
+                    await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${pickedWorkspaceChatReportID}`, {
+                        reportID: pickedWorkspaceChatReportID,
+                        policyID: POLICY_ID,
+                        type: CONST.REPORT.TYPE.CHAT,
+                        chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT,
+                    });
+                    await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${firstTransactionID}`, {
+                        ...baseTransaction,
+                        transactionID: firstTransactionID,
+                        reportID: routeWorkspaceChatReportID,
+                        participants: [{accountID: 0, reportID: routeWorkspaceChatReportID, policyID: 'route-policy', isPolicyExpenseChat: true, selected: true}],
+                    });
+                    await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${secondTransactionID}`, {
+                        ...baseTransaction,
+                        transactionID: secondTransactionID,
+                        reportID: pickedWorkspaceChatReportID,
+                        participants: [{accountID: 0, reportID: pickedWorkspaceChatReportID, policyID: POLICY_ID, isPolicyExpenseChat: true, selected: true}],
+                    });
+                });
+
+                render(
+                    <OnyxListItemProvider>
+                        <HTMLProviderWrapper>
+                            <CurrentUserPersonalDetailsProvider>
+                                <LocaleContextProvider>
+                                    <IOURequestStepConfirmationWithWritableReportOrNotFound
+                                        route={{
+                                            key: 'Money_Request_Step_Confirmation',
+                                            name: 'Money_Request_Step_Confirmation',
+                                            params: {
+                                                action: CONST.IOU.ACTION.CREATE,
+                                                iouType: CONST.IOU.TYPE.SUBMIT,
+                                                transactionID: firstTransactionID,
+                                                reportID: routeWorkspaceChatReportID,
+                                            },
+                                        }}
+                                        navigation={mockNavigation}
+                                    />
+                                </LocaleContextProvider>
+                            </CurrentUserPersonalDetailsProvider>
+                        </HTMLProviderWrapper>
+                    </OnyxListItemProvider>,
+                );
+                await waitForBatchedUpdatesWithAct();
+                jest.mocked(Navigation.preInsertFullscreenUnderRHP).mockClear();
+
+                // When the user moves on to the second receipt, the one whose workspace was changed
+                const nextReceiptButton = screen.getByRole(CONST.ROLE.BUTTON, {name: translateLocal('common.nextExpense')});
+                fireEvent.press(nextReceiptButton);
+                await waitForBatchedUpdatesWithAct();
+
+                // Then the workspace chat picked for that receipt - where the expenses land - is pre-inserted, rather than the
+                // first receipt's workspace chat, which would leave the user in a workspace the expenses were not submitted to
+                await waitFor(() => expect(Navigation.preInsertFullscreenUnderRHP).toHaveBeenCalledWith(ROUTES.REPORT_WITH_ID.getRoute(pickedWorkspaceChatReportID)), {
+                    timeout: 2000,
+                });
+            } finally {
+                isReportTopmostSplitNavigatorSpy.mockRestore();
                 jest.mocked(getIsNarrowLayout).mockReturnValue(false);
             }
         });
@@ -1631,7 +1781,7 @@ describe('IOURequestStepConfirmationPageTest', () => {
                 // And it still resolved the destination as a self-DM one, so confirming tracks the expense
                 fireEvent.press(await screen.findByText(getConfirmButtonRegex()));
 
-                await waitFor(() => expect(TrackExpense.trackExpense).toHaveBeenCalled());
+                await waitFor(() => expect(TrackExpense.planTrackExpense).toHaveBeenCalled());
             } finally {
                 getChatByParticipantsSpy.mockRestore();
             }
@@ -1701,8 +1851,8 @@ describe('IOURequestStepConfirmationPageTest', () => {
             await waitForBatchedUpdatesWithAct();
             fireEvent.press(await screen.findByText(getConfirmButtonRegex()));
 
-            await waitFor(() => expect(TrackExpense.requestMoney).toHaveBeenCalled());
-            const requestMoneyMock = jest.mocked(TrackExpense.requestMoney);
+            await waitFor(() => expect(TrackExpense.planRequestMoney).toHaveBeenCalled());
+            const requestMoneyMock = jest.mocked(TrackExpense.planRequestMoney);
             const params = requestMoneyMock.mock.calls.at(0)?.at(0);
             expect(params?.report).toBeUndefined();
         });
@@ -1767,8 +1917,8 @@ describe('IOURequestStepConfirmationPageTest', () => {
             await waitForBatchedUpdatesWithAct();
             fireEvent.press(await screen.findByText(getConfirmButtonRegex()));
 
-            await waitFor(() => expect(TrackExpense.requestMoney).toHaveBeenCalled());
-            const requestMoneyMock = jest.mocked(TrackExpense.requestMoney);
+            await waitFor(() => expect(TrackExpense.planRequestMoney).toHaveBeenCalled());
+            const requestMoneyMock = jest.mocked(TrackExpense.planRequestMoney);
             const params = requestMoneyMock.mock.calls.at(0)?.at(0);
             expect(params?.report?.reportID).toBe(routeReportID);
         });
@@ -1842,8 +1992,8 @@ describe('IOURequestStepConfirmationPageTest', () => {
                 await waitForBatchedUpdatesWithAct();
                 fireEvent.press(await screen.findByText(getConfirmButtonRegex()));
 
-                await waitFor(() => expect(TrackExpense.requestMoney).toHaveBeenCalled());
-                const requestMoneyMock = jest.mocked(TrackExpense.requestMoney);
+                await waitFor(() => expect(TrackExpense.planRequestMoney).toHaveBeenCalled());
+                const requestMoneyMock = jest.mocked(TrackExpense.planRequestMoney);
                 const params = requestMoneyMock.mock.calls.at(0)?.at(0);
                 expect(params?.report?.reportID).toBe(transactionReportID);
             } finally {
@@ -1937,8 +2087,8 @@ describe('IOURequestStepConfirmationPageTest', () => {
             fireEvent.press(await screen.findByText(getConfirmButtonRegex()));
 
             // Then the expense goes to the existing chat with the real account, so the chat isn't rebuilt as a new one
-            await waitFor(() => expect(TrackExpense.requestMoney).toHaveBeenCalled());
-            const params = jest.mocked(TrackExpense.requestMoney).mock.calls.at(0)?.at(0);
+            await waitFor(() => expect(TrackExpense.planRequestMoney).toHaveBeenCalled());
+            const params = jest.mocked(TrackExpense.planRequestMoney).mock.calls.at(0)?.at(0);
             expect(params?.participantParams.participant.accountID).toBe(realAccountID);
             expect(params?.participantParams.participant.login).toBe(login);
             expect(params?.report?.reportID).toBe(chatReportID);
@@ -2030,8 +2180,8 @@ describe('IOURequestStepConfirmationPageTest', () => {
             fireEvent.press(await screen.findByText(getConfirmButtonRegex()));
 
             // Then the expense goes to the existing chat with the real account, found through the chat because there is no login
-            await waitFor(() => expect(TrackExpense.requestMoney).toHaveBeenCalled());
-            const params = jest.mocked(TrackExpense.requestMoney).mock.calls.at(0)?.at(0);
+            await waitFor(() => expect(TrackExpense.planRequestMoney).toHaveBeenCalled());
+            const params = jest.mocked(TrackExpense.planRequestMoney).mock.calls.at(0)?.at(0);
             expect(params?.participantParams.participant.accountID).toBe(realAccountID);
             expect(params?.report?.reportID).toBe(chatReportID);
         });
@@ -2100,8 +2250,8 @@ describe('IOURequestStepConfirmationPageTest', () => {
             fireEvent.press(await screen.findByText(getConfirmButtonRegex()));
 
             // Then the expense goes to the existing chat with the real account, found through the chat the draft saved
-            await waitFor(() => expect(TrackExpense.requestMoney).toHaveBeenCalled());
-            const params = jest.mocked(TrackExpense.requestMoney).mock.calls.at(0)?.at(0);
+            await waitFor(() => expect(TrackExpense.planRequestMoney).toHaveBeenCalled());
+            const params = jest.mocked(TrackExpense.planRequestMoney).mock.calls.at(0)?.at(0);
             expect(params?.participantParams.participant.accountID).toBe(realAccountID);
             expect(params?.report?.reportID).toBe(chatReportID);
         });
@@ -2248,11 +2398,11 @@ describe('IOURequestStepConfirmationPageTest', () => {
             await waitForBatchedUpdatesWithAct();
             fireEvent.press(await screen.findByText(/^Create .*expense/i));
 
-            await waitFor(() => expect(TrackExpense.requestMoney).toHaveBeenCalled());
-            expect(TrackExpense.trackExpense).not.toHaveBeenCalled();
+            await waitFor(() => expect(TrackExpense.planRequestMoney).toHaveBeenCalled());
+            expect(TrackExpense.planTrackExpense).not.toHaveBeenCalled();
         });
 
-        it('should route unreported distance expense to the self DM through trackExpense and skip createDistanceRequest', async () => {
+        it('should route unreported distance expense to the self DM through trackExpense and never plan a distance request', async () => {
             // Given a distance expense started from global create and headed to the self DM, which is the only flow that
             // leaves the draft unreported (reportID 0) at confirmation
             const selfDMReportID = 'self-dm-report-dist';
@@ -2328,8 +2478,97 @@ describe('IOURequestStepConfirmationPageTest', () => {
             await waitForBatchedUpdatesWithAct();
 
             // Then it is tracked in the self DM, since CreateDistanceRequest has no self DM target
-            await waitFor(() => expect(TrackExpense.trackExpense).toHaveBeenCalled());
-            expect(Split.createDistanceRequest).not.toHaveBeenCalled();
+            await waitFor(() => expect(TrackExpense.planTrackExpense).toHaveBeenCalled());
+            expect(Split.planDistanceRequest).not.toHaveBeenCalled();
+        });
+
+        const renderUnreportedManualExpense = async (hasWorkspace: boolean, isStartedInSelfDM = false) => {
+            const selfDMReportID = 'self-dm-report-row';
+            const transactionID = 'tx-unreported-row';
+            await act(async () => {
+                if (hasWorkspace) {
+                    await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {...createPolicyWithTaxAndDistance(), type: CONST.POLICY.TYPE.TEAM, role: CONST.POLICY.ROLE.ADMIN});
+                    await Onyx.merge(ONYXKEYS.NVP_ACTIVE_POLICY_ID, POLICY_ID);
+                }
+                await Onyx.merge(ONYXKEYS.SELF_DM_REPORT_ID, selfDMReportID);
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${selfDMReportID}`, {
+                    reportID: selfDMReportID,
+                    type: CONST.REPORT.TYPE.CHAT,
+                    chatType: CONST.REPORT.CHAT_TYPE.SELF_DM,
+                    participants: {[ACCOUNT_ID]: {}},
+                });
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${transactionID}`, {
+                    transactionID,
+                    // An expense started in the self DM chat keeps that chat's ID; None or picking yourself sets the unreported one
+                    reportID: isStartedInSelfDM ? selfDMReportID : CONST.REPORT.UNREPORTED_REPORT_ID,
+                    amount: 5000,
+                    currency: 'USD',
+                    merchant: 'Merchant',
+                    created: '2025-01-15',
+                    iouRequestType: CONST.IOU.REQUEST_TYPE.MANUAL,
+                    participants: [{accountID: 0, isSelfDM: true, reportID: selfDMReportID, selected: true}],
+                });
+            });
+
+            render(
+                <OnyxListItemProvider>
+                    <HTMLProviderWrapper>
+                        <CurrentUserPersonalDetailsProvider>
+                            <LocaleContextProvider>
+                                <IOURequestStepConfirmationWithWritableReportOrNotFound
+                                    route={{
+                                        key: 'Money_Request_Step_Confirmation',
+                                        name: 'Money_Request_Step_Confirmation',
+                                        params: {
+                                            action: CONST.IOU.ACTION.CREATE,
+                                            iouType: CONST.IOU.TYPE.TRACK,
+                                            transactionID,
+                                            reportID: selfDMReportID,
+                                        },
+                                    }}
+                                    navigation={mockNavigation}
+                                />
+                            </LocaleContextProvider>
+                        </CurrentUserPersonalDetailsProvider>
+                    </HTMLProviderWrapper>
+                </OnyxListItemProvider>,
+            );
+            await waitForBatchedUpdatesWithAct();
+        };
+
+        it('keeps the Report row, showing None, for an expense left off any report when there is a workspace to report it on', async () => {
+            // Given a member of a group workspace whose draft expense Report > None moved to the self DM, which turns the
+            // form into a track expense one
+            // When the confirmation page shows that draft
+            await renderUnreportedManualExpense(true);
+
+            // Then the Report row is still there and reads None, because the expense is not saved yet and the user can
+            // still decide to put it on a report
+            expect(await screen.findByText('Report')).toBeOnTheScreen();
+            expect(screen.getByText('None')).toBeOnTheScreen();
+        });
+
+        it('shows the Report row, reading None, for an expense started in the self DM when there is a workspace to report it on', async () => {
+            // Given a member of a group workspace who started an expense in the self DM chat, so the draft carries that
+            // chat's ID rather than the unreported one
+            // When the confirmation page shows that draft
+            await renderUnreportedManualExpense(true, true);
+
+            // Then the Report row is there and reads None, because the choice to report an expense should not depend
+            // on how the draft got to the self DM
+            expect(await screen.findByText('Report')).toBeOnTheScreen();
+            expect(screen.getByText('None')).toBeOnTheScreen();
+        });
+
+        it('hides the Report row for an expense left off any report when there is no workspace to report it on', async () => {
+            // Given a user with no group workspace and a draft expense on the self DM
+            // When the confirmation page shows that draft
+            await renderUnreportedManualExpense(false);
+
+            // Then the form is shown with no Report row, because the row would have nothing to offer
+            expect(await screen.findByText(/^Create .*expense/i)).toBeOnTheScreen();
+            expect(screen.queryByText('Report')).toBeNull();
+            expect(screen.queryByText('None')).toBeNull();
         });
     });
 
@@ -2338,7 +2577,8 @@ describe('IOURequestStepConfirmationPageTest', () => {
             await signInWithTestUser(ACCOUNT_ID, ACCOUNT_LOGIN);
         });
 
-        it('should call createDistanceRequest with personalDetails for non-unreported distance expense', async () => {
+        it('should plan the distance request with personalDetails for non-unreported distance expense', async () => {
+            // Given a distance draft on a workspace expense report
             const transactionID = 'tx-dist-1';
             const policy = createPolicyWithTaxAndDistance();
 
@@ -2408,13 +2648,15 @@ describe('IOURequestStepConfirmationPageTest', () => {
                 </OnyxListItemProvider>,
             );
 
+            // When the expense is created from the confirmation page
             await waitForBatchedUpdatesWithAct();
             fireEvent.press(await screen.findByText(/^Create .*expense/i));
 
-            await waitFor(() => expect(Split.createDistanceRequest).toHaveBeenCalled());
-            const createDistanceRequestMock = jest.mocked(Split.createDistanceRequest);
-            const params = createDistanceRequestMock.mock.calls.at(0)?.at(0);
+            // Then it is planned with the personal details and the plan is committed, since a plan on its own writes nothing
+            await waitFor(() => expect(Split.planDistanceRequest).toHaveBeenCalled());
+            const params = jest.mocked(Split.planDistanceRequest).mock.calls.at(0)?.at(0);
             expect(params?.personalDetails).toBeDefined();
+            expect(Split.commitDistanceRequest).toHaveBeenCalledTimes(1);
         });
     });
 
@@ -2489,7 +2731,7 @@ describe('IOURequestStepConfirmationPageTest', () => {
             expect(screen.getAllByText(translateLocal('common.error.fieldRequired')).length).toBeGreaterThan(0);
 
             // And the user traverses to the second receipt
-            const [, nextButton] = screen.getAllByRole(CONST.ROLE.BUTTON, {name: CONST.ROLE.BUTTON});
+            const nextButton = screen.getByRole(CONST.ROLE.BUTTON, {name: translateLocal('common.nextExpense')});
             fireEvent.press(nextButton);
             expect(await screen.findByText(`2 ${of} 2`)).toBeOnTheScreen();
             await waitForBatchedUpdatesWithAct();
@@ -2499,7 +2741,7 @@ describe('IOURequestStepConfirmationPageTest', () => {
             expect(screen.queryByLabelText(translateLocal('iou.amount'))).not.toBeOnTheScreen();
 
             // And coming back re-opens the first receipt's fields and shows the amount that was entered, reseeded from the transaction rather than left blank
-            const [prevButton] = screen.getAllByRole(CONST.ROLE.BUTTON, {name: CONST.ROLE.BUTTON});
+            const prevButton = screen.getByRole(CONST.ROLE.BUTTON, {name: translateLocal('common.previousExpense')});
             fireEvent.press(prevButton);
             expect(await screen.findByText(`1 ${of} 2`)).toBeOnTheScreen();
             await waitForBatchedUpdatesWithAct();
@@ -2561,13 +2803,13 @@ describe('IOURequestStepConfirmationPageTest', () => {
             await waitForBatchedUpdatesWithAct();
 
             // And traverses to the second receipt, which has nothing filled in, so it opens collapsed as usual
-            const [, nextButton] = screen.getAllByRole(CONST.ROLE.BUTTON, {name: CONST.ROLE.BUTTON});
+            const nextButton = screen.getByRole(CONST.ROLE.BUTTON, {name: translateLocal('common.nextExpense')});
             fireEvent.press(nextButton);
             expect(await screen.findByText(`2 ${of} 2`)).toBeOnTheScreen();
             expect(screen.queryByLabelText(translateLocal('iou.amount'))).not.toBeOnTheScreen();
 
             // Then coming back to the first receipt shows its filled-in fields right away instead of hiding them behind "Show more"
-            const [prevButton] = screen.getAllByRole(CONST.ROLE.BUTTON, {name: CONST.ROLE.BUTTON});
+            const prevButton = screen.getByRole(CONST.ROLE.BUTTON, {name: translateLocal('common.previousExpense')});
             fireEvent.press(prevButton);
             expect(await screen.findByText(`1 ${of} 2`)).toBeOnTheScreen();
             expect(screen.getByLabelText(translateLocal('iou.amount'))).toHaveDisplayValue('43.00');
@@ -2623,7 +2865,7 @@ describe('IOURequestStepConfirmationPageTest', () => {
             expect(await screen.findByText(`1 ${of} 2`)).toBeOnTheScreen();
 
             // When the user moves to the second receipt and opens its fields without entering anything
-            const [, nextButton] = screen.getAllByRole(CONST.ROLE.BUTTON, {name: CONST.ROLE.BUTTON});
+            const nextButton = screen.getByRole(CONST.ROLE.BUTTON, {name: translateLocal('common.nextExpense')});
             fireEvent.press(nextButton);
             expect(await screen.findByText(`2 ${of} 2`)).toBeOnTheScreen();
             fireEvent.press(screen.getByText(translateLocal('common.showMore')));
@@ -2631,13 +2873,13 @@ describe('IOURequestStepConfirmationPageTest', () => {
             expect(screen.getByLabelText(translateLocal('iou.amount'))).toBeOnTheScreen();
 
             // And goes back to the first receipt, which they never opened, so it is still collapsed
-            const [prevButton] = screen.getAllByRole(CONST.ROLE.BUTTON, {name: CONST.ROLE.BUTTON});
+            const prevButton = screen.getByRole(CONST.ROLE.BUTTON, {name: translateLocal('common.previousExpense')});
             fireEvent.press(prevButton);
             expect(await screen.findByText(`1 ${of} 2`)).toBeOnTheScreen();
             expect(screen.queryByLabelText(translateLocal('iou.amount'))).not.toBeOnTheScreen();
 
             // Then returning to the second receipt shows it still expanded, the way the user left it
-            const [, nextButtonAgain] = screen.getAllByRole(CONST.ROLE.BUTTON, {name: CONST.ROLE.BUTTON});
+            const nextButtonAgain = screen.getByRole(CONST.ROLE.BUTTON, {name: translateLocal('common.nextExpense')});
             fireEvent.press(nextButtonAgain);
             expect(await screen.findByText(`2 ${of} 2`)).toBeOnTheScreen();
             expect(screen.getByLabelText(translateLocal('iou.amount'))).toBeOnTheScreen();
@@ -2692,31 +2934,41 @@ describe('IOURequestStepConfirmationPageTest', () => {
             // The confirmation starts on the first of the two transactions
             expect(await screen.findByText(`1 ${of} 2`)).toBeOnTheScreen();
 
-            // When pressing the Next button (the second of the two prev/next nav buttons)
-            const navButtons = screen.getAllByRole(CONST.ROLE.BUTTON, {name: CONST.ROLE.BUTTON});
-            expect(navButtons).toHaveLength(2);
-            const [, nextButton] = navButtons;
+            // When pressing the Next button
+            const nextButton = screen.getByRole(CONST.ROLE.BUTTON, {name: translateLocal('common.nextExpense')});
             fireEvent.press(nextButton);
 
             // Then the second transaction is displayed (setCurrentTransactionID committed inside startTransition)
             expect(await screen.findByText(`2 ${of} 2`)).toBeOnTheScreen();
 
             // And pressing the Previous button returns to the first transaction
-            const [prevButton] = screen.getAllByRole(CONST.ROLE.BUTTON, {name: CONST.ROLE.BUTTON});
+            const prevButton = screen.getByRole(CONST.ROLE.BUTTON, {name: translateLocal('common.previousExpense')});
             fireEvent.press(prevButton);
             expect(await screen.findByText(`1 ${of} 2`)).toBeOnTheScreen();
         });
     });
 
-    describe('Referral banner inside the participant picker', () => {
+    describe('Participant picker auto-open', () => {
         beforeEach(async () => {
-            mockSelectedParticipants = [];
-            mockSelectedPolicy = undefined;
             await signInWithTestUser(ACCOUNT_ID, ACCOUNT_LOGIN);
         });
 
-        function confirmationScreen() {
-            return (
+        /** Renders the confirmation for a manual expense with the given recipients. */
+        async function renderManualConfirmation(participants: Participant[]) {
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${TRANSACTION_ID}`, {
+                    transactionID: TRANSACTION_ID,
+                    iouRequestType: CONST.IOU.REQUEST_TYPE.MANUAL,
+                    amount: 1000,
+                    currency: 'USD',
+                    created: '2025-08-29',
+                    merchant: '(none)',
+                    isFromGlobalCreate: true,
+                    participants,
+                });
+            });
+
+            render(
                 <OnyxListItemProvider>
                     <HTMLProviderWrapper>
                         <CurrentUserPersonalDetailsProvider>
@@ -2737,100 +2989,41 @@ describe('IOURequestStepConfirmationPageTest', () => {
                             </LocaleContextProvider>
                         </CurrentUserPersonalDetailsProvider>
                     </HTMLProviderWrapper>
-                </OnyxListItemProvider>
+                </OnyxListItemProvider>,
             );
+            await waitForBatchedUpdatesWithAct();
         }
 
-        /** Renders the confirmation for a brand-new manual expense with no recipient yet, which auto-opens the picker. */
-        async function renderConfirmationWithOpenPicker() {
+        function getParticipantsPageNavigations() {
+            return jest.mocked(Navigation.navigate).mock.calls.filter(([route]) => route.includes('expense-participants'));
+        }
+
+        it('opens the participants page once, from the confirmation, when a new manual expense has no recipient', async () => {
+            // Given a new manual expense with no recipient and no default one to fall back to
+            await renderManualConfirmation([]);
+
+            // Then the participants page is opened on its own, flagged so a pick returns to this confirmation
+            const navigations = getParticipantsPageNavigations();
+            expect(navigations).toHaveLength(1);
+            const [participantsRoute] = navigations.at(0) ?? [];
+            expect(participantsRoute).toContain('isFromConfirmation=true');
+
+            // When the expense updates without gaining a recipient, e.g. after coming back from the page with no pick
             await act(async () => {
-                await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${TRANSACTION_ID}`, {
-                    transactionID: TRANSACTION_ID,
-                    iouRequestType: CONST.IOU.REQUEST_TYPE.MANUAL,
-                    amount: 1000,
-                    currency: 'USD',
-                    created: '2025-08-29',
-                    merchant: '(none)',
-                    isFromGlobalCreate: true,
-                    participants: [],
-                });
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${TRANSACTION_ID}`, {merchant: 'Coffee'});
             });
-
-            render(confirmationScreen());
             await waitForBatchedUpdatesWithAct();
-        }
 
-        /** Replays what returning from another RHP does to this screen. */
-        async function returnToScreen() {
-            act(() => emitScreenFocus());
-            await waitForBatchedUpdatesWithAct();
-        }
-
-        it('reopens the picker when returning from the referral page, so back does not land on the expense form (#96562)', async () => {
-            // Given a new manual expense whose participant picker is open
-            await renderConfirmationWithOpenPicker();
-            expect(screen.getByTestId('MockParticipantPickerVisible')).toBeOnTheScreen();
-
-            // When the referral banner navigates away, the picker closes so it doesn't cover the referral RHP
-            fireEvent.press(screen.getByTestId('MockParticipantPickerReferralBanner'));
-            await waitForBatchedUpdatesWithAct();
-            expect(screen.queryByTestId('MockParticipantPickerVisible')).toBeNull();
-
-            // Then pressing back on the referral page refocuses this screen and brings the picker back
-            await returnToScreen();
-            expect(screen.getByTestId('MockParticipantPickerVisible')).toBeOnTheScreen();
+            // Then it is not opened again, since the user already dismissed it
+            expect(getParticipantsPageNavigations()).toHaveLength(1);
         });
 
-        it('leaves the picker closed on refocus when it was dismissed normally rather than by the referral banner', async () => {
-            // Given a new manual expense whose participant picker the user dismissed with the back button
-            await renderConfirmationWithOpenPicker();
-            expect(screen.getByTestId('MockParticipantPickerVisible')).toBeOnTheScreen();
+        it('does not open the participants page when the expense already has a recipient', async () => {
+            // Given a manual expense that already has a recipient
+            await renderManualConfirmation([{accountID: PARTICIPANT_ACCOUNT_ID, selected: true}]);
 
-            fireEvent.press(screen.getByTestId('MockParticipantPickerDismiss'));
-            await waitForBatchedUpdatesWithAct();
-            expect(screen.queryByTestId('MockParticipantPickerVisible')).toBeNull();
-
-            // When the screen regains focus after some unrelated navigation
-            await returnToScreen();
-
-            // Then the picker stays closed, since only the referral navigation arms the reopen
-            expect(screen.queryByTestId('MockParticipantPickerVisible')).toBeNull();
-        });
-
-        it('leaves the picker closed on refocus once a recipient was picked', async () => {
-            // Given a new manual expense whose participant picker closed because the user picked a recipient
-            await renderConfirmationWithOpenPicker();
-            expect(screen.getByTestId('MockParticipantPickerVisible')).toBeOnTheScreen();
-
-            mockSelectedParticipants = [{accountID: PARTICIPANT_ACCOUNT_ID, selected: true}];
-            fireEvent.press(screen.getByTestId('MockParticipantPicker'));
-            await waitForBatchedUpdatesWithAct();
-            expect(screen.queryByTestId('MockParticipantPickerVisible')).toBeNull();
-
-            // When the screen regains focus after some unrelated navigation
-            await returnToScreen();
-
-            // Then the picker stays closed rather than covering a form the user is already filling in
-            expect(screen.queryByTestId('MockParticipantPickerVisible')).toBeNull();
-        });
-
-        it('does not reopen the picker on refocus when a recipient was resolved while the referral page was open', async () => {
-            // Given a new manual expense whose picker closed because the referral banner navigated away
-            await renderConfirmationWithOpenPicker();
-            fireEvent.press(screen.getByTestId('MockParticipantPickerReferralBanner'));
-            await waitForBatchedUpdatesWithAct();
-            expect(screen.queryByTestId('MockParticipantPickerVisible')).toBeNull();
-
-            // When the expense gains a recipient in the meantime (a deep link, or default participant resolution)
-            await act(async () => {
-                await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${TRANSACTION_ID}`, {
-                    participants: [{accountID: PARTICIPANT_ACCOUNT_ID, selected: true}],
-                });
-            });
-
-            // Then coming back leaves the picker closed, because there is nothing left to pick
-            await returnToScreen();
-            expect(screen.queryByTestId('MockParticipantPickerVisible')).toBeNull();
+            // Then there is nothing to pick, so the confirmation stays in front
+            expect(getParticipantsPageNavigations()).toHaveLength(0);
         });
     });
 
@@ -2856,8 +3049,6 @@ describe('IOURequestStepConfirmationPageTest', () => {
         }
 
         beforeEach(async () => {
-            mockSelectedParticipants = [];
-            mockSelectedPolicy = undefined;
             await signInWithTestUser(ACCOUNT_ID, ACCOUNT_LOGIN);
             await act(async () => {
                 await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${SOURCE_POLICY_ID}`, {...createRandomPolicy(1, CONST.POLICY.TYPE.CORPORATE, 'Source policy'), id: SOURCE_POLICY_ID});
@@ -2944,11 +3135,33 @@ describe('IOURequestStepConfirmationPageTest', () => {
             });
         }
 
+        /** Picks the recipients the way the participants page does when it was opened from this confirmation. */
         async function selectParticipants(participants: Participant[]) {
-            mockSelectedParticipants = participants;
+            const transaction = await getDraftTransaction();
             // Mirror the real picker: resolve the chosen workspace's policy and pass it to onParticipantsAdded.
-            mockSelectedPolicy = await getPolicyByID(participants.at(0)?.policyID);
-            fireEvent.press(await screen.findByTestId('MockParticipantPicker'));
+            const selectedPolicy = await getPolicyByID(participants.at(0)?.policyID);
+            const {result} = renderHook(
+                () =>
+                    useConfirmationParticipantSelection({
+                        transaction,
+                        iouType: CONST.IOU.TYPE.SUBMIT,
+                        reportID: SOURCE_CHAT_REPORT_ID,
+                        policyID: SOURCE_POLICY_ID,
+                        isDistanceRequest: transaction?.iouRequestType === CONST.IOU.REQUEST_TYPE.DISTANCE,
+                        blockDistanceRequestIfNeeded: () => false,
+                        onIOUTypeChange: jest.fn(),
+                    }),
+                {
+                    wrapper: ({children}) => (
+                        <OnyxListItemProvider>
+                            <CurrentUserPersonalDetailsProvider>{children}</CurrentUserPersonalDetailsProvider>
+                        </OnyxListItemProvider>
+                    ),
+                },
+            );
+            act(() => {
+                result.current.handleParticipantsAdded(participants, selectedPolicy);
+            });
             await waitForBatchedUpdatesWithAct();
         }
 
@@ -3117,6 +3330,49 @@ describe('IOURequestStepConfirmationPageTest', () => {
             });
         });
 
+        it.each([true, false])('hides Billable on invoice confirmation when defaultBillable is %s', async (defaultBillable) => {
+            // Given an invoice draft in a workspace with billable tracking enabled
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {defaultBillable});
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${TRANSACTION_ID}`, {
+                    participants: [
+                        {accountID: PARTICIPANT_ACCOUNT_ID, selected: true},
+                        {policyID: POLICY_ID, isSender: true},
+                    ],
+                });
+            });
+
+            // When the invoice confirmation screen renders with the workspace defaults
+            render(
+                <OnyxListItemProvider>
+                    <HTMLProviderWrapper>
+                        <CurrentUserPersonalDetailsProvider>
+                            <LocaleContextProvider>
+                                <IOURequestStepConfirmationWithWritableReportOrNotFound
+                                    route={{
+                                        key: 'Money_Request_Step_Confirmation',
+                                        name: 'Money_Request_Step_Confirmation',
+                                        params: {
+                                            action: CONST.IOU.ACTION.CREATE,
+                                            iouType: CONST.IOU.TYPE.INVOICE,
+                                            transactionID: TRANSACTION_ID,
+                                            reportID: POLICY_CHAT_REPORT_ID,
+                                        },
+                                    }}
+                                    navigation={mockNavigation}
+                                />
+                            </LocaleContextProvider>
+                        </CurrentUserPersonalDetailsProvider>
+                    </HTMLProviderWrapper>
+                </OnyxListItemProvider>,
+            );
+            await waitForBatchedUpdatesWithAct();
+
+            // Then invoice confirmation stays available without offering a Billable toggle
+            expect(screen.getByRole('header', {name: 'Send invoice'})).toBeOnTheScreen();
+            expect(screen.queryByRole('switch', {name: 'Billable', includeHiddenElements: true})).not.toBeOnTheScreen();
+        });
+
         it.each([
             {label: 'Reimbursable', defaultValue: true},
             {label: 'Billable', defaultValue: false},
@@ -3180,7 +3436,6 @@ describe('IOURequestStepConfirmationPageTest', () => {
         const CONFIRMATION_SCREEN_TEST_ID = 'IOURequestStepConfirmation';
 
         beforeEach(async () => {
-            mockSelectedParticipants = [];
             await signInWithTestUser(ACCOUNT_ID, ACCOUNT_LOGIN);
         });
 
@@ -3188,7 +3443,7 @@ describe('IOURequestStepConfirmationPageTest', () => {
          * Renders the body the way the manual tab composes it (inside the start page's ScreenWrapper), or the
          * standalone RHP route, which brings its own.
          */
-        async function renderConfirmation({isEmbedded, iouType = 'submit'}: {isEmbedded: boolean; iouType?: 'submit' | 'split'}) {
+        async function renderConfirmation({isEmbedded, iouType = 'submit'}: {isEmbedded: boolean; iouType?: 'submit' | 'split' | 'pay'}) {
             await act(async () => {
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${TRANSACTION_ID}`, {
                     ...DEFAULT_SPLIT_TRANSACTION,
@@ -3233,7 +3488,7 @@ describe('IOURequestStepConfirmationPageTest', () => {
             await renderConfirmation({isEmbedded: true});
 
             // Then the confirmation content is on the screen
-            expect(await screen.findByTestId('MockParticipantPicker')).toBeOnTheScreen();
+            expect(await screen.findByText(/^(Create|Split) /i)).toBeOnTheScreen();
 
             // And the only ScreenWrapper is the start page's, so no second FocusTrapForScreen is pushed onto the
             // shared trap stack to pause the trap holding the Back button and the tab bar
@@ -3246,7 +3501,7 @@ describe('IOURequestStepConfirmationPageTest', () => {
             await renderConfirmation({isEmbedded: true, iouType: 'split'});
 
             // Then the split manual tab is covered by the same fix
-            expect(await screen.findByTestId('MockParticipantPicker')).toBeOnTheScreen();
+            expect(await screen.findByText(/^(Create|Split) /i)).toBeOnTheScreen();
             expect(screen.getByTestId(PARENT_SCREEN_TEST_ID)).toBeOnTheScreen();
             expect(screen.queryByTestId(CONFIRMATION_SCREEN_TEST_ID)).not.toBeOnTheScreen();
         });
@@ -3257,6 +3512,90 @@ describe('IOURequestStepConfirmationPageTest', () => {
 
             // Then it still wraps itself, so the standalone screen keeps trapping focus exactly as before
             expect(await screen.findByTestId(CONFIRMATION_SCREEN_TEST_ID)).toBeOnTheScreen();
+        });
+
+        /** Puts the draft in the state the inline amount field leaves it in: empty, or holding an amount the user typed */
+        async function setDraftAmount(amount: number, isAmountSet: boolean) {
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${TRANSACTION_ID}`, {amount, isAmountSet});
+            });
+            await waitForBatchedUpdatesWithAct();
+        }
+
+        it('asks before discarding an amount the user typed when it opens the flow', async () => {
+            // Given the confirmation embedded as the flow's first step, with its amount field still empty
+            await renderConfirmation({isEmbedded: true});
+            await setDraftAmount(0, false);
+            expect(mockGetHasUnsavedChanges()).toBe(false);
+
+            // When the user types an amount into the inline field
+            await setDraftAmount(1000, true);
+
+            // Then leaving would throw the amount away, so going back asks first
+            expect(mockGetHasUnsavedChanges()).toBe(true);
+        });
+
+        it('does not ask before leaving the embedded form the user has not touched', async () => {
+            // Given the confirmation embedded as the flow's first step, before the user entered an amount
+            await renderConfirmation({isEmbedded: true});
+            await setDraftAmount(0, false);
+
+            // When the user goes back
+            const hasUnsavedChanges = mockGetHasUnsavedChanges();
+
+            // Then there is nothing to discard, so the flow closes without asking
+            expect(hasUnsavedChanges).toBe(false);
+        });
+
+        it('does not ask on the standalone route, where going back keeps the draft for the step before', async () => {
+            // Given the standalone confirmation, reached from an earlier step, with an amount the user typed
+            await renderConfirmation({isEmbedded: false});
+            await setDraftAmount(1000, true);
+
+            // When the user goes back
+            const hasUnsavedChanges = mockGetHasUnsavedChanges();
+
+            // Then nothing is lost, so the confirmation doesn't ask
+            expect(hasUnsavedChanges).toBe(false);
+        });
+
+        it('stops asking as soon as the user creates the expense', async () => {
+            // Given the embedded form holding an amount the user typed, so leaving it would ask
+            await renderConfirmation({isEmbedded: true});
+            expect(mockSuppressDiscardPrompt).not.toHaveBeenCalled();
+
+            // When the user creates the expense
+            fireEvent.press(await screen.findByText(/^Create .*expense/i));
+
+            // Then the prompt is off within the press itself, since the submit can close the form before it marks itself as submitting
+            expect(mockSuppressDiscardPrompt).toHaveBeenCalledTimes(1);
+            await waitFor(() => expect(TrackExpense.planRequestMoney).toHaveBeenCalled());
+        });
+
+        it('stops asking as soon as the user pays', async () => {
+            // Given the embedded Pay form holding an amount the user typed. Its Pay button opens a menu of payment methods, so the test keeps the confirm action that menu runs.
+            let confirm: ReturnType<typeof ConfirmAction.default> | undefined;
+            const originalBuildConfirmAction = ConfirmAction.default;
+            const buildConfirmActionSpy = jest.spyOn(ConfirmAction, 'default').mockImplementation((params) => {
+                confirm = originalBuildConfirmAction(params);
+                return confirm;
+            });
+            const submitWithDismissFirstSpy = jest.spyOn(SubmitWithDismissFirst, 'submitWithDismissFirst').mockImplementation(() => {});
+
+            try {
+                await renderConfirmation({isEmbedded: true, iouType: 'pay'});
+                expect(mockSuppressDiscardPrompt).not.toHaveBeenCalled();
+
+                // When the user pays elsewhere
+                act(() => confirm?.({paymentType: CONST.IOU.PAYMENT_TYPE.ELSEWHERE}));
+
+                // Then the prompt is off within the confirm itself, since the payment closes the form before it marks itself as submitting
+                expect(mockSuppressDiscardPrompt).toHaveBeenCalledTimes(1);
+                await waitFor(() => expect(submitWithDismissFirstSpy).toHaveBeenCalled());
+            } finally {
+                buildConfirmActionSpy.mockRestore();
+                submitWithDismissFirstSpy.mockRestore();
+            }
         });
     });
 });

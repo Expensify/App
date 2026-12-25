@@ -1,10 +1,11 @@
 import type {TooltipAnchorAlignment} from '@src/types/utils/AnchorAlignment';
 import type ChildrenProps from '@src/types/utils/ChildrenProps';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
 import type {BoundsObserver} from '@react-ng/bounds-observer';
 import type {ForwardedRef, ReactNode} from 'react';
 import type React from 'react';
-import type {GestureResponderEvent, LayoutRectangle, StyleProp, ViewStyle} from 'react-native';
+import type {LayoutRectangle, StyleProp, ViewStyle} from 'react-native';
 
 type SharedTooltipProps = {
     /** The text to display in the tooltip. If text is omitted, only children will be rendered. */
@@ -45,7 +46,7 @@ type SharedTooltipProps = {
     shouldUseOverlay?: boolean;
 
     shouldTeleportPortalToModalLayer?: boolean;
-    onTooltipPress?: (event: GestureResponderEvent | KeyboardEvent | undefined) => void;
+    onTooltipPress?: (event: PressEvent | undefined) => void;
     computeHorizontalShiftForNative?: boolean;
 };
 
@@ -74,6 +75,13 @@ type TooltipProps = ChildrenProps &
     SharedTooltipProps & {
         /** passes this down to Hoverable component to decide whether to handle the scroll behaviour to show hover once the scroll ends */
         shouldHandleScroll?: boolean;
+
+        /**
+         * Passed down to Hoverable so the tooltip follows native mouseenter and mouseleave instead of React's synthetic ones.
+         * Needed when the target replaces the element under the cursor while hovered, as React then never fires onMouseLeave
+         * and the tooltip would stay on screen. (web only)
+         */
+        shouldUseNativeHoverEvents?: boolean;
 
         /** Whether the current screen or component is actively focused via navigation */
         isFocused?: boolean;

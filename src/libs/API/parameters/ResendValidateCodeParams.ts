@@ -36,6 +36,16 @@ type ResendValidateCodeForApproveDigitalWalletParams = {
     reasonCardID: number;
 };
 
+// Lives in our own CONST until the reason is added to expensify-common's VALIDATE_CODE_REASONS
+type ResendValidateCodeForActivateCardParams = {
+    reasonCode: typeof CONST_APP.EXPENSIFY_CARD.ACTIVATE_CARD_VALIDATE_CODE_REASON;
+};
+
+// Lives in our own CONST until the reason is added to expensify-common's VALIDATE_CODE_REASONS
+type ResendValidateCodeForChangeAlertLoginParams = {
+    reasonCode: typeof CONST_APP.CHANGE_ALERT_LOGIN_VALIDATE_CODE_REASON;
+};
+
 type ResendValidateCodeForAddDelegateParams = {
     reasonCode: typeof CONST.VALIDATE_CODE_REASONS.ADD_DELEGATE;
     reasonTargetEmail: string;
@@ -51,14 +61,22 @@ type ResendValidateCodeNotYetImplementedParams = {
     reasonCode: null;
 };
 
-type ResendValidateCodeParams =
+type ResendValidateCodeReasonParams =
     | ResendValidateCodeBaseParams
     | ResendValidateCodeNotYetImplementedParams
     | ResendValidateCodeForRevealCardDetailsParams
     | ResendValidateCodeForReplaceCardParams
     | ResendValidateCodeForReportCardFraudParams
     | ResendValidateCodeForApproveDigitalWalletParams
+    | ResendValidateCodeForActivateCardParams
+    | ResendValidateCodeForChangeAlertLoginParams
     | ResendValidateCodeForAddDelegateParams
     | ResendValidateCodeForUpdateDelegateParams;
 
+type ResendValidateCodeParams = ResendValidateCodeReasonParams & {
+    /** The login that receives the security code when the caller specifies a destination. */
+    email?: string;
+};
+
 export default ResendValidateCodeParams;
+export type {ResendValidateCodeReasonParams};

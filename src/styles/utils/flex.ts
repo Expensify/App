@@ -101,6 +101,10 @@ export default {
         alignContent: 'center',
     },
 
+    alignContentStretch: {
+        alignContent: 'stretch',
+    },
+
     alignItemsEnd: {
         alignItems: 'flex-end',
     },
@@ -151,6 +155,10 @@ export default {
 
     flexShrink0: {
         flexShrink: 0,
+    },
+
+    minWidthAuto: {
+        minWidth: 'auto',
     },
 
     flexBasisAuto: {

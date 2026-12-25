@@ -1,3 +1,5 @@
+import {isGroupEntry, isReportSearchType} from '@libs/SearchUIUtils';
+
 import CONST from '@src/CONST';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
@@ -7,7 +9,7 @@ import type {SearchData, SearchSelectionActionsValue, SearchSelectionContextValu
 
 import {useSearchQueryContext, useSearchSelectionActions, useSearchSelectionContext} from './SearchContext';
 import {SearchSelectionActionsContext, SearchSelectionClearGenerationContext, SearchSelectionContext} from './SearchContextDefinitions';
-import {deriveSelectedReports, isRowChecked} from './selectionBuilders';
+import {deriveSelectedReports, getClaimedGroupKeys, isRowChecked, releaseGroupChecks} from './selectionBuilders';
 
 type SearchSelectionProviderProps = {
     children: React.ReactNode;
@@ -38,7 +40,7 @@ const defaultSelectionState: SelectionState = {
 // Owns selection state + pure setters only; the write actions (toggle/toggleAll) live in SearchWriteActionsProvider.
 function SearchSelectionProvider({children}: SearchSelectionProviderProps) {
     const {currentSearchHash, currentSearchQueryJSON} = useSearchQueryContext();
-    const supportsAllMatchingExclusions = currentSearchQueryJSON?.type === CONST.SEARCH.DATA_TYPES.EXPENSE || currentSearchQueryJSON?.type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT;
+    const supportsAllMatchingExclusions = currentSearchQueryJSON?.type === CONST.SEARCH.DATA_TYPES.EXPENSE || isReportSearchType(currentSearchQueryJSON?.type);
 
     const [selectionState, setSelectionState] = useState<SelectionState>(defaultSelectionState);
 
@@ -90,18 +92,11 @@ function createSelectionActions(setSelectionState: React.Dispatch<React.SetState
     let latestSelectionState = defaultSelectionState;
     // Starts at the current hash rather than undefined, because a child's layout effect runs before the sync below and may already clear against it.
     let latestSearchHash = initialSearchHash;
-    let isTransactionIDListEmpty = true;
 
     const setSelectedTransactions: SearchSelectionActionsValue['setSelectedTransactions'] = (transactionIDs, data) => {
         if (transactionIDs instanceof Array) {
-            if (!transactionIDs.length && isTransactionIDListEmpty) {
-                return;
-            }
-            isTransactionIDListEmpty = false;
-            setSelectionState((prevState) => ({
-                ...prevState,
-                selectedTransactionIDs: transactionIDs,
-            }));
+            // An empty list written over an empty one would still re-render every selection consumer.
+            setSelectionState((prevState) => (!transactionIDs.length && !prevState.selectedTransactionIDs.length ? prevState : {...prevState, selectedTransactionIDs: transactionIDs}));
             return;
         }
 
@@ -136,6 +131,7 @@ function createSelectionActions(setSelectionState: React.Dispatch<React.SetState
                 areAllMatchingItemsSelected: prevState.areAllMatchingItemsSelected,
             });
             const reconciledExcludedTransactions = options?.reconciledExcludedTransactions;
+            const deselectedWithoutEntry = options?.deselectedWithoutEntry ?? {};
             if (selectedTransactions === prevState.selectedTransactions && (!reconciledExcludedTransactions || reconciledExcludedTransactions === prevState.excludedTransactions)) {
                 return prevState;
             }
@@ -153,15 +149,28 @@ function createSelectionActions(setSelectionState: React.Dispatch<React.SetState
                 areAllMatchingItemsSelected = true;
                 excludedTransactions = {...prevState.excludedTransactions};
                 for (const [key, transaction] of Object.entries(prevState.selectedTransactions)) {
-                    if (!Object.hasOwn(selectedTransactions, key)) {
+                    // A row re-checked inside a group excluded whole is already covered by the group's exclusion when it is unchecked again.
+                    const isCoveredByExcludedGroup = !!transaction.groupKey && isGroupEntry(transaction.groupKey) && Object.hasOwn(excludedTransactions, transaction.groupKey);
+                    if (!Object.hasOwn(selectedTransactions, key) && !isCoveredByExcludedGroup) {
                         excludedTransactions[key] = transaction;
+                    }
+                }
+                // This runs before the loop below, so a commit that also selects the group again still un-excludes it.
+                for (const [key, transaction] of Object.entries(deselectedWithoutEntry)) {
+                    excludedTransactions[key] = transaction;
+                    // An excluded group stands for every row in it, so a row keeping its own exclusion would be counted twice.
+                    for (const [excludedKey, excludedTransaction] of Object.entries(excludedTransactions)) {
+                        if (excludedTransaction.groupKey === key) {
+                            delete excludedTransactions[excludedKey];
+                        }
                     }
                 }
                 for (const [key, transaction] of Object.entries(selectedTransactions)) {
                     if (!Object.hasOwn(prevState.selectedTransactions, key) && Object.hasOwn(excludedTransactions, key)) {
                         delete excludedTransactions[key];
                     }
-                    if (!Object.hasOwn(prevState.selectedTransactions, key) && transaction.isSelectedViaGroup && transaction.groupKey) {
+                    // A group's exclusion goes once its rows are back as a whole, whether through the header or one row at a time.
+                    if (!Object.hasOwn(prevState.selectedTransactions, key) && (transaction.isSelectedViaGroup || transaction.isEntireGroupSelected) && transaction.groupKey) {
                         delete excludedTransactions[transaction.groupKey];
                     }
                 }
@@ -250,7 +259,7 @@ function createSelectionActions(setSelectionState: React.Dispatch<React.SetState
         });
     };
 
-    const removeTransaction: SearchSelectionActionsValue['removeTransaction'] = (transactionID) => {
+    const removeTransaction: SearchSelectionActionsValue['removeTransaction'] = (transactionID, {isDeleted}) => {
         if (!transactionID) {
             return;
         }
@@ -266,11 +275,22 @@ function createSelectionActions(setSelectionState: React.Dispatch<React.SetState
 
             const newState = {...prevState};
             if (hasSelectedTransactions) {
+                // An expense that stays in its group makes the group partial, while a deleted one leaves the group whole.
+                // So does every other group whose header check covered it, where groups share expenses.
+                const removedTransaction = prevState.selectedTransactions[transactionID];
+                const removedGroupKey = removedTransaction?.groupKey;
+                const partialGroupKeys = new Set<string>(
+                    isDeleted ? [] : [...(removedGroupKey && isGroupEntry(removedGroupKey) ? [removedGroupKey] : []), ...getClaimedGroupKeys(removedTransaction)],
+                );
                 const newSelectedTransactions = Object.entries(prevState.selectedTransactions).reduce((acc, [key, value]) => {
                     if (key === transactionID) {
                         return acc;
                     }
-                    acc[key] = value;
+                    const remainingValue = releaseGroupChecks(value, partialGroupKeys);
+                    acc[key] =
+                        remainingValue.groupKey && partialGroupKeys.has(remainingValue.groupKey)
+                            ? {...remainingValue, isSelectedViaGroup: false, isEntireGroupSelected: false, coveredGroupCount: undefined}
+                            : remainingValue;
                     return acc;
                 }, {} as SelectedTransactions);
                 newState.selectedTransactions = newSelectedTransactions;

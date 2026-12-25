@@ -4,7 +4,7 @@ import type DeepValueOf from '@src/types/utils/DeepValueOf';
 import type {ValueOf} from 'type-fest';
 
 import type {CardID} from './Card';
-import type {FeedReimbursable} from './CardFeeds';
+import type {CompanyCardFeedWithNumber, FeedReimbursable} from './CardFeeds';
 import type {PolicyRuleTaxRate} from './ExpenseRule';
 import type {Attendee} from './IOU';
 import type {OldDotOriginalMessageMap} from './OldDotAction';
@@ -13,6 +13,7 @@ import type {PolicyChangeLogCopyReportActionNames} from './ReportAction';
 import type ReportActionName from './ReportActionName';
 import type {Reservation, TransactionCommentVendor} from './Transaction';
 import type TransactionPending3DSReview from './TransactionPending3DSReview';
+import type TransactionPendingFraudReview from './TransactionPendingFraudReview';
 
 /** Types of join workspace resolutions */
 type JoinWorkspaceResolution = ValueOf<typeof CONST.REPORT.ACTIONABLE_MENTION_JOIN_WORKSPACE_RESOLUTION>;
@@ -44,6 +45,9 @@ type OriginalMessageIOU = {
      * See https://github.com/Expensify/App/issues/93882.
      */
     IOUReportID?: string;
+
+    /** ID of the payment entry a pay action records. The REIMBURSED action of the same payment carries the same ID. */
+    entryID?: number;
 
     expenseReportID?: string;
 
@@ -104,6 +108,27 @@ type OriginalMessageIOU = {
     /** Cross-border FX reimbursement: last 4 of the employee deposit account that was credited */
     creditBankAccountLast4?: string;
 
+    /** Wise payment: total fees, in cents of `currency` */
+    fee?: number;
+
+    /** Wise payment: units of `creditedCurrency` per one unit of `currency` */
+    rate?: number;
+
+    /** Wise payment: amount taken from the company's bank account, in cents of `currency` */
+    debitedAmount?: number;
+
+    /** Wise payment: tax Wise charges on the transfer in some corridors, in cents of `currency` */
+    tax?: number;
+
+    /** Wise payment: true when Wise didn't guarantee the rate, so `creditedAmount` is an estimate */
+    isFloatingRate?: boolean;
+
+    /** Wise payment: true once the transfer is `outgoing_payment_sent`, which is when Wise starts to provide its receipt */
+    isWiseReceiptAvailable?: boolean;
+
+    /** Wise payment: the workspace the payment went through, whose admins and payments admins may download the receipt. Missing on payments made before the backend recorded it */
+    paymentPolicyID?: string;
+
     /** Only exists when we are sending money */
     IOUDetails?: IOUDetails;
 };
@@ -130,6 +155,26 @@ type OriginalMessageSmartScanFailed = {
 
     /** LLM-friendly explanation of the scan failure that activates the Explain button */
     reasoning?: string;
+};
+
+/** Fields common to all report action original messages */
+type OriginalMessageBase = {
+    /**
+     * Account IDs for whom this action is marked as important. Similar to `actionableForAccountIDs` except
+     * receiving an important message only triggers a push notification.
+     */
+    importantForAccountIDs?: number[];
+
+    /** Whether push notifications should be scoped to actionableForAccountIDs only */
+    shouldScopePushToActionableAccounts?: boolean;
+
+    /**
+     * Accounts IDs for whom this action is actionable. Receiving an actionable message will
+     * - Mark the report as unread
+     * - Trigger an email notification
+     * - Trigger a push notification (on web and mobile)
+     */
+    actionableForAccountIDs?: number[];
 };
 
 /** Model of `add comment` report action */
@@ -311,8 +356,10 @@ type OriginalMessageCreated = {
 
 /** Model of `created report for unapproved transactions` report action */
 type OriginalMessageCreatedReportForUnapprovedTransactions = {
-    /** The original report ID that the held expenses were moved from */
+    /** The original report ID that the expenses were moved from */
     originalID?: string;
+    /** Whether the expenses were moved because only selected expenses were approved */
+    isPartialApproval?: boolean;
 };
 
 /** Model of `closed` report action */
@@ -506,6 +553,20 @@ type OriginalMessagePolicyChangeLog = {
 
     connectionName?: AllConnectionName;
     categoryName?: string;
+    vendorName?: string;
+
+    /** Categories the members can see after a category visibility change, empty when they can see all categories */
+    categoryNames?: string[];
+
+    /** Account IDs of the members whose category visibility changed, empty when it applies to everyone */
+    accountIDs?: number[];
+
+    /** Whether the members already had a category visibility restriction before the change */
+    hadRestriction?: boolean;
+
+    /** Why the category visibility changed */
+    reason?: ValueOf<typeof CONST.POLICY.CATEGORY_VISIBILITY.REASON>;
+
     taxName?: string;
     updatedField?: string;
     oldMaxExpenseAmountNoReceipt?: number;
@@ -627,6 +688,12 @@ type OriginalMessagePolicyChangeLog = {
 
     /** Tax percentage of the old tax rate linked to distance rate or category */
     oldTaxPercentage?: string;
+
+    /** Name of the new tax rate linked to a distance rate. Empty when it isn't in the workspace's tax rates, and missing from older logs, so fall back to the tax code */
+    newTaxRateName?: string;
+
+    /** Name of the old tax rate linked to a distance rate. Empty when it was deleted, and missing from older logs, so fall back to the tax code */
+    oldTaxRateName?: string;
 
     /** Name of the new tax rate (without percentage) for category default tax rate */
     newTaxName?: string;
@@ -794,6 +861,48 @@ type OriginalMessagePolicyChangeLog = {
 
     /** The approval limit before the change */
     previousLimit?: number;
+
+    /** The approver after the change, for default approver and submits-to changes */
+    approver?: PolicyChangeLogMember;
+
+    /** The approver before the change, for default approver and submits-to changes */
+    previousApprover?: PolicyChangeLogMember;
+
+    /** The members whose submits-to approver changed */
+    members?: PolicyChangeLogMember[];
+
+    /** Whether the members now submit to the workspace default approver */
+    isDefaultApprover?: boolean;
+
+    /** Whether the members submitted to the workspace default approver before the change */
+    wasDefaultApprover?: boolean;
+
+    /** The approvers whose forwards-to approver changed */
+    approvers?: PolicyChangeLogMember[];
+
+    /** The member reports are forwarded to after the change */
+    forwardsTo?: PolicyChangeLogMember;
+
+    /** The member reports were forwarded to before the change */
+    previousForwardsTo?: PolicyChangeLogMember;
+
+    /** Name of the business bank account after the change */
+    bankAccountName?: string;
+
+    /** Masked number of the business bank account after the change */
+    maskedBankAccountNumber?: string;
+
+    /** Name of the business bank account before the change */
+    oldBankAccountName?: string;
+
+    /** Masked number of the business bank account before the change */
+    oldMaskedBankAccountNumber?: string;
+
+    /** Company address after the change */
+    newAddress?: Partial<CompanyAddress>;
+
+    /** Company address before the change, null when there was none */
+    oldAddress?: Partial<CompanyAddress> | null;
 };
 
 /** Amount operators for spend rules */
@@ -958,8 +1067,8 @@ type OriginalMessagePolicyChangeCopyLog = {
 
 /** Model of `join policy` report action */
 type OriginalMessageJoinPolicy = {
-    /** What was the invited user decision */
-    choice: JoinWorkspaceResolution;
+    /** What was the invited user decision, empty while the request is pending */
+    choice: JoinWorkspaceResolution | '';
 
     /** ID of the affected policy */
     policyID: string;
@@ -1109,6 +1218,9 @@ type PolicyRulesModifiedFields = {
     /** The value that the description was changed to (display key, mapped from "comment") */
     description?: string;
 
+    /** The amount the rule set, which the backend sends already formatted for display */
+    amount?: string;
+
     billable?: boolean;
     reimbursable?: boolean;
     tax?: {
@@ -1116,6 +1228,18 @@ type PolicyRulesModifiedFields = {
         // eslint-disable-next-line @typescript-eslint/naming-convention
         field_id_TAX: PolicyRuleTaxRate;
     };
+
+    /** The vendor the rule set */
+    vendor?: RulesModifiedVendor;
+};
+
+/** A vendor written by a rule */
+type RulesModifiedVendor = {
+    /** The ID of the vendor in the accounting integration */
+    externalID: string;
+
+    /** The display name of the vendor, empty when it is no longer in the integration's vendor list */
+    name?: string;
 };
 
 /** Personal rules modified fields. Each member holds the new value the rule wrote, not the current one */
@@ -1130,6 +1254,9 @@ type PersonalRulesModifiedFields = {
     /** The value that the description was changed to (display key, mapped from "comment") */
     description?: string;
 
+    /** The amount the rule set, which the backend sends already formatted for display */
+    amount?: string;
+
     billable?: boolean;
     reimbursable?: boolean;
     tax?: {
@@ -1137,6 +1264,9 @@ type PersonalRulesModifiedFields = {
         // eslint-disable-next-line @typescript-eslint/naming-convention
         field_id_TAX: PolicyRuleTaxRate;
     };
+
+    /** The vendor the rule set */
+    vendor?: RulesModifiedVendor;
 
     reportName?: string;
 };
@@ -1147,10 +1277,31 @@ type OriginalMessageTravelUpdate = Reservation & UpdateOperationType;
 /** Travel update operation type */
 type UpdateOperationType = {
     operation: ValueOf<typeof CONST.TRAVEL.UPDATE_OPERATION_TYPE>;
+
+    /** Spotnana PNR ID of the booking the update is about */
+    pnrID?: string;
+
+    /** Spotnana trip ID the booking belongs to */
+    tripID?: string;
+
+    /** In flight updates, the airline ticket number */
+    ticketNumber?: string;
+
+    /** In flight exchanges, the ticket number the new ticket replaced */
+    previousTicketNumber?: string;
+
+    /** In flight ticket charges and refunds, the signed amount of the ticket in cents */
+    amount?: number;
+
+    /** ISO 4217 currency code of `amount` */
+    currency?: string;
 };
 
 /** Model of the `deleted transaction` report action */
 type OriginalMessageDeletedTransaction = {
+    /** The deleted transaction. Its IOU action is removed once the delete is confirmed, so this is what still names it. */
+    transactionID?: string;
+
     /** The merchant of the transaction */
     merchant?: string;
 
@@ -1252,6 +1403,21 @@ type OriginalMessageMovedTransaction = {
     reasoning?: string;
 };
 
+/** Model of MERGED_REPORTS report action */
+type OriginalMessageMergedReports = {
+    /** Reports merged into this report, with their names at merge time because the merge deletes them */
+    sourceReports: Array<{
+        /** ID of a report the merge deleted, so it no longer resolves to a report in Onyx */
+        reportID: string;
+
+        /** Name the report had at merge time, kept here because the merge deletes the report. Empty for a report with no stored name */
+        reportName: string;
+    }>;
+
+    /** Number of expenses the merge moved into this report */
+    movedTransactionCount: number;
+};
+
 /** Model of `moved` report action */
 type OriginalMessageMoved = {
     /** ID of the old policy */
@@ -1296,6 +1462,12 @@ type OriginalMessageMarkedReimbursed = {
 
 /** Model of `reimbursed` report action */
 type OriginalMessageReimbursed = {
+    /** Accounts the payment message is actionable for, supplied by Auth. */
+    actionableForAccountIDs?: number[];
+
+    /** ID of the payment entry. The IOU pay action of the same payment carries the same ID. */
+    entryID?: number;
+
     /** Whether this action was created from NewDot */
     isNewDot?: boolean;
 
@@ -1430,6 +1602,9 @@ type OriginalMessageExportIntegration = {
      */
     reimbursableUrls?: string[];
 
+    /** Whether every record that the URLs link to already existed in the integration, so the export created none */
+    didReuseExistingRecords?: boolean;
+
     /**
      * A list of URLs to the Travel Billing Journal Entry records.
      * The key keeps the legacy spelling because it is stored in existing report actions.
@@ -1504,6 +1679,23 @@ type OriginalMessageIntegrationSyncFailed = {
 };
 
 /**
+ * Original message for EXPORT_FAILED actions.
+ */
+type OriginalMessageExportFailed = {
+    /** The workspace whose reports are failing to export */
+    policyID: string;
+
+    /** How many of the workspace's reports are currently failing to export */
+    failedReportCount: number;
+
+    /** The failed reports to view or re-export, capped server-side */
+    failedReportIDs?: number[];
+
+    /** Whether retries must be started from the individual reports */
+    isManualRetryOnly?: boolean;
+};
+
+/**
  * Original message for broken Concierge company card connection
  */
 type OriginalMessageCompanyCardConnectionBroken = {
@@ -1512,6 +1704,35 @@ type OriginalMessageCompanyCardConnectionBroken = {
 
     /** The feed name for which the company card connection was broken */
     feedName: string;
+
+    /** The feed's bank, used as the feed name when the feed has no custom name */
+    bank?: CompanyCardFeedWithNumber;
+};
+
+/**
+ * Original message for an upcoming company card consent expiration
+ */
+type OriginalMessageCompanyCardConsentExpiring = {
+    /** The policy ID that owns the card feed */
+    policyID?: string;
+
+    /** The feed's internal name */
+    bank?: CompanyCardFeedWithNumber;
+
+    /** The feed's custom name, or its internal name when the feed has no custom name */
+    feedName?: string;
+
+    /** The admin who can renew consent, mentioned at the start of the warning */
+    mentionedAccountIDs?: number[];
+
+    /** Unix timestamp for the consent period that created this warning */
+    consentGrantedAt?: number;
+
+    /** Unix timestamp for the expected consent expiration */
+    consentExpiresAt?: number;
+
+    /** Number of days before expiry when this warning was delivered */
+    warningDaysBeforeExpiry?: number;
 };
 
 /**
@@ -1547,6 +1768,9 @@ type OriginalMessageCommuterExclusion = {
 type OriginalMessageDEWFailed = {
     /** The error message */
     message: string;
+
+    /** The original submit or approve attempt, when the caller supplied an action ID. */
+    attemptReportActionID?: string;
 
     automaticAction?: boolean;
 
@@ -1670,6 +1894,11 @@ type OriginalMessageDelegateSubmit = {
 type OriginalMessageActionableCard3DSTransactionApproval = TransactionPending3DSReview;
 
 /**
+ * Declined transaction data needed to tell the user it awaits their fraud review.
+ */
+type OriginalMessageActionableCardFraudTransactionApproval = TransactionPendingFraudReview;
+
+/**
  * Model of settlement account locked report action
  */
 type OriginalMessageSettlementAccountLocked = {
@@ -1756,6 +1985,7 @@ type OriginalMessageAgentPromptUpdated = {
 type OriginalMessageMap = {
     [CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_ADD_PAYMENT_CARD]: OriginalMessageAddPaymentCard;
     [CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_CARD_3DS_TRANSACTION_APPROVAL]: OriginalMessageActionableCard3DSTransactionApproval;
+    [CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_CARD_FRAUD_TRANSACTION_APPROVAL]: OriginalMessageActionableCardFraudTransactionApproval;
     [CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_CARD_FRAUD_ALERT]: OriginalMessageCardFraudAlert;
     [CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_JOIN_REQUEST]: OriginalMessageJoinPolicy;
     [CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_MENTION_WHISPER]: OriginalMessageActionableMentionWhisper;
@@ -1794,6 +2024,7 @@ type OriginalMessageMap = {
     [CONST.REPORT.ACTIONS.TYPE.MARKED_REIMBURSED]: OriginalMessageMarkedReimbursed;
     [CONST.REPORT.ACTIONS.TYPE.MERGED_WITH_CASH_TRANSACTION]: never;
     [CONST.REPORT.ACTIONS.TYPE.MERGED_EXPENSE_DELETED]: never;
+    [CONST.REPORT.ACTIONS.TYPE.MERGED_REPORTS]: OriginalMessageMergedReports;
     [CONST.REPORT.ACTIONS.TYPE.MODIFIED_EXPENSE]: OriginalMessageModifiedExpense;
     [CONST.REPORT.ACTIONS.TYPE.CONCIERGE_AUTO_MATCH_VENDOR]: OriginalMessageConciergeAutoMatchVendor;
     [CONST.REPORT.ACTIONS.TYPE.CONCIERGE_AUTO_SELECT_DISTANCE_RATE]: OriginalMessageConciergeAutoSelectDistanceRate;
@@ -1807,6 +2038,10 @@ type OriginalMessageMap = {
     [CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_ACCOUNT_CHANGED]: never;
     [CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_DEQUEUED]: OriginalMessageReimbursementDequeued;
     [CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_DELAYED]: never;
+    [CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_DEPOSIT_FAILED]: never;
+    [CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_HELD]: never;
+    [CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_REFUNDED]: never;
+    [CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_RELEASED]: never;
     [CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_QUEUED]: OriginalMessageReimbursementQueued;
     [CONST.REPORT.ACTIONS.TYPE.REMOVED_FROM_APPROVAL_CHAIN]: OriginalMessageRemovedFromApprovalChain;
     [CONST.REPORT.ACTIONS.TYPE.DEMOTED_FROM_WORKSPACE]: OriginalMessageDemotedFromWorkspace;
@@ -1850,6 +2085,7 @@ type OriginalMessageMap = {
     [CONST.REPORT.ACTIONS.TYPE.PERSONAL_CARD_CONNECTION_BROKEN]: OriginalPersonalCard;
     [CONST.REPORT.ACTIONS.TYPE.PERSONAL_CARD_CONNECTION_BROKEN_30_DAYS]: OriginalPersonalCard;
     [CONST.REPORT.ACTIONS.TYPE.INTEGRATION_SYNC_FAILED]: OriginalMessageIntegrationSyncFailed;
+    [CONST.REPORT.ACTIONS.TYPE.EXPORT_FAILED]: OriginalMessageExportFailed;
     [CONST.REPORT.ACTIONS.TYPE.DELETED_TRANSACTION]: OriginalMessageDeletedTransaction;
     [CONST.REPORT.ACTIONS.TYPE.UNDELETED_TRANSACTION]: OriginalMessageUnreportedTransaction;
     [CONST.REPORT.ACTIONS.TYPE.DEW_SUBMIT_FAILED]: OriginalMessageDEWFailed;
@@ -1859,6 +2095,7 @@ type OriginalMessageMap = {
     [CONST.REPORT.ACTIONS.TYPE.CONCIERGE_AUTO_MAP_MCC_GROUPS]: OriginalMessageConciergeAutoMapMccGroups;
     [CONST.REPORT.ACTIONS.TYPE.COMPANY_CARD_CONNECTION_BROKEN]: OriginalMessageCompanyCardConnectionBroken;
     [CONST.REPORT.ACTIONS.TYPE.COMPANY_CARD_CONNECTION_BROKEN_30_DAYS]: OriginalMessageCompanyCardConnectionBroken;
+    [CONST.REPORT.ACTIONS.TYPE.COMPANY_CARD_CONSENT_EXPIRING]: OriginalMessageCompanyCardConsentExpiring;
     [CONST.REPORT.ACTIONS.TYPE.COMMUTER_EXCLUSION]: OriginalMessageCommuterExclusion;
     [CONST.REPORT.ACTIONS.TYPE.PLAID_BALANCE_FAILURE]: OriginalMessagePlaidBalanceFailure;
     [CONST.REPORT.ACTIONS.TYPE.RETRACTED]: never;
@@ -1886,10 +2123,11 @@ type OriginalMessageMap = {
         [CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_EMPLOYEE_OFFICE_LOCATION]: OriginalMessageEmployeeOfficeLocationChangeLog;
     } & Record<ValueOf<typeof CONST.REPORT.ACTIONS.TYPE.ROOM_CHANGE_LOG>, OriginalMessageChangeLog>;
 
-type OriginalMessage<T extends ReportActionName> = T extends keyof OriginalMessageMap ? OriginalMessageMap[T] : never;
+type OriginalMessage<T extends ReportActionName> = T extends keyof OriginalMessageMap ? OriginalMessageBase & OriginalMessageMap[T] : never;
 
 export default OriginalMessage;
 export type {
+    RulesModifiedVendor,
     DecisionName,
     OriginalMessageIOU,
     OriginalMessageReportPreview,
@@ -1899,15 +2137,10 @@ export type {
     Decision,
     PolicyRulesModifiedFields,
     PersonalRulesModifiedFields,
-    OriginalMessageChangeLog,
     JoinWorkspaceResolution,
     OriginalMessageModifiedExpense,
     OriginalMessageExportIntegration,
-    OriginalMessageChangePolicy,
-    OriginalMessageMovedTransaction,
-    PolicyBudgetFrequency,
-    OriginalMessageMarkedReimbursed,
+    OriginalMessageMergedReports,
     OriginalMessageReimbursed,
     OriginalMessageSettlementAccountLocked,
-    ViolationsSnapshot,
 };

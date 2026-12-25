@@ -2,10 +2,13 @@ import type CONST from '@src/CONST';
 import type ONYXKEYS from '@src/ONYXKEYS';
 import type CollectionDataSet from '@src/types/utils/CollectionDataSet';
 
+import type {OnyxCollection} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
 import type * as OnyxCommon from './OnyxCommon';
 import type {AutoReportingOffset, PolicyReportField} from './Policy';
+import type WiseQuote from './WiseQuote';
+import type {WiseQuoteError, WiseQuoteRequest} from './WiseQuote';
 
 /** Preference that defines how regular the chat notifications are sent to the user */
 type NotificationPreference = ValueOf<typeof CONST.REPORT.NOTIFICATION_PREFERENCE>;
@@ -51,9 +54,14 @@ type InvoiceReceiverType = InvoiceReceiver['type'];
 /** Record of report participants, indexed by their accountID */
 type Participants = Record<number, Participant>;
 
-/** Report next step */
+/**
+ * Report next step
+ */
 type ReportNextStep = {
+    /** Message key */
     messageKey: ValueOf<typeof CONST.NEXT_STEP.MESSAGE_KEY>;
+
+    /** Icon */
     icon: ValueOf<typeof CONST.NEXT_STEP.ICONS>;
 
     /** The account ID of the user who is required to take action. This could be -1 which translates to "an admin" */
@@ -79,11 +87,22 @@ type ReportNextStep = {
         timeZone?: string;
     };
 
+    /** Currency the submitter's deposit account must use for direct reimbursement, named in the waitingForSubmitterAccount copy */
+    requiredDepositCurrency?: string;
+
+    /** Whether paying from the workspace reimbursement account sends this report through a global provider */
+    requiresGlobalReimbursement?: boolean;
+
+    /** Currency the submitter receives the reimbursement in */
+    depositCurrency?: string;
+
     /** The fill color of the icon */
     iconFill?: string;
 
-    /** Currency the submitter's deposit account must use for direct reimbursement, named in the waitingForSubmitterAccount copy */
-    requiredDepositCurrency?: string;
+    /** Only set while the report waits for final approval or payment on a workspace that auto-exports */
+    autoExport?: {
+        messageKey: ValueOf<typeof CONST.NEXT_STEP.AUTO_EXPORT_MESSAGE_KEY>;
+    } | null;
 };
 
 /** Model of report data */
@@ -127,6 +146,15 @@ type Report = OnyxCommon.OnyxValueWithOfflineFeedback<
 
         /** Comma separated IDs of the report's settled withdrawals, in ascending order */
         withdrawalIDs?: string;
+
+        /** Wise's latest price for paying this cross-currency report, shown for the admin to confirm before Pay */
+        wiseQuote?: WiseQuote;
+
+        /** The payment `wiseQuote` was asked for */
+        wiseQuoteRequest?: WiseQuoteRequest;
+
+        /** Why Wise refused the last quote asked for. Cleared when a new quote is asked for */
+        wiseQuoteError?: WiseQuoteError;
 
         chatType?: ValueOf<typeof CONST.REPORT.CHAT_TYPE>;
 
@@ -187,6 +215,12 @@ type Report = OnyxCommon.OnyxValueWithOfflineFeedback<
 
         /** Invoice room receiver data */
         invoiceReceiver?: InvoiceReceiver;
+
+        /** Whether the receiver must not see this invoice, because they pay it through its linked bill */
+        isHiddenForBillReceiver?: boolean;
+
+        /** Whether the current user must act on this report, like an invoice sender who must add a bank account before a payment can finish */
+        isAwaitingActionFromCurrentUser?: boolean;
 
         /** Number of transactions in the report */
         transactionCount?: number;
@@ -253,6 +287,12 @@ type Report = OnyxCommon.OnyxValueWithOfflineFeedback<
         hasReportBeenRetracted?: boolean;
         hasReportBeenReopened?: boolean;
 
+        /**
+         * Accounts that have approved the report in the current approval round.
+         * Only sends on SUBMITTED expense reports.
+         */
+        approvedAccountIDs?: number[];
+
         /** Whether the report has been exported to integration */
         isExportedToIntegration?: boolean;
 
@@ -283,6 +323,21 @@ type Report = OnyxCommon.OnyxValueWithOfflineFeedback<
 /** Collection of reports, indexed by report_{reportID} */
 type ReportCollectionDataSet = CollectionDataSet<typeof ONYXKEYS.COLLECTION.REPORT>;
 
+/** The open and submitted workspace expense reports, grouped by the ID of the policy they belong to */
+type OutstandingReportsByPolicyID = Record<string, OnyxCollection<Report>>;
+
 export default Report;
 
-export type {NotificationPreference, RoomVisibility, WriteCapability, Note, ReportCollectionDataSet, Participant, Participants, InvoiceReceiver, InvoiceReceiverType, ReportNextStep};
+export type {
+    NotificationPreference,
+    RoomVisibility,
+    WriteCapability,
+    Note,
+    ReportCollectionDataSet,
+    Participant,
+    Participants,
+    InvoiceReceiver,
+    InvoiceReceiverType,
+    ReportNextStep,
+    OutstandingReportsByPolicyID,
+};

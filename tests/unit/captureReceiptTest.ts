@@ -1,3 +1,4 @@
+import cameraPlatformConfigIOS from '@libs/cameraCapture/platformConfig/index.ios';
 import type CapturedPhoto from '@libs/cameraCapture/types';
 
 import captureReceiptIOS from '@pages/iou/request/step/IOURequestStepScan/captureReceipt/index.ios';
@@ -37,9 +38,20 @@ describe('captureReceipt', () => {
             // When the receipt is captured
             captureReceiptIOS(camera, photoOutput, BASE_OPTIONS);
 
-            // Then it is a full photo with no shutter sound
+            // Then it is a full photo with no shutter sound, taken from one lens
             expect(mockCaptureSnapshotToPath).not.toHaveBeenCalled();
-            expect(getSettings()).toEqual({flashMode: 'off', enableShutterSound: false});
+            expect(getSettings()).toEqual({flashMode: 'off', enableShutterSound: false, enableVirtualDeviceFusion: false});
+        });
+
+        it('uses the settings the camera prepared for a plain portrait scan', () => {
+            // Given the settings iOS prepares ahead of time, which it only reuses for an identical capture
+            const preparedSettings = cameraPlatformConfigIOS.preparedPhotoSettings?.at(0);
+
+            // When a plain portrait scan is captured, since it's the most common scan and the one iOS prepares for
+            captureReceiptIOS(camera, photoOutput, BASE_OPTIONS);
+
+            // Then its settings match, so the most common scan takes the prepared, faster path
+            expect(getSettings()).toEqual(preparedSettings);
         });
 
         it('plays the shutter sound for flash and landscape photos unless the phone is muted', () => {
@@ -53,9 +65,9 @@ describe('captureReceipt', () => {
             const mutedSettings = getSettings();
 
             // Then the sound follows the mute switch, as v4's takePhoto did
-            expect(flashSettings).toEqual({flashMode: 'on', enableShutterSound: true});
-            expect(landscapeSettings).toEqual({flashMode: 'off', enableShutterSound: true});
-            expect(mutedSettings).toEqual({flashMode: 'on', enableShutterSound: false});
+            expect(flashSettings).toEqual({flashMode: 'on', enableShutterSound: true, enableVirtualDeviceFusion: false});
+            expect(landscapeSettings).toEqual({flashMode: 'off', enableShutterSound: true, enableVirtualDeviceFusion: false});
+            expect(mutedSettings).toEqual({flashMode: 'on', enableShutterSound: false, enableVirtualDeviceFusion: false});
         });
     });
 
@@ -84,7 +96,20 @@ describe('captureReceipt', () => {
 
             // Then the fast snapshot is used, written into the receipts folder
             expect(mockCapturePhotoToPath).not.toHaveBeenCalled();
-            expect(mockCaptureSnapshotToPath).toHaveBeenCalledWith(camera, expect.stringMatching(/^\/receipts\/receipt_\d+_\d+\.jpg$/));
+            expect(mockCaptureSnapshotToPath).toHaveBeenCalledWith(camera, expect.stringMatching(/^\/receipts\/receipt_\d+_\d+\.jpg$/), undefined);
+        });
+
+        it('hands the image transform to both the snapshot and the photo', () => {
+            // Given a transform that crops the receipt before it is saved
+            const transformImage = jest.fn();
+
+            // When a snapshot and then a flash photo are captured with it
+            captureReceiptAndroid(camera, photoOutput, {...BASE_OPTIONS, transformImage});
+            captureReceiptAndroid(camera, photoOutput, {...BASE_OPTIONS, flash: true, transformImage});
+
+            // Then both paths run it, so the saved receipt is cropped whichever way it was taken
+            expect(mockCaptureSnapshotToPath.mock.calls.at(-1)?.at(2)).toBe(transformImage);
+            expect(mockCapturePhotoToPath.mock.calls.at(-1)?.at(4)).toBe(transformImage);
         });
 
         it('takes a snapshot for a flash scan when the torch lights the preview', () => {

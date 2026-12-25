@@ -12,8 +12,12 @@ import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
 import ONYXKEYS from '@src/ONYXKEYS';
 
-import React from 'react';
+import type {ViewProps} from 'react-native';
+
+import React, {Children, isValidElement} from 'react';
+import {StyleSheet} from 'react-native';
 import Onyx from 'react-native-onyx';
+import {useSafeAreaFrame} from 'react-native-safe-area-context';
 
 import {translateLocal} from '../../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../../utils/waitForBatchedUpdatesWithAct';
@@ -32,16 +36,17 @@ jest.mock('@components/Modal/ReanimatedModal', () => ({
 
 // Rendered without a NavigationContainer on purpose: the global modal stack sits above NavigationRoot, so the
 // wrapper has to render and confirm without a navigator, as it does in the app
-async function renderWrapper({closeModal, shouldCloseOnConfirm}: {closeModal: jest.Mock; shouldCloseOnConfirm?: boolean}) {
+async function renderWrapper({closeModal, shouldCloseOnConfirm, portraitMaxHeightRatio}: {closeModal: jest.Mock; shouldCloseOnConfirm?: boolean; portraitMaxHeightRatio?: number}) {
     render(
         <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
             <FeatureTrainingModalWrapper
                 closeModal={closeModal}
                 resolveModal={jest.fn()}
                 shouldCloseOnConfirm={shouldCloseOnConfirm}
+                portraitMaxHeightRatio={portraitMaxHeightRatio}
             >
                 <FeatureTraining.Body>
-                    <FeatureTraining.ConfirmButton>{translateLocal('common.buttonConfirm')}</FeatureTraining.ConfirmButton>
+                    <FeatureTraining.ConfirmButton sentryLabel={CONST.SENTRY_LABEL.TEST.LABEL}>{translateLocal('common.buttonConfirm')}</FeatureTraining.ConfirmButton>
                 </FeatureTraining.Body>
             </FeatureTrainingModalWrapper>
         </ComposeProviders>,
@@ -62,6 +67,25 @@ describe('FeatureTrainingModalWrapper', () => {
 
     beforeEach(() => {
         mockReanimatedModalProps = undefined;
+    });
+
+    it('keeps the backdrop reachable when a portrait sheet has a height limit', async () => {
+        // Given a narrow portrait viewport where a full-height sheet would cover the backdrop
+        const frame = {x: 0, y: 0, width: 390, height: 600};
+        const portraitMaxHeightRatio = CONST.MODAL_MAX_HEIGHT_TO_WINDOW_HEIGHT_RATIO;
+
+        await jest.mocked(useSafeAreaFrame).withImplementation(
+            () => frame,
+            async () => {
+                // When the modal opens with a portrait height limit
+                await renderWrapper({closeModal: jest.fn(), portraitMaxHeightRatio});
+
+                // Then the sheet itself is capped so it can't cover the whole viewport
+                const [container] = Children.toArray(mockReanimatedModalProps?.children);
+                const containerStyle = isValidElement<ViewProps>(container) ? StyleSheet.flatten(container.props.style) : undefined;
+                expect(containerStyle).toMatchObject({maxHeight: frame.height * portraitMaxHeightRatio});
+            },
+        );
     });
 
     it('takes its entry off the stack only once, even if the user confirms twice', async () => {

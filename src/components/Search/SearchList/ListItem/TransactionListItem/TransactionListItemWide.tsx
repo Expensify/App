@@ -1,12 +1,12 @@
 import {useEditingCellState} from '@components/EditableCell';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import PressableWithFeedback from '@components/Pressable/PressableWithFeedback';
-import type {TransactionListItemType} from '@components/Search/SearchList/ListItem/types';
+import {PinnedGroupBackgroundContext} from '@components/Search/PinnedColumnsContext';
 import {useRowSelection} from '@components/Search/SearchSelectionProvider';
-import type {ListItem} from '@components/SelectionList/types';
 import TransactionItemRow from '@components/TransactionItemRow';
 
 import useCopyableTextRowPress, {isPressStartOnCopyableText} from '@hooks/useCopyableTextRowPress';
+import useExpenseTableEditMode from '@hooks/useExpenseTableEditMode';
 import useLayoutSpacing from '@hooks/useLayoutSpacing';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useSyncFocus from '@hooks/useSyncFocus';
@@ -25,7 +25,9 @@ import React, {useEffect, useRef, useState} from 'react';
 
 import type {TransactionListItemWideProps} from './types';
 
-function TransactionListItemWide<TItem extends ListItem>({
+import getSelectableRowAccessibilityState from './getSelectableRowAccessibilityState';
+
+function TransactionListItemWide({
     item,
     isDeletedTransaction,
     isFocused,
@@ -44,7 +46,6 @@ function TransactionListItemWide<TItem extends ListItem>({
     transactionViolations,
     handleActionButtonPress,
     shouldDisableActionPointerEvents,
-    transactionPreviewData,
     reportActions,
     policyCategories,
     policyTagLists,
@@ -53,7 +54,7 @@ function TransactionListItemWide<TItem extends ListItem>({
     isAttendeesEnabledForMovingPolicy,
     currentSearchHash,
     chatReport,
-}: TransactionListItemWideProps<TItem>) {
+}: TransactionListItemWideProps) {
     const styles = useThemeStyles();
     const {pageGutterMargin} = useLayoutSpacing();
     const theme = useTheme();
@@ -63,10 +64,11 @@ function TransactionListItemWide<TItem extends ListItem>({
         useCopyableTextRowPress();
     useSyncFocus(pressableRef, !!isFocused, shouldSyncFocus);
 
-    const transactionItem = item as unknown as TransactionListItemType;
+    const transactionItem = item;
     const {isSelected} = useRowSelection(item.keyForList, transactionItem.selectionGroupKey);
 
     const {isEditingCell, wasRecentlyEditingCell} = useEditingCellState();
+    const {isActive: isTableEditActive} = useExpenseTableEditMode();
     const [shouldDisableHoverStyle, setShouldDisableHoverStyle] = useState(false);
 
     // When a popover is opened during inline editing, onHoverOut never fires after editing ends, leaving the hover style stuck.
@@ -111,7 +113,8 @@ function TransactionListItemWide<TItem extends ListItem>({
             return;
         }
         // react-native-web fires onPress on Space for role="button" elements; suppress it while a cell is being edited.
-        if (isEditingCell) {
+        // In table edit mode every row is a form, so a row press never opens the expense.
+        if (isEditingCell || isTableEditActive) {
             return;
         }
         // A deleted transaction has no report to open, so a row press toggles its selection instead of dead-ending in navigation.
@@ -121,7 +124,7 @@ function TransactionListItemWide<TItem extends ListItem>({
             }
             return;
         }
-        onSelectRow(item, transactionPreviewData, event);
+        onSelectRow(item, true, event);
     };
 
     const handleOnMouseDown = (e?: React.MouseEvent) => {
@@ -129,7 +132,8 @@ function TransactionListItemWide<TItem extends ListItem>({
         const isCopyableTarget = markMouseDownOnCopyableText(e?.target);
 
         // Skip preventDefault when editing so the browser naturally blurs the input (triggering save/cancel).
-        if (!isEditingCell && !isCopyableTarget) {
+        // In table edit mode the press may land on an editor, which needs the mousedown to take focus.
+        if (!isEditingCell && !isTableEditActive && !isCopyableTarget) {
             e?.preventDefault();
         }
     };
@@ -156,6 +160,14 @@ function TransactionListItemWide<TItem extends ListItem>({
         },
     ];
 
+    const canShowHoverStyle = !item.isDisabled && !shouldDisableHoverStyle;
+
+    // Shared by the row and its pinned group, so both match in every state.
+    const getRowStateBackgroundStyle = (isActive: boolean) =>
+        StyleUtils.getItemBackgroundColorStyle(isSelected, isActive, !!item.isDisabled, theme.activeComponentBG, theme.hoverComponentBG);
+    const getPinnedGroupBackground = (hovered: boolean) =>
+        getRowStateBackgroundStyle(!!isFocused || (hovered && canShowHoverStyle)).backgroundColor ?? StyleUtils.getSearchRowBackgroundStyle(isSelected).backgroundColor;
+
     return (
         <OfflineWithFeedback pendingAction={item.pendingAction}>
             <PressableWithFeedback
@@ -167,8 +179,9 @@ function TransactionListItemWide<TItem extends ListItem>({
                     onLongPressRow?.(item);
                 }}
                 onPress={handleOnPress}
-                disabled={isDisabled && !isSelected}
+                disabled={!!isDisabled && !isSelected}
                 accessibilityLabel={item.text ?? ''}
+                accessibilityState={getSelectableRowAccessibilityState(canSelectMultiple, isSelected)}
                 role={!isDeletedTransaction ? CONST.ROLE.BUTTON : 'none'}
                 isNested
                 shouldAllowTextSelection
@@ -177,15 +190,11 @@ function TransactionListItemWide<TItem extends ListItem>({
                     markTouchStartOnCopyableText(event, isPressStartOnCopyableText(event));
                 }}
                 onHoverIn={handleOnHoverIn}
-                hoverStyle={[!item.isDisabled && !shouldDisableHoverStyle && styles.hoveredComponentBG, isSelected && styles.activeComponentBG]}
+                hoverStyle={[canShowHoverStyle && styles.hoveredComponentBG, isSelected && styles.activeComponentBG]}
                 dataSet={{...COPYABLE_ROW_DATA_SET, [CONST.INNER_BOX_SHADOW_ELEMENT]: true}}
                 id={item.keyForList ?? ''}
                 sentryLabel={CONST.SENTRY_LABEL.SEARCH.TRANSACTION_LIST_ITEM}
-                style={[
-                    pressableStyle,
-                    isFocused && StyleUtils.getItemBackgroundColorStyle(isSelected, !!isFocused, !!item.isDisabled, theme.activeComponentBG, theme.hoverComponentBG),
-                    isDeletedTransaction && styles.cursorDefault,
-                ]}
+                style={[pressableStyle, isFocused && getRowStateBackgroundStyle(true), isDeletedTransaction && styles.cursorDefault]}
                 onFocus={(event) => {
                     if (shouldSuppressCopyableTextRowFocus()) {
                         return;
@@ -197,60 +206,65 @@ function TransactionListItemWide<TItem extends ListItem>({
                     styles.flex1,
                     StyleUtils.getSearchRowBackgroundStyle(isSelected),
                     styles.userSelectNone,
-                    isLastItem && [styles.tableBottomRadius, styles.overflowHidden],
+                    isLastItem && [styles.tableBottomRadius, styles.overflowClip],
                 ]}
             >
                 {({hovered}) => (
-                    <TransactionItemRow
-                        transactionItem={transactionItem}
-                        report={transactionItem.report}
-                        chatReport={chatReport}
-                        policy={rowPolicy ?? transactionItem.policy}
-                        policyCategories={policyCategories}
-                        policyTagLists={policyTagLists}
-                        shouldShowTooltip={showTooltip}
-                        onButtonPress={handleActionButtonPress}
-                        onCheckboxPress={(_transactionID, shiftKey) => onCheckboxPress?.(item, undefined, shiftKey)}
-                        shouldUseNarrowLayout={false}
-                        shouldUseFullHeightEditableCellHoverTarget
-                        shouldSkipDeferRBR
-                        isLargeScreenWidth
-                        columns={columns}
-                        isActionLoading={isLoading ?? isActionLoading}
-                        isSelected={isSelected}
-                        isDisabled={!!isDisabled}
-                        shouldDisableActionPointerEvents={shouldDisableActionPointerEvents}
-                        dateColumnSize={dateColumnSize}
-                        submittedColumnSize={submittedColumnSize}
-                        approvedColumnSize={approvedColumnSize}
-                        paidColumnSize={paidColumnSize}
-                        postedColumnSize={postedColumnSize}
-                        exportedColumnSize={exportedColumnSize}
-                        amountColumnSize={amountColumnSize}
-                        taxAmountColumnSize={taxAmountColumnSize}
-                        isActionColumnWide={transactionItem.isActionColumnWide}
-                        shouldShowCheckbox={!!canSelectMultiple}
-                        checkboxSentryLabel={CONST.SENTRY_LABEL.SEARCH.TRANSACTION_LIST_ITEM_CHECKBOX}
-                        style={[styles.ph3, isLastItem ? styles.tableBottomRadius : styles.noBorderRadius]}
-                        violations={transactionViolations}
-                        onArrowRightPress={isDeletedTransaction ? undefined : (event) => onSelectRow(item, transactionPreviewData, event)}
-                        isHover={hovered}
-                        nonPersonalAndWorkspaceCards={nonPersonalAndWorkspaceCards}
-                        reportActions={reportActions}
-                        isAttendeesEnabledForMovingPolicy={isAttendeesEnabledForMovingPolicy}
-                        onEditDate={onEditDate}
-                        onEditMerchant={onEditMerchant}
-                        onEditDescription={onEditDescription}
-                        onEditCategory={onEditCategory}
-                        onEditAmount={onEditAmount}
-                        onEditTag={onEditTag}
-                        canEditDate={canEditDate}
-                        canEditMerchant={canEditMerchant}
-                        canEditDescription={canEditDescription}
-                        canEditCategory={canEditCategory}
-                        canEditAmount={canEditAmount}
-                        canEditTag={canEditTag}
-                    />
+                    <PinnedGroupBackgroundContext.Provider value={getPinnedGroupBackground(hovered)}>
+                        <TransactionItemRow
+                            transactionItem={transactionItem}
+                            report={transactionItem.report}
+                            chatReport={chatReport}
+                            policy={rowPolicy ?? transactionItem.policy}
+                            policyCategories={policyCategories}
+                            policyTagLists={policyTagLists}
+                            shouldShowTooltip={showTooltip}
+                            onButtonPress={handleActionButtonPress}
+                            onCheckboxPress={(_transactionID, shiftKey) => onCheckboxPress?.(item, undefined, shiftKey)}
+                            shouldUseNarrowLayout={false}
+                            shouldUseFullHeightEditableCellHoverTarget
+                            shouldSkipDeferRBR
+                            isLargeScreenWidth
+                            columns={columns}
+                            isActionLoading={isLoading ?? isActionLoading}
+                            isSelected={isSelected}
+                            // Edit mode turns rows into forms, so selecting them or running their actions waits until it ends.
+                            isDisabled={!!isDisabled || isTableEditActive}
+                            shouldDisableActionPointerEvents={shouldDisableActionPointerEvents}
+                            dateColumnSize={dateColumnSize}
+                            submittedColumnSize={submittedColumnSize}
+                            approvedColumnSize={approvedColumnSize}
+                            paidColumnSize={paidColumnSize}
+                            postedColumnSize={postedColumnSize}
+                            exportedColumnSize={exportedColumnSize}
+                            amountColumnSize={amountColumnSize}
+                            taxAmountColumnSize={taxAmountColumnSize}
+                            isActionColumnWide={transactionItem.isActionColumnWide}
+                            shouldShowCheckbox={!!canSelectMultiple}
+                            checkboxSentryLabel={CONST.SENTRY_LABEL.SEARCH.TRANSACTION_LIST_ITEM_CHECKBOX}
+                            style={[styles.ph3, isLastItem ? styles.tableBottomRadius : styles.noBorderRadius]}
+                            violations={transactionViolations}
+                            onArrowRightPress={isDeletedTransaction ? undefined : (event) => onSelectRow(item, true, event)}
+                            isHover={hovered}
+                            nonPersonalAndWorkspaceCards={nonPersonalAndWorkspaceCards}
+                            reportActions={reportActions}
+                            isAttendeesEnabledForMovingPolicy={isAttendeesEnabledForMovingPolicy}
+                            onEditDate={onEditDate}
+                            onEditMerchant={onEditMerchant}
+                            onEditDescription={onEditDescription}
+                            onEditCategory={onEditCategory}
+                            onEditAmount={onEditAmount}
+                            onEditTag={onEditTag}
+                            // In edit mode Merchant and Description draft their edits, and the other editable cells turn read-only instead of writing behind the drafts.
+                            canEditDate={canEditDate && !isTableEditActive}
+                            canEditMerchant={canEditMerchant}
+                            canEditDescription={canEditDescription}
+                            canEditCategory={canEditCategory && !isTableEditActive}
+                            canEditAmount={canEditAmount && !isTableEditActive}
+                            canEditTag={canEditTag && !isTableEditActive}
+                            draftTransactionID={isTableEditActive ? transactionItem.transactionID : undefined}
+                        />
+                    </PinnedGroupBackgroundContext.Provider>
                 )}
             </PressableWithFeedback>
         </OfflineWithFeedback>

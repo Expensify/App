@@ -1,11 +1,12 @@
 import {useMemoizedLazyExpensifyIcons, useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
-import useResponsiveLayout from '@hooks/useResponsiveLayout';
+import useShouldDisplayButtonsInSeparateLine from '@hooks/useShouldDisplayButtonsInSeparateLine';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import BillingBanner from '@pages/settings/Subscription/CardSection/BillingBanner/BillingBanner';
 
 import CONST from '@src/CONST';
+import type {SentryLabel} from '@src/types/utils/SentryLabel';
 
 import React from 'react';
 import {View} from 'react-native';
@@ -20,18 +21,17 @@ type WiseGlobalReimbursementsBannerProps = {
     onDismissPress: () => void;
 
     /** Sentry labels of the "Get started" and close buttons */
-    sentryLabels: {CTA: string; DISMISS: string};
+    sentryLabels: {CTA: SentryLabel; DISMISS: SentryLabel};
 };
 
 /** The "Pay people worldwide" banner promoting Wise global reimbursements. Callers decide when it shows and what its buttons do */
 function WiseGlobalReimbursementsBanner({onGetStartedPress, onDismissPress, sentryLabels}: WiseGlobalReimbursementsBannerProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
-    const {shouldUseNarrowLayout, isInLandscapeMode} = useResponsiveLayout();
     const illustrations = useMemoizedLazyIllustrations(['EarthWithCoins']);
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['Close']);
 
-    const shouldDisplayButtonInSeparateLine = shouldUseNarrowLayout && !isInLandscapeMode;
+    const shouldDisplayButtonInSeparateLine = useShouldDisplayButtonsInSeparateLine();
 
     return (
         <BillingBanner

@@ -1,18 +1,19 @@
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useDelegateAccountID from '@hooks/useDelegateAccountID';
 import useLocalize from '@hooks/useLocalize';
+import useOneOnOneChatReportID from '@hooks/useOneOnOneChatReportID';
 import useOnyx from '@hooks/useOnyx';
 import useParticipantsPolicyTags from '@hooks/useParticipantsPolicyTags';
 import usePermissions from '@hooks/usePermissions';
-import useReportTransactions from '@hooks/useReportTransactions';
+import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
 
 import {getStringifiedGPSCoordinates} from '@libs/GPSDraftDetailsUtils';
 import {getReusableP2PReportID} from '@libs/IOUUtils';
-import {getChatReportFromMoneyRequestReport, isMoneyRequestReport as isMoneyRequestReportReportUtils} from '@libs/ReportUtils';
+import {getChatReportFromMoneyRequestReport, getParticipantsChatKey, isMoneyRequestReport as isMoneyRequestReportReportUtils} from '@libs/ReportUtils';
 import markSubmitExpenseEnd from '@libs/telemetry/markSubmitExpenseEnd';
 import {getDistanceRequestType, getIsFromGlobalCreate, getRateID, getSelectedRouteDistance, getValidWaypoints, hasAppliedCommuterExclusion} from '@libs/TransactionUtils';
 
-import {createDistanceRequest as createDistanceRequestIOUActions} from '@userActions/IOU/Split';
+import {commitDistanceRequest, planDistanceRequest} from '@userActions/IOU/Split';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -25,6 +26,8 @@ import type Transaction from '@src/types/onyx/Transaction';
 import type DeepValueOf from '@src/types/utils/DeepValueOf';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
+
+import {reportPreviewActionsSelector} from '@selectors/ReportAction';
 
 import type {CreateTransactionParams, SubmissionHandle} from './types';
 import type {TransactionTaxValues} from './utils/getTransactionTaxValues';
@@ -92,9 +95,10 @@ function useDistanceSubmission({
     const {isTrackIntentUser, isLookingAroundUser} = useSubmissionOnboardingIntent();
     const delegateAccountID = useDelegateAccountID();
     const {transactionViolationsRef} = useSubmissionViolations();
-    const reportTransactions = useReportTransactions(report?.reportID);
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
+    const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
     const [quickAction] = useOnyx(ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE);
+    const [existingTransactionDraft] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_TRANSACTION_ID}`);
     const participantsPolicyTags = useParticipantsPolicyTags(selectedParticipants);
 
     const {policyRecentlyUsedCategories, policyRecentlyUsedTags, policyRecentlyUsedCurrencies} = useSubmissionRecentlyUsedData(policy?.id);
@@ -110,11 +114,24 @@ function useDistanceSubmission({
     const currentChatReport = getChatReportFromMoneyRequestReport(report, reportDrafts?.[`${ONYXKEYS.COLLECTION.REPORT_DRAFT}${report?.chatReportID}`] ?? {});
     const moneyRequestReportID = isMoneyRequestReport ? report?.reportID : '';
     const [moneyRequestReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${moneyRequestReportID}`);
-    const firstSelectedParticipantReportID = selectedParticipantsForRequest.at(0)?.reportID;
+    const firstSelectedParticipant = selectedParticipantsForRequest.at(0);
+    const firstSelectedParticipantReportID = firstSelectedParticipant?.reportID;
     const [selectedParticipantsReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${firstSelectedParticipantReportID}`);
     const iouReportPolicyID = (moneyRequestReportID ? moneyRequestReport?.policyID : undefined) ?? currentChatReport?.policyID ?? selectedParticipantsReport?.policyID;
     const [iouReportPolicyTagList] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${iouReportPolicyID}`);
+    const [iouReportPolicyDraft] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_DRAFTS}${iouReportPolicyID}`);
     const [reusableDistanceRoutes] = useOnyx(ONYXKEYS.REUSABLE_DISTANCE_ROUTES);
+
+    // The expense goes to the chat of `report` when that chat belongs to the participant, otherwise to the participant's workspace chat
+    // or their 1:1 chat (the one getChatByParticipants finds). The report preview is looked up in that chat, so both chats' actions are read.
+    const participantOneOnOneChatReportID = useOneOnOneChatReportID(
+        firstSelectedParticipant && !firstSelectedParticipant.isPolicyExpenseChat
+            ? getParticipantsChatKey([firstSelectedParticipant.accountID ?? CONST.DEFAULT_NUMBER_ID, currentUserPersonalDetails.accountID])
+            : undefined,
+    );
+    const participantChatReportID = firstSelectedParticipant?.isPolicyExpenseChat ? firstSelectedParticipantReportID : participantOneOnOneChatReportID;
+    const [parentChatReportPreviewActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${currentChatReport?.reportID}`, {selector: reportPreviewActionsSelector});
+    const [participantChatReportPreviewActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${participantChatReportID}`, {selector: reportPreviewActionsSelector});
 
     function createTransaction({shouldHandleNavigation, writeBarrier}: CreateTransactionParams) {
         if (!transaction) {
@@ -135,18 +152,18 @@ function useDistanceSubmission({
         const optimisticChatReportID = getReusableP2PReportID(participant, transaction.reportID);
         const shouldIncludeCommuterExclusionOverrides = hasAppliedCommuterExclusion(transaction);
 
-        const {chatReportID: distanceChatReportID, transactionID: distanceTransactionID} = createDistanceRequestIOUActions({
+        const distanceRequestPlan = planDistanceRequest({
             isVendorMatchingBetaEnabled,
             getCurrencyDecimals,
-            writeBarrier,
             report,
-            moneyRequestReportTransactions: reportTransactions,
             participants: selectedParticipantsForRequest,
             optimisticChatReportID,
             currentUserLogin: currentUserPersonalDetails.login ?? '',
             currentUserAccountID: currentUserPersonalDetails.accountID,
+            currentUserPersonalDetails,
             iouType,
             existingTransaction: transaction,
+            existingTransactionDraft,
             policyParams: {
                 policy,
                 policyCategories,
@@ -178,6 +195,7 @@ function useDistanceSubmission({
                 receipt: isManualDistanceRequest || isOdometerDistanceRequest ? receiptFiles[transaction.transactionID] : undefined,
                 odometerStart: isOdometerDistanceRequest ? transaction.comment?.odometerStart : undefined,
                 odometerEnd: isOdometerDistanceRequest ? transaction.comment?.odometerEnd : undefined,
+                odometerUnit: isOdometerDistanceRequest ? (transaction.comment?.odometerUnit ?? undefined) : undefined,
                 isFromGlobalCreate: getIsFromGlobalCreate(transaction),
                 gpsCoordinates: isGPSDistanceRequest ? getStringifiedGPSCoordinates(gpsDraftDetails) : undefined,
                 distanceRequestType: getDistanceRequestType(transaction),
@@ -195,8 +213,14 @@ function useDistanceSubmission({
             formatPhoneNumber,
             participantsPolicyTags,
             rules,
+            personalDetailsByLogins: getPersonalDetailsByLogin(),
             reusableDistanceRoutes,
+            parentChatReportPreviewActions,
+            participantChatReportPreviewActions,
+            policyDraft: iouReportPolicyDraft,
         });
+        commitDistanceRequest(distanceRequestPlan, writeBarrier);
+        const {chatReportID: distanceChatReportID, transactionID: distanceTransactionID} = distanceRequestPlan;
 
         const isExpenseReport = isMoneyRequestReportReportUtils(report);
         performPostBatchCleanup({

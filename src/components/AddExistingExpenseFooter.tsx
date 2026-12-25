@@ -1,3 +1,4 @@
+import {useMentionedAccountIDToNameMap} from '@hooks/useAccountIDToNameMap';
 import useChangeTransactionsReportReports from '@hooks/useChangeTransactionsReportReports';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
@@ -5,6 +6,8 @@ import useDelegateAccountID from '@hooks/useDelegateAccountID';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
+import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
+import {usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
 import usePersonalPolicy from '@hooks/usePersonalPolicy';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useTransactionsByID from '@hooks/useTransactionsByID';
@@ -25,10 +28,11 @@ import type {OnyxEntry} from 'react-native-onyx';
 
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import React from 'react';
+import Onyx from 'react-native-onyx';
 
 import Button from './Button';
 import FormHelpMessage from './FormHelpMessage';
-import {usePersonalDetails, useSession} from './OnyxListItemProvider';
+import {useSession} from './OnyxListItemProvider';
 
 type AddExistingExpenseFooterProps = {
     /** Selected transaction IDs */
@@ -50,25 +54,22 @@ function AddExistingExpenseFooter({selectedIds, report, reportToConfirm, policy,
     const isVendorMatchingBetaEnabled = isBetaEnabledOrUnknown(CONST.BETAS.VENDOR_MATCHING);
     const isASAPSubmitBetaEnabled = isBetaEnabled(CONST.BETAS.ASAP_SUBMIT);
     const {getCurrencyDecimals, getCurrencySymbol} = useCurrencyListActions();
+    const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
     const session = useSession();
-    const personalDetails = usePersonalDetails();
+    const [personalDetails] = usePersonalDetailsByIDs(Object.keys(report?.participants ?? {}).map(Number));
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const delegateAccountID = useDelegateAccountID();
     const personalPolicy = usePersonalPolicy();
     const [transactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
-    const [policyRecentlyUsedCurrencies] = useOnyx(ONYXKEYS.RECENTLY_USED_CURRENCIES);
-    const [quickAction] = useOnyx(ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE);
     const [chatReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${report?.chatReportID}`);
-    const [policyTagList] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${policy?.id}`);
-    const [chatReportPolicyTagList] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${chatReport?.policyID}`);
     const [selfDMReportID] = useOnyx(ONYXKEYS.SELF_DM_REPORT_ID);
     const [selfDMReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(selfDMReportID)}`);
     const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
-    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     const [chatReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(report?.chatReportID)}`);
-    const [cardList] = useOnyx(ONYXKEYS.CARD_LIST);
+    const [policies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
 
     const [transactions] = useTransactionsByID(selectedIds);
+    const accountIDToName = useMentionedAccountIDToNameMap(transactions.map((t) => t.comment?.comment ?? '').join(' '));
     const reports = useChangeTransactionsReportReports(transactions, reportToConfirm?.reportID);
 
     const handleConfirm = () => {
@@ -78,7 +79,15 @@ function AddExistingExpenseFooter({selectedIds, report, reportToConfirm, policy,
         }
 
         Navigation.dismissToSuperWideRHP({
-            afterTransition: () => {
+            afterTransition: async () => {
+                const [policyRecentlyUsedCurrencies, quickAction, policyTagList, chatReportPolicyTagList, rules, cardList] = await Onyx.multiGet([
+                    ONYXKEYS.RECENTLY_USED_CURRENCIES,
+                    ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE,
+                    `${ONYXKEYS.COLLECTION.POLICY_TAGS}${policy?.id}`,
+                    `${ONYXKEYS.COLLECTION.POLICY_TAGS}${chatReport?.policyID}`,
+                    ONYXKEYS.COLLECTION.RULE,
+                    ONYXKEYS.CARD_LIST,
+                ]);
                 if (report && isIOUReport(report)) {
                     convertBulkTrackedExpensesToIOU({
                         isVendorMatchingBetaEnabled,
@@ -100,6 +109,8 @@ function AddExistingExpenseFooter({selectedIds, report, reportToConfirm, policy,
                         formatPhoneNumber,
                         rules,
                         chatReportActions,
+                        accountIDToName,
+                        currentUserPersonalDetails,
                     });
                 } else {
                     changeTransactionsReport({
@@ -111,6 +122,7 @@ function AddExistingExpenseFooter({selectedIds, report, reportToConfirm, policy,
                         currentUserPersonalDetails,
                         newReport: reportToConfirm,
                         policy,
+                        policies,
                         policyCategories,
                         policyTagList,
                         transactions,
@@ -124,6 +136,7 @@ function AddExistingExpenseFooter({selectedIds, report, reportToConfirm, policy,
                         delegateAccountID,
                         getCurrencyDecimals,
                         getCurrencySymbol,
+                        personalDetailsByLogins: getPersonalDetailsByLogin(),
                     });
                 }
             },
@@ -140,6 +153,7 @@ function AddExistingExpenseFooter({selectedIds, report, reportToConfirm, policy,
                 />
             )}
             <Button
+                sentryLabel={CONST.SENTRY_LABEL.ADD_EXISTING_EXPENSE.CONFIRM_BUTTON}
                 variant={CONST.BUTTON_VARIANT.SUCCESS}
                 size={CONST.BUTTON_SIZE.LARGE}
                 style={[styles.w100, styles.justifyContentCenter]}

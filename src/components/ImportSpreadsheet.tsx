@@ -1,7 +1,6 @@
 import useConfirmModal from '@hooks/useConfirmModal';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
-import useOnyx from '@hooks/useOnyx';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -18,12 +17,13 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {Route as Routes} from '@src/ROUTES';
 import type {FileObject} from '@src/types/utils/Attachment';
 
-import type {TupleToUnion} from 'type-fest';
+import type {ComponentRef} from 'react';
 
 import {format, isValid} from 'date-fns';
 import React, {useRef, useState} from 'react';
 import {PanResponder, PixelRatio, Platform, View} from 'react-native';
 import RNFetchBlob from 'react-native-blob-util';
+import Onyx from 'react-native-onyx';
 
 import Button from './Button';
 import DragAndDropConsumer from './DragAndDrop/Consumer';
@@ -37,6 +37,9 @@ import ScrollView from './ScrollView';
 import Text from './Text';
 
 type ImportSpreadsheetProps = {
+    /** Header title, which defaults to "Import spreadsheet" */
+    title?: string;
+
     /** The route to navigate to when the back button is pressed */
     backTo?: Routes;
 
@@ -51,29 +54,38 @@ type ImportSpreadsheetProps = {
     /** Whether the imported tag lists are appended to the existing (accounting connection) tag lists */
     isAppendingToExistingLists?: boolean;
 
+    /** Include populated columns beyond the first row, whose trailing blank cells may be omitted by the parser. Defaults to false. */
+    shouldExpandToFitData?: boolean;
+
     /** Whether an OFX/QFX bank statement can be picked alongside a spreadsheet */
     shouldAllowBankStatements?: boolean;
 
     /** Uploads a picked OFX/QFX bank statement */
     onStatementPicked?: (file: FileObject) => Promise<void>;
+
+    /** Returns the error shown when the picked file's rows (header first) are rejected, keeping the user on this page */
+    getSpreadsheetDataError?: (rows: string[][]) => TranslationPaths | undefined;
 };
 
 function ImportSpreadsheet({
+    title,
     backTo,
     goTo,
     shouldForceReplaceNavigation = false,
     isImportingMultiLevelTags,
     isAppendingToExistingLists,
+    shouldExpandToFitData = false,
     shouldAllowBankStatements,
     onStatementPicked,
+    getSpreadsheetDataError,
 }: ImportSpreadsheetProps) {
-    const [importedSpreadsheet] = useOnyx(ONYXKEYS.IMPORTED_SPREADSHEET);
     const icons = useMemoizedLazyExpensifyIcons(['SpreadsheetComputer']);
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const {showConfirmModal} = useConfirmModal();
     const [isReadingFile, setIsReadingFile] = useState(false);
     const [fileTopPosition, setFileTopPosition] = useState(0);
+    const uploadIllustrationRef = useRef<ComponentRef<typeof View>>(null);
     // We need to use isSmallScreenWidth instead of shouldUseNarrowLayout to use different copies depending on the screen size
     // eslint-disable-next-line rulesdir/prefer-shouldUseNarrowLayout-instead-of-isSmallScreenWidth
     const {isSmallScreenWidth} = useResponsiveLayout();
@@ -85,9 +97,9 @@ function ImportSpreadsheet({
         }),
     ).current;
 
-    const showUploadFileError = (title: TranslationPaths, reason: TranslationPaths) => {
+    const showUploadFileError = (errorTitle: TranslationPaths, reason: TranslationPaths) => {
         showConfirmModal({
-            title: translate(title),
+            title: translate(errorTitle),
             prompt: translate(reason),
             confirmText: translate('common.close'),
             shouldShowCancelButton: false,
@@ -121,12 +133,13 @@ function ImportSpreadsheet({
         return true;
     };
 
-    const readFile = (file: File) => {
-        if (!validateFile(file)) {
+    const readFile = (file: FileObject) => {
+        if (!validateFile(file) || typeof file.name !== 'string') {
             return;
         }
 
-        const {fileExtension} = splitExtensionFromFileName(file?.name ?? '');
+        const fileName = file.name;
+        const {fileExtension} = splitExtensionFromFileName(fileName);
         const statementExtensions: readonly string[] = CONST.OFX_STATEMENT_EXTENSIONS;
 
         // A statement carries its own columns, so the backend parses it and the column mapping step is skipped.
@@ -142,14 +155,14 @@ function ImportSpreadsheet({
             return;
         }
 
-        let fileURI = file.uri ?? URL.createObjectURL(file);
+        let fileURI = file.uri ?? (file instanceof Blob ? URL.createObjectURL(file) : undefined);
         if (!fileURI) {
             return;
         }
         if (Platform.OS === 'ios') {
             fileURI = fileURI.replaceAll(/^.*\/Documents\//g, `${RNFetchBlob.fs.dirs.DocumentDir}/`);
         }
-        const shouldReadAsText = CONST.TEXT_SPREADSHEET_EXTENSIONS.includes(fileExtension as TupleToUnion<typeof CONST.TEXT_SPREADSHEET_EXTENSIONS>);
+        const shouldReadAsText = CONST.TEXT_SPREADSHEET_EXTENSIONS.some((extension) => extension === fileExtension);
 
         setIsReadingFile(true);
 
@@ -165,17 +178,18 @@ function ImportSpreadsheet({
                     }
                     // cellDates is only set on the binary read: it turns date-formatted cells into Date objects instead of Excel serial
                     // numbers. The text read above keeps raw: true so CSV values are passed through untouched.
+                    // Only the first worksheet is imported, so avoid parsing unused worksheets in large workbooks.
                     return fetch(fileURI)
                         .then((data) => {
                             return data.arrayBuffer();
                         })
-                        .then((arrayBuffer) => XLSX.read(new Uint8Array(arrayBuffer), {type: 'buffer', raw: true, cellDates: true}));
+                        .then((arrayBuffer) => XLSX.read(new Uint8Array(arrayBuffer), {type: 'buffer', raw: true, cellDates: true, sheets: 0}));
                 };
                 readWorkbook()
-                    .then((workbook) => {
+                    .then(async (workbook) => {
                         const worksheet = workbook.Sheets[workbook.SheetNames[0]];
                         // Use raw: true to preserve original string values from CSV (especially dates)
-                        const data = XLSX.utils.sheet_to_json(worksheet, {header: 1, blankrows: false, raw: true}) as string[][] | unknown[][];
+                        const data = XLSX.utils.sheet_to_json<unknown[]>(worksheet, {header: 1, blankrows: false, raw: true});
                         const formattedSpreadsheetData = data.map((row) =>
                             row.map((cell) => {
                                 if (cell == null) {
@@ -193,18 +207,24 @@ function ImportSpreadsheet({
                                 return JSON.stringify(cell);
                             }),
                         );
+                        const dataError = getSpreadsheetDataError?.(formattedSpreadsheetData);
+                        if (dataError) {
+                            showUploadFileError('spreadsheet.importFailedTitle', dataError);
+                            return;
+                        }
+                        const importedSpreadsheet = await Onyx.get(ONYXKEYS.IMPORTED_SPREADSHEET);
                         return setSpreadsheetData(
                             formattedSpreadsheetData,
                             fileURI,
                             file.type,
-                            file.name,
+                            fileName,
                             isImportingMultiLevelTags ?? false,
                             importedSpreadsheet?.importTransactionSettings,
                             isAppendingToExistingLists,
-                        );
-                    })
-                    .then(() => {
-                        Navigation.navigate(goTo, {forceReplace: shouldForceReplaceNavigation});
+                            shouldExpandToFitData,
+                        ).then(() => {
+                            Navigation.navigate(goTo, {forceReplace: shouldForceReplaceNavigation});
+                        });
                     })
                     .catch(() => {
                         showUploadFileError('spreadsheet.importFailedTitle', 'spreadsheet.invalidFileMessage');
@@ -238,7 +258,16 @@ function ImportSpreadsheet({
 
     const desktopView = (
         <>
-            <View onLayout={({nativeEvent}) => setFileTopPosition(PixelRatio.roundToNearestPixel((nativeEvent.layout as DOMRect).top))}>
+            <View
+                ref={uploadIllustrationRef}
+                onLayout={() => {
+                    // The drop overlay places its image at this view's viewport position, so it doesn't jump when a drag starts
+                    const top = uploadIllustrationRef.current?.getBoundingClientRect().top;
+                    if (top !== undefined) {
+                        setFileTopPosition(PixelRatio.roundToNearestPixel(top));
+                    }
+                }}
+            >
                 <ImageSVG
                     src={icons.SpreadsheetComputer}
                     contentFit="contain"
@@ -259,6 +288,7 @@ function ImportSpreadsheet({
             <FilePicker acceptableFileTypes={acceptableFileTypes}>
                 {({openPicker}) => (
                     <Button
+                        sentryLabel={CONST.SENTRY_LABEL.IMPORT_SPREADSHEET.CHOOSE_FILE}
                         variant={CONST.BUTTON_VARIANT.SUCCESS}
                         accessibilityLabel={translate('common.chooseFile')}
                         style={[styles.pt9]}
@@ -266,7 +296,7 @@ function ImportSpreadsheet({
                         onPress={() => {
                             openPicker({
                                 onPicked: (file) => {
-                                    readFile(file as File);
+                                    readFile(file);
                                 },
                             });
                         }}
@@ -289,7 +319,7 @@ function ImportSpreadsheet({
                 <DragAndDropProvider setIsDraggingOver={setIsDraggingOver}>
                     <View style={[styles.flex1, safeAreaPaddingBottomStyle]}>
                         <HeaderWithBackButton
-                            title={translate('spreadsheet.importSpreadsheet')}
+                            title={title ?? translate('spreadsheet.importSpreadsheet')}
                             onBackButtonPress={() => {
                                 if (isImportingMultiLevelTags) {
                                     setImportedSpreadsheetIsImportingMultiLevelTags(false);

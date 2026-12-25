@@ -1,6 +1,6 @@
 import Button from '@components/Button';
 import ButtonDisabledWhenOffline from '@components/Button/composed/ButtonDisabledWhenOffline';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import MenuItem from '@components/MenuItem';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import {PressableWithoutFeedback} from '@components/Pressable';
@@ -14,6 +14,7 @@ import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import getNextCardUploadName from '@libs/getNextCardUploadName';
 import localFileDownload from '@libs/localFileDownload';
 
 import Navigation from '@navigation/Navigation';
@@ -22,7 +23,7 @@ import type {WorkspaceSplitNavigatorParamList} from '@navigation/types';
 
 import {setAddNewCompanyCardStepAndData} from '@userActions/CompanyCards';
 import {openLink} from '@userActions/Link';
-import {callFunctionIfActionIsAllowed} from '@userActions/Session';
+import {callIfAuthenticated} from '@userActions/Session';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -31,7 +32,7 @@ import type SCREENS from '@src/SCREENS';
 
 import {useRoute} from '@react-navigation/native';
 import {authTokenTypeSelector} from '@selectors/Session';
-import React, {useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 
 import WrappingText from './WrappingText';
@@ -62,6 +63,30 @@ function ImportFromFileStep() {
     const companyCardLayoutName = addNewCard?.data?.companyCardLayoutName ?? '';
     const [hasError, setHasError] = useState(false);
     const {policyID} = route.params;
+    const [policyAccountID] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {selector: (policy) => policy?.policyAccountID});
+    const feedDomainAccountID = addNewCard?.data?.domainAccountID ?? policyAccountID;
+    const [cardFeeds] = useOnyx(`${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}${feedDomainAccountID}`);
+    const hasInitializedName = useRef(false);
+
+    useEffect(() => {
+        if (hasInitializedName.current || !feedDomainAccountID) {
+            return;
+        }
+        hasInitializedName.current = true;
+        // An empty string is a deliberate edit and must still fail required-field validation.
+        if (addNewCard?.data?.companyCardLayoutName !== undefined) {
+            return;
+        }
+        const nicknames = Object.entries(cardFeeds?.settings?.companyCardNicknames ?? {}).filter(([, nickname]) => !!nickname);
+        const nicknamedFeeds = new Set(nicknames.map(([feed]) => feed));
+        const existingNames = [
+            ...nicknames.map(([, nickname]) => nickname),
+            ...Object.entries(cardFeeds?.settings?.companyCards ?? {})
+                .filter(([feed]) => !nicknamedFeeds.has(feed))
+                .map(([, feed]) => feed?.uploadLayoutSettings?.layoutName),
+        ];
+        setAddNewCompanyCardStepAndData({data: {companyCardLayoutName: getNextCardUploadName(CONST.COMPANY_CARDS.DEFAULT_UPLOAD_NAME_PREFIX, existingNames)}});
+    }, [addNewCard?.data?.companyCardLayoutName, cardFeeds?.settings?.companyCardNicknames, cardFeeds?.settings?.companyCards, feedDomainAccountID]);
 
     const handleBackButtonPress = () => {
         setAddNewCompanyCardStepAndData({step: CONST.COMPANY_CARDS.STEP.SELECT_FEED_TYPE});
@@ -88,7 +113,7 @@ function ImportFromFileStep() {
             shouldEnableMaxHeight
             enableEdgeToEdgeBottomSafeAreaPadding
         >
-            <HeaderWithBackButton
+            <HeaderWithBackButtonAndTitle
                 title={translate('workspace.companyCards.addCards')}
                 onBackButtonPress={handleBackButtonPress}
             />
@@ -103,7 +128,7 @@ function ImportFromFileStep() {
                         testID="ImportFromFileStep-TemplateLink"
                         role={CONST.ROLE.BUTTON}
                         accessibilityLabel={translate('workspace.companyCards.addNewCard.createFileFeedHelpText.templateLink')}
-                        sentryLabel="ImportFromFileStep-TemplateLink"
+                        sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.COMPANY_CARDS.IMPORT_FROM_FILE_TEMPLATE_LINK}
                         onPress={downloadTemplate}
                         style={styles.dInlineFlex}
                     >
@@ -117,7 +142,7 @@ function ImportFromFileStep() {
                         // while onPress preventDefault()s the anchor's default navigation and routes through openLink on every platform.
                         href={CONST.COMPANY_CARDS_CREATE_FILE_FEED_HELP_URL}
                         accessibilityLabel={translate('workspace.companyCards.addNewCard.createFileFeedHelpText.helpGuideLink')}
-                        sentryLabel="ImportFromFileStep-HelpGuideLink"
+                        sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.COMPANY_CARDS.IMPORT_FROM_FILE_HELP_GUIDE_LINK}
                         onPress={(event) => {
                             event?.preventDefault();
                             openLink(CONST.COMPANY_CARDS_CREATE_FILE_FEED_HELP_URL, environmentURL, false, session);
@@ -128,7 +153,10 @@ function ImportFromFileStep() {
                     </PressableWithoutFeedback>
                     <WrappingText text={translate('workspace.companyCards.addNewCard.createFileFeedHelpText.instructionEnd')} />
                 </View>
-                <MenuItem.Root onPress={callFunctionIfActionIsAllowed(() => Navigation.navigate(ROUTES.WORKSPACE_COMPANY_CARDS_LAYOUT_NAME.getRoute(policyID)), false, session)}>
+                <MenuItem.Root
+                    onPress={callIfAuthenticated(() => Navigation.navigate(ROUTES.WORKSPACE_COMPANY_CARDS_LAYOUT_NAME.getRoute(policyID)), session)}
+                    sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.COMPANY_CARDS.IMPORT_FROM_FILE_LAYOUT_NAME}
+                >
                     <MenuItemField.Row
                         name={translate('workspace.companyCards.addNewCard.companyCardLayoutName')}
                         value={companyCardLayoutName}
@@ -145,6 +173,7 @@ function ImportFromFileStep() {
                 </MenuItem.Root>
                 <View style={[styles.mh5, styles.pb5, styles.mt3, styles.flexGrow1, styles.justifyContentEnd, styles.gap3]}>
                     <Button
+                        sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.COMPANY_CARDS.IMPORT_FROM_FILE_DOWNLOAD_TEMPLATE}
                         size={CONST.BUTTON_SIZE.LARGE}
                         style={[styles.w100]}
                         onPress={downloadTemplate}
@@ -153,6 +182,7 @@ function ImportFromFileStep() {
                         <Button.Text>{translate('workspace.companyCards.addNewCard.downloadTemplate')}</Button.Text>
                     </Button>
                     <ButtonDisabledWhenOffline
+                        sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.COMPANY_CARDS.IMPORT_FROM_FILE_NEXT}
                         variant={CONST.BUTTON_VARIANT.SUCCESS}
                         size={CONST.BUTTON_SIZE.LARGE}
                         style={[styles.w100]}

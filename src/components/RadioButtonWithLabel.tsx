@@ -1,12 +1,16 @@
+import useIsFSMasked from '@hooks/useIsFSMasked';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import getGroupItemAccessibilityLabel from '@libs/Accessibility/getGroupItemAccessibilityLabel';
+import shouldUseOptionRowAsMaskedRadio from '@libs/Accessibility/shouldUseOptionRowAsMaskedRadio';
 import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
+
+import CONST from '@src/CONST';
 
 import type {ReactNode} from 'react';
 import type {StyleProp, ViewStyle} from 'react-native';
 
-import React from 'react';
+import React, {useId} from 'react';
 import {View} from 'react-native';
 
 import FormHelpMessage from './FormHelpMessage';
@@ -65,6 +69,12 @@ function RadioButtonWithLabel({
 }: RadioButtonWithLabelProps) {
     const styles = useThemeStyles();
     const defaultStyles = [styles.flexRow, styles.alignItemsCenter];
+    // A masked option's text mustn't end up in an accessibility label, which FullStory records as is. The circle is named from
+    // the option text through aria-labelledby instead, or, where that isn't supported, the option row itself becomes the radio,
+    // named from its own (masked) text, and the circle steps out of the accessibility tree.
+    const isMasked = useIsFSMasked(forwardedFSClass);
+    const shouldUseOptionRowAsRadio = isMasked && shouldUseOptionRowAsMaskedRadio();
+    const optionTextID = useId();
 
     if (!label && !labelElement) {
         throw new Error('Must provide at least label or labelComponent prop');
@@ -72,16 +82,28 @@ function RadioButtonWithLabel({
     return (
         <>
             <View style={[defaultStyles, style]}>
-                <RadioButton
-                    isChecked={isChecked}
-                    onPress={onPress}
-                    accessibilityLabel={getGroupItemAccessibilityLabel(accessibilityLabel ?? label, groupAccessibilityLabel)}
-                    hasError={hasError}
-                />
+                <View aria-hidden={shouldUseOptionRowAsRadio}>
+                    <RadioButton
+                        isChecked={isChecked}
+                        onPress={onPress}
+                        accessibilityLabel={isMasked ? '' : getGroupItemAccessibilityLabel(accessibilityLabel ?? label, groupAccessibilityLabel)}
+                        accessibilityLabelledBy={isMasked && !shouldUseOptionRowAsRadio ? optionTextID : undefined}
+                        accessible={shouldUseOptionRowAsRadio ? false : undefined}
+                        tabIndex={shouldUseOptionRowAsRadio ? -1 : undefined}
+                        forwardedFSClass={forwardedFSClass}
+                        hasError={hasError}
+                    />
+                </View>
                 <PressableWithFeedback
-                    sentryLabel="RadioButtonWithLabel"
-                    tabIndex={-1}
-                    accessible={false}
+                    sentryLabel={CONST.SENTRY_LABEL.RADIO_BUTTON_WITH_LABEL.LABEL}
+                    nativeID={optionTextID}
+                    tabIndex={shouldUseOptionRowAsRadio ? 0 : -1}
+                    accessible={shouldUseOptionRowAsRadio}
+                    role={shouldUseOptionRowAsRadio ? CONST.ROLE.RADIO : undefined}
+                    accessibilityState={shouldUseOptionRowAsRadio ? {checked: isChecked} : undefined}
+                    aria-checked={shouldUseOptionRowAsRadio ? isChecked : undefined}
+                    accessibilityLabel=""
+                    accessibilityHint={shouldUseOptionRowAsRadio ? groupAccessibilityLabel : undefined}
                     onPress={onPress}
                     style={[styles.flexRow, styles.flexWrap, styles.flexShrink1, styles.alignItemsCenter]}
                     wrapperStyle={[styles.flex1, styles.ml2, styles.pr2, wrapperStyle]}

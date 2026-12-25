@@ -1,6 +1,12 @@
-import {getCountryCode, normalizeCountryCode, resolveStateCode} from '@libs/CountryUtils';
+import {getCountryCode, getCountryOptions, normalizeCountryCode, resolveStateCode} from '@libs/CountryUtils';
 
+import CONST from '@src/CONST';
+import STATES_BY_COUNTRY from '@src/CONST/STATES_BY_COUNTRY';
+import IntlStore from '@src/languages/IntlStore';
 import type {Address} from '@src/types/onyx/PrivatePersonalDetails';
+
+import {translateLocal} from '../utils/TestHelper';
+import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 describe('CountryUtils', () => {
     describe('getCountryCode', () => {
@@ -18,11 +24,18 @@ describe('CountryUtils', () => {
             expect(getCountryCode('Egypt')).toBe('EG');
         });
 
-        it('should return original value for invalid country names or codes', () => {
-            expect(getCountryCode('Invalid Country')).toBe('Invalid Country');
-            expect(getCountryCode('XX')).toBe('XX');
-            expect(getCountryCode('123')).toBe('123');
-            expect(getCountryCode('MISSING TRANSLATION')).toBe('MISSING TRANSLATION');
+        it('should return undefined for invalid country names or codes', () => {
+            // Given values that are neither a country code nor a country name
+            // When they are looked up
+            // Then no country is returned, so callers never receive an unknown value typed as a country
+            expect(getCountryCode('Invalid Country')).toBeUndefined();
+            expect(getCountryCode('XX')).toBeUndefined();
+            expect(getCountryCode('123')).toBeUndefined();
+            expect(getCountryCode('MISSING TRANSLATION')).toBeUndefined();
+            expect(getCountryCode('')).toBeUndefined();
+            expect(getCountryCode('constructor')).toBeUndefined();
+            expect(getCountryCode('toString')).toBeUndefined();
+            expect(getCountryCode(undefined)).toBeUndefined();
         });
 
         it('should handle edge cases with special characters', () => {
@@ -30,8 +43,8 @@ describe('CountryUtils', () => {
         });
 
         it('should be case sensitive for country names', () => {
-            expect(getCountryCode('united states')).toBe('united states');
-            expect(getCountryCode('UNITED STATES')).toBe('UNITED STATES');
+            expect(getCountryCode('united states')).toBeUndefined();
+            expect(getCountryCode('UNITED STATES')).toBeUndefined();
             expect(getCountryCode('United States')).toBe('US');
         });
 
@@ -177,6 +190,57 @@ describe('CountryUtils', () => {
             expect(resolveStateCode('TX')).toBe('TX');
             expect(resolveStateCode('')).toBe('');
             expect(resolveStateCode('Ontario')).toBe('Ontario');
+        });
+
+        it('turns a full name into its code from the state list it is given', () => {
+            // Given the Australian state list and a stored address that names its state in full
+            // When the state is resolved against that list
+            // Then the picker gets the code it lists that state by
+            expect(resolveStateCode('new south wales', STATES_BY_COUNTRY.AU)).toBe('NSW');
+        });
+    });
+
+    describe('getCountryOptions', () => {
+        beforeEach(() => {
+            IntlStore.load(CONST.LOCALES.EN);
+            return waitForBatchedUpdates();
+        });
+
+        it('builds translated options in caller order with the selected flag set', () => {
+            // Given valid ISO country codes in caller order with one country selected
+            // When getCountryOptions builds the selection list items
+            // Then caller order is preserved, valid codes use translated names, and only the selected item has isSelected true
+            expect(getCountryOptions(['CA', 'US'], 'US', translateLocal)).toEqual([
+                {
+                    value: 'CA',
+                    keyForList: 'CA',
+                    text: 'Canada',
+                    isSelected: false,
+                    searchValue: ['ca', 'canada'].join(''),
+                },
+                {
+                    value: 'US',
+                    keyForList: 'US',
+                    text: 'United States',
+                    isSelected: true,
+                    searchValue: ['us', 'united', 'states'].join(''),
+                },
+            ]);
+        });
+
+        it('falls back to the raw code for unknown country codes', () => {
+            // Given a country code that is not present in CONST.ALL_COUNTRIES
+            // When getCountryOptions builds the selection list item
+            // Then the item keeps the raw code as its text and search value without calling translate on a missing key
+            expect(getCountryOptions(['XX'], undefined, translateLocal)).toEqual([
+                {
+                    value: 'XX',
+                    keyForList: 'XX',
+                    text: 'XX',
+                    isSelected: false,
+                    searchValue: 'xxxx',
+                },
+            ]);
         });
     });
 });

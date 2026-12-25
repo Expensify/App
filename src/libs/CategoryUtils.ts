@@ -1,92 +1,25 @@
 import type {LocaleContextProps} from '@components/LocaleContextProvider';
 
-import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
-
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Policy, PolicyCategories, TaxRate, TaxRatesWithDefault} from '@src/types/onyx';
-import type {ApprovalRule, ExpenseRule, MccGroup} from '@src/types/onyx/Policy';
+import type {PolicyCategories, PolicyCategory} from '@src/types/onyx';
+import type {ApprovalRule, MccGroup} from '@src/types/onyx/Policy';
 
-import type {OnyxCollection} from 'react-native-onyx';
+import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
 import {Str} from 'expensify-common';
 
+import type {VisibleToPatches} from './MemberVisibilityUtils';
+
+import {getMemberVisibilityPatches, getMemberVisibleNames, isVisibleToMember} from './MemberVisibilityUtils';
 import StringUtils from './StringUtils';
 import {containsHtmlTag} from './ValidationUtils';
-
-function formatDefaultTaxRateText(translate: LocaleContextProps['translate'], taxID: string, taxRate: TaxRate, policyTaxRates?: TaxRatesWithDefault) {
-    const taxRateText = `${taxRate.name} ${CONST.DOT_SEPARATOR} ${taxRate.value}`;
-
-    if (!policyTaxRates) {
-        return taxRateText;
-    }
-
-    const {defaultExternalID, foreignTaxDefault} = policyTaxRates;
-    let suffix;
-
-    if (taxID === defaultExternalID && taxID === foreignTaxDefault) {
-        suffix = translate('common.default');
-    } else if (taxID === defaultExternalID) {
-        suffix = translate('workspace.taxes.workspaceDefault');
-    } else if (taxID === foreignTaxDefault) {
-        suffix = translate('workspace.taxes.foreignDefault');
-    }
-    return `${taxRateText}${suffix ? ` ${CONST.DOT_SEPARATOR} ${suffix}` : ``}`;
-}
-
-function formatRequireItemizedReceiptsOverText(
-    translate: LocaleContextProps['translate'],
-    policy: Policy,
-    categoryMaxAmountNoItemizedReceipt: number | null | undefined,
-    convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'],
-) {
-    const isAlwaysSelected = categoryMaxAmountNoItemizedReceipt === 0;
-    const isNeverSelected = categoryMaxAmountNoItemizedReceipt === CONST.DISABLED_MAX_EXPENSE_VALUE;
-
-    if (isAlwaysSelected) {
-        return translate(`workspace.rules.categoryRules.requireItemizedReceiptsOverList.always`);
-    }
-
-    if (isNeverSelected) {
-        return translate(`workspace.rules.categoryRules.requireItemizedReceiptsOverList.never`);
-    }
-
-    if (policy?.maxExpenseAmountNoItemizedReceipt === CONST.DISABLED_MAX_EXPENSE_VALUE || policy?.maxExpenseAmountNoItemizedReceipt === undefined) {
-        return translate(`workspace.rules.categoryRules.requireItemizedReceiptsOverList.never`);
-    }
-
-    return translate(
-        `workspace.rules.categoryRules.requireItemizedReceiptsOverList.default`,
-        convertToDisplayString(policy.maxExpenseAmountNoItemizedReceipt, policy?.outputCurrency ?? CONST.CURRENCY.USD),
-    );
-}
 
 function getCategoryApproverRule(approvalRules: ApprovalRule[], categoryName: string) {
     const approverRule = approvalRules?.find((rule) =>
         rule.applyWhen.find(({condition, field, value}) => condition === CONST.POLICY.RULE_CONDITIONS.MATCHES && field === CONST.POLICY.FIELDS.CATEGORY && value === categoryName),
     );
     return approverRule;
-}
-
-function getCategoryExpenseRule(expenseRules: ExpenseRule[], categoryName: string) {
-    const expenseRule = expenseRules?.find((rule) =>
-        rule.applyWhen.find(({condition, field, value}) => condition === CONST.POLICY.RULE_CONDITIONS.MATCHES && field === CONST.POLICY.FIELDS.CATEGORY && value === categoryName),
-    );
-    return expenseRule;
-}
-
-function getCategoryDefaultTaxRate(expenseRules: ExpenseRule[], categoryName: string, defaultTaxRate?: string) {
-    // Matched the same way the rules are written: on a `category matches <name>` condition rather than on the value
-    // alone. Matching any condition carrying the name could read a rule that a save or delete never targets, so the
-    // rate an expense picks up would not be the one the admin set.
-    const categoryDefaultTaxRate = getCategoryExpenseRule(expenseRules, categoryName)?.tax?.field_id_TAX?.externalID;
-
-    // If the default taxRate is not found in expenseRules, use the default value for policy
-    if (!categoryDefaultTaxRate) {
-        return defaultTaxRate;
-    }
-
-    return categoryDefaultTaxRate;
 }
 
 function updateCategoryInMccGroup(mccGroups: Record<string, MccGroup>, oldCategoryName: string, newCategoryName: string, shouldClearPendingAction?: boolean) {
@@ -114,12 +47,130 @@ function getEnabledCategoriesCount(policyCategories: PolicyCategories | undefine
     return Object.values(policyCategories).filter((policyCategory) => policyCategory.enabled).length;
 }
 
+/**
+ * Returns the names of the enabled categories the member can use: those visible to everyone, or to the member explicitly.
+ */
+function getMemberVisibleCategoryNames(policyCategories: PolicyCategories | undefined, accountID: number): string[] {
+    return getMemberVisibleNames(policyCategories, accountID);
+}
+
+/**
+ * Returns the categories the expense's owner can use, keyed like the input. Disabled ones are kept, since the picker
+ * filters those out itself.
+ */
+function getVisibleCategories(policyCategories: PolicyCategories, ownerAccountID: number): PolicyCategories {
+    const visibleCategories: PolicyCategories = {};
+    for (const [categoryName, category] of Object.entries(policyCategories)) {
+        if (isCategoryVisibleToMember(category, ownerAccountID)) {
+            visibleCategories[categoryName] = category;
+        }
+    }
+    return visibleCategories;
+}
+
+/**
+ * Returns the enabled categories the member can't use, which an admin recoding their expense sees listed separately.
+ */
+function getUnavailableCategories(policyCategories: PolicyCategories, accountID: number): PolicyCategories {
+    const unavailableCategories: PolicyCategories = {};
+    for (const [categoryName, category] of Object.entries(policyCategories)) {
+        if (category.enabled && !isCategoryVisibleToMember(category, accountID)) {
+            unavailableCategories[categoryName] = category;
+        }
+    }
+    return unavailableCategories;
+}
+
+/**
+ * Returns the members who can use at least one of the categories being disabled but no other enabled category, so
+ * disabling them would leave these members with nothing to choose from.
+ */
+function getMembersWithoutVisibleCategories(policyCategories: PolicyCategories | undefined, categoryNamesToDisable: string[], memberAccountIDs: number[]): number[] {
+    const categoriesToDisable = new Set(categoryNamesToDisable);
+    // Members who can use a category that stays enabled, and members who can use one being disabled. A category open
+    // to everyone covers every member, so it's tracked as a flag rather than by adding every member to a set.
+    const membersKeepingACategory = new Set<string>();
+    const membersLosingACategory = new Set<string>();
+    let isEveryoneLosingACategory = false;
+
+    for (const category of Object.values(policyCategories ?? {})) {
+        if (!category.enabled) {
+            continue;
+        }
+        const isBeingDisabled = categoriesToDisable.has(category.name);
+        if (!category.visibleTo) {
+            if (!isBeingDisabled) {
+                return [];
+            }
+            isEveryoneLosingACategory = true;
+            continue;
+        }
+        const members = isBeingDisabled ? membersLosingACategory : membersKeepingACategory;
+        for (const [accountID, isVisible] of Object.entries(category.visibleTo)) {
+            if (isVisible) {
+                members.add(accountID);
+            }
+        }
+    }
+
+    return memberAccountIDs.filter((accountID) => {
+        const key = String(accountID);
+        return !membersKeepingACategory.has(key) && (isEveryoneLosingACategory || membersLosingACategory.has(key));
+    });
+}
+
+type CategoryVisibleToPatches = VisibleToPatches;
+
+/**
+ * Works out how each enabled category's visibleTo changes so the given members can use exactly the selected
+ * categories, keyed by category name. Categories that don't change are left out.
+ */
+function getMemberCategoryVisibilityPatches(
+    policyCategories: PolicyCategories | undefined,
+    accountIDs: number[],
+    selectedCategoryNames: string[],
+    policyMemberAccountIDs: number[],
+): Record<string, CategoryVisibleToPatches> {
+    return getMemberVisibilityPatches(policyCategories, accountIDs, selectedCategoryNames, policyMemberAccountIDs);
+}
+
 function isCategoryMissing(category: string | undefined): boolean {
     if (!category) {
         return true;
     }
 
     return category === CONST.SEARCH.CATEGORY_EMPTY_VALUE || category === CONST.SEARCH.CATEGORY_DEFAULT_VALUE;
+}
+
+/**
+ * Returns true when the category is visible to everyone or to this member.
+ */
+function isCategoryVisibleToMember(policyCategory: PolicyCategory | undefined, accountID: number): boolean {
+    return isVisibleToMember(policyCategory, accountID);
+}
+
+/**
+ * The categories among `categoryNames` whose member visibility can be changed. The server rejects a change on a disabled
+ * category. A pending enabled change means unchecking every member just disabled it, so it still counts while that saves.
+ */
+function getCategoryNamesWithEditableVisibility(policyCategories: PolicyCategories | undefined, categoryNames: string[]): string[] {
+    return categoryNames.filter((name) => {
+        const category = policyCategories?.[name];
+        return !!category && (category.enabled || !!category.pendingFields?.enabled);
+    });
+}
+
+/**
+ * A workspace default category, such as the distance or per diem one, only applies to members who can use it, so this
+ * returns an empty category for a member it's hidden from. The default is kept while the category isn't loaded, since
+ * its visibility isn't known yet.
+ */
+function getMemberDefaultCategory(defaultCategory: string | undefined, policyCategories: OnyxEntry<PolicyCategories>, accountID: number): string {
+    if (!defaultCategory) {
+        return '';
+    }
+    const policyCategory = policyCategories?.[defaultCategory];
+    return !policyCategory || isCategoryVisibleToMember(policyCategory, accountID) ? defaultCategory : '';
 }
 
 function isCategoryDescriptionRequired(policyCategories: PolicyCategories | undefined, category: string | undefined, areRulesEnabled: boolean | undefined): boolean {
@@ -157,6 +208,19 @@ function hasAnyCategoryGLCode(policyCategories: PolicyCategories | undefined): b
 
 function getDecodedCategoryName(categoryName: string) {
     return Str.htmlDecode(categoryName);
+}
+
+function normalizeCategoryAuditName(value: unknown): string | undefined {
+    if (typeof value === 'string') {
+        return value || undefined;
+    }
+
+    // Historical category names can be numeric, but other malformed values should use the existing message text.
+    if (typeof value === 'number' && Number.isFinite(value)) {
+        return String(value);
+    }
+
+    return undefined;
 }
 
 /** The reason a proposed category name is invalid. Callers translate it via `getCategoryNameErrorMessage`. */
@@ -325,18 +389,21 @@ function hasAnyCategoryRules(categories: PolicyCategories | undefined): boolean 
 }
 
 export {
-    formatDefaultTaxRateText,
-    formatRequireItemizedReceiptsOverText,
     getCategoryApproverRule,
-    getCategoryDefaultTaxRate,
     updateCategoryInMccGroup,
     getEnabledCategoriesCount,
+    getMemberVisibleCategoryNames,
+    getVisibleCategories,
+    getUnavailableCategories,
+    getMembersWithoutVisibleCategories,
+    getMemberCategoryVisibilityPatches,
     isCategoryMissing,
     isCategoryDescriptionRequired,
     getCategoryDescriptionHint,
     getCategoryGLCode,
     hasAnyCategoryGLCode,
     getDecodedCategoryName,
+    normalizeCategoryAuditName,
     getDecodedLeafCategoryName,
     getDecodedFullCategoryName,
     processCategoryNameSegments,
@@ -346,4 +413,8 @@ export {
     getCategoryNameErrorMessage,
     getDisabledCategoryKey,
     canCreateCategoryFromSearch,
+    isCategoryVisibleToMember,
+    getCategoryNamesWithEditableVisibility,
+    getMemberDefaultCategory,
 };
+export type {CategoryVisibleToPatches};

@@ -15,7 +15,7 @@ const POLICY_ID = 'policy123';
 let mockIsUserValidated = false;
 let mockIsActingAsDelegate = false;
 let mockIsDelegateAccessRestricted = false;
-let mockOtherFeeds: Array<{value: string}> = [];
+let mockPolicyAccountID = 123;
 let mockCapturedOnResume: ((payload?: () => void) => void) | undefined;
 const mockVerifyAccountAndResume = jest.fn<void, [payload?: () => void]>();
 const mockShowDelegateNoAccessModal = jest.fn();
@@ -34,14 +34,18 @@ jest.mock('@components/DelegateNoAccessModalProvider', () => ({
 }));
 
 jest.mock('@components/FeatureList', () => {
-    const {Pressable} = jest.requireActual<{Pressable: React.ComponentType<{testID: string; accessibilityRole: 'button'; onPress: () => void}>}>('react-native');
-    return ({onCtaPress}: {onCtaPress: () => void}) => (
-        <Pressable
-            testID="addCardsCta"
-            accessibilityRole="button"
-            onPress={onCtaPress}
-        />
-    );
+    const {Pressable} = jest.requireActual<{Pressable: React.ComponentType<{testID: string; accessibilityRole: 'button'; onPress: () => void; disabled?: boolean}>}>('react-native');
+    function FeatureList({onCtaPress, isButtonDisabled}: {onCtaPress: () => void; isButtonDisabled?: boolean}) {
+        return (
+            <Pressable
+                testID="addCardsCta"
+                accessibilityRole="button"
+                onPress={onCtaPress}
+                disabled={isButtonDisabled}
+            />
+        );
+    }
+    return Object.assign(FeatureList, {Item: () => null});
 });
 
 jest.mock('@pages/workspace/companyCards/WorkspaceCompanyCardExpensifyCardPromotionBanner', () => () => null);
@@ -60,14 +64,9 @@ jest.mock('@hooks/useOnyx', () => ({
     default: () => [undefined],
 }));
 
-jest.mock('@hooks/useOtherFeedsForFeedSelector', () => ({
-    __esModule: true,
-    default: () => mockOtherFeeds,
-}));
-
 jest.mock('@hooks/usePolicy', () => ({
     __esModule: true,
-    default: () => ({id: POLICY_ID, policyAccountID: 123, outputCurrency: 'USD'}),
+    default: () => ({id: POLICY_ID, policyAccountID: mockPolicyAccountID, outputCurrency: 'USD'}),
 }));
 
 jest.mock('@hooks/usePolicyFeatureWriteAccess', () => ({
@@ -97,8 +96,13 @@ jest.mock('@userActions/CompanyCards', () => ({clearAddNewCardFlow: jest.fn()}))
 const mockNavigate = jest.mocked(Navigation.navigate);
 const mockClearAddNewCardFlow = jest.mocked(clearAddNewCardFlow);
 
-function renderEmptyState() {
-    return render(<WorkspaceCompanyCardPageEmptyState policyID={POLICY_ID} />);
+function renderEmptyState(hasOtherFeeds = false) {
+    return render(
+        <WorkspaceCompanyCardPageEmptyState
+            policyID={POLICY_ID}
+            hasOtherFeeds={hasOtherFeeds}
+        />,
+    );
 }
 
 function pressAddCards() {
@@ -111,14 +115,34 @@ describe('WorkspaceCompanyCardPageEmptyState', () => {
         mockIsUserValidated = false;
         mockIsActingAsDelegate = false;
         mockIsDelegateAccessRestricted = false;
-        mockOtherFeeds = [];
+        mockPolicyAccountID = 123;
         mockCapturedOnResume = undefined;
+    });
+
+    it.each([true, false])('allows account-less workspaces to add cards only when there are feeds to link: %s', (hasOtherFeeds) => {
+        // Given an account-less workspace, with or without a feed it can link
+        mockPolicyAccountID = 0;
+        mockIsUserValidated = true;
+        renderEmptyState(hasOtherFeeds);
+
+        // When the admin presses Add cards
+        pressAddCards();
+
+        // Then only a workspace with a linkable feed can continue
+        if (hasOtherFeeds) {
+            expect(screen.getByTestId('addCardsCta')).toBeEnabled();
+        } else {
+            expect(screen.getByTestId('addCardsCta')).toBeDisabled();
+        }
+        expect(mockNavigate).toHaveBeenCalledTimes(hasOtherFeeds ? 1 : 0);
+        if (hasOtherFeeds) {
+            expect(mockNavigate).toHaveBeenCalledWith(ROUTES.WORKSPACE_COMPANY_CARDS_SELECT_FEED.getRoute(POLICY_ID));
+        }
     });
 
     it('navigates a validated user with feeds from other workspaces straight to the feed selector', () => {
         mockIsUserValidated = true;
-        mockOtherFeeds = [{value: 'feed1'}];
-        renderEmptyState();
+        renderEmptyState(true);
 
         pressAddCards();
 
@@ -139,11 +163,10 @@ describe('WorkspaceCompanyCardPageEmptyState', () => {
     });
 
     it.each([
-        ['with feeds from other workspaces', [{value: 'feed1'}], () => ROUTES.WORKSPACE_COMPANY_CARDS_SELECT_FEED.getRoute(POLICY_ID)],
-        ['without other feeds', [], () => DYNAMIC_ROUTES.WORKSPACE_COMPANY_CARDS_ADD_NEW.path],
-    ])('defers to account verification for an unvalidated user and resumes the branching %s', async (_, otherFeeds, expectedRoute) => {
-        mockOtherFeeds = otherFeeds;
-        renderEmptyState();
+        ['with feeds from other workspaces', true, () => ROUTES.WORKSPACE_COMPANY_CARDS_SELECT_FEED.getRoute(POLICY_ID)],
+        ['without other feeds', false, () => DYNAMIC_ROUTES.WORKSPACE_COMPANY_CARDS_ADD_NEW.path],
+    ])('defers to account verification for an unvalidated user and resumes the branching %s', async (_, hasOtherFeeds, expectedRoute) => {
+        renderEmptyState(hasOtherFeeds);
 
         // When an unvalidated user presses the CTA, the flow is deferred to the verify account screen
         pressAddCards();

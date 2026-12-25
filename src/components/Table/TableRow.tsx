@@ -1,4 +1,3 @@
-import Checkbox from '@components/Checkbox';
 import {useEditingCellState} from '@components/EditableCell';
 import ErrorMessageRow from '@components/ErrorMessageRow';
 import type {OfflineWithFeedbackProps} from '@components/OfflineWithFeedback';
@@ -21,10 +20,13 @@ import {getShiftKeyFromEvent} from '@libs/shiftRangeSelection';
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
+import type WithSentryLabel from '@src/types/utils/SentryLabel';
+import type {WithRequiredSentryLabel} from '@src/types/utils/SentryLabel';
 
-import type {GestureResponderEvent, PressableStateCallbackType, ViewStyle} from 'react-native';
+import type {PressableStateCallbackType, ViewStyle} from 'react-native';
 
-import React, {useEffect, useRef, useState} from 'react';
+import React, {useContext, useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 import Animated from 'react-native-reanimated';
 
@@ -32,33 +34,46 @@ import {rendersColumnHeader} from './buildTableListData';
 import {TABLE_ROW_DATA_SET} from './columnResize/columnWidthExpressions';
 import getGridTemplateColumns from './getGridTemplateColumns';
 import {assignCellColumnIndexes, getCellAccessibilityProps, getRowAccessibilityProps, shouldUseTableSemantics} from './tableAccessibility';
-import {useTableContext, useTableRowSemanticID} from './TableContext';
+import TableCheckbox from './TableCheckbox';
+import {TableActionsContext, useTableContext, useTableRowSemanticID} from './TableContext';
 
-type TableRowProps = Omit<PressableWithFeedbackProps, 'accessible' | 'accessibilityLabel'> & {
-    /** When true, indicates that the view is an accessibility element.  By default, all the rows are accessible. */
-    accessible?: true;
+// An interactive row handles presses, Enter/Space and the long press that starts mobile selection on its own, even
+// without onPress, so it always needs a label. The long press is the row's own, so callers can't pass `onLongPress`.
+type TableRowInteractivityProps =
+    | (WithRequiredSentryLabel & {
+          /** Whether or not the table row is pressable or not */
+          interactive: true;
+      })
+    | (WithSentryLabel & {
+          interactive: false;
 
-    /** Describes the row's content to assistive technology, e.g. `Workspace name: Acme, Owner: Jane Doe`. */
-    accessibilityLabel: string;
+          /** A row that isn't interactive ignores presses */
+          onPress?: undefined;
+      });
 
-    /** Whether or not the table row is pressable or not */
-    interactive: boolean;
+type TableRowProps = TableRowInteractivityProps &
+    Omit<PressableWithFeedbackProps, 'accessible' | 'accessibilityLabel' | 'sentryLabel' | 'interactive' | 'onLongPress'> & {
+        /** When true, indicates that the view is an accessibility element.  By default, all the rows are accessible. */
+        accessible?: true;
 
-    disabled?: boolean;
-    rowIndex: number;
+        /** Describes the row's content to assistive technology, e.g. `Workspace name: Acme, Owner: Jane Doe`. */
+        accessibilityLabel: string;
 
-    /** Attributes for when the client is offline and there is an error related to the table row */
-    offlineWithFeedback?: OfflineWithFeedbackProps;
+        disabled?: boolean;
+        rowIndex: number;
 
-    /** Custom element to render in place of the selection checkbox (e.g. a lock icon for non-selectable rows) */
-    checkboxReplacementElement?: React.ReactNode;
+        /** Attributes for when the client is offline and there is an error related to the table row */
+        offlineWithFeedback?: OfflineWithFeedbackProps;
 
-    /** Optional content rendered below the row grid */
-    rowFooter?: React.ReactNode;
+        /** Custom element to render in place of the selection checkbox (e.g. a lock icon for non-selectable rows) */
+        checkboxReplacementElement?: React.ReactNode;
 
-    /** Whether the row is a group header, i.e. a row that labels the rows below it instead of holding data */
-    isGroupHeader?: boolean;
-};
+        /** Optional content rendered below the row grid */
+        rowFooter?: React.ReactNode;
+
+        /** Whether the row is a group header, i.e. a row that labels the rows below it instead of holding data */
+        isGroupHeader?: boolean;
+    };
 
 export default function TableRow({
     children,
@@ -105,6 +120,7 @@ export default function TableRow({
         shouldFooterRenderAsLastRow,
         rowWidth,
     } = useTableContext();
+    const {showSelectionMenu} = useContext(TableActionsContext);
     const {handleCopyableTextRowPress, markMouseDownOnCopyableText, markTouchStartOnCopyableText, shouldSuppressCopyableTextRowLongPress} = useCopyableTextRowPress();
     const semanticRowID = useTableRowSemanticID();
 
@@ -155,6 +171,7 @@ export default function TableRow({
 
     const animatedHighlightStyle = useAnimatedHighlightStyle({
         shouldHighlight: !!item?.shouldAnimateInHighlight,
+        highlightKey: item?.keyForList,
         highlightColor: theme.messageHighlightBG,
         backgroundColor: theme.transparent,
     });
@@ -167,6 +184,7 @@ export default function TableRow({
     // height, and keeps the same padding on every layout.
     let rowHeightStyle: ViewStyle | undefined = styles.tableRowHeight;
     let rowVerticalPaddingStyle: ViewStyle = styles.tableRowVerticalPadding;
+    let selectionCellPaddingBleedStyle: ViewStyle = styles.tableRowSelectionCellPaddingBleed;
     let rowContentHeightStyle: ViewStyle | undefined = styles.tableRowContentHeight;
     if (isGroupHeader) {
         rowHeightStyle = undefined;
@@ -174,6 +192,7 @@ export default function TableRow({
     } else if (shouldUseNarrowTableLayout) {
         rowHeightStyle = styles.tableRowHeightCompact;
         rowVerticalPaddingStyle = styles.tableRowVerticalPaddingCompact;
+        selectionCellPaddingBleedStyle = styles.tableRowSelectionCellPaddingBleedCompact;
         rowContentHeightStyle = styles.tableRowContentHeightCompact;
     }
 
@@ -185,7 +204,7 @@ export default function TableRow({
         !shouldAllowTextSelection && styles.userSelectNone,
         !isFirstRow && styles.borderTop,
         isLastRow && styles.tableBottomRadius,
-        item.selected && [styles.activeComponentBG, {borderColor: theme.buttonHoveredBG}],
+        item.selected && [styles.activeComponentBG, {borderColor: theme.borderSelected}],
         rowHeightStyle,
     ];
 
@@ -207,7 +226,10 @@ export default function TableRow({
         styles.dFlex,
         rowContentHeightStyle,
         // Use Grid on web when available (will override flex if supported)
-        !shouldUseNarrowTableLayout && [styles.dGrid, {gridTemplateColumns: gridTemplateColumns.join(' ')}],
+        // The grid must not grow, because rowContentHeightStyle already gives it the row's min height. In older Safari (17.5), a growing grid
+        // inside the list's absolutely positioned cell centers the first row's cells against the whole list's height, behind the next row.
+        // The row track fills the row's min height, so the checkbox cell can stretch across it. The other cells stay centered.
+        !shouldUseNarrowTableLayout && [styles.dGrid, styles.flexGrow0, styles.alignContentStretch, {gridTemplateColumns: gridTemplateColumns.join(' ')}],
     ];
 
     const tableRowPressableHoverStyle = (() => {
@@ -233,7 +255,7 @@ export default function TableRow({
         return children;
     };
 
-    const handleCheckboxPress = (event?: GestureResponderEvent | KeyboardEvent | undefined) => {
+    const handleCheckboxPress = (event?: PressEvent | undefined) => {
         if (getShiftKeyFromEvent(event)) {
             tableMethods.handleMultipleRowSelection(item.keyForList);
             return;
@@ -244,12 +266,13 @@ export default function TableRow({
 
     const renderSelectionCheckbox = () => {
         const checkbox = checkboxReplacementElement ?? (
-            <Checkbox
+            <TableCheckbox
+                sentryLabel={CONST.SENTRY_LABEL.TABLE.ROW_CHECKBOX}
                 // While editing, let mousedown reach the row so it can snapshot the dismiss tap
                 // and skip preventDefault. Spend checkboxes do the same.
                 shouldStopMouseDownPropagation={!isEditingCell}
-                containerStyle={styles.m0}
-                style={styles.flex1}
+                // The table cell below reaches through the row padding itself, so the checkbox only fills it
+                wrapperStyle={isTableSemanticsEnabled ? undefined : selectionCellPaddingBleedStyle}
                 isChecked={!!item.selected}
                 disabled={isAccessibilityHidden || !!item.disabled || !!item.isSelectionDisabled}
                 accessibilityLabel={translate('common.select')}
@@ -260,17 +283,24 @@ export default function TableRow({
 
         // When table semantics apply (web wide layout), the checkbox occupies the leading grid column and is exposed as
         // a table cell to keep the row's cell count aligned with `aria-colcount` (which counts the selection column).
-        // The wrapper needs no sizing style: the CSS grid track (`variables.tableCheckboxColumnWidth`) sizes the cell and
-        // the checkbox fills it via its own flex. Otherwise the checkbox is rendered directly, without an extra wrapper
-        // that would shift its alignment in the native and narrow card layouts.
+        // The CSS grid track (`variables.tableCheckboxColumnWidth`) sizes the cell's width, and the cell spans the row's
+        // full height, so a checkbox inside it reacts across the whole row. Otherwise the checkbox is rendered directly,
+        // without an extra wrapper that would shift its alignment in the native and narrow card layouts.
         if (!isTableSemanticsEnabled) {
             return checkbox;
         }
 
-        return <View {...getCellAccessibilityProps(true)}>{checkbox}</View>;
+        return (
+            <View
+                style={[styles.alignSelfStretch, selectionCellPaddingBleedStyle, styles.flexRow, styles.alignItemsCenter]}
+                {...getCellAccessibilityProps(true)}
+            >
+                {checkbox}
+            </View>
+        );
     };
 
-    const handleRowPress = (event?: GestureResponderEvent | KeyboardEvent | undefined) => {
+    const handleRowPress = (event?: PressEvent | undefined) => {
         // Consume the tap that dismissed an editing cell. A second tap will activate the row.
         // We check the ref rather than isEditingCell because blur fires before onPress and resets the state.
         if (wasEditingOnMouseDownRef.current) {
@@ -315,7 +345,7 @@ export default function TableRow({
             return;
         }
 
-        tableMethods.setMobileSelectionModalRowKey(item.keyForList);
+        showSelectionMenu(item.keyForList);
     };
 
     // Snapshot at pointer down because blur clears isEditingCell before onPress.
@@ -330,6 +360,9 @@ export default function TableRow({
         wasEditingOnMouseDownRef.current = wasEditingOnMouseDownRef.current || isEditingCell;
     };
 
+    // Only an interactive row handles presses, and its props require a label.
+    const pressProps = interactive ? {sentryLabel, onPress: handleRowPress, onLongPress: handleRowLongPress} : {};
+
     return (
         <OfflineWithFeedback
             {...offlineWithFeedback}
@@ -341,7 +374,6 @@ export default function TableRow({
                 id={isAccessibilityHidden ? undefined : (semanticRowID ?? id ?? `table-row-${item.keyForList}`)}
                 aria-hidden={isAccessibilityHidden ? true : undefined}
                 style={tableRowPressableStyles}
-                sentryLabel={sentryLabel}
                 interactive={interactive}
                 shouldAllowTextSelection={shouldAllowTextSelection}
                 disabled={isDisabled}
@@ -375,12 +407,11 @@ export default function TableRow({
                     const isCopyableTextTouchStart = shouldAllowTextSelection && isPressStartOnCopyableText(e);
                     markTouchStartOnCopyableText(e, isCopyableTextTouchStart);
                 }}
-                onPress={(event) => handleRowPress(event)}
+                {...pressProps}
                 onPressIn={(event) => {
                     captureEditingOnPressIn();
                     onPressIn?.(event);
                 }}
-                onLongPress={handleRowLongPress}
                 {...props}
                 {...inertProps}
                 dataSet={rowDataSet}
@@ -417,6 +448,7 @@ export default function TableRow({
                             {!!offlineWithFeedback?.errors && (
                                 <ErrorMessageRow
                                     errors={offlineWithFeedback.errors}
+                                    errorRowStyles={offlineWithFeedback.errorRowStyles}
                                     dismissError={offlineWithFeedback.dismissError}
                                     onDismiss={offlineWithFeedback.onClose}
                                 />

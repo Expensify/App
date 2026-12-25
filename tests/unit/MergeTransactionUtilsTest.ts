@@ -1,3 +1,4 @@
+import getCollator from '@libs/CollatorUtils';
 import {
     areTransactionsEligibleForMerge,
     buildMergedTransactionData,
@@ -9,6 +10,7 @@ import {
     getMergeFieldValue,
     getRateFromMerchant,
     isEmptyMergeValue,
+    isMergeSourceDeleted,
     selectTargetAndSourceTransactionsForMerge,
     shouldNavigateToReceiptReview,
     willReportBecomeOneTransactionReportAfterMerge,
@@ -30,6 +32,7 @@ import createRandomPolicy from '../utils/collections/policies';
 import createRandomReportAction from '../utils/collections/reportActions';
 import {createRandomReport} from '../utils/collections/reports';
 import createRandomTransaction, {createRandomDistanceRequestTransaction} from '../utils/collections/transaction';
+import createMock from '../utils/createMock';
 import {convertToDisplayString, formatPhoneNumber, translateLocal} from '../utils/TestHelper';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
@@ -41,6 +44,51 @@ describe('MergeTransactionUtils', () => {
     beforeAll(() => {
         Onyx.init({keys: ONYXKEYS});
         return waitForBatchedUpdates();
+    });
+
+    describe('isMergeSourceDeleted', () => {
+        const SOURCE_TRANSACTION_ID = '123';
+        const buildIOUAction = (deleted?: string): ReportAction =>
+            createMock<ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU>>({
+                reportActionID: '1',
+                actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                message: {IOUTransactionID: SOURCE_TRANSACTION_ID, type: CONST.IOU.REPORT_ACTION_TYPE.CREATE, html: 'expense', ...(deleted && {deleted})},
+            });
+
+        it('flags a source whose IOU action was deleted', () => {
+            // Given the source expense was deleted elsewhere and the delete isn't confirmed yet, so its IOU action is marked as deleted
+            const sourceReportActions = [buildIOUAction('2026-11-26 10:00:00.000')];
+
+            // When checking the source, which has no delete waiting to be sent on this device
+            const isDeleted = isMergeSourceDeleted(SOURCE_TRANSACTION_ID, false, sourceReportActions);
+
+            // Then it is flagged, because Auth rejects merging a deleted expense
+            expect(isDeleted).toBe(true);
+        });
+
+        it('flags a source whose delete was already confirmed', () => {
+            // Given the delete was confirmed, so the IOU action is gone and a DELETED_TRANSACTION action names the source
+            const deletedTransactionAction = createMock<ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.DELETED_TRANSACTION>>({
+                reportActionID: '2',
+                actionName: CONST.REPORT.ACTIONS.TYPE.DELETED_TRANSACTION,
+                message: {transactionID: SOURCE_TRANSACTION_ID},
+            });
+
+            // When checking the source before the merge is sent
+            const isDeleted = isMergeSourceDeleted(SOURCE_TRANSACTION_ID, false, [deletedTransactionAction]);
+
+            // Then it is flagged, because that action is all that is left of the deleted expense
+            expect(isDeleted).toBe(true);
+        });
+
+        it('does not flag a source that is not loaded', () => {
+            // Given none of the source's report actions are in Onyx, because its report was never opened
+            // When checking the source before the merge is sent
+            const isDeleted = isMergeSourceDeleted(SOURCE_TRANSACTION_ID, false, []);
+
+            // Then it is not flagged, because missing data doesn't mean the expense was deleted
+            expect(isDeleted).toBe(false);
+        });
     });
 
     describe('shouldNavigateToReceiptReview', () => {
@@ -346,7 +394,7 @@ describe('MergeTransactionUtils', () => {
                 created: '2025-01-02T00:00:00.000Z',
             };
 
-            const result = getMergeableDataAndConflictFields(targetTransaction, sourceTransaction, mockLocaleCompare, mockGetCurrencyDecimals);
+            const result = getMergeableDataAndConflictFields(targetTransaction, sourceTransaction, mockLocaleCompare, translateLocal, mockGetCurrencyDecimals);
 
             // Only the different values are in the conflict fields
             expect(result.conflictFields).toEqual(['amount', 'created', 'description', 'reimbursable', 'reportID']);
@@ -395,6 +443,7 @@ describe('MergeTransactionUtils', () => {
                 distanceExpense,
                 {...distanceExpense, transactionID: 'secondTransaction'},
                 mockLocaleCompare,
+                translateLocal,
                 mockGetCurrencyDecimals,
                 [],
                 excludingWorkspace,
@@ -448,6 +497,7 @@ describe('MergeTransactionUtils', () => {
                     distanceExpense,
                     {...distanceExpense, transactionID: 'secondTransaction'},
                     mockLocaleCompare,
+                    translateLocal,
                     mockGetCurrencyDecimals,
                     [],
                     excludingWorkspace,
@@ -501,6 +551,7 @@ describe('MergeTransactionUtils', () => {
                 distanceExpense,
                 {...distanceExpense, transactionID: 'secondTransaction'},
                 mockLocaleCompare,
+                translateLocal,
                 mockGetCurrencyDecimals,
                 [],
                 excludingWorkspace,
@@ -534,7 +585,7 @@ describe('MergeTransactionUtils', () => {
                 currency: CONST.CURRENCY.USD,
             };
 
-            const result = getMergeableDataAndConflictFields(targetTransaction, sourceTransaction, mockLocaleCompare, mockGetCurrencyDecimals);
+            const result = getMergeableDataAndConflictFields(targetTransaction, sourceTransaction, mockLocaleCompare, translateLocal, mockGetCurrencyDecimals);
 
             expect(result.conflictFields).not.toContain('amount');
             expect(result.mergeableData).toMatchObject({
@@ -557,7 +608,7 @@ describe('MergeTransactionUtils', () => {
                 cardName: CONST.EXPENSE.TYPE.CASH_CARD_NAME,
             };
 
-            const result = getMergeableDataAndConflictFields(targetTransaction, sourceTransaction, mockLocaleCompare, mockGetCurrencyDecimals);
+            const result = getMergeableDataAndConflictFields(targetTransaction, sourceTransaction, mockLocaleCompare, translateLocal, mockGetCurrencyDecimals);
 
             expect(result.conflictFields).not.toContain('amount');
             expect(result.mergeableData).toMatchObject({
@@ -584,7 +635,7 @@ describe('MergeTransactionUtils', () => {
                 },
             };
 
-            const result = getMergeableDataAndConflictFields(targetTransaction, sourceTransaction, mockLocaleCompare, mockGetCurrencyDecimals);
+            const result = getMergeableDataAndConflictFields(targetTransaction, sourceTransaction, mockLocaleCompare, translateLocal, mockGetCurrencyDecimals);
 
             expect(result.conflictFields).not.toContain('amount');
             expect(result.mergeableData).toMatchObject({
@@ -611,7 +662,7 @@ describe('MergeTransactionUtils', () => {
                 currency: CONST.CURRENCY.AUD,
             };
 
-            const result = getMergeableDataAndConflictFields(targetTransaction, sourceTransaction, mockLocaleCompare, mockGetCurrencyDecimals);
+            const result = getMergeableDataAndConflictFields(targetTransaction, sourceTransaction, mockLocaleCompare, translateLocal, mockGetCurrencyDecimals);
 
             expect(result.conflictFields).not.toContain('amount');
             expect(result.mergeableData).toMatchObject({
@@ -644,7 +695,7 @@ describe('MergeTransactionUtils', () => {
                     },
                 };
 
-                const result = getMergeableDataAndConflictFields(targetTransaction, sourceTransaction, mockLocaleCompare, mockGetCurrencyDecimals);
+                const result = getMergeableDataAndConflictFields(targetTransaction, sourceTransaction, mockLocaleCompare, translateLocal, mockGetCurrencyDecimals);
 
                 expect(result.conflictFields).not.toContain('attendees');
                 expect(result.mergeableData).toMatchObject({
@@ -677,7 +728,7 @@ describe('MergeTransactionUtils', () => {
                     },
                 };
 
-                const result = getMergeableDataAndConflictFields(targetTransaction, sourceTransaction, mockLocaleCompare, mockGetCurrencyDecimals);
+                const result = getMergeableDataAndConflictFields(targetTransaction, sourceTransaction, mockLocaleCompare, translateLocal, mockGetCurrencyDecimals);
 
                 expect(result.conflictFields).not.toContain('attendees');
                 expect(result.mergeableData).toMatchObject({
@@ -710,7 +761,7 @@ describe('MergeTransactionUtils', () => {
                     },
                 };
 
-                const result = getMergeableDataAndConflictFields(targetTransaction, sourceTransaction, mockLocaleCompare, mockGetCurrencyDecimals);
+                const result = getMergeableDataAndConflictFields(targetTransaction, sourceTransaction, mockLocaleCompare, translateLocal, mockGetCurrencyDecimals);
 
                 expect(result.conflictFields).toContain('attendees');
             });
@@ -750,7 +801,7 @@ describe('MergeTransactionUtils', () => {
                             attendees: sourceAttendees,
                         },
                     };
-                    return getMergeableDataAndConflictFields(targetTransaction, sourceTransaction, mockLocaleCompare, mockGetCurrencyDecimals);
+                    return getMergeableDataAndConflictFields(targetTransaction, sourceTransaction, getCollator('en').compare, translateLocal, mockGetCurrencyDecimals);
                 };
 
                 it('should not conflict when neither expense has attendees', () => {
@@ -800,9 +851,120 @@ describe('MergeTransactionUtils', () => {
 
                     expect(result.conflictFields).toContain('attendees');
                 });
+
+                it.each([undefined, ''])('should conflict when the same member has different guests with email %p', (email) => {
+                    // Given two expenses with the same member but different external guests
+                    const sam = {displayName: 'Sam Ortiz', avatarUrl: '', email};
+                    const quinn = {displayName: 'Quinn Park', avatarUrl: '', email};
+
+                    // When their attendee lists are compared for merging
+                    const result = merge([submitter, sam], [submitter, quinn]);
+
+                    // Then the user must choose a list rather than silently lose one guest
+                    expect(result.conflictFields).toContain('attendees');
+                    expect(result.mergeableData).not.toHaveProperty('attendees');
+                });
+
+                it('should merge the same guest regardless of name capitalization and attendee order', () => {
+                    // Given the same member and guest with different ordering and guest name formatting
+                    const guest = {displayName: 'Sam Ortiz', avatarUrl: 'https://example.com/SO.png'};
+
+                    // When the lists are compared, an absent email and an empty email represent the same guest
+                    const result = merge([submitter, guest], [{...guest, displayName: '  sam\t  ORTIZ  ', email: ''}, submitter]);
+
+                    // Then the target list keeps its original guest capitalization and avatar without a conflict
+                    expect(result.conflictFields).not.toContain('attendees');
+                    expect(result.mergeableData.attendees).toEqual([submitter, guest]);
+                });
+
+                it.each([true, false])('should merge legacy and modern representations of the same guest (legacy target: %p)', (isLegacyTarget) => {
+                    // Given a guest stored by the old client and the equivalent guest stored without an email
+                    const legacy = {displayName: 'Sam Ortiz', email: 'sam ortiz', avatarUrl: ''};
+                    const modern = {displayName: 'sam  ORTIZ', avatarUrl: ''};
+                    const target = isLegacyTarget ? legacy : modern;
+                    const source = isLegacyTarget ? modern : legacy;
+
+                    // When comparing expense attendee lists in either direction
+                    const result = merge([submitter, target], [source, submitter]);
+
+                    // Then the same guest is not a conflict, and comparison does not migrate the target's data
+                    expect(result.conflictFields).not.toContain('attendees');
+                    expect(result.mergeableData.attendees).toEqual([submitter, target]);
+                });
+
+                it('should conflict when legacy guests have different display names', () => {
+                    // Given two legacy guests whose fake email values are the same
+                    const firstGuest = {displayName: 'Sam Ortiz', email: 'legacy guest', avatarUrl: ''};
+                    const secondGuest = {...firstGuest, displayName: 'Quinn Park'};
+
+                    // When determining which attendee list to keep
+                    const result = merge([submitter, firstGuest], [submitter, secondGuest]);
+
+                    // Then the name, not an invalid login, determines the guest identity
+                    expect(result.conflictFields).toContain('attendees');
+                });
+
+                it.each(['sam@example.com', '+16505550100', '+16505550100@expensify.sms'])('should keep contact %s separate from a legacy guest with the same name', (email) => {
+                    // Given a real email or phone contact and a legacy guest sharing its name
+                    const contact = {displayName: 'Sam Ortiz', email, avatarUrl: ''};
+                    const legacy = {displayName: 'Sam Ortiz', email: 'sam ortiz', avatarUrl: ''};
+
+                    // When the attendee identities are compared
+                    const result = merge([contact], [legacy]);
+
+                    // Then matching display names do not collapse a contact into a guest
+                    expect(result.conflictFields).toContain('attendees');
+                });
+
+                it.each([true, false])('should conflict when only one nonempty list includes a guest (guest on target: %p)', (isGuestOnTarget) => {
+                    // Given one expense with a guest and another with only the shared member
+                    const withGuest = [submitter, {displayName: 'Sam Ortiz', avatarUrl: ''}];
+
+                    // When merging in either direction
+                    const result = isGuestOnTarget ? merge(withGuest, [submitter]) : merge([submitter], withGuest);
+
+                    // Then the extra guest requires an explicit attendee choice
+                    expect(result.conflictFields).toContain('attendees');
+                });
+
+                it('should compare numerically equivalent guest names independently of list order', () => {
+                    // Given distinct guests whose names can compare equally under numeric locale collation
+                    const firstGuest = {displayName: 'Guest 1', avatarUrl: ''};
+                    const secondGuest = {displayName: 'Guest 01', avatarUrl: ''};
+
+                    // When the same guests appear in the opposite order
+                    const result = merge([firstGuest, secondGuest], [secondGuest, firstGuest]);
+
+                    // Then exact identity sorting recognizes the same list without a conflict
+                    expect(result.conflictFields).not.toContain('attendees');
+                });
+
+                it('should distinguish a member email from a guest with that name', () => {
+                    // Given a member and a name-only guest whose entered name matches the member email
+                    const guest = {displayName: submitter.email, avatarUrl: '', email: ''};
+
+                    // When their lists are compared
+                    const result = merge([submitter], [guest]);
+
+                    // Then their separate identities require a conflict even though the text matches
+                    expect(result.conflictFields).toContain('attendees');
+                });
+
+                it.each([true, false])('should keep guests when the other list is empty (guest on target: %p)', (isGuestOnTarget) => {
+                    // Given a guest-only list and an expense with no attendees
+                    const guests = [{displayName: 'Sam Ortiz', avatarUrl: '', email: ''}];
+
+                    // When merging in either direction
+                    const result = isGuestOnTarget ? merge(guests, []) : merge([], guests);
+
+                    // Then there is only one list to keep, and its guest is preserved
+                    expect(result.conflictFields).not.toContain('attendees');
+                    expect(result.mergeableData.attendees).toEqual([{displayName: 'Sam Ortiz', avatarUrl: ''}]);
+                });
             });
 
-            it('should automatically merge login-only attendees', () => {
+            it('should compare email-less attendees by name rather than an unsupported login property', () => {
+                // Given email-less attendees with different names but the same legacy login property
                 const targetTransaction = {
                     ...createRandomTransaction(0),
                     comment: {
@@ -818,9 +980,11 @@ describe('MergeTransactionUtils', () => {
                     },
                 };
 
-                const result = getMergeableDataAndConflictFields(targetTransaction, sourceTransaction, mockLocaleCompare, mockGetCurrencyDecimals);
+                // When their supported attendee identities are compared
+                const result = getMergeableDataAndConflictFields(targetTransaction, sourceTransaction, mockLocaleCompare, translateLocal, mockGetCurrencyDecimals);
 
-                expect(result.conflictFields).not.toContain('attendees');
+                // Then the legacy login must not hide the different guest names
+                expect(result.conflictFields).toContain('attendees');
             });
         });
 
@@ -846,7 +1010,7 @@ describe('MergeTransactionUtils', () => {
                 reportID: CONST.REPORT.UNREPORTED_REPORT_ID,
             };
 
-            const result = getMergeableDataAndConflictFields(targetTransaction, sourceTransaction, mockLocaleCompare, mockGetCurrencyDecimals);
+            const result = getMergeableDataAndConflictFields(targetTransaction, sourceTransaction, mockLocaleCompare, translateLocal, mockGetCurrencyDecimals);
 
             expect(result.conflictFields).not.toContain('taxValue');
             expect(result.conflictFields).toContain('merchant');
@@ -864,7 +1028,7 @@ describe('MergeTransactionUtils', () => {
                 reportID: sharedReportID,
             };
 
-            const result = getMergeableDataAndConflictFields(targetTransaction, sourceTransaction, mockLocaleCompare, mockGetCurrencyDecimals);
+            const result = getMergeableDataAndConflictFields(targetTransaction, sourceTransaction, mockLocaleCompare, translateLocal, mockGetCurrencyDecimals);
 
             expect(result.conflictFields).not.toContain('reportID');
             expect(result.mergeableData).toMatchObject({
@@ -1372,7 +1536,14 @@ describe('MergeTransactionUtils', () => {
             const fieldValue = 'New Merchant Name';
 
             // When we get updated values for merchant field
-            const result = getMergeFieldUpdatedValues({transaction, field: 'merchant', fieldValue, getCurrencyDecimals: mockGetCurrencyDecimals, destinationPolicy: undefined});
+            const result = getMergeFieldUpdatedValues({
+                transaction,
+                field: 'merchant',
+                fieldValue,
+                getCurrencyDecimals: mockGetCurrencyDecimals,
+                translate: translateLocal,
+                destinationPolicy: undefined,
+            });
 
             // Then it should return an object with the field value
             expect(result).toEqual({
@@ -1389,7 +1560,14 @@ describe('MergeTransactionUtils', () => {
             const fieldValue = 2500;
 
             // When we get updated values for amount field
-            const result = getMergeFieldUpdatedValues({transaction, field: 'amount', fieldValue, getCurrencyDecimals: mockGetCurrencyDecimals, destinationPolicy: undefined});
+            const result = getMergeFieldUpdatedValues({
+                transaction,
+                field: 'amount',
+                fieldValue,
+                getCurrencyDecimals: mockGetCurrencyDecimals,
+                translate: translateLocal,
+                destinationPolicy: undefined,
+            });
 
             // Then it should include both amount and currency
             expect(result).toEqual({
@@ -1408,7 +1586,14 @@ describe('MergeTransactionUtils', () => {
             const fieldValue = '456';
 
             // When we get updated values for reportID field
-            const result = getMergeFieldUpdatedValues({transaction, field: 'reportID', fieldValue, getCurrencyDecimals: mockGetCurrencyDecimals, destinationPolicy: undefined});
+            const result = getMergeFieldUpdatedValues({
+                transaction,
+                field: 'reportID',
+                fieldValue,
+                getCurrencyDecimals: mockGetCurrencyDecimals,
+                translate: translateLocal,
+                destinationPolicy: undefined,
+            });
 
             // Then it should include both reportID and reportName
             expect(result).toEqual({
@@ -1443,7 +1628,14 @@ describe('MergeTransactionUtils', () => {
             const fieldValue = 'New Distance Merchant';
 
             // When we get updated values for merchant field
-            const result = getMergeFieldUpdatedValues({transaction, field: 'merchant', fieldValue, getCurrencyDecimals: mockGetCurrencyDecimals, destinationPolicy: undefined});
+            const result = getMergeFieldUpdatedValues({
+                transaction,
+                field: 'merchant',
+                fieldValue,
+                getCurrencyDecimals: mockGetCurrencyDecimals,
+                translate: translateLocal,
+                destinationPolicy: undefined,
+            });
 
             // Then it should include merchant plus all distance-specific fields
             expect(result).toEqual({
@@ -1898,7 +2090,7 @@ describe('MergeTransactionUtils', () => {
             };
 
             // When we get mergeable data and conflict fields
-            const {conflictFields} = getMergeableDataAndConflictFields(targetTransaction, sourceTransaction, mockLocaleCompare, mockGetCurrencyDecimals);
+            const {conflictFields} = getMergeableDataAndConflictFields(targetTransaction, sourceTransaction, mockLocaleCompare, translateLocal, mockGetCurrencyDecimals);
 
             // Then amount should still be a conflict field (not auto-resolved by transactionType: 'card')
             expect(conflictFields).toContain('amount');

@@ -10,7 +10,7 @@ import usePrimaryContactMethod from '@hooks/usePrimaryContactMethod';
 
 import {clearCardListErrors, reportVirtualExpensifyCardFraud} from '@libs/actions/Card';
 import {requestValidateCodeAction} from '@libs/actions/User';
-import {getLatestErrorFieldForAnyField} from '@libs/ErrorUtils';
+import {getLatestErrorFieldForAnyField, getLatestErrorMessageField} from '@libs/ErrorUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import removeDynamicRouteFromPath from '@libs/Navigation/helpers/dynamicRoutesUtils/removeDynamicRouteFromPath';
 import Navigation from '@libs/Navigation/Navigation';
@@ -47,7 +47,7 @@ function ReportVirtualCardFraudVerifyAccountPage({
     const replacementCardID = Object.keys(cardList ?? {}).find((key) => !Object.hasOwn(initialCardList ?? {}, key) && cardList?.[key]?.cardID) ?? '';
 
     const primaryLogin = usePrimaryContactMethod();
-    const cardError = getLatestErrorFieldForAnyField(virtualCard);
+    const cardError = getLatestErrorMessageField(virtualCard);
     const codeError = getLatestErrorFieldForAnyField(validateCodeAction);
     const prevIsLoading = usePrevious(formData?.isLoading);
     const backPath = useDynamicBackPath(DYNAMIC_ROUTES.WALLET_CARD_REPORT_FRAUD_VERIFY_ACCOUNT.path);
@@ -88,7 +88,7 @@ function ReportVirtualCardFraudVerifyAccountPage({
         <ValidateCodeActionContent
             title={translate('cardPage.validateCardTitle')}
             descriptionPrimary={translate('cardPage.enterSecurityCode', primaryLogin ?? '')}
-            sendValidateCode={() => requestValidateCodeAction({reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.REPORT_CARD_FRAUD, reasonCardID: Number(cardID)})}
+            sendValidateCode={() => requestValidateCodeAction({email: primaryLogin, reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.REPORT_CARD_FRAUD, reasonCardID: Number(cardID)})}
             validateCodeActionErrorField="reportVirtualCard"
             handleSubmitForm={handleValidateCodeEntered}
             validateError={{...cardError, ...codeError}}

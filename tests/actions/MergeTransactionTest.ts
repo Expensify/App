@@ -20,6 +20,7 @@ import type {
     TransactionViolation,
     TransactionViolations,
 } from '@src/types/onyx';
+import type {Attendee} from '@src/types/onyx/IOU';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
@@ -32,6 +33,7 @@ import createRandomPolicy from '../utils/collections/policies';
 import createRandomReportAction from '../utils/collections/reportActions';
 import {createExpenseReport, createRandomReport} from '../utils/collections/reports';
 import createRandomTransaction, {createRandomDistanceRequestTransaction} from '../utils/collections/transaction';
+import createMock from '../utils/createMock';
 import getOnyxValue from '../utils/getOnyxValue';
 import * as TestHelper from '../utils/TestHelper';
 import {getCurrencyDecimalsLocal, getCurrencySymbolLocal} from '../utils/TestHelper';
@@ -197,7 +199,9 @@ function runCrossReportMergeToSourceReportRequest(fixtures: CrossReportMergeToSo
     const {mergeTransactionID, mergeTransaction, targetTransaction, sourceTransaction, mockViolations, targetReport, sourceIOUAction, sourceExpenseReport, sourceChatReport} = fixtures;
 
     mergeTransactionRequest({
+        translate: TestHelper.translateLocal,
         isVendorMatchingBetaEnabled: false,
+        isSourceActionIOUReportArchived: false,
         iouReportOwnerLogin: undefined,
         mergeTransactionID,
         mergeTransaction,
@@ -324,7 +328,9 @@ describe('mergeTransactionRequest', () => {
         // When: The merge transaction request is initiated
         // This should immediately update the UI with optimistic values
         mergeTransactionRequest({
+            translate: TestHelper.translateLocal,
             isVendorMatchingBetaEnabled: false,
+            isSourceActionIOUReportArchived: false,
             iouReportOwnerLogin: undefined,
             mergeTransactionID,
             mergeTransaction,
@@ -452,7 +458,9 @@ describe('mergeTransactionRequest', () => {
 
         // When the merge fires
         mergeTransactionRequest({
+            translate: TestHelper.translateLocal,
             isVendorMatchingBetaEnabled: false,
+            isSourceActionIOUReportArchived: false,
             iouReportOwnerLogin: undefined,
             mergeTransactionID,
             mergeTransaction,
@@ -563,7 +571,9 @@ describe('mergeTransactionRequest', () => {
 
         // When: The Merge Expense flow is executed
         mergeTransactionRequest({
+            translate: TestHelper.translateLocal,
             isVendorMatchingBetaEnabled: false,
+            isSourceActionIOUReportArchived: false,
             iouReportOwnerLogin: undefined,
             mergeTransactionID,
             mergeTransaction,
@@ -678,6 +688,7 @@ describe('mergeTransactionRequest', () => {
     it('should restore original state when API returns error', async () => {
         // Given:
         // - Target transaction with original data that should be restored on failure
+        // - A merge that replaces the target's receipt with the source's receipt
         // - Source transaction that should be restored if merge fails (only transaction in its report)
         // - Source report that should be restored if merge fails
         // - Transaction violations are set up in Onyx for both transactions
@@ -691,12 +702,14 @@ describe('mergeTransactionRequest', () => {
             merchant: 'Original Merchant',
             category: 'Original Category',
             reportID: 'target-report-456',
+            receipt: {source: 'target-receipt.jpg', filename: 'target-receipt.jpg'},
         };
         const sourceTransaction = {
             ...createRandomTransaction(2),
             transactionID: 'source456',
             merchant: 'Source Merchant',
             reportID: sourceReport.reportID,
+            pendingFields: {merchant: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
         };
         const mergeTransaction = {
             ...createRandomMergeTransaction(1),
@@ -704,6 +717,7 @@ describe('mergeTransactionRequest', () => {
             sourceTransactionID: 'source456',
             merchant: 'Updated Merchant',
             category: 'Updated Category',
+            receipt: {source: 'source-receipt.jpg', filename: 'source-receipt.jpg'},
         };
         const mergeTransactionID = 'merge789';
 
@@ -724,7 +738,9 @@ describe('mergeTransactionRequest', () => {
         mockFetch?.fail?.();
 
         mergeTransactionRequest({
+            translate: TestHelper.translateLocal,
             isVendorMatchingBetaEnabled: false,
+            isSourceActionIOUReportArchived: false,
             iouReportOwnerLogin: undefined,
             mergeTransactionID,
             mergeTransaction,
@@ -792,13 +808,19 @@ describe('mergeTransactionRequest', () => {
             });
         });
 
-        // Verify target transaction is restored to original state
+        // Verify target transaction is restored to original state, including the receipt the merge replaced
         expect(restoredTargetTransaction?.merchant).toBe('Original Merchant');
         expect(restoredTargetTransaction?.category).toBe('Original Category');
+        expect(restoredTargetTransaction?.receipt?.source).toBe('target-receipt.jpg');
+        expect(restoredTargetTransaction?.receipt?.filename).toBe('target-receipt.jpg');
 
         // Verify source transaction is restored (not deleted)
         expect(restoredSourceTransaction?.transactionID).toBe('source456');
         expect(restoredSourceTransaction?.merchant).toBe('Source Merchant');
+
+        // Verify the restored source transaction has no pending state
+        expect(restoredSourceTransaction?.pendingFields).toBeUndefined();
+        expect(restoredSourceTransaction?.pendingAction).toBeUndefined();
 
         // Verify source report is restored (not deleted)
         expect(restoredSourceReport?.reportID).toBe(sourceReport.reportID);
@@ -840,7 +862,9 @@ describe('mergeTransactionRequest', () => {
         // - Optimistically remove DUPLICATED_TRANSACTION violations since transactions are being merged
         // - Keep other violations like MISSING_CATEGORY intact
         mergeTransactionRequest({
+            translate: TestHelper.translateLocal,
             isVendorMatchingBetaEnabled: false,
+            isSourceActionIOUReportArchived: false,
             iouReportOwnerLogin: undefined,
             mergeTransactionID,
             mergeTransaction,
@@ -896,6 +920,91 @@ describe('mergeTransactionRequest', () => {
 
         // Should not contain duplicate transaction violations
         expect(updatedTargetViolations?.some((v) => v.name === CONST.VIOLATIONS.DUPLICATED_TRANSACTION)).toBeFalsy();
+    });
+
+    it.each([
+        {
+            description: 'a guest with missing fields and blank placeholders',
+            attendees: [
+                {email: 'owner@example.com', displayName: 'Owner', avatarUrl: ''},
+                createMock<Attendee>({displayName: 'Zed Guest'}),
+                {displayName: '', avatarUrl: ''},
+                {email: '  ', displayName: ' \t ', avatarUrl: ''},
+            ],
+            expectedAttendees: [
+                {email: 'owner@example.com', displayName: 'Owner', avatarUrl: ''},
+                {email: '', displayName: 'Zed Guest', avatarUrl: ''},
+            ],
+        },
+        {description: 'an empty attendee list', attendees: [], expectedAttendees: []},
+        {description: 'missing attendees', attendees: undefined, expectedAttendees: undefined},
+    ])('should normalize $description for the merge request', async ({attendees, expectedAttendees}) => {
+        // Given a merge whose chosen attendees may have missing API fields or blank placeholders
+        const targetTransaction = {...createRandomTransaction(1), transactionID: 'target-guest-001'};
+        const sourceTransaction = {...createRandomTransaction(2), transactionID: 'source-guest-002'};
+        const mergeTransaction: MergeTransactionType = {
+            ...createRandomMergeTransaction(1),
+            targetTransactionID: targetTransaction.transactionID,
+            sourceTransactionID: sourceTransaction.transactionID,
+            attendees,
+        };
+        const mergeTransactionID = 'merge-guest-001';
+        await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${targetTransaction.transactionID}`, targetTransaction);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${sourceTransaction.transactionID}`, sourceTransaction);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.MERGE_TRANSACTION}${mergeTransactionID}`, mergeTransaction);
+        // eslint-disable-next-line rulesdir/no-multiple-api-calls -- This only spies on the request; the rule counts API references across independent tests.
+        const writeSpy = jest.spyOn(API, 'write');
+        mockFetch?.pause?.();
+
+        // When the merge request is sent
+        mergeTransactionRequest({
+            translate: TestHelper.translateLocal,
+            isVendorMatchingBetaEnabled: false,
+            isSourceActionIOUReportArchived: false,
+            iouReportOwnerLogin: undefined,
+            mergeTransactionID,
+            mergeTransaction,
+            targetTransaction,
+            transactionsOfDeletableReportCollection: {[sourceTransaction.transactionID]: sourceTransaction},
+            sourceTransaction,
+            sourceIOUActionThreadReport: undefined,
+            targetTransactionThreadReport: {reportID: 'target-guest-001'},
+            targetTransactionThreadParentReport: undefined,
+            reportPolicyTags: undefined,
+            allTransactionViolations: undefined,
+            policy: undefined,
+            policyTags: undefined,
+            policyCategories: undefined,
+            currentUserAccountIDParam: 123,
+            currentUserEmailParam: 'existing@example.com',
+            isASAPSubmitBetaEnabled: false,
+            delegateAccountID: undefined,
+            selfDMReport: undefined,
+            selfDMReportActions: undefined,
+            isTrackIntentUser: false,
+            sourceTransactionThreadReportActions: undefined,
+            sourceIOUAction: undefined,
+            sourceActionIOUReport: undefined,
+            sourceActionChatReport: undefined,
+            getCurrencyDecimals: getCurrencyDecimalsLocal,
+            getCurrencySymbol: getCurrencySymbolLocal,
+            rules: undefined,
+        });
+        await mockFetch?.resume?.();
+        await waitForBatchedUpdates();
+
+        // Then only valid attendees are sent with all required API fields, without adding an omitted attendee list
+        const params = writeSpy.mock.calls.find(([command]) => command === WRITE_COMMANDS.MERGE_TRANSACTION)?.[1];
+        if (!params || !('comment' in params)) {
+            throw new Error('Missing merge transaction comment');
+        }
+        const comment: unknown = JSON.parse(String(params.comment));
+        if (expectedAttendees === undefined) {
+            expect(comment).not.toHaveProperty('attendees');
+        } else {
+            expect(comment).toEqual(expect.objectContaining({attendees: expectedAttendees}));
+        }
+        writeSpy.mockRestore();
     });
 
     it('should delete the none selected report', async () => {
@@ -1079,7 +1188,9 @@ describe('mergeTransactionRequest', () => {
 
             // When: The merge request is executed
             mergeTransactionRequest({
+                translate: TestHelper.translateLocal,
                 isVendorMatchingBetaEnabled: false,
+                isSourceActionIOUReportArchived: false,
                 iouReportOwnerLogin: undefined,
                 mergeTransactionID,
                 mergeTransaction,
@@ -1232,6 +1343,7 @@ describe('mergeTransactionRequest', () => {
                 hasReportActions: true,
                 reportID: thread.reportID,
                 introSelected: undefined,
+                hasCompletedGuidedSetupFlow: undefined,
                 participants,
                 personalDetails: allPersonalDetails,
                 newReportObject: thread,
@@ -1291,7 +1403,9 @@ describe('mergeTransactionRequest', () => {
 
             // When: The merge request is executed
             mergeTransactionRequest({
+                translate: TestHelper.translateLocal,
                 isVendorMatchingBetaEnabled: false,
+                isSourceActionIOUReportArchived: false,
                 iouReportOwnerLogin: undefined,
                 mergeTransactionID,
                 mergeTransaction,
@@ -1429,6 +1543,7 @@ describe('mergeTransactionRequest', () => {
                 hasReportActions: true,
                 reportID: thread.reportID,
                 introSelected: undefined,
+                hasCompletedGuidedSetupFlow: undefined,
                 participants,
                 personalDetails: allPersonalDetails,
                 newReportObject: thread,
@@ -1452,7 +1567,9 @@ describe('mergeTransactionRequest', () => {
 
             // When: The merge request is executed
             mergeTransactionRequest({
+                translate: TestHelper.translateLocal,
                 isVendorMatchingBetaEnabled: false,
+                isSourceActionIOUReportArchived: false,
                 iouReportOwnerLogin: undefined,
                 mergeTransactionID,
                 mergeTransaction,
@@ -1590,7 +1707,9 @@ describe('mergeTransactionRequest', () => {
 
             // When: The merge request is executed for the unreported source transaction
             mergeTransactionRequest({
+                translate: TestHelper.translateLocal,
                 isVendorMatchingBetaEnabled: false,
+                isSourceActionIOUReportArchived: false,
                 iouReportOwnerLogin: undefined,
                 mergeTransactionID,
                 mergeTransaction,
@@ -1738,7 +1857,9 @@ describe('mergeTransactionRequest', () => {
 
             // When: The merge request is executed
             mergeTransactionRequest({
+                translate: TestHelper.translateLocal,
                 isVendorMatchingBetaEnabled: false,
+                isSourceActionIOUReportArchived: false,
                 iouReportOwnerLogin: undefined,
                 mergeTransactionID,
                 mergeTransaction,
@@ -2509,6 +2630,7 @@ describe('setMergeTransactionKey', () => {
                     field: 'merchant',
                     fieldValue: transaction.merchant,
                     getCurrencyDecimals: getCurrencyDecimalsLocal,
+                    translate: TestHelper.translateLocal,
                     mergeTransaction: await getOnyxValue(`${ONYXKEYS.COLLECTION.MERGE_TRANSACTION}${transactionID}`),
                     destinationPolicy: excludingWorkspace,
                 }),

@@ -11,6 +11,7 @@ import useSelectionModePayment from '@hooks/useSelectionModePayment';
 import useSelectionModeReportActions from '@hooks/useSelectionModeReportActions';
 
 import {submitReport} from '@libs/actions/IOU/ReportWorkflow';
+import {setCloseModal} from '@libs/actions/Modal';
 import type * as MoneyRequestReportUtils from '@libs/MoneyRequestReportUtils';
 import {isSubmitPolicy} from '@libs/PolicyUtils';
 import {
@@ -126,12 +127,22 @@ jest.mock('@hooks/usePaymentOptions', () => ({
 
 const mockLifecycleHandleSubmitReport = jest.fn();
 const mockLifecycleConfirmApproval = jest.fn();
+const mockLifecycleHandleUnapproveReport = jest.fn();
+const mockMoreMenuUnapprove = jest.fn();
 
 function mockLifecycleActionsReturn(overrides?: {shouldBlockSubmit?: boolean; isBlockSubmitDueToPreventSelfApproval?: boolean}) {
     return {
-        actions: {},
+        actions: {
+            [CONST.REPORT.SECONDARY_ACTIONS.UNAPPROVE]: {
+                value: CONST.REPORT.SECONDARY_ACTIONS.UNAPPROVE,
+                text: 'Unapprove',
+                sentryLabel: CONST.SENTRY_LABEL.MORE_MENU.UNAPPROVE,
+                onSelected: mockMoreMenuUnapprove,
+            },
+        },
         confirmApproval: mockLifecycleConfirmApproval,
         handleSubmitReport: mockLifecycleHandleSubmitReport,
+        handleUnapproveReport: mockLifecycleHandleUnapproveReport,
         shouldBlockSubmit: overrides?.shouldBlockSubmit ?? false,
         isBlockSubmitDueToPreventSelfApproval: overrides?.isBlockSubmitDueToPreventSelfApproval ?? false,
         approveSubMenuItems: undefined,
@@ -316,7 +327,6 @@ jest.mock('@libs/PaymentUtils', () => ({
 jest.mock('@libs/TransactionUtils', () => ({
     __esModule: true,
     hasOnlyPendingCardTransactions: jest.fn(() => false),
-    showPendingCardTransactionsBlockModal: jest.fn(),
     isExpensifyCardTransaction: jest.fn(() => false),
     isPending: jest.fn(() => false),
     getReimbursable: jest.fn(() => true),
@@ -513,6 +523,46 @@ describe('useSelectionModeReportActions', () => {
             expect(payAction).toBeDefined();
         });
 
+        it('includes Pay for a bill when its primary action is PAY', () => {
+            // Given an approved bill whose header offers Pay
+            mockPrimaryAction = CONST.REPORT.PRIMARY_ACTIONS.PAY;
+
+            // When the payer selects all of its expenses
+            const {result} = renderSelectionModeHook({
+                report: buildReport({type: CONST.REPORT.TYPE.BILL, chatReportID: undefined, total: -12500, currency: CONST.CURRENCY.USD}),
+                chatReport: undefined,
+            });
+
+            // Then the selection menu offers Pay with the formatted total
+            const payAction = result.current.selectionModeReportLevelActions.find((a) => a.value === CONST.REPORT.PRIMARY_ACTIONS.PAY);
+            expect(result.current.hasPayAction).toBe(true);
+            expect(payAction).toBeDefined();
+            expect(payAction?.text).toBe('Pay $100.00');
+            expect(payAction?.disabled).toBeUndefined();
+        });
+
+        it('disables Pay for a bill while a reimbursement change is pending', () => {
+            // Given a bill with a pending reimbursement change
+            mockPrimaryAction = CONST.REPORT.PRIMARY_ACTIONS.PAY;
+
+            // When the payer selects all of its expenses
+            const {result} = renderSelectionModeHook({
+                report: buildReport({
+                    type: CONST.REPORT.TYPE.BILL,
+                    chatReportID: undefined,
+                    total: -12500,
+                    currency: CONST.CURRENCY.USD,
+                    pendingFields: {reimbursed: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+                }),
+                chatReport: undefined,
+            });
+
+            // Then Pay is disabled with no submenu until the pending change finishes
+            const payAction = result.current.selectionModeReportLevelActions.find((a) => a.value === CONST.REPORT.PRIMARY_ACTIONS.PAY);
+            expect(payAction?.disabled).toBe(true);
+            expect(payAction?.subMenuItems).toBeUndefined();
+        });
+
         it('returns empty array when no Submit/Approve/Pay actions exist', () => {
             mockPrimaryAction = CONST.REPORT.PRIMARY_ACTIONS.MARK_AS_CASH;
 
@@ -600,6 +650,20 @@ describe('useSelectionModeReportActions', () => {
             expect(lifecycleOnConfirm).toHaveBeenCalled();
             expect(mockClearSelectedTransactions).toHaveBeenCalledWith(true);
         });
+
+        it('keeps the payment method the hold menu was opened with, so paying via ABA downloads the ABA file', () => {
+            // Given selection mode on a report
+            renderSelectionModeHook();
+            const {onHoldMenuOpen} = jest.mocked(useSelectionModePayment).mock.calls.at(-1)?.[0] ?? {};
+
+            // When its hold menu opens for paying via ABA
+            act(() => {
+                onHoldMenuOpen?.({requestType: CONST.IOU.REPORT_ACTION_TYPE.PAY, paymentType: CONST.IOU.PAYMENT_TYPE.ELSEWHERE, paymentMethod: CONST.PAYMENT_METHODS.ABA});
+            });
+
+            // Then the hold menu gets the ABA payment method along with the payment type
+            expect(mockShowHoldMenu).toHaveBeenCalledWith(expect.objectContaining({paymentType: CONST.IOU.PAYMENT_TYPE.ELSEWHERE, paymentMethod: CONST.PAYMENT_METHODS.ABA}));
+        });
     });
 
     describe('action flags', () => {
@@ -639,10 +703,13 @@ describe('useSelectionModeReportActions', () => {
             const {result} = renderSelectionModeHook();
 
             const submitAction = result.current.selectionModeReportLevelActions.find((a) => a.value === CONST.REPORT.PRIMARY_ACTIONS.SUBMIT);
-            submitAction?.onSelected?.();
+            const menuHidden = Promise.resolve();
+            submitAction?.onSelected?.(menuHidden);
 
+            // Runs at the press to read Onyx there, and hands the menu's hide promise to the handler
+            expect(submitAction?.shouldPassMenuHidden).toBe(true);
             await waitFor(() => {
-                expect(mockLifecycleHandleSubmitReport).toHaveBeenCalledWith(true);
+                expect(mockLifecycleHandleSubmitReport).toHaveBeenCalledWith(true, menuHidden);
             });
         });
 
@@ -662,10 +729,11 @@ describe('useSelectionModeReportActions', () => {
             expect(result.current.shouldBlockSubmit).toBe(false);
 
             const submitAction = result.current.selectionModeReportLevelActions.find((a) => a.value === CONST.REPORT.PRIMARY_ACTIONS.SUBMIT);
-            submitAction?.onSelected?.();
+            const menuHidden = Promise.resolve();
+            submitAction?.onSelected?.(menuHidden);
 
             await waitFor(() => {
-                expect(mockLifecycleHandleSubmitReport).toHaveBeenCalledWith(true);
+                expect(mockLifecycleHandleSubmitReport).toHaveBeenCalledWith(true, menuHidden);
             });
             expect(jest.mocked(submitReport)).not.toHaveBeenCalled();
         });
@@ -706,21 +774,14 @@ describe('useSelectionModeReportActions', () => {
             const {result} = renderSelectionModeHook();
 
             const approveAction = result.current.selectionModeReportLevelActions.find((a) => a.value === CONST.REPORT.PRIMARY_ACTIONS.APPROVE);
-            approveAction?.onSelected?.();
+            const menuHidden = Promise.resolve();
+            approveAction?.onSelected?.(menuHidden);
 
+            // Runs at the press to read Onyx there, and hands the menu's hide promise to the handler
+            expect(approveAction?.shouldPassMenuHidden).toBe(true);
             await waitFor(() => {
-                expect(mockLifecycleConfirmApproval).toHaveBeenCalledWith(true);
+                expect(mockLifecycleConfirmApproval).toHaveBeenCalledWith(true, menuHidden);
             });
-        });
-    });
-
-    describe('primaryAction output', () => {
-        it('returns the computed primaryAction', () => {
-            mockPrimaryAction = CONST.REPORT.PRIMARY_ACTIONS.APPROVE;
-
-            const {result} = renderSelectionModeHook();
-
-            expect(result.current.primaryAction).toBe(CONST.REPORT.PRIMARY_ACTIONS.APPROVE);
         });
     });
 
@@ -728,6 +789,51 @@ describe('useSelectionModeReportActions', () => {
         it('exposes handleWorkspaceSelected from useSelectionModePayment', () => {
             const {result} = renderSelectionModeHook();
             expect(result.current.handleWorkspaceSelected).toBe(mockHandleWorkspaceSelected);
+        });
+    });
+
+    describe('Unapprove action callback', () => {
+        it('delegates to useLifecycleActions.handleUnapproveReport with shouldClearSelection=true', async () => {
+            // Given a report the user can unapprove, so the toolbar offers Unapprove
+            mockSecondaryActions = [CONST.REPORT.SECONDARY_ACTIONS.UNAPPROVE];
+
+            const {result} = renderSelectionModeHook();
+
+            // When the user picks Unapprove from the selection toolbar
+            const unapproveAction = result.current.selectionModeReportLevelActions.find((a) => a.value === CONST.REPORT.SECONDARY_ACTIONS.UNAPPROVE);
+            const menuHidden = Promise.resolve();
+            unapproveAction?.onSelected?.(menuHidden);
+
+            // Then the selection-aware handler runs at the press, so the selection is cleared once the unapprove proceeds, instead of the More menu handler that leaves rows checked
+            expect(unapproveAction?.shouldPassMenuHidden).toBe(true);
+            await waitFor(() => {
+                expect(mockLifecycleHandleUnapproveReport).toHaveBeenCalledWith(true, menuHidden);
+            });
+            expect(mockMoreMenuUnapprove).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('inline bulk bar buttons', () => {
+        it.each([
+            ['Submit', CONST.REPORT.PRIMARY_ACTIONS.SUBMIT, [], () => mockLifecycleHandleSubmitReport],
+            ['Approve', CONST.REPORT.PRIMARY_ACTIONS.APPROVE, [], () => mockLifecycleConfirmApproval],
+            ['Unapprove', '', [CONST.REPORT.SECONDARY_ACTIONS.UNAPPROVE], () => mockLifecycleHandleUnapproveReport],
+        ])('runs %s without closing another open modal, since there is no menu to wait for', (_, primaryAction, secondaryActions, getHandler) => {
+            // Given another modal is open, and the bulk bar shows the action as a button, not in a menu
+            mockPrimaryAction = primaryAction;
+            mockSecondaryActions = secondaryActions;
+            const closeOtherModal = jest.fn();
+            const unregisterOtherModal = setCloseModal(closeOtherModal);
+            const {result} = renderSelectionModeHook();
+            const action = result.current.selectionModeReportLevelActions.find((a) => a.value === (primaryAction || CONST.REPORT.SECONDARY_ACTIONS.UNAPPROVE));
+
+            // When the user presses that button, which calls onSelected without a hide promise
+            action?.onSelected?.();
+
+            // Then the other modal stays open and the action runs right away
+            expect(closeOtherModal).not.toHaveBeenCalled();
+            expect(getHandler()).toHaveBeenCalledWith(true, undefined);
+            unregisterOtherModal();
         });
     });
 

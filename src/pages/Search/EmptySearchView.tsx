@@ -17,6 +17,7 @@ import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
+import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
 import useSearchTypeMenuSections from '@hooks/useSearchTypeMenuSections';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -29,25 +30,29 @@ import Navigation from '@libs/Navigation/Navigation';
 import {canSendInvoice, isWorkspaceProvisionedForTravel} from '@libs/PolicyUtils';
 import {generateReportID} from '@libs/ReportUtils';
 import {TODO_SEARCH_KEYS} from '@libs/SearchKeyUtils';
-import {getAllPolicyValues, getFilterFromQuery, isDefaultExpenseReportsQuery, isDefaultExpensesQuery, isSearchBeforeViolationsSnapshotStarted} from '@libs/SearchQueryUtils';
+import {getAllPolicyValues, getFilterFromQuery, isSearchBeforeViolationsSnapshotStarted} from '@libs/SearchQueryUtils';
+import {omitAccountingWorkflowsMenuItems} from '@libs/SearchUIUtils';
 import type {SearchTypeMenuSection} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
-import type {PersonalDetails, Policy, Report, Transaction} from '@src/types/onyx';
+import type {PersonalDetails, Policy, Rule} from '@src/types/onyx';
 import type {SearchDataTypes} from '@src/types/onyx/SearchResults';
 
 import type {ImageStyle, NativeScrollEvent, NativeSyntheticEvent, StyleProp, TextStyle, ViewStyle} from 'react-native';
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
-import {hasSeenTourSelector, isTrackIntentUserSelector} from '@selectors/Onboarding';
+import {hasSeenTourSelector} from '@selectors/Onboarding';
 import {validTransactionDraftIDsSelector} from '@selectors/TransactionDraft';
 import React from 'react';
 import {Linking, View} from 'react-native';
+import Onyx from 'react-native-onyx';
 import Animated from 'react-native-reanimated';
 
+import useShouldShowSearchOnboarding from './hooks/useShouldShowSearchOnboarding';
+import SearchResetFiltersButton from './SearchResetFiltersButton';
 import useSearchEmptyStateIllustration from './useSearchEmptyStateIllustration';
 
 type EmptySearchViewProps = {
@@ -58,6 +63,9 @@ type EmptySearchViewProps = {
     violationSnapshotStartedAt?: string;
     onScroll?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
     contentContainerStyle?: StyleProp<ViewStyle>;
+
+    /** Whether the Search screen is focused. While hidden, the tab ignores draft writes. */
+    isScreenFocused?: boolean;
 };
 
 type EmptySearchViewContentProps = EmptySearchViewProps & {
@@ -66,6 +74,7 @@ type EmptySearchViewContentProps = EmptySearchViewProps & {
     allPolicies: OnyxCollection<Policy>;
     activePolicy: OnyxEntry<Policy>;
     hasSeenTour: boolean;
+    createReport: ReturnType<typeof useCreateReport>;
 };
 
 type EmptySearchViewItem = {
@@ -79,9 +88,9 @@ type EmptySearchViewItem = {
     children?: React.ReactNode;
 };
 
-function EmptySearchView({similarSearchHash, type, hasResults, queryJSON, violationSnapshotStartedAt, onScroll, contentContainerStyle}: EmptySearchViewProps) {
+function EmptySearchView({similarSearchHash, type, hasResults, queryJSON, violationSnapshotStartedAt, onScroll, contentContainerStyle, isScreenFocused = true}: EmptySearchViewProps) {
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
-    const typeMenuSections = useSearchTypeMenuSections();
+    const typeMenuSections = useSearchTypeMenuSections(isScreenFocused);
 
     const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
 
@@ -90,6 +99,44 @@ function EmptySearchView({similarSearchHash, type, hasResults, queryJSON, violat
 
     const [hasSeenTour = false] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {
         selector: hasSeenTourSelector,
+    });
+
+    const {isBetaEnabled} = usePermissions();
+    const isASAPSubmitBetaEnabled = isBetaEnabled(CONST.BETAS.ASAP_SUBMIT);
+    const {getCurrencyDecimals} = useCurrencyListActions();
+    const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
+    // A new report has no expenses yet, so it can't have violations.
+    const hasViolations = false;
+
+    const handleCreateWorkspaceReport = (policy: OnyxEntry<Policy>, isTrackIntentUser: boolean, rules: OnyxCollection<Rule>, shouldDismissEmptyReportsConfirmation?: boolean) => {
+        if (!policy?.id) {
+            return;
+        }
+
+        const {reportID: createdReportID} = createNewReport({
+            ownerPersonalDetails: currentUserPersonalDetails,
+            hasViolations,
+            isASAPSubmitBetaEnabled,
+            policy,
+            isTrackIntentUser,
+            getCurrencyDecimals,
+            rules,
+            personalDetailsByLogins: getPersonalDetailsByLogin(),
+            shouldDismissEmptyReportsConfirmation,
+        });
+        Navigation.setNavigationActionToMicrotaskQueue(() => {
+            Navigation.navigate(
+                ROUTES.SEARCH_MONEY_REQUEST_REPORT.getRoute({
+                    reportID: createdReportID,
+                    backTo: Navigation.getActiveRoute(),
+                }),
+            );
+        });
+    };
+
+    // Keep this above SearchScopeProvider. The lint disable in useCreateReport is only valid while none of its callers are inside a Search scope.
+    const createReport = useCreateReport({
+        onCreateReport: handleCreateWorkspaceReport,
     });
 
     return (
@@ -103,6 +150,7 @@ function EmptySearchView({similarSearchHash, type, hasResults, queryJSON, violat
                 allPolicies={allPolicies}
                 activePolicy={activePolicy}
                 hasSeenTour={hasSeenTour}
+                createReport={createReport}
                 queryJSON={queryJSON}
                 violationSnapshotStartedAt={violationSnapshotStartedAt}
                 onScroll={onScroll}
@@ -111,12 +159,6 @@ function EmptySearchView({similarSearchHash, type, hasResults, queryJSON, violat
         </SearchScopeProvider>
     );
 }
-
-const hasTransactionsSelector = (transactions: OnyxCollection<Transaction>) =>
-    Object.values(transactions ?? {}).filter((transaction) => transaction?.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE).length > 0;
-
-const hasExpenseReportsSelector = (reports: OnyxCollection<Report>) =>
-    Object.values(reports ?? {}).filter((report) => report?.type === CONST.REPORT.TYPE.EXPENSE && report?.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE).length > 0;
 
 function EmptySearchViewContent({
     similarSearchHash,
@@ -127,12 +169,12 @@ function EmptySearchViewContent({
     allPolicies,
     activePolicy,
     hasSeenTour,
+    createReport,
     queryJSON,
     violationSnapshotStartedAt,
     onScroll,
     contentContainerStyle,
 }: EmptySearchViewContentProps) {
-    const [session] = useOnyx(ONYXKEYS.SESSION);
     const {translate, dateFnsLocale} = useLocalize();
     const timezone = useCurrentTimezone();
     const styles = useThemeStyles();
@@ -143,22 +185,10 @@ function EmptySearchViewContent({
 
     const illustrations = useMemoizedLazyIllustrations(['EmptyStateTravel']);
     const {isBetaEnabled} = usePermissions();
-    const isASAPSubmitBetaEnabled = isBetaEnabled(CONST.BETAS.ASAP_SUBMIT);
     // With the travelApproval beta, Book a trip shows once the workspace is set up in Spotnana, like the other Book travel entry points.
     // Without the beta, it keeps showing whenever the Travel switch is on.
     const shouldShowBookTrip = isBetaEnabled(CONST.BETAS.TRAVEL_APPROVAL) ? isWorkspaceProvisionedForTravel(activePolicy?.travelSettings) : !!activePolicy?.isTravelEnabled;
-    const {getCurrencyDecimals} = useCurrencyListActions();
-    // A new report has no expenses yet, so it can't have violations.
-    const hasViolations = false;
-    const [draftTransactionIDs] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_DRAFT, {selector: validTransactionDraftIDsSelector});
-    const [hasTransactions] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION, {
-        selector: hasTransactionsSelector,
-    });
-    const [hasExpenseReports] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {
-        selector: hasExpenseReportsSelector,
-    });
-    const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
-    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
+    const {shouldShowReportsOnboarding, shouldShowExpensesOnboarding} = useShouldShowSearchOnboarding(queryJSON);
 
     const filteredPolicyID = getFilterFromQuery(queryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.POLICY_ID);
     let isFilteredWorkspaceAccessible = true;
@@ -168,46 +198,28 @@ function EmptySearchViewContent({
         isFilteredWorkspaceAccessible = !!filteredPolicy;
     }
 
-    const handleCreateWorkspaceReport = (policy: OnyxEntry<Policy>, shouldDismissEmptyReportsConfirmation?: boolean) => {
-        if (!policy?.id) {
-            return;
-        }
-
-        const {reportID: createdReportID} = createNewReport(
-            currentUserPersonalDetails,
-            hasViolations,
-            isASAPSubmitBetaEnabled,
-            policy,
-            isTrackIntentUser,
-            getCurrencyDecimals,
-            rules,
-            false,
-            shouldDismissEmptyReportsConfirmation,
-        );
-        Navigation.setNavigationActionToMicrotaskQueue(() => {
-            Navigation.navigate(
-                ROUTES.SEARCH_MONEY_REQUEST_REPORT.getRoute({
-                    reportID: createdReportID,
-                    backTo: Navigation.getActiveRoute(),
-                }),
-            );
-        });
-    };
-
-    const {createReport, isVisible: isCreateReportVisible} = useCreateReport({
-        onCreateReport: handleCreateWorkspaceReport,
-    });
-
-    const handleCreateMoneyRequest = (iouType: typeof CONST.IOU.TYPE.CREATE | typeof CONST.IOU.TYPE.INVOICE) => {
+    // Only this press uses the session and drafts. A drafts subscription would also re-render this hidden tab whenever Create expense writes its draft.
+    const createMoneyRequest = async (iouType: typeof CONST.IOU.TYPE.CREATE | typeof CONST.IOU.TYPE.INVOICE) => {
+        const [session, drafts] = await Onyx.multiGet([ONYXKEYS.SESSION, ONYXKEYS.COLLECTION.TRANSACTION_DRAFT]);
         interceptAnonymousUser(() => {
-            startMoneyRequest(iouType, generateReportID(), draftTransactionIDs);
+            startMoneyRequest(iouType, generateReportID(), validTransactionDraftIDsSelector(drafts));
         }, session);
     };
 
-    const typeMenuItems = typeMenuSections.map((section) => section.menuItems).flat();
+    // Without both betas the Missing receipt query opens as plain Expenses, so its empty state copy must not match it
+    const areAccountingWorkflowsEnabled = isBetaEnabled(CONST.BETAS.FLAT_NAV) && isBetaEnabled(CONST.BETAS.ACCOUNTING_WORKFLOWS);
+    const availableTypeMenuSections = areAccountingWorkflowsEnabled ? typeMenuSections : omitAccountingWorkflowsMenuItems(typeMenuSections);
+    const typeMenuItems = availableTypeMenuSections.flatMap((section) => section.menuItems);
 
     // Default 'Folder' illustration styles
     const defaultViewItemHeader = useSearchEmptyStateIllustration();
+
+    const getEmptyResultsContent = (): EmptySearchViewItem => ({
+        ...defaultViewItemHeader.folder,
+        title: translate('search.searchResults.emptyResults.title'),
+        subtitle: translate('search.searchResults.emptyResults.subtitle'),
+        children: <SearchResetFiltersButton />,
+    });
 
     const startTestDriveAction = () => {
         startTestDrive();
@@ -230,7 +242,10 @@ function EmptySearchViewContent({
     // if it exists. Use fireworks for celebratory items (To-do, Unapproved Cash), folder for everything else.
     if (!content) {
         for (const menuItem of typeMenuItems) {
-            if (menuItem.similarSearchHash === similarSearchHash && menuItem.emptyState) {
+            const isMenuItemSearch = menuItem.emptyState?.shouldMatchFilterValues
+                ? menuItem.recentSearchHash === queryJSON?.recentSearchHash
+                : menuItem.similarSearchHash === similarSearchHash;
+            if (isMenuItemSearch && menuItem.emptyState) {
                 const useFireworks = TODO_SEARCH_KEYS.has(menuItem.key) || menuItem.key === CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CASH;
                 content = {
                     ...(useFireworks ? defaultViewItemHeader.fireworks : defaultViewItemHeader.folder),
@@ -240,6 +255,7 @@ function EmptySearchViewContent({
                         ...button,
                         buttonText: translate(button.buttonText),
                     })),
+                    children: menuItem.emptyState.shouldShowResetFilters ? <SearchResetFiltersButton /> : undefined,
                 };
                 break;
             }
@@ -258,6 +274,7 @@ function EmptySearchViewContent({
                         <Text style={[styles.textAlignCenter, styles.textSupporting, styles.textNormal]}>
                             {translate('travel.subtitle')}{' '}
                             <TextLink
+                                sentryLabel={CONST.SENTRY_LABEL.SEARCH.EMPTY_STATE_BOOK_TRAVEL_DEMO_LINK}
                                 onPress={() => {
                                     Linking.openURL(CONST.BOOK_TRAVEL_DEMO_URL);
                                 }}
@@ -271,6 +288,7 @@ function EmptySearchViewContent({
                         <View style={[styles.mt6, styles.alignSelfCenter]}>
                             <SearchScopeProvider isOnSearch={false}>
                                 <BookTravelButton
+                                    sentryLabel={CONST.SENTRY_LABEL.SEARCH.EMPTY_STATE.BOOK_TRAVEL}
                                     text={translate('search.searchResults.emptyTripResults.buttonText')}
                                     activePolicyID={activePolicy?.id}
                                 />
@@ -280,19 +298,12 @@ function EmptySearchViewContent({
                 };
                 break;
             case CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT:
+            case CONST.SEARCH.DATA_TYPES.BILL:
                 if (!isFilteredWorkspaceAccessible) {
-                    content = {
-                        ...defaultViewItemHeader.folder,
-                        title: translate('search.searchResults.emptyResults.title'),
-                        subtitle: translate('search.searchResults.emptyResults.subtitle'),
-                    };
-                } else if (hasResults && (!queryJSON || !isDefaultExpenseReportsQuery(queryJSON) || hasExpenseReports)) {
-                    content = {
-                        ...defaultViewItemHeader.folder,
-                        title: translate('search.searchResults.emptyResults.title'),
-                        subtitle: translate('search.searchResults.emptyResults.subtitle'),
-                    };
-                } else if (!hasResults || !hasExpenseReports) {
+                    content = getEmptyResultsContent();
+                } else if (hasResults && !shouldShowReportsOnboarding) {
+                    content = getEmptyResultsContent();
+                } else {
                     content = {
                         ...defaultViewItemHeader.folder,
                         title: translate('search.searchResults.emptyReportResults.title'),
@@ -307,16 +318,12 @@ function EmptySearchViewContent({
                                       },
                                   ]
                                 : []),
-                            ...(isCreateReportVisible
-                                ? [
-                                      {
-                                          buttonText: translate('quickAction.createReport'),
-                                          sentryLabel: CONST.SENTRY_LABEL.SEARCH.EMPTY_STATE.CREATE_REPORT,
-                                          buttonAction: createReport,
-                                          buttonVariant: CONST.BUTTON_VARIANT.SUCCESS,
-                                      },
-                                  ]
-                                : []),
+                            {
+                                buttonText: translate('quickAction.createReport'),
+                                sentryLabel: CONST.SENTRY_LABEL.SEARCH.EMPTY_STATE.CREATE_REPORT,
+                                buttonAction: () => createReport(),
+                                buttonVariant: CONST.BUTTON_VARIANT.SUCCESS,
+                            },
                         ],
                     };
                 }
@@ -324,18 +331,10 @@ function EmptySearchViewContent({
             case CONST.SEARCH.DATA_TYPES.EXPENSE:
                 if (!content) {
                     if (!isFilteredWorkspaceAccessible) {
-                        content = {
-                            ...defaultViewItemHeader.folder,
-                            title: translate('search.searchResults.emptyResults.title'),
-                            subtitle: translate('search.searchResults.emptyResults.subtitle'),
-                        };
-                    } else if (hasResults && (!queryJSON || !isDefaultExpensesQuery(queryJSON) || hasTransactions)) {
-                        content = {
-                            ...defaultViewItemHeader.folder,
-                            title: translate('search.searchResults.emptyResults.title'),
-                            subtitle: translate('search.searchResults.emptyResults.subtitle'),
-                        };
-                    } else if (!hasResults || !hasTransactions) {
+                        content = getEmptyResultsContent();
+                    } else if (hasResults && !shouldShowExpensesOnboarding) {
+                        content = getEmptyResultsContent();
+                    } else {
                         content = {
                             ...defaultViewItemHeader.expenses,
                             title: translate('search.searchResults.emptyExpenseResults.title'),
@@ -353,7 +352,7 @@ function EmptySearchViewContent({
                                 {
                                     buttonText: translate('iou.createExpense'),
                                     sentryLabel: CONST.SENTRY_LABEL.SEARCH.EMPTY_STATE.CREATE_EXPENSE,
-                                    buttonAction: () => handleCreateMoneyRequest(CONST.IOU.TYPE.CREATE),
+                                    buttonAction: () => createMoneyRequest(CONST.IOU.TYPE.CREATE),
                                     buttonVariant: CONST.BUTTON_VARIANT.SUCCESS,
                                 },
                             ],
@@ -392,7 +391,7 @@ function EmptySearchViewContent({
                                       {
                                           buttonText: translate('workspace.invoices.sendInvoice'),
                                           sentryLabel: CONST.SENTRY_LABEL.SEARCH.EMPTY_STATE.SEND_INVOICE,
-                                          buttonAction: () => handleCreateMoneyRequest(CONST.IOU.TYPE.INVOICE),
+                                          buttonAction: () => createMoneyRequest(CONST.IOU.TYPE.INVOICE),
                                           buttonVariant: CONST.BUTTON_VARIANT.SUCCESS,
                                       },
                                   ]
@@ -405,11 +404,7 @@ function EmptySearchViewContent({
             case CONST.SEARCH.DATA_TYPES.CHAT:
             default:
                 if (!content) {
-                    content = {
-                        ...defaultViewItemHeader.folder,
-                        title: translate('search.searchResults.emptyResults.title'),
-                        subtitle: translate('search.searchResults.emptyResults.subtitle'),
-                    };
+                    content = getEmptyResultsContent();
                 }
                 break;
         }
@@ -417,11 +412,7 @@ function EmptySearchViewContent({
 
     // Fallback to default content if somehow not set (should never happen in practice)
     if (!content) {
-        content = {
-            ...defaultViewItemHeader.folder,
-            title: translate('search.searchResults.emptyResults.title'),
-            subtitle: translate('search.searchResults.emptyResults.subtitle'),
-        };
+        content = getEmptyResultsContent();
     }
 
     return (

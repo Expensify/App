@@ -8,7 +8,6 @@ import TextWithTooltip from '@components/TextWithTooltip';
 import useHasOutstandingChildTask from '@hooks/useHasOutstandingChildTask';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
-import useOnyx from '@hooks/useOnyx';
 import useParentReport from '@hooks/useParentReport';
 import useParentReportAction from '@hooks/useParentReportAction';
 import useReportIsArchived from '@hooks/useReportIsArchived';
@@ -17,18 +16,16 @@ import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {callFunctionIfActionIsAllowed} from '@libs/actions/Session';
+import {callIfAuthenticated} from '@libs/actions/Session';
 import {canActionTask, completeTask} from '@libs/actions/Task';
 
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
-import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report} from '@src/types/onyx';
 
 import type {StyleProp, ViewStyle} from 'react-native';
 
-import {delegateEmailSelector} from '@selectors/Account';
 import React from 'react';
 import {View} from 'react-native';
 
@@ -41,6 +38,7 @@ import UserInfoCell from './UserInfoCell';
 type TaskListItemRowProps = {
     item: TaskListItemType;
     showTooltip: boolean;
+    delegateAccountID: number | undefined;
     containerStyle?: StyleProp<ViewStyle>;
 };
 
@@ -53,6 +51,10 @@ type CellProps = {
 type TaskCellProps = {
     taskItem: TaskListItemType;
 } & CellProps;
+
+type ActionCellProps = TaskCellProps & {
+    delegateAccountID: number | undefined;
+};
 
 function TitleCell({taskItem, showTooltip, isLargeScreenWidth}: TaskCellProps) {
     const styles = useThemeStyles();
@@ -82,7 +84,7 @@ function DescriptionCell({taskItem, showTooltip, isLargeScreenWidth}: TaskCellPr
     );
 }
 
-function ActionCell({taskItem, isLargeScreenWidth}: TaskCellProps) {
+function ActionCell({taskItem, isLargeScreenWidth, delegateAccountID}: ActionCellProps) {
     const theme = useTheme();
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
@@ -92,7 +94,6 @@ function ActionCell({taskItem, isLargeScreenWidth}: TaskCellProps) {
     const isParentReportArchived = useReportIsArchived(parentReport?.reportID);
     const hasOutstandingChildTask = useHasOutstandingChildTask(taskItem.report);
     const parentReportAction = useParentReportAction(taskItem.report);
-    const [delegateEmail] = useOnyx(ONYXKEYS.ACCOUNT, {selector: delegateEmailSelector});
     const isTaskActionable = canActionTask(taskItem.report, parentReportAction, session?.accountID, parentReport, isParentReportArchived);
     const isTaskCompleted = taskItem.statusNum === CONST.REPORT.STATUS_NUM.APPROVED && taskItem.stateNum === CONST.REPORT.STATE_NUM.APPROVED;
 
@@ -116,24 +117,21 @@ function ActionCell({taskItem, isLargeScreenWidth}: TaskCellProps) {
 
     return (
         <Button
+            sentryLabel={CONST.SENTRY_LABEL.SEARCH.TASK_ACTION_BUTTON}
             size={CONST.BUTTON_SIZE.SMALL}
             variant={CONST.BUTTON_VARIANT.SUCCESS}
             style={[styles.w100]}
             isDisabled={!isTaskActionable}
-            onPress={callFunctionIfActionIsAllowed(
-                () => {
-                    completeTask(taskItem as Report, parentReport?.hasOutstandingChildTask ?? false, hasOutstandingChildTask, parentReportAction, delegateEmail, taskItem.reportID);
-                },
-                false,
-                session,
-            )}
+            onPress={callIfAuthenticated(() => {
+                completeTask(taskItem as Report, parentReport?.hasOutstandingChildTask ?? false, hasOutstandingChildTask, parentReportAction, delegateAccountID, taskItem.reportID);
+            }, session)}
         >
             <Button.Text>{translate('task.action')}</Button.Text>
         </Button>
     );
 }
 
-function TaskListItemRow({item, containerStyle, showTooltip}: TaskListItemRowProps) {
+function TaskListItemRow({item, containerStyle, showTooltip, delegateAccountID}: TaskListItemRowProps) {
     const icons = useMemoizedLazyExpensifyIcons(['ArrowRightLong']);
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
@@ -180,6 +178,7 @@ function TaskListItemRow({item, containerStyle, showTooltip}: TaskListItemRowPro
                             taskItem={item}
                             showTooltip={showTooltip}
                             isLargeScreenWidth={isLargeScreenWidth}
+                            delegateAccountID={delegateAccountID}
                         />
                     </View>
                 </View>
@@ -277,6 +276,7 @@ function TaskListItemRow({item, containerStyle, showTooltip}: TaskListItemRowPro
                         taskItem={item}
                         showTooltip={showTooltip}
                         isLargeScreenWidth
+                        delegateAccountID={delegateAccountID}
                     />
                 </View>
             </View>
