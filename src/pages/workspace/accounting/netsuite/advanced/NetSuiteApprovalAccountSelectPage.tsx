@@ -3,6 +3,7 @@ import type {SelectorType} from '@components/SelectionScreen';
 import SelectionScreen from '@components/SelectionScreen';
 import Text from '@components/Text';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useSelectionListSearch from '@hooks/useSelectionListSearch';
@@ -64,6 +65,8 @@ function NetSuiteApprovalAccountSelectPage({policy}: WithPolicyConnectionsProps)
         </View>
     );
 
+    const draft = useAccountingSelectionDraft(filteredData, updateCollectionAccount, netsuiteApprovalAccountOptions);
+
     return (
         <SelectionScreen
             policyID={policyID}
@@ -72,11 +75,12 @@ function NetSuiteApprovalAccountSelectPage({policy}: WithPolicyConnectionsProps)
             displayName="NetSuiteApprovalAccountSelectPage"
             headerContent={headerContent}
             titleNumberOfLines={2}
-            data={filteredData}
+            data={draft.data}
             textInputOptions={textInputOptions}
             shouldShowListEmptyContent={!textInputOptions.value}
             shouldSingleExecuteRowSelect
-            onSelectRow={updateCollectionAccount}
+            onSelectRow={draft.selectRow}
+            confirmButtonOptions={draft.confirmButtonOptions}
             initiallyFocusedOptionKey={initiallyFocusedOptionKey}
             onBackButtonPress={() => Navigation.goBack(ROUTES.POLICY_ACCOUNTING_NETSUITE_ADVANCED.getRoute(policyID))}
             title="workspace.netsuite.advancedConfig.approvalAccount"
