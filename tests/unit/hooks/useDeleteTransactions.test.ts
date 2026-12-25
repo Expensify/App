@@ -345,6 +345,68 @@ describe('useDeleteTransactions', () => {
         expect(remainingSplitIDs).toEqual(['split-kept-1', 'split-kept-2']);
     });
 
+    describe('shouldOpenSplitExpenseEditFlowOnDelete', () => {
+        const expenseReport = {...createExpenseReport(1), statusNum: CONST.REPORT.STATUS_NUM.OPEN};
+        const perDiemOriginal: Transaction = {
+            transactionID: 'original',
+            amount: -2000,
+            currency: 'USD',
+            merchant: 'Per Diem',
+            comment: {comment: ''},
+            created: DateUtils.getDBTime(),
+            reportID: expenseReport.reportID,
+            iouRequestType: CONST.IOU.REQUEST_TYPE.PER_DIEM,
+        };
+        const buildSplit = (transactionID: string, pendingAction?: Transaction['pendingAction']): Transaction => ({
+            transactionID,
+            amount: -1000,
+            currency: 'USD',
+            merchant: 'Per Diem',
+            comment: {comment: '', originalTransactionID: perDiemOriginal.transactionID, source: CONST.IOU.TYPE.SPLIT},
+            created: DateUtils.getDBTime(),
+            reportID: expenseReport.reportID,
+            pendingAction,
+        });
+
+        async function renderWithTransactions(transactions: Transaction[]) {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`, expenseReport);
+            for (const transaction of transactions) {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`, transaction);
+            }
+            await waitForBatchedUpdates();
+            const {result} = renderHook(() => useDeleteTransactions({report: expenseReport, reportActions: []}), {wrapper: OnyxListItemProvider});
+            await waitForBatchedUpdates();
+            return result;
+        }
+
+        it('opens the split edit flow when deleting one of several live per diem splits', async () => {
+            // Given a per diem expense split in two
+            const result = await renderWithTransactions([perDiemOriginal, buildSplit('split-1'), buildSplit('split-2')]);
+
+            // When asking whether deleting one split opens the split edit flow
+            // Then it does, because the remaining split has to be rebalanced
+            expect(result.current.shouldOpenSplitExpenseEditFlowOnDelete(['split-1'])).toBe(true);
+        });
+
+        it('does not open the split edit flow when the per diem split has only one live child', async () => {
+            // Given a per diem expense whose other split is already pending deletion
+            const result = await renderWithTransactions([perDiemOriginal, buildSplit('split-1'), buildSplit('split-2', CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE)]);
+
+            // When asking whether deleting the last live split opens the split edit flow
+            // Then it does not, because there is nothing left to rebalance
+            expect(result.current.shouldOpenSplitExpenseEditFlowOnDelete(['split-1'])).toBe(false);
+        });
+
+        it('does not open the split edit flow for an expense that is not a split', async () => {
+            // Given a plain per diem expense with no split children
+            const result = await renderWithTransactions([perDiemOriginal]);
+
+            // When asking whether deleting it opens the split edit flow
+            // Then it does not, because only split children are rebalanced
+            expect(result.current.shouldOpenSplitExpenseEditFlowOnDelete([perDiemOriginal.transactionID])).toBe(false);
+        });
+    });
+
     describe('with a write barrier', () => {
         const transactionID = 'held-transaction';
         const buildTransaction = (reportID: string): Transaction => ({
