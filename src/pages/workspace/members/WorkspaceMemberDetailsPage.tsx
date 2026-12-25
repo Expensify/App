@@ -17,6 +17,7 @@ import PlaidCardFeedIcon from '@components/PlaidCardFeedIcon';
 import {PromotedActions} from '@components/PromotedActionsBar';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
+import BulkActionConfirmationPrompt from '@components/Tables/WorkspaceListTable/BulkActionConfirmationPrompt';
 import LeaveWorkspaceFlow from '@components/Tables/WorkspaceListTable/LeaveWorkspaceFlow';
 import Text from '@components/Text';
 import UserPill from '@components/UserPill';
@@ -72,7 +73,7 @@ import {
     canReimburserChangeRole,
     canLeaveWorkspace,
     goBackFromInvalidPolicy,
-    hasActiveExpensifyCard,
+    hasBlockingExpensifyCardExpenses,
     isControlPolicy,
     isPolicyAdmin,
     isPolicyApprover,
@@ -81,6 +82,7 @@ import {
     isWorkspaceProvisionedForTravel,
     shouldHideDynamicExternalWorkflowPeople,
     tryNavigateToSubmitWorkspaceUpgrade,
+    willRemovalDeactivateExpensifyCard,
 } from '@libs/PolicyUtils';
 import {getChatHistoryRoute, getChatHistoryTranslationKey, navigateToChatHistory, shouldShowLocalTime as shouldShowLocalTimeUtil} from '@libs/ProfileUtils';
 import {getChatByParticipants, isApproverOfOutstandingPolicyReports} from '@libs/ReportUtils';
@@ -114,6 +116,7 @@ import {authTokenTypeSelector} from '@src/selectors/Session';
 import type {CompanyCardFeedWithDomainID, Card as MemberCard, PersonalDetails, Report} from '@src/types/onyx';
 import type {PendingAction} from '@src/types/onyx/OnyxCommon';
 
+import type {ReactNode} from 'react';
 import type {OnyxCollection} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
@@ -291,7 +294,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
     const details: Partial<PersonalDetails> = memberPersonalDetails ?? {};
     const fallbackIcon = details.fallbackIcon ?? '';
     const memberAvatarSource = details.avatar ?? (memberLogin ? getDefaultAvatarURL({accountID, accountEmail: addSMSDomainIfPhoneNumber(memberLogin)}) : undefined);
-    const displayName = temporaryGetDisplayNameOrDefault({passedPersonalDetails: details, translate, formatPhoneNumber});
+    const displayName = temporaryGetDisplayNameOrDefault({passedPersonalDetails: details, defaultValue: formatPhoneNumber(memberLogin), translate, formatPhoneNumber});
     const isSelectedMemberOwner = policy?.owner === details.login;
     const isSelectedMemberCurrentUser = accountID === currentUserAccountID;
     const isCurrentUserAdmin = policy?.employeeList?.[currentUserLogin]?.role === CONST.POLICY.ROLE.ADMIN;
@@ -326,7 +329,8 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
     const phoneNumber = getPhoneNumber(memberPersonalDetails);
     const memberLoginToCopy = isSMSLogin ? formatPhoneNumber(phoneNumber ?? '') : memberLogin;
     const isReimburser = isPolicyReimburser(policy, memberLogin);
-    const isExpensifyCardholder = hasActiveExpensifyCard(policy, memberLogin);
+    const hasBlockingCardExpenses = hasBlockingExpensifyCardExpenses(policy, memberLogin);
+    const willDeactivateExpensifyCard = willRemovalDeactivateExpensifyCard(policy, memberLogin);
     const isReimburserRoleLocked = isReimburser && !canReimburserChangeRole(policy, currentUserLogin, member?.role);
     const canEditSelectedMemberRole = !isSelectedMemberOwner && !isSelectedMemberCurrentUser && canManageSelectedMemberRole && !isReimburserRoleLocked;
     const workspaceWorkflowsPageURL = `${environmentURL}/${ROUTES.WORKSPACE_WORKFLOWS.getRoute(policyID, CONST.TAB.WORKFLOWS.PAYMENTS)}`;
@@ -440,7 +444,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
     const memberBankName = memberBankNameKey ? CONST.BANK_NAMES_USER_FRIENDLY[memberBankNameKey] : memberBankAccount?.bankName || translate('common.bankAccount');
 
     const isApprover = isPolicyApprover(policy, memberLogin) || isApproverOfOutstandingPolicyReports(accountID, outstandingReportsForPolicy, privateIsArchivedMap);
-    const isTechnicalContact = policy?.technicalContact === details?.login;
+    const isTechnicalContact = !!memberLogin && policy?.technicalContact === memberLogin;
     const exporters = [
         policy?.connections?.intacct?.config?.export?.exporter,
         policy?.connections?.quickbooksDesktop?.config?.export?.exporter,
@@ -448,32 +452,40 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
         policy?.connections?.xero?.config?.export?.exporter,
         policy?.connections?.netsuite?.options?.config?.exporter,
     ];
-    const isUserExporter = exporters.includes(details.login);
+    const isUserExporter = !!memberLogin && exporters.includes(memberLogin);
 
-    let confirmModalPrompt = translate('workspace.people.removeMembersWarningPrompt', displayName, policyOwnerDisplayName);
-
-    if (isExpensifyCardholder) {
-        confirmModalPrompt = translate('workspace.people.removeMemberPromptExpensifyCard', {
+    // Says who takes over from the member as technical contact, exporter or approver. It's shown under the Expensify Card warning when there is one.
+    let ownerReplacementNotice: string | undefined;
+    if (!hasBlockingCardExpenses && isTechnicalContact) {
+        ownerReplacementNotice = translate('workspace.people.removeMemberPromptTechContact', {
             memberName: displayName,
+            workspaceOwner: policyOwnerDisplayName,
         });
-    } else if (isReimburser) {
+    } else if (!hasBlockingCardExpenses && isUserExporter) {
+        ownerReplacementNotice = translate('workspace.people.removeMemberPromptExporter', {
+            memberName: displayName,
+            workspaceOwner: policyOwnerDisplayName,
+        });
+    } else if (!hasBlockingCardExpenses && isApprover) {
+        ownerReplacementNotice = translate('workspace.people.removeMemberPromptApprover', displayName, policyOwnerDisplayName);
+    }
+
+    let confirmModalPrompt: ReactNode = ownerReplacementNotice ?? translate('workspace.people.removeMemberPrompt', displayName);
+    let confirmModalTitle = translate('workspace.people.removeMemberTitle');
+
+    if (isReimburser) {
         confirmModalPrompt = translate('workspace.people.removeMemberPromptReimburser', {
             memberName: displayName,
         });
-    } else if (isTechnicalContact) {
-        confirmModalPrompt = translate('workspace.people.removeMemberPromptTechContact', {
-            memberName: displayName,
-            workspaceOwner: policyOwnerDisplayName,
-        });
-    } else if (isUserExporter) {
-        confirmModalPrompt = translate('workspace.people.removeMemberPromptExporter', {
-            memberName: displayName,
-            workspaceOwner: policyOwnerDisplayName,
-        });
-    } else if (!isApprover) {
-        confirmModalPrompt = translate('workspace.people.removeMemberPrompt', displayName);
-    } else if (isApprover) {
-        confirmModalPrompt = translate('workspace.people.removeMemberPromptApprover', displayName, policyOwnerDisplayName);
+    } else if (willDeactivateExpensifyCard && !hasBlockingCardExpenses) {
+        // Losing a card can't be undone, so its warning comes first, followed by the notice of who takes over.
+        // The server refuses to remove a member with blocking card expenses, so their card isn't deactivated and there's nothing to warn about.
+        confirmModalTitle = translate('workspace.people.removeMemberWithNameTitle', {memberName: displayName});
+        confirmModalPrompt = (
+            <BulkActionConfirmationPrompt message={translate('workspace.people.removeMemberPromptExpensifyCardDeactivation', {memberName: displayName})}>
+                {!!ownerReplacementNotice && <Text style={styles.mt3}>{ownerReplacementNotice}</Text>}
+            </BulkActionConfirmationPrompt>
+        );
     }
 
     useEffect(() => {
@@ -488,7 +500,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
         removeMembers(policy, [memberLogin], {[memberLogin]: accountID});
         const previousEmployeesCount = Object.keys(policy?.employeeList ?? {}).length;
         const remainingEmployeeCount = previousEmployeesCount - 1;
-        if (remainingEmployeeCount === 1 && policy?.preventSelfApproval) {
+        if (!hasBlockingCardExpenses && remainingEmployeeCount === 1 && policy?.preventSelfApproval) {
             // We can't let the "Prevent Self Approvals" enabled if there's only one workspace user
             setPolicyPreventSelfApproval(policyID, false, policy.preventSelfApproval);
         }
@@ -498,7 +510,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
         // Fall back to the policy owner, so submitters are still reassigned when personal details aren't loaded.
         const ownerEmail = ownerDetails?.login ?? policy?.owner;
 
-        if (memberLogin && ownerEmail) {
+        if (!hasBlockingCardExpenses && memberLogin && ownerEmail) {
             saveApprovalWorkflowsOnApproversRemoval({
                 policy,
                 approvalWorkflows,
@@ -517,7 +529,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
     const showRemoveMemberModal = async () => {
         const result = await showConfirmModal({
             buttonVariant: CONST.BUTTON_VARIANT.DANGER,
-            title: translate('workspace.people.removeMemberTitle'),
+            title: confirmModalTitle,
             prompt: confirmModalPrompt,
             confirmText: translate('common.remove'),
             cancelText: translate('common.cancel'),
@@ -534,11 +546,11 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
             showRuleBotGuardModal('remove', policyID);
             return;
         }
-        if (isExpensifyCardholder || isReimburser) {
+        if (isReimburser) {
             showConfirmModal({
                 shouldShowCancelButton: false,
                 buttonVariant: CONST.BUTTON_VARIANT.SUCCESS,
-                title: translate('workspace.people.removeMemberTitle'),
+                title: confirmModalTitle,
                 prompt: confirmModalPrompt,
                 confirmText: translate('common.buttonConfirm'),
                 cancelText: translate('common.cancel'),

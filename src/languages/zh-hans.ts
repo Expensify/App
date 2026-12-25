@@ -8144,6 +8144,8 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
                 genericAdd: '添加此工作区成员时出现问题',
                 cannotRemove: '你无法将自己或工作区所有者移除',
                 genericRemove: '移除该工作区成员时出现问题',
+                removeBlockedByExpensifyCardExpenses: ({email}: {email: string}) =>
+                    `${email} 在此工作区中有未报告或草稿状态的 Expensify 卡费用，因此无法将其移除。请将这些费用添加到报告并提交，然后重试。`,
             },
             makeApproveOnly: () => ({
                 one: '设为仅审批',
@@ -8156,8 +8158,14 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
             removeMemberPromptApprover: (approver: string, workspaceOwner: string) => `如果你将 ${approver} 从此工作区中移除，我们会在审批流程中用工作区所有者 ${workspaceOwner} 替换 TA。`,
             removeMemberPromptPendingApproval: (memberName: string) => `${memberName} 还有待审批的报销报告。请先让 TA 审批，或在将其从工作区中移除之前接管 TA 的报告。`,
             removeMemberPromptReimburser: ({memberName}: {memberName: string}) => `您无法将${memberName}从此工作区中移除。请在“工作流”>“进行或跟踪付款”中设置新的报销人，然后重试。`,
-            removeMemberPromptExpensifyCard: ({memberName}: {memberName: string}) =>
-                `在 ${memberName} 仍持有 Expensify 卡时，您无法将其从此工作区中移除。请在“工作区 > Expensify 卡”中停用其卡片后重试。`,
+            removeMemberWithNameTitle: ({memberName}: {memberName: string}) => `移除 ${memberName}？`,
+            removeMembersWithCountTitle: ({count}: {count: number}) => ({
+                one: '移除 1 名成员？',
+                other: `移除 ${count} 名成员？`,
+            }),
+            removeMemberPromptExpensifyCardDeactivation: ({memberName}: {memberName: string}) => `将 ${memberName} 从此工作区移除后，其 Expensify 卡将被停用。`,
+            removeMembersPromptExpensifyCardDeactivation: '以下成员的 Expensify 卡将被停用。',
+            removeMembersPromptExpensifyCardDeactivationWithOthers: '以下成员的 Expensify 卡将被停用。其他成员没有 Expensify 卡，或可通过其他工作区保留其卡片。',
             removeMemberPromptExporter: ({memberName, workspaceOwner}: {memberName: string; workspaceOwner: string}) =>
                 `如果您将 ${memberName} 从此工作区中移除，我们会将其首选导出人替换为工作区所有者 ${workspaceOwner}。`,
             removeMemberPromptTechContact: ({memberName, workspaceOwner}: {memberName: string; workspaceOwner: string}) =>

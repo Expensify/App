@@ -8631,6 +8631,8 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
                 genericAdd: 'Παρουσιάστηκε πρόβλημα κατά την προσθήκη αυτού του μέλους χώρου εργασίας',
                 cannotRemove: 'Δεν μπορείτε να αφαιρέσετε τον εαυτό σας ή τον ιδιοκτήτη του χώρου εργασίας',
                 genericRemove: 'Προέκυψε πρόβλημα κατά την αφαίρεση αυτού του μέλους του χώρου εργασίας',
+                removeBlockedByExpensifyCardExpenses: ({email}: {email: string}) =>
+                    `Δεν μπορείτε να αφαιρέσετε τον/την ${email} όσο έχει έξοδα Κάρτας Expensify χωρίς αναφορά ή σε πρόχειρο σε αυτόν τον χώρο εργασίας. Προσθέστε αυτά τα έξοδα σε μια αναφορά, υποβάλετέ την και δοκιμάστε ξανά.`,
             },
             makeApproveOnly: () => ({
                 one: 'Ορισμός ως μόνο έγκριση',
@@ -8664,8 +8666,16 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
                 `Ο/Η ${memberName} έχει σε εκκρεμότητα αναφορές εξόδων προς έγκριση. Παρακαλούμε ζητήστε τους να τις εγκρίνουν ή αναλάβετε τον έλεγχο των αναφορών τους προτού τους αφαιρέσετε από τον χώρο εργασίας.`,
             removeMemberPromptReimburser: ({memberName}: {memberName: string}) =>
                 `Δεν μπορείτε να αφαιρέσετε τον/την ${memberName} από αυτόν τον χώρο εργασίας. Ορίστε έναν νέο υπεύθυνο αποζημιώσεων στις Ροές εργασιών > Πραγματοποιήστε ή παρακολουθήστε πληρωμές και μετά δοκιμάστε ξανά.`,
-            removeMemberPromptExpensifyCard: ({memberName}: {memberName: string}) =>
-                `Δεν μπορείτε να αφαιρέσετε τον/την ${memberName} από αυτόν τον χώρο εργασίας όσο έχει Κάρτα Expensify. Απενεργοποιήστε την κάρτα του/της στο Χώρος εργασίας > Κάρτα Expensify και μετά δοκιμάστε ξανά.`,
+            removeMemberWithNameTitle: ({memberName}: {memberName: string}) => `Κατάργηση του/της ${memberName};`,
+            removeMembersWithCountTitle: ({count}: {count: number}) => ({
+                one: 'Κατάργηση 1 μέλους;',
+                other: `Κατάργηση ${count} μελών;`,
+            }),
+            removeMemberPromptExpensifyCardDeactivation: ({memberName}: {memberName: string}) =>
+                `Αν αφαιρέσετε τον/την ${memberName} από αυτόν τον χώρο εργασίας, η Κάρτα Expensify του/της θα απενεργοποιηθεί.`,
+            removeMembersPromptExpensifyCardDeactivation: 'Οι Κάρτες Expensify των παρακάτω μελών θα απενεργοποιηθούν.',
+            removeMembersPromptExpensifyCardDeactivationWithOthers:
+                'Οι Κάρτες Expensify των παρακάτω μελών θα απενεργοποιηθούν. Τα υπόλοιπα μέλη δεν έχουν Κάρτες Expensify ή τις διατηρούν μέσω άλλου χώρου εργασίας.',
             removeMemberPromptExporter: ({memberName, workspaceOwner}: {memberName: string; workspaceOwner: string}) =>
                 `Αν αφαιρέσετε τον/την ${memberName} από αυτόν τον χώρο εργασίας, θα τον/την αντικαταστήσουμε ως προτιμώμενο εξαγωγέα με τον/την ${workspaceOwner}, τον/την κάτοχο του χώρου εργασίας.`,
             removeMemberPromptTechContact: ({memberName, workspaceOwner}: {memberName: string; workspaceOwner: string}) =>

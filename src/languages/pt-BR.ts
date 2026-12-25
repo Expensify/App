@@ -8470,6 +8470,8 @@ O plano Control começa em US$ 9 por membro ativo por mês.`,
                 genericAdd: 'Ocorreu um problema ao adicionar este membro do workspace',
                 cannotRemove: 'Você não pode remover a si mesmo nem o proprietário do workspace',
                 genericRemove: 'Houve um problema ao remover esse membro do workspace',
+                removeBlockedByExpensifyCardExpenses: ({email}: {email: string}) =>
+                    `Você não pode remover ${email} enquanto essa pessoa tiver despesas do Cartão Expensify sem relatório ou em rascunho neste workspace. Adicione essas despesas a um relatório, envie-o e tente novamente.`,
             },
             makeApproveOnly: () => ({
                 one: 'Tornar somente de aprovação',
@@ -8485,8 +8487,15 @@ O plano Control começa em US$ 9 por membro ativo por mês.`,
                 `${memberName} tem relatórios de despesas pendentes de aprovação. Peça para que os aprove ou assuma o controle dos relatórios antes de removê-lo(a) do espaço de trabalho.`,
             removeMemberPromptReimburser: ({memberName}: {memberName: string}) =>
                 `Você não pode remover ${memberName} deste workspace. Defina um novo reembolsador em Fluxos de trabalho > Fazer ou acompanhar pagamentos e tente novamente.`,
-            removeMemberPromptExpensifyCard: ({memberName}: {memberName: string}) =>
-                `Você não pode remover ${memberName} deste workspace enquanto essa pessoa tiver um Cartão Expensify. Desative o cartão em Workspace > Cartão Expensify e tente novamente.`,
+            removeMemberWithNameTitle: ({memberName}: {memberName: string}) => `Remover ${memberName}?`,
+            removeMembersWithCountTitle: ({count}: {count: number}) => ({
+                one: `Remover ${count} membro?`,
+                other: `Remover ${count} membros?`,
+            }),
+            removeMemberPromptExpensifyCardDeactivation: ({memberName}: {memberName: string}) => `Remover ${memberName} deste workspace desativará o Cartão Expensify dessa pessoa.`,
+            removeMembersPromptExpensifyCardDeactivation: 'Os membros abaixo terão seus Cartões Expensify desativados.',
+            removeMembersPromptExpensifyCardDeactivationWithOthers:
+                'Os membros abaixo terão seus Cartões Expensify desativados. Os demais não têm Cartões Expensify ou os mantêm por meio de outro workspace.',
             removeMemberPromptExporter: ({memberName, workspaceOwner}: {memberName: string; workspaceOwner: string}) =>
                 `Se você remover ${memberName} deste workspace, nós o substituiremos como exportador preferencial por ${workspaceOwner}, o dono do workspace.`,
             removeMemberPromptTechContact: ({memberName, workspaceOwner}: {memberName: string; workspaceOwner: string}) =>

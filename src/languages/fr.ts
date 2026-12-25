@@ -8549,6 +8549,8 @@ Le forfait Control commence à 9 $ par Membre actif et par mois.`,
                 genericAdd: 'Un problème est survenu lors de l’ajout de ce membre de l’espace de travail',
                 cannotRemove: 'Vous ne pouvez pas vous supprimer vous-même ni supprimer le responsable de l’espace de travail',
                 genericRemove: 'Un problème est survenu lors de la suppression de ce membre de l’espace de travail',
+                removeBlockedByExpensifyCardExpenses: ({email}: {email: string}) =>
+                    `Vous ne pouvez pas supprimer ${email} tant qu’iel a des dépenses de Carte Expensify non déclarées ou en brouillon dans cet espace de travail. Ajoutez ces dépenses à une note de frais, soumettez-la, puis réessayez.`,
             },
             makeApproveOnly: () => ({
                 one: 'Définir en approbation uniquement',
@@ -8564,8 +8566,15 @@ Le forfait Control commence à 9 $ par Membre actif et par mois.`,
                 `${memberName} a des notes de frais en attente d’approbation. Veuillez lui demander de les approuver ou prendre le contrôle de ses notes de frais avant de le retirer de l’espace de travail.`,
             removeMemberPromptReimburser: ({memberName}: {memberName: string}) =>
                 `Vous ne pouvez pas supprimer ${memberName} de cet espace de travail. Veuillez définir un nouveau responsable des remboursements dans Workflows > Effectuer ou suivre les paiements, puis réessayez.`,
-            removeMemberPromptExpensifyCard: ({memberName}: {memberName: string}) =>
-                `Vous ne pouvez pas supprimer ${memberName} de cet espace de travail tant qu’iel possède une Carte Expensify. Veuillez désactiver sa carte dans Espace de travail > Carte Expensify, puis réessayer.`,
+            removeMemberWithNameTitle: ({memberName}: {memberName: string}) => `Supprimer ${memberName} ?`,
+            removeMembersWithCountTitle: ({count}: {count: number}) => ({
+                one: `Supprimer ${count} membre ?`,
+                other: `Supprimer ${count} membres ?`,
+            }),
+            removeMemberPromptExpensifyCardDeactivation: ({memberName}: {memberName: string}) => `Supprimer ${memberName} de cet espace de travail désactivera sa Carte Expensify.`,
+            removeMembersPromptExpensifyCardDeactivation: 'Les Cartes Expensify des membres ci-dessous seront désactivées.',
+            removeMembersPromptExpensifyCardDeactivationWithOthers:
+                'Les Cartes Expensify des membres ci-dessous seront désactivées. Les autres n’ont pas de Carte Expensify ou la conservent via un autre espace de travail.',
             removeMemberPromptExporter: ({memberName, workspaceOwner}: {memberName: string; workspaceOwner: string}) =>
                 `Si vous retirez ${memberName} de cet espace de travail, nous le remplacerons en tant qu’exportateur préféré par ${workspaceOwner}, le responsable de l’espace de travail.`,
             removeMemberPromptTechContact: ({memberName, workspaceOwner}: {memberName: string; workspaceOwner: string}) =>

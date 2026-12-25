@@ -9521,6 +9521,8 @@ const translations = {
                 genericAdd: 'There was a problem adding this workspace member',
                 cannotRemove: "You can't remove yourself or the workspace owner",
                 genericRemove: 'There was a problem removing that workspace member',
+                removeBlockedByExpensifyCardExpenses: ({email}: {email: string}) =>
+                    `You cannot remove ${email} while they have unreported or draft Expensify Card expenses in this workspace. Add those expenses to a report and submit it, then try again.`,
             },
             makeApproveOnly: () => ({
                 one: 'Make approve only',
@@ -9558,8 +9560,15 @@ const translations = {
                 `${memberName} has outstanding expense reports to approve. Please ask them to approve, or take control of their reports before removing them from the workspace.`,
             removeMemberPromptReimburser: ({memberName}: {memberName: string}) =>
                 `You can't remove ${memberName} from this workspace. Please set a new reimburser in Workflows > Make or track payments, then try again.`,
-            removeMemberPromptExpensifyCard: ({memberName}: {memberName: string}) =>
-                `You can't remove ${memberName} from this workspace while they have an Expensify Card. Please deactivate their card in Workspace > Expensify Card, then try again.`,
+            removeMemberWithNameTitle: ({memberName}: {memberName: string}) => `Remove ${memberName}?`,
+            removeMembersWithCountTitle: ({count}: {count: number}) => ({
+                one: 'Remove 1 member?',
+                other: `Remove ${count} members?`,
+            }),
+            removeMemberPromptExpensifyCardDeactivation: ({memberName}: {memberName: string}) => `Removing ${memberName} from this workspace will deactivate their Expensify Card.`,
+            removeMembersPromptExpensifyCardDeactivation: 'The members below will have their Expensify Cards deactivated.',
+            removeMembersPromptExpensifyCardDeactivationWithOthers:
+                "The members below will have their Expensify Cards deactivated. The others don't have Expensify Cards, or keep them through another workspace.",
             removeMemberPromptExporter: ({memberName, workspaceOwner}: {memberName: string; workspaceOwner: string}) =>
                 `If you remove ${memberName} from this workspace, we'll replace them as the preferred exporter with ${workspaceOwner}, the workspace owner.`,
             removeMemberPromptTechContact: ({memberName, workspaceOwner}: {memberName: string; workspaceOwner: string}) =>

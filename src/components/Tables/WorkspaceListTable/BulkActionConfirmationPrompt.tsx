@@ -8,6 +8,8 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import variables from '@styles/variables';
 
+import type {ReactNode} from 'react';
+
 import React from 'react';
 import {View} from 'react-native';
 
@@ -17,10 +19,13 @@ type BulkActionConfirmationPromptProps = {
 
     /** Points listed under the message as bullets */
     consequences?: string[];
+
+    /** Content shown after the message and the bullets */
+    children?: ReactNode;
 };
 
 /** The prompt of a bulk action confirmation, listing the consequences the same way as useMembersNeedCategoryModal */
-function BulkActionConfirmationPrompt({message, consequences = []}: BulkActionConfirmationPromptProps) {
+function BulkActionConfirmationPrompt({message, consequences = [], children}: BulkActionConfirmationPromptProps) {
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
     const theme = useTheme();
@@ -49,6 +54,7 @@ function BulkActionConfirmationPrompt({message, consequences = []}: BulkActionCo
                     ))}
                 </View>
             )}
+            {children}
         </View>
     );
 }
