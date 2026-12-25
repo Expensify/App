@@ -759,3 +759,61 @@ describe('getUpdateMoneyRequestParams — formula report title', () => {
         expect(getOptimisticReportName(iouReportNameValuePairs)).toBe(ORIGINAL_REPORT_NAME);
     });
 });
+
+describe('getUpdateMoneyRequestParams — edit message time', () => {
+    it('places the edit message after an expense whispered in the expense thread only for the account it is whispered to', async () => {
+        // Given an expense thread with a comment and a newer expense whispered to one account, both later than the device clock
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {
+            threadComment: {
+                reportActionID: 'threadComment',
+                reportID: REPORT_ID,
+                actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+                created: '2099-01-01 12:00:00.000',
+                message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: 'hello', text: 'hello'}],
+            },
+            whisperedExpense: {
+                reportActionID: 'whisperedExpense',
+                reportID: REPORT_ID,
+                actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                created: '2099-01-01 12:05:00.000',
+                message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: 'expense', text: 'expense', whisperedTo: [RORY_ACCOUNT_ID]}],
+            },
+        });
+        await waitForBatchedUpdates();
+
+        // When a given account changes the expense's merchant
+        const editAsAndReadMessageCreated = (currentUserAccountID: number) => {
+            const {params, onyxData} = getUpdateMoneyRequestParams({
+                translate: translateLocal,
+                isVendorMatchingBetaEnabled: false,
+                rules: undefined,
+                iouReportOwnerLogin: undefined,
+                transactionID: TRANSACTION_ID,
+                transaction: undefined,
+                transactionThreadReport,
+                iouReport,
+                delegateAccountID: undefined,
+                transactionChanges: {merchant: 'Some Merchant'},
+                policy: undefined,
+                policyTagList: undefined,
+                reportPolicyTags: undefined,
+                policyCategories: undefined,
+                currentUserAccountIDParam: currentUserAccountID,
+                currentUserEmailParam: RORY_EMAIL,
+                isASAPSubmitBetaEnabled: false,
+                isTrackIntentUser: false,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                getCurrencySymbol: getCurrencySymbolLocal,
+            });
+            const reportActionsUpdate: unknown = onyxData.optimisticData?.find((entry) => entry.key === `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`)?.value;
+            const editMessage = isRecord(reportActionsUpdate) && params.reportActionID ? reportActionsUpdate[params.reportActionID] : undefined;
+            return isRecord(editMessage) ? editMessage.created : undefined;
+        };
+
+        // Then for the whisper's target, the edit message comes right after the whispered expense
+        expect(editAsAndReadMessageCreated(RORY_ACCOUNT_ID)).toBe('2099-01-01 12:05:00.001');
+
+        // Then for anyone else, the edit message comes right after the comment, because the expense is whispered to someone else
+        expect(editAsAndReadMessageCreated(RORY_ACCOUNT_ID + 1)).toBe('2099-01-01 12:00:00.001');
+    });
+});

@@ -9733,11 +9733,15 @@ function buildOptimisticModifiedExpenseReportAction(
     updatedTransaction?: OnyxInputOrEntry<Transaction>,
     allowNegative = false,
     actorAccountID = deprecatedCurrentUserAccountID,
+    /** ID of the current user, used to skip actions whispered to other accounts when finding the thread's newest action. Remove optional when all callers pass it. Tracked in https://github.com/Expensify/App/issues/66408 */
+    currentUserAccountID?: number,
 ): OptimisticModifiedExpenseReportAction {
     const isConcierge = actorAccountID === CONST.ACCOUNT_ID.CONCIERGE;
     const originalMessage = getModifiedExpenseOriginalMessage(oldTransaction, transactionChanges, isFromExpenseReport, policy, updatedTransaction, allowNegative);
     // Expense edits can arrive without updating the report's lastVisibleActionCreated, so also check the loaded actions.
-    const latestActionCreated = transactionThread?.reportID ? getLastVisibleAction(transactionThread.reportID)?.created : undefined;
+    const latestActionCreated = transactionThread?.reportID
+        ? getLastVisibleAction(transactionThread.reportID, undefined, {}, undefined, undefined, currentUserAccountID)?.created
+        : undefined;
     const lastActionCreated = (latestActionCreated ?? '') > (transactionThread?.lastVisibleActionCreated ?? '') ? latestActionCreated : transactionThread?.lastVisibleActionCreated;
 
     return {

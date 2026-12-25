@@ -815,6 +815,9 @@ function updateMultipleMoneyRequests({
             transactionPolicy,
             delegateAccountID,
             updatedTransaction,
+            false,
+            undefined,
+            currentUserAccountID,
         );
 
         // The attendees command's own message, so the change still shows up right away (and offline).
@@ -830,6 +833,9 @@ function updateMultipleMoneyRequests({
                       transactionPolicy,
                       delegateAccountID,
                       updatedTransaction,
+                      false,
+                      undefined,
+                      currentUserAccountID,
                   ),
                   created: getServerAnchoredDBTime('', optimisticReportAction.created),
               }

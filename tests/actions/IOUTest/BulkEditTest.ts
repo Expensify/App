@@ -293,6 +293,9 @@ describe('actions/IOU/BulkEdit', () => {
                 policy,
                 undefined,
                 expect.anything(),
+                false,
+                undefined,
+                RORY_ACCOUNT_ID,
             );
 
             writeSpy.mockRestore();
@@ -515,6 +518,9 @@ describe('actions/IOU/BulkEdit', () => {
                 policy,
                 undefined,
                 expect.anything(),
+                false,
+                undefined,
+                RORY_ACCOUNT_ID,
             );
 
             writeSpy.mockRestore();
@@ -665,6 +671,9 @@ describe('actions/IOU/BulkEdit', () => {
                 policy,
                 undefined,
                 expect.anything(),
+                false,
+                undefined,
+                RORY_ACCOUNT_ID,
             );
 
             writeSpy.mockRestore();
@@ -2252,6 +2261,9 @@ describe('actions/IOU/BulkEdit', () => {
                 expect.objectContaining({id: transactionPolicy.id}),
                 undefined,
                 expect.anything(),
+                false,
+                undefined,
+                RORY_ACCOUNT_ID,
             );
 
             writeSpy.mockRestore();
@@ -2807,6 +2819,93 @@ describe('actions/IOU/BulkEdit', () => {
 
             writeSpy.mockRestore();
             canEditFieldSpy.mockRestore();
+        });
+
+        it('places the edit message after an expense whispered in the expense thread only for the account it is whispered to', async () => {
+            const transactionID = 'transaction-whisper-thread';
+            const threadReportID = 'thread-with-whisper';
+            const iouReportID = 'iou-whisper-thread';
+            const reportActionID = 'action-whisper-thread';
+            const policy = createRandomPolicy(24, CONST.POLICY.TYPE.TEAM);
+            const threadReport: Report = {
+                ...createRandomReport(24, undefined),
+                reportID: threadReportID,
+                parentReportID: iouReportID,
+                policyID: policy.id,
+                lastVisibleActionCreated: '2026-01-01 00:00:00.000',
+            };
+            const iouReport: Report = {...createRandomReport(25, undefined), reportID: iouReportID, policyID: policy.id, type: CONST.REPORT.TYPE.EXPENSE};
+            const transaction: Transaction = {...createRandomTransaction(24), transactionID, reportID: iouReportID, amount: 500, currency: CONST.CURRENCY.USD};
+            const reportActions = createMock<OnyxCollection<ReportActions>>({
+                [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${iouReportID}`]: {
+                    [reportActionID]: {
+                        reportActionID,
+                        actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                        // eslint-disable-next-line @typescript-eslint/no-deprecated -- updateMultipleMoneyRequests finds the expense's thread by the transaction ID read through getOriginalMessage, which needs this field
+                        originalMessage: {type: CONST.IOU.REPORT_ACTION_TYPE.CREATE, IOUTransactionID: transactionID},
+                        childReportID: threadReportID,
+                        created: '2026-01-01 00:00:00',
+                    },
+                },
+            });
+
+            // Given an expense thread with a comment and a newer expense whispered to one account, both later than the device clock
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${threadReportID}`, {
+                threadComment: {
+                    reportActionID: 'threadComment',
+                    reportID: threadReportID,
+                    actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+                    created: '2099-01-01 12:00:00.000',
+                    message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: 'hello', text: 'hello'}],
+                },
+                whisperedExpense: {
+                    reportActionID: 'whisperedExpense',
+                    reportID: threadReportID,
+                    actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                    created: '2099-01-01 12:05:00.000',
+                    message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: 'expense', text: 'expense', whisperedTo: [RORY_ACCOUNT_ID]}],
+                },
+            });
+            await waitForBatchedUpdates();
+
+            const canEditFieldSpy = jest.spyOn(require('@libs/ReportUtils'), 'canEditFieldOfMoneyRequest').mockReturnValue(true);
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Installing a test spy blocks requests; it does not execute API commands.
+            const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
+
+            // When a given account changes the expense's merchant
+            const editAsAndReadMessageCreated = (currentUserAccountID: number, callIndex: number) => {
+                updateMultipleMoneyRequests({
+                    translate: translateLocal,
+                    isVendorMatchingBetaEnabled: false,
+                    personalDetailsList: undefined,
+                    transactionIDs: [transactionID],
+                    changes: {merchant: 'Whisper Test'},
+                    policy,
+                    reports: {[`${ONYXKEYS.COLLECTION.REPORT}${threadReportID}`]: threadReport, [`${ONYXKEYS.COLLECTION.REPORT}${iouReportID}`]: iouReport},
+                    transactions: {[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`]: transaction},
+                    reportActions,
+                    policyCategories: undefined,
+                    policyTags: {},
+                    violations: undefined,
+                    hash: undefined,
+                    currentUserAccountID,
+                    delegateAccountID: undefined,
+                    getCurrencyDecimals: getCurrencyDecimalsLocal,
+                    getCurrencySymbol: getCurrencySymbolLocal,
+                    rules: undefined,
+                });
+                return getOptimisticExpenseMessages(writeSpy, callIndex).at(0)?.created;
+            };
+
+            // Then for the whisper's target, the edit message comes right after the whispered expense
+            expect(editAsAndReadMessageCreated(RORY_ACCOUNT_ID, 0)).toBe('2099-01-01 12:05:00.001');
+
+            // Then for anyone else, the edit message comes right after the comment, because the expense is whispered to someone else
+            expect(editAsAndReadMessageCreated(RORY_ACCOUNT_ID + 1, 1)).toBe('2099-01-01 12:00:00.001');
+
+            writeSpy.mockRestore();
+            canEditFieldSpy.mockRestore();
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${threadReportID}`, null);
         });
 
         it('resolves each expense thread from its first IOU action when several expenses share a report', () => {

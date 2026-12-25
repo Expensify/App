@@ -13,6 +13,7 @@ import {isObject} from '../../utils/typeGuards';
 import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
 
 const TRANSACTION_ID = 'txn-vendor-test';
+const CURRENT_USER_ACCOUNT_ID = 1;
 
 const baseTransaction: Transaction = {
     transactionID: TRANSACTION_ID,
@@ -64,6 +65,7 @@ describe('updateMoneyRequestVendor', () => {
             transaction: baseTransaction,
             delegateAccountID: undefined,
             transactionViolations: [otherViolation, inactiveVendorViolation],
+            currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
         });
 
         const violationsUpdate = getRequiredOnyxUpdate(getOnyxDataArg(), 'optimisticData', `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${TRANSACTION_ID}`, Onyx.METHOD.SET, true);
@@ -78,6 +80,7 @@ describe('updateMoneyRequestVendor', () => {
             transaction: baseTransaction,
             delegateAccountID: undefined,
             transactionViolations: [inactiveVendorViolation],
+            currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
         });
 
         const violationsUpdate = getRequiredOnyxUpdate(getOnyxDataArg(), 'optimisticData', `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${TRANSACTION_ID}`, Onyx.METHOD.SET, true);
@@ -94,6 +97,7 @@ describe('updateMoneyRequestVendor', () => {
             transaction: baseTransaction,
             delegateAccountID: undefined,
             transactionViolations: original,
+            currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
         });
 
         const failureViolations = getRequiredOnyxUpdate(getOnyxDataArg(), 'failureData', `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${TRANSACTION_ID}`, Onyx.METHOD.SET, true);
@@ -108,6 +112,7 @@ describe('updateMoneyRequestVendor', () => {
             transaction: baseTransaction,
             delegateAccountID: undefined,
             transactionViolations: [otherViolation],
+            currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
         });
 
         const violationsUpdate = getRequiredOnyxUpdates(getOnyxDataArg(), 'optimisticData').some(
@@ -129,6 +134,7 @@ describe('updateMoneyRequestVendor', () => {
             transaction: baseTransaction,
             delegateAccountID: undefined,
             transactionViolations: [],
+            currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
         });
 
         // Then: no violations update is written, proving the parameter (not the global collection) drives the logic.
@@ -152,6 +158,7 @@ describe('updateMoneyRequestVendor', () => {
             transaction: transactionWithVendor,
             delegateAccountID: undefined,
             transactionViolations: undefined,
+            currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
         });
 
         const transactionFailure = getRequiredOnyxUpdate(getOnyxDataArg(), 'failureData', `${ONYXKEYS.COLLECTION.TRANSACTION}${TRANSACTION_ID}`, Onyx.METHOD.MERGE, true);
@@ -172,6 +179,7 @@ describe('updateMoneyRequestVendor', () => {
             transaction: undefined,
             delegateAccountID: undefined,
             transactionViolations: undefined,
+            currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
         });
 
         const transactionFailure = getRequiredOnyxUpdate(getOnyxDataArg(), 'failureData', `${ONYXKEYS.COLLECTION.TRANSACTION}${TRANSACTION_ID}`, Onyx.METHOD.MERGE, true);
@@ -186,6 +194,7 @@ describe('updateMoneyRequestVendor', () => {
             transaction: baseTransaction,
             delegateAccountID: undefined,
             transactionViolations: undefined,
+            currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
         });
 
         const transactionOptimistic = getRequiredOnyxUpdate(getOnyxDataArg(), 'optimisticData', `${ONYXKEYS.COLLECTION.TRANSACTION}${TRANSACTION_ID}`, Onyx.METHOD.MERGE, true);
@@ -205,6 +214,7 @@ describe('updateMoneyRequestVendor', () => {
             transaction: baseTransaction,
             delegateAccountID: undefined,
             transactionViolations: undefined,
+            currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
         });
 
         const transactionSuccess = getRequiredOnyxUpdate(getOnyxDataArg(), 'successData', `${ONYXKEYS.COLLECTION.TRANSACTION}${TRANSACTION_ID}`, Onyx.METHOD.MERGE, true);
@@ -221,6 +231,7 @@ describe('updateMoneyRequestVendor', () => {
             transaction: undefined,
             delegateAccountID: undefined,
             transactionViolations: undefined,
+            currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
         });
 
         const transactionFailure = getRequiredOnyxUpdate(getOnyxDataArg(), 'failureData', `${ONYXKEYS.COLLECTION.TRANSACTION}${TRANSACTION_ID}`, Onyx.METHOD.MERGE, true);
@@ -259,6 +270,7 @@ describe('updateMoneyRequestVendor', () => {
                 transactionThreadReport,
                 delegateAccountID: undefined,
                 transactionViolations: undefined,
+                currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
             });
 
             const optimisticAction = findOptimisticModifiedExpense();
@@ -286,6 +298,7 @@ describe('updateMoneyRequestVendor', () => {
                 transactionThreadReport,
                 delegateAccountID: undefined,
                 transactionViolations: undefined,
+                currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
             });
 
             const optimisticAction = findOptimisticModifiedExpense();
@@ -310,6 +323,7 @@ describe('updateMoneyRequestVendor', () => {
                 transactionThreadReport,
                 delegateAccountID: undefined,
                 transactionViolations: undefined,
+                currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
             });
 
             const optimisticAction = findOptimisticModifiedExpense();
@@ -317,6 +331,49 @@ describe('updateMoneyRequestVendor', () => {
                 oldVendor: previousVendor,
                 vendor: null,
             });
+        });
+
+        it('places the vendor message after an expense whispered in the expense thread only for the account it is whispered to', async () => {
+            // Given an expense thread with a comment and a newer expense whispered to one account, both later than the device clock
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${TRANSACTION_THREAD_REPORT_ID}`, {
+                threadComment: {
+                    reportActionID: 'threadComment',
+                    reportID: TRANSACTION_THREAD_REPORT_ID,
+                    actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+                    created: '2099-01-01 12:00:00.000',
+                    message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: 'hello', text: 'hello'}],
+                },
+                whisperedExpense: {
+                    reportActionID: 'whisperedExpense',
+                    reportID: TRANSACTION_THREAD_REPORT_ID,
+                    actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                    created: '2099-01-01 12:05:00.000',
+                    message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: 'expense', text: 'expense', whisperedTo: [CURRENT_USER_ACCOUNT_ID]}],
+                },
+            });
+            await waitForBatchedUpdates();
+
+            // When a given account picks a vendor
+            const pickVendorAsAndReadMessageCreated = (currentUserAccountID: number) => {
+                writeSpy.mockClear();
+                updateMoneyRequestVendor({
+                    transactionID: TRANSACTION_ID,
+                    vendorID: 'v-new',
+                    vendorName: 'New Vendor',
+                    transaction: baseTransaction,
+                    transactionThreadReport,
+                    delegateAccountID: undefined,
+                    transactionViolations: undefined,
+                    currentUserAccountID,
+                });
+                return findOptimisticModifiedExpense()?.created;
+            };
+
+            // Then for the whisper's target, the vendor message comes right after the whispered expense
+            expect(pickVendorAsAndReadMessageCreated(CURRENT_USER_ACCOUNT_ID)).toBe('2099-01-01 12:05:00.001');
+
+            // Then for anyone else, the vendor message comes right after the comment, because the expense is whispered to someone else
+            expect(pickVendorAsAndReadMessageCreated(CURRENT_USER_ACCOUNT_ID + 1)).toBe('2099-01-01 12:00:00.001');
         });
 
         it('does NOT build an optimistic MODIFIED_EXPENSE when no transactionThreadReport is passed (defensive — no thread to write to)', () => {
@@ -327,6 +384,7 @@ describe('updateMoneyRequestVendor', () => {
                 transaction: baseTransaction,
                 delegateAccountID: undefined,
                 transactionViolations: undefined,
+                currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
             });
 
             const reportActionsUpdate = getRequiredOnyxUpdates(getOnyxDataArg(), 'optimisticData').some(

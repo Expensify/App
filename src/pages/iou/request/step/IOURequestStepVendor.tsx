@@ -236,6 +236,7 @@ function IOURequestStepVendor({
                 policy,
                 delegateAccountID,
                 transactionViolations,
+                currentUserAccountID: currentUserPersonalDetails.accountID,
             });
         }
         navigateBack();
