@@ -1,21 +1,21 @@
 ---
 title: Use Search Operators to Filter and Analyze
-description: Learn how to use search operators, filters, and grouping to find, organize, and analyze expenses, chats, reports, and tasks in Expensify.
+description: Learn the search operator syntax for filtering, grouping, and charting expenses, reports, chats, and tasks in New Expensify.
 keywords: [New Expensify, search operators, advanced filters, search rules, expense search, report search, chat filters, advanced search, group-by, view, chart, search syntax, bank account filter, custom field, international reimbursement IDs, transaction status filter, pending card expenses, posted card expenses, paid by filter, paid-by, vendor filter, rejected filter, declined, held filter, held expenses, approved violation, any-approval, group-by approver, violation filter, group-by violation, top violations]
-internalScope: Audience is all Expensify members. Covers search operator syntax for filtering, grouping, and chart views. Does not cover saved search management or Search page UI navigation.
+internalScope: Audience is all Expensify members. Covers search operator syntax for filtering, grouping, and chart views. Does not cover the Filters panel, Display menu, saved searches, or finding one specific missing expense or report.
 ---
 
 # Use Search Operators to Filter and Analyze
 
-Search operators let you quickly filter, sort, and group results across expenses, chats, reports, and tasks using powerful text-based queries. These operators work like advanced filters, helping you narrow results, combine conditions, and analyze data directly from the search bar.
+Search operators are text commands, such as `merchant:Starbucks` or `amount>50`, that filter, group, and chart expenses, reports, chats, and tasks. They do everything the **Filters** panel does, plus grouping and charts, in one line you can type or reuse.
 
-This guide walks you through the supported syntax, available filters, and usage tips.
+This article is a reference for the supported syntax. To filter without typing operators, [learn how to search expenses and reports with filters](/articles/new-expensify/reports-and-expenses/Search-Expenses-and-Reports-with-Filters).
 
 ---
 
 ## Who can use search operators in Expensify
 
-Anyone can use search operators when filtering data in features like expenses, reports, chats, and tasks. This is especially helpful for Workspace Admins, accountants, and finance teams looking to analyze or export targeted data.
+All members can use search operators. Results include only the expenses, reports, chats, and tasks you have permission to see. Operators are especially useful for workspace admins, accountants, and finance teams who analyze spend across many reports.
 
 ---
 
@@ -27,7 +27,7 @@ Enter search operators in the search bar that opens from the **Search** icon.
 2. Select the **Search** icon in the top-right corner.
 3. Type your query using search operators. Start typing after `:` to see autocomplete suggestions.
 
-The search bar on the **Spend** page filters your current results by keyword only. Anything you type there is matched as a keyword, even if it looks like an operator. To filter with operators, open the search bar from the **Search** icon.
+The search field at the top of the **Spend** page matches keywords only. Anything you type there is treated as a keyword, even if it looks like an operator.
 
 ---
 
@@ -92,6 +92,9 @@ You can use the following operators to filter expenses:
 
 **Example queries:**
 - `type:expense merchant:Starbucks category:Meals amount>20 has:receipt`
+- `type:expense status:draft from:me` – find your expenses on reports you haven't submitted yet
+- `type:expense status:approved expense-type:cash from:me` – find your approved cash expenses
+- `type:expense expense-type:card posted>=2024-12-01 posted<=2024-12-31` – find card expenses that posted in December 2024
 - `type:expense -has:tag` – find expenses that have no tag assigned
 - `type:expense violation:overLimit has:approved-violation` – find expenses that were approved while over the workspace's **Max expense amount**
 
@@ -219,9 +222,9 @@ Supported views:
 > **Note:** The `view:` operator only applies when `group-by:` is also used. Without `group-by:`, the `view:` value is ignored.
 
 ---
-## How to build reports using search operators
+## How to build analysis views with search operators
 
-You can create report-style views similar to Insights by combining filters, grouping, date ranges, and chart views.
+You can create analysis views similar to Insights by combining filters, grouping, date ranges, and chart views.
 
 Here are some common examples:
 
@@ -246,9 +249,9 @@ Here are some common examples:
 - **Custom date range (table)**  
   `type:expense date>=2026-01-01 date<=2026-01-31 group-by:category view:table`
 
-These searches update in real time and can be refined further using additional filters. You can save frequently used searches to reuse them later by clicking **Save** in the search bar.
+These searches update in real time and can be refined further using additional filters. To reuse a search later, select **Save**. [Learn how to save and share searches](/articles/new-expensify/reports-and-expenses/Save-and-Share-Searches).
 
-For more advanced dashboards and exports, learn how to use [Insights in Expensify](/articles/new-expensify/insights/How-to-Use-Insights-in-Expensify).
+For more advanced dashboards and exports, learn how to use [Insights in Expensify](/articles/new-expensify/insights/How-to-Use-Insights).
 
 ---
 # FAQ
