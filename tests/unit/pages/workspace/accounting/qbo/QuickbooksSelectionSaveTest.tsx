@@ -227,4 +227,26 @@ describe('QBO settings Save', () => {
         );
         expect(Navigation.goBack).toHaveBeenCalledTimes(1);
     });
+
+    it('clears the missing-account error when another destination is picked', () => {
+        // Given: Check has no bank account, so saving it shows the missing-account error.
+        const value = structuredClone(policy);
+        const connection = value.connections?.quickbooksOnline;
+        if (!connection?.data) {
+            throw new Error('Expected QBO connection');
+        }
+        connection.config.reimbursableExpensesExportDestination = CONST.QUICKBOOKS_REIMBURSABLE_ACCOUNT_TYPE.VENDOR_BILL;
+        connection.data.bankAccounts = [];
+        renderPage('export/DynamicQuickbooksOutOfPocketExpenseEntitySelectPage', value);
+        const errorKey = CONST.QUICKBOOKS_CONFIG.REIMBURSABLE_EXPENSES_EXPORT_DESTINATION;
+        select(getScreen().data.findIndex((row) => row.value === CONST.QUICKBOOKS_REIMBURSABLE_ACCOUNT_TYPE.CHECK));
+        save();
+        expect(getScreen().errors?.[errorKey]).toBe('workspace.qbo.exportDestinationSetupAccountsInfo.check');
+
+        // When: the user picks a different destination without saving.
+        select(getScreen().data.findIndex((row) => row.value === CONST.QUICKBOOKS_REIMBURSABLE_ACCOUNT_TYPE.JOURNAL_ENTRY));
+
+        // Then: the error for the earlier pick is gone, because it no longer describes the picked row.
+        expect(getScreen().errors?.[errorKey]).toBeUndefined();
+    });
 });

@@ -122,6 +122,11 @@ function DynamicQuickbooksOutOfPocketExpenseEntitySelectPage({policy}: WithPolic
 
     const draft = useAccountingSelectionDraft(filteredData, selectExportEntity);
 
+    const selectRow = (row: ListItem) => {
+        setSelectedExportDestinationError(null);
+        draft.selectRow(row);
+    };
+
     const errors =
         hasErrors && qboConfig?.reimbursableExpensesExportDestination
             ? {[CONST.QUICKBOOKS_CONFIG.REIMBURSABLE_EXPENSES_EXPORT_DESTINATION]: translate(`workspace.qbo.accounts.${qboConfig?.reimbursableExpensesExportDestination}Error`)}
@@ -135,7 +140,7 @@ function DynamicQuickbooksOutOfPocketExpenseEntitySelectPage({policy}: WithPolic
             displayName="QuickbooksOutOfPocketExpenseEntitySelectPage"
             data={draft.data}
             onBackButtonPress={goBack}
-            onSelectRow={draft.selectRow}
+            onSelectRow={selectRow}
             confirmButtonOptions={draft.confirmButtonOptions}
             initiallyFocusedOptionKey={data.find((mode) => mode.isSelected)?.keyForList}
             title="workspace.accounting.exportAs"
