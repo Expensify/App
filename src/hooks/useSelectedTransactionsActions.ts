@@ -538,7 +538,7 @@ function useSelectedTransactionsActions({
                 reportAction: iouReportAction,
                 reportActions: allReportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${moneyRequestReportID}`],
                 fieldToEdit: CONST.EDIT_REQUEST_FIELD.REPORT,
-                outstandingReportsByPolicyID,
+                moveExpenseParams: {reportManagerLogin, outstandingReportsByPolicyID, outstandingReportManagersPersonalDetails: personalDetails},
                 transaction,
                 report,
                 policy,

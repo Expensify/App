@@ -536,6 +536,8 @@ function resolveTransactionEditPermissions({
                 transaction,
                 report: parentReport,
                 policy,
+                // Inline editing never moves the expense, the only check that reads moveExpenseParams
+                moveExpenseParams: undefined,
             })
         );
     };

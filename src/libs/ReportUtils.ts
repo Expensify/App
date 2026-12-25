@@ -6310,6 +6310,8 @@ function canEditMultipleTransactions(
                 reportActions: actionsForReport,
                 rules,
                 reportNameValuePairs,
+                // None of the fields checked here is the report, the only one that reads moveExpenseParams
+                moveExpenseParams: undefined,
             }),
         );
 
@@ -6364,19 +6366,26 @@ function resolveCanCurrentUserEditExpense(reportAction: OnyxInputOrEntry<ReportA
     return (rules) => isWorkflowApprover(reportPolicy, ownerLogin, rules, moneyRequestReport?.total ?? 0, deprecatedCurrentUserEmail);
 }
 
+type MoveExpenseParams = {
+    reportManagerLogin: string | undefined;
+    outstandingReportsByPolicyID: OutstandingReportsByPolicyID | undefined;
+    outstandingReportManagersPersonalDetails: OnyxEntry<PersonalDetailsList>;
+    policies?: OnyxCollection<Policy>;
+};
+
 type CanEditFieldOfMoneyRequestParams = {
     reportAction: OnyxInputOrEntry<ReportAction>;
     fieldToEdit: EditRequestField;
     isDeleteAction?: boolean;
     isChatReportArchived?: boolean;
-    outstandingReportsByPolicyID?: OutstandingReportsByPolicyID;
     transaction: OnyxEntry<Transaction>;
-    report?: OnyxInputOrEntry<Report>;
+    report: OnyxInputOrEntry<Report>;
     policy?: OnyxEntry<Policy>;
     reportNameValuePairs: OnyxCollection<ReportNameValuePairs>;
     // Temporarily optional while callers are migrated in smaller PRs. Once every caller passes it, the module-level fallback in hasReportBeenForwardedSinceLastSubmit is removed as part of https://github.com/Expensify/App/issues/66419.
     reportActions?: OnyxEntry<ReportActions> | ReportAction[];
     rules: OnyxCollection<Rule>;
+    moveExpenseParams: MoveExpenseParams | undefined;
 };
 
 /**
@@ -6392,12 +6401,12 @@ function resolveCanEditFieldOfMoneyRequest({
     fieldToEdit,
     isDeleteAction = false,
     isChatReportArchived = false,
-    outstandingReportsByPolicyID,
     transaction,
     report,
     policy,
     reportNameValuePairs,
     reportActions,
+    moveExpenseParams,
 }: Omit<CanEditFieldOfMoneyRequestParams, 'rules'>): RuleDependent<boolean> {
     // A list of fields that cannot be edited by anyone, once an expense has been settled
     const restrictedFields: string[] = [
@@ -6420,7 +6429,7 @@ function resolveCanEditFieldOfMoneyRequest({
     // Legacy/imported unreported transactions may not have an IOU report action, so bypass the action guard and allow moving them to a report.
     const isUnreportedLegacyTransaction = !reportAction && (!transaction?.reportID || transaction?.reportID === CONST.REPORT.UNREPORTED_REPORT_ID);
     if (fieldToEdit === CONST.EDIT_REQUEST_FIELD.REPORT && isUnreportedLegacyTransaction) {
-        return canUnreportedBeMoved(transaction, allPolicies);
+        return canUnreportedBeMoved(transaction, moveExpenseParams?.policies ?? allPolicies);
     }
 
     // Some reported expenses have no IOU action. The API still accepts them by transactionID, so their permissions come from the transaction's report instead.
@@ -6454,15 +6463,13 @@ function resolveCanEditFieldOfMoneyRequest({
         canEditRequest,
         resolveCanEditRestrictedFieldOfMoneyRequest({
             reportAction,
-            moneyRequestAction,
-            isActionlessReportedExpense,
             fieldToEdit,
             isDeleteAction,
-            outstandingReportsByPolicyID,
             transaction,
             report,
             policy,
             reportNameValuePairs,
+            moveExpenseParams,
         }),
     );
 }
@@ -6470,22 +6477,17 @@ function resolveCanEditFieldOfMoneyRequest({
 /** The restricted-field part of resolveCanEditFieldOfMoneyRequest, for an expense that can be edited at all. */
 function resolveCanEditRestrictedFieldOfMoneyRequest({
     reportAction,
-    moneyRequestAction,
-    isActionlessReportedExpense,
     fieldToEdit,
     isDeleteAction,
-    outstandingReportsByPolicyID,
     transaction,
     report,
     policy,
     reportNameValuePairs,
-}: Pick<CanEditFieldOfMoneyRequestParams, 'reportAction' | 'fieldToEdit' | 'outstandingReportsByPolicyID' | 'transaction' | 'report' | 'policy' | 'reportNameValuePairs'> & {
-    moneyRequestAction: OnyxInputOrEntry<ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU>>;
-    isActionlessReportedExpense: boolean;
+    moveExpenseParams,
+}: Pick<CanEditFieldOfMoneyRequestParams, 'reportAction' | 'fieldToEdit' | 'transaction' | 'report' | 'policy' | 'reportNameValuePairs' | 'moveExpenseParams'> & {
     isDeleteAction: boolean;
 }): RuleDependent<boolean> {
-    const iouReportID = moneyRequestAction?.reportID ?? (isActionlessReportedExpense ? transaction?.reportID : undefined);
-    const moneyRequestReport = report ?? (iouReportID ? getReport(iouReportID, deprecatedAllReports) : undefined);
+    const moneyRequestReport = report ?? undefined;
 
     // This will be fixed as part of https://github.com/Expensify/Expensify/issues/507850
     const reportPolicy = policy ?? getPolicy(moneyRequestReport?.policyID);
@@ -6547,7 +6549,7 @@ function resolveCanEditRestrictedFieldOfMoneyRequest({
 
     if (fieldToEdit === CONST.EDIT_REQUEST_FIELD.REPORT) {
         if (isUnreportedExpense) {
-            return canUnreportedBeMoved(transaction, allPolicies);
+            return canUnreportedBeMoved(transaction, moveExpenseParams?.policies ?? allPolicies);
         }
 
         // A bill must keep the expenses of the vendor's invoice.
@@ -6561,9 +6563,9 @@ function resolveCanEditRestrictedFieldOfMoneyRequest({
                 return false;
             }
             const moneyRequestReportNameValuePair = reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${moneyRequestReport.reportID}`];
-            // The owner and manager logins aren't available here yet, so isAwaitingFirstLevelApproval falls back to the personal details store.
+            // The owner login isn't available here yet, so isAwaitingFirstLevelApproval falls back to the personal details store.
             // Part 13 of https://github.com/Expensify/App/issues/66413 passes them in.
-            if (!isReportOutstanding(moneyRequestReport, moneyRequestReport.policyID, rules, undefined, undefined, moneyRequestReportNameValuePair)) {
+            if (!isReportOutstanding(moneyRequestReport, moneyRequestReport.policyID, rules, undefined, moveExpenseParams?.reportManagerLogin, moneyRequestReportNameValuePair)) {
                 return false;
             }
 
@@ -6578,13 +6580,13 @@ function resolveCanEditRestrictedFieldOfMoneyRequest({
                     getOutstandingReportsForUser(
                         moneyRequestReport?.policyID,
                         moneyRequestReport?.ownerAccountID,
-                        // The owner login and personal details aren't available here yet, so isAwaitingFirstLevelApproval falls back to the
+                        // The owner login isn't available here yet, so isAwaitingFirstLevelApproval falls back to the
                         // personal details store. Part 13 of https://github.com/Expensify/App/issues/66413 passes them in.
                         undefined,
                         rules,
-                        undefined,
+                        moveExpenseParams?.outstandingReportManagersPersonalDetails,
                         reportNameValuePairs,
-                        outstandingReportsByPolicyID?.[moneyRequestReport?.policyID ?? CONST.DEFAULT_NUMBER_ID] ?? {},
+                        moveExpenseParams?.outstandingReportsByPolicyID?.[moneyRequestReport?.policyID ?? CONST.DEFAULT_NUMBER_ID] ?? {},
                     ).length > 0
                 );
             }
@@ -6618,13 +6620,13 @@ function resolveCanEditRestrictedFieldOfMoneyRequest({
                 const reports = getOutstandingReportsForUser(
                     currentPolicy.id,
                     moneyRequestReport?.ownerAccountID,
-                    // The owner login and personal details aren't available here yet, so isAwaitingFirstLevelApproval falls back to the
+                    // The owner login isn't available here yet, so isAwaitingFirstLevelApproval falls back to the
                     // personal details store. Part 13 of https://github.com/Expensify/App/issues/66413 passes them in.
                     undefined,
                     rules,
-                    undefined,
+                    moveExpenseParams?.outstandingReportManagersPersonalDetails,
                     reportNameValuePairs,
-                    outstandingReportsByPolicyID?.[currentPolicy?.id] ?? {},
+                    moveExpenseParams?.outstandingReportsByPolicyID?.[currentPolicy?.id] ?? {},
                 );
                 outstandingReportsCount += reports.length;
 

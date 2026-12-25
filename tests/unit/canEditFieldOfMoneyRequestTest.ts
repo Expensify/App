@@ -121,10 +121,11 @@ describe('canEditFieldOfMoneyRequest', () => {
                 const outstandingReportsByPolicyID = await getOutstandingReportsByPolicyID();
 
                 const canEditReportField = canEditFieldOfMoneyRequest({
+                    report: invoiceReport,
+                    moveExpenseParams: {reportManagerLogin: undefined, outstandingReportsByPolicyID, outstandingReportManagersPersonalDetails: undefined},
                     rules: undefined,
                     reportAction,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.REPORT,
-                    outstandingReportsByPolicyID,
                     transaction: moneyRequestTransaction,
                     reportNameValuePairs: undefined,
                 });
@@ -137,10 +138,11 @@ describe('canEditFieldOfMoneyRequest', () => {
                 const outstandingReportsByPolicyID = await getOutstandingReportsByPolicyID();
 
                 const canEditReportField = canEditFieldOfMoneyRequest({
+                    report: outstandingExpenseReport,
+                    moveExpenseParams: {reportManagerLogin: undefined, outstandingReportsByPolicyID, outstandingReportManagersPersonalDetails: undefined},
                     rules: undefined,
                     reportAction,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.REPORT,
-                    outstandingReportsByPolicyID,
                     transaction: moneyRequestTransaction,
                     reportNameValuePairs: undefined,
                 });
@@ -158,6 +160,8 @@ describe('canEditFieldOfMoneyRequest', () => {
 
                 // When the billable field is edited
                 const canEditBillable = canEditFieldOfMoneyRequest({
+                    report: {...invoiceReport, stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.APPROVED},
+                    moveExpenseParams: undefined,
                     reportAction,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.BILLABLE,
                     transaction: moneyRequestTransaction,
@@ -180,6 +184,8 @@ describe('canEditFieldOfMoneyRequest', () => {
 
                 // When the billable field is edited
                 const canEditBillable = canEditFieldOfMoneyRequest({
+                    report: {...invoiceReport, stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED},
+                    moveExpenseParams: undefined,
                     reportAction,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.BILLABLE,
                     transaction: moneyRequestTransaction,
@@ -193,6 +199,8 @@ describe('canEditFieldOfMoneyRequest', () => {
 
             it('should return true for invoice report action when billable field is edited on an unapproved invoice report', () => {
                 const canEditBillable = canEditFieldOfMoneyRequest({
+                    report: invoiceReport,
+                    moveExpenseParams: undefined,
                     reportAction,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.BILLABLE,
                     transaction: moneyRequestTransaction,
@@ -298,6 +306,8 @@ describe('canEditFieldOfMoneyRequest', () => {
                 // If it is the submitter of a distance request
                 const distanceTransaction = {...moneyRequestTransaction, iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE};
                 const canEditReportFieldAmount = canEditFieldOfMoneyRequest({
+                    report: expenseReport,
+                    moveExpenseParams: undefined,
                     reportAction,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.AMOUNT,
                     transaction: distanceTransaction,
@@ -305,6 +315,8 @@ describe('canEditFieldOfMoneyRequest', () => {
                     reportNameValuePairs: undefined,
                 });
                 const canEditReportFieldCurrency = canEditFieldOfMoneyRequest({
+                    report: expenseReport,
+                    moveExpenseParams: undefined,
                     reportAction,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.CURRENCY,
                     transaction: distanceTransaction,
@@ -323,21 +335,24 @@ describe('canEditFieldOfMoneyRequest', () => {
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${EXPENSE_OUTSTANDING_REPORT_1_ID}`, outstandingExpenseReport1);
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${EXPENSE_OUTSTANDING_REPORT_2_ID}`, outstandingExpenseReport2);
                 await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, expensePolicy);
-                await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+                // The move checks each report's manager against the personal details the caller passes in
+                const outstandingReportManagersPersonalDetails = {
                     [currentUserAccountID]: {
                         accountID: currentUserAccountID,
                         login: currentUserEmail,
                     },
-                });
+                };
+                await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, outstandingReportManagersPersonalDetails);
                 await waitForBatchedUpdates();
                 const outstandingReportsByPolicyID = await getOutstandingReportsByPolicyID();
 
                 // When the submitter tries to move an expense between reports
                 const canEditReportField = canEditFieldOfMoneyRequest({
+                    report: expenseReport,
+                    moveExpenseParams: {reportManagerLogin: currentUserEmail, outstandingReportsByPolicyID, outstandingReportManagersPersonalDetails},
                     rules: undefined,
                     reportAction,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.REPORT,
-                    outstandingReportsByPolicyID,
                     transaction: moneyRequestTransaction,
                     reportNameValuePairs: undefined,
                 });
@@ -350,12 +365,16 @@ describe('canEditFieldOfMoneyRequest', () => {
                 // Given an outstanding report that the current user owns, with their personal details loaded as in the app, so the owner check alone decides that the expense can move
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${IOUReportID}`, expenseReport);
                 await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, expensePolicy);
-                await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {[currentUserAccountID]: {accountID: currentUserAccountID, login: currentUserEmail}});
+                // The move checks each report's manager against the personal details the caller passes in
+                const outstandingReportManagersPersonalDetails = {[currentUserAccountID]: {accountID: currentUserAccountID, login: currentUserEmail}};
+                await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, outstandingReportManagersPersonalDetails);
                 await waitForBatchedUpdates();
                 const getCurrentRouteSpy = jest.spyOn(navigationRef, 'getCurrentRoute');
 
                 // When the owner tries to move the expense to another report
                 const canEditReportField = canEditFieldOfMoneyRequest({
+                    report: expenseReport,
+                    moveExpenseParams: {reportManagerLogin: currentUserEmail, outstandingReportsByPolicyID: undefined, outstandingReportManagersPersonalDetails},
                     rules: undefined,
                     reportAction,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.REPORT,
@@ -391,10 +410,11 @@ describe('canEditFieldOfMoneyRequest', () => {
 
                 // When the submitter tries to move it to another report
                 const canEditReportField = canEditFieldOfMoneyRequest({
+                    report: expenseReport,
+                    moveExpenseParams: {reportManagerLogin: currentUserEmail, outstandingReportsByPolicyID, outstandingReportManagersPersonalDetails: undefined},
                     rules: undefined,
                     reportAction,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.REPORT,
-                    outstandingReportsByPolicyID,
                     transaction: failedCreateTransaction,
                     reportNameValuePairs: undefined,
                 });
@@ -409,22 +429,25 @@ describe('canEditFieldOfMoneyRequest', () => {
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${EXPENSE_OUTSTANDING_REPORT_1_ID}`, outstandingExpenseReport1);
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${EXPENSE_OUTSTANDING_REPORT_2_ID}`, outstandingExpenseReport2);
                 await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, expensePolicy);
-                await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+                // The move checks each report's manager against the personal details the caller passes in
+                const outstandingReportManagersPersonalDetails = {
                     [currentUserAccountID]: {
                         accountID: currentUserAccountID,
                         login: currentUserEmail,
                     },
-                });
+                };
+                await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, outstandingReportManagersPersonalDetails);
                 await waitForBatchedUpdates();
                 const outstandingReportsByPolicyID = await getOutstandingReportsByPolicyID();
                 const pendingCreateTransaction = {...moneyRequestTransaction, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD};
 
                 // When the submitter tries to move it to another report
                 const canEditReportField = canEditFieldOfMoneyRequest({
+                    report: expenseReport,
+                    moveExpenseParams: {reportManagerLogin: currentUserEmail, outstandingReportsByPolicyID, outstandingReportManagersPersonalDetails},
                     rules: undefined,
                     reportAction,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.REPORT,
-                    outstandingReportsByPolicyID,
                     transaction: pendingCreateTransaction,
                     reportNameValuePairs: undefined,
                 });
@@ -448,10 +471,11 @@ describe('canEditFieldOfMoneyRequest', () => {
                 const outstandingReportsByPolicyID = await getOutstandingReportsByPolicyID();
 
                 const canEditReportField = canEditFieldOfMoneyRequest({
+                    report: expenseReport,
+                    moveExpenseParams: {reportManagerLogin: currentUserEmail, outstandingReportsByPolicyID, outstandingReportManagersPersonalDetails: undefined},
                     rules: undefined,
                     reportAction,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.REPORT,
-                    outstandingReportsByPolicyID,
                     transaction: moneyRequestTransaction,
                     reportNameValuePairs: {
                         [`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${IOUReportID}`]: {
@@ -480,10 +504,11 @@ describe('canEditFieldOfMoneyRequest', () => {
 
                 // When a user tries to move an expense between reports
                 const canEditReportField = canEditFieldOfMoneyRequest({
+                    report: nonSubmitterExpenseReport,
+                    moveExpenseParams: {reportManagerLogin: undefined, outstandingReportsByPolicyID, outstandingReportManagersPersonalDetails: undefined},
                     rules: undefined,
                     reportAction,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.REPORT,
-                    outstandingReportsByPolicyID,
                     transaction: moneyRequestTransaction,
                     reportNameValuePairs: undefined,
                 });
@@ -504,10 +529,11 @@ describe('canEditFieldOfMoneyRequest', () => {
                     stateNum: CONST.REPORT.STATE_NUM.APPROVED,
                     statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED,
                 };
-                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${IOUReportID}`, {
+                const secondUserExpenseReport = {
                     ...expenseReport,
                     ownerAccountID: secondUserAccountID,
-                });
+                };
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${IOUReportID}`, secondUserExpenseReport);
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${EXPENSE_OUTSTANDING_REPORT_1_ID}`, approvedReport1);
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${EXPENSE_OUTSTANDING_REPORT_2_ID}`, reimbursedReport2);
                 await waitForBatchedUpdates();
@@ -515,10 +541,11 @@ describe('canEditFieldOfMoneyRequest', () => {
 
                 // When trying to move an expense between reports
                 const canEditReportField = canEditFieldOfMoneyRequest({
+                    report: secondUserExpenseReport,
+                    moveExpenseParams: {reportManagerLogin: undefined, outstandingReportsByPolicyID, outstandingReportManagersPersonalDetails: undefined},
                     rules: undefined,
                     reportAction,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.REPORT,
-                    outstandingReportsByPolicyID,
                     transaction: moneyRequestTransaction,
                     reportNameValuePairs: undefined,
                 });
@@ -529,7 +556,8 @@ describe('canEditFieldOfMoneyRequest', () => {
 
             it('should return false when the expense report is not outstanding report', async () => {
                 // Given that there are multiple outstanding expense reports in the same policy
-                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${IOUReportID}`, {...expenseReport, stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.APPROVED});
+                const approvedExpenseReport = {...expenseReport, stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.APPROVED};
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${IOUReportID}`, approvedExpenseReport);
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${EXPENSE_OUTSTANDING_REPORT_1_ID}`, outstandingExpenseReport1);
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${EXPENSE_OUTSTANDING_REPORT_2_ID}`, outstandingExpenseReport2);
                 await waitForBatchedUpdates();
@@ -537,10 +565,11 @@ describe('canEditFieldOfMoneyRequest', () => {
 
                 // When the submitter tries to move an expense between reports
                 const canEditReportField = canEditFieldOfMoneyRequest({
+                    report: approvedExpenseReport,
+                    moveExpenseParams: {reportManagerLogin: undefined, outstandingReportsByPolicyID, outstandingReportManagersPersonalDetails: undefined},
                     rules: undefined,
                     reportAction,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.REPORT,
-                    outstandingReportsByPolicyID,
                     transaction: moneyRequestTransaction,
                     reportNameValuePairs: undefined,
                 });
@@ -559,21 +588,23 @@ describe('canEditFieldOfMoneyRequest', () => {
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${IOUReportID}`, expenseReport);
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${EXPENSE_OUTSTANDING_REPORT_1_ID}`, outstandingExpenseReport1);
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${EXPENSE_OUTSTANDING_REPORT_2_ID}`, outstandingExpenseReport2);
-                await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+                const outstandingReportManagersPersonalDetails = {
                     [currentUserAccountID]: {
                         accountID: currentUserAccountID,
                         login: currentUserEmail,
                     },
-                });
+                };
+                await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, outstandingReportManagersPersonalDetails);
                 await waitForBatchedUpdates();
                 const outstandingReportsByPolicyID = await getOutstandingReportsByPolicyID();
 
                 // When checking if the user can move the expense
                 const canEditReportField = canEditFieldOfMoneyRequest({
+                    report: expenseReport,
+                    moveExpenseParams: {reportManagerLogin: currentUserEmail, outstandingReportsByPolicyID, outstandingReportManagersPersonalDetails},
                     rules: undefined,
                     reportAction,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.REPORT,
-                    outstandingReportsByPolicyID,
                     transaction: moneyRequestTransaction,
                     reportNameValuePairs: undefined,
                 });
@@ -601,7 +632,8 @@ describe('canEditFieldOfMoneyRequest', () => {
                 };
                 await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, adminPolicy);
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${IOUReportID}`, employeeExpenseReport);
-                await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+                // The move checks each report's manager against the personal details the caller passes in
+                const outstandingReportManagersPersonalDetails = {
                     [employeeAccountID]: {
                         accountID: employeeAccountID,
                         login: employeeEmail,
@@ -610,16 +642,18 @@ describe('canEditFieldOfMoneyRequest', () => {
                         accountID: currentUserAccountID,
                         login: currentUserEmail,
                     },
-                });
+                };
+                await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, outstandingReportManagersPersonalDetails);
                 await waitForBatchedUpdates();
                 const outstandingReportsByPolicyID = await getOutstandingReportsByPolicyID();
 
                 // When checking if the admin can move the expense
                 const canEditReportField = canEditFieldOfMoneyRequest({
+                    report: employeeExpenseReport,
+                    moveExpenseParams: {reportManagerLogin: currentUserEmail, outstandingReportsByPolicyID, outstandingReportManagersPersonalDetails},
                     rules: undefined,
                     reportAction,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.REPORT,
-                    outstandingReportsByPolicyID,
                     transaction: moneyRequestTransaction,
                     reportNameValuePairs: undefined,
                 });
@@ -686,6 +720,8 @@ describe('canEditFieldOfMoneyRequest', () => {
                 await waitForBatchedUpdates();
 
                 const canEditReceipt = canEditFieldOfMoneyRequest({
+                    report: processingReport,
+                    moveExpenseParams: undefined,
                     reportAction: dewReportAction,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.RECEIPT,
                     transaction: dewTransaction,
@@ -715,6 +751,8 @@ describe('canEditFieldOfMoneyRequest', () => {
                 await waitForBatchedUpdates();
 
                 const canEditReceipt = canEditFieldOfMoneyRequest({
+                    report: openReport,
+                    moveExpenseParams: undefined,
                     reportAction: dewReportAction,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.RECEIPT,
                     transaction: dewTransaction,
@@ -748,6 +786,8 @@ describe('canEditFieldOfMoneyRequest', () => {
                 await waitForBatchedUpdates();
 
                 const canEditReceipt = canEditFieldOfMoneyRequest({
+                    report: processingReport,
+                    moveExpenseParams: undefined,
                     reportAction: dewReportAction,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.RECEIPT,
                     transaction: dewTransaction,
@@ -777,6 +817,8 @@ describe('canEditFieldOfMoneyRequest', () => {
                 await waitForBatchedUpdates();
 
                 const canDeleteReceipt = canEditFieldOfMoneyRequest({
+                    report: openReport,
+                    moveExpenseParams: undefined,
                     rules: undefined,
                     reportAction: dewReportAction,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.RECEIPT,
@@ -818,6 +860,8 @@ describe('canEditFieldOfMoneyRequest', () => {
                 await waitForBatchedUpdates();
 
                 const canDeleteReceipt = canEditFieldOfMoneyRequest({
+                    report: openReport,
+                    moveExpenseParams: undefined,
                     rules: undefined,
                     reportAction: nonRequestorReportAction,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.RECEIPT,
@@ -893,6 +937,8 @@ describe('canEditFieldOfMoneyRequest', () => {
 
                 // When checking whether the receipt can be edited or deleted
                 const canEditReceipt = canEditFieldOfMoneyRequest({
+                    report: openReport,
+                    moveExpenseParams: undefined,
                     reportAction: distanceReportAction,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.RECEIPT,
                     transaction: odometerTransaction,
@@ -900,6 +946,8 @@ describe('canEditFieldOfMoneyRequest', () => {
                     reportNameValuePairs: undefined,
                 });
                 const canDeleteReceipt = canEditFieldOfMoneyRequest({
+                    report: openReport,
+                    moveExpenseParams: undefined,
                     reportAction: distanceReportAction,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.RECEIPT,
                     isDeleteAction: true,
@@ -920,6 +968,8 @@ describe('canEditFieldOfMoneyRequest', () => {
 
                 // When checking whether the receipt can be edited
                 const canEditReceipt = canEditFieldOfMoneyRequest({
+                    report: openReport,
+                    moveExpenseParams: undefined,
                     reportAction: distanceReportAction,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.RECEIPT,
                     transaction: manualTransaction,
@@ -938,6 +988,8 @@ describe('canEditFieldOfMoneyRequest', () => {
 
                 // When checking whether the receipt can be edited
                 const canEditReceipt = canEditFieldOfMoneyRequest({
+                    report: openReport,
+                    moveExpenseParams: undefined,
                     reportAction: distanceReportAction,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.RECEIPT,
                     transaction: mapTransaction,
@@ -1013,6 +1065,8 @@ describe('canEditFieldOfMoneyRequest', () => {
                 const reportAction = await setUpOnyx(adminPolicy);
 
                 const canEditReceipt = canEditFieldOfMoneyRequest({
+                    report: approvedReport,
+                    moveExpenseParams: undefined,
                     reportAction,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.RECEIPT,
                     transaction: approvedTransaction,
@@ -1027,6 +1081,8 @@ describe('canEditFieldOfMoneyRequest', () => {
                 const reportAction = await setUpOnyx(memberPolicy);
 
                 const canEditReceipt = canEditFieldOfMoneyRequest({
+                    report: approvedReport,
+                    moveExpenseParams: undefined,
                     reportAction,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.RECEIPT,
                     transaction: approvedTransaction,
@@ -1038,13 +1094,16 @@ describe('canEditFieldOfMoneyRequest', () => {
             });
 
             it('should return false for a non-admin manager replacing a receipt on an approved report', async () => {
-                const reportAction = await setUpOnyx(memberPolicy, {
+                const managerReport = {
                     ...approvedReport,
                     ownerAccountID: secondUserAccountID,
                     managerID: currentUserAccountID,
-                });
+                };
+                const reportAction = await setUpOnyx(memberPolicy, managerReport);
 
                 const canEditReceipt = canEditFieldOfMoneyRequest({
+                    report: managerReport,
+                    moveExpenseParams: undefined,
                     reportAction,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.RECEIPT,
                     transaction: approvedTransaction,
@@ -1059,6 +1118,8 @@ describe('canEditFieldOfMoneyRequest', () => {
                 const reportAction = await setUpOnyx(adminPolicy);
 
                 const canDeleteReceipt = canEditFieldOfMoneyRequest({
+                    report: approvedReport,
+                    moveExpenseParams: undefined,
                     reportAction,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.RECEIPT,
                     isDeleteAction: true,
@@ -1071,12 +1132,15 @@ describe('canEditFieldOfMoneyRequest', () => {
             });
 
             it('should return false for an admin replacing a receipt on a reimbursed report', async () => {
-                const reportAction = await setUpOnyx(adminPolicy, {
+                const reimbursedReport = {
                     ...approvedReport,
                     statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED,
-                });
+                };
+                const reportAction = await setUpOnyx(adminPolicy, reimbursedReport);
 
                 const canEditReceipt = canEditFieldOfMoneyRequest({
+                    report: reimbursedReport,
+                    moveExpenseParams: undefined,
                     reportAction,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.RECEIPT,
                     transaction: approvedTransaction,
@@ -1099,7 +1163,17 @@ describe('canEditFieldOfMoneyRequest', () => {
                 ];
 
                 for (const fieldToEdit of restrictedFields) {
-                    expect(canEditFieldOfMoneyRequest({reportAction, fieldToEdit, transaction: approvedTransaction, rules: undefined, reportNameValuePairs: undefined})).toBe(false);
+                    expect(
+                        canEditFieldOfMoneyRequest({
+                            moveExpenseParams: undefined,
+                            reportAction,
+                            fieldToEdit,
+                            transaction: approvedTransaction,
+                            report: approvedReport,
+                            rules: undefined,
+                            reportNameValuePairs: undefined,
+                        }),
+                    ).toBe(false);
                 }
             });
 
@@ -1109,6 +1183,8 @@ describe('canEditFieldOfMoneyRequest', () => {
 
                 // When the admin edits the billable field
                 const canEditBillable = canEditFieldOfMoneyRequest({
+                    report: approvedReport,
+                    moveExpenseParams: undefined,
                     reportAction,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.BILLABLE,
                     transaction: approvedTransaction,
@@ -1123,13 +1199,16 @@ describe('canEditFieldOfMoneyRequest', () => {
 
             it('should return true for an admin editing billable on a reimbursed report', async () => {
                 // Given an expense on a report that has already been paid
-                const reportAction = await setUpOnyx(adminPolicy, {
+                const reimbursedReport = {
                     ...approvedReport,
                     statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED,
-                });
+                };
+                const reportAction = await setUpOnyx(adminPolicy, reimbursedReport);
 
                 // When the admin edits the billable field
                 const canEditBillable = canEditFieldOfMoneyRequest({
+                    report: reimbursedReport,
+                    moveExpenseParams: undefined,
                     reportAction,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.BILLABLE,
                     transaction: approvedTransaction,
@@ -1147,6 +1226,8 @@ describe('canEditFieldOfMoneyRequest', () => {
 
                 // When they try to edit the billable field
                 const canEditBillable = canEditFieldOfMoneyRequest({
+                    report: approvedReport,
+                    moveExpenseParams: undefined,
                     reportAction,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.BILLABLE,
                     transaction: approvedTransaction,
@@ -1218,6 +1299,8 @@ describe('canEditFieldOfMoneyRequest', () => {
 
             it('should return true for a regular legacy unreported expense with no report action', () => {
                 const canEditReportField = canEditFieldOfMoneyRequest({
+                    report: undefined,
+                    moveExpenseParams: undefined,
                     rules: undefined,
                     reportAction: undefined,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.REPORT,
@@ -1233,6 +1316,8 @@ describe('canEditFieldOfMoneyRequest', () => {
                 await waitForBatchedUpdates();
 
                 const canEditReportField = canEditFieldOfMoneyRequest({
+                    report: undefined,
+                    moveExpenseParams: undefined,
                     rules: undefined,
                     reportAction: undefined,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.REPORT,
@@ -1248,6 +1333,8 @@ describe('canEditFieldOfMoneyRequest', () => {
                 await waitForBatchedUpdates();
 
                 const canEditReportField = canEditFieldOfMoneyRequest({
+                    report: undefined,
+                    moveExpenseParams: undefined,
                     rules: undefined,
                     reportAction: undefined,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.REPORT,
@@ -1259,6 +1346,8 @@ describe('canEditFieldOfMoneyRequest', () => {
 
             it('should return false for a legacy unreported expense when field is not REPORT', () => {
                 const canEditDescription = canEditFieldOfMoneyRequest({
+                    report: undefined,
+                    moveExpenseParams: undefined,
                     rules: undefined,
                     reportAction: undefined,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.DESCRIPTION,
@@ -1313,11 +1402,19 @@ describe('canEditFieldOfMoneyRequest', () => {
                 // Given an expense with no IOU action on an open expense report the current user submitted
                 await setUpReport(openExpenseReport, actionlessPolicy);
 
-                // When checking which fields the submitter can edit, without passing the report
+                // When checking which fields the submitter can edit, passing the transaction's report
                 const canEdit = (fieldToEdit: EditRequestField) =>
-                    canEditFieldOfMoneyRequest({rules: undefined, reportAction: undefined, fieldToEdit, transaction: actionlessTransaction, reportNameValuePairs: undefined});
+                    canEditFieldOfMoneyRequest({
+                        moveExpenseParams: undefined,
+                        rules: undefined,
+                        reportAction: undefined,
+                        fieldToEdit,
+                        transaction: actionlessTransaction,
+                        report: openExpenseReport,
+                        reportNameValuePairs: undefined,
+                    });
 
-                // Then the report is found through the transaction, and the submitter stands in for the missing action's requester
+                // Then the submitter stands in for the missing action's requester
                 expect(canEdit(CONST.EDIT_REQUEST_FIELD.CATEGORY)).toBe(true);
                 expect(canEdit(CONST.EDIT_REQUEST_FIELD.AMOUNT)).toBe(true);
                 expect(canEdit(CONST.EDIT_REQUEST_FIELD.REPORT)).toBe(true);
@@ -1328,10 +1425,13 @@ describe('canEditFieldOfMoneyRequest', () => {
 
             it('should not let another member edit the expense', async () => {
                 // Given an expense with no IOU action on an open expense report another member submitted
-                await setUpReport({...openExpenseReport, ownerAccountID: secondUserAccountID}, actionlessPolicy);
+                const otherMemberReport = {...openExpenseReport, ownerAccountID: secondUserAccountID};
+                await setUpReport(otherMemberReport, actionlessPolicy);
 
                 // When the current user, who isn't an admin, checks whether they can edit it
                 const canEditCategory = canEditFieldOfMoneyRequest({
+                    report: otherMemberReport,
+                    moveExpenseParams: undefined,
                     rules: undefined,
                     reportAction: undefined,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.CATEGORY,
@@ -1345,29 +1445,35 @@ describe('canEditFieldOfMoneyRequest', () => {
 
             it('should apply the approved report restrictions when the report is not passed', async () => {
                 // Given an admin and an expense with no IOU action on an approved expense report
-                await setUpReport(
-                    {...openExpenseReport, stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.APPROVED},
-                    {...actionlessPolicy, role: CONST.POLICY.ROLE.ADMIN},
-                );
+                const approvedExpenseReport = {...openExpenseReport, stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.APPROVED};
+                await setUpReport(approvedExpenseReport, {...actionlessPolicy, role: CONST.POLICY.ROLE.ADMIN});
 
-                // When checking which fields the admin can edit, without passing the report
+                // When checking which fields the admin can edit, passing the transaction's report
                 const canEdit = (fieldToEdit: EditRequestField) =>
-                    canEditFieldOfMoneyRequest({rules: undefined, reportAction: undefined, fieldToEdit, transaction: actionlessTransaction, reportNameValuePairs: undefined});
+                    canEditFieldOfMoneyRequest({
+                        moveExpenseParams: undefined,
+                        rules: undefined,
+                        reportAction: undefined,
+                        fieldToEdit,
+                        transaction: actionlessTransaction,
+                        report: approvedExpenseReport,
+                        reportNameValuePairs: undefined,
+                    });
 
-                // Then the coding fields stay editable, and the restricted fields are blocked because the approved report is found through the transaction
+                // Then the coding fields stay editable, and the restricted fields are blocked because the report is approved
                 expect(canEdit(CONST.EDIT_REQUEST_FIELD.CATEGORY)).toBe(true);
                 expect(canEdit(CONST.EDIT_REQUEST_FIELD.AMOUNT)).toBe(false);
             });
 
             it('should not let the expense be edited on an IOU report', async () => {
                 // Given an expense with no IOU action on a submitted IOU report the current user owns
-                await setUpReport(
-                    {...openExpenseReport, type: CONST.REPORT.TYPE.IOU, stateNum: CONST.REPORT.STATE_NUM.SUBMITTED, statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED},
-                    actionlessPolicy,
-                );
+                const iouReport = {...openExpenseReport, type: CONST.REPORT.TYPE.IOU, stateNum: CONST.REPORT.STATE_NUM.SUBMITTED, statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED};
+                await setUpReport(iouReport, actionlessPolicy);
 
                 // When checking whether the owner can edit it
                 const canEditDescription = canEditFieldOfMoneyRequest({
+                    report: iouReport,
+                    moveExpenseParams: undefined,
                     rules: undefined,
                     reportAction: undefined,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.DESCRIPTION,
@@ -1462,6 +1568,8 @@ describe('canEditFieldOfMoneyRequest', () => {
                 await waitForBatchedUpdates();
 
                 const canEditReportField = canEditFieldOfMoneyRequest({
+                    report: undefined,
+                    moveExpenseParams: undefined,
                     reportAction: perDiemReportAction,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.REPORT,
                     transaction: perDiemTransaction,
@@ -1481,6 +1589,8 @@ describe('canEditFieldOfMoneyRequest', () => {
                 await waitForBatchedUpdates();
 
                 const canEditReportField = canEditFieldOfMoneyRequest({
+                    report: undefined,
+                    moveExpenseParams: undefined,
                     reportAction: perDiemReportAction,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.REPORT,
                     transaction: perDiemTransaction,
@@ -1568,6 +1678,8 @@ describe('canEditFieldOfMoneyRequest', () => {
 
             // When the admin tries to edit the receipt field
             const canEditReceipt = canEditFieldOfMoneyRequest({
+                report: closedExpenseReport,
+                moveExpenseParams: undefined,
                 reportAction,
                 fieldToEdit: CONST.EDIT_REQUEST_FIELD.RECEIPT,
                 transaction: moneyRequestTransaction,
@@ -1595,6 +1707,8 @@ describe('canEditFieldOfMoneyRequest', () => {
 
             // When the admin tries to edit the receipt field
             const canEditReceipt = canEditFieldOfMoneyRequest({
+                report: openExpenseReport,
+                moveExpenseParams: undefined,
                 reportAction,
                 fieldToEdit: CONST.EDIT_REQUEST_FIELD.RECEIPT,
                 transaction: moneyRequestTransaction,
@@ -1689,6 +1803,7 @@ describe('canEditFieldOfMoneyRequest', () => {
 
         const canEditAmount = (reportActions: Parameters<typeof canEditFieldOfMoneyRequest>[0]['reportActions']) =>
             canEditFieldOfMoneyRequest({
+                moveExpenseParams: undefined,
                 reportAction: moneyRequestAction,
                 fieldToEdit: CONST.EDIT_REQUEST_FIELD.AMOUNT,
                 transaction,
