@@ -947,6 +947,7 @@ describe('reportAttributes compute — policy change code flow', () => {
             reportID: 'refusedThread',
             chatReportID: 'expense1',
             parentReportID: 'expense1',
+            parentReportActionID: 'iou1',
             errorFields: {notFound: {error: 'Not found'}},
             participants: {},
         });
@@ -954,6 +955,7 @@ describe('reportAttributes compute — policy change code flow', () => {
             reportID: 'failedThread',
             chatReportID: 'expense2',
             parentReportID: 'expense2',
+            parentReportActionID: 'iou2',
             errorFields: {addComment: {error: 'Failed'}},
             participants: {},
         });
@@ -966,8 +968,16 @@ describe('reportAttributes compute — policy change code flow', () => {
             [`${ONYXKEYS.COLLECTION.REPORT}expense2`]: otherExpenseReport,
         };
 
+        // Both threads hang off an action that is still there, since a deleted one never passes its error up
+        const reportActions: OnyxCollection<ReportActions> = {
+            [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}expense1`]: {iou1: createReportPreviewAction('iou1', 'refusedThread', '2024-01-01 12:00:00')},
+            [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}expense2`]: {iou2: createReportPreviewAction('iou2', 'failedThread', '2024-01-01 12:00:00')},
+        };
+        const args = buildArgs(undefined, reportsWithThreads);
+        args[4] = reportActions;
+
         // When the attributes are computed
-        const result = config.compute(buildArgs(undefined, reportsWithThreads), {currentValue: undefined, sourceValues: undefined});
+        const result = config.compute(args, {currentValue: undefined, sourceValues: undefined});
 
         // Then the refused thread leaves its parent without an error, since nothing can be fixed there, while the other error still shows on its parent
         expect(result?.reports.expense1?.brickRoadStatus).toBeUndefined();
