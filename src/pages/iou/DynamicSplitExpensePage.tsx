@@ -79,6 +79,7 @@ import KeyboardUtils from '@src/utils/keyboard';
 import type {ValueOf} from 'type-fest';
 
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
+import {getReportTransactionsAndViolationsIndex} from '@selectors/ReportTransactionsAndViolations';
 import {authTokenTypeSelector} from '@selectors/Session';
 import {deepEqual} from 'fast-equals';
 import React, {useEffect} from 'react';
@@ -403,7 +404,19 @@ function DynamicSplitExpensePage({route}: DynamicSplitExpensePageProps) {
             return;
         }
 
-        const [reportDrafts, allSnapshots, policyRecentlyUsedCurrencies, quickAction, allPolicyTags, policyCategories, policyRecentlyUsedCategories, introSelected] = await Onyx.multiGet([
+        const [
+            reportDrafts,
+            allSnapshots,
+            policyRecentlyUsedCurrencies,
+            quickAction,
+            allPolicyTags,
+            policyCategories,
+            policyRecentlyUsedCategories,
+            introSelected,
+            allReportTransactions,
+            allTransactionViolations,
+            // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- save-time read of the live transactions and violations; a Search snapshot would not match the live violations the next step is checked against
+        ] = await Onyx.multiGet([
             ONYXKEYS.COLLECTION.REPORT_DRAFT,
             ONYXKEYS.COLLECTION.SNAPSHOT,
             ONYXKEYS.RECENTLY_USED_CURRENCIES,
@@ -412,6 +425,8 @@ function DynamicSplitExpensePage({route}: DynamicSplitExpensePageProps) {
             `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${getNonEmptyStringOnyxID(expenseReport?.policyID)}`,
             `${ONYXKEYS.COLLECTION.POLICY_RECENTLY_USED_CATEGORIES}${getIOURequestPolicyID(transaction, currentReport)}`,
             ONYXKEYS.NVP_INTRO_SELECTED,
+            ONYXKEYS.COLLECTION.TRANSACTION,
+            ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS,
         ]);
         updateSplitTransactionsFromSplitExpensesFlow({
             translate,
@@ -419,6 +434,7 @@ function DynamicSplitExpensePage({route}: DynamicSplitExpensePageProps) {
             getCurrencyDecimals,
             getCurrencySymbol,
             allTransactionsList: allTransactions,
+            reportTransactionsAndViolations: getReportTransactionsAndViolationsIndex(allReportTransactions, allTransactionViolations),
             allReportsList: allReports,
             reportDrafts,
             allReportActionsList: allReportActions,

@@ -76,6 +76,7 @@ import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {NullishDeep, OnyxCollection, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
 
+import {getReportTransactionsList} from '@selectors/ReportTransactionsAndViolations';
 import Onyx from 'react-native-onyx';
 
 import type {BuildOnyxDataForMoneyRequestKeys, MoneyRequestInformationParams} from './MoneyRequestBuilder';
@@ -92,6 +93,9 @@ import {getUpdateMoneyRequestParams} from './UpdateMoneyRequest';
 type UpdateSplitTransactionsData = {
     translate: LocaleContextProps['translate'];
     allTransactionsList: OnyxCollection<OnyxTypes.Transaction>;
+
+    /** Transactions grouped by reportID, so the transactions of a report are a key lookup instead of a scan of allTransactionsList */
+    reportTransactionsAndViolations: OnyxEntry<OnyxTypes.ReportTransactionsAndViolationsByReportID>;
     allReportsList: OnyxCollection<OnyxTypes.Report>;
     /** Draft reports, so chats that only exist in REPORT_DRAFT (e.g. a not-yet-created workspace chat) still resolve */
     reportDrafts: OnyxCollection<OnyxTypes.Report>;
@@ -350,6 +354,7 @@ function getSplitReportSnapshotUpdate(report: OnyxTypes.Report) {
 function updateSplitTransactions({
     translate,
     allTransactionsList,
+    reportTransactionsAndViolations,
     allReportsList,
     reportDrafts,
     allReportActionsList,
@@ -1234,6 +1239,8 @@ function updateSplitTransactions({
                     transaction: splitTransaction,
                     transactionThreadReport,
                     iouReport: (transactionIOUReport && optimisticReportsByID.get(transactionIOUReport.reportID)) ?? transactionIOUReport,
+                    // Keep the deprecated lookup inside getUpdateMoneyRequestParams until 13B makes this required
+                    iouReportTransactions: reportTransactionsAndViolations ? getReportTransactionsList(reportTransactionsAndViolations, transactionIOUReport?.reportID) : undefined,
                     iouReportOwnerLogin: getLoginByAccountID(transactionIOUReport?.ownerAccountID, personalDetails),
                     transactionChanges,
                     policy,
