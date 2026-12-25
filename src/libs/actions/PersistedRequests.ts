@@ -73,15 +73,42 @@ function onOngoingRequestFinishedByOtherTab(callbackFunction: (request: AnyReque
 
 /**
  * Another tab may have changed a request that is still waiting here, for example by editing its comment. Each tab counts
- * its own requests, so two of them can have the same index: the report action has to match too.
+ * its own requests, so two of them can have the same index: the report action has to match too. A request without an index
+ * or a report action can't be matched safely, so it is left alone, as in adoptLeaderDeletions.
  */
 function adoptChangedRequests(diskRequests: AnyRequest[]) {
     if (isClientTheLeader()) {
         return;
     }
-    const getKey = (request: AnyRequest) => `${getClientRequestIndex(request)}_${String(request.data?.reportActionID)}`;
-    const diskRequestsByKey = new Map(diskRequests.filter((r) => !!r.data?.reportActionID).map((r) => [getKey(r), r]));
-    persistedRequests = persistedRequests.map((request) => diskRequestsByKey.get(getKey(request)) ?? request);
+    const getKey = (request: AnyRequest) => {
+        const requestIndex = getClientRequestIndex(request);
+        const reportActionID = request.data?.reportActionID;
+        return requestIndex == null || !reportActionID ? undefined : `${requestIndex}_${String(reportActionID)}`;
+    };
+    const diskRequestsByKey = new Map<string, AnyRequest>();
+    for (const diskRequest of diskRequests) {
+        const key = getKey(diskRequest);
+        if (key) {
+            diskRequestsByKey.set(key, diskRequest);
+        }
+    }
+    const changedRequests: AnyRequest[] = [];
+    persistedRequests = persistedRequests.map((request) => {
+        const key = getKey(request);
+        const diskRequest = key ? diskRequestsByKey.get(key) : undefined;
+        if (!diskRequest || deepEqual(diskRequest, request)) {
+            return request;
+        }
+        changedRequests.push(diskRequest);
+        return diskRequest;
+    });
+    if (changedRequests.length > 0) {
+        Log.info('[PersistedRequests] Took over requests changed by another tab', false, {
+            changedCount: changedRequests.length,
+            changedCommands: getCommands(changedRequests),
+            changedRequestIDs: changedRequests.map((r) => getClientRequestIndex(r)),
+        });
+    }
 }
 
 function adoptLeaderDeletions(diskRequests: AnyRequest[]) {
@@ -550,8 +577,8 @@ function rollbackOngoingRequest() {
         wasMarkedAsRollback: true,
     });
 
-    // Prepend ongoingRequest to persistedRequests
-    persistedRequests.unshift(requestToRollback);
+    // Prepend ongoingRequest to a copy, because Onyx holds the current array in its cache
+    persistedRequests = [requestToRollback, ...persistedRequests];
 
     // Clear the ongoingRequest
     ongoingRequest = null;

@@ -860,6 +860,7 @@ async function handleConflictActions<TKey extends OnyxKey>(conflictAction: Confl
         });
         // Every call below updates the queue in memory before returning. Make them all before awaiting persistence, so a
         // request queued in the meantime cannot be saved and sent ahead of this one, or the old request sent before nextAction replaces it.
+        // The writes overlap, so if an earlier one fails and Onyx retries it after a later one, the disk holds the older queue until the next write.
         const persistencePromises = [deletePersistedRequestsByIndices(conflictAction.indices)];
         if (conflictAction.pushNewRequest) {
             Log.info('[SequentialQueue] Pushing new request after delete', false, {

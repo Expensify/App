@@ -463,6 +463,41 @@ describe('PersistedRequests persistence guarantees', () => {
         expect(PersistedRequests.getAll()).toEqual([comment]);
     });
 
+    it('Follower tab should leave requests without an index alone when another tab changes one of them', async () => {
+        // Given a follower tab with a comment and its edit, both without an index
+        await registerAsFollowerTab();
+        PersistedRequests.clear();
+        const comment: AnyRequest = {command: 'AddComment', data: {reportActionID: '5', reportComment: 'original'}};
+        const edit: AnyRequest = {command: 'UpdateComment', data: {reportActionID: '5', reportComment: 'edited'}};
+        PersistedRequests.save(comment);
+        PersistedRequests.save(edit);
+        await waitForBatchedUpdates();
+        PersistedRequests.resetPendingWritesForTest();
+
+        // When another tab changes the edit
+        await Onyx.set(ONYXKEYS.PERSISTED_REQUESTS, [comment, {...edit, data: {reportActionID: '5', reportComment: 'edited again'}}]);
+        await waitForBatchedUpdates();
+
+        // Then both are still queued, because nothing tells which of the two was changed
+        expect(PersistedRequests.getAll()).toEqual([comment, edit]);
+    });
+
+    it('rollbackOngoingRequest should not change the queue array in place', async () => {
+        // Given a request being sent and another one waiting, in an array Onyx also holds in its cache
+        const waitingRequest: AnyRequest = {command: 'AddComment', data: {reportActionID: '5'}, requestIndex: 35};
+        PersistedRequests.save(waitingRequest);
+        PersistedRequests.processNextRequest();
+        await waitForBatchedUpdates();
+        const queueBeforeRollback = PersistedRequests.getAll();
+
+        // When the request being sent is put back in the queue
+        PersistedRequests.rollbackOngoingRequest();
+
+        // Then it is first in a new array and the old one is unchanged
+        expect(PersistedRequests.getAll()).toEqual([{...request, isRollback: true}, waitingRequest]);
+        expect(queueBeforeRollback).toEqual([waitingRequest]);
+    });
+
     it('Follower tab should not write its stale copy back to storage when it merges a request from another tab', async () => {
         // Given a follower tab that holds two requests
         await registerAsFollowerTab();
