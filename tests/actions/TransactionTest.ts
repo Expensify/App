@@ -1046,7 +1046,7 @@ describe('actions/Transaction', () => {
                 created: '2099-01-01 12:05:00.000',
                 message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: 'expense', text: 'expense', whisperedTo: [RORY_ACCOUNT_ID]}],
             };
-            const destinationReport = {
+            const destinationReport: Report = {
                 reportID: 'whisper-dest-expense-report',
                 type: CONST.REPORT.TYPE.EXPENSE,
                 policyID,
@@ -1054,7 +1054,7 @@ describe('actions/Transaction', () => {
                 ownerAccountID: RORY_ACCOUNT_ID,
                 stateNum: CONST.REPORT.STATE_NUM.OPEN,
                 statusNum: CONST.REPORT.STATUS_NUM.OPEN,
-            } as Report;
+            };
 
             const moveAsAndReadRateChangeCreated = async (accountID: number) => {
                 // Given a distance expense whose thread has a comment and a newer expense whispered to one account, both later than the device clock
