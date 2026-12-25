@@ -66,6 +66,9 @@ function DigitsAdvancedPage({policy}: WithPolicyConnectionsProps) {
     const travelBillingPayableAccount = digitsData?.accounts?.find((account) => account.id === digitsConfig?.export?.travelInvoicingPayableAccountID);
     const allCardSettings = useExpensifyCardProgramFeeds(policyID);
     const isExpensifyCardsEnabled = Object.values(allCardSettings ?? {})?.some((cardSetting) => isExpensifyCardFullySetUp(policy, cardSetting));
+
+    // Without a card program, the switch only shows so admins can turn off a sync that was saved as on
+    const shouldShowCardSettlementToggle = isExpensifyCardsEnabled || digitsConfig?.sync?.syncExpensifyCardSettlements === true;
     const travelBillingFundID = useTravelBillingFundID(policyID);
     const [cardSettings] = useOnyx(getTravelBillingCardSettingsKey(travelBillingFundID));
     const travelSettings = getCardSettings(cardSettings, CONST.TRAVEL.PROGRAM_TRAVEL_US);
@@ -74,7 +77,10 @@ function DigitsAdvancedPage({policy}: WithPolicyConnectionsProps) {
     // A settlement sync that's on but can't find one of its accounts doesn't run, so its toggle names the account to choose
     const getMissingSettlementAccountMessage = (isSyncEnabled: boolean, missingAccountLabel: DigitsSettlementAccountLabel | undefined) =>
         isSyncEnabled && missingAccountLabel ? translate('workspace.digits.missingSettlementAccount', translate(missingAccountLabel)) : undefined;
-    const expensifyCardSettlementMessage = getMissingSettlementAccountMessage(syncExpensifyCardSettlements, getDigitsExpensifyCardSettlementMissingAccountLabel(policy));
+    const expensifyCardSettlementMessage = getMissingSettlementAccountMessage(
+        isExpensifyCardsEnabled && syncExpensifyCardSettlements,
+        getDigitsExpensifyCardSettlementMissingAccountLabel(policy),
+    );
     const travelBillingSettlementMessage = getMissingSettlementAccountMessage(syncTravelInvoicingSettlements, getDigitsTravelBillingSettlementMissingAccountLabel(policy));
 
     const {isAccordionExpanded: isAutoSyncAccordionExpanded, shouldAnimateAccordionSection: shouldAnimateAutoSyncAccordionSection} = useAccordionAnimation(autoSync);
@@ -164,7 +170,7 @@ function DigitsAdvancedPage({policy}: WithPolicyConnectionsProps) {
                     </MenuItemField>
                 </OfflineWithFeedback>
             </Accordion>
-            {isExpensifyCardsEnabled && (
+            {shouldShowCardSettlementToggle && (
                 <>
                     <View style={[styles.mv3, styles.mh5, styles.borderTop]} />
                     <ToggleSettingOptionRow
@@ -180,24 +186,26 @@ function DigitsAdvancedPage({policy}: WithPolicyConnectionsProps) {
                         errors={getLatestErrorField(digitsConfig ?? {}, CONST.DIGITS_CONFIG.SYNC_EXPENSIFY_CARD_SETTLEMENTS)}
                         onCloseError={() => policyID && clearDigitsErrorField(policyID, CONST.DIGITS_CONFIG.SYNC_EXPENSIFY_CARD_SETTLEMENTS)}
                     />
-                    <Accordion
-                        isExpanded={isSyncExpensifyCardSettlementsAccordionExpanded}
-                        isToggleTriggered={shouldAnimateSyncExpensifyCardSettlementsAccordionSection}
-                    >
-                        <OfflineWithFeedback pendingAction={settingsPendingAction([CONST.DIGITS_CONFIG.SETTLEMENTS_BANK_ACCOUNT_ID], digitsConfig?.pendingFields)}>
-                            <MenuItemField
-                                sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.DIGITS.SETTLEMENT_ACCOUNT}
-                                name={translate('workspace.digits.settlementAccount.label')}
-                                onPress={() => (policyID ? Navigation.navigate(ROUTES.POLICY_ACCOUNTING_DIGITS_EXPENSIFY_CARD_SETTLEMENT_ACCOUNT.getRoute(policyID)) : undefined)}
-                                value={settlementsBankAccount?.name}
-                            >
-                                {areSettingsInErrorFields([CONST.DIGITS_CONFIG.SETTLEMENTS_BANK_ACCOUNT_ID], digitsConfig?.errorFields) && (
-                                    <MenuItem.BrickRoadIndicator status={CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR} />
-                                )}
-                            </MenuItemField>
-                        </OfflineWithFeedback>
-                    </Accordion>
                 </>
+            )}
+            {isExpensifyCardsEnabled && (
+                <Accordion
+                    isExpanded={isSyncExpensifyCardSettlementsAccordionExpanded}
+                    isToggleTriggered={shouldAnimateSyncExpensifyCardSettlementsAccordionSection}
+                >
+                    <OfflineWithFeedback pendingAction={settingsPendingAction([CONST.DIGITS_CONFIG.SETTLEMENTS_BANK_ACCOUNT_ID], digitsConfig?.pendingFields)}>
+                        <MenuItemField
+                            sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.DIGITS.SETTLEMENT_ACCOUNT}
+                            name={translate('workspace.digits.settlementAccount.label')}
+                            onPress={() => (policyID ? Navigation.navigate(ROUTES.POLICY_ACCOUNTING_DIGITS_EXPENSIFY_CARD_SETTLEMENT_ACCOUNT.getRoute(policyID)) : undefined)}
+                            value={settlementsBankAccount?.name}
+                        >
+                            {areSettingsInErrorFields([CONST.DIGITS_CONFIG.SETTLEMENTS_BANK_ACCOUNT_ID], digitsConfig?.errorFields) && (
+                                <MenuItem.BrickRoadIndicator status={CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR} />
+                            )}
+                        </MenuItemField>
+                    </OfflineWithFeedback>
+                </Accordion>
             )}
             {isTravelBillingEnabled && (
                 <>
