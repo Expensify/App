@@ -37,9 +37,11 @@ import {
     getNextApproverAccountID,
     getReimbursableTotal,
     getReportOrDraftReport,
+    getReportMetadata,
     getUnheldReimbursableTotal,
     hasHeldExpenses as hasHeldExpensesReportUtils,
     hasOutstandingChildRequest,
+    shouldShowMarkAsDone,
 } from '@libs/ReportUtils';
 import playSound, {SOUNDS} from '@libs/Sound';
 import {shouldRestrictUserBillableActions} from '@libs/SubscriptionUtils';
@@ -51,6 +53,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type * as OnyxTypes from '@src/types/onyx';
 import type {OnyxData} from '@src/types/onyx/Request';
+import type ReportActionAttempt from '@src/types/ReportActionAttempt';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {OnyxCollection, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
@@ -76,9 +79,8 @@ type ApproveMoneyRequestFunctionParams = {
     userBillingGracePeriodEnds: OnyxCollection<OnyxTypes.BillingGraceEndPeriod>;
     amountOwed: OnyxEntry<number>;
     full?: boolean;
-    onApproved?: () => void;
+    onApproved?: (attempt: ReportActionAttempt) => void;
     ownerBillingGracePeriodEnd: OnyxEntry<number>;
-    delegateEmail: string | undefined;
     delegateAccountID: number | undefined;
     ownerLogin: string | undefined;
     additionalOnyxData?: AdditionalPayOnyxData;
@@ -101,9 +103,8 @@ type SubmitReportFunctionParams = {
     isASAPSubmitBetaEnabled: boolean;
     userBillingGracePeriodEnds: OnyxCollection<OnyxTypes.BillingGraceEndPeriod>;
     amountOwed: OnyxEntry<number>;
-    onSubmitted?: () => void;
+    onSubmitted?: (attempt: ReportActionAttempt) => void;
     ownerBillingGracePeriodEnd: OnyxEntry<number>;
-    delegateEmail: string | undefined;
     delegateAccountID: number | undefined;
     submitterLogin: string | undefined;
     personalDetailsByLogins: PersonalDetailsByLogin;
@@ -121,6 +122,31 @@ type SubmitReportFunctionParams = {
     /** Set when the user confirmed "Submit anyway" on a report with violations. */
     shouldResolveAcknowledgedViolations?: boolean;
 };
+
+/** Persist request completion separately from pendingExpenseAction, which also clears on failure. */
+function buildActionFeedback(reportID: string, reportActionID: string, requiresServerValidation: boolean) {
+    const key = `${ONYXKEYS.COLLECTION.REPORT_METADATA}${reportID}` as const;
+    const previousOutcomes = getReportMetadata(reportID)?.actionFeedback ?? {};
+    const settledOutcomes = Object.fromEntries(
+        Object.entries(previousOutcomes)
+            .filter(([, outcome]) => outcome.isSettled)
+            .map(([id]) => [id, null]),
+    );
+    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_METADATA>> = [
+        {onyxMethod: Onyx.METHOD.MERGE, key, value: {actionFeedback: {...settledOutcomes, [reportActionID]: {isSettled: false, isSuccessful: false}}}},
+    ];
+    const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_METADATA>> = [
+        {onyxMethod: Onyx.METHOD.MERGE, key, value: {actionFeedback: {[reportActionID]: {isSettled: true, isSuccessful: true}}}},
+    ];
+    // A request abandoned after its retries applies only failureData, so it must settle the outcome too.
+    const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_METADATA>> = [
+        {onyxMethod: Onyx.METHOD.MERGE, key, value: {actionFeedback: {[reportActionID]: {isSettled: true, isSuccessful: false}}}},
+    ];
+    // Some failures (e.g. ADMIN_REQUIRED) skip failureData. Only successData can authorize success.
+    const finallyData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_METADATA>> = [{onyxMethod: Onyx.METHOD.MERGE, key, value: {actionFeedback: {[reportActionID]: {isSettled: true}}}}];
+    const attempt: ReportActionAttempt = {reportActionID, requiresServerValidation};
+    return {optimisticData, successData, failureData, finallyData, attempt};
+}
 
 /**
  * Gets the original creation timestamp from a report's CREATED action or falls back to report.created
@@ -150,7 +176,6 @@ function approveMoneyRequest(params: ApproveMoneyRequestFunctionParams) {
         full,
         onApproved,
         ownerBillingGracePeriodEnd,
-        delegateEmail,
         delegateAccountID,
         ownerLogin,
         expenseReportPolicy,
@@ -191,7 +216,7 @@ function approveMoneyRequest(params: ApproveMoneyRequestFunctionParams) {
         expenseReport.currency ?? '',
         expenseReport.reportID,
         currentUserAccountIDParam,
-        delegateEmail,
+        delegateAccountID,
         getCurrencyDecimals,
     );
 
@@ -453,6 +478,7 @@ function approveMoneyRequest(params: ApproveMoneyRequestFunctionParams) {
             delegateAccountID,
             getCurrencyDecimals,
             rules,
+            iouReportTransactions: expenseReportTransactions,
         });
 
         // A vacation delegate can approve before the policy chat is ever loaded, so chatReport is missing.
@@ -517,11 +543,19 @@ function approveMoneyRequest(params: ApproveMoneyRequestFunctionParams) {
         optimisticCreatedReportForUnapprovedTransactionsActionID,
     };
 
-    onApproved?.();
+    const feedbackData = buildActionFeedback(expenseReport.reportID, optimisticApprovedReportAction.reportActionID, isDEWPolicy);
+    optimisticData.push(...feedbackData.optimisticData);
+    successData.push(...feedbackData.successData);
+    failureData.push(...feedbackData.failureData);
+    onApproved?.(feedbackData.attempt);
     if (shouldPlaySuccessSound) {
         playSound(SOUNDS.SUCCESS);
     }
-    API.write(WRITE_COMMANDS.APPROVE_MONEY_REQUEST, parameters, mergeAdditionalPayOnyxData({optimisticData, successData, failureData}, additionalOnyxData));
+    API.write(
+        WRITE_COMMANDS.APPROVE_MONEY_REQUEST,
+        parameters,
+        mergeAdditionalPayOnyxData({optimisticData, successData, failureData, finallyData: feedbackData.finallyData}, additionalOnyxData),
+    );
     return optimisticHoldReportID;
 }
 
@@ -708,7 +742,7 @@ function retractReport(
     currentUserEmailParam: string,
     hasViolations: boolean,
     isASAPSubmitBetaEnabled: boolean,
-    delegateEmail: string | undefined,
+    delegateAccountID: number | undefined,
     isTrackIntentUser: boolean | undefined,
     rules: OnyxCollection<OnyxTypes.Rule>,
 ) {
@@ -716,7 +750,7 @@ function retractReport(
         return;
     }
 
-    const optimisticRetractReportAction = buildOptimisticRetractedReportAction(delegateEmail);
+    const optimisticRetractReportAction = buildOptimisticRetractedReportAction(delegateAccountID);
     const predictedNextState = CONST.REPORT.STATE_NUM.OPEN;
     const predictedNextStatus = CONST.REPORT.STATUS_NUM.OPEN;
 
@@ -867,7 +901,7 @@ type UnapproveExpenseReportFunctionParams = {
     currentUserEmailParam: string;
     hasViolations: boolean;
     isASAPSubmitBetaEnabled: boolean;
-    delegateEmail: string | undefined;
+    delegateAccountID: number | undefined;
     isTrackIntentUser: boolean | undefined;
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
     rules: OnyxCollection<OnyxTypes.Rule>;
@@ -882,7 +916,7 @@ function unapproveExpenseReport({
     currentUserEmailParam,
     hasViolations,
     isASAPSubmitBetaEnabled,
-    delegateEmail,
+    delegateAccountID,
     isTrackIntentUser,
     getCurrencyDecimals,
     rules,
@@ -896,7 +930,7 @@ function unapproveExpenseReport({
         expenseReport.total ?? 0,
         expenseReport.currency ?? '',
         expenseReport.reportID,
-        delegateEmail,
+        delegateAccountID,
         getCurrencyDecimals,
     );
 
@@ -1037,7 +1071,6 @@ function submitReport({
     amountOwed,
     onSubmitted,
     ownerBillingGracePeriodEnd,
-    delegateEmail,
     delegateAccountID,
     submitterLogin,
     personalDetailsByLogins,
@@ -1090,7 +1123,7 @@ function submitReport({
         expenseReport.reportID,
         adminAccountID,
         policy?.approvalMode,
-        delegateEmail,
+        delegateAccountID,
         getCurrencyDecimals,
     );
     // For DEW policies, only add optimistic submit action when offline
@@ -1158,6 +1191,7 @@ function submitReport({
                           managerID,
                           stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
                           statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                          approvedAccountIDs: [],
                           nextStep: optimisticNextStep,
                           pendingFields: {
                               nextStep: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
@@ -1268,6 +1302,7 @@ function submitReport({
                 ...(isDEWPolicy
                     ? {}
                     : {
+                          approvedAccountIDs: expenseReport.approvedAccountIDs ?? null,
                           nextStep: expenseReport.nextStep ?? null,
                           pendingFields: {
                               nextStep: null,
@@ -1338,6 +1373,7 @@ function submitReport({
             delegateAccountID,
             getCurrencyDecimals,
             rules,
+            iouReportTransactions: expenseReportTransactions,
         });
 
         optimisticData.push(...holdReportOnyxData.optimisticData);
@@ -1388,11 +1424,19 @@ function submitReport({
         ...(shouldResolveAcknowledgedViolations ? {shouldResolveAcknowledgedViolations} : {}),
     };
 
-    onSubmitted?.();
+    const feedbackData = buildActionFeedback(expenseReport.reportID, optimisticSubmittedReportAction.reportActionID, isDEWPolicy);
+    optimisticData.push(...feedbackData.optimisticData);
+    successData.push(...feedbackData.successData);
+    failureData.push(...feedbackData.failureData);
+    onSubmitted?.({
+        ...feedbackData.attempt,
+        shouldShowMarkAsDoneCopy: shouldShowMarkAsDone({policy, report: expenseReport, isTrackIntentUser, rules}),
+    });
     API.write(WRITE_COMMANDS.SUBMIT_REPORT, parameters, {
         optimisticData,
         successData,
         failureData,
+        finallyData: feedbackData.finallyData,
     });
 }
 

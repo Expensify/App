@@ -8,6 +8,8 @@ import Visibility from '@libs/Visibility';
 
 import {INSIGHTS_ROOT_REDIRECTS} from '@navigation/linkingConfig/OldRoutes';
 
+import updateApp from '@userActions/AppUpdate/updateApp';
+
 import Config from '@src/CONFIG';
 import CONST from '@src/CONST';
 
@@ -32,15 +34,16 @@ function webUpdate() {
                 return;
             }
 
+            // A plain reload would show the old app saved by the service worker, so updateApp makes the worker fetch the new one
             if (!Visibility.isVisible()) {
                 // Page is hidden, refresh immediately
-                window.location.reload();
+                updateApp(Config.IS_IN_PRODUCTION);
                 return;
             }
 
             // Prompt user to refresh the page
             if (window.confirm('Refresh the page to get the latest updates!')) {
-                window.location.reload();
+                updateApp(Config.IS_IN_PRODUCTION);
             }
         })
         // Soft-fail: webUpdate is a best-effort check, so we only log the error to the console
@@ -56,13 +59,8 @@ const webUpdater = (): PlatformSpecificUpdater => ({
         // We want to check for updates and refresh the page if necessary when the app is background.
         // That way, it will auto-update silently when they minimize the page,
         // and we don't bug the user any more than necessary :)
-        window.addEventListener('visibilitychange', () => {
-            if (Visibility.isVisible()) {
-                return;
-            }
-
-            webUpdate();
-        });
+        // We also check when they come back, because a new version can be deployed while they are away.
+        window.addEventListener('visibilitychange', webUpdate);
     },
     update: () => webUpdate(),
 });
@@ -130,7 +128,7 @@ export default function () {
     setWasmUrl(CONST.DOTLOTTIE_WASM_URL);
 
     // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- on web `react-native` resolves to react-native-web, whose AppRegistry takes a DOM node
-    (AppRegistry.runApplication as unknown as WebAppRegistry['runApplication'])(Config.APP_NAME, {
+    (AppRegistry.runApplication as unknown as (typeof WebAppRegistry)['runApplication'])(Config.APP_NAME, {
         rootTag,
     });
 

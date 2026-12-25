@@ -1,4 +1,6 @@
+import BillPaymentButton from '@components/BillPaymentButton';
 import {useDelegateNoAccessActions, useDelegateNoAccessState} from '@components/DelegateNoAccessModalProvider';
+import {useSearchQueryContext} from '@components/Search/SearchContext';
 import {SearchScopeProvider} from '@components/Search/SearchScopeProvider';
 import SettlementButton from '@components/SettlementButton';
 import type {PaymentActionParams} from '@components/SettlementButton/types';
@@ -17,8 +19,10 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import {payInvoice} from '@libs/actions/IOU/PayMoneyRequest';
 import {getChatReportWithFallback, getSearchPayOnyxData} from '@libs/actions/Search';
+import {isBillReport} from '@libs/BillUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import Log from '@libs/Log';
+import {selectPartiallySetupBankAccount} from '@libs/PaymentUtils';
 import {canIOUBePaid, getReimbursableTotal, isIndividualInvoiceRoom, isInvoiceReport} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
@@ -49,6 +53,7 @@ function PayActionCell({isLoading, policyID, reportID, hash, amount, shouldDisab
     const {payWithWiseQuote} = usePayWithWiseQuote();
     const {isDelegateAccessRestricted} = useDelegateNoAccessState();
     const {showDelegateNoAccessModal} = useDelegateNoAccessActions();
+    const {currentSearchKey} = useSearchQueryContext();
     const [iouReport, transactions] = useReportWithTransactionsAndViolations(reportID);
     const policy = usePolicy(policyID);
     const {payReportsViaABA, isDownloadingABAFile} = usePayViaABA();
@@ -104,6 +109,10 @@ function PayActionCell({isLoading, policyID, reportID, hash, amount, shouldDisab
 
         if (isDelegateAccessRestricted) {
             showDelegateNoAccessModal();
+            return;
+        }
+
+        if (type === CONST.IOU.PAYMENT_TYPE.VBBA && selectPartiallySetupBankAccount({accountData: methodID ? bankAccountList?.[methodID]?.accountData : undefined, methodID, policy})) {
             return;
         }
 
@@ -240,6 +249,21 @@ function PayActionCell({isLoading, policyID, reportID, hash, amount, shouldDisab
             isChatIOUReportArchived: isChatReportArchived,
         });
     };
+
+    // A bill has no parent chat, so it pays with BillPaymentButton instead of SettlementButton.
+    if (isBillReport(iouReport)) {
+        return (
+            <BillPaymentButton
+                report={iouReport}
+                size={CONST.BUTTON_SIZE.SMALL}
+                style={[styles.w100, shouldDisablePointerEvents && styles.pointerEventsNone]}
+                wrapperStyle={[styles.w100]}
+                isDisabled={isOffline || shouldDisablePointerEvents}
+                stayNormalOnDisable={shouldDisablePointerEvents}
+                getAdditionalOnyxData={hash === undefined ? undefined : () => getSearchPayOnyxData(hash, reportID, currentSearchKey)}
+            />
+        );
+    }
 
     return (
         <SearchScopeProvider isOnSearch={false}>

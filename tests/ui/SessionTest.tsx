@@ -33,10 +33,6 @@ import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct'
 import waitForNetworkPromises from '../utils/waitForNetworkPromises';
 import wrapOnyxWithWaitForBatchedUpdates from '../utils/wrapOnyxWithWaitForBatchedUpdates';
 
-jest.mock('@libs/BootSplash', () => ({
-    hide: jest.fn().mockResolvedValue(undefined),
-}));
-
 jest.mock('@components/Modal/ReanimatedModal', () => {
     const {default: MockReanimatedModal} = jest.requireActual<typeof MockReanimatedModalModule>('../utils/mockReanimatedModal');
     return MockReanimatedModal;
@@ -517,8 +513,9 @@ describe('Switching accounts with a rejected shortLivedAuthToken', () => {
         'signs the current account out once when the shortLivedAuthToken has expired by the time the switch is confirmed',
         async () => {
             // Given an account already signed in to NewDot
+            const currentAuthToken = 'eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiIxIn0.c2Vzc2lvbg';
             const {unmount: unmount1} = render(<App />);
-            await TestHelper.signInWithTestUser(TEST_USER_ACCOUNT_ID_2, TEST_USER_LOGIN_2, undefined, TEST_AUTH_TOKEN_2);
+            await TestHelper.signInWithTestUser(TEST_USER_ACCOUNT_ID_2, TEST_USER_LOGIN_2, undefined, currentAuthToken);
             await waitForBatchedUpdatesWithAct();
             unmount1();
             await waitForBatchedUpdatesWithAct();
@@ -540,8 +537,9 @@ describe('Switching accounts with a rejected shortLivedAuthToken', () => {
             // Then the token is redeemed once and the current account is signed out once, so a rejected token leaves the device  on the sign-in page and signs out nobody else
             TestHelper.expectAPICommandToHaveBeenCalled(SIDE_EFFECT_REQUEST_COMMANDS.SIGN_IN_WITH_SHORT_LIVED_AUTH_TOKEN, 1);
             TestHelper.expectAPICommandToHaveBeenCalled(SIDE_EFFECT_REQUEST_COMMANDS.LOG_OUT, 1);
-            const logOutBody = TestHelper.getFetchMockCalls(SIDE_EFFECT_REQUEST_COMMANDS.LOG_OUT).at(0)?.[1]?.body;
-            expect(logOutBody instanceof FormData ? logOutBody.get('authToken') : undefined).toBe(TEST_AUTH_TOKEN_2);
+            const logOutRequest = TestHelper.getFetchMockCalls(SIDE_EFFECT_REQUEST_COMMANDS.LOG_OUT).at(0)?.[1];
+            expect(new Headers(logOutRequest?.headers).get(CONST.HTTP_HEADER_NAMES.AUTHORIZATION)).toBe(`Bearer ${currentAuthToken}`);
+            expect(logOutRequest?.body instanceof FormData ? logOutRequest.body.get('authToken') : undefined).toBeNull();
             expect(hasAuthToken()).toBe(false);
 
             unmount2();

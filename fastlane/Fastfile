@@ -315,6 +315,7 @@ platform :ios do
   desc "Build an iOS HybridApp production build"
   lane :build_hybrid do
     ENV["ENVFILE"]="Mobile-Expensify/.env.production.hybridapp.ios"
+    ENV["IS_HYBRID_APP"]="true"
 
     setupIOSSigningCertificate()
 
@@ -388,6 +389,7 @@ platform :ios do
   desc "Build an iOS HybridApp Adhoc build"
   lane :build_adhoc_hybrid do
     ENV["ENVFILE"]="Mobile-Expensify/.env.adhoc.hybridapp.ios"
+    ENV["IS_HYBRID_APP"]="true"
 
     setupIOSSigningCertificate()
 
@@ -444,6 +446,7 @@ platform :ios do
   desc "Build an unsigned iOS HybridApp production build"
   lane :build_unsigned_hybrid do
     ENV["ENVFILE"]="./Mobile-Expensify/.env.production.hybridapp.ios"
+    ENV["IS_HYBRID_APP"]="true"
     build_app(
       workspace: "./Mobile-Expensify/iOS/Expensify.xcworkspace",
       scheme: "Expensify",

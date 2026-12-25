@@ -110,6 +110,9 @@ type TableContextValue<DataType extends TableData, ColumnKey extends string = st
     /** The order `initialSortColumn` is initially sorted in, used as the reset target for sort controls. */
     initialSortOrder: SortOrder;
 
+    /** Whether the current sort column or order is different from the initial sort. */
+    isSortingChanged: boolean;
+
     activeSearchString: string;
 
     /** Methods exposed by the Table component for programmatic control. */
@@ -165,13 +168,13 @@ const defaultTableContextValue: TableContextValue<TableData, string> = {
     },
     initialSortColumn: undefined,
     initialSortOrder: CONST.SEARCH.SORT_ORDER.ASC,
+    isSortingChanged: false,
     activeSearchString: '',
     tableMethods: {
         updateSorting: () => {},
         toggleColumnSorting: () => {},
         getActiveSorting: () => ({...defaultTableContextValue.activeSorting}),
         updateFilter: () => {},
-        getActiveFilters: () => ({...defaultActiveFilters}),
         updateSearchString: () => {},
         getActiveSearchString: () => defaultTableContextValue.activeSearchString,
         handleSelectAll: () => {},

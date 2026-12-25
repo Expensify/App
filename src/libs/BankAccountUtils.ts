@@ -19,6 +19,7 @@ import type {ValueOf} from 'type-fest';
 import {Str} from 'expensify-common';
 
 import {isCorpayCurrency} from './BankAccountFields';
+import {hasOwnKey} from './ObjectUtils';
 
 const DIRECT_BANK_ACCOUNT_CURRENCIES = new Set<string>([CONST.CURRENCY.USD, CONST.CURRENCY.AUD, CONST.CURRENCY.CAD]);
 
@@ -33,6 +34,7 @@ type BankAccountConnectionStatus = {
     actionKey?: TranslationPaths;
     requiresUnlockHandler?: boolean;
     requiresPlaidHandler?: boolean;
+    requiresFixHandler?: boolean;
     tooltipKey?: TranslationPaths;
     brickRoadIndicator?: ValueOf<typeof CONST.BRICK_ROAD_INDICATOR_STATUS>;
 };
@@ -74,15 +76,21 @@ function getABABankDetailsErrors(bsbNumber: string, accountNumber: string, trans
  */
 function getBankAccountSearchLabel(bankAccount: OnyxEntry<OnyxTypes.BankAccount>): string {
     // BE returns bankName with the first letter uppercase (e.g. "Chase") but CONST.BANK_NAMES_USER_FRIENDLY keys are lowercase, so lowercase before the lookup.
-    const bankName = bankAccount?.accountData?.additionalData?.bankName?.toLowerCase() as keyof typeof CONST.BANK_NAMES_USER_FRIENDLY | undefined;
+    const bankName = bankAccount?.accountData?.additionalData?.bankName?.toLowerCase();
+    const bankNames = CONST.BANK_NAMES_USER_FRIENDLY;
     const accountNumber = bankAccount?.accountData?.accountNumber ?? '';
-    const formattedBankName = (bankName ? CONST.BANK_NAMES_USER_FRIENDLY[bankName] : undefined) ?? CONST.BANK_NAMES_USER_FRIENDLY[CONST.BANK_NAMES.GENERIC_BANK];
+    const formattedBankName = bankName && hasOwnKey(bankNames, bankName) ? bankNames[bankName] : bankNames[CONST.BANK_NAMES.GENERIC_BANK];
     const maskedNumber = accountNumber ? `xx${getLastFourDigits(accountNumber)}` : '';
     return maskedNumber ? `${formattedBankName} ${maskedNumber}` : formattedBankName;
 }
 
 function isBankAccountPartiallySetup(state: string | undefined) {
-    return state === CONST.BANK_ACCOUNT.STATE.SETUP || state === CONST.BANK_ACCOUNT.STATE.VERIFYING || state === CONST.BANK_ACCOUNT.STATE.PENDING;
+    return (
+        state === CONST.BANK_ACCOUNT.STATE.SETUP ||
+        state === CONST.BANK_ACCOUNT.STATE.VERIFYING ||
+        state === CONST.BANK_ACCOUNT.STATE.PENDING ||
+        state === CONST.BANK_ACCOUNT.STATE.VALIDATION_FAILED
+    );
 }
 
 function getBankAccountState(accountData: AccountData | undefined): string | undefined {
@@ -143,6 +151,20 @@ function canLinkPlaid(bankAccount: {isExpensifyCardSettlementAccount?: boolean; 
     }
 
     return false;
+}
+
+function hasInsufficientFundsError(accountData: AccountData | undefined): boolean {
+    if (!accountData?.additionalData?.lastNocCode) {
+        return false;
+    }
+    return CONST.BANK_ACCOUNT.NOC_CODE.INSUFFICIENT_FUNDS.includes(accountData.additionalData.lastNocCode);
+}
+
+function hasDebitBlockedError(accountData: AccountData | undefined): boolean {
+    if (!accountData?.additionalData?.lastNocCode) {
+        return false;
+    }
+    return CONST.BANK_ACCOUNT.NOC_CODE.DEBIT_BLOCKED.includes(accountData.additionalData.lastNocCode);
 }
 
 function getIncompleteBankAccountStatus(): BankAccountConnectionStatus {
@@ -229,6 +251,35 @@ function getBankAccountConnectionStatus(accountData: AccountData | undefined, cu
                 tone: 'danger',
                 brickRoadIndicator: CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR,
             };
+        case CONST.BANK_ACCOUNT.STATE.VALIDATION_FAILED: {
+            if (hasInsufficientFundsError(accountData)) {
+                return {
+                    labelKey: 'walletPage.bankAccountStatus.pending',
+                    messageKey: 'walletPage.bankAccountStatus.insufficientFunds',
+                    actionKey: 'common.actionBadge.fix',
+                    requiresFixHandler: true,
+                    tone: 'danger',
+                    brickRoadIndicator: CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR,
+                };
+            }
+            if (hasDebitBlockedError(accountData)) {
+                return {
+                    labelKey: 'walletPage.bankAccountStatus.pending',
+                    messageKey: 'walletPage.bankAccountStatus.debitBlocked',
+                    actionKey: 'common.actionBadge.fix',
+                    requiresFixHandler: true,
+                    tone: 'danger',
+                    brickRoadIndicator: CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR,
+                };
+            }
+            return {
+                labelKey: 'walletPage.bankAccountStatus.pending',
+                messageKey: 'walletPage.bankAccountStatus.validationFailedFallback',
+                requiresFixHandler: true,
+                tone: 'danger',
+                brickRoadIndicator: CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR,
+            };
+        }
         default:
             return undefined;
     }
@@ -559,6 +610,10 @@ function hasBrokenPlaidConnectionBankAccount(bankAccountList: OnyxEntry<OnyxType
     return Object.values(bankAccountList ?? {}).some((bankAccount) => hasBrokenPlaidConnection(bankAccount?.accountData));
 }
 
+function hasValidationFailedBankAccount(bankAccountList: OnyxEntry<OnyxTypes.BankAccountList>): boolean {
+    return Object.values(bankAccountList ?? {}).some((bankAccount) => bankAccount?.accountData?.state === CONST.BANK_ACCOUNT.STATE.VALIDATION_FAILED);
+}
+
 const PERSONAL_INFO_STEP = {
     NAME: 1,
     ADDRESS: 2,
@@ -718,6 +773,7 @@ export {
     isWiseOnboardingMoreInfoNeeded,
     isWiseDirectDebitRequired,
     getDisplayedWiseOnboardingStatus,
+    isWiseOnboardingStatusWaitingOnAdmin,
     isWiseEnabledOrOnboarding,
     getDefaultCompanyWebsite,
     getBankAccountState,
@@ -725,6 +781,8 @@ export {
     isConnectedViaPlaid,
     hasBrokenPlaidConnection,
     canLinkPlaid,
+    hasInsufficientFundsError,
+    hasDebitBlockedError,
     getBankAccountConnectionStatus,
     getRequiredKYBDocuments,
     getLastFourDigits,
@@ -732,6 +790,7 @@ export {
     getABABankDetailsErrors,
     hasPartiallySetupBankAccount,
     hasBrokenPlaidConnectionBankAccount,
+    hasValidationFailedBankAccount,
     hasPersonalBankAccountMissingInfo,
     isBankAccountPartiallySetup,
     isUserAddressVerificationRequired,

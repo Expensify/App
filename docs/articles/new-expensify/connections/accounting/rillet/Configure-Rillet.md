@@ -74,6 +74,7 @@ On the Rillet integration, choose **Advanced** to configure:
 - **Sync reimbursed reports** – Automatically create a payment in Rillet when a report is reimbursed in Expensify. The payment is recorded on the report's vendor bill or reimbursement.
   - **ACH payment account** – Select the Rillet account the payment is made from. Only active asset accounts appear.
 - **Sync Expensify Card settlements** – Automatically create settlement payments in Rillet for Expensify Card transactions.
+- **Sync GBP Expensify Card settlements** or **Sync EUR Expensify Card settlements** – For workspaces with UK/EU Expensify Cards, sync settlements as bank transactions in Rillet in the card program's settlement currency. Select **GBP settlement account** or **EUR settlement account**, then choose an active Rillet bank account in the matching currency before enabling the corresponding sync setting.
 - **Sync Consolidated Travel Billing settlements** – Automatically create settlement payments in Rillet for Consolidated Travel Billing transactions.
 
 ---
