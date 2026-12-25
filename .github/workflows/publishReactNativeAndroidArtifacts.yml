@@ -93,8 +93,9 @@ jobs:
         uses: gradle/actions/setup-gradle@v6.1.0
 
       - name: Block compromised Java certificates
-        uses: Expensify/GitHub-Actions/block-compromised-java-certificates@70194d727358e859e5bb51bbf690e39f993e5e75
+        uses: Expensify/GitHub-Actions/block-compromised-java-certificates@6295842df566f3d481275f3eb9af129437679216
         with:
+          remove-compromised-roots: 'true'
           restrict-gradle: 'true'
 
       - name: Determine new patched RN version
@@ -125,7 +126,7 @@ jobs:
 
           # Build against the prebuilt Hermes the app links (HERMES_VERSION) instead of compiling Hermes from source,
           # like upstream's release builds do. Both invocations need it, or the publish rebuilds against another Hermes.
-          USE_STABLE_HERMES=(--init-script "$GITHUB_WORKSPACE/scripts/artifacts-utils/android/useStableHermes.init.gradle")
+          USE_STABLE_HERMES=(--init-script "$GITHUB_WORKSPACE/scripts/artifacts-utils/android/useStableHermes.init.gradle.kts")
 
           ./gradlew buildReactNativeArtifacts -PpatchedArtifacts.forceBuildFromSource=true "${USE_STABLE_HERMES[@]}" -x lint -x test -x check "${EXCLUDE_TASKS[@]}"
           ./gradlew publishReactNativeArtifacts -PpatchedArtifacts.forceBuildFromSource=true "${USE_STABLE_HERMES[@]}"

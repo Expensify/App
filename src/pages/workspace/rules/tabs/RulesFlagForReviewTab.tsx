@@ -51,6 +51,7 @@ function RulesFlagForReviewTab({policyID, canWriteRules, selectedKeys, onSelecti
     const StyleUtils = useStyleUtils();
     const {convertToDisplayString} = useCurrencyListActions();
     const [policyCategories] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`);
+    const [hasCachedEmptyFlagSnapshot] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_HAS_EMPTY_CATEGORY_FLAG_SNAPSHOT}${policyID}`);
     const policy = usePolicy(policyID);
     const {areRulesLoading, haveRulesLoaded, hasRulesFetchFailed, retryRulesFetch} = useRulesPrefetch(policyID);
     const [flagRules] = useOnyx(ONYXKEYS.COLLECTION.RULE, {selector: createFlagForReviewRulesSelector(policyID)});
@@ -68,8 +69,10 @@ function RulesFlagForReviewTab({policyID, canWriteRules, selectedKeys, onSelecti
     // A lazy-loaded workspace can have only the categories already used on an expense.
     const needsCategories = !!policy?.areCategoriesEnabled && Object.values(flagRules ?? {}).some(({categoryName}) => !!categoryName && !Object.hasOwn(policyCategories ?? {}, categoryName));
     const {isLoadingCompletePolicyCategories, hasFailedToLoadPolicyCategories, retryLoadPolicyCategories} = useLoadPolicyCategories(needsCategories ? policyID : undefined);
-    const isLoading = areRulesLoading || isLoadingCompletePolicyCategories;
-    if (!flagForReviewTableData.length && (isLoading || !haveRulesLoaded || hasFailedToLoadPolicyCategories)) {
+    const isLoading = areRulesLoading || (!isOffline && isLoadingCompletePolicyCategories);
+    // A reload clears the fetch status, but an offline list can still use the saved snapshot.
+    const canShowEmptyState = isOffline ? !needsCategories && (haveRulesLoaded || hasCachedEmptyFlagSnapshot) : haveRulesLoaded;
+    if (!flagForReviewTableData.length && (isLoading || !canShowEmptyState || hasFailedToLoadPolicyCategories)) {
         return (
             <>
                 {headerComponent}

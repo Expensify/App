@@ -37,6 +37,7 @@ import type {RuleBody} from '@src/types/onyx/Rule';
 
 import type {OnyxCollection, OnyxMultiSetInput, OnyxUpdate} from 'react-native-onyx';
 
+import {getFlagForReviewRulesForPolicy} from '@selectors/Rule';
 import Onyx from 'react-native-onyx';
 
 /** A merchant rule built from an imported file, keyed by a client-generated ruleID */
@@ -239,6 +240,9 @@ async function getPolicyRules(policyID: string | undefined) {
             fetchState.canRetry = false;
             rulesConnection.unsubscribe();
             const updates = getPolicyRulesSnapshotUpdates(policyID, response.rules, cachedRules);
+            const flagRules = getFlagForReviewRulesForPolicy(response.rules, policyID);
+            // Clear the empty marker with stale rows so a failed write of replacement rows can't look like an empty list.
+            updates[`${ONYXKEYS.COLLECTION.POLICY_HAS_EMPTY_CATEGORY_FLAG_SNAPSHOT}${policyID}`] = Object.keys(flagRules).length ? null : true;
             await Onyx.multiSet(updates);
             status = LOADED;
         };

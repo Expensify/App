@@ -293,7 +293,8 @@ function getFlagForReviewTableData({
     for (const [ruleID, {categoryName, merchant, limit, enforcement, pendingAction, hasErrors}] of entries) {
         const category = getFlagRuleCategory(policyCategories, categoryName, ruleID, renamesByRuleID);
         const isPendingDelete = pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
-        if (category?.enabled === false || (!isOffline && isPendingDelete)) {
+        // An uncached category might be disabled, so wait for it before showing its flag offline.
+        if (category?.enabled === false || (isOffline && categoryName && !category) || (!isOffline && isPendingDelete)) {
             continue;
         }
 
