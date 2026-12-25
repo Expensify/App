@@ -1,9 +1,10 @@
+import AutoGrowHeightInputContainer from '@components/AutoGrowHeightInputContainer';
 import {useDelegateNoAccessActions, useDelegateNoAccessState} from '@components/DelegateNoAccessModalProvider';
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
 import FormHelpMessage from '@components/FormHelpMessage';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import SelectionList from '@components/SelectionList';
 import type {ListItem} from '@components/SelectionList/ListItem/types';
@@ -31,8 +32,6 @@ import {temporaryGetDisplayNameOrDefault} from '@libs/PersonalDetailsUtils';
 import {isInstantSubmitEnabled} from '@libs/PolicyUtils';
 import {isClosedReport} from '@libs/ReportUtils';
 
-import variables from '@styles/variables';
-
 import {rejectExpenseReport} from '@userActions/IOU/RejectMoneyRequest';
 import {navigateToConciergeChat} from '@userActions/Report';
 
@@ -46,6 +45,7 @@ import {getEmptyObject} from '@src/types/utils/EmptyObject';
 import {guidedSetupAndTourStatusSelector, isTrackIntentUserSelector} from '@selectors/Onboarding';
 import React, {useRef, useState} from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 type RejectExpenseReportPageProps = PlatformStackScreenProps<MoneyRequestNavigatorParamList, typeof SCREENS.MONEY_REQUEST.REPORT_REJECT>;
 
@@ -73,12 +73,7 @@ function RejectExpenseReportPage({route}: RejectExpenseReportPageProps) {
     const [selectedTargetAccountID, setSelectedTargetAccountID] = useState<string>('');
     const [selectionError, setSelectionError] = useState<string>('');
     const isSubmitAttempt = useRef(false);
-    const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
-    const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
-    const [guidedSetupAndTourStatus] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {selector: guidedSetupAndTourStatusSelector});
-    const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const [conciergePersonalDetails] = usePersonalDetailsByIDs([CONST.ACCOUNT_ID.CONCIERGE]);
-    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
 
     const lastForwardedActorDetails = usePersonalDetailByLogin(lastForwardedActorEmail);
 
@@ -96,6 +91,10 @@ function RejectExpenseReportPage({route}: RejectExpenseReportPageProps) {
     // Like Classic, a bill on an instant submit policy goes back to its last approver instead of the invoice sender when it has one.
     const canRejectToStart = !!rejectToStartAccountID && !(isBill && hasPreviousApprover && isInstantSubmitEnabled(policy));
 
+    const submitterName = usePersonalDetailByLogin(submitterEmail, (personalDetails) =>
+        temporaryGetDisplayNameOrDefault({passedPersonalDetails: personalDetails, translate, formatPhoneNumber}),
+    );
+
     const options: Array<ListItem & {accountID: number}> = [];
 
     if (hasPreviousApprover) {
@@ -108,9 +107,6 @@ function RejectExpenseReportPage({route}: RejectExpenseReportPageProps) {
         });
     }
 
-    const submitterName = usePersonalDetailByLogin(submitterEmail, (personalDetails) =>
-        temporaryGetDisplayNameOrDefault({passedPersonalDetails: personalDetails, translate, formatPhoneNumber}),
-    );
     if (canRejectToStart) {
         options.push({
             text: `${submitterName} (${translate('iou.rejectReport.submitter')})`,
@@ -143,7 +139,7 @@ function RejectExpenseReportPage({route}: RejectExpenseReportPageProps) {
         isSubmitAttempt.current = true;
     };
 
-    const onSubmit = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.REPORT_REJECT_FORM>) => {
+    const rejectReport = async (values: FormOnyxValues<typeof ONYXKEYS.FORMS.REPORT_REJECT_FORM>) => {
         if (isDelegateAccessRestricted) {
             showDelegateNoAccessModal();
             return;
@@ -153,6 +149,14 @@ function RejectExpenseReportPage({route}: RejectExpenseReportPageProps) {
         if (!report || !targetAccountID) {
             return;
         }
+        const [introSelected, onboarding, conciergeReportID, rules] = await Onyx.multiGet([
+            ONYXKEYS.NVP_INTRO_SELECTED,
+            ONYXKEYS.NVP_ONBOARDING,
+            ONYXKEYS.CONCIERGE_REPORT_ID,
+            ONYXKEYS.COLLECTION.RULE,
+        ]);
+        const isTrackIntentUser = isTrackIntentUserSelector(introSelected);
+        const guidedSetupAndTourStatus = guidedSetupAndTourStatusSelector(onboarding);
         const reject = () =>
             rejectExpenseReport(
                 report,
@@ -183,8 +187,8 @@ function RejectExpenseReportPage({route}: RejectExpenseReportPageProps) {
                         introSelected,
                         currentUserAccountID: currentUserPersonalDetails.accountID,
                         delegateAccountID,
-                        isSelfTourViewed: guidedSetupAndTourStatus?.isSelfTourViewed,
-                        hasCompletedGuidedSetupFlow: guidedSetupAndTourStatus?.hasCompletedGuidedSetupFlow,
+                        isSelfTourViewed: guidedSetupAndTourStatus.isSelfTourViewed,
+                        hasCompletedGuidedSetupFlow: guidedSetupAndTourStatus.hasCompletedGuidedSetupFlow,
                         conciergePersonalDetails,
                     });
 
@@ -205,56 +209,63 @@ function RejectExpenseReportPage({route}: RejectExpenseReportPageProps) {
             shouldEnableMaxHeight
             testID="RejectExpenseReportPage"
         >
-            <HeaderWithBackButton
-                title={translate('iou.rejectReport.title', {count: 1})}
-                onBackButtonPress={Navigation.goBack}
-            />
+            <HeaderWithBackButtonAndTitle title={translate('iou.rejectReport.title', {count: 1})} />
             <FormProvider
+                shouldConstrainWebContentHeight
                 formID={ONYXKEYS.FORMS.REPORT_REJECT_FORM}
                 submitButtonText={translate('iou.rejectReport.title', {count: 1})}
                 style={[styles.flexGrow1, styles.ph5]}
-                onSubmit={onSubmit}
+                onSubmit={rejectReport}
                 validate={validate}
                 onBeforeSubmit={handleBeforeSubmit}
                 enabledWhenOffline
                 shouldHideFixErrorsAlert
                 buttonVariant={CONST.BUTTON_VARIANT.DANGER}
+                submitFlexEnabled={false}
                 shouldRenderFooterAboveSubmit
                 footerContent={selectionError ? <FormHelpMessage message={selectionError} /> : undefined}
             >
                 <View style={styles.mb5}>
                     <Text>{translate('iou.rejectReport.description', {count: 1})}</Text>
                 </View>
-                <View style={styles.mb6}>
-                    <InputWrapper
-                        InputComponent={TextInput}
-                        inputID={INPUT_IDS.COMMENT}
-                        valueType="string"
-                        name="comment"
-                        defaultValue={undefined}
-                        label={translate('iou.rejectReport.rejectReason')}
-                        accessibilityLabel={translate('iou.rejectReport.rejectReason')}
-                        ref={inputCallbackRef}
-                        autoGrowHeight
-                        maxAutoGrowHeight={variables.textInputAutoGrowMaxHeight}
-                    />
-                </View>
-                {shouldShowTargetPicker && (
-                    <View style={styles.mb6}>
-                        <Text style={[styles.mb3]}>{translate('iou.rejectReport.selectTarget')}</Text>
-                        <View style={styles.mhn5}>
-                            <SelectionList
-                                data={options}
-                                ListItem={UserListItem}
-                                onSelectRow={(item) => {
-                                    setSelectedTargetAccountID(item.keyForList ?? '');
-                                    setSelectionError('');
-                                }}
-                                initiallyFocusedItemKey={selectedTargetAccountID}
-                            />
-                        </View>
-                    </View>
-                )}
+                <AutoGrowHeightInputContainer shouldKeepMinimumHeight>
+                    {(maxAutoGrowHeight) => (
+                        <>
+                            <View style={styles.mb6}>
+                                <InputWrapper
+                                    InputComponent={TextInput}
+                                    inputID={INPUT_IDS.COMMENT}
+                                    valueType="string"
+                                    name="comment"
+                                    defaultValue={undefined}
+                                    label={translate('iou.rejectReport.rejectReason')}
+                                    accessibilityLabel={translate('iou.rejectReport.rejectReason')}
+                                    ref={inputCallbackRef}
+                                    autoGrowHeight
+                                    shouldSubmitForm
+                                    maxAutoGrowHeight={maxAutoGrowHeight}
+                                />
+                            </View>
+                            {/* The approver choice stays right under the input, inside the measured content, so the input only grows into the space left below it. */}
+                            {shouldShowTargetPicker && (
+                                <View style={styles.mb6}>
+                                    <Text style={[styles.mb3]}>{translate('iou.rejectReport.selectTarget')}</Text>
+                                    <View style={styles.mhn5}>
+                                        <SelectionList
+                                            data={options}
+                                            ListItem={UserListItem}
+                                            onSelectRow={(item) => {
+                                                setSelectedTargetAccountID(item.keyForList ?? '');
+                                                setSelectionError('');
+                                            }}
+                                            initiallyFocusedItemKey={selectedTargetAccountID}
+                                        />
+                                    </View>
+                                </View>
+                            )}
+                        </>
+                    )}
+                </AutoGrowHeightInputContainer>
             </FormProvider>
         </ScreenWrapper>
     );

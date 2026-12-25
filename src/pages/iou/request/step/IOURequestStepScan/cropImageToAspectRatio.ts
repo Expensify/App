@@ -1,14 +1,13 @@
-import releaseQuietly from '@libs/cameraCapture/releaseQuietly';
 import cropOrRotateImage from '@libs/cropOrRotateImage';
 import getDeviceOrientationAwareImageSize from '@libs/cropOrRotateImage/getDeviceOrientationAwareImageSize';
-import {JPEG_QUALITY} from '@libs/fileDownload/FileUtils';
 import Log from '@libs/Log';
 import {logReceiptAutoCropFailed} from '@libs/telemetry/ReceiptObservability';
 
 import type {FileObject} from '@src/types/utils/Attachment';
 
-import {ImageManipulator, SaveFormat} from 'expo-image-manipulator';
 import ImageSize from 'react-native-image-size';
+
+import renderThumbnail from './renderThumbnail';
 
 type ImageObject = {
     /** File object of the image */
@@ -120,16 +119,6 @@ function enqueueThumbnailJob<T>(job: () => Promise<T>): Promise<T> {
     // A failed job must not stall the ones queued behind it.
     thumbnailQueue = result.catch(() => undefined);
     return result;
-}
-
-/** Frees the full-size decode and the thumbnail bitmap as soon as the file is written, since the garbage collector can't see native memory. */
-function renderThumbnail(sourceUri: string, maxWidth: number): Promise<string> {
-    const manipulatorContext = ImageManipulator.manipulate(sourceUri).resize({width: maxWidth});
-    return manipulatorContext
-        .renderAsync()
-        .then((image) => image.saveAsync({compress: JPEG_QUALITY, format: SaveFormat.JPEG}).finally(() => releaseQuietly(image)))
-        .then((result) => result.uri)
-        .finally(() => releaseQuietly(manipulatorContext));
 }
 
 function generateThumbnail(sourceUri: string, {maxWidth = THUMBNAIL_MAX_WIDTH, shouldSkip}: GenerateThumbnailOptions = {}): Promise<string | undefined> {
