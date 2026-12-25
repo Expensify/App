@@ -42,6 +42,7 @@ import type {ValueOf} from 'type-fest';
 
 import React from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 import useNavigationBarWidth from './FlatNavigationBar/useNavigationBarWidth';
 import NAVIGATION_TABS from './NavigationTabBar/NAVIGATION_TABS';
@@ -109,6 +110,8 @@ function getSettingsMessage(status: IndicatorStatus | undefined): TranslationPat
             return 'debug.indicatorStatus.theresAProblemWithAnHRConnection';
         case CONST.INDICATOR_STATUS.HAS_AGENT_ERRORS:
             return 'debug.indicatorStatus.theresAProblemWithYourAgent';
+        case CONST.INDICATOR_STATUS.HAS_VALIDATION_FAILED_BANK_ACCOUNT:
+            return 'debug.indicatorStatus.aBankAccountFailedValidation';
         case CONST.INDICATOR_STATUS.HAS_GMAIL_CONNECTION_ERRORS:
             return 'debug.indicatorStatus.theresAProblemWithAGmailConnection';
         default:
@@ -141,10 +144,9 @@ function getSettingsRoute(status: IndicatorStatus | undefined, reimbursementAcco
         case CONST.INDICATOR_STATUS.HAS_SYNC_ERRORS:
             return ROUTES.WORKSPACE_CONNECTIONS_ACCOUNTING.getRoute(indicatorPolicyID);
         case CONST.INDICATOR_STATUS.HAS_USER_WALLET_ERRORS:
-            return ROUTES.SETTINGS_WALLET;
         case CONST.INDICATOR_STATUS.HAS_WALLET_TERMS_ERRORS:
-            return ROUTES.SETTINGS_WALLET;
         case CONST.INDICATOR_STATUS.HAS_LOCKED_BANK_ACCOUNT:
+        case CONST.INDICATOR_STATUS.HAS_VALIDATION_FAILED_BANK_ACCOUNT:
             return ROUTES.SETTINGS_WALLET;
         case CONST.INDICATOR_STATUS.HAS_MERGE_HR_SETUP_NEEDED:
         case CONST.INDICATOR_STATUS.HAS_HR_CONNECTION_ERROR:
@@ -177,7 +179,6 @@ function DebugTabView({selectedTab, isPlaceholder = false}: Props) {
     const {sidePanelWidth} = useSidePanelState();
     const navigationBarWidth = useNavigationBarWidth();
     const sidePanelOffset = isExtraLargeScreenWidth && !shouldHideSidePanel ? sidePanelWidth : 0;
-    const [reimbursementAccount] = useOnyx(ONYXKEYS.REIMBURSEMENT_ACCOUNT);
     const reportAttributes = useReportAttributes();
     const {status, indicatorColor, indicatorPolicyID} = useIndicatorStatus();
     const {orderedReportIDs, chatTabBrickRoad} = useSidebarOrderedReportsState();
@@ -213,7 +214,7 @@ function DebugTabView({selectedTab, isPlaceholder = false}: Props) {
         indicator = status ? indicatorColor : undefined;
     }
 
-    const navigateTo = () => {
+    const navigateTo = async () => {
         if (selectedTab === NAVIGATION_TABS.INBOX && !!chatTabBrickRoad) {
             const reportID = getChatTabBrickRoadReportID(orderedReportIDs, reportAttributes);
 
@@ -222,6 +223,7 @@ function DebugTabView({selectedTab, isPlaceholder = false}: Props) {
             }
         }
         if (selectedTab === NAVIGATION_TABS.SETTINGS || selectedTab === NAVIGATION_TABS.WORKSPACES) {
+            const reimbursementAccount = await Onyx.get(ONYXKEYS.REIMBURSEMENT_ACCOUNT);
             const route = getSettingsRoute(status, reimbursementAccount, indicatorPolicyID);
 
             if (route) {

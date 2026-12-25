@@ -19,6 +19,7 @@ import type {ShiftRangeBatch} from '@libs/shiftRangeSelection';
 import {getOriginalTransactionWithSplitInfo, hasValidModifiedAmount, isExpenseUnreported, isOnHold, isTransactionPendingDelete} from '@libs/TransactionUtils';
 
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report, Rule, Transaction} from '@src/types/onyx';
 import type {SearchGroupBase, SearchResultDataType} from '@src/types/onyx/SearchResults';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
@@ -30,7 +31,7 @@ import {deepEqual} from 'fast-equals';
 
 import type {OpenGroupKeys} from './hooks/useOpenGroupsRegistry';
 import type {SearchListItem, TransactionGroupListItemType, TransactionListItemType, TransactionReportGroupListItemType} from './SearchList/ListItem/types';
-import type {ASTNode, OtherGroupCheck, SearchData, SearchGroupBy, SearchQueryJSON, SelectedReports, SelectedTransactionInfo, SelectedTransactions} from './types';
+import type {ASTNode, OtherGroupCheck, SearchData, SearchGroupBy, SearchQueryJSON, SelectedReports, SelectedTransactionInfo, SelectedTransactions, UncheckedGroupRow} from './types';
 
 /**
  * Group-by snapshot rows carry the total number of transactions in the group. That total can be larger than the
@@ -556,8 +557,8 @@ function uncheckRowInGroupEntries(
         if (!isGroupEntry(groupKey) || !groupEntry?.isSelected) {
             continue;
         }
-        const uncheckedRows = {...groupEntry.uncheckedRows, [rowKey]: row};
         const groupCount = getGroupCount(groupKey) ?? groupEntry.claimedGroupCount;
+        const uncheckedRows = {...groupEntry.uncheckedRows, [rowKey]: {...row, groupCountWhenUnchecked: groupCount}};
         if (groupCount !== undefined && Object.keys(uncheckedRows).length >= groupCount) {
             delete nextSelectedTransactions[groupKey];
             continue;
@@ -625,6 +626,34 @@ function getUncheckedRowsOfGroupEntries(selectedTransactions: SelectedTransactio
         }
     }
     return uncheckedRows;
+}
+
+/** The Onyx copy of an expense unchecked out of a group. Deleting or merging the expense removes it, which a collapsed group shows only through its count. */
+function getUncheckedRowTransaction(row: SelectedTransactionInfo, transactions: OnyxCollection<Transaction>): OnyxEntry<Transaction> {
+    return row.transaction?.transactionID ? transactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${row.transaction.transactionID}`] : undefined;
+}
+
+/**
+ * Whether an expense unchecked out of a group has left the search, once its Onyx copy is gone and the group's count has fallen below the count at the uncheck.
+ * The count is what shows it: a delete or merge clears the Onyx copy before the group's search runs again, and until then the count and total still hold it.
+ * The count falls only with new search data, which runs reconcile again, so reconcile needs no separate trigger for when the expense's Onyx copy is removed.
+ */
+function hasUncheckedRowLeftGroup(row: UncheckedGroupRow, transactions: OnyxCollection<Transaction>, groupCount: number | undefined): boolean {
+    if (row.groupCountWhenUnchecked === undefined || groupCount === undefined || getUncheckedRowTransaction(row, transactions)) {
+        return false;
+    }
+    return groupCount < row.groupCountWhenUnchecked;
+}
+
+/**
+ * An expense unchecked out of a group that is still in it, with its saved count raised to the group's count if that rose. An expense that joined still
+ * counts toward the group, so without this, deleting the unchecked expense would leave the count at or above the saved one and it would never be dropped.
+ */
+function getUncheckedRowWithGroupCount(row: UncheckedGroupRow, groupCount: number | undefined): UncheckedGroupRow {
+    if (row.groupCountWhenUnchecked === undefined || groupCount === undefined || groupCount <= row.groupCountWhenUnchecked) {
+        return row;
+    }
+    return {...row, groupCountWhenUnchecked: groupCount};
 }
 
 /**
@@ -1637,6 +1666,8 @@ export {
     recheckRowInGroupEntries,
     recheckRowsOfCheckedGroup,
     getUncheckedRowsOfGroupEntries,
+    getUncheckedRowWithGroupCount,
+    hasUncheckedRowLeftGroup,
     mergeRowsIntoPartlyLoadedGroups,
     stampGroupCoverageFlags,
 };

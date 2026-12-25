@@ -25,10 +25,27 @@ type MerchantRuleSuggestion = {
     editedFields: Record<string, Partial<Record<MerchantRuleSuggestionField, boolean>>>;
 
     /**
-     * Which levels of a multi-level tag were edited, keyed by expense then by level. Only these levels seed the rule,
-     * so editing one level does not commit the rule to the levels the user left alone.
+     * Where each field was edited, keyed by expense then by field: the expense's workspace, or the self DM for a
+     * tracked expense. An expense can move before its offer shows, and an edit judged for one kind of rule must not
+     * seed another.
      */
-    editedTagLevels?: Record<string, Record<string, boolean>>;
+    editedFieldLocations?: Record<string, Partial<Record<MerchantRuleSuggestionField, string>>>;
+
+    /**
+     * Which levels of a multi-level tag were edited, keyed by expense then by level, each holding the workspace whose
+     * tag list it was picked from. Only the levels picked from the last tag edit's workspace seed the rule, so editing
+     * one level does not commit the rule to the levels the user left alone.
+     */
+    editedTagLevels?: Record<string, Record<string, string>>;
+
+    /**
+     * The workspace whose tag list the last tag edit picked from, keyed by expense. A tracked expense picks from the
+     * active workspace, which can change before the edit is answered.
+     */
+    tagPolicyIDs?: Record<string, string>;
+
+    /** The workspace whose tax rates the last tax edit picked from, keyed by expense, for the same reason as tags */
+    taxPolicyIDs?: Record<string, string>;
 
     /** Expenses dismissed this session. Kept alongside the current offer, so a dismissal survives later edits. */
     dismissedTransactionIDs?: string[];
