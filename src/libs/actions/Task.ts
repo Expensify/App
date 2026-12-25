@@ -44,7 +44,6 @@ import type {OnboardingTaskCompletionOnyxData} from './withReviewWorkspaceSettin
 
 import {notifyNewAction} from './Report/reportActionSubscribers';
 import {setSelfTourViewed} from './Welcome';
-import withReviewWorkspaceSettingsTaskData from './withReviewWorkspaceSettingsTaskData';
 
 type EditTaskAssigneeOptions = {
     report: OnyxTypes.Report;
@@ -1641,7 +1640,6 @@ export {
     completeTaskAfterSuccessfulSideEffect,
     completeReviewWorkspaceSettingsTask,
     getReviewWorkspaceSettingsTaskCompletionData,
-    withReviewWorkspaceSettingsTaskData,
     clearOutTaskInfoAndNavigate,
     startOutCreateTaskQuickAction,
     getAssignee,
@@ -1655,5 +1653,3 @@ export {
     getOnboardingTaskCompletionOnSuccessData,
     completeTestDriveTask,
 };
-
-export type {OnboardingTaskCompletionOnyxData};

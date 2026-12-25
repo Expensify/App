@@ -28,9 +28,9 @@ import {generateHexadecimalValue} from '@libs/NumberUtils';
 import {buildOnyxDataForGovernmentRateAutoUpdate, buildOnyxDataForPolicyDistanceRateUpdates, shouldAddUKFuelVATTaxRate} from '@libs/PolicyDistanceRatesUtils';
 import {getDistanceRateCustomUnit, goBackWhenEnableFeature, isPolicyTaxEnabled, isTaxTrackingEnabled, removePendingFieldsFromCustomUnit} from '@libs/PolicyUtils';
 
-import type {OnboardingTaskCompletionOnyxData} from '@userActions/Task';
-import {withReviewWorkspaceSettingsTaskData} from '@userActions/Task';
 import {createPolicyTax, getNextTaxCode} from '@userActions/TaxRate';
+import type {OnboardingTaskCompletionOnyxData} from '@userActions/withReviewWorkspaceSettingsTaskData';
+import withReviewWorkspaceSettingsTaskData from '@userActions/withReviewWorkspaceSettingsTaskData';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';

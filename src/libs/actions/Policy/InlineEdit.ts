@@ -33,7 +33,7 @@ import {getTagNameError, getTagNameErrorMessage} from '@libs/TagUtils';
 
 import {updateExpensifyCardLimit, updateExpensifyCardLimitType, updateExpensifyCardTitle} from '@userActions/Card';
 import {updateCompanyCardName} from '@userActions/CompanyCards';
-import type {OnboardingTaskCompletionOnyxData} from '@userActions/Task';
+import type {OnboardingTaskCompletionOnyxData} from '@userActions/withReviewWorkspaceSettingsTaskData';
 
 import CONST from '@src/CONST';
 import type {Card, Policy} from '@src/types/onyx';
