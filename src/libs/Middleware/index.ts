@@ -1,3 +1,4 @@
+import ClearStaleBulkArchives from './ClearStaleBulkArchives';
 import DiscardAnswersFromLeftServer from './DiscardAnswersFromLeftServer';
 import DiscardStaleReadUpdates from './DiscardStaleReadUpdates';
 import DiscardStaleSearchSnapshot from './DiscardStaleSearchSnapshot';
@@ -26,6 +27,7 @@ import StampInsightsResponse from './StampInsightsResponse';
 import SupportalPermission from './SupportalPermission';
 
 export {
+    ClearStaleBulkArchives,
     DiscardAnswersFromLeftServer,
     DiscardStaleReadUpdates,
     DiscardStaleSearchSnapshot,

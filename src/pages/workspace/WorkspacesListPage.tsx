@@ -206,7 +206,7 @@ function WorkspacesListPage() {
             const workspaceRow: WorkspaceRowData = {
                 keyForList: policyID,
                 policyID,
-                disabled: policy.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
+                disabled: policy.isPendingDelete || policy.isPendingBulkArchive,
                 errors: policy.errors,
                 type: policy.type,
                 title: policy.name,
@@ -224,7 +224,7 @@ function WorkspacesListPage() {
                 ownerName: ownerDetails ? temporaryGetDisplayNameOrDefault({passedPersonalDetails: ownerDetails, translate, formatPhoneNumber}) : undefined,
                 iconType: policy.avatarURL ? CONST.ICON_TYPE_AVATAR : CONST.ICON_TYPE_ICON,
                 icon: policy.avatarURL,
-                pendingAction: policy.pendingAction,
+                pendingAction: policy.isPendingBulkArchive ? CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE : policy.pendingAction,
                 action: (event) => navigateToWorkspace(policyID, event),
                 dismissError: () => dismissWorkspaceError(policyID, policy.pendingAction),
             };

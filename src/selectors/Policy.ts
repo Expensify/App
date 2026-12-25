@@ -136,13 +136,14 @@ const createReimburserPolicyIDsSelector =
             .filter((policy): policy is Policy => !!policy && !!currentUserLogin && policy.achAccount?.reimburser === currentUserLogin)
             .map((policy) => policy.id);
 
-type WorkspaceListPolicy = Pick<Policy, 'id' | 'name' | 'type' | 'ownerAccountID' | 'avatarURL' | 'pendingAction' | 'errors'> & {
+type WorkspaceListPolicy = Pick<Policy, 'id' | 'name' | 'type' | 'ownerAccountID' | 'avatarURL' | 'pendingAction' | 'errors' | 'isPendingBulkArchive'> & {
     /** The current user's role on this policy */
     role: string | undefined;
+
     /** Whether the policy is optimistically pending deletion */
     isPendingDelete: boolean;
 
-    /** Whether the policy has been archived */
+    /** Whether the workspace belongs in the Archived list, including pending bulk archives */
     isArchived: boolean;
 
     /** Whether the current user has a pending request to join the policy */
@@ -214,6 +215,7 @@ const createWorkspaceListPoliciesSelector =
                 pendingAction: policy.pendingAction,
                 errors: policy.errors,
                 isPendingDelete: isPendingDeletePolicy(policy),
+                isPendingBulkArchive: !!policy.isPendingBulkArchive && !policy.archivedDate,
                 isArchived,
                 isJoinRequestPending,
                 nonMemberDetails,
@@ -493,6 +495,7 @@ type ReportPreviewPolicy = Pick<
     | 'outputCurrency'
     | 'pendingAction'
     | 'archivedDate'
+    | 'isPendingBulkArchive'
     | 'approvalMode'
     | 'approver'
     | 'employeeList'
@@ -535,6 +538,7 @@ const reportPreviewPolicySelector = (policy: OnyxEntry<Policy>): ReportPreviewPo
         outputCurrency: policy.outputCurrency,
         pendingAction: policy.pendingAction,
         archivedDate: policy.archivedDate,
+        isPendingBulkArchive: policy.isPendingBulkArchive,
         approvalMode: policy.approvalMode,
         approver: policy.approver,
         employeeList: policy.employeeList,

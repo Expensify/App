@@ -303,6 +303,31 @@ describe('WorkspaceListPage', () => {
         expect(screen.getByLabelText('Filters')).toBeOnTheScreen();
     });
 
+    it('enables the archived workspace row as soon as the archive date arrives', async () => {
+        // Given an admin viewing workspaces with an archive still queued
+        const policyKey = `${ONYXKEYS.COLLECTION.POLICY}pending-archive` as const;
+        await Onyx.multiSet({
+            [ONYXKEYS.BETAS]: [CONST.BETAS.ARCHIVE_POLICIES],
+            [policyKey]: {id: 'pending-archive', name: 'Pending archive', type: CONST.POLICY.TYPE.TEAM, role: CONST.POLICY.ROLE.ADMIN, isPendingBulkArchive: true},
+        });
+        renderPage();
+        await waitForBatchedUpdatesWithAct();
+
+        // When they open the Archived filter, the row stays disabled while the worker runs
+        fireEvent.press(screen.getByLabelText('Filters'));
+        fireEvent.press(await screen.findByText('Archived'));
+        const rowLabel = /Workspace name: Pending archive/;
+        expect(await screen.findByLabelText(rowLabel)).toBeDisabled();
+
+        // When the server confirms the archive, the cleanup flag may not have arrived yet
+        await act(async () => {
+            await Onyx.merge(policyKey, {archivedDate: '2026-12-21 04:17:27'});
+        });
+
+        // Then the row is available immediately
+        expect(screen.getByLabelText(rowLabel)).toBeEnabled();
+    });
+
     it('should not show the workspace status filter when the only archived workspace is one where the user is a regular member', async () => {
         const TEST_POLICY_ID = 'collect-policy-id';
 
