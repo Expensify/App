@@ -2174,6 +2174,42 @@ describe('actions/Report', () => {
         await waitForBatchedUpdates();
     });
 
+    it('should record the results of both callers when an OpenReport for the newest page with its own result replaces another', async () => {
+        const REPORT_ID = 'openReport_newestPageResults';
+        const openReportParams = {
+            conciergeChat: undefined,
+            hasReportActions: true,
+            reportID: REPORT_ID,
+            introSelected: undefined,
+            personalDetails: undefined,
+            currentUserAccountID: 1,
+            hasCompletedGuidedSetupFlow: undefined,
+        };
+
+        // Given a queued OpenReport for the newest page whose caller, for example a send in another tab, waits for its result
+        setHasRadio(false);
+        await waitForBatchedUpdates();
+        Report.openReport({...openReportParams, openReportResultID: '123'});
+        await waitForBatchedUpdates();
+
+        // When a send in this tab requests the newest page with its own result and replaces the queued request
+        Report.openReport({...openReportParams, openReportResultID: '456'});
+        await waitForBatchedUpdates();
+
+        // Then the remaining request records both results, because each caller leaves the linked message only once its own result lands
+        const requests = PersistedRequests.getAll().filter((request) => request.command === WRITE_COMMANDS.OPEN_REPORT && request.data?.reportID === REPORT_ID);
+        expect(requests).toHaveLength(1);
+        const resultKeys = (updates: Array<{key: unknown}> | undefined) =>
+            updates?.filter((update) => typeof update.key === 'string' && update.key.startsWith(ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT)).map((update) => update.key);
+        const expectedKeys = [`${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}123`, `${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}456`];
+        expect(resultKeys(requests.at(0)?.queueFlushedData)?.sort()).toEqual(expectedKeys);
+        expect(resultKeys(requests.at(0)?.failureData)?.sort()).toEqual(expectedKeys);
+
+        PersistedRequests.clear();
+        setHasRadio(true);
+        await waitForBatchedUpdates();
+    });
+
     it('should record the result of an OpenReport opened on a linked message for other tabs', async () => {
         const REPORT_ID = 'openReport_linkedResult';
         const isResultKey = (key: unknown) => typeof key === 'string' && key.startsWith(ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT);
