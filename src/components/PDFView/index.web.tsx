@@ -4,6 +4,7 @@ import MultiGestureCanvas from '@components/MultiGestureCanvas';
 import PDF_DOCUMENT_OPTIONS from '@components/PDFThumbnail/pdfDocumentOptions';
 import PressableWithoutFeedback from '@components/Pressable/PressableWithoutFeedback';
 
+import useCachedAuthImage from '@hooks/useCachedAuthImage';
 import useIsFSLabelMasked from '@hooks/useIsFSLabelMasked';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
@@ -39,7 +40,9 @@ import {scheduleOnRN} from 'react-native-worklets';
 import type {PDFViewProps} from './types';
 
 import focusPDFScrollerWhenReady from './focusPDFScrollerWhenReady';
+import PDFFirstPagePreview from './PDFFirstPagePreview';
 import PDFPasswordForm from './PDFPasswordForm';
+import runWhenPDFViewerIsReady from './runWhenPDFViewerIsReady';
 import {useSharedReceiptPDFSource} from './sharedReceiptPDF';
 
 const LOADING_THUMBNAIL_HEIGHT = 250;
@@ -157,7 +160,19 @@ function MobilePDFGestureCanvas({children, onScaleChanged}: MobilePDFGestureCanv
     );
 }
 
-function PDFView({onToggleKeyboard, fileName, onPress, isFocused, onScaleChanged, sourceURL, isUsedInAttachmentModal, isUsedAsChatAttachment, onLoadError, rotation}: PDFViewProps) {
+function PDFView({
+    onToggleKeyboard,
+    fileName,
+    onPress,
+    isFocused,
+    onScaleChanged,
+    sourceURL,
+    previewSourceURL,
+    isUsedInAttachmentModal,
+    isUsedAsChatAttachment,
+    onLoadError,
+    rotation,
+}: PDFViewProps) {
     const file = useSharedReceiptPDFSource(sourceURL, !!isUsedInAttachmentModal && !isUsedAsChatAttachment);
     const [isKeyboardOpen, setIsKeyboardOpen] = useState(false);
     const styles = useThemeStyles();
@@ -175,6 +190,13 @@ function PDFView({onToggleKeyboard, fileName, onPress, isFocused, onScaleChanged
     const [authToken] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenSelector});
     const shouldUsePDFGestureZoom = isMobile() && !!isUsedInAttachmentModal && !isUsedAsChatAttachment;
     const containerRef = useRef<ComponentRef<typeof View>>(null);
+    // The chat has already stored a picture of page 1, so it can be read while the PDF loads. A narrow layout keeps the
+    // spinner only: whole pages fit in it, and PDFPreviewer then centers a single page but starts a longer PDF at the
+    // top, so without the page count the picture could stand in the wrong place.
+    const canShowFirstPagePreview = !shouldUseNarrowLayout && !shouldUsePDFGestureZoom;
+    const {cachedUri: cachedPreviewUri} = useCachedAuthImage(previewSourceURL, canShowFirstPagePreview);
+    const [isViewerReady, setIsViewerReady] = useState(false);
+    const firstPagePreviewUri = canShowFirstPagePreview && !isViewerReady ? cachedPreviewUri : undefined;
     const httpHeaders = getAPIAuthorizationHeader(sourceURL, authToken);
     const documentOptions = httpHeaders ? {...PDF_DOCUMENT_OPTIONS, httpHeaders} : PDF_DOCUMENT_OPTIONS;
 
@@ -244,6 +266,15 @@ function PDFView({onToggleKeyboard, fileName, onPress, isFocused, onScaleChanged
         return focusPDFScrollerWhenReady(container, fileName || translate('attachmentView.unknownFilename'));
     }, [fileName, isFocused, isUsedAsChatAttachment, isUsedInAttachmentModal, shouldUsePDFGestureZoom, translate]);
 
+    useEffect(() => {
+        const container = containerRef.current;
+        if (!firstPagePreviewUri || !isHTMLElement(container)) {
+            return;
+        }
+
+        return runWhenPDFViewerIsReady(container, () => setIsViewerReady(true));
+    }, [firstPagePreviewUri]);
+
     const renderPDFView = () => {
         const outerContainerStyle = [styles.w100, styles.h100, styles.justifyContentCenter, styles.alignItemsCenter];
 
@@ -263,38 +294,43 @@ function PDFView({onToggleKeyboard, fileName, onPress, isFocused, onScaleChanged
             };
 
             return (
-                <PDFPreviewer
-                    contentContainerStyle={contentContainerStyle}
-                    file={file}
-                    options={documentOptions}
-                    pageMaxWidth={variables.pdfPageMaxWidth}
-                    isSmallScreen={shouldUseNarrowLayout}
-                    maxCanvasWidth={maxCanvasWidth}
-                    maxCanvasHeight={maxCanvasHeight}
-                    maxCanvasArea={maxCanvasArea}
-                    LoadingComponent={
-                        <LoadingIndicator
-                            style={
-                                isUsedAsChatAttachment && [
-                                    styles.chatItemPDFAttachmentLoading,
-                                    StyleUtils.getWidthAndHeightStyle(LOADING_THUMBNAIL_WIDTH, LOADING_THUMBNAIL_HEIGHT),
-                                    styles.pRelative,
-                                ]
-                            }
-                        />
-                    }
-                    shouldShowErrorComponent={false}
-                    onLoadError={onLoadError}
-                    rotation={rotation}
-                    renderPasswordForm={({isPasswordInvalid, onSubmit, onPasswordChange}) => (
-                        <PDFPasswordForm
-                            isFocused={!!isFocused}
-                            isPasswordInvalid={isPasswordInvalid}
-                            onSubmit={onSubmit}
-                            onPasswordUpdated={onPasswordChange}
-                        />
-                    )}
-                />
+                <>
+                    <PDFPreviewer
+                        contentContainerStyle={contentContainerStyle}
+                        file={file}
+                        options={documentOptions}
+                        pageMaxWidth={variables.pdfPageMaxWidth}
+                        isSmallScreen={shouldUseNarrowLayout}
+                        maxCanvasWidth={maxCanvasWidth}
+                        maxCanvasHeight={maxCanvasHeight}
+                        maxCanvasArea={maxCanvasArea}
+                        LoadingComponent={
+                            <LoadingIndicator
+                                style={[
+                                    isUsedAsChatAttachment && [
+                                        styles.chatItemPDFAttachmentLoading,
+                                        StyleUtils.getWidthAndHeightStyle(LOADING_THUMBNAIL_WIDTH, LOADING_THUMBNAIL_HEIGHT),
+                                        styles.pRelative,
+                                    ],
+                                    // The spinner's background would cover the preview
+                                    !!firstPagePreviewUri && [styles.opacity1, styles.bgTransparent],
+                                ]}
+                            />
+                        }
+                        shouldShowErrorComponent={false}
+                        onLoadError={onLoadError}
+                        rotation={rotation}
+                        renderPasswordForm={({isPasswordInvalid, onSubmit, onPasswordChange}) => (
+                            <PDFPasswordForm
+                                isFocused={!!isFocused}
+                                isPasswordInvalid={isPasswordInvalid}
+                                onSubmit={onSubmit}
+                                onPasswordUpdated={onPasswordChange}
+                            />
+                        )}
+                    />
+                    {!!firstPagePreviewUri && <PDFFirstPagePreview uri={firstPagePreviewUri} />}
+                </>
             );
         };
 
