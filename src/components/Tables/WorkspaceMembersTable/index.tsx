@@ -54,6 +54,7 @@ type WorkspaceMemberRowData = TableData & {
     shouldAnimateInHighlight?: boolean;
     errors?: OnyxCommon.Errors;
     pendingAction?: OnyxCommon.PendingAction;
+    shouldHideOnDelete?: boolean;
     invitedSecondaryLogin: string;
     action: () => void;
     dismissError: () => void;

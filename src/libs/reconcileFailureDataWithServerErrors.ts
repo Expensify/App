@@ -1,5 +1,7 @@
 /**
- * Reconciles expense creation failureData against server-provided transaction and report action errors so the server rejection message shows without duplicating generic errors or losing receipt retry metadata.
+ * Reconciles failureData against the server's response, since the response is applied before failureData and failureData would otherwise overwrite it.
+ * For expense creation, the server rejection message shows without duplicating generic errors or losing receipt retry metadata.
+ * For member removal, the members the server already settled keep the server's state instead of being rolled back.
  */
 import ONYXKEYS from '@src/ONYXKEYS';
 
@@ -34,12 +36,49 @@ function reconcileErrorsField(record: Record<string, unknown>, serverError: stri
     return rest;
 }
 
+/**
+ * A removal can fail after some members were removed, and the server then returns which members were removed (null) and why the others weren't.
+ * Rolling those members back would bring removed members back and replace the server's reason with a generic error.
+ */
+function reconcileMemberRemovalFailureData<TKey extends OnyxKey>(failureData: Array<OnyxUpdate<TKey>>, responseOnyxData: Array<OnyxUpdate<TKey>>): Array<OnyxUpdate<TKey>> {
+    const settledEmailsByKey = new Map<string, Set<string>>();
+    for (const update of responseOnyxData) {
+        const value: unknown = update.value;
+        if (isRecord(value) && isRecord(value.employeeList)) {
+            settledEmailsByKey.set(update.key, new Set(Object.keys(value.employeeList)));
+        }
+    }
+
+    if (settledEmailsByKey.size === 0) {
+        return failureData;
+    }
+
+    return failureData.map((update) => {
+        const settledEmails = settledEmailsByKey.get(update.key);
+        const value: unknown = update.value;
+        if (!settledEmails || !isRecord(value) || !isRecord(value.employeeList)) {
+            return update;
+        }
+        const employeeList = Object.fromEntries(Object.entries(value.employeeList).filter(([email]) => !settledEmails.has(email)));
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Reconciling only removes employeeList entries while keeping the policy update shape intact.
+        return {...update, value: {...value, employeeList}} as OnyxUpdate<TKey>;
+    });
+}
+
 function reconcileFailureDataWithServerErrors<TKey extends OnyxKey>(
     command: string | undefined,
     failureData: Array<OnyxUpdate<TKey>>,
     responseOnyxData: Array<OnyxUpdate<TKey>> | undefined,
 ): Array<OnyxUpdate<TKey>> {
-    if (!command || !EXPENSE_CREATION_COMMANDS.has(command) || !responseOnyxData?.length) {
+    if (!command || !responseOnyxData?.length) {
+        return failureData;
+    }
+
+    if (command === WRITE_COMMANDS.DELETE_MEMBERS_FROM_WORKSPACE) {
+        return reconcileMemberRemovalFailureData(failureData, responseOnyxData);
+    }
+
+    if (!EXPENSE_CREATION_COMMANDS.has(command)) {
         return failureData;
     }
 

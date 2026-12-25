@@ -15,7 +15,7 @@ import {usePersonalDetailsByIDs} from './usePersonalDetails';
 /**
  * Hook that returns a workspace's members joined with personal details, filling in fallback identities when details haven't loaded and filtering out Expensify team members on Expensify-owned policies.
  */
-function useWorkspaceMembers(policy: OnyxEntry<Policy>) {
+function useWorkspaceMembers(policy: OnyxEntry<Policy>, shouldIncludePendingRemovals = false) {
     const policyOwner = policy?.owner;
     const {formatPhoneNumber} = useLocalize();
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
@@ -32,7 +32,7 @@ function useWorkspaceMembers(policy: OnyxEntry<Policy>) {
         // Inviting a secondary login leaves an empty employeeList entry: the backend nulls that key, then
         // successData merges {pendingAction: null} back onto it. Skip it so it doesn't render as a second
         // member. A real member whose personal details haven't loaded still has a role and stays visible.
-        if (isEmptyValueObject(policyEmployee) || isDeletedPolicyEmployee(policyEmployee, isOffline)) {
+        if (isEmptyValueObject(policyEmployee) || (!shouldIncludePendingRemovals && isDeletedPolicyEmployee(policyEmployee, isOffline))) {
             continue;
         }
 

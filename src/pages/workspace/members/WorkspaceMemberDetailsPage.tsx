@@ -10,7 +10,6 @@ import {useLockedAccountActions, useLockedAccountState} from '@components/Locked
 import MenuItem from '@components/MenuItem';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import MenuItemNavigation from '@components/MenuItem/presets/MenuItemNavigation';
-import {ModalActions} from '@components/Modal/Global/ModalContext';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import {useSession} from '@components/OnyxListItemProvider';
 import PlaidCardFeedIcon from '@components/PlaidCardFeedIcon';
@@ -35,6 +34,7 @@ import useIsSupportalSession from '@hooks/useIsSupportalSession';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLoadPolicyCategories from '@hooks/useLoadPolicyCategories';
 import useLocalize from '@hooks/useLocalize';
+import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import useOutstandingReportsForPolicy from '@hooks/useOutstandingReportsForPolicy';
 import usePermissions from '@hooks/usePermissions';
@@ -44,6 +44,7 @@ import usePolicyFeatureWriteAccess from '@hooks/usePolicyFeatureWriteAccess';
 import usePreferredPolicy from '@hooks/usePreferredPolicy';
 import usePrevious from '@hooks/usePrevious';
 import usePrivateIsArchivedMap from '@hooks/usePrivateIsArchivedMap';
+import useRemoveMembersConfirmation from '@hooks/useRemoveMembersConfirmation';
 import useRuleBotGuardModal from '@hooks/useRuleBotGuardModal';
 import useScreenBoundDynamicRoute from '@hooks/useScreenBoundDynamicRoute';
 import useStyleUtils from '@hooks/useStyleUtils';
@@ -254,6 +255,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
     const {isBetaEnabled} = usePermissions();
     const isWorkArrangementBetaEnabled = isBetaEnabled(CONST.BETAS.COMMUTER_EXCLUSIONS_ARRANGEMENTS);
     const {formatPhoneNumber, translate, localeCompare, toLocaleOrdinalWithWords} = useLocalize();
+    const {isOffline} = useNetwork();
     const {environmentURL} = useEnvironment();
     const StyleUtils = useStyleUtils();
     const {accountID: currentUserAccountID, login: currentUserLogin = ''} = useCurrentUserPersonalDetails();
@@ -288,6 +290,8 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
     const memberWorkArrangement = getEffectiveWorkArrangement(member?.hasOfficeWorkArrangement, policy?.commuterExclusions?.isOfficeWorkArrangement);
     const memberOfficeLocation = getMemberOfficeLocation(getAssignableOfficeLocations(policy, translate, localeCompare), member?.officeID);
     const prevMember = usePrevious(member);
+    const confirmRemoveMembers = useRemoveMembersConfirmation(policy, {[memberLogin]: accountID}, Navigation.goBack);
+    const canRemovalBeBlocked = !!policy?.areExpensifyCardsEnabled;
     const details: Partial<PersonalDetails> = memberPersonalDetails ?? {};
     const fallbackIcon = details.fallbackIcon ?? '';
     const memberAvatarSource = details.avatar ?? (memberLogin ? getDefaultAvatarURL({accountID, accountEmail: addSMSDomainIfPhoneNumber(memberLogin)}) : undefined);
@@ -477,11 +481,14 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
     }
 
     useEffect(() => {
-        if (!prevMember || prevMember?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE || member?.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE) {
+        const wasRemoved = canRemovalBeBlocked
+            ? !!prevMember && !member
+            : !!prevMember && prevMember.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE && member?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
+        if (!wasRemoved) {
             return;
         }
         Navigation.goBack();
-    }, [member?.pendingAction, prevMember]);
+    }, [canRemovalBeBlocked, member, prevMember]);
 
     // Function to remove a member and close the modal
     const removeMemberAndCloseModal = () => {
@@ -514,21 +521,6 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
         removeMemberAndCloseModal();
     };
 
-    const showRemoveMemberModal = async () => {
-        const result = await showConfirmModal({
-            buttonVariant: CONST.BUTTON_VARIANT.DANGER,
-            title: translate('workspace.people.removeMemberTitle'),
-            prompt: confirmModalPrompt,
-            confirmText: translate('common.remove'),
-            cancelText: translate('common.cancel'),
-        });
-
-        if (result.action !== ModalActions.CONFIRM) {
-            return;
-        }
-        removeUser();
-    };
-
     const askForConfirmationToRemove = () => {
         if (isRuleBotEnforcingRules(accountID, policy)) {
             showRuleBotGuardModal('remove', policyID);
@@ -545,7 +537,16 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
             });
             return;
         }
-        showRemoveMemberModal();
+        confirmRemoveMembers(
+            {
+                buttonVariant: CONST.BUTTON_VARIANT.DANGER,
+                title: translate('workspace.people.removeMemberTitle'),
+                prompt: confirmModalPrompt,
+                confirmText: translate('common.remove'),
+                cancelText: translate('common.cancel'),
+            },
+            removeUser,
+        );
     };
 
     const leaveOrRemoveMember = () => {
@@ -574,7 +575,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
     };
 
     const shouldShowNotFoundPage =
-        !member || (member.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE && prevMember?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
+        !member || (!canRemovalBeBlocked && member.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE && prevMember?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
 
     if (shouldShowNotFoundPage) {
         return <NotFoundPage />;
@@ -645,7 +646,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
                                 ) : (
                                     <Button
                                         onPress={leaveOrRemoveMember}
-                                        isDisabled={shouldShowLeave ? !canLeave : !canRemoveSelectedMember}
+                                        isDisabled={shouldShowLeave ? !canLeave : !canRemoveSelectedMember || isOffline}
                                         sentryLabel={shouldShowLeave ? CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.DETAILS_LEAVE_WORKSPACE : CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.DETAILS_REMOVE}
                                     >
                                         <Button.Icon src={shouldShowLeave ? icons.Exit : icons.RemoveMembers} />
