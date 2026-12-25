@@ -680,7 +680,7 @@ describe('ProductMarketingWindowManager', () => {
         expect(screen.getByText(windowHeading)).toBeTruthy();
 
         await act(async () => {
-            await Onyx.merge(ONYXKEYS.MODAL, {
+            await Onyx.merge(ONYXKEYS.RAM_ONLY_MODAL, {
                 willAlertModalBecomeVisible: true,
                 isPopover: false,
             });
@@ -690,7 +690,7 @@ describe('ProductMarketingWindowManager', () => {
         expect(screen.queryByText(windowHeading)).toBeNull();
 
         await act(async () => {
-            await Onyx.merge(ONYXKEYS.MODAL, {
+            await Onyx.merge(ONYXKEYS.RAM_ONLY_MODAL, {
                 isVisible: true,
                 type: CONST.MODAL.MODAL_TYPE.CONFIRM,
             });
@@ -699,7 +699,7 @@ describe('ProductMarketingWindowManager', () => {
         expect(screen.queryByText(windowHeading)).toBeNull();
 
         await act(async () => {
-            await Onyx.merge(ONYXKEYS.MODAL, {
+            await Onyx.merge(ONYXKEYS.RAM_ONLY_MODAL, {
                 willAlertModalBecomeVisible: false,
                 isPopover: false,
             });
@@ -708,7 +708,7 @@ describe('ProductMarketingWindowManager', () => {
         expect(screen.queryByText(windowHeading)).toBeNull();
 
         await act(async () => {
-            await Onyx.merge(ONYXKEYS.MODAL, {
+            await Onyx.merge(ONYXKEYS.RAM_ONLY_MODAL, {
                 isVisible: false,
                 type: null,
             });
@@ -721,7 +721,7 @@ describe('ProductMarketingWindowManager', () => {
     it('does not hide the window for ordinary popover modals', async () => {
         await act(async () => {
             await setupOnyxBaseline();
-            await Onyx.merge(ONYXKEYS.MODAL, {
+            await Onyx.merge(ONYXKEYS.RAM_ONLY_MODAL, {
                 willAlertModalBecomeVisible: true,
                 isPopover: true,
             });
@@ -735,7 +735,7 @@ describe('ProductMarketingWindowManager', () => {
         expect(screen.getByText(windowHeading)).toBeTruthy();
 
         await act(async () => {
-            await Onyx.merge(ONYXKEYS.MODAL, {
+            await Onyx.merge(ONYXKEYS.RAM_ONLY_MODAL, {
                 isVisible: true,
                 type: CONST.MODAL.MODAL_TYPE.POPOVER,
             });
@@ -744,7 +744,7 @@ describe('ProductMarketingWindowManager', () => {
         expect(screen.getByText(windowHeading)).toBeTruthy();
 
         await act(async () => {
-            await Onyx.merge(ONYXKEYS.MODAL, {
+            await Onyx.merge(ONYXKEYS.RAM_ONLY_MODAL, {
                 willAlertModalBecomeVisible: false,
                 isPopover: false,
             });
@@ -756,7 +756,7 @@ describe('ProductMarketingWindowManager', () => {
     it('does not hide the window for a responsive bottom-docked popover during pre-show, visible, or closing states', async () => {
         await act(async () => {
             await setupOnyxBaseline();
-            await Onyx.merge(ONYXKEYS.MODAL, {
+            await Onyx.merge(ONYXKEYS.RAM_ONLY_MODAL, {
                 willAlertModalBecomeVisible: true,
                 isVisible: false,
                 type: CONST.MODAL.MODAL_TYPE.BOTTOM_DOCKED,
@@ -771,13 +771,13 @@ describe('ProductMarketingWindowManager', () => {
         expect(screen.getByText(windowHeading)).toBeTruthy();
 
         await act(async () => {
-            await Onyx.merge(ONYXKEYS.MODAL, {isVisible: true});
+            await Onyx.merge(ONYXKEYS.RAM_ONLY_MODAL, {isVisible: true});
             await waitForBatchedUpdatesWithAct();
         });
         expect(screen.getByText(windowHeading)).toBeTruthy();
 
         await act(async () => {
-            await Onyx.merge(ONYXKEYS.MODAL, {
+            await Onyx.merge(ONYXKEYS.RAM_ONLY_MODAL, {
                 willAlertModalBecomeVisible: false,
                 isPopover: false,
             });
@@ -797,7 +797,7 @@ describe('ProductMarketingWindowManager', () => {
         expect(screen.getByText(windowHeading)).toBeTruthy();
 
         await act(async () => {
-            await Onyx.merge(ONYXKEYS.MODAL, {
+            await Onyx.merge(ONYXKEYS.RAM_ONLY_MODAL, {
                 willAlertModalBecomeVisible: true,
                 isVisible: false,
                 isPopover: true,
@@ -808,7 +808,7 @@ describe('ProductMarketingWindowManager', () => {
         expect(screen.queryByText(windowHeading)).toBeNull();
 
         await act(async () => {
-            await Onyx.merge(ONYXKEYS.MODAL, {
+            await Onyx.merge(ONYXKEYS.RAM_ONLY_MODAL, {
                 isVisible: true,
                 type: CONST.MODAL.MODAL_TYPE.BOTTOM_DOCKED,
             });
@@ -817,7 +817,7 @@ describe('ProductMarketingWindowManager', () => {
         expect(screen.queryByText(windowHeading)).toBeNull();
 
         await act(async () => {
-            await Onyx.merge(ONYXKEYS.MODAL, {
+            await Onyx.merge(ONYXKEYS.RAM_ONLY_MODAL, {
                 willAlertModalBecomeVisible: false,
                 isPopover: false,
             });
@@ -826,7 +826,7 @@ describe('ProductMarketingWindowManager', () => {
         expect(screen.queryByText(windowHeading)).toBeNull();
 
         await act(async () => {
-            await Onyx.merge(ONYXKEYS.MODAL, {
+            await Onyx.merge(ONYXKEYS.RAM_ONLY_MODAL, {
                 isVisible: false,
                 type: null,
             });
@@ -839,7 +839,7 @@ describe('ProductMarketingWindowManager', () => {
     it('does not hide the window for route-backed right-docked navigation state', async () => {
         await act(async () => {
             await setupOnyxBaseline();
-            await Onyx.merge(ONYXKEYS.MODAL, {
+            await Onyx.merge(ONYXKEYS.RAM_ONLY_MODAL, {
                 isVisible: true,
                 type: CONST.MODAL.MODAL_TYPE.RIGHT_DOCKED,
             });

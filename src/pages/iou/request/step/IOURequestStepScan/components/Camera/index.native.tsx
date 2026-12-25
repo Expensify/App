@@ -90,7 +90,7 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
     // A prompt over the camera, like the location permission one that opens with the scan screen, hides the receipt from the user.
     // Uses willAlertModalBecomeVisible instead of isVisible, because a modal that closes over the right-hand pane leaves isVisible set,
     // and auto-capture would then never resume.
-    const [isModalOverCamera = false] = useOnyx(ONYXKEYS.MODAL, {selector: willAlertModalBecomeVisibleSelector});
+    const [isModalOverCamera = false] = useOnyx(ONYXKEYS.RAM_ONLY_MODAL, {selector: willAlertModalBecomeVisibleSelector});
 
     // Ref for double-tap protection (doesn't trigger re-render)
     const isCapturingPhoto = useRef(false);
