@@ -4,6 +4,7 @@ type ConnectPolicyToBusinessCentralParams = {
     environmentName: string;
     clientID: string;
     clientSecret: string;
+    completedTaskReportActionID?: string;
 };
 
 export default ConnectPolicyToBusinessCentralParams;

@@ -10,6 +10,7 @@ import useEnvironment from '@hooks/useEnvironment';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePolicy from '@hooks/usePolicy';
+import useReviewWorkspaceSettingsTaskCompletion from '@hooks/useReviewWorkspaceSettingsTaskCompletion';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {shouldUseUpdateNetSuiteTokens} from '@libs/actions/connections';
@@ -39,6 +40,7 @@ function NetSuiteTokenInputForm({onNext, policyID, isOAuthFlow, isMigration, sho
     const {inputCallbackRef} = useAutoFocusInput();
     const {environmentURL} = useEnvironment();
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
+    const getReviewWorkspaceSettingsTaskCompletion = useReviewWorkspaceSettingsTaskCompletion();
 
     const formInputs = isOAuthFlow ? [INPUT_IDS.NETSUITE_ACCOUNT_ID] : Object.values(INPUT_IDS);
 
@@ -70,7 +72,7 @@ function NetSuiteTokenInputForm({onNext, policyID, isOAuthFlow, isMigration, sho
         if (hasNetSuiteOAuthConnection(policy) || shouldUseUpdateNetSuiteTokens(policy)) {
             updateNetSuiteTokens(policyID, formValues);
         } else {
-            connectPolicyToNetSuite(policyID, formValues);
+            connectPolicyToNetSuite(policyID, formValues, getReviewWorkspaceSettingsTaskCompletion());
         }
         onNext();
     };
