@@ -4,6 +4,9 @@ import {APP_ONLY_NAVIGATION_PATHS, SHARED_NAVIGATION_PATHS, SIGN_OUT_NAVIGATION_
 
 import CONST from '@src/CONST';
 
+import fs from 'fs';
+import path from 'path';
+
 import createMock from '../utils/createMock';
 
 type NavigationOptions = {
@@ -18,6 +21,7 @@ type NavigationOptions = {
 type UserMediaPlugin = {
     cacheWillUpdate?: (options: {response: Response}) => Promise<Response | null>;
     cacheDidUpdate?: () => Promise<void>;
+    cachedResponseWillBeUsed?: (options: {cachedResponse: Response}) => Promise<Response | null>;
 };
 
 type RouteMatcher = (options: {sameOrigin: boolean; url: URL; request: {destination: string}}) => boolean;
@@ -226,7 +230,7 @@ describe('service worker navigation', () => {
         // Given the worker has both navigation and precache handlers
         // When it registers its routes
         // Then upgrades to / and /index.html reach the navigation handler before cache-first routes
-        expect(mockRegistrationOrder).toEqual(['route', 'precache', 'route']);
+        expect(mockRegistrationOrder).toEqual(['route', 'route', 'precache', 'route']);
         expect(mockNetworkOnly.mock.calls.at(0)?.[0].networkTimeoutSeconds).toBeUndefined();
 
         // And precache keeps Workbox's defaults on New Expensify's own host
@@ -833,6 +837,42 @@ describe('service worker navigation', () => {
         expect(isDenied).toBe(true);
     });
 
+    it('opens the saved app without waiting for the scripts index.html loads from other hosts', () => {
+        // Given the scripts from other hosts that index.html runs before it shows anything
+        const html = fs.readFileSync(path.resolve(__dirname, '../../web/index.html'), 'utf8');
+        const scriptURLs = [...html.matchAll(/<script(?![^>]*\s(?:async|defer))[^>]*\ssrc="(\/\/[^"]+)"/g)].map((match) => new URL(match[1], `https://${OTHER_HOST}`));
+        expect(scriptURLs).not.toHaveLength(0);
+
+        // When the page requests them
+        const isSaved = (url: URL) => mockRegisteredMatchers.some((matcher) => typeof matcher === 'function' && matcher({sameOrigin: false, url, request: {destination: 'script'}}));
+
+        // Then the worker answers with its saved copy, so a slow or unreachable host can't keep the page blank
+        expect(scriptURLs.filter((url) => !isSaved(url))).toEqual([]);
+
+        // And a failed answer is not saved, which only a readable (CORS) response can tell
+        expect(mockStaleWhileRevalidate).toHaveBeenCalledWith(expect.objectContaining({cacheName: 'ab-testing-scripts', fetchOptions: {mode: 'cors', credentials: 'omit'}}));
+
+        // And other scripts from those hosts still come from the network
+        expect(isSaved(new URL('https://cdn-4.convertexperiments.com/other.js'))).toBe(false);
+    });
+
+    it('does not use a saved A/B testing script that is more than a week old', async () => {
+        // Given saved copies that the CDN let browsers reuse until 6 days ago, until 8 days ago and for an unknown time
+        const dayInMs = 24 * 60 * 60 * 1000;
+        const createCopy = (expires: string | null) => createMock<Response>({headers: createMock<Headers>({get: (name) => (name === 'expires' ? expires : null)})});
+        const recentCopy = createCopy(new Date(Date.now() - 6 * dayInMs).toUTCString());
+        const oldCopy = createCopy(new Date(Date.now() - 8 * dayInMs).toUTCString());
+        const undatedCopy = createCopy(null);
+
+        // When the worker decides whether to answer with them
+        const plugin = mockStaleWhileRevalidate.mock.calls.find(([options]) => options.cacheName === 'ab-testing-scripts')?.[0].plugins.at(0);
+        const answers = await Promise.all([recentCopy, oldCopy, undatedCopy].map((cachedResponse) => plugin?.cachedResponseWillBeUsed?.({cachedResponse})));
+
+        // Then only the recent one is used, so an experiment that was stopped long ago can't run again
+        expect(answers.at(0)).toBe(recentCopy);
+        expect(answers.slice(1)).toEqual([null, null]);
+    });
+
     it('saves Expensify Classic paths as user media on other hosts as before', () => {
         // Given the worker on New Expensify's own host
         // When an image under a Classic asset path is requested
@@ -868,7 +908,7 @@ describe('service worker navigation', () => {
             startWorker(OTHER_HOST);
 
             // Then the media cache only expires old entries, as before the shared host existed
-            const plugins = mockStaleWhileRevalidate.mock.calls.at(0)?.[0].plugins;
+            const plugins = mockStaleWhileRevalidate.mock.calls.at(-1)?.[0].plugins;
             expect(plugins).toHaveLength(1);
             expect(plugins?.at(0)?.cacheWillUpdate).toBeUndefined();
         });

@@ -27,6 +27,8 @@ declare const self: ServiceWorkerGlobalScope;
 declare const __SHARED_PRODUCT_HOST__: string;
 
 const APP_SHELL_URL = '/index.html';
+const AB_TESTING_SCRIPTS_URL = 'https://cdn-4.convertexperiments.com/v1/js/';
+const AB_TESTING_SCRIPT_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 const USER_MEDIA_MAX_ENTRIES = 200;
 const USER_MEDIA_MAX_AGE_SECONDS = 7 * 24 * 60 * 60;
 const UPGRADE_REDIRECT_MAX_AGE_MS = 60 * 1000;
@@ -208,6 +210,27 @@ if (isSharedProductHost) {
     registerRoute(new NavigationRoute(openSharedPage, {allowlist: SHARED_NAVIGATION_PATHS, denylist: SHARED_HOST_NON_PAGE_PATHS}));
 } else {
     registerRoute(new NavigationRoute(openSavedApp, {denylist: NON_PAGE_PATHS}));
+
+    // index.html runs this script before it shows anything, and browsers may reuse it for only five minutes.
+    // The saved copy lets the saved app open without waiting for the network. The next visit gets the updated one.
+    registerRoute(
+        ({url}) => url.href.startsWith(AB_TESTING_SCRIPTS_URL),
+        new StaleWhileRevalidate({
+            cacheName: 'ab-testing-scripts',
+            // The CDN allows cross-origin reads, so a failed response can be told apart and is not saved
+            fetchOptions: {mode: 'cors', credentials: 'omit'},
+            plugins: [
+                {
+                    // An old copy may hold a stopped experiment, so the page waits for the network instead.
+                    // ExpirationPlugin can't tell its age, because browsers hide the Date header of responses from other hosts.
+                    cachedResponseWillBeUsed: async ({cachedResponse}) => {
+                        const expires = Date.parse(cachedResponse?.headers.get('expires') ?? '');
+                        return Date.now() - expires < AB_TESTING_SCRIPT_MAX_AGE_MS ? cachedResponse : null;
+                    },
+                },
+            ],
+        }),
+    );
 }
 
 // Navigation routes are registered first, so upgrades to / and /index.html bypass the precached HTML.
