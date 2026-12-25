@@ -120,6 +120,7 @@ function useReportActionsNewActionLiveTail({
         if (getIsOffline()) {
             // Offline the linked page cannot be loaded again, so leave the link without pruning that page from the cache.
             liveTailJumpRef.current = {stage: 'idle'};
+            setTreatAsNoPaginationAnchor(false);
             navigation.setParams({reportActionID: ''});
             setIsScrollToBottomEnabled(true);
             return;

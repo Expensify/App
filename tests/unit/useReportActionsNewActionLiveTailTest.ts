@@ -305,6 +305,25 @@ describe('useReportActionsNewActionLiveTail', () => {
         expect(mockPruneReportActionPages).not.toHaveBeenCalled();
     });
 
+    it('releases the anchor flag of a failed jump when the pill leaves a reopened link offline', async () => {
+        // Given a pill press whose request failed, which left the list ignoring links, and another old message linked afterwards
+        const params = buildParams({linkedReportActionID: '2'});
+        const {result, rerender} = renderHook((props: HookParams) => useReportActionsNewActionLiveTail(props), {initialProps: params});
+        act(() => result.current.requestLiveTailJump());
+        await act(() => setInitialReportActionsLoading(params.reportID, true));
+        await act(() => setInitialReportActionsLoading(params.reportID, false));
+        expect(params.setTreatAsNoPaginationAnchor).toHaveBeenLastCalledWith(true);
+        rerender({...params, linkedReportActionID: '3', treatAsNoPaginationAnchor: true});
+
+        // When the pill is pressed offline
+        const offlineStatus = jest.spyOn(NetworkState, 'getIsOffline').mockReturnValue(true);
+        act(() => result.current.requestLiveTailJump());
+        offlineStatus.mockRestore();
+
+        // Then the list follows links again, because nothing else would release the flag once the jump is given up
+        expect(params.setTreatAsNoPaginationAnchor).toHaveBeenLastCalledWith(false);
+    });
+
     it('scrolls right away and requests the newest page when there is no link to leave', async () => {
         // Given a chat without a link whose cached messages are out of date
         const params = buildParams();
