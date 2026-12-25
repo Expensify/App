@@ -1,5 +1,6 @@
 import {getApiRoot} from '@libs/ApiUtils';
 import {splitCardFeedWithDomainID} from '@libs/CardUtils';
+import {waitForReauthentication} from '@libs/Middleware/Reauthentication';
 import * as NetworkStore from '@libs/Network/NetworkStore';
 import {getObjectKeys, hasKey} from '@libs/ObjectUtils';
 import * as PolicyUtils from '@libs/PolicyUtils';
@@ -19,6 +20,13 @@ type PersonalCardBankConnection = {
     authToken: string;
     isNewDot: string;
     scrapeMinDate: string;
+};
+
+/** The parts of the bank connection window that are read or changed after it opens */
+type BankConnectionWindow = {
+    closed: boolean;
+    close: () => void;
+    location: {href: string};
 };
 
 function getCompanyCardBankConnection(policyID?: string, bankName?: string | null, feed?: CompanyCardFeedWithDomainID) {
@@ -86,4 +94,27 @@ function getPersonalCardBankConnection(bankName?: string | null) {
     return `${commandURL}partners/banks/${bank}/oauth_callback.php?${new URLSearchParams(params).toString()}`;
 }
 
-export {getCompanyCardBankConnection, getPersonalCardBankConnection};
+/**
+ * Sends the window to the bank connection URL with the current authToken in place of the one the URL was built with.
+ * The page builds the URL when it renders, so the token in it can be one that NewDot has since replaced, and the bank
+ * callback sends a request with an expired token to the Classic sign-in page.
+ */
+async function openBankConnectionURLInWindow(bankWindow: BankConnectionWindow | null, url: string): Promise<void> {
+    await waitForReauthentication();
+    if (!bankWindow || bankWindow.closed) {
+        return;
+    }
+
+    const authToken = NetworkStore.getAuthToken();
+    if (!authToken) {
+        bankWindow.close();
+        return;
+    }
+
+    const bankConnectionURL = new URL(url);
+    bankConnectionURL.searchParams.set('authToken', authToken);
+    // eslint-disable-next-line no-param-reassign -- the window was opened blank so that the browser lets it open, and this sends it to the bank
+    bankWindow.location.href = bankConnectionURL.toString();
+}
+
+export {getCompanyCardBankConnection, getPersonalCardBankConnection, openBankConnectionURLInWindow};
