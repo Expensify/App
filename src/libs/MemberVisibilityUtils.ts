@@ -81,6 +81,44 @@ function getMemberVisibilityPatches(
 }
 
 /**
+ * Returns the members who can use at least one of the items being disabled but no other enabled item, so disabling
+ * them would leave these members with nothing to choose from.
+ */
+function getMembersWithoutVisibleItems(items: Record<string, VisibilityItem> | undefined, namesToDisable: string[], memberAccountIDs: number[]): number[] {
+    const itemsToDisable = new Set(namesToDisable);
+    // Members who can use an item that stays enabled, and members who can use one being disabled. An item open to
+    // everyone covers every member, so it's tracked as a flag rather than by adding every member to a set.
+    const membersKeepingAnItem = new Set<string>();
+    const membersLosingAnItem = new Set<string>();
+    let isEveryoneLosingAnItem = false;
+
+    for (const item of Object.values(items ?? {})) {
+        if (!item.enabled) {
+            continue;
+        }
+        const isBeingDisabled = itemsToDisable.has(item.name);
+        if (!item.visibleTo) {
+            if (!isBeingDisabled) {
+                return [];
+            }
+            isEveryoneLosingAnItem = true;
+            continue;
+        }
+        const members = isBeingDisabled ? membersLosingAnItem : membersKeepingAnItem;
+        for (const [accountID, isVisible] of Object.entries(item.visibleTo)) {
+            if (isVisible) {
+                members.add(accountID);
+            }
+        }
+    }
+
+    return memberAccountIDs.filter((accountID) => {
+        const key = String(accountID);
+        return !membersKeepingAnItem.has(key) && (isEveryoneLosingAnItem || membersLosingAnItem.has(key));
+    });
+}
+
+/**
  * Returns true when both lists hold the same names, in any order, so saving one over the other changes nothing.
  */
 function hasSameNames(names: string[], otherNames: string[]): boolean {
@@ -88,5 +126,5 @@ function hasSameNames(names: string[], otherNames: string[]): boolean {
     return names.length === otherNames.length && names.every((name) => otherNameSet.has(name));
 }
 
-export {isVisibleToMember, getMemberVisibleNames, getMemberVisibilityPatches, hasSameNames};
+export {isVisibleToMember, getMemberVisibleNames, getMemberVisibilityPatches, getMembersWithoutVisibleItems, hasSameNames};
 export type {VisibleToPatches};

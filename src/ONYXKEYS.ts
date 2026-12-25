@@ -958,6 +958,9 @@ const ONYXKEYS = {
     /** Signals the UI to show the "Cannot disable category" modal when the backend rejects disabling categories some members can't do without */
     RAM_ONLY_MEMBERS_NEED_CATEGORY_MODAL: 'membersNeedCategoryModal',
 
+    /** Signals the UI to show the "Cannot disable tag" modal when the backend rejects disabling tags some members can't do without */
+    RAM_ONLY_MEMBERS_NEED_TAG_MODAL: 'membersNeedTagModal',
+
     /** Answers to sensitive DynamicForm fields, such as SSNs, carried between the pages of one visit to the form instead of saved to its draft */
     RAM_ONLY_DYNAMIC_FORM_SENSITIVE_ANSWERS: 'dynamicFormSensitiveAnswers',
 
@@ -2279,6 +2282,7 @@ type OnyxValuesMapping = {
     [ONYXKEYS.RAM_ONLY_ENABLE_GLOBAL_REIMBURSEMENTS_MODAL]: OnyxTypes.EnableGlobalReimbursementsModal;
     [ONYXKEYS.RAM_ONLY_WISE_QUOTE_REQUIRED]: OnyxTypes.WiseQuoteRequired;
     [ONYXKEYS.RAM_ONLY_MEMBERS_NEED_CATEGORY_MODAL]: OnyxTypes.MembersNeedCategoryModal;
+    [ONYXKEYS.RAM_ONLY_MEMBERS_NEED_TAG_MODAL]: OnyxTypes.MembersNeedTagModal;
     [ONYXKEYS.RAM_ONLY_DYNAMIC_FORM_SENSITIVE_ANSWERS]: OnyxTypes.DynamicFormSensitiveAnswers;
     [ONYXKEYS.IS_LOADING_BILL_WHEN_DOWNGRADE]: boolean | undefined;
     [ONYXKEYS.SHOULD_BILL_WHEN_DOWNGRADING]: boolean | undefined;

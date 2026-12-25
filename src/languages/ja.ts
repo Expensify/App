@@ -5809,6 +5809,7 @@ ${integrationName === CONST.ONBOARDING_ACCOUNTING_MAPPING.other ? 'あなたの'
             enabled: '有効',
             disabled: '無効',
             everyone: '全員',
+            andMore: ({count}: {count: number}) => `ほか ${count} 件`,
             delete: 'ワークスペースを削除',
             settings: '設定',
             categories: 'カテゴリ',
@@ -7683,7 +7684,6 @@ _詳しい手順については、[ヘルプサイトをご覧ください](${CO
                     one: '1人のメンバーが選択できるカテゴリがなくなってしまいます。該当メンバーのカテゴリの表示設定を更新してから、もう一度お試しください。',
                     other: `${count} 人のメンバーが選択できるカテゴリがなくなります。これらのメンバーのカテゴリの表示設定を更新してから、もう一度お試しください。`,
                 }),
-                andMore: ({count}: {count: number}) => `ほか ${count} 件`,
             },
         },
         moreFeatures: {
@@ -8155,6 +8155,16 @@ _詳しい手順については、[ヘルプサイトをご覧ください](${CO
             cannotDeleteOrDisableAllTags: {
                 title: 'すべてのタグを削除または無効にすることはできません',
                 description: `ワークスペースでタグが必須のため、少なくとも1つのタグは有効のままにする必要があります。`,
+            },
+            cannotDisableTagForMembers: {
+                title: ({tagName}: {tagName: string}) => `${tagName}を無効にできません`,
+                bulkTitle: 'これらのタグは無効にできません',
+                removeAccessTitle: ({tagName}: {tagName: string}) => `${tagName} へのアクセス権を削除できません`,
+                bulkRemoveAccessTitle: 'これらのタグへのアクセス権は削除できません',
+                description: ({count, tagListName}: {count: number; tagListName: string}) => ({
+                    one: `1人のメンバーが選択できる${tagListName}がなくなってしまいます。該当メンバーのタグの表示設定を更新してから、もう一度お試しください。`,
+                    other: `${count} 人のメンバーが選択できる${tagListName}がなくなります。これらのメンバーのタグの表示設定を更新してから、もう一度お試しください。`,
+                }),
             },
             cannotMakeAllTagsOptional: {
                 title: 'すべてのタグを任意にはできません',

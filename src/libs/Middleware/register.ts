@@ -5,6 +5,7 @@ import {
     DiscardStaleReadUpdates,
     DiscardStaleSearchSnapshot,
     MembersNeedCategoryError,
+    MembersNeedTagError,
     FailureTracking,
     FlagSearchTransactionWrites,
     FraudMonitoring,
@@ -75,6 +76,9 @@ function registerMiddlewares() {
 
     // Show the "Cannot disable category" modal when the backend rejects disabling categories some members can't do without.
     addMiddleware(MembersNeedCategoryError);
+
+    // Show the "Cannot disable tag" modal when the backend rejects disabling tags some members can't do without.
+    addMiddleware(MembersNeedTagError);
 
     // If an optimistic ID is not used by the server, this will update the remaining serialized requests using that optimistic ID to use the correct ID instead.
     addMiddleware(HandleUnusedOptimisticID);

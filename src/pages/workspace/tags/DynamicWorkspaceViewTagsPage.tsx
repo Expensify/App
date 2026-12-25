@@ -15,6 +15,7 @@ import useFilteredSelection from '@hooks/useFilteredSelection';
 import useLayoutSpacing from '@hooks/useLayoutSpacing';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
+import useMembersNeedTagModal from '@hooks/useMembersNeedTagModal';
 import useMobileSelectionMode from '@hooks/useMobileSelectionMode';
 import useNetwork from '@hooks/useNetwork';
 import usePermissions from '@hooks/usePermissions';
@@ -37,8 +38,10 @@ import {isDisablingOrDeletingLastEnabledTag} from '@libs/OptionsListUtils';
 import {
     getCleanedTagName,
     getCountOfEnabledTagsOfList,
+    getMembersWithoutVisibleTags,
     getTagListEntryByOrderWeight,
     hasDependentTags as hasDependentTagsPolicyUtils,
+    isControlPolicy,
     isMultiLevelTags as isMultiLevelTagsPolicyUtils,
 } from '@libs/PolicyUtils';
 
@@ -90,6 +93,7 @@ function DynamicWorkspaceViewTagsPage({route}: DynamicWorkspaceViewTagsProps) {
     const hasDependentTags = hasDependentTagsPolicyUtils(policy, policyTags);
     const isMultiLevelTags = isMultiLevelTagsPolicyUtils(policyTags);
     const {canWrite: canWriteTags, showReadOnlyModal} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.TAGS);
+    const {policyMemberAccountIDs, showMembersNeedTagModal} = useMembersNeedTagModal(policyID);
     const isQuickSettingsFlow = route.name === SCREENS.SETTINGS_TAGS.DYNAMIC_SETTINGS_TAG_LIST_VIEW;
     const backPath = useDynamicBackPath(isQuickSettingsFlow ? DYNAMIC_ROUTES.SETTINGS_TAG_LIST_VIEW.path : DYNAMIC_ROUTES.WORKSPACE_TAG_LIST_VIEW.path);
     const fetchTags = () => {
@@ -168,6 +172,14 @@ function DynamicWorkspaceViewTagsPage({route}: DynamicWorkspaceViewTagsProps) {
                     });
                     return;
                 }
+                // Only Control supports tag visibility per member, and enabling a tag never leaves anyone without one.
+                if (!enabled && isControlPolicy(policy)) {
+                    const membersWithoutVisibleTags = getMembersWithoutVisibleTags(currentPolicyTag, [tag.name], policyMemberAccountIDs);
+                    if (membersWithoutVisibleTags.length > 0) {
+                        showMembersNeedTagModal(membersWithoutVisibleTags, [tag.name], currentTagListName);
+                        return;
+                    }
+                }
                 updateWorkspaceTagEnabled(enabled, tag.name);
             },
             onClose: () =>
@@ -245,20 +257,28 @@ function DynamicWorkspaceViewTagsPage({route}: DynamicWorkspaceViewTagsProps) {
 
         if (enabledTagCount > 0) {
             const selectedTagsObject = selectedTags.map((key) => currentPolicyTag?.tags[key]);
+            const isDisablingLastEnabledTag = isDisablingOrDeletingLastEnabledTag(currentPolicyTag, selectedTagsObject);
+            const tagNamesToDisable = Object.keys(tagsToDisable);
+            // Only Control supports tag visibility per member; an empty list skips this guard and keeps the normal focus restoration.
+            const membersWithoutVisibleTags = isControlPolicy(policy) ? getMembersWithoutVisibleTags(currentPolicyTag, tagNamesToDisable, policyMemberAccountIDs) : [];
             options.push({
                 icon: icons.Close,
                 text: translate(enabledTagCount === 1 ? 'workspace.tags.disableTag' : 'workspace.tags.disableTags'),
                 value: CONST.POLICY.BULK_ACTION_TYPES.DISABLE,
                 sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.TAGS.VIEW_TAGS_BULK_ACTIONS.DISABLE,
-                shouldSkipFocusRestore: isDisablingOrDeletingLastEnabledTag(currentPolicyTag, selectedTagsObject),
+                shouldSkipFocusRestore: isDisablingLastEnabledTag || membersWithoutVisibleTags.length > 0,
                 onSelected: () => {
-                    if (isDisablingOrDeletingLastEnabledTag(currentPolicyTag, selectedTagsObject)) {
+                    if (isDisablingLastEnabledTag) {
                         showConfirmModal({
                             title: translate('workspace.tags.cannotDeleteOrDisableAllTags.title'),
                             prompt: translate('workspace.tags.cannotDeleteOrDisableAllTags.description'),
                             confirmText: translate('common.buttonConfirm'),
                             shouldShowCancelButton: false,
                         });
+                        return;
+                    }
+                    if (membersWithoutVisibleTags.length > 0) {
+                        showMembersNeedTagModal(membersWithoutVisibleTags, tagNamesToDisable, currentTagListName);
                         return;
                     }
                     setSelectedTags([]);

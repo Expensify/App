@@ -19,6 +19,7 @@ import useEnvironment from '@hooks/useEnvironment';
 import useLayoutSpacing from '@hooks/useLayoutSpacing';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
+import useMembersNeedTagModal from '@hooks/useMembersNeedTagModal';
 import useMobileSelectionMode from '@hooks/useMobileSelectionMode';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
@@ -59,6 +60,7 @@ import {
     getCleanedTagName,
     getConnectedIntegration,
     getCountOfEnabledTagsOfList,
+    getMembersWithoutVisibleTags,
     getTagApproverRule,
     getTagLists,
     hasAccountingConnections as hasAccountingConnectionsPolicyUtils,
@@ -131,6 +133,7 @@ function WorkspaceTagsPage({route}: WorkspaceTagsPageProps) {
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['Gear', 'Table', 'Download', 'Plus', 'Trashcan', 'Close', 'Trashcan', 'Checkmark']);
     const buildDynamicRoute = useScreenBoundDynamicRoute();
     const {canWrite: canWriteTags, showReadOnlyModal} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.TAGS);
+    const {policyMemberAccountIDs, showMembersNeedTagModal} = useMembersNeedTagModal(policyID);
     const fetchTags = () => {
         openPolicyTagsPage(policyID);
     };
@@ -287,6 +290,16 @@ function WorkspaceTagsPage({route}: WorkspaceTagsPageProps) {
         if (isDisablingOrDeletingLastEnabledTag(policyTagLists.at(0), [tag])) {
             showAllTagsDisabledWarning();
             return;
+        }
+
+        // Only Control supports tag visibility per member, and enabling a tag never leaves anyone without one.
+        if (!enabled && isControlPolicy(policy)) {
+            const tagList = policyTagLists.at(0);
+            const membersWithoutVisibleTags = getMembersWithoutVisibleTags(tagList, [tag.name], policyMemberAccountIDs);
+            if (membersWithoutVisibleTags.length > 0) {
+                showMembersNeedTagModal(membersWithoutVisibleTags, [tag.name], tagList?.name ?? '');
+                return;
+            }
         }
 
         updateWorkspaceTagEnabled(enabled, tag.name);
@@ -606,20 +619,28 @@ function WorkspaceTagsPage({route}: WorkspaceTagsPageProps) {
         }
 
         if (enabledTagCount > 0 && !isMultiLevelTags) {
+            const isDisablingLastEnabledTag = isDisablingOrDeletingLastEnabledTag(policyTagLists.at(0), selectedTagsObject);
+            const tagNamesToDisable = Object.keys(tagsToDisable);
+            // Only Control supports tag visibility per member; an empty list skips this guard and keeps the normal focus restoration.
+            const membersWithoutVisibleTags = isControlPolicy(policy) ? getMembersWithoutVisibleTags(policyTagLists.at(0), tagNamesToDisable, policyMemberAccountIDs) : [];
             options.push({
                 icon: expensifyIcons.Close,
                 text: translate(enabledTagCount === 1 ? 'workspace.tags.disableTag' : 'workspace.tags.disableTags'),
                 value: CONST.POLICY.BULK_ACTION_TYPES.DISABLE,
                 sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.TAGS.BULK_ACTIONS.DISABLE,
-                shouldSkipFocusRestore: isDisablingOrDeletingLastEnabledTag(policyTagLists.at(0), selectedTagsObject),
+                shouldSkipFocusRestore: isDisablingLastEnabledTag || membersWithoutVisibleTags.length > 0,
                 onSelected: () => {
-                    if (isDisablingOrDeletingLastEnabledTag(policyTagLists.at(0), selectedTagsObject)) {
+                    if (isDisablingLastEnabledTag) {
                         showConfirmModal({
                             title: translate('workspace.tags.cannotDeleteOrDisableAllTags.title'),
                             prompt: translate('workspace.tags.cannotDeleteOrDisableAllTags.description'),
                             confirmText: translate('common.buttonConfirm'),
                             shouldShowCancelButton: false,
                         });
+                        return;
+                    }
+                    if (membersWithoutVisibleTags.length > 0) {
+                        showMembersNeedTagModal(membersWithoutVisibleTags, tagNamesToDisable, policyTagLists.at(0)?.name ?? '');
                         return;
                     }
                     clearTableSelection();

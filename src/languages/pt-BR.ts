@@ -5859,6 +5859,7 @@ ${amount} para ${merchant} - ${date}`,
             enabled: 'Ativado',
             disabled: 'Desativado',
             everyone: 'Todos',
+            andMore: ({count}: {count: number}) => `e mais ${count}`,
             delete: 'Excluir workspace',
             settings: 'Configurações',
             categories: 'Categorias',
@@ -7781,7 +7782,6 @@ _Para instruções mais detalhadas, [visite nossa central de ajuda](${CONST.NETS
                     one: '1 membro ficaria sem categorias para escolher. Atualize a visibilidade das categorias dele e tente novamente:',
                     other: `${count} membros ficariam sem categorias para escolher. Atualize a visibilidade das categorias para eles e tente novamente:`,
                 }),
-                andMore: ({count}: {count: number}) => `e mais ${count}`,
             },
         },
         moreFeatures: {
@@ -8265,6 +8265,16 @@ _Para instruções mais detalhadas, [visite nossa central de ajuda](${CONST.NETS
             cannotDeleteOrDisableAllTags: {
                 title: 'Não é possível excluir ou desativar todas as tags',
                 description: `Pelo menos uma etiqueta deve permanecer ativada porque seu workspace exige etiquetas.`,
+            },
+            cannotDisableTagForMembers: {
+                title: ({tagName}: {tagName: string}) => `Não é possível desativar ${tagName}`,
+                bulkTitle: 'Não é possível desativar estas tags',
+                removeAccessTitle: ({tagName}: {tagName: string}) => `Não é possível remover o acesso a ${tagName}`,
+                bulkRemoveAccessTitle: 'Não é possível remover o acesso a essas tags',
+                description: ({count, tagListName}: {count: number; tagListName: string}) => ({
+                    one: `1 membro ficaria sem ${tagListName} para escolher. Atualize a visibilidade das tags dele e tente novamente:`,
+                    other: `${count} membros ficariam sem ${tagListName} para escolher. Atualize a visibilidade das tags para eles e tente novamente:`,
+                }),
             },
             cannotMakeAllTagsOptional: {
                 title: 'Não é possível tornar todas as tags opcionais',

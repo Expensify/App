@@ -5953,6 +5953,7 @@ ${amount} dla ${merchant} - ${date}`,
             enabled: 'Włączone',
             disabled: 'Wyłączone',
             everyone: 'Wszyscy',
+            andMore: ({count}: {count: number}) => `i jeszcze ${count}`,
             delete: 'Usuń przestrzeń roboczą',
             settings: 'Ustawienia',
             categories: 'Kategorie',
@@ -7863,7 +7864,6 @@ _Aby uzyskać bardziej szczegółowe instrukcje, [odwiedź naszą stronę pomocy
                     one: '1 członek nie miałby żadnych kategorii do wyboru. Zaktualizuj widoczność kategorii dla tej osoby, a potem spróbuj ponownie:',
                     other: `${count} członków nie będzie miało żadnych kategorii do wyboru. Zaktualizuj widoczność ich kategorii, a potem spróbuj ponownie:`,
                 }),
-                andMore: ({count}: {count: number}) => `i jeszcze ${count}`,
             },
         },
         moreFeatures: {
@@ -8345,6 +8345,16 @@ _Aby uzyskać bardziej szczegółowe instrukcje, [odwiedź naszą stronę pomocy
             cannotDeleteOrDisableAllTags: {
                 title: 'Nie można usunąć ani wyłączyć wszystkich tagów',
                 description: `Co najmniej jeden znacznik musi pozostać włączony, ponieważ Twoje środowisko pracy wymaga znaczników.`,
+            },
+            cannotDisableTagForMembers: {
+                title: ({tagName}: {tagName: string}) => `Nie można wyłączyć ${tagName}`,
+                bulkTitle: 'Nie można wyłączyć tych tagów',
+                removeAccessTitle: ({tagName}: {tagName: string}) => `Nie można usunąć dostępu do ${tagName}`,
+                bulkRemoveAccessTitle: 'Nie można usunąć dostępu do tych tagów',
+                description: ({count, tagListName}: {count: number; tagListName: string}) => ({
+                    one: `1 członek nie miałby żadnych opcji z listy ${tagListName} do wyboru. Zaktualizuj widoczność tagów dla tej osoby, a potem spróbuj ponownie:`,
+                    other: `${count} członków nie będzie miało żadnych opcji z listy ${tagListName} do wyboru. Zaktualizuj widoczność ich tagów, a potem spróbuj ponownie:`,
+                }),
             },
             cannotMakeAllTagsOptional: {
                 title: 'Nie można ustawić wszystkich tagów jako opcjonalnych',

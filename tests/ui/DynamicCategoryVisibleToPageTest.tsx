@@ -159,6 +159,30 @@ describe('DynamicCategoryVisibleToPage', () => {
         await waitForBatchedUpdatesWithAct();
     });
 
+    it('blocks removing a member from the only category even when no category is restricted yet', async () => {
+        // Given a workspace whose only category is Fees, open to everyone, so no restriction exists before this save
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policy.id}`, {Fees: {name: 'Fees', enabled: true, visibleTo: null}});
+        });
+        const {unmount} = renderPage({policyID: policy.id, categoryName: 'Fees'});
+        await waitForBatchedUpdatesWithAct();
+        expect(await screen.findByText('Bob User')).toBeOnTheScreen();
+
+        // When the admin unchecks only Bob and saves
+        fireEvent.press(screen.getByText('Bob User'));
+        fireEvent.press(screen.getByText('Save'));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the remove-access modal stops the save, since this restriction would leave Bob with no category, and
+        // Fees stays open to everyone
+        expect(await screen.findByText('Can’t remove access to Fees')).toBeOnTheScreen();
+        const categories = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policy.id}`);
+        expect(categories?.Fees?.visibleTo).toBeUndefined();
+
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
     it('restricts the category to the checked members when every removed member keeps another category', async () => {
         // Given the Fees "Visible to" page, where Carol can still use Meals
         mockFetch.pause();

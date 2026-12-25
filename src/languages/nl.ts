@@ -5858,6 +5858,7 @@ ${amount} voor ${merchant} - ${date}`,
             enabled: 'Ingeschakeld',
             disabled: 'Uitgeschakeld',
             everyone: 'Iedereen',
+            andMore: ({count}: {count: number}) => `en nog ${count} andere`,
             delete: 'Werkruimte verwijderen',
             settings: 'Instellingen',
             categories: 'Categorieën',
@@ -7776,7 +7777,6 @@ _Voor meer gedetailleerde instructies, [bezoek onze help-site](${CONST.NETSUITE_
                     one: '1 lid zou geen categorieën meer hebben om uit te kiezen. Werk de zichtbaarheid van diens categorieën bij en probeer het opnieuw:',
                     other: `${count} leden zouden geen categorieën meer hebben om uit te kiezen. Werk hun categoriezichtbaarheid bij en probeer het daarna opnieuw:`,
                 }),
-                andMore: ({count}: {count: number}) => `en nog ${count} andere`,
             },
         },
         moreFeatures: {
@@ -8256,6 +8256,16 @@ _Voor meer gedetailleerde instructies, [bezoek onze help-site](${CONST.NETSUITE_
             cannotDeleteOrDisableAllTags: {
                 title: 'Kan niet alle labels verwijderen of uitschakelen',
                 description: `Er moet ten minste één tag ingeschakeld blijven omdat je workspace tags vereist.`,
+            },
+            cannotDisableTagForMembers: {
+                title: ({tagName}: {tagName: string}) => `Kan ${tagName} niet uitschakelen`,
+                bulkTitle: 'Deze tags kunnen niet worden uitgeschakeld',
+                removeAccessTitle: ({tagName}: {tagName: string}) => `Toegang tot ${tagName} kan niet worden verwijderd`,
+                bulkRemoveAccessTitle: 'Toegang tot deze tags kan niet worden verwijderd',
+                description: ({count, tagListName}: {count: number; tagListName: string}) => ({
+                    one: `1 lid zou geen ${tagListName} meer hebben om uit te kiezen. Werk de zichtbaarheid van diens tags bij en probeer het opnieuw:`,
+                    other: `${count} leden zouden geen ${tagListName} meer hebben om uit te kiezen. Werk hun tagzichtbaarheid bij en probeer het daarna opnieuw:`,
+                }),
             },
             cannotMakeAllTagsOptional: {
                 title: 'Kan niet alle tags optioneel maken',

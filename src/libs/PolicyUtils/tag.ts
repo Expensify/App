@@ -2,7 +2,7 @@
  * Helpers for a policy's tags: tag-list lookup, parent-tag matching for dependent tags, tag names, and GL codes.
  * Extracted from PolicyUtils/index.ts to keep that file smaller.
  */
-import {getMemberVisibleNames, isVisibleToMember} from '@libs/MemberVisibilityUtils';
+import {getMembersWithoutVisibleItems, getMemberVisibleNames, isVisibleToMember} from '@libs/MemberVisibilityUtils';
 import getTagArrayFromName from '@libs/TransactionUtils/getTagArrayFromName';
 
 import CONST from '@src/CONST';
@@ -319,6 +319,24 @@ function getMemberVisibleTagNames(policyTagList: ValueOf<PolicyTagLists> | undef
 }
 
 /**
+ * Returns the members who can use at least one of the tags being disabled but no other enabled tag of the same list,
+ * so disabling them would leave these members with no tag to choose from there. Each list is checked on its own: a
+ * member who keeps a Project tag still needs a Department tag.
+ *
+ * Only for disabling tags. When no enabled tag in the list is restricted, disabling affects every member the same way,
+ * so nobody is returned and the required-tag checks decide whether the last tags can go. Removing members' access to
+ * a tag open to everyone does leave them behind, so that check calls getMembersWithoutVisibleItems directly.
+ */
+function getMembersWithoutVisibleTags(policyTagList: ValueOf<PolicyTagLists> | undefined, tagNamesToDisable: string[], memberAccountIDs: number[]): number[] {
+    const tags = policyTagList?.tags;
+    const hasRestrictedTag = Object.values(tags ?? {}).some((tag) => tag.enabled && !!tag.visibleTo);
+    if (!hasRestrictedTag) {
+        return [];
+    }
+    return getMembersWithoutVisibleItems(tags, tagNamesToDisable, memberAccountIDs);
+}
+
+/**
  * Returns the tag lists whose visibility can be set per member, in orderWeight order. Visibility isn't supported for
  * dependent tags, so there are none then, and a list with no enabled tag has nothing to restrict.
  */
@@ -432,6 +450,7 @@ export {
     getCountOfEnabledTagsOfList,
     isTagVisibleToMember,
     getMemberVisibleTagNames,
+    getMembersWithoutVisibleTags,
     getTagVisibilityLists,
     getTagVisibilityFieldKey,
     getCountOfRequiredTagLists,

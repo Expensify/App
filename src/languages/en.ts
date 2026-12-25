@@ -6191,6 +6191,7 @@ const translations = {
             enabled: 'Enabled',
             disabled: 'Disabled',
             everyone: 'Everyone',
+            andMore: ({count}: {count: number}) => `and ${count} more`,
             delete: 'Delete workspace',
             settings: 'Settings',
             categories: 'Categories',
@@ -8783,7 +8784,6 @@ const translations = {
                     one: '1 member would be left with no categories to choose from. Update their category visibility, then try again:',
                     other: `${count} members would be left with no categories to choose from. Update their category visibility, then try again:`,
                 }),
-                andMore: ({count}: {count: number}) => `and ${count} more`,
             },
         },
         moreFeatures: {
@@ -9279,6 +9279,16 @@ const translations = {
             cannotDeleteOrDisableAllTags: {
                 title: 'Cannot delete or disable all tags',
                 description: `At least one tag must remain enabled because your workspace requires tags.`,
+            },
+            cannotDisableTagForMembers: {
+                title: ({tagName}: {tagName: string}) => `Can’t disable ${tagName}`,
+                bulkTitle: 'Can’t disable these tags',
+                removeAccessTitle: ({tagName}: {tagName: string}) => `Can’t remove access to ${tagName}`,
+                bulkRemoveAccessTitle: 'Can’t remove access to these tags',
+                description: ({count, tagListName}: {count: number; tagListName: string}) => ({
+                    one: `1 member would be left with no ${tagListName} to choose from. Update their tag visibility, then try again:`,
+                    other: `${count} members would be left with no ${tagListName} to choose from. Update their tag visibility, then try again:`,
+                }),
             },
             cannotMakeAllTagsOptional: {
                 title: 'Cannot make all tags optional',
