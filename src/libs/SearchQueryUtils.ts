@@ -2461,7 +2461,9 @@ function buildFilterFormValuesFromQuery(
         if (filterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.KEYWORD) {
             filtersForm[filterKey] = filterValues
                 ?.map((filter) => {
-                    if (filter.includes(' ')) {
+                    // A short report reference is quoted too, since the parser reads a bare one in an expense search as a report filter,
+                    // and the form can switch the search to expenses before it is saved
+                    if (filter.includes(' ') || isKeywordReadAsReportID(filter, CONST.SEARCH.DATA_TYPES.EXPENSE)) {
                         return `"${filter}"`;
                     }
                     return filter;

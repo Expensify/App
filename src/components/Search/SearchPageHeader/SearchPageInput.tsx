@@ -40,7 +40,10 @@ function SearchPageInput({queryJSON, onFocus}: SearchPageInputProps) {
     const [textInputValue, setTextInputValue] = useState('');
 
     const keywordFilters = queryJSON.flatFilters.find((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.KEYWORD)?.filters ?? [];
-    const keywordQuery = getKeywordQueryForSearchInput(keywordFilters.map((keyword) => keyword.value.toString()));
+    const keywordQuery = getKeywordQueryForSearchInput(
+        keywordFilters.map((keyword) => keyword.value.toString()),
+        queryJSON.type,
+    );
     const [prevKeywordQuery, setPrevKeywordQuery] = useState('');
 
     if (keywordQuery !== prevKeywordQuery) {

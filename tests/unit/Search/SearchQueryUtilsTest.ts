@@ -121,6 +121,28 @@ describe('hidden unresolved rejection filter', () => {
         expect(buildSearchQueryJSON(expensesQuery)?.flatFilters).toEqual(expect.arrayContaining(queryJSON.flatFilters));
     });
 
+    it.each([CONST.SEARCH.DATA_TYPES.EXPENSE, CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT])(
+        'keeps a short report reference keyword a keyword when a %s search is saved as an expense search from the advanced filters',
+        (type) => {
+            // Given a search for a short report reference as text
+            const queryJSON = buildSearchQueryJSON(`type:${type} keyword:R00321AGdhZN`);
+            if (!queryJSON) {
+                throw new Error('Expected the keyword search to parse');
+            }
+
+            // When the advanced filters open with it and are saved as an expense search
+            const form = buildFilterFormValuesFromQuery(queryJSON, {}, {}, {}, {}, {}, {});
+            const query = buildQueryStringFromFilterFormValues({...form, type: CONST.SEARCH.DATA_TYPES.EXPENSE});
+
+            // Then the keyword field quotes the reference, because the parser reads a bare one in an expense search as a report filter, and it stays a keyword
+            expect(form.keyword).toBe('"R00321AGdhZN"');
+            expect(buildSearchQueryJSON(query)?.flatFilters).toContainEqual({
+                key: CONST.SEARCH.SYNTAX_FILTER_KEYS.KEYWORD,
+                filters: [{operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, value: 'R00321AGdhZN'}],
+            });
+        },
+    );
+
     it.each(['declinedUnresolved:yes', '-declinedUnresolved:no'])('preserves %s when another filter is edited', (predicate) => {
         // Given an internal suggested-search predicate, not ordinary keyword text
         const queryJSON = buildSearchQueryJSON(`type:expense ${predicate}`);
@@ -7183,7 +7205,7 @@ describe('SearchQueryUtils', () => {
             const keywordFilter = resultQueryJSON?.flatFilters.find((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.KEYWORD);
 
             expect(keywordFilter?.filters.map((filter) => filter.value)).toEqual(['coffee shop']);
-            expect(getKeywordQueryForSearchInput(keywordFilter?.filters.map((filter) => filter.value.toString()) ?? [])).toBe('"coffee shop"');
+            expect(getKeywordQueryForSearchInput(keywordFilter?.filters.map((filter) => filter.value.toString()) ?? [], CONST.SEARCH.DATA_TYPES.EXPENSE)).toBe('"coffee shop"');
         });
 
         it.each([
@@ -7205,7 +7227,7 @@ describe('SearchQueryUtils', () => {
 
             expect(keywordFilter?.filters.map((filter) => filter.value)).toEqual(expectedKeywords);
 
-            const displayedKeyword = getKeywordQueryForSearchInput(keywordFilter?.filters.map((filter) => filter.value.toString()) ?? []);
+            const displayedKeyword = getKeywordQueryForSearchInput(keywordFilter?.filters.map((filter) => filter.value.toString()) ?? [], CONST.SEARCH.DATA_TYPES.EXPENSE);
             const resubmittedResult = resultQueryJSON ? getQueryWithUpdatedValues(getKeywordQueryWithCurrentSearchContext(displayedKeyword, resultQueryJSON)) : undefined;
             const resubmittedKeywordFilter = buildSearchQueryJSON(resubmittedResult ?? '')?.flatFilters.find((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.KEYWORD);
             expect(resubmittedKeywordFilter?.filters).toEqual(keywordFilter?.filters);
@@ -7242,13 +7264,33 @@ describe('SearchQueryUtils', () => {
 
             expect(keywordFilter?.filters.map((filter) => filter.value)).toEqual(expectedKeywords);
 
-            const displayedKeyword = getKeywordQueryForSearchInput(keywordFilter?.filters.map((filter) => filter.value.toString()) ?? []);
+            const displayedKeyword = getKeywordQueryForSearchInput(keywordFilter?.filters.map((filter) => filter.value.toString()) ?? [], CONST.SEARCH.DATA_TYPES.EXPENSE);
             if (keyword === '"foo bar') {
                 expect(displayedKeyword).toBe(keyword);
             }
             const resubmittedResult = resultQueryJSON ? getQueryWithUpdatedValues(getKeywordQueryWithCurrentSearchContext(displayedKeyword, resultQueryJSON)) : undefined;
             const resubmittedKeywordFilter = buildSearchQueryJSON(resubmittedResult ?? '')?.flatFilters.find((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.KEYWORD);
             expect(resubmittedKeywordFilter?.filters).toEqual(keywordFilter?.filters);
+        });
+
+        it.each([
+            {type: CONST.SEARCH.DATA_TYPES.EXPENSE, expectedDisplayedKeyword: '"R00321AGdhZN"'},
+            {type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, expectedDisplayedKeyword: 'R00321AGdhZN'},
+        ])('should keep a short report reference keyword a keyword when a $type search is submitted again from the search box', ({type, expectedDisplayedKeyword}) => {
+            // Given a search for a short report reference as text
+            const queryJSON = buildSearchQueryJSON(`type:${type} keyword:R00321AGdhZN`);
+            if (!queryJSON) {
+                throw new Error('Expected queryJSON to be defined');
+            }
+            const keywordFilter = queryJSON.flatFilters.find((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.KEYWORD);
+
+            // When the search box shows the keyword and the user submits it again without edits
+            const displayedKeyword = getKeywordQueryForSearchInput(keywordFilter?.filters.map((filter) => filter.value.toString()) ?? [], queryJSON.type);
+            const resubmittedQueryJSON = buildSearchQueryJSON(getQueryWithUpdatedValues(getKeywordQueryWithCurrentSearchContext(displayedKeyword, queryJSON)) ?? '');
+
+            // Then an expense search shows it in quotes, because the parser reads a bare reference there as a report filter, and it stays a keyword
+            expect(displayedKeyword).toBe(expectedDisplayedKeyword);
+            expect(resubmittedQueryJSON?.flatFilters).toEqual(queryJSON.flatFilters);
         });
 
         it('should keep a complete quoted keyword as one phrase', () => {
@@ -7261,11 +7303,11 @@ describe('SearchQueryUtils', () => {
             const keywordFilter = buildSearchQueryJSON(result ?? '')?.flatFilters.find((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.KEYWORD);
 
             expect(keywordFilter?.filters.map((filter) => filter.value)).toEqual(['foo bar']);
-            expect(getKeywordQueryForSearchInput(keywordFilter?.filters.map((filter) => filter.value.toString()) ?? [])).toBe('"foo bar"');
+            expect(getKeywordQueryForSearchInput(keywordFilter?.filters.map((filter) => filter.value.toString()) ?? [], CONST.SEARCH.DATA_TYPES.EXPENSE)).toBe('"foo bar"');
         });
 
         it('should keep an escaped opening quote when a later quoted keyword could close it', () => {
-            expect(getKeywordQueryForSearchInput(['"foo', 'bar,baz'])).toBe(String.raw`\"foo "bar,baz"`);
+            expect(getKeywordQueryForSearchInput(['"foo', 'bar,baz'], CONST.SEARCH.DATA_TYPES.EXPENSE)).toBe(String.raw`\"foo "bar,baz"`);
         });
 
         it('should preserve backslashes in filter-like keyword text across submissions', () => {

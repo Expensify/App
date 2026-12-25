@@ -32,22 +32,9 @@ function getExcludedViolationsSegment(excludedViolations: readonly string[] | un
     return excludedViolations?.length ? `${CONST.SEARCH.SYNTAX_ROOT_KEYS.EXCLUDED_VIOLATIONS}:${excludedViolations.map((name) => sanitizeFilterValue(name)).join(',')}` : '';
 }
 
-/** Writes the keywords of a search back as the text of the search box */
-function getKeywordQueryForSearchInput(keywords: string[]) {
-    const keywordQuery = keywords.map(sanitizeSearchValue).join(' ');
-
-    // An unmatched opening quote is a literal keyword character, not a phrase delimiter.
-    // Show it as entered only when there is no later quote that could close it on resubmission.
-    if (keywords.at(0)?.startsWith('"') && keywordQuery.startsWith('\\"') && !keywordQuery.slice(2).includes('"')) {
-        return keywordQuery.slice(1);
-    }
-
-    return keywordQuery;
-}
-
 /**
  * The parser turns a bare short report reference in an expense search into a `reportID` filter, so a keyword with that
- * value has to keep its `keyword:` prefix to still be a keyword search after the query is saved and parsed again.
+ * value has to be written with a `keyword:` prefix or in quotes to still be a keyword search when it is parsed again.
  */
 function isKeywordReadAsReportID(keyword: string, searchType: SearchQueryJSON['type'] | undefined) {
     return (
@@ -56,6 +43,22 @@ function isKeywordReadAsReportID(keyword: string, searchType: SearchQueryJSON['t
         CONST.SEARCH.SHORT_REPORT_REFERENCE_REGEX.test(keyword) &&
         keyword !== CONST.SEARCH.UNREPORTED_SHORT_REPORT_REFERENCE
     );
+}
+
+/**
+ * Writes the keywords of a search back as the text of the search box. In an expense search, a short report reference
+ * is quoted, since the box reads a bare one as a report filter when the search is submitted again.
+ */
+function getKeywordQueryForSearchInput(keywords: string[], searchType: SearchQueryJSON['type'] | undefined) {
+    const keywordQuery = keywords.map((keyword) => (isKeywordReadAsReportID(keyword, searchType) ? `"${keyword}"` : sanitizeSearchValue(keyword))).join(' ');
+
+    // An unmatched opening quote is a literal keyword character, not a phrase delimiter.
+    // Show it as entered only when there is no later quote that could close it on resubmission.
+    if (keywords.at(0)?.startsWith('"') && keywordQuery.startsWith('\\"') && !keywordQuery.slice(2).includes('"')) {
+        return keywordQuery.slice(1);
+    }
+
+    return keywordQuery;
 }
 
 export {getExcludedViolationsSegment, getKeywordQueryForSearchInput, isKeywordReadAsReportID, sanitizeFilterValue, sanitizeSearchValue, sanitizeTagParentValue};
