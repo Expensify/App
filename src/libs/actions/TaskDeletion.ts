@@ -75,7 +75,7 @@ function deleteTask(
     hasOutstandingChildTask: boolean,
     parentReportAction: OnyxEntry<ReportAction>,
     conciergeReportID: string | undefined,
-    delegateEmail: string | undefined,
+    delegateAccountID: number | undefined,
     reportActions: OnyxEntry<OnyxTypes.ReportActions>,
     {ancestors = [], shouldNavigateBack = true, lastAccessedReportID}: DeleteTaskOptions = {},
 ) {
@@ -83,7 +83,7 @@ function deleteTask(
         return;
     }
     const message = `deleted task: ${report.reportName}`;
-    const optimisticCancelReportAction = buildOptimisticTaskReportAction(report.reportID, CONST.REPORT.ACTIONS.TYPE.TASK_CANCELLED, delegateEmail, message);
+    const optimisticCancelReportAction = buildOptimisticTaskReportAction(report.reportID, CONST.REPORT.ACTIONS.TYPE.TASK_CANCELLED, delegateAccountID, message);
     const optimisticReportActionID = optimisticCancelReportAction.reportActionID;
     const canUserPerformWriteAction = canUserPerformWriteActionReportUtils(report, isReportArchived);
 

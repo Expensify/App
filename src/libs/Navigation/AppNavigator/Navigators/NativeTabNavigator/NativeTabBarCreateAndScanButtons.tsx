@@ -12,6 +12,10 @@ import CreateMenuPopover from '@pages/inbox/sidebar/FABPopoverContent/CreateMenu
 import FABButtons from '@pages/inbox/sidebar/FABPopoverContent/FABButtons';
 import useCreateMenuVisibility from '@pages/inbox/sidebar/FABPopoverContent/useCreateMenuVisibility';
 
+import type {WebElement} from '@src/types/utils/PlatformTypes';
+
+import type {ComponentRef} from 'react';
+
 import React, {useRef} from 'react';
 import {View} from 'react-native';
 
@@ -22,7 +26,7 @@ import VerticalBarActionItems from './VerticalBarActionItems';
 function NativeTabBarCreateAndScanButtons() {
     const styles = useThemeStyles();
     const isTabBarVertical = useHasVerticalBar();
-    const createButtonRef = useRef<HTMLDivElement>(null);
+    const createButtonRef = useRef<ComponentRef<typeof View> | WebElement<HTMLDivElement>>(null);
     const {isCreateMenuActive, isCreateMenuVisible, hideCreateMenu, toggleCreateMenu} = useCreateMenuVisibility(useNativeTabBarCreateMenuState());
     // Kept here rather than in the bar items, which mount again on each turn or fold. Mounting under a transparent modal,
     // they would take the tabs for covered, because their screen has no focus then.
