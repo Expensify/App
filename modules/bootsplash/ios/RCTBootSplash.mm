@@ -1,4 +1,4 @@
-#import "RCTBootSplash.h"
+#import <ExpensifyBootSplash/RCTBootSplash.h>
 
 #import <QuartzCore/QuartzCore.h>
 #import <RNBootSplashSpec/RNBootSplashSpec.h>
