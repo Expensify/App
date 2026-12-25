@@ -157,6 +157,15 @@ function SearchMergeReports() {
     const selectedPolicy = allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${reportItems.at(0)?.policyID}`];
     const hasReportFieldMismatch = reportItems.length > 1 && !doReportsHaveMatchingReportFieldValues(reportItems, selectedPolicy);
 
+    const hasTooManyReports = reportItems.length > CONST.REPORT.MAX_REPORTS_TO_MERGE;
+
+    let mergeErrorMessage = '';
+    if (hasTooManyReports) {
+        mergeErrorMessage = translate('search.mergeReports.tooManyReports');
+    } else if (hasReportFieldMismatch) {
+        mergeErrorMessage = translate('search.mergeReports.reportFieldsMismatch');
+    }
+
     // Ensure `allReports` and `allReportActions` are fully hydrated before merging reports.
     const isValidForMerge =
         !!allReports &&
@@ -165,6 +174,7 @@ function SearchMergeReports() {
         !!destinationReport &&
         sourceReportIDs.length > 0 &&
         reportItems.length === selectedReportIDs?.length &&
+        !hasTooManyReports &&
         !hasReportFieldMismatch &&
         canMergeReports(
             reportItems,
@@ -276,9 +286,9 @@ function SearchMergeReports() {
                                 sentryLabel={CONST.SENTRY_LABEL.SEARCH.MERGE_REPORTS_CONFIRM_BUTTON}
                                 buttonText={translate('common.confirm')}
                                 onSubmit={mergeSelectedReports}
-                                message={hasReportFieldMismatch ? translate('search.mergeReports.reportFieldsMismatch') : ''}
+                                message={mergeErrorMessage}
                                 isMessageHtml
-                                isAlertVisible={hasReportFieldMismatch}
+                                isAlertVisible={!!mergeErrorMessage}
                                 isDisabled={!isValidForMerge}
                                 enabledWhenOffline
                                 shouldRenderFooterAboveSubmit

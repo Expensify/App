@@ -12279,6 +12279,7 @@ ${reportName}`,
             exportedWarning: '選択したレポートのうち1件以上は、すでに会計連携へエクスポートされています。これらをマージすると、再度エクスポートした際にデータが重複する可能性があります。',
             reportFieldsMismatch:
                 '<strong>これらのレポートには異なるレポートフィールドの値があります。</strong>レポートをマージするには、まず各レポートのレポートフィールドを同じ値にそろえてください。',
+            tooManyReports: `一度にマージできるレポートは${CONST.REPORT.MAX_REPORTS_TO_MERGE}件までです。選択するレポートを減らしてください。`,
             listPage: {noEligibleReportsFound: '対象となるレポートが見つかりませんでした', noEligibleReportsFoundSubtitle: 'マージできるレポートがありません。'},
         },
         periodSoFar: ({period}: {period: string}) => `これまでの${period}`,
