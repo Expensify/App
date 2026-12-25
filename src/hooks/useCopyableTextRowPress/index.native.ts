@@ -1,27 +1,16 @@
-type MarkCopyableTextMouseDownOptions = {
-    shouldSuppressNextPress?: boolean;
-};
+import type {CopyableTextRowPress, IsPressStartOnCopyableText, UseCopyableTextRowPress} from './types';
 
-type HandleCopyableTextRowPressOptions = {
-    shouldCheck?: boolean;
-};
+const isPressStartOnCopyableText: IsPressStartOnCopyableText = () => false;
 
-type HandleCopyableTextRowPressInOptions = {
-    shouldEnableTextSelection?: boolean;
-    shouldBlockSelection?: boolean;
-};
-
-const isPressStartOnCopyableText = () => false;
-
-function useCopyableTextRowPress() {
+const useCopyableTextRowPress: UseCopyableTextRowPress = () => {
     // Native does not expose browser selection APIs, so copyable text never suppresses row interactions here.
-    const markMouseDownOnCopyableText: (target: EventTarget | null | undefined, shouldCheck?: boolean, options?: MarkCopyableTextMouseDownOptions) => boolean = () => false;
-    const markTouchStartOnCopyableText: (event: unknown, shouldCheck?: boolean) => boolean = () => false;
-    const shouldSuppressCopyableTextRowPress: (shouldCheck?: boolean) => boolean = () => false;
-    const shouldSuppressCopyableTextRowLongPress: (shouldCheck?: boolean) => boolean = () => false;
+    const markMouseDownOnCopyableText: CopyableTextRowPress['markMouseDownOnCopyableText'] = () => false;
+    const markTouchStartOnCopyableText: CopyableTextRowPress['markTouchStartOnCopyableText'] = () => false;
+    const shouldSuppressCopyableTextRowPress: CopyableTextRowPress['shouldSuppressCopyableTextRowPress'] = () => false;
+    const shouldSuppressCopyableTextRowLongPress: CopyableTextRowPress['shouldSuppressCopyableTextRowLongPress'] = () => false;
     const shouldSuppressCopyableTextRowFocus = () => false;
-    const handleCopyableTextRowPress: (onPress: () => void, options?: HandleCopyableTextRowPressOptions) => void = (onPress) => onPress();
-    const handleCopyableTextRowPressIn: (options?: HandleCopyableTextRowPressInOptions) => void = () => {};
+    const handleCopyableTextRowPress: CopyableTextRowPress['handleCopyableTextRowPress'] = (onPress) => onPress();
+    const handleCopyableTextRowPressIn: CopyableTextRowPress['handleCopyableTextRowPressIn'] = () => {};
 
     return {
         didTouchStartOnCopyableText: false,
@@ -34,7 +23,7 @@ function useCopyableTextRowPress() {
         shouldSuppressCopyableTextRowLongPress,
         shouldSuppressCopyableTextRowPress,
     };
-}
+};
 
 export {isPressStartOnCopyableText};
 export default useCopyableTextRowPress;

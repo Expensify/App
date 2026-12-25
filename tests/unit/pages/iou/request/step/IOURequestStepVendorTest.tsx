@@ -13,7 +13,7 @@ import React from 'react';
 import createMock from '../../../../../utils/createMock';
 
 // Vendors the page reads from the policyVendors_ Onyx collection; set per test before rendering.
-const mockState: {policyVendors?: PolicyVendors} = {};
+const mockState: {policyVendors?: PolicyVendors; shouldShowNotFoundPage?: boolean} = {};
 
 // The page is wrapped in data-fetching HOCs and a transition wrapper; make them pass-through so we can render the
 // inner component directly and inspect the props it hands to SelectionList.
@@ -22,8 +22,10 @@ jest.mock('@pages/iou/request/step/withFullTransactionOrNotFound', () => (Compon
 jest.mock(
     '@pages/iou/request/step/StepScreenWrapper',
     () =>
-        ({children}: {children: (props: {didScreenTransitionEnd: boolean}) => React.ReactNode}) =>
-            children({didScreenTransitionEnd: true}),
+        ({children, shouldShowNotFoundPage}: {children: (props: {didScreenTransitionEnd: boolean}) => React.ReactNode; shouldShowNotFoundPage?: boolean}) => {
+            mockState.shouldShowNotFoundPage = shouldShowNotFoundPage;
+            return children({didScreenTransitionEnd: true});
+        },
 );
 
 jest.mock('@components/SelectionList', () => jest.fn(() => null));
@@ -40,6 +42,7 @@ jest.mock('@hooks/useThemeStyles', () => ({
 
 jest.mock('@hooks/useLazyAsset', () => ({
     useMemoizedLazyIllustrations: () => ({Telescope: 1}),
+    useMemoizedLazyExpensifyIcons: () => ({Plus: 1}),
 }));
 
 jest.mock('@hooks/usePermissions', () => ({
@@ -80,12 +83,16 @@ jest.mock('@hooks/usePolicyForTransaction', () => ({
 
 // Only the vendor helpers the page uses are mocked; sortVendors sorts by name like the real one.
 jest.mock('@libs/PolicyUtils', () => ({
+    canCreatePolicyVendor: () => false,
+    findVendorByName: () => undefined,
     hasVendorFeature: () => true,
     getVendorEmptyState: () => ({title: '', subtitle: ''}),
     sortVendors: (vendors: Array<{name: string}>) => [...vendors].sort((a, b) => a.name.localeCompare(b.name)),
 }));
 
 jest.mock('@libs/actions/Policy/Vendor', () => ({
+    createPolicyVendor: jest.fn(),
+    isOptimisticVendorID: (vendorID: string) => vendorID.startsWith('optimistic_vendor_'),
     openPolicyVendorsPage: jest.fn(),
 }));
 
@@ -261,5 +268,28 @@ describe('IOURequestStepVendor', () => {
 
         // Then the vendor is saved with the signed-in account's ID
         expect(mockUpdateMoneyRequestVendor).toHaveBeenCalledWith(expect.objectContaining({vendorID: 'v02', currentUserAccountID: 42}));
+    });
+
+    it('shows Not Found for tracked and unreported self-DM expenses while allowing workspace expenses', () => {
+        // Given a workspace with vendor matching enabled
+        mockState.policyVendors = buildPolicyVendors(3);
+
+        // When the picker opens for a normal workspace expense
+        renderPicker('v01');
+
+        // Then the picker is accessible
+        expect(mockState.shouldShowNotFoundPage).toBe(false);
+
+        // When the picker opens for an unreported self-DM expense
+        render(
+            <IOURequestStepVendor
+                report={createMock<Report>({reportID: 'self-dm-thread'})}
+                route={{params: {action: CONST.IOU.ACTION.EDIT, iouType: CONST.IOU.TYPE.TRACK, transactionID: 't1', reportActionID: 'ra1'}}}
+                transaction={createMock<Transaction>({transactionID: 't1', reportID: CONST.REPORT.UNREPORTED_REPORT_ID, reimbursable: false})}
+            />,
+        );
+
+        // Then the picker shows Not Found instead of allowing vendor editing or creation
+        expect(mockState.shouldShowNotFoundPage).toBe(true);
     });
 });
