@@ -2167,7 +2167,8 @@ function openReport(params: OpenReportActionParams) {
         const openReportResultID = newestPageResultID ?? rand64();
         const openReportResultKey = `${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}${openReportResultID}` as const;
         const created = Date.now();
-        queueFlushedData = [{onyxMethod: Onyx.METHOD.SET, key: openReportResultKey, value: {id: openReportResultID, created}}];
+        // Merged, so a failure recorded when the response's data was skipped or its flush failed stays
+        queueFlushedData = [{onyxMethod: Onyx.METHOD.MERGE, key: openReportResultKey, value: {id: openReportResultID, created}}];
         failureData.push({onyxMethod: Onyx.METHOD.SET, key: openReportResultKey, value: {id: openReportResultID, created, hasFailed: true}});
     }
 

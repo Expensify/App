@@ -273,6 +273,15 @@ function hasRequestOnyxData(request: Pick<AnyRequest, 'successData' | 'failureDa
     return !!request && (!isEmptyObject(request.successData) || !isEmptyObject(request.failureData) || !isEmptyObject(request.finallyData));
 }
 
+/** The request's failure values for the keys of its flush data, which tell a waiting tab that the response never landed */
+function getFlushDataFailureUpdates(request: Pick<AnyRequest, 'failureData' | 'queueFlushedData'> | undefined): AnyOnyxUpdate[] {
+    const queueFlushedData = request?.queueFlushedData;
+    if (!queueFlushedData?.length || !request?.failureData) {
+        return [];
+    }
+    return request.failureData.filter((failureUpdate) => queueFlushedData.some((flushedUpdate) => flushedUpdate.key === failureUpdate.key));
+}
+
 /**
  * @param [updateParams.request] Exists if updateParams.type === 'https'
  * @param [updateParams.response] Exists if updateParams.type === 'https'
@@ -315,6 +324,12 @@ function apply<TKey extends OnyxKey>({lastUpdateID, previousUpdateID, type, requ
         // However, we do need to apply the successData and failureData from the request
         if (type === CONST.ONYX_UPDATE_TYPES.HTTPS && request && response && hasRequestOnyxData(request)) {
             Log.info('[OnyxUpdateManager] Applying success or failure data from request without onyxData from response');
+
+            // The skipped data also holds the page that pagination added, so the flush data must not report that the response landed
+            const flushDataFailureUpdates = getFlushDataFailureUpdates(request);
+            if (flushDataFailureUpdates.length > 0) {
+                Onyx.update(flushDataFailureUpdates);
+            }
 
             // We use a spread here instead of delete because we don't want to change the response for other middlewares
             const {onyxData, ...responseWithoutOnyxData} = response;
@@ -493,7 +508,7 @@ function doesClientNeedToBeUpdated({previousUpdateID, clientLastUpdateID, update
     return false;
 }
 
-export {apply, doesClientNeedToBeUpdated, getEffectiveLastUpdateID, getPersistedLastUpdateID, hasRequestOnyxData, saveUpdateInformation};
+export {apply, doesClientNeedToBeUpdated, getEffectiveLastUpdateID, getFlushDataFailureUpdates, getPersistedLastUpdateID, hasRequestOnyxData, saveUpdateInformation};
 /** @public Read only through `jest.requireActual` in tests, which knip cannot see. Remove this tag together with the last such call. */
 export {applyHTTPSOnyxUpdates as INTERNAL_DO_NOT_USE_applyHTTPSOnyxUpdates};
 export type {DoesClientNeedToBeUpdatedParams as ManualOnyxUpdateCheckIds};

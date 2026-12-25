@@ -2206,11 +2206,13 @@ describe('actions/Report', () => {
         });
         const plainRequest = PersistedRequests.getAll().find((request) => request.command === WRITE_COMMANDS.OPEN_REPORT && request.data?.reportID === REPORT_ID);
 
-        // Then the linked one records one result for success and failure under a key of its own, flagged on failure, and the plain one sends no flush data
+        // Then the linked one records one result for success and failure under a key of its own, flagged on failure, and the plain one sends no flush data.
+        // The success result merges, so a failure recorded first, when the response's data was skipped or its flush failed, stays.
         expect(linkedRequest).toBeDefined();
         expect(plainRequest).toBeDefined();
         const successResult = linkedRequest?.queueFlushedData?.find((update) => isResultKey(update.key));
         const failureResult = linkedRequest?.failureData?.find((update) => isResultKey(update.key));
+        expect(successResult?.onyxMethod).toBe(Onyx.METHOD.MERGE);
         expect(successResult?.value).toEqual({id: expect.any(String), created: expect.any(Number)});
         expect(successResult?.key).toBe(`${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}${linkedRequest ? Report.getExpectedOpenReportResultID(linkedRequest) : undefined}`);
         expect(failureResult?.key).toBe(successResult?.key);

@@ -507,6 +507,38 @@ describe('OnyxUpdatesTest', () => {
         });
     });
 
+    describe('flush data', () => {
+        const resultKey = `${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}1` as const;
+        const openReportRequest = {
+            command: WRITE_COMMANDS.OPEN_REPORT,
+            data: {apiRequestType: CONST.API_REQUEST_TYPE.WRITE},
+            finallyData: [{onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}1` as const, value: {isLoadingInitialReportActions: false}}],
+            failureData: [{onyxMethod: Onyx.METHOD.SET, key: resultKey, value: {id: '1', created: 1, hasFailed: true}}],
+            queueFlushedData: [{onyxMethod: Onyx.METHOD.MERGE, key: resultKey, value: {id: '1', created: 1}}],
+        };
+        const openReportResponse = (lastUpdateID: number): OnyxUpdatesFromServer<OnyxKey> => ({
+            type: CONST.ONYX_UPDATE_TYPES.HTTPS,
+            previousUpdateID: lastUpdateID - 1,
+            lastUpdateID,
+            request: openReportRequest,
+            response: {jsonCode: CONST.JSON_CODE.SUCCESS, onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}1`, value: {}}]},
+        });
+
+        it('records a failed result when the client already covers the response, because its page is skipped with its data', async () => {
+            // Given the client already applied update 100, for example from a catch-up during gap recovery
+            await Onyx.merge(ONYXKEYS.ONYX_UPDATES_LAST_UPDATE_ID_APPLIED_TO_CLIENT, 100);
+            await waitForBatchedUpdates();
+
+            // When an OpenReport response for update 100 is applied, and its flush data lands after the queue drains, as SequentialQueue does
+            await OnyxUpdates.apply(openReportResponse(100));
+            await flushQueue();
+            await Onyx.update(openReportRequest.queueFlushedData);
+
+            // Then the result says the request failed, because the page that pagination added to the skipped data never reached Onyx
+            expect(await getOnyxValue(resultKey)).toStrictEqual({id: '1', created: 1, hasFailed: true});
+        });
+    });
+
     describe('request data', () => {
         const loadingKey = `${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}1` as const;
 

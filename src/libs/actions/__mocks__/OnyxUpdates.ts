@@ -13,6 +13,7 @@ const OnyxUpdatesImplementation = jest.requireActual<typeof OnyxUpdatesImport>('
 const {
     doesClientNeedToBeUpdated,
     getEffectiveLastUpdateID,
+    getFlushDataFailureUpdates,
     getPersistedLastUpdateID,
     hasRequestOnyxData,
     saveUpdateInformation,
@@ -49,6 +50,7 @@ export {
     // Actual OnyxUpdates implementation
     doesClientNeedToBeUpdated,
     getEffectiveLastUpdateID,
+    getFlushDataFailureUpdates,
     getPersistedLastUpdateID,
     hasRequestOnyxData,
     saveUpdateInformation,
