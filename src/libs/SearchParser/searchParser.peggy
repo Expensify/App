@@ -178,6 +178,12 @@
       return filters;
     }
 
+    // A search with `in:` and no `type:` runs as a chat search (see getQueryWithUpdatedValues), where a reference is message text
+    const hasExplicitType = filters.some((filter) => filter.isDefault && filter.left === "type");
+    if (!hasExplicitType && filters.some((filter) => !filter.isDefault && filter.left === "in")) {
+      return filters;
+    }
+
     const bareWords = filters.filter((filter) => filter.isBareWord);
     if (!bareWords.length || !bareWords.every((filter) => isShortReportReference(filter.right))) {
       return filters;

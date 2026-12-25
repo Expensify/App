@@ -7041,6 +7041,36 @@ describe('SearchQueryUtils', () => {
             });
         });
 
+        it('keeps a report filter next to keywords when the search box is resubmitted unchanged', () => {
+            // Given an expense search with a report filter and a keyword, such as a Report ID set in Filters and a word typed in the box
+            const currentQueryJSON = buildSearchQueryJSON('type:expense reportID:R00321AGdhZN lunch');
+
+            // When the box is resubmitted with its keyword, the text it shows
+            const result = currentQueryJSON ? buildSearchQueryJSON(getKeywordQueryWithCurrentSearchContext('lunch', currentQueryJSON)) : undefined;
+
+            // Then the report filter stays, since the box would read `lunch R00321AGdhZN` as two keywords and drop the report
+            expect(currentQueryJSON && getSearchBoxReportReferences(currentQueryJSON)).toEqual([]);
+            expect(result?.flatFilters).toContainEqual({
+                key: CONST.SEARCH.SYNTAX_FILTER_KEYS.REPORT_ID,
+                filters: [{operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, value: 'R00321AGdhZN'}],
+            });
+        });
+
+        it('keeps a report exclusion next to report references when the search box is submitted', () => {
+            // Given an expense search by two references that excludes one of them, such as after a bulk action on all matching expenses
+            const currentQueryJSON = buildSearchQueryJSON('type:expense R00321AGdhZN R00XfZH8CO33 -reportID:R00XfZH8CO33');
+
+            // When the search box is submitted empty, the text it shows
+            const result = currentQueryJSON ? buildSearchQueryJSON(getKeywordQueryWithCurrentSearchContext('', currentQueryJSON)) : undefined;
+
+            // Then the exclusion stays, since the box can't show it and rebuilding the references alone would include that report again
+            expect(currentQueryJSON && getSearchBoxReportReferences(currentQueryJSON)).toEqual([]);
+            expect(result?.flatFilters).toContainEqual({
+                key: CONST.SEARCH.SYNTAX_FILTER_KEYS.REPORT_ID,
+                filters: [{operator: CONST.SEARCH.SYNTAX_OPERATORS.NOT_EQUAL_TO, value: 'R00XfZH8CO33'}],
+            });
+        });
+
         it('searches a short report reference typed into the expense search box as a report filter', () => {
             // Given an expense search and a short report reference typed into the search box
             const currentQueryJSON = buildSearchQueryJSON('type:expense status:outstanding');

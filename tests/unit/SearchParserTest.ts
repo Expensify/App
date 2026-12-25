@@ -2341,4 +2341,16 @@ describe('search parser - bare short report references', () => {
         // Then it stays a keyword search, which also matches the reference in names and descriptions
         expect(result).toHaveProperty('filters', {operator: 'eq', left: 'keyword', right: expectedKeywords});
     });
+
+    test.each([
+        {query: 'in:123456 R00321AGdhZN', expectedKey: 'keyword'},
+        {query: 'type:expense in:123456 R00321AGdhZN', expectedKey: 'reportID'},
+    ])('reads $query with an in: filter as a $expectedKey filter', ({query, expectedKey}) => {
+        // Given a reference next to an `in:` filter, which makes a search without `type:` a chat search
+        // When the query is parsed
+        const result: unknown = parse(query);
+
+        // Then the reference stays message text in that chat search, and becomes a report filter only when `type:expense` is explicit
+        expect(result).toHaveProperty('rawFilterList', expect.arrayContaining([{key: expectedKey, operator: 'eq', value: 'R00321AGdhZN', isDefault: false}]));
+    });
 });

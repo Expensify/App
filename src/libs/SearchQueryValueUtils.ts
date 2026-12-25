@@ -46,11 +46,17 @@ function isKeywordReadAsReportID(keyword: string, searchType: SearchQueryJSON['t
 }
 
 /**
- * Returns the short report references the search box turned into a report filter. The box shows them with its keywords
- * and replaces them when it is submitted, so editing or clearing the box changes the report filter too.
+ * Returns the short report references the search box turned into a report filter. The box shows them and replaces them
+ * when it is submitted, so editing or clearing the box changes the report filter too. The box writes back only a
+ * report filter it could have made: positive short references with no keywords, since a reference typed next to
+ * unquoted words stays a keyword. Any other report filter is left to the filter pills.
  */
 function getSearchBoxReportReferences(queryJSON: Pick<SearchQueryJSON, 'type' | 'flatFilters'>): string[] {
-    const reportIDFilters = queryJSON.flatFilters.find((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.REPORT_ID)?.filters ?? [];
+    if (queryJSON.flatFilters.some((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.KEYWORD)) {
+        return [];
+    }
+    // Each reportID clause of a query is its own group, such as a `-reportID:` exclusion next to the references
+    const reportIDFilters = queryJSON.flatFilters.filter((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.REPORT_ID).flatMap((filter) => filter.filters);
     const isOwnedBySearchBox = reportIDFilters.every(({operator, value}) => operator === CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO && isKeywordReadAsReportID(value.toString(), queryJSON.type));
     return isOwnedBySearchBox ? reportIDFilters.map(({value}) => value.toString()) : [];
 }
