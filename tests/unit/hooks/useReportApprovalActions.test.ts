@@ -18,6 +18,8 @@ import Onyx from 'react-native-onyx';
 import createRandomTransaction from '../../utils/collections/transaction';
 import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
 
+const mockDelegateAccountID = 777;
+
 jest.mock('@userActions/IOU/ReportWorkflow', () => ({approveMoneyRequest: jest.fn(), submitReport: jest.fn()}));
 jest.mock('@components/DelegateNoAccessModalProvider', () => ({
     useDelegateNoAccessState: () => ({isDelegateAccessRestricted: false}),
@@ -38,7 +40,7 @@ jest.mock('@components/Search/SearchContext', () => ({
 jest.mock('@hooks/useCurrencyList', () => ({useCurrencyListActions: () => ({getCurrencyDecimals: () => 2})}));
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => ({__esModule: true, default: () => ({accountID: 1, email: 'approver@test.com'})}));
 jest.mock('@hooks/usePermissions', () => ({__esModule: true, default: () => ({isBetaEnabled: () => false})}));
-jest.mock('@hooks/useDelegateAccountID', () => ({__esModule: true, default: () => undefined}));
+jest.mock('@hooks/useDelegateAccountID', () => ({__esModule: true, default: () => mockDelegateAccountID}));
 jest.mock('@hooks/useTransactionsAndViolationsForReport', () => ({__esModule: true, default: jest.fn()}));
 jest.mock('@hooks/useReportTransactions', () => ({__esModule: true, default: jest.fn()}));
 jest.mock('@hooks/usePersonalDetailByLogin', () => ({useGetPersonalDetailsByLogin: () => () => ({}), usePersonalDetailsByLogins: () => ({})}));
@@ -73,7 +75,6 @@ const STORED_OWNER_BILLING_GRACE_PERIOD_END = 1700000000;
 const STORED_AMOUNT_OWED = 1500;
 const STORED_USER_BILLING_GRACE_PERIOD_END_KEY = `${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END}42` as const;
 const STORED_USER_BILLING_GRACE_PERIOD_END = {value: 1700000001};
-const STORED_DELEGATE_EMAIL = 'copilot@test.com';
 const STORED_INTRO_SELECTED = {choice: CONST.ONBOARDING_CHOICES.TRACK_PERSONAL};
 const STORED_RULE_KEY = `${ONYXKEYS.COLLECTION.RULE}storedRule` as const;
 const STORED_RULE: Rule = {
@@ -111,11 +112,11 @@ describe('useLifecycleActions', () => {
             const {promise: modalAnswer, resolve: answerModal} = Promise.withResolvers<{action: typeof action}>();
             mockShowConfirmModal.mockReturnValue(modalAnswer);
             const startApprovedAnimation = jest.fn();
-            const startAnimation = jest.fn();
-            const startSubmittingAnimation = jest.fn();
+            const startPaidAnimation = jest.fn();
+            const startSubmittedAnimation = jest.fn();
             const onCleanup = jest.fn();
             const {result} = renderHook(() =>
-                useLifecycleActions({reportID: REPORT_ID, startApprovedAnimation, startAnimation, startSubmittingAnimation, onHoldMenuOpen: jest.fn(), onCleanup}),
+                useLifecycleActions({reportID: REPORT_ID, startApprovedAnimation, startPaidAnimation, startSubmittedAnimation, onHoldMenuOpen: jest.fn(), onCleanup}),
             );
             await act(waitForBatchedUpdates);
 
@@ -138,11 +139,11 @@ describe('useLifecycleActions', () => {
             // Then cancellation preserves selection, while confirmation retains each caller's animation and cleanup behavior
             const isConfirmed = action === ModalActions.CONFIRM;
             expect(mockedApproveMoneyRequest).toHaveBeenCalledTimes(isConfirmed ? 1 : 0);
-            expect(startApprovedAnimation).toHaveBeenCalledTimes(isConfirmed && !skipAnimation ? 1 : 0);
+            expect(startApprovedAnimation).not.toHaveBeenCalled();
             expect(mockClearSelectedTransactions).toHaveBeenCalledTimes(isConfirmed && skipAnimation ? 1 : 0);
             expect(onCleanup).toHaveBeenCalledTimes(isConfirmed && skipAnimation ? 1 : 0);
-            expect(startAnimation).not.toHaveBeenCalled();
-            expect(startSubmittingAnimation).not.toHaveBeenCalled();
+            expect(startPaidAnimation).not.toHaveBeenCalled();
+            expect(startSubmittedAnimation).not.toHaveBeenCalled();
             if (!isConfirmed) {
                 return;
             }
@@ -150,8 +151,8 @@ describe('useLifecycleActions', () => {
             if (skipAnimation) {
                 expect(mockClearSelectedTransactions).toHaveBeenCalledWith(true);
             }
-            act(() => mockedApproveMoneyRequest.mock.calls.at(0)?.at(0)?.onApproved?.());
-            expect(startApprovedAnimation).toHaveBeenCalledTimes(skipAnimation ? 0 : 2);
+            act(() => mockedApproveMoneyRequest.mock.calls.at(0)?.at(0)?.onApproved?.({reportActionID: 'attempt', requiresServerValidation: false}));
+            expect(startApprovedAnimation).toHaveBeenCalledTimes(skipAnimation ? 0 : 1);
             expect(mockClearSelectedTransactions).toHaveBeenCalledTimes(skipAnimation ? 1 : 0);
             expect(onCleanup).toHaveBeenCalledTimes(skipAnimation ? 1 : 0);
         });
@@ -160,14 +161,13 @@ describe('useLifecycleActions', () => {
     it.each([
         {handler: 'confirmApproval', action: approveMoneyRequest, actionName: 'approval'},
         {handler: 'handleSubmitReport', action: submitReport, actionName: 'submission'},
-    ] as const)('passes the stored billing data and delegate email to the $actionName', async ({handler, action}) => {
-        // Given an open report with no warnings, and stored billing data and a copilot's delegate email with non-default values
+    ] as const)("passes the stored billing data and the copilot's accountID to the $actionName", async ({handler, action}) => {
+        // Given an open report with no warnings, a copilot acting for the user, and stored billing data with non-default values
         await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${unheldTransaction.transactionID}`, []);
         await Onyx.multiSet({
             [ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END]: STORED_OWNER_BILLING_GRACE_PERIOD_END,
             [ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED]: STORED_AMOUNT_OWED,
             [STORED_USER_BILLING_GRACE_PERIOD_END_KEY]: STORED_USER_BILLING_GRACE_PERIOD_END,
-            [ONYXKEYS.ACCOUNT]: {delegatedAccess: {delegate: STORED_DELEGATE_EMAIL}},
         });
         jest.mocked(useTransactionsAndViolationsForReport).mockReturnValue({
             transactions: {[`${ONYXKEYS.COLLECTION.TRANSACTION}${unheldTransaction.transactionID}`]: unheldTransaction},
@@ -178,8 +178,8 @@ describe('useLifecycleActions', () => {
             useLifecycleActions({
                 reportID: REPORT_ID,
                 startApprovedAnimation: jest.fn(),
-                startAnimation: jest.fn(),
-                startSubmittingAnimation: jest.fn(),
+                startPaidAnimation: jest.fn(),
+                startSubmittedAnimation: jest.fn(),
                 onHoldMenuOpen: jest.fn(),
             }),
         );
@@ -191,10 +191,10 @@ describe('useLifecycleActions', () => {
             await waitForBatchedUpdates();
         });
 
-        // Then the stored billing data and delegate email still reach the action
+        // Then the stored billing data and the copilot's accountID reach the action
         expect(action).toHaveBeenCalledWith(
             expect.objectContaining({
-                delegateEmail: STORED_DELEGATE_EMAIL,
+                delegateAccountID: mockDelegateAccountID,
                 ownerBillingGracePeriodEnd: STORED_OWNER_BILLING_GRACE_PERIOD_END,
                 amountOwed: STORED_AMOUNT_OWED,
                 userBillingGracePeriodEnds: {[STORED_USER_BILLING_GRACE_PERIOD_END_KEY]: STORED_USER_BILLING_GRACE_PERIOD_END},
@@ -238,7 +238,7 @@ describe('useHoldMenuSubmit', () => {
                 return;
             }
             expect(mockedApproveMoneyRequest).toHaveBeenCalledWith(expect.objectContaining({expenseReport: report, full}));
-            act(() => mockedApproveMoneyRequest.mock.calls.at(0)?.at(0)?.onApproved?.());
+            act(() => mockedApproveMoneyRequest.mock.calls.at(0)?.at(0)?.onApproved?.({reportActionID: 'attempt', requiresServerValidation: false}));
             expect(onConfirm).toHaveBeenCalledTimes(1);
             expect(onConfirm).toHaveBeenCalledWith(full);
         });
@@ -262,11 +262,10 @@ describe('useHoldMenuSubmit', () => {
         });
     });
 
-    it('passes the stored delegate email, billing data, intent and rules to the approval', async () => {
-        // Given a report with no warnings, approved by a copilot whose stored account holds the delegate email the approval records, and stored billing data, intent and rules with non-default values
+    it("passes the copilot's accountID, billing data, intent and rules to the approval", async () => {
+        // Given a report with no warnings, approved by a copilot, and stored billing data, intent and rules with non-default values
         await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${unheldTransaction.transactionID}`, []);
         await Onyx.multiSet({
-            [ONYXKEYS.ACCOUNT]: {delegatedAccess: {delegate: STORED_DELEGATE_EMAIL}},
             [ONYXKEYS.NVP_INTRO_SELECTED]: STORED_INTRO_SELECTED,
             [STORED_RULE_KEY]: STORED_RULE,
             [ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END]: STORED_OWNER_BILLING_GRACE_PERIOD_END,
@@ -279,10 +278,10 @@ describe('useHoldMenuSubmit', () => {
         // When the user approves only the expenses that aren't on hold
         await act(async () => chooseAndRun(result.current, false));
 
-        // Then the stored delegate email, billing data, intent and rules still reach the approval
+        // Then the copilot's accountID, billing data, intent and rules reach the approval
         expect(mockedApproveMoneyRequest).toHaveBeenCalledWith(
             expect.objectContaining({
-                delegateEmail: STORED_DELEGATE_EMAIL,
+                delegateAccountID: mockDelegateAccountID,
                 isTrackIntentUser: true,
                 rules: {[STORED_RULE_KEY]: STORED_RULE},
                 ownerBillingGracePeriodEnd: STORED_OWNER_BILLING_GRACE_PERIOD_END,

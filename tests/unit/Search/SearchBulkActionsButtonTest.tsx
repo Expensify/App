@@ -1,24 +1,29 @@
 import {render} from '@testing-library/react-native';
 
+import type {PopoverMenuItem} from '@components/PopoverMenu';
 import {getSharedGroupUnion} from '@components/Search/hooks/useSharedGroupUnion';
 import SearchBulkActionsButton from '@components/Search/SearchBulkActionsButton';
 import type {SearchQueryJSON, SelectedTransactions} from '@components/Search/types';
 
-import {getFooterConvertedAmounts} from '@libs/actions/Search';
+import {getFooterConvertedAmounts, handleBulkPayItemSelected} from '@libs/actions/Search';
 import {buildSearchQueryJSON} from '@libs/SearchQueryUtils';
 import type {SearchGroupKey} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
+import type {BankAccountList} from '@src/types/onyx';
 import type {SearchResultDataType} from '@src/types/onyx/SearchResults';
 import type {ViolationName} from '@src/types/onyx/TransactionViolation';
 
 import React from 'react';
 
 import {buildTransactionRow} from '../../utils/collections/searchListItems';
+import createMock from '../../utils/createMock';
 
 type MockBulkActionBarProps = {
     selectedCount: number;
     isSelectedCountLoading: boolean;
+    onSubItemSelected?: (subItem: PopoverMenuItem) => void;
 };
 
 type MockButtonProps = {
@@ -41,6 +46,7 @@ let mockShouldUseNarrowLayout = false;
 // The converted figures the server answered, which the shared groups' union count is read from
 let mockFooterConversion: unknown;
 let mockSearchCurrency: string | undefined = 'USD';
+let mockBulkPayData: Record<string, unknown> = {};
 
 jest.mock('@components/BulkActionBar', () => ({
     __esModule: true,
@@ -82,6 +88,7 @@ jest.mock('@hooks/useOnyx', () => ({
 jest.mock('@libs/actions/Search', () => ({
     ...jest.requireActual<Record<string, unknown>>('@libs/actions/Search'),
     getFooterConvertedAmounts: jest.fn(),
+    handleBulkPayItemSelected: jest.fn(),
 }));
 jest.mock('@hooks/usePolicy', () => ({__esModule: true, default: () => undefined}));
 jest.mock('@hooks/useSortedActiveAdminPolicies', () => ({__esModule: true, default: () => []}));
@@ -99,6 +106,7 @@ jest.mock('@hooks/useSearchBulkActions', () => ({
         allTransactions: {},
         allReports: {},
         searchData: mockSearchData,
+        ...mockBulkPayData,
     }),
 }));
 jest.mock('@components/Search/SearchContext', () => ({
@@ -130,7 +138,8 @@ jest.mock('@libs/shouldPopoverUseScrollView', () => ({__esModule: true, default:
 
 const queryJSON = buildSearchQueryJSON('type:expense');
 const reportQueryJSON = buildSearchQueryJSON('type:expense-report');
-if (!queryJSON || !reportQueryJSON) {
+const billQueryJSON = buildSearchQueryJSON('type:bill');
+if (!queryJSON || !reportQueryJSON || !billQueryJSON) {
     throw new Error('Expected the search queries to be valid');
 }
 
@@ -319,6 +328,18 @@ describe('SearchBulkActionsButton all-matching count', () => {
         render(<SearchBulkActionsButton queryJSON={reportQueryJSON} />);
 
         expect(getBarProps()).toEqual({selectedCount: 50, isSelectedCountLoading: false});
+    });
+
+    it('labels bill reports with the server report count, not the expense count', () => {
+        // Given a bill search with more line items than bills
+        mockSearchCount = 12;
+        mockSearchReportCount = 4;
+
+        // When every matching bill is selected
+        render(<SearchBulkActionsButton queryJSON={billQueryJSON} />);
+
+        // Then the bar labels the selection with the report count
+        expect(getBarProps()).toEqual({selectedCount: 4, isSelectedCountLoading: false});
     });
 
     it('subtracts excluded reports from the server report count', () => {
@@ -547,5 +568,42 @@ describe('SearchBulkActionsButton with violation groups that share an expense', 
 
         // Then it names the selected groups rather than loading for an answer that isn't coming
         expect(getButtonProps()).toEqual({customText: 'search.groupsSelected:2', isLoading: false});
+    });
+});
+
+describe('SearchBulkActionsButton bulk pay', () => {
+    const USER_BILLING_GRACE_PERIOD_END_KEY = `${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END}1`;
+    const BANK_ACCOUNT_ID = 5;
+    const bankAccountList = createMock<BankAccountList>({[BANK_ACCOUNT_ID]: {accountData: {bankAccountID: BANK_ACCOUNT_ID}}});
+    const userBillingGracePeriodEnds = {[USER_BILLING_GRACE_PERIOD_END_KEY]: {value: 1700000001}};
+
+    beforeEach(() => {
+        jest.clearAllMocks();
+        mockShouldUseNarrowLayout = false;
+        mockBulkPayData = {bankAccountList, userBillingGracePeriodEnds, amountOwed: 1500, ownerBillingGracePeriodEnd: 1700000000};
+    });
+
+    afterAll(() => {
+        mockBulkPayData = {};
+    });
+
+    it('pays in the same tick as the press, with the bank accounts and billing state from useSearchBulkActions', () => {
+        // Given the bulk actions bar is shown with the bank accounts and billing state useSearchBulkActions already subscribes to
+        render(<SearchBulkActionsButton queryJSON={queryJSON} />);
+
+        // When the user picks a payment option from the bar
+        const payOption = createMock<PopoverMenuItem>({text: 'Pay elsewhere', key: CONST.IOU.PAYMENT_TYPE.ELSEWHERE});
+        mockBulkActionBar.mock.calls.at(-1)?.at(0)?.onSubItemSelected?.(payOption);
+
+        // Then the payment runs before the pay menu starts closing, so on iOS a blocking modal can wait for that close instead of a 1s timeout
+        expect(handleBulkPayItemSelected).toHaveBeenCalledWith(
+            expect.objectContaining({
+                item: payOption,
+                bankAccountList,
+                userBillingGracePeriodEnds,
+                amountOwed: 1500,
+                ownerBillingGracePeriodEnd: 1700000000,
+            }),
+        );
     });
 });

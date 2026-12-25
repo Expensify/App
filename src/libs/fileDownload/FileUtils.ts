@@ -9,6 +9,7 @@ import {decodeURIComponentSafely} from '@libs/Url';
 
 import CONST from '@src/CONST';
 import type {FileObject, ImagePickerResponse} from '@src/types/utils/Attachment';
+import type {WebDragEvent} from '@src/types/utils/PlatformTypes';
 
 import type {ValueOf} from 'type-fest';
 
@@ -937,7 +938,7 @@ function getFileWithUri(file: File) {
     return newFile;
 }
 
-function getFilesFromClipboardEvent(event: DragEvent) {
+function getFilesFromClipboardEvent(event: WebDragEvent) {
     const files = event.dataTransfer?.files;
     if (!files || files?.length === 0) {
         return [];

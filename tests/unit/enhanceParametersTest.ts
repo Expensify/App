@@ -3,7 +3,8 @@ import Onyx from 'react-native-onyx';
 
 import pkg from '../../package.json';
 import CONFIG from '../../src/CONFIG';
-import {SIDE_EFFECT_REQUEST_COMMANDS} from '../../src/libs/API/types';
+import CONST from '../../src/CONST';
+import {SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '../../src/libs/API/types';
 import enhanceParameters from '../../src/libs/Network/enhanceParameters';
 import ONYXKEYS from '../../src/ONYXKEYS';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
@@ -71,4 +72,18 @@ test('Enhance parameters keeps the authToken a caller passes instead of the sess
         // Then the caller's token wins, so HttpUtils builds the Authorization header from the same token the server receives
         expect(finalParameters.authToken).toBe(callerAuthToken);
     });
+});
+
+test('Enhance parameters keeps the primary contact on a security code request', async () => {
+    // Given a session that still holds the original phone login after a work email became primary
+    const sessionLogin = `+12025550123${CONST.SMS.DOMAIN}`;
+    const workEmail = 'user@example.com';
+    await Onyx.merge(ONYXKEYS.SESSION, {email: sessionLogin});
+    await waitForBatchedUpdates();
+
+    // When the request supplies the work email and the network layer adds session defaults
+    const parameters = enhanceParameters(WRITE_COMMANDS.RESEND_VALIDATE_CODE, {email: workEmail});
+
+    // Then the request keeps the work email so Auth does not try to send the code to the old phone
+    expect(parameters.email).toBe(workEmail);
 });

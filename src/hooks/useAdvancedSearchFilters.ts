@@ -1,5 +1,5 @@
 import {isFilterableBankAccount} from '@libs/BankAccountUtils';
-import {hasVendorFeatureOnAnyPolicy, isPolicyFeatureEnabled} from '@libs/PolicyUtils';
+import {hasVendorFeatureOnAnyPolicy, isGroupPolicy, isPendingDeletePolicy, isPolicyFeatureEnabled} from '@libs/PolicyUtils';
 import {getHasOptionAvailability} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
@@ -16,6 +16,7 @@ import {emailSelector} from '@selectors/Session';
 import useLocalize from './useLocalize';
 import useOnyx from './useOnyx';
 import usePermissions from './usePermissions';
+import usePersonalAndWorkspaceCardList from './usePersonalAndWorkspaceCardList';
 import useShouldReturnTripRooms from './useShouldReturnTripRooms';
 import useWorkspaceList from './useWorkspaceList';
 
@@ -159,6 +160,41 @@ const typeFiltersKeys = {
             CONST.SEARCH.SYNTAX_FILTER_KEYS.WITHDRAWN,
         ],
     ],
+    [CONST.SEARCH.DATA_TYPES.BILL]: [
+        [
+            CONST.SEARCH.SYNTAX_FILTER_KEYS.TYPE,
+            CONST.SEARCH.SYNTAX_FILTER_KEYS.STATUS,
+            CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM,
+            CONST.SEARCH.SYNTAX_FILTER_KEYS.TO,
+            CONST.SEARCH.SYNTAX_FILTER_KEYS.POLICY_ID,
+            CONST.SEARCH.SYNTAX_FILTER_KEYS.KEYWORD,
+        ],
+        [
+            CONST.SEARCH.SYNTAX_FILTER_KEYS.TOTAL,
+            CONST.SEARCH.SYNTAX_FILTER_KEYS.AMOUNT,
+            CONST.SEARCH.SYNTAX_FILTER_KEYS.CURRENCY,
+            CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE,
+            CONST.SEARCH.SYNTAX_FILTER_KEYS.TITLE,
+            CONST.SEARCH.SYNTAX_FILTER_KEYS.MERCHANT,
+            CONST.SEARCH.SYNTAX_FILTER_KEYS.DESCRIPTION,
+            CONST.SEARCH.SYNTAX_FILTER_KEYS.CATEGORY,
+            CONST.SEARCH.SYNTAX_FILTER_KEYS.TAG,
+            CONST.SEARCH.SYNTAX_FILTER_KEYS.TAX_RATE,
+            CONST.SEARCH.SYNTAX_FILTER_KEYS.CONVERTED_AMOUNT,
+            CONST.SEARCH.SYNTAX_FILTER_KEYS.PURCHASE_AMOUNT,
+            CONST.SEARCH.SYNTAX_FILTER_KEYS.PURCHASE_CURRENCY,
+        ],
+        [CONST.SEARCH.SYNTAX_FILTER_KEYS.CARD_ID, CONST.SEARCH.SYNTAX_FILTER_KEYS.FEED, CONST.SEARCH.SYNTAX_FILTER_KEYS.POSTED],
+        [CONST.SEARCH.SYNTAX_FILTER_KEYS.REPORT_ID],
+        [CONST.SEARCH.SYNTAX_FILTER_KEYS.SUBMITTED, CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVED, CONST.SEARCH.SYNTAX_FILTER_KEYS.PAID, CONST.SEARCH.SYNTAX_FILTER_KEYS.PAID_BY],
+        [CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTED],
+        [
+            CONST.SEARCH.SYNTAX_FILTER_KEYS.WITHDRAWAL_ID,
+            CONST.SEARCH.SYNTAX_FILTER_KEYS.WITHDRAWAL_TYPE,
+            CONST.SEARCH.SYNTAX_FILTER_KEYS.WITHDRAWAL_STATUS,
+            CONST.SEARCH.SYNTAX_FILTER_KEYS.WITHDRAWN,
+        ],
+    ],
     [CONST.SEARCH.DATA_TYPES.TRIP]: [
         [
             CONST.SEARCH.SYNTAX_FILTER_KEYS.TYPE,
@@ -238,7 +274,9 @@ const policyDerivedSelector = (policies: OnyxCollection<Policy>) => {
         if (!policy) {
             continue;
         }
-        if (!hasNonPersonalPolicies && policy.type !== CONST.POLICY.TYPE.PERSONAL) {
+        // Category is only offered when there is a group workspace to have categories. Pending join requests and workspaces
+        // pending delete don't count, but archived workspaces still do so old expenses can be filtered by category.
+        if (!hasNonPersonalPolicies && isGroupPolicy(policy) && !policy.isJoinRequestPending && !isPendingDeletePolicy(policy)) {
             hasNonPersonalPolicies = true;
         }
         if (!areTagsEnabled) {
@@ -323,7 +361,7 @@ function shouldDisplayCardFilterSelector(cardList: OnyxEntry<CardList>) {
 }
 
 function useAdvancedSearchFilters(type: SearchDataTypes | undefined) {
-    const [shouldDisplayCardFilter] = useOnyx(ONYXKEYS.DERIVED.PERSONAL_AND_WORKSPACE_CARD_LIST, {selector: shouldDisplayCardFilterSelector});
+    const shouldDisplayCardFilter = usePersonalAndWorkspaceCardList(shouldDisplayCardFilterSelector);
     const [policies = getEmptyObject<NonNullable<OnyxCollection<Policy>>>()] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: advancedSearchPoliciesSelector});
     const [policyDerived] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: policyDerivedSelector});
     const {isBetaEnabled} = usePermissions();
@@ -335,6 +373,7 @@ function useAdvancedSearchFilters(type: SearchDataTypes | undefined) {
 
     const {workspaces} = useAdvancedSearchFiltersWorkspaces(policies);
 
+    const shouldDisplayCategoryFilter = !!policyDerived?.hasNonPersonalPolicies;
     const shouldDisplayTagFilter = !!policyDerived?.areTagsEnabled;
     // Count business accounts that aren't partially set up, mirroring BankAccountSelector so the row never shows above an empty picker.
     const hasFilterableBankAccount = Object.values(bankAccountList ?? {}).some(isFilterableBankAccount);
@@ -353,6 +392,9 @@ function useAdvancedSearchFilters(type: SearchDataTypes | undefined) {
         .map((section) =>
             section
                 .map((key) => {
+                    if (key === CONST.SEARCH.SYNTAX_FILTER_KEYS.CATEGORY && !shouldDisplayCategoryFilter) {
+                        return;
+                    }
                     if (key === CONST.SEARCH.SYNTAX_FILTER_KEYS.TAG && !shouldDisplayTagFilter) {
                         return;
                     }
