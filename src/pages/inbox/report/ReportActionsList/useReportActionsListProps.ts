@@ -13,7 +13,7 @@ import CONST from '@src/CONST';
 import type * as OnyxTypes from '@src/types/onyx';
 
 import type {OnViewableItemsChangedInfo} from '@legendapp/list/react-native';
-import type {LayoutChangeEvent, NativeScrollEvent, NativeSyntheticEvent} from 'react-native';
+import type {NativeScrollEvent, NativeSyntheticEvent} from 'react-native';
 
 import {useRef, useState} from 'react';
 
@@ -24,7 +24,6 @@ import useLegendListActionListRef from './useLegendListActionListRef';
 import useReportActionsListPaging, {PAGINATION_THRESHOLD} from './useReportActionsListPaging';
 import useReportActionsListWebInput from './useReportActionsListWebInput';
 import useScrollReportActionIntoView from './useScrollReportActionIntoView';
-import useViewportBottomAnchor from './useViewportBottomAnchor';
 
 /** Builds the report-actions list props from initial positioning, pagination, unread tracking, and scroll events. */
 function useReportActionsListProps({
@@ -137,15 +136,6 @@ function useReportActionsListProps({
     const shouldShowInitialViewportSkeleton = loadedInitialViewportListID !== listID || isLinkedActionSettling || (!isOffline && isInitialReportLoadPending);
 
     const readyEndListIDRef = useRef<string | undefined>(undefined);
-    const {startViewportAnchor, deferScrollUntilViewportCorrected, finishViewportCorrection, preserveViewportBottom, renderScrollComponent} = useViewportBottomAnchor({
-        legendListRef,
-        listData,
-        shouldBeAlignedToTop: shouldAlignListToTop,
-    });
-    const stopAutomaticPositioning = () => {
-        finishViewportCorrection();
-        stopLinkedMessagePositioning();
-    };
 
     const trackViewableItems = (info: OnViewableItemsChangedInfo<OnyxTypes.ReportAction>) => {
         viewableRowIndexesRef.current = new Set(info.viewableItems.map((token) => token.index));
@@ -166,7 +156,6 @@ function useReportActionsListProps({
         onLoad();
         setLoadedInitialViewportListID(listID);
         readyEndListIDRef.current = listID;
-        startViewportAnchor();
     };
 
     const {loadOlderChatsOnStartReached, loadNewerChatsOnEndReached, loadPagesNearScrollEdges} = useReportActionsListPaging({
@@ -188,9 +177,6 @@ function useReportActionsListProps({
 
     const trackScrollPositionAndThreshold = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
         recordScrollForFrameDrops();
-        if (deferScrollUntilViewportCorrected(event)) {
-            return;
-        }
         trackLinkedMessageScroll(event);
         loadPagesNearScrollEdges(event);
         const {contentOffset, contentSize, layoutMeasurement} = event.nativeEvent;
@@ -208,18 +194,6 @@ function useReportActionsListProps({
         reportActionIDToDisplayIndex,
         scrollToActionBadgeTarget,
     });
-
-    const keepViewportBottomOnResize = (event: LayoutChangeEvent) => {
-        onLayout?.(event);
-        if (readyEndListIDRef.current !== listID) {
-            return;
-        }
-        const distanceFromEnd = preserveViewportBottom(event.nativeEvent.layout.height, trackScrollPositionAndThreshold);
-        if (distanceFromEnd === undefined) {
-            return;
-        }
-        scrollOffsetRef.current = distanceFromEnd;
-    };
 
     return {
         listID,
@@ -241,9 +215,9 @@ function useReportActionsListProps({
             getItemType: getReportActionItemType,
             onEndReached: loadNewerChatsOnEndReached,
             onEndReachedThreshold: PAGINATION_THRESHOLD,
-            onLayout: keepViewportBottomOnResize,
+            onLayout,
             onScroll: trackScrollPositionAndThreshold,
-            onUserScroll: stopAutomaticPositioning,
+            onUserScroll: stopLinkedMessagePositioning,
             onStartReached: loadOlderChatsOnStartReached,
             onStartReachedThreshold: PAGINATION_THRESHOLD,
             onViewableItemsChanged: trackViewableItems,
@@ -254,7 +228,10 @@ function useReportActionsListProps({
             // Concierge reply when it first appears, then keep following as its text grows.
             maintainScrollAtEnd: hasNewerActions ? false : {on: {dataAppend: isDraftPendingCompletion, itemLayout: true, footerLayout: true}},
             onReady: markInitialViewportReady,
-            renderScrollComponent,
+            onViewportBottomPreserved: (distanceFromEnd: number) => {
+                scrollOffsetRef.current = distanceFromEnd;
+            },
+            shouldBeAlignedToTop: shouldAlignListToTop,
             onItemSizeChanged,
             onContentSizeChange: () => trackVerticalScrolling(undefined),
             onMetricsChange: recordHeaderAndFooterSizes,

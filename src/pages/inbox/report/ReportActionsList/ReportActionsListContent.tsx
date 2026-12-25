@@ -1,5 +1,4 @@
 /** Renders report messages with history controls, unread indicators, and loading states. */
-import LegendList from '@components/LegendList';
 import MerchantRuleSuggestionBanner from '@components/MerchantRuleSuggestionBanner';
 import {ReportActionsAnimatedSkeletonCover} from '@components/ReportActionsSkeletonCover';
 import ReportActionsSkeletonView from '@components/ReportActionsSkeletonView';
@@ -53,6 +52,7 @@ import useReportActionsListProps from './useReportActionsListProps';
 import useReportActionsListRenderItem from './useReportActionsListRenderItem';
 import useReportActionsListTelemetry from './useReportActionsListTelemetry';
 import useRevealFocusedInputInList from './useRevealFocusedInputInList';
+import ViewportBottomAnchoredLegendList from './ViewportBottomAnchoredLegendList';
 
 const REPORT_ACTIONS_DRAW_DISTANCE = 1500;
 // Close to a typical message row. Unmeasured rows keep this estimate, and LegendList's 100px default made every
@@ -285,7 +285,7 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
                 isReportArchived={isReportArchived}
             >
                 <ReportActionAllowOverflowContext.Provider value={allowActionOverflow}>
-                    <LegendList
+                    <ViewportBottomAnchoredLegendList
                         {...legendListProps}
                         accessibilityLabel={Platform.OS === 'web' ? undefined : translate('sidebarScreen.listOfChatMessages')}
                         aria-label={Platform.OS === 'web' ? translate('sidebarScreen.listOfChatMessages') : undefined}
