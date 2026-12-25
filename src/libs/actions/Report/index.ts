@@ -10580,7 +10580,12 @@ function mergeReports({
         deleteFailureData.push({
             onyxMethod: Onyx.METHOD.SET,
             key: `${ONYXKEYS.COLLECTION.REPORT}${sourceReportID}`,
-            value: sourceReport,
+            // Onyx merges this value into every Search snapshot that lists the report, so the delete markers have to be reset explicitly or Search keeps hiding the report.
+            value: {
+                ...sourceReport,
+                pendingAction: sourceReport.pendingAction ?? null,
+                pendingFields: {...sourceReport.pendingFields, preview: sourceReport.pendingFields?.preview ?? null},
+            },
         });
 
         // Mark comments on the source report as deleted
@@ -10602,14 +10607,26 @@ function mergeReports({
         const parentReportActionID = sourceReport.parentReportActionID;
         if (parentReportID && parentReportActionID) {
             const parentReportAction = allReportActions[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${parentReportID}`]?.[parentReportActionID];
-            const {
-                optimisticData: parentOptimisticData,
-                successData: parentSuccessData,
-                failureData: parentFailureData,
-            } = buildOptimisticDeleteParentReportAction(parentReportID, parentReportActionID, parentReportAction, true);
+            const {optimisticData: parentOptimisticData, successData: parentSuccessData} = buildOptimisticDeleteParentReportAction(
+                parentReportID,
+                parentReportActionID,
+                parentReportAction,
+                true,
+            );
             deleteOptimisticData.push(...parentOptimisticData);
             deleteSuccessData.push(...parentSuccessData);
-            deleteFailureData.push(...parentFailureData);
+            deleteFailureData.push({
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${parentReportID}`,
+                value: {
+                    [parentReportActionID]: {
+                        ...parentReportAction,
+                        // A report whose preview is pending deletion can't be opened or merged, so the preview has to stop being pending once the merge fails.
+                        pendingAction: parentReportAction?.pendingAction ?? null,
+                        errors: getMicroSecondOnyxErrorWithTranslationKey('iou.error.genericDeleteFailureMessage'),
+                    },
+                },
+            });
         }
     }
 

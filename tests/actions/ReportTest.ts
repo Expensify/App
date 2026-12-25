@@ -341,6 +341,7 @@ describe('actions/Report', () => {
         PusherHelper.setup();
         Onyx.init({
             keys: ONYXKEYS,
+            snapshotMergeKeys: CONST.SNAPSHOT_MERGE_KEYS,
         });
     });
 
@@ -16833,11 +16834,11 @@ describe('actions/Report', () => {
             expect(rep2?.reportID).toBe(SOURCE_REPORT_2_ID);
             expect(rep2?.pendingAction).toBeUndefined();
 
-            // Parent preview actions restored with errors and keep pendingAction as DELETE
+            // Parent preview actions restored with errors and no longer pending deletion, because a report with a deleted preview can't be opened or merged
             const parentActions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${WORKSPACE_CHAT_REPORT_ID}`);
-            expect(parentActions?.[REPORT_PREVIEW_ACTION_1_ID]?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
+            expect(parentActions?.[REPORT_PREVIEW_ACTION_1_ID]?.pendingAction).toBeUndefined();
             expect(parentActions?.[REPORT_PREVIEW_ACTION_1_ID]?.errors).toBeDefined();
-            expect(parentActions?.[REPORT_PREVIEW_ACTION_2_ID]?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
+            expect(parentActions?.[REPORT_PREVIEW_ACTION_2_ID]?.pendingAction).toBeUndefined();
             expect(parentActions?.[REPORT_PREVIEW_ACTION_2_ID]?.errors).toBeDefined();
 
             const destReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${DESTINATION_REPORT_ID}`);
@@ -16907,6 +16908,86 @@ describe('actions/Report', () => {
             expect(snapshotFailure?.data?.[`${ONYXKEYS.COLLECTION.REPORT}${DESTINATION_REPORT_ID}`]?.transactionCount).toBe(0);
             expect(snapshotFailure?.data?.[transaction1Key]?.reportID).toBe(SOURCE_REPORT_1_ID);
             expect(snapshotFailure?.data?.[transaction2Key]?.reportID).toBe(SOURCE_REPORT_2_ID);
+        });
+
+        it.each([
+            ['no pending fields', undefined],
+            ['another pending field', {total: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}],
+        ])('shows the source report in Search again after a failed merge when it had %s', async (_name, pendingFields) => {
+            const sourceReportKey = `${ONYXKEYS.COLLECTION.REPORT}${SOURCE_REPORT_1_ID}` as const;
+            const currentSnapshotKey = `${ONYXKEYS.COLLECTION.SNAPSHOT}${SNAPSHOT_HASH}` as const;
+            const otherSnapshotKey = `${ONYXKEYS.COLLECTION.SNAPSHOT}${SNAPSHOT_HASH + 1}` as const;
+            const chatActionsKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${WORKSPACE_CHAT_REPORT_ID}` as const;
+            const sourceReport = createMock<OnyxTypes.Report>({...sourceReport1, pendingFields});
+
+            // Given a source report and its preview in the current search and in another saved search, because Onyx copies updates into every snapshot that contains them
+            await Onyx.merge(sourceReportKey, sourceReport);
+            await Onyx.merge(currentSnapshotKey, {data: {[sourceReportKey]: sourceReport, [chatActionsKey]: {[REPORT_PREVIEW_ACTION_1_ID]: reportPreviewAction1}}});
+            await Onyx.merge(otherSnapshotKey, {data: {[sourceReportKey]: sourceReport, [chatActionsKey]: {[REPORT_PREVIEW_ACTION_1_ID]: reportPreviewAction1}}});
+            await waitForBatchedUpdates();
+            mockFetch.pause();
+
+            // When the reports are merged from the current search, so only its hash is passed
+            Report.mergeReports({
+                isChatReportArchived: false,
+                isVendorMatchingBetaEnabled: false,
+                rules: undefined,
+                cardList: undefined,
+                destinationReportID: DESTINATION_REPORT_ID,
+                sourceReportIDs: [SOURCE_REPORT_1_ID, SOURCE_REPORT_2_ID],
+                isASAPSubmitBetaEnabled: false,
+                accountID: currentUserAccountID,
+                email: currentUserEmail,
+                currentUserPersonalDetails: {accountID: currentUserAccountID, email: currentUserEmail},
+                policy,
+                policyTagList: {},
+                allReports: {...allReports, [sourceReportKey]: sourceReport},
+                allReportActions,
+                allReportsTransactions,
+                hash: SNAPSHOT_HASH,
+                bankAccountList: undefined,
+                isTrackIntentUser: false,
+                personalPolicyOutputCurrency: undefined,
+                selfDMReportActions: undefined,
+                delegateAccountID: undefined,
+                getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal,
+                getCurrencySymbol: TestHelper.getCurrencySymbolLocal,
+                personalDetailsByLogins,
+            });
+            await waitForBatchedUpdates();
+
+            // Then both snapshots mark the source report as being deleted, so Search hides it while the merge is pending
+            for (const snapshotKey of [currentSnapshotKey, otherSnapshotKey]) {
+                const optimisticReport = (await getOnyxValue(snapshotKey))?.data?.[sourceReportKey];
+                expect(optimisticReport?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
+                expect(optimisticReport?.pendingFields?.preview).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
+            }
+
+            // When the server rejects the merge, so the failure data has to undo the optimistic delete
+            mockFetch.fail();
+            await mockFetch.resume();
+            await waitForBatchedUpdates();
+
+            // Then no delete marker is left on the report or in either snapshot, because Search would keep hiding a report that still exists
+            const restoredReports = [
+                await getOnyxValue(sourceReportKey),
+                (await getOnyxValue(currentSnapshotKey))?.data?.[sourceReportKey],
+                (await getOnyxValue(otherSnapshotKey))?.data?.[sourceReportKey],
+            ];
+            for (const restoredReport of restoredReports) {
+                expect(restoredReport?.reportID).toBe(SOURCE_REPORT_1_ID);
+                expect(restoredReport?.pendingAction).toBeUndefined();
+                expect(restoredReport?.pendingFields?.preview).toBeUndefined();
+                expect(restoredReport?.pendingFields?.total).toBe(pendingFields?.total);
+            }
+
+            // Then the preview is fully restored in both snapshots and keeps the error, because Search leaves out previews whose message is marked as deleted
+            for (const snapshotKey of [currentSnapshotKey, otherSnapshotKey]) {
+                const restoredPreview = (await getOnyxValue(snapshotKey))?.data?.[chatActionsKey]?.[REPORT_PREVIEW_ACTION_1_ID];
+                expect(restoredPreview?.message).toEqual(reportPreviewAction1.message);
+                expect(restoredPreview?.pendingAction).toBeUndefined();
+                expect(restoredPreview?.errors).toBeDefined();
+            }
         });
 
         it('builds the destination next step with the personal details looked up by login', async () => {
