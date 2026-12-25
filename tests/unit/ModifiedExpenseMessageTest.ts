@@ -2806,6 +2806,38 @@ describe('ModifiedExpenseMessage', () => {
             expect(result).toEqual(expectedResult);
         });
 
+        it.each([
+            {oldValue: 'false', newValue: 'true', previous: 'non-billable', current: 'billable'},
+            {oldValue: 'true', newValue: 'false', previous: 'billable', current: 'non-billable'},
+            {oldValue: false, newValue: true, previous: 'non-billable', current: 'billable'},
+            {oldValue: true, newValue: false, previous: 'billable', current: 'non-billable'},
+            {oldValue: 'non-billable', newValue: 'billable', previous: 'non-billable', current: 'billable'},
+            {oldValue: 'billable', newValue: 'non-billable', previous: 'billable', current: 'non-billable'},
+            {oldValue: false, newValue: 'billable', previous: 'non-billable', current: 'billable'},
+            {oldValue: 'billable', newValue: false, previous: 'billable', current: 'non-billable'},
+            {oldValue: 'non-billable', newValue: true, previous: 'non-billable', current: 'billable'},
+            {oldValue: 'true', newValue: 'non-billable', previous: 'billable', current: 'non-billable'},
+        ])('formats billable changes saved as $oldValue and $newValue', ({oldValue, newValue, previous, current}) => {
+            // Given expense history can contain status words, string booleans, or booleans
+            const action = {...reportAction, originalMessage: {oldBillable: oldValue, billable: newValue}};
+
+            // When the saved change is shown in the expense history
+            const result = getForReportAction({
+                convertToDisplayString,
+                translate: translateLocal,
+                reportAction: action,
+                policy: undefined,
+                policyTags: undefined,
+                currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                currentUserLogin: CURRENT_USER_LOGIN,
+                formatPhoneNumber,
+                movedFromReportName: undefined,
+            });
+
+            // Then both statuses match the underlying change regardless of how they were saved
+            expect(result).toBe(`changed the expense to "${current}" (previously "${previous}")`);
+        });
+
         it('returns the same message when a valid policy is provided (policy does not affect billable changes)', () => {
             const expectedResult = 'changed the expense to "billable" (previously "non-billable")';
 
@@ -2858,6 +2890,38 @@ describe('ModifiedExpenseMessage', () => {
             });
 
             expect(result).toEqual(expectedResult);
+        });
+
+        it.each([
+            {oldValue: 'false', newValue: 'true', previous: 'non-reimbursable', current: 'reimbursable'},
+            {oldValue: 'true', newValue: 'false', previous: 'reimbursable', current: 'non-reimbursable'},
+            {oldValue: false, newValue: true, previous: 'non-reimbursable', current: 'reimbursable'},
+            {oldValue: true, newValue: false, previous: 'reimbursable', current: 'non-reimbursable'},
+            {oldValue: 'non-reimbursable', newValue: 'reimbursable', previous: 'non-reimbursable', current: 'reimbursable'},
+            {oldValue: 'reimbursable', newValue: 'non-reimbursable', previous: 'reimbursable', current: 'non-reimbursable'},
+            {oldValue: false, newValue: 'reimbursable', previous: 'non-reimbursable', current: 'reimbursable'},
+            {oldValue: 'reimbursable', newValue: false, previous: 'reimbursable', current: 'non-reimbursable'},
+            {oldValue: 'non-reimbursable', newValue: true, previous: 'non-reimbursable', current: 'reimbursable'},
+            {oldValue: 'true', newValue: 'non-reimbursable', previous: 'reimbursable', current: 'non-reimbursable'},
+        ])('formats reimbursable changes saved as $oldValue and $newValue', ({oldValue, newValue, previous, current}) => {
+            // Given expense history can contain status words, string booleans, or booleans
+            const action = {...reportAction, originalMessage: {oldReimbursable: oldValue, reimbursable: newValue}};
+
+            // When the saved change is shown in the expense history
+            const result = getForReportAction({
+                convertToDisplayString,
+                translate: translateLocal,
+                reportAction: action,
+                policy: undefined,
+                policyTags: undefined,
+                currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                currentUserLogin: CURRENT_USER_LOGIN,
+                formatPhoneNumber,
+                movedFromReportName: undefined,
+            });
+
+            // Then both statuses match the underlying change regardless of how they were saved
+            expect(result).toBe(`changed the expense to "${current}" (previously "${previous}")`);
         });
 
         it('returns the same message when a valid policy is provided (policy does not affect reimbursable changes)', () => {
