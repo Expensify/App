@@ -17,7 +17,14 @@ import {arePaymentsEnabled, getWorkflowApprovalsUnavailable, isAutoApproveCompli
 
 import ToggleSettingOptionRow from '@pages/workspace/workflows/ToggleSettingsOptionRow';
 
-import {enableAutoApprovalOptions, enablePolicyAutoReimbursementLimit, setPolicyPreventPayoutNonReimbursableReports, setPolicyPreventSelfApproval} from '@userActions/Policy/Policy';
+import {
+    clearPolicyErrorField,
+    enableAutoApprovalOptions,
+    enablePolicyAutoReimbursementLimit,
+    setPolicyAllowAutoSubmitWithViolationsAndComments,
+    setPolicyPreventPayoutNonReimbursableReports,
+    setPolicyPreventSelfApproval,
+} from '@userActions/Policy/Policy';
 import {callIfAuthenticated, getLinkRouteIfAuthenticated} from '@userActions/Session';
 
 import CONST from '@src/CONST';
@@ -55,6 +62,9 @@ function ExpenseReportRulesSection({
     const policy = usePolicy(policyID);
     const {environmentURL} = useEnvironment();
     const workflowApprovalsUnavailable = getWorkflowApprovalsUnavailable(policy);
+    const isAutoApprovalEnabled = isAutoApproveCompliantReportsEnabled(policy);
+    const shouldAllowAutoSubmitWithViolationsAndComments = policy?.shouldAllowAutoSubmitWithViolationsAndComments ?? true;
+    const allowAutoSubmitWithViolationsAndCommentsTitle = translate('workspace.rules.expenseReportRules.allowAutoSubmitWithViolationsAndCommentsTitle');
     const autoPayApprovedReportsUnavailable = !isAutoPayApprovedReportsAvailable(policy);
     const paymentsUnavailable = !arePaymentsEnabled(policy);
     // Write access implies read access, so this also keeps the link away from members who can't open the Payments tab.
@@ -139,7 +149,7 @@ function ExpenseReportRulesSection({
                 : translate('workspace.rules.expenseReportRules.autoApproveCompliantReportsSubtitle'),
             shouldParseSubtitle: workflowApprovalsUnavailable,
             switchAccessibilityLabel: translate('workspace.rules.expenseReportRules.autoApproveCompliantReportsTitle'),
-            isActive: isAutoApproveCompliantReportsEnabled(policy),
+            isActive: isAutoApprovalEnabled,
             disabled: workflowApprovalsUnavailable || !canWriteApprovals,
             disabledAction: withApprovalsReadOnlyFallback(),
             showLockIcon: workflowApprovalsUnavailable || !canWriteApprovals,
@@ -199,6 +209,23 @@ function ExpenseReportRulesSection({
                         </MenuItemSectionRoot>
                     </View>
                 </OfflineWithFeedback>,
+                isAutoApprovalEnabled && (
+                    <ToggleSettingOptionRow
+                        key="shouldAllowAutoSubmitWithViolationsAndComments"
+                        title={allowAutoSubmitWithViolationsAndCommentsTitle}
+                        switchAccessibilityLabel={allowAutoSubmitWithViolationsAndCommentsTitle}
+                        switchSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.RULES.ALLOW_AUTO_SUBMIT_WITH_VIOLATIONS_AND_COMMENTS_SWITCH}
+                        wrapperStyle={styles.pt6}
+                        isActive={shouldAllowAutoSubmitWithViolationsAndComments}
+                        disabled={!canWriteApprovals}
+                        disabledAction={withApprovalsReadOnlyFallback()}
+                        showLockIcon={!canWriteApprovals}
+                        onToggle={(isEnabled) => setPolicyAllowAutoSubmitWithViolationsAndComments(policyID, isEnabled, shouldAllowAutoSubmitWithViolationsAndComments)}
+                        pendingAction={policy?.pendingFields?.shouldAllowAutoSubmitWithViolationsAndComments}
+                        errors={policy?.errorFields?.shouldAllowAutoSubmitWithViolationsAndComments ?? undefined}
+                        onCloseError={() => clearPolicyErrorField(policyID, 'shouldAllowAutoSubmitWithViolationsAndComments')}
+                    />
+                ),
             ],
         },
         {

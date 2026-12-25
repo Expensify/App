@@ -9914,6 +9914,7 @@ Wymagaj szczegółów wydatków, takich jak paragony i opisy, ustawiaj limity i 
                 subtitle: 'Zautomatyzuj zgodność raportów wydatków, ich zatwierdzanie i płatności.',
                 preventSelfApprovalsTitle: 'Zabroń samoakceptacji',
                 preventSelfApprovalsSubtitle: 'Uniemożliwij członkom przestrzeni roboczej zatwierdzanie własnych raportów wydatków.',
+                allowAutoSubmitWithViolationsAndCommentsTitle: 'Zezwalaj na automatyczne przesyłanie wydatków z naruszeniami, jeśli mają komentarze',
                 autoApproveCompliantReportsTitle: 'Automatycznie zatwierdzaj zgodne raporty',
                 autoApproveCompliantReportsSubtitle: 'Skonfiguruj, które raporty wydatków kwalifikują się do automatycznego zatwierdzania.',
                 autoApproveReportsUnderTitle: 'Automatycznie zatwierdzaj raporty, gdy wszystkie wydatki są poniżej',

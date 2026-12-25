@@ -8601,6 +8601,28 @@ describe('actions/Policy', () => {
         });
     });
 
+    it('restores automatic submission with comments when saving the opt-out fails', async () => {
+        // Given a workspace that uses the default setting
+        const policy = createRandomPolicy(0);
+        const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${policy.id}` as const;
+        await Onyx.set(policyKey, policy);
+        mockFetch.pause();
+
+        // When the admin opts out, the change is visible before the server responds
+        Policy.setPolicyAllowAutoSubmitWithViolationsAndComments(policy.id, false, true);
+        await waitForBatchedUpdates();
+        expect((await getOnyxValue(policyKey))?.shouldAllowAutoSubmitWithViolationsAndComments).toBe(false);
+
+        mockFetch.fail();
+        await mockFetch.resume();
+
+        // Then a failed save restores the prior setting and displays the error
+        const updatedPolicy = await getOnyxValue(policyKey);
+        expect(updatedPolicy?.shouldAllowAutoSubmitWithViolationsAndComments).toBe(true);
+        expect(updatedPolicy?.pendingFields?.shouldAllowAutoSubmitWithViolationsAndComments).toBeUndefined();
+        expect(updatedPolicy?.errorFields?.shouldAllowAutoSubmitWithViolationsAndComments).toBeTruthy();
+    });
+
     describe('setPolicyAutomaticApprovalLimit', () => {
         it('should update automatic approval limit optimistically and succeed', async () => {
             // Given a workspace with auto approval limit 100

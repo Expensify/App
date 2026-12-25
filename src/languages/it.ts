@@ -9837,6 +9837,7 @@ Richiedi dettagli sulle spese come ricevute e descrizioni, imposta limiti e valo
                 subtitle: 'Automatizza la conformità, le approvazioni e il pagamento dei report spese.',
                 preventSelfApprovalsTitle: 'Impedisci auto-approvazioni',
                 preventSelfApprovalsSubtitle: 'Impedisci ai membri dello spazio di lavoro di approvare i propri report spese.',
+                allowAutoSubmitWithViolationsAndCommentsTitle: 'Consenti l’invio automatico delle spese con violazioni se includono un commento',
                 autoApproveCompliantReportsTitle: 'Approva automaticamente i report conformi',
                 autoApproveCompliantReportsSubtitle: 'Configura quali note spese sono idonee per l’approvazione automatica.',
                 autoApproveReportsUnderTitle: 'Approva automaticamente i report con tutte le spese inferiori a',

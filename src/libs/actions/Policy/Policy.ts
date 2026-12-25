@@ -85,6 +85,7 @@ import type {
     UpdateWorkspaceDescriptionParams,
     UpdateWorkspaceGeneralSettingsParams,
     UpgradeToCorporateParams,
+    SetPolicyAllowAutoSubmitWithViolationsAndCommentsParams,
     SetPolicyPreventPayoutNonReimbursableReportsParams,
 } from '@libs/API/parameters';
 import type SetPolicyCashExpenseModeParams from '@libs/API/parameters/SetPolicyCashExpenseModeParams';
@@ -8100,6 +8101,61 @@ function setPolicyPreventPayoutNonReimbursableReports(policyID: string, preventP
     });
 }
 
+function setPolicyAllowAutoSubmitWithViolationsAndComments(policyID: string, enabled: boolean, currentValue: boolean) {
+    if (enabled === currentValue) {
+        return;
+    }
+
+    const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${policyID}` as const;
+    const parameters: SetPolicyAllowAutoSubmitWithViolationsAndCommentsParams = {
+        policyID,
+        enabled,
+    };
+    API.write(WRITE_COMMANDS.SET_POLICY_ALLOW_AUTO_SUBMIT_WITH_VIOLATIONS_AND_COMMENTS, parameters, {
+        optimisticData: [
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: policyKey,
+                value: {
+                    shouldAllowAutoSubmitWithViolationsAndComments: enabled,
+                    pendingFields: {
+                        shouldAllowAutoSubmitWithViolationsAndComments: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
+                    },
+                    errorFields: {
+                        shouldAllowAutoSubmitWithViolationsAndComments: null,
+                    },
+                },
+            },
+        ],
+        successData: [
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: policyKey,
+                value: {
+                    pendingFields: {
+                        shouldAllowAutoSubmitWithViolationsAndComments: null,
+                    },
+                },
+            },
+        ],
+        failureData: [
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: policyKey,
+                value: {
+                    shouldAllowAutoSubmitWithViolationsAndComments: currentValue,
+                    pendingFields: {
+                        shouldAllowAutoSubmitWithViolationsAndComments: null,
+                    },
+                    errorFields: {
+                        shouldAllowAutoSubmitWithViolationsAndComments: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage'),
+                    },
+                },
+            },
+        ],
+    });
+}
+
 /**
  * Call the API to apply automatic approval limit for the given policy
  * @param policyID - id of the policy to apply the limit to
@@ -8909,6 +8965,7 @@ export {
     clearQBDErrorField,
     setPolicyPreventMemberCreatedTitle,
     setPolicyPreventSelfApproval,
+    setPolicyAllowAutoSubmitWithViolationsAndComments,
     setPolicyPreventPayoutNonReimbursableReports,
     setPolicyAutomaticApprovalLimit,
     setPolicyAutomaticApprovalRate,

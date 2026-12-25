@@ -9835,6 +9835,7 @@ Exija dados de despesas como recibos e descrições, defina limites e padrões e
                 subtitle: 'Automatize a conformidade, as aprovações e o pagamento de relatórios de despesa.',
                 preventSelfApprovalsTitle: 'Impedir autoaprovações',
                 preventSelfApprovalsSubtitle: 'Impedir que membros do workspace aprovem seus próprios relatórios de despesas.',
+                allowAutoSubmitWithViolationsAndCommentsTitle: 'Permitir o envio automático de despesas com violações quando tiverem comentários',
                 autoApproveCompliantReportsTitle: 'Aprovar automaticamente relatórios em conformidade',
                 autoApproveCompliantReportsSubtitle: 'Configure quais relatórios de despesas são elegíveis para aprovação automática.',
                 autoApproveReportsUnderTitle: 'Aprovar automaticamente relatórios com todas as despesas abaixo de',

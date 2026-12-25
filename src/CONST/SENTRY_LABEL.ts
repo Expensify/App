@@ -3140,6 +3140,7 @@ const SENTRY_LABEL = {
             FLAG_RECEIPT_LINE_ITEMS_SAVE: 'WorkspaceRules-FlagReceiptLineItemsSave',
             BULK_ACTIONS_DROPDOWN: 'WorkspaceRules-BulkActionsDropdown',
             ATTENDEE_TRACKING_SWITCH: 'WorkspaceRules-AttendeeTrackingSwitch',
+            ALLOW_AUTO_SUBMIT_WITH_VIOLATIONS_AND_COMMENTS_SWITCH: 'WorkspaceRules-AllowAutoSubmitWithViolationsAndComments',
             AUTO_APPROVE_COMPLIANT_REPORTS_SWITCH: 'WorkspaceRules-AutoApproveCompliantReportsSwitch',
             AUTO_PAY_APPROVED_REPORTS_SWITCH: 'WorkspaceRules-AutoPayApprovedReportsSwitch',
             E_RECEIPTS_SWITCH: 'WorkspaceRules-EReceiptsSwitch',
