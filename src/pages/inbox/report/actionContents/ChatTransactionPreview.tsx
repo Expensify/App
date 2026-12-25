@@ -2,6 +2,7 @@ import TransactionPreview from '@components/ReportActionItem/TransactionPreview'
 import {useIsOnSearch} from '@components/Search/SearchScopeProvider';
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import useOnyx from '@hooks/useOnyx';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -53,6 +54,7 @@ function ChatTransactionPreview({action, reportID, chatReport, iouReport, should
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const isOnSearch = useIsOnSearch();
     const personalDetail = useCurrentUserPersonalDetails();
+    const [isExpenseStored] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION}${getNonEmptyStringOnyxID(getLinkedTransactionID(action))}`, {selector: Boolean});
 
     const createAndOpenTransactionThread = async () => {
         const [introSelected, conciergeReportID, onboarding, fullPolicySnapshotData] = await Onyx.multiGet([
@@ -81,15 +83,6 @@ function ChatTransactionPreview({action, reportID, chatReport, iouReport, should
         Navigation.navigate(getReportRouteForCurrentContext({reportID: createdTransactionThreadReport.reportID}));
     };
 
-    // The expense page shows only placeholders without its thread, so set a thread that has not been loaded yet, once the expense is stored. Its read time is not known.
-    // A card in Search shows the search results, not the stored data, so it is left out.
-    const openTransactionThread = async (threadReportID: string) => {
-        if (!isOnSearch && !getReportOrDraftReport({reportID: threadReportID, reportDraft: {}}) && (await Onyx.get(`${ONYXKEYS.COLLECTION.TRANSACTION}${getLinkedTransactionID(action)}`))) {
-            setOptimisticTransactionThread(threadReportID, reportID, action.reportActionID, iouReport?.policyID, false);
-        }
-        Navigation.navigate(getReportRouteForCurrentContext({reportID: threadReportID}));
-    };
-
     const reportPreviewStyles = StyleUtils.getMoneyRequestReportPreviewStyle(shouldUseNarrowLayout, 1, undefined, undefined);
 
     return (
@@ -115,7 +108,12 @@ function ChatTransactionPreview({action, reportID, chatReport, iouReport, should
                         return;
                     }
 
-                    openTransactionThread(action.childReportID);
+                    // The expense page shows only placeholders without its thread, so set a thread that has not been loaded yet, once the expense is stored. Its read time is not known.
+                    // A card in Search shows the search results, not the stored data, so it is left out.
+                    if (!isOnSearch && isExpenseStored && !getReportOrDraftReport({reportID: action.childReportID, reportDraft: {}})) {
+                        setOptimisticTransactionThread(action.childReportID, reportID, action.reportActionID, iouReport?.policyID, false);
+                    }
+                    Navigation.navigate(getReportRouteForCurrentContext({reportID: action.childReportID}));
                 }}
                 isTrackExpense={isTrackExpenseAction(action)}
             />
