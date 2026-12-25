@@ -12415,7 +12415,7 @@ ${reportName}`,
             exportedWarning: 'Uno o más informes seleccionados ya se han exportado a una integración contable. Combinarlos puede causar datos duplicados si se vuelven a exportar.',
             reportFieldsMismatch:
                 '<strong>Estos informes tienen diferentes valores en los campos del informe.</strong> Para combinarlos, haz que los campos del informe coincidan en cada informe primero.',
-            tooManyReports: `Puedes combinar hasta ${CONST.REPORT.MAX_REPORTS_TO_MERGE} informes a la vez. Selecciona menos informes.`,
+            tooManyReports: `Puedes combinar hasta ${CONST.REPORT.MAX_REPORTS_TO_MERGE} informes a la vez. Por favor, selecciona menos informes.`,
             listPage: {noEligibleReportsFound: 'No se encontraron informes aptos', noEligibleReportsFoundSubtitle: 'No tienes ningún informe que se pueda combinar.'},
         },
         periodSoFar: ({period}: {period: string}) => `${period} hasta ahora`,
