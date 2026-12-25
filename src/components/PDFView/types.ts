@@ -5,6 +5,9 @@ type PDFViewProps = {
     /** URL to full-sized image */
     sourceURL: string;
 
+    /** URL of the picture of page 1 that the chat shows. Web shows its stored copy while the PDF loads */
+    previewSourceURL?: string;
+
     /** PDF file name */
     fileName?: string;
 
