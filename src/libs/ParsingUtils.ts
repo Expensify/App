@@ -10,10 +10,6 @@ import {addSMSDomainIfPhoneNumber} from './PhoneNumber';
 
 type Extras = NonNullable<NonNullable<Parameters<typeof Parser.replace>[1]>['extras']>;
 
-// Policy room names cannot contain uppercase letters (CONST.REGEX.ROOM_NAME), so a base-62 report ID like #R00SK9Qpc9BY is never a room mention.
-const BASE62_REPORT_ID_MENTION = /^#R[A-Za-z0-9]{11}$/;
-const BASE62_REPORT_ID_MENTION_HTML = /<mention-report>(#R[A-Za-z0-9]{11})<\/mention-report>/g;
-
 /**
  * Handles possible short mentions inside ranges by verifying if the specific range refers to a user mention/login
  * that is available in passed `availableMentions` list. If yes, then it gets the same styling as normal email mention.
@@ -58,13 +54,6 @@ function decorateRangesWithShortMentions(ranges: MarkdownRange[], text: string, 
                 }
             }
 
-            if (range.type === 'mention-report') {
-                const mentionValue = text.slice(range.start, range.start + range.length);
-
-                if (BASE62_REPORT_ID_MENTION.test(mentionValue)) {
-                    return;
-                }
-            }
             return range;
         })
         .filter((maybeRange): maybeRange is MarkdownRange => !!maybeRange);
@@ -126,7 +115,7 @@ function getParsedMessageWithShortMentions({text, availableMentionLogins, userEm
         extras: parserOptions.extras,
     });
 
-    const textWithHandledMentions = parsedText.replaceAll(CONST.REGEX.SHORT_MENTION_HTML, (fullMatch, shortMention: string) => {
+    return parsedText.replaceAll(CONST.REGEX.SHORT_MENTION_HTML, (fullMatch, shortMention: string) => {
         if (!Str.isValidMention(shortMention)) {
             return shortMention;
         }
@@ -135,8 +124,6 @@ function getParsedMessageWithShortMentions({text, availableMentionLogins, userEm
         const mentionWithDomain = addDomainToShortMention(loginPart, availableMentionLogins, userEmailDomain);
         return mentionWithDomain ? `<mention-user>@${mentionWithDomain}</mention-user>` : shortMention;
     });
-
-    return textWithHandledMentions.replaceAll(BASE62_REPORT_ID_MENTION_HTML, '$1');
 }
 
 export {parseExpensiMarkWithShortMentions, decorateRangesWithShortMentions, addDomainToShortMention, getParsedMessageWithShortMentions};
