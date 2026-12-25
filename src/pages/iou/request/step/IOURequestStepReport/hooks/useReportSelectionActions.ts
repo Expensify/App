@@ -163,8 +163,9 @@ function useReportSelectionActions({
 
         handleGoBack();
 
-        // Awaited last, so the edits above and the back navigation do not wait for the draft writes.
-        await Promise.all(draftWrites);
+        // Awaited last, so the edits above and the back navigation do not wait for the draft writes. A write that fails
+        // to reach storage has still moved the draft the form shows, so the form's type follows it either way.
+        await Promise.allSettled(draftWrites);
         onDraftsMoved?.();
     };
 
@@ -235,8 +236,9 @@ function useReportSelectionActions({
                     setDraftHasUserEdits(transaction.transactionID);
                 }
 
-                // Awaited last, so the edits above do not wait for the draft writes.
-                await Promise.all(draftWrites);
+                // Awaited last, so the edits above do not wait for the draft writes. A write that fails to reach storage
+                // has still moved the draft the form shows, so the form's type follows it either way.
+                await Promise.allSettled(draftWrites);
                 onDraftsMoved?.();
             },
         });
