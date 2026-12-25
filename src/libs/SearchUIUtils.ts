@@ -3946,13 +3946,6 @@ function getSearchFeedLabelWithLiveNickname(
 }
 
 /**
- * Search sends "Expensify Card" as the group's card name when an Expensify Card has no title, so that value is not a title.
- */
-function getSearchExpensifyCardTitle(searchCardName?: string): string | undefined {
-    return searchCardName && searchCardName !== CONST.EXPENSIFY_CARD.BANK ? searchCardName : undefined;
-}
-
-/**
  * @private
  * Organizes data into List Sections grouped by card for display, for the TransactionGroupListItemType of Search Results.
  *
@@ -3980,30 +3973,39 @@ function getCardSections(
             const transactionsQueryJSON = getGroupTransactionsQueryJSON(queryJSON, CONST.SEARCH.GROUP_BY.CARD, cardGroup);
 
             const card = cardList?.[cardGroup.cardID];
-            // Travel cards are skipped because Search sends a fixed label for them instead of a title.
-            let expensifyCardTitle: string | undefined;
-            if (cardGroup.bank === CONST.EXPENSIFY_CARD.BANK && !isTravelCardTransaction(cardGroup.feedCountry, card)) {
-                expensifyCardTitle = card?.nameValuePairs?.cardTitle ?? getSearchExpensifyCardTitle(cardGroup.cardName);
-            }
-            let formattedCardName = customCardNames?.[cardGroup.cardID] ?? expensifyCardTitle;
-            if (formattedCardName === undefined) {
-                const cached = cardDescriptionByCardID.get(cardGroup.cardID);
-                if (cached !== undefined) {
-                    formattedCardName = cached;
-                } else {
-                    formattedCardName = getCardDescriptionForSearchTable(
-                        {
-                            bank: cardGroup.bank,
-                            cardName: cardGroup.cardName,
-                            lastFourPAN: cardGroup.lastFourPAN,
-                        },
-                        translate,
-                        personalDetails?.displayName,
-                    );
-                    cardDescriptionByCardID.set(cardGroup.cardID, formattedCardName);
+            // A workspace/company card from a card feed can also lack a `fundID`, so `isPersonalCard` alone would misclassify it.
+            // The non-personal card list keeps every company/workspace-feed card while filtering personal cards out, so presence
+            // there means the card is definitively NOT personal.
+            const isPersonal = !!card && isPersonalCard(card) && !nonPersonalAndWorkspaceCardList?.[cardGroup.cardID];
+
+            let formattedCardName: string | undefined;
+            if (isTravelCardTransaction(cardGroup.feedCountry, card)) {
+                formattedCardName = translate('cardTransactions.travelBilling');
+            } else {
+                // Personal-card renames live in the per-viewer NVP. For company cards, cardTitle is the authoritative
+                // source; the per-viewer NVP is a legacy fallback for cards not yet reached by the backfill or absent
+                // from the viewer's card lists.
+                formattedCardName = isPersonal ? customCardNames?.[cardGroup.cardID] : (card?.nameValuePairs?.cardTitle ?? customCardNames?.[cardGroup.cardID]);
+                if (formattedCardName === undefined) {
+                    const cached = cardDescriptionByCardID.get(cardGroup.cardID);
+                    if (cached !== undefined) {
+                        formattedCardName = cached;
+                    } else {
+                        formattedCardName = getCardDescriptionForSearchTable(
+                            {
+                                bank: cardGroup.bank,
+                                cardName: cardGroup.cardName,
+                                lastFourPAN: cardGroup.lastFourPAN,
+                                nameValuePairs: {cardTitle: card?.nameValuePairs?.cardTitle},
+                            },
+                            translate,
+                            personalDetails?.displayName,
+                        );
+                        cardDescriptionByCardID.set(cardGroup.cardID, formattedCardName);
+                    }
+                } else if (cardGroup.lastFourPAN) {
+                    formattedCardName = formattedCardNameWithDotAndLastFour(formattedCardName, cardGroup.lastFourPAN);
                 }
-            } else if (cardGroup.lastFourPAN) {
-                formattedCardName = formattedCardNameWithDotAndLastFour(formattedCardName, cardGroup.lastFourPAN);
             }
 
             let formattedFeedName: string;
@@ -4013,8 +4015,6 @@ function getCardSections(
                 const companyCardNicknames: Readonly<Record<string, string | undefined>> | undefined = card?.fundID
                     ? cardFeeds?.[`${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}${card.fundID}`]?.settings?.companyCardNicknames
                     : undefined;
-                // Older snapshots need the non-personal card list because workspace cards can also lack a fundID.
-                const isPersonal = !!card && isPersonalCard(card) && !nonPersonalAndWorkspaceCardList?.[cardGroup.cardID];
                 formattedFeedName = isPersonal
                     ? translate('cardTransactions.personalCard')
                     : getFeedNameForDisplay(translate, cardGroup.bank, cardFeeds, companyCardNicknames?.[cardGroup.bank], true, cardGroup.feedCountry);

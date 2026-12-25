@@ -47,6 +47,7 @@ function WorkspaceCompanyCardEditCardNamePage({route, navigation}: WorkspaceComp
     const [cardFeeds] = useCardFeeds(policyID);
     const companyFeeds = getCompanyFeeds(cardFeeds);
     const domainOrWorkspaceAccountID = getDomainOrWorkspaceAccountID(workspaceAccountID, companyFeeds[feed]);
+    const bankName = getCompanyCardFeed(feed);
     const goBackToCardDetails = () => Navigation.goBack(getCompanyCardDetailsBackPath(policyID, feed, cardID, navigation.getState()));
 
     const splitFeed = splitCardFeedWithDomainID(feed);
@@ -55,7 +56,7 @@ function WorkspaceCompanyCardEditCardNamePage({route, navigation}: WorkspaceComp
     });
 
     const submit = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.EDIT_WORKSPACE_COMPANY_CARD_NAME_FORM>) => {
-        updateCompanyCardName(domainOrWorkspaceAccountID, cardID, StringUtils.sanitizeName(values[INPUT_IDS.NAME]), getCompanyCardFeed(feed), defaultValue);
+        updateCompanyCardName(domainOrWorkspaceAccountID, cardID, StringUtils.sanitizeName(values[INPUT_IDS.NAME]), bankName, defaultValue);
         goBackToCardDetails();
     };
 

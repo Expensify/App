@@ -4456,6 +4456,346 @@ describe('SearchUIUtils', () => {
             expect(feedNameByCardID.get(workspaceFeedCardID)).not.toBe('Deleted feed');
         });
 
+        it('uses cardTitle as the group-by-card heading for a company card, ignoring any per-viewer custom name', () => {
+            // Given a company card with an authoritative cardTitle and an entry in the per-viewer customCardNames NVP.
+            const companyCardID = 77777777;
+            const data: OnyxTypes.SearchResults['data'] = {
+                personalDetailsList: {},
+                [`${CONST.SEARCH.GROUP_PREFIX}${companyCardID}` as const]: {
+                    accountID: adminAccountID,
+                    bank: CONST.COMPANY_CARD.FEED_BANK_NAME.VISA,
+                    cardID: companyCardID,
+                    cardName: 'Chase Visa',
+                    count: 1,
+                    currency: 'USD',
+                    lastFourPAN: '4321',
+                    total: 50,
+                },
+            };
+
+            const cardList = createMock<OnyxTypes.CardList>({
+                [companyCardID]: createMock<OnyxTypes.Card>({
+                    cardID: companyCardID,
+                    bank: CONST.COMPANY_CARD.FEED_BANK_NAME.VISA,
+                    nameValuePairs: {cardTitle: 'Corporate Visa'},
+                }),
+            });
+
+            // The card is a company card — present in the non-personal list.
+            const nonPersonalAndWorkspaceCardList = createMock<OnyxTypes.CardList>({
+                [companyCardID]: createMock<OnyxTypes.Card>({cardID: companyCardID, bank: CONST.COMPANY_CARD.FEED_BANK_NAME.VISA}),
+            });
+
+            // When the user has a personal rename for this card in their NVP.
+            const customCardNames: Record<number, string> = {[companyCardID]: 'My personal rename'};
+
+            const [sections] = getSectionsByType(
+                SearchUIUtils.getSections({
+                    dateFnsLocale: undefined,
+                    type: CONST.SEARCH.DATA_TYPES.EXPENSE,
+                    data,
+                    currentAccountID: adminAccountID,
+                    currentUserEmail: '',
+                    translate: translateLocal,
+                    formatPhoneNumber,
+                    bankAccountList: {},
+                    approvalRulesByPolicyID: undefined,
+                    groupBy: CONST.SEARCH.GROUP_BY.CARD,
+                    cardFeeds: undefined,
+                    cardList,
+                    nonPersonalAndWorkspaceCardList,
+                    customCardNames,
+                    conciergeReportID: undefined,
+                    convertToDisplayString,
+                    reportAttributes: undefined,
+                }),
+                (item): item is TransactionCardGroupListItemType => SearchUIUtils.isTransactionGroupListItemType(item) && 'cardID' in item,
+            );
+
+            // Then the heading uses cardTitle with last four, NOT the per-viewer personal rename.
+            expect(sections[0].formattedCardName).toBe('Corporate Visa • 4321');
+        });
+
+        it('applies the per-viewer custom name for personal cards in the group-by-card heading', () => {
+            // Given a personal card whose owner has a custom rename in their NVP.
+            const personalCardID = 88888888;
+            const data: OnyxTypes.SearchResults['data'] = {
+                personalDetailsList: {},
+                [`${CONST.SEARCH.GROUP_PREFIX}${personalCardID}` as const]: {
+                    accountID: adminAccountID,
+                    bank: CONST.PERSONAL_CARDS.BANK_NAME.CHASE,
+                    cardID: personalCardID,
+                    cardName: 'Chase Personal',
+                    count: 1,
+                    currency: 'USD',
+                    lastFourPAN: '8888',
+                    total: 25,
+                },
+            };
+
+            const cardList = createMock<OnyxTypes.CardList>({
+                [personalCardID]: createMock<OnyxTypes.Card>({
+                    cardID: personalCardID,
+                    bank: CONST.PERSONAL_CARDS.BANK_NAME.CHASE,
+                    fundID: undefined,
+                }),
+            });
+
+            // The card is personal — absent from the non-personal list.
+            const nonPersonalAndWorkspaceCardList = createMock<OnyxTypes.CardList>({});
+
+            // When the user has a personal rename for this card.
+            const customCardNames: Record<number, string> = {[personalCardID]: 'My Chase'};
+
+            const [sections] = getSectionsByType(
+                SearchUIUtils.getSections({
+                    dateFnsLocale: undefined,
+                    type: CONST.SEARCH.DATA_TYPES.EXPENSE,
+                    data,
+                    currentAccountID: adminAccountID,
+                    currentUserEmail: '',
+                    translate: translateLocal,
+                    formatPhoneNumber,
+                    bankAccountList: {},
+                    approvalRulesByPolicyID: undefined,
+                    groupBy: CONST.SEARCH.GROUP_BY.CARD,
+                    cardFeeds: undefined,
+                    cardList,
+                    nonPersonalAndWorkspaceCardList,
+                    customCardNames,
+                    conciergeReportID: undefined,
+                    convertToDisplayString,
+                    reportAttributes: undefined,
+                }),
+                (item): item is TransactionCardGroupListItemType => SearchUIUtils.isTransactionGroupListItemType(item) && 'cardID' in item,
+            );
+
+            // Then the heading shows the personal rename with last four.
+            expect(sections[0].formattedCardName).toBe('My Chase • 8888');
+        });
+
+        it('falls back to the per-viewer custom name when a company card has no cardTitle', () => {
+            // Given a company card present in the card list but with no cardTitle set.
+            const companyCardID = 33333333;
+            const data: OnyxTypes.SearchResults['data'] = {
+                personalDetailsList: {},
+                [`${CONST.SEARCH.GROUP_PREFIX}${companyCardID}` as const]: {
+                    accountID: adminAccountID,
+                    bank: CONST.COMPANY_CARD.FEED_BANK_NAME.VISA,
+                    cardID: companyCardID,
+                    cardName: 'Visa Company Card',
+                    count: 1,
+                    currency: 'USD',
+                    lastFourPAN: '5678',
+                    total: 75,
+                },
+            };
+
+            const cardList = createMock<OnyxTypes.CardList>({
+                [companyCardID]: createMock<OnyxTypes.Card>({
+                    cardID: companyCardID,
+                    bank: CONST.COMPANY_CARD.FEED_BANK_NAME.VISA,
+                    nameValuePairs: {cardTitle: undefined},
+                }),
+            });
+
+            const nonPersonalAndWorkspaceCardList = createMock<OnyxTypes.CardList>({
+                [companyCardID]: createMock<OnyxTypes.Card>({cardID: companyCardID, bank: CONST.COMPANY_CARD.FEED_BANK_NAME.VISA}),
+            });
+
+            // When the viewer has a custom name for this card in their NVP.
+            const customCardNames: Record<number, string> = {[companyCardID]: 'Team Visa'};
+
+            const [sections] = getSectionsByType(
+                SearchUIUtils.getSections({
+                    dateFnsLocale: undefined,
+                    type: CONST.SEARCH.DATA_TYPES.EXPENSE,
+                    data,
+                    currentAccountID: adminAccountID,
+                    currentUserEmail: '',
+                    translate: translateLocal,
+                    formatPhoneNumber,
+                    bankAccountList: {},
+                    approvalRulesByPolicyID: undefined,
+                    groupBy: CONST.SEARCH.GROUP_BY.CARD,
+                    cardFeeds: undefined,
+                    cardList,
+                    nonPersonalAndWorkspaceCardList,
+                    customCardNames,
+                    conciergeReportID: undefined,
+                    convertToDisplayString,
+                    reportAttributes: undefined,
+                }),
+                (item): item is TransactionCardGroupListItemType => SearchUIUtils.isTransactionGroupListItemType(item) && 'cardID' in item,
+            );
+
+            // Then the heading uses the custom name with last four.
+            expect(sections[0].formattedCardName).toBe('Team Visa • 5678');
+        });
+
+        it('keeps the alias for a deleted personal card that is no longer in the card list', () => {
+            // Given a personal card that has been deleted and is absent from both card lists.
+            const deletedPersonalCardID = 44444444;
+            const data: OnyxTypes.SearchResults['data'] = {
+                personalDetailsList: {},
+                [`${CONST.SEARCH.GROUP_PREFIX}${deletedPersonalCardID}` as const]: {
+                    accountID: adminAccountID,
+                    bank: CONST.PERSONAL_CARDS.BANK_NAME.CHASE,
+                    cardID: deletedPersonalCardID,
+                    cardName: 'Chase Personal',
+                    count: 1,
+                    currency: 'USD',
+                    lastFourPAN: '9012',
+                    total: 30,
+                },
+            };
+
+            // When the card is absent from both lists (deleted).
+            const cardList = createMock<OnyxTypes.CardList>({});
+            const nonPersonalAndWorkspaceCardList = createMock<OnyxTypes.CardList>({});
+
+            // And the viewer had previously saved a custom alias.
+            const customCardNames: Record<number, string> = {[deletedPersonalCardID]: 'Old Chase'};
+
+            const [sections] = getSectionsByType(
+                SearchUIUtils.getSections({
+                    dateFnsLocale: undefined,
+                    type: CONST.SEARCH.DATA_TYPES.EXPENSE,
+                    data,
+                    currentAccountID: adminAccountID,
+                    currentUserEmail: '',
+                    translate: translateLocal,
+                    formatPhoneNumber,
+                    bankAccountList: {},
+                    approvalRulesByPolicyID: undefined,
+                    groupBy: CONST.SEARCH.GROUP_BY.CARD,
+                    cardFeeds: undefined,
+                    cardList,
+                    nonPersonalAndWorkspaceCardList,
+                    customCardNames,
+                    conciergeReportID: undefined,
+                    convertToDisplayString,
+                    reportAttributes: undefined,
+                }),
+                (item): item is TransactionCardGroupListItemType => SearchUIUtils.isTransactionGroupListItemType(item) && 'cardID' in item,
+            );
+
+            // Then the saved alias is preserved with the last four.
+            expect(sections[0].formattedCardName).toBe('Old Chase • 9012');
+        });
+
+        it('shows "Travel Billing" for a travel card with no cardTitle', () => {
+            // Given a travel card with feedCountry set to the US travel program and no cardTitle.
+            const travelCardID = 11111111;
+            const data: OnyxTypes.SearchResults['data'] = {
+                personalDetailsList: {},
+                [`${CONST.SEARCH.GROUP_PREFIX}${travelCardID}` as const]: {
+                    accountID: adminAccountID,
+                    bank: CONST.COMPANY_CARD.FEED_BANK_NAME.VISA,
+                    cardID: travelCardID,
+                    cardName: 'Travel Card',
+                    count: 1,
+                    currency: 'USD',
+                    feedCountry: CONST.TRAVEL.PROGRAM_TRAVEL_US,
+                    lastFourPAN: '9999',
+                    total: 100,
+                },
+            };
+
+            const cardList = createMock<OnyxTypes.CardList>({
+                [travelCardID]: createMock<OnyxTypes.Card>({
+                    cardID: travelCardID,
+                    bank: CONST.COMPANY_CARD.FEED_BANK_NAME.VISA,
+                    nameValuePairs: {cardTitle: undefined},
+                }),
+            });
+
+            const nonPersonalAndWorkspaceCardList = createMock<OnyxTypes.CardList>({
+                [travelCardID]: createMock<OnyxTypes.Card>({cardID: travelCardID, bank: CONST.COMPANY_CARD.FEED_BANK_NAME.VISA}),
+            });
+
+            const [sections] = getSectionsByType(
+                SearchUIUtils.getSections({
+                    dateFnsLocale: undefined,
+                    type: CONST.SEARCH.DATA_TYPES.EXPENSE,
+                    data,
+                    currentAccountID: adminAccountID,
+                    currentUserEmail: '',
+                    translate: translateLocal,
+                    formatPhoneNumber,
+                    bankAccountList: {},
+                    approvalRulesByPolicyID: undefined,
+                    groupBy: CONST.SEARCH.GROUP_BY.CARD,
+                    cardFeeds: undefined,
+                    cardList,
+                    nonPersonalAndWorkspaceCardList,
+                    conciergeReportID: undefined,
+                    convertToDisplayString,
+                    reportAttributes: undefined,
+                }),
+                (item): item is TransactionCardGroupListItemType => SearchUIUtils.isTransactionGroupListItemType(item) && 'cardID' in item,
+            );
+
+            // Then the heading shows "Consolidated Travel Billing" with no last four appended.
+            expect(sections[0].formattedCardName).toBe('Consolidated Travel Billing');
+        });
+
+        it('shows "Travel Billing" for a travel card even when cardTitle is set', () => {
+            // Given a travel card whose feedCountry marks it as a travel card and that also has a cardTitle.
+            const travelCardID = 22222222;
+            const data: OnyxTypes.SearchResults['data'] = {
+                personalDetailsList: {},
+                [`${CONST.SEARCH.GROUP_PREFIX}${travelCardID}` as const]: {
+                    accountID: adminAccountID,
+                    bank: CONST.COMPANY_CARD.FEED_BANK_NAME.VISA,
+                    cardID: travelCardID,
+                    cardName: 'Travel Card',
+                    count: 1,
+                    currency: 'USD',
+                    feedCountry: CONST.TRAVEL.PROGRAM_TRAVEL_US,
+                    lastFourPAN: '7777',
+                    total: 200,
+                },
+            };
+
+            const cardList = createMock<OnyxTypes.CardList>({
+                [travelCardID]: createMock<OnyxTypes.Card>({
+                    cardID: travelCardID,
+                    bank: CONST.COMPANY_CARD.FEED_BANK_NAME.VISA,
+                    nameValuePairs: {cardTitle: 'Corporate Travel Card'},
+                }),
+            });
+
+            const nonPersonalAndWorkspaceCardList = createMock<OnyxTypes.CardList>({
+                [travelCardID]: createMock<OnyxTypes.Card>({cardID: travelCardID, bank: CONST.COMPANY_CARD.FEED_BANK_NAME.VISA}),
+            });
+
+            const [sections] = getSectionsByType(
+                SearchUIUtils.getSections({
+                    dateFnsLocale: undefined,
+                    type: CONST.SEARCH.DATA_TYPES.EXPENSE,
+                    data,
+                    currentAccountID: adminAccountID,
+                    currentUserEmail: '',
+                    translate: translateLocal,
+                    formatPhoneNumber,
+                    bankAccountList: {},
+                    approvalRulesByPolicyID: undefined,
+                    groupBy: CONST.SEARCH.GROUP_BY.CARD,
+                    cardFeeds: undefined,
+                    cardList,
+                    nonPersonalAndWorkspaceCardList,
+                    conciergeReportID: undefined,
+                    convertToDisplayString,
+                    reportAttributes: undefined,
+                }),
+                (item): item is TransactionCardGroupListItemType => SearchUIUtils.isTransactionGroupListItemType(item) && 'cardID' in item,
+            );
+
+            // Then the heading shows "Consolidated Travel Billing", not the cardTitle, and no last four is appended.
+            expect(sections[0].formattedCardName).toBe('Consolidated Travel Billing');
+        });
+
         it('should name an Expensify Card group by the title an admin gave the card', () => {
             const loadedCardID = 80808080;
             const unloadedCardID = 80808081;
@@ -4481,6 +4821,7 @@ describe('SearchUIUtils', () => {
             };
             const cardList = createMock<OnyxTypes.CardList>({
                 [loadedCardID]: {cardID: loadedCardID, bank: CONST.EXPENSIFY_CARD.BANK, nameValuePairs: {cardTitle: 'Virtual - AW'}},
+                [untitledCardID]: {cardID: untitledCardID, bank: CONST.EXPENSIFY_CARD.BANK, nameValuePairs: {cardTitle: undefined}},
                 [travelCardID]: {cardID: travelCardID, bank: CONST.EXPENSIFY_CARD.BANK, nameValuePairs: {cardTitle: 'Trips', feedCountry: CONST.TRAVEL.PROGRAM_TRAVEL_US}},
             });
 
@@ -4506,10 +4847,11 @@ describe('SearchUIUtils', () => {
             );
             const cardNameByCardID = new Map(sections.map((section) => [section.cardID, section.formattedCardName]));
 
-            // Then a loaded card shows its title from the card list, as its card details page does, an unloaded card shows the
-            // title Search sent, a card with no title keeps the cardholder name, and the travel card does not use its title
+            // Then a loaded card shows its title from the card list, as its card details page does,
+            // an unloaded card falls back to the cardholder name, a card with no title also uses the
+            // cardholder name, and the travel card does not use its cardTitle
             expect(cardNameByCardID.get(loadedCardID)).toBe('Virtual - AW • 8782');
-            expect(cardNameByCardID.get(unloadedCardID)).toBe('Virtual - BK • 2324');
+            expect(cardNameByCardID.get(unloadedCardID)).toBe("Alexandra Woodward's card • 2324");
             expect(cardNameByCardID.get(untitledCardID)).toBe("Alexandra Woodward's card • 6877");
             expect(cardNameByCardID.get(travelCardID)).not.toContain('Trips');
         });
