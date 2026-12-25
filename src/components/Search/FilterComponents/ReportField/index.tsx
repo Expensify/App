@@ -99,7 +99,8 @@ function SelectedReportField({ref, field, value: initialValue, footer, shouldUse
         );
     }
 
-    if (field.type === CONST.REPORT_FIELD_TYPES.TEXT) {
+    // A formula field is searched by its calculated value, which can hold any text.
+    if (field.type === CONST.REPORT_FIELD_TYPES.TEXT || field.type === CONST.REPORT_FIELD_TYPES.FORMULA) {
         return (
             <ReportFieldText
                 filterKey={filterKey}
@@ -113,7 +114,7 @@ function SelectedReportField({ref, field, value: initialValue, footer, shouldUse
         );
     }
 
-    // Date fields are handled by SelectedDateReportField and formula fields are filtered out by createAllPolicyReportFieldsSelector.
+    // Date fields are handled by SelectedDateReportField.
     return null;
 }
 

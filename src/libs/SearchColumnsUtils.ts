@@ -75,6 +75,14 @@ function isReportFieldColumn(column: string): column is ReportFieldTextKey {
     return column.startsWith(CONST.SEARCH.REPORT_FIELD.DEFAULT_PREFIX);
 }
 
+/**
+ * Whether a saved column can still be shown. Saved columns outlive the report fields they show, so a report field column is
+ * dropped once no workspace has a field with that name. Every column stays while the workspaces are still loading.
+ */
+function isColumnAvailableForReportFields(column: string, reportFieldColumnNames: ReportFieldColumnNames | undefined): boolean {
+    return !isReportFieldColumn(column) || !reportFieldColumnNames || column in reportFieldColumnNames;
+}
+
 /** The part of a report field's search keys that names the field, after the prefix saying how it's filtered. */
 function getReportFieldNameAsKey(fieldName: string): string {
     return fieldName.toLowerCase().replaceAll(' ', '-');
@@ -161,6 +169,7 @@ export {
     getReportFieldNameFromKey,
     getRequiredSearchColumns,
     getSortByForColumn,
+    isColumnAvailableForReportFields,
     isColumnAvailableForViolationFilter,
     isCustomColumn,
     isReportFieldColumn,

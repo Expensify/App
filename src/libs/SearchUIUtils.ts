@@ -245,6 +245,7 @@ import {
     getSortByForColumn,
     groupByRequiredColumns,
     isColumnAvailableForViolationFilter,
+    isColumnAvailableForReportFields,
     isCustomColumn,
     isReportFieldColumn,
 } from './SearchColumnsUtils';
@@ -7979,6 +7980,7 @@ function getColumnsToShow({
     sortBy,
     shouldShowViolationsColumn = false,
     isVendorColumnAvailable = true,
+    reportFieldColumnNames,
     shouldReturnTripRooms = false,
 }: {
     currentAccountID: number | undefined;
@@ -7999,6 +8001,7 @@ function getColumnsToShow({
     sortBy?: SearchSortBy;
     shouldShowViolationsColumn?: boolean;
     isVendorColumnAvailable?: boolean;
+    reportFieldColumnNames?: ReportFieldColumnNames;
     shouldReturnTripRooms?: boolean;
 }): SearchColumnType[] {
     const reportCustomColumns = new Set<SearchColumnType>([
@@ -8033,7 +8036,7 @@ function getColumnsToShow({
         ];
 
         // If there are no visible columns, everything should be visible
-        const filteredVisibleColumns = visibleColumns.filter((column) => isCustomColumn(column, CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT));
+        const filteredVisibleColumns = visibleColumns.filter((column) => isCustomColumn(column, type) && isColumnAvailableForReportFields(column, reportFieldColumnNames));
 
         if (!filteredVisibleColumns.length) {
             return defaultReportColumns;

@@ -1,12 +1,13 @@
 import useStableObjectReference from '@hooks/useStableObjectReference';
 import useTodoSearchResults from '@hooks/useTodoSearchResults';
 
+import {isReportEntry} from '@libs/SearchKeyUtils';
 import {getFooterSelectionFromQuery} from '@libs/SearchQueryUtils';
 import {getTransactionsByReportID, getViolationsFromSearchData, isTodoSearch} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {SearchResultsInfo} from '@src/types/onyx/SearchResults';
+import type {SearchResultDataType, SearchResultsInfo} from '@src/types/onyx/SearchResults';
 
 import React, {useState} from 'react';
 // This provider is the source of the snapshot data that `@hooks/useOnyx` later routes consumers onto,
@@ -41,6 +42,24 @@ const defaultSearchInfo: SearchResultsInfo = {
     currency: undefined,
 };
 
+/**
+ * Adds the report field values the server returned for the search to the live reports. Only search results carry the values
+ * the report field columns show, so without them those columns would be blank on a to-do search.
+ */
+function addReportFieldValues(liveData: SearchResultDataType, snapshotData: SearchResultDataType | undefined): SearchResultDataType {
+    const data: SearchResultDataType = {...liveData};
+    for (const key of Object.keys(liveData)) {
+        if (!isReportEntry(key)) {
+            continue;
+        }
+        const reportFieldValues = snapshotData?.[key]?.reportFieldValues;
+        if (reportFieldValues) {
+            data[key] = {...liveData[key], reportFieldValues};
+        }
+    }
+    return data;
+}
+
 function SearchResultsProvider({children}: SearchResultsProviderProps) {
     const {currentSearchHash, currentSearchKey, currentSearchQueryJSON, suggestedSearches} = useSearchQueryContext();
     const currentRecentSearchHash = currentSearchQueryJSON?.recentSearchHash ?? -1;
@@ -59,7 +78,7 @@ function SearchResultsProvider({children}: SearchResultsProviderProps) {
     // We do this so the results stay fresh as the user acts on reports, instead of showing a stale server snapshot.
     let currentSearchResults;
     if (shouldUseLiveData) {
-        const liveData = liveTodoSearchData ?? {};
+        const liveData = addReportFieldValues(liveTodoSearchData ?? {}, snapshotSearchResults?.data);
         const searchInfo: SearchResultsInfo = {
             ...(snapshotSearchResults?.search ?? defaultSearchInfo),
             count: liveTodoData?.metadata.count ?? 0,

@@ -9,7 +9,7 @@ import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import useShouldReturnTripRooms from '@hooks/useShouldReturnTripRooms';
 
-import {getCustomColumns, getRequiredSearchColumns, isColumnAvailableForViolationFilter, isReportFieldColumn} from '@libs/SearchColumnsUtils';
+import {getCustomColumns, getRequiredSearchColumns, isColumnAvailableForReportFields, isColumnAvailableForViolationFilter, isReportFieldColumn} from '@libs/SearchColumnsUtils';
 import {getPinnedColumns} from '@libs/SearchPinnedColumnsUtils';
 import {buildQueryStringFromFilterFormValues, getCurrentSearchQueryJSON, hasValuesIncludeViolationFilter, getValidGroupBy} from '@libs/SearchQueryUtils';
 import {getCustomColumnDefault, insertColumnBeforeTotalAmount, isSearchDataLoaded, navigateToSearchWithColumns} from '@libs/SearchUIUtils';
@@ -36,8 +36,11 @@ function SearchColumnsPage() {
     const shouldRequireViolationsColumn = hasValuesIncludeViolationFilter(searchAdvancedFiltersForm?.has);
 
     // The vendor column only exists for workspaces with the vendor feature, so hide it when none of the user's workspaces has it.
+    // A report field's column goes the same way once no workspace has the field.
     const isColumnAvailable = (column: SearchCustomColumnIds) =>
-        isColumnAvailableForViolationFilter(column, shouldRequireViolationsColumn) && (isVendorColumnAvailable || column !== CONST.SEARCH.TABLE_COLUMNS.VENDOR);
+        isColumnAvailableForViolationFilter(column, shouldRequireViolationsColumn) &&
+        isColumnAvailableForReportFields(column, reportFieldColumnNames) &&
+        (isVendorColumnAvailable || column !== CONST.SEARCH.TABLE_COLUMNS.VENDOR);
 
     // Without the TravelApproval beta a trip search is an expense search with no trip columns to pick
     const shouldReturnTripRooms = useShouldReturnTripRooms(queryType);

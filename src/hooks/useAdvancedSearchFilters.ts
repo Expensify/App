@@ -289,7 +289,7 @@ const policyDerivedSelector = (policies: OnyxCollection<Policy>) => {
             isAttendeeTrackingEnabled = isPolicyFeatureEnabled(policy, CONST.POLICY.MORE_FEATURES.IS_ATTENDEE_TRACKING_ENABLED);
         }
         if (!hasReportFields) {
-            hasReportFields = Object.values(policy.fieldList ?? {}).some((val) => val.type !== CONST.POLICY.DEFAULT_FIELD_LIST_TYPE);
+            hasReportFields = Object.values(policy.fieldList ?? {}).some((field) => field.fieldID !== CONST.REPORT_FIELD_TITLE_FIELD_ID);
         }
         if (!hasAnyTaxRates && policy.taxRates?.taxes && Object.keys(policy.taxRates.taxes).length > 0) {
             hasAnyTaxRates = true;

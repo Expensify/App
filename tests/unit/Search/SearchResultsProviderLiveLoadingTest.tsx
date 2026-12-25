@@ -4,6 +4,7 @@ import {SearchResultsContext} from '@components/Search/SearchContextDefinitions'
 import SearchResultsProvider from '@components/Search/SearchResultsProvider';
 
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
 
 import React, {use} from 'react';
 
@@ -24,9 +25,10 @@ jest.mock('@libs/SearchUIUtils', () => ({
 
 const EMPTY_TODO_METADATA = {count: 0, total: 0, currency: undefined};
 let mockTodoMetadata: Record<string, unknown> = EMPTY_TODO_METADATA;
+let mockTodoData: Record<string, unknown> = {};
 jest.mock('@hooks/useTodoSearchResults', () => ({
     __esModule: true,
-    default: () => ({data: {}, metadata: mockTodoMetadata}),
+    default: () => ({data: mockTodoData, metadata: mockTodoMetadata}),
 }));
 
 jest.mock('@components/Search/SearchContext', () => ({
@@ -38,8 +40,8 @@ jest.mock('@components/Search/SearchContext', () => ({
     }),
 }));
 
-function renderProvider(snapshotSearch: Record<string, unknown>) {
-    mockUseOnyx.mockReturnValue([{search: snapshotSearch, data: {}}]);
+function renderProvider(snapshotSearch: Record<string, unknown>, snapshotData: Record<string, unknown> = {}) {
+    mockUseOnyx.mockReturnValue([{search: snapshotSearch, data: snapshotData}]);
     // read the context object directly, SearchContext is mocked for useSearchQueryContext
     return renderHook(() => use(SearchResultsContext), {
         wrapper: ({children}: {children: React.ReactNode}) => <SearchResultsProvider>{children}</SearchResultsProvider>,
@@ -51,6 +53,7 @@ describe('SearchResultsProvider live to-do loading flag', () => {
         mockUseOnyx.mockReset();
         mockIsTodoSearch = true;
         mockTodoMetadata = EMPTY_TODO_METADATA;
+        mockTodoData = {};
     });
 
     it('forces isLoading off for a live to-do search even when the snapshot left it stuck true', () => {
@@ -79,5 +82,22 @@ describe('SearchResultsProvider live to-do loading flag', () => {
 
         // Then the search shows the corrected figures, which "Select all" and the footer read
         expect(result.current.currentSearchResults?.search).toMatchObject({count: 125, total: 125000, currency: 'USD', reportCount: 119});
+    });
+
+    it('shows the report field values from the snapshot on the live reports', () => {
+        // Given two live reports, only one of which the server has answered with a report field value and an older name
+        const answeredKey = `${ONYXKEYS.COLLECTION.REPORT}1`;
+        const unansweredKey = `${ONYXKEYS.COLLECTION.REPORT}2`;
+        const reportFieldValues = {[`${CONST.SEARCH.REPORT_FIELD.DEFAULT_PREFIX}project`]: 'Apollo'};
+        mockTodoData = {[answeredKey]: {reportID: '1', reportName: 'New name'}, [unansweredKey]: {reportID: '2'}};
+
+        // When the provider builds the live results over that snapshot
+        const {result} = renderProvider({isLoading: false, offset: 0, hash: 1}, {[answeredKey]: {reportID: '1', reportName: 'Old name', reportFieldValues}});
+
+        // Then the report field column has its value, while everything else stays live
+        expect(result.current.currentSearchResults?.data).toEqual({
+            [answeredKey]: {reportID: '1', reportName: 'New name', reportFieldValues},
+            [unansweredKey]: {reportID: '2'},
+        });
     });
 });

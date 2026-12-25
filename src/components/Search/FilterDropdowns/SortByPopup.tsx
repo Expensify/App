@@ -85,6 +85,7 @@ function SortByPopup({
               sortBy: queryJSON.sortBy,
               shouldShowViolationsColumn: queryHasViolationFilter(queryJSON),
               isVendorColumnAvailable,
+              reportFieldColumnNames,
               shouldReturnTripRooms,
           });
     const sortableColumns = getSortByOptions(currentColumns, translate, searchDataType, reportFieldColumnNames);

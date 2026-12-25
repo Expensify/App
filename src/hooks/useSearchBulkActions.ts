@@ -986,6 +986,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
     const getCSVExportParameters = useCallback(
         (isBasicExport: boolean, queryJSONToExport: SearchQueryJSON | undefined) => {
             const groupBy = getValidGroupBy(queryJSON?.groupBy);
+            const reportFieldColumnNames = reportFieldColumnNamesSelector(policies);
             let columnsToExport: SearchColumnType[];
             let groupColumnsToExport: SearchColumnType[] = [];
 
@@ -1021,6 +1022,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                     sortBy: queryJSON?.sortBy,
                     shouldShowViolationsColumn: queryHasViolationFilter(queryJSON),
                     isVendorColumnAvailable,
+                    reportFieldColumnNames,
                 });
             }
 
@@ -1028,7 +1030,6 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             const exportableGroupColumns = getExportableColumns(groupColumnsToExport);
             const shouldTranslateFeed = exportableColumns.includes(CONST.SEARCH.TABLE_COLUMNS.FEED) || exportableGroupColumns.includes(CONST.SEARCH.TABLE_COLUMNS.GROUP_FEED);
 
-            const reportFieldColumnNames = reportFieldColumnNamesSelector(policies);
             const exportColumnLabels: Partial<Record<SearchColumnType | ValueOf<typeof CONST.SEARCH.EXPORT_CURRENCY_COLUMNS>, string>> = {};
             for (const column of [...exportableColumns, ...exportableGroupColumns]) {
                 exportColumnLabels[column] = getSearchColumnLabel(column, translate, reportFieldColumnNames, exportSearchType);

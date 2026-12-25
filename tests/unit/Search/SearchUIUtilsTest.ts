@@ -15002,10 +15002,29 @@ describe('SearchUIUtils', () => {
             // When the columns to show are worked out for the Reports table, and for the Expenses table
             const reportColumns = SearchUIUtils.getColumnsToShow({currentAccountID: 1, data: [], visibleColumns, type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT});
             const expenseColumns = SearchUIUtils.getColumnsToShow({currentAccountID: 1, data: [], visibleColumns, type: CONST.SEARCH.DATA_TYPES.EXPENSE});
+            const billColumns = SearchUIUtils.getColumnsToShow({currentAccountID: 1, data: [], visibleColumns, type: CONST.SEARCH.DATA_TYPES.BILL});
 
-            // Then the report field shows where it was saved among the report columns, and expenses, which have no report fields, leave it out
+            // Then the report field shows where it was saved among the report columns, and expenses and bills, which have no report field columns, leave it out
             expect(reportColumns).toEqual([CONST.SEARCH.TABLE_COLUMNS.TITLE, 'reportField-project', CONST.SEARCH.TABLE_COLUMNS.TOTAL]);
             expect(expenseColumns).not.toContain('reportField-project');
+            expect(billColumns).not.toContain('reportField-project');
+        });
+
+        test('Should drop a saved report field column once no workspace has the field', () => {
+            // Given saved columns for two report fields, only one of which still exists in a workspace
+            const visibleColumns = [CONST.SEARCH.TABLE_COLUMNS.TITLE, 'reportField-project' as const, 'reportField-deleted' as const, CONST.SEARCH.TABLE_COLUMNS.TOTAL];
+
+            // When the columns to show are worked out for the Reports table
+            const columns = SearchUIUtils.getColumnsToShow({
+                currentAccountID: 1,
+                data: [],
+                visibleColumns,
+                type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT,
+                reportFieldColumnNames: {'reportField-project': 'Project'},
+            });
+
+            // Then only the deleted field's column goes, so the table matches the columns the user can pick
+            expect(columns).toEqual([CONST.SEARCH.TABLE_COLUMNS.TITLE, 'reportField-project', CONST.SEARCH.TABLE_COLUMNS.TOTAL]);
         });
 
         test('Should show specific columns when custom columns are saved & viewing expense reports', () => {

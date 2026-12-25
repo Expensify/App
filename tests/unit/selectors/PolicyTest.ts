@@ -984,20 +984,38 @@ describe('createPolicyViolationVisibilitySelector', () => {
 });
 
 describe('reportFieldColumnNamesSelector', () => {
-    it('names one column per report field name, leaving out formula fields', () => {
-        // Given two workspaces that both have a field named "AFE Code", one with a formula field as well
+    it('names one column per report field name, including formula fields but not the report title', () => {
+        // Given two workspaces that both have a field named "AFE Code", one with a formula field and the report title as well
         const afeCode = createMock<PolicyReportField>({fieldID: 'field_id_AFE_CODE', name: 'AFE Code', type: CONST.REPORT_FIELD_TYPES.TEXT, defaultValue: ''});
-        const title = createMock<PolicyReportField>({fieldID: 'text_title', name: 'Title', type: CONST.REPORT_FIELD_TYPES.FORMULA});
+        const tripDates = createMock<PolicyReportField>({
+            fieldID: 'field_id_TRIP_DATES',
+            name: 'Trip dates',
+            type: CONST.REPORT_FIELD_TYPES.FORMULA,
+            defaultValue: '{report:startdate} to {report:enddate}',
+        });
+        const title = createMock<PolicyReportField>({fieldID: CONST.REPORT_FIELD_TITLE_FIELD_ID, name: 'title', type: CONST.REPORT_FIELD_TYPES.FORMULA});
         const policies: OnyxCollection<Policy> = {
-            [`${ONYXKEYS.COLLECTION.POLICY}1`]: createMock<Policy>({id: '1', fieldList: {[afeCode.fieldID]: afeCode, [title.fieldID]: title}}),
+            [`${ONYXKEYS.COLLECTION.POLICY}1`]: createMock<Policy>({id: '1', fieldList: {[afeCode.fieldID]: afeCode, [tripDates.fieldID]: tripDates, [title.fieldID]: title}}),
             [`${ONYXKEYS.COLLECTION.POLICY}2`]: createMock<Policy>({id: '2', fieldList: {[afeCode.fieldID]: {...afeCode, defaultValue: 'None'}}}),
         };
 
         // When the report field columns are named
         const reportFieldColumnNames = reportFieldColumnNamesSelector(policies);
 
-        // Then both workspaces' field shares one column, keyed the way its filter is, and the formula field gets no column since search can't read it
-        expect(reportFieldColumnNames).toEqual({[`${CONST.SEARCH.REPORT_FIELD.DEFAULT_PREFIX}afe-code`]: 'AFE Code'});
+        // Then both workspaces' field shares one column, the formula field's column is named after the field rather than its formula,
+        // and the title gets none since reports already have a Title column
+        expect(reportFieldColumnNames).toEqual({
+            [`${CONST.SEARCH.REPORT_FIELD.DEFAULT_PREFIX}afe-code`]: 'AFE Code',
+            [`${CONST.SEARCH.REPORT_FIELD.DEFAULT_PREFIX}trip-dates`]: 'Trip dates',
+        });
+    });
+
+    it('names nothing until the workspaces load', () => {
+        // Given workspaces that haven't loaded yet
+        // When the report field columns are named
+        // Then there's no answer rather than an empty one, which would drop the saved report field columns
+        expect(reportFieldColumnNamesSelector(undefined)).toBeUndefined();
+        expect(reportFieldColumnNamesSelector({})).toBeUndefined();
     });
 
     it('leaves out invoice fields', () => {
