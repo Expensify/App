@@ -1,6 +1,7 @@
 import type {ListItem} from '@components/SelectionList/types';
 import SelectionScreen from '@components/SelectionScreen';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -60,12 +61,15 @@ function SageIntacctReimbursableExpensesDestinationPage({policy}: WithPolicyConn
         goBack();
     };
 
+    const draft = useAccountingSelectionDraft(data, selectDestination);
+
     return (
         <SelectionScreen
             displayName="SageIntacctReimbursableExpensesDestinationPage"
             title="workspace.accounting.exportAs"
-            data={data}
-            onSelectRow={selectDestination}
+            data={draft.data}
+            onSelectRow={draft.selectRow}
+            confirmButtonOptions={draft.confirmButtonOptions}
             initiallyFocusedOptionKey={data.find((mode) => mode.isSelected)?.keyForList}
             policyID={policyID}
             accessVariants={[CONST.POLICY.ACCESS_VARIANTS.ADMIN, CONST.POLICY.ACCESS_VARIANTS.PAID]}

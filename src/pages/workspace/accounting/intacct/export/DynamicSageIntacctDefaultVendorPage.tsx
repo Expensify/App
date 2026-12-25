@@ -3,6 +3,7 @@ import type {SelectorType} from '@components/SelectionScreen';
 import SelectionScreen from '@components/SelectionScreen';
 import Text from '@components/Text';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
@@ -84,7 +85,7 @@ function DynamicSageIntacctDefaultVendorPage() {
     const updateDefaultVendor = ({value}: SelectorType) => {
         const isAlreadySelected = value === defaultVendor || (!value && !defaultVendor);
         if (isAlreadySelected) {
-            return;
+            return false;
         }
         updateSageIntacctDefaultVendor(policyID, settingName, value, defaultVendor);
         goBack();
@@ -101,15 +102,17 @@ function DynamicSageIntacctDefaultVendorPage() {
         />
     );
 
+    const draft = useAccountingSelectionDraft(filteredData, updateDefaultVendor, vendorSelectorOptions);
+
     return (
         <SelectionScreen
             policyID={policyID}
             featureName={CONST.POLICY.MORE_FEATURES.ARE_CONNECTIONS_ENABLED}
             displayName="SageIntacctDefaultVendorPage"
-            data={filteredData}
+            data={draft.data}
             textInputOptions={textInputOptions}
-            onSelectRow={updateDefaultVendor}
-            shouldSingleExecuteRowSelect
+            onSelectRow={draft.selectRow}
+            confirmButtonOptions={draft.confirmButtonOptions}
             initiallyFocusedOptionKey={vendorSelectorOptions.find((mode) => mode.isSelected)?.keyForList}
             headerContent={listHeaderComponent}
             onBackButtonPress={goBack}
