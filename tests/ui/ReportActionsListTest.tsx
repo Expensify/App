@@ -1309,11 +1309,21 @@ describe('ReportActionsList (body)', () => {
                 reportActions: OnyxTypes.ReportAction[];
                 pages: string[][] | undefined;
                 hasNewerActions: boolean;
+                isLoadingReportData: boolean | undefined;
+                hasFreshAppData: boolean | undefined;
             };
 
             // Opens the chat at a link with OpenReport still pending, and returns a way to change what is stored before it responds
             const openLinkedChat = (reportActionID: string, initialState: Partial<LinkedChatState> = {}) => {
-                const linkedChatState: LinkedChatState = {report: readReport, reportActions: storedActions, pages: storedPages, hasNewerActions: false, ...initialState};
+                const linkedChatState: LinkedChatState = {
+                    report: readReport,
+                    reportActions: storedActions,
+                    pages: storedPages,
+                    hasNewerActions: false,
+                    isLoadingReportData: false,
+                    hasFreshAppData: true,
+                    ...initialState,
+                };
                 mockRouteParams = {reportID: mockReport.reportID, reportActionID};
                 mockUseNetwork.mockReturnValue({isOffline: false});
                 mockUseIsReportLoadPending.mockReturnValue(true);
@@ -1331,6 +1341,12 @@ describe('ReportActionsList (body)', () => {
                     }
                     if (key.includes('reportLoadingState')) {
                         return [getMockReportLoadingState(options?.selector, false), {status: 'loaded'}];
+                    }
+                    if (key === ONYXKEYS.IS_LOADING_REPORT_DATA) {
+                        return [linkedChatState.isLoadingReportData, {status: 'loaded'}];
+                    }
+                    if (key === ONYXKEYS.RAM_ONLY_HAS_FRESH_APP_DATA) {
+                        return [linkedChatState.hasFreshAppData, {status: 'loaded'}];
                     }
                     return getMockOnyxValue(key, options);
                 });
@@ -1365,12 +1381,26 @@ describe('ReportActionsList (body)', () => {
                 ['the newest stored action is in no saved page', {pages: [[CONST.PAGINATION_START_ID, '2', '1', CONST.PAGINATION_END_ID]]}],
                 ['the report has a newer action than the stored ones', {report: {...readReport, lastVisibleActionCreated: '2023-01-05'}}],
                 ['the report has no saved pages', {pages: undefined}],
+                ["the app's refresh is still pending", {isLoadingReportData: true}],
+                ["the app's refresh has not landed in this session yet", {hasFreshAppData: undefined}],
             ])('keeps the skeleton until OpenReport responds when %s', (_, initialState) => {
                 // Given an action newer than the stored ones may still arrive below the link
                 // When the chat opens at that link before OpenReport responds
                 openLinkedChat(linkedAction.reportActionID, initialState);
 
                 // Then it waits as before, because actions that arrive below the link would move the list away from it
+                expect(screen.getByTestId('ReportActionsSkeletonView')).toBeTruthy();
+            });
+
+            it("keeps the skeleton when the app's refresh ends after the chat opened", () => {
+                // Given the chat opens at an up-to-date link while the app's refresh is still pending
+                const {update} = openLinkedChat(linkedAction.reportActionID, {isLoadingReportData: true});
+                expect(screen.getByTestId('ReportActionsSkeletonView')).toBeTruthy();
+
+                // When the refresh lands before OpenReport responds
+                update({isLoadingReportData: false});
+
+                // Then the chat keeps waiting as before, because the decision was taken when it opened
                 expect(screen.getByTestId('ReportActionsSkeletonView')).toBeTruthy();
             });
 
