@@ -3,12 +3,12 @@ import ValidateCodeActionContent from '@components/ValidateCodeActionModal/Valid
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import usePrimaryContactMethod from '@hooks/usePrimaryContactMethod';
 
 import {clearPendingContactActionErrors, requestValidateCodeAction, verifyAddSecondaryLoginCode} from '@libs/actions/User';
 import {getLatestErrorField} from '@libs/ErrorUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
-import {getContactMethod} from '@libs/UserUtils';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
@@ -19,9 +19,7 @@ import React, {useEffect, useRef} from 'react';
 function DynamicNewContactMethodConfirmValidateCodePage() {
     const {translate} = useLocalize();
     const listPath = useDynamicBackPath(DYNAMIC_ROUTES.NEW_CONTACT_METHOD_CONFIRM_VALIDATE_CODE.path);
-    const [account] = useOnyx(ONYXKEYS.ACCOUNT);
-    const [session] = useOnyx(ONYXKEYS.SESSION);
-    const contactMethod = getContactMethod(account?.primaryLogin, session?.email);
+    const contactMethod = usePrimaryContactMethod();
     const [pendingContactAction] = useOnyx(ONYXKEYS.PENDING_CONTACT_ACTION);
     const validateCodeError = getLatestErrorField(pendingContactAction, 'addedLogin');
 
@@ -42,7 +40,7 @@ function DynamicNewContactMethodConfirmValidateCodePage() {
     return (
         <ValidateCodeActionContent
             title={translate('delegate.makeSureItIsYou')}
-            sendValidateCode={() => requestValidateCodeAction({reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.ADD_CONTACT_METHOD})}
+            sendValidateCode={() => requestValidateCodeAction({email: contactMethod, reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.ADD_CONTACT_METHOD})}
             validateCodeReasonCode={COMMON_CONST.VALIDATE_CODE_REASONS.ADD_CONTACT_METHOD}
             descriptionPrimary={translate('contacts.enterSecurityCode', contactMethod)}
             validateCodeActionErrorField="addedLogin"
