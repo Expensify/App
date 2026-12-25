@@ -11,10 +11,11 @@ import initOnyxDerivedValues from '@userActions/OnyxDerived';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Policy, PolicyCategories, Transaction} from '@src/types/onyx';
+import type {Policy, PolicyCategories, ReportNameValuePairs, Transaction} from '@src/types/onyx';
 
 import Onyx from 'react-native-onyx';
 
+import createMock from '../../utils/createMock';
 import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
 
 jest.mock('@libs/actions/TransactionInlineEdit', () => ({
@@ -106,6 +107,30 @@ describe('useTransactionInlineEdit', () => {
             }),
             'Food',
         );
+    });
+
+    it('should pass the expense report RNVP to the edit action', async () => {
+        // Given an expense on a report whose RNVP holds a formula title, which the edit needs to tell a formula title from a manual one
+        const expenseReportID = 'expenseReport1';
+        const expenseReportNVP = createMock<ReportNameValuePairs>({
+            // eslint-disable-next-line @typescript-eslint/naming-convention
+            expensify_text_title: createMock<NonNullable<ReportNameValuePairs['expensify_text_title']>>({type: CONST.REPORT_FIELD_TYPES.FORMULA, defaultValue: '{report:startdate}'}),
+        });
+        await Promise.all([
+            Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${expenseReportID}`, {reportID: expenseReportID, type: CONST.REPORT.TYPE.EXPENSE, policyID: POLICY_ID, ownerAccountID: ACCOUNT_ID}),
+            Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${expenseReportID}`, expenseReportNVP),
+            Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${TRANSACTION_ID}`, {reportID: expenseReportID}),
+        ]);
+        const {result} = renderInlineEditHook();
+        await waitForBatchedUpdates();
+
+        // When the user saves an inline category edit
+        await act(async () => {
+            await result.current.onEditCategory('Food');
+        });
+
+        // Then the edit action gets the report's RNVP, so a later amount or date edit keeps recomputing the formula title
+        expect(mockEditTransactionCategoryInline).toHaveBeenCalledWith(expect.objectContaining({parentReportNameValuePairs: expenseReportNVP}), 'Food');
     });
 
     it('should validate a newly created category with the categories supplied by the picker', async () => {
