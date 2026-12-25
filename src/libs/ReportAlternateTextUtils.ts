@@ -998,10 +998,10 @@ function getLastMessageTextForReport({
         lastMessageTextFromReport = getPolicyWorkArrangementMessage(translate, lastReportAction);
     }
     if (isActionOfType(lastReportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_MEMBER_WORK_ARRANGEMENT)) {
-        lastMessageTextFromReport = getUpdatedMemberWorkArrangementMessage(translate, lastReportAction);
+        lastMessageTextFromReport = getUpdatedMemberWorkArrangementMessage(translate, formatPhoneNumber, lastReportAction);
     }
     if (isActionOfType(lastReportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_MEMBER_TRAVEL_ACCESS)) {
-        lastMessageTextFromReport = getUpdatedMemberTravelAccessMessage(translate, lastReportAction);
+        lastMessageTextFromReport = getUpdatedMemberTravelAccessMessage(translate, formatPhoneNumber, lastReportAction);
     }
     if (isActionOfType(lastReportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_OFFICE_LOCATION)) {
         lastMessageTextFromReport = getAddedOfficeLocationMessage(translate, lastReportAction);
@@ -1016,7 +1016,7 @@ function getLastMessageTextForReport({
         lastMessageTextFromReport = getDeletedOfficeLocationMessage(translate, lastReportAction);
     }
     if (isActionOfType(lastReportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_EMPLOYEE_OFFICE_LOCATION)) {
-        lastMessageTextFromReport = getUpdatedEmployeeOfficeLocationMessage(translate, lastReportAction);
+        lastMessageTextFromReport = getUpdatedEmployeeOfficeLocationMessage(translate, formatPhoneNumber, lastReportAction);
     }
     if (isActionOfType(lastReportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_AUTO_REIMBURSEMENT)) {
         lastMessageTextFromReport = getAutoReimbursementMessage(translate, lastReportAction, convertToDisplayString);
@@ -1087,11 +1087,11 @@ function getLastMessageTextForReport({
     }
     if (isActionOfType(lastReportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_OVER_LIMIT_FORWARDS_TO)) {
         // Non-React call path: pass the standalone util until this file's own convertToDisplayString threading PR.
-        lastMessageTextFromReport = getOverLimitForwardsToUpdateMessage(translate, lastReportAction, convertToDisplayString);
+        lastMessageTextFromReport = getOverLimitForwardsToUpdateMessage(translate, formatPhoneNumber, lastReportAction, convertToDisplayString);
     }
     if (isActionOfType(lastReportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_APPROVAL_LIMIT)) {
         // Non-React call path: pass the standalone util until this file's own convertToDisplayString threading PR.
-        lastMessageTextFromReport = getApprovalLimitUpdateMessage(translate, lastReportAction, convertToDisplayString);
+        lastMessageTextFromReport = getApprovalLimitUpdateMessage(translate, formatPhoneNumber, lastReportAction, convertToDisplayString);
     }
     if (isPolicyCopyReportAction(lastReportAction)) {
         lastMessageTextFromReport = Parser.htmlToText(getPolicyChangeLogCopyMessage(translate, lastReportAction), {accountIDToName});
@@ -1695,21 +1695,21 @@ function getReportAlternateText({
         } else if (lastAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_MCC_GROUP_CATEGORY) {
             alternateText = getMccGroupCategoryMessage(translate, lastAction);
         } else if (lastAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_DEFAULT_APPROVER) {
-            alternateText = getDefaultApproverUpdateMessage(translate, lastAction);
+            alternateText = getDefaultApproverUpdateMessage(translate, formatPhoneNumber, lastAction);
         } else if (lastAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_SUBMITS_TO) {
-            alternateText = getSubmitsToUpdateMessage(translate, lastAction);
+            alternateText = getSubmitsToUpdateMessage(translate, formatPhoneNumber, lastAction);
         } else if (lastAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_FORWARDS_TO) {
-            alternateText = getForwardsToUpdateMessage(translate, lastAction);
+            alternateText = getForwardsToUpdateMessage(translate, formatPhoneNumber, lastAction);
         } else if (lastAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_OVER_LIMIT_FORWARDS_TO) {
-            alternateText = getOverLimitForwardsToUpdateMessage(translate, lastAction, convertToDisplayString);
+            alternateText = getOverLimitForwardsToUpdateMessage(translate, formatPhoneNumber, lastAction, convertToDisplayString);
         } else if (lastAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_APPROVAL_LIMIT) {
-            alternateText = getApprovalLimitUpdateMessage(translate, lastAction, convertToDisplayString);
+            alternateText = getApprovalLimitUpdateMessage(translate, formatPhoneNumber, lastAction, convertToDisplayString);
         } else if (lastAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_INVOICE_COMPANY_NAME) {
             alternateText = getInvoiceCompanyNameUpdateMessage(translate, lastAction);
         } else if (lastAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_INVOICE_COMPANY_WEBSITE) {
             alternateText = getInvoiceCompanyWebsiteUpdateMessage(translate, lastAction);
         } else if (lastAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_REIMBURSER) {
-            alternateText = getReimburserUpdateMessage(translate, lastAction);
+            alternateText = getReimburserUpdateMessage(translate, formatPhoneNumber, lastAction);
         } else if (lastAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_REIMBURSEMENT_ENABLED) {
             alternateText = getWorkspaceReimbursementUpdateMessage(translate, lastAction);
         } else if (lastAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_ACH_ACCOUNT) {
@@ -1731,7 +1731,7 @@ function getReportAlternateText({
         } else if (lastAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_DEFAULT_TITLE_ENFORCED) {
             alternateText = getPolicyChangeLogDefaultTitleEnforcedMessage(translate, lastAction);
         } else if (isLeavePolicyAction(lastAction)) {
-            alternateText = getPolicyChangeLogEmployeeLeftMessage(translate, lastAction, getPersonalDetailsByID(lastAction.actorAccountID, personalDetails), true);
+            alternateText = getPolicyChangeLogEmployeeLeftMessage(translate, formatPhoneNumber, lastAction, getPersonalDetailsByID(lastAction.actorAccountID, personalDetails), true);
         } else if (isCardIssuedAction(lastAction)) {
             alternateText = getCardIssuedMessage({reportAction: lastAction, expensifyCard: card, translate, currentUserAccountID, buildDynamicRoute: createDynamicRoute});
         } else if (lastAction && isOldDotReportAction(lastAction)) {
@@ -1743,11 +1743,11 @@ function getReportAlternateText({
         } else if (lastAction?.actionName === CONST.REPORT.ACTIONS.TYPE.ROOM_CHANGE_LOG.UPDATE_ROOM_AVATAR) {
             alternateText = getRoomAvatarUpdatedMessage(translate, lastAction);
         } else if (lastAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_EMPLOYEE) {
-            alternateText = getPolicyChangeLogAddEmployeeMessage(translate, lastAction);
+            alternateText = getPolicyChangeLogAddEmployeeMessage(translate, formatPhoneNumber, lastAction);
         } else if (lastAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_EMPLOYEE) {
-            alternateText = getPolicyChangeLogUpdateEmployee(translate, lastAction, convertToDisplayString);
+            alternateText = getPolicyChangeLogUpdateEmployee(translate, formatPhoneNumber, lastAction, convertToDisplayString);
         } else if (lastAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.DELETE_EMPLOYEE) {
-            alternateText = getPolicyChangeLogDeleteMemberMessage(translate, lastAction);
+            alternateText = getPolicyChangeLogDeleteMemberMessage(translate, formatPhoneNumber, lastAction);
         } else if (isActionOfType(lastAction, CONST.REPORT.ACTIONS.TYPE.UNREPORTED_TRANSACTION)) {
             const {fromReportID} = parseMovedTransactionReportIDs(lastAction);
             alternateText = Parser.htmlToText(

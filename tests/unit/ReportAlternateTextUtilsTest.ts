@@ -2948,18 +2948,22 @@ describe('ReportAlternateTextUtils', () => {
             [
                 CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_OFFICE_LOCATION,
                 {officeID: 'OFFICE1', name: 'Headquarters', address: {addressStreet: '88 Kearny St', city: 'San Francisco', state: 'CA', zipCode: '94108', country: 'US'}},
-                getAddedOfficeLocationMessage,
+                (t: typeof translateLocal, action: ReportAction) => getAddedOfficeLocationMessage(t, action),
             ],
             [
                 CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_OFFICE_LOCATION,
                 {officeID: 'OFFICE1', name: 'HQ', updatedField: CONST.POLICY.OFFICE_LOCATION_FIELD.NAME, newValue: 'HQ', oldValue: 'Headquarters'},
-                getUpdatedOfficeLocationMessage,
+                (t: typeof translateLocal, action: ReportAction) => getUpdatedOfficeLocationMessage(t, action),
             ],
-            [CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.DELETE_OFFICE_LOCATION, {officeID: 'OFFICE1', name: 'Headquarters'}, getDeletedOfficeLocationMessage],
+            [
+                CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.DELETE_OFFICE_LOCATION,
+                {officeID: 'OFFICE1', name: 'Headquarters'},
+                (t: typeof translateLocal, action: ReportAction) => getDeletedOfficeLocationMessage(t, action),
+            ],
             [
                 CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_EMPLOYEE_OFFICE_LOCATION,
                 {accountID: 1, email: 'member@test.com', name: 'Member One', officeID: 'OFFICE2', officeName: 'New Jersey Office', oldOfficeID: '', oldOfficeName: ''},
-                getUpdatedEmployeeOfficeLocationMessage,
+                (t: typeof translateLocal, action: ReportAction) => getUpdatedEmployeeOfficeLocationMessage(t, formatPhoneNumber, action),
             ],
         ] as const)('%s action', async (actionName, originalMessage, getMessage) => {
             // Given an office location change log, whose stored text is Auth's English message
@@ -4075,7 +4079,7 @@ describe('ReportAlternateTextUtils', () => {
                     currentUserLogin: CURRENT_USER_LOGIN,
                     formatPhoneNumber,
                 });
-                expect(lastMessage).toBe(getOverLimitForwardsToUpdateMessage(translateLocal, action, convertToDisplayString));
+                expect(lastMessage).toBe(getOverLimitForwardsToUpdateMessage(translateLocal, formatPhoneNumber, action, convertToDisplayString));
             });
         });
 
@@ -4113,7 +4117,7 @@ describe('ReportAlternateTextUtils', () => {
                     currentUserLogin: CURRENT_USER_LOGIN,
                     formatPhoneNumber,
                 });
-                expect(lastMessage).toBe(getApprovalLimitUpdateMessage(translateLocal, action, convertToDisplayString));
+                expect(lastMessage).toBe(getApprovalLimitUpdateMessage(translateLocal, formatPhoneNumber, action, convertToDisplayString));
             });
         });
     });
