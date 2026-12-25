@@ -49,7 +49,6 @@ import type {OnyxData} from '@src/types/onyx/Request';
 
 import type {NullishDeep, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
 
-import lodashCloneDeep from 'lodash/cloneDeep';
 import Onyx from 'react-native-onyx';
 
 import buildMemberVisibilityOnyxData from './MemberVisibility';
@@ -594,12 +593,14 @@ function renamePolicyTag(
 
     const policyTagRule = PolicyUtils.getTagApproverRule(policyData.policy, oldTagName);
     const approvalRules = policyData.policy?.rules?.approvalRules ?? [];
-    const updatedApprovalRules: ApprovalRule[] = lodashCloneDeep(approvalRules);
 
     // Its related by name, so the corresponding rule has to be updated to handle offline scenario
-    if (policyTagRule) {
-        const indexToUpdate = updatedApprovalRules.findIndex((rule) => rule.id === policyTagRule.id);
-        policyTagRule.applyWhen = policyTagRule.applyWhen.map((ruleCondition) => {
+    const updatedApprovalRules: ApprovalRule[] = approvalRules.map((rule) => {
+        if (rule !== policyTagRule) {
+            return rule;
+        }
+
+        const applyWhen = rule.applyWhen.map((ruleCondition) => {
             const {value, field, condition} = ruleCondition;
 
             if (value === policyTag.oldName && field === CONST.POLICY.FIELDS.TAG && condition === CONST.POLICY.RULE_CONDITIONS.MATCHES) {
@@ -608,8 +609,8 @@ function renamePolicyTag(
 
             return ruleCondition;
         });
-        updatedApprovalRules[indexToUpdate] = policyTagRule;
-    }
+        return {...rule, applyWhen};
+    });
 
     const policyOptimisticData: Partial<Policy> = {
         rules: {
@@ -690,6 +691,15 @@ function renamePolicyTag(
                     },
                 },
             },
+            ...(policyTagRule
+                ? [
+                      {
+                          onyxMethod: Onyx.METHOD.MERGE,
+                          key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}` as const,
+                          value: {rules: {approvalRules}},
+                      },
+                  ]
+                : []),
         ],
     };
 

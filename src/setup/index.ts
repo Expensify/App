@@ -1,5 +1,6 @@
 import cleanupPreMountedDraftReports from '@libs/cleanupPreMountedDraftReports';
 import finishCloudflareSignInFromURL from '@libs/CloudflareAccess/finishSignInFromURL';
+import detectSkippedOnyxSaves from '@libs/detectSkippedOnyxSaves';
 import intlPolyfill from '@libs/IntlPolyfill';
 import registerMiddlewares from '@libs/Middleware/register';
 import {startMainQueue} from '@libs/Network';
@@ -48,6 +49,12 @@ export default function () {
             endSpan(CONST.TELEMETRY.SPAN_BOOTSPLASH.ONYX_READY);
         },
     });
+
+    // Must run before Onyx.init(), which loads the saved values into the cache
+    if (__DEV__) {
+        // eslint-disable-next-line no-console
+        detectSkippedOnyxSaves((key) => console.warn(`[Onyx] ${key} was edited in place, so Onyx saw no change and did not save or broadcast it. Edit a copy instead.`));
+    }
 
     /*
      * Initialize the Onyx store when the app loads for the first time.

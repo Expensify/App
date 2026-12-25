@@ -2,6 +2,7 @@ import AgentZeroOptimisticStore from '@libs/AgentZeroOptimisticStore';
 import type {OpenReportParams, UpdateCommentParams} from '@libs/API/parameters';
 import {WRITE_COMMANDS} from '@libs/API/types';
 import type {ApiRequestCommandParameters} from '@libs/API/types';
+import copyFileMetadataToOwnProperties from '@libs/copyFileMetadataToOwnProperties';
 import {splitExtensionFromFileName} from '@libs/fileDownload/FileUtils';
 
 import CONST from '@src/CONST';
@@ -303,8 +304,9 @@ function renameQueuedAttachment(file: unknown, name: string): unknown {
     if (typeof File !== 'undefined' && file instanceof File) {
         // The constructor copies only the standard fields, so `uri` and `source` are put back: the native payload
         // reads them to find the file on disk, and a share lands here as a File rather than a plain object.
-        const renamed = keepExtension(file.name, name);
-        return Object.assign(new File([file], renamed, {type: file.type, lastModified: file.lastModified}), {uri: file.uri, source: file.source});
+        const renamed = new File([file], keepExtension(file.name, name), {type: file.type, lastModified: file.lastModified});
+        copyFileMetadataToOwnProperties(renamed);
+        return Object.assign(renamed, {uri: file.uri, source: file.source});
     }
     if (typeof file !== 'object' || file === null) {
         return file;
@@ -329,14 +331,15 @@ function resolveEditCommentWithNewAddCommentRequest<TKey extends OnyxKey>(
         indicesToDelete.push(index);
     }
 
-    const currentAddComment = persistedRequests.at(addCommentIndex);
+    const queuedAddComment = persistedRequests.at(addCommentIndex);
     let nextAction: ConflictData | undefined;
-    if (currentAddComment) {
-        currentAddComment.data = {...currentAddComment.data, ...parameters};
+    if (queuedAddComment) {
+        // Edit a copy: Onyx holds the queued request in its cache, so changing it in place makes the save look unchanged and never reach the disk
+        const data: Record<string, unknown> = {...queuedAddComment.data, ...parameters};
+        const currentAddComment = {...queuedAddComment, data};
 
         // The queued request keeps its own files, so without dropping them the server would re-add attachments the edit removed.
         if (removedAttachmentIDs.length > 0 || Object.keys(renamedAttachmentLabels).length > 0) {
-            const data = currentAddComment.data;
             const fileKeys = ['file', ...Object.keys(data).filter((key) => CONST.ADDITIONAL_ATTACHMENT_FILE_KEY_REGEX.test(key))];
             const attachmentIDs = typeof data.attachmentIDs === 'string' ? data.attachmentIDs.split(',') : [data.attachmentID];
             const keptAttachments = fileKeys
@@ -362,7 +365,8 @@ function resolveEditCommentWithNewAddCommentRequest<TKey extends OnyxKey>(
 
         nextAction = {
             type: 'replace',
-            index: addCommentIndex,
+            // The replace runs after indicesToDelete are removed, so skip past every deleted request before the add comment
+            index: addCommentIndex - indicesToDelete.filter((index) => index < addCommentIndex).length,
             request: currentAddComment,
         };
 
