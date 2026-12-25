@@ -77,11 +77,6 @@ function QuickbooksNonReimbursableVendorSelectPage({policy, configKey, updateVen
     const {filteredData: data, textInputOptions} = useSelectionListSearch(searchableOptions, translate('common.noResultsFound'), true);
 
     const selectVendor = (row: CardListItem) => {
-        const isCurrentVendorNone = !currentVendor || currentVendor === CONST.INTEGRATION_ENTITY_MAP_TYPES.NONE;
-        const isAlreadySelected = row.value === currentVendor || (row.value === CONST.INTEGRATION_ENTITY_MAP_TYPES.NONE && isCurrentVendorNone);
-        if (isAlreadySelected) {
-            return false;
-        }
         updateVendor(policyID, row.value, currentVendor);
         Navigation.goBack();
     };
