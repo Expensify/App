@@ -1936,4 +1936,102 @@ describe('ReportActionsList (body)', () => {
             expect(passedActions?.some((a) => a.reportActionID === 'old-concierge-msg')).toBe(true);
         });
     });
+
+    describe('A one-expense report shown before its first load', () => {
+        const expenseReportID = 'one-expense-report';
+        const chatReportID = 'one-expense-chat';
+        const threadReportID = 'one-expense-thread';
+        const transactionID = 'one-expense-transaction';
+        const expenseCreated = '2023-01-03 00:00:00.000';
+        const expenseReport: OnyxTypes.Report = {
+            reportID: expenseReportID,
+            chatReportID,
+            type: CONST.REPORT.TYPE.EXPENSE,
+            ownerAccountID: 123,
+            lastReadTime: '2023-01-05 00:00:00.000',
+            lastVisibleActionCreated: expenseCreated,
+            total: 1000,
+        };
+        const expenseAction = {
+            reportID: expenseReportID,
+            reportActionID: 'one-expense-action',
+            actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+            created: expenseCreated,
+            actorAccountID: 123,
+            childReportID: threadReportID,
+            message: [{type: 'COMMENT', html: '$10.00 expense', text: '$10.00 expense'}],
+            originalMessage: {type: CONST.IOU.REPORT_ACTION_TYPE.CREATE, IOUTransactionID: transactionID, IOUReportID: expenseReportID, amount: 1000, currency: CONST.CURRENCY.USD},
+            shouldShow: true,
+            pendingAction: null,
+            errors: {},
+        } as OnyxTypes.ReportAction;
+        const reportPreviewAction = {
+            reportActionID: 'one-expense-preview',
+            actionName: CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW,
+            created: expenseCreated,
+            childReportID: expenseReportID,
+            childMoneyRequestCount: 1,
+            originalMessage: {linkedReportID: expenseReportID},
+        } as OnyxTypes.ReportAction;
+
+        function renderOneExpenseReport(threadReport: OnyxTypes.Report) {
+            mockUseNetwork.mockReturnValue({isOffline: false});
+            mockUseReportTransactionsCollection.mockReturnValue({
+                [`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`]: {transactionID, reportID: expenseReportID} as OnyxTypes.Transaction,
+            });
+            mockUseOnyx.mockImplementation((key, options) => {
+                if (key === `${ONYXKEYS.COLLECTION.REPORT}${expenseReportID}`) {
+                    return [expenseReport, {status: 'loaded'}];
+                }
+                if (key === `${ONYXKEYS.COLLECTION.REPORT}${threadReportID}`) {
+                    return [threadReport, {status: 'loaded'}];
+                }
+                if (key === `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${chatReportID}`) {
+                    return [{[reportPreviewAction.reportActionID]: reportPreviewAction}, {status: 'loaded'}];
+                }
+                if (key.includes('reportLoadingState')) {
+                    return [getMockReportLoadingState(options?.selector, false), {status: 'loaded'}];
+                }
+                return getMockOnyxValue(key, options);
+            });
+            mockUsePaginatedReportActions.mockReturnValue({
+                ...defaultPaginatedReportActionsResult,
+                reportActions: [expenseAction],
+            });
+            renderReportActionsList({reportID: expenseReportID});
+        }
+
+        it('holds the "New" line and the read back while the stored thread of its expense has no read time', () => {
+            // Given a read one-expense report whose thread was stored without a read time, because only OpenReport knows it
+            mockUseIsReportLoadPending.mockReturnValue(true);
+
+            // When the list renders before OpenReport answers
+            renderOneExpenseReport({reportID: threadReportID, parentReportID: expenseReportID, parentReportActionID: expenseAction.reportActionID, lastVisibleActionCreated: expenseCreated});
+
+            // Then the "New" line and the read wait for the read time, because without it every comment of the thread would count as unread
+            expect(mockUseUnreadMarker.mock.lastCall?.at(0)?.shouldWaitForLastReadTime).toBe(true);
+            expect(mockUseMarkAsRead.mock.lastCall?.at(0)?.hasNewerActions).toBe(true);
+        });
+
+        it.each([
+            ['the stored thread has its read time', true, '2023-01-05 00:00:00.000'],
+            ['OpenReport has finished without bringing the thread', false, undefined],
+        ] as const)('does not hold the read back when %s', (_name, isReportLoadPending, lastReadTime) => {
+            // Given a read one-expense report whose thread is stored
+            mockUseIsReportLoadPending.mockReturnValue(isReportLoadPending);
+
+            // When the list renders
+            renderOneExpenseReport({
+                reportID: threadReportID,
+                parentReportID: expenseReportID,
+                parentReportActionID: expenseAction.reportActionID,
+                lastVisibleActionCreated: expenseCreated,
+                lastReadTime,
+            });
+
+            // Then the "New" line and the read behave as on any read report, because there is no read time left to wait for
+            expect(mockUseUnreadMarker.mock.lastCall?.at(0)?.shouldWaitForLastReadTime).toBe(false);
+            expect(mockUseMarkAsRead.mock.lastCall?.at(0)?.hasNewerActions).toBe(false);
+        });
+    });
 });

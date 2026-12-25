@@ -28,10 +28,17 @@ jest.mock('@components/ReportActionItem/MoneyReportView', () => ({
     default: (props: Record<string, unknown>) => mockMoneyReportView(props),
 }));
 
-// MoneyRequestView is irrelevant to this test (it only renders in the combined branch)
+// MoneyRequestView only renders in the combined branch. It counts its mounts, because a remount drops what the user typed in its fields
+const mockMoneyRequestViewMount = jest.fn();
 jest.mock('@components/ReportActionItem/MoneyRequestView', () => {
     const RN = jest.requireActual<Record<string, React.ComponentType<{testID?: string}>>>('react-native');
-    return () => <RN.View testID="money-request-view" />;
+    const {useEffect} = jest.requireActual<typeof React>('react');
+    return () => {
+        useEffect(() => {
+            mockMoneyRequestViewMount();
+        }, []);
+        return <RN.View testID="money-request-view" />;
+    };
 });
 
 jest.mock('@pages/inbox/report/AnimatedEmptyStateBackground', () => {
@@ -47,6 +54,12 @@ const buildExpenseReport = (overrides: Partial<OnyxTypes.Report> = {}): OnyxType
     ...overrides,
 });
 
+const mockCreatedAction = {
+    reportActionID: 'created',
+    actionName: CONST.REPORT.ACTIONS.TYPE.CREATED,
+    created: '2024-01-01 09:00:00.000',
+} as OnyxTypes.ReportAction;
+
 const noopState: ShowContextMenuStateContextType = {
     anchor: null,
     report: undefined,
@@ -60,7 +73,7 @@ const noopActions: ShowContextMenuActionsContextType = {
     onShowContextMenu: () => {},
 };
 
-const renderWithProps = (props: Partial<React.ComponentProps<typeof MoneyReportContentCreated>>) => {
+const buildElement = (props: Partial<React.ComponentProps<typeof MoneyReportContentCreated>>) => {
     const merged: React.ComponentProps<typeof MoneyReportContentCreated> = {
         report: undefined,
         policy: undefined,
@@ -72,16 +85,18 @@ const renderWithProps = (props: Partial<React.ComponentProps<typeof MoneyReportC
         ...props,
     };
 
-    return render(
+    return (
         <OnyxListItemProvider>
             <ShowContextMenuStateContext.Provider value={noopState}>
                 <ShowContextMenuActionsContext.Provider value={noopActions}>
                     <MoneyReportContentCreated {...merged} />
                 </ShowContextMenuActionsContext.Provider>
             </ShowContextMenuStateContext.Provider>
-        </OnyxListItemProvider>,
+        </OnyxListItemProvider>
     );
 };
+
+const renderWithProps = (props: Partial<React.ComponentProps<typeof MoneyReportContentCreated>>) => render(buildElement(props));
 
 describe('MoneyReportContentCreated', () => {
     beforeAll(() => {
@@ -91,6 +106,7 @@ describe('MoneyReportContentCreated', () => {
 
     afterEach(async () => {
         mockMoneyReportView.mockClear();
+        mockMoneyRequestViewMount.mockClear();
         await act(async () => {
             await Onyx.clear();
         });
@@ -186,5 +202,38 @@ describe('MoneyReportContentCreated', () => {
 
         const lastCall = mockMoneyReportView.mock.calls.at(-1)?.at(0);
         expect(lastCall?.isTotalPending).toBe(false);
+    });
+
+    it('keeps the expense fields mounted when the first load replaces the CREATED action of the report', async () => {
+        // Given a one-expense report shown before its first load, with the CREATED action the app made up for it
+        const report = buildExpenseReport();
+        const threadReport = buildExpenseReport({reportID: 'thread_1', parentReportID: report.reportID});
+        const view = renderWithProps({report, transactionThreadReport: threadReport, action: {...mockCreatedAction, reportActionID: 'created-made-up'}});
+        await waitForBatchedUpdatesWithAct();
+        expect(mockMoneyRequestViewMount).toHaveBeenCalledTimes(1);
+
+        // When the load brings the CREATED action of the server
+        view.rerender(buildElement({report, transactionThreadReport: threadReport, action: {...mockCreatedAction, reportActionID: 'created-server'}}));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the fields stay mounted, because a remount would drop what the user already typed in them
+        expect(mockMoneyRequestViewMount).toHaveBeenCalledTimes(1);
+    });
+
+    it('mounts new expense fields for the expense of another report', async () => {
+        // Given the fields of one report's expense
+        const report = buildExpenseReport();
+        const threadReport = buildExpenseReport({reportID: 'thread_1', parentReportID: report.reportID});
+        const view = renderWithProps({report, transactionThreadReport: threadReport, action: mockCreatedAction});
+        await waitForBatchedUpdatesWithAct();
+
+        // When the same row shows another report with its own expense
+        const otherReport = buildExpenseReport();
+        const otherThreadReport = buildExpenseReport({reportID: 'thread_2', parentReportID: otherReport.reportID});
+        view.rerender(buildElement({report: otherReport, transactionThreadReport: otherThreadReport, action: {...mockCreatedAction, reportActionID: 'created-other'}}));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the fields mount again, so nothing typed for the first expense shows in the second
+        expect(mockMoneyRequestViewMount).toHaveBeenCalledTimes(2);
     });
 });

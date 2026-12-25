@@ -9,7 +9,7 @@ import useIsOwnWorkspaceChatRef from '@hooks/useIsOwnWorkspaceChatRef';
 import useIsReportActionsLoaded from '@hooks/useIsReportActionsLoaded';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
-import useOptimisticTransactionThreadOffline from '@hooks/useOptimisticTransactionThreadOffline';
+import useOptimisticTransactionThread from '@hooks/useOptimisticTransactionThread';
 import usePaginatedReportActions from '@hooks/usePaginatedReportActions';
 import usePrevious from '@hooks/usePrevious';
 import useReportTransactionsCollection from '@hooks/useReportTransactionsCollection';
@@ -443,7 +443,7 @@ function ReportFetchHandler() {
         createOneTransactionThread();
     }, [reportLoadingState.hasOnceLoadedReportActions, reportMetadata?.isOptimisticReport, transactionThreadReport?.reportID, transactionThreadReportID, isOffline]);
 
-    useOptimisticTransactionThreadOffline(report, reportActions, transactionThreadReportID);
+    useOptimisticTransactionThread(report, reportActions, transactionThreadReportID);
 
     const hasHeldPublicRoomJoin = useRef(false);
 

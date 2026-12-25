@@ -1,6 +1,6 @@
 import {renderHook} from '@testing-library/react-native';
 
-import useOptimisticTransactionThreadOffline from '@hooks/useOptimisticTransactionThreadOffline';
+import useOptimisticTransactionThread from '@hooks/useOptimisticTransactionThread';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -13,15 +13,10 @@ import getOnyxValue from '../../utils/getOnyxValue';
 import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
 import waitForBatchedUpdatesWithAct from '../../utils/waitForBatchedUpdatesWithAct';
 
-let mockIsOffline = false;
-jest.mock('@hooks/useNetwork', () => ({
-    __esModule: true,
-    default: () => ({isOffline: mockIsOffline}),
-}));
-
 const MONEY_REPORT_ID = 'money-report-test-1';
 const THREAD_REPORT_ID = 'thread-report-test-1';
 const IOU_ACTION_ID = 'iou-action-test-1';
+const IOU_ACTION_CREATED = '2024-01-01 09:00:00.000';
 const POLICY_ID = 'policy-test-1';
 
 const moneyReport = createMock<Report>({
@@ -34,26 +29,25 @@ const reportActions = [
         reportActionID: IOU_ACTION_ID,
         actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
         childReportID: THREAD_REPORT_ID,
+        created: IOU_ACTION_CREATED,
     }),
 ];
 
-describe('useOptimisticTransactionThreadOffline', () => {
+describe('useOptimisticTransactionThread', () => {
     beforeAll(() => {
         Onyx.init({keys: ONYXKEYS});
     });
 
     beforeEach(async () => {
-        mockIsOffline = false;
         await Onyx.clear();
         await waitForBatchedUpdates();
     });
 
-    it('writes a minimal thread report when offline and the thread is not in Onyx', async () => {
-        // Given an offline single-expense report whose thread report was lost (e.g. after Clear cache)
-        mockIsOffline = true;
+    it('writes a minimal thread report when the thread is not in Onyx', async () => {
+        // Given a single-expense report whose thread report was never loaded here (or was lost, e.g. after Clear cache)
 
         // When the report page mounts the hook
-        renderHook(() => useOptimisticTransactionThreadOffline(moneyReport, reportActions, THREAD_REPORT_ID));
+        renderHook(() => useOptimisticTransactionThread(moneyReport, reportActions, THREAD_REPORT_ID));
         await waitForBatchedUpdatesWithAct();
 
         // Then the thread links back to the report and its IOU action, because the expense view finds the expense through them
@@ -64,19 +58,21 @@ describe('useOptimisticTransactionThreadOffline', () => {
             parentReportActionID: IOU_ACTION_ID,
             policyID: POLICY_ID,
             type: CONST.REPORT.TYPE.CHAT,
+            lastVisibleActionCreated: IOU_ACTION_CREATED,
         });
+
+        // And it has no read time, because the server takes over the read time that OpenReport sends and unread comments would become read
+        expect(threadReport?.lastReadTime).toBeUndefined();
     });
 
     it.each([
-        ['online, since OpenReport loads the real thread', false, THREAD_REPORT_ID],
-        ['for an expense that has no thread yet, since the report page creates it', true, CONST.FAKE_REPORT_ID],
-        ['for a report without a single expense thread', true, undefined],
-    ] as const)('writes nothing %s', async (_name, isOffline, transactionThreadReportID) => {
-        // Given a state where the thread is not missing offline
-        mockIsOffline = isOffline;
+        ['for an expense that has no thread yet, since the report page creates it', CONST.FAKE_REPORT_ID],
+        ['for a report without a single expense thread', undefined],
+    ] as const)('writes nothing %s', async (_name, transactionThreadReportID) => {
+        // Given a report without a thread to load
 
         // When the report page mounts the hook
-        renderHook(() => useOptimisticTransactionThreadOffline(moneyReport, reportActions, transactionThreadReportID));
+        renderHook(() => useOptimisticTransactionThread(moneyReport, reportActions, transactionThreadReportID));
         await waitForBatchedUpdatesWithAct();
 
         // Then no thread report is written, because a made-up thread would hide the real loading or creation flow
@@ -84,9 +80,20 @@ describe('useOptimisticTransactionThreadOffline', () => {
         expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${CONST.FAKE_REPORT_ID}`)).toBeUndefined();
     });
 
+    it('writes nothing when the action of the expense is not stored', async () => {
+        // Given a report whose stored actions do not hold the expense's action that links to the thread
+        const otherActions = [createMock<ReportAction>({reportActionID: 'other-action', actionName: CONST.REPORT.ACTIONS.TYPE.IOU, childReportID: 'other-thread'})];
+
+        // When the report page mounts the hook
+        renderHook(() => useOptimisticTransactionThread(moneyReport, otherActions, THREAD_REPORT_ID));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then no thread report is written, because the expense view could not find the expense through a thread without its parent action
+        expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${THREAD_REPORT_ID}`)).toBeUndefined();
+    });
+
     it('leaves a thread report that is already in Onyx untouched', async () => {
-        // Given an offline report whose thread report is still in Onyx
-        mockIsOffline = true;
+        // Given a report whose thread report is in Onyx
         const existingThread = {
             reportID: THREAD_REPORT_ID,
             parentReportID: MONEY_REPORT_ID,
@@ -95,10 +102,10 @@ describe('useOptimisticTransactionThreadOffline', () => {
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${THREAD_REPORT_ID}`, existingThread);
 
         // When the report page mounts the hook
-        renderHook(() => useOptimisticTransactionThreadOffline(moneyReport, reportActions, THREAD_REPORT_ID));
+        renderHook(() => useOptimisticTransactionThread(moneyReport, reportActions, THREAD_REPORT_ID));
         await waitForBatchedUpdatesWithAct();
 
-        // Then the thread keeps its data, because the write stamps new read times that would mark the thread as read
+        // Then the thread keeps its data, because the write would replace its last action time with an older one
         expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${THREAD_REPORT_ID}`)).toEqual(existingThread);
     });
 });
