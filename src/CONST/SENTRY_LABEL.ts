@@ -1062,6 +1062,7 @@ const SENTRY_LABEL = {
         DETAILS_BIGGEST_CHANGE: 'Insights-DetailsBiggestChange',
         DETAILS_BREAKDOWN_ITEM: 'Insights-DetailsBreakdownItem',
         FUTURE_EXPENSES_VIEW: 'Insights-FutureExpensesView',
+        EXCLUDED_CARD_SPEND_VIEW: 'Insights-ExcludedCardSpendView',
     },
     EXPENSE_RULES: {
         TABLE_ROW: 'ExpenseRules-TableRow',

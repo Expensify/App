@@ -2,8 +2,10 @@ import type {SearchQueryString, SortOrder} from '@components/Search/types';
 
 import {makeRequestWithSideEffects, waitForWrites} from '@libs/API';
 import {READ_COMMANDS} from '@libs/API/types';
+import {getCurrentActiveServerState} from '@libs/ApiUtils';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import Log from '@libs/Log';
+import {getAccountID} from '@libs/Network/NetworkStore';
 import {isRecord} from '@libs/ObjectUtils';
 
 import CONST from '@src/CONST';
@@ -32,6 +34,8 @@ import {trackSearchSnapshotAccess} from './SearchSnapshotCache';
 
 // The last GetInsights request sent for each dashboard key, so a slower, older response can't replace the tag levels a newer one stored
 const latestTagLevelsRequestIDs = new Map<string, string>();
+const pendingSpendDashboardRequests = new Map<string, Promise<void>>();
+const pendingQuickSpendHistory = new Set<string>();
 
 /**
  * Sends an Insights read command and stores the response's JSON code, which distinguishes backend errors from requests that got no response
@@ -44,12 +48,16 @@ function requestInsights<TKey extends OnyxKey>(
     onyxData: OnyxData<TKey>,
     snapshotHashes: number[],
     shouldWaitForWrites = true,
+    shouldSendRequest?: () => boolean,
 ): Promise<Response<TKey> | undefined> {
     trackSearchSnapshotAccess(snapshotHashes);
 
-    return (shouldWaitForWrites ? waitForWrites(command) : Promise.resolve()).then(() =>
+    return (shouldWaitForWrites ? waitForWrites(command) : Promise.resolve()).then(() => {
+        if (shouldSendRequest && !shouldSendRequest()) {
+            return undefined;
+        }
         // API.read() hides the response code and network rejections, which are needed to tell backend errors from failed requests, same as Search
-        makeRequestWithSideEffects(command, {jsonQuery}, onyxData)
+        return makeRequestWithSideEffects(command, {jsonQuery}, onyxData)
             .then((result) => {
                 // The response rewrites the snapshots, so they need an access record even if they were evicted mid-flight
                 trackSearchSnapshotAccess(snapshotHashes);
@@ -67,8 +75,8 @@ function requestInsights<TKey extends OnyxKey>(
                     error: String(error),
                 });
                 return Onyx.update(onyxData.failureData ?? []).then(() => undefined);
-            }),
-    );
+            });
+    });
 }
 
 function isInsightsTagLevelList(value: unknown): value is InsightsTagLevel[] {
@@ -92,7 +100,6 @@ function getResponseTagLevels<TKey extends OnyxKey>(response: Response<TKey>, ke
 /**
  * @param requestID - Identifies this request, stored with its tag levels once it succeeds so the dashboard can tell its own response from one stored earlier
  * @param inputQuery - The dashboard's filters as a query string, stored with the tag levels to tell which workspaces they cover
- * @param isHome - Whether the Home widget sent the request
  */
 function getInsights(
     dashboard: InsightsDashboardID,
@@ -102,8 +109,17 @@ function getInsights(
     queryType: SearchDataTypes,
     requestID: string,
     inputQuery: string,
-    isHome = false,
+    {isHome = false, isQuickSpendHistoryRefresh = false}: {isHome?: boolean; isQuickSpendHistoryRefresh?: boolean} = {},
 ) {
+    const accountID = getAccountID();
+    const {activeServer} = getCurrentActiveServerState();
+    const requestScope = JSON.stringify([activeServer, accountID, hash]);
+    const shouldSerialize = !isHome && dashboard === CONST.INSIGHTS.DASHBOARD.SPEND;
+    const pendingRequest = shouldSerialize ? pendingSpendDashboardRequests.get(requestScope) : undefined;
+    if (isQuickSpendHistoryRefresh && pendingQuickSpendHistory.has(requestScope)) {
+        return;
+    }
+    const shouldSendRequest = () => accountID === getAccountID() && activeServer === getCurrentActiveServerState().activeServer;
     const key = `${ONYXKEYS.COLLECTION.INSIGHTS}${dashboard}_${hash}` as const;
 
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.INSIGHTS | typeof ONYXKEYS.COLLECTION.SNAPSHOT>> = [
@@ -150,20 +166,58 @@ function getInsights(
 
     const responseTagLevelsKey = `${ONYXKEYS.COLLECTION.INSIGHTS_TAG_LEVELS}${dashboard}_${hash}` as const;
     const requestedAt = Date.now();
-    latestTagLevelsRequestIDs.set(responseTagLevelsKey, requestID);
-    const storeFailedResponse = (jsonCode: number) => Onyx.merge(key, {responseJsonCode: jsonCode});
-    requestInsights(READ_COMMANDS.GET_INSIGHTS, jsonQuery, storeFailedResponse, {optimisticData, successData, failureData, isHomeInsightsRequest: isHome}, snapshotHashes, !isHome).then(
-        (response) => {
-            if (!response || latestTagLevelsRequestIDs.get(responseTagLevelsKey) !== requestID) {
-                return;
+    if (!isQuickSpendHistoryRefresh) {
+        latestTagLevelsRequestIDs.set(responseTagLevelsKey, requestID);
+    }
+    const storeFailedResponse = (jsonCode: number) => {
+        if (isQuickSpendHistoryRefresh) {
+            Log.hmmm('[Insights] Quick Spend history request failed', {jsonCode});
+            return Promise.resolve();
+        }
+        return Onyx.merge(key, {responseJsonCode: jsonCode});
+    };
+    const sendRequest = async () => {
+        // An optional refresh can send after the user has saved a newer Compare selection.
+        const query: unknown = isQuickSpendHistoryRefresh ? JSON.parse(jsonQuery) : undefined;
+        const requestQuery = isRecord(query) ? JSON.stringify({...query, shouldSaveSearchFilters: false}) : jsonQuery;
+        const response = await requestInsights(
+            READ_COMMANDS.GET_INSIGHTS,
+            requestQuery,
+            storeFailedResponse,
+            {optimisticData: isQuickSpendHistoryRefresh ? [] : optimisticData, successData, failureData: isQuickSpendHistoryRefresh ? [] : failureData, isHomeInsightsRequest: isHome},
+            snapshotHashes,
+            !isHome,
+            shouldSendRequest,
+        );
+        if (isQuickSpendHistoryRefresh || !response || !shouldSendRequest() || latestTagLevelsRequestIDs.get(responseTagLevelsKey) !== requestID) {
+            return;
+        }
+        latestTagLevelsRequestIDs.delete(responseTagLevelsKey);
+        // The request ID and its levels are written together, so the dashboard never pairs this request's ID with levels from another response for the same filters
+        await Onyx.set(responseTagLevelsKey, {requestID, requestedAt, inputQuery, tagLevels: getResponseTagLevels(response, key)});
+    };
+    const logRequestFailure = (error: unknown) => Log.hmmm('[Insights] could not finish GetInsights', {error: String(error)});
+    if (!shouldSerialize) {
+        sendRequest().catch(logRequestFailure);
+        return;
+    }
+
+    // Each response replaces the dashboard record, so apply overlapping Spend requests in order.
+    const request = pendingRequest ? pendingRequest.then(sendRequest, sendRequest) : sendRequest();
+    pendingSpendDashboardRequests.set(requestScope, request);
+    if (isQuickSpendHistoryRefresh) {
+        pendingQuickSpendHistory.add(requestScope);
+    }
+    request
+        .finally(() => {
+            if (pendingSpendDashboardRequests.get(requestScope) === request) {
+                pendingSpendDashboardRequests.delete(requestScope);
             }
-            latestTagLevelsRequestIDs.delete(responseTagLevelsKey);
-            // The request ID and its levels are written together, so the dashboard never pairs this request's ID with levels from another response for the same filters
-            Onyx.set(responseTagLevelsKey, {requestID, requestedAt, inputQuery, tagLevels: getResponseTagLevels(response, key)}).catch((error: unknown) =>
-                Log.hmmm('[Insights] failed to store the GetInsights tag levels', {error: String(error)}),
-            );
-        },
-    );
+            if (isQuickSpendHistoryRefresh) {
+                pendingQuickSpendHistory.delete(requestScope);
+            }
+        })
+        .catch(logRequestFailure);
 }
 
 /** Fetches the Details panel's sections, and fills the snapshot with its Top expenses when given the snapshot's hash */

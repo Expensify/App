@@ -214,6 +214,17 @@ function buildFutureExpensesQueryString(filters: InsightsFilters, asOfDate: stri
     );
 }
 
+function buildExcludedCardSpendQuery(filters: InsightsFilters, start: string, end: string, currency: string): SearchQueryString {
+    return buildQueryStringFromFilterFormValues({
+        ...buildFilterFormValues(filters, false),
+        type: CONST.SEARCH.DATA_TYPES.EXPENSE,
+        [FILTER_KEYS.DATE_RANGE]: getRangeQueryValue(start, end),
+        [FILTER_KEYS.CARD_ID]: [CONST.SEARCH.NO_CARD],
+        [FILTER_KEYS.REIMBURSABLE]: CONST.SEARCH.BOOLEAN.NO,
+        groupCurrency: currency,
+    });
+}
+
 /** Returns how far back the given number of periods reaches, for subtracting from a date. */
 function getPeriodsDuration(periodGroupBy: InsightsTimeGroupBy, count: number): Duration {
     switch (periodGroupBy) {
@@ -297,6 +308,9 @@ type GetInsightsPayload = {
     insightsHashes: Partial<Record<InsightsGraphKey, {snapshotHash: number; previousPeriodSnapshotHash: number; averageSnapshotHash?: number}>>;
     numberOfPeriods: number;
     includeExplanationContext?: boolean;
+    includeQuickSpendInsights?: boolean;
+    /** Request the tile averages only when Compare is set to Average. */
+    includeQuickSpendHistory?: boolean;
     violationStages?: InsightsViolationStages;
     exclusions?: InsightsExclusions;
     sortOrders?: InsightsSortOrders;
@@ -459,7 +473,9 @@ function buildInsightsJsonQuery(
         return undefined;
     }
     const {payload, ...rest} = request;
-    return {...rest, jsonQuery: JSON.stringify(payload), headlineChart, supportingCharts};
+    const quickSpendOptions =
+        dashboard === CONST.INSIGHTS.DASHBOARD.SPEND ? {includeQuickSpendInsights: true, includeQuickSpendHistory: filters.compare === CONST.SEARCH.COMPARE.AVERAGE} : {};
+    return {...rest, jsonQuery: JSON.stringify({...payload, ...quickSpendOptions}), headlineChart, supportingCharts};
 }
 
 /** Builds the Home widget's request for the one Spend chart it shows, and returns the chart query to read its snapshots back with. The chart query ends on `lastDay` (yyyy-MM-dd), today unless given. */
@@ -493,6 +509,7 @@ export {
     buildDateFormValues,
     buildDetailsFiltersQueryJSON,
     buildFutureExpensesQueryString,
+    buildExcludedCardSpendQuery,
     buildHomeInsightsJsonQuery,
     buildInsightsQueryString,
     buildOtherSortOrderQueryJSON,

@@ -1,6 +1,6 @@
 import type {SearchCompareMode} from '@components/Search/types';
 
-import {buildSearchQueryJSON, buildSearchQueryString, getFilterFromQuery} from '@libs/SearchQueryUtils';
+import {buildFilterFormValuesFromQuery, buildQueryStringFromFilterFormValues, buildSearchQueryJSON, buildSearchQueryString, getFilterFromQuery} from '@libs/SearchQueryUtils';
 import {isSearchDataLoaded} from '@libs/SearchUIUtils';
 
 import INSIGHTS_DASHBOARD_SPECS from '@pages/Insights/dashboardSpecs';
@@ -10,6 +10,7 @@ import type {InsightsQuery, GetInsightsPayload} from '@pages/Insights/insightsQu
 import buildInsightsJsonQuery, {
     buildHomeInsightsJsonQuery,
     applyInsightsFilters,
+    buildExcludedCardSpendQuery,
     buildFutureExpensesQueryString,
     buildInsightsQueryString,
     buildOtherSortOrderQueryJSON,
@@ -74,6 +75,28 @@ function buildExpectedHashes(filters: InsightsFilters) {
 }
 
 describe('insightsQueries', () => {
+    it('opens only non-reimbursable expenses without a card in the tile’s scope', () => {
+        // Given a dashboard filtered to a workspace
+        const filters = {...FILTERS, policyIDs: ['A1']};
+
+        // When its excluded card spend link opens the expense list
+        const queryString = buildExcludedCardSpendQuery(filters, '2026-11-01', '2026-11-03', 'CAD');
+        const query = buildSearchQueryJSON(queryString);
+
+        // Then Search receives both payment filters with the tile's dates, workspace, and currency
+        expect(getFilterFromQuery(query, CONST.SEARCH.SYNTAX_FILTER_KEYS.CARD_ID).value).toEqual([CONST.SEARCH.NO_CARD]);
+        expect(getFilterFromQuery(query, CONST.SEARCH.SYNTAX_FILTER_KEYS.REIMBURSABLE).value).toEqual([CONST.SEARCH.BOOLEAN.NO]);
+        expect(getFilterFromQuery(query, CONST.SEARCH.SYNTAX_FILTER_KEYS.POLICY_ID).value).toEqual(['A1']);
+        expect(getFilterFromQuery(query, CONST.SEARCH.SYNTAX_FILTER_KEYS.GROUP_CURRENCY).value).toEqual(['CAD']);
+        expect(queryString).toContain('date>=2026-11-01');
+        expect(queryString).toContain('date<=2026-11-03');
+        if (!query) {
+            throw new Error('Expected a valid Search query');
+        }
+        const reopened = buildQueryStringFromFilterFormValues(buildFilterFormValuesFromQuery(query, {}, {}, undefined, undefined, {}, {}));
+        expect(getFilterFromQuery(buildSearchQueryJSON(reopened), CONST.SEARCH.SYNTAX_FILTER_KEYS.CARD_ID).value).toEqual([CONST.SEARCH.NO_CARD]);
+    });
+
     describe('buildInsightsJsonQuery', () => {
         it('keeps every Top spenders snapshot separate from ordinary Search', () => {
             // Given a Top spenders chart with a matching grouped Search query
@@ -113,7 +136,23 @@ describe('insightsQueries', () => {
                 insightsHashes: buildExpectedHashes(filters),
                 numberOfPeriods: 1,
                 includeExplanationContext: true,
+                includeQuickSpendInsights: true,
+                includeQuickSpendHistory: false,
             });
+        });
+
+        it('requests Quick Spend history for Average without changing the dashboard or snapshot hashes', () => {
+            // Given a Spend dashboard showing the previous period
+            const previous = buildInsightsJsonQuery(CONST.INSIGHTS.DASHBOARD.SPEND, {...FILTERS, compare: CONST.SEARCH.COMPARE.PREVIOUS_PERIOD}, SPEND_SPEC.supportingCharts);
+
+            // When the user switches to Average
+            const average = buildInsightsJsonQuery(CONST.INSIGHTS.DASHBOARD.SPEND, {...FILTERS, compare: CONST.SEARCH.COMPARE.AVERAGE}, SPEND_SPEC.supportingCharts);
+
+            // Then only Average asks for the history, and both modes use the same cache keys.
+            expect(parsePayload(previous)?.includeQuickSpendHistory).toBe(false);
+            expect(parsePayload(average)?.includeQuickSpendHistory).toBe(true);
+            expect(average?.hash).toBe(previous?.hash);
+            expect(average?.snapshotHashes).toEqual(previous?.snapshotHashes);
         });
 
         it('sends the exclusions and stores the dashboard and the affected chart under their own hashes', () => {

@@ -3,6 +3,7 @@ import usePersonalAndWorkspaceCardList from '@hooks/usePersonalAndWorkspaceCardL
 
 import {getCardDescription} from '@libs/CardUtils';
 
+import CONST from '@src/CONST';
 import {filterCardsHiddenFromSearch} from '@src/selectors/Card';
 
 function useFilterCardValue(value: string[]): string {
@@ -12,6 +13,9 @@ function useFilterCardValue(value: string[]): string {
     const cardNames = Object.values(searchCards)
         .filter((card) => value.includes(card.cardID.toString()))
         .map((card) => getCardDescription(card, translate));
+    if (value.includes(CONST.SEARCH.NO_CARD)) {
+        cardNames.unshift(translate('search.filters.noCard'));
+    }
 
     return cardNames.join(', ');
 }

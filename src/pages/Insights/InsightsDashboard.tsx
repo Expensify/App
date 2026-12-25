@@ -38,6 +38,7 @@ import variables from '@styles/variables';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {AIInsight, InsightsDashboard as InsightsDashboardRecord, InsightsDashboardID, InsightsFutureExpenses, InsightsGraphKey, InsightsScope, Policy} from '@src/types/onyx';
+import type QuickSpendData from '@src/types/onyx/QuickSpendInsights';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import viewRef from '@src/types/utils/viewRef';
 
@@ -89,6 +90,7 @@ import {getRankedRowCount, getSelectedSortOrders, getSortOrderSearchKey, shouldL
 import InsightsTabSelector from './InsightsTabSelector';
 import {isTagLevelFallbackPending} from './insightsTagLevels';
 import {getSavedViolationStages, getViolationStageSearchKey} from './insightsViolationStages';
+import QuickSpendInsights from './QuickSpendInsights';
 import {getDashboardState, hasDashboardResponse, INSIGHTS_DASHBOARD_STATE, isDashboardContentVisible} from './resolveDashboardState';
 import InsightsEmptyState from './states/InsightsEmptyState';
 import InsightsNoExpensesState from './states/InsightsNoExpensesState';
@@ -127,6 +129,7 @@ type InsightsDashboardContentProps = {
 
     /** Expenses in the date range dated after `asOfDate`, which every chart leaves out */
     futureExpenses: InsightsFutureExpenses | undefined;
+    quickSpendInsights: QuickSpendData | undefined;
 
     /** Charts below the headline, left out when no workspace in scope is eligible for them */
     supportingCharts: InsightsDashboardChart[];
@@ -203,6 +206,7 @@ function InsightsDashboardContent({
     headlineChart,
     asOfDate,
     futureExpenses,
+    quickSpendInsights,
     supportingCharts,
     filters,
     upgradeablePolicyIDs,
@@ -494,6 +498,12 @@ function InsightsDashboardContent({
                         style={styles.insightsDashboardLayout(shouldUseNarrowLayout)}
                     >
                         {renderChart(headlineChart, true)}
+                        {dashboardID === CONST.INSIGHTS.DASHBOARD.SPEND && !!quickSpendInsights && (
+                            <QuickSpendInsights
+                                data={quickSpendInsights}
+                                filters={filters}
+                            />
+                        )}
                         {getDashboardSections(supportingCharts, shouldUseNarrowLayout).map((section) => (Array.isArray(section) ? renderGrid(section) : renderChart(section)))}
                     </Animated.View>
                 </View>
@@ -592,18 +602,20 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
     // Counts the requests sent while a failure was stored, so the spans can tell that earlier failure from the failure of the request itself
     const failureRetryCountRef = useRef(0);
 
-    const requestDashboard = () => {
+    const requestDashboard = (isQuickSpendHistoryRefresh = false) => {
         if (!query || hash === undefined || isOffline) {
             return;
         }
-        if (!isEmptyObject(dashboard?.errors)) {
-            failureRetryCountRef.current += 1;
-        }
         const requestID = rand64();
-        setLastRequest({hash, requestID});
-        getInsights(dashboardID, hash, query.jsonQuery, query.snapshotHashes, queryType, requestID, query.inputQuery);
+        if (!isQuickSpendHistoryRefresh) {
+            if (!isEmptyObject(dashboard?.errors)) {
+                failureRetryCountRef.current += 1;
+            }
+            setLastRequest({hash, requestID});
+        }
+        getInsights(dashboardID, hash, query.jsonQuery, query.snapshotHashes, queryType, requestID, query.inputQuery, {isQuickSpendHistoryRefresh});
     };
-    // Changes whenever the dashboard needs a new request. Compare mode needs no request. Include the snapshot hashes because the dashboard hash does not cover the effective bucket or eligible charts.
+    // Include the snapshot hashes because the dashboard hash does not cover the effective bucket or eligible charts.
     const requestKey = [dashboardID, hash, queryGroupBy, snapshotHashes, isOffline].join(':');
 
     const [responseTagLevels] = useOnyx(`${ONYXKEYS.COLLECTION.INSIGHTS_TAG_LEVELS}${dashboardID}_${hash}`);
@@ -698,6 +710,10 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
         hadPreviousPeriodResponseID && !previousPeriodHasResponseID && !!headlineChart.previousPeriodSnapshot?.data && filters.compare === CONST.SEARCH.COMPARE.PREVIOUS_PERIOD;
     // Search can replace rows without an Insights response ID. Refresh once when that happens to the chart on screen.
     const shouldRefreshHeadline = previousHash === hash && (didLoseCurrentPeriodResponseID || didLosePreviousPeriodResponseID);
+    const quickSpendInsights = dashboard?.quickSpendInsights;
+    // Let the current totals finish loading before refreshing solely for Average.
+    const shouldLoadQuickSpendHistory =
+        filters.compare === CONST.SEARCH.COMPARE.AVERAGE && !!quickSpendInsights && !quickSpendInsights.totals.history && (lastRequest?.hash !== hash || hasLatestResponse);
     const state = getDashboardState(dashboard, isOffline, charts, shouldUpsell, hasLoadedBefore);
 
     // A selection that leaves the dashboard as it is renders nothing new, so a span started for it would have no load to end on.
@@ -872,10 +888,11 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
                             headlineChart={headlineChart}
                             asOfDate={isCurrentDashboardLoaded ? dashboard?.asOfDate : reusableAsOfDate}
                             futureExpenses={dashboard?.futureExpenses}
+                            quickSpendInsights={quickSpendInsights}
                             supportingCharts={supportingCharts}
                             filters={filters}
                             upgradeablePolicyIDs={upgradeablePolicyIDs}
-                            onRetry={requestDashboard}
+                            onRetry={() => requestDashboard()}
                             onGroupByChange={updateFilters}
                             violationStages={violationStages}
                             onViolationStageChange={updateViolationStage}
@@ -898,6 +915,7 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
                 requestKey={requestKey}
                 isOffline={isOffline}
                 shouldRefreshHeadline={shouldRefreshHeadline}
+                shouldLoadQuickSpendHistory={shouldLoadQuickSpendHistory}
                 requestDashboard={requestDashboard}
                 loadKey={loadKey}
                 state={state}
