@@ -10798,6 +10798,7 @@ ${reportName}`,
                 unableToChangeRoleTitle: 'Αδυναμία αλλαγής ρόλου',
                 unableToChangeRolePrompt: (rulesRoute: string) =>
                     `Οι <a href="${rulesRoute}">κανόνες πράκτορα</a> που εφαρμόζει το RuleBot πρέπει πρώτα να αφαιρεθούν από τον χώρο εργασίας σας προτού μπορέσετε να αλλάξετε τον ρόλο αυτού του πράκτορα.`,
+                applyToExistingUnsubmittedExpenses: 'Εφαρμογή σε υφιστάμενες μη υποβληθείσες δαπάνες',
             },
             agentRulesEmptyState: {
                 title: 'Δεν προστέθηκαν κανόνες πράκτορα',
