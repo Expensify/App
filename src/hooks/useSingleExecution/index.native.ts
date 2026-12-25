@@ -1,7 +1,7 @@
 import runAfterPredictedTransition from '@libs/Navigation/runAfterPredictedTransition';
 import type {CancelHandle} from '@libs/Navigation/TransitionTracker';
 
-import {useCallback, useEffect, useRef, useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 
 import type Action from './types';
 import type {UseSingleExecution} from './types';
@@ -9,13 +9,11 @@ import type {UseSingleExecution} from './types';
 /**
  * With any action passed in, it will only allow 1 such action to occur at a time.
  */
-const useSingleExecution: UseSingleExecution = () => {
+const useSingleExecution: UseSingleExecution = ({shouldTrackExecution = true} = {}) => {
     const [isExecuting, setIsExecuting] = useState(false);
-    const isExecutingRef = useRef<boolean | undefined>(undefined);
+    const isExecutingRef = useRef(false);
     const transitionHandleRef = useRef<CancelHandle | null>(null);
     const executionGenerationRef = useRef(0);
-
-    isExecutingRef.current = isExecuting;
 
     useEffect(
         () => () => {
@@ -28,44 +26,46 @@ const useSingleExecution: UseSingleExecution = () => {
         [],
     );
 
-    const singleExecution = useCallback(
+    const singleExecution =
         <T extends unknown[]>(action: Action<T>) =>
-            (...params: T) => {
-                if (isExecutingRef.current) {
-                    return;
-                }
+        (...params: T) => {
+            if (isExecutingRef.current) {
+                return;
+            }
 
+            isExecutingRef.current = true;
+            if (shouldTrackExecution) {
                 setIsExecuting(true);
-                isExecutingRef.current = true;
+            }
 
-                const executionGeneration = executionGenerationRef.current;
-                const execution = action(...params);
-                // Re-enables the button once the predicted (or actual) transition triggered by this press
-                // ends - or immediately, if the press wasn't predicted to cause one.
-                transitionHandleRef.current = runAfterPredictedTransition(() => {
-                    const releaseIfCurrent = () => {
-                        if (executionGenerationRef.current !== executionGeneration) {
-                            return;
-                        }
-
-                        isExecutingRef.current = false;
-                        setIsExecuting(false);
-                    };
-
-                    if (!(execution instanceof Promise)) {
-                        releaseIfCurrent();
+            const executionGeneration = executionGenerationRef.current;
+            const execution = action(...params);
+            // Re-enables the button once the predicted (or actual) transition triggered by this press
+            // ends - or immediately, if the press wasn't predicted to cause one.
+            transitionHandleRef.current = runAfterPredictedTransition(() => {
+                const releaseIfCurrent = () => {
+                    if (executionGenerationRef.current !== executionGeneration) {
                         return;
                     }
 
-                    execution.finally(() => {
-                        releaseIfCurrent();
-                    });
-                });
-            },
-        [],
-    );
+                    isExecutingRef.current = false;
+                    if (shouldTrackExecution) {
+                        setIsExecuting(false);
+                    }
+                };
 
-    return {isExecuting, singleExecution};
+                if (!(execution instanceof Promise)) {
+                    releaseIfCurrent();
+                    return;
+                }
+
+                execution.finally(() => {
+                    releaseIfCurrent();
+                });
+            });
+        };
+
+    return {isExecuting: shouldTrackExecution && isExecuting, singleExecution};
 };
 
 export default useSingleExecution;
