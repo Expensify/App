@@ -652,6 +652,7 @@ const translations = {
         copyToClipboard: 'Copy to clipboard',
         thisIsTakingLongerThanExpected: 'This is taking longer than expected...',
         domains: 'Domains',
+        actionRequired: 'Action required',
         duplicate: 'Duplicate',
         duplicated: 'Duplicated',
         duplicateExpense: 'Duplicate expense',
@@ -3803,6 +3804,9 @@ const translations = {
             plaidBrokenReconnect: 'Fix your Plaid connection for a more accurate Expensify Card limit',
             plaidConnectForLimit: 'Connect to Plaid for a more accurate Expensify Card limit',
             connect: 'Connect',
+            debitBlocked: 'Your bank blocked test transactions to this account',
+            insufficientFunds: 'Test transactions failed due to insufficient funds',
+            validationFailedFallback: 'Your bank blocked test transactions to this account. <concierge-link>Contact Concierge</concierge-link>',
         },
         linkPlaid: {
             title: 'Connect to Plaid',
@@ -3812,6 +3816,16 @@ const translations = {
             failureDescription: '<muted-text>Please try again or <concierge-link>reach out to Concierge</concierge-link>.</muted-text>',
             wrongAccountHeading: 'Wrong bank account',
             wrongAccountDescription: 'Please select the matching bank account in Plaid.',
+        },
+        fixBankAccount: {
+            title: 'Fix bank account',
+            debitBlockedBody:
+                "Your bank blocked the test transactions to this account.<br/><br/>Please have them whitelist Expensify's ACH IDs:<bullet-list><bullet-item aria-label='1 2 7 0 2 3 9 4 5 0'>1270239450</bullet-item><bullet-item aria-label='2 2 7 0 2 3 9 4 5 0'>2270239450</bullet-item><bullet-item aria-label='4 2 7 0 2 3 9 4 5 0'>4270239450</bullet-item></bullet-list>Then, resend the test transactions below.",
+            insufficientFundsBody: 'Test transactions failed due to insufficient funds. Once funds are available, use the button below.',
+            resendButton: 'Resend transactions',
+            successTitle: 'Transactions sent!',
+            successBody: 'Check your bank account in the next 1-2 business days.',
+            successButton: 'Got it',
         },
         assignedCards: 'Cards',
         assignedCardsDescription: 'Transactions from assigned cards sync automatically.',
@@ -7834,6 +7848,19 @@ const translations = {
             settlementAccount: {
                 label: 'Expensify Card settlement account',
                 description: "Choose your settlement account and we'll create the payment in Campfire.",
+            },
+            settlementStream: {
+                sync: (currency: string) => `Sync ${currency} Expensify Card settlements`,
+                description: (currency: string) => `We'll create each ${currency} settlement in Campfire as a journal entry between the two accounts below.`,
+                selectAccountsFirst: 'Select both accounts to turn this on.',
+                bankAccount: {
+                    label: (currency: string) => `${currency} settlement account`,
+                    description: (currency: string) => `Choose the ${currency} bank account your Expensify Card settlements are paid from.`,
+                },
+                cardAccount: {
+                    label: (currency: string) => `${currency} Expensify Card account`,
+                    description: (currency: string) => `Choose the ${currency} account that tracks your Expensify Card balance in Campfire.`,
+                },
             },
             syncTravelBillingSettlements: 'Sync Consolidated Travel Billing settlements',
             travelBillingSettlementAccount: {
@@ -14476,6 +14503,7 @@ const translations = {
             completeHrSetup: 'Complete HR setup',
             theresAProblemWithAnHRConnection: "There's a problem with an HR connection",
             theresAProblemWithYourAgent: "There's a problem with your agent(s)",
+            aBankAccountFailedValidation: 'A bank account has failed validation',
             theresAProblemWithAGmailConnection: "There's a problem with a Gmail connection",
         },
     },
@@ -14842,6 +14870,8 @@ const translations = {
             title: 'Admins',
             findAdmin: 'Find admin',
             primaryContact: 'Primary contact',
+            primaryContactDescription: ({domainName, billPayAddress}: {domainName: string; billPayAddress: string}) =>
+                `The primary contact is the main point of contact for ${domainName} and will receive bills sent to this domain's bill pay address ${billPayAddress}`,
             addPrimaryContact: 'Add primary contact',
             setPrimaryContactError: 'Unable to set primary contact. Please try again later.',
             consolidatedDomainBilling: 'Consolidated domain billing',

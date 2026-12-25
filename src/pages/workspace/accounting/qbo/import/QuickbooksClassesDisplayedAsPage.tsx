@@ -1,6 +1,7 @@
 import type {ListItem} from '@components/SelectionList/types';
 import SelectionScreen from '@components/SelectionScreen';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -50,12 +51,14 @@ function QuickbooksClassesDisplayedAsPage({policy}: WithPolicyProps) {
                 Navigation.navigate(
                     ROUTES.WORKSPACE_UPGRADE.getRoute(policyID, CONST.REPORT_FIELDS_FEATURE.qbo.classes, ROUTES.POLICY_ACCOUNTING_QUICKBOOKS_ONLINE_CLASSES.getRoute(policyID)),
                 );
-                return;
+                return false;
             }
             updateQuickbooksOnlineSyncClasses(policyID, row.value, qboConfig?.syncClasses);
         }
         Navigation.goBack(ROUTES.POLICY_ACCOUNTING_QUICKBOOKS_ONLINE_CLASSES.getRoute(policyID));
     };
+
+    const draft = useAccountingSelectionDraft(data, selectDisplayedAs);
 
     return (
         <SelectionScreen
@@ -63,10 +66,10 @@ function QuickbooksClassesDisplayedAsPage({policy}: WithPolicyProps) {
             accessVariants={[CONST.POLICY.ACCESS_VARIANTS.ADMIN]}
             featureName={CONST.POLICY.MORE_FEATURES.ARE_CONNECTIONS_ENABLED}
             displayName="QuickbooksClassesDisplayedAsPage"
-            data={data}
+            data={draft.data}
             onBackButtonPress={() => Navigation.goBack(ROUTES.POLICY_ACCOUNTING_QUICKBOOKS_ONLINE_CLASSES.getRoute(policyID))}
-            onSelectRow={selectDisplayedAs}
-            shouldSingleExecuteRowSelect
+            onSelectRow={draft.selectRow}
+            confirmButtonOptions={draft.confirmButtonOptions}
             initiallyFocusedOptionKey={data.find((item) => item.isSelected)?.keyForList}
             title="workspace.common.displayedAs"
             connectionName={CONST.POLICY.CONNECTIONS.NAME.QBO}

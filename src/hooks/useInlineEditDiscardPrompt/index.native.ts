@@ -1,6 +1,6 @@
 /**
- * Asks "Discard changes?" when the expense view is left while one of its inputs holds an edit it hasn't saved. The
- * inputs save when they lose focus, but a back press on a phone leaves the expense before that blur reaches the input,
+ * Asks "Discard changes?" when a screen is left while one of its inline inputs holds an edit it hasn't saved. The
+ * inputs save when they lose focus, but a back press on a phone leaves the screen before that blur reaches the input,
  * so the edit would be lost without a word.
  */
 import useDiscardChangesConfirmation from '@hooks/useDiscardChangesConfirmation';

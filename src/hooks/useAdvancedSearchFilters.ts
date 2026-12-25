@@ -1,5 +1,5 @@
 import {isFilterableBankAccount} from '@libs/BankAccountUtils';
-import {hasVendorFeatureOnAnyPolicy, isPolicyFeatureEnabled} from '@libs/PolicyUtils';
+import {hasVendorFeatureOnAnyPolicy, isGroupPolicy, isPendingDeletePolicy, isPolicyFeatureEnabled} from '@libs/PolicyUtils';
 import {getHasOptionAvailability} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
@@ -274,7 +274,9 @@ const policyDerivedSelector = (policies: OnyxCollection<Policy>) => {
         if (!policy) {
             continue;
         }
-        if (!hasNonPersonalPolicies && policy.type !== CONST.POLICY.TYPE.PERSONAL) {
+        // Category is only offered when there is a group workspace to have categories. Pending join requests and workspaces
+        // pending delete don't count, but archived workspaces still do so old expenses can be filtered by category.
+        if (!hasNonPersonalPolicies && isGroupPolicy(policy) && !policy.isJoinRequestPending && !isPendingDeletePolicy(policy)) {
             hasNonPersonalPolicies = true;
         }
         if (!areTagsEnabled) {
@@ -371,6 +373,7 @@ function useAdvancedSearchFilters(type: SearchDataTypes | undefined) {
 
     const {workspaces} = useAdvancedSearchFiltersWorkspaces(policies);
 
+    const shouldDisplayCategoryFilter = !!policyDerived?.hasNonPersonalPolicies;
     const shouldDisplayTagFilter = !!policyDerived?.areTagsEnabled;
     // Count business accounts that aren't partially set up, mirroring BankAccountSelector so the row never shows above an empty picker.
     const hasFilterableBankAccount = Object.values(bankAccountList ?? {}).some(isFilterableBankAccount);
@@ -389,6 +392,9 @@ function useAdvancedSearchFilters(type: SearchDataTypes | undefined) {
         .map((section) =>
             section
                 .map((key) => {
+                    if (key === CONST.SEARCH.SYNTAX_FILTER_KEYS.CATEGORY && !shouldDisplayCategoryFilter) {
+                        return;
+                    }
                     if (key === CONST.SEARCH.SYNTAX_FILTER_KEYS.TAG && !shouldDisplayTagFilter) {
                         return;
                     }
