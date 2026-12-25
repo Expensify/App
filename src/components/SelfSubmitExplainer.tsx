@@ -24,7 +24,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type {Route} from '@src/ROUTES';
 
-import {useIsFocused} from '@react-navigation/native';
+import {useIsFocused, useRoute} from '@react-navigation/native';
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import {useEffect, useEffectEvent} from 'react';
 
@@ -40,12 +40,12 @@ import SelfSubmitExplainerModalContent from './SelfSubmitExplainerModalContent';
 
 type SelfSubmitExplainerProps = {
     reportID: string;
-    /** Where the report was opened from */
-    backTo?: Route;
 };
 
-function SelfSubmitExplainer({reportID, backTo}: SelfSubmitExplainerProps) {
+function SelfSubmitExplainer({reportID}: SelfSubmitExplainerProps) {
     const styles = useThemeStyles();
+    const route = useRoute();
+    const backTo = (route.params as {backTo?: Route} | undefined)?.backTo;
     const isFocused = useIsFocused();
     const {isOffline} = useNetwork();
     const {accountID, email} = useCurrentUserPersonalDetails();

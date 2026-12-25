@@ -3347,7 +3347,10 @@ describe('actions/IOU/ReportWorkflow', () => {
             expect(optimisticReportUpdate.value).toEqual({
                 stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
                 statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                pendingFields: {nextStep: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
             });
+            const successReportUpdate = getRequiredOnyxUpdate(onyxData, 'successData', reportKey, Onyx.METHOD.MERGE, true);
+            expect(successReportUpdate.value).toEqual({pendingFields: {nextStep: null}});
 
             const optimisticActionsUpdate = getRequiredOnyxUpdate(onyxData, 'optimisticData', reportActionsKey, Onyx.METHOD.MERGE, true);
             expect(optimisticActionsUpdate.value[reportActionID]).toMatchObject({
@@ -3359,6 +3362,7 @@ describe('actions/IOU/ReportWorkflow', () => {
             expect(failureReportUpdate.value).toEqual({
                 stateNum: CONST.REPORT.STATE_NUM.OPEN,
                 statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+                pendingFields: {nextStep: null},
             });
             const failureActionsUpdate = getRequiredOnyxUpdate(onyxData, 'failureData', reportActionsKey, Onyx.METHOD.MERGE, true);
             expect(failureActionsUpdate.value[reportActionID]).toBeNull();

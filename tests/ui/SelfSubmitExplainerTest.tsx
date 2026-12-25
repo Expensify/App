@@ -8,6 +8,7 @@ import MoneyReportHeaderModalsContext from '@components/MoneyReportHeaderModalsC
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import SelfSubmitExplainer from '@components/SelfSubmitExplainer';
 
+import useShouldSuppressPromotionalUI from '@hooks/useShouldSuppressPromotionalUI';
 import useSubmitToEmployerAfterRetract from '@hooks/useSubmitToEmployerAfterRetract';
 
 import {exportReportToPDF} from '@libs/actions/Report';
@@ -25,6 +26,7 @@ import type {Report} from '@src/types/onyx';
 import type * as ReactNavigationNative from '@react-navigation/native';
 import type {ContextType} from 'react';
 
+import {useIsFocused, useRoute} from '@react-navigation/native';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
@@ -38,7 +40,8 @@ import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct'
 
 jest.mock('@react-navigation/native', () => ({
     ...jest.requireActual<typeof ReactNavigationNative>('@react-navigation/native'),
-    useIsFocused: () => true,
+    useIsFocused: jest.fn(),
+    useRoute: jest.fn(),
 }));
 jest.mock('@components/Modal/ReanimatedModal', () => {
     const {default: MockReanimatedModal} = jest.requireActual<typeof MockReanimatedModalModule>('../utils/mockReanimatedModal');
@@ -50,7 +53,7 @@ jest.mock('@libs/Navigation/Navigation', () => ({
     getActiveRoute: jest.fn(() => 'r/716146'),
     isNavigationReady: jest.fn(() => Promise.resolve()),
 }));
-jest.mock('@hooks/useShouldSuppressPromotionalUI', () => () => false);
+jest.mock('@hooks/useShouldSuppressPromotionalUI');
 jest.mock('@libs/actions/Welcome', () => ({dismissProductTraining: jest.fn()}));
 jest.mock('@libs/actions/Report', () => ({exportReportToPDF: jest.fn()}));
 jest.mock('@userActions/IOU/ReportWorkflow', () => ({retractReport: jest.fn()}));
@@ -77,23 +80,17 @@ const openPDFDownload = jest.fn();
 const showOfflineModal = jest.fn();
 const headerModals = createMock<ContextType<typeof MoneyReportHeaderModalsContext>>({openPDFDownload, showOfflineModal});
 
-function Explainer({isMounted = true, backTo}: {isMounted?: boolean; backTo?: Route}) {
+function Explainer({isMounted = true}: {isMounted?: boolean}) {
     return (
         <ComposeProviders components={[OnyxListItemProvider, CurrentUserPersonalDetailsProvider, LocaleContextProvider, ModalProvider]}>
-            <MoneyReportHeaderModalsContext.Provider value={headerModals}>
-                {isMounted && (
-                    <SelfSubmitExplainer
-                        reportID={REPORT_ID}
-                        backTo={backTo}
-                    />
-                )}
-            </MoneyReportHeaderModalsContext.Provider>
+            <MoneyReportHeaderModalsContext.Provider value={headerModals}>{isMounted && <SelfSubmitExplainer reportID={REPORT_ID} />}</MoneyReportHeaderModalsContext.Provider>
         </ComposeProviders>
     );
 }
 
 async function renderExplainer(backTo?: Route) {
-    render(<Explainer backTo={backTo} />);
+    jest.mocked(useRoute).mockReturnValue({key: 'report', name: 'Report', params: {backTo}});
+    render(<Explainer />);
     await waitForBatchedUpdatesWithAct();
 }
 
@@ -108,6 +105,9 @@ describe('SelfSubmitExplainer', () => {
 
     beforeEach(async () => {
         jest.clearAllMocks();
+        jest.mocked(useIsFocused).mockReturnValue(true);
+        jest.mocked(useRoute).mockReturnValue({key: 'report', name: 'Report'});
+        jest.mocked(useShouldSuppressPromotionalUI).mockReturnValue(false);
         await act(async () => {
             await Onyx.clear();
             await Onyx.multiSet({
@@ -146,6 +146,8 @@ describe('SelfSubmitExplainer', () => {
         },
         {name: 'someone else is now the approver', update: () => Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {managerID: 2})},
         {name: 'the workspace is on another plan', update: () => Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {type: CONST.POLICY.TYPE.TEAM})},
+        {name: 'another screen covers the report', update: () => jest.mocked(useIsFocused).mockReturnValue(false)},
+        {name: 'promotional UI is suppressed', update: () => jest.mocked(useShouldSuppressPromotionalUI).mockReturnValue(true)},
     ])('stays closed when $name', async ({update}) => {
         // Given a report the explainer has nothing to say about
         await act(async () => {

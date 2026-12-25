@@ -14,7 +14,6 @@ import {isSubmitPolicy} from '@libs/PolicyUtils';
 import {canIOUBePaid as canIOUBePaidAction} from '@libs/ReportUtils';
 
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Route} from '@src/ROUTES';
 
 import type {ReactNode} from 'react';
 
@@ -28,28 +27,21 @@ import SelfSubmitExplainer from './SelfSubmitExplainer';
 
 type MoneyReportHeaderModalsProps = {
     reportID: string | undefined;
-    /** Where the report was opened from */
-    backTo?: Route;
     children: ReactNode;
 };
 
-function MoneyReportHeaderModals({reportID, backTo, children}: MoneyReportHeaderModalsProps) {
+function MoneyReportHeaderModals({reportID, children}: MoneyReportHeaderModalsProps) {
     const [moneyRequestReportID] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {selector: (report) => report?.reportID});
 
     return (
         <MoneyReportTransactionThreadProvider reportID={moneyRequestReportID}>
-            <MoneyReportHeaderModalsContent
-                reportID={reportID}
-                backTo={backTo}
-            >
-                {children}
-            </MoneyReportHeaderModalsContent>
+            <MoneyReportHeaderModalsContent reportID={reportID}>{children}</MoneyReportHeaderModalsContent>
         </MoneyReportTransactionThreadProvider>
     );
 }
 
 /** Rendered inside the transaction thread provider because the educational modals' follow-up actions need the transaction thread */
-function MoneyReportHeaderModalsContent({reportID, backTo, children}: MoneyReportHeaderModalsProps) {
+function MoneyReportHeaderModalsContent({reportID, children}: MoneyReportHeaderModalsProps) {
     // Fetch data from IDs
     const [moneyRequestReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(moneyRequestReport?.policyID)}`);
@@ -112,7 +104,6 @@ function MoneyReportHeaderModalsContent({reportID, backTo, children}: MoneyRepor
                     // Remounts per report, so an option always acts on the report the modal opened for
                     key={moneyRequestReport.reportID}
                     reportID={moneyRequestReport.reportID}
-                    backTo={backTo}
                 />
             )}
         </MoneyReportHeaderModalsContext.Provider>
