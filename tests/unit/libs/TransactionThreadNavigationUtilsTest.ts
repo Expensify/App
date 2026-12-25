@@ -161,7 +161,7 @@ describe('getReportIDToOpenForExpense', () => {
                 reportID: 'parent5',
                 transaction: buildTransaction(transactionR14932.transactionID, 'parent5'),
                 reportAction: buildIOUAction('a1', 'main_thread'),
-                report: {reportID: 'parent5', policyID: 'policy5'} as Report,
+                report: {reportID: 'parent5', policyID: 'policy5'},
             };
 
             // When it is opened
