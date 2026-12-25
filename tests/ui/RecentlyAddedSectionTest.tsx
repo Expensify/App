@@ -538,6 +538,7 @@ describe('RecentlyAddedSection', () => {
                         reportActionID: 'a1',
                         actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
                         childReportID: threadReportID,
+                        created: '2026-12-20 10:00:00.000',
                         originalMessage: {IOUTransactionID: 't1'},
                     },
                 });
@@ -551,9 +552,9 @@ describe('RecentlyAddedSection', () => {
             fireEvent.press(screen.getByTestId('recentlyAddedRow-t1'));
             await waitForBatchedUpdatesWithAct();
 
-            // Then the thread is stored under its parent before the page opens, and its read time is left to OpenReport
+            // Then the thread is stored under its parent before the page opens, with the time of the expense's action, and its read time is left to OpenReport
             const threadReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${threadReportID}`);
-            expect(threadReport).toMatchObject({reportID: threadReportID, parentReportID, parentReportActionID: 'a1'});
+            expect(threadReport).toMatchObject({reportID: threadReportID, parentReportID, parentReportActionID: 'a1', lastVisibleActionCreated: '2026-12-20 10:00:00.000'});
             expect(threadReport?.lastReadTime).toBeUndefined();
             expect(mockNavigate).toHaveBeenCalledWith(ROUTES.SEARCH_REPORT.getRoute({reportID: threadReportID, backTo: ROUTES.HOME, anchorTransactionID: ROW_1.transactionID}));
         });

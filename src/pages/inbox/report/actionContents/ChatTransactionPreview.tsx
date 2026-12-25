@@ -111,7 +111,7 @@ function ChatTransactionPreview({action, reportID, chatReport, iouReport, should
                     // The expense page shows only placeholders without its thread, so set a thread that has not been loaded yet, once the expense is stored. Its read time is not known.
                     // A card in Search shows the search results, not the stored data, so it is left out.
                     if (!isOnSearch && isExpenseStored && !getReportOrDraftReport({reportID: action.childReportID, reportDraft: {}})) {
-                        setOptimisticTransactionThread(action.childReportID, reportID, action.reportActionID, iouReport?.policyID, false);
+                        setOptimisticTransactionThread(action.childReportID, reportID, action.reportActionID, iouReport?.policyID, action.created);
                     }
                     Navigation.navigate(getReportRouteForCurrentContext({reportID: action.childReportID}));
                 }}

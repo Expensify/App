@@ -99,7 +99,7 @@ function getReportIDToOpenForExpense(expense: TransactionThreadNavigationDescrip
     if (threadReportID) {
         // The expense page shows only placeholders without its thread, so set a thread that has not been loaded yet. Its read time is not known.
         if (liveIOUAction && !getReportOrDraftReport({reportID: threadReportID, reportDraft: {}})) {
-            setOptimisticTransactionThread(threadReportID, iouActionReportID, liveIOUAction.reportActionID, expense.report?.policyID, false);
+            setOptimisticTransactionThread(threadReportID, iouActionReportID, liveIOUAction.reportActionID, expense.report?.policyID, liveIOUAction.created);
         }
         return threadReportID;
     }

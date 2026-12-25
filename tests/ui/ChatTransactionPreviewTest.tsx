@@ -199,9 +199,15 @@ describe('ChatTransactionPreview', () => {
             // When the card is pressed
             await pressCard();
 
-            // Then the thread is stored under the card's report before its page opens, and its read time is left to OpenReport
+            // Then the thread is stored under the card's report before its page opens, with the time of the expense's action, and its read time is left to OpenReport
             const threadReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}thread1`);
-            expect(threadReport).toMatchObject({reportID: 'thread1', parentReportID: 'selfDM1', parentReportActionID: 'action1', policyID: POLICY_ID});
+            expect(threadReport).toMatchObject({
+                reportID: 'thread1',
+                parentReportID: 'selfDM1',
+                parentReportActionID: 'action1',
+                policyID: POLICY_ID,
+                lastVisibleActionCreated: actionWithThread.created,
+            });
             expect(threadReport?.lastReadTime).toBeUndefined();
             expect(navigateSpy).toHaveBeenCalledTimes(1);
         });

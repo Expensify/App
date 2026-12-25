@@ -167,10 +167,10 @@ describe('getReportIDToOpenForExpense', () => {
             // When it is opened
             const reportID = getReportIDToOpenForExpense(expense, CONTEXT);
 
-            // Then the thread is set so the page can show the expense, but without a read time, which only OpenReport knows
+            // Then the thread is set so the page can show the expense, with the time of the expense's action and so without a read time, which only OpenReport knows
             expect(reportID).toBe('main_thread');
             expect(mockSetOptimisticTransactionThread).toHaveBeenCalledTimes(1);
-            expect(mockSetOptimisticTransactionThread).toHaveBeenCalledWith('main_thread', 'parent5', 'a1', 'policy5', false);
+            expect(mockSetOptimisticTransactionThread).toHaveBeenCalledWith('main_thread', 'parent5', 'a1', 'policy5', actionR14932.created);
             expect(mockCreateTransactionThreadReport).not.toHaveBeenCalled();
         });
 
