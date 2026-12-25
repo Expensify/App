@@ -1,0 +1,14 @@
+diff --git a/node_modules/react-native-reanimated/Common/cpp/reanimated/NativeModules/ReanimatedModuleProxy.cpp b/node_modules/react-native-reanimated/Common/cpp/reanimated/NativeModules/ReanimatedModuleProxy.cpp
+index 8089673..c6b14b2 100644
+--- a/node_modules/react-native-reanimated/Common/cpp/reanimated/NativeModules/ReanimatedModuleProxy.cpp
++++ b/node_modules/react-native-reanimated/Common/cpp/reanimated/NativeModules/ReanimatedModuleProxy.cpp
+@@ -822,6 +822,9 @@
+     return handleEventAndFlush(eventType, tag, payload, GrandCallbackSource::Event);
+   }
+ 
++  if (eventType == "onKeyboardMoveStart") {
++    updatesRegistryManager_->unpauseReanimatedCommits();
++  }
+   auto res = handleEvent(eventType, tag, payload, currentTime);
+   // TODO: we should call performOperations conditionally if event is handled
+   // (res == true), but for now handleEvent always returns false. Thankfully,

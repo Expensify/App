@@ -1,0 +1,75 @@
+diff --git a/node_modules/react-native-keyboard-controller/src/components/KeyboardAvoidingView/index.tsx b/node_modules/react-native-keyboard-controller/src/components/KeyboardAvoidingView/index.tsx
+index 9520e63..9be5126 100644
+--- a/node_modules/react-native-keyboard-controller/src/components/KeyboardAvoidingView/index.tsx
++++ b/node_modules/react-native-keyboard-controller/src/components/KeyboardAvoidingView/index.tsx
+@@ -1,10 +1,6 @@
+ import React, { forwardRef, useCallback, useMemo } from "react";
+ import { View } from "react-native";
+-import Reanimated, {
+-  interpolate,
+-  runOnUI,
+-  useSharedValue,
+-} from "react-native-reanimated";
++import Reanimated, { runOnUI, useSharedValue } from "react-native-reanimated";
+ 
+ import { KeyboardControllerNative } from "../../bindings";
+ import { useWindowDimensions } from "../../hooks";
+@@ -98,22 +94,17 @@ const KeyboardAvoidingView = forwardRef<
+     const keyboard = useKeyboardAnimation();
+     const { height: screenHeight } = useWindowDimensions();
+ 
+-    const relativeKeyboardHeight = useCallback(() => {
+-      "worklet";
++    const { heightWhenOpened, isClosed } = keyboard;
++    const noProgress = useSharedValue(0);
++    const progress =
++      behavior === "translate-with-padding" ? noProgress : keyboard.progress;
+ 
++    const relativeKeyboardHeight = useDerivedValue(() => {
+       const keyboardY =
+-        screenHeight - keyboard.heightWhenOpened.value - keyboardVerticalOffset;
++        screenHeight - heightWhenOpened.value - keyboardVerticalOffset;
+ 
+       return Math.max(frame.value.y + frame.value.height - keyboardY, 0);
+     }, [screenHeight, keyboardVerticalOffset]);
+-    const interpolateToRelativeKeyboardHeight = useCallback(
+-      (value: number) => {
+-        "worklet";
+-
+-        return interpolate(value, [0, 1], [0, relativeKeyboardHeight()]);
+-      },
+-      [relativeKeyboardHeight],
+-    );
+ 
+     const onLayoutWorklet = useCallback(
+       (layout: LayoutRectangle) => {
+@@ -168,16 +159,14 @@ const KeyboardAvoidingView = forwardRef<
+         return {};
+       }
+ 
+-      const bottom = interpolateToRelativeKeyboardHeight(
+-        keyboard.progress.value,
+-      );
+-      const translateY = interpolateToRelativeKeyboardHeight(translate.value);
+-      const paddingBottom = interpolateToRelativeKeyboardHeight(padding.value);
++      const bottom = progress.value * relativeKeyboardHeight.value;
++      const translateY = translate.value * relativeKeyboardHeight.value;
++      const paddingBottom = padding.value * relativeKeyboardHeight.value;
+       const height = frame.value.height - bottom;
+ 
+       switch (behavior) {
+         case "height":
+-          if (!keyboard.isClosed.value && height > 0) {
++          if (!isClosed.value && height > 0) {
+             return {
+               height,
+               flex: 0,
+@@ -206,7 +195,7 @@ const KeyboardAvoidingView = forwardRef<
+         default:
+           return {};
+       }
+-    }, [behavior, enabled, interpolateToRelativeKeyboardHeight]);
++    }, [behavior, enabled]);
+     const combinedRef = useCombinedRef(internalRef, ref);
+     const isPositionBehavior = behavior === "position";
+     const containerStyle = isPositionBehavior ? contentContainerStyle : style;
