@@ -1,9 +1,8 @@
+import ensureDirectory from '@libs/ensureDirectory';
 import fileURIToPath from '@libs/fileURIToPath';
 
 import type {Image} from 'react-native-nitro-image';
 import type {CameraOrientation, CameraPhotoOutput, CameraRef, CapturePhotoCallbacks, CapturePhotoSettings, Photo} from 'react-native-vision-camera';
-
-import RNFS from 'react-native-fs';
 
 import type CapturedPhoto from './types';
 import type {TransformImage} from './types';
@@ -20,9 +19,10 @@ function getDisplaySize(photo: Photo) {
 }
 
 // `Photo.saveToFileAsync` neither strips `file://` nor creates the folder.
-function preparePath(filePath: string) {
+async function preparePath(filePath: string) {
     const path = fileURIToPath(filePath);
-    return RNFS.mkdir(path.slice(0, path.lastIndexOf('/'))).then(() => path);
+    await ensureDirectory(path.slice(0, path.lastIndexOf('/')));
+    return path;
 }
 
 /** Starts the call inside a promise, so a synchronous throw (as from `takeSnapshot`) becomes a rejection. */

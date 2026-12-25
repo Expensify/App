@@ -4,7 +4,7 @@ import {logReceiptAdoptFailed} from '@libs/telemetry/ReceiptObservability';
 
 import type {FileObject} from '@src/types/utils/Attachment';
 
-import RNFS from 'react-native-fs';
+import ReactNativeBlobUtil from 'react-native-blob-util';
 import {ImageFormat, Skia} from 'react-native-skia';
 
 import STITCHED_ODOMETER_FILENAME_PREFIX from './constants';
@@ -50,8 +50,8 @@ async function stitchOdometerImages(image1: FileObject | string | undefined, ima
         const base64 = snapshot.encodeToBase64(ImageFormat.JPEG, 100);
 
         const filename = `${STITCHED_ODOMETER_FILENAME_PREFIX}_${Date.now()}.jpg`;
-        const tempPath = `${RNFS.TemporaryDirectoryPath}/${filename}`;
-        await RNFS.writeFile(tempPath, base64, 'base64');
+        const tempPath = `${ReactNativeBlobUtil.fs.dirs.TemporaryDir}/${filename}`;
+        await ReactNativeBlobUtil.fs.writeFile(tempPath, base64, 'base64');
 
         // The upload can flush hours after an offline capture, long after the OS may have evicted the
         // temp directory, so the stitched output has to live in durable receipt storage.

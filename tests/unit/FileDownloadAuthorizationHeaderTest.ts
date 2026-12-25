@@ -36,7 +36,6 @@ jest.mock('react-native-blob-util', () => ({
     },
     fs: {dirs: {DownloadDir: '/Download', CacheDir: '/cache'}, unlink: (path: string) => mockUnlink(path)},
 }));
-jest.mock('react-native-fs', () => ({}));
 jest.mock('react-native-share', () => ({open: jest.fn()}));
 
 beforeEach(() => {

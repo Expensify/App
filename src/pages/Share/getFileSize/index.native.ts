@@ -1,13 +1,12 @@
 import fileURIToPath from '@libs/fileURIToPath';
 
-import RNFS from 'react-native-fs';
+import ReactNativeBlobUtil from 'react-native-blob-util';
 
 import type GetFileSizeType from './types';
 
-const getFileSize: GetFileSizeType = (uri: string) => {
-    return RNFS.stat(fileURIToPath(uri)).then((fileStat) => {
-        return fileStat.size;
-    });
+const getFileSize: GetFileSizeType = async (uri: string) => {
+    const fileStat = await ReactNativeBlobUtil.fs.stat(fileURIToPath(uri));
+    return fileStat.size;
 };
 
 export default getFileSize;

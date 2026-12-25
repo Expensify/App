@@ -5,16 +5,18 @@ import type SaveTextFile from '@libs/saveTextFile/types';
 import type {ShareOptions} from 'react-native-share';
 
 const mockUnlink = jest.fn<Promise<void>, [string]>();
-const mockWriteFile = jest.fn<Promise<void>, [string, string, string]>();
+const mockWriteFile = jest.fn<Promise<number>, [string, string, string]>();
 const mockShareOpen = jest.fn<Promise<{success: boolean; message: string}>, [ShareOptions]>();
 
 jest.mock('@libs/localFileCreate', () => jest.fn());
-jest.mock('react-native-fs', () => ({
+jest.mock('react-native-blob-util', () => ({
     __esModule: true,
     default: {
-        CachesDirectoryPath: '/cache',
-        writeFile: (path: string, content: string, encoding: string) => mockWriteFile(path, content, encoding),
-        unlink: (path: string) => mockUnlink(path),
+        fs: {
+            dirs: {CacheDir: '/cache'},
+            writeFile: (path: string, content: string, encoding: string) => mockWriteFile(path, content, encoding),
+            unlink: (path: string) => mockUnlink(path),
+        },
     },
 }));
 jest.mock('react-native-share', () => ({open: (options: ShareOptions) => mockShareOpen(options)}));
@@ -78,7 +80,7 @@ describe('saveTextFile', () => {
     });
 
     it('shares a temporary file on native and removes it after sharing', async () => {
-        mockWriteFile.mockResolvedValueOnce(undefined);
+        mockWriteFile.mockResolvedValueOnce(0);
         mockShareOpen.mockResolvedValueOnce({success: true, message: ''});
         mockUnlink.mockResolvedValueOnce(undefined);
 
@@ -94,7 +96,7 @@ describe('saveTextFile', () => {
 
     it('removes the native temporary file and propagates a share failure', async () => {
         const error = new Error('Share failed');
-        mockWriteFile.mockResolvedValueOnce(undefined);
+        mockWriteFile.mockResolvedValueOnce(0);
         mockShareOpen.mockRejectedValueOnce(error);
         mockUnlink.mockResolvedValueOnce(undefined);
 

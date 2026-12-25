@@ -1,7 +1,7 @@
 import fileURIToPath from '@libs/fileURIToPath';
 import {logReceiptStatFailed} from '@libs/telemetry/ReceiptObservability';
 
-import RNFS from 'react-native-fs';
+import ReactNativeBlobUtil from 'react-native-blob-util';
 
 /** Why a stat failed, so a deleted file is distinguishable from one that is there but unreadable. */
 type FileCheckError = {
@@ -40,7 +40,10 @@ function checkFileExistsWithReason(path: string | undefined): Promise<FileCheckR
     // a literal "%23", which is indistinguishable from an encoded "#". Try decoded, then raw.
     const decodedPath = fileURIToPath(path);
 
-    const statIsFile = (candidate: string) => RNFS.stat(candidate).then((fileStat): FileCheckResult => ({exists: fileStat.isFile()}));
+    const statIsFile = async (candidate: string): Promise<FileCheckResult> => {
+        const fileStat = await ReactNativeBlobUtil.fs.stat(candidate);
+        return {exists: fileStat.type === 'file'};
+    };
 
     return statIsFile(decodedPath).catch((decodedError: unknown) => {
         if (decodedPath === rawPath) {
