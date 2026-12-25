@@ -1,6 +1,6 @@
 import type {SubstitutionMap} from '@components/Search/SearchRouter/getQueryWithSubstitutions';
 import {getSubstitutionMapKey, getSubstitutionMapKeyWithIndex} from '@components/Search/SearchRouter/getQueryWithSubstitutions';
-import type {Filter, SearchAutocompleteQueryRange, SearchFilterKey} from '@components/Search/types';
+import type {Filter, SearchFilterKey} from '@components/Search/types';
 
 import CONST from '@src/CONST';
 import type {Policy, PolicyCategories, PolicyTagLists, RecentlyUsedCategories, RecentlyUsedTags} from '@src/types/onyx';
@@ -8,9 +8,12 @@ import type {Policy, PolicyCategories, PolicyTagLists, RecentlyUsedCategories, R
 import type {MarkdownRange} from '@expensify/react-native-live-markdown';
 import type {OnyxCollection} from 'react-native-onyx';
 
+import type {AutocompleteParserRange} from './SearchParser/parseForAutocomplete';
+
 import {EXPORT_TEMPLATE_SEARCH_PREFIX, getExportedToDisplayName} from './AccountingUtils';
 import {getTagNamesFromTagsLists} from './PolicyUtils';
 import {parse} from './SearchParser/autocompleteParser';
+import parseForAutocomplete, {isAutocompleteParserResult} from './SearchParser/parseForAutocomplete';
 import {getUserFriendlyKey, getUserFriendlyValue, isGroupBySupportedBySearch, resolvePolicyIDFromName, sanitizeSearchValue} from './SearchQueryUtils';
 import {isTravelPlatformValue, isTravelTypeValue, normalizeTravelPlatformValue, normalizeTravelTypeValue} from './SearchTravelUtils';
 import StringUtils from './StringUtils';
@@ -31,8 +34,6 @@ const CONTINUATION_DETECTION_SEARCH_FILTER_KEYS: SearchFilterKey[] = [
     CONST.SEARCH.SYNTAX_FILTER_KEYS.ATTENDEE,
 ];
 
-type AutocompleteParserRange = Pick<SearchAutocompleteQueryRange, 'value' | 'start' | 'length' | 'negated'> & {key: string};
-type AutocompleteParserResult = {autocomplete: AutocompleteParserRange | null; ranges: AutocompleteParserRange[]};
 type KnownFilterValues = {
     userLogins: ReadonlySet<string>;
     currencies: ReadonlySet<string>;
@@ -40,51 +41,6 @@ type KnownFilterValues = {
     tags: ReadonlySet<string>;
     exportedTo: ReadonlySet<string>;
 };
-
-/** The generated parser also produces non-canonical keys. Only prove the fields used by ordinary query consumers. */
-function isAutocompleteParserResult(value: unknown): value is AutocompleteParserResult {
-    'worklet';
-
-    if (typeof value !== 'object' || value === null || !('autocomplete' in value) || !('ranges' in value) || !Array.isArray(value.ranges)) {
-        return false;
-    }
-
-    const parsedRanges: unknown[] = value.ranges;
-    const ranges = value.autocomplete === null ? parsedRanges : [...parsedRanges, value.autocomplete];
-    for (const range of ranges) {
-        if (
-            typeof range !== 'object' ||
-            range === null ||
-            !('key' in range) ||
-            typeof range.key !== 'string' ||
-            !('value' in range) ||
-            typeof range.value !== 'string' ||
-            !('start' in range) ||
-            typeof range.start !== 'number' ||
-            !('length' in range) ||
-            typeof range.length !== 'number'
-        ) {
-            return false;
-        }
-    }
-    return true;
-}
-
-/**
- * Parses given query using the autocomplete parser.
- * This is a smaller and simpler version of search parser used for autocomplete displaying logic.
- */
-function parseForAutocomplete(text: string) {
-    try {
-        const parsedAutocomplete: unknown = parse(text);
-        if (!isAutocompleteParserResult(parsedAutocomplete)) {
-            throw new Error('Invalid autocomplete parser result');
-        }
-        return parsedAutocomplete;
-    } catch (e) {
-        console.error(`Error when parsing autocomplete query"`, e);
-    }
-}
 
 /**
  * Returns data for computing the `Tag` filter autocomplete list.

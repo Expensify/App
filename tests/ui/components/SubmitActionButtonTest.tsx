@@ -154,13 +154,13 @@ jest.mock('@hooks/useConfirmSubmitViolations', () => ({
 }));
 
 // SubmitActionButton reads from context instead of props; these mock-prefixed objects back the mocked slice hooks.
-const mockStartSubmittingAnimation = jest.fn();
+const mockStartSubmittedAnimation = jest.fn();
 jest.mock('@components/ReportActionItem/MoneyRequestReportPreview/MoneyRequestReportPreviewContext', () => ({
     __esModule: true,
     useReportPreviewData: () => ({iouReportID: TEST_IOU_REPORT_ID, transactions: mockTransactions}),
     useReportPreviewTransactionViolations: () => ({transactionViolations: mockTransactionViolations}),
     useReportPreviewAnimationState: () => ({isSubmittingAnimationRunning: false}),
-    useReportPreviewActions: () => ({stopAnimation: jest.fn(), startSubmittingAnimation: mockStartSubmittingAnimation}),
+    useReportPreviewActions: () => ({stopAnimation: jest.fn(), startSubmittedAnimation: mockStartSubmittedAnimation}),
 }));
 
 jest.mock('@hooks/useConfirmModal', () => ({__esModule: true, default: jest.fn(() => ({showConfirmModal: jest.fn()}))}));
@@ -234,7 +234,7 @@ describe('SubmitActionButton', () => {
         expect(mockedSubmitReport).toHaveBeenCalledWith(
             expect.objectContaining({
                 expenseReport: iouReport,
-                onSubmitted: mockStartSubmittingAnimation,
+                onSubmitted: mockStartSubmittedAnimation,
             }),
         );
     });

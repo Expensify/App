@@ -4,6 +4,7 @@ import {generatePolicyID} from '@libs/actions/Policy/Policy';
 import {clearPreservedNavigatorStates, setPreservedNavigatorState} from '@libs/Navigation/AppNavigator/createSplitNavigator/usePreserveNavigatorState';
 import {getDisplayDefaultSort, getGroupCurrencyValue, isSearchQuerySavable, getChangedDisplayOptions, getChangedDisplayOptionsCount} from '@libs/SearchDisplayUtils';
 import {TODO_SEARCH_KEYS} from '@libs/SearchKeyUtils';
+import isDefaultOwnQuery from '@libs/SearchOwnQueryUtils';
 
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
@@ -48,6 +49,7 @@ import {
     getQueryWithPreservedSort,
     getRangeBoundariesFromFormValue,
     getRoutes,
+    getSearchQueryError,
     getSearchRootParamsFromRootState,
     getUserFriendlyValue,
     getValidLastQuery,
@@ -3625,6 +3627,9 @@ describe('SearchQueryUtils', () => {
                 throw new Error('Failed to parse query string');
             }
 
+            // Then the query passes validation, because the search does not run when validation returns an error
+            expect(getSearchQueryError(queryJSON)).toBeUndefined();
+
             const result = buildFilterFormValuesFromQuery(queryJSON, {}, {}, {}, {}, {}, {});
 
             // Then the original form key is preserved and the other exportFailed keys are empty
@@ -3634,6 +3639,20 @@ describe('SearchQueryUtils', () => {
                     expect(result[otherKey]).toBeUndefined();
                 }
             }
+        });
+
+        it('accepts the exportFailed filter on an expense search', () => {
+            // Given an expense search with an exportFailed filter, because Auth supports the filter for expenses and for reports
+            const queryJSON = buildSearchQueryJSON(`type:expense -${CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED}:${CONST.SEARCH.DATE_PRESETS.NEVER}`);
+            if (!queryJSON) {
+                throw new Error('Failed to parse query string');
+            }
+
+            // When the query is validated
+            const queryError = getSearchQueryError(queryJSON);
+
+            // Then there is no error, because the search does not run when validation returns an error
+            expect(queryError).toBeUndefined();
         });
     });
 
@@ -4027,20 +4046,23 @@ describe('SearchQueryUtils', () => {
         });
 
         it("leaves the type's own count out of the query, so resetting it returns the query to what it was", () => {
-            // Given an Expenses and a Reports search each switched to the other count
+            // Given an Expenses, Reports, and Bills search each switched to the other count
             const expensesQueryJSON = buildSearchQueryJSON('type:expense footer-count:reports');
             const reportsQueryJSON = buildSearchQueryJSON('type:expense-report footer-count:expenses');
-            if (!expensesQueryJSON || !reportsQueryJSON) {
+            const billsQueryJSON = buildSearchQueryJSON('type:bill footer-count:expenses');
+            if (!expensesQueryJSON || !reportsQueryJSON || !billsQueryJSON) {
                 throw new Error('Failed to parse query string');
             }
 
             // When each is reset to the count its type shows by default
             const expensesReset = getQueryWithFooterSelection(expensesQueryJSON, {footerCount: CONST.SEARCH.FOOTER_COUNT.EXPENSES});
             const reportsReset = getQueryWithFooterSelection(reportsQueryJSON, {footerCount: CONST.SEARCH.FOOTER_COUNT.REPORTS});
+            const billsReset = getQueryWithFooterSelection(billsQueryJSON, {footerCount: CONST.SEARCH.FOOTER_COUNT.REPORTS});
 
-            // Then neither spells the default out
+            // Then none spells the default out
             expect(expensesReset).not.toContain('footerCount');
             expect(reportsReset).not.toContain('footerCount');
+            expect(billsReset).not.toContain('footerCount');
         });
 
         it('still writes the count that is not the type default', () => {
@@ -7887,6 +7909,46 @@ describe('SearchQueryUtils', () => {
             }
 
             expect(isDefaultExpensesQuery(queryJSON)).toBe(false);
+        });
+    });
+
+    describe('isDefaultOwnQuery', () => {
+        const ACCOUNT_ID = 18439984;
+        const parse = (query: string) => {
+            const queryJSON = buildSearchQueryJSON(query);
+            if (!queryJSON) {
+                throw new Error('Failed to parse query string');
+            }
+            return queryJSON;
+        };
+
+        test('returns true for the own query of the given type, ignoring footer filters', () => {
+            // Given the My reports and My expenses queries of the current user, one with footer filters
+            const myReports = parse(`type:expense-report from:${ACCOUNT_ID}`);
+            const myExpenses = parse(`type:expense from:${ACCOUNT_ID} footer-total:billable footer-currency:EUR`);
+
+            // When checking them against their own type
+            // Then both are the bare own query
+            expect(isDefaultOwnQuery(myReports, CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, ACCOUNT_ID)).toBe(true);
+            expect(isDefaultOwnQuery(myExpenses, CONST.SEARCH.DATA_TYPES.EXPENSE, ACCOUNT_ID)).toBe(true);
+        });
+
+        test.each([
+            ['another person in From', `type:expense-report from:${ACCOUNT_ID + 1}`],
+            ['several people in From', `type:expense-report from:${ACCOUNT_ID},${ACCOUNT_ID + 1}`],
+            ['a negated From', `type:expense-report -from:${ACCOUNT_ID}`],
+            ['the own From repeated as negated', `type:expense-report from:${ACCOUNT_ID} -from:${ACCOUNT_ID}`],
+            ['a second From with another person', `type:expense-report from:${ACCOUNT_ID} from:${ACCOUNT_ID + 1}`],
+            ['a negated From before the own From', `type:expense-report -from:${ACCOUNT_ID + 1} from:${ACCOUNT_ID}`],
+            ['no From', 'type:expense-report'],
+            ['an extra filter', `type:expense-report from:${ACCOUNT_ID} status:draft`],
+            ['a groupBy', `type:expense-report from:${ACCOUNT_ID} groupBy:from`],
+            ['another type', `type:expense from:${ACCOUNT_ID}`],
+        ])('returns false for a query with %s', (_name, query) => {
+            // Given a query that is not exactly the own expense reports search
+            // When checking it
+            // Then it is not the bare own query, so its empty state stays the generic one
+            expect(isDefaultOwnQuery(parse(query), CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, ACCOUNT_ID)).toBe(false);
         });
     });
 

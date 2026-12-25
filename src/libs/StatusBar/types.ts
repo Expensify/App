@@ -1,3 +1,4 @@
+// This wrapper augments React Native's StatusBar, so it must import the underlying component directly.
 // eslint-disable-next-line no-restricted-imports
 import {StatusBar as StatusBarRN} from 'react-native';
 
@@ -8,6 +9,5 @@ type StatusBarExtended = typeof StatusBarRN & {
     setBackgroundColor(color: string, animated?: boolean): void;
 };
 
-const StatusBar = StatusBarRN as StatusBarExtended;
-
-export default StatusBar;
+export default StatusBarRN;
+export type {StatusBarExtended};

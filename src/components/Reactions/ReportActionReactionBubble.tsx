@@ -28,7 +28,7 @@ type ReportActionReactionBubbleProps = {
     reactionEmojiName: string;
 
     /** Called when the bubble is pressed (toggles reaction) */
-    onPress: () => void;
+    onPress: () => Promise<void>;
 
     /** ID of the report action this reaction belongs to */
     reportActionID: string;

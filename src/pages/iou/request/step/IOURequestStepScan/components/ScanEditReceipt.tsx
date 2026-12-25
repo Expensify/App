@@ -102,7 +102,7 @@ function ScanEditReceipt({report, transactionID, backTo, isEditing, receiptPage}
             replaceReceipt({
                 isVendorMatchingBetaEnabled,
                 transaction,
-                file: file as File,
+                file,
                 source,
                 transactionPolicy: policy,
                 transactionPolicyCategories: policyCategories,

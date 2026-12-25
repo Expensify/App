@@ -1,3 +1,6 @@
+import getTabAccessibilityLabel from '@components/Navigation/NavigationTabBar/getTabAccessibilityLabel';
+
+import useLocalize from '@hooks/useLocalize';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -33,8 +36,11 @@ const TAB_LABEL_STYLE = {fontSize: fontScale.micro, gap: variables.nativeTabIcon
 /** UITabBar sits above the home indicator inset, so the floating buttons clear both. */
 const getFloatingButtonsBottom = (bottomInset: number) => variables.iosNativeTabBarFloatingButtonsBottom + bottomInset;
 
-/** Distance from the bottom of the window to the top edge of the bar, which the floating buttons rest on. */
-const getTabBarTop = getFloatingButtonsBottom;
+/**
+ * How far above the bottom edge the bar ends. A bar laid out as a column sits beside the screens, so only the home
+ * indicator inset is under the content then.
+ */
+const getTabBarTop = (bottomInset: number, isTabBarVertical = false) => (isTabBarVertical ? bottomInset : getFloatingButtonsBottom(bottomInset));
 
 /**
  * The liquid glass bar of a phone in landscape is only as wide as its items and sits in the middle of the window. UIKit
@@ -168,9 +174,10 @@ const IPAD_TAB_ICON_LAYOUT: TabIconLayout = {
  * in the color of the selected tab, so each icon is drawn with its own colors, its status dot and its label. Both
  * selection states are images, because RNScreens rejects a tab whose icon and selectedIcon differ in type.
  */
-function useNativeTabBarOptions({shouldShowNativeTabBar, isTabBarVertical, dotColors, tabLabels}: NativeTabBarOptionsParams) {
+function useNativeTabBarOptions({isTabBarVertical, dotColors, tabLabels}: NativeTabBarOptionsParams) {
     const theme = useTheme();
     const styles = useThemeStyles();
+    const {translate} = useLocalize();
     const {windowWidth} = useWindowDimensions();
     const {isInLandscapeMode} = useResponsiveLayout();
     // Only the iOS 26 bar ignores the title colors, so only it gets the labels drawn into the icons. The classic bar of
@@ -200,9 +207,8 @@ function useNativeTabBarOptions({shouldShowNativeTabBar, isTabBarVertical, dotCo
                   tabBarInactiveTintColor: theme.textSupporting,
                   tabBarLabelStyle: {fontFamily: styles.textSmall.fontFamily, fontWeight: styles.textSmall.fontWeight, fontSize: styles.textSmall.fontSize},
               }),
-        // Every tab shares one style, so the bar reads the current visibility in the same render that changed it.
         // The background only lands on iOS 18 and below; iOS 26 keeps its own glass material.
-        tabBarStyle: {display: shouldShowNativeTabBar ? 'flex' : 'none', backgroundColor: theme.appBG},
+        tabBarStyle: {backgroundColor: theme.appBG},
         tabBarControllerMode: 'tabBar',
         // The bar stays put while the content scrolls, instead of collapsing the way iOS 26 does by default.
         tabBarMinimizeBehavior: 'none',
@@ -234,8 +240,8 @@ function useNativeTabBarOptions({shouldShowNativeTabBar, isTabBarVertical, dotCo
                     : undefined,
             };
         }),
-        // On iOS 26 the label is drawn into the icon, so VoiceOver reads it from here.
-        tabBarAccessibilityLabel: tabLabels[name],
+        // On iOS 26 the label is drawn into the icon, and the status dot is on every version, so VoiceOver reads both from here.
+        tabBarAccessibilityLabel: getTabAccessibilityLabel(tabLabels[name], !!dotColors[name], translate),
     });
 
     return {screenOptions, getTabOptions};

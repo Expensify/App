@@ -1,0 +1,13 @@
+diff --git a/node_modules/react-native-web/dist/exports/TextInput/index.js b/node_modules/react-native-web/dist/exports/TextInput/index.js
+index 8d8ad1c..7a5fa5e 100644
+--- a/node_modules/react-native-web/dist/exports/TextInput/index.js
++++ b/node_modules/react-native-web/dist/exports/TextInput/index.js
+@@ -212,7 +212,7 @@ const TextInput = (props) => {
+ 		if (onKeyPress) {
+ 			onKeyPress(e);
+ 		}
+-		if (e.key === "Enter" && !isComposing && !e.isDefaultPrevented()) {
++		if (e.key === "Enter" && !e.shiftKey && !isComposing && !e.isDefaultPrevented()) {
+ 			if (submitBehavior === "newline") {
+ 				return;
+ 			}

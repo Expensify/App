@@ -1,6 +1,6 @@
 import type {ScrollViewProps} from 'react-native';
 
-type TabRootScrollProps = Pick<ScrollViewProps, 'contentContainerStyle' | 'contentInsetAdjustmentBehavior'>;
+type TabRootScrollProps = Pick<ScrollViewProps, 'contentContainerStyle' | 'contentInsetAdjustmentBehavior' | 'scrollIndicatorInsets'>;
 
 type TabRootScrollOptions = {
     /** The list already ends with the bottom safe area */

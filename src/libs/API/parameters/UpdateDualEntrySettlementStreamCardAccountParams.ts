@@ -1,8 +1,8 @@
-import type {DualEntryAccount, DualEntrySettlementStreamKey} from '@src/types/onyx/Policy';
+import type {DualEntryAccount, SettlementStreamKey} from '@src/types/onyx/Policy';
 
 type UpdateDualEntrySettlementStreamCardAccountParams = {
     policyID: string;
-    settlementStream: DualEntrySettlementStreamKey;
+    settlementStream: SettlementStreamKey;
     settlementsCardAccountID: DualEntryAccount['id'];
 };
 

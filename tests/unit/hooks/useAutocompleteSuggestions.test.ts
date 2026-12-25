@@ -675,6 +675,36 @@ describe('useAutocompleteSuggestions', () => {
         expect(getUserFriendlyKey).toHaveBeenCalledWith(CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED);
     });
 
+    it('suggests date presets after exportFailed: on an explicit expense-report type', () => {
+        // Given a query with type:expense-report, which supports the exportFailed filter
+        parseForAutocomplete.mockReturnValue({
+            autocomplete: {key: CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED, value: ''},
+            ranges: [{key: CONST.SEARCH.SYNTAX_ROOT_KEYS.TYPE, value: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, start: 0, length: 19}],
+        });
+
+        // When the user starts typing an exportFailed value
+        const {result} = renderHook(() => useAutocompleteSuggestions({...defaultParams, autocompleteQueryValue: 'type:expense-report exportFailed:'}));
+
+        // Then the date presets are still suggested, because the expense-report type supports exportFailed
+        expect(result.current.length).toBeGreaterThan(0);
+        expect(result.current.at(0)?.filterKey).toBe(CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED);
+    });
+
+    it('suggests date presets after exportFailed: on an explicit expense type', () => {
+        // Given a query with type:expense, which supports the exportFailed filter
+        parseForAutocomplete.mockReturnValue({
+            autocomplete: {key: CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED, value: ''},
+            ranges: [{key: CONST.SEARCH.SYNTAX_ROOT_KEYS.TYPE, value: CONST.SEARCH.DATA_TYPES.EXPENSE, start: 0, length: 12}],
+        });
+
+        // When the user starts typing an exportFailed value
+        const {result} = renderHook(() => useAutocompleteSuggestions({...defaultParams, autocompleteQueryValue: 'type:expense exportFailed:'}));
+
+        // Then the date presets are still suggested, because the expense type supports exportFailed
+        expect(result.current.length).toBeGreaterThan(0);
+        expect(result.current.at(0)?.filterKey).toBe(CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED);
+    });
+
     it('returns boolean suggestions for reimbursable key', () => {
         parseForAutocomplete.mockReturnValue({
             autocomplete: {key: CONST.SEARCH.SYNTAX_FILTER_KEYS.REIMBURSABLE, value: ''},

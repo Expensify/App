@@ -51,6 +51,7 @@ const WRITE_COMMANDS = {
     CREATE_TEST_BANK_ACCOUNT: 'CreateTestBankAccount',
     UPDATE_PERSONAL_INFORMATION_FOR_BANK_ACCOUNT: 'UpdatePersonalInformationForBankAccount',
     VALIDATE_BANK_ACCOUNT_WITH_TRANSACTIONS: 'ValidateBankAccountWithTransactions',
+    RESEND_FAILED_VALIDATION_AMOUNTS: 'ResendFailedValidationAmounts',
     UPDATE_COMPANY_INFORMATION_FOR_BANK_ACCOUNT: 'UpdateCompanyInformationForBankAccount',
     UPDATE_BENEFICIAL_OWNERS_FOR_BANK_ACCOUNT: 'UpdateBeneficialOwnersForBankAccount',
     CONNECT_BANK_ACCOUNT_MANUALLY: 'ConnectBankAccountManually',
@@ -187,6 +188,7 @@ const WRITE_COMMANDS = {
     UPDATE_POLICY_MEMBER_DISPLAY_NAME: 'UpdatePolicyMemberDisplayName',
     UPDATE_POLICY_MEMBERS_CUSTOM_FIELDS: 'UpdatePolicyMembersCustomFields',
     SET_WORKSPACE_CATEGORIES_ENABLED: 'SetWorkspaceCategoriesEnabled',
+    CREATE_POLICY_VENDOR: 'CreatePolicyVendor',
     SET_POLICY_VENDORS_ENABLED: 'SetPolicyVendorsEnabled',
     MOVE_IOU_REPORT_TO_POLICY_AND_INVITE_SUBMITTER: 'MoveIOUReportToPolicyAndInviteSubmitter',
     SET_POLICY_TAGS_ENABLED: 'SetPolicyTagsEnabled',
@@ -441,7 +443,7 @@ const WRITE_COMMANDS = {
     SEND_INVOICE: 'SendInvoice',
     PAY_INVOICE: 'PayInvoice',
     MARK_AS_CASH: 'MarkAsCash',
-    CREATE_BILL: 'Bill_Create',
+    CREATE_BILL: 'CreateBill',
     MERGE_DUPLICATES: 'MergeDuplicates',
     RESOLVE_DUPLICATES: 'ResolveDuplicates',
     MERGE_TRANSACTION: 'Transaction_Merge',
@@ -636,6 +638,15 @@ const WRITE_COMMANDS = {
     UPDATE_ODOO_EXPORT_DATE: 'UpdateOdooExportDate',
     UPDATE_ODOO_DEFAULT_VENDOR: 'UpdateOdooDefaultVendor',
     UPDATE_ODOO_CREDIT_CARD_ACCOUNT: 'UpdateOdooCreditCardAccount',
+    UPDATE_ODOO_AUTO_SYNC: 'UpdateOdooAutoSync',
+    UPDATE_ODOO_ACCOUNTING_METHOD: 'UpdateOdooAccountingMethod',
+    UPDATE_ODOO_SYNC_REIMBURSED_REPORTS: 'UpdateOdooSyncReimbursedReports',
+    UPDATE_ODOO_BILL_PAYMENT_JOURNAL: 'UpdateOdooBillPaymentJournal',
+    UPDATE_ODOO_SYNC_EXPENSIFY_CARD_SETTLEMENTS: 'UpdateOdooSyncExpensifyCardSettlements',
+    UPDATE_ODOO_SETTLEMENTS_JOURNAL: 'UpdateOdooSettlementsJournal',
+    UPDATE_ODOO_SYNC_TRAVEL_INVOICING_SETTLEMENTS: 'UpdateOdooSyncTravelInvoicingSettlements',
+    UPDATE_ODOO_TRAVEL_INVOICING_SETTLEMENTS_JOURNAL: 'UpdateOdooTravelInvoicingSettlementsJournal',
+    UPDATE_ODOO_TRAVEL_INVOICING_PAYABLE_ACCOUNT: 'UpdateOdooTravelInvoicingPayableAccount',
     UPDATE_COUNT_ENABLE_NEW_CATEGORIES: 'UpdateCountEnableNewCategories',
     UPDATE_COUNT_FIELD_MAPPING: 'UpdateCountFieldMapping',
     UPDATE_COUNT_EXPORTER: 'UpdateCountExporter',
@@ -643,6 +654,16 @@ const WRITE_COMMANDS = {
     UPDATE_COUNT_DEFAULT_VENDOR: 'UpdateCountDefaultVendor',
     UPDATE_COUNT_CREDIT_CARD_ACCOUNT: 'UpdateCountCreditCardAccount',
     UPDATE_COUNT_CARD_HAS_FEED: 'UpdateCountCardHasFeed',
+    UPDATE_COUNT_AUTO_SYNC: 'UpdateCountAutoSync',
+    UPDATE_COUNT_ACCOUNTING_METHOD: 'UpdateCountAccountingMethod',
+    UPDATE_COUNT_SYNC_REIMBURSED_REPORTS: 'UpdateCountSyncReimbursedReports',
+    UPDATE_COUNT_BILL_PAYMENT_ACCOUNT: 'UpdateCountBillPaymentAccount',
+    UPDATE_COUNT_BILL_PAYMENT_ACCOUNT_HAS_FEED: 'UpdateCountBillPaymentAccountHasFeed',
+    UPDATE_COUNT_SYNC_EXPENSIFY_CARD_SETTLEMENTS: 'UpdateCountSyncExpensifyCardSettlements',
+    UPDATE_COUNT_SETTLEMENTS_ACCOUNT: 'UpdateCountSettlementsAccount',
+    UPDATE_COUNT_SYNC_TRAVEL_BILLING_SETTLEMENTS: 'UpdateCountSyncTravelBillingSettlements',
+    UPDATE_COUNT_TRAVEL_BILLING_SETTLEMENTS_ACCOUNT: 'UpdateCountTravelBillingSettlementsAccount',
+    UPDATE_COUNT_TRAVEL_BILLING_PAYABLE_ACCOUNT: 'UpdateCountTravelBillingPayableAccount',
     CONNECT_POLICY_TO_BUSINESS_CENTRAL: 'ConnectPolicyToBusinessCentral',
     UPDATE_BUSINESS_CENTRAL_COMPANY: 'UpdateBusinessCentralCompany',
     UPDATE_BUSINESS_CENTRAL_CUSTOMERS_MAPPING: 'UpdateBusinessCentralCustomersMapping',
@@ -688,6 +709,9 @@ const WRITE_COMMANDS = {
     UPDATE_CAMPFIRE_BILL_PAYMENT_ACCOUNT: 'UpdateCampfireBillPaymentAccount',
     UPDATE_CAMPFIRE_SYNC_EXPENSIFY_CARD_SETTLEMENTS: 'UpdateCampfireSyncExpensifyCardSettlements',
     UPDATE_CAMPFIRE_SETTLEMENTS_ACCOUNT: 'UpdateCampfireSettlementsAccount',
+    UPDATE_CAMPFIRE_SETTLEMENT_STREAM_ENABLED: 'UpdateCampfireSettlementStreamEnabled',
+    UPDATE_CAMPFIRE_SETTLEMENT_STREAM_BANK_ACCOUNT: 'UpdateCampfireSettlementStreamBankAccount',
+    UPDATE_CAMPFIRE_SETTLEMENT_STREAM_CARD_ACCOUNT: 'UpdateCampfireSettlementStreamCardAccount',
     UPDATE_CAMPFIRE_SYNC_TRAVEL_BILLING_SETTLEMENTS: 'UpdateCampfireSyncTravelBillingSettlements',
     UPDATE_CAMPFIRE_TRAVEL_BILLING_SETTLEMENTS_ACCOUNT: 'UpdateCampfireTravelBillingSettlementsAccount',
     UPDATE_CAMPFIRE_TRAVEL_BILLING_PAYABLE_ACCOUNT: 'UpdateCampfireTravelBillingPayableAccount',
@@ -917,6 +941,7 @@ type WriteCommandParameters = {
     [WRITE_COMMANDS.CREATE_TEST_BANK_ACCOUNT]: Parameters.CreateTestBankAccountParams;
     [WRITE_COMMANDS.UPDATE_PERSONAL_INFORMATION_FOR_BANK_ACCOUNT]: Parameters.UpdatePersonalInformationForBankAccountParams;
     [WRITE_COMMANDS.VALIDATE_BANK_ACCOUNT_WITH_TRANSACTIONS]: Parameters.ValidateBankAccountWithTransactionsParams;
+    [WRITE_COMMANDS.RESEND_FAILED_VALIDATION_AMOUNTS]: Parameters.ResendFailedValidationAmountsParams;
     [WRITE_COMMANDS.UPDATE_COMPANY_INFORMATION_FOR_BANK_ACCOUNT]: Parameters.UpdateCompanyInformationForBankAccountParams;
     [WRITE_COMMANDS.UPDATE_BENEFICIAL_OWNERS_FOR_BANK_ACCOUNT]: UpdateBeneficialOwnersForBankAccountParams;
     [WRITE_COMMANDS.CONNECT_BANK_ACCOUNT_MANUALLY]: Parameters.ConnectBankAccountParams;
@@ -1068,6 +1093,7 @@ type WriteCommandParameters = {
     [WRITE_COMMANDS.UPDATE_POLICY_MEMBERS_CUSTOM_FIELDS]: Parameters.UpdatePolicyMembersCustomFieldsParams;
     [WRITE_COMMANDS.MOVE_IOU_REPORT_TO_EXISTING_POLICY]: Parameters.MoveIOUReportToExistingPolicyParams;
     [WRITE_COMMANDS.SET_WORKSPACE_CATEGORIES_ENABLED]: Parameters.SetWorkspaceCategoriesEnabledParams;
+    [WRITE_COMMANDS.CREATE_POLICY_VENDOR]: Parameters.CreatePolicyVendorParams;
     [WRITE_COMMANDS.SET_POLICY_VENDORS_ENABLED]: Parameters.SetPolicyVendorsEnabledParams;
     [WRITE_COMMANDS.MOVE_IOU_REPORT_TO_POLICY_AND_INVITE_SUBMITTER]: Parameters.MoveIOUReportToPolicyAndInviteSubmitterParams;
     [WRITE_COMMANDS.CREATE_WORKSPACE_CATEGORIES]: Parameters.CreateWorkspaceCategoriesParams;
@@ -1502,6 +1528,15 @@ type WriteCommandParameters = {
     [WRITE_COMMANDS.UPDATE_ODOO_EXPORT_DATE]: Parameters.UpdateOdooExportDateParams;
     [WRITE_COMMANDS.UPDATE_ODOO_DEFAULT_VENDOR]: Parameters.UpdateOdooDefaultVendorParams;
     [WRITE_COMMANDS.UPDATE_ODOO_CREDIT_CARD_ACCOUNT]: Parameters.UpdateOdooCreditCardAccountParams;
+    [WRITE_COMMANDS.UPDATE_ODOO_AUTO_SYNC]: Parameters.UpdateOdooAutoSyncParams;
+    [WRITE_COMMANDS.UPDATE_ODOO_ACCOUNTING_METHOD]: Parameters.UpdateOdooAccountingMethodParams;
+    [WRITE_COMMANDS.UPDATE_ODOO_SYNC_REIMBURSED_REPORTS]: Parameters.UpdateOdooSyncReimbursedReportsParams;
+    [WRITE_COMMANDS.UPDATE_ODOO_BILL_PAYMENT_JOURNAL]: Parameters.UpdateOdooBillPaymentJournalParams;
+    [WRITE_COMMANDS.UPDATE_ODOO_SYNC_EXPENSIFY_CARD_SETTLEMENTS]: Parameters.UpdateOdooSyncExpensifyCardSettlementsParams;
+    [WRITE_COMMANDS.UPDATE_ODOO_SETTLEMENTS_JOURNAL]: Parameters.UpdateOdooSettlementsJournalParams;
+    [WRITE_COMMANDS.UPDATE_ODOO_SYNC_TRAVEL_INVOICING_SETTLEMENTS]: Parameters.UpdateOdooSyncTravelInvoicingSettlementsParams;
+    [WRITE_COMMANDS.UPDATE_ODOO_TRAVEL_INVOICING_SETTLEMENTS_JOURNAL]: Parameters.UpdateOdooTravelInvoicingSettlementsJournalParams;
+    [WRITE_COMMANDS.UPDATE_ODOO_TRAVEL_INVOICING_PAYABLE_ACCOUNT]: Parameters.UpdateOdooTravelInvoicingPayableAccountParams;
     [WRITE_COMMANDS.UPDATE_COUNT_ENABLE_NEW_CATEGORIES]: Parameters.UpdateCountEnableNewCategoriesParams;
     [WRITE_COMMANDS.UPDATE_COUNT_FIELD_MAPPING]: Parameters.UpdateCountFieldMappingParams;
     [WRITE_COMMANDS.UPDATE_COUNT_EXPORTER]: Parameters.UpdateCountExporterParams;
@@ -1509,6 +1544,16 @@ type WriteCommandParameters = {
     [WRITE_COMMANDS.UPDATE_COUNT_DEFAULT_VENDOR]: Parameters.UpdateCountDefaultVendorParams;
     [WRITE_COMMANDS.UPDATE_COUNT_CREDIT_CARD_ACCOUNT]: Parameters.UpdateCountCreditCardAccountParams;
     [WRITE_COMMANDS.UPDATE_COUNT_CARD_HAS_FEED]: Parameters.UpdateCountCardHasFeedParams;
+    [WRITE_COMMANDS.UPDATE_COUNT_AUTO_SYNC]: Parameters.UpdateCountAutoSyncParams;
+    [WRITE_COMMANDS.UPDATE_COUNT_ACCOUNTING_METHOD]: Parameters.UpdateCountAccountingMethodParams;
+    [WRITE_COMMANDS.UPDATE_COUNT_SYNC_REIMBURSED_REPORTS]: Parameters.UpdateCountSyncReimbursedReportsParams;
+    [WRITE_COMMANDS.UPDATE_COUNT_BILL_PAYMENT_ACCOUNT]: Parameters.UpdateCountBillPaymentAccountParams;
+    [WRITE_COMMANDS.UPDATE_COUNT_BILL_PAYMENT_ACCOUNT_HAS_FEED]: Parameters.UpdateCountBillPaymentAccountHasFeedParams;
+    [WRITE_COMMANDS.UPDATE_COUNT_SYNC_EXPENSIFY_CARD_SETTLEMENTS]: Parameters.UpdateCountSyncExpensifyCardSettlementsParams;
+    [WRITE_COMMANDS.UPDATE_COUNT_SETTLEMENTS_ACCOUNT]: Parameters.UpdateCountSettlementsAccountParams;
+    [WRITE_COMMANDS.UPDATE_COUNT_SYNC_TRAVEL_BILLING_SETTLEMENTS]: Parameters.UpdateCountSyncTravelBillingSettlementsParams;
+    [WRITE_COMMANDS.UPDATE_COUNT_TRAVEL_BILLING_SETTLEMENTS_ACCOUNT]: Parameters.UpdateCountTravelBillingSettlementsAccountParams;
+    [WRITE_COMMANDS.UPDATE_COUNT_TRAVEL_BILLING_PAYABLE_ACCOUNT]: Parameters.UpdateCountTravelBillingPayableAccountParams;
     [WRITE_COMMANDS.CONNECT_POLICY_TO_BUSINESS_CENTRAL]: Parameters.ConnectPolicyToBusinessCentralParams;
     [WRITE_COMMANDS.UPDATE_BUSINESS_CENTRAL_COMPANY]: Parameters.UpdateBusinessCentralCompanyParams;
     [WRITE_COMMANDS.UPDATE_BUSINESS_CENTRAL_CUSTOMERS_MAPPING]: Parameters.UpdateBusinessCentralCustomerMappingParams;
@@ -1555,6 +1600,9 @@ type WriteCommandParameters = {
     [WRITE_COMMANDS.UPDATE_CAMPFIRE_BILL_PAYMENT_ACCOUNT]: Parameters.UpdateCampfireBillPaymentAccountParams;
     [WRITE_COMMANDS.UPDATE_CAMPFIRE_SYNC_EXPENSIFY_CARD_SETTLEMENTS]: Parameters.UpdateCampfireSyncExpensifyCardSettlementsParams;
     [WRITE_COMMANDS.UPDATE_CAMPFIRE_SETTLEMENTS_ACCOUNT]: Parameters.UpdateCampfireSettlementsAccountParams;
+    [WRITE_COMMANDS.UPDATE_CAMPFIRE_SETTLEMENT_STREAM_ENABLED]: Parameters.UpdateCampfireSettlementStreamEnabledParams;
+    [WRITE_COMMANDS.UPDATE_CAMPFIRE_SETTLEMENT_STREAM_BANK_ACCOUNT]: Parameters.UpdateCampfireSettlementStreamBankAccountParams;
+    [WRITE_COMMANDS.UPDATE_CAMPFIRE_SETTLEMENT_STREAM_CARD_ACCOUNT]: Parameters.UpdateCampfireSettlementStreamCardAccountParams;
     [WRITE_COMMANDS.UPDATE_CAMPFIRE_SYNC_TRAVEL_BILLING_SETTLEMENTS]: Parameters.UpdateCampfireSyncTravelBillingSettlementsParams;
     [WRITE_COMMANDS.UPDATE_CAMPFIRE_TRAVEL_BILLING_SETTLEMENTS_ACCOUNT]: Parameters.UpdateCampfireTravelBillingSettlementsAccountParams;
     [WRITE_COMMANDS.UPDATE_CAMPFIRE_TRAVEL_BILLING_PAYABLE_ACCOUNT]: Parameters.UpdateCampfireTravelBillingPayableAccountParams;

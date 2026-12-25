@@ -6,6 +6,9 @@ import InputWrapper from '@components/Form/InputWrapper';
 import TextInput from '@components/TextInput';
 
 import {canUseTouchScreen} from '@libs/DeviceCapabilities';
+import getPlatform from '@libs/getPlatform';
+
+import CONST from '@src/CONST';
 
 import type {SubmitBehavior} from 'react-native';
 
@@ -26,6 +29,8 @@ jest.mock('@libs/DeviceCapabilities', () => ({
     canUseTouchScreen: jest.fn(),
     hasHoverSupport: jest.fn(),
 }));
+
+jest.mock('@libs/getPlatform', () => jest.fn());
 
 const mockCanUseTouchScreen = jest.mocked(canUseTouchScreen);
 
@@ -79,32 +84,45 @@ function renderAndCaptureRegistration({autoGrowSingleLine, autoGrowHeight, multi
 describe('InputWrapper - shouldReallySubmitForm', () => {
     afterEach(() => {
         mockCanUseTouchScreen.mockReset();
+        jest.mocked(getPlatform).mockReset();
     });
 
     describe('autoGrowSingleLine text input', () => {
-        it('always submits the form and blurs, even on a touch device with no hardware keyboard', () => {
+        it.each([CONST.PLATFORM.IOS, CONST.PLATFORM.ANDROID])('still dismisses the keyboard on %s', (platform) => {
+            // Given a growing name field on a native device
+            jest.mocked(getPlatform).mockReturnValue(platform);
             mockCanUseTouchScreen.mockReturnValue(true);
 
+            // When the form registers the field
             const {shouldSubmitForm, submitBehavior} = renderAndCaptureRegistration({autoGrowSingleLine: true});
 
+            // Then Return still submits and closes the native keyboard
             expect(shouldSubmitForm).toBe(true);
             expect(submitBehavior).toBe('blurAndSubmit');
         });
 
-        it('always submits the form when a hardware keyboard is available', () => {
-            mockCanUseTouchScreen.mockReturnValue(false);
+        it.each([true, false])('submits without blurring a growing name on web (touch screen: %s)', (hasTouchScreen) => {
+            // Given a web form where a nickname or category can fail validation
+            jest.mocked(getPlatform).mockReturnValue(CONST.PLATFORM.WEB);
+            mockCanUseTouchScreen.mockReturnValue(hasTouchScreen);
 
+            // When the form registers the growing field
             const {shouldSubmitForm, submitBehavior} = renderAndCaptureRegistration({autoGrowSingleLine: true});
 
+            // Then Enter submits without moving focus away from the value the user may need to correct
             expect(shouldSubmitForm).toBe(true);
-            expect(submitBehavior).toBe('blurAndSubmit');
+            expect(submitBehavior).toBe('submit');
         });
 
         it('ignores an explicit shouldSubmitForm=false and still submits', () => {
+            // Given a name field where a newline is never valid
+            jest.mocked(getPlatform).mockReturnValue(CONST.PLATFORM.WEB);
             mockCanUseTouchScreen.mockReturnValue(true);
 
+            // When the caller opts out of multiline submission
             const {shouldSubmitForm} = renderAndCaptureRegistration({autoGrowSingleLine: true, shouldSubmitForm: false});
 
+            // Then Return still submits the name
             expect(shouldSubmitForm).toBe(true);
         });
     });
