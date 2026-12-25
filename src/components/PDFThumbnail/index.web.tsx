@@ -1,6 +1,7 @@
 import LoadingIndicator from '@components/LoadingIndicator';
 
 import useOnyx from '@hooks/useOnyx';
+import usePDFWorker from '@hooks/usePDFWorker';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import getAPIAuthorizationHeader from '@libs/Network/getAPIAuthorizationHeader';
@@ -10,8 +11,6 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {PDFDocumentProxy, PDFWorker} from 'pdfjs-dist';
 
 import {authTokenSelector} from '@selectors/Session';
-// eslint-disable-next-line import/extensions
-import pdfWorkerSource from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs';
 import React, {useEffect, useState} from 'react';
 import {View} from 'react-native';
 import {Document, pdfjs, Thumbnail} from 'react-pdf';
@@ -21,13 +20,15 @@ import type PDFThumbnailProps from './types';
 import PDF_DOCUMENT_OPTIONS from './pdfDocumentOptions';
 import PDFThumbnailError from './PDFThumbnailError';
 
-pdfjs.GlobalWorkerOptions.workerSrc = URL.createObjectURL(new Blob([pdfWorkerSource], {type: 'text/javascript'}));
-
 // The hook advances one file at a time. Keep the worker alive across documents until the batch ends.
 function PDFBatchValidation({previewSourceURL, style, onPassword, onLoadError, onLoadSuccess}: PDFThumbnailProps) {
     const [options, setOptions] = useState<(typeof PDF_DOCUMENT_OPTIONS & {worker?: PDFWorker}) | undefined>();
+    const isWorkerReady = usePDFWorker(previewSourceURL, () => onLoadError?.('worker')) === 'ready';
 
     useEffect(() => {
+        if (!isWorkerReady) {
+            return;
+        }
         const worker = new pdfjs.PDFWorker();
         async function prepareWorker() {
             try {
@@ -52,7 +53,7 @@ function PDFBatchValidation({previewSourceURL, style, onPassword, onLoadError, o
             }
             worker.destroy();
         };
-    }, []);
+    }, [isWorkerReady]);
 
     if (!options) {
         return null;
@@ -67,7 +68,7 @@ function PDFBatchValidation({previewSourceURL, style, onPassword, onLoadError, o
                 loading={null}
                 error={null}
                 onPassword={onPassword}
-                onLoadError={onLoadError}
+                onLoadError={() => onLoadError?.('document')}
                 onLoadSuccess={(pdf: PDFDocumentProxy) => onLoadSuccess?.(pdf.numPages)}
             />
         </View>
@@ -79,6 +80,12 @@ function PDFThumbnail({previewSourceURL, style, enabled = true, onPassword, onLo
     const [failedToLoad, setFailedToLoad] = useState(false);
     const [authToken] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenSelector});
     const httpHeaders = getAPIAuthorizationHeader(previewSourceURL, authToken);
+
+    const reportLoadFailure = (reason: 'document' | 'worker') => {
+        onLoadError?.(reason);
+        setFailedToLoad(true);
+    };
+    const pdfWorkerStatus = usePDFWorker(previewSourceURL, () => reportLoadFailure('worker'));
 
     const thumbnail = (
         <Document
@@ -96,12 +103,7 @@ function PDFThumbnail({previewSourceURL, style, enabled = true, onPassword, onLo
                 }
                 onLoadSuccess(pdf.numPages);
             }}
-            onLoadError={() => {
-                if (onLoadError) {
-                    onLoadError();
-                }
-                setFailedToLoad(true);
-            }}
+            onLoadError={() => reportLoadFailure('document')}
             error={() => null}
         >
             <View pointerEvents="none">
@@ -122,7 +124,7 @@ function PDFThumbnail({previewSourceURL, style, enabled = true, onPassword, onLo
                     },
                 ]}
             >
-                {enabled && !failedToLoad && thumbnail}
+                {enabled && !failedToLoad && (pdfWorkerStatus === 'ready' ? thumbnail : <LoadingIndicator />)}
                 {failedToLoad && <PDFThumbnailError />}
             </View>
         </View>
@@ -133,7 +135,6 @@ PDFThumbnail.displayName = 'PDFThumbnail';
 
 export default PDFThumbnail;
 
-// Re-exported so other PDF-rendering components reuse this file's worker setup
-// instead of importing pdfjs-dist/react-pdf directly.
+// Render these only once usePDFWorker returns `ready`.
 export {Document, Thumbnail, PDF_DOCUMENT_OPTIONS, PDFBatchValidation};
 export type {PDFDocumentProxy};

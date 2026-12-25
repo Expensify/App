@@ -7,6 +7,8 @@ import type {ComponentType} from 'react';
 
 import React from 'react';
 
+import {mockPDFWorkerModule, setMockPDFWorkerStatus} from '../utils/mockUsePDFWorker';
+
 type BatchModule = {PDFBatchValidation: ComponentType<PDFThumbnailProps>};
 type DocumentProps = {
     file: string;
@@ -30,7 +32,6 @@ const mockWorker = jest.fn<ReturnType<typeof createWorker>, []>();
 const mockDocument = jest.fn<null, [DocumentProps]>(() => null);
 const mockNativePDF = jest.fn<null, [NativePDFProps]>(() => null);
 
-jest.mock('pdfjs-dist/legacy/build/pdf.worker.min.mjs', () => '', {virtual: true});
 jest.mock('react-pdf', () => ({
     pdfjs: {GlobalWorkerOptions: {}, PDFWorker: jest.fn(() => mockWorker())},
     Document: (props: DocumentProps) => mockDocument(props),
@@ -38,13 +39,14 @@ jest.mock('react-pdf', () => ({
 jest.mock('react-native-pdf', () => (props: NativePDFProps) => mockNativePDF(props));
 jest.mock('@components/PDFThumbnail/PDFThumbnailError', () => () => null);
 
-const {PDFBatchValidation: NativeValidator} = jest.requireActual<BatchModule>('@components/PDFThumbnail/index.native.tsx');
-global.URL.createObjectURL = jest.fn(() => 'blob:pdf-worker');
+jest.mock('@hooks/usePDFWorker', () => mockPDFWorkerModule);
 
+const {PDFBatchValidation: NativeValidator} = jest.requireActual<BatchModule>('@components/PDFThumbnail/index.native.tsx');
 const {PDFBatchValidation: WebValidator} = jest.requireActual<BatchModule>('@components/PDFThumbnail/index.web.tsx');
 
 beforeEach(() => {
     jest.clearAllMocks();
+    setMockPDFWorkerStatus('ready');
 });
 
 describe('PDF batch validation', () => {
@@ -110,6 +112,53 @@ describe('PDF batch validation', () => {
         // Then the closed batch neither opens a document nor destroys the worker twice
         expect(mockDocument).not.toHaveBeenCalled();
         expect(worker.destroy).toHaveBeenCalledTimes(1);
+    });
+
+    it('starts the batch worker only once the PDF.js worker download finishes', async () => {
+        // Given the PDF.js worker file is still downloading when the batch starts validating a receipt
+        setMockPDFWorkerStatus('loading');
+        const worker = createWorker(Promise.resolve());
+        mockWorker.mockReturnValue(worker);
+        const {rerender} = render(<WebValidator previewSourceURL="receipt.pdf" />);
+
+        // Then it neither starts a worker that PDF.js would mark as broken nor opens the document yet
+        expect(mockWorker).not.toHaveBeenCalled();
+        expect(mockDocument).not.toHaveBeenCalled();
+
+        // When the download finishes
+        setMockPDFWorkerStatus('ready');
+        rerender(<WebValidator previewSourceURL="receipt.pdf" />);
+
+        // Then the batch starts its worker and opens the receipt with it, so the validation doesn't hang
+        await waitFor(() => expect(mockDocument).toHaveBeenCalled());
+        expect(mockWorker).toHaveBeenCalledTimes(1);
+        expect(mockDocument.mock.calls.at(-1)?.[0].options.worker).toBe(worker);
+    });
+
+    it('reports a failed PDF.js worker download with the worker reason for every receipt in the batch', () => {
+        // Given the PDF.js worker file can't be downloaded, e.g. offline before it was cached
+        setMockPDFWorkerStatus('failed');
+        const onLoadError = jest.fn();
+
+        // When the batch tries to validate one receipt and then advances to the next
+        const {rerender} = render(
+            <WebValidator
+                previewSourceURL="first.pdf"
+                onLoadError={onLoadError}
+            />,
+        );
+        rerender(
+            <WebValidator
+                previewSourceURL="second.pdf"
+                onLoadError={onLoadError}
+            />,
+        );
+
+        // Then each receipt is reported with the worker reason, so validation accepts both instead of marking them corrupted or waiting
+        expect(onLoadError).toHaveBeenNthCalledWith(1, 'worker');
+        expect(onLoadError).toHaveBeenNthCalledWith(2, 'worker');
+        expect(mockWorker).not.toHaveBeenCalled();
+        expect(mockDocument).not.toHaveBeenCalled();
     });
 
     it('resets the native thumbnail after a corrupt file so the next receipt can load', () => {

@@ -3,6 +3,7 @@ import type {SharedReceiptDocument} from '@components/PDFView/sharedReceiptPDF';
 import {shareReceiptPDF} from '@components/PDFView/sharedReceiptPDF';
 
 import useOnyx from '@hooks/useOnyx';
+import usePDFWorker from '@hooks/usePDFWorker';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import addEncryptedAuthTokenToURL from '@libs/addEncryptedAuthTokenToURL';
@@ -167,15 +168,16 @@ function ReceiptPDFOverlay({sourceURL, isAuthTokenRequired = true, onLoadFailure
         return shareReceiptPDF(fileURL, loadedDocument);
     }, [fileURL, loadedDocument]);
 
-    // If the PDF can't be rendered, fall back to the thumbnail underneath by rendering nothing.
-    if (hasFailed) {
-        return null;
-    }
-
     const handleLoadError = () => {
         setFailedURL(fileURL);
         onLoadFailure?.();
     };
+    const pdfWorkerStatus = usePDFWorker(fileURL, handleLoadError);
+
+    // The thumbnail underneath shows until the PDF can render.
+    if (hasFailed || pdfWorkerStatus !== 'ready') {
+        return null;
+    }
 
     // Matches PDFPreviewer's page width on small screens: the full width of the oversized container plus its border
     const pageWidth = oversampleWidth + CONST.RECEIPT.PDF_PAGE_BORDER * 2;

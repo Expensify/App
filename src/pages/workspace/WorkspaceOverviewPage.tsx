@@ -236,6 +236,13 @@ function WorkspaceOverviewPage({policyDraft, policy: policyProp, route}: Workspa
         setPendingRulesDocumentFile(file);
     };
 
+    const uploadPendingRulesDocument = () => {
+        if (policyID && pendingRulesDocumentFile) {
+            updatePolicyRulesDocument(policyID, pendingRulesDocumentFile, policy?.rulesDocumentURL);
+        }
+        setPendingRulesDocumentFile(undefined);
+    };
+
     const rulesDocumentURL = policy?.rulesDocumentURL;
 
     const getRulesDocumentMenuItems = (openPicker: (options: {onPicked: (files: FileObject[]) => void}) => void): PopoverMenuItem[] => [
@@ -550,12 +557,7 @@ function WorkspaceOverviewPage({policyDraft, policy: policyProp, route}: Workspa
                 <PDFThumbnail
                     style={styles.invisiblePDF}
                     previewSourceURL={pendingRulesDocumentFile.uri ?? ''}
-                    onLoadSuccess={() => {
-                        if (policyID) {
-                            updatePolicyRulesDocument(policyID, pendingRulesDocumentFile, policy?.rulesDocumentURL);
-                        }
-                        setPendingRulesDocumentFile(undefined);
-                    }}
+                    onLoadSuccess={uploadPendingRulesDocument}
                     onPassword={() => {
                         setPendingRulesDocumentFile(undefined);
                         showConfirmModal({
@@ -565,7 +567,12 @@ function WorkspaceOverviewPage({policyDraft, policy: policyProp, route}: Workspa
                             shouldShowCancelButton: false,
                         });
                     }}
-                    onLoadError={() => {
+                    onLoadError={(reason) => {
+                        // Offline before the PDF.js worker was cached, the PDF can't be checked, so it's uploaded. A corrupted or protected file fails at upload.
+                        if (reason === 'worker') {
+                            uploadPendingRulesDocument();
+                            return;
+                        }
                         setPendingRulesDocumentFile(undefined);
                         showConfirmModal({
                             title: translate('attachmentPicker.attachmentError'),

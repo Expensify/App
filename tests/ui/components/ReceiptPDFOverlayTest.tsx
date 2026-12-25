@@ -9,6 +9,8 @@ import type {ComponentType, ReactNode} from 'react';
 
 import React from 'react';
 
+import {mockPDFWorkerModule, setMockPDFWorkerStatus} from '../../utils/mockUsePDFWorker';
+
 type MockThumbnailProps = {
     pageNumber: number;
     width: number;
@@ -58,6 +60,8 @@ jest.mock('@components/PDFThumbnail', () => {
     }
     return {Document: MockDocument, Thumbnail: MockThumbnail};
 });
+
+jest.mock('@hooks/usePDFWorker', () => mockPDFWorkerModule);
 
 jest.mock('@userActions/CanvasSize', () => ({
     retrieveMaxCanvasArea: jest.fn(),
@@ -109,10 +113,35 @@ describe('ReceiptPDFOverlay', () => {
 
     beforeEach(() => {
         mockRenderedThumbnails.length = 0;
+        setMockPDFWorkerStatus('ready');
         mockIsPasswordProtected = false;
         mockLoadedDocument.numPages = 2;
         mockPageSize.originalWidth = 300;
         mockPageSize.originalHeight = 900;
+    });
+
+    it('shows only the thumbnail underneath while the PDF.js worker is downloading', () => {
+        // Given the worker is still downloading
+        setMockPDFWorkerStatus('loading');
+
+        // When the overlay renders
+        renderOverlay({});
+
+        // Then it renders nothing
+        expect(mockRenderedThumbnails).toHaveLength(0);
+    });
+
+    it('falls back to the thumbnail when the PDF.js worker cannot be downloaded', () => {
+        // Given the worker download failed
+        setMockPDFWorkerStatus('failed');
+        const onLoadFailure = jest.fn();
+
+        // When the overlay renders
+        renderOverlay({page: 1, onLoadFailure});
+
+        // Then it renders nothing and reports the failure
+        expect(mockRenderedThumbnails).toHaveLength(0);
+        expect(onLoadFailure).toHaveBeenCalledTimes(1);
     });
 
     function getPageTop() {

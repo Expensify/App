@@ -15,8 +15,8 @@ type PDFThumbnailProps = {
     /** Callback to call if PDF is password protected */
     onPassword?: () => void;
 
-    /** Callback to call if PDF can't be loaded(corrupted) */
-    onLoadError?: () => void;
+    /** Callback to call if PDF can't be loaded: `document` if it is corrupted, `worker` if the PDF.js worker couldn't be downloaded (web), so it was never checked */
+    onLoadError?: (reason: 'document' | 'worker') => void;
 
     /** Callback to call if PDF is loaded, with the document's page count when the renderer provides it */
     onLoadSuccess?: (pageCount?: number) => void;

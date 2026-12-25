@@ -491,17 +491,18 @@ function useFilesValidation(onFilesValidated: (files: FileObject[], dataTransfer
 
     // Keep only one document open at a time to limit peak memory on mobile Safari.
     const pdfFileToValidate = pdfFilesToRender.at(validatedPDFCount);
+    const acceptPDF = (file: FileObject) => {
+        validatedPDFs.current.push(file);
+        validFiles.current.push(file);
+        setValidatedPDFCount((count) => count + 1);
+        checkIfAllValidatedAndProceed();
+    };
     const Validator = pdfFilesToRender.length > 1 ? PDFBatchValidation : PDFThumbnail;
     const PDFValidationComponent = pdfFileToValidate ? (
         <Validator
             style={styles.invisiblePDF}
             previewSourceURL={pdfFileToValidate.uri ?? ''}
-            onLoadSuccess={() => {
-                validatedPDFs.current.push(pdfFileToValidate);
-                validFiles.current.push(pdfFileToValidate);
-                setValidatedPDFCount((count) => count + 1);
-                checkIfAllValidatedAndProceed();
-            }}
+            onLoadSuccess={() => acceptPDF(pdfFileToValidate)}
             onPassword={() => {
                 validatedPDFs.current.push(pdfFileToValidate);
                 if (currentValidationState.current.isValidatingReceipts === true) {
@@ -512,7 +513,12 @@ function useFilesValidation(onFilesValidated: (files: FileObject[], dataTransfer
                 setValidatedPDFCount((count) => count + 1);
                 checkIfAllValidatedAndProceed();
             }}
-            onLoadError={() => {
+            onLoadError={(reason) => {
+                // Offline before the PDF.js worker was cached, the PDF can't be checked, so it's accepted. A corrupted or protected file fails at upload.
+                if (reason === 'worker') {
+                    acceptPDF(pdfFileToValidate);
+                    return;
+                }
                 validatedPDFs.current.push(pdfFileToValidate);
                 collectedErrors.current.push({error: CONST.FILE_VALIDATION_ERRORS.FILE_CORRUPTED});
                 setValidatedPDFCount((count) => count + 1);
