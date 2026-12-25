@@ -10,7 +10,6 @@ import useShouldSuppressPromotionalUI from '@hooks/useShouldSuppressPromotionalU
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {exportReportToPDF} from '@libs/actions/Report';
-import {clearSelfSubmitExplainerPendingReports} from '@libs/actions/SelfSubmitExplainer';
 import {dismissProductTraining} from '@libs/actions/Welcome';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import Navigation from '@libs/Navigation/Navigation';
@@ -67,14 +66,16 @@ function SelfSubmitExplainer({reportID, backTo}: SelfSubmitExplainerProps) {
     // A Home to-do review moves on to the next report by itself after a submit, so the explainer waits until the report is opened again.
     const isExplainerDue = useOnyxState(
         (state) =>
-            !!state[ONYXKEYS.SELF_SUBMIT_EXPLAINER_PENDING_REPORTS]?.[reportID] &&
+            state[ONYXKEYS.NVP_SELF_SUBMIT_EXPLAINER_REPORT_ID] === reportID &&
             !state[ONYXKEYS.NVP_DISMISSED_PRODUCT_TRAINING]?.[CONST.SELF_SUBMIT_EXPLAINER_TRAINING_MODAL] &&
             !isReportInHomeTodoReview(state[ONYXKEYS.RAM_ONLY_HOME_TODO_REVIEW], reportID, backTo),
     );
 
     // The report can have moved on since the submit, for example when it was retracted from another device.
     const isWaitingOnSubmitter = isSubmitPolicy(policy) && isProcessingReport(report) && report?.ownerAccountID === accountID && report?.managerID === accountID;
-    const shouldShowExplainer = isExplainerDue && isWaitingOnSubmitter && isFocused && !shouldSuppressPromotionalUI;
+    // Until the server answers, a report that was retracted and then submitted via PDF still looks like the saved self-submit.
+    const isSubmitConfirmed = !report?.pendingFields?.nextStep;
+    const shouldShowExplainer = isExplainerDue && isWaitingOnSubmitter && isSubmitConfirmed && isFocused && !shouldSuppressPromotionalUI;
 
     const showExplainer = useEffectEvent(async (modalID: string) => {
         let selectedOption: SelfSubmitExplainerOption | undefined;
@@ -143,7 +144,6 @@ function SelfSubmitExplainer({reportID, backTo}: SelfSubmitExplainerProps) {
             if (isStale) {
                 return;
             }
-            clearSelfSubmitExplainerPendingReports();
             dismissProductTraining(CONST.SELF_SUBMIT_EXPLAINER_TRAINING_MODAL, !option);
             if (!option) {
                 return;

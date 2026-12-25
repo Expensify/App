@@ -2970,38 +2970,83 @@ describe('actions/IOU/ReportWorkflow', () => {
             expect(parameters).not.toHaveProperty('managerAccountID');
         });
 
-        it('marks a self-submit from search for the explainer once the server confirms it', async () => {
-            // Requests that other tests leave in the queue would keep this one from being sent
-            resetQueue();
-
-            // Given a Submit workspace report, listed in search, whose submitter picks themselves as the recipient
-            const policy: Policy = {...createRandomPolicy(1, CONST.POLICY.TYPE.SUBMIT), employeeList: {}};
+        describe('self-submit explainer', () => {
+            const submitPolicy: Policy = {...createRandomPolicy(1, CONST.POLICY.TYPE.SUBMIT), employeeList: {}};
+            const collectPolicy: Policy = {...createRandomPolicy(1, CONST.POLICY.TYPE.TEAM), employeeList: {}};
             const report: Report = {
                 ...createRandomReport(1, undefined),
-                reportID: '716146',
-                policyID: policy.id,
+                policyID: submitPolicy.id,
                 type: CONST.REPORT.TYPE.EXPENSE,
                 ownerAccountID: RORY_ACCOUNT_ID,
                 stateNum: CONST.REPORT.STATE_NUM.OPEN,
                 statusNum: CONST.REPORT.STATUS_NUM.OPEN,
             };
+            const personalDetailsByLogins: PersonalDetailsByLogin = {
+                ...RORY_PERSONAL_DETAILS_BY_LOGINS,
+                [CARLOS_EMAIL]: {accountID: CARLOS_ACCOUNT_ID, login: CARLOS_EMAIL},
+            };
 
-            // When they submit it from search
-            submitMoneyRequestOnSearch({
-                hash: 1,
-                reportList: [report],
-                policy: [policy],
-                submitterLogin: RORY_EMAIL,
-                getCurrencyDecimals: getCurrencyDecimalsLocal,
-                rules: undefined,
-                personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
-                delegateAccountID: undefined,
-                managerEmail: RORY_EMAIL,
+            it.each([
+                {name: 'asks for it when the submitter picks themselves', policy: submitPolicy, managerEmail: RORY_EMAIL, shouldExportToPDF: false, expected: true},
+                {name: 'leaves it out of Submit via PDF, which is a self-submit on purpose', policy: submitPolicy, managerEmail: RORY_EMAIL, shouldExportToPDF: true, expected: undefined},
+                {name: 'leaves it out when the submitter picks someone else', policy: submitPolicy, managerEmail: CARLOS_EMAIL, shouldExportToPDF: false, expected: undefined},
+                {name: 'leaves it out on other plans', policy: collectPolicy, managerEmail: RORY_EMAIL, shouldExportToPDF: false, expected: undefined},
+            ])('$name', ({policy, managerEmail, shouldExportToPDF, expected}) => {
+                // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Inspecting API.write calls to verify the submit payload.
+                const apiWriteSpy = jest.spyOn(API, 'write').mockImplementation(() => Promise.resolve());
+
+                // When the submitter submits their report
+                submitReport({
+                    rules: undefined,
+                    getCurrencyDecimals: getCurrencyDecimalsLocal,
+                    expenseReport: report,
+                    expenseReportTransactions: [],
+                    policy,
+                    currentUserAccountIDParam: RORY_ACCOUNT_ID,
+                    currentUserEmailParam: RORY_EMAIL,
+                    hasViolations: false,
+                    isTrackIntentUser: false,
+                    isASAPSubmitBetaEnabled: false,
+                    userBillingGracePeriodEnds: undefined,
+                    amountOwed: 0,
+                    ownerBillingGracePeriodEnd: undefined,
+                    delegateAccountID: undefined,
+                    submitterLogin: RORY_EMAIL,
+                    personalDetailsByLogins,
+                    managerEmail,
+                    shouldExportToPDF,
+                });
+
+                // Then the server is only asked to save the report when the submitter may not know that they can't approve it
+                const [, parameters] = getRequiredWriteCall(apiWriteSpy.mock.calls);
+                expect(parameters.shouldExplainSelfSubmit).toBe(expected);
             });
-            await waitForBatchedUpdates();
 
-            // Then the explainer waits for the report to be opened, since search submits reports without opening them
-            expect(await getOnyxValue(ONYXKEYS.SELF_SUBMIT_EXPLAINER_PENDING_REPORTS)).toEqual({[report.reportID]: true});
+            it.each([
+                {name: 'asks for it when the submitter picks themselves from search', policy: submitPolicy, managerEmail: RORY_EMAIL, expected: true},
+                {name: 'leaves it out when the submitter picks someone else from search', policy: submitPolicy, managerEmail: CARLOS_EMAIL, expected: undefined},
+                {name: 'leaves it out on other plans from search', policy: collectPolicy, managerEmail: RORY_EMAIL, expected: undefined},
+            ])('$name', ({policy, managerEmail, expected}) => {
+                // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Inspecting API.write calls to verify the submit payload.
+                const apiWriteSpy = jest.spyOn(API, 'write').mockImplementation(() => Promise.resolve());
+
+                // When the submitter submits their report from search
+                submitMoneyRequestOnSearch({
+                    hash: 1,
+                    reportList: [report],
+                    policy: [policy],
+                    submitterLogin: RORY_EMAIL,
+                    getCurrencyDecimals: getCurrencyDecimalsLocal,
+                    rules: undefined,
+                    personalDetailsByLogins,
+                    delegateAccountID: undefined,
+                    managerEmail,
+                });
+
+                // Then the server saves the report for the explainer in the same cases as from the report itself
+                const [, parameters] = getRequiredWriteCall(apiWriteSpy.mock.calls);
+                expect(parameters.shouldExplainSelfSubmit).toBe(expected);
+            });
         });
 
         it('uses the popover-selected manager email for search submit managerAccountID', async () => {

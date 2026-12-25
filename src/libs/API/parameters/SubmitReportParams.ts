@@ -18,6 +18,9 @@ type SubmitReportParams = {
 
     /** Set when the user confirmed "Submit anyway" on a report with a rejected-expense violation, so the backend also resolves that acknowledged violation. */
     shouldResolveAcknowledgedViolations?: boolean;
+
+    /** Set when the user submits a report to themselves on a Submit workspace other than via PDF, so the backend saves it for the self-submit explainer. */
+    shouldExplainSelfSubmit?: boolean;
 };
 
 export default SubmitReportParams;

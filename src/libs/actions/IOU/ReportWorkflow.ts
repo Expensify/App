@@ -15,7 +15,6 @@ import type {
 } from '@libs/API/parameters';
 import {WRITE_COMMANDS} from '@libs/API/types';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
-import getSelfSubmitExplainerOnyxUpdates from '@libs/getSelfSubmitExplainerOnyxUpdates';
 import Navigation from '@libs/Navigation/Navigation';
 import {getIsOffline} from '@libs/NetworkState';
 import {buildOptimisticNextStep} from '@libs/NextStepUtils';
@@ -1273,14 +1272,8 @@ function submitReport({
     }
 
     const successData: Array<
-        OnyxUpdate<
-            | typeof ONYXKEYS.COLLECTION.REPORT
-            | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS
-            | typeof ONYXKEYS.COLLECTION.REPORT_METADATA
-            | typeof ONYXKEYS.COLLECTION.TRANSACTION
-            | typeof ONYXKEYS.SELF_SUBMIT_EXPLAINER_PENDING_REPORTS
-        >
-    > = getSelfSubmitExplainerOnyxUpdates({report: expenseReport, policy, managerAccountID: apiManagerAccountID, isSubmitViaPDF: shouldExportToPDF});
+        OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS | typeof ONYXKEYS.COLLECTION.REPORT_METADATA | typeof ONYXKEYS.COLLECTION.TRANSACTION>
+    > = [];
     if (!isDEWPolicy) {
         successData.push({
             onyxMethod: Onyx.METHOD.MERGE,
@@ -1432,6 +1425,8 @@ function submitReport({
         });
     }
 
+    // Submit via PDF also submits the report to its submitter, but there it is on purpose, so there is nothing to explain.
+    const shouldExplainSelfSubmit = !shouldExportToPDF && isSubmitPolicy(policy) && apiManagerAccountID !== undefined && apiManagerAccountID === expenseReport.ownerAccountID;
     const parameters: SubmitReportParams = {
         reportID: expenseReport.reportID,
         reportActionID: optimisticSubmittedReportAction.reportActionID,
@@ -1453,6 +1448,7 @@ function submitReport({
               }
             : {}),
         ...(shouldResolveAcknowledgedViolations ? {shouldResolveAcknowledgedViolations} : {}),
+        ...(shouldExplainSelfSubmit ? {shouldExplainSelfSubmit} : {}),
     };
 
     const feedbackData = buildActionFeedback(expenseReport.reportID, optimisticSubmittedReportAction.reportActionID, isDEWPolicy);

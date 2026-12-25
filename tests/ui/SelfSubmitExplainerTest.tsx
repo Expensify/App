@@ -114,7 +114,7 @@ describe('SelfSubmitExplainer', () => {
                 [ONYXKEYS.SESSION]: {accountID: ACCOUNT_ID, email: EMAIL},
                 [ONYXKEYS.PERSONAL_DETAILS_LIST]: {[ACCOUNT_ID]: {accountID: ACCOUNT_ID, login: EMAIL}},
                 [ONYXKEYS.NVP_PREFERRED_LOCALE]: CONST.LOCALES.EN,
-                [ONYXKEYS.SELF_SUBMIT_EXPLAINER_PENDING_REPORTS]: {[REPORT_ID]: true},
+                [ONYXKEYS.NVP_SELF_SUBMIT_EXPLAINER_REPORT_ID]: REPORT_ID,
             });
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
             await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
@@ -134,10 +134,15 @@ describe('SelfSubmitExplainer', () => {
 
     it.each([
         {name: 'the account has already seen it', update: () => Onyx.set(ONYXKEYS.NVP_DISMISSED_PRODUCT_TRAINING, {[NAME]: {timestamp: '2026-01-01', dismissedMethod: 'x'}})},
-        {name: 'the report was not self-submitted', update: () => Onyx.set(ONYXKEYS.SELF_SUBMIT_EXPLAINER_PENDING_REPORTS, null)},
+        {name: 'the report was not self-submitted', update: () => Onyx.set(ONYXKEYS.NVP_SELF_SUBMIT_EXPLAINER_REPORT_ID, null)},
+        {name: 'another report is the one to explain', update: () => Onyx.set(ONYXKEYS.NVP_SELF_SUBMIT_EXPLAINER_REPORT_ID, '2')},
         {
             name: 'the report is open again',
             update: () => Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {stateNum: CONST.REPORT.STATE_NUM.OPEN, statusNum: CONST.REPORT.STATUS_NUM.OPEN}),
+        },
+        {
+            name: 'the server has not confirmed the submit',
+            update: () => Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {pendingFields: {nextStep: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}}),
         },
         {name: 'someone else is now the approver', update: () => Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {managerID: 2})},
         {name: 'the workspace is on another plan', update: () => Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {type: CONST.POLICY.TYPE.TEAM})},
@@ -219,7 +224,6 @@ describe('SelfSubmitExplainer', () => {
 
         // Then it won't show again, and the report stays as submitted because no option was chosen
         expect(dismissProductTraining).toHaveBeenCalledWith(NAME, true);
-        expect(await getOnyxValue(ONYXKEYS.SELF_SUBMIT_EXPLAINER_PENDING_REPORTS)).toBeUndefined();
         expect(retractReport).not.toHaveBeenCalled();
         expect(exportReportToPDF).not.toHaveBeenCalled();
         expect(Navigation.navigate).not.toHaveBeenCalled();
