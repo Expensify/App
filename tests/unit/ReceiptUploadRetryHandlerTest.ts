@@ -77,6 +77,7 @@ function buildContext(transaction: Transaction, receiptErrorOverrides: Partial<R
         rules: {},
         personalDetailsByLogins: CURRENT_USER_PERSONAL_DETAILS_BY_LOGINS,
         conciergeChat: undefined,
+        existingTransactionDraft: undefined,
         isSelfTourViewed: true,
         isASAPSubmitBetaEnabled: false,
         isTrackIntentUser: false,
@@ -530,6 +531,17 @@ describe('buildRetryPayload', () => {
             // Then the retry still works and falls back to a new whisper ID
             expect(payload).toBeDefined();
             expect(payload?.existingActionableWhisperReportActionID).toBeUndefined();
+        });
+
+        it('retries the tracked expense with the given transaction draft', async () => {
+            // Given a failed track in the self-DM and a transaction draft
+            const existingTransactionDraft = buildFailedTransaction({transactionID: CONST.IOU.OPTIMISTIC_TRANSACTION_ID});
+
+            // When Try again is pressed
+            await retryReceiptUpload({...buildTrackExpenseContext(), existingTransactionDraft});
+
+            // Then the expense is tracked with that draft, which it is built from when its own transaction is missing
+            expect(jest.mocked(trackExpense)).toHaveBeenCalledWith(expect.objectContaining({existingTransactionDraft}));
         });
 
         it('dispatches trackExpense as a retry and clears the error after it', async () => {

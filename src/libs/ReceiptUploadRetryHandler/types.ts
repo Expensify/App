@@ -62,6 +62,9 @@ type ReceiptRetryDispatchContext = ReceiptRetryContext & {
 
     /** Read when Try again is pressed, so the receipt view does not subscribe to the Concierge chat on every expense row. */
     conciergeChat: OnyxEntry<Report>;
+
+    /** The draft at CONST.IOU.OPTIMISTIC_TRANSACTION_ID, used to rebuild a tracked expense when its own transaction is missing. Read when Try again is pressed, like `conciergeChat`. */
+    existingTransactionDraft: OnyxEntry<Transaction>;
 };
 
 type RetryOutcome = 'dispatched' | 'fileMissing' | 'payloadIncomplete' | 'unsupportedAction' | 'dispatchFailed';

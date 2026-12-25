@@ -86,7 +86,7 @@ import type {BuildOnyxDataForMoneyRequestKeys, OneOnOneIOUReport} from './MoneyR
 import type BasePolicyParams from './types/BasePolicyParams';
 import type BaseTransactionParams from './types/BaseTransactionParams';
 
-import {getAllPersonalDetails, getAllReports, getAllTransactionDrafts} from './index';
+import {getAllPersonalDetails, getAllReports} from './index';
 import {
     buildMinimalTransactionForFormula,
     buildOnyxDataForMoneyRequest,
@@ -187,8 +187,8 @@ type CreateDistanceRequestInformation = {
     /** The current user, shown as the sender of the new expense in search results. Remove optional when all callers pass it. Tracked in https://github.com/Expensify/App/issues/108340 */
     currentUserPersonalDetails?: CurrentUserPersonalDetails;
 
-    /** The draft transaction at CONST.IOU.OPTIMISTIC_TRANSACTION_ID, merged into the optimistic split transaction of a split distance request. Remove optional when all callers pass it. Tracked in https://github.com/Expensify/App/issues/108339 */
-    existingTransactionDraft?: OnyxEntry<OnyxTypes.Transaction>;
+    /** The draft transaction at CONST.IOU.OPTIMISTIC_TRANSACTION_ID, merged into the optimistic split transaction of a split distance request */
+    existingTransactionDraft: OnyxEntry<OnyxTypes.Transaction>;
 };
 
 type DistanceRequestOnyxKeys =
@@ -2248,8 +2248,7 @@ function planDistanceRequest(distanceRequestInformation: CreateDistanceRequestIn
         participantChatReportPreviewActions,
         currentUserPersonalDetails,
         policyDraft,
-        // Callers that don't pass the draft yet still read it from the deprecated Onyx.connect subscription, tracked in https://github.com/Expensify/App/issues/108339
-        existingTransactionDraft = getAllTransactionDrafts()[`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_TRANSACTION_ID}`],
+        existingTransactionDraft,
     } = distanceRequestInformation;
     const {policy, policyCategories, policyTagList, policyRecentlyUsedCategories, policyRecentlyUsedTags} = policyParams;
     const parsedComment = getParsedComment(transactionParams.comment);

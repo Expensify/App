@@ -38,6 +38,7 @@ function buildTrackExpenseRetryPayload(context: ReceiptRetryDispatchContext, rec
         policyParams,
         rules,
         conciergeChat,
+        existingTransactionDraft,
         isSelfTourViewed,
         isASAPSubmitBetaEnabled,
         introSelected,
@@ -72,6 +73,7 @@ function buildTrackExpenseRetryPayload(context: ReceiptRetryDispatchContext, rec
         existingTransactionThreadCreatedReportActionID: Object.values(getAllReportActions(transactionThreadReportID)).find((action) => isCreatedAction(action))?.reportActionID,
         existingActionableWhisperReportActionID: getRetryWhisperReportActionID(context.receiptError),
         existingTransaction: transaction,
+        existingTransactionDraft,
         isASAPSubmitBetaEnabled,
         currentUser: {
             accountID: currentUser.accountID,
