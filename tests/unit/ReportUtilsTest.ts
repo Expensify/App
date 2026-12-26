@@ -40,6 +40,8 @@ import {
     buildOptimisticApprovedReportAction,
     buildOptimisticCancelPaymentReportAction,
     buildOptimisticCardAssignedReportAction,
+    buildOptimisticChangeApproverReportAction,
+    buildOptimisticChangedTaskAssigneeReportAction,
     buildOptimisticChangeFieldAction,
     buildOptimisticChatReport,
     buildOptimisticClosedReportAction,
@@ -293,6 +295,7 @@ import {buildTransactionsByReportID} from '@libs/TodosUtils';
 import {buildOptimisticTransaction} from '@libs/TransactionUtils';
 import {hasVisibleViolationsForUser} from '@libs/TransactionUtils/violations';
 import {generateAccountID} from '@libs/UserUtils';
+import getReportApprovalWarningData from '@libs/Violations/getReportApprovalWarningData';
 import {pushTransactionAutoSelectionsOnyxData, pushTransactionViolationsOnyxData} from '@libs/Violations/policyViolationsOnyxData';
 
 import type {ThemeColors} from '@styles/theme/types';
@@ -339,6 +342,7 @@ import type IconAsset from '@src/types/utils/IconAsset';
 import type {OnyxCollection, OnyxEntry, OnyxKey, OnyxMergeCollectionInput} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
+import {getReportTransactionsAndViolationsIndex} from '@selectors/ReportTransactionsAndViolations';
 import {addDays, format as formatDate} from 'date-fns';
 import Onyx from 'react-native-onyx';
 
@@ -2240,7 +2244,6 @@ describe('ReportUtils', () => {
             };
 
             await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, personalDetailsWithHidden);
-            await Onyx.set(ONYXKEYS.RAM_ONLY_ARE_TRANSLATIONS_LOADING, false);
             await waitForBatchedUpdates();
 
             const participants = getDisplayNamesWithTooltips(personalDetailsWithHidden, false, localeCompare, formatPhoneNumber, translateLocal);
@@ -2281,7 +2284,6 @@ describe('ReportUtils', () => {
             };
 
             await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, personalDetailsWithHidden);
-            await Onyx.set(ONYXKEYS.RAM_ONLY_ARE_TRANSLATIONS_LOADING, false);
             await waitForBatchedUpdates();
 
             const result = getUserDetailTooltipText(hiddenAccountID, formatPhoneNumber, translateLocal);
@@ -19907,6 +19909,245 @@ describe('ReportUtils', () => {
                 ],
             });
         });
+
+        it('skips transactions that use another category while still pushing real additions and removals', () => {
+            // Given expenses that use other categories next to expenses that use an updated one, built with the real index because it
+            // drops empty arrays, so an expense without violations looks the same as one that never loaded them
+            const fakePolicyCategories: PolicyCategories = {
+                Travel: {name: 'Travel', enabled: true},
+                Meals: {name: 'Meals', enabled: true},
+                Supplies: {name: 'Supplies', enabled: false},
+            };
+            const fakePolicyTagListName = 'Tag List';
+            const fakePolicyTagsLists = createRandomPolicyTags(fakePolicyTagListName, 3);
+            const enabledTag = Object.keys(fakePolicyTagsLists[fakePolicyTagListName]?.tags ?? {}).at(0) ?? '';
+            const fakePolicyID = '0';
+            const fakePolicy = {
+                ...createRandomPolicy(0),
+                id: fakePolicyID,
+                requiresTag: true,
+                areTagsEnabled: true,
+                requiresCategory: true,
+                areCategoriesEnabled: true,
+            };
+            const openIOUReport: Report = {...mockIOUReport, policyID: fakePolicyID};
+
+            // 1. Unaffected transaction without violations
+            const unchangedEmptyTxn: Transaction = {...mockTransaction, transactionID: '102', reportID: openIOUReport.reportID, category: 'Travel', tag: enabledTag};
+            // 2. Unaffected transaction that carries an unrelated missingTag violation
+            const unchangedExistingViolationTxn: Transaction = {...mockTransaction, transactionID: '103', reportID: openIOUReport.reportID, category: 'Travel', tag: ''};
+            // 3. Affected transaction whose category is disabled (adds categoryOutOfPolicy)
+            const addedViolationTxn: Transaction = {...mockTransaction, transactionID: '104', reportID: openIOUReport.reportID, category: 'Meals', tag: enabledTag};
+            // 4. Affected transaction whose category is re-enabled (clears categoryOutOfPolicy back to [])
+            const clearedViolationTxn: Transaction = {...mockTransaction, transactionID: '105', reportID: openIOUReport.reportID, category: 'Supplies', tag: enabledTag};
+
+            const existingMissingTagViolation = [
+                {
+                    name: CONST.VIOLATIONS.MISSING_TAG,
+                    type: CONST.VIOLATION_TYPES.VIOLATION,
+                    showInReview: true,
+                    data: {tagName: fakePolicyTagListName},
+                },
+            ];
+            const existingCategoryViolation = [
+                {
+                    name: CONST.VIOLATIONS.CATEGORY_OUT_OF_POLICY,
+                    type: CONST.VIOLATION_TYPES.VIOLATION,
+                    showInReview: true,
+                },
+            ];
+
+            const policyData: PolicyData = {
+                policy: fakePolicy,
+                categories: fakePolicyCategories,
+                tags: fakePolicyTagsLists,
+                reports: [openIOUReport],
+                transactionsAndViolations:
+                    getReportTransactionsAndViolationsIndex(
+                        {
+                            [`${ONYXKEYS.COLLECTION.TRANSACTION}${unchangedEmptyTxn.transactionID}`]: unchangedEmptyTxn,
+                            [`${ONYXKEYS.COLLECTION.TRANSACTION}${unchangedExistingViolationTxn.transactionID}`]: unchangedExistingViolationTxn,
+                            [`${ONYXKEYS.COLLECTION.TRANSACTION}${addedViolationTxn.transactionID}`]: addedViolationTxn,
+                            [`${ONYXKEYS.COLLECTION.TRANSACTION}${clearedViolationTxn.transactionID}`]: clearedViolationTxn,
+                        },
+                        {
+                            [`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${unchangedEmptyTxn.transactionID}`]: [],
+                            [`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${unchangedExistingViolationTxn.transactionID}`]: existingMissingTagViolation,
+                            [`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${clearedViolationTxn.transactionID}`]: existingCategoryViolation,
+                        },
+                    ) ?? {},
+            };
+
+            // When one category is disabled and another is enabled in the same update, so both an addition and a removal are covered
+            const onyxData = {optimisticData: [], failureData: []};
+            pushTransactionViolationsOnyxData(onyxData, policyData, false, {}, {Meals: {enabled: false}, Supplies: {enabled: true}});
+
+            // Then only the 2 expenses that use an updated category are written, because rewriting the rest is what makes a toggle slow in a large workspace.
+            // Each write has a rollback, because a failed request must restore exactly what was there before.
+            expect(onyxData.optimisticData).toHaveLength(2);
+            expect(onyxData.failureData).toHaveLength(2);
+
+            expect(onyxData.optimisticData).toContainEqual({
+                onyxMethod: Onyx.METHOD.SET,
+                key: `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${addedViolationTxn.transactionID}`,
+                value: existingCategoryViolation,
+            });
+            expect(onyxData.failureData).toContainEqual({
+                onyxMethod: Onyx.METHOD.SET,
+                key: `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${addedViolationTxn.transactionID}`,
+                value: null,
+            });
+
+            expect(onyxData.optimisticData).toContainEqual({
+                onyxMethod: Onyx.METHOD.SET,
+                key: `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${clearedViolationTxn.transactionID}`,
+                value: [],
+            });
+            expect(onyxData.failureData).toContainEqual({
+                onyxMethod: Onyx.METHOD.SET,
+                key: `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${clearedViolationTxn.transactionID}`,
+                value: existingCategoryViolation,
+            });
+        });
+
+        it('writes an explicit empty array when the live violations entry is missing so a stale Search warning clears', () => {
+            // Given an expense whose category warning is only in the Search snapshot, because its violations never reached live Onyx
+            const policyID = '0';
+            const report: Report = {...mockIOUReport, policyID};
+            const expense: Transaction = {...mockTransaction, transactionID: '106', reportID: report.reportID, category: 'Supplies', tag: ''};
+            const violationKey = `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${expense.transactionID}` as const;
+            const snapshotViolations = {[violationKey]: [{name: CONST.VIOLATIONS.CATEGORY_OUT_OF_POLICY, type: CONST.VIOLATION_TYPES.VIOLATION, showInReview: true}]};
+            const policyData: PolicyData = {
+                policy: {...createRandomPolicy(0), id: policyID, requiresTag: false, requiresCategory: true, areCategoriesEnabled: true},
+                categories: {Supplies: {name: 'Supplies', enabled: false}},
+                tags: {},
+                reports: [report],
+                transactionsAndViolations: getReportTransactionsAndViolationsIndex({[`${ONYXKEYS.COLLECTION.TRANSACTION}${expense.transactionID}`]: expense}, {}) ?? {},
+            };
+
+            // When the category is enabled again, which makes the expense valid
+            const onyxData = {optimisticData: [], failureData: []};
+            pushTransactionViolationsOnyxData(onyxData, policyData, false, {}, {Supplies: {enabled: true}});
+
+            // Then [] is written, because Search keeps showing the snapshot warning for as long as the live entry is missing
+            expect(onyxData.optimisticData).toEqual([{onyxMethod: Onyx.METHOD.SET, key: violationKey, value: []}]);
+            expect(getReportApprovalWarningData(report.reportID, [expense], [], snapshotViolations, {}).violations[violationKey]).toHaveLength(1);
+            expect(getReportApprovalWarningData(report.reportID, [expense], [], snapshotViolations, {[violationKey]: []}).violations[violationKey]).toEqual([]);
+
+            // Then the rollback removes the entry again, because a failed request must bring the snapshot warning back
+            expect(onyxData.failureData).toEqual([{onyxMethod: Onyx.METHOD.SET, key: violationKey, value: null}]);
+        });
+
+        it('recomputes multi-level independent tag violations accurately', () => {
+            // Given independent tag levels, because the single-level fast path does not cover them and every expense is recomputed
+            const fakePolicyID = '0';
+            const fakePolicy = {
+                ...createRandomPolicy(0),
+                id: fakePolicyID,
+                requiresTag: true,
+                areTagsEnabled: true,
+                hasMultipleTagLists: true,
+            };
+            const openIOUReport: Report = {...mockIOUReport, policyID: fakePolicyID};
+            const multiLevelTags: PolicyTagLists = {
+                Region: {
+                    name: 'Region',
+                    orderWeight: 0,
+                    required: true,
+                    tags: {
+                        US: {name: 'US', enabled: true},
+                        EU: {name: 'EU', enabled: true},
+                    },
+                },
+                Department: {
+                    name: 'Department',
+                    orderWeight: 1,
+                    required: true,
+                    tags: {
+                        Eng: {name: 'Eng', enabled: true},
+                    },
+                },
+            };
+
+            // Disabling EU leaves the valid US:Eng selection unchanged.
+            const unchangedTxn: Transaction = {...mockTransaction, transactionID: '201', reportID: openIOUReport.reportID, category: '', tag: 'US:Eng'};
+            // Disabling EU puts the Region selection out of policy.
+            const affectedTxn: Transaction = {...mockTransaction, transactionID: '202', reportID: openIOUReport.reportID, category: '', tag: 'EU:Eng'};
+            // The missing Department violation is unaffected by the Region change.
+            const missingDeptTxn: Transaction = {...mockTransaction, transactionID: '203', reportID: openIOUReport.reportID, category: '', tag: 'US'};
+            const existingMissingDeptViolation = [
+                {
+                    name: CONST.VIOLATIONS.SOME_TAG_LEVELS_REQUIRED,
+                    type: CONST.VIOLATION_TYPES.VIOLATION,
+                    showInReview: true,
+                    data: {errorIndexes: [1]},
+                },
+            ];
+
+            const policyData: PolicyData = {
+                policy: fakePolicy,
+                categories: {},
+                tags: multiLevelTags,
+                reports: [openIOUReport],
+                transactionsAndViolations: {
+                    [openIOUReport.reportID]: {
+                        transactions: {
+                            [unchangedTxn.transactionID]: unchangedTxn,
+                            [affectedTxn.transactionID]: affectedTxn,
+                            [missingDeptTxn.transactionID]: missingDeptTxn,
+                        },
+                        violations: {
+                            [`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${missingDeptTxn.transactionID}`]: existingMissingDeptViolation,
+                        },
+                    },
+                },
+            };
+
+            // When a tag used by only one expense is disabled
+            const disableEUData = {optimisticData: [], failureData: []};
+            pushTransactionViolationsOnyxData(disableEUData, policyData, false, {}, {}, {Region: {tags: {EU: {name: 'EU', enabled: false}}}});
+
+            // Then only that expense gets a new violation, because the other two do not use the disabled tag
+            expect(disableEUData.optimisticData).toHaveLength(3);
+            expect(disableEUData.optimisticData).toContainEqual({
+                onyxMethod: Onyx.METHOD.SET,
+                key: `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${affectedTxn.transactionID}`,
+                value: [
+                    {
+                        name: CONST.VIOLATIONS.TAG_OUT_OF_POLICY,
+                        type: CONST.VIOLATION_TYPES.VIOLATION,
+                        showInReview: true,
+                        data: {tagName: 'Region'},
+                    },
+                ],
+            });
+            expect(disableEUData.optimisticData).toContainEqual({
+                onyxMethod: Onyx.METHOD.SET,
+                key: `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${unchangedTxn.transactionID}`,
+                value: [],
+            });
+            expect(disableEUData.optimisticData).toContainEqual({
+                onyxMethod: Onyx.METHOD.SET,
+                key: `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${missingDeptTxn.transactionID}`,
+                value: existingMissingDeptViolation,
+            });
+
+            // When the last enabled tag of a required level is disabled
+            const disableLastDeptData = {optimisticData: [], failureData: []};
+            pushTransactionViolationsOnyxData(disableLastDeptData, policyData, false, {}, {}, {Department: {tags: {Eng: {name: 'Eng', enabled: false}}}});
+
+            // Then the missing-level violation clears, because nobody can pick a tag from a level that has none enabled
+            expect(disableLastDeptData.optimisticData).toContainEqual({
+                onyxMethod: Onyx.METHOD.SET,
+                key: `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${missingDeptTxn.transactionID}`,
+                value: [],
+            });
+            expect(disableLastDeptData.failureData).toContainEqual({
+                onyxMethod: Onyx.METHOD.SET,
+                key: `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${missingDeptTxn.transactionID}`,
+                value: existingMissingDeptViolation,
+            });
+        });
     });
 
     describe('pushTransactionAutoSelectionsOnyxData', () => {
@@ -25148,7 +25389,7 @@ describe('ReportUtils', () => {
                 chatReportID: policyExpenseChat.reportID,
             });
 
-            const displayName = getDisplayNameForParticipant({formatPhoneNumber, accountID: iouReport.ownerAccountID});
+            const displayName = getDisplayNameForParticipant({formatPhoneNumber, accountID: iouReport.ownerAccountID, hiddenTranslation: translateLocal('common.hidden')});
             expect(displayName).toBe(fakePersonalDetails?.[1]?.displayName);
         });
         it('should return the known displayName for an optimistic personal detail that already has one (e.g. an agent pending creation)', async () => {
@@ -25163,7 +25404,7 @@ describe('ReportUtils', () => {
 
             waitForBatchedUpdates();
 
-            const displayName = getDisplayNameForParticipant({formatPhoneNumber, accountID: optimisticAccountID});
+            const displayName = getDisplayNameForParticipant({formatPhoneNumber, accountID: optimisticAccountID, hiddenTranslation: translateLocal('common.hidden')});
             expect(displayName).toBe("Bob's Agent");
         });
 
@@ -25180,7 +25421,6 @@ describe('ReportUtils', () => {
             };
 
             await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, personalDetailsWithHidden);
-            await Onyx.set(ONYXKEYS.RAM_ONLY_ARE_TRANSLATIONS_LOADING, false);
             await waitForBatchedUpdates();
 
             const result = getDisplayNameForParticipant({
@@ -25206,7 +25446,6 @@ describe('ReportUtils', () => {
             };
 
             await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, personalDetailsWithHidden);
-            await Onyx.set(ONYXKEYS.RAM_ONLY_ARE_TRANSLATIONS_LOADING, false);
             await waitForBatchedUpdates();
 
             const result = getDisplayNameForParticipant({
@@ -25361,7 +25600,7 @@ describe('ReportUtils', () => {
             });
             await waitForBatchedUpdates();
 
-            const displayName = getDisplayNameForParticipant({formatPhoneNumber, accountID: importedContactAccountID});
+            const displayName = getDisplayNameForParticipant({formatPhoneNumber, accountID: importedContactAccountID, hiddenTranslation: translateLocal('common.hidden')});
             expect(displayName).toBe('John Doe');
 
             await Onyx.clear();
@@ -25383,7 +25622,12 @@ describe('ReportUtils', () => {
             });
             await waitForBatchedUpdates();
 
-            const displayName = getDisplayNameForParticipant({formatPhoneNumber, accountID: importedContactAccountID, shouldUseShortForm: true});
+            const displayName = getDisplayNameForParticipant({
+                formatPhoneNumber,
+                accountID: importedContactAccountID,
+                shouldUseShortForm: true,
+                hiddenTranslation: translateLocal('common.hidden'),
+            });
             expect(displayName).toBe('John');
 
             await Onyx.clear();
@@ -25403,7 +25647,7 @@ describe('ReportUtils', () => {
             });
             await waitForBatchedUpdates();
 
-            const displayName = getDisplayNameForParticipant({formatPhoneNumber, accountID: newUserAccountID});
+            const displayName = getDisplayNameForParticipant({formatPhoneNumber, accountID: newUserAccountID, hiddenTranslation: translateLocal('common.hidden')});
             expect(displayName).toBe('newuser@example.com');
 
             await Onyx.clear();
@@ -25422,7 +25666,7 @@ describe('ReportUtils', () => {
             });
             await waitForBatchedUpdates();
 
-            const displayName = getDisplayNameForParticipant({formatPhoneNumber, accountID: newUserAccountID});
+            const displayName = getDisplayNameForParticipant({formatPhoneNumber, accountID: newUserAccountID, hiddenTranslation: translateLocal('common.hidden')});
             expect(displayName).toBe('newuser2@example.com');
 
             await Onyx.clear();
@@ -33472,6 +33716,63 @@ describe('ReportUtils', () => {
             const action = buildOptimisticCardAssignedReportAction(10, currentUserAccountID);
 
             expect(action.reportActionID).toBeTruthy();
+        });
+    });
+
+    describe('optimistic actions that name a participant in their stored text', () => {
+        const namelessAccountID = 6639201;
+        const namelessPreviousApproverID = 6639202;
+        const namedAccountID = 6639203;
+
+        beforeEach(async () => {
+            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+                [namelessAccountID]: {accountID: namelessAccountID, login: '', displayName: ''},
+                [namelessPreviousApproverID]: {accountID: namelessPreviousApproverID, login: '', displayName: ''},
+                [namedAccountID]: {accountID: namedAccountID, login: 'named@expensify.com', displayName: 'Named Person'},
+            });
+            // Spanish is loaded because the text used to follow the viewer's locale, which an English run can't reveal
+            await IntlStore.load(CONST.LOCALES.ES);
+            await waitForBatchedUpdates();
+        });
+
+        it('should name a nameless task assignee with the English "Hidden" copy', () => {
+            // Given an assignee with no name or login, and a viewer who uses the app in Spanish
+
+            // When the optimistic action for the new assignee is built
+            const action = buildOptimisticChangedTaskAssigneeReportAction(namelessAccountID, currentUserAccountID, undefined, formatPhoneNumber);
+
+            // Then the text is fully English, because every viewer reads the same stored text
+            expect(action.message).toEqual([expect.objectContaining({text: `assigned to ${translate(CONST.LOCALES.EN, 'common.hidden')}`})]);
+        });
+
+        it('should name the task assignee by their display name when they have one', () => {
+            // Given an assignee with a display name
+
+            // When the optimistic action for the new assignee is built
+            const action = buildOptimisticChangedTaskAssigneeReportAction(namedAccountID, currentUserAccountID, undefined, formatPhoneNumber);
+
+            // Then the name is used, because "Hidden" is only a fallback for people we know nothing about
+            expect(action.message).toEqual([expect.objectContaining({text: 'assigned to Named Person'})]);
+        });
+
+        it('should name a nameless new approver with the English "Hidden" copy', () => {
+            // Given a new approver with no name or login, and a viewer who uses the app in Spanish
+
+            // When the optimistic action for adding that approver is built
+            const action = buildOptimisticChangeApproverReportAction(namelessAccountID, currentUserAccountID, formatPhoneNumber);
+
+            // Then the text is fully English, because every viewer reads the same stored text
+            expect(action.message).toEqual([expect.objectContaining({text: `changed the approver to ${translate(CONST.LOCALES.EN, 'common.hidden')}`})]);
+        });
+
+        it('should name a nameless skipped approver with the English "Hidden" copy on a reassignment', () => {
+            // Given a named new approver who replaces an approver with no name or login
+
+            // When the optimistic action for the reassignment is built
+            const action = buildOptimisticChangeApproverReportAction(namedAccountID, currentUserAccountID, formatPhoneNumber, true, namelessPreviousApproverID);
+
+            // Then the skipped approver falls back to English too, because their name is resolved separately from the new approver's
+            expect(action.message).toEqual([expect.objectContaining({text: `changed the approver to Named Person, skipped ${translate(CONST.LOCALES.EN, 'common.hidden')}`})]);
         });
     });
 

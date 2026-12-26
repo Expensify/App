@@ -120,7 +120,7 @@ function ActivatePhysicalCardPersonalDetails({card, lastFourDigits, onBackButton
             <ValidateCodeActionContent
                 title={translate('cardPage.validateCardTitle')}
                 descriptionPrimary={translate('contacts.enterSecurityCode', primaryLogin ?? '')}
-                sendValidateCode={() => requestValidateCodeAction({reasonCode: CONST.EXPENSIFY_CARD.ACTIVATE_CARD_VALIDATE_CODE_REASON})}
+                sendValidateCode={() => requestValidateCodeAction({email: primaryLogin, reasonCode: CONST.EXPENSIFY_CARD.ACTIVATE_CARD_VALIDATE_CODE_REASON})}
                 validateCodeReasonCode={CONST.EXPENSIFY_CARD.ACTIVATE_CARD_VALIDATE_CODE_REASON}
                 validateCodeActionErrorField={CONST.MISSING_PERSONAL_DETAILS_VALIDATE_CODE_FIELD}
                 handleSubmitForm={(validateCode) => setPersonalDetailsAndActivateExpensifyCard(lastFourDigits, card.cardID, personalDetailsToSave, validateCode)}

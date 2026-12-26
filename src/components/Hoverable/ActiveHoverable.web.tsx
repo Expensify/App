@@ -1,7 +1,7 @@
-import getReturnValue from '@libs/getReturnValue';
 import mergeRefs from '@libs/mergeRefs';
 
 import CONST from '@src/CONST';
+import callOrReturn from '@src/types/utils/callOrReturn';
 
 import {useEffect, useRef, useState} from 'react';
 import {DeviceEventEmitter} from 'react-native';
@@ -107,7 +107,7 @@ function ActiveHoverable({onHoverIn, onHoverOut, shouldHandleScroll, isFocused =
         };
     }, [shouldUseNativeHoverEvents, handleMouseEvents]);
 
-    const child = getReturnValue(children, isHovered);
+    const child = callOrReturn(children, isHovered);
 
     const {onMouseEnter, onMouseLeave} = child.props;
 

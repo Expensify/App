@@ -19,6 +19,7 @@ import type {OnyxData} from '@src/types/onyx/Request';
 import type {OnyxCollection, OnyxUpdate} from 'react-native-onyx';
 
 import Onyx from 'react-native-onyx';
+import OnyxKeys from 'react-native-onyx/dist/OnyxKeys';
 
 import {getVerify3dsSubscriptionSourceData, prepareCardAuthentication} from './PaymentMethods';
 
@@ -60,8 +61,10 @@ function openSubscriptionPage(currentGracePeriods?: OnyxCollection<BillingGraceE
     // collection rather than a single owner's key, so stale entries from previous owners
     // are also evicted. On failure, previous values are restored.
     if (currentGracePeriods) {
-        const keys = Object.keys(currentGracePeriods) as Array<`${typeof ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END}${string}`>;
-        for (const key of keys) {
+        for (const key of Object.keys(currentGracePeriods)) {
+            if (!OnyxKeys.isCollectionMemberKey(ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END, key)) {
+                continue;
+            }
             optimisticData.push({
                 onyxMethod: Onyx.METHOD.SET,
                 key,

@@ -9,7 +9,6 @@ import RemoveOneOnOneChatReportIDsDerivedValue from './migrations/RemoveOneOnOne
 import RemovePersonalAndWorkspaceCardListDerivedValue from './migrations/RemovePersonalAndWorkspaceCardListDerivedValue';
 import RemoveReportAttributesDerivedValue from './migrations/RemoveReportAttributesDerivedValue';
 import RemoveReportTransactionsAndViolationsDerivedValue from './migrations/RemoveReportTransactionsAndViolationsDerivedValue';
-import RemoveSearchRowFieldsFromTransactions from './migrations/RemoveSearchRowFieldsFromTransactions';
 import RemoveSpendDataSignatureDerivedValue from './migrations/RemoveSpendDataSignatureDerivedValue';
 import RemoveVisibleReportActionsDerivedValue from './migrations/RemoveVisibleReportActionsDerivedValue';
 import RenameLegacySageIntacctExportDate from './migrations/RenameLegacySageIntacctExportDate';
@@ -35,7 +34,6 @@ export default function () {
             SeedSearchSnapshotAccess,
             MoveSearchQueryByHashToSnapshots,
             RenameLegacySageIntacctExportDate,
-            RemoveSearchRowFieldsFromTransactions,
             RemoveNonArrayFrequentlyUsedEmojis,
             RemoveReportTransactionsAndViolationsDerivedValue,
             RemoveReportAttributesDerivedValue,

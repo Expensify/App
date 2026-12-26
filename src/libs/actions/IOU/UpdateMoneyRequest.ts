@@ -109,8 +109,8 @@ type UpdateMoneyRequestDateParams = {
     getCurrencySymbol: CurrencyListActionsContextType['getCurrencySymbol'];
     rules: OnyxCollection<OnyxTypes.Rule>;
     isVendorMatchingBetaEnabled: boolean | undefined;
-    /** RNVP of `parentReport`. Falls back to the module-level Onyx cache when omitted */
-    parentReportNameValuePairs?: OnyxEntry<OnyxTypes.ReportNameValuePairs>;
+    /** RNVP of `parentReport`. When `undefined`, falls back to the module-level Onyx cache */
+    parentReportNameValuePairs: OnyxEntry<OnyxTypes.ReportNameValuePairs>;
 };
 
 type SearchSnapshotOnyxData = {
@@ -617,8 +617,8 @@ function updateMoneyRequestMerchant({
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
     getCurrencySymbol: CurrencyListActionsContextType['getCurrencySymbol'];
     rules: OnyxCollection<OnyxTypes.Rule>;
-    /** RNVP of `parentReport`. Falls back to the module-level Onyx cache when omitted */
-    parentReportNameValuePairs?: OnyxEntry<OnyxTypes.ReportNameValuePairs>;
+    /** RNVP of `parentReport`. When `undefined`, falls back to the module-level Onyx cache */
+    parentReportNameValuePairs: OnyxEntry<OnyxTypes.ReportNameValuePairs>;
 }) {
     const transactionChanges: TransactionChanges = {
         merchant: value,
@@ -957,8 +957,8 @@ type UpdateMoneyRequestTagParams = {
     getCurrencySymbol: CurrencyListActionsContextType['getCurrencySymbol'];
     rules: OnyxCollection<OnyxTypes.Rule>;
     isVendorMatchingBetaEnabled: boolean | undefined;
-    /** RNVP of `parentReport`. Falls back to the module-level Onyx cache when omitted */
-    parentReportNameValuePairs?: OnyxEntry<OnyxTypes.ReportNameValuePairs>;
+    /** RNVP of `parentReport`. When `undefined`, falls back to the module-level Onyx cache */
+    parentReportNameValuePairs: OnyxEntry<OnyxTypes.ReportNameValuePairs>;
 };
 
 /** Updates the tag of an expense */
@@ -1536,8 +1536,8 @@ function updateMoneyRequestCategory({
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
     getCurrencySymbol: CurrencyListActionsContextType['getCurrencySymbol'];
     rules: OnyxCollection<OnyxTypes.Rule>;
-    /** RNVP of `parentReport`. Falls back to the module-level Onyx cache when omitted */
-    parentReportNameValuePairs?: OnyxEntry<OnyxTypes.ReportNameValuePairs>;
+    /** RNVP of `parentReport`. When `undefined`, falls back to the module-level Onyx cache */
+    parentReportNameValuePairs: OnyxEntry<OnyxTypes.ReportNameValuePairs>;
 }) {
     const transactionChanges: TransactionChanges = {
         category,
@@ -1649,8 +1649,8 @@ function updateMoneyRequestDescription({
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
     getCurrencySymbol: CurrencyListActionsContextType['getCurrencySymbol'];
     rules: OnyxCollection<OnyxTypes.Rule>;
-    /** RNVP of `parentReport`. Falls back to the module-level Onyx cache when omitted */
-    parentReportNameValuePairs?: OnyxEntry<OnyxTypes.ReportNameValuePairs>;
+    /** RNVP of `parentReport`. When `undefined`, falls back to the module-level Onyx cache */
+    parentReportNameValuePairs: OnyxEntry<OnyxTypes.ReportNameValuePairs>;
 }) {
     const parsedComment = getParsedComment(comment);
     const transactionChanges: TransactionChanges = {
@@ -1899,8 +1899,8 @@ type UpdateMoneyRequestAmountAndCurrencyParams = {
     getCurrencySymbol: CurrencyListActionsContextType['getCurrencySymbol'];
     rules: OnyxCollection<OnyxTypes.Rule>;
     isVendorMatchingBetaEnabled: boolean | undefined;
-    /** RNVP of `parentReport`. Falls back to the module-level Onyx cache when omitted */
-    parentReportNameValuePairs?: OnyxEntry<OnyxTypes.ReportNameValuePairs>;
+    /** RNVP of `parentReport`. When `undefined`, falls back to the module-level Onyx cache */
+    parentReportNameValuePairs: OnyxEntry<OnyxTypes.ReportNameValuePairs>;
 };
 
 /** Updates the amount and currency fields of an expense */

@@ -1,5 +1,5 @@
 /**
- * Reconciles expense creation failureData against server-provided transaction and report action errors so the server rejection message shows without duplicating generic errors or losing receipt retry metadata.
+ * Reconciles expense creation and edit failureData against server-provided transaction and report action errors so the server rejection message shows without duplicating generic errors or losing receipt retry metadata.
  */
 import ONYXKEYS from '@src/ONYXKEYS';
 
@@ -9,7 +9,31 @@ import {WRITE_COMMANDS} from './API/types';
 import {getLatestStringErrorMessage, isReceiptError} from './ErrorUtils';
 import {isRecord} from './ObjectUtils';
 
-const EXPENSE_CREATION_COMMANDS = new Set<string>([WRITE_COMMANDS.REQUEST_MONEY, WRITE_COMMANDS.TRACK_EXPENSE]);
+const EXPENSE_CREATION_COMMANDS = new Set<string>([
+    WRITE_COMMANDS.REQUEST_MONEY,
+    WRITE_COMMANDS.TRACK_EXPENSE,
+    WRITE_COMMANDS.SPLIT_BILL,
+    WRITE_COMMANDS.SPLIT_BILL_AND_OPEN_REPORT,
+    WRITE_COMMANDS.START_SPLIT_BILL,
+]);
+
+const EXPENSE_EDIT_COMMANDS = new Set<string>([
+    WRITE_COMMANDS.UPDATE_MONEY_REQUEST,
+    WRITE_COMMANDS.UPDATE_MONEY_REQUEST_ATTENDEES,
+    WRITE_COMMANDS.UPDATE_MONEY_REQUEST_DATE,
+    WRITE_COMMANDS.UPDATE_MONEY_REQUEST_REIMBURSABLE,
+    WRITE_COMMANDS.UPDATE_MONEY_REQUEST_BILLABLE,
+    WRITE_COMMANDS.UPDATE_MONEY_REQUEST_MERCHANT,
+    WRITE_COMMANDS.UPDATE_MONEY_REQUEST_TAG,
+    WRITE_COMMANDS.UPDATE_MONEY_REQUEST_TAX_AMOUNT,
+    WRITE_COMMANDS.UPDATE_MONEY_REQUEST_TAX_RATE,
+    WRITE_COMMANDS.UPDATE_MONEY_REQUEST_DISTANCE,
+    WRITE_COMMANDS.UPDATE_MONEY_REQUEST_DISTANCE_RATE,
+    WRITE_COMMANDS.UPDATE_MONEY_REQUEST_CATEGORY,
+    WRITE_COMMANDS.UPDATE_MONEY_REQUEST_DESCRIPTION,
+    WRITE_COMMANDS.UPDATE_MONEY_REQUEST_AMOUNT_AND_CURRENCY,
+    WRITE_COMMANDS.UPDATE_MONEY_REQUEST_VENDOR,
+]);
 
 function reconcileErrorsField(record: Record<string, unknown>, serverError: string): Record<string, unknown> {
     if (!isRecord(record.errors)) {
@@ -34,12 +58,50 @@ function reconcileErrorsField(record: Record<string, unknown>, serverError: stri
     return rest;
 }
 
+function replaceEditActionErrorsWithServerError<TKey extends OnyxKey>(failureData: Array<OnyxUpdate<TKey>>, responseOnyxData: Array<OnyxUpdate<TKey>>): Array<OnyxUpdate<TKey>> {
+    const serverError = responseOnyxData
+        .map((update) => {
+            const value: unknown = update.value;
+            return update.key.startsWith(ONYXKEYS.COLLECTION.TRANSACTION) && isRecord(value) ? getLatestStringErrorMessage(value.errors) : undefined;
+        })
+        .find((error) => !!error);
+    if (!serverError) {
+        return failureData;
+    }
+
+    return failureData.map((update) => {
+        const value: unknown = update.value;
+        if (!update.key.startsWith(ONYXKEYS.COLLECTION.REPORT_ACTIONS) || !isRecord(value)) {
+            return update;
+        }
+
+        const nextActions = Object.fromEntries(
+            Object.entries(value).map(([actionID, action]) => {
+                if (!isRecord(action) || !isRecord(action.errors)) {
+                    return [actionID, action];
+                }
+                return [actionID, {...action, errors: Object.fromEntries(Object.keys(action.errors).map((errorKey) => [errorKey, serverError]))}];
+            }),
+        );
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Only the errors of matching actions change, so the reportActions update shape stays intact.
+        return {...update, value: nextActions} as OnyxUpdate<TKey>;
+    });
+}
+
 function reconcileFailureDataWithServerErrors<TKey extends OnyxKey>(
     command: string | undefined,
     failureData: Array<OnyxUpdate<TKey>>,
     responseOnyxData: Array<OnyxUpdate<TKey>> | undefined,
 ): Array<OnyxUpdate<TKey>> {
-    if (!command || !EXPENSE_CREATION_COMMANDS.has(command) || !responseOnyxData?.length) {
+    if (!command || !responseOnyxData?.length) {
+        return failureData;
+    }
+
+    if (EXPENSE_EDIT_COMMANDS.has(command)) {
+        return replaceEditActionErrorsWithServerError(failureData, responseOnyxData);
+    }
+
+    if (!EXPENSE_CREATION_COMMANDS.has(command)) {
         return failureData;
     }
 
