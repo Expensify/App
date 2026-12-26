@@ -45,9 +45,6 @@ const exportInsightsDashboard: ExportInsightsDashboard = async (options) => {
     const uris: string[] = [];
     const images = [];
     const surface = Skia.Surface.MakeOffscreen(width, headerHeight + controlsHeight + contentHeight + padding * 3);
-    if (!surface) {
-        throw new Error('Could not create Insights image');
-    }
     try {
         for (const [index, ref] of refs.entries()) {
             const sectionBounds = bounds.at(index);
@@ -67,11 +64,8 @@ const exportInsightsDashboard: ExportInsightsDashboard = async (options) => {
             // ViewShot returns bare paths on iOS, but Skia requires file URLs.
             // eslint-disable-next-line no-await-in-loop -- Decode this section before allocating the next native capture.
             const data = await Skia.Data.fromURI(getPhotoSource(uri));
-            const image = Skia.Image.MakeImageFromEncoded(data);
+            const image = Skia.Image.MakeFromEncoded(data);
             data.dispose();
-            if (!image) {
-                throw new Error('Could not read Insights capture');
-            }
             images.push(image);
         }
         const canvas = surface.getCanvas();
@@ -83,7 +77,7 @@ const exportInsightsDashboard: ExportInsightsDashboard = async (options) => {
         canvas.drawImage(contentImage, (contentBounds.x - headerBounds.x) * INSIGHTS_EXPORT_SCALE, headerHeight + controlsHeight + padding * 2, paint);
         surface.flush();
         const result = surface.makeImageSnapshot();
-        const encoded = result.encodeToBase64();
+        const encoded = await result.encodeToBase64();
         result.dispose();
         paint.dispose();
         await RNFS.writeFile(path, encoded, 'base64');

@@ -1,3 +1,5 @@
+import Log from '@libs/Log';
+
 import FontUtils from '@styles/utils/FontUtils';
 import variables from '@styles/variables';
 
@@ -97,7 +99,15 @@ const ACCESSORY_GLYPH_SCALE = 0.5;
  */
 const MAX_CACHED_ICONS = 128;
 
-const iconCache = new Map<string, NativeBottomTabIcon | undefined>();
+/** Drawn icons by key, replaced rather than changed in place, so a component that reads them renders again. */
+type TabIcons = ReadonlyMap<string, NativeBottomTabIcon | undefined>;
+
+let tabIcons: TabIcons = new Map();
+/** Icons waiting for the rest of their batch before they are published. */
+const drawnIcons = new Map<string, NativeBottomTabIcon | undefined>();
+const iconKeysBeingDrawn = new Set<string>();
+const tabIconsListeners = new Set<() => void>();
+const lastTabBarIcons = new Map<string, NativeBottomTabNavigationOptions['tabBarIcon']>();
 const glyphPathCache = new Map<NativeTabGlyphName, SkPath[]>();
 const iconSizeCache = new Map<string, TabIconSize>();
 
@@ -110,9 +120,6 @@ function getGlyphPaths(name: NativeTabGlyphName): SkPath[] {
     const glyph: NativeTabGlyph = NATIVE_TAB_GLYPHS[name];
     for (const {d, isEvenOdd} of glyph.paths) {
         const path = Skia.Path.MakeFromSVGString(d);
-        if (!path) {
-            continue;
-        }
         // Paths are immutable since react-native-skia 2.15, so the fill type is set on a copy made through a builder.
         paths.push(isEvenOdd ? Skia.PathBuilder.MakeFromPath(path).setFillType(FillType.EvenOdd).detach() : path);
     }
@@ -403,63 +410,99 @@ function drawAccessory(
     drawGlyph(canvas, accessory.name, accessoryLeft, contentTop + (contentSize - accessorySize) / 2, accessorySize, accessory.color);
 }
 
-function drawTabIcon(layout: TabIconLayout, params: TabIconParams): NativeBottomTabIcon | undefined {
+async function drawTabIcon(layout: TabIconLayout, params: TabIconParams): Promise<NativeBottomTabIcon> {
     const {name, color, dotColor, accessory} = params;
     const scale = PixelRatio.get();
     const accessoryPlacement = layout.accessoryPlacement ?? 'beside';
     const {frame, contentSize, measuredLabel} = layOutTabIcon(layout, params, scale);
     const {canvasWidth, canvasHeight, contentLeft, contentTop, labelLeft, labelTop} = frame;
 
-    const surface = Skia.Surface.Make(canvasWidth, canvasHeight);
-    if (!surface) {
+    const surface = Skia.Surface.MakeRaster(canvasWidth, canvasHeight);
+    try {
+        const canvas = surface.getCanvas();
+        if (dotColor) {
+            saveStatusDotCutoutLayer(canvas, scale);
+        }
+        drawGlyph(canvas, name, contentLeft, contentTop, contentSize, color);
+        if (accessory) {
+            drawAccessory(canvas, accessory, accessoryPlacement, contentLeft, contentTop, contentSize, canvasWidth, scale);
+        }
+        if (dotColor) {
+            clearStatusDotCutout(canvas, contentLeft + contentSize, contentTop, scale);
+            canvas.restore();
+            drawStatusDot(canvas, contentLeft + contentSize, contentTop, scale, dotColor);
+        }
+        if (measuredLabel) {
+            const {paragraph, width: labelWidth, height: labelHeight} = measuredLabel;
+            // Centers the label in its bold-sized box: horizontally under the icon, vertically beside it.
+            const isStacked = layout.direction === 'stacked';
+            const centeringOffsetX = isStacked ? (labelWidth - paragraph.getLongestLine()) / 2 : 0;
+            const centeringOffsetY = isStacked ? 0 : (labelHeight - paragraph.getHeight()) / 2;
+            paragraph.paint(canvas, labelLeft + centeringOffsetX, labelTop + centeringOffsetY);
+        }
+
+        surface.flush();
+        const snapshot = surface.makeImageSnapshot();
+        try {
+            const base64 = await snapshot.encodeToBase64(ImageFormat.PNG, 100);
+            return {
+                type: 'image',
+                source: {uri: `data:image/png;base64,${base64}`, width: canvasWidth / scale, height: canvasHeight / scale, scale},
+                tinted: false,
+            };
+        } finally {
+            snapshot.dispose();
+        }
+    } finally {
         measuredLabel?.paragraph.dispose();
-        return undefined;
+        surface.dispose();
     }
+}
 
-    const canvas = surface.getCanvas();
-    if (dotColor) {
-        saveStatusDotCutoutLayer(canvas, scale);
-    }
-    drawGlyph(canvas, name, contentLeft, contentTop, contentSize, color);
-    if (accessory) {
-        drawAccessory(canvas, accessory, accessoryPlacement, contentLeft, contentTop, contentSize, canvasWidth, scale);
-    }
-    if (dotColor) {
-        clearStatusDotCutout(canvas, contentLeft + contentSize, contentTop, scale);
-        canvas.restore();
-        drawStatusDot(canvas, contentLeft + contentSize, contentTop, scale, dotColor);
-    }
-    if (measuredLabel) {
-        const {paragraph, width: labelWidth, height: labelHeight} = measuredLabel;
-        // Centers the label in its bold-sized box: horizontally under the icon, vertically beside it.
-        const isStacked = layout.direction === 'stacked';
-        const centeringOffsetX = isStacked ? (labelWidth - paragraph.getLongestLine()) / 2 : 0;
-        const centeringOffsetY = isStacked ? 0 : (labelHeight - paragraph.getHeight()) / 2;
-        paragraph.paint(canvas, labelLeft + centeringOffsetX, labelTop + centeringOffsetY);
-        paragraph.dispose();
-    }
+function getTabIconsSnapshot(): TabIcons {
+    return tabIcons;
+}
 
-    surface.flush();
-    const snapshot = surface.makeImageSnapshot();
-    const base64 = snapshot.encodeToBase64(ImageFormat.PNG, 100);
-    snapshot.dispose();
-    surface.dispose();
-
-    return {
-        type: 'image',
-        source: {uri: `data:image/png;base64,${base64}`, width: canvasWidth / scale, height: canvasHeight / scale, scale},
-        tinted: false,
+function subscribeToTabIcons(listener: () => void): () => void {
+    tabIconsListeners.add(listener);
+    return () => {
+        tabIconsListeners.delete(listener);
     };
 }
 
-/**
- * Draws a tab icon synchronously, so the bar never waits for it, and reuses it for as long as everything drawn into it
- * stays the same. A status, theme or language change redraws only the icons it reaches.
- */
-function getTabIcon(layout: TabIconLayout, params: TabIconParams): NativeBottomTabIcon | undefined {
+function publishDrawnIcons() {
+    const keptIcons = tabIcons.size + drawnIcons.size > MAX_CACHED_ICONS ? [] : tabIcons;
+    tabIcons = new Map([...keptIcons, ...drawnIcons]);
+    drawnIcons.clear();
+    for (const listener of tabIconsListeners) {
+        listener();
+    }
+}
+
+async function requestTabIcon(key: string, layout: TabIconLayout, params: TabIconParams) {
+    if (tabIcons.has(key) || drawnIcons.has(key) || iconKeysBeingDrawn.has(key)) {
+        return;
+    }
+    iconKeysBeingDrawn.add(key);
+    let icon: NativeBottomTabIcon | undefined;
+    try {
+        icon = await drawTabIcon(layout, params);
+    } catch (error: unknown) {
+        Log.hmmm('[NativeTabNavigator] Failed to draw a tab icon', {name: params.name, error: error instanceof Error ? error.message : String(error)});
+    }
+    iconKeysBeingDrawn.delete(key);
+    // A failed icon is kept as undefined, so it isn't drawn again on every render.
+    drawnIcons.set(key, icon);
+    // A theme or language change redraws every icon, so they are published together for the whole bar to change at once.
+    if (iconKeysBeingDrawn.size === 0) {
+        publishDrawnIcons();
+    }
+}
+
+function getTabIconKey(layout: TabIconLayout, params: TabIconParams): string {
     const {name, color, dotColor, label, accessory, reservesAccessory} = params;
     // The label's font is fixed per platform, so it is left out of the key.
-    const key = [
+    return [
         layout.direction,
         name,
         color,
@@ -473,24 +516,38 @@ function getTabIcon(layout: TabIconLayout, params: TabIconParams): NativeBottomT
         reservesAccessory,
         layout.accessoryPlacement,
     ].join('|');
-    if (iconCache.has(key)) {
-        return iconCache.get(key);
-    }
-    if (iconCache.size >= MAX_CACHED_ICONS) {
-        iconCache.clear();
-    }
-    const icon = drawTabIcon(layout, params);
-    iconCache.set(key, icon);
-    return icon;
 }
 
-/** Both selection states as images, given as a function, because React Navigation derives the selected icon only from a function. */
-function getTabBarIcon(layout: TabIconLayout, getParams: (isSelected: boolean) => TabIconParams): NativeBottomTabNavigationOptions['tabBarIcon'] {
-    const inactiveIcon = getTabIcon(layout, getParams(false));
-    const activeIcon = getTabIcon(layout, getParams(true));
-    return inactiveIcon && activeIcon ? ({focused}) => (focused ? activeIcon : inactiveIcon) : undefined;
+/**
+ * Finds a tab icon among the drawn ones, and starts drawing it when it isn't there. Skia encodes images only
+ * asynchronously, so a new icon is undefined until `useTabIcons` returns the icons that include it. An icon is reused for
+ * as long as everything drawn into it stays the same, so a status, theme or language change redraws only the icons it reaches.
+ */
+function getTabIcon(icons: TabIcons, layout: TabIconLayout, params: TabIconParams): NativeBottomTabIcon | undefined {
+    const key = getTabIconKey(layout, params);
+    if (!icons.has(key)) {
+        requestTabIcon(key, layout, params);
+    }
+    return icons.get(key);
+}
+
+/**
+ * Both selection states as images, given as a function, because React Navigation derives the selected icon only from a
+ * function. While either is being drawn, the tab keeps the icons it had, so a status or theme change never blanks it.
+ */
+function getTabBarIcon(icons: TabIcons, routeName: string, layout: TabIconLayout, getParams: (isSelected: boolean) => TabIconParams): NativeBottomTabNavigationOptions['tabBarIcon'] {
+    const inactiveParams = getParams(false);
+    const activeParams = getParams(true);
+    const inactiveIcon = getTabIcon(icons, layout, inactiveParams);
+    const activeIcon = getTabIcon(icons, layout, activeParams);
+    if (!icons.has(getTabIconKey(layout, inactiveParams)) || !icons.has(getTabIconKey(layout, activeParams))) {
+        return lastTabBarIcons.get(routeName);
+    }
+    const tabBarIcon: NativeBottomTabNavigationOptions['tabBarIcon'] = inactiveIcon && activeIcon ? ({focused}) => (focused ? activeIcon : inactiveIcon) : undefined;
+    lastTabBarIcons.set(routeName, tabBarIcon);
+    return tabBarIcon;
 }
 
 export default getTabBarIcon;
-export {getAccessoryWidth, getTabIcon, getTabIconFrame, measureTabIcon};
-export type {TabIconLayout, TabIconSize};
+export {getAccessoryWidth, getTabIcon, getTabIconFrame, getTabIconsSnapshot, measureTabIcon, subscribeToTabIcons};
+export type {TabIcons, TabIconLayout, TabIconSize};

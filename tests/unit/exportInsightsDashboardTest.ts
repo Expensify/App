@@ -23,7 +23,7 @@ const mockClear = jest.fn();
 const mockImageDispose = jest.fn();
 const mockSurfaceDispose = jest.fn();
 const mockPaintDispose = jest.fn();
-const mockEncode = jest.fn(() => 'png-base64');
+const mockEncode = jest.fn(() => Promise.resolve('png-base64'));
 
 jest.mock('@libs/fileDownload/createDownloadLink.web', () => jest.fn());
 jest.mock('modern-screenshot', () => ({domToCanvas: jest.fn()}));
@@ -41,7 +41,7 @@ jest.mock('react-native-skia', () => ({
             })),
         },
         Data: {fromURI: jest.fn(() => Promise.resolve({dispose: jest.fn()}))},
-        Image: {MakeImageFromEncoded: jest.fn(() => ({dispose: mockImageDispose}))},
+        Image: {MakeFromEncoded: jest.fn(() => ({dispose: mockImageDispose}))},
         Paint: () => ({dispose: mockPaintDispose}),
         Color: (color: string) => color,
     },

@@ -69,7 +69,7 @@ describe.each([
 
         // When its icon is drawn
         result.current.options.getTabOptions(NAVIGATORS.REPORTS_SPLIT_NAVIGATOR);
-        const getParams = mockGetTabBarIcon.mock.calls.at(-1)?.[1];
+        const getParams = mockGetTabBarIcon.mock.calls.at(-1)?.[3];
 
         // Then each state keeps its glyph color and status dot, without avatar or emoji data
         for (const isSelected of [false, true]) {
@@ -107,7 +107,7 @@ describe.each([
 
         // When the placeholder options are built
         const options = result.current.getTabOptions(routeName);
-        const params = mockGetTabBarIcon.mock.calls.at(-1)?.[1]?.(false);
+        const params = mockGetTabBarIcon.mock.calls.at(-1)?.[3]?.(false);
 
         // Then it draws the glyph of its slot and the dot it was given, and names itself for VoiceOver or Material
         expect(params).toMatchObject({name: glyphName, dotColor: FLAT_NAV_PARAMS.dotColors[routeName]});
@@ -121,9 +121,9 @@ describe.each([
 
         // When the More and Expenses item options are built
         result.current.getTabOptions(SCREENS.NATIVE_TAB_ITEM.MORE);
-        const getMoreParams = mockGetTabBarIcon.mock.calls.at(-1)?.[1];
+        const getMoreParams = mockGetTabBarIcon.mock.calls.at(-1)?.[3];
         result.current.getTabOptions(SCREENS.NATIVE_TAB_ITEM.EXPENSES);
-        const getExpensesParams = mockGetTabBarIcon.mock.calls.at(-1)?.[1];
+        const getExpensesParams = mockGetTabBarIcon.mock.calls.at(-1)?.[3];
 
         // Then only the More item is framed for the chevron it draws once an entry is picked, so the bar keeps its layout
         // when the item switches glyphs
@@ -144,7 +144,7 @@ describe.each([
 
         // When the More item options are built
         const options = result.current.options.getTabOptions(SCREENS.NATIVE_TAB_ITEM.MORE, moreTabItemID);
-        const getParams = mockGetTabBarIcon.mock.calls.at(-1)?.[1];
+        const getParams = mockGetTabBarIcon.mock.calls.at(-1)?.[3];
 
         // Then its selected icon draws the glyph of that page with the chevron in the inactive color, as in the design,
         // and keeps the More label and the Workspaces dot, since the item still opens the More menu
@@ -163,7 +163,7 @@ describe.each([
 
         // When the More item options are built
         result.current.options.getTabOptions(SCREENS.NATIVE_TAB_ITEM.MORE, MORE_MENU.ITEM.WORKSPACES);
-        const params = mockGetTabBarIcon.mock.calls.at(-1)?.[1]?.(false);
+        const params = mockGetTabBarIcon.mock.calls.at(-1)?.[3]?.(false);
 
         // Then its unselected icon draws the More glyph alone in the room of the chevron, so a tap on another item swaps
         // the icons natively, as the selection moves, before JS has caught up with the tap
@@ -177,7 +177,7 @@ describe.each([
 
         // When the Expenses item options are built with a More menu entry
         result.current.getTabOptions(SCREENS.NATIVE_TAB_ITEM.EXPENSES, MORE_MENU.ITEM.WORKSPACES);
-        const params = mockGetTabBarIcon.mock.calls.at(-1)?.[1]?.(false);
+        const params = mockGetTabBarIcon.mock.calls.at(-1)?.[3]?.(false);
 
         // Then it keeps the glyph of its own slot, so only the More item ever changes its glyph
         expect(params).toMatchObject({name: FLAT_NAV_TAB_BAR_SLOT.EXPENSES});
@@ -202,7 +202,7 @@ describe('iOS useNativeTabBarOptions labels', () => {
 
         // When the Inbox tab options are built
         const options = result.current.getTabOptions(NAVIGATORS.REPORTS_SPLIT_NAVIGATOR);
-        const getParams = mockGetTabBarIcon.mock.calls.at(-1)?.[1];
+        const getParams = mockGetTabBarIcon.mock.calls.at(-1)?.[3];
 
         // Then the label is drawn into the icon and UIKit gets no title of its own
         expect(result.current.screenOptions.tabBarLabel).toBe('');
@@ -217,7 +217,7 @@ describe('iOS useNativeTabBarOptions labels', () => {
 
         // When the Inbox tab options are built
         const options = result.current.getTabOptions(NAVIGATORS.REPORTS_SPLIT_NAVIGATOR);
-        const getParams = mockGetTabBarIcon.mock.calls.at(-1)?.[1];
+        const getParams = mockGetTabBarIcon.mock.calls.at(-1)?.[3];
 
         // Then UIKit gets the real title and the icon holds only the glyph, so the label keeps its size
         expect(result.current.screenOptions.tabBarLabel).toBeUndefined();
@@ -235,7 +235,7 @@ describe('iOS useNativeTabBarOptions labels', () => {
 
         // When the More item options are built while the user is on Workspaces
         result.current.getTabOptions(SCREENS.NATIVE_TAB_ITEM.MORE, MORE_MENU.ITEM.WORKSPACES);
-        const layout = mockGetTabBarIcon.mock.calls.at(-1)?.[0];
+        const layout = mockGetTabBarIcon.mock.calls.at(-1)?.[2];
 
         // Then the liquid glass bar gets the chevron beside the glyph, as in the design, and the classic bar gets it over
         // the glyph's corner, since the classic bar squeezes a wider icon
@@ -249,7 +249,7 @@ describe('iOS useNativeTabBarOptions labels', () => {
 
         // When the More item options are built while the user is on Workspaces
         result.current.getTabOptions(SCREENS.NATIVE_TAB_ITEM.MORE, MORE_MENU.ITEM.WORKSPACES);
-        const layout = mockGetTabBarIcon.mock.calls.at(-1)?.[0];
+        const layout = mockGetTabBarIcon.mock.calls.at(-1)?.[2];
 
         // Then the chevron goes over the glyph's corner, since the column has no label to center the glyph over and a
         // chevron beside it would make the More icon more than twice as wide as the others
@@ -275,7 +275,7 @@ describe('iOS useNativeTabBarOptions labels', () => {
         const labelMaxWidths = Object.fromEntries(
             routeNames.map((routeName) => {
                 result.current.getTabOptions(routeName);
-                return [FLAT_NAV_PARAMS.tabLabels[routeName], mockGetTabBarIcon.mock.calls.at(-1)?.[1]?.(false).label?.maxWidth];
+                return [FLAT_NAV_PARAMS.tabLabels[routeName], mockGetTabBarIcon.mock.calls.at(-1)?.[3]?.(false).label?.maxWidth];
             }),
         );
 
@@ -316,7 +316,7 @@ describe('Android useNativeTabBarOptions More chevron', () => {
 
         // When the More item options are built while the user is on Workspaces
         result.current.getTabOptions(SCREENS.NATIVE_TAB_ITEM.MORE, MORE_MENU.ITEM.WORKSPACES);
-        const layout = mockGetTabBarIcon.mock.calls.at(-1)?.[0];
+        const layout = mockGetTabBarIcon.mock.calls.at(-1)?.[2];
 
         // Then the chevron sits at the pill's edge, clear of the glyph and its status dot, rather than over the glyph
         expect(layout).toMatchObject({accessoryPlacement: 'pillEdge', pillWidth: variables.androidNativeTabBarActiveIndicatorWidth});

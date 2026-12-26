@@ -5,7 +5,7 @@ buildscript {
     val kotlinVersion = "2.1.20"
     extra.apply {
         set("buildToolsVersion", "37.0.0")
-        set("minSdkVersion", 24)
+        set("minSdkVersion", 26)
         set("compileSdkVersion", 37)
         set("targetSdkVersion", 36)
         set("ndkVersion", "27.1.12297006")
