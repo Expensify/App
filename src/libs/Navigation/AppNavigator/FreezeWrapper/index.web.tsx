@@ -21,7 +21,9 @@ function FreezeWrapper({children, freezeWhenInTabBackground = true, shouldStayUn
     const navigation = useNavigation();
     const currentRoute = useRoute();
     const [isAnyModalOpen] = useOnyx(ONYXKEYS.MODAL, {
-        selector: (modal) => !!modal?.isVisible || !!modal?.willAlertModalBecomeVisible,
+        // A focused RHP screen is a visible modal too, but it is a route that closes on its own, so only modal components
+        // hold back freezing. Otherwise a tab that mounts under an open RHP keeps rendering until the RHP closes.
+        selector: (modal) => !!modal?.isModalComponentVisible || !!modal?.willAlertModalBecomeVisible,
     });
 
     const theme = useTheme();

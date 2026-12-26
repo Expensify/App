@@ -1,3 +1,4 @@
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type ModalType from '@src/types/utils/ModalType';
 
@@ -79,7 +80,23 @@ function onModalDidClose() {
  * Allows other parts of the app to know when a modal has been opened or closed
  */
 function setModalVisibility(isVisible: boolean, type: ModalType | null = null) {
-    Onyx.merge(ONYXKEYS.MODAL, {isVisible, type});
+    Onyx.merge(ONYXKEYS.MODAL, {isVisible, isModalComponentVisible: isVisible, type});
+}
+
+/**
+ * Reports that an RHP screen got or lost focus. The rest of the app treats a focused RHP as a visible modal,
+ * but it is a route and not a modal component, so isModalComponentVisible is left as the modal components set it.
+ */
+function setModalScreenVisibility(isVisible: boolean) {
+    Onyx.merge(ONYXKEYS.MODAL, {isVisible, type: isVisible ? CONST.MODAL.MODAL_TYPE.RIGHT_DOCKED : null});
+}
+
+/**
+ * Reports that the last modal component has closed while an RHP screen is still focused,
+ * so the modal stays visible for the rest of the app.
+ */
+function setModalComponentHidden() {
+    Onyx.merge(ONYXKEYS.MODAL, {isModalComponentVisible: false});
 }
 
 /**
@@ -120,4 +137,16 @@ function areAllModalsHidden() {
     return closeModals.length === 0;
 }
 
-export {setCloseModal, close, onModalDidClose, setModalVisibility, setModalCovering, willAlertModalBecomeVisible, setDisableDismissOnEscape, closeTop, areAllModalsHidden};
+export {
+    setCloseModal,
+    close,
+    onModalDidClose,
+    setModalVisibility,
+    setModalScreenVisibility,
+    setModalComponentHidden,
+    setModalCovering,
+    willAlertModalBecomeVisible,
+    setDisableDismissOnEscape,
+    closeTop,
+    areAllModalsHidden,
+};

@@ -35,7 +35,7 @@ import suppressFocusRing from '@libs/suppressFocusRing';
 
 import variables from '@styles/variables';
 
-import {areAllModalsHidden, closeTop, onModalDidClose, setCloseModal, setModalCovering, setModalVisibility, willAlertModalBecomeVisible} from '@userActions/Modal';
+import {areAllModalsHidden, closeTop, onModalDidClose, setCloseModal, setModalComponentHidden, setModalCovering, setModalVisibility, willAlertModalBecomeVisible} from '@userActions/Modal';
 
 import CONST from '@src/CONST';
 import type {PressEvent} from '@src/types/utils/PlatformTypes';
@@ -157,8 +157,13 @@ function BaseModal({
         shouldCallHideModalOnUnmount.current = false;
         willAlertModalBecomeVisible(false);
         if (areAllModalsHidden()) {
-            if (shouldSetModalVisibility && !Navigation.isTopmostRouteModalScreen()) {
-                setModalVisibility(false);
+            if (shouldSetModalVisibility) {
+                // A focused RHP screen keeps the modal visible for the rest of the app, but this modal itself is gone.
+                if (Navigation.isTopmostRouteModalScreen()) {
+                    setModalComponentHidden();
+                } else {
+                    setModalVisibility(false);
+                }
             }
         }
         if (callHideCallback) {

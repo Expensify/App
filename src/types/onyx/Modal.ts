@@ -10,6 +10,12 @@ type Modal = {
     /** Indicates if there is a modal currently visible or not */
     isVisible?: boolean;
 
+    /**
+     * Indicates if a modal component (a popover, a dialog, a docked modal) is visible.
+     * Unlike isVisible, it is not set by a focused RHP screen.
+     */
+    isModalComponentVisible?: boolean;
+
     /** The type of the modal if it's visible */
     type?: ModalType;
 

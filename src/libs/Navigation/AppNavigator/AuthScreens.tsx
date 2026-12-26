@@ -108,13 +108,13 @@ const RootStack = createRootStackNavigator<AuthScreensParamList>();
 // https://reactnavigation.org/docs/navigation-events/
 const modalScreenListeners = {
     focus: () => {
-        Modal.setModalVisibility(true, CONST.MODAL.MODAL_TYPE.RIGHT_DOCKED);
+        Modal.setModalScreenVisibility(true);
     },
     blur: () => {
-        Modal.setModalVisibility(false);
+        Modal.setModalScreenVisibility(false);
     },
     beforeRemove: () => {
-        Modal.setModalVisibility(false);
+        Modal.setModalScreenVisibility(false);
         Modal.willAlertModalBecomeVisible(false);
     },
 };
