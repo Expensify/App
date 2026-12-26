@@ -3317,6 +3317,59 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             expect(getLastVisibleActionSpy).toHaveBeenCalledWith(IOU_REPORT_ID, expect.anything(), expect.anything(), undefined, undefined, CURRENT_USER_ACCOUNT_ID);
             getLastVisibleActionSpy.mockRestore();
         });
+
+        it('navigates to the chat when the last expense is deleted, using the transaction it is given even when that transaction is not stored in Onyx', async () => {
+            const CHAT_REPORT_ID = '73101';
+            const IOU_REPORT_ID = '73102';
+            const DELETED_TRANSACTION_ID = '73103';
+
+            // Given an expense report whose only expense is passed in by the caller and was never written to Onyx
+            const deletedTransaction: Transaction = {
+                ...createRandomTransaction(73103),
+                transactionID: DELETED_TRANSACTION_ID,
+                reportID: IOU_REPORT_ID,
+                amount: -100,
+                currency: CONST.CURRENCY.USD,
+            };
+            const deletedIOUAction: ReportAction = {
+                ...createRandomReportAction(73105),
+                reportActionID: '73105',
+                reportID: IOU_REPORT_ID,
+                actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                originalMessage: {type: CONST.IOU.REPORT_ACTION_TYPE.CREATE, IOUTransactionID: DELETED_TRANSACTION_ID, amount: 100, currency: CONST.CURRENCY.USD, IOUReportID: IOU_REPORT_ID},
+            };
+            const chatReport: Report = {...createRandomReport(73101, undefined), reportID: CHAT_REPORT_ID, type: CONST.REPORT.TYPE.CHAT};
+            const iouReport: Report = {
+                ...createRandomReport(73102, undefined),
+                reportID: IOU_REPORT_ID,
+                type: CONST.REPORT.TYPE.EXPENSE,
+                chatReportID: CHAT_REPORT_ID,
+                currency: CONST.CURRENCY.USD,
+                total: -100,
+            };
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${CHAT_REPORT_ID}`, chatReport);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${IOU_REPORT_ID}`, iouReport);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${IOU_REPORT_ID}`, {[deletedIOUAction.reportActionID]: deletedIOUAction});
+            await waitForBatchedUpdates();
+
+            // When the navigation URL is calculated for deleting that expense
+            const route = getNavigationUrlOnMoneyRequestDelete({
+                transactionID: DELETED_TRANSACTION_ID,
+                transaction: deletedTransaction,
+                reportAction: deletedIOUAction,
+                transactionThreadReport: undefined,
+                iouReport,
+                iouReportTransactions: [deletedTransaction],
+                chatReport,
+                isChatReportArchived: false,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                currentUserAccountID: 919,
+                isSingleTransactionView: false,
+            });
+
+            // Then the report is deleted with its last expense, so the user goes back to the chat
+            expect(route).toBe(ROUTES.REPORT_WITH_ID.getRoute(CHAT_REPORT_ID));
+        });
     });
 
     describe('archived invoice chat handling', () => {

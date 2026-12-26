@@ -3172,6 +3172,9 @@ type GetNavigationUrlAfterTrackExpenseDeleteParams = {
     chatReportID: string | undefined;
     chatReport: OnyxEntry<OnyxTypes.Report> | undefined;
     transactionID: string | undefined;
+
+    /** The transaction being deleted. When it's omitted, it is read from the IOU transaction Onyx subscription. */
+    transaction?: OnyxEntry<OnyxTypes.Transaction>;
     reportAction: OnyxTypes.ReportAction;
     transactionThreadReport: OnyxEntry<OnyxTypes.Report>;
     iouReport: OnyxEntry<OnyxTypes.Report>;
@@ -3191,6 +3194,7 @@ function getNavigationUrlAfterTrackExpenseDelete({
     chatReportID,
     chatReport,
     transactionID,
+    transaction,
     reportAction,
     transactionThreadReport,
     iouReport,
@@ -3209,6 +3213,7 @@ function getNavigationUrlAfterTrackExpenseDelete({
     if (!isSelfDM(chatReport)) {
         return getNavigationUrlOnMoneyRequestDelete({
             transactionID,
+            transaction,
             reportAction,
             transactionThreadReport,
             iouReport,
