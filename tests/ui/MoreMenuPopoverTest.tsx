@@ -207,6 +207,8 @@ describe('MoreMenuPopover', () => {
         ).toEqual([MORE_MENU.ITEM.ACCOUNTING]);
         expect(getMenuItem(MORE_MENU.ITEM.ACCOUNTING).badgeText).toBe('3');
         expect(getMenuItem(MORE_MENU.ITEM.ACCOUNTING).isBadgeSuccess).toBe(true);
+        // And screen readers hear the todo count, since the row's own label replaces the one that would include the badge
+        expect(getMenuItem(MORE_MENU.ITEM.ACCOUNTING).accessibilityLabel).toBe(`${getMenuItem(MORE_MENU.ITEM.ACCOUNTING).title}, 3`);
         // And only Accounting has a bold title, so the highlighted row reads as the selected one as in the bar
         expect(
             getMenuItems()

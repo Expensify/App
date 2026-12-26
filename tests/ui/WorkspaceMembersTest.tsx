@@ -127,7 +127,7 @@ const selectCheckboxByMemberName = (memberName: string) => {
     };
     const displayName = memberName === 'Owner' || memberName === 'Self' ? memberName : `${memberName} User`;
     const row = screen.getByLabelText(new RegExp(`^${displayName}, ${memberEmailByName[memberName]}`));
-    fireEvent.press(within(row).getByLabelText(TestHelper.translateLocal('common.select')));
+    fireEvent.press(within(row).getByLabelText(new RegExp(`^${TestHelper.translateLocal('common.select')}, `)));
 };
 
 describe('WorkspaceMembers', () => {
@@ -801,7 +801,7 @@ describe('WorkspaceMembers', () => {
 
             // When the admin removes that approver
             const row = await screen.findByLabelText(new RegExp(`^${approverWithoutDetails}`));
-            fireEvent.press(within(row).getByLabelText(TestHelper.translateLocal('common.select')));
+            fireEvent.press(within(row).getByLabelText(new RegExp(`^${TestHelper.translateLocal('common.select')}, `)));
             await openBulkActions();
             const removeMenuItem = screen.getByText(TestHelper.translateLocal('workspace.people.removeMembersTitle', {count: 1}));
             fireEvent.press(removeMenuItem, {nativeEvent: {}, type: 'press', target: removeMenuItem, currentTarget: removeMenuItem});
@@ -1494,7 +1494,7 @@ describe('WorkspaceMembers', () => {
             const payerRow = await screen.findByLabelText(new RegExp(`^Admin User, ${adminEmail}`));
 
             // Then only a payer with an alternative selectable role gets an inline edit control.
-            const editControls = within(payerRow).UNSAFE_queryAllByProps({accessibilityLabel: TestHelper.translateLocal('common.edit')});
+            const editControls = within(payerRow).UNSAFE_queryAllByProps({accessibilityLabel: `${TestHelper.translateLocal('common.edit')}, ${TestHelper.translateLocal('common.role')}`});
             expect(editControls.length > 0).toBe(canEditRole);
 
             unmount();
@@ -1539,7 +1539,9 @@ describe('WorkspaceMembers', () => {
 
             // Then the role cell is editable, matching the member details pane, which does not wait for the account to resolve
             await waitFor(() => {
-                expect(within(invitedRow).UNSAFE_getAllByProps({accessibilityLabel: TestHelper.translateLocal('common.edit')}).length).toBeGreaterThan(0);
+                expect(
+                    within(invitedRow).UNSAFE_getAllByProps({accessibilityLabel: `${TestHelper.translateLocal('common.edit')}, ${TestHelper.translateLocal('common.role')}`}).length,
+                ).toBeGreaterThan(0);
             });
 
             unmount();

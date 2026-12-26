@@ -63,6 +63,7 @@ function InlineMerchantOrDescriptionCell({merchantOrDescription, shouldShowToolt
     return (
         <EditableCell
             canEdit={canEdit}
+            accessibilityLabel={translate(isDescription ? 'common.description' : 'common.merchant')}
             isEditing={isEditing}
             onStartEditing={startEditing}
             editContentContainerStyle={isDescription && styles.mv2}

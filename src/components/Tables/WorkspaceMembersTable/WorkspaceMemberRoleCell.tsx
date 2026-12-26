@@ -39,6 +39,7 @@ function WorkspaceMemberRoleCell({role, policy, memberLogin, canEdit, onSave}: W
     return (
         <EditableCell
             canEdit={canEdit}
+            accessibilityLabel={translate('common.role')}
             isEditing={isEditing}
             onStartEditing={startEditing}
             anchorRef={anchorRef}
