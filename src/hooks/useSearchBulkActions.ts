@@ -49,6 +49,7 @@ import {
     isCurrencySupportWalletBulkPay,
     isStandardIOUPaymentType,
     queueBulkApproveReports,
+    queueBulkApproveSelectedReports,
     queueBulkDeleteExpenses,
     queueBulkDeleteReports,
     queueBulkMarkAsExported,
@@ -1241,6 +1242,15 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                         return;
                     }
                     queueBulkApproveReports(serializeQueryJSONForBackend(allMatchingQuery));
+                    playSound(SOUNDS.SUCCESS);
+                    clearSelectedTransactions();
+                    return;
+                }
+
+                // The backend's bulk approve doesn't cover bills, so a selection with one is approved report by report.
+                const hasSelectedBill = uniqueReportIDs.some((reportID) => isBillReport(getReportFromSearchSnapshot(reportID, searchData, allReports)));
+                if (uniqueReportIDs.length > 1 && !hasSelectedBill) {
+                    queueBulkApproveSelectedReports(uniqueReportIDs);
                     playSound(SOUNDS.SUCCESS);
                     clearSelectedTransactions();
                     return;
