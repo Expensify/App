@@ -1,7 +1,7 @@
 /**
  * Lets an admin choose the COUNT bank account that Expensify Card settlements are paid from.
  */
-import useExpensifyCardFeeds from '@hooks/useExpensifyCardFeeds';
+import useExpensifyCardProgramFeeds from '@hooks/useExpensifyCardProgramFeeds';
 
 import {updateCountSettlementsAccount} from '@libs/actions/connections/Count';
 import {isExpensifyCardFullySetUp} from '@libs/CardUtils';
@@ -17,7 +17,7 @@ import {getCountSettlementBankAccounts} from './CountAdvancedAccountUtils';
 import CountBankAccountSelectPage from './CountBankAccountSelectPage';
 
 function CountExpensifyCardSettlementAccountPage({policy}: WithPolicyConnectionsProps) {
-    const allCardSettings = useExpensifyCardFeeds(policy?.id);
+    const allCardSettings = useExpensifyCardProgramFeeds(policy?.id);
     const isExpensifyCardsEnabled = Object.values(allCardSettings ?? {})?.some((cardSetting) => isExpensifyCardFullySetUp(policy, cardSetting));
     const syncExpensifyCardSettlements = policy?.connections?.count?.config?.sync?.syncExpensifyCardSettlements ?? false;
 
