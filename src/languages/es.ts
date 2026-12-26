@@ -1167,9 +1167,14 @@ const translations: TranslationDeepObject<typeof en> = {
             }),
         },
         yourSpend: {
-            title: 'Tu gasto',
             awaitingApproval: 'Pendiente de aprobación',
             repaidLast30Days: 'Reembolsado últimos 30 días',
+            reimbursementsTitle: 'Reembolsos',
+            companySpendTitle: 'Tarjetas de la empresa',
+            expensifyCard: ({lastFour}: {lastFour: string}) => `Tarjeta Expensify • ${lastFour}`,
+            card: ({lastFour}: {lastFour: string}) => `Tarjeta • ${lastFour}`,
+            remainingLimit: ({amount}: {amount: string}) => `Límite restante: ${amount}`,
+            viewAll: 'Ver todo',
         },
         forYouSection: {
             submit: ({count}: {count: number}) => ({

@@ -491,6 +491,10 @@ const staticStyles = (theme: ThemeColors) =>
             fontSize: variables.fontSizeNormal,
         },
 
+        fontSizeLarge: {
+            fontSize: variables.fontSizeLarge,
+        },
+
         h4: {
             ...FontUtils.fontFamily.platform.EXP_NEUE_BOLD,
             fontSize: variables.fontSizeLabel,
@@ -4668,6 +4672,16 @@ const staticStyles = (theme: ThemeColors) =>
             backgroundColor: theme.cardBG,
             borderRadius: variables.componentBorderRadiusLarge,
             overflow: 'hidden',
+        },
+
+        homeSpendLimitBarTrack: {
+            width: variables.homeSpendLimitBarWidth,
+            height: variables.homeSpendLimitBarHeight,
+            borderRadius: variables.homeSpendLimitBarHeight / 2,
+            backgroundColor: theme.border,
+            overflow: 'hidden',
+            flexShrink: 1,
+            minWidth: 0,
         },
 
         widgetItemButton: {

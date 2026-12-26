@@ -1266,7 +1266,16 @@ const translations: TranslationDeepObject<typeof en> = {
             downloadApp: '下载应用程序',
             downloadAppSubText: '随时随地扫描收据、提交报销并审批报表。',
         },
-        yourSpend: {title: '您的支出', awaitingApproval: '等待审批', repaidLast30Days: '过去30天已偿还'},
+        yourSpend: {
+            awaitingApproval: '等待审批',
+            repaidLast30Days: '过去30天已偿还',
+            reimbursementsTitle: '报销',
+            companySpendTitle: '公司卡',
+            expensifyCard: ({lastFour}: {lastFour: string}) => `Expensify 卡 • ${lastFour}`,
+            card: ({lastFour}: {lastFour: string}) => `银行卡 • ${lastFour}`,
+            remainingLimit: ({amount}: {amount: string}) => `剩余额度：${amount}`,
+            viewAll: '查看全部',
+        },
         seeMore: ({count}: {count: number}) => `再查看 ${count} 个`,
         recentlyAddedSection: {title: '最近添加', viewAll: '查看所有报销费用', emptyStateTitle: '最近没有报销记录', emptyStateMessage: '创建一个或将收据拖到这里'},
         conciergePrompt: {

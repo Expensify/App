@@ -27,6 +27,9 @@ type TextWithTooltipProps = ForwardedFSClassProps &
 
         /** Whether this value should be directly selectable inside pressable rows */
         isSelectable?: boolean;
+
+        /** Called with `true` when the pointer enters text that is truncated, so its tooltip opens, and with `false` when the pointer leaves the text (web only) */
+        onTooltipHoverChange?: (isTooltipHovered: boolean) => void;
     };
 
 export default TextWithTooltipProps;

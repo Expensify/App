@@ -1323,9 +1323,14 @@ const translations = {
             }),
         },
         yourSpend: {
-            title: 'Your spend',
+            reimbursementsTitle: 'Reimbursements',
+            companySpendTitle: 'Company cards',
             awaitingApproval: 'Awaiting approval',
             repaidLast30Days: 'Repaid last 30 days',
+            expensifyCard: ({lastFour}: {lastFour: string}) => `Expensify Card • ${lastFour}`,
+            card: ({lastFour}: {lastFour: string}) => `Card • ${lastFour}`,
+            remainingLimit: ({amount}: {amount: string}) => `Remaining limit: ${amount}`,
+            viewAll: 'View all',
         },
         seeMore: ({count}: {count: number}) => `See ${count} more`,
         forYouSection: {

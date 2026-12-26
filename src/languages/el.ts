@@ -1216,9 +1216,14 @@ const translations: TranslationDeepObject<typeof en> = {
             }),
         },
         yourSpend: {
-            title: 'Οι δαπάνες σας',
             awaitingApproval: 'Εκκρεμεί έγκριση',
             repaidLast30Days: 'Εξοφλήθηκε τις τελευταίες 30 ημέρες',
+            reimbursementsTitle: 'Επιστροφές εξόδων',
+            companySpendTitle: 'Κάρτες εταιρείας',
+            expensifyCard: ({lastFour}: {lastFour: string}) => `Κάρτα Expensify • ${lastFour}`,
+            card: ({lastFour}: {lastFour: string}) => `Κάρτα • ${lastFour}`,
+            remainingLimit: ({amount}: {amount: string}) => `Υπόλοιπο ορίου: ${amount}`,
+            viewAll: 'Προβολή όλων',
         },
         seeMore: ({count}: {count: number}) => `Δείτε ακόμα ${count}`,
         forYouSection: {

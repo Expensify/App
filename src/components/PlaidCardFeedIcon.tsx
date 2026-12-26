@@ -20,9 +20,15 @@ type PlaidCardFeedIconProps = {
     isLarge?: boolean;
     isSmall?: boolean;
     useSkeleton?: boolean;
+
+    /** Overrides the miniature width. Read only with `isSmall`. */
+    width?: number;
+
+    /** Overrides the miniature height. Read only with `isSmall`. */
+    height?: number;
 };
 
-function PlaidCardFeedIcon({plaidUrl, style, isLarge, isSmall, useSkeleton = false}: PlaidCardFeedIconProps) {
+function PlaidCardFeedIcon({plaidUrl, style, isLarge, isSmall, useSkeleton = false, width: miniatureWidth, height: miniatureHeight}: PlaidCardFeedIconProps) {
     const [brokenUrl, setBrokenUrl] = useState<string | null>(null);
     const [loadedUrl, setLoadedUrl] = useState<string | null>(null);
     const isBrokenImage = brokenUrl === plaidUrl;
@@ -35,8 +41,8 @@ function PlaidCardFeedIcon({plaidUrl, style, isLarge, isSmall, useSkeleton = fal
     const height = isLarge ? variables.cardPreviewHeight : variables.cardIconHeight;
 
     const plaidImageStyle = isLarge ? styles.plaidIcon : styles.plaidIconSmall;
-    const iconWidth = isSmall ? variables.cardMiniatureWidth : width;
-    const iconHeight = isSmall ? variables.cardMiniatureHeight : height;
+    const iconWidth = isSmall ? (miniatureWidth ?? variables.cardMiniatureWidth) : width;
+    const iconHeight = isSmall ? (miniatureHeight ?? variables.cardMiniatureHeight) : height;
     const plaidLoadedStyle = isSmall ? styles.plaidIconExtraSmall : plaidImageStyle;
 
     return (

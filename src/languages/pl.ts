@@ -1331,9 +1331,14 @@ const translations: TranslationDeepObject<typeof en> = {
             downloadAppSubText: 'Skanuj paragony, wysyłaj wydatki i zatwierdzaj raporty w dowolnym miejscu.',
         },
         yourSpend: {
-            title: 'Twoje wydatki',
             awaitingApproval: 'Oczekuje na zatwierdzenie',
             repaidLast30Days: 'Spłacono ostatnie 30 dni',
+            reimbursementsTitle: 'Zwroty kosztów',
+            companySpendTitle: 'Firmowe karty',
+            expensifyCard: ({lastFour}: {lastFour: string}) => `Karta Expensify • ${lastFour}`,
+            card: ({lastFour}: {lastFour: string}) => `Karta • ${lastFour}`,
+            remainingLimit: ({amount}: {amount: string}) => `Pozostały limit: ${amount}`,
+            viewAll: 'Zobacz wszystko',
         },
         seeMore: ({count}: {count: number}) => `Zobacz jeszcze ${count}`,
         recentlyAddedSection: {

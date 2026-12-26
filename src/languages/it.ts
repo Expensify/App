@@ -1303,9 +1303,14 @@ const translations: TranslationDeepObject<typeof en> = {
             downloadAppSubText: 'Scansiona ricevute, invia note spese e approva report ovunque ti trovi.',
         },
         yourSpend: {
-            title: 'Le tue spese',
             awaitingApproval: 'In attesa di approvazione',
             repaidLast30Days: 'Rimborsato ultimi 30 giorni',
+            reimbursementsTitle: 'Rimborsi',
+            companySpendTitle: 'Carte aziendali',
+            expensifyCard: ({lastFour}: {lastFour: string}) => `Carta Expensify • ${lastFour}`,
+            card: ({lastFour}: {lastFour: string}) => `Carta • ${lastFour}`,
+            remainingLimit: ({amount}: {amount: string}) => `Limite rimanente: ${amount}`,
+            viewAll: 'Mostra tutto',
         },
         seeMore: ({count}: {count: number}) => `Vedi altri ${count}`,
         recentlyAddedSection: {

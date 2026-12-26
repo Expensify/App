@@ -1302,9 +1302,14 @@ const translations: TranslationDeepObject<typeof en> = {
             downloadAppSubText: 'Scan bonnetjes, dien uitgaven in en keur rapporten goed, waar je ook bent.',
         },
         yourSpend: {
-            title: 'Je uitgaven',
             awaitingApproval: 'In afwachting van goedkeuring',
             repaidLast30Days: 'Terugbetaald afgelopen 30 dagen',
+            reimbursementsTitle: 'Vergoedingen',
+            companySpendTitle: 'Bedrijfskaarten',
+            expensifyCard: ({lastFour}: {lastFour: string}) => `Expensify Kaart • ${lastFour}`,
+            card: ({lastFour}: {lastFour: string}) => `Kaart • ${lastFour}`,
+            remainingLimit: ({amount}: {amount: string}) => `Resterende limiet: ${amount}`,
+            viewAll: 'Alles bekijken',
         },
         seeMore: ({count}: {count: number}) => `Bekijk nog ${count}`,
         recentlyAddedSection: {
