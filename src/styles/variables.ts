@@ -522,6 +522,7 @@ export default {
     restrictedActionIllustrationHeight: 136,
     photoUploadPopoverWidth: 335,
     featureTrainingModalWidth: 500,
+    todoStackDoneIllustrationSize: 64,
     // The multi-scan illustration's 375x220 viewBox, so its image scales with the modal width instead of being cropped
     multiScanIllustrationAspectRatio: 375 / 220,
     onboardingModalWidth: 640,

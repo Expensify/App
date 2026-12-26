@@ -2625,6 +2625,7 @@ const ROUTES = {
     INBOX: 'inbox',
     HOME: 'home',
     CREATE_BILL: 'create-bill',
+    VIOLATION_FIXER: 'review-expenses',
 
     WORKSPACES_LIST: {
         route: 'workspaces',

@@ -17,9 +17,12 @@ type UseComposerFocusParams = {
     suggestionsRef: RefObject<SuggestionsRef | null>;
     actionButtonRef: RefObject<ComponentRef<typeof View> | WebElement<HTMLDivElement> | null>;
     initialFocused: boolean;
+
+    /** Called when the input gains or loses focus */
+    onFocusChange?: (isFocused: boolean) => void;
 };
 
-function useComposerFocus({composerRef, suggestionsRef, actionButtonRef, initialFocused}: UseComposerFocusParams) {
+function useComposerFocus({composerRef, suggestionsRef, actionButtonRef, initialFocused, onFocusChange}: UseComposerFocusParams) {
     const [isFocused, setIsFocused] = useState(initialFocused);
     const isKeyboardVisibleWhenShowingModalRef = useRef(false);
     const isNextModalWillOpenRef = useRef(false);
@@ -43,6 +46,7 @@ function useComposerFocus({composerRef, suggestionsRef, actionButtonRef, initial
     const onBlur = (event: BlurEvent) => {
         const webEvent = event as unknown as FocusEvent;
         setIsFocused(false);
+        onFocusChange?.(false);
         if (suggestionsRef.current) {
             suggestionsRef.current.resetSuggestions();
         }
@@ -53,6 +57,7 @@ function useComposerFocus({composerRef, suggestionsRef, actionButtonRef, initial
 
     const onFocus = () => {
         setIsFocused(true);
+        onFocusChange?.(true);
     };
 
     return {isFocused, onBlur, onFocus, onAddActionPressed, onItemSelected, onTriggerAttachmentPicker, isNextModalWillOpenRef};

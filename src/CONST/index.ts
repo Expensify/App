@@ -3279,6 +3279,7 @@ const CONST = {
         SPAN_OPEN_CATEGORY_VISIBLE_TO: 'ManualOpenCategoryVisibleTo',
         SPAN_OPEN_INVITE_CATEGORY_VISIBILITY: 'ManualOpenInviteCategoryVisibility',
         SPAN_OPEN_CATEGORY_PICKER: 'ManualOpenCategoryPicker',
+        SPAN_OPEN_VIOLATION_FIXER: 'ManualOpenViolationFixer',
         SPAN_SHARE_EXTENSION_OPEN_SUBMIT_FLOW: 'ShareExtensionOpenSubmitFlow',
         SPAN_CAMERA_INIT: 'ManualCameraInit',
         SPAN_ENTRY_TO_SCAN: 'ManualEntryToScan',
@@ -6727,6 +6728,11 @@ const CONST = {
         SMALL: 'small',
     },
 
+    FORM_HELP_MESSAGE_SIZE: {
+        DEFAULT: 'default',
+        COMPACT: 'compact',
+    },
+
     QR_CODE_SIZE: {
         APP_DOWNLOAD_LINKS: 172,
     },
@@ -8781,6 +8787,37 @@ const CONST = {
      */
     MAX_TO_RENDER_PER_BATCH: {
         CAROUSEL: 3,
+    },
+
+    /** Gesture and animation values for the violation fixer's card stack */
+    SWIPEABLE_CARD_STACK: {
+        /** How far a drag moves sideways before the card claims it, and how far it moves vertically before the page's scroll does */
+        SWIPE_ACTIVATION_OFFSET: 10,
+
+        /** Share of the stack's width a card must be dragged past to count as a swipe */
+        SWIPE_THRESHOLD_RATIO: 0.3,
+
+        /** How far a swiped card flies, as a share of the stack's width, so it fully leaves the screen while rotated */
+        FLY_OFF_DISTANCE_RATIO: 1.3,
+
+        /** How long a swiped card takes to fly off, which is also how long the cards behind take to move up a place */
+        FLY_OFF_DURATION: 300,
+        MAX_ROTATION_DEG: 8,
+
+        /** How far below the card in front every card behind the top one sits, and how much narrower it is, as a share of the stack's width */
+        STACKED_CARD_OFFSET: 10,
+        STACKED_CARD_SCALE_STEP: 0.05,
+
+        /** How many cards at most show behind the top one */
+        MAX_STACKED_CARDS_BEHIND: 2,
+
+        /** How far the top card has moved off, from 0 to 1, when the card behind it shows its content in full */
+        NEXT_CARD_CONTENT_SHOWN_PROGRESS: 0.5,
+    },
+
+    VIOLATION_FIXER: {
+        /** How long Next waits for the saved expense's violations to update before moving on regardless */
+        RECHECK_DELAY_MS: 300,
     },
 
     /**

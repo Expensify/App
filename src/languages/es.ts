@@ -13469,6 +13469,27 @@ ${reportName}`,
             `Chatea con tu ejecutivo de cuenta en <a href="${href}">${adminReportName}</a> para obtener ayuda`,
         default: `Envía un mensaje a <concierge-link>${CONST.CONCIERGE_CHAT_NAME}</concierge-link> para obtener ayuda con la configuración`,
     },
+    todoStack: {
+        itemsLeft: ({count}: {count: number}) => ({
+            one: 'Queda 1',
+            other: `Quedan ${count}`,
+        }),
+        ignoreForNow: 'Ignorar por ahora',
+        viewExpense: 'Ver gasto',
+        showPreviousComments: 'Mostrar comentarios anteriores',
+        hidePreviousComments: 'Ocultar comentarios anteriores',
+        allDoneTitle: '¡Todo listo!',
+        allDoneDescription: 'Buen trabajo.',
+    },
+    violationFixer: {
+        title: 'Revisar gastos',
+        adminOnlyHint: 'Solo un administrador puede corregir esto. Ignóralo por ahora.',
+        openExpenseHint: 'Abre el gasto para corregir esto, o ignóralo por ahora',
+        allDoneSkippedDescription: ({count}: {count: number}) => ({
+            one: 'Buen trabajo. 1 gasto omitido sigue en tus tareas pendientes.',
+            other: `Buen trabajo. ${count} gastos omitidos siguen en tus tareas pendientes.`,
+        }),
+    },
     violations: {
         allTagLevelsRequired: 'Todas las etiquetas son obligatorias',
         autoReportedRejectedExpense: 'Este gasto fue rechazado.',

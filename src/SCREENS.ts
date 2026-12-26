@@ -356,6 +356,7 @@ const SCREENS = {
         DOMAIN: 'Domain',
         EXPENSE_REPORT: 'ExpenseReport',
         AGENT_REPORT: 'AgentReport',
+        VIOLATION_FIXER: 'ViolationFixer',
         MULTIFACTOR_AUTHENTICATION: 'MultifactorAuthentication',
         CHRONOS_SCHEDULE_OOO: 'Chronos_Schedule_OOO',
         AVATAR_CROP: 'AvatarCrop',

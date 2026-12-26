@@ -1,49 +1,27 @@
-import type {LocalizedTranslate} from '@components/LocaleContextProvider';
-
-import useIsConciergeInboxDM from '@hooks/useIsConciergeInboxDM';
-import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
-import useReportIsArchived from '@hooks/useReportIsArchived';
 
 import {setIsComposerFullSize} from '@libs/actions/Report';
 import FS from '@libs/Fullstory';
-import {
-    canUserPerformWriteAction as canUserPerformWriteActionReportUtils,
-    chatIncludesChronos,
-    chatIncludesConcierge,
-    isMoneyRequestReport,
-    isReportTransactionThread,
-} from '@libs/ReportUtils';
+import {chatIncludesChronos} from '@libs/ReportUtils';
 
 import {isEmojiPickerVisible} from '@userActions/EmojiPickerAction';
-import {isBlockedFromConcierge as isBlockedFromConciergeUserAction} from '@userActions/User';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
 import type {MeasureInWindowOnSuccessCallback} from 'react-native';
 
-import {useIsFocused} from '@react-navigation/native';
 import React from 'react';
 
 import {useComposerActions, useComposerEditState, useComposerMeta, useComposerSendState, useComposerState} from './ComposerContext';
 import ComposerWithSuggestions from './ComposerWithSuggestions';
 import useAttachmentPicker from './useAttachmentPicker';
+import useComposerPlaceholder from './useComposerPlaceholder';
 import useComposerSubmit from './useComposerSubmit';
-import useConciergeComposerPlaceholder from './useConciergeComposerPlaceholder';
 import useShouldSkipComposerAutoFocus from './useShouldSkipComposerAutoFocus';
 
-const AI_PLACEHOLDER_KEYS = ['reportActionCompose.askConciergeToUpdate', 'reportActionCompose.askConciergeToCorrect', 'reportActionCompose.askConciergeForHelp'] as const;
-
-function getRandomPlaceholder(translate: LocalizedTranslate): string {
-    const randomIndex = Math.floor(Math.random() * AI_PLACEHOLDER_KEYS.length);
-    return translate(AI_PLACEHOLDER_KEYS[randomIndex]);
-}
-
 function ComposerInput() {
-    const {reportID} = useComposerState();
-    const {translate, preferredLocale} = useLocalize();
-    const {isMenuVisible} = useComposerState();
+    const {reportID, isMenuVisible, aiPlaceholderKey} = useComposerState();
     const {isBlockedFromConcierge, debouncedCommentMaxLengthValidation} = useComposerSendState();
     const {setIsFullComposerAvailable, onBlur, onFocus, setComposerRef} = useComposerActions();
     const {containerRef, suggestionsRef, isNextModalWillOpenRef} = useComposerMeta();
@@ -54,8 +32,6 @@ function ComposerInput() {
     const {pickAttachments, PDFValidationComponent} = useAttachmentPicker(reportID);
 
     const [isComposerFullSize = false] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_IS_COMPOSER_FULL_SIZE}${reportID}`);
-    const [blockedFromConcierge] = useOnyx(ONYXKEYS.NVP_BLOCKED_FROM_CONCIERGE);
-    const userBlockedFromConcierge = isBlockedFromConciergeUserAction(blockedFromConcierge);
 
     const onValueChange = (v: string) => {
         if (v.length === 0 && isComposerFullSize) {
@@ -69,26 +45,10 @@ function ComposerInput() {
     };
 
     const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
-    const isReportArchived = useReportIsArchived(report?.reportID);
-    const isConciergeInboxDM = useIsConciergeInboxDM(reportID);
-    const isScreenFocused = useIsFocused();
-    const askConciergePlaceholderKey = useConciergeComposerPlaceholder(isConciergeInboxDM, isScreenFocused);
+    const inputPlaceholder = useComposerPlaceholder(reportID, aiPlaceholderKey) ?? '';
     const shouldSkipAutoFocus = useShouldSkipComposerAutoFocus(report);
 
-    const includesConcierge = chatIncludesConcierge({participants: report?.participants});
     const isGroupPolicyReport = !!report?.policyID && report.policyID !== CONST.POLICY.ID_FAKE;
-    const isExpenseRelatedReport = isReportTransactionThread(report) || isMoneyRequestReport(report);
-    const isEnglishLocale = (preferredLocale ?? CONST.LOCALES.DEFAULT) === CONST.LOCALES.EN;
-    const canUserPerformWriteAction = !!canUserPerformWriteActionReportUtils(report, isReportArchived);
-
-    let inputPlaceholder = translate('reportActionCompose.writeSomething');
-    if (includesConcierge && userBlockedFromConcierge) {
-        inputPlaceholder = translate('reportActionCompose.blockedFromConcierge');
-    } else if (isConciergeInboxDM) {
-        inputPlaceholder = translate(askConciergePlaceholderKey);
-    } else if (isExpenseRelatedReport && canUserPerformWriteAction && isEnglishLocale) {
-        inputPlaceholder = getRandomPlaceholder(translate);
-    }
     const fsClass = report ? FS.getChatFSClass(report) : undefined;
 
     return (
