@@ -16,7 +16,7 @@ import {isArchivedPolicy, isControlPolicy, isGroupPolicy, isSubmitPolicy} from '
 type PolicyFeature = ValueOf<typeof CONST.POLICY.POLICY_FEATURE>;
 type PolicyFeatureAccess = ValueOf<typeof CONST.POLICY.POLICY_FEATURE_ACCESS>;
 
-/** The workspace fields that decide the user's role */
+/** The workspace fields that decide the user's role. Role checks use the employee entry when the workspace role is missing or the caller opts out of using it */
 type PolicyRoleFields = Pick<Policy, 'role' | 'employeeList'>;
 
 /** The workspace fields that decide whether the user is an admin of a workspace with a card product */

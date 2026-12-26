@@ -125,6 +125,8 @@ type NavigationRouteLike = {
  */
 type TabNavigatorSearchResolution = {params: SearchRootParams | undefined};
 
+type PolicyNameAndID = Pick<OnyxTypes.Policy, 'id' | 'name'>;
+
 // This map contains chars that match each operator
 const operatorToCharMap = {
     [CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO]: ':' as const,
@@ -1036,7 +1038,7 @@ function getEffectiveSortBy(queryJSON: SearchQueryJSON | undefined): SearchSortB
  * Resolves a typed workspace name to its ID. Names are not unique, so an ambiguous one is left alone rather than
  * guessing which workspace was meant.
  */
-function resolvePolicyIDFromName(value: string, policies: OnyxCollection<Pick<OnyxTypes.Policy, 'id' | 'name'>>) {
+function resolvePolicyIDFromName(value: string, policies: OnyxCollection<PolicyNameAndID>) {
     if (policies?.[`${ONYXKEYS.COLLECTION.POLICY}${value}`]) {
         return value;
     }
@@ -2032,7 +2034,7 @@ function buildQueryStringFromFilterFormValues(filterValues: Partial<SearchAdvanc
     return filtersString.filter(Boolean).join(' ').trim();
 }
 
-function isPolicyCollection(key: OnyxCollectionKey, data: unknown): data is OnyxCollection<Pick<OnyxTypes.Policy, 'id' | 'name'>> {
+function isPolicyCollection(key: OnyxCollectionKey, data: unknown): data is OnyxCollection<PolicyNameAndID> {
     if (key !== ONYXKEYS.COLLECTION.POLICY) {
         return false;
     }
@@ -2092,11 +2094,9 @@ function getAllPolicyValuesMap<T extends OnyxCollectionKey>(
 }
 
 /**
- * Returns a set of connected integration names for the given policies.
- * @param policies - Collection of policies to get connected integrations.
- * @param policyIDs - Policy IDs to filter by. When provided, only integrations from these policies are included.
+ * Returns the names of the connected integrations of the given policies, only of the policies in `policyID` when it is set.
  */
-function getConnectedIntegrationNamesForPolicies(policies: OnyxCollection<Pick<OnyxTypes.Policy, 'id' | 'name' | 'connections'>> | undefined, policyID: Filter | undefined): Set<string> {
+function getConnectedIntegrationNamesForPolicies(policies: OnyxCollection<PolicyNameAndID & Pick<OnyxTypes.Policy, 'connections'>> | undefined, policyID: Filter | undefined): Set<string> {
     if (!policies) {
         return new Set();
     }
