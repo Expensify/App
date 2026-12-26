@@ -12602,7 +12602,7 @@ describe('initDraftSplitExpenseDataForEdit', () => {
             reportID,
         };
 
-        initDraftSplitExpenseDataForEdit(draftTransaction, splitExpenseTransactionID, reportID);
+        initDraftSplitExpenseDataForEdit(draftTransaction, originalTransaction, splitExpenseTransactionID, reportID);
         await waitForBatchedUpdates();
 
         const editDraftTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_TRANSACTION_ID}`);
@@ -12621,11 +12621,47 @@ describe('initDraftSplitExpenseDataForEdit', () => {
     });
 
     it('should not create draft if draftTransaction or splitExpenseTransactionID is missing', async () => {
-        initDraftSplitExpenseDataForEdit(undefined, 'split-456', 'report-789');
+        initDraftSplitExpenseDataForEdit(undefined, undefined, 'split-456', 'report-789');
         await waitForBatchedUpdates();
 
         const editDraftTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_TRANSACTION_ID}`);
         expect(editDraftTransaction).toBeFalsy();
+    });
+
+    it('should take the currency from the original transaction it is given, even when that transaction is not stored in Onyx', async () => {
+        // Given an original transaction in EUR that only the caller has, so the edit draft can only read it from the parameter
+        const originalTransactionID = 'orig-not-stored';
+        const splitExpenseTransactionID = 'split-not-stored';
+        const reportID = 'report-not-stored';
+        const originalTransaction: Transaction = {
+            transactionID: originalTransactionID,
+            amount: -20000,
+            currency: 'EUR',
+            merchant: 'Original Merchant',
+            comment: {comment: 'Original comment'},
+            created: DateUtils.getDBTime(),
+            reportID,
+        };
+        const draftTransaction: Transaction = {
+            transactionID: 'draft-not-stored',
+            amount: 20000,
+            currency: 'EUR',
+            merchant: 'Draft Merchant',
+            comment: {
+                originalTransactionID,
+                splitExpenses: [{transactionID: splitExpenseTransactionID, amount: 10000, created: DateUtils.getDBTime()}],
+            },
+            created: DateUtils.getDBTime(),
+            reportID,
+        };
+
+        // When a split is opened for editing
+        initDraftSplitExpenseDataForEdit(draftTransaction, originalTransaction, splitExpenseTransactionID, reportID);
+        await waitForBatchedUpdates();
+
+        // Then the edit draft uses the passed-in original transaction's currency instead of falling back to USD
+        const editDraftTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_TRANSACTION_ID}`);
+        expect(editDraftTransaction?.currency).toBe('EUR');
     });
 });
 
