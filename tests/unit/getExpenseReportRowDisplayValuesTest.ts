@@ -32,6 +32,17 @@ describe('getExpenseReportRowDisplayValues', () => {
         expect(expenseCountText).toBe('2 expenses');
     });
 
+    it('announces the full expense count for a partially loaded payment report', () => {
+        // Given one cached expense out of two
+        const item = {transactions: [{pendingAction: undefined}], transactionCount: 2, hasDeferredTransactions: true};
+
+        // When building the visible row and its accessibility label
+        const {expenseCountText} = getExpenseReportRowDisplayValues(item, deps);
+
+        // Then both count the expense still on the server
+        expect(expenseCountText).toBe('2 expenses');
+    });
+
     it('should fall back to transactionCount when every transaction is pending delete', () => {
         const {expenseCountText} = getExpenseReportRowDisplayValues({transactions: [{pendingAction: DELETE}], transactionCount: 7}, deps);
         expect(expenseCountText).toBe('7 expenses');
