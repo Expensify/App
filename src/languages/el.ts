@@ -10790,6 +10790,7 @@ ${reportName}`,
                 findSuggestion: 'Βρείτε έναν κανόνα',
                 emptySuggestionsTitle: 'Δεν υπάρχουν διαθέσιμες προτάσεις',
                 emptySuggestionsSubtitle: 'Δοκιμάστε να γράψετε τον δικό σας κανόνα.',
+                noMatchingSuggestions: '<muted-text-label>Δεν βρήκαμε κανόνα που να ταιριάζει. <a>Δημιουργήστε τον δικό σας</a>.</muted-text-label>',
                 gotIt: 'Κατάλαβα',
                 unableToRemoveTitle: 'Δεν είναι δυνατή η αφαίρεση',
                 unableToRemovePrompt: (rulesRoute: string) =>
