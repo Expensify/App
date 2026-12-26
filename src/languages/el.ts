@@ -329,6 +329,7 @@ const translations: TranslationDeepObject<typeof en> = {
         letsDoThis: `Πάμε να το κάνουμε!`,
         letsStart: `Ας ξεκινήσουμε`,
         showMore: 'Εμφάνιση περισσότερων',
+        showAll: 'Εμφάνιση όλων',
         showLess: 'Εμφάνιση λιγότερων',
         plusMore: ({count}: {count: number}) => `+${count} ακόμη`,
         merchant: 'Έμπορος',

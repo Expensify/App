@@ -323,6 +323,7 @@ const translations: TranslationDeepObject<typeof en> = {
         letsDoThis: `Auf geht’s!`,
         letsStart: `Lass uns anfangen`,
         showMore: 'Mehr anzeigen',
+        showAll: 'Alle anzeigen',
         showLess: 'Weniger anzeigen',
         plusMore: ({count}: {count: number}) => `+${count} weitere`,
         merchant: 'Händler',

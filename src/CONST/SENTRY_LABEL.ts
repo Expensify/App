@@ -1,6 +1,10 @@
 import SUBSCRIPTION_SENTRY_LABEL from './subscriptionSentryLabel';
 
 const SENTRY_LABEL = {
+    EXPORT_INTEGRATION: {
+        EXPENSE_LINK: 'ExportIntegration-ExpenseLink',
+        SHOW_ALL: 'ExportIntegration-ShowAll',
+    },
     TEXT_INPUT: {
         FIELD: 'TextInput-Field',
         CLEAR_BUTTON: 'TextInput-ClearButton',

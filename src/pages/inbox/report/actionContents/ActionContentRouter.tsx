@@ -531,7 +531,7 @@ function ActionContentRouter({
         return (
             <ExportIntegration
                 action={action}
-                originalReport={originalReport}
+                originalReport={actionOwnerReportStable}
             />
         );
     }
