@@ -8,7 +8,7 @@ import type {TransactionThreadInfo} from '@libs/API/parameters';
 import DateUtils from '@libs/DateUtils';
 import getDistanceTransactionForPolicyChange from '@libs/getDistanceTransactionForPolicyChange';
 import {hasDependentTags, isGroupPolicy} from '@libs/PolicyUtils';
-import * as ReportActionsUtils from '@libs/ReportActionsUtils';
+import {getIOUActionsByTransactionID} from '@libs/ReportActionsUtils';
 import {
     buildOptimisticConciergeAutoSelectDistanceRateReportAction,
     buildOptimisticCreatedReportAction,
@@ -214,7 +214,7 @@ function buildDistanceRatePolicyChangeData({
     const modifiedExpenseActionCreated = DateUtils.subtractMillisecondsFromDateTime(movedReportActionCreated, 1);
     const distanceRateUpdatedActionCreated = DateUtils.addMillisecondsFromDateTime(movedReportActionCreated, 1);
     const transactionIDToReportActionAndThreadData: Record<string, DistanceRateThreadData> = {};
-    const iouActionsByTransactionID = ReportActionsUtils.getIOUActionsByTransactionID(reportActions, true);
+    const iouActionsByTransactionID = getIOUActionsByTransactionID(reportActions, true);
     const policyHasDependentTags = hasDependentTags(policy, policyTagList);
     const enabledTagsByListName = isDestinationGroupPolicy && transactions.length > 0 ? ViolationsUtils.getEnabledTagsByListName(policyTagList, policyHasDependentTags) : undefined;
     let hasFallbackDistanceRate = false;
