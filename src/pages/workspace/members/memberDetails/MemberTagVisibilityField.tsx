@@ -1,9 +1,8 @@
 /** The member profile row that shows how many of one tag list's tags the member can use, and opens the picker that sets them */
-import MenuItemField from '@components/MenuItem/presets/MenuItemField';
+import DropdownFieldRow from '@components/DropdownFieldRow';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 
 import useLocalize from '@hooks/useLocalize';
-import useThemeStyles from '@hooks/useThemeStyles';
 
 import Navigation from '@libs/Navigation/Navigation';
 import {getCleanedTagName, getCountOfEnabledTagsOfList, getMemberVisibleTagNames, getTagVisibilityFieldKey} from '@libs/PolicyUtils';
@@ -14,6 +13,7 @@ import {clearPolicyMemberTagVisibilityError} from '@userActions/Policy/Tag';
 import CONST from '@src/CONST';
 import ROUTES from '@src/ROUTES';
 import type {PolicyEmployee, PolicyTagLists} from '@src/types/onyx';
+import KeyboardUtils from '@src/utils/keyboard';
 
 import type {OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
@@ -44,7 +44,6 @@ type MemberTagVisibilityFieldProps = {
 };
 
 function MemberTagVisibilityField({policyID, memberLogin, accountID, member, tagList, isLoading, canEdit}: MemberTagVisibilityFieldProps) {
-    const styles = useThemeStyles();
     const {translate} = useLocalize();
     const fieldKey = getTagVisibilityFieldKey(tagList.orderWeight);
 
@@ -66,16 +65,18 @@ function MemberTagVisibilityField({policyID, memberLogin, accountID, member, tag
         <OfflineWithFeedback
             pendingAction={member?.pendingFields?.[fieldKey]}
             errors={member?.errorFields?.[fieldKey]}
-            errorRowStyles={styles.ph5}
             onClose={() => clearPolicyMemberTagVisibilityError(policyID, memberLogin, tagList.orderWeight)}
         >
-            <MenuItemField
+            <DropdownFieldRow
                 name={translate('workspace.people.tagVisibility', getCleanedTagName(tagList.name))}
-                onPress={canEdit ? navigateToTagVisibility : undefined}
-                linkRoute={ROUTES.WORKSPACE_MEMBER_DETAILS_TAG_VISIBILITY.getRoute(policyID, accountID, tagList.orderWeight)}
-                testID={`member-tag-visibility-menu-item-${tagList.orderWeight}`}
                 value={value}
+                onPress={() => {
+                    KeyboardUtils.dismiss({afterTransition: navigateToTagVisibility});
+                }}
+                linkRoute={ROUTES.WORKSPACE_MEMBER_DETAILS_TAG_VISIBILITY.getRoute(policyID, accountID, tagList.orderWeight)}
+                isInteractive={canEdit}
                 sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.TAG_VISIBILITY}
+                testID={`member-tag-visibility-menu-item-${tagList.orderWeight}`}
             />
         </OfflineWithFeedback>
     );

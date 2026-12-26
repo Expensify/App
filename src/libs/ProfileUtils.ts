@@ -43,4 +43,4 @@ function navigateToChatHistory(accountID: number) {
     Navigation.revealRouteBeforeDismissingModal(getChatHistoryRoute(accountID));
 }
 
-export {shouldShowLocalTime, getChatHistoryTranslationKey, getChatHistoryRoute, navigateToChatHistory};
+export {shouldShowLocalTime, getChatHistoryTranslationKey, navigateToChatHistory};

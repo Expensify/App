@@ -7,6 +7,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import ROUTES from '@src/ROUTES';
 
 import type {ComponentRef} from 'react';
 import type {View} from 'react-native';
@@ -155,6 +156,45 @@ describe('DropdownFieldRow', () => {
             // form's fields, but reads as a disabled input rather than as something to tap
             expect(onPress).not.toHaveBeenCalled();
             expect(screen.queryByRole('button')).toBeNull();
+        });
+    });
+
+    describe('link', () => {
+        it('links to the page the row opens', () => {
+            // Given a row that opens its own page
+            render(
+                <DropdownFieldRow
+                    sentryLabel={CONST.SENTRY_LABEL.TEST.LABEL}
+                    name={FIELD_NAME}
+                    value={FIELD_VALUE}
+                    onPress={jest.fn()}
+                    linkRoute={ROUTES.SETTINGS_PROFILE.route}
+                    testID="category-row"
+                />,
+            );
+
+            // When the row renders
+            // Then it is a link to that page, so it can be opened in a new tab
+            expect(screen.getByRole('link').props.href).toBe(`/${ROUTES.SETTINGS_PROFILE.route}`);
+        });
+
+        it('is not a link when the field cannot be changed', () => {
+            // Given a locked field that would otherwise link to its page
+            render(
+                <DropdownFieldRow
+                    sentryLabel={CONST.SENTRY_LABEL.TEST.LABEL}
+                    name={FIELD_NAME}
+                    value={FIELD_VALUE}
+                    isInteractive={false}
+                    onPress={jest.fn()}
+                    linkRoute={ROUTES.SETTINGS_PROFILE.route}
+                    testID="category-row"
+                />,
+            );
+
+            // When the row renders
+            // Then it offers no link, since there is nothing the user can change there
+            expect(screen.queryByRole('link')).toBeNull();
         });
     });
 

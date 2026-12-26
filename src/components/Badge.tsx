@@ -87,12 +87,13 @@ function Badge({
 
     const iconSize = isCondensed || shouldUseXXSmallIcon ? variables.iconSizeXXSmall : variables.iconSizeExtraSmall;
 
-    const wrapperStyles: (state: PressableStateCallbackType) => StyleProp<ViewStyle> = ({pressed}) => [
+    const wrapperStyles: (state: PressableStateCallbackType) => StyleProp<ViewStyle> = ({pressed, hovered}) => [
         styles.defaultBadge,
         isCondensed && styles.condensedBadge,
         styles.alignSelfCenter,
         styles.ml2,
         StyleUtils.getBadgeColorStyle(success, error, pressed, environment === CONST.ENVIRONMENT.ADHOC, isStrong),
+        !success && !error && (hovered || pressed) && styles.badgeDefaultActive,
         badgeStyles,
     ];
 
@@ -100,18 +101,16 @@ function Badge({
         return null;
     }
 
-    const pressProps = pressable ? {sentryLabel, onPress} : {};
+    // Deliberately no aria-label for the non-pressable case: a global ARIA property makes the browser
+    // ignore role="presentation", which exposes the wrapper as an extra screen reader stop on top of the text
+    // node that already provides the accessible name.
+    const pressProps = pressable ? {sentryLabel, onPress, accessibilityLabel: text} : {accessible: false as const};
 
     return (
         <Wrapper
             style={pressable ? wrapperStyles : wrapperStyles({focused: false, hovered: false, isDisabled: false, isScreenReaderActive: false, pressed: false})}
             {...pressProps}
             role={pressable ? CONST.ROLE.BUTTON : CONST.ROLE.PRESENTATION}
-            accessibilityLabel={pressable ? text : undefined}
-            // Deliberately no aria-label here for the non-pressable case: a global ARIA property makes the browser
-            // ignore role="presentation", which exposes the wrapper as an extra screen reader stop on top of the text
-            // node that already provides the accessible name.
-            accessible={false}
         >
             {!!icon && (
                 // The icon is decorative whenever the badge has text. aria-hidden covers both platforms: react-native-web
