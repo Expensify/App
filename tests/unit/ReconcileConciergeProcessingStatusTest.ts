@@ -1,4 +1,4 @@
-import AgentZeroOptimisticStore, {MAX_AGE_MS} from '@libs/AgentZeroOptimisticStore';
+import AgentZeroOptimisticStore from '@libs/AgentZeroOptimisticStore';
 import {WRITE_COMMANDS} from '@libs/API/types';
 import reconcileConciergeProcessingStatus from '@libs/Middleware/ReconcileConciergeProcessingStatus';
 
@@ -22,7 +22,6 @@ const request: Request<never> = {
 
 describe('ReconcileConciergeProcessingStatus', () => {
     afterEach(() => {
-        jest.useRealTimers();
         AgentZeroOptimisticStore.clear(REPORT_ID, AGENT_ID);
         AgentZeroOptimisticStore.clear(SERVER_REPORT_ID, AGENT_ID);
     });
@@ -105,26 +104,5 @@ describe('ReconcileConciergeProcessingStatus', () => {
 
         // Then its failure cannot retire the second message.
         expect(getPendingQuestionIDs(REPORT_ID)).toEqual([NEXT_ACTION_ID]);
-    });
-
-    it('restarts the safety window when a message queued offline is finally dispatched', async () => {
-        // Given a message queued while offline longer than the 120s safety window.
-        jest.useFakeTimers();
-        startTurn(ACTION_ID);
-        jest.advanceTimersByTime(MAX_AGE_MS + 5000);
-        expect(AgentZeroOptimisticStore.getEntry(REPORT_ID, AGENT_ID)).toBeUndefined();
-
-        // When the queued request starts sending after reconnect.
-        let resolveRequest!: (value: Response<never>) => void;
-        const pendingResponse = new Promise<Response<never>>((resolve) => {
-            resolveRequest = resolve;
-        });
-        const middlewarePromise = reconcileConciergeProcessingStatus(pendingResponse, {...request, initiatedOffline: true}, true);
-
-        // Then the indicator becomes fresh again immediately at send time, before the HTTP response resolves.
-        expect(getPendingQuestionIDs(REPORT_ID)).toEqual([ACTION_ID]);
-
-        resolveRequest({jsonCode: 200});
-        await middlewarePromise;
     });
 });

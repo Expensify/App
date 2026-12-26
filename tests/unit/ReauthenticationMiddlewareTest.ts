@@ -4,6 +4,7 @@ import Reauthentication, {resetReauthentication} from '@libs/Middleware/Reauthen
 import SaveResponseInOnyx from '@libs/Middleware/SaveResponseInOnyx';
 import reauthenticate, {UnableToRetryAuthenticateError} from '@libs/Reauthentication';
 import RequestThrottle from '@libs/RequestThrottle';
+import {clear as clearFrameDropTimeline, getTimeline, setRecording} from '@libs/telemetry/frameDrops/frameDropTimeline';
 import trackAuthenticationError from '@libs/telemetry/trackAuthenticationError';
 
 import CONST from '@src/CONST';
@@ -818,6 +819,84 @@ describe('Reauthentication middleware', () => {
                 expect(reauthenticate).toHaveBeenCalledTimes(1);
                 expect(xhr).toHaveBeenCalledTimes(2);
             });
+        });
+
+        test.each([
+            {description: 'a queued write', apiRequestType: CONST.API_REQUEST_TYPE.WRITE, isFromSequentialQueue: true},
+            {description: 'a side-effect request', apiRequestType: CONST.API_REQUEST_TYPE.MAKE_REQUEST_WITH_SIDE_EFFECTS, isFromSequentialQueue: false},
+        ])('runs the middlewares after it once for $description that was replayed', async ({apiRequestType, isFromSequentialQueue}) => {
+            // Given a request whose session expired, and a middleware that acts on the final response, like the one that saves it
+            const applyResponse = jest.fn();
+            Request.addMiddleware(async (response) => {
+                const data = await response;
+                applyResponse(data?.jsonCode);
+                return data;
+            });
+            const xhr = jest.spyOn(HttpUtils, 'xhr').mockResolvedValueOnce({jsonCode: CONST.JSON_CODE.NOT_AUTHENTICATED}).mockResolvedValue({jsonCode: CONST.JSON_CODE.SUCCESS});
+
+            // When it is sent, rejected, and replayed after reauthenticating
+            await Request.processWithMiddleware({command: 'TestCommand', data: {apiRequestType}}, isFromSequentialQueue);
+
+            // Then the response is applied once, so nothing is saved twice and no follow-up request is sent twice
+            expect(xhr).toHaveBeenCalledTimes(2);
+            expect(applyResponse.mock.calls).toEqual([[CONST.JSON_CODE.SUCCESS]]);
+        });
+
+        test('runs the middlewares before it for each attempt', async () => {
+            // Given a middleware registered before Reauthentication, like the one that logs requests
+            const logResponse = jest.fn();
+            Request.clearMiddlewares();
+            Request.addMiddleware(async (response) => {
+                const data = await response;
+                logResponse(data?.jsonCode);
+                return data;
+            });
+            Request.addMiddleware(Reauthentication);
+            jest.spyOn(HttpUtils, 'xhr').mockResolvedValueOnce({jsonCode: CONST.JSON_CODE.NOT_AUTHENTICATED}).mockResolvedValue({jsonCode: CONST.JSON_CODE.SUCCESS});
+
+            // When a queued write is rejected and replayed
+            await Request.processWithMiddleware({command: 'TestCommand', data: {apiRequestType: CONST.API_REQUEST_TYPE.WRITE}}, true);
+
+            // Then it sees both answers, because the rejected attempt has to be logged too
+            expect(logResponse.mock.calls).toEqual([[CONST.JSON_CODE.NOT_AUTHENTICATED], [CONST.JSON_CODE.SUCCESS]]);
+        });
+
+        test('attributes frame drops to a replayed request until its response is applied', async () => {
+            // Given a queued write whose session expired, and a response that takes a while to apply
+            clearFrameDropTimeline();
+            setRecording(true);
+            let finishApplying = () => {};
+            const applyPromise = new Promise<void>((resolve) => {
+                finishApplying = resolve;
+            });
+            Request.addMiddleware(async (response) => {
+                const data = await response;
+                await applyPromise;
+                return data;
+            });
+            jest.spyOn(HttpUtils, 'xhr').mockResolvedValueOnce({jsonCode: CONST.JSON_CODE.NOT_AUTHENTICATED}).mockResolvedValue({jsonCode: CONST.JSON_CODE.SUCCESS});
+            const getRequestOperations = () => getTimeline().operations.filter(({name}) => name === `${CONST.TELEMETRY.FRAME_DROPS.OPERATION_API_PREFIX}TestCommand`);
+
+            try {
+                // When it is replayed and its response is still being applied
+                const requestPromise = Request.processWithMiddleware({command: 'TestCommand', data: {apiRequestType: CONST.API_REQUEST_TYPE.WRITE}}, true);
+                await waitForBatchedUpdates();
+
+                // Then its one operation is still open, because frames dropped now are caused by this response
+                expect(getRequestOperations()).toHaveLength(1);
+                expect(getRequestOperations().at(0)?.end).toBeUndefined();
+
+                // When the response has been applied
+                finishApplying();
+                await requestPromise;
+
+                // Then the operation has ended, so later frame drops are not blamed on this request
+                expect(getRequestOperations()).toHaveLength(1);
+                expect(getRequestOperations().at(0)?.end).toBeDefined();
+            } finally {
+                setRecording(false);
+                clearFrameDropTimeline();
+            }
         });
 
         test('rejects a queued write that is rejected again after reauthentication instead of replaying it forever', () => {

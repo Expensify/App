@@ -8,7 +8,7 @@ import type {RequestError} from '@libs/Network/SequentialQueue';
 import {getIsOffline} from '@libs/NetworkState';
 import reauthenticateLibs, {UnableToRetryAuthenticateError} from '@libs/Reauthentication';
 import type {ReauthenticationResult} from '@libs/Reauthentication';
-import {getSentRequestState, processWithMiddleware} from '@libs/Request';
+import {getSentRequestState, resendFromMiddleware} from '@libs/Request';
 import RequestThrottle from '@libs/RequestThrottle';
 import trackAuthenticationError from '@libs/telemetry/trackAuthenticationError';
 
@@ -180,7 +180,9 @@ function retryWithCurrentSession<TKey extends OnyxKey>(
     apiRequestType: unknown,
 ): Promise<Response<TKey> | void> {
     if (isFromSequentialQueue || apiRequestType === CONST.API_REQUEST_TYPE.MAKE_REQUEST_WITH_SIDE_EFFECTS) {
-        return processWithMiddleware(request, isFromSequentialQueue);
+        // Reauthentication is declared at the end of this file, which is safe because a request is only sent again after the module has loaded.
+        // eslint-disable-next-line @typescript-eslint/no-use-before-define
+        return resendFromMiddleware(request, isFromSequentialQueue, Reauthentication);
     }
 
     if (apiRequestType === CONST.API_REQUEST_TYPE.READ) {
