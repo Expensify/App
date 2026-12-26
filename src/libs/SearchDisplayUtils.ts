@@ -114,12 +114,13 @@ function isSearchQuerySavable(
     defaultQueryJSON: SearchQueryJSON | undefined,
     search?: Pick<SearchResultsInfo, 'hash' | 'responseJsonCode'>,
     shouldReturnTripRooms = false,
+    isBillPayBetaEnabled = true,
 ) {
     if (!currentQueryJSON) {
         return false;
     }
 
-    if (getSearchQueryError(currentQueryJSON, search, shouldReturnTripRooms)) {
+    if (getSearchQueryError(currentQueryJSON, search, shouldReturnTripRooms, isBillPayBetaEnabled)) {
         return false;
     }
 

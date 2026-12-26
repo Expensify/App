@@ -1461,17 +1461,17 @@ function getSearchQueryError(
     queryJSON: Readonly<SearchQueryJSON>,
     search?: Pick<SearchResultsInfo, 'hash' | 'responseJsonCode' | 'errorTranslationKey'>,
     shouldReturnTripRooms = false,
+    isBillPayBetaEnabled = true,
 ): TranslationPaths | undefined {
     if (search?.hash === queryJSON.hash && search.responseJsonCode === CONST.JSON_CODE.INVALID_SEARCH_QUERY) {
         return search.errorTranslationKey ?? 'errorPage.wrongTypeSubtitle';
     }
 
-    // The parser can return an array for `type:expense,invoice`, but Auth requires one search type.
-    if (typeof queryJSON.type !== 'string') {
+    // The parser can return an array for `type:expense,invoice`, but Auth requires one search type. Bill searches are invalid without the newDotBillPay beta.
+    const type = typeof queryJSON.type === 'string' ? queryJSON.type.toLowerCase() : undefined;
+    if (!type || (type === CONST.SEARCH.DATA_TYPES.BILL && !isBillPayBetaEnabled)) {
         return 'errorPage.wrongTypeSubtitle';
     }
-
-    const type = queryJSON.type.toLowerCase();
     // Auth only groups expense, invoice and trip searches. Insights-only group-bys are skipped because the Search
     // action drops them from the request, so Auth never sees them.
     if (queryJSON.groupBy && isGroupBySupportedBySearch(queryJSON.groupBy) && !SEARCH_TYPES_SUPPORTING_GROUP_BY.has(type)) {

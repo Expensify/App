@@ -102,6 +102,19 @@ describe('SearchAutocompleteUtils', () => {
             ]);
         });
 
+        it('highlights type:bill only when the newDotBillPay beta is enabled', () => {
+            // Given a bill search query
+            const input = 'type:bill';
+
+            // When it is parsed without and with the newDotBillPay beta
+            const withoutBeta = parseForLiveMarkdown(input, currentUserName, mockSubstitutionMap, mockKnownValues, false, false);
+            const withBeta = parseForLiveMarkdown(input, currentUserName, mockSubstitutionMap, mockKnownValues, false, true);
+
+            // Then type:bill is highlighted only for users with the beta
+            expect(withoutBeta).toEqual([]);
+            expect(withBeta).toEqual([{start: 5, type: 'mention-user', length: 4}]);
+        });
+
         it('should highlight valid filters with correct values', () => {
             const input = 'type:expense from:john@example.com currency:USD';
 

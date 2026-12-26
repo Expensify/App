@@ -40,6 +40,7 @@ import {
     setActiveTransactionIDs,
     shouldRefreshActiveTransactionIDs,
 } from '@libs/actions/TransactionThreadNavigation';
+import {shouldHideBillSearch} from '@libs/BillUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import Log from '@libs/Log';
 import isSearchTopmostFullScreenRoute from '@libs/Navigation/helpers/isSearchTopmostFullScreenRoute';
@@ -248,7 +249,12 @@ function Search({
 
     const isExpenseReportType = isReportSearchType(type);
     const shouldReturnTripRooms = useShouldReturnTripRooms(type);
-    const {isBetaEnabled} = usePermissions();
+    const {isBetaEnabled, isBetaEnabledOrUnknown} = usePermissions();
+    const isBillPayBetaEnabledOrUnknown = isBetaEnabledOrUnknown(CONST.BETAS.NEW_DOT_BILL_PAY);
+    // While betas are still loading (undefined), keep the error hidden so the skeleton stays visible,
+    // but still block Auth requests until the newDotBillPay beta is confirmed enabled.
+    const isBillSearchHidden = shouldHideBillSearch(type, isBillPayBetaEnabledOrUnknown !== false);
+    const isBillSearchBlocked = shouldHideBillSearch(type, isBillPayBetaEnabledOrUnknown === true);
     const shouldShowColumnMenu = isBetaEnabled(CONST.BETAS.PINNABLE_TABLE_COLUMNS);
     const canEditColumns = canEditSearchColumns(type, shouldReturnTripRooms);
 
@@ -470,8 +476,8 @@ function Search({
     // that component state would have lost. `null` means the code for these errors has not been stored yet.
     const responseStatusCode = searchResults?.search?.responseJsonCode ?? null;
     const hasUnresolvedErrors = hasErrors && responseStatusCode === null;
-    const isWaitingForInitialData = !shouldUseLiveData && !isOffline && (!isDataLoaded || isSearchLoadingWithNoResults || hasUnresolvedErrors);
-    const shouldShowLoadingState = isDeferringHeavyWork || isWaitingForInitialData;
+    const isWaitingForInitialData = !isBillSearchHidden && !shouldUseLiveData && !isOffline && (!isDataLoaded || isSearchLoadingWithNoResults || hasUnresolvedErrors);
+    const shouldShowLoadingState = !isBillSearchHidden && (isDeferringHeavyWork || isWaitingForInitialData);
     const shouldShowRowSkeleton = (!skeletonWasDisplayed || shouldShowLoadingState) && showPendingExpensePlaceholder && !hasErrors;
 
     const isLoadingMorePage = shouldUseLiveData ? isLivePageInFlight : !!searchResults?.search?.isLoading;
@@ -506,7 +512,8 @@ function Search({
 
     useEffect(() => {
         // A preloaded tab sends no request while hidden, including from the migrated-modal and reconnect branches below.
-        if (isLoadingApp || isInPreloadedTab) {
+        // Bill searches wait for the newDotBillPay beta to be confirmed enabled before requesting Auth.
+        if (isLoadingApp || isInPreloadedTab || isBillSearchBlocked) {
             return;
         }
 
@@ -582,10 +589,10 @@ function Search({
 
         // We don't need to run the effect on change of isFocused, and searchRequestQuery stands in for shownQueryJSON.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [handleSearch, hasErrors, isDataLoaded, isOffline, offset, searchRequestQuery, shouldCalculateTotals, validGroupBy, searchRequestOffset, isLoadingApp]);
+    }, [handleSearch, hasErrors, isBillSearchBlocked, isDataLoaded, isOffline, offset, searchRequestQuery, shouldCalculateTotals, validGroupBy, searchRequestOffset, isLoadingApp]);
 
     useEffect(() => {
-        if (isLoadingApp || !shouldRetrySearchWithTotalsOrGroupedRef.current || searchResults?.search?.isLoading || (!shouldCalculateTotals && !validGroupBy)) {
+        if (isLoadingApp || isBillSearchBlocked || !shouldRetrySearchWithTotalsOrGroupedRef.current || searchResults?.search?.isLoading || (!shouldCalculateTotals && !validGroupBy)) {
             return;
         }
 
@@ -618,6 +625,7 @@ function Search({
         validGroupBy,
         searchRequestOffset,
         isLoadingApp,
+        isBillSearchBlocked,
     ]);
 
     useEffect(() => {
@@ -1523,27 +1531,9 @@ function Search({
         );
     }
 
-    // A rejected query keeps its snapshot, but the error is hidden offline and there are no results, so the page
-    // would fall through to the empty view and look like the search matched nothing.
-    const isInvalidQueryWhileOffline = isOffline && responseStatusCode === CONST.JSON_CODE.INVALID_SEARCH_QUERY;
-    if (searchResults === undefined || isInvalidQueryWhileOffline) {
-        if (searchResults === undefined) {
-            Log.alert('[Search] Undefined search type');
-        }
-        cancelNavigationSpans();
-        return <FullPageOfflineBlockingView>{null}</FullPageOfflineBlockingView>;
-    }
-
-    if (hasUnresolvedErrors) {
-        return (
-            <SearchRowSkeleton
-                shouldAnimate
-                containerStyle={listContainerStyle}
-            />
-        );
-    }
-
-    if (hasErrors) {
+    // Hidden bill searches never request a snapshot, so this branch runs before the undefined snapshot guard
+    // while unresolved errors still fall through to the skeleton below.
+    if (isBillSearchHidden || (hasErrors && !hasUnresolvedErrors)) {
         cancelNavigationSpans();
         const retrySearch = () => {
             // A response replaces the snapshot's results rather than appending to them, so retrying at
@@ -1563,10 +1553,10 @@ function Search({
         // doubt and the refresh copy fits. Any code the server did return marks a real failure and keeps the error copy,
         // and an invalid query gets no button because re-sending it cannot succeed.
         let failureKind: ValueOf<typeof CONST.SEARCH.FAILURE_KIND> = CONST.SEARCH.FAILURE_KIND.FAILED;
-        if (responseStatusCode === CONST.JSON_CODE.NO_RESPONSE) {
-            failureKind = CONST.SEARCH.FAILURE_KIND.STALE;
-        } else if (responseStatusCode === CONST.JSON_CODE.INVALID_SEARCH_QUERY) {
+        if (isBillSearchHidden || responseStatusCode === CONST.JSON_CODE.INVALID_SEARCH_QUERY) {
             failureKind = CONST.SEARCH.FAILURE_KIND.INVALID_QUERY;
+        } else if (responseStatusCode === CONST.JSON_CODE.NO_RESPONSE) {
+            failureKind = CONST.SEARCH.FAILURE_KIND.STALE;
         }
         const errorTitle = translate('errorPage.title', {isBreakLine: shouldUseNarrowLayout});
         const errorViewByKind = {
@@ -1581,7 +1571,7 @@ function Search({
             },
             [CONST.SEARCH.FAILURE_KIND.INVALID_QUERY]: {
                 title: errorTitle,
-                subtitle: translate(searchResults.search.errorTranslationKey ?? 'errorPage.wrongTypeSubtitle'),
+                subtitle: translate((isBillSearchHidden ? undefined : searchResults?.search?.errorTranslationKey) ?? 'errorPage.wrongTypeSubtitle'),
             },
             [CONST.SEARCH.FAILURE_KIND.FAILED]: {
                 title: errorTitle,
@@ -1599,6 +1589,26 @@ function Search({
                     {...errorViewByKind[failureKind]}
                 />
             </View>
+        );
+    }
+
+    // A rejected query keeps its snapshot, but the error is hidden offline and there are no results, so the page
+    // would fall through to the empty view and look like the search matched nothing.
+    const isInvalidQueryWhileOffline = isOffline && responseStatusCode === CONST.JSON_CODE.INVALID_SEARCH_QUERY;
+    if (searchResults === undefined || isInvalidQueryWhileOffline) {
+        if (searchResults === undefined) {
+            Log.alert('[Search] Undefined search type');
+        }
+        cancelNavigationSpans();
+        return <FullPageOfflineBlockingView>{null}</FullPageOfflineBlockingView>;
+    }
+
+    if (hasUnresolvedErrors) {
+        return (
+            <SearchRowSkeleton
+                shouldAnimate
+                containerStyle={listContainerStyle}
+            />
         );
     }
     // Guard: don't render the empty view while the data is transiently empty.

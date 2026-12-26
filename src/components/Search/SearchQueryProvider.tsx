@@ -9,7 +9,7 @@ import useShouldReturnTripRooms from '@hooks/useShouldReturnTripRooms';
 
 import useRememberFlatNavSectionSearch from '@libs/Navigation/FlatNav/useRememberFlatNavSectionSearch';
 import type {SearchKey} from '@libs/SearchKeyUtils';
-import {ACCOUNTING_WORKFLOWS_SEARCH_KEYS, FLAT_NAV_ONLY_SEARCH_KEYS} from '@libs/SearchKeyUtils';
+import {ACCOUNTING_WORKFLOWS_SEARCH_KEYS, BILLS_SEARCH_KEYS, FLAT_NAV_ONLY_SEARCH_KEYS} from '@libs/SearchKeyUtils';
 import {isAccountingCardSearch} from '@libs/SearchNavigationUtils';
 import {buildSearchQueryJSON, buildSearchQueryString, getFilterFromQuery, getQueryJSONWithoutTripGroupBy, getSearchRootParamsFromRootState} from '@libs/SearchQueryUtils';
 import type {SearchTypeMenuItem} from '@libs/SearchUIUtils';
@@ -107,6 +107,11 @@ function SearchQueryProvider({children}: SearchQueryProviderProps) {
     // under a search the user doesn't have
     if (isFlatNavEnabled === false || isBetaEnabledOrUnknown(CONST.BETAS.ACCOUNTING_WORKFLOWS) === false) {
         suggestedSearches = omitSuggestedSearches(suggestedSearches, ACCOUNTING_WORKFLOWS_SEARCH_KEYS);
+    }
+    // Without the newDotBillPay beta, bill searches stay keyless so their last query and column widths are not stored
+    // under a search the user doesn't have
+    if (isBetaEnabledOrUnknown(CONST.BETAS.NEW_DOT_BILL_PAY) === false) {
+        suggestedSearches = omitSuggestedSearches(suggestedSearches, BILLS_SEARCH_KEYS);
     }
 
     const currentSearchHash = isResolvingCardFeed ? -1 : (currentSearchQueryJSON?.hash ?? -1);

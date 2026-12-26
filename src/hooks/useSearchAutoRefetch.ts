@@ -3,6 +3,7 @@ import type {SearchQueryJSON} from '@components/Search/types';
 
 import {search} from '@libs/actions/Search';
 import {isClientTheLeader} from '@libs/ActiveClientManager';
+import {shouldHideBillSearch} from '@libs/BillUtils';
 import isSearchTopmostFullScreenRoute from '@libs/Navigation/helpers/isSearchTopmostFullScreenRoute';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
 import {isSearchWriteHeld, waitForSearchWriteRelease} from '@libs/pendingSearchWrite';
@@ -25,6 +26,7 @@ import {useEffect, useRef, useState} from 'react';
 import useIsInPreloadedTab from './useIsInPreloadedTab';
 import useNetwork from './useNetwork';
 import useOnyx from './useOnyx';
+import usePermissions from './usePermissions';
 import usePrevious from './usePrevious';
 import useShouldReturnTripRooms from './useShouldReturnTripRooms';
 
@@ -117,6 +119,8 @@ function useSearchAutoRefetch({
     const shouldCountAnyTransaction = isGroupedSearch || shouldRefetchFromFirstPage;
     const shouldRefetchOnResolvedRejection = queryJSON.flatFilters.some((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.DECLINED_UNRESOLVED);
     const shouldReturnTripRooms = useShouldReturnTripRooms(queryJSON.type);
+    const {isBetaEnabled} = usePermissions();
+    const isBillSearchHidden = shouldHideBillSearch(queryJSON.type, isBetaEnabled(CONST.BETAS.NEW_DOT_BILL_PAY));
 
     const searchResultsData = searchResults?.data;
 
@@ -144,8 +148,8 @@ function useSearchAutoRefetch({
 
     // Trigger search when a new report action is added while on chat or when a new transaction is added for the other search types.
     useEffect(() => {
-        // Trip rows don't change when transactions or report actions do
-        if (shouldReturnTripRooms) {
+        // Trip rows don't change when transactions or report actions do, and bill searches stay off without the newDotBillPay beta.
+        if (shouldReturnTripRooms || isBillSearchHidden) {
             return;
         }
 
@@ -347,6 +351,7 @@ function useSearchAutoRefetch({
         isOffline,
         searchResults?.search?.isLoading,
         shouldReturnTripRooms,
+        isBillSearchHidden,
         isInPreloadedTab,
         transactionWrites,
         searchWriteReleaseCount,
@@ -372,7 +377,15 @@ function useSearchAutoRefetch({
         // Kept until Search can run, since `usePrevious` moves on and the finished job can't be detected again.
         const isSearchStillActive = isFocused || isSearchTopmostFullScreenRoute();
         // Waits for a refetch already sent, so it doesn't race this first-page one.
-        if (!hasFinishedBulkActionRef.current || !isSearchStillActive || isOffline || shouldReturnTripRooms || searchResults?.search?.isLoading || searchTriggeredRef.current) {
+        if (
+            !hasFinishedBulkActionRef.current ||
+            !isSearchStillActive ||
+            isOffline ||
+            shouldReturnTripRooms ||
+            isBillSearchHidden ||
+            searchResults?.search?.isLoading ||
+            searchTriggeredRef.current
+        ) {
             return;
         }
         hasFinishedBulkActionRef.current = false;
@@ -389,6 +402,7 @@ function useSearchAutoRefetch({
         isFocused,
         isOffline,
         shouldReturnTripRooms,
+        isBillSearchHidden,
         isInPreloadedTab,
         queryJSON,
         searchKey,

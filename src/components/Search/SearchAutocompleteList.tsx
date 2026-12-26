@@ -224,6 +224,7 @@ function SearchAutocompleteList({
     // options below. Negating it makes it a primitive.
     const isDefaultRoomsBetaEnabled = !!isBetaEnabled(CONST.BETAS.DEFAULT_ROOMS);
     const isTravelApprovalBetaEnabled = !!isBetaEnabled(CONST.BETAS.TRAVEL_APPROVAL);
+    const isBillPayBetaEnabled = !!isBetaEnabled(CONST.BETAS.NEW_DOT_BILL_PAY);
     const feedKeysWithCards = useFeedKeysWithAssignedCards();
     const reportAttributes = useReportAttributes();
     const [draftComments] = useOnyx(ONYXKEYS.COLLECTION.REPORT_DRAFT_COMMENT);
@@ -470,6 +471,7 @@ function SearchAutocompleteList({
         draftComments,
         isDefaultRoomsBetaEnabled,
         isTravelApprovalBetaEnabled,
+        isBillPayBetaEnabled,
         countryCode,
         loginList,
         policies,

@@ -3,6 +3,7 @@ import type {SearchQueryJSON} from '@components/Search/types';
 
 import {saveLastSearchParams} from '@libs/actions/ReportNavigation';
 import {clearPageRequestedSearch, isFirstPageSearchInFlight, markPageRequestedSearch, openSearch, search} from '@libs/actions/Search';
+import {shouldHideBillSearch} from '@libs/BillUtils';
 import isSearchTopmostFullScreenRoute from '@libs/Navigation/helpers/isSearchTopmostFullScreenRoute';
 import navigationRef from '@libs/Navigation/navigationRef';
 import {hasPendingSearchWrite} from '@libs/pendingSearchWrite';
@@ -19,6 +20,7 @@ import {useEffect, useRef} from 'react';
 import useIsInPreloadedTab from './useIsInPreloadedTab';
 import useNetwork from './useNetwork';
 import useOnyx from './useOnyx';
+import usePermissions from './usePermissions';
 import usePrevious from './usePrevious';
 import useSearchShouldCalculateTotals from './useSearchShouldCalculateTotals';
 import useShouldReturnTripRooms from './useShouldReturnTripRooms';
@@ -48,6 +50,9 @@ function useSearchPageSetup(queryJSON: Readonly<SearchQueryJSON> | undefined, is
     const {shouldUseLiveData, currentSearchResults} = useSearchResultsContext();
     const {currentSearchKey, currentDefaultSearchQueryJSON} = useSearchQueryContext();
     const {areAllMatchingItemsSelected} = useSearchSelectionContext();
+    const {isBetaEnabledOrUnknown} = usePermissions();
+    const isBillPayBetaEnabledOrUnknown = isBetaEnabledOrUnknown(CONST.BETAS.NEW_DOT_BILL_PAY);
+    const isBillSearchBlocked = shouldHideBillSearch(queryJSON?.type, isBillPayBetaEnabledOrUnknown === true);
     const isInPreloadedTab = useIsInPreloadedTab();
     // Set while the tab is preloaded and kept until its first-open request goes out, which can take more than one render.
     const isFirstOpenOfPreloadedTabRef = useRef(false);
@@ -112,7 +117,8 @@ function useSearchPageSetup(queryJSON: Readonly<SearchQueryJSON> | undefined, is
     useEffect(() => {
         // A preloaded tab builds from cached results only. The request, saved params and recent search wait until it is opened.
         // Account switches clear snapshots before replacing the retained page's query.
-        if (isLoadingApp || !queryJSON || hash === undefined || isOffline || isInPreloadedTab) {
+        // Bill searches stay out of Auth until the user's newDotBillPay beta is confirmed enabled.
+        if (isLoadingApp || !queryJSON || hash === undefined || isOffline || isInPreloadedTab || isBillSearchBlocked) {
             return;
         }
 
@@ -197,6 +203,7 @@ function useSearchPageSetup(queryJSON: Readonly<SearchQueryJSON> | undefined, is
         shouldReturnTripRooms,
         isInPreloadedTab,
         isLoadingApp,
+        isBillSearchBlocked,
         isSearchMountedForQuery,
     ]);
 
