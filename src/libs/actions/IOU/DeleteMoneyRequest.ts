@@ -91,6 +91,9 @@ type DeleteMoneyRequestFunctionParams = {
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
     chatReportActions?: OnyxEntry<OnyxTypes.ReportActions>;
 
+    /** RNVP of `iouReport`, needed to recalculate its title when the title is a formula. Falls back to the module-level Onyx cache when omitted */
+    iouReportNameValuePairs?: OnyxEntry<OnyxTypes.ReportNameValuePairs>;
+
     /** Delays the write and its optimistic data until it settles. READs started meanwhile wait for the write. */
     writeBarrier?: WriteReadyBarrier;
 };
@@ -110,6 +113,9 @@ type PrepareToCleanUpMoneyRequestParams = {
     policy?: OnyxEntry<OnyxTypes.Policy>;
     currentUserAccountID: number;
     chatReportActions?: OnyxEntry<OnyxTypes.ReportActions>;
+
+    /** RNVP of `iouReport`, needed to recalculate its title when the title is a formula. Falls back to the module-level Onyx cache when omitted */
+    iouReportNameValuePairs?: OnyxEntry<OnyxTypes.ReportNameValuePairs>;
 };
 
 /** Builds the Onyx surface a delete needs to touch: updated report + preview action, thread/report deletion flags, sticky-total marker. */
@@ -128,6 +134,7 @@ function prepareToCleanUpMoneyRequest({
     policy,
     currentUserAccountID,
     chatReportActions,
+    iouReportNameValuePairs,
 }: PrepareToCleanUpMoneyRequestParams): PrepareToCleanUpMoneyRequestResult {
     const allTransactions = getAllTransactions();
     const allReportActions = getAllReportActionsFromIOU();
@@ -295,7 +302,7 @@ function prepareToCleanUpMoneyRequest({
                     overlay[priorTxn.transactionID] = {...priorTxn, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE};
                 }
             }
-            updatedIOUReport = maybeUpdateReportNameForFormulaTitle(updatedIOUReport, policy, getCurrencyDecimals, overlay);
+            updatedIOUReport = maybeUpdateReportNameForFormulaTitle(updatedIOUReport, policy, getCurrencyDecimals, overlay, iouReportNameValuePairs);
         }
     }
 
@@ -461,6 +468,9 @@ type CleanUpMoneyRequestParams = {
     parentHierarchicalReports: OnyxCollection<ReportHierarchyInfo>;
     relatedReportActions: OnyxCollection<OnyxTypes.ReportActions>;
     chatReportActions?: OnyxEntry<OnyxTypes.ReportActions>;
+
+    /** RNVP of `iouReport`, needed to recalculate its title when the title is a formula */
+    iouReportNameValuePairs: OnyxEntry<OnyxTypes.ReportNameValuePairs>;
 };
 
 function cleanUpMoneyRequest({
@@ -481,6 +491,7 @@ function cleanUpMoneyRequest({
     parentHierarchicalReports,
     relatedReportActions,
     chatReportActions,
+    iouReportNameValuePairs,
 }: CleanUpMoneyRequestParams) {
     const {shouldDeleteTransactionThread, shouldDeleteIOUReport, updatedReportAction, updatedIOUReport, updatedReportPreviewAction, transactionThreadID, reportPreviewAction} =
         prepareToCleanUpMoneyRequest({
@@ -496,6 +507,7 @@ function cleanUpMoneyRequest({
             policy,
             currentUserAccountID,
             chatReportActions,
+            iouReportNameValuePairs,
         });
 
     const urlToNavigateBack = getNavigationUrlOnMoneyRequestDelete({
@@ -888,6 +900,7 @@ function deleteMoneyRequest({
     policy,
     getCurrencyDecimals,
     chatReportActions,
+    iouReportNameValuePairs,
     writeBarrier,
 }: DeleteMoneyRequestFunctionParams) {
     if (!transactionID) {
@@ -920,6 +933,7 @@ function deleteMoneyRequest({
         policy,
         currentUserAccountID,
         chatReportActions,
+        iouReportNameValuePairs,
     });
 
     const urlToNavigateBack = getNavigationUrlOnMoneyRequestDelete({
