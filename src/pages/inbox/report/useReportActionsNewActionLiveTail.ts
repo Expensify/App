@@ -102,6 +102,38 @@ function useReportActionsNewActionLiveTail({
         });
     };
 
+    const startLiveTailJump = () => {
+        if (liveTailJumpRef.current.stage !== 'idle') {
+            return;
+        }
+        liveTailJumpRef.current = {stage: 'open_report'};
+        openReportAtLiveTail();
+    };
+
+    const requestLiveTailJump = () => {
+        // The side panel cannot clear its link, so a jump there would prune the linked page and keep the link.
+        if (!linkedReportActionID || isInSidePanel) {
+            openReportAtLiveTail();
+            reportScrollManager.scrollToBottom();
+            return;
+        }
+        if (getIsOffline()) {
+            // Offline the linked page cannot be loaded again, so leave the link without pruning that page from the cache.
+            liveTailJumpRef.current = {stage: 'idle'};
+            setTreatAsNoPaginationAnchor(false);
+            navigation.setParams({reportActionID: ''});
+            setIsScrollToBottomEnabled(true);
+            return;
+        }
+        // A failed request leaves the jump waiting for a page that never arrived, so start over.
+        if (liveTailJumpRef.current.stage === 'await_scroll') {
+            liveTailJumpRef.current = {stage: 'idle'};
+            setTreatAsNoPaginationAnchor(false);
+        }
+        // Scrolling now would only reach the end of the linked page, so the list stays there until the newest page has arrived.
+        startLiveTailJump();
+    };
+
     const scrollToBottomForCurrentUserAction = useEffectEvent((isFromCurrentUser: boolean, action?: OnyxTypes.ReportAction) => {
         TransitionTracker.runAfterTransitions({
             callback: () => {
@@ -120,10 +152,7 @@ function useReportActionsNewActionLiveTail({
                     (hasNewerActions || !!linkedReportActionID || (!!unreadMarkerReportActionID && !hasNewestReportAction));
 
                 if (shouldJumpToLiveTail) {
-                    if (liveTailJumpRef.current.stage === 'idle') {
-                        liveTailJumpRef.current = {stage: 'open_report'};
-                        openReportAtLiveTail();
-                    }
+                    startLiveTailJump();
                     return;
                 }
 
@@ -249,7 +278,7 @@ function useReportActionsNewActionLiveTail({
 
     return {
         flushPendingScrollToBottom,
-        openReportAtLiveTail,
+        requestLiveTailJump,
     };
 }
 

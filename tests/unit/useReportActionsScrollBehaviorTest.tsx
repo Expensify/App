@@ -76,12 +76,12 @@ jest.mock('@pages/inbox/report/useReportUnreadMessageScrollTracking', () => ({
 
 // --- useReportActionsNewActionLiveTail ---
 const mockFlushPendingScrollToBottom = jest.fn();
-const mockOpenReportAtLiveTail = jest.fn();
+const mockRequestLiveTailJump = jest.fn();
 jest.mock('@pages/inbox/report/useReportActionsNewActionLiveTail', () => ({
     __esModule: true,
     default: () => ({
         flushPendingScrollToBottom: mockFlushPendingScrollToBottom,
-        openReportAtLiveTail: mockOpenReportAtLiveTail,
+        requestLiveTailJump: mockRequestLiveTailJump,
     }),
 }));
 
@@ -114,7 +114,6 @@ jest.mock('@libs/Navigation/TransitionTracker', () => ({
 // --- Navigation ---
 const mockNavigate = jest.fn();
 const mockSetParams = jest.fn();
-let mockReportRHPActiveRoute: string | undefined;
 jest.mock('@libs/Navigation/Navigation', () => ({
     __esModule: true,
     default: {
@@ -124,7 +123,6 @@ jest.mock('@libs/Navigation/Navigation', () => ({
         setParams: (...args: unknown[]) => {
             mockSetParams(...args);
         },
-        getReportRHPActiveRoute: () => mockReportRHPActiveRoute,
     },
 }));
 
@@ -254,7 +252,6 @@ describe('useReportActionsScrollBehavior', () => {
         await waitForBatchedUpdates();
         mockTransitionCallbacks.length = 0;
         mockRouteParams = {};
-        mockReportRHPActiveRoute = undefined;
         mockIsFloatingMessageCounterVisible = false;
         mockIsActionBadgeAboveViewport = false;
         mockIsActionBadgeBelowViewport = false;
@@ -423,34 +420,24 @@ describe('useReportActionsScrollBehavior', () => {
             expect(mockScrollToBottom).toHaveBeenCalledTimes(1);
             expect(mockMarkNewestActionAsRead).toHaveBeenCalledTimes(1);
             expect(mockNavigate).not.toHaveBeenCalled();
-            expect(mockOpenReportAtLiveTail).not.toHaveBeenCalled();
+            expect(mockRequestLiveTailJump).not.toHaveBeenCalled();
         });
 
-        it('navigates and opens the report when the newest action is not present', async () => {
+        it('starts the live-tail jump instead of navigating or scrolling when the newest action is not present', async () => {
+            // Given a loaded page that ends before the newest action of the report
             mockLastVisibleActionCreated = '2099-01-01 00:00:00.000';
-
             const {result} = await renderScroll();
+
+            // When the reader presses the "Latest messages" pill
             act(() => {
                 result.current.scrollToBottomAndMarkReportAsRead();
             });
 
-            expect(mockNavigate).toHaveBeenCalledTimes(1);
-            expect(mockOpenReportAtLiveTail).toHaveBeenCalledTimes(1);
-            expect(mockScrollToBottom).toHaveBeenCalledTimes(1);
-            expect(mockMarkNewestActionAsRead).not.toHaveBeenCalled();
-        });
-
-        it('does not navigate when a report RHP route is already active', async () => {
-            mockLastVisibleActionCreated = '2099-01-01 00:00:00.000';
-            mockReportRHPActiveRoute = 'r/1/rhp';
-
-            const {result} = await renderScroll();
-            act(() => {
-                result.current.scrollToBottomAndMarkReportAsRead();
-            });
-
+            // Then only the live-tail jump runs, because it decides when to leave the link and when to scroll
+            expect(mockRequestLiveTailJump).toHaveBeenCalledTimes(1);
             expect(mockNavigate).not.toHaveBeenCalled();
-            expect(mockOpenReportAtLiveTail).toHaveBeenCalledTimes(1);
+            expect(mockScrollToBottom).not.toHaveBeenCalled();
+            expect(mockMarkNewestActionAsRead).not.toHaveBeenCalled();
         });
     });
 
