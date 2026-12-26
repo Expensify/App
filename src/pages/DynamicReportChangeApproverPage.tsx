@@ -63,7 +63,7 @@ function getSelectedApproverType({approverTypes, selectedApproverType}: {approve
 
 export {getSelectedApproverType};
 
-function DynamicReportChangeApproverPage({report, policy, isLoadingReportData}: DynamicReportChangeApproverPageProps) {
+function DynamicReportChangeApproverPage({report, policy, isLoadingReportData, navigation}: DynamicReportChangeApproverPageProps) {
     const {translate, formatPhoneNumber} = useLocalize();
     const styles = useThemeStyles();
     const {environmentURL} = useEnvironment();
@@ -120,6 +120,12 @@ function DynamicReportChangeApproverPage({report, policy, isLoadingReportData}: 
             return;
         }
 
+        // On a busy device the user can go back before this runs, and the next page would open over the screen they went back to.
+        // Bypass opens nothing and the user confirmed it, so it still saves.
+        if (activeApproverType !== APPROVER_TYPE.BYPASS_APPROVER && !navigation.isFocused()) {
+            return;
+        }
+
         if (activeApproverType === APPROVER_TYPE.ADD_APPROVER) {
             if (policy && !isControlPolicy(policy)) {
                 Navigation.navigate(
@@ -142,6 +148,10 @@ function DynamicReportChangeApproverPage({report, policy, isLoadingReportData}: 
         const [introSelected, rules] = await Onyx.multiGet([ONYXKEYS.NVP_INTRO_SELECTED, ONYXKEYS.COLLECTION.RULE]);
         const isTrackIntentUser = isTrackIntentUserSelector(introSelected);
         assignReportToMe(report, currentUserDetails.accountID, currentUserDetails.email ?? '', policy, hasViolations, isASAPSubmitBetaEnabled, isTrackIntentUser, formatPhoneNumber, rules);
+        // When the user has already gone back, this would close the screen they went back to
+        if (!navigation.isFocused()) {
+            return;
+        }
         Navigation.dismissToPreviousRHP();
     };
 
@@ -157,6 +167,7 @@ function DynamicReportChangeApproverPage({report, policy, isLoadingReportData}: 
         showButton: true,
         text: translate('iou.changeApprover.title'),
         onConfirm: changeApprover,
+        shouldShowLoadingImmediatelyOnPress: true,
         isDisabled: !activeApproverType,
     };
 

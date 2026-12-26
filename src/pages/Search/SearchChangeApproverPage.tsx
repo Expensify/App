@@ -42,6 +42,7 @@ import type {Policy, Report} from '@src/types/onyx';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
+import {useNavigation} from '@react-navigation/native';
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
@@ -174,6 +175,7 @@ function canAddApproverToAllReports({
 export {canAddApproverToAllReports};
 
 function SearchChangeApproverPage() {
+    const navigation = useNavigation();
     const {translate, formatPhoneNumber} = useLocalize();
     const styles = useThemeStyles();
     const {environmentURL} = useEnvironment();
@@ -418,10 +420,20 @@ function SearchChangeApproverPage() {
         changeApprover();
     }, [shouldAutoApply, changeApprover]);
 
+    const confirmApproverChange = () => {
+        // On a busy device the user can go back before this runs, and the next page would open over the screen they went back to.
+        // Bypass opens nothing and the user confirmed it, so it still saves.
+        if (activeApproverType !== APPROVER_TYPE.BYPASS_APPROVER && !navigation.isFocused()) {
+            return;
+        }
+        changeApprover();
+    };
+
     const confirmButtonOptions = {
         showButton: true,
         text: translate('iou.changeApprover.title'),
-        onConfirm: changeApprover,
+        onConfirm: confirmApproverChange,
+        shouldShowLoadingImmediatelyOnPress: true,
         isDisabled: !activeApproverType,
     };
 

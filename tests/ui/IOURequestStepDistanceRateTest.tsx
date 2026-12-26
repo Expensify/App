@@ -178,8 +178,9 @@ const transactionDraft = {
 } as unknown as Transaction;
 
 function renderPage() {
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- test-only route stub. The page only reads route.params
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- test-only route stub. The page only reads route.params and navigation.isFocused
     const props = {
+        navigation: {isFocused: () => true},
         route: {
             key: 'DynamicIOURequestStepDistanceRate',
             name: SCREENS.MONEY_REQUEST.DYNAMIC_STEP_DISTANCE_RATE,

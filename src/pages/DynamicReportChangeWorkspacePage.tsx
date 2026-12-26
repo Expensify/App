@@ -23,6 +23,7 @@ import useParentReportAction from '@hooks/useParentReportAction';
 import usePermissions from '@hooks/usePermissions';
 import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
 import {usePersonalDetail} from '@hooks/usePersonalDetails';
+import type {StartWithLoading} from '@hooks/usePressLoading';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 import useReportTransactions from '@hooks/useReportTransactions';
 import useSearchShouldCalculateTotals from '@hooks/useSearchShouldCalculateTotals';
@@ -55,7 +56,8 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
-import type {DismissedProductTraining} from '@src/types/onyx';
+import type {DismissedProductTraining, Policy} from '@src/types/onyx';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
@@ -76,7 +78,7 @@ type DynamicReportChangeWorkspacePageProps = WithReportOrNotFoundProps &
 const changePolicyTrainingModalDismissedSelector = (nvpDismissedProductTraining: OnyxEntry<DismissedProductTraining>): boolean =>
     !!nvpDismissedProductTraining?.[CONST.CHANGE_POLICY_TRAINING_MODAL];
 
-function DynamicReportChangeWorkspacePage({report}: DynamicReportChangeWorkspacePageProps) {
+function DynamicReportChangeWorkspacePage({report, navigation}: DynamicReportChangeWorkspacePageProps) {
     const reportID = report?.reportID;
     const {isOffline} = useNetwork();
     const styles = useThemeStyles();
@@ -141,14 +143,7 @@ function DynamicReportChangeWorkspacePage({report}: DynamicReportChangeWorkspace
         });
     };
 
-    const selectPolicy = async (policyID?: string) => {
-        const policy = policies?.[`${ONYXKEYS.COLLECTION.POLICY}${policyID}`];
-        if (!policyID || !policy) {
-            return;
-        }
-        if (blockDistanceRequestIfNeeded(policyID)) {
-            return;
-        }
+    const moveReport = async (policyID: string, policy: Policy) => {
         const [ownerBillingGracePeriodEnd, userBillingGracePeriods, amountOwed, introSelected, rules, policyCategories, policyTagLists, dismissedProductTraining] = await Onyx.multiGet([
             ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END,
             ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END,
@@ -164,10 +159,14 @@ function DynamicReportChangeWorkspacePage({report}: DynamicReportChangeWorkspace
         // Supportal agents and copilots should not see the change-policy educational modal on behalf of another account
         const shouldSkipChangePolicyTrainingModal = isChangePolicyTrainingModalDismissed || shouldSuppressPromotionalUI;
         if (shouldRestrictUserBillableActions(policy, ownerBillingGracePeriodEnd, userBillingGracePeriods, amountOwed, currentUserPersonalDetails.accountID)) {
+            // This opens even when the user has already gone back, because they pressed Save and would think the report was moved
             Navigation.navigate(ROUTES.RESTRICTED_ACTION.getRoute(policy.id));
             return;
         }
-        Navigation.goBack(navigateBackFromChangeWorkspacePath);
+        // On a busy device the user can go back before this runs, and going back again would close the screen they went back to
+        if (navigation.isFocused()) {
+            Navigation.goBack(navigateBackFromChangeWorkspacePath);
+        }
         const filteredReportActions = getAllPolicyExpenseChatReportActions(allReports, allReportActions);
         const expenseData = {
             sourcePolicy: policies?.[`${ONYXKEYS.COLLECTION.POLICY}${report.policyID}`],
@@ -259,6 +258,18 @@ function DynamicReportChangeWorkspacePage({report}: DynamicReportChangeWorkspace
         refreshSearch();
     };
 
+    const validateAndMoveReport = (event?: PressEvent, startWithLoading?: StartWithLoading) => {
+        const policy = policies?.[`${ONYXKEYS.COLLECTION.POLICY}${currentSelection}`];
+        if (!currentSelection || !policy) {
+            return;
+        }
+        // This check runs before the spinner starts, so a blocked move opens its dialog without a flash of the spinner
+        if (blockDistanceRequestIfNeeded(currentSelection)) {
+            return;
+        }
+        return startWithLoading ? startWithLoading(() => moveReport(currentSelection, policy)) : moveReport(currentSelection, policy);
+    };
+
     const {data, shouldShowNoResultsFoundMessage, shouldShowSearchInput} = useWorkspaceList({
         policies,
         currentUserLogin: session?.email,
@@ -289,7 +300,7 @@ function DynamicReportChangeWorkspacePage({report}: DynamicReportChangeWorkspace
     const confirmButtonOptions = {
         showButton: true,
         text: translate('common.save'),
-        onConfirm: () => selectPolicy(currentSelection),
+        onConfirm: validateAndMoveReport,
         isDisabled: !currentSelection || currentSelection === report.policyID,
     };
 

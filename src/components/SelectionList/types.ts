@@ -1,5 +1,7 @@
 import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 
+import type {StartWithLoading} from '@hooks/usePressLoading';
+
 import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
 
 import type CONST from '@src/CONST';
@@ -224,7 +226,14 @@ type ConfirmButtonOptions<TItem extends ListItem> = {
     showButton?: boolean;
 
     /** Confirms the current selection */
-    onConfirm?: (event?: PressEvent) => void | Promise<void>;
+    onConfirm?: (event?: PressEvent, startWithLoading?: StartWithLoading) => void | Promise<void>;
+
+    /**
+     * Shows the spinner the moment the user confirms, before `onConfirm` runs. Defaults to false, turn it on only for lists with a slow confirm.
+     * Only the list's own button shows it, a custom `footerContent` has to show its own.
+     * To check the input first, leave this off and wrap the work after the checks in the `startWithLoading` argument passed to `onConfirm`.
+     */
+    shouldShowLoadingImmediatelyOnPress?: boolean;
 
     /** Confirms one row instead of the selection, for lists where confirming acts on a single item. Falls back to `onConfirm` */
     onConfirmFocusedOption?: (option: TItem) => void;

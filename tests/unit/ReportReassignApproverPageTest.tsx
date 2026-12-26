@@ -232,6 +232,7 @@ describe('ReportReassignApproverPage', () => {
                 report={currentReport}
                 policy={policy}
                 isLoadingReportData={false}
+                navigation={createMock<React.ComponentProps<typeof DynamicReportChangeApproverPage>['navigation']>({isFocused: () => true})}
             />,
         );
 
@@ -252,6 +253,7 @@ describe('ReportReassignApproverPage', () => {
                 report={currentReport}
                 policy={buildPolicy(role)}
                 isLoadingReportData={false}
+                navigation={createMock<React.ComponentProps<typeof DynamicReportChangeApproverPage>['navigation']>({isFocused: () => true})}
             />,
         );
 
@@ -281,6 +283,7 @@ describe('ReportReassignApproverPage', () => {
                 report={report}
                 policy={buildPolicy()}
                 isLoadingReportData={false}
+                navigation={createMock<React.ComponentProps<typeof DynamicReportChangeApproverPage>['navigation']>({isFocused: () => true})}
             />,
         );
 

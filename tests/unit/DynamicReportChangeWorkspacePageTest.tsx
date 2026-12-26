@@ -144,6 +144,7 @@ function renderPage(pageReport: Report) {
                 <DynamicReportChangeWorkspacePage
                     // @ts-expect-error Only the report is read by the unwrapped page.
                     route={{params: {reportID: pageReport.reportID}}}
+                    navigation={createMock<React.ComponentProps<typeof DynamicReportChangeWorkspacePage>['navigation']>({isFocused: () => true})}
                     report={pageReport}
                 />
             </CurrentUserPersonalDetailsProvider>
