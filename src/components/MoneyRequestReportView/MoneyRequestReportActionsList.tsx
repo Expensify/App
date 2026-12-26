@@ -28,6 +28,8 @@ import ConciergeThinkingMessage from '@pages/home/report/ConciergeThinkingMessag
 import {useActionListRef} from '@pages/inbox/ActionListContext';
 import {useConciergeDraft} from '@pages/inbox/ConciergeDraftContext';
 import CollapsedSystemMessages from '@pages/inbox/report/CollapsedSystemMessages';
+import MiniReportActionContextMenuHost from '@pages/inbox/report/ContextMenu/MiniReportActionContextMenuHost';
+import MiniReportActionContextMenuHostTarget from '@pages/inbox/report/ContextMenu/MiniReportActionContextMenuHostTarget';
 import FloatingMessageCounter from '@pages/inbox/report/FloatingMessageCounter';
 import {ReportActionPositionContextProvider, ReportActionScrollToNewestContext} from '@pages/inbox/report/ReportActionIndexContext';
 import ReportActionsListItemRenderer from '@pages/inbox/report/ReportActionsListItemRenderer';
@@ -410,39 +412,47 @@ function MoneyRequestReportActionsListContent({reportIDFromRoute, onLayout, newT
                     />
                 )}
                 {!isReportEmpty && !!reportStable && (
-                    <MoneyRequestReportTransactionList
-                        report={reportStable}
-                        onLayout={onLayout}
-                        transactions={transactions}
-                        newTransactions={newTransactions}
-                        hasPendingDeletionTransaction={hasPendingDeletionTransaction}
-                        reportActions={reportActions}
-                        policy={policy}
-                        hasComments={visibleReportActions.length > 0}
-                        isLoadingInitialReportActions={showReportActionsLoadingState}
-                        visibleReportActions={displayReportActions}
-                        renderReportAction={renderReportAction}
-                        reportActionsExtraData={reportActionsExtraData}
-                        linkedReportActionID={linkedReportActionID}
-                        focusRequestedReportActionID={focusRequestedReportActionID}
-                        listRef={listRef}
-                        onLastItemIndexChange={updateLastItemIndex}
-                        accessibilityLabel={translate('sidebarScreen.listOfChatMessages')}
-                        onListLayout={onListLayout}
-                        onCommitLayoutEffect={onCommitLayoutEffect}
-                        onScroll={trackVerticalScrolling}
-                        onScrollBeginDrag={onListScrollBeginDrag}
-                        onContentSizeChange={onListContentSizeChange}
-                        onViewableItemsChanged={onViewableItemsChanged}
-                        onEndReached={onEndReached}
-                        onStartReached={onStartReached}
-                        // 20px between the report header and the first row of content, which is the report field inputs when the report has fields.
-                        contentContainerStyle={[styles.pt5, shouldReserveBulkActionBarSpace && styles.bulkActionBarListSpacing]}
-                        isLoadingInitialActions={isInitialReportLoadPending}
-                        /* This list is not inverted, so the footer is the bottom of the message feed —
-                           the same position the indicator occupies in ReportActionsList. */
-                        listFooterComponent={<ConciergeThinkingMessage reportID={report.reportID} />}
-                    />
+                    <MiniReportActionContextMenuHost>
+                        <MoneyRequestReportTransactionList
+                            report={reportStable}
+                            onLayout={onLayout}
+                            transactions={transactions}
+                            newTransactions={newTransactions}
+                            hasPendingDeletionTransaction={hasPendingDeletionTransaction}
+                            reportActions={reportActions}
+                            policy={policy}
+                            hasComments={visibleReportActions.length > 0}
+                            isLoadingInitialReportActions={showReportActionsLoadingState}
+                            visibleReportActions={displayReportActions}
+                            renderReportAction={renderReportAction}
+                            reportActionsExtraData={reportActionsExtraData}
+                            linkedReportActionID={linkedReportActionID}
+                            focusRequestedReportActionID={focusRequestedReportActionID}
+                            listRef={listRef}
+                            onLastItemIndexChange={updateLastItemIndex}
+                            accessibilityLabel={translate('sidebarScreen.listOfChatMessages')}
+                            onListLayout={onListLayout}
+                            onCommitLayoutEffect={onCommitLayoutEffect}
+                            onScroll={trackVerticalScrolling}
+                            onScrollBeginDrag={onListScrollBeginDrag}
+                            onContentSizeChange={onListContentSizeChange}
+                            onViewableItemsChanged={onViewableItemsChanged}
+                            onEndReached={onEndReached}
+                            onStartReached={onStartReached}
+                            // 20px between the report header and the first row of content, which is the report field inputs when the report has fields.
+                            contentContainerStyle={[styles.pt5, shouldReserveBulkActionBarSpace && styles.bulkActionBarListSpacing]}
+                            isLoadingInitialActions={isInitialReportLoadPending}
+                            /* This list is not inverted, so the footer is the bottom of the message feed —
+                               the same position the indicator occupies in ReportActionsList. */
+                            listFooterComponent={
+                                <>
+                                    <ConciergeThinkingMessage reportID={report.reportID} />
+                                    {/* The list renders its footer after the rows, so the hover menus paint above the rows and scroll with them */}
+                                    <MiniReportActionContextMenuHostTarget />
+                                </>
+                            }
+                        />
+                    </MiniReportActionContextMenuHost>
                 )}
             </View>
             {!shouldUseNarrowLayout && selectionToolbar}

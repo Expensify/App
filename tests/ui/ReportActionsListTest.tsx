@@ -1,6 +1,7 @@
 import {act, fireEvent, render, screen, waitFor} from '@testing-library/react-native';
 
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
+import ReportActionsSkeletonView from '@components/ReportActionsSkeletonView';
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import {useIsReportLoadPending} from '@hooks/useInFlightRequests';
@@ -222,6 +223,15 @@ const mockInvertedFlashList: jest.MockedFunction<(props: MockInvertedFlashListPr
 /** Returns the report actions the body fed into the (mocked) inverted list on its latest render. */
 const getCapturedVisibleActions = (): OnyxTypes.ReportAction[] | undefined => mockInvertedFlashList.mock.calls.at(-1)?.at(0)?.data;
 const getCapturedListProps = (): MockInvertedFlashListProps | undefined => mockInvertedFlashList.mock.calls.at(-1)?.at(0);
+
+/** Whether the list footer shows the history skeleton. The footer itself always renders, because it also holds the hover menu host. */
+const hasHistorySkeletonInFooter = (): boolean => {
+    const footer = getCapturedListProps()?.ListFooterComponent;
+    if (!React.isValidElement<{children?: React.ReactNode}>(footer)) {
+        return false;
+    }
+    return React.Children.toArray(footer.props.children).some((child) => React.isValidElement(child) && child.type === ReportActionsSkeletonView);
+};
 
 const findRenderedElement = <Props,>(node: React.ReactNode, type: React.ElementType): {props: Props} | undefined => {
     if (!jest.isMockFunction(type)) {
@@ -1311,14 +1321,14 @@ describe('ReportActionsList (body)', () => {
                 </ReportActionsSkeletonGuard>
             );
             const view = render(renderList());
-            expect(getCapturedListProps()?.ListFooterComponent).toBeDefined();
+            expect(hasHistorySkeletonInFooter()).toBe(true);
 
             // When the connection returns while OpenReport is still loading
             isOffline = false;
             view.rerender(renderList());
 
             // Then the skeleton keeps the space of the missing history, so removing it cannot move the messages being read
-            expect(getCapturedListProps()?.ListFooterComponent).toBeDefined();
+            expect(hasHistorySkeletonInFooter()).toBe(true);
 
             // When OpenReport finishes and stores pages that have older actions on the server
             isReportLoadPending = false;
@@ -1326,14 +1336,14 @@ describe('ReportActionsList (body)', () => {
             view.rerender(renderList());
 
             // Then the skeleton still holds the space until those older actions load
-            expect(getCapturedListProps()?.ListFooterComponent).toBeDefined();
+            expect(hasHistorySkeletonInFooter()).toBe(true);
 
             // When the oldest page has loaded
             hasOlderActions = false;
             view.rerender(renderList());
 
             // Then there is no missing history left to hold space for
-            expect(getCapturedListProps()?.ListFooterComponent).toBeUndefined();
+            expect(hasHistorySkeletonInFooter()).toBe(false);
         });
 
         it('tells the list that OpenReport has finished when it finished while the skeleton showed', () => {
@@ -1408,7 +1418,7 @@ describe('ReportActionsList (body)', () => {
             );
 
             // Then online pagination keeps its existing behavior without a placeholder above the messages
-            expect(getCapturedListProps()?.ListFooterComponent).toBeUndefined();
+            expect(hasHistorySkeletonInFooter()).toBe(false);
         });
 
         it('derives a true report pending value for the initial skeleton decision', () => {
