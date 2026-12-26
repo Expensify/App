@@ -6,6 +6,7 @@ import EmojiPicker from './components/EmojiPicker/EmojiPicker';
 import ExpenseAddedGrowl from './components/ExpenseAddedGrowl';
 import GrowlNotification from './components/GrowlNotification';
 import LazyModalSlot from './components/LazyModalSlot';
+import ReportTitleUpdateGrowl from './components/ReportTitleUpdateGrowl';
 import useIsAuthenticated from './hooks/useIsAuthenticated';
 import * as EmojiPickerAction from './libs/actions/EmojiPickerAction';
 import {growlRef} from './libs/Growl';
@@ -54,6 +55,7 @@ function GlobalModals() {
         <>
             <GrowlNotification ref={growlRef} />
             {isAuthenticated && <ExpenseAddedGrowl />}
+            {isAuthenticated && <ReportTitleUpdateGrowl />}
             <DelegateNoAccessModalProvider>
                 {shouldRenderContextMenu && (
                     <LazyModalSlot>

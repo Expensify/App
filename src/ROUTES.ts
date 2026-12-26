@@ -1964,8 +1964,8 @@ const DYNAMIC_ROUTES = {
             SCREENS.SEARCH.ROOT,
             SCREENS.WORKSPACE.ROOMS,
         ],
-        getRoute: (reportID: string) => getUrlWithParams('details', {reportID}),
-        queryParams: ['reportID'],
+        getRoute: (reportID?: string, shouldFocusTitle?: boolean) => getUrlWithParams('details', {reportID, shouldFocusTitle: shouldFocusTitle ? 'true' : undefined}),
+        queryParams: ['reportID', 'shouldFocusTitle'],
     },
     REPORT_PARTICIPANTS: {
         path: 'participants',
