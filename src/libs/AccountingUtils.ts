@@ -4,7 +4,7 @@ import CONST from '@src/CONST';
 import type {Policy} from '@src/types/onyx';
 import type Beta from '@src/types/onyx/Beta';
 import type {OnboardingAccountingConnector} from '@src/types/onyx/OnboardingAccountingDraft';
-import type {ConnectionName, PolicyConnectionName} from '@src/types/onyx/Policy';
+import type {ConnectionName, PolicyConnectionName, PolicyConnectionsFields} from '@src/types/onyx/Policy';
 
 import type {OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
@@ -121,7 +121,7 @@ function getRouteParamForConnection(connectionName: ConnectionName) {
     return NAME_ROUTE_MAPPING[connectionName];
 }
 
-function getExportLabelForConnection(connectionName: ConnectionName, policy?: OnyxEntry<Policy>): string {
+function getExportLabelForConnection(connectionName: ConnectionName, policy?: OnyxEntry<PolicyConnectionsFields>): string {
     if (connectionName === CONST.POLICY.CONNECTIONS.NAME.QBO && isIntuitEnterpriseSuiteConnection(policy)) {
         return CONST.EXPORT_LABELS.INTUIT_ENTERPRISE_SUITE;
     }
@@ -132,7 +132,7 @@ function getConnectionNameFromExportLabel(label: string): ConnectionName | undef
     return CONNECTION_NAME_BY_EXPORT_LABEL.get(label.toLowerCase());
 }
 
-function getExportLabelsForConnection(connectionName: ConnectionName, policies: Array<OnyxEntry<Policy>>): string[] {
+function getExportLabelsForConnection(connectionName: ConnectionName, policies: Array<OnyxEntry<PolicyConnectionsFields>>): string[] {
     const connectionPolicies = policies.filter((policy) => !!policy?.connections?.[connectionName]);
     if (connectionPolicies.length === 0) {
         return [getExportLabelForConnection(connectionName)];
@@ -140,7 +140,7 @@ function getExportLabelsForConnection(connectionName: ConnectionName, policies: 
     return [...new Set(connectionPolicies.map((policy) => getExportLabelForConnection(connectionName, policy)))];
 }
 
-function isIntuitEnterpriseSuiteConnection(policy: OnyxEntry<Policy>): boolean {
+function isIntuitEnterpriseSuiteConnection(policy: OnyxEntry<PolicyConnectionsFields>): boolean {
     return !!policy?.connections?.quickbooksOnline?.config?.credentials?.scope?.includes(CONST.POLICY.CONNECTIONS.INTUIT_ENTERPRISE_SUITE_SCOPE);
 }
 

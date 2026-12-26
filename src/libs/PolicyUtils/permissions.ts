@@ -16,6 +16,12 @@ import {isArchivedPolicy, isControlPolicy, isGroupPolicy, isSubmitPolicy} from '
 type PolicyFeature = ValueOf<typeof CONST.POLICY.POLICY_FEATURE>;
 type PolicyFeatureAccess = ValueOf<typeof CONST.POLICY.POLICY_FEATURE_ACCESS>;
 
+/** The workspace fields that decide the user's role: `role`, or, when it is missing or the caller skips it, the role in the `employeeList` entry for the given login */
+type PolicyRoleFields = Pick<Policy, 'role' | 'employeeList'>;
+
+/** The role fields plus the company card and Expensify Card flags, which decide whether the user is a workspace or card admin of a workspace that has a card product enabled */
+type CardAdminPolicyFields = PolicyRoleFields & Pick<Policy, 'areCompanyCardsEnabled' | 'areExpensifyCardsEnabled'>;
+
 type WorkspaceLeaveRestrictions = {
     isRestrictedToPreferredPolicy: boolean;
     preferredPolicyID: string | undefined;
@@ -28,7 +34,7 @@ type WorkspaceLeaveRestrictions = {
  * `policy.role`. When `login` belongs to somebody other than the current user you must pass
  * `shouldCheckGlobalPolicyRole = false`, otherwise the `login` argument is silently ignored.
  */
-const isPolicyAdmin = (policy: OnyxInputOrEntry<Policy>, login?: string, shouldCheckGlobalPolicyRole = true): boolean =>
+const isPolicyAdmin = (policy: OnyxInputOrEntry<PolicyRoleFields>, login?: string, shouldCheckGlobalPolicyRole = true): boolean =>
     getPolicyRole(policy, login, shouldCheckGlobalPolicyRole) === CONST.POLICY.ROLE.ADMIN;
 
 /**
@@ -284,7 +290,7 @@ function canMemberManageMemberWithRole(policy: OnyxInputOrEntry<Policy>, login: 
     return isSubmitPolicy(policy) && canMemberWrite(policy, login, CONST.POLICY.POLICY_FEATURE.MEMBERS) && role === CONST.POLICY.ROLE.EDITOR;
 }
 
-function getPolicyRole(policy: OnyxInputOrEntry<Policy>, currentUserLogin?: string, shouldCheckGlobalPolicyRole = true): string | undefined {
+function getPolicyRole(policy: OnyxInputOrEntry<PolicyRoleFields>, currentUserLogin?: string, shouldCheckGlobalPolicyRole = true): string | undefined {
     if (shouldCheckGlobalPolicyRole && policy?.role) {
         return policy.role;
     }
@@ -437,7 +443,7 @@ const isPolicyGuest = (policy: OnyxInputOrEntry<Policy>, currentUserLogin?: stri
 /**
  * Checks if the current user is a workspace or card admin of the policy and the policy has a card product enabled.
  */
-const isAdminOfCardEnabledPolicy = (policy: OnyxInputOrEntry<Policy>, login?: string): boolean =>
+const isAdminOfCardEnabledPolicy = (policy: OnyxInputOrEntry<CardAdminPolicyFields>, login?: string): boolean =>
     (isPolicyAdmin(policy, login) || getPolicyRole(policy, login) === CONST.POLICY.ROLE.CARD_ADMIN) && (!!policy?.areCompanyCardsEnabled || !!policy?.areExpensifyCardsEnabled);
 
 const isPolicyEmployee = (policyID: string | undefined, policy: OnyxEntry<Policy>): boolean => {
@@ -509,4 +515,4 @@ export {
     canSetInvitedMembersCategoryVisibility,
 };
 
-export type {PolicyFeature, PolicyFeatureAccess};
+export type {CardAdminPolicyFields, PolicyFeature, PolicyFeatureAccess};

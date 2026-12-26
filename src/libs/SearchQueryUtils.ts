@@ -49,6 +49,7 @@ import type {
     SearchAdvancedFiltersKey,
 } from '@src/types/form/SearchAdvancedFiltersForm';
 import type * as OnyxTypes from '@src/types/onyx';
+import type {PolicyConnectionsFields} from '@src/types/onyx/Policy';
 import type {SearchDataTypes, SearchResultDataType, SearchResultsInfo} from '@src/types/onyx/SearchResults';
 
 import type {Locale as DateFnsLocale} from 'date-fns';
@@ -124,6 +125,8 @@ type NavigationRouteLike = {
  * from a tab navigator with no Search state at all, which returns no resolution so the walk keeps going.
  */
 type TabNavigatorSearchResolution = {params: SearchRootParams | undefined};
+
+type PolicyNameAndID = Pick<OnyxTypes.Policy, 'id' | 'name'>;
 
 // This map contains chars that match each operator
 const operatorToCharMap = {
@@ -1036,7 +1039,7 @@ function getEffectiveSortBy(queryJSON: SearchQueryJSON | undefined): SearchSortB
  * Resolves a typed workspace name to its ID. Names are not unique, so an ambiguous one is left alone rather than
  * guessing which workspace was meant.
  */
-function resolvePolicyIDFromName(value: string, policies: OnyxCollection<OnyxTypes.Policy>) {
+function resolvePolicyIDFromName(value: string, policies: OnyxCollection<PolicyNameAndID>) {
     if (policies?.[`${ONYXKEYS.COLLECTION.POLICY}${value}`]) {
         return value;
     }
@@ -2032,7 +2035,7 @@ function buildQueryStringFromFilterFormValues(filterValues: Partial<SearchAdvanc
     return filtersString.filter(Boolean).join(' ').trim();
 }
 
-function isPolicyCollection(key: OnyxCollectionKey, data: unknown): data is OnyxCollection<OnyxTypes.Policy> {
+function isPolicyCollection(key: OnyxCollectionKey, data: unknown): data is OnyxCollection<PolicyNameAndID> {
     if (key !== ONYXKEYS.COLLECTION.POLICY) {
         return false;
     }
@@ -2091,12 +2094,8 @@ function getAllPolicyValuesMap<T extends OnyxCollectionKey>(
     }, {});
 }
 
-/**
- * Returns a set of connected integration names for the given policies.
- * @param policies - Collection of policies to get connected integrations.
- * @param policyIDs - Policy IDs to filter by. When provided, only integrations from these policies are included.
- */
-function getConnectedIntegrationNamesForPolicies(policies: OnyxCollection<OnyxTypes.Policy> | undefined, policyID: Filter | undefined): Set<string> {
+/** Returns the connected integration names of the workspaces that match the optional filter. */
+function getConnectedIntegrationNamesForPolicies(policies: OnyxCollection<PolicyNameAndID & PolicyConnectionsFields> | undefined, policyID: Filter | undefined): Set<string> {
     if (!policies) {
         return new Set();
     }

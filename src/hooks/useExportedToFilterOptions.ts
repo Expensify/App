@@ -18,15 +18,17 @@ type UseExportedToFilterDataResult = {
     connectedIntegrationNames: Set<string>;
 };
 
+type ExportedToPolicy = Pick<Policy, 'id' | 'name' | 'connections' | 'outputCurrency' | 'role' | 'areCompanyCardsEnabled' | 'areExpensifyCardsEnabled'>;
+
 /**
  * Extracts only the fields needed for exported-to filter options from each policy.
  * This prevents re-renders when unrelated policy fields change (e.g., employeeList, taxRates).
  */
-function exportedToPoliciesSelector(policies: OnyxCollection<Policy>): OnyxCollection<Policy> {
+function exportedToPoliciesSelector(policies: OnyxCollection<Policy>): OnyxCollection<ExportedToPolicy> {
     if (!policies) {
         return policies;
     }
-    const result: OnyxCollection<Policy> = {};
+    const result: OnyxCollection<ExportedToPolicy> = {};
     for (const [key, policy] of Object.entries(policies)) {
         if (!policy) {
             continue;
@@ -39,7 +41,7 @@ function exportedToPoliciesSelector(policies: OnyxCollection<Policy>): OnyxColle
             role: policy.role,
             areCompanyCardsEnabled: policy.areCompanyCardsEnabled,
             areExpensifyCardsEnabled: policy.areExpensifyCardsEnabled,
-        } as Policy;
+        };
     }
     return result;
 }
