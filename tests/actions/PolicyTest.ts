@@ -70,6 +70,16 @@ const TEST_DISPLAY_NAME = 'Esh Gupta';
 const TEST_NON_PUBLIC_DOMAIN_EMAIL = 'esh@example.com';
 const TEST_SMS_DOMAIN_EMAIL = 'esh@expensify.sms';
 
+const emptyIOUExpenseData = {
+    policyCategories: undefined,
+    policyTagList: undefined,
+    transactionViolations: undefined,
+    reportActions: undefined,
+    getCurrencySymbol: TestHelper.getCurrencySymbolLocal,
+    getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal,
+    isVendorMatchingBetaEnabled: false,
+};
+
 function requireCallArgument(call: unknown, index: number): unknown {
     if (!Array.isArray(call) || !(index in call)) {
         throw new Error(`Expected API call argument ${index}`);
@@ -10430,9 +10440,10 @@ describe('actions/Policy', () => {
                 localeTranslate: TestHelper.translateLocal,
                 reportActionsList: {},
                 doesEmployeePersonalDetailExist: false,
-                getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal,
                 reportTransactions: [],
                 hasOwnedPaidPolicy: false,
+                rules: undefined,
+                expenseData: emptyIOUExpenseData,
             });
             await waitForBatchedUpdates();
 
@@ -10515,9 +10526,10 @@ describe('actions/Policy', () => {
                 localeTranslate: TestHelper.translateLocal,
                 reportActionsList: {},
                 doesEmployeePersonalDetailExist: false,
-                getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal,
                 reportTransactions: [],
                 hasOwnedPaidPolicy: false,
+                rules: undefined,
+                expenseData: emptyIOUExpenseData,
             });
             await waitForBatchedUpdates();
 
@@ -10573,9 +10585,10 @@ describe('actions/Policy', () => {
                 localeTranslate: TestHelper.translateLocal,
                 reportActionsList: {},
                 doesEmployeePersonalDetailExist: false,
-                getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal,
                 reportTransactions: [],
                 hasOwnedPaidPolicy,
+                rules: undefined,
+                expenseData: emptyIOUExpenseData,
                 currentUserDisplayName: undefined,
             });
             await waitForBatchedUpdates();
@@ -10610,9 +10623,10 @@ describe('actions/Policy', () => {
                 localeTranslate: TestHelper.translateLocal,
                 reportActionsList: {},
                 doesEmployeePersonalDetailExist: false,
-                getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal,
                 reportTransactions: [],
                 hasOwnedPaidPolicy: false,
+                rules: undefined,
+                expenseData: emptyIOUExpenseData,
             });
             expect(result).toBeUndefined();
         });
@@ -10671,9 +10685,10 @@ describe('actions/Policy', () => {
                 localeTranslate: TestHelper.translateLocal,
                 reportActionsList,
                 doesEmployeePersonalDetailExist: true,
-                getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal,
                 reportTransactions: [],
                 hasOwnedPaidPolicy: false,
+                rules: undefined,
+                expenseData: emptyIOUExpenseData,
             });
 
             // Verify the function returns a valid result (not undefined)
@@ -10728,9 +10743,10 @@ describe('actions/Policy', () => {
                 localeTranslate: TestHelper.translateLocal,
                 reportActionsList: {},
                 doesEmployeePersonalDetailExist: false,
-                getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal,
                 reportTransactions: [],
                 hasOwnedPaidPolicy: false,
+                rules: undefined,
+                expenseData: emptyIOUExpenseData,
             });
             await waitForBatchedUpdates();
 
@@ -10806,9 +10822,10 @@ describe('actions/Policy', () => {
                 localeTranslate: TestHelper.translateLocal,
                 reportActionsList: {},
                 doesEmployeePersonalDetailExist: false,
-                getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal,
                 reportTransactions: [transaction],
                 hasOwnedPaidPolicy: false,
+                rules: undefined,
+                expenseData: emptyIOUExpenseData,
             });
             await waitForBatchedUpdates();
 
@@ -10850,6 +10867,169 @@ describe('actions/Policy', () => {
 
             // And the Total rendered for the converted report is positive rather than -$50.00
             expect(ReportUtils.getMoneyRequestSpendBreakdown(optimisticReport).totalDisplaySpend).toBe(5000);
+        });
+
+        describe('with a P2P distance expense', () => {
+            const reportID = 'iouDistanceReport';
+            const transactionID = 'iouDistanceTransaction';
+            const ownerLogin = 'iou-distance-owner@example.com';
+            const distanceInMiles = 10;
+            const defaultRate = CONST.CUSTOM_UNITS.MILEAGE_IRS_RATE * CONST.POLICY.CUSTOM_UNIT_RATE_BASE_OFFSET;
+            const iouAction: ReportAction = {
+                reportActionID: 'iouDistanceAction',
+                actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                actorAccountID: 1,
+                created: '2026-03-15 00:00:00.000',
+                originalMessage: {IOUTransactionID: transactionID, type: CONST.IOU.REPORT_ACTION_TYPE.CREATE, amount: 500, currency: CONST.CURRENCY.USD},
+            };
+
+            async function createWorkspaceFromDistanceIOU(p2pRate: number) {
+                const transaction: Transaction = {
+                    transactionID,
+                    reportID,
+                    created: '2026-03-15',
+                    amount: p2pRate * distanceInMiles,
+                    currency: CONST.CURRENCY.USD,
+                    merchant: `${distanceInMiles}.00 mi @ $${p2pRate / 100} / mi`,
+                    reimbursable: true,
+                    iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE_MANUAL,
+                    comment: {
+                        type: CONST.TRANSACTION.TYPE.CUSTOM_UNIT,
+                        customUnit: {
+                            name: CONST.CUSTOM_UNITS.NAME_DISTANCE,
+                            customUnitRateID: CONST.CUSTOM_UNITS.FAKE_P2P_ID,
+                            defaultP2PRate: p2pRate,
+                            quantity: distanceInMiles,
+                            distanceUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES,
+                        },
+                    },
+                };
+                const iouReport: Report = {
+                    ...createRandomReport(1, undefined),
+                    reportID,
+                    chatReportID: 'iouDistanceChat',
+                    type: CONST.REPORT.TYPE.IOU,
+                    policyID: 'oldPolicyID',
+                    currency: CONST.CURRENCY.USD,
+                    total: transaction.amount,
+                    unheldTotal: transaction.amount,
+                    transactionCount: 1,
+                    ownerAccountID: 1,
+                    managerID: ESH_ACCOUNT_ID,
+                };
+                const reportActions = {[iouAction.reportActionID]: iouAction};
+                await Promise.all([
+                    Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, iouReport),
+                    Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`, reportActions),
+                    Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, transaction),
+                ]);
+                await waitForBatchedUpdates();
+                const apiWriteSpy = jest.spyOn(APIModule, 'write');
+                mockFetch.pause();
+
+                Policy.createWorkspaceFromIOUPayment({
+                    iouReport,
+                    reportPreviewAction: undefined,
+                    currentUserAccountID: ESH_ACCOUNT_ID,
+                    currentUserEmail: ESH_EMAIL,
+                    currentUserDisplayName: undefined,
+                    iouReportOwnerEmail: ownerLogin,
+                    currentUserLocalCurrency: CONST.CURRENCY.USD,
+                    lastWorkspaceNumber: undefined,
+                    localeTranslate: TestHelper.translateLocal,
+                    reportActionsList: {},
+                    doesEmployeePersonalDetailExist: false,
+                    reportTransactions: [transaction],
+                    hasOwnedPaidPolicy: false,
+                    rules: undefined,
+                    expenseData: {...emptyIOUExpenseData, reportActions},
+                });
+                await waitForBatchedUpdates();
+
+                const call = apiWriteSpy.mock.calls.find(([command]) => command === WRITE_COMMANDS.CREATE_WORKSPACE_FROM_IOU_PAYMENT);
+                apiWriteSpy.mockRestore();
+                const params = requireRecord(requireCallArgument(call, 1));
+                const distanceRateUpdatedReportActionID = readProperty(params, 'distanceRateUpdatedReportActionID');
+                const threadMap = parseJSONRecord(readProperty(params, 'transactionIDToReportActionAndThreadData'));
+                return {transaction, distanceRateUpdatedReportActionID, threadEntry: readProperty(threadMap, transactionID)};
+            }
+
+            // Each test pauses the request, so it is sent before the next test's request queues behind it.
+            afterEach(async () => {
+                mockFetch.succeed();
+                await mockFetch.resume();
+            });
+
+            it('reprices the expense onto the new workspace default rate and sends the optimistic action IDs', async () => {
+                // Given an IOU distance expense on a $0.50 P2P rate, which the new workspace's default rate doesn't match
+                // When the payer pays the IOU by creating a new workspace
+                const {distanceRateUpdatedReportActionID, threadEntry} = await createWorkspaceFromDistanceIOU(50);
+
+                // Then the expense moves to the default rate with its new price, and the report total includes it
+                const repricedAmount = -defaultRate * distanceInMiles;
+                const updatedTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`);
+                expect(updatedTransaction?.comment?.customUnit?.customUnitRateID).not.toBe(CONST.CUSTOM_UNITS.FAKE_P2P_ID);
+                expect(updatedTransaction?.comment?.customUnit?.defaultP2PRate).toBeUndefined();
+                expect(updatedTransaction?.modifiedAmount).toBe(repricedAmount);
+                expect(updatedTransaction?.modifiedCurrency).toBe(CONST.CURRENCY.USD);
+                expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`))?.total).toBe(repricedAmount);
+
+                // And Concierge explains the new rate on the report, with the action ID sent in the request
+                const reportActions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`);
+                expect(typeof distanceRateUpdatedReportActionID).toBe('string');
+                expect(reportActions?.[String(distanceRateUpdatedReportActionID)]?.actionName).toBe(CONST.REPORT.ACTIONS.TYPE.CONCIERGE_AUTO_SELECT_DISTANCE_RATE);
+
+                // And the expense thread, which didn't exist yet, is created with the Concierge price change, and its IDs are sent in the request
+                const transactionThreadReportID = requireStringProperty(threadEntry, 'transactionThreadReportID');
+                expect(readProperty(threadEntry, 'transactionThreadCreatedReportActionID')).toEqual(expect.any(String));
+                const threadActions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${transactionThreadReportID}`);
+                expect(threadActions?.[requireStringProperty(threadEntry, 'modifiedExpenseReportActionID')]?.actionName).toBe(CONST.REPORT.ACTIONS.TYPE.MODIFIED_EXPENSE);
+
+                // And the expense's violations are recalculated for the new workspace, which requires categories
+                expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transactionID}`)).toEqual(
+                    expect.arrayContaining([expect.objectContaining({name: CONST.VIOLATIONS.MISSING_CATEGORY})]),
+                );
+            });
+
+            it('keeps the price of an expense whose P2P rate matches the default rate and sends no Concierge action IDs', async () => {
+                // Given an IOU distance expense whose P2P rate equals the new workspace's default rate
+                // When the payer pays the IOU by creating a new workspace
+                const {transaction, distanceRateUpdatedReportActionID, threadEntry} = await createWorkspaceFromDistanceIOU(defaultRate);
+
+                // Then the expense keeps its price and the report keeps its total
+                const updatedTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`);
+                expect(updatedTransaction?.amount).toBe(-transaction.amount);
+                expect(updatedTransaction?.modifiedMerchant).toBeUndefined();
+                expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`))?.total).toBe(-transaction.amount);
+
+                // And the request has no IDs, because a matching rate gets no Concierge messages
+                expect(distanceRateUpdatedReportActionID).toBeUndefined();
+                expect(threadEntry).toBeUndefined();
+            });
+
+            it('restores the IOU expense, its total and removes the new thread and Concierge action when the request fails', async () => {
+                // Given an IOU distance expense that is repriced when the payer creates a new workspace
+                const {transaction, distanceRateUpdatedReportActionID, threadEntry} = await createWorkspaceFromDistanceIOU(50);
+                const transactionThreadReportID = requireStringProperty(threadEntry, 'transactionThreadReportID');
+
+                // When the server rejects the request
+                mockFetch.fail();
+                await mockFetch.resume();
+                await waitForBatchedUpdates();
+
+                // Then the expense is back on its P2P rate with its positive IOU amount and no repriced fields
+                const restoredTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`);
+                expect(restoredTransaction?.amount).toBe(transaction.amount);
+                expect(restoredTransaction?.comment?.customUnit).toEqual(transaction.comment?.customUnit);
+                expect(restoredTransaction?.modifiedMerchant).toBeUndefined();
+                expect(restoredTransaction?.transactionThreadReportID).toBeUndefined();
+
+                // And the IOU total is restored, while the new thread and the Concierge action are removed
+                expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`))?.total).toBe(transaction.amount);
+                expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${transactionThreadReportID}`)).toBeUndefined();
+                const reportActions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`);
+                expect(reportActions?.[String(distanceRateUpdatedReportActionID)]).toBeUndefined();
+            });
         });
     });
 
