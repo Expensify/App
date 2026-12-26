@@ -5875,6 +5875,7 @@ describe('actions/IOU/ReportWorkflow', () => {
                     expect(updatedReport?.managerID).toBe(adminAccountID);
 
                     const previewAction = getReportPreviewAction({
+                        managerLogin: undefined,
                         isReportArchived: false,
                         currentUserAccountID: managerAccountID,
                         currentUserLogin: managerEmail,

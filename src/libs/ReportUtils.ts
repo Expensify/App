@@ -2814,7 +2814,12 @@ function getChildReportNotificationPreference(reportAction: OnyxInputOrEntry<Rep
     return isActionCreator(reportAction) ? CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS : CONST.REPORT.NOTIFICATION_PREFERENCE.HIDDEN;
 }
 
-function canAddOrDeleteTransactions(moneyRequestReport: OnyxEntry<Report>, rules: OnyxCollection<Rule>, isReportArchived = false): boolean {
+function canAddOrDeleteTransactions(
+    moneyRequestReport: OnyxEntry<Report>,
+    moneyRequestReportManagerLogin: string | undefined,
+    rules: OnyxCollection<Rule>,
+    isReportArchived = false,
+): boolean {
     if (!(isMoneyRequestReport(moneyRequestReport) || isInvoiceReport(moneyRequestReport)) || isReportArchived) {
         return false;
     }
@@ -2832,7 +2837,7 @@ function canAddOrDeleteTransactions(moneyRequestReport: OnyxEntry<Report>, rules
     if (isProcessingReport(moneyRequestReport) && isExpenseReport(moneyRequestReport)) {
         // TODO: Pass reportOwnerLogin in Part 13, once canAddOrDeleteTransactions takes it first.
         // isAwaitingFirstLevelApproval falls back to the personal details store until then. See https://github.com/Expensify/App/issues/66413.
-        return isAwaitingFirstLevelApproval(moneyRequestReport, rules, undefined, undefined);
+        return isAwaitingFirstLevelApproval(moneyRequestReport, rules, undefined, moneyRequestReportManagerLogin);
     }
 
     if (isReportApproved({report: moneyRequestReport}) || isClosedReport(moneyRequestReport) || isSettled(moneyRequestReport?.reportID)) {
@@ -2855,6 +2860,7 @@ function canAddOrDeleteTransactions(moneyRequestReport: OnyxEntry<Report>, rules
  */
 function canAddTransaction(
     moneyRequestReport: OnyxEntry<Report>,
+    moneyRequestReportManagerLogin: string | undefined,
     rules: OnyxCollection<Rule>,
     isReportArchived = false,
     isMovingTransaction = false,
@@ -2888,7 +2894,7 @@ function canAddTransaction(
         return false;
     }
 
-    return canAddOrDeleteTransactions(moneyRequestReport, rules, isReportArchived);
+    return canAddOrDeleteTransactions(moneyRequestReport, moneyRequestReportManagerLogin, rules, isReportArchived);
 }
 
 /**
@@ -2897,6 +2903,7 @@ function canAddTransaction(
  */
 function shouldShowAddExpenseAction({
     report,
+    reportManagerLogin,
     reportTransactions,
     isChatReportArchived,
     rules,
@@ -2904,6 +2911,7 @@ function shouldShowAddExpenseAction({
     currentUserAccountID,
 }: {
     report: OnyxEntry<Report>;
+    reportManagerLogin: string | undefined;
     reportTransactions: Transaction[];
     isChatReportArchived: boolean;
     rules: OnyxCollection<Rule>;
@@ -2918,7 +2926,7 @@ function shouldShowAddExpenseAction({
         return false;
     }
 
-    return isExpenseReport(report) && reportTransactions.length === 0 && canAddTransaction(report, rules, false, false, policy, currentUserAccountID);
+    return isExpenseReport(report) && reportTransactions.length === 0 && canAddTransaction(report, reportManagerLogin, rules, false, false, policy, currentUserAccountID);
 }
 
 /**
@@ -2927,8 +2935,8 @@ function shouldShowAddExpenseAction({
  * - report is a non-settled IOU
  * - report is a non-approved IOU
  */
-function canDeleteTransaction(moneyRequestReport: OnyxEntry<Report>, rules: OnyxCollection<Rule>, isReportArchived = false): boolean {
-    return canAddOrDeleteTransactions(moneyRequestReport, rules, isReportArchived);
+function canDeleteTransaction(moneyRequestReport: OnyxEntry<Report>, moneyRequestReportManagerLogin: string | undefined, rules: OnyxCollection<Rule>, isReportArchived = false): boolean {
+    return canAddOrDeleteTransactions(moneyRequestReport, moneyRequestReportManagerLogin, rules, isReportArchived);
 }
 
 /**
@@ -3352,12 +3360,12 @@ function getBadgeFromIOUReport({
     // An empty open report can't be submitted yet, so point the user at adding an expense. This matches the report's "Add expense" button.
     // Only label a chat that is already flagged as needing attention, so this never adds a green dot on its own.
     // With harvesting on, an empty report never sets that flag (see getOutstandingChildRequest), so any dot was caused by another report.
-    // Rules only matter for processing reports, and this only runs for open ones, so none are passed.
+    // Rules and the manager's login only matter for processing reports, and this only runs for open ones, so none are passed.
     if (
         chatReport?.hasOutstandingChildRequest === true &&
         !policy?.harvesting?.enabled &&
         isOpenExpenseReport(iouReport) &&
-        shouldShowAddExpenseAction({report: iouReport, reportTransactions, isChatReportArchived, rules: undefined, policy, currentUserAccountID})
+        shouldShowAddExpenseAction({report: iouReport, reportTransactions, isChatReportArchived, rules: undefined, reportManagerLogin: undefined, policy, currentUserAccountID})
     ) {
         return CONST.REPORT.ACTION_BADGE.ADD;
     }
@@ -3764,7 +3772,7 @@ function canDeleteReportAction(
             if (!isEmptyObject(report) && (isMoneyRequestReport(report) || isInvoiceReport(report))) {
                 // TODO: Pass reportOwnerLogin in Part 12, once canDeleteTransaction takes it first.
                 // isAwaitingFirstLevelApproval falls back to the personal details store until then. See https://github.com/Expensify/App/issues/66413.
-                return canDeleteTransaction(report, rules, isReportArchived) && canCardTransactionBeDeleted;
+                return canDeleteTransaction(report, getLoginByAccountID(report.managerID, personalDetails), rules, isReportArchived) && canCardTransactionBeDeleted;
             }
             if (isTrackExpenseAction(reportAction)) {
                 return canCardTransactionBeDeleted;
@@ -12448,7 +12456,8 @@ function canRequestMoney(report: OnyxEntry<Report>, policy: OnyxEntry<Policy>, o
     }
 
     if (isMoneyRequestReport(report)) {
-        return canAddTransaction(report, rules);
+        // The manager's login isn't passed here yet, so canAddTransaction falls back to the personal details store
+        return canAddTransaction(report, undefined, rules);
     }
 
     // In the case of policy expense chat, users can only submit expenses from their own policy expense chat
@@ -13808,7 +13817,8 @@ function shouldCreateNewMoneyRequestReport(
         !existingIOUReport ||
         isReportPendingDelete(existingIOUReport) ||
         hasIOUWaitingOnCurrentUserBankAccount(chatReport) ||
-        !canAddTransaction(existingIOUReport, rules) ||
+        // The manager's login isn't passed here yet, so canAddTransaction falls back to the personal details store
+        !canAddTransaction(existingIOUReport, undefined, rules) ||
         willScanRequestCreateNewReport(isScanRequest, isASAPSubmitBetaEnabled, action, isFromExistingReport)
     );
 }
@@ -14077,7 +14087,7 @@ function isReportOutstanding(
     const currentRouteParams: unknown = navigationRef.getCurrentRoute()?.params;
     const activeReportID = isRecord(currentRouteParams) && typeof currentRouteParams.reportID === 'string' ? currentRouteParams.reportID : undefined;
     const activeReport = deprecatedAllReports?.[`${ONYXKEYS.COLLECTION.REPORT}${activeReportID}`];
-    if (allowSubmitted || isProcessingReport(activeReport) || canAddTransaction(iouReport, rules, false, false)) {
+    if (allowSubmitted || isProcessingReport(activeReport) || canAddTransaction(iouReport, reportManagerLogin, rules, false, false)) {
         return iouReport.stateNum <= CONST.REPORT.STATE_NUM.SUBMITTED && iouReport.statusNum <= CONST.REPORT.STATE_NUM.SUBMITTED;
     }
     return iouReport.stateNum < CONST.REPORT.STATE_NUM.SUBMITTED && iouReport.statusNum < CONST.REPORT.STATE_NUM.SUBMITTED;

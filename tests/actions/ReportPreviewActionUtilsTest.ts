@@ -89,6 +89,7 @@ describe('getReportPreviewAction', () => {
         const policy = createRandomPolicy(0, CONST.POLICY.TYPE.CORPORATE);
         expect(
             getReportPreviewAction({
+                managerLogin: undefined,
                 isReportArchived: false,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                 currentUserLogin: CURRENT_USER_EMAIL,
@@ -134,6 +135,7 @@ describe('getReportPreviewAction', () => {
 
         expect(
             getReportPreviewAction({
+                managerLogin: undefined,
                 isReportArchived: isReportArchived.current,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                 currentUserLogin: CURRENT_USER_EMAIL,
@@ -181,6 +183,7 @@ describe('getReportPreviewAction', () => {
 
         // When the preview action is resolved
         const previewAction = getReportPreviewAction({
+            managerLogin: undefined,
             isReportArchived: isReportArchived.current,
             currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
             currentUserLogin: CURRENT_USER_EMAIL,
@@ -235,6 +238,7 @@ describe('getReportPreviewAction', () => {
 
         expect(
             getReportPreviewAction({
+                managerLogin: undefined,
                 isReportArchived: isReportArchived.current,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                 currentUserLogin: CURRENT_USER_EMAIL,
@@ -292,6 +296,7 @@ describe('getReportPreviewAction', () => {
 
         // When resolving the preview action, enumerating the rules would fail the test.
         const action = getReportPreviewAction({
+            managerLogin: undefined,
             isReportArchived: false,
             currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
             currentUserLogin: CURRENT_USER_EMAIL,
@@ -345,6 +350,7 @@ describe('getReportPreviewAction', () => {
 
         expect(
             getReportPreviewAction({
+                managerLogin: undefined,
                 isReportArchived: isReportArchived.current,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                 currentUserLogin: CURRENT_USER_EMAIL,
@@ -391,6 +397,7 @@ describe('getReportPreviewAction', () => {
 
         expect(
             getReportPreviewAction({
+                managerLogin: undefined,
                 isReportArchived: isReportArchived.current,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                 currentUserLogin: CURRENT_USER_EMAIL,
@@ -438,6 +445,7 @@ describe('getReportPreviewAction', () => {
 
         expect(
             getReportPreviewAction({
+                managerLogin: undefined,
                 isReportArchived: isReportArchived.current,
                 currentUserAccountID: MANAGER_ACCOUNT_ID,
                 currentUserLogin: MANAGER_EMAIL,
@@ -486,6 +494,7 @@ describe('getReportPreviewAction', () => {
 
         expect(
             getReportPreviewAction({
+                managerLogin: undefined,
                 isReportArchived: isReportArchived.current,
                 currentUserAccountID: ADMIN_ACCOUNT_ID,
                 currentUserLogin: ADMIN_EMAIL,
@@ -532,6 +541,7 @@ describe('getReportPreviewAction', () => {
         const {result: isReportArchived} = renderHook(() => useReportIsArchived(report?.parentReportID));
         expect(
             getReportPreviewAction({
+                managerLogin: undefined,
                 isReportArchived: isReportArchived.current,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                 currentUserLogin: CURRENT_USER_EMAIL,
@@ -578,6 +588,7 @@ describe('getReportPreviewAction', () => {
 
         expect(
             getReportPreviewAction({
+                managerLogin: undefined,
                 isReportArchived: isReportArchived.current,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                 currentUserLogin: CURRENT_USER_EMAIL,
@@ -643,6 +654,7 @@ describe('getReportPreviewAction', () => {
 
         expect(
             getReportPreviewAction({
+                managerLogin: undefined,
                 isReportArchived: isReportArchived.current,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                 currentUserLogin: CURRENT_USER_EMAIL,
@@ -698,6 +710,7 @@ describe('getReportPreviewAction', () => {
 
         expect(
             getReportPreviewAction({
+                managerLogin: undefined,
                 isReportArchived: isReportArchived.current,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                 currentUserLogin: CURRENT_USER_EMAIL,
@@ -751,6 +764,7 @@ describe('getReportPreviewAction', () => {
 
         expect(
             getReportPreviewAction({
+                managerLogin: undefined,
                 isReportArchived: isReportArchived.current,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                 currentUserLogin: CURRENT_USER_EMAIL,
@@ -845,6 +859,7 @@ describe('getReportPreviewAction', () => {
 
             // When the decision uses the full report's transactions and the current approver's visibility rules
             const action = getReportPreviewAction({
+                managerLogin: undefined,
                 isReportArchived: false,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                 currentUserLogin: CURRENT_USER_EMAIL,
@@ -899,6 +914,7 @@ describe('getReportPreviewAction', () => {
             await waitForBatchedUpdatesWithAct();
             expect(
                 getReportPreviewAction({
+                    managerLogin: undefined,
                     isReportArchived: isReportArchived.current,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     currentUserLogin: CURRENT_USER_EMAIL,
@@ -940,6 +956,7 @@ describe('getReportPreviewAction', () => {
 
             expect(
                 getReportPreviewAction({
+                    managerLogin: undefined,
                     isReportArchived: false,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     currentUserLogin: CURRENT_USER_EMAIL,
@@ -982,6 +999,7 @@ describe('getReportPreviewAction', () => {
 
             expect(
                 getReportPreviewAction({
+                    managerLogin: undefined,
                     isReportArchived: false,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     currentUserLogin: CURRENT_USER_EMAIL,
@@ -1028,6 +1046,7 @@ describe('getReportPreviewAction', () => {
             // Then it should be VIEW instead of APPROVE because the expense still needs its missing fields filled in
             expect(
                 getReportPreviewAction({
+                    managerLogin: undefined,
                     isReportArchived: false,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     currentUserLogin: CURRENT_USER_EMAIL,
@@ -1067,6 +1086,7 @@ describe('getReportPreviewAction', () => {
 
             expect(
                 getReportPreviewAction({
+                    managerLogin: undefined,
                     isReportArchived: false,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     currentUserLogin: CURRENT_USER_EMAIL,
@@ -1107,6 +1127,7 @@ describe('getReportPreviewAction', () => {
 
             expect(
                 getReportPreviewAction({
+                    managerLogin: undefined,
                     isReportArchived: false,
                     currentUserAccountID: approverAccountID,
                     currentUserLogin: 'approver@mail.com',
@@ -1151,6 +1172,7 @@ describe('getReportPreviewAction', () => {
         await waitForBatchedUpdatesWithAct();
         expect(
             getReportPreviewAction({
+                managerLogin: undefined,
                 isReportArchived: isReportArchived.current,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                 currentUserLogin: CURRENT_USER_EMAIL,
@@ -1189,6 +1211,7 @@ describe('getReportPreviewAction', () => {
         await waitForBatchedUpdatesWithAct();
         expect(
             getReportPreviewAction({
+                managerLogin: undefined,
                 isReportArchived: isReportArchived.current,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                 currentUserLogin: CURRENT_USER_EMAIL,
@@ -1238,6 +1261,7 @@ describe('getReportPreviewAction', () => {
         await waitForBatchedUpdatesWithAct();
         expect(
             getReportPreviewAction({
+                managerLogin: undefined,
                 isReportArchived: isReportArchived.current,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                 currentUserLogin: CURRENT_USER_EMAIL,
@@ -1308,6 +1332,7 @@ describe('getReportPreviewAction', () => {
         expect(isPayer(CURRENT_USER_ACCOUNT_ID, CURRENT_USER_EMAIL, report, {}, policy, false)).toBe(false);
         expect(
             getReportPreviewAction({
+                managerLogin: undefined,
                 isReportArchived: isReportArchived.current,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                 currentUserLogin: CURRENT_USER_EMAIL,
@@ -1332,6 +1357,7 @@ describe('getReportPreviewAction', () => {
         await waitForBatchedUpdatesWithAct();
         expect(
             getReportPreviewAction({
+                managerLogin: undefined,
                 isReportArchived: isReportArchived.current,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                 currentUserLogin: CURRENT_USER_EMAIL,
@@ -1383,6 +1409,7 @@ describe('getReportPreviewAction', () => {
         try {
             expect(
                 getReportPreviewAction({
+                    managerLogin: undefined,
                     isReportArchived: false,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     currentUserLogin: CURRENT_USER_EMAIL,
@@ -1429,6 +1456,7 @@ describe('getReportPreviewAction', () => {
         // Then PAY is shown so the report can be closed out by marking it as paid, matching Expensify Classic
         expect(
             getReportPreviewAction({
+                managerLogin: undefined,
                 isReportArchived: false,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                 currentUserLogin: CURRENT_USER_EMAIL,
@@ -1471,6 +1499,7 @@ describe('getReportPreviewAction', () => {
         await waitForBatchedUpdatesWithAct();
         expect(
             getReportPreviewAction({
+                managerLogin: undefined,
                 isReportArchived: isReportArchived.current,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                 currentUserLogin: CURRENT_USER_EMAIL,
@@ -1519,6 +1548,7 @@ describe('getReportPreviewAction', () => {
         // Then PAY is shown so the report can be marked as paid, matching Expensify Classic
         expect(
             getReportPreviewAction({
+                managerLogin: undefined,
                 isReportArchived: isReportArchived.current,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                 currentUserLogin: CURRENT_USER_EMAIL,
@@ -1563,6 +1593,7 @@ describe('getReportPreviewAction', () => {
         await waitForBatchedUpdatesWithAct();
         expect(
             getReportPreviewAction({
+                managerLogin: undefined,
                 isReportArchived: isReportArchived.current,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                 currentUserLogin: CURRENT_USER_EMAIL,
@@ -1605,6 +1636,7 @@ describe('getReportPreviewAction', () => {
         await waitForBatchedUpdatesWithAct();
         expect(
             getReportPreviewAction({
+                managerLogin: undefined,
                 isReportArchived: isReportArchived.current,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                 currentUserLogin: CURRENT_USER_EMAIL,
@@ -1645,6 +1677,7 @@ describe('getReportPreviewAction', () => {
 
         // When the preview picks its action
         const action = getReportPreviewAction({
+            managerLogin: undefined,
             isReportArchived: false,
             currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
             currentUserLogin: CURRENT_USER_EMAIL,
@@ -1706,6 +1739,7 @@ describe('getReportPreviewAction', () => {
         await waitForBatchedUpdatesWithAct();
         expect(
             getReportPreviewAction({
+                managerLogin: undefined,
                 isReportArchived: isReportArchived.current,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                 currentUserLogin: CURRENT_USER_EMAIL,
@@ -1753,6 +1787,7 @@ describe('getReportPreviewAction', () => {
         await waitForBatchedUpdatesWithAct();
         expect(
             getReportPreviewAction({
+                managerLogin: undefined,
                 isReportArchived: isReportArchived.current,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                 currentUserLogin: CURRENT_USER_EMAIL,
@@ -1795,6 +1830,7 @@ describe('getReportPreviewAction', () => {
         // Then the getReportPreviewAction should return the View action
         expect(
             getReportPreviewAction({
+                managerLogin: undefined,
                 isReportArchived: isChatReportArchived.current,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                 currentUserLogin: CURRENT_USER_EMAIL,
@@ -1832,6 +1868,7 @@ describe('getReportPreviewAction', () => {
         await waitForBatchedUpdatesWithAct();
         expect(
             getReportPreviewAction({
+                managerLogin: undefined,
                 isReportArchived: isReportArchived.current,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                 currentUserLogin: CURRENT_USER_EMAIL,
@@ -1872,6 +1909,7 @@ describe('getReportPreviewAction', () => {
         // Then the preview must not offer a second export
         expect(
             getReportPreviewAction({
+                managerLogin: undefined,
                 isReportArchived: isReportArchived.current,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                 currentUserLogin: CURRENT_USER_EMAIL,
@@ -1911,6 +1949,7 @@ describe('getReportPreviewAction', () => {
 
             // When getReportPreviewAction is called with isDEWSubmitPending = true
             const result = getReportPreviewAction({
+                managerLogin: undefined,
                 isReportArchived: isReportArchived.current,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                 currentUserLogin: '',
@@ -1959,6 +1998,7 @@ describe('getReportPreviewAction', () => {
 
             // When getReportPreviewAction is called with isDEWSubmitPending = false (failed, not pending)
             const result = getReportPreviewAction({
+                managerLogin: undefined,
                 isReportArchived: isReportArchived.current,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                 currentUserLogin: '',
@@ -2007,6 +2047,7 @@ describe('getReportPreviewAction', () => {
 
             // When getReportPreviewAction is called with isDEWSubmitPending = false
             const result = getReportPreviewAction({
+                managerLogin: undefined,
                 isReportArchived: isReportArchived.current,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                 currentUserLogin: '',
@@ -2060,6 +2101,7 @@ describe('getReportPreviewAction', () => {
 
             // When getReportPreviewAction is called with reportMetadata indicating DEW approve is pending
             const result = getReportPreviewAction({
+                managerLogin: undefined,
                 isReportArchived: isReportArchived.current,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                 currentUserLogin: CURRENT_USER_EMAIL,
@@ -2108,6 +2150,7 @@ describe('getReportPreviewAction', () => {
 
             // When getReportPreviewAction is called with reportMetadata without pending approve action
             const result = getReportPreviewAction({
+                managerLogin: undefined,
                 isReportArchived: isReportArchived.current,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                 currentUserLogin: CURRENT_USER_EMAIL,
@@ -2156,6 +2199,7 @@ describe('getReportPreviewAction', () => {
         // Then Export is offered right away, so the report is not stuck waiting for a payment that never comes
         expect(
             getReportPreviewAction({
+                managerLogin: undefined,
                 isReportArchived: isReportArchived.current,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                 currentUserLogin: CURRENT_USER_EMAIL,
