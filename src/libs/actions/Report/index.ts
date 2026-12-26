@@ -10438,7 +10438,7 @@ function resolveConciergeDescriptionOptions(
  * Use this when navigating to existing transaction threads that need additional context
  * like policyID, parentReportID, etc. for proper threading and navigation.
  */
-function setOptimisticTransactionThread(reportID?: string, parentReportID?: string, parentReportActionID?: string, policyID?: string) {
+function setOptimisticTransactionThread(reportID?: string, parentReportID?: string, parentReportActionID?: string, policyID?: string, lastVisibleActionCreated?: string) {
     if (!reportID) {
         return;
     }
@@ -10452,9 +10452,9 @@ function setOptimisticTransactionThread(reportID?: string, parentReportID?: stri
         parentReportActionID,
         chatReportID: parentReportID,
         type: CONST.REPORT.TYPE.CHAT,
-        // Add additional fields to ensure complete report structure
-        lastReadTime: DateUtils.getDBTime(),
-        lastVisibleActionCreated: DateUtils.getDBTime(),
+        // Add additional fields to ensure complete report structure. A thread that was not loaded yet gets the time of its expense's action and no read time:
+        // the server takes over the read time that OpenReport sends, so a made-up one marks unread comments as read, and a later last action would make a read report look unread.
+        ...(lastVisibleActionCreated ? {lastVisibleActionCreated} : {lastReadTime: DateUtils.getDBTime(), lastVisibleActionCreated: DateUtils.getDBTime()}),
     });
 }
 

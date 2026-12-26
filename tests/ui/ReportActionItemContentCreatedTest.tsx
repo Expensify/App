@@ -16,13 +16,22 @@ import type * as OnyxTypes from '@src/types/onyx';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
+import createMock from '../utils/createMock';
 import * as LHNTestUtils from '../utils/LHNTestUtils';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 // Only what renders between the expense and its comments matters here, so the expense and the "New" line are stand-ins.
+let mockMoneyRequestViewMountCount = 0;
 jest.mock('@components/ReportActionItem/MoneyRequestView', () => {
     const RN = jest.requireActual<Record<string, React.ComponentType<{testID?: string}>>>('react-native');
-    return () => <RN.View testID="money-request-view" />;
+    const {useEffect} = jest.requireActual<typeof React>('react');
+    function MockMoneyRequestView() {
+        useEffect(() => {
+            mockMoneyRequestViewMountCount += 1;
+        }, []);
+        return <RN.View testID="money-request-view" />;
+    }
+    return MockMoneyRequestView;
 });
 jest.mock('@components/UnreadActionIndicator', () => {
     const RN = jest.requireActual<Record<string, React.ComponentType<{testID?: string}>>>('react-native');
@@ -117,5 +126,37 @@ describe('ReportActionItemContentCreated below an expense', () => {
         // Then there is nothing to head, so neither the heading nor the rule shows
         expect(screen.queryByText('Comments')).not.toBeOnTheScreen();
         expect(screen.queryByTestId('expense-comments-rule')).not.toBeOnTheScreen();
+    });
+
+    it('keeps the expense form when the first load brings the action of its row', async () => {
+        // Given the top of a thread shown before its first load, so its row has no action yet
+        const renderWithAction = (action: OnyxTypes.ReportAction | undefined) => (
+            <OnyxListItemProvider>
+                <LocaleContextProvider>
+                    <ShowContextMenuStateContext.Provider value={{...contextMenuState, action}}>
+                        <ShowContextMenuActionsContext.Provider value={contextMenuActions}>
+                            <ReportActionItemContentCreated
+                                parentReportAction={expenseAction}
+                                transactionID="transaction1"
+                                draftMessage={undefined}
+                                shouldHideThreadDividerLine={false}
+                                hasActionsAfterCreated={false}
+                            />
+                        </ShowContextMenuActionsContext.Provider>
+                    </ShowContextMenuStateContext.Provider>
+                </LocaleContextProvider>
+            </OnyxListItemProvider>
+        );
+        mockMoneyRequestViewMountCount = 0;
+        const {rerender} = render(renderWithAction(undefined));
+        await waitForBatchedUpdatesWithAct();
+        expect(mockMoneyRequestViewMountCount).toBe(1);
+
+        // When the first load brings the thread's created action for that row
+        rerender(renderWithAction(createMock<OnyxTypes.ReportAction>({reportActionID: 'created1', actionName: CONST.REPORT.ACTIONS.TYPE.CREATED})));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the expense form is not built again, so text typed into it before the load stays
+        expect(mockMoneyRequestViewMountCount).toBe(1);
     });
 });

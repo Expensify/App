@@ -2,6 +2,7 @@ import TransactionPreview from '@components/ReportActionItem/TransactionPreview'
 import {useIsOnSearch} from '@components/Search/SearchScopeProvider';
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import useOnyx from '@hooks/useOnyx';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -11,9 +12,10 @@ import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/crea
 import getReportRouteForCurrentContext from '@libs/Navigation/helpers/getReportRouteForCurrentContext';
 import Navigation from '@libs/Navigation/Navigation';
 import {getAllPersonalDetails} from '@libs/PersonalDetailsStore';
-import {getIOUReportIDFromReportActionPreview, isSplitBillAction, isTrackExpenseAction} from '@libs/ReportActionsUtils';
+import {getIOUReportIDFromReportActionPreview, getLinkedTransactionID, isSplitBillAction, isTrackExpenseAction} from '@libs/ReportActionsUtils';
+import {getReportOrDraftReport} from '@libs/ReportUtils';
 
-import {createTransactionThreadReport} from '@userActions/Report';
+import {createTransactionThreadReport, setOptimisticTransactionThread} from '@userActions/Report';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
@@ -52,6 +54,7 @@ function ChatTransactionPreview({action, reportID, chatReport, iouReport, should
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const isOnSearch = useIsOnSearch();
     const personalDetail = useCurrentUserPersonalDetails();
+    const [isExpenseStored] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION}${getNonEmptyStringOnyxID(getLinkedTransactionID(action))}`, {selector: Boolean});
 
     const createAndOpenTransactionThread = async () => {
         const [introSelected, conciergeReportID, onboarding, fullPolicySnapshotData] = await Onyx.multiGet([
@@ -105,6 +108,11 @@ function ChatTransactionPreview({action, reportID, chatReport, iouReport, should
                         return;
                     }
 
+                    // The expense page shows only placeholders without its thread, so set a thread that has not been loaded yet, once the expense is stored. Its read time is not known.
+                    // A card in Search shows the search results, not the stored data, so it is left out.
+                    if (!isOnSearch && isExpenseStored && !getReportOrDraftReport({reportID: action.childReportID, reportDraft: {}})) {
+                        setOptimisticTransactionThread(action.childReportID, reportID, action.reportActionID, iouReport?.policyID, action.created);
+                    }
                     Navigation.navigate(getReportRouteForCurrentContext({reportID: action.childReportID}));
                 }}
                 isTrackExpense={isTrackExpenseAction(action)}

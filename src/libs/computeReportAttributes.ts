@@ -267,10 +267,12 @@ const getOldestPreviewActionID = (
 };
 
 // The child's own brickRoadStatus is hidden when its workspace chat is accessible, so needsParentChatErrorPropagation is read too.
+// A child the server refused to open has nothing to fix on its parent chat.
 const needsErrorOnParentChat = (report: OnyxEntry<Report>, attributes: ReportAttributesDerivedValue['reports'][string] | undefined) =>
     !!report?.reportID &&
     !!report.chatReportID &&
     report.reportID !== report.chatReportID &&
+    !report.errorFields?.notFound &&
     (!!attributes?.needsParentChatErrorPropagation || attributes?.brickRoadStatus === CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR);
 
 const getParentChatReportID = (report: OnyxEntry<Report>) => (report?.reportID && report.chatReportID && report.reportID !== report.chatReportID ? report.chatReportID : undefined);
