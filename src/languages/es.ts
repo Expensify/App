@@ -11968,6 +11968,8 @@ ${reportName}`,
         great: 'Excelente',
         poor: 'Mala',
         reopenTicket: 'Reabrir ticket',
+        takeover: 'se hizo cargo de este ticket',
+        takeoverFrom: (previousRepName: string) => `se hizo cargo de este ticket en lugar de ${previousRepName}`,
     },
     statementPage: {
         title: (year, monthName) => `Estado de cuenta de ${monthName} ${year}`,

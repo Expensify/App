@@ -130,6 +130,7 @@ import {
     getSettlementAccountLockedMessage,
     getSortedReportActions,
     getSubmitsToUpdateMessage,
+    getSupportTicketTakeoverMessage,
     getTagListNameUpdatedMessage,
     getTagListUpdatedMessage,
     getTagListUpdatedRequiredMessage,
@@ -916,6 +917,8 @@ function getLastMessageTextForReport({
         lastMessageTextFromReport = translate('iou.retracted');
     } else if (isActionOfType(lastReportAction, CONST.REPORT.ACTIONS.TYPE.REOPENED)) {
         lastMessageTextFromReport = translate('iou.reopened');
+    } else if (isActionOfType(lastReportAction, CONST.REPORT.ACTIONS.TYPE.SUPPORT_TICKET_TAKEOVER)) {
+        lastMessageTextFromReport = getSupportTicketTakeoverMessage(translate, getPersonalDetailsByID(getOriginalMessage(lastReportAction)?.previousAssigneeAccountID, personalDetails));
     } else if (isActionOfType(lastReportAction, CONST.REPORT.ACTIONS.TYPE.CHANGE_POLICY)) {
         lastMessageTextFromReport = getPolicyChangeMessage(translate, lastReportAction);
     } else if (isActionOfType(lastReportAction, CONST.REPORT.ACTIONS.TYPE.TRAVEL_UPDATE)) {

@@ -12109,6 +12109,8 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
         great: 'Świetne',
         poor: 'Słabe',
         reopenTicket: 'Otwórz zgłoszenie ponownie',
+        takeover: 'przejęto to zgłoszenie',
+        takeoverFrom: (previousRepName: string) => `przejęto to zgłoszenie od ${previousRepName}`,
     },
     statementPage: {
         title: (year: number | string, monthName: string) => `Wyciąg za ${monthName} ${year}`,

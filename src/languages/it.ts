@@ -12025,6 +12025,8 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
         great: 'Ottima',
         poor: 'Scarsa',
         reopenTicket: 'Riapri ticket',
+        takeover: 'ha preso in carico questo ticket',
+        takeoverFrom: (previousRepName: string) => `ha preso in carico questo ticket da ${previousRepName}`,
     },
     statementPage: {
         title: (year: number | string, monthName: string) => `Estratto conto di ${monthName} ${year}`,

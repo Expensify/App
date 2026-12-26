@@ -12090,6 +12090,8 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
         great: 'Großartig',
         poor: 'Schlecht',
         reopenTicket: 'Ticket erneut öffnen',
+        takeover: 'hat dieses Ticket übernommen',
+        takeoverFrom: (previousRepName: string) => `hat dieses Ticket von ${previousRepName} übernommen`,
     },
     statementPage: {
         title: (year: number | string, monthName: string) => `Abrechnung ${monthName} ${year}`,

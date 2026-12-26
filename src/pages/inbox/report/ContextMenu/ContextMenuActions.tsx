@@ -114,6 +114,7 @@ import {
     getSetAutoJoinMessage,
     getSettlementAccountLockedMessage,
     getSubmitsToUpdateMessage,
+    getSupportTicketTakeoverMessage,
     getTagListNameUpdatedMessage,
     getTagListUpdatedMessage,
     getTagListUpdatedRequiredMessage,
@@ -1785,6 +1786,8 @@ const ContextMenuActions: ContextMenuAction[] = [
                     setClipboardMessage(translate('violations.smartscanFailed', {canEdit: wasActionTakenByCurrentUser(reportParentAction, currentUserAccountID), missingFields}));
                 } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.AUTO_PAY_FEE_DISCLOSURE)) {
                     setClipboardMessage(getAutoPayFeeDisclosureMessage(translate, reportAction, getPersonalDetailsByID(getOriginalMessage(reportAction)?.accountID, personalDetails)));
+                } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.SUPPORT_TICKET_TAKEOVER)) {
+                    setClipboardText(getSupportTicketTakeoverMessage(translate, getPersonalDetailsByID(getOriginalMessage(reportAction)?.previousAssigneeAccountID, personalDetails)));
                 } else if (content) {
                     setClipboardMessageWithCleanedMentions(content, reportIDToName, accountIDToName);
                 } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.SETTLEMENT_ACCOUNT_LOCKED)) {

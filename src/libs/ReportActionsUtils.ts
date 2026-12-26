@@ -65,7 +65,7 @@ import getReportURLForCurrentContext from './Navigation/helpers/getReportURLForC
 import {getIsOffline, subscribe as subscribeNetworkState} from './NetworkState';
 import {hasKey} from './ObjectUtils';
 import Parser from './Parser';
-import {arePersonalDetailsMissing, getEffectiveDisplayName, temporaryGetDisplayNameOrDefault} from './PersonalDetailsUtils';
+import {arePersonalDetailsMissing, getDisplayNameWithoutLogin, getEffectiveDisplayName, temporaryGetDisplayNameOrDefault} from './PersonalDetailsUtils';
 import {canCreateRoomsOnPolicy} from './PolicyUtils/permissions';
 import {formatTaxRateName} from './PolicyUtils/tax';
 import stripFollowupListFromHtml from './ReportActionFollowupUtils/stripFollowupListFromHtml';
@@ -476,6 +476,7 @@ function isDeletedAction(reportAction: OnyxInputOrEntry<ReportAction | Optimisti
         reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.ACTION_DELEGATE_SUBMIT ||
         reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.MERGED_EXPENSE_DELETED ||
         reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.MERGED_REPORTS ||
+        reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.SUPPORT_TICKET_TAKEOVER ||
         reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_AUTO_CATEGORIZE_NEW_EXPENSES ||
         reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_EMPLOYEE_DISPLAY_NAME ||
         isCardIssuedAction(reportAction) ||
@@ -6322,6 +6323,15 @@ function getAutoPayFeeDisclosureMessage(
     return translate('report.actions.type.autoPayFeeDisclosure', Str.htmlEncode(adminName), Str.htmlEncode(bankName), lastFour, autoPaySettingsURL);
 }
 
+/**
+ * Builds the message a Support Manager's takeover of a support ticket shows, as plain text. The previous rep is named
+ * only by the name they set, never by their login, so the message leaves them out when they have no name.
+ */
+function getSupportTicketTakeoverMessage(translate: LocalizedTranslate, previousRepDetails: OnyxEntry<PersonalDetails>): string {
+    const previousRepName = getDisplayNameWithoutLogin(previousRepDetails);
+    return previousRepName ? translate('supportTicket.takeoverFrom', previousRepName) : translate('supportTicket.takeover');
+}
+
 function isCardIssuedAction(
     reportAction: OnyxInputOrEntry<ReportAction>,
 ): reportAction is ReportAction<
@@ -7041,6 +7051,7 @@ export {
     getReportActionActorAccountID,
     getSettlementAccountLockedMessage,
     getAutoPayFeeDisclosureMessage,
+    getSupportTicketTakeoverMessage,
     stripFollowupListFromHtml,
     getDynamicExternalWorkflowSubmitFailedActionMessage,
     getDynamicExternalWorkflowApproveFailedActionMessage,

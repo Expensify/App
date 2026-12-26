@@ -74,6 +74,7 @@ import {
     getRequiresCategoryMessage,
     getRequiresTagMessage,
     getSendMoneyFlowAction,
+    getSupportTicketTakeoverMessage,
     getTransactionThreadReportIDFromAction,
     getUnassignedCompanyCardMessage,
     getUpdateACHAccountMessage,
@@ -3548,6 +3549,34 @@ describe('ReportActionsUtils', () => {
         });
     });
 
+    describe('getSupportTicketTakeoverMessage', () => {
+        it('should name the previous rep by the name they set', () => {
+            // Given the rep the Support Manager took the ticket from has set a name
+            const previousRepDetails: PersonalDetails = {accountID: 2, displayName: 'Bob Lee', login: 'bob@expensify.com'};
+
+            // When the takeover message is built
+            const message = getSupportTicketTakeoverMessage(translateLocal, previousRepDetails);
+
+            // Then the customer sees who the ticket was taken from
+            expect(message).toBe('took over this ticket from Bob Lee');
+        });
+
+        it.each<[string, PersonalDetails | undefined]>([
+            ['the rep has no personal details', undefined],
+            ['the rep has no display name', {accountID: 2, login: 'bob@expensify.com'}],
+            ['the display name is the email login the backend fills in', {accountID: 2, displayName: 'bob@expensify.com', login: 'bob@expensify.com'}],
+            ['the display name is the phone login without its SMS domain', {accountID: 2, displayName: '+15005550006', login: '+15005550006@expensify.sms'}],
+            ['the display name is a merged account login', {accountID: 2, displayName: 'MERGED_123@bob@expensify.com', login: 'bob@expensify.com'}],
+        ])('should leave the previous rep out when %s', (_, previousRepDetails) => {
+            // Given a previous rep who hasn't set a name, so the only way to name them would be their login
+            // When the takeover message is built
+            const message = getSupportTicketTakeoverMessage(translateLocal, previousRepDetails);
+
+            // Then the login is never shown to the customer
+            expect(message).toBe('took over this ticket');
+        });
+    });
+
     describe('getCardIssuedMessage', () => {
         const mockVirtualCardIssuedAction: ReportAction = {
             actionName: CONST.REPORT.ACTIONS.TYPE.CARD_ISSUED_VIRTUAL,
@@ -4947,6 +4976,26 @@ describe('ReportActionsUtils', () => {
             const isVisible = ReportActionsUtils.shouldReportActionBeVisible(action, action.reportActionID, true);
 
             // Then it is not treated as deleted and is shown in the report
+            expect(isDeleted).toBe(false);
+            expect(isVisible).toBe(true);
+        });
+
+        it('should keep a support ticket takeover with an empty message visible', () => {
+            // Given the takeover action Auth sends, which carries its data in originalMessage and no message fragments
+            const action = createMock<ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.SUPPORT_TICKET_TAKEOVER>>({
+                actionName: CONST.REPORT.ACTIONS.TYPE.SUPPORT_TICKET_TAKEOVER,
+                reportActionID: '8209505534846496160',
+                actorAccountID: 158,
+                created: '2026-12-23 07:06:43.867',
+                message: [],
+                originalMessage: {html: 'took over this ticket', previousAssigneeAccountID: 157, assigneeAccountID: 158},
+            });
+
+            // When checking whether the action is deleted and whether it is visible
+            const isDeleted = ReportActionsUtils.isDeletedAction(action);
+            const isVisible = ReportActionsUtils.shouldReportActionBeVisible(action, action.reportActionID, true);
+
+            // Then it is not mistaken for a deleted comment, so the customer sees the takeover in the ticket and the LHN
             expect(isDeleted).toBe(false);
             expect(isVisible).toBe(true);
         });

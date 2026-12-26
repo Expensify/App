@@ -11991,6 +11991,8 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
         great: 'Geweldig',
         poor: 'Slecht',
         reopenTicket: 'Ticket opnieuw openen',
+        takeover: 'heeft dit ticket overgenomen',
+        takeoverFrom: (previousRepName: string) => `heeft dit ticket overgenomen van ${previousRepName}`,
     },
     statementPage: {
         title: (year: number | string, monthName: string) => `Overzicht van ${monthName} ${year}`,
