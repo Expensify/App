@@ -28,6 +28,7 @@ type HoldMenuModalWrapperProps = ModalProps & {
     hasNonHeldExpenses?: boolean;
     transactionCount: number;
     onConfirm?: (full: boolean) => void;
+    saveChoice: (choice: Promise<RunPayOrApprove>) => void;
 };
 
 function HoldMenuModalWrapper({
@@ -43,6 +44,7 @@ function HoldMenuModalWrapper({
     hasNonHeldExpenses,
     transactionCount,
     onConfirm,
+    saveChoice,
 }: HoldMenuModalWrapperProps) {
     const [isVisible, setIsVisible] = useState(true);
     // The choice runs once this modal has hidden, so a modal it opens, like the Wise quote, doesn't stack on top of it
@@ -96,7 +98,9 @@ function HoldMenuModalWrapper({
                     return;
                 }
                 closeModal({action: 'CLOSE'});
-                chosenAction?.then((runChosenAction) => runChosenAction());
+                if (chosenAction) {
+                    saveChoice(chosenAction);
+                }
             }}
         />
     );
