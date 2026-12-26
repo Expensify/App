@@ -3,6 +3,7 @@ import {Document, Thumbnail} from '@components/PDFThumbnail';
 import type {PDFDocumentProxy} from '@components/PDFThumbnail';
 import PDFThumbnailError from '@components/PDFThumbnail/PDFThumbnailError';
 
+import usePDFCanvasLimits from '@hooks/usePDFCanvasLimits';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {useReportActionItemState} from '@pages/inbox/report/ReportActionIndexContext';
@@ -18,7 +19,12 @@ import type LocalPDFReceiptPreviewProps from './types';
 // so a new literal on every render would tear down and restart the load in a loop.
 const DOCUMENT_OPTIONS = {cMapUrl: '/cmaps/', cMapPacked: true};
 
-function LocalPDFReceiptPreview({sourceURL, shouldUseFullHeight, onLoadFailure, onPassword, onLoadSuccess}: LocalPDFReceiptPreviewProps) {
+function PreparePDFViewer() {
+    usePDFCanvasLimits();
+    return null;
+}
+
+function LocalPDFReceiptPreview({children, sourceURL, shouldUseFullHeight, onLoadFailure, onPassword, onLoadSuccess}: LocalPDFReceiptPreviewProps) {
     const styles = useThemeStyles();
     const [failedToLoad, setFailedToLoad] = useReportActionItemState(false);
     const [containerSize, setContainerSize] = useReportActionItemState<{width: number; height: number} | undefined>(undefined);
@@ -115,6 +121,8 @@ function LocalPDFReceiptPreview({sourceURL, shouldUseFullHeight, onLoadFailure, 
                     onLoadError={handleDocumentLoadError}
                     error={() => null}
                 >
+                    {/* Only the area probe can run in a worker. Without both APIs, defer it until the viewer opens. Width and height still run on the main thread. */}
+                    {typeof Worker !== 'undefined' && typeof OffscreenCanvas !== 'undefined' && children}
                     {isReady && (
                         <div style={oversampleStyle.divStyle}>
                             <View pointerEvents="none">
@@ -137,4 +145,5 @@ function LocalPDFReceiptPreview({sourceURL, shouldUseFullHeight, onLoadFailure, 
     );
 }
 
+export {PreparePDFViewer};
 export default LocalPDFReceiptPreview;

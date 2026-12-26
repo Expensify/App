@@ -179,6 +179,9 @@ type GetIouParamsInput = {
 
     rules: OnyxCollection<Rule>;
     isVendorMatchingBetaEnabled: boolean | undefined;
+
+    /** RNVP of `parentReport`, which the writes need to tell a formula report title from a manual one */
+    parentReportNameValuePairs: OnyxEntry<ReportNameValuePairs>;
 };
 
 type TransactionInlineEditParams = GetIouParamsInput & {
@@ -222,6 +225,7 @@ function getIouParamsForTransaction({
     currentUserAccountID,
     currentUserEmail,
     rules,
+    parentReportNameValuePairs,
 }: GetIouParamsInput) {
     // transaction is passed in by the caller; only the violations scoped to this transaction are derived here.
     const transactionViolationsForTransaction = transactionViolations?.[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transactionID}`];
@@ -267,6 +271,7 @@ function getIouParamsForTransaction({
         reportPolicyTags,
         rules,
         violations: transactionViolationsForTransaction,
+        parentReportNameValuePairs,
         // Field-specific extras
         transaction,
         policyTagList: policyTags,

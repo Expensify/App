@@ -884,6 +884,7 @@ describe('useSearchBulkActions - bulk pay chat report fallback', () => {
                 report: expect.objectContaining({reportID: '1', type: CONST.REPORT.TYPE.BILL}),
                 paymentMethodType: CONST.IOU.PAYMENT_TYPE.ELSEWHERE,
                 bankAccountID: undefined,
+                shouldPlaySuccessSound: false,
             }),
         );
         expect(getSearchPayOnyxData).toHaveBeenCalledWith(12345, '1', undefined);
@@ -939,6 +940,7 @@ describe('useSearchBulkActions - bulk pay chat report fallback', () => {
                 paymentMethodType: CONST.IOU.PAYMENT_TYPE.VBBA,
                 bankAccountID: BANK_ACCOUNT_ID,
                 additionalOnyxData,
+                shouldPlaySuccessSound: false,
             }),
         );
         expect(payMoneyRequest).not.toHaveBeenCalled();

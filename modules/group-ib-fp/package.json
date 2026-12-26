@@ -28,7 +28,7 @@
   ],
   "scripts": {
     "test": "jest",
-    "typescript": "tsc --noEmit",
+    "typescript": "tsrs --noEmit",
     "lint": "eslint \"**/*.{js,ts,tsx}\"",
     "release": "release-it",
     "example": "yarn --cwd example",
@@ -47,6 +47,9 @@
   },
   "resolutions": {
     "@types/react": "17.0.21"
+  },
+  "devDependencies": {
+    "tsrs": "7.1.0"
   },
   "peerDependencies": {
     "react": ">=18",

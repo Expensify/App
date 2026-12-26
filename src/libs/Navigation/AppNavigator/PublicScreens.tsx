@@ -1,3 +1,5 @@
+import SplashScreenHider from '@components/SplashScreenHider';
+
 import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
 
@@ -29,65 +31,68 @@ function PublicScreens() {
     const theme = useTheme();
     const StyleUtils = useStyleUtils();
     return (
-        <RootStack.Navigator screenOptions={defaultScreenOptions}>
-            {/* SignInPage is registered under TAB_NAVIGATOR (the authenticated top-level navigator name) so the public and auth */}
-            {/* root structures match. TAB_NAVIGATOR has no path of its own, so the logged-out URL stays at the root "/". */}
-            <RootStack.Screen
-                name={NAVIGATORS.TAB_NAVIGATOR}
-                options={{
-                    ...defaultScreenOptions,
-                    // If you want to change this, make sure there aren't any animation bugs when signing out.
-                    // This was put here to prevent excessive animations when resetting the navigation state in `resetNavigationState`
-                    animation: Animations.NONE,
-                }}
-                component={SignInPage}
-            />
-            <RootStack.Screen
-                name={SCREENS.TRANSITION_BETWEEN_APPS}
-                component={LogInWithShortLivedAuthTokenPage}
-            />
-            <RootStack.Screen
-                name={SCREENS.VALIDATE_LOGIN}
-                options={defaultScreenOptions}
-                component={ValidateLoginPage}
-            />
-            <RootStack.Screen
-                name={SCREENS.CONNECTION_COMPLETE}
-                component={ConnectionCompletePage}
-            />
-            <RootStack.Screen
-                name={SCREENS.BANK_CONNECTION_COMPLETE}
-                component={ConnectionCompletePage}
-            />
-            <RootStack.Screen
-                name={SCREENS.UNLINK_LOGIN}
-                component={UnlinkLoginPage}
-            />
-            <RootStack.Screen
-                name={SCREENS.SAML_SIGN_IN}
-                options={{gestureEnabled: false}}
-                component={SAMLSignInPage}
-            />
-            <RootStack.Screen
-                name={NAVIGATORS.TEST_TOOLS_MODAL_NAVIGATOR}
-                options={{
-                    ...rootNavigatorScreenOptions.basicModalNavigator,
-                    native: {
-                        contentStyle: {
-                            ...StyleUtils.getBackgroundColorWithOpacityStyle(theme.overlay, 0.72),
+        <>
+            <RootStack.Navigator screenOptions={defaultScreenOptions}>
+                {/* SignInPage is registered under TAB_NAVIGATOR (the authenticated top-level navigator name) so the public and auth */}
+                {/* root structures match. TAB_NAVIGATOR has no path of its own, so the logged-out URL stays at the root "/". */}
+                <RootStack.Screen
+                    name={NAVIGATORS.TAB_NAVIGATOR}
+                    options={{
+                        ...defaultScreenOptions,
+                        // If you want to change this, make sure there aren't any animation bugs when signing out.
+                        // This was put here to prevent excessive animations when resetting the navigation state in `resetNavigationState`
+                        animation: Animations.NONE,
+                    }}
+                    component={SignInPage}
+                />
+                <RootStack.Screen
+                    name={SCREENS.TRANSITION_BETWEEN_APPS}
+                    component={LogInWithShortLivedAuthTokenPage}
+                />
+                <RootStack.Screen
+                    name={SCREENS.VALIDATE_LOGIN}
+                    options={defaultScreenOptions}
+                    component={ValidateLoginPage}
+                />
+                <RootStack.Screen
+                    name={SCREENS.CONNECTION_COMPLETE}
+                    component={ConnectionCompletePage}
+                />
+                <RootStack.Screen
+                    name={SCREENS.BANK_CONNECTION_COMPLETE}
+                    component={ConnectionCompletePage}
+                />
+                <RootStack.Screen
+                    name={SCREENS.UNLINK_LOGIN}
+                    component={UnlinkLoginPage}
+                />
+                <RootStack.Screen
+                    name={SCREENS.SAML_SIGN_IN}
+                    options={{gestureEnabled: false}}
+                    component={SAMLSignInPage}
+                />
+                <RootStack.Screen
+                    name={NAVIGATORS.TEST_TOOLS_MODAL_NAVIGATOR}
+                    options={{
+                        ...rootNavigatorScreenOptions.basicModalNavigator,
+                        native: {
+                            contentStyle: {
+                                ...StyleUtils.getBackgroundColorWithOpacityStyle(theme.overlay, 0.72),
+                            },
+                            animation: InternalPlatformAnimations.FADE,
                         },
-                        animation: InternalPlatformAnimations.FADE,
-                    },
-                    web: {
-                        cardStyle: {
-                            ...StyleUtils.getBackgroundColorWithOpacityStyle(theme.overlay, 0.72),
+                        web: {
+                            cardStyle: {
+                                ...StyleUtils.getBackgroundColorWithOpacityStyle(theme.overlay, 0.72),
+                            },
+                            animation: InternalPlatformAnimations.FADE,
                         },
-                        animation: InternalPlatformAnimations.FADE,
-                    },
-                }}
-                component={TestToolsModalNavigator}
-            />
-        </RootStack.Navigator>
+                    }}
+                    component={TestToolsModalNavigator}
+                />
+            </RootStack.Navigator>
+            <SplashScreenHider />
+        </>
     );
 }
 

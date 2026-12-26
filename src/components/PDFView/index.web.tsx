@@ -7,6 +7,7 @@ import PressableWithoutFeedback from '@components/Pressable/PressableWithoutFeed
 import useIsFSLabelMasked from '@hooks/useIsFSLabelMasked';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import usePDFCanvasLimits from '@hooks/usePDFCanvasLimits';
 import usePrevious from '@hooks/usePrevious';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useStyleUtils from '@hooks/useStyleUtils';
@@ -18,8 +19,6 @@ import isHTMLElement from '@libs/isHTMLElement';
 import getAPIAuthorizationHeader from '@libs/Network/getAPIAuthorizationHeader';
 
 import variables from '@styles/variables';
-
-import {retrieveMaxCanvasArea, retrieveMaxCanvasHeight, retrieveMaxCanvasWidth} from '@userActions/CanvasSize';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -47,6 +46,8 @@ const LOADING_THUMBNAIL_WIDTH = 250;
 const PDF_MIN_SCALE = 1;
 const PDF_SCROLL_DISABLED_SCALE = 2;
 const PDF_ZOOM_RANGE = {max: 5};
+// react-fast-pdf ignores width and height limits until it has an area. Keep tall pages within bounds while the worker measures it.
+const FALLBACK_MAX_CANVAS_AREA = 4096 * 4096;
 
 type MobilePDFGestureCanvasProps = {
     children: (shouldDisablePDFScroll: boolean) => ReactNode;
@@ -157,7 +158,7 @@ function MobilePDFGestureCanvas({children, onScaleChanged}: MobilePDFGestureCanv
     );
 }
 
-function PDFView({onToggleKeyboard, fileName, onPress, isFocused, onScaleChanged, sourceURL, style, isUsedInAttachmentModal, isUsedAsChatAttachment, onLoadError, rotation}: PDFViewProps) {
+function PDFView({onToggleKeyboard, fileName, onPress, isFocused, onScaleChanged, sourceURL, isUsedInAttachmentModal, isUsedAsChatAttachment, onLoadError, rotation}: PDFViewProps) {
     const file = useSharedReceiptPDFSource(sourceURL, !!isUsedInAttachmentModal && !isUsedAsChatAttachment);
     const [isKeyboardOpen, setIsKeyboardOpen] = useState(false);
     const styles = useThemeStyles();
@@ -169,9 +170,7 @@ function PDFView({onToggleKeyboard, fileName, onPress, isFocused, onScaleChanged
     // On the web, file names from a masked chat stay out of the label, which FullStory would record
     const isFileNameMasked = useIsFSLabelMasked();
 
-    const [maxCanvasArea] = useOnyx(ONYXKEYS.MAX_CANVAS_AREA);
-    const [maxCanvasHeight] = useOnyx(ONYXKEYS.MAX_CANVAS_HEIGHT);
-    const [maxCanvasWidth] = useOnyx(ONYXKEYS.MAX_CANVAS_WIDTH);
+    const {maxCanvasArea, maxCanvasHeight, maxCanvasWidth} = usePDFCanvasLimits();
     const [authToken] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenSelector});
     const shouldUsePDFGestureZoom = isMobile() && !!isUsedInAttachmentModal && !isUsedAsChatAttachment;
     const containerRef = useRef<ComponentRef<typeof View>>(null);
@@ -190,29 +189,6 @@ function PDFView({onToggleKeyboard, fileName, onPress, isFocused, onScaleChanged
         setIsKeyboardOpen(isKBOpen);
         onToggleKeyboard?.(isKBOpen);
     };
-
-    /**
-     * Verify that the canvas limits have been calculated already, if not calculate them and put them in Onyx
-     */
-    const retrieveCanvasLimits = () => {
-        if (!maxCanvasArea) {
-            retrieveMaxCanvasArea();
-        }
-
-        if (!maxCanvasHeight) {
-            retrieveMaxCanvasHeight();
-        }
-
-        if (!maxCanvasWidth) {
-            retrieveMaxCanvasWidth();
-        }
-    };
-
-    useEffect(() => {
-        retrieveCanvasLimits();
-        // This rule needs to be applied so that this effect is executed only when the component is mounted
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
 
     useEffect(() => {
         // Use window height changes to toggle the keyboard. To maintain keyboard state
@@ -253,9 +229,8 @@ function PDFView({onToggleKeyboard, fileName, onPress, isFocused, onScaleChanged
                 return <LoadingIndicator />;
             }
 
-            const contentContainerStyle = {
-                // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- react-fast-pdf takes a DOM CSSProperties object; the React Native style passed here has no typed conversion to it
-                ...(style as CSSProperties),
+            const contentContainerStyle: CSSProperties = {
+                ...(isUsedInAttachmentModal ? styles.imageModalPDF : styles.flex1),
                 // While zoomed we hand vertical scrolling back to the browser (`pan-y`) instead of blocking all
                 // native scroll (`none`), so a multi-page PDF can still be scrolled to its other pages. The gesture
                 // canvas keeps owning horizontal panning and pinch zoom, and the browser's touch-action arbitration
@@ -272,7 +247,7 @@ function PDFView({onToggleKeyboard, fileName, onPress, isFocused, onScaleChanged
                     isSmallScreen={shouldUseNarrowLayout}
                     maxCanvasWidth={maxCanvasWidth}
                     maxCanvasHeight={maxCanvasHeight}
-                    maxCanvasArea={maxCanvasArea}
+                    maxCanvasArea={maxCanvasArea ?? FALLBACK_MAX_CANVAS_AREA}
                     LoadingComponent={
                         <LoadingIndicator
                             style={

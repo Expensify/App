@@ -115,27 +115,19 @@ function WorkspaceInviteMessageComponent({
 
     const backToPath = typeof backTo === 'string' ? (backTo.split('?').at(0) ?? '') : '';
     const isWorkflowApprovalExpensesFromRoute = backToPath.endsWith('/expenses-from');
-    // The approval workflow panel invites the people picked in its `Workflow applies to` list, as `Expenses from` does
-    const isWorkflowApprovalPanelRoute = /\/workflows\/approvals\/(new|[^/]+\/edit)$/.test(backToPath);
-    const isWorkflowApprovalInviteRoute = isWorkflowApprovalExpensesFromRoute || isWorkflowApprovalPanelRoute;
-    let headerTitle = translate('workspace.inviteMessage.confirmDetails');
-    if (isWorkflowApprovalExpensesFromRoute) {
-        headerTitle = translate('workflowsExpensesFromPage.title');
-    } else if (isWorkflowApprovalPanelRoute) {
-        headerTitle = translate('workflowsApprovalPanel.workflowAppliesTo');
-    }
-    const subtitle = isWorkflowApprovalInviteRoute ? undefined : policyName;
+    const headerTitle = isWorkflowApprovalExpensesFromRoute ? translate('workflowsExpensesFromPage.title') : translate('workspace.inviteMessage.confirmDetails');
+    const subtitle = isWorkflowApprovalExpensesFromRoute ? undefined : policyName;
 
     const [formData] = useOnyx(ONYXKEYS.FORMS.WORKSPACE_INVITE_MESSAGE_FORM_DRAFT);
     const [allPersonalDetails] = useAllPersonalDetails();
     const [allReports] = useOnyx(ONYXKEYS.COLLECTION.REPORT);
     const [allReportActions] = useOnyx(ONYXKEYS.COLLECTION.REPORT_ACTIONS);
-    const [shouldClearWorkflowOnDismiss] = useOnyx(ONYXKEYS.APPROVAL_WORKFLOW, {selector: (workflow) => !!workflow?.isFastEdit});
+    const [shouldClearWorkflowOnDismiss] = useOnyx(ONYXKEYS.APPROVAL_WORKFLOW, {selector: (workflow) => !!(workflow?.isInitialFlow || workflow?.isFastEdit)});
 
     const hasSubmittedWorkflowInvitationRef = useRef(false);
 
     useBeforeRemove((event) => {
-        if (!isWorkflowApprovalInviteRoute) {
+        if (!isWorkflowApprovalExpensesFromRoute) {
             return;
         }
         setApprovalWorkflowPendingInviteMembers(null);
@@ -334,7 +326,7 @@ function WorkspaceInviteMessageComponent({
             return;
         }
 
-        if (isWorkflowApprovalInviteRoute) {
+        if (isWorkflowApprovalExpensesFromRoute) {
             hasSubmittedWorkflowInvitationRef.current = true;
             const approvalWorkflowDraft = await Onyx.get(ONYXKEYS.APPROVAL_WORKFLOW);
             const approvalWorkflow = approvalWorkflowDraft?.pendingInviteMembers ? {...approvalWorkflowDraft, members: approvalWorkflowDraft.pendingInviteMembers} : approvalWorkflowDraft;
@@ -366,7 +358,9 @@ function WorkspaceInviteMessageComponent({
                 if (approvalWorkflowDraft?.pendingInviteMembers) {
                     setApprovalWorkflowMembers(approvalWorkflowDraft.pendingInviteMembers);
                 }
-                Navigation.goBack(backTo);
+                // forceReplace so the invite page is removed from the stack. Otherwise it stays
+                // underneath the Approver page and an iOS swipe-back reopens the invite confirm page.
+                Navigation.navigate(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_APPROVER.getRoute(policyID, 0), {forceReplace: true});
             }
             return;
         }
@@ -450,7 +444,7 @@ function WorkspaceInviteMessageComponent({
                     shouldHideFixErrorsAlert
                     addBottomSafeAreaPadding
                 >
-                    {(isInviteNewMemberStep || isWorkflowApprovalInviteRoute) && (
+                    {(isInviteNewMemberStep || isWorkflowApprovalExpensesFromRoute) && (
                         <Text style={[styles.textHeadlineLineHeightXXL, styles.mv3]}>{translate('workspace.card.issueNewCard.inviteNewMember')}</Text>
                     )}
                     <View style={[styles.mv4, styles.justifyContentCenter, styles.alignItemsCenter]}>
