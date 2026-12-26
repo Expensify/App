@@ -1058,6 +1058,7 @@ describe('mergeTransactionRequest', () => {
             sourceIOUActionThreadReport: undefined,
             targetTransactionThreadReport: {reportID: 'target-guest-001'},
             targetTransactionThreadParentReport: undefined,
+            targetTransactionThreadParentReportNameValuePairs: undefined,
             reportPolicyTags: undefined,
             allTransactionViolations: undefined,
             policy: undefined,
