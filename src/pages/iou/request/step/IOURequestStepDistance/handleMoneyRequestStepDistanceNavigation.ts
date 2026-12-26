@@ -48,6 +48,7 @@ import type {
     RecentWaypoint,
     Report,
     ReportActions,
+    ReportNameValuePairs,
     Rule,
     Transaction,
     TransactionViolation,
@@ -137,6 +138,9 @@ type MoneyRequestStepDistanceNavigationParams = {
 
     /** Draft of the chat's workspace, used when a split distance expense creates an expense report for a workspace that isn't saved yet. */
     policyDraft: OnyxEntry<Policy>;
+
+    /** All RNVPs, used to find the report a skipped confirmation adds the expense to and to recalculate its title when the title is a formula */
+    allReportNameValuePairs: OnyxCollection<ReportNameValuePairs>;
 };
 
 /** Amount + merchant for a manual-distance submit; pending placeholders otherwise (waypoint/GPS distance is computed server-side). */
@@ -250,6 +254,7 @@ function handleMoneyRequestStepDistanceNavigation({
     chatReportPreviewActions,
     existingTransactionDraft,
     policyDraft,
+    allReportNameValuePairs,
 }: MoneyRequestStepDistanceNavigationParams): void {
     const isManualDistance = manualDistance !== undefined;
     const isOdometerDistance = odometerDistance !== undefined;
@@ -490,6 +495,7 @@ function handleMoneyRequestStepDistanceNavigation({
                         participantChatReportPreviewActions: undefined,
                         existingTransactionDraft,
                         policyDraft,
+                        allReportNameValuePairs,
                     });
                     commitDistanceRequest(distanceRequestPlan);
                     cleanupAfterSkipConfirmSubmit(overrides.shouldHandleNavigation, {
