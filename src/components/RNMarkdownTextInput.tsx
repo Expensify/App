@@ -6,6 +6,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import toggleSelectionFormat from '@libs/FormatSelectionUtils';
 import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
+import {scrollToBottom} from '@libs/InputUtils';
 import {parseExpensiMarkWithShortMentions} from '@libs/ParsingUtils';
 
 import CONST from '@src/CONST';
@@ -52,10 +53,7 @@ function RNMarkdownTextInputWithRef({maxLength, parser, ref, forwardedFSClass, .
             return;
         }
 
-        if ('scrollTop' in inputRef.current && 'scrollHeight' in inputRef.current) {
-            const currentRef = inputRef.current as unknown as {scrollTop: number; scrollHeight: number};
-            currentRef.scrollTop = currentRef.scrollHeight;
-        }
+        scrollToBottom(inputRef.current);
     }, [props.value, isCursorAtEnd]);
 
     // The parser runs on the locked Live Markdown runtime, so reading a SharedValue here can deadlock the app.

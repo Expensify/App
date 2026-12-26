@@ -31,10 +31,8 @@ const PopoverStateContext = createContext<PopoverStateContextType>({
 const PopoverActionsContext = createContext<PopoverActionsContextType>(defaultPopoverActionsContext);
 
 function elementContains(ref: RefObject<AnchorType | HTMLElement> | undefined, target: EventTarget | null) {
-    if (ref?.current && 'contains' in ref.current && ref?.current?.contains(target as never)) {
-        return true;
-    }
-    return false;
+    const element = ref?.current;
+    return element instanceof Node && target instanceof Node && element.contains(target);
 }
 
 function PopoverContextProvider(props: PopoverContextProps) {
