@@ -8,6 +8,7 @@ import type {SearchGroupBy} from '@components/Search/types';
 
 import {putOnHold} from '@libs/actions/IOU/Hold';
 import {getReportPreviewReportAction} from '@libs/actions/IOU/MoneyRequestBuilder';
+import type * as MoneyRequestBuilder from '@libs/actions/IOU/MoneyRequestBuilder';
 import {requestMoney} from '@libs/actions/IOU/TrackExpense';
 import initOnyxDerivedValues from '@libs/actions/OnyxDerived';
 import {createWorkspace, generatePolicyID, setWorkspaceApprovalMode} from '@libs/actions/Policy/Policy';
@@ -8387,6 +8388,31 @@ describe('updateSplitTransactions', () => {
         const [splitTransactionID1, splitTransactionID2, splitTransactionID3] = await splitToN(3, expenseReport, originalTransactionID, firstIOU);
         return {splitTransactionID1, splitTransactionID2, splitTransactionID3};
     };
+
+    it('passes the RNVP collection to getMoneyRequestInformation for each split', async () => {
+        // Given an expense report with an RNVP in Onyx, so the RNVP collection the split reads is not empty
+        const {expenseReport, originalTransactionID} = await createBaseExpense();
+        if (!originalTransactionID || !expenseReport?.reportID) {
+            throw new Error('Missing original transaction data');
+        }
+        const reportNameValuePairsKey = `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${expenseReport.reportID}` as const;
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        const reportNameValuePairs: ReportNameValuePairs = {private_isArchived: ''};
+        await Onyx.merge(reportNameValuePairsKey, reportNameValuePairs);
+        await waitForBatchedUpdates();
+        const getMoneyRequestInformationSpy = jest.spyOn(require<typeof MoneyRequestBuilder>('@libs/actions/IOU/MoneyRequestBuilder'), 'getMoneyRequestInformation');
+
+        // When the expense is split in two
+        const iouAction = getIOUActionForReportID(expenseReport.reportID, originalTransactionID);
+        await splitToTwo(expenseReport, originalTransactionID, iouAction);
+
+        // Then every split gets the RNVP collection, so getMoneyRequestInformation doesn't have to read it from the Onyx cache
+        expect(getMoneyRequestInformationSpy).toHaveBeenCalledTimes(2);
+        for (const [params] of getMoneyRequestInformationSpy.mock.calls) {
+            expect(params.allReportNameValuePairs?.[reportNameValuePairsKey]).toEqual(reportNameValuePairs);
+        }
+        getMoneyRequestInformationSpy.mockRestore();
+    });
 
     describe('prev/next carousel', () => {
         afterEach(() => clearActiveTransactionIDs());

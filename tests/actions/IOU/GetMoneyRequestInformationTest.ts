@@ -513,6 +513,45 @@ describe('getMoneyRequestInformation', () => {
             expect(result.iouReport.reportID).toBe(OLDER_REPORT_ID);
         });
 
+        it('recalculates the formula title of the outstanding report from the RNVP collection passed in when Onyx has none', async () => {
+            // Given an outstanding report on a policy whose title is a formula, with the report's RNVP only in the collection passed in
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${OLDER_REPORT_ID}`, {...buildOutstandingExpenseReport(OLDER_REPORT_ID, '2024-01-02'), reportName: 'Total $0.00'});
+            await waitForBatchedUpdates();
+            const titleField = {
+                fieldID: CONST.REPORT_FIELD_TITLE_FIELD_ID,
+                name: 'Title',
+                type: CONST.REPORT_FIELD_TYPES.FORMULA,
+                defaultValue: 'Total {report:total}',
+                deletable: false,
+                target: CONST.POLICY.DEFAULT_FIELD_LIST_TARGET,
+                values: [],
+                keys: [],
+                externalIDs: [],
+                disabledOptions: [],
+                orderWeight: 1,
+                isTax: false,
+            };
+            const policy: Policy = {
+                ...createRandomPolicy(1, CONST.POLICY.TYPE.TEAM),
+                id: POLICY_ID,
+                role: CONST.POLICY.ROLE.USER,
+                fieldList: {[CONST.POLICY.FIELDS.FIELD_LIST_TITLE]: titleField},
+            };
+
+            // When a $10 expense is added to it with that RNVP collection
+            const result = getMoneyRequestInformation({
+                ...baseParams,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                policyParams: {policy},
+                // eslint-disable-next-line @typescript-eslint/naming-convention
+                allReportNameValuePairs: {[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${OLDER_REPORT_ID}`]: {expensify_text_title: titleField}},
+            });
+
+            // Then the expense goes to that report and its title is recalculated with the new total
+            expect(result.iouReport.reportID).toBe(OLDER_REPORT_ID);
+            expect(result.iouReport.reportName).toBe('Total $10.00');
+        });
+
         it('picks the newest outstanding report when the submitter has more than one', async () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${OLDER_REPORT_ID}`, buildOutstandingExpenseReport(OLDER_REPORT_ID, '2024-01-02'));
             await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${NEWER_REPORT_ID}`, buildOutstandingExpenseReport(NEWER_REPORT_ID, '2024-03-04'));
