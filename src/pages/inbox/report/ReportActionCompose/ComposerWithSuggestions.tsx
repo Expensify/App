@@ -29,6 +29,7 @@ import focusComposerWithDelay from '@libs/focusComposerWithDelay';
 import type {Selection} from '@libs/focusComposerWithDelay/types';
 import {isTextFieldElement} from '@libs/FormElementUtils';
 import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
+import getPlatform from '@libs/getPlatform';
 import {addKeyDownPressListener, removeKeyDownPressListener} from '@libs/KeyboardShortcut/KeyDownPressListener';
 import {detectAndRewritePaste} from '@libs/MarkdownLinkHelpers';
 import NativeModules from '@libs/NativeModules';
@@ -320,20 +321,32 @@ function ComposerWithSuggestions({
      * @param [shouldDelay=false] Impose delay before focusing the composer
      * @param [forcedSelectionRange] Optional selection to apply after focus
      * @param [forceKeyboardIfAlreadyFocused] When already focused, use KeyboardController so the keyboard can show (e.g. edit-in-composer)
+     * @param [isFocusStillNeeded] Checked when a delayed focus lands, so a request that no longer applies is dropped
      */
-    const focus = (shouldDelay = false, forcedSelectionRange?: Selection, forceKeyboardIfAlreadyFocused = false) => {
+    const focus = (shouldDelay = false, forcedSelectionRange?: Selection, forceKeyboardIfAlreadyFocused = false, isFocusStillNeeded?: () => boolean) => {
         // If we're stacked above another RHP, wait for the transition to complete before focusing.
         const delay = shouldDelayAutoFocusRef.current ? CONST.ANIMATED_TRANSITION : CONST.COMPOSER_FOCUS_DELAY;
         // Another composer taking focus releases the claim, so it has to be read when the focus lands rather than now.
-        const canFocusAfterDelay = isInSidePanelRef.current ? () => !!ReportActionComposeFocusManager.sidePanelComposerRef.current : undefined;
+        const shouldHoldSidePanelClaim = isInSidePanelRef.current;
+        const canFocusAfterDelay = () => (!shouldHoldSidePanelClaim || !!ReportActionComposeFocusManager.sidePanelComposerRef.current) && (isFocusStillNeeded?.() ?? true);
         focusComposerWithDelay(() => composerRef.current, delay, canFocusAfterDelay)(shouldDelay, forcedSelectionRange, forceKeyboardIfAlreadyFocused).catch(() => {});
     };
 
     const shouldIgnoreEditSelectionResetRef = useRef(false);
     const ignoreEditSelectionResetTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+    const latestEditFocusIDRef = useRef(0);
 
     const handleEditFocus = () => {
-        focus(true, undefined, editingState === CONST.REPORT_ACTION_EDIT_MESSAGE_STATE.EDITING);
+        // Starting, switching or ending an edit drops the focus still queued for the previous edit state.
+        latestEditFocusIDRef.current += 1;
+        const editFocusID = latestEditFocusIDRef.current;
+
+        // On mobile both drafts share this input. Refocusing it when the edit ends can reopen a dismissed keyboard.
+        if (editingState === CONST.REPORT_ACTION_EDIT_MESSAGE_STATE.OFF && shouldEditInComposer && getPlatform(true) !== CONST.PLATFORM.WEB) {
+            return;
+        }
+
+        focus(true, undefined, editingState === CONST.REPORT_ACTION_EDIT_MESSAGE_STATE.EDITING, () => latestEditFocusIDRef.current === editFocusID);
         onFocus();
 
         if (editingState === CONST.REPORT_ACTION_EDIT_MESSAGE_STATE.EDITING) {
