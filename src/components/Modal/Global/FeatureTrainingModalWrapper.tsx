@@ -14,7 +14,6 @@ type FeatureTrainingModalWrapperProps = ModalProps & Omit<FeatureTrainingModalPr
 function FeatureTrainingModalWrapper({closeModal, resolveModal, shouldCloseOnConfirm = true, ...props}: FeatureTrainingModalWrapperProps) {
     const closeActionRef = useRef<typeof ModalActions.CONFIRM | typeof ModalActions.CLOSE>(ModalActions.CLOSE);
 
-    // `closeModal` pops whatever sits on top of the stack, so it must only run once for this entry
     const hasClosedRef = useRef(false);
 
     const close = () => {
