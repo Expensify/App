@@ -11,7 +11,6 @@ import ja from '@src/languages/ja';
 import type {FlatTranslationsObject} from '@src/languages/types';
 import zhHans from '@src/languages/zh-hans';
 import {translate} from '@src/libs/Localize';
-import asMutable from '@src/types/utils/asMutable';
 import arrayDifference from '@src/utils/arrayDifference';
 
 jest.mock('@src/languages/IntlStore');
@@ -35,11 +34,10 @@ describe('TranslateTest', () => {
         });
 
         test('Test when key is not found in default (Production Mode)', () => {
-            const ORIGINAL_IS_IN_PRODUCTION = CONFIG.IS_IN_PRODUCTION;
-            asMutable(CONFIG).IS_IN_PRODUCTION = true;
+            const isInProduction = jest.replaceProperty(CONFIG, 'IS_IN_PRODUCTION', true);
             // @ts-expect-error - This deliberately exercises a missing translation key.
             expect(translate(CONST.LOCALES.EN, 'testKey4')).toBe('testKey4');
-            asMutable(CONFIG).IS_IN_PRODUCTION = ORIGINAL_IS_IN_PRODUCTION;
+            isInProduction.restore();
         });
 
         it('Test when translation value is a function', () => {
