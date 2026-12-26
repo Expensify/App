@@ -3090,6 +3090,9 @@ type ZohoBooksExport = {
 
     /** Accounting method used during export. */
     accountingMethod: ValueOf<typeof COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD>;
+
+    /** Whether reimbursable exports auto-create missing employee vendors. */
+    autoCreateVendor: boolean;
 };
 
 /** Offline feedback key for card program account */

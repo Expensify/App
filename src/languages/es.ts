@@ -10923,6 +10923,8 @@ ${reportName}`,
                     [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Los gastos por cuenta propia se exportarán cuando se paguen',
                 },
             },
+            autoCreateVendor: 'Crear proveedores automáticamente',
+            autoCreateVendorDescription: 'Crear automáticamente los registros de proveedor de los empleados en Zoho Books si aún no existen.',
             syncReimbursedReports: 'Sincronizar informes reembolsados',
             syncReimbursedReportsDescription: 'Cuando un informe se pague mediante ACH, se generará un pago de factura en esta cuenta.',
             billPaymentAccount: {

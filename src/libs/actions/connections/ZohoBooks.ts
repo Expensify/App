@@ -1,6 +1,7 @@
 import {write} from '@libs/API';
 import type {
     UpdateZohoBooksAccountingMethodParams,
+    UpdateZohoBooksAutoCreateVendorParams,
     UpdateZohoBooksAutoSyncParams,
     UpdateZohoBooksBillPaymentAccountParams,
     UpdateZohoBooksCardProgramAccountParams,
@@ -675,6 +676,15 @@ function updateZohoBooksAccountingMethod(policyID: string, accountingMethod: Zoh
     write(WRITE_COMMANDS.UPDATE_ZOHO_BOOKS_ACCOUNTING_METHOD, parameters, onyxData);
 }
 
+function updateZohoBooksAutoCreateVendor(policyID: string, enabled: ZohoBooksExport['autoCreateVendor'], oldEnabled?: ZohoBooksExport['autoCreateVendor']) {
+    const onyxData = prepareZohoBooksExportOnyxData(policyID, CONST.ZOHO_BOOKS_CONFIG.AUTO_CREATE_VENDOR, enabled, oldEnabled ?? null);
+    const parameters: UpdateZohoBooksAutoCreateVendorParams = {
+        policyID,
+        enabled,
+    };
+    write(WRITE_COMMANDS.UPDATE_ZOHO_BOOKS_AUTO_CREATE_VENDOR, parameters, onyxData);
+}
+
 function updateZohoBooksSyncReimbursedReports(policyID: string, enabled: ZohoBooksSync['syncReimbursedReports'], oldEnabled?: ZohoBooksSync['syncReimbursedReports']) {
     const onyxData = prepareZohoBooksSyncOnyxData(policyID, CONST.ZOHO_BOOKS_CONFIG.SYNC_REIMBURSED_REPORTS, enabled, oldEnabled ?? null);
     const parameters: UpdateZohoBooksSyncReimbursedReportsParams = {
@@ -801,6 +811,7 @@ export {
     updateZohoBooksCreditCardAccount,
     updateZohoBooksAutoSync,
     updateZohoBooksAccountingMethod,
+    updateZohoBooksAutoCreateVendor,
     updateZohoBooksSyncReimbursedReports,
     updateZohoBooksBillPaymentAccount,
     updateZohoBooksSyncExpensifyCardSettlements,
