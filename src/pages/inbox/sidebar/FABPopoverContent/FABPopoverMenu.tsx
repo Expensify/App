@@ -19,9 +19,9 @@ import type {AnchorPosition} from '@src/styles';
 import type AnchorAlignment from '@src/types/utils/AnchorAlignment';
 import type {WebElement} from '@src/types/utils/PlatformTypes';
 
-import type {ActivityProps, ComponentRef, RefObject} from 'react';
+import type {ComponentRef, RefObject} from 'react';
 
-import React, {Activity, useState} from 'react';
+import React, {useState} from 'react';
 import {View} from 'react-native';
 
 import type {FABMenuContextType} from './FABMenuContext';
@@ -99,8 +99,6 @@ function FABPopoverMenu({
         style: menuPaddingTopStyle,
         additionalPaddingBottom: menuPaddingBottom,
     });
-    const [contentActivityMode, setContentActivityMode] = useState<ActivityProps['mode']>(isVisible ? 'visible' : 'hidden');
-
     const [registeredSet, setRegisteredSet] = useState<ReadonlySet<string>>(new Set());
 
     const registeredItems = FAB_ITEM_ORDER.filter((id) => registeredSet.has(id));
@@ -176,11 +174,7 @@ function FABPopoverMenu({
                 anchorAlignment={anchorAlignment}
                 onClose={handleClose}
                 isVisible={isVisible}
-                onModalWillShow={() => setContentActivityMode('visible')}
-                onModalHide={() => {
-                    setContentActivityMode('hidden');
-                    onModalHide?.();
-                }}
+                onModalHide={onModalHide}
                 fromSidebarMediumScreen={!shouldUseNarrowLayout}
                 animationIn="fadeIn"
                 animationOut="fadeOut"
@@ -197,17 +191,15 @@ function FABPopoverMenu({
                     launcherRef={anchorRef}
                 >
                     <CompactMenuContext.Provider value>
-                        <Activity mode={contentActivityMode}>
-                            <View
-                                style={
-                                    shouldUseNarrowLayout
-                                        ? styles.flexGrow1
-                                        : [styles.createMenuContainer, shouldShowIconTiles && StyleUtils.getWidthStyle(variables.flatNavigationBarCreateMenuWidth), styles.pv0, styles.flex1]
-                                }
-                            >
-                                <View style={bottomSafeAreaPaddingStyle}>{children}</View>
-                            </View>
-                        </Activity>
+                        <View
+                            style={
+                                shouldUseNarrowLayout
+                                    ? styles.flexGrow1
+                                    : [styles.createMenuContainer, shouldShowIconTiles && StyleUtils.getWidthStyle(variables.flatNavigationBarCreateMenuWidth), styles.pv0, styles.flex1]
+                            }
+                        >
+                            <View style={bottomSafeAreaPaddingStyle}>{children}</View>
+                        </View>
                     </CompactMenuContext.Provider>
                 </FocusTrapForModal>
             </PopoverWithMeasuredContent>

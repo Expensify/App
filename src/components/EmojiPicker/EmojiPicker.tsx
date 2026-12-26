@@ -286,7 +286,6 @@ function EmojiPicker({ref}: EmojiPickerProps) {
             shouldSwitchPositionIfOverflow
             shouldEnableNewFocusManagement
             restoreFocusType={CONST.MODAL.RESTORE_FOCUS_TYPE.DELETE}
-            shouldSkipRemeasurement
             shouldWrapModalChildrenInScrollViewIfBottomDockedInLandscapeMode={false}
             enableEdgeToEdgeBottomSafeAreaPadding
         >

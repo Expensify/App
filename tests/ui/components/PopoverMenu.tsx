@@ -287,8 +287,8 @@ describe('PopoverMenu integration — submenu open/close behaviors', () => {
             />,
         );
 
-    it('masks a sensitive header directly, including the measurement copy', () => {
-        // Given sensitive header data that can render before the popover itself is mounted
+    it('masks a sensitive header directly', () => {
+        // Given a menu with sensitive data in its header
         render(
             <PopoverMenu
                 isVisible
@@ -301,7 +301,7 @@ describe('PopoverMenu integration — submenu open/close behaviors', () => {
             />,
         );
 
-        // When the same header content is used for measurement or the visible menu
+        // When the header is rendered
         const header = screen.getByText('Synthetic card header');
 
         // Then the text protects itself without relying on the popover wrapper
