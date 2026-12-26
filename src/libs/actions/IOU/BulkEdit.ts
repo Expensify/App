@@ -381,7 +381,7 @@ function updateMultipleMoneyRequests({
             const taxValue = getTaxValue(transactionPolicy, transaction, transaction.taxCode);
             if (taxValue) {
                 const decimals = getCurrencyDecimals(getCurrency(transaction));
-                const taxAmount = calculateTaxAmount(taxValue, Math.abs(changes.amount), decimals);
+                const taxAmount = calculateTaxAmount(taxValue, changes.amount, decimals);
                 addChangedField('taxAmount', convertToBackendAmount(taxAmount));
             }
         }
@@ -426,7 +426,7 @@ function updateMultipleMoneyRequests({
             // The tax amount is sent together with a currency change, so round it to the new currency's decimals.
             const decimals = getCurrencyDecimals(transactionChanges.currency ?? getCurrency(transaction));
             // Use the editable amount for tax even if it matched the current value and was omitted from the update.
-            const effectiveAmount = Math.abs(editableAmount ?? getAmount(transaction));
+            const effectiveAmount = editableAmount ?? getAmount(transaction, isFromExpenseReport, isUnreportedExpense);
             const taxAmount = convertToBackendAmount(calculateTaxAmount(taxValue, effectiveAmount, decimals));
             // When the server receives a currency change with no tax rate, it applies the new currency's default rate.
             // So if a rate was picked, send it alongside the currency even when the expense already has that rate.
