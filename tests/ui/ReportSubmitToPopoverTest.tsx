@@ -5,6 +5,7 @@ import ComposeProviders from '@components/ComposeProviders';
 import {CurrentUserPersonalDetailsProvider} from '@components/CurrentUserPersonalDetailsProvider';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
+import PersonalDetailsByLoginProvider from '@components/PersonalDetailsByLoginProvider';
 import {ReportSubmitToPopoverHost, useOpenSearchReportSubmitToPopover} from '@components/ReportSubmitToPopoverAnchor';
 import Text from '@components/Text';
 
@@ -30,6 +31,8 @@ const OWNER_ACCOUNT_ID = 1;
 const OWNER_EMAIL = 'owner@example.com';
 const MANAGER_ACCOUNT_ID = 2;
 const MANAGER_EMAIL = 'manager@example.com';
+const OTHER_MANAGER_ACCOUNT_ID = 3;
+const OTHER_MANAGER_EMAIL = 'other.manager@example.com';
 const POLICY_ID = 'submitPolicy';
 const REPORT_ID = '711';
 const OTHER_REPORT_ID = '712';
@@ -60,6 +63,7 @@ TestHelper.setupGlobalFetchMock();
 
 /** What submits each report. A Spend row brings its own callback, a report page has none */
 const submitCallbacks: Record<string, jest.Mock | undefined> = {};
+const onSubmitSuccess = jest.fn();
 
 function OpenButtons() {
     const openPopover = useOpenSearchReportSubmitToPopover();
@@ -67,7 +71,7 @@ function OpenButtons() {
         <Text
             key={reportID}
             sentryLabel={CONST.SENTRY_LABEL.REPORT.MONEY_REPORT_HEADER_PRIMARY_ACTION.SUBMIT}
-            onPress={() => openPopover(reportID, {onSubmitWithManagerEmail: submitCallbacks[reportID]})}
+            onPress={() => openPopover(reportID, {onSubmitWithManagerEmail: submitCallbacks[reportID], onSubmitSuccess})}
         >
             {`Open ${reportID}`}
         </Text>
@@ -92,6 +96,7 @@ const policy = createMock<Policy>({
     employeeList: {
         [OWNER_EMAIL]: {email: OWNER_EMAIL, role: CONST.POLICY.ROLE.USER, submitsTo: MANAGER_EMAIL},
         [MANAGER_EMAIL]: {email: MANAGER_EMAIL, role: CONST.POLICY.ROLE.ADMIN},
+        [OTHER_MANAGER_EMAIL]: {email: OTHER_MANAGER_EMAIL, role: CONST.POLICY.ROLE.ADMIN},
     },
 });
 
@@ -112,7 +117,7 @@ const openFor = async (reportID: string, onSubmitWithManagerEmail?: jest.Mock) =
     await waitForBatchedUpdatesWithAct();
 };
 const selectManager = async () => {
-    fireEvent.press(screen.getByTestId(MANAGER_EMAIL));
+    fireEvent.press(screen.getByText('Manager User'));
     await waitForBatchedUpdatesWithAct();
 };
 const pressConfirm = () => fireEvent.press(screen.getByText(TestHelper.translateLocal('common.confirm')));
@@ -126,6 +131,7 @@ describe('Submit to popover', () => {
 
     beforeEach(async () => {
         mockSubmitReport.mockReset();
+        onSubmitSuccess.mockReset();
         await act(async () => {
             await Onyx.clear();
             await Onyx.multiSet({
@@ -133,6 +139,7 @@ describe('Submit to popover', () => {
                 [ONYXKEYS.PERSONAL_DETAILS_LIST]: {
                     [OWNER_ACCOUNT_ID]: TestHelper.buildPersonalDetails(OWNER_EMAIL, OWNER_ACCOUNT_ID, 'Owner'),
                     [MANAGER_ACCOUNT_ID]: TestHelper.buildPersonalDetails(MANAGER_EMAIL, MANAGER_ACCOUNT_ID, 'Manager'),
+                    [OTHER_MANAGER_ACCOUNT_ID]: TestHelper.buildPersonalDetails(OTHER_MANAGER_EMAIL, OTHER_MANAGER_ACCOUNT_ID, 'Other'),
                 },
                 [`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}` as const]: policy,
                 [`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}` as const]: buildReport(REPORT_ID),
@@ -140,7 +147,7 @@ describe('Submit to popover', () => {
             });
         });
         render(
-            <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, CurrentUserPersonalDetailsProvider]}>
+            <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, PersonalDetailsByLoginProvider, CurrentUserPersonalDetailsProvider]}>
                 <NavigationContainer>
                     <Stack.Navigator>
                         <Stack.Screen
@@ -175,7 +182,9 @@ describe('Submit to popover', () => {
         pressConfirm();
         await waitForBatchedUpdatesWithAct();
         expect(mockSubmitReport).toHaveBeenCalledTimes(1);
-        expect(mockSubmitReport).toHaveBeenCalledWith(expect.objectContaining({managerEmail: MANAGER_EMAIL}));
+        expect(mockSubmitReport).toHaveBeenCalledWith(
+            expect.objectContaining({expenseReport: expect.objectContaining({reportID: REPORT_ID}), managerEmail: MANAGER_EMAIL, managerAccountID: MANAGER_ACCOUNT_ID}),
+        );
         expect(isPopoverOpen()).toBe(false);
     });
 
@@ -218,6 +227,7 @@ describe('Submit to popover', () => {
 
     it('still submits the report when the user closes the popover right after confirming', async () => {
         // Given the popover of a report with a recipient selected
+        mockSubmitReport.mockImplementation(({onSubmitted}) => onSubmitted?.({reportActionID: '1', requiresServerValidation: false}));
         await openFor(REPORT_ID);
         await selectManager();
 
@@ -226,8 +236,35 @@ describe('Submit to popover', () => {
         act(() => mockClosePopover());
         await waitForBatchedUpdatesWithAct();
 
-        // Then the submit the user confirmed isn't lost
+        // Then the submit the user confirmed isn't lost, and the caller is told, because it clears the selected expenses and plays the submitted animation
         expect(mockSubmitReport).toHaveBeenCalledTimes(1);
+        expect(onSubmitSuccess).toHaveBeenCalledTimes(1);
+        expect(isPopoverOpen()).toBe(false);
+    });
+
+    it('submits the report once when the list reloads between the confirm and the submit', async () => {
+        // Given the popover of a report with a recipient selected
+        mockSubmitReport.mockImplementation(({onSubmitted}) => onSubmitted?.({reportActionID: '1', requiresServerValidation: false}));
+        await openFor(REPORT_ID);
+        await selectManager();
+        jest.useFakeTimers({doNotFake: ['nextTick', 'queueMicrotask', 'setImmediate']});
+
+        // When the user presses Confirm, the workspace gets another default approver before the submit has started, and the user confirms somebody else in the reloaded list
+        pressConfirm();
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {employeeList: {[OWNER_EMAIL]: {submitsTo: OTHER_MANAGER_EMAIL}}});
+        });
+        expect(isSpinning()).toBe(false);
+        fireEvent.press(screen.getByText('Other User'));
+        pressConfirm();
+        // Long enough for both submits to run if the second one was accepted
+        await act(async () => jest.advanceTimersByTimeAsync(200));
+        jest.useRealTimers();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then only the first confirm counts, because the reloaded list doesn't know about it and would send the report to a second person
+        expect(mockSubmitReport).toHaveBeenCalledTimes(1);
+        expect(mockSubmitReport).toHaveBeenCalledWith(expect.objectContaining({managerEmail: MANAGER_EMAIL}));
     });
 
     it('submits a Spend row right away, so its submit can never reach a row that is opened next', async () => {
@@ -242,7 +279,8 @@ describe('Submit to popover', () => {
 
         // Then the row is submitted at once, because all rows share one popover that only remembers the row it was opened for last
         expect(submitRow).toHaveBeenCalledTimes(1);
-        expect(submitRow).toHaveBeenCalledWith(MANAGER_EMAIL, expect.any(Number), undefined);
+        expect(submitRow).toHaveBeenCalledWith(MANAGER_EMAIL, MANAGER_ACCOUNT_ID, undefined);
+        expect(mockSubmitReport).not.toHaveBeenCalled();
 
         // And the next row still needs its own confirmation
         await openFor(OTHER_REPORT_ID, submitOtherRow);

@@ -72,6 +72,8 @@ type ReportSubmitToContentProps = {
     onSubmitWithManagerEmail?: (managerEmail: string, managerAccountID?: number, shouldResolveAcknowledgedViolations?: boolean) => void;
     /** When set, blocks submit after the popover is dismissed (prevents stale confirm / click-through). */
     canSubmitRef?: RefObject<boolean>;
+    /** Called with true when the user confirms and with false when the submit starts, so the host can keep the popover open and refuse a second confirm until then. */
+    onSubmitPendingChange?: (isSubmitPending: boolean) => void;
     /**
      * Resolved by the caller's own `confirmSubmitReportViolations` call before this popover opened (iOS can't present
      * the violations modal while this popover is still open), so this component must not run that check itself.
@@ -88,6 +90,7 @@ function ReportSubmitToContent({
     shouldDismissRHPAfterSubmit = true,
     onSubmitWithManagerEmail,
     canSubmitRef,
+    onSubmitPendingChange,
     shouldResolveAcknowledgedViolations,
 }: ReportSubmitToContentProps) {
     const styles = useThemeStyles();
@@ -345,7 +348,11 @@ function ReportSubmitToContent({
         if (onSubmitWithManagerEmail || !startWithLoading) {
             return submitToMember(trimmed);
         }
-        return startWithLoading(() => submitToMember(trimmed));
+        onSubmitPendingChange?.(true);
+        return startWithLoading(() => {
+            onSubmitPendingChange?.(false);
+            return submitToMember(trimmed);
+        });
     };
 
     const onSelectMember = (item: WorkspaceMemberItem) => {
