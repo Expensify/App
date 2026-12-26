@@ -2581,11 +2581,19 @@ function hasOnlyNonReimbursableTransactions(iouReportID: string | undefined, tra
 }
 
 /**
+ * An update can deliver a single card expense before OpenReport loads the rest of a deferred report.
+ * Until the list is complete, use the report totals to decide whether anything is owed.
+ */
+function hasDeferredTransactions(report: OnyxInputOrEntry<Report>, loadedCount: number): boolean {
+    return !!report?.hasDeferredTransactions && loadedCount < (report.transactionCount ?? 0);
+}
+
+/**
  * Whether a report is card-only (has non-reimbursable spend and nothing reimbursable). Prefers the per-transaction answer when
  * expenses are loaded, and falls back to the stored report totals otherwise, matching the backend's "no reimbursable transaction" check.
  */
 function isCardOnlyReport(report: OnyxEntry<Report>, transactionsParam?: Transaction[]): boolean {
-    if (transactionsParam && transactionsParam.length > 0) {
+    if (transactionsParam && transactionsParam.length > 0 && !hasDeferredTransactions(report, transactionsParam.length)) {
         return hasOnlyNonReimbursableTransactions(report?.reportID, transactionsParam);
     }
 
@@ -5493,7 +5501,7 @@ function hasOnlyNonReimbursableTotal(report: OnyxInputOrEntry<Report>): boolean 
  */
 function isPayOptional(report: OnyxInputOrEntry<Report>, transactionsParam?: Transaction[]): boolean {
     const transactions = getRemainingReportExpenses(report, transactionsParam);
-    if (transactions.length === 0) {
+    if (transactions.length === 0 || hasDeferredTransactions(report, transactions.length)) {
         return hasOnlyNonReimbursableTotal(report);
     }
     return hasOnlyNonReimbursableTransactions(report?.reportID, transactionsParam) || hasSettledZeroReimbursableSpend(getMoneyRequestSpendBreakdown(report), report, transactionsParam);
@@ -16971,6 +16979,7 @@ export {
     hasExportError,
     isExportInProgress,
     hasOnlyNonReimbursableTransactions,
+    hasDeferredTransactions,
     isCardOnlyReport,
     hasSettledZeroReimbursableSpend,
     isPayOptional,

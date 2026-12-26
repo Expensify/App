@@ -21,10 +21,11 @@ import {
     getMoneyRequestSpendBreakdown,
     getNonHeldAndFullAmount,
     getReimbursableTotal,
+    hasDeferredTransactions,
     hasHeldExpenses as hasHeldExpensesReportUtils,
     hasOnlyHeldExpenses as hasOnlyHeldExpensesReportUtils,
-    hasOnlyNonReimbursableTransactions,
     hasUpdatedTotal,
+    isCardOnlyReport,
     isInvoiceReport,
     isIOUReport,
     isMoneyRequestReport,
@@ -223,7 +224,7 @@ function shouldWaitForTransactions(
         return false;
     }
 
-    const isTransactionDataReady = transactions !== undefined;
+    const isTransactionDataReady = transactions !== undefined && !(isReportLoadPending && hasDeferredTransactions(report, transactions.length));
     const isTransactionThreadView = isReportTransactionThread(report);
     // Scope the pending-submit-write check to *this* report so an unrelated submit flow that's
     // mid-submit doesn't make every empty money-request/invoice report look like it's loading.
@@ -273,7 +274,7 @@ const getTotalAmountForIOUReportPreviewButton = (
         }
 
         // For reports with only non-reimbursable expenses, show total display spend for Mark as paid.
-        if (hasOnlyNonReimbursableTransactions(report?.reportID, transactions)) {
+        if (isCardOnlyReport(report, transactions)) {
             return convertToDisplayString(totalDisplaySpend, report?.currency);
         }
 
