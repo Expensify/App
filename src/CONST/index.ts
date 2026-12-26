@@ -9163,6 +9163,10 @@ const CONST = {
         MAX_CACHED_PINNED_SNAPSHOTS: 25,
         // Keep in sync with FilterUtils::MAX_KEYWORD_TOKENS in Auth.
         MAX_KEYWORD_TOKENS: 50,
+        // Matches Auth's FilterUtils::isShortReportIDKeyword. Keep in sync with SHORT_REPORT_REFERENCE_REGEX in searchParser.peggy.
+        SHORT_REPORT_REFERENCE_REGEX: /^R00[0-9A-Za-z]{9}$/,
+        // Decodes to reportID 0, which means unreported expenses, so the parser keeps it a keyword. Keep in sync with searchParser.peggy.
+        UNREPORTED_SHORT_REPORT_REFERENCE: 'R00000000000',
         QUERY_ERROR_UUID: {
             TOO_MANY_KEYWORDS: '0e6765b2-f874-4750-b437-0a9b02ecf1d7',
             INVALID_REPORT_ID: '4a98efa5-a7f8-4413-9b52-8dbee6aaa651',
