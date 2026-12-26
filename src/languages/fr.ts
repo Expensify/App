@@ -8755,6 +8755,8 @@ Le forfait Control commence à 9 $ par Membre actif et par mois.`,
                         return 'Odoo';
                     case CONST.POLICY.CONNECTIONS.NAME.COUNT:
                         return 'COUNT';
+                    case CONST.POLICY.CONNECTIONS.NAME.FRESHBOOKS:
+                        return 'FreshBooks';
                     default: {
                         return '';
                     }
@@ -9021,6 +9023,10 @@ Le forfait Control commence à 9 $ par Membre actif et par mois.`,
                             return 'Chargement des données';
                         case 'countSyncPayments':
                             return 'Synchronisation des paiements fournisseurs';
+                        case 'freshbooksSyncTitle':
+                            return 'Synchronisation des données FreshBooks';
+                        case 'freshbooksSyncConnection':
+                            return 'Initialisation de la connexion à FreshBooks';
                         case 'campfireSyncImportData':
                             return 'Chargement des données';
                         case 'campfireSyncPayments':
@@ -9096,6 +9102,7 @@ Le forfait Control commence à 9 $ par Membre actif et par mois.`,
             businessCentral: 'Dynamics 365 Business Central',
             odoo: 'Odoo',
             count: 'COUNT',
+            freshbooks: 'FreshBooks',
             qboConnectionExpiring: ({date}: {date: string}) => `Votre connexion QuickBooks Online expire le ${date}.`,
             qboConnectionExpired: ({date}: {date: string}) => `Votre connexion à QuickBooks Online a expiré le ${date}.`,
             netSuiteOAuthMigrationRequired: 'Mettez à niveau votre connexion NetSuite vers OAuth 2.0 d’ici février 2027.',

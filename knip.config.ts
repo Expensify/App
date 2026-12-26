@@ -114,6 +114,7 @@ const config: KnipConfig = {
         'src/libs/SearchParser/searchParser.js': ['exports'],
         'src/libs/SearchParser/autocompleteParser.js': ['exports'],
         'src/libs/actions/connections/Digits.ts': ['exports'],
+        'src/libs/actions/connections/FreshBooks.ts': ['exports'],
     },
     compilers: platformCompilers,
 };

@@ -8564,6 +8564,8 @@ Control プランは、アクティブメンバー1人あたり月額 $9 から�
                         return 'Odoo';
                     case CONST.POLICY.CONNECTIONS.NAME.COUNT:
                         return 'COUNT';
+                    case CONST.POLICY.CONNECTIONS.NAME.FRESHBOOKS:
+                        return 'FreshBooks';
                     default: {
                         return '';
                     }
@@ -8829,6 +8831,10 @@ Control プランは、アクティブメンバー1人あたり月額 $9 から�
                             return 'データを読み込んでいます';
                         case 'countSyncPayments':
                             return 'ベンダー支払いを同期しています';
+                        case 'freshbooksSyncTitle':
+                            return 'FreshBooks データを同期しています';
+                        case 'freshbooksSyncConnection':
+                            return 'FreshBooks への接続を初期化しています';
                         case 'campfireSyncImportData':
                             return 'データを読み込んでいます';
                         case 'campfireSyncPayments':
@@ -8903,6 +8909,7 @@ Control プランは、アクティブメンバー1人あたり月額 $9 から�
             businessCentral: 'Dynamics 365 Business Central',
             odoo: 'Odoo',
             count: 'COUNT',
+            freshbooks: 'FreshBooks',
             qboConnectionExpiring: ({date}: {date: string}) => `QuickBooks Online との接続は ${date} に有効期限が切れます。`,
             qboConnectionExpired: ({date}: {date: string}) => `QuickBooks Online との接続は ${date} に期限切れになりました。`,
             netSuiteOAuthMigrationRequired: '2027年2月までに、NetSuite 接続を OAuth 2.0 にアップグレードしてください。',

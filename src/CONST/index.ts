@@ -1703,6 +1703,7 @@ const CONST = {
         EXACT_ONLINE: 'exactOnline2026',
         ODOO: 'odoo2026',
         COUNT: 'count',
+        FRESHBOOKS: 'freshbooks',
         SAGE_ACCOUNTING: 'sageAccounting',
         COMMUTER_EXCLUSIONS: 'commuterExclusions',
         COMMUTER_EXCLUSIONS_ARRANGEMENTS: 'commuterExclusionsArrangements',
@@ -5248,6 +5249,12 @@ const CONST = {
         TAG: 'TAG',
     },
 
+    FRESHBOOKS_CONFIG: {
+        SUBSIDIARY_ID: 'subsidiaryID',
+        ENABLE_NEW_CATEGORIES: 'enableNewCategories',
+        SYNC_TAX_RATES: 'syncTaxRates',
+    },
+
     ZOHO_BOOKS_CONFIG: {
         SUBSIDIARY_ID: 'subsidiaryID',
         ENABLE_NEW_CATEGORIES: 'enableNewCategories',
@@ -6298,6 +6305,7 @@ const CONST = {
                 EXACT_ONLINE: 'exactOnline',
                 ODOO: 'odoo',
                 COUNT: 'count',
+                FRESHBOOKS: 'freshbooks',
                 SAGE_ACCOUNTING: 'sageAccounting',
                 ACUMATICA: 'acumatica',
                 GUSTO: 'gusto',
@@ -6324,6 +6332,7 @@ const CONST = {
                 BUSINESS_CENTRAL: 'business-central',
                 ODOO: 'odoo',
                 COUNT: 'count',
+                FRESHBOOKS: 'freshbooks',
                 GUSTO: 'gusto',
                 ZENEFITS: 'zenefits',
                 MERGE_HR: 'merge-hr',
@@ -6345,6 +6354,7 @@ const CONST = {
                 exactOnline: 'Exact Online',
                 odoo: 'Odoo',
                 count: 'COUNT',
+                freshbooks: 'FreshBooks',
                 sageAccounting: 'Sage Accounting',
                 acumatica: 'Acumatica',
                 gusto: 'Gusto',
@@ -6377,6 +6387,7 @@ const CONST = {
                     this.NAME.ZOHO_BOOKS,
                     this.NAME.BUSINESS_CENTRAL,
                     this.NAME.COUNT,
+                    this.NAME.FRESHBOOKS,
                 ] as const;
             },
             // Integrations that aren't available yet, so the Connections page offers their waitlist instead of connecting
@@ -6407,6 +6418,8 @@ const CONST = {
                     [this.NAME.ODOO]: 'odoo',
                     // COUNT doesn't import report fields either
                     [this.NAME.COUNT]: 'count',
+                    // FreshBooks doesn't import report fields either
+                    [this.NAME.FRESHBOOKS]: 'freshbooks',
                 } as const;
             },
             get HR_CONNECTION_NAMES() {
@@ -6555,6 +6568,8 @@ const CONST = {
                 COUNT_SYNC_CONNECTION: 'countSyncConnection',
                 COUNT_SYNC_IMPORT_DATA: 'countSyncImportData',
                 COUNT_SYNC_PAYMENTS: 'countSyncPayments',
+                FRESHBOOKS_SYNC_TITLE: 'freshbooksSyncTitle',
+                FRESHBOOKS_SYNC_CONNECTION: 'freshbooksSyncConnection',
             },
             SYNC_STAGE_TIMEOUT_MINUTES: 20,
             /** How many days before a QuickBooks Online refresh token expires the workspace starts warning admins to reconnect */

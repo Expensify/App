@@ -4127,6 +4127,92 @@ type CountConnectionsConfig = OnyxCommon.OnyxValueWithOfflineFeedback<
     CountCodingFieldMappingsOfflineFeedbackKey | CountExportCardHasFeedOfflineFeedbackKey | keyof CountExport | keyof CountSync
 >;
 
+/**
+ * A FreshBooks business the connection's sign-in can reach. The connection syncs with one at a time.
+ */
+type FreshBooksBusiness = {
+    id: string;
+
+    name: string;
+
+    /** ISO 4217 code of the business's base currency. */
+    currency: string;
+};
+
+/**
+ * Expense category retrieved from FreshBooks, which imports into Expensify as a category.
+ */
+type FreshBooksCategory = {
+    id: string;
+
+    name: string;
+};
+
+/**
+ * Tax retrieved from FreshBooks, which can import into Expensify as a tax rate.
+ */
+type FreshBooksTaxRate = {
+    id: string;
+
+    name: string;
+
+    /** Percentage of the tax, such as 13 for 13% */
+    rate: string;
+};
+
+/**
+ * Connection data retrieved from FreshBooks.
+ */
+type FreshBooksConnectionData = {
+    /** Businesses the FreshBooks sign-in can reach. The backend calls them subsidiaries, like the other connectors. */
+    subsidiaries?: FreshBooksBusiness[];
+
+    categories?: FreshBooksCategory[];
+
+    taxRates?: FreshBooksTaxRate[];
+};
+
+/**
+ * Import settings for FreshBooks.
+ */
+type FreshBooksCoding = {
+    /** Whether FreshBooks taxes import as tax rates */
+    syncTaxRates: boolean;
+};
+
+/**
+ * Automatic synchronization settings for FreshBooks.
+ */
+type FreshBooksAutoSync = {
+    enabled: boolean;
+};
+
+/**
+ * Connection config for FreshBooks. Credentials stay on the server.
+ */
+type FreshBooksConnectionsConfig = OnyxCommon.OnyxValueWithOfflineFeedback<
+    {
+        /** The ID of the selected FreshBooks business */
+        subsidiaryID: string;
+
+        isConfigured: boolean;
+
+        /** Whether categories newly created in FreshBooks are enabled when they're imported */
+        enableNewCategories: boolean;
+
+        coding?: FreshBooksCoding;
+
+        /** Auto-sync settings. Off when unset */
+        autoSync?: FreshBooksAutoSync;
+
+        /** Collection of errors coming from BE */
+        errors?: OnyxCommon.Errors;
+
+        errorFields?: OnyxCommon.ErrorFields;
+    },
+    typeof CONST.FRESHBOOKS_CONFIG.SUBSIDIARY_ID | typeof CONST.FRESHBOOKS_CONFIG.ENABLE_NEW_CATEGORIES | typeof CONST.FRESHBOOKS_CONFIG.SYNC_TAX_RATES
+>;
+
 /** State of integration connection */
 type Connection<ConnectionData, ConnectionConfig, TLastSync extends ConnectionLastSync = ConnectionLastSync> = {
     lastSync?: TLastSync;
@@ -4179,6 +4265,9 @@ type Connections = {
 
     /** COUNT integration connection */
     [CONST.POLICY.CONNECTIONS.NAME.COUNT]: Connection<CountConnectionData, CountConnectionsConfig>;
+
+    /** FreshBooks integration connection */
+    [CONST.POLICY.CONNECTIONS.NAME.FRESHBOOKS]: Connection<FreshBooksConnectionData, FreshBooksConnectionsConfig>;
 
     /** Gusto integration connection */
     [CONST.POLICY.CONNECTIONS.NAME.GUSTO]: Connection<GustoConnectionData, GustoConnectionConfig>;
@@ -5173,5 +5262,12 @@ export type {ZohoBooksAutoSync, ZohoBooksCoding, ZohoBooksConnectionsConfig, Zoh
  * @public
  */
 export type {DigitsAutoSync, DigitsCoding, DigitsConnectionsConfig, DigitsExport, DigitsSync};
+
+/**
+ * The FreshBooks action module is the only importer of these config types, and Knip ignores that module until workspace screens import it.
+ *
+ * @public
+ */
+export type {FreshBooksBusiness, FreshBooksCategory, FreshBooksCoding, FreshBooksConnectionData, FreshBooksConnectionsConfig, FreshBooksTaxRate};
 
 export type {OdooAccount, OdooCoding, OdooConnectionData, OdooConnectionsConfig, OdooExport, OdooJournal, OdooSubsidiary, OdooSync, OdooVendor};

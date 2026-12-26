@@ -32,6 +32,7 @@ const ROUTE_NAME_MAPPING = {
     [CONST.POLICY.CONNECTIONS.ROUTE.BUSINESS_CENTRAL]: CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL,
     [CONST.POLICY.CONNECTIONS.ROUTE.ODOO]: CONST.POLICY.CONNECTIONS.NAME.ODOO,
     [CONST.POLICY.CONNECTIONS.ROUTE.COUNT]: CONST.POLICY.CONNECTIONS.NAME.COUNT,
+    [CONST.POLICY.CONNECTIONS.ROUTE.FRESHBOOKS]: CONST.POLICY.CONNECTIONS.NAME.FRESHBOOKS,
 };
 
 const NAME_ROUTE_MAPPING = {
@@ -53,6 +54,7 @@ const NAME_ROUTE_MAPPING = {
     [CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL]: CONST.POLICY.CONNECTIONS.ROUTE.BUSINESS_CENTRAL,
     [CONST.POLICY.CONNECTIONS.NAME.ODOO]: CONST.POLICY.CONNECTIONS.ROUTE.ODOO,
     [CONST.POLICY.CONNECTIONS.NAME.COUNT]: CONST.POLICY.CONNECTIONS.ROUTE.COUNT,
+    [CONST.POLICY.CONNECTIONS.NAME.FRESHBOOKS]: CONST.POLICY.CONNECTIONS.ROUTE.FRESHBOOKS,
 };
 
 const STANDARD_EXPORT_TEMPLATE_NAME_MAPPING = {
@@ -96,7 +98,12 @@ const ACCOUNTING_CONNECTION_BETAS = {
     [CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL]: CONST.BETAS.BUSINESS_CENTRAL,
     [CONST.POLICY.CONNECTIONS.NAME.ODOO]: CONST.BETAS.ODOO,
     [CONST.POLICY.CONNECTIONS.NAME.COUNT]: CONST.BETAS.COUNT,
+    [CONST.POLICY.CONNECTIONS.NAME.FRESHBOOKS]: CONST.BETAS.FRESHBOOKS,
 } as const satisfies Partial<Record<ConnectionName, Beta>>;
+
+// Connectors whose setup flow isn't built yet. Their beta alone can't make them available, or onboarding would offer a
+// connector that the Connections page can't connect yet.
+const ACCOUNTING_CONNECTIONS_WITHOUT_SETUP_FLOW = new Set<string>([CONST.POLICY.CONNECTIONS.NAME.FRESHBOOKS]);
 
 function isOnboardingAccountingConnector(name: string): name is OnboardingAccountingConnector {
     return (
@@ -107,6 +114,9 @@ function isOnboardingAccountingConnector(name: string): name is OnboardingAccoun
 
 /** Whether a connector can be set up: Connections hides it otherwise, and onboarding lists it as Soon. */
 function isAccountingConnectionAvailable(connectionName: string, policy: OnyxEntry<Policy>, isBetaEnabled: (beta: Beta) => boolean): boolean {
+    if (ACCOUNTING_CONNECTIONS_WITHOUT_SETUP_FLOW.has(connectionName)) {
+        return false;
+    }
     if (!hasKey(ACCOUNTING_CONNECTION_BETAS, connectionName)) {
         return true;
     }
