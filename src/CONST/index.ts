@@ -1740,6 +1740,10 @@ const CONST = {
         PROVIDER: {
             GMAIL: 'gmail',
         },
+
+        /** Where the backend sends a mobile sign-in when it ends, so the system browser closes and hands control back to the app */
+        NATIVE_REDIRECT_URL: 'new-expensify://connection-complete',
+
         ERROR: {
             /** Google revoked the token, so the user can fix it by reconnecting */
             INVALID_GRANT: 'invalid_grant',
