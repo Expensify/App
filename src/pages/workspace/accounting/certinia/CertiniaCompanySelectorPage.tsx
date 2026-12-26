@@ -2,6 +2,7 @@ import BlockingView from '@components/BlockingViews/BlockingView';
 import type {ListItem} from '@components/SelectionList/types';
 import SelectionScreen from '@components/SelectionScreen';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -60,6 +61,8 @@ function CertiniaCompanySelectorPage({policy}: WithPolicyConnectionsProps) {
         Navigation.goBack();
     };
 
+    const draft = useAccountingSelectionDraft(dataOptions, selectCompany);
+
     return (
         <SelectionScreen
             policyID={policyID}
@@ -67,8 +70,9 @@ function CertiniaCompanySelectorPage({policy}: WithPolicyConnectionsProps) {
             featureName={CONST.POLICY.MORE_FEATURES.ARE_CONNECTIONS_ENABLED}
             displayName="CertiniaCompanySelectorPage"
             shouldBeBlocked={!isCertiniaFFAConnection(config)}
-            data={dataOptions}
-            onSelectRow={selectCompany}
+            data={draft.data}
+            onSelectRow={draft.selectRow}
+            confirmButtonOptions={draft.confirmButtonOptions}
             shouldSingleExecuteRowSelect
             initiallyFocusedOptionKey={companyID}
             onBackButtonPress={() => Navigation.goBack()}
