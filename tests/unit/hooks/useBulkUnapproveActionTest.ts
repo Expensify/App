@@ -7,6 +7,7 @@ import useBulkUnapproveAction from '@hooks/useBulkUnapproveAction';
 import {unapproveExpenseReport} from '@libs/actions/IOU/ReportWorkflow';
 import {queueBulkUnapproveReports, queueBulkUnapproveSelectedReports} from '@libs/actions/Search';
 import type * as SearchActions from '@libs/actions/Search';
+import type * as NetworkState from '@libs/NetworkState';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -30,9 +31,9 @@ jest.mock('@libs/actions/Search', () => ({
 }));
 
 let mockIsOffline = false;
-jest.mock('@hooks/useNetwork', () => ({
-    __esModule: true,
-    default: () => ({isOffline: mockIsOffline}),
+jest.mock('@libs/NetworkState', () => ({
+    ...jest.requireActual<typeof NetworkState>('@libs/NetworkState'),
+    getIsOffline: () => mockIsOffline,
 }));
 
 jest.mock('@hooks/useLocalize', () => ({
@@ -89,7 +90,7 @@ const queryJSON: SearchQueryJSON = {
     sortBy: CONST.SEARCH.TABLE_COLUMNS.DATE,
     sortOrder: CONST.SEARCH.SORT_ORDER.DESC,
     view: CONST.SEARCH.VIEW.TABLE,
-    filters: {operator: CONST.SEARCH.SYNTAX_OPERATORS.AND, left: 'type', right: 'expense-report'},
+    filters: {operator: CONST.SEARCH.SYNTAX_OPERATORS.AND, left: CONST.SEARCH.SYNTAX_ROOT_KEYS.TYPE, right: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT},
 };
 
 async function unapproveReports(reportTypes: Record<string, Report['type']>, areAllMatchingItemsSelected = false) {
