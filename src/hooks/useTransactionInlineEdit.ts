@@ -1,4 +1,4 @@
-import {useSession} from '@components/OnyxListItemProvider';
+import {useCardList, useSession} from '@components/OnyxListItemProvider';
 import {useSearchSelectionContext} from '@components/Search/SearchContext';
 
 import type {TransactionInlineEditParams} from '@libs/actions/TransactionInlineEdit';
@@ -109,6 +109,7 @@ function useTransactionInlineEdit({transactionID, hash, linkedReportAction}: Use
     const {getCurrencyDecimals, getCurrencySymbol} = useCurrencyListActions();
     const delegateAccountID = useDelegateAccountID();
     const [transaction] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`);
+    const cardList = useCardList();
 
     const reportID = transaction?.reportID;
     const isUnreported = isExpenseUnreported(transaction);
@@ -204,6 +205,7 @@ function useTransactionInlineEdit({transactionID, hash, linkedReportAction}: Use
         chatReportNVP,
         reportNameValuePairs,
         originalTransaction,
+        cardList,
         disabled: hasSelectedTransactions,
         shouldSelectPolicyForUnreported: shouldSelectPolicy,
     });

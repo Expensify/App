@@ -1,6 +1,7 @@
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {isMoneyRequestAction} from '@libs/ReportActionsUtils';
-import {canEditMoneyRequest, getReportNameValuePairsCollection} from '@libs/ReportUtils';
+import {canEditFieldOfMoneyRequest, canEditMoneyRequest, getReportNameValuePairsCollection} from '@libs/ReportUtils';
+import type {EditRequestField} from '@libs/ReportUtils';
 import {areRequiredFieldsEmpty} from '@libs/TransactionUtils';
 
 import type {IOUAction, IOUType} from '@src/CONST';
@@ -16,10 +17,18 @@ import useOnyx from './useOnyx';
  * Shows not found page when:
  * - Split bill: User is not the original actor OR transaction is incomplete
  * - Split expense: Transaction doesn't exist
- * - Money request: Action is not a money request OR user cannot edit it
+ * - Money request: Action is not a money request OR user cannot edit it. A step that names the field it edits also opens when the user may edit that field,
+ *   as a card admin may move an unreported card expense that only its cardholder may edit.
  */
 
-const useShowNotFoundPageInIOUStep = (action: IOUAction, iouType: IOUType, reportActionID: string | undefined, report: OnyxInputOrEntry<Report>, transaction: OnyxEntry<Transaction>) => {
+const useShowNotFoundPageInIOUStep = (
+    action: IOUAction,
+    iouType: IOUType,
+    reportActionID: string | undefined,
+    report: OnyxInputOrEntry<Report>,
+    transaction: OnyxEntry<Transaction>,
+    fieldToEdit?: EditRequestField,
+) => {
     const isEditing = action === CONST.IOU.ACTION.EDIT;
     const isSplitBill = iouType === CONST.IOU.TYPE.SPLIT;
     const isSplitExpense = iouType === CONST.IOU.TYPE.SPLIT_EXPENSE;
@@ -56,7 +65,21 @@ const useShowNotFoundPageInIOUStep = (action: IOUAction, iouType: IOUType, repor
             shouldShowNotFoundPage = !canEditSplitExpense;
         } else {
             shouldShowNotFoundPage =
-                !isMoneyRequestAction(reportAction) || !canEditMoneyRequest(reportAction, transaction, rules, false, iouReport, policy, iouReportActions, false, iouReportNameValuePairs);
+                !isMoneyRequestAction(reportAction) ||
+                !(
+                    canEditMoneyRequest(reportAction, transaction, rules, false, iouReport, policy, iouReportActions, false, iouReportNameValuePairs) ||
+                    (!!fieldToEdit &&
+                        canEditFieldOfMoneyRequest({
+                            rules,
+                            reportAction,
+                            fieldToEdit,
+                            transaction,
+                            report: iouReport,
+                            policy,
+                            reportNameValuePairs: iouReportNameValuePairs,
+                            reportActions: iouReportActions,
+                        }))
+                );
         }
     }
 

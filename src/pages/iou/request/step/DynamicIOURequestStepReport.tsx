@@ -54,7 +54,7 @@ function DynamicIOURequestStepReport({route, transaction}: DynamicIOURequestStep
 
     const {listProps, reportOrDraftReport} = useReportPickerActions({transaction, transactionID, action, iouType, reportIDFromRoute, goBack: handleGoBack, setFormIOUType});
 
-    const shouldShowNotFoundPage = useShowNotFoundPageInIOUStep(action, iouType, reportActionID, reportOrDraftReport, transaction);
+    const shouldShowNotFoundPage = useShowNotFoundPageInIOUStep(action, iouType, reportActionID, reportOrDraftReport, transaction, CONST.EDIT_REQUEST_FIELD.REPORT);
 
     return (
         <IOURequestEditReportCommon

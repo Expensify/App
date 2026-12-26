@@ -29,12 +29,13 @@ import type * as ReportActions from '@userActions/Report';
 import CONST from '@src/CONST';
 import type {TranslationParameters, TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Policy, PolicyCategories, PolicyTagLists, Report, ReportAction, ReportNameValuePairs, Rule, Transaction} from '@src/types/onyx';
+import type {CardList, Policy, PolicyCategories, PolicyTagLists, Report, ReportAction, ReportNameValuePairs, Rule, Transaction} from '@src/types/onyx';
 
 import type {OnyxCollection} from 'react-native-onyx';
 
 import Onyx from 'react-native-onyx';
 
+import createRandomCard from '../../utils/collections/card';
 import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
 
 /** Echoes the translation path and any interpolated values so assertions can lock the chosen message. */
@@ -206,6 +207,54 @@ describe('TransactionInlineEdit', () => {
                     canEditAmount: false,
                     canEditMerchant: false,
                 } satisfies TransactionEditPermissions);
+            });
+        });
+
+        describe('unreported managed card expenses', () => {
+            const cardID = 7001;
+            const unrelatedCardID = 7003;
+            const managedCardTransaction: Transaction = {...baseTransaction, managedCard: true, cardID};
+
+            it('should not let a card admin edit the expense of another member inline', () => {
+                // Given an unreported managed card expense on a card that is not in the viewer's card list
+                const cardList: CardList = {[unrelatedCardID]: createRandomCard(unrelatedCardID)};
+
+                // When the inline edit permissions are resolved
+                const permissions = getTransactionEditPermissions({...baseUnreportedParams, transaction: managedCardTransaction, cardList});
+
+                // Then no field is editable, because Auth only lets the cardholder edit it and rejects a card admin with "This request cannot be edited"
+                expect(permissions).toEqual(allFalsePermissions);
+            });
+
+            it('should let the cardholder edit their own expense inline', () => {
+                // Given the same expense on a card in the viewer's card list
+                const cardList: CardList = {[cardID]: createRandomCard(cardID)};
+
+                // When the inline edit permissions are resolved
+                const permissions = getTransactionEditPermissions({...baseUnreportedParams, transaction: managedCardTransaction, cardList});
+
+                // Then the cardholder can edit the description, as for any other unreported expense
+                expect(permissions.canEditDescription).toBe(true);
+            });
+
+            it('should not offer inline edit while the card list is not loaded', () => {
+                // Given the expense and no card list yet
+                // When the inline edit permissions are resolved
+                const permissions = getTransactionEditPermissions({...baseUnreportedParams, transaction: managedCardTransaction, cardList: undefined});
+
+                // Then nothing is editable, because the owner cannot be told yet
+                expect(permissions).toEqual(allFalsePermissions);
+            });
+
+            it('should keep an unreported expense that is not from a managed card editable', () => {
+                // Given an unreported expense that is not from a managed card, and an unrelated card list
+                const cardList: CardList = {[unrelatedCardID]: createRandomCard(unrelatedCardID)};
+
+                // When the inline edit permissions are resolved
+                const permissions = getTransactionEditPermissions({...baseUnreportedParams, transaction: {...baseTransaction, managedCard: false}, cardList});
+
+                // Then the description stays editable, because only managed card expenses are restricted to the cardholder
+                expect(permissions.canEditDescription).toBe(true);
             });
         });
 

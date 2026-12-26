@@ -3323,7 +3323,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         const canEditMultiple =
             !hasGroupEntrySelected &&
             isBetaEnabled(CONST.BETAS.BULK_EDIT) &&
-            canEditMultipleTransactions(selectedTransactionsList, allReportActions, allReports, policies, rules, isExpenseReportSearch, searchResults?.data);
+            canEditMultipleTransactions(selectedTransactionsList, allReportActions, allReports, policies, rules, isExpenseReportSearch, searchResults?.data, cardList);
 
         if (canEditMultiple) {
             options.push({
