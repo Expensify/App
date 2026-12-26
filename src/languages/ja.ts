@@ -2086,6 +2086,14 @@ const translations: TranslationDeepObject<typeof en> = {
             allTransactionsPendingMarkAsDoneDescription: 'すべての取引が保留中のため、このレポートを完了にできません。反映されるまでに数日かかる場合があります。',
             allExpensesOnHoldDescription: 'すべての経費が保留中のため、このレポートを送信できません。送信するには、保留を解除してください。',
             allExpensesOnHoldMarkAsDoneDescription: 'すべての経費が保留中のため、このレポートを完了にできません。続行するには、保留を解除してください。',
+            pendingStatementCardExpensesDescription: '保留中のカード取引が確定するまで待ってから、レポートを再送信してください。',
+            pendingStatementCardExpensesMarkAsDoneDescription: '保留中のカード取引が確定するまで待ってから、レポートを完了にしてください。',
+            pendingStatementCardExpensesAskAdminMarkAsDoneDescription: 'レポートを完了にする前に保留中の取引を更新できるよう、ワークスペース管理者にカード接続の修復を依頼してください。',
+            pendingStatementCardExpensesFixConnectionMarkAsDoneDescription: (companyCardsRoute: string) =>
+                `レポートを完了にする前に保留中の取引を更新できるよう、<a href="${companyCardsRoute}">会社カード</a>でカード接続を修復してください。`,
+            pendingStatementCardExpensesAskAdminDescription: '再送信する前に保留中の取引を更新できるよう、ワークスペース管理者にカード接続の修復を依頼してください。',
+            pendingStatementCardExpensesFixConnectionDescription: (companyCardsRoute: string) =>
+                `再送信する前に保留中の取引を更新できるよう、<a href="${companyCardsRoute}">会社カード</a>でカード接続を修復してください。`,
             heldCorporateCardExpensesDescription: '保留中の会社カード経費はこのカード明細から移動できないため、このレポートを送信できません。送信するには、保留を解除してください。',
             heldCorporateCardExpensesMarkAsDoneDescription:
                 '保留中の会社カード経費はこのカード明細から移動できないため、このレポートを完了にできません。続行するには、保留を解除してください。',

@@ -2113,6 +2113,16 @@ const translations: TranslationDeepObject<typeof en> = {
                 'Sie können diesen Bericht nicht als erledigt markieren, weil alle Transaktionen ausstehen. Es kann einige Tage dauern, bis sie gebucht werden.',
             allExpensesOnHoldDescription: 'Sie können diesen Bericht nicht einreichen, da alle Ausgaben angehalten wurden. Entfernen Sie die Sperre, um ihn einzureichen.',
             allExpensesOnHoldMarkAsDoneDescription: 'Sie können diesen Bericht nicht als erledigt markieren, da alle Ausgaben angehalten wurden. Entfernen Sie die Sperre, um fortzufahren.',
+            pendingStatementCardExpensesDescription: 'Warte, bis ausstehende Kartentransaktionen gebucht wurden, und reiche dann die Abrechnung erneut ein.',
+            pendingStatementCardExpensesMarkAsDoneDescription: 'Warte, bis ausstehende Kartentransaktionen gebucht wurden, und markiere die Abrechnung dann als erledigt.',
+            pendingStatementCardExpensesAskAdminMarkAsDoneDescription:
+                'Bitte einen Workspace-Admin, die Kartenverbindung zu reparieren, damit ausstehende Transaktionen aktualisiert werden können, bevor du die Abrechnung als erledigt markierst.',
+            pendingStatementCardExpensesFixConnectionMarkAsDoneDescription: (companyCardsRoute: string) =>
+                `Repariere die Kartenverbindung unter <a href="${companyCardsRoute}">Firmenkarten</a>, damit ausstehende Transaktionen aktualisiert werden können, bevor du die Abrechnung als erledigt markierst.`,
+            pendingStatementCardExpensesAskAdminDescription:
+                'Bitte einen Workspace-Admin, die Kartenverbindung zu reparieren, damit ausstehende Transaktionen vor dem erneuten Einreichen aktualisiert werden können.',
+            pendingStatementCardExpensesFixConnectionDescription: (companyCardsRoute: string) =>
+                `Repariere die Kartenverbindung unter <a href="${companyCardsRoute}">Firmenkarten</a>, damit ausstehende Transaktionen vor dem erneuten Einreichen aktualisiert werden können.`,
             heldCorporateCardExpensesDescription:
                 'Sie können diesen Bericht nicht einreichen, da seine angehaltenen Firmenkartenausgaben nicht aus dieser Kartenabrechnung entfernt werden können. Entfernen Sie die Sperre, um ihn einzureichen.',
             heldCorporateCardExpensesMarkAsDoneDescription:

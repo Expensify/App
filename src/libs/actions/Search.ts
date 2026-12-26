@@ -308,7 +308,7 @@ type HandleActionButtonPressParams = {
     ownerBillingGracePeriodEnd: OnyxEntry<number>;
     amountOwed: OnyxEntry<number>;
     onUndelete?: () => void | Promise<void>;
-    onSubmitBlock?: (submitBlockReason: SubmitBlockReason) => void;
+    onSubmitBlock?: (submitBlockReason: SubmitBlockReason, transactions: Transaction[]) => void;
     /** The report's transactions with live Onyx entries over the Search snapshot ones, so the SUBMIT block check sees current holds. Defaults to the item's transactions. */
     mergedReportTransactions?: Transaction[];
     /** Confirms any unacknowledged report violations before proceeding with the SUBMIT action. */
@@ -484,12 +484,13 @@ function handleActionButtonPress({
                 Navigation.navigate(ROUTES.RESTRICTED_ACTION.getRoute(snapshotReport.policyID));
                 return;
             }
+            const reportTransactions = mergedReportTransactions ?? allReportTransactions;
             const submitBlockReason = getSubmitBlockReason(
-                mergedReportTransactions ?? allReportTransactions,
+                reportTransactions,
                 isCardStatementReportSelector(searchData?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${snapshotReport.reportID}`]),
             );
             if (submitBlockReason) {
-                onSubmitBlock?.(submitBlockReason);
+                onSubmitBlock?.(submitBlockReason, reportTransactions);
                 return;
             }
             const policyForSubmit = policy ?? snapshotPolicy;

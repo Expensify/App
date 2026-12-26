@@ -2117,6 +2117,16 @@ const translations: TranslationDeepObject<typeof en> = {
             allExpensesOnHoldDescription: 'Vous ne pouvez pas soumettre cette note de frais, car toutes les dépenses sont en attente. Supprimez le blocage pour soumettre.',
             allExpensesOnHoldMarkAsDoneDescription:
                 'Vous ne pouvez pas marquer cette note de frais comme terminée, car toutes les dépenses sont en attente. Supprimez le blocage pour continuer.',
+            pendingStatementCardExpensesDescription: 'Attendez que les transactions par carte en attente soient comptabilisées, puis soumettez à nouveau le rapport.',
+            pendingStatementCardExpensesMarkAsDoneDescription: 'Attendez que les transactions par carte en attente soient comptabilisées, puis marquez la note de frais comme terminée.',
+            pendingStatementCardExpensesAskAdminMarkAsDoneDescription:
+                'Demandez à un administrateur de l’espace de travail de rétablir la connexion de la carte afin que les transactions en attente puissent être mises à jour avant de marquer la note de frais comme terminée.',
+            pendingStatementCardExpensesFixConnectionMarkAsDoneDescription: (companyCardsRoute: string) =>
+                `Rétablissez la connexion de la carte dans <a href="${companyCardsRoute}">Cartes d’entreprise</a> afin que les transactions en attente puissent être mises à jour avant de marquer la note de frais comme terminée.`,
+            pendingStatementCardExpensesAskAdminDescription:
+                'Demandez à un administrateur de l’espace de travail de rétablir la connexion de la carte afin que les transactions en attente puissent être mises à jour avant de soumettre à nouveau le rapport.',
+            pendingStatementCardExpensesFixConnectionDescription: (companyCardsRoute: string) =>
+                `Rétablissez la connexion de la carte dans <a href="${companyCardsRoute}">Cartes d’entreprise</a> afin que les transactions en attente puissent être mises à jour avant de soumettre à nouveau le rapport.`,
             heldCorporateCardExpensesDescription:
                 'Vous ne pouvez pas soumettre cette note de frais, car ses dépenses de cartes d’entreprise en attente ne peuvent pas être retirées de ce relevé de carte. Supprimez le blocage pour soumettre.',
             heldCorporateCardExpensesMarkAsDoneDescription:

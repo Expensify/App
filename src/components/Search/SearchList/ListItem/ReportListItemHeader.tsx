@@ -34,7 +34,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import type {ModifiedMouseEvent} from '@libs/Navigation/helpers/openInternalRouteInNewTab';
 import {shouldShowMarkAsDone} from '@libs/ReportUtils';
-import {showSubmitBlockModal} from '@libs/TransactionUtils';
+import showSubmitBlockModal from '@libs/TransactionUtils/showSubmitBlockModal';
 
 import {handleActionButtonPress} from '@userActions/Search';
 
@@ -369,7 +369,7 @@ function ReportListItemHeaderInner({
             confirmSubmitReportViolations,
             confirmApproveReportViolations,
             openReportSubmitToPopover,
-            onSubmitBlock: (submitBlockReason) => showSubmitBlockModal(submitBlockReason, showConfirmModal, translate, shouldShowMarkAsDoneCopy),
+            onSubmitBlock: (submitBlockReason, reportTransactions) => showSubmitBlockModal(submitBlockReason, showConfirmModal, translate, shouldShowMarkAsDoneCopy, reportTransactions),
             mergedReportTransactions,
             currentUserAccountID,
             currentUserLogin,

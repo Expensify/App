@@ -2344,6 +2344,7 @@ const CONST = {
             PENDING_CARD: 'pendingCard',
             ALL_HELD: 'allHeld',
             HELD_CORPORATE_CARD_ON_STATEMENT: 'heldCorporateCardOnStatement',
+            PENDING_CORPORATE_CARD_ON_STATEMENT: 'pendingCorporateCardOnStatement',
         },
         TRANSACTION_PRIMARY_ACTIONS: {
             REMOVE_HOLD: 'removeHold',

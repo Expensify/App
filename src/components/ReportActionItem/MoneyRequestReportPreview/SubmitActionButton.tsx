@@ -23,7 +23,8 @@ import {
     shouldShowMarkAsDone,
 } from '@libs/ReportUtils';
 import {filterRulesForPolicy} from '@libs/RuleUtils';
-import {getSubmitBlockReason, getTransactionsByID, getTransactionViolations, showSubmitBlockModal} from '@libs/TransactionUtils';
+import {getSubmitBlockReason, getTransactionsByID, getTransactionViolations} from '@libs/TransactionUtils';
+import showSubmitBlockModal from '@libs/TransactionUtils/showSubmitBlockModal';
 
 import {submitReport} from '@userActions/IOU/ReportWorkflow';
 
@@ -152,7 +153,7 @@ function SubmitActionButtonContent() {
 
         const submitBlockReason = getSubmitBlockReason(transactions, !!isCardStatementReport);
         if (submitBlockReason) {
-            showSubmitBlockModal(submitBlockReason, showConfirmModal, translate, shouldShowMarkAsDoneCopy);
+            showSubmitBlockModal(submitBlockReason, showConfirmModal, translate, shouldShowMarkAsDoneCopy, transactions);
             return;
         }
 
