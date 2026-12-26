@@ -628,7 +628,7 @@ describe('RecentlyAddedSection', () => {
 
             const seededIDs = await new Promise((resolve) => {
                 const connection = Onyx.connect({
-                    key: ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS,
+                    key: ONYXKEYS.RAM_ONLY_TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS,
                     callback: (value) => {
                         connection.unsubscribe();
                         resolve(value);
@@ -637,7 +637,7 @@ describe('RecentlyAddedSection', () => {
             });
             const seededDescriptors = await new Promise((resolve) => {
                 const connection = Onyx.connect({
-                    key: ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_THREAD_REPORT_IDS,
+                    key: ONYXKEYS.RAM_ONLY_TRANSACTION_THREAD_NAVIGATION_THREAD_REPORT_IDS,
                     callback: (value) => {
                         connection.unsubscribe();
                         resolve(value);
@@ -669,7 +669,7 @@ describe('RecentlyAddedSection', () => {
 
             const seededIDs = await new Promise((resolve) => {
                 const connection = Onyx.connect({
-                    key: ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS,
+                    key: ONYXKEYS.RAM_ONLY_TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS,
                     callback: (value) => {
                         connection.unsubscribe();
                         resolve(value);
@@ -678,7 +678,7 @@ describe('RecentlyAddedSection', () => {
             });
             const seededDescriptors = await new Promise((resolve) => {
                 const connection = Onyx.connect({
-                    key: ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_THREAD_REPORT_IDS,
+                    key: ONYXKEYS.RAM_ONLY_TRANSACTION_THREAD_NAVIGATION_THREAD_REPORT_IDS,
                     callback: (value) => {
                         connection.unsubscribe();
                         resolve(value);

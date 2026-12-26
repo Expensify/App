@@ -1,7 +1,17 @@
+import {CAROUSEL_SOURCE, setActiveTransactionIDs} from '@libs/actions/TransactionThreadNavigation';
+
+import ONYXKEYS from '@src/ONYXKEYS';
 import appSetup from '@src/setup';
 import platformSetup from '@src/setup/platformSetup';
 
+import type {OnyxKey} from 'react-native-onyx';
+
 import Onyx from 'react-native-onyx';
+import Storage from 'react-native-onyx/dist/storage';
+
+import createRandomTransaction from '../utils/collections/transaction';
+import getOnyxValue from '../utils/getOnyxValue';
+import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 const mockRegisterReportActionsPagination = jest.fn(() => Promise.resolve());
 
@@ -32,5 +42,34 @@ describe('app setup', () => {
         const [platformSetupOrder] = jest.mocked(platformSetup).mock.invocationCallOrder;
         expect(onyxInitOrder).toBeLessThan(paginationRegistrationOrder);
         expect(paginationRegistrationOrder).toBeLessThan(platformSetupOrder);
+    });
+
+    it('keeps the list behind the expense arrows when Expensify starts in another tab', async () => {
+        // Given an expense opened from a list of two, which is what shows the Previous and Next arrows in this tab.
+        const keepInstancesSyncSpy = jest.spyOn(Storage, 'keepInstancesSync');
+        appSetup();
+        await waitForBatchedUpdates();
+        const transaction = createRandomTransaction(1);
+        const transactionIDs = [transaction.transactionID, 'sibling'];
+        const descriptors = {[transaction.transactionID]: {reportID: 'report1', transaction}};
+        await setActiveTransactionIDs(transactionIDs, {source: CAROUSEL_SOURCE.homeRecentlyAdded, snapshotHash: 123, descriptors});
+
+        // When another tab clears its own list on startup. Persisted and RAM-only values reach this tab in different ways, so the clear is sent through both.
+        const [onStoredValuesChanged, onRamOnlyMessage] = keepInstancesSyncSpy.mock.lastCall ?? [];
+        const clearedValues: Array<[OnyxKey, undefined]> = [
+            [ONYXKEYS.RAM_ONLY_TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS, undefined],
+            [ONYXKEYS.RAM_ONLY_TRANSACTION_THREAD_NAVIGATION_SNAPSHOT_HASH, undefined],
+            [ONYXKEYS.RAM_ONLY_TRANSACTION_THREAD_NAVIGATION_THREAD_REPORT_IDS, undefined],
+        ];
+        expect(onStoredValuesChanged).toBeDefined();
+        expect(onRamOnlyMessage).toBeDefined();
+        onStoredValuesChanged?.(clearedValues);
+        onRamOnlyMessage?.({type: 'set', pairs: clearedValues});
+        await waitForBatchedUpdates();
+
+        // Then this tab keeps its list, because each tab steps through the expenses it opened itself.
+        expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS)).toEqual(transactionIDs);
+        expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_TRANSACTION_THREAD_NAVIGATION_SNAPSHOT_HASH)).toBe(123);
+        expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_TRANSACTION_THREAD_NAVIGATION_THREAD_REPORT_IDS)).toEqual(descriptors);
     });
 });

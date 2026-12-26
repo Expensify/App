@@ -127,7 +127,7 @@ describe('OneTransactionThreadRedirectHandler', () => {
     });
 
     it('mocks the sibling set under the key the handler subscribes to', () => {
-        expect(TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS_KEY).toBe(ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS);
+        expect(TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS_KEY).toBe(ONYXKEYS.RAM_ONLY_TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS);
     });
 
     it('keeps the thread route while the prev/next carousel is stepping through a sibling set', async () => {
