@@ -75,6 +75,7 @@ const baseParams = {
     isASAPSubmitBetaEnabled: false,
     currentUserAccountIDParam: PAYEE_ACCOUNT_ID,
     currentUserEmailParam: 'payee@example.com',
+    currentUserPersonalDetails: {accountID: PAYEE_ACCOUNT_ID, login: 'payee@example.com'},
     transactionViolations: {},
     quickAction: undefined,
     policyRecentlyUsedCurrencies: [] as string[],

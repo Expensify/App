@@ -185,7 +185,7 @@ type CreateDistanceRequestInformation = {
     participantChatReportPreviewActions?: OnyxEntry<OnyxTypes.ReportActions>;
 
     /** The current user, shown as the sender of the new expense in search results. Remove optional when all callers pass it. Tracked in https://github.com/Expensify/App/issues/108340 */
-    currentUserPersonalDetails?: CurrentUserPersonalDetails;
+    currentUserPersonalDetails: CurrentUserPersonalDetails;
 
     /** The draft transaction at CONST.IOU.OPTIMISTIC_TRANSACTION_ID, merged into the optimistic split transaction of a split distance request. Remove optional when all callers pass it. Tracked in https://github.com/Expensify/App/issues/108339 */
     existingTransactionDraft?: OnyxEntry<OnyxTypes.Transaction>;
@@ -222,10 +222,7 @@ type CreateSplitsAndOnyxDataParams = {
     participants: Participant[];
     currentUserLogin: string;
     currentUserAccountID: number;
-
-    /** The current user, used for their entry in the optimistic Search snapshot. Remove optional when all callers pass it. Tracked in https://github.com/Expensify/App/issues/66508 */
-    currentUserPersonalDetails?: CurrentUserPersonalDetails;
-
+    currentUserPersonalDetails: CurrentUserPersonalDetails;
     existingSplitChatReportID?: string;
     optimisticSplitChatReportID?: string;
     transactionParams: CreateSplitsTransactionParams;
