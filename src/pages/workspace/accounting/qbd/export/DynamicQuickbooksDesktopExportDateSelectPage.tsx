@@ -2,6 +2,7 @@ import type {ListItem} from '@components/SelectionList/types';
 import SelectionScreen from '@components/SelectionScreen';
 import Text from '@components/Text';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -50,7 +51,7 @@ function DynamicQuickbooksDesktopExportDateSelectPage({policy}: WithPolicyConnec
 
     const selectExportDate = (row: CardListItem) => {
         if (!policyID) {
-            return;
+            return false;
         }
         if (row.value !== exportDate) {
             updateQuickbooksDesktopExportDate(policyID, row.value, exportDate);
@@ -58,16 +59,19 @@ function DynamicQuickbooksDesktopExportDateSelectPage({policy}: WithPolicyConnec
         goBack();
     };
 
+    const draft = useAccountingSelectionDraft(data, selectExportDate);
+
     return (
         <SelectionScreen
             policyID={policyID}
             accessVariants={[CONST.POLICY.ACCESS_VARIANTS.ADMIN, CONST.POLICY.ACCESS_VARIANTS.CONTROL]}
             featureName={CONST.POLICY.MORE_FEATURES.ARE_CONNECTIONS_ENABLED}
             displayName="DynamicQuickbooksDesktopExportDateSelectPage"
-            data={data}
+            data={draft.data}
             headerContent={<Text style={[styles.ph5, styles.pb5]}>{translate('workspace.qbd.exportDate.description')}</Text>}
             onBackButtonPress={goBack}
-            onSelectRow={selectExportDate}
+            onSelectRow={draft.selectRow}
+            confirmButtonOptions={draft.confirmButtonOptions}
             initiallyFocusedOptionKey={data.find((mode) => mode.isSelected)?.keyForList}
             title="workspace.qbd.exportDate.label"
             connectionName={CONST.POLICY.CONNECTIONS.NAME.QBD}
@@ -80,7 +84,6 @@ function DynamicQuickbooksDesktopExportDateSelectPage({policy}: WithPolicyConnec
                 }
                 clearQBDErrorField(policyID, CONST.QUICKBOOKS_DESKTOP_CONFIG.EXPORT_DATE);
             }}
-            shouldSingleExecuteRowSelect
         />
     );
 }
