@@ -12,6 +12,7 @@ const MCP_CONNECTOR = {
     CHATGPT: 'chatgpt',
     CURSOR: 'cursor',
     GROK: 'grok',
+    MICROSOFT_COPILOT: 'microsoftCopilot',
     MCP: 'mcp',
 } as const;
 

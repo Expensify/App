@@ -25,7 +25,7 @@ type UseDefaultParticipantsParams = {
     sourceReport: OnyxEntry<Report>;
 
     /** The current draft transaction, used to detect the global-create (FAB) entry point. */
-    transaction: OnyxEntry<Transaction>;
+    transaction: OnyxEntry<Pick<Transaction, 'isFromGlobalCreate' | 'isFromFloatingActionButton'>>;
 
     /** The IOU type from the route params. */
     iouType?: IOUType;

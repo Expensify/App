@@ -13,18 +13,16 @@ import type {UpdateMoneyRequestDataKeys} from '@userActions/IOU/UpdateMoneyReque
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Policy, PolicyCategories, PolicyTagLists, Report, ReviewDuplicates, Transaction, TransactionViolation, TransactionViolations} from '@src/types/onyx';
+import type {Policy, PolicyCategories, PolicyTagLists, PolicyTags, Report, ReviewDuplicates, Transaction, TransactionViolation, TransactionViolations} from '@src/types/onyx';
 import type {OnyxData} from '@src/types/onyx/Request';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
 import {SafeString} from 'expensify-common';
-import {deepEqual} from 'fast-equals';
 import Onyx from 'react-native-onyx';
 
 import {getAmount, getCurrency, getDescription, getFormattedCreated, getMerchant, isCardTransactionReimbursableEditable, isExpensifyCardTransaction, isFromCreditCardImport} from './fields';
 
-type FieldsToCompare = Record<string, Array<keyof Transaction>>;
 type FieldsToChange = {
     category?: Array<string | undefined>;
     merchant?: Array<string | undefined>;
@@ -256,24 +254,44 @@ function doesReportKeepExpensesAfterMerge(reportTransactions: Transaction[], dis
     return reportTransactions.some((transaction) => transaction.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE && !discardedTransactionIDs.has(transaction.transactionID));
 }
 
-/**
- * This function compares fields of duplicate transactions and determines which fields should be kept and which should be changed.
- *
- * @returns An object with two properties: 'keep' and 'change'.
- * 'keep' is an object where each key is a field name and the value is the value of that field in the transaction that should be kept.
- * 'change' is an object where each key is a field name and the value is an array of different values of that field in the duplicate transactions.
- *
- * The function works as follows:
- * 1. It fetches the transaction violations for the given transaction ID.
- * 2. It finds the duplicate transactions.
- * 3. It creates two empty objects, 'keep' and 'change'.
- * 4. It defines the fields to compare in the transactions.
- * 5. It iterates over the fields to compare. For each field:
- *    - If the field is 'description', it checks if all comments are equal, exist, or are empty. If so, it keeps the first transaction's comment. Otherwise, it finds the different values and adds them to 'change'.
- *    - For other fields, it checks if all fields are equal. If so, it keeps the first transaction's field value. Otherwise, it finds the different values and adds them to 'change'.
- * 6. It returns the 'keep' and 'change' objects.
- */
+function hasDifferentFieldValues<Value>(values: Set<Value>): boolean {
+    if (values.size < 2) {
+        return false;
+    }
 
+    // Missing and empty values can compare equal, but an explicit blank must remain available as a choice.
+    const firstValue = SafeString(values.values().next().value);
+    for (const value of values) {
+        if (SafeString(value) !== firstValue) {
+            return true;
+        }
+    }
+    return false;
+}
+
+function getAvailableFieldChoices(values: Set<string | undefined>, policyOptions: PolicyCategories | PolicyTags | undefined): string[] | undefined {
+    if (!policyOptions) {
+        return undefined;
+    }
+
+    // Walk the policy options in order so the review page shows choices in the same order as the workspace.
+    const choices: string[] = [];
+    for (const key in policyOptions) {
+        if (!Object.hasOwn(policyOptions, key)) {
+            continue;
+        }
+        const option = policyOptions[key];
+        if (values.has(option.name) && option.enabled && option.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE) {
+            choices.push(option.name);
+        }
+    }
+    if (values.has('')) {
+        choices.push('');
+    }
+    return choices.length > 1 ? choices : undefined;
+}
+
+/** The order of the keys in `change` determines the order of the duplicate review screens. */
 function compareDuplicateTransactionFields(
     policyTags: PolicyTagLists,
     reviewingTransaction: OnyxEntry<Transaction>,
@@ -283,181 +301,110 @@ function compareDuplicateTransactionFields(
     policy: OnyxEntry<Policy>,
     policyCategories: OnyxEntry<PolicyCategories>,
 ): {keep: Partial<ReviewDuplicates>; change: FieldsToChange} {
-    const reportID = report?.reportID;
-    const reviewingTransactionID = reviewingTransaction?.transactionID;
-    if (!reviewingTransactionID || !reportID) {
+    if (!reviewingTransaction?.transactionID || !report?.reportID) {
         return {change: {}, keep: {}};
     }
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const keep: Record<string, any> = {};
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const change: Record<string, any[]> = {};
-    if (!reviewingTransactionID || !reportID) {
-        return {keep, change};
-    }
+    const keep: Partial<ReviewDuplicates> = {};
+    const change: FieldsToChange = {};
     const transactions = removeSettledAndApprovedTransactions([reviewingTransaction, ...(duplicates ?? [])]);
+    const firstTransaction = transactions.at(0);
+    const selectedTransaction = selectedTransactionID ? transactions.find((transaction) => transaction.transactionID === selectedTransactionID) : undefined;
 
-    const fieldsToCompare: FieldsToCompare = {
-        merchant: ['modifiedMerchant', 'merchant'],
-        category: ['category'],
-        tag: ['tag'],
-        description: ['comment'],
-        taxCode: ['taxCode'],
-        billable: ['billable'],
-        reimbursable: ['reimbursable'],
+    // Use the kept expense's card rules so navigating back from another step doesn't bring back an inapplicable choice.
+    const keptTransaction = selectedTransaction ?? firstTransaction;
+    const isExpensifyCard = isExpensifyCardTransaction(keptTransaction);
+    const canChooseReimbursable = !isExpensifyCard && isCardTransactionReimbursableEditable(keptTransaction);
+    const values = {
+        merchant: new Set<string>(),
+        category: policy?.areCategoriesEnabled && policyCategories ? new Set<string | undefined>() : undefined,
+        tag: policy?.areTagsEnabled ? new Set<string | undefined>() : undefined,
+        description: new Set<string>(),
+        taxCode: new Set<string | undefined>(),
+        billable: new Set<boolean | undefined>(),
+        reimbursable: canChooseReimbursable ? new Set<boolean | undefined>() : undefined,
     };
-
-    // Helper function thats create an array of different values for a given key in the transactions
-    function getDifferentValues(items: Array<OnyxEntry<Transaction>>, keys: Array<keyof Transaction>) {
-        return [
-            ...new Set(
-                items
-                    .map((item) => {
-                        // Prioritize modifiedMerchant over merchant
-                        if (keys.includes('modifiedMerchant') && keys.includes('merchant')) {
-                            return getMerchant(item);
-                        }
-                        if (keys.includes('comment')) {
-                            return getDescription(item);
-                        }
-                        return keys.map((key) => item?.[key]);
-                    })
-                    .flat(),
-            ),
-        ];
+    for (const transaction of transactions) {
+        values.merchant.add(getMerchant(transaction));
+        values.category?.add(transaction.category);
+        values.tag?.add(transaction.tag);
+        values.description.add(getDescription(transaction));
+        values.taxCode.add(transaction.taxCode);
+        values.billable.add(transaction.billable);
+        values.reimbursable?.add(transaction.reimbursable);
     }
 
-    // Helper function to check if all comments are equal
-    function areAllCommentsEqual(items: Array<OnyxEntry<Transaction>>, firstTransaction: OnyxEntry<Transaction>) {
-        return items.every((item) => deepEqual(getDescription(item), getDescription(firstTransaction)));
-    }
-
-    // Helper function to check if all fields are equal for a given key
-    function areAllFieldsEqual(items: Array<OnyxEntry<Transaction>>, keyExtractor: (item: OnyxEntry<Transaction>) => string) {
-        const firstTransaction = transactions.at(0);
-        return items.every((item) => keyExtractor(item) === keyExtractor(firstTransaction));
-    }
-
-    // Helper function to process changes
-    function processChanges(fieldName: string, items: Array<OnyxEntry<Transaction>>, keys: Array<keyof Transaction>) {
-        const differentValues = getDifferentValues(items, keys);
-        if (differentValues.length > 0) {
-            change[fieldName] = differentValues;
-        }
-    }
-
-    // The comment object needs to be stored only when selecting a specific transaction to keep.
-    // It contains details such as 'customUnit' and 'waypoints,' which remain unchanged during the review steps
-    // but are essential for displaying complete information on the confirmation page.
+    // The confirmation page needs the selected transaction's custom unit and waypoints as well as the reviewed description.
     if (selectedTransactionID) {
-        const selectedTransaction = transactions.find((t) => t?.transactionID === selectedTransactionID);
         keep.comment = selectedTransaction?.comment ?? {};
     }
 
-    for (const fieldName in fieldsToCompare) {
-        if (Object.prototype.hasOwnProperty.call(fieldsToCompare, fieldName)) {
-            const keys = fieldsToCompare[fieldName];
-            const firstTransaction = transactions.at(0);
-            const isFirstTransactionCommentEmptyObject = typeof firstTransaction?.comment === 'object' && firstTransaction?.comment?.comment === '';
+    if (values.merchant.size > 1) {
+        change.merchant = Array.from(values.merchant);
+    } else {
+        keep.merchant = values.merchant.values().next().value ?? '';
+    }
 
-            const areAllFieldsEqualForKey = areAllFieldsEqual(transactions, (item) => keys.map((key) => SafeString(item?.[key])).join('|'));
-            if (fieldName === 'description') {
-                const allCommentsAreEqual = areAllCommentsEqual(transactions, firstTransaction);
-                const allCommentsAreEmpty = isFirstTransactionCommentEmptyObject && transactions.every((item) => getDescription(item) === '');
-                if (allCommentsAreEqual || allCommentsAreEmpty) {
-                    keep[fieldName] = getDescription(firstTransaction);
-                } else {
-                    processChanges(fieldName, transactions, keys);
-                }
-            } else if (fieldName === 'merchant') {
-                if (areAllFieldsEqual(transactions, getMerchant)) {
-                    keep[fieldName] = getMerchant(firstTransaction);
-                } else {
-                    processChanges(fieldName, transactions, keys);
-                }
-            } else if (fieldName === 'taxCode') {
-                const differentValues = [
-                    ...new Set(
-                        getDifferentValues(transactions, keys).map((taxID) => {
-                            if (typeof taxID !== 'string') {
-                                return taxID;
-                            }
-                            return resolveCurrentTaxCode(policy, taxID);
-                        }),
-                    ),
-                ];
-                const validTaxes = differentValues?.filter((taxID) => {
-                    if (typeof taxID !== 'string') {
-                        return false;
-                    }
-                    const tax = getTaxByID(policy, taxID);
-                    return tax?.name && !tax.isDisabled && tax.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
-                });
-                const areAllTaxCodesEqual = areAllFieldsEqual(transactions, (item) => resolveCurrentTaxCode(policy, item?.taxCode ?? ''));
+    const categories = values.category && hasDifferentFieldValues(values.category) ? getAvailableFieldChoices(values.category, policyCategories) : undefined;
+    if (categories) {
+        change.category = categories;
+    } else {
+        keep.category = firstTransaction?.category ?? undefined;
+    }
 
-                if (!areAllTaxCodesEqual && validTaxes.length > 1) {
-                    change[fieldName] = validTaxes;
-                } else {
-                    const taxCodeToKeep = firstTransaction?.taxCode;
-                    keep[fieldName] = taxCodeToKeep ? resolveCurrentTaxCode(policy, taxCodeToKeep) : taxCodeToKeep;
-                }
-            } else if (fieldName === 'category') {
-                const differentValues = getDifferentValues(transactions, keys);
-                const availableCategories = Object.values(policyCategories ?? {})
-                    .filter((category) => differentValues.includes(category.name) && category.enabled && category.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE)
-                    .map((e) => e.name);
-
-                if (!areAllFieldsEqualForKey && policy?.areCategoriesEnabled && (availableCategories.length > 1 || (availableCategories.length === 1 && differentValues.includes('')))) {
-                    change[fieldName] = [...availableCategories, ...(differentValues.includes('') ? [''] : [])];
-                } else {
-                    keep[fieldName] = firstTransaction?.[keys[0]] ?? firstTransaction?.[keys[1]];
-                }
-            } else if (fieldName === 'tag') {
-                const isMultiLevelTags = isMultiLevelTagsPolicyUtils(policyTags);
-                if (isMultiLevelTags) {
-                    if (areAllFieldsEqualForKey || !policy?.areTagsEnabled) {
-                        keep[fieldName] = firstTransaction?.[keys[0]] ?? firstTransaction?.[keys[1]];
-                    } else {
-                        processChanges(fieldName, transactions, keys);
-                    }
-                } else {
-                    const differentValues = getDifferentValues(transactions, keys);
-                    const policyTagsObj = Object.values(Object.values(policyTags).at(0)?.tags ?? {});
-                    const availableTags = policyTagsObj
-                        .filter((tag) => differentValues.includes(tag.name) && tag.enabled && tag.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE)
-                        .map((e) => e.name);
-                    if (!areAllFieldsEqualForKey && policy?.areTagsEnabled && (availableTags.length > 1 || (availableTags.length === 1 && differentValues.includes('')))) {
-                        change[fieldName] = [...availableTags, ...(differentValues.includes('') ? [''] : [])];
-                    } else {
-                        keep[fieldName] = firstTransaction?.[keys[0]] ?? firstTransaction?.[keys[1]];
-                    }
-                }
-            } else if (fieldName === 'reimbursable') {
-                // The resolved reimbursable value is applied to the transaction that is kept, so when that kept transaction
-                // is a card expense whose reimbursable value can't be changed, we keep its own value and hide the
-                // reimbursable review step. Expensify Card expenses are always non-reimbursable, and company card expenses
-                // keep their forced value (e.g. "Force Yes" stays reimbursable). We gate on the selected (kept) transaction
-                // rather than the reviewing transaction: the Review* pages recompute this from the thread's transaction (which
-                // may be the cash expense) while the kept transaction is the card expense, so gating on the reviewing
-                // transaction would re-add the reimbursable step on back navigation. Gating on any duplicate in the set
-                // would instead wrongly change the reimbursable value of a kept cash expense.
-                const selectedTransaction = transactions.find((transactionItem) => transactionItem?.transactionID === selectedTransactionID) ?? firstTransaction;
-                if (isExpensifyCardTransaction(selectedTransaction)) {
-                    keep[fieldName] = false;
-                } else if (!isCardTransactionReimbursableEditable(selectedTransaction)) {
-                    keep[fieldName] = selectedTransaction?.[keys[0]] ?? selectedTransaction?.[keys[1]] ?? false;
-                } else if (areAllFieldsEqualForKey) {
-                    keep[fieldName] = firstTransaction?.[keys[0]] ?? firstTransaction?.[keys[1]];
-                } else {
-                    processChanges(fieldName, transactions, keys);
-                }
-            } else if (areAllFieldsEqualForKey) {
-                keep[fieldName] = firstTransaction?.[keys[0]] ?? firstTransaction?.[keys[1]];
-            } else {
-                processChanges(fieldName, transactions, keys);
-            }
+    if (values.tag && hasDifferentFieldValues(values.tag)) {
+        const tagChoices = isMultiLevelTagsPolicyUtils(policyTags) ? Array.from(values.tag) : getAvailableFieldChoices(values.tag, Object.values(policyTags).at(0)?.tags);
+        if (tagChoices) {
+            change.tag = tagChoices;
         }
+    }
+    if (!change.tag) {
+        keep.tag = firstTransaction?.tag ?? undefined;
+    }
+
+    if (values.description.size > 1) {
+        change.description = Array.from(values.description);
+    } else {
+        keep.description = values.description.values().next().value ?? '';
+    }
+
+    const firstTaxCode = firstTransaction?.taxCode;
+    let taxCodeToKeep = firstTaxCode;
+    const validTaxCodes = new Set<string>();
+    for (const taxCode of values.taxCode) {
+        if (typeof taxCode !== 'string') {
+            continue;
+        }
+        const currentTaxCode = resolveCurrentTaxCode(policy, taxCode);
+        // Keep an explicitly blank code blank when there is no tax choice to review.
+        if (taxCode && taxCode === firstTaxCode) {
+            taxCodeToKeep = currentTaxCode;
+        }
+        const tax = getTaxByID(policy, currentTaxCode);
+        if (tax?.name && !tax.isDisabled && tax.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE) {
+            validTaxCodes.add(currentTaxCode);
+        }
+    }
+    if (validTaxCodes.size > 1) {
+        change.taxCode = Array.from(validTaxCodes);
+    } else {
+        keep.taxCode = taxCodeToKeep;
+    }
+
+    if (hasDifferentFieldValues(values.billable)) {
+        change.billable = Array.from(values.billable);
+    } else {
+        keep.billable = firstTransaction?.billable ?? undefined;
+    }
+
+    if (isExpensifyCard) {
+        keep.reimbursable = false;
+    } else if (!canChooseReimbursable) {
+        keep.reimbursable = keptTransaction?.reimbursable ?? false;
+    } else if (values.reimbursable && hasDifferentFieldValues(values.reimbursable)) {
+        change.reimbursable = Array.from(values.reimbursable);
+    } else {
+        keep.reimbursable = firstTransaction?.reimbursable ?? undefined;
     }
 
     return {keep, change};

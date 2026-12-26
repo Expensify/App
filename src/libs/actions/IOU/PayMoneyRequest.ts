@@ -15,12 +15,12 @@ import HttpsError from '@libs/Errors/HttpsError';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import enhanceParameters from '@libs/Network/enhanceParameters';
-import getJWTAuthorizationHeader from '@libs/Network/getJWTAuthorizationHeader';
+import moveJWTAuthTokenToHeader from '@libs/Network/moveJWTAuthTokenToHeader';
 import {getIsOffline} from '@libs/NetworkState';
 import {buildOptimisticNextStep, buildOptimisticWaitingForPaymentNextStep} from '@libs/NextStepUtils';
 import {rand64} from '@libs/NumberUtils';
 import {getPersonalDetailsForAccountIDs} from '@libs/PersonalDetailsUtils';
-import {isPaidGroupPolicy, isPolicyAdmin, isSubmitPolicy} from '@libs/PolicyUtils';
+import {isInstantSubmitEnabled, isPaidGroupPolicy, isPolicyAdmin, isSubmitPolicy} from '@libs/PolicyUtils';
 import {getAllReportActions, getElsewherePaymentReportActionMessageBG, getReportActionHtml, getReportActionText, isCreatedAction} from '@libs/ReportActionsUtils';
 import {
     buildOptimisticCancelPaymentReportAction,
@@ -34,6 +34,7 @@ import {
     isIndividualInvoiceRoom,
     isInvoiceReport as isInvoiceReportReportUtils,
     isIOUReport,
+    isReportManuallyReimbursed,
     updateReportPreview,
 } from '@libs/ReportUtils';
 import playSound, {SOUNDS} from '@libs/Sound';
@@ -581,6 +582,7 @@ function getPayMoneyRequestParams({
             shouldMoveHeldTransactions: !full,
             shouldMoveScanFailedTransactions,
             rules,
+            iouReportTransactions,
         });
 
         onyxData.optimisticData?.push(...holdReportOnyxData.optimisticData);
@@ -734,14 +736,17 @@ function cancelPayment(
     const approvalMode = policy?.approvalMode ?? CONST.POLICY.APPROVAL_MODE.BASIC;
 
     const expenseReportActions = getAllReportActions(expenseReport.reportID);
+
     const isOptionalApprovalMode = approvalMode === CONST.POLICY.APPROVAL_MODE.OPTIONAL;
 
-    // Auth sets a bill on a policy with approvals turned off back to submitted, while other reports go back to approved.
-    let stateNum: ValueOf<typeof CONST.REPORT.STATE_NUM> = isOptionalApprovalMode && isBillReport(expenseReport) ? CONST.REPORT.STATE_NUM.SUBMITTED : CONST.REPORT.STATE_NUM.APPROVED;
-    let statusNum: ValueOf<typeof CONST.REPORT.STATUS_NUM> = isOptionalApprovalMode ? CONST.REPORT.STATUS_NUM.CLOSED : CONST.REPORT.STATUS_NUM.APPROVED;
-
-    // Submit workspaces can't approve or close reports, but a report approved or closed on another workspace keeps that
-    // when it moves into one. Auth restores that approval from the report's history and sends any other report back to Outstanding.
+    // Auth treats only an Approved and Paid report as paid elsewhere. For any other report it cancels the ACH payment,
+    // which leaves the report Submitted and Closed on a policy with optional approval. A bill goes back to Submitted and
+    // Closed in both cases. An expense report paid elsewhere on a policy with optional approval and instant submit goes
+    // back to Outstanding (Submitted and Submitted). Submit policies cannot approve or close reports, so Auth restores
+    // any standing approval from the report's history and sends any other report back to Outstanding.
+    const isSettledElsewhere = !expenseReport.isWaitingOnBankAccount && isReportManuallyReimbursed(expenseReport);
+    let stateNum: ValueOf<typeof CONST.REPORT.STATE_NUM> = CONST.REPORT.STATE_NUM.APPROVED;
+    let statusNum: ValueOf<typeof CONST.REPORT.STATUS_NUM> = CONST.REPORT.STATUS_NUM.APPROVED;
     if (isSubmitPolicy(policy)) {
         const latestApprovalAction = getLatestStandingApprovalAction(Object.values(expenseReportActions));
         if (!latestApprovalAction) {
@@ -750,13 +755,21 @@ function cancelPayment(
         } else {
             statusNum = latestApprovalAction.actionName === CONST.REPORT.ACTIONS.TYPE.APPROVED ? CONST.REPORT.STATUS_NUM.APPROVED : CONST.REPORT.STATUS_NUM.CLOSED;
         }
+    } else if (isOptionalApprovalMode) {
+        const isUnsettledOnInstantSubmit = isSettledElsewhere && !isBillReport(expenseReport) && isInstantSubmitEnabled(policy);
+        stateNum = isBillReport(expenseReport) || !isSettledElsewhere || isUnsettledOnInstantSubmit ? CONST.REPORT.STATE_NUM.SUBMITTED : CONST.REPORT.STATE_NUM.APPROVED;
+        statusNum = isUnsettledOnInstantSubmit ? CONST.REPORT.STATUS_NUM.SUBMITTED : CONST.REPORT.STATUS_NUM.CLOSED;
     }
 
-    // For OPTIONAL approval mode with a connected bank account, the report status is CLOSED but the next step
-    // should show "waiting to pay", so we use SUBMITTED as the predictedNextStatus which routes through the
-    // correct next step path. Without a bank account, keep CLOSED which shows "no further action required".
+    // For OPTIONAL approval mode with a connected bank account, the next step shows waiting to pay, so pass SUBMITTED
+    // to buildOptimisticNextStep. Without a bank account, Auth shows waiting to fix issues when an instant submit
+    // report has violations and no further action otherwise.
     const hasConnectedBankAccount = !!policy?.achAccount?.accountNumber;
-    const predictedNextStatus = approvalMode === CONST.POLICY.APPROVAL_MODE.OPTIONAL && hasConnectedBankAccount ? CONST.REPORT.STATUS_NUM.SUBMITTED : statusNum;
+    const shouldShowFixViolationsNextStep = statusNum === CONST.REPORT.STATUS_NUM.SUBMITTED && hasViolations && isInstantSubmitEnabled(policy) && !isASAPSubmitBetaEnabled;
+    let predictedNextStatus = statusNum;
+    if (isOptionalApprovalMode) {
+        predictedNextStatus = hasConnectedBankAccount || shouldShowFixViolationsNextStep ? CONST.REPORT.STATUS_NUM.SUBMITTED : CONST.REPORT.STATUS_NUM.CLOSED;
+    }
 
     // A Submit report goes to the recipient the submitter picked, which can differ from the workspace's approval chain,
     // so an Outstanding report keeps waiting on its current manager.
@@ -1239,10 +1252,6 @@ async function payViaABA(params: PayViaABAFunctionParams): Promise<PayViaABAResu
     completePaymentOnboarding(CONST.IOU.PAYMENT_SELECTED.BBA, introSelected, isSelfTourViewed, currentUserAccountID, conciergeChat, delegateAccountID);
 
     const finalParameters = enhanceParameters(WRITE_COMMANDS.PAY_VIA_ABA, {reportIDList: reportIDs.join(','), shouldReimburseHeldTransactions});
-    const formData = new FormData();
-    for (const [key, value] of Object.entries(finalParameters)) {
-        formData.append(key, String(value));
-    }
 
     // Matches the file names Classic gives ABA files
     const fileName = reportIDs.length === 1 ? `ABA_Report_${reportIDs.at(0)}.aba` : `ABA_Report_Bulk_${format(new Date(), CONST.DATE.FNS_FORMAT_STRING)}.aba`;
@@ -1250,11 +1259,16 @@ async function payViaABA(params: PayViaABAFunctionParams): Promise<PayViaABAResu
     // The file download doesn't go through the write queue, so we wait for queued writes to reach the server first
     await API.waitForWrites(WRITE_COMMANDS.PAY_VIA_ABA);
     const url = getCommandURL({command: WRITE_COMMANDS.PAY_VIA_ABA});
+    const {payloadData, authorizationHeaders} = moveJWTAuthTokenToHeader(url, finalParameters);
+    const formData = new FormData();
+    for (const [key, value] of Object.entries(payloadData)) {
+        formData.append(key, String(value));
+    }
     const response = await fetch(url, {
         method: CONST.NETWORK.METHOD.POST,
         body: formData,
         credentials: 'same-origin',
-        headers: getJWTAuthorizationHeader(url, finalParameters.authToken),
+        headers: authorizationHeaders,
     });
     const {content, skippedReportIDs} = await parsePayViaABAResponse(response);
 

@@ -2,10 +2,10 @@ import type {ButtonWithDropdownMenuRef} from '@components/ButtonWithDropdownMenu
 import MoneyReportHeaderPrimaryAction from '@components/MoneyReportHeaderPrimaryAction';
 import {useMoneyReportTransactionThread} from '@components/MoneyReportTransactionThreadContext';
 import {usePaymentAnimationsContext} from '@components/PaymentAnimationsContext';
+import {ReportSubmitToPopoverAnchor} from '@components/ReportSubmitToPopoverAnchor';
 import {useSearchSelectionActions, useSearchSelectionContext} from '@components/Search/SearchContext';
 
 import useExportAgainModal from '@hooks/useExportAgainModal';
-import useHomeTodoReview from '@hooks/useHomeTodoReview';
 import useLayoutSpacing from '@hooks/useLayoutSpacing';
 import useOnyx from '@hooks/useOnyx';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
@@ -14,7 +14,6 @@ import useShouldDisplayButtonsInSeparateLine from '@hooks/useShouldDisplayButton
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
-import {isHomeTodoResultAnimation} from '@libs/HomeTodoReviewUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -26,9 +25,14 @@ import {View} from 'react-native';
 
 import type {MoneyReportHeaderActionsProps} from './types';
 
-import HomeTodoActionResultButton from './HomeTodoActionResultButton';
 import MoneyReportHeaderSecondaryActions from './MoneyReportHeaderSecondaryActions';
 import MoneyReportHeaderSelectionDropdown from './MoneyReportHeaderSelectionDropdown';
+import ReportHeaderPrimaryActionSlot from './ReportHeaderPrimaryActionSlot';
+
+const MORE_MENU_SUBMIT_TO_POPOVER_ANCHOR_ALIGNMENT = {
+    horizontal: CONST.MODAL.ANCHOR_ORIGIN_HORIZONTAL.LEFT,
+    vertical: CONST.MODAL.ANCHOR_ORIGIN_VERTICAL.TOP,
+};
 
 /**
  * Narrow the wide primaryAction union to what report-level secondary actions accept.
@@ -77,12 +81,11 @@ function MoneyReportHeaderActions({reportID, primaryAction, isReportInSearch, ba
 
     const narrowedPrimaryAction = narrowPrimaryAction(primaryAction);
 
-    // A Home to-do review shows the action's result in place of the button, right before it moves on.
-    const {homeTodoReview, isInHomeTodoReview} = useHomeTodoReview(reportID, backTo);
-    const {isApprovedAnimationRunning, isPaidAnimationRunning, isSubmittingAnimationRunning} = usePaymentAnimationsContext();
-    const shouldShowHomeTodoResult =
-        isInHomeTodoReview && isHomeTodoResultAnimation(homeTodoReview?.searchKey, {isApprovedAnimationRunning, isPaidAnimationRunning, isSubmittingAnimationRunning});
+    const {feedback} = usePaymentAnimationsContext();
     const [primaryActionWidth, setPrimaryActionWidth] = useState(0);
+    // Feedback keeps More compact until it clears, even if the report has no next action.
+    const hasPrimaryContent = !!primaryAction || !!feedback;
+    const shouldMoreButtonTakeRemainingWidth = (shouldDisplayButtonsInSeparateLine || isMediumScreenWidth) && !hasPrimaryContent;
 
     // A wide layout acts on the selection through the bulk action bar floating over the list instead, so the report's own
     // actions stay in the header but are disabled while a selection is being built up.
@@ -101,46 +104,48 @@ function MoneyReportHeaderActions({reportID, primaryAction, isReportInSearch, ba
 
     return (
         <View style={[styles.flexRow, styles.gap2, ...(!shouldDisplayNarrowMoreButton ? [styles.pb3, pageGutter, styles.w100, styles.alignItemsCenter, styles.justifyContentCenter] : [])]}>
-            {!!primaryAction && (
+            {hasPrimaryContent && (
                 <View
                     style={!shouldDisplayNarrowMoreButton ? [styles.flex1] : undefined}
-                    onLayout={
-                        isInHomeTodoReview
-                            ? (event) => {
-                                  if (shouldShowHomeTodoResult) {
-                                      return;
-                                  }
-                                  setPrimaryActionWidth(event.nativeEvent.layout.width);
-                              }
-                            : undefined
-                    }
+                    onLayout={(event) => {
+                        if (feedback) {
+                            return;
+                        }
+                        setPrimaryActionWidth(event.nativeEvent.layout.width);
+                    }}
                 >
-                    {shouldShowHomeTodoResult ? (
-                        <HomeTodoActionResultButton
-                            reportID={reportID}
-                            minWidth={primaryActionWidth}
-                        />
-                    ) : (
-                        <MoneyReportHeaderPrimaryAction
-                            reportID={reportID}
-                            chatReportID={chatReport?.reportID}
-                            primaryAction={primaryAction}
-                            onExportModalOpen={() => {
-                                triggerExportOrConfirm(CONST.REPORT.EXPORT_OPTIONS.EXPORT_TO_INTEGRATION);
-                            }}
-                            isDisabled={shouldDisableReportActions}
-                        />
-                    )}
+                    <ReportHeaderPrimaryActionSlot
+                        minWidth={primaryActionWidth}
+                        feedback={feedback}
+                    >
+                        {!!primaryAction && (
+                            <MoneyReportHeaderPrimaryAction
+                                reportID={reportID}
+                                chatReportID={chatReport?.reportID}
+                                primaryAction={primaryAction}
+                                onExportModalOpen={() => {
+                                    triggerExportOrConfirm(CONST.REPORT.EXPORT_OPTIONS.EXPORT_TO_INTEGRATION);
+                                }}
+                                isDisabled={shouldDisableReportActions}
+                            />
+                        )}
+                    </ReportHeaderPrimaryActionSlot>
                 </View>
             )}
-            <MoneyReportHeaderSecondaryActions
+            <ReportSubmitToPopoverAnchor
                 reportID={reportID}
-                primaryAction={narrowedPrimaryAction}
-                isReportInSearch={isReportInSearch}
-                backTo={backTo}
-                dropdownMenuRef={dropdownMenuRef}
-                isDisabled={shouldDisableReportActions}
-            />
+                wrapperStyle={shouldMoreButtonTakeRemainingWidth ? styles.w100 : undefined}
+                anchorAlignment={MORE_MENU_SUBMIT_TO_POPOVER_ANCHOR_ALIGNMENT}
+            >
+                <MoneyReportHeaderSecondaryActions
+                    reportID={reportID}
+                    primaryAction={narrowedPrimaryAction}
+                    isReportInSearch={isReportInSearch}
+                    backTo={backTo}
+                    dropdownMenuRef={dropdownMenuRef}
+                    isDisabled={shouldDisableReportActions}
+                />
+            </ReportSubmitToPopoverAnchor>
         </View>
     );
 }

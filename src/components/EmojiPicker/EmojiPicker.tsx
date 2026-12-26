@@ -4,13 +4,13 @@ import {Actions, useActionSheetAwareScrollViewActions} from '@components/ActionS
 import FocusTrapForModal from '@components/FocusTrap/FocusTrapForModal';
 import PopoverWithMeasuredContent from '@components/PopoverWithMeasuredContent';
 import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
-import withViewportOffsetTop from '@components/withViewportOffsetTop';
 
 import useBottomSafeSafeAreaPaddingStyle from '@hooks/useBottomSafeSafeAreaPaddingStyle';
 import useKeyboardState from '@hooks/useKeyboardState';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
+import useViewportOffsetTop from '@hooks/useViewportOffsetTop';
 import useWindowDimensions from '@hooks/useWindowDimensions';
 
 import blurActiveElement from '@libs/Accessibility/blurActiveElement';
@@ -42,11 +42,10 @@ const DEFAULT_ANCHOR_ORIGIN = {
 const EMPTY_EMOJI_POPOVER_ANCHOR: EmojiPopoverAnchor = {current: null};
 
 type EmojiPickerProps = {
-    viewportOffsetTop: number;
     ref?: ForwardedRef<EmojiPickerRef>;
 };
 
-function EmojiPicker({viewportOffsetTop, ref}: EmojiPickerProps) {
+function EmojiPicker({ref}: EmojiPickerProps) {
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
     const {transitionActionSheetState} = useActionSheetAwareScrollViewActions();
@@ -72,6 +71,7 @@ function EmojiPicker({viewportOffsetTop, ref}: EmojiPickerProps) {
     const emojiSearchInput = useRef<BaseTextInputRef | null>(null);
     const composerToRefocusOnClose = useRef<ComposerType | undefined>(undefined);
     const {windowHeight} = useWindowDimensions();
+    const viewportOffsetTop = useViewportOffsetTop();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
 
     /**
@@ -250,14 +250,15 @@ function EmojiPicker({viewportOffsetTop, ref}: EmojiPickerProps) {
         };
     }, [isEmojiPickerVisible, shouldUseNarrowLayout, emojiPopoverAnchorOrigin, getEmojiPopoverAnchor, hideEmojiPicker]);
 
-    // Only add the bottom safe-area padding when the keyboard is hidden. When the search keyboard is shown it already
+    // A floating picker is positioned by its fixed height, so extra padding would push its search input off the top of a short window.
+    // For a docked picker, only add the bottom safe-area padding when the keyboard is hidden. When the search keyboard is shown it already
     // covers the bottom inset, so adding the padding on top of it leaves an unwanted gap above the keyboard.
     // Use isKeyboardActive (toggles on keyboardWillShow/WillHide) rather than isKeyboardShown (toggles on
     // keyboardDidShow/DidHide) so the padding changes in sync with the modal's keyboard-avoidance animation. Keying it
     // on isKeyboardShown removes/re-adds the padding only after the keyboard animation finishes, which abruptly changes
     // the picker height a beat behind the modal motion and makes the picker bounce.
     const {isKeyboardActive} = useKeyboardState();
-    const bottomSafeAreaPaddingStyle = useBottomSafeSafeAreaPaddingStyle({addBottomSafeAreaPadding: !isKeyboardActive});
+    const bottomSafeAreaPaddingStyle = useBottomSafeSafeAreaPaddingStyle({addBottomSafeAreaPadding: shouldUseNarrowLayout && !isKeyboardActive});
 
     return (
         <PopoverWithMeasuredContent
@@ -306,4 +307,4 @@ function EmojiPicker({viewportOffsetTop, ref}: EmojiPickerProps) {
     );
 }
 
-export default withViewportOffsetTop(EmojiPicker);
+export default EmojiPicker;

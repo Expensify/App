@@ -4,14 +4,14 @@ import initOnyxDerivedValues from '@userActions/OnyxDerived';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Transaction} from '@src/types/onyx';
+import type {Report} from '@src/types/onyx';
 
 import type {StartSpanOptions} from '@sentry/core';
 
 import * as Sentry from '@sentry/react-native';
 import Onyx from 'react-native-onyx';
 
-import createRandomTransaction from '../utils/collections/transaction';
+import {createRandomReport} from '../utils/collections/reports';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 jest.mock('@sentry/react-native', () => {
@@ -43,7 +43,7 @@ jest.mock('@sentry/react-native', () => {
     };
 });
 
-const DERIVED_KEY = ONYXKEYS.DERIVED.SPEND_DATA_SIGNATURE;
+const DERIVED_KEY = ONYXKEYS.DERIVED.HAS_SENT_INVOICE_REPORT;
 
 function getStartInactiveSpanCalls() {
     // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
@@ -61,9 +61,9 @@ function startSendSpan(reportActionID: string) {
     });
 }
 
-async function mergeTransactionToRecomputeDerivedKey(transactionID: string) {
-    const transaction: Transaction = {...createRandomTransaction(1), transactionID, reportID: 'r1', amount: 100};
-    await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, transaction);
+async function mergeReportToRecomputeDerivedKey(reportID: string) {
+    const report: Report = {...createRandomReport(1), reportID};
+    await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, report);
     await waitForBatchedUpdates();
 }
 
@@ -86,13 +86,13 @@ describe('OnyxDerived compute span parenting', () => {
         const sendSpan = startSendSpan('a1');
         getStartInactiveSpanCalls().length = 0;
 
-        await mergeTransactionToRecomputeDerivedKey('A');
+        await mergeReportToRecomputeDerivedKey('A');
 
         const call = getComputeCallForDerivedKey(DERIVED_KEY);
         expect(call).toBeDefined();
         expect(call?.parentSpan).toBe(sendSpan);
         expect(call?.onlyIfParent).toBe(true);
-        expect(call?.attributes?.triggeredKeys).toBe(ONYXKEYS.COLLECTION.TRANSACTION);
+        expect(call?.attributes?.triggeredKeys).toBe(ONYXKEYS.COLLECTION.REPORT);
         expect(call?.attributes?.[CONST.TELEMETRY.ATTRIBUTE_IS_STARTUP]).toBe(false);
     });
 
@@ -101,7 +101,7 @@ describe('OnyxDerived compute span parenting', () => {
         startSendSpan('a2');
         getStartInactiveSpanCalls().length = 0;
 
-        await mergeTransactionToRecomputeDerivedKey('B');
+        await mergeReportToRecomputeDerivedKey('B');
 
         const call = getComputeCallForDerivedKey(DERIVED_KEY);
         expect(call).toBeDefined();
@@ -115,7 +115,7 @@ describe('OnyxDerived compute span parenting', () => {
         startSendSpan('a1');
         getStartInactiveSpanCalls().length = 0;
 
-        await mergeTransactionToRecomputeDerivedKey('C');
+        await mergeReportToRecomputeDerivedKey('C');
 
         const call = getComputeCallForDerivedKey(DERIVED_KEY);
         expect(call?.parentSpan).toBe(startupSpan);
@@ -123,7 +123,7 @@ describe('OnyxDerived compute span parenting', () => {
     });
 
     it('picks no parent when nothing is in flight', async () => {
-        await mergeTransactionToRecomputeDerivedKey('D');
+        await mergeReportToRecomputeDerivedKey('D');
 
         const call = getComputeCallForDerivedKey(DERIVED_KEY);
         expect(call).toBeDefined();
