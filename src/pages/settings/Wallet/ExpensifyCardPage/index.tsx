@@ -435,7 +435,7 @@ function ExpensifyCardPage({route}: ExpensifyCardPageProps) {
                                 style={[styles.ph5, styles.mt6, styles.mb5]}
                             />
                         )}
-                        {cardToAdd !== undefined && (
+                        {!isSignedInAsDelegate && cardToAdd !== undefined && (
                             <AddToWalletButton
                                 card={cardToAdd}
                                 cardHolderName={displayName ?? ''}
