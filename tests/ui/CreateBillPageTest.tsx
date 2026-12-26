@@ -8,6 +8,7 @@ import PersonalDetailsByLoginProvider from '@components/PersonalDetailsByLoginPr
 
 import * as BillPay from '@libs/actions/BillPay';
 import Navigation from '@libs/Navigation/Navigation';
+import {resetCycle} from '@libs/ScreenFocusArbiter';
 
 import CreateBillPage from '@pages/bills/CreateBillPage';
 
@@ -15,13 +16,14 @@ import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type SCREENS from '@src/SCREENS';
+import {useSplashScreenState} from '@src/SplashScreenStateContext';
 import type {Domain} from '@src/types/onyx';
 import type {HardwareBackPressEvent} from '@src/types/utils/ReactNativeCompat';
 
 import type * as ReactNavigation from '@react-navigation/native';
 
 import React from 'react';
-import {BackHandler} from 'react-native';
+import {BackHandler, TextInput} from 'react-native';
 import Onyx from 'react-native-onyx';
 
 import type * as MockUseConfirmModalUtil from '../utils/mockUseConfirmModal';
@@ -116,6 +118,9 @@ jest.mock('@libs/Navigation/navigationRef', () => {
     };
 });
 
+jest.mock('@src/SplashScreenStateContext', () => ({useSplashScreenState: jest.fn()}));
+jest.mock('@libs/isWindowReadyToFocus', () => () => Promise.resolve());
+
 jest.mock('@libs/actions/BillPay', () => ({
     createBill: jest.fn(() => mockCreatedReportID),
 }));
@@ -157,6 +162,8 @@ describe('CreateBillPage', () => {
 
     beforeEach(async () => {
         jest.clearAllMocks();
+        resetCycle();
+        jest.mocked(useSplashScreenState).mockReturnValue({splashScreenState: CONST.BOOT_SPLASH_STATE.HIDDEN});
         resetMockConfirmModal();
         mockPreventRemoveFlags.length = 0;
         mockLastPreventRemoveCallback = undefined;
@@ -210,8 +217,38 @@ describe('CreateBillPage', () => {
     });
 
     afterEach(() => {
+        jest.useRealTimers();
         backHandlerSpy.mockRestore();
         dismissModalWithReportSpy.mockRestore();
+    });
+
+    it('focuses the Amount field after the screen transition ends', async () => {
+        const focus = jest.spyOn(TextInput.prototype, 'focus');
+
+        try {
+            // Given the Create bill page renders with an empty Amount field
+            jest.useFakeTimers();
+            renderCreateBillPage();
+            await act(async () => {
+                await Promise.resolve();
+            });
+
+            // When the page has not finished its entry transition
+            // Then nothing has focus yet, so the field is not focused during the mounting transition
+            expect(focus).not.toHaveBeenCalled();
+
+            // When the entry transition finishes
+            await act(async () => {
+                jest.advanceTimersByTime(CONST.SCREEN_TRANSITION_END_TIMEOUT);
+            });
+
+            // Then the Amount input receives focus without showing validation errors
+            expect(focus).toHaveBeenCalled();
+            expect(focus.mock.contexts.at(-1)).toHaveProperty('props.accessibilityLabel', 'Amount');
+            expect(screen.queryByText('This field is required')).toBeNull();
+        } finally {
+            focus.mockRestore();
+        }
     });
 
     it('renders the technical contact name and email in the To row', async () => {

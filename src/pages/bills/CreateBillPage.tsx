@@ -12,6 +12,7 @@ import ScreenWrapper from '@components/ScreenWrapper';
 import Text from '@components/Text';
 import TextInput from '@components/TextInput';
 
+import useAutoFocusInput from '@hooks/useAutoFocusInput';
 import useBillReceiverEmail from '@hooks/useBillReceiverEmail';
 import useDiscardChangesConfirmation from '@hooks/useDiscardChangesConfirmation';
 import useLocalize from '@hooks/useLocalize';
@@ -43,6 +44,7 @@ type CreateBillPageContentProps = {
 function CreateBillPageContent({receiverEmail}: CreateBillPageContentProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
+    const {inputCallbackRef} = useAutoFocusInput();
     const [email] = useOnyx(ONYXKEYS.SESSION, {selector: emailSelector});
     const receiverAccountID = usePersonalDetailByLogin(receiverEmail, (personalDetails) => personalDetails?.accountID);
     const receiverDisplayName = usePersonalDetailByLogin(receiverEmail, (personalDetails) => personalDetails?.displayName);
@@ -150,6 +152,7 @@ function CreateBillPageContent({receiverEmail}: CreateBillPageContentProps) {
                         shouldShowCurrencyButton
                         currencyButtonAccessibilityLabel={`${translate('common.currency')}, ${currency}`}
                         onCurrencyButtonPress={() => setIsCurrencyPickerVisible(true)}
+                        ref={inputCallbackRef}
                     />
                     <InputWrapper
                         InputComponent={TextInput}
