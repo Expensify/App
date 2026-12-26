@@ -109,7 +109,16 @@ function useAttachmentPicker(reportID: string) {
             return;
         }
 
-        const filteredItems = dataTransferItems && validIndices.length > 0 ? validIndices.map((index) => dataTransferItems.at(index) ?? ({} as WebDataTransferItem)) : undefined;
+        const filteredItems =
+            dataTransferItems.length > 0 && validIndices.length > 0
+                ? validIndices.reduce<WebDataTransferItem[]>((acc, index) => {
+                      const item = dataTransferItems.at(index);
+                      if (item) {
+                          acc.push(item);
+                      }
+                      return acc;
+                  }, [])
+                : undefined;
 
         validateFiles(fileObjects, filteredItems, {isValidatingReceipts: false});
     };
