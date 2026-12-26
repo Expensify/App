@@ -7,6 +7,7 @@ import TransactionItemRow from '@components/TransactionItemRow';
 import getContextMenuAccessibilityProps from '@components/utils/getContextMenuAccessibilityProps';
 
 import useCopyableTextRowPress, {isPressStartOnCopyableText} from '@hooks/useCopyableTextRowPress';
+import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useLocalize from '@hooks/useLocalize';
 import useNonPersonalAndWorkspaceCardList from '@hooks/useNonPersonalAndWorkspaceCardList';
@@ -22,10 +23,11 @@ import {getCardDescription} from '@libs/CardUtils';
 import ControlSelection from '@libs/ControlSelection';
 import canUseTouchScreen from '@libs/DeviceCapabilities/canUseTouchScreen';
 import {getLatestErrorMessageField, isReceiptError} from '@libs/ErrorUtils';
+import getTransactionRowAccessibilityLabel from '@libs/getTransactionRowAccessibilityLabel';
 import {getReportRowCards, getReportRowPolicyCategories, getTransactionRejectErrorKey, getVisibleReportRowViolations, isSelectableReportTransaction} from '@libs/MoneyRequestReportUtils';
 import {hasFlexColumn} from '@libs/SearchUIUtils';
 import {COPYABLE_ROW_DATA_SET} from '@libs/SelectionScraper';
-import {getTransactionAccessibilityName, getTransactionPendingAction} from '@libs/TransactionUtils';
+import {getTransactionPendingAction} from '@libs/TransactionUtils';
 
 import variables from '@styles/variables';
 
@@ -33,7 +35,7 @@ import {clearError} from '@userActions/Transaction';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {CardList, Policy, PolicyCategories, PolicyTagLists, Report, TransactionViolations} from '@src/types/onyx';
+import type {Card, CardList, Policy, PolicyCategories, PolicyTagLists, Report, TransactionViolations} from '@src/types/onyx';
 import type {Errors, TranslationKeyErrors} from '@src/types/onyx/OnyxCommon';
 import type {ReceiptError, ReceiptErrors} from '@src/types/onyx/Transaction';
 
@@ -113,6 +115,9 @@ type MoneyRequestReportTransactionItemBodyProps = Omit<MoneyRequestReportTransac
     /** The transaction's card from the card list */
     nonPersonalAndWorkspaceCards: CardList;
 
+    /** The transaction's card, which decides the expense type the row reads */
+    card: OnyxEntry<Card>;
+
     /** Inline-edit values from `useTransactionInlineEdit`. Undefined on narrow layouts where the hook is skipped. */
     inlineEdit?: InlineEditValues;
 
@@ -141,6 +146,7 @@ function MoneyRequestReportTransactionItemBody({
     taxAmountColumnSize,
     onArrowRightPress,
     nonPersonalAndWorkspaceCards,
+    card,
     isLastItem = false,
     shouldShowTableAtMediumWidth = false,
     transactionThreadReportID,
@@ -148,7 +154,8 @@ function MoneyRequestReportTransactionItemBody({
     animatedHighlightStyle,
     shouldSkipDeferRBR = false,
 }: MoneyRequestReportTransactionItemBodyProps) {
-    const {translate} = useLocalize();
+    const {translate, dateFnsLocale} = useLocalize();
+    const {convertToDisplayString} = useCurrencyListActions();
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
     const {isEditingCell, wasRecentlyEditingCell} = useEditingCellState();
@@ -291,11 +298,17 @@ function MoneyRequestReportTransactionItemBody({
         queueMicrotask(() => setShouldDisableHoverStyle(true));
     }, [wasRecentlyEditingCell]);
 
-    const transactionAccessibilityName = getTransactionAccessibilityName(transaction, translate);
+    const transactionAccessibilityLabel = getTransactionRowAccessibilityLabel(transaction, report, policy, card, {
+        translate,
+        dateFnsLocale,
+        convertToDisplayString,
+        violations,
+        policyTagLists,
+    });
     // Web has no accessibility hint, so "View details" is read at the end of the row's name there
     const {accessibilityLabel: rowAccessibilityLabel, accessibilityHint: rowAccessibilityHint} = getContextMenuAccessibilityProps({
-        accessibilityLabel: transactionAccessibilityName || translate('iou.viewDetails'),
-        accessibilityHint: transactionAccessibilityName ? translate('iou.viewDetails') : undefined,
+        accessibilityLabel: transactionAccessibilityLabel || translate('iou.viewDetails'),
+        accessibilityHint: transactionAccessibilityLabel ? translate('iou.viewDetails') : undefined,
     });
 
     return (
@@ -484,6 +497,7 @@ function MoneyRequestReportTransactionItem({
             columns={columns}
             onArrowRightPress={onArrowRightPress}
             nonPersonalAndWorkspaceCards={cards}
+            card={card}
             isLastItem={isLastItem}
             shouldShowTableAtMediumWidth={shouldShowTableAtMediumWidth}
             transactionThreadReportID={transactionThreadReportID}

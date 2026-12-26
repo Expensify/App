@@ -10,9 +10,9 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import {convertToBackendAmount, convertToFrontendAmountAsString} from '@libs/CurrencyUtils';
 import {parseFloatAnyLocale, roundToTwoDecimalPlaces} from '@libs/NumberUtils';
-import {getTransactionDisplayAmount, isInvoiceReport, isSettled, shouldEnableNegative} from '@libs/ReportUtils';
+import {getTransactionDisplayAmount, getTransactionDisplayAmountText, isInvoiceReport, isSettled, shouldEnableNegative} from '@libs/ReportUtils';
 import showInlineEditError from '@libs/showInlineEditError';
-import {getCurrency as getTransactionCurrency, isExpenseUnreported, isFailedScanAmountPlaceholder, isScanning} from '@libs/TransactionUtils';
+import {getCurrency as getTransactionCurrency, isExpenseUnreported, isFailedScanAmountPlaceholder} from '@libs/TransactionUtils';
 
 import CONST from '@src/CONST';
 import type {Policy, Report} from '@src/types/onyx';
@@ -52,12 +52,7 @@ function TotalCell({shouldShowTooltip, transactionItem, canEdit, onSave, report,
     const effectivePolicy = policy ?? transactionItem.policy;
     const amount = getTransactionDisplayAmount(transactionItem, effectiveReport, effectivePolicy);
     const hasFailedScanAmountPlaceholder = isFailedScanAmountPlaceholder(transactionItem, isSettled(effectiveReport));
-    let amountToDisplay = convertToDisplayString(amount, currency);
-    if (isScanning(transactionItem)) {
-        amountToDisplay = translate('iou.receiptStatusTitle');
-    } else if (hasFailedScanAmountPlaceholder) {
-        amountToDisplay = '';
-    }
+    const amountToDisplay = getTransactionDisplayAmountText(transactionItem, effectiveReport, effectivePolicy, translate, convertToDisplayString);
 
     const iouType = getTransactionItemIouType({...transactionItem, report: effectiveReport});
     const isSplitBill = iouType === CONST.IOU.TYPE.SPLIT;
