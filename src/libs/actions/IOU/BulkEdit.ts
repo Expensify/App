@@ -851,6 +851,7 @@ function updateMultipleMoneyRequests({
             optimisticReportAction?.actorAccountID,
             transactionChanges,
             additionalTransactionsForFormula,
+            reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportIDForTracking}`],
         );
 
         if (reportIDForTracking && updatedTransaction?.transactionID) {

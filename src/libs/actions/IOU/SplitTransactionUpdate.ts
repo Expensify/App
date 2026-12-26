@@ -1255,6 +1255,7 @@ function updateSplitTransactions({
                     getCurrencyDecimals,
                     getCurrencySymbol,
                     rules,
+                    iouReportNameValuePairs: allReportNameValuePairsList?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${iouReportID}`],
                 });
                 if (isEditingExistingSplit && transactionIOUReport && updatedMoneyRequestReport && newTransactionReportID === transactionIOUReport.reportID) {
                     optimisticReportsByID.set(transactionIOUReport.reportID, updatedMoneyRequestReport);

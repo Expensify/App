@@ -46,6 +46,7 @@ import type {
     Report,
     ReportAction,
     ReportActions,
+    ReportNameValuePairs,
     Rule,
     Transaction,
     TransactionViolations,
@@ -318,6 +319,7 @@ function getOnyxTargetTransactionData({
     targetTransactionThreadReport,
     targetTransactionThreadParentReport,
     iouReportOwnerLogin,
+    targetTransactionThreadParentReportNameValuePairs,
     policy,
     policyTags,
     policyCategories,
@@ -340,6 +342,8 @@ function getOnyxTargetTransactionData({
     targetTransactionThreadReport: OnyxEntry<Report>;
     targetTransactionThreadParentReport: OnyxEntry<Report>;
     iouReportOwnerLogin: string | undefined;
+    /** RNVP of `targetTransactionThreadParentReport` */
+    targetTransactionThreadParentReportNameValuePairs: OnyxEntry<ReportNameValuePairs>;
     policy: OnyxEntry<Policy>;
     policyTags: OnyxEntry<PolicyTagLists>;
     policyCategories: OnyxEntry<PolicyCategories>;
@@ -411,6 +415,7 @@ function getOnyxTargetTransactionData({
             getCurrencyDecimals,
             getCurrencySymbol,
             rules,
+            iouReportNameValuePairs: targetTransactionThreadParentReportNameValuePairs,
         });
     }
 
@@ -458,6 +463,8 @@ type MergeTransactionRequestParams = {
     targetTransactionThreadReport: OnyxEntry<Report>;
     targetTransactionThreadParentReport: OnyxEntry<Report>;
     iouReportOwnerLogin: string | undefined;
+    /** RNVP of `targetTransactionThreadParentReport` */
+    targetTransactionThreadParentReportNameValuePairs: OnyxEntry<ReportNameValuePairs>;
     policy: OnyxEntry<Policy>;
     policyTags: OnyxEntry<PolicyTagLists>;
     policyCategories: OnyxEntry<PolicyCategories>;
@@ -499,6 +506,7 @@ function mergeTransactionRequest({
     targetTransactionThreadReport,
     targetTransactionThreadParentReport,
     iouReportOwnerLogin,
+    targetTransactionThreadParentReportNameValuePairs,
     allTransactionViolations,
     policy,
     policyTags,
@@ -564,6 +572,7 @@ function mergeTransactionRequest({
         targetTransactionThreadReport,
         targetTransactionThreadParentReport,
         iouReportOwnerLogin,
+        targetTransactionThreadParentReportNameValuePairs,
         policy,
         policyTags,
         policyCategories,
