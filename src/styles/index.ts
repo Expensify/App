@@ -5898,11 +5898,6 @@ const staticStyles = (theme: ThemeColors) =>
             backgroundColor: theme.appBG,
         },
 
-        draggableTopBar: {
-            height: 30,
-            width: '100%',
-        },
-
         menuItemError: {
             marginTop: 4,
             marginBottom: 0,
