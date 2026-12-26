@@ -604,7 +604,7 @@ function MoneyRequestView({
     let transactionVendorName = '';
     if (matchedVendorName) {
         transactionVendorName = matchedVendorName;
-    } else if (transactionVendor?.name) {
+    } else if (transactionVendor?.externalID && transactionVendor.name) {
         transactionVendorName = transactionVendor.name;
     } else if (transactionVendor?.externalID) {
         transactionVendorName = transactionVendor.externalID;
