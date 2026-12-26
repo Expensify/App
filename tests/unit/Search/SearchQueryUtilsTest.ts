@@ -7570,6 +7570,20 @@ describe('SearchQueryUtils', () => {
             // Then it should, because each of those exports adds a report action and changes the report's export failure date
             expect(shouldRefetch).toBe(true);
         });
+
+        test.each([
+            `${CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVAL_CHANGE}:${CONST.SEARCH.APPROVAL_CHANGE.NONE}`,
+            `-${CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVAL_CHANGE}:${CONST.SEARCH.APPROVAL_CHANGE.NONE}`,
+        ])('returns true for the %s filter', (filter) => {
+            // Given a query filtered by approval change, whose matches change when an approver is added, reassigned or bypassed
+            const queryJSON = buildSearchQueryJSON(`type:expense-report ${filter}`);
+
+            // When checking whether report actions should refetch it
+            const shouldRefetch = queryJSON && shouldRefetchSearchOnReportActionChange(queryJSON);
+
+            // Then it should, because each of those adds a report action and changes the report's approval changes
+            expect(shouldRefetch).toBe(true);
+        });
     });
 
     describe('queryHasViolationFilter', () => {
