@@ -9,6 +9,7 @@ import {
     isArchivedReport,
     isChatRoom,
     isClosedReport,
+    isInvoiceRoom,
     isOpenExpenseReport,
     isPolicyExpenseChat,
 } from '@libs/ReportUtils';
@@ -24,6 +25,8 @@ import type {TupleToUnion, ValueOf} from 'type-fest';
 import {getLastClosedReportAction} from './ReportAction';
 
 type OpenExpenseReportIDMap = Record<string, true>;
+
+type InvoiceRoomReportIDMap = Record<string, true>;
 
 function getArchiveReason(reportActions: OnyxEntry<ReportActions>): ValueOf<typeof CONST.REPORT.ARCHIVE_REASON> | undefined {
     const lastClosedReportAction = getLastClosedReportAction(reportActions);
@@ -277,6 +280,19 @@ function openExpenseReportIDsSelector(reports: OnyxCollection<Report>): OpenExpe
     return openExpenseReportIDMap;
 }
 
+function invoiceRoomReportIDsSelector(reports: OnyxCollection<Report>): InvoiceRoomReportIDMap {
+    const invoiceRoomReportIDMap: InvoiceRoomReportIDMap = {};
+    for (const currentReport of Object.values(reports ?? {})) {
+        if (!currentReport?.reportID || !isInvoiceRoom(currentReport)) {
+            continue;
+        }
+
+        invoiceRoomReportIDMap[currentReport.reportID] = true;
+    }
+
+    return invoiceRoomReportIDMap;
+}
+
 function canShowReportRecipientLocalTimeSelector(report: OnyxEntry<Report>, accountID: number) {
     return (personalDetailsList: OnyxEntry<PersonalDetailsList>) => canShowReportRecipientLocalTime(personalDetailsList, report, accountID);
 }
@@ -526,6 +542,7 @@ export {
     roomAvatarFieldsSelector,
     createMoveExpenseReportNVPSelector,
     openExpenseReportIDsSelector,
+    invoiceRoomReportIDsSelector,
     getStableReportSelector,
     isDraftReportSelector,
     hasDraftCommentSelector,
