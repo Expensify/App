@@ -2043,7 +2043,12 @@ function isPolicyCollection(key: OnyxCollectionKey, data: unknown): data is Onyx
     return !!data;
 }
 
-function getAllPolicyValues<TValue>(policyID: Filter | undefined, key: OnyxCollectionKey, policyData: OnyxCollection<TValue>, policies?: OnyxCollection<OnyxTypes.Policy>): TValue[] {
+function getAllPolicyValues<TKey extends OnyxCollectionKey, TValue extends TKey extends typeof ONYXKEYS.COLLECTION.POLICY ? PolicyNameAndID : unknown>(
+    policyID: Filter | undefined,
+    key: TKey,
+    policyData: OnyxCollection<TValue>,
+    policies?: OnyxCollection<OnyxTypes.Policy>,
+): TValue[] {
     if (!policyData || !policyID || !policyID.value) {
         return Object.values(policyData ?? {}).filter((data): data is NonNullable<typeof data> => !!data);
     }
