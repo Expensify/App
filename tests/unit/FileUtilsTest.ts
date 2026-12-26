@@ -21,6 +21,7 @@ import {
     isHighResolutionImage,
     isLabelledDng,
     isLabelledTiff,
+    JPEG_QUALITY,
     resizeImageIfNeeded,
     splitExtensionFromFileName,
 } from '@libs/fileDownload/FileUtils';
@@ -287,8 +288,9 @@ describe('FileUtils', () => {
 
     describe('canvasFallback', () => {
         const mockCloseImageBitmap = jest.fn<ReturnType<ImageBitmap['close']>, Parameters<ImageBitmap['close']>>();
+        const mockDrawImage = jest.fn();
         const mockCtx = createMock<CanvasRenderingContext2D>({
-            drawImage: jest.fn(),
+            drawImage: mockDrawImage,
         });
         let mockCanvas2DContext: CanvasRenderingContext2D | null;
         function mockCanvasGetContext(contextId: '2d', options?: CanvasRenderingContext2DSettings): CanvasRenderingContext2D | null;
@@ -377,8 +379,27 @@ describe('FileUtils', () => {
 
             await canvasFallback(blob, 'test.heic');
 
-            expect(mockCanvas.width).toBe(4096);
-            expect(mockCanvas.height).toBe(2000);
+            expect(mockDrawImage).toHaveBeenCalledWith(mockImageBitmap, 0, 0, 4096, 2000);
+            expect(mockToBlob).toHaveBeenCalledWith(expect.any(Function), CONST.IMAGE_FILE_FORMAT.JPEG, JPEG_QUALITY);
+        });
+
+        it('should keep the full size and free the decoded photo when asked not to reduce the size', async () => {
+            // Given a photo larger than the canvas limit used for the smaller fallback copy
+            const blob = new Blob(['test'], {type: 'image/heic'});
+            mockImageBitmap = createMock<ImageBitmap>({width: 8192, height: 4000, close: mockCloseImageBitmap});
+
+            const mockBlob = new Blob(['converted'], {type: 'image/jpeg'});
+            mockToBlob.mockImplementation((callback: (blob: Blob | null) => void) => callback(mockBlob));
+
+            // When the browser decoder is asked to keep the original size, as the first conversion attempt does
+            await canvasFallback(blob, 'test.heic', false);
+
+            // Then the JPEG keeps every pixel and the browser's default quality, as heic-to does, and the decoded photo and the canvas are released so a full-size photo doesn't stay in memory
+            expect(mockDrawImage).toHaveBeenCalledWith(mockImageBitmap, 0, 0, 8192, 4000);
+            expect(mockToBlob).toHaveBeenCalledWith(expect.any(Function), CONST.IMAGE_FILE_FORMAT.JPEG, undefined);
+            expect(mockCloseImageBitmap).toHaveBeenCalledTimes(1);
+            expect(mockCanvas.width).toBe(0);
+            expect(mockCanvas.height).toBe(0);
         });
 
         it('should reject when canvas context is null', async () => {
