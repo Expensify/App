@@ -32,6 +32,7 @@ export default function setupMockLegendList() {
                     onEndReached,
                     onEndReachedThreshold = 0.5,
                     onLoad,
+                    onReady,
                     onScroll,
                     onStartReached,
                     onStartReachedThreshold = 0.5,
@@ -42,17 +43,21 @@ export default function setupMockLegendList() {
                 ref,
             ) => {
                 const onLoadRef = ReactActual.useRef(onLoad);
+                const onReadyRef = ReactActual.useRef(onReady);
                 const listMetricsRef = ReactActual.useRef<{contentLength: number; scroll: number; scrollLength: number} | undefined>(undefined);
                 const reachedEdgesRef = ReactActual.useRef({end: false, start: false});
                 onLoadRef.current = onLoad;
+                onReadyRef.current = onReady;
 
                 ReactActual.useEffect(() => {
                     onLoadRef.current?.({elapsedTimeInMs: 0});
+                    onReadyRef.current?.();
                 }, []);
 
                 ReactActual.useImperativeHandle(
                     ref,
                     () => ({
+                        anchorVisibleContent: jest.fn(),
                         clearCaches: jest.fn(),
                         flashScrollIndicators: jest.fn(),
                         getAnimatableRef: () => null,
@@ -62,7 +67,9 @@ export default function setupMockLegendList() {
                         getState: () => ({
                             data: data ?? [],
                             elementAtIndex: () => undefined,
+                            positionByKey: () => undefined,
                             endBuffered: (data?.length ?? 0) - 1,
+                            indexByKey: () => undefined,
                             startBuffered: 0,
                             ...listMetricsRef.current,
                         }),

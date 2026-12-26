@@ -6,35 +6,20 @@ function useReportScrollManager(): ReportScrollManagerData {
     const {getListRef} = useActionListContext();
 
     /**
-     * Scroll to the provided index. When `isEditing` is set we skip the scroll so the list doesn't
-     * jump while the user is editing a message.
+     * Scroll to the provided index. `isEditing` is accepted for signature parity with the web
+     * implementation but is a no-op here, matching the previous native behavior. `animated`
+     * defaults to `false` to match FlashList's default (the previous native call omitted it).
      */
-    const scrollToIndex = (index: number, {isEditing = false, animated = true, viewOffset, viewPosition}: ScrollToIndexOptions = {}) => {
-        const listRef = getListRef();
-        if (!listRef?.current || isEditing) {
-            return;
-        }
-
-        listRef.current.scrollToIndex({index, animated, viewOffset, viewPosition});
-    };
-
-    /**
-     * Scroll to the bottom of the inverted FlatList.
-     * When FlatList is inverted it's "bottom" is really it's top
-     */
-    const scrollToBottom = () => {
+    const scrollToIndex = (index: number, {animated = false, viewOffset, viewPosition}: ScrollToIndexOptions = {}) => {
         const listRef = getListRef();
         if (!listRef?.current) {
             return;
         }
-
-        listRef.current.scrollToIndex({animated: false, index: 0});
+        listRef.current.scrollToIndex({index, animated, viewOffset, viewPosition});
     };
 
-    /**
-     * Scroll to the end of the FlatList.
-     */
-    const scrollToEnd = () => {
+    /** Scroll to the bottom of the chronological action list. */
+    const scrollToBottom = () => {
         const listRef = getListRef();
         if (!listRef?.current) {
             return;
@@ -48,11 +33,10 @@ function useReportScrollManager(): ReportScrollManagerData {
         if (!listRef?.current) {
             return;
         }
-
-        listRef.current.scrollToOffset({animated: true, offset});
+        listRef.current.scrollToOffset({offset, animated: false});
     };
 
-    return {scrollToIndex, scrollToBottom, scrollToEnd, scrollToOffset};
+    return {scrollToIndex, scrollToBottom, scrollToOffset};
 }
 
 export default useReportScrollManager;

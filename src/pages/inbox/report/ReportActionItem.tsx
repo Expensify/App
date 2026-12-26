@@ -112,7 +112,7 @@ import {RestrictedReadOnlyContextMenuActions} from './ContextMenu/ContextMenuAct
 import MiniReportActionContextMenu from './ContextMenu/MiniReportActionContextMenu';
 import {hideContextMenu, hideDeleteModal, isActiveReportAction, showContextMenu} from './ContextMenu/ReportActionContextMenu';
 import {useReportActionActiveEdit} from './ReportActionEditMessageContext';
-import {useReportActionItemState} from './ReportActionIndexContext';
+import {ReportActionAllowOverflowContext, useReportActionItemState} from './ReportActionIndexContext';
 import ReportActionItemContentCreated from './ReportActionItemContentCreated';
 import ReportActionItemFrame from './ReportActionItemFrame';
 import ReportActionItemThread from './ReportActionItemThread';
@@ -289,6 +289,7 @@ function ReportActionItem({
     const isHidden = hasBeenFlagged && !moderationReveal.isRevealed;
     const {isActiveReportAction: isActiveReactionListReportAction, hideReactionList} = useContext(ReactionListContext);
     const {updateHiddenAttachments} = useContext(AttachmentModalContext);
+    const allowOverflow = useContext(ReportActionAllowOverflowContext);
     const popoverAnchorRef = useRef<ComponentRef<typeof View>>(null);
 
     useExpandedSystemMessageFocus(action.reportActionID, popoverAnchorRef, onExpandedSystemMessageReady);
@@ -634,6 +635,8 @@ function ReportActionItem({
                             isDisabled={hasDraft}
                             shouldFreezeCapture={isPaymentMethodPopoverActive}
                             onHoverIn={() => {
+                                // The mini context menu renders above the row, outside its list item container.
+                                allowOverflow?.(action);
                                 setIsReportActionActive(false);
                             }}
                             onHoverOut={() => {

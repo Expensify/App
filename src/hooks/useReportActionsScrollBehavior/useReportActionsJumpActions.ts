@@ -15,7 +15,8 @@ import type SCREENS from '@src/SCREENS';
 import type {UseReportActionsScrollBehaviorParams, UseReportActionsScrollBehaviorResult} from './types';
 
 type UseReportActionsJumpActionsParams = Pick<UseReportActionsScrollBehaviorParams, 'reportID' | 'markNewestActionAsRead' | 'unreadMarkerReportActionIndex' | 'actionBadgeTargetIndex'> &
-    Pick<ReportsSplitNavigatorParamList[typeof SCREENS.REPORT], 'backTo'> & {
+    Pick<ReportsSplitNavigatorParamList[typeof SCREENS.REPORT], 'backTo'> &
+    Pick<UseReportActionsScrollBehaviorResult, 'stopLinkedMessagePositioning'> & {
         reportScrollManager: ReportScrollManagerData;
 
         /** Whether the loaded actions reach the newest action of the report */
@@ -40,6 +41,7 @@ function useReportActionsJumpActions({
     unreadMarkerReportActionIndex,
     actionBadgeTargetIndex,
     backTo,
+    stopLinkedMessagePositioning,
     reportScrollManager,
     hasNewestReportAction,
     isComposerFullSize,
@@ -47,12 +49,13 @@ function useReportActionsJumpActions({
     setIsFloatingMessageCounterVisible,
     setIsActionBadgeAboveViewport,
     setIsActionBadgeBelowViewport,
-}: UseReportActionsJumpActionsParams): Pick<UseReportActionsScrollBehaviorResult, 'scrollToBottomAndMarkReportAsRead' | 'scrollToActionBadgeTarget'> {
-    const scrollToBottomAndMarkReportAsRead = () => {
+}: UseReportActionsJumpActionsParams): Pick<UseReportActionsScrollBehaviorResult, 'scrollToBottomAndMarkReportAsRead' | 'scrollToLatest' | 'scrollToActionBadgeTarget'> {
+    const jumpToReportAction = (destination: 'unread' | 'latest') => {
+        stopLinkedMessagePositioning();
         setIsFloatingMessageCounterVisible(false);
 
-        if (unreadMarkerReportActionIndex >= 0) {
-            reportScrollManager.scrollToIndex(unreadMarkerReportActionIndex);
+        if (destination === 'unread' && unreadMarkerReportActionIndex >= 0) {
+            reportScrollManager.scrollToIndex(unreadMarkerReportActionIndex, {viewPosition: 0, viewOffset: CONST.REPORT.ACTIONS.LINKED_MESSAGE_OFFSET});
             if (hasNewestReportAction) {
                 markNewestActionAsRead();
             }
@@ -75,6 +78,7 @@ function useReportActionsJumpActions({
         if (actionBadgeTargetIndex < 0) {
             return;
         }
+        stopLinkedMessagePositioning();
         // The expanded composer covers the list, so the target never becomes viewable to hide the pill
         if (isComposerFullSize) {
             setIsActionBadgeAboveViewport(false);
@@ -82,10 +86,10 @@ function useReportActionsJumpActions({
             setIsFloatingMessageCounterVisible(false);
         }
         // `animated` is explicit because native defaults to an instant jump, which would teleport the list and lose the user's place.
-        reportScrollManager.scrollToIndex(actionBadgeTargetIndex, {animated: true, viewPosition: 1, viewOffset: CONST.REPORT.ACTIONS.LINKED_MESSAGE_OFFSET});
+        reportScrollManager.scrollToIndex(actionBadgeTargetIndex, {animated: true, viewPosition: 0, viewOffset: CONST.REPORT.ACTIONS.LINKED_MESSAGE_OFFSET});
     };
 
-    return {scrollToBottomAndMarkReportAsRead, scrollToActionBadgeTarget};
+    return {scrollToBottomAndMarkReportAsRead: () => jumpToReportAction('unread'), scrollToLatest: () => jumpToReportAction('latest'), scrollToActionBadgeTarget};
 }
 
 export default useReportActionsJumpActions;

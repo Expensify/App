@@ -1,11 +1,12 @@
 import type useReportActionsScrollBehavior from '@hooks/useReportActionsScrollBehavior';
 
 import type {useActionListRef} from '@pages/inbox/ActionListContext';
-import type {useReportActionsListActions, useReportActionsListState} from '@pages/inbox/report/ReportActionsListContext';
 import type useReportActionsPresentation from '@pages/inbox/report/useReportActionsPresentation';
 
 import type * as OnyxTypes from '@src/types/onyx';
 
+import type {LegendListRef} from '@legendapp/list/react-native';
+import type {RefObject} from 'react';
 import type {LayoutChangeEvent} from 'react-native';
 import type {OnyxEntry} from 'react-native-onyx';
 
@@ -20,6 +21,7 @@ type ReportActionsListProps = {
 
 type UseReportActionsListDataParams = {
     sortedVisibleReportActions: OnyxTypes.ReportAction[];
+    isOffline: boolean;
     linkedReportActionID: string | undefined;
     unreadMarkerReportActionID: string | null;
 };
@@ -29,33 +31,32 @@ type UseReportActionsListPropsParams = Pick<
     | 'reportID'
     | 'sortedVisibleReportActions'
     | 'renderedVisibleReportActions'
-    | 'hasScrolledOverThreshold'
     | 'markNewestActionAsRead'
     | 'completeSkippedMarkAsRead'
     | 'unreadMarkerReportActionID'
     | 'unreadMarkerReportActionIndex'
-    | 'draftAutoScrollKey'
 > &
     Pick<ReturnType<typeof useReportActionsPresentation>, 'reportActionIDToDisplayIndex' | 'focusRequestedReportActionID'> &
-    Pick<UseReportActionsListDataParams, 'linkedReportActionID'> &
+    Pick<UseReportActionsListDataParams, 'isOffline' | 'linkedReportActionID'> &
     Pick<ReportActionsListProps, 'onLayout'> & {
+        isDraftPendingCompletion: boolean;
         actionBadgeTargetID: string | undefined;
         onScrolledOverThresholdChange: (isOverThreshold: boolean) => void;
-    };
-
-type UseReportActionsListPagingParams = Pick<UseReportActionsListPropsParams, 'reportID'> &
-    Pick<ReturnType<typeof useReportActionsListState>, 'hasNewerActions'> &
-    Pick<ReturnType<typeof useReportActionsListActions>, 'loadOlderChats' | 'loadNewerChats'> & {
-        listRef: ReturnType<typeof useActionListRef>;
     };
 
 type UseScrollReportActionIntoViewParams = Pick<UseReportActionsListPropsParams, 'renderedVisibleReportActions' | 'reportActionIDToDisplayIndex' | 'focusRequestedReportActionID'> & {
     listRef: ReturnType<typeof useActionListRef>;
 };
 
+type UseReportActionsListWebInputParams = Pick<UseReportActionsListTelemetryParams, 'listID' | 'loadedInitialViewportListID'> &
+    Pick<ReturnType<typeof useReportActionsScrollBehavior>, 'scrollToLatest' | 'stopLinkedMessagePositioning'> & {
+        legendListRef: RefObject<LegendListRef | null>;
+    };
+
 type UseReportActionsListRenderItemParams = Pick<
     ReturnType<typeof useReportActionsListData>,
     | 'renderedVisibleReportActions'
+    | 'reportActionsToRender'
     | 'listData'
     | 'canonicalIndexByReportActionID'
     | 'runsByAnchorReportActionID'
@@ -67,22 +68,29 @@ type UseReportActionsListRenderItemParams = Pick<
     | 'draftReportActionID'
     | 'isDraftPendingCompletion'
 > &
-    Pick<UseReportActionsListDataParams, 'linkedReportActionID' | 'unreadMarkerReportActionID'> &
+    Pick<UseReportActionsListDataParams, 'isOffline' | 'linkedReportActionID' | 'unreadMarkerReportActionID'> &
     Pick<ReportActionsListProps, 'reportID'> & {
         reportNameValuePairs: OnyxEntry<OnyxTypes.ReportNameValuePairs>;
         isReportArchived: boolean;
-        isOffline: boolean;
         sortedReportActions: OnyxTypes.ReportAction[];
+        shouldShowSkeletonBelowLinkedAction: boolean;
+        hasRowsBelowLinkedAction: boolean;
+        hideSkeletonBelowLinkedAction: () => void;
     };
 
-type UseReportActionsListTelemetryParams = Pick<ReportActionsListProps, 'reportID' | 'onLayout'>;
+type UseReportActionsListTelemetryParams = {
+    reportID: string;
+    listID: string;
+    loadedInitialViewportListID: string | undefined;
+    shouldShowInitialViewportSkeleton: boolean;
+};
 
 export type {
     ReportActionsListProps,
     UseReportActionsListDataParams,
     UseReportActionsListPropsParams,
-    UseReportActionsListPagingParams,
     UseScrollReportActionIntoViewParams,
+    UseReportActionsListWebInputParams,
     UseReportActionsListRenderItemParams,
     UseReportActionsListTelemetryParams,
 };

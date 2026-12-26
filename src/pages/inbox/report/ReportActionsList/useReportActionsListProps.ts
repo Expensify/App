@@ -1,69 +1,97 @@
-import type {ViewableItemsChangedHandler} from '@components/FlashList/types';
+import allowLegendListItemOverflow from '@components/LegendList/allowLegendListItemOverflow';
 
+import useEmitComposerScrollEvents from '@hooks/useEmitComposerScrollEvents';
+import useIsFinancialReportOrExpenseThread from '@hooks/useIsFinancialReportOrExpenseThread';
+import useRecordScrollForFrameDrops from '@hooks/useRecordScrollForFrameDrops';
+import useReportActionsPaginationScroll from '@hooks/useReportActionsPaginationScroll';
 import useReportActionsScrollBehavior from '@hooks/useReportActionsScrollBehavior';
-import useWindowDimensions from '@hooks/useWindowDimensions';
 
-import {useActionListRef} from '@pages/inbox/ActionListContext';
+import {useActionListContext} from '@pages/inbox/ActionListContext';
 import {useReportActionsListActions, useReportActionsListState} from '@pages/inbox/report/ReportActionsListContext';
 import useFollowActionBadgeTarget from '@pages/inbox/report/useFollowActionBadgeTarget';
 
 import CONST from '@src/CONST';
 import type * as OnyxTypes from '@src/types/onyx';
 
+import type {OnViewableItemsChangedInfo} from '@legendapp/list/react-native';
 import type {LayoutChangeEvent, NativeScrollEvent, NativeSyntheticEvent} from 'react-native';
+
+import {useState} from 'react';
 
 import type {UseReportActionsListPropsParams} from './types';
 
-import useReportActionsListPaging, {START_REACHED_THRESHOLD} from './useReportActionsListPaging';
+import {getReportActionItemType, getReportActionKey} from './reportActionListUtils';
+import useLegendListActionListRef from './useLegendListActionListRef';
+import useReportActionsListWebInput from './useReportActionsListWebInput';
 import useScrollReportActionIntoView from './useScrollReportActionIntoView';
-
-/**
- * Create a unique key for each action in the FlatList.
- * We use the reportActionID that is a string representation of a random 64-bit int, which should be
- * random enough to avoid collisions
- */
-function keyExtractor(item: OnyxTypes.ReportAction): string {
-    // A report has exactly one CREATED action. Using a stable key lets FlashList recycle the same cell
-    // when the optimistic CREATED is swapped for the server one, avoiding a remount-induced scroll jump.
-    if (item.actionName === CONST.REPORT.ACTIONS.TYPE.CREATED) {
-        return CONST.REPORT.ACTIONS.TYPE.CREATED;
-    }
-    return item.reportActionID;
-}
 
 /** Builds the report-actions list props from initial positioning, pagination, unread tracking, and scroll events. */
 function useReportActionsListProps({
     reportID,
+    isDraftPendingCompletion,
     sortedVisibleReportActions,
     renderedVisibleReportActions: listData,
     reportActionIDToDisplayIndex,
-    hasScrolledOverThreshold,
     markNewestActionAsRead,
     completeSkippedMarkAsRead,
     unreadMarkerReportActionID,
     unreadMarkerReportActionIndex,
-    draftAutoScrollKey,
     focusRequestedReportActionID,
     actionBadgeTargetID,
-    linkedReportActionID,
+    isOffline,
+    linkedReportActionID: reportActionIDFromRoute,
     onScrolledOverThresholdChange,
     onLayout,
 }: UseReportActionsListPropsParams) {
-    const {windowHeight} = useWindowDimensions();
-    const {hasOnceLoadedReportActions, hasNewerActions, sortedAllReportActions, oldestUnreadReportAction, transactionThreadReport, treatAsNoPaginationAnchor} = useReportActionsListState();
+    const {
+        hasOnceLoadedReportActions,
+        isInitialReportLoadPending,
+        isLoadingOlderReportActions,
+        hasLoadingOlderReportActionsError,
+        isLoadingNewerReportActions,
+        hasLoadingNewerReportActionsError,
+        hasOlderActions,
+        hasNewerActions,
+        olderReportActionsRequestCursor,
+        newerReportActionsRequestCursor,
+        canLoadNewerChats,
+        sortedAllReportActions,
+        oldestUnreadReportAction,
+        transactionThreadReport,
+        treatAsNoPaginationAnchor,
+    } = useReportActionsListState();
     const {setTreatAsNoPaginationAnchor, loadOlderChats, loadNewerChats} = useReportActionsListActions();
+    const shouldAlignListToTop = useIsFinancialReportOrExpenseThread(reportID);
+    const emitComposerScrollEvents = useEmitComposerScrollEvents();
+    const recordScrollForFrameDrops = useRecordScrollForFrameDrops();
 
-    // Remount the list when the deep-linked message or unread anchor changes (scroll positioning), or when the report changes.
-    const listID = [reportID, linkedReportActionID, hasOnceLoadedReportActions ? undefined : oldestUnreadReportAction?.reportActionID].join(':');
+    // Clearing a link after sending returns to the live tail of the same list. Only opening a link
+    // needs fresh initial positioning, including reopening the same action after its link was cleared.
+    const [linkedActionListState, setLinkedActionListState] = useState({reportActionID: reportActionIDFromRoute, version: 0});
+    if (linkedActionListState.reportActionID !== reportActionIDFromRoute) {
+        setLinkedActionListState({
+            reportActionID: reportActionIDFromRoute,
+            version: linkedActionListState.version + (reportActionIDFromRoute ? 1 : 0),
+        });
+    }
 
-    const listRef = useActionListRef();
+    // OpenReport can first provide a tiny cached page and then replace it with the hydrated page. Remounting
+    // gives the complete dataset a fresh initial layout so initialScrollAtEnd targets its actual end.
+    const listID = [
+        reportID,
+        linkedActionListState.version,
+        hasOnceLoadedReportActions ? 'hydrated' : 'initial',
+        hasOnceLoadedReportActions ? undefined : oldestUnreadReportAction?.reportActionID,
+    ].join(':');
+
+    const {scrollOffsetRef} = useActionListContext();
+    const {listRef, legendListRef, recordHeaderSize} = useLegendListActionListRef();
     const viewableRowIndexesRef = useScrollReportActionIntoView({renderedVisibleReportActions: listData, reportActionIDToDisplayIndex, focusRequestedReportActionID, listRef});
 
-    // Find the index of the action badge target in the rendered actions list (which is what the FlatList uses as data)
+    // Find the index of the action badge target in the chronological data rendered by LegendList.
     const actionBadgeTargetIndex = actionBadgeTargetID
         ? (reportActionIDToDisplayIndex.get(actionBadgeTargetID) ?? listData.findIndex((action) => action.reportActionID === actionBadgeTargetID))
         : -1;
-
     const {
         trackVerticalScrolling,
         onViewableItemsChanged,
@@ -71,44 +99,125 @@ function useReportActionsListProps({
         isActionBadgeAboveViewport,
         isActionBadgeBelowViewport,
         scrollToBottomAndMarkReportAsRead,
+        scrollToLatest,
         scrollToActionBadgeTarget,
-        flushPendingScrollToBottom,
-        shouldFocusToTopOnMount,
         initialScrollIndex,
         initialScrollIndexParams,
-        maintainVisibleContentPosition,
+        shouldShowNewerActionsSkeleton,
+        shouldShowSkeletonBelowLinkedAction,
+        hasRowsBelowLinkedAction,
+        hideSkeletonBelowLinkedAction,
         onLoad,
+        onItemSizeChanged,
+        trackLinkedMessageScroll,
+        stopLinkedMessagePositioning,
+        isLinkedActionSettling,
     } = useReportActionsScrollBehavior({
+        listID,
         reportID,
         transactionThreadReport,
         sortedVisibleReportActions,
         renderedVisibleReportActions: listData,
         reportActionIDToDisplayIndex,
-        keyExtractor,
-        hasScrolledOverThreshold,
+        keyExtractor: getReportActionKey,
         markNewestActionAsRead,
         completeSkippedMarkAsRead,
         unreadMarkerReportActionID,
         unreadMarkerReportActionIndex,
         hasNewerActions,
-        draftAutoScrollKey,
         actionBadgeTargetIndex,
         sortedAllReportActionsForPagination: sortedAllReportActions ?? [],
         treatAsNoPaginationAnchor,
         setTreatAsNoPaginationAnchor,
     });
 
-    const trackScrollPositionAndThreshold = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-        trackVerticalScrolling(event);
-        onScrolledOverThresholdChange(event.nativeEvent.contentOffset.y >= CONST.REPORT.ACTIONS.ACTION_VISIBLE_THRESHOLD);
-    };
+    const [loadedInitialViewportListID, setLoadedInitialViewportListID] = useState<string>();
+    useReportActionsListWebInput({legendListRef, listID, loadedInitialViewportListID, scrollToLatest, stopLinkedMessagePositioning});
 
-    const trackViewableRowIndexes = (info: Parameters<ViewableItemsChangedHandler>[0]) => {
-        viewableRowIndexesRef.current = new Set(info.viewableItems.map((token) => token.index).filter((index) => typeof index === 'number'));
+    // Cover every initial LegendList layout, including cached chats, until the rows are positioned.
+    // Offline reports still need their cached rows positioned, but cannot wait for OpenReport. A chat opened at a
+    // linked action stays covered a few frames longer, so a row that resized as the list became ready does not move.
+    const shouldShowInitialViewportSkeleton = loadedInitialViewportListID !== listID || isLinkedActionSettling || (!isOffline && isInitialReportLoadPending);
+
+    const trackViewableItems = (info: OnViewableItemsChangedInfo<OnyxTypes.ReportAction>) => {
+        viewableRowIndexesRef.current = new Set(info.viewableItems.map((token) => token.index));
         onViewableItemsChanged(info);
     };
 
-    const {loadOlderChatsOnEndReached, loadNewerChatsAfterTransitions, listHeightRef} = useReportActionsListPaging({reportID, hasNewerActions, loadOlderChats, loadNewerChats, listRef});
+    // Runs when a row needs it (on hover, or for the skeleton below a linked action), because recycled containers aren't
+    // always mounted at their index when viewability changes.
+    const allowActionOverflow = (action: OnyxTypes.ReportAction) => {
+        const index = legendListRef.current?.getState().indexByKey(getReportActionKey(action));
+        if (index !== undefined) {
+            allowLegendListItemOverflow(legendListRef.current, index);
+        }
+    };
+
+    const markInitialViewportReady = () => {
+        // onLoad only means rows rendered; keep their estimated positions covered until initial scrolling settles.
+        onLoad();
+        setLoadedInitialViewportListID(listID);
+    };
+
+    const [newerFooterHeight, setNewerFooterHeight] = useState(0);
+    const isInitialViewportLoaded = loadedInitialViewportListID === listID;
+    const canPaginateOlder = !isOffline && !!hasOnceLoadedReportActions && hasOlderActions;
+    const canPaginateNewer = !isOffline && !!hasOnceLoadedReportActions && hasNewerActions;
+    const shouldShowOlderPaginationLoadingIndicator = canPaginateOlder && !!isLoadingOlderReportActions && !hasLoadingOlderReportActionsError;
+    // The newer-actions skeleton already shows that the page below a linked message is loading.
+    const shouldShowNewerPaginationLoadingIndicator = canPaginateNewer && !!isLoadingNewerReportActions && !hasLoadingNewerReportActionsError && !shouldShowNewerActionsSkeleton;
+    // Pagination boundaries are measured from the messages, so loading indicators and footer content don't count toward them.
+    const olderPaginationExtent = shouldShowOlderPaginationLoadingIndicator ? CONST.PAGINATION_LOADING_INDICATOR_HEIGHT : 0;
+    const newerPaginationExtent = canPaginateNewer ? newerFooterHeight + (shouldShowNewerPaginationLoadingIndicator ? CONST.PAGINATION_LOADING_INDICATOR_HEIGHT : 0) : 0;
+
+    const {onScroll: checkPaginationOnScroll, onContentSizeChange: checkPaginationOnContentSizeChange} = useReportActionsPaginationScroll({
+        reportID,
+        linkedReportActionID: reportActionIDFromRoute,
+        listRef: legendListRef,
+        olderPaginationExtent,
+        newerPaginationExtent,
+        olderCursor: olderReportActionsRequestCursor,
+        newerCursor: newerReportActionsRequestCursor,
+        hasOlderActions,
+        hasNewerActions,
+        isLoadingOlderReportActions: !!isLoadingOlderReportActions,
+        isLoadingNewerReportActions: !!isLoadingNewerReportActions,
+        hasLoadingOlderReportActionsError: !!hasLoadingOlderReportActionsError,
+        hasLoadingNewerReportActionsError: !!hasLoadingNewerReportActionsError,
+        isOffline,
+        // Before the initial scroll lands, the list still reports offsets near the top. Loading a page then inserts it
+        // above the target while it is being positioned.
+        canLoadOlder: isInitialViewportLoaded,
+        canLoadNewer: canLoadNewerChats && isInitialViewportLoaded,
+        loadOlderActions: () => loadOlderChats(false),
+        loadNewerActions: () => loadNewerChats(false),
+    });
+
+    const trackScrollPositionAndThreshold = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+        recordScrollForFrameDrops();
+        trackLinkedMessageScroll(event);
+        checkPaginationOnScroll();
+        const {contentOffset, contentSize, layoutMeasurement} = event.nativeEvent;
+        const distanceFromBottom = Math.max(0, contentSize.height - layoutMeasurement.height - contentOffset.y);
+        trackVerticalScrolling(event);
+        onScrolledOverThresholdChange(distanceFromBottom >= CONST.REPORT.ACTIONS.ACTION_VISIBLE_THRESHOLD);
+        emitComposerScrollEvents();
+    };
+
+    const trackLayout = (event: LayoutChangeEvent) => {
+        onLayout?.(event);
+        // A resized viewport changes the pagination threshold.
+        checkPaginationOnScroll();
+    };
+
+    const trackContentSizeChange = () => {
+        trackVerticalScrolling(undefined);
+        checkPaginationOnContentSizeChange();
+    };
+
+    const updateNewerFooterHeight = (event: LayoutChangeEvent) => {
+        setNewerFooterHeight(event.nativeEvent.layout.height);
+    };
 
     useFollowActionBadgeTarget({
         reportID,
@@ -121,39 +230,44 @@ function useReportActionsListProps({
 
     return {
         listID,
+        loadedInitialViewportListID,
+        shouldShowInitialViewportSkeleton,
+        shouldShowNewerActionsSkeleton,
+        shouldShowSkeletonBelowLinkedAction,
+        hasRowsBelowLinkedAction,
+        hideSkeletonBelowLinkedAction,
         isFloatingMessageCounterVisible,
         isActionBadgeAboveViewport,
         isActionBadgeBelowViewport,
         scrollToBottomAndMarkReportAsRead,
         scrollToActionBadgeTarget,
-        listProps: {
-            ref: listRef,
-            keyExtractor,
-            getItemType: (item: OnyxTypes.ReportAction) => item.actionName,
-            onEndReached: loadOlderChatsOnEndReached,
-            onEndReachedThreshold: 0.75,
-            // FlashList calls this once per entry into the start zone, so don't use that call up before there are newer messages.
-            onStartReached: hasNewerActions ? loadNewerChatsAfterTransitions : undefined,
-            onStartReachedThreshold: START_REACHED_THRESHOLD,
-            onLayout: (event: LayoutChangeEvent) => {
-                listHeightRef.current = event.nativeEvent.layout.height;
-                onLayout?.(event);
-                flushPendingScrollToBottom();
-            },
+        allowActionOverflow,
+        shouldShowOlderPaginationLoadingIndicator,
+        shouldShowNewerPaginationLoadingIndicator,
+        onNewerFooterLayout: updateNewerFooterHeight,
+        legendListProps: {
+            ref: legendListRef,
+            keyExtractor: getReportActionKey,
+            getItemType: getReportActionItemType,
+            onLayout: trackLayout,
             onScroll: trackScrollPositionAndThreshold,
-            onViewableItemsChanged: trackViewableRowIndexes,
-            overrideProps: {
-                isInvertedVirtualizedList: true,
-                contentOffset: shouldFocusToTopOnMount ? {x: 0, y: windowHeight} : undefined,
+            onUserScroll: stopLinkedMessagePositioning,
+            estimatedHeaderSize: olderPaginationExtent,
+            onViewableItemsChanged: trackViewableItems,
+            initialScrollAtEnd: initialScrollIndex === undefined,
+            initialScrollIndex: initialScrollIndex === undefined ? undefined : {index: initialScrollIndex, ...initialScrollIndexParams},
+            alignItemsAtEnd: !shouldAlignListToTop,
+            // The new-message scroll policy sees saved actions only. Let LegendList follow the temporary
+            // Concierge reply when it first appears, then keep following as its text grows.
+            maintainScrollAtEnd: hasNewerActions ? false : {on: {dataAppend: isDraftPendingCompletion, itemLayout: true, footerLayout: true}},
+            onReady: markInitialViewportReady,
+            onViewportBottomPreserved: (distanceFromEnd: number) => {
+                scrollOffsetRef.current = distanceFromEnd;
             },
-            initialScrollIndex,
-            initialScrollIndexParams,
-            maintainVisibleContentPosition,
-            onLoad,
-            onContentSizeChange: () => {
-                trackVerticalScrolling(undefined);
-                flushPendingScrollToBottom();
-            },
+            shouldBeAlignedToTop: shouldAlignListToTop,
+            onItemSizeChanged,
+            onContentSizeChange: trackContentSizeChange,
+            onMetricsChange: recordHeaderSize,
         },
     };
 }
