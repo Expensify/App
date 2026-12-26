@@ -539,7 +539,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
     });
     const {showWiseQuoteCarouselModal} = useWiseQuoteConfirmModal();
     const {showDecisionModal} = useDecisionModal();
-    const {showOfflineModal, showDownloadErrorModal} = useDownloadErrorModals();
+    const {showOfflineModal, showDownloadErrorModal, showExportDownloadErrorModal} = useDownloadErrorModals();
 
     const showEmptyReportsDownloadErrorModal = useCallback(
         (count: number) => {
@@ -1138,9 +1138,9 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                     isGroupsOnly,
                     searchViolationNameList,
                 },
-                () => {
+                (error) => {
                     didFail = true;
-                    showDownloadErrorModal();
+                    showExportDownloadErrorModal(error);
                 },
                 translate,
                 allReportsTransactionsAndViolations,
@@ -1155,6 +1155,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             isOffline,
             showOfflineModal,
             showDownloadErrorModal,
+            showExportDownloadErrorModal,
             showEmptyReportsDownloadErrorModal,
             areAllMatchingItemsSelected,
             queryJSON,

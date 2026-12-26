@@ -724,6 +724,7 @@ const CONST = {
             ABA: 'aba',
         },
         FAILURE_REASON: {
+            EXPORT_TOO_LARGE: 'exportTooLarge',
             REPORTS_ON_DIFFERENT_WORKSPACES: 'reportsOnDifferentWorkspaces',
             MISSING_DEPOSIT_ACCOUNT: 'missingDepositAccount',
             NOTHING_TO_PAY: 'nothingToPay',
@@ -3702,6 +3703,7 @@ const CONST = {
         INVALID_SEARCH_QUERY: 401,
         NOT_AUTHENTICATED: 407,
         SUPPORT_NOT_AUTHORIZED: 411,
+        REQUEST_ENTITY_TOO_LARGE: 413,
         EXP_ERROR: 666,
         UNABLE_TO_RETRY: 'unableToRetry',
         UPDATE_REQUIRED: 426,
@@ -3719,6 +3721,7 @@ const CONST = {
         PROXY_AUTHENTICATION_REQUIRED: 407,
         // When Cloudflare throttles
         TOO_MANY_REQUESTS: 429,
+        REQUEST_ENTITY_TOO_LARGE: 413,
         INTERNAL_SERVER_ERROR: 500,
         BAD_GATEWAY: 502,
         GATEWAY_TIMEOUT: 504,

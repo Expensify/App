@@ -83,6 +83,7 @@ function ExportDownloadStatusModal({exportID, isVisible, onClose, failedBody}: E
     const shouldSendFromConcierge = displayedExport?.shouldSendFromConcierge;
     const fileName = displayedExport?.fileName;
     const exportType = displayedExport?.exportType;
+    const failureReason = displayedExport?.failureReason;
     const failedReportCount = displayedExport?.failedReportCount ?? 0;
     const reportCount = displayedExport?.reportCount ?? 0;
     const receiptCount = displayedExport?.receiptCount;
@@ -261,13 +262,16 @@ function ExportDownloadStatusModal({exportID, isVisible, onClose, failedBody}: E
 
         if (isFailed) {
             const getDefaultFailedBody = () => {
-                if (displayedExport?.failureReason === CONST.EXPORT_DOWNLOAD.FAILURE_REASON.REPORTS_ON_DIFFERENT_WORKSPACES) {
+                if (failureReason === CONST.EXPORT_DOWNLOAD.FAILURE_REASON.EXPORT_TOO_LARGE) {
+                    return translate('exportDownload.tooLargeBody');
+                }
+                if (failureReason === CONST.EXPORT_DOWNLOAD.FAILURE_REASON.REPORTS_ON_DIFFERENT_WORKSPACES) {
                     return translate('iou.payViaABADifferentWorkspaces');
                 }
-                if (displayedExport?.failureReason === CONST.EXPORT_DOWNLOAD.FAILURE_REASON.MISSING_DEPOSIT_ACCOUNT) {
+                if (failureReason === CONST.EXPORT_DOWNLOAD.FAILURE_REASON.MISSING_DEPOSIT_ACCOUNT) {
                     return translate('iou.submittersMissingABADepositAccount');
                 }
-                if (displayedExport?.failureReason === CONST.EXPORT_DOWNLOAD.FAILURE_REASON.NOTHING_TO_PAY) {
+                if (failureReason === CONST.EXPORT_DOWNLOAD.FAILURE_REASON.NOTHING_TO_PAY) {
                     return translate('iou.nothingToPayViaABA');
                 }
                 if (exportType === CONST.EXPORT_DOWNLOAD.TYPE.CSV) {
