@@ -114,7 +114,6 @@ function Harness({items, selectionEnabled = true, initialSelectedKeys = [], hasS
     const [keys, setKeys] = useState(initialSelectedKeys);
     const {methods, middleware} = useSelection<TestItem>({
         data: items,
-        originalSelectableCount: items.length,
         selectedKeys: keys,
         currentFilters: CONST.EMPTY_OBJECT,
         activeSearchString: '',
