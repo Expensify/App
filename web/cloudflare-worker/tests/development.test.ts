@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
-import {cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import http from 'node:http';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
@@ -10,6 +10,8 @@ import {after, before, describe, test} from 'node:test';
 import {setTimeout as delay} from 'node:timers/promises';
 import {experimental_readRawConfig} from 'wrangler';
 import {WebSocket, WebSocketServer} from 'ws';
+
+import copyWorkerSource from './copyWorkerSource.ts';
 
 describe('live development worker', () => {
     const tempDir = mkdtempSync(path.join(tmpdir(), 'live-worker-'));
@@ -63,12 +65,12 @@ describe('live development worker', () => {
         const port = reservedAddress.port;
         await new Promise<void>((resolve) => portReservation.close(() => resolve()));
         origin = `http://127.0.0.1:${port}`;
-        cpSync(path.resolve(import.meta.dirname, '../src'), path.join(tempDir, 'src'), {recursive: true});
+        copyWorkerSource(tempDir);
         const {rawConfig} = experimental_readRawConfig({config: path.resolve(import.meta.dirname, '../wrangler.dev.jsonc')});
         const {rawConfig: deployedConfig} = experimental_readRawConfig({config: path.resolve(import.meta.dirname, '../wrangler.jsonc')});
         assert.equal(rawConfig.compatibility_date, deployedConfig.compatibility_date, 'Live and deployed Workers must use the same runtime compatibility date');
         const configPath = path.join(tempDir, 'wrangler.json');
-        writeFileSync(configPath, JSON.stringify({...rawConfig, main: './src/index.ts'}));
+        writeFileSync(configPath, JSON.stringify({...rawConfig, main: './web/cloudflare-worker/src/index.ts'}));
         worker = spawn(
             process.execPath,
             [
@@ -259,8 +261,8 @@ describe('live development worker', () => {
 
     test('automatically reloads both the Worker entry point and imported CSP modules', {timeout: 15000}, async () => {
         // Given the CLI is watching an isolated copy of the actual Worker source
-        const entryPath = path.join(tempDir, 'src/index.ts');
-        const cspPath = path.join(tempDir, 'src/csp.ts');
+        const entryPath = path.join(tempDir, 'web/cloudflare-worker/src/index.ts');
+        const cspPath = path.join(tempDir, 'web/cloudflare-worker/src/csp.ts');
         const entry = readFileSync(entryPath, 'utf8');
         const csp = readFileSync(cspPath, 'utf8');
         // A missing target would otherwise leave the source unchanged, and fail later as a misleading reload timeout.
