@@ -1,9 +1,10 @@
-import {render, screen} from '@testing-library/react-native';
+import {act, render, screen} from '@testing-library/react-native';
 
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 
 import getIsNarrowLayout from '@libs/getIsNarrowLayout';
 import createSplitNavigator from '@libs/Navigation/AppNavigator/createSplitNavigator';
+import {clearPreservedNavigatorStates, getPreservedNavigatorState} from '@libs/Navigation/AppNavigator/createSplitNavigator/usePreserveNavigatorState';
 import navigationRef from '@libs/Navigation/navigationRef';
 import ScreenActivityWrapper from '@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigatorComponent/ScreenActivityWrapper';
 import ScreenFreezeWrapper from '@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigatorComponent/ScreenFreezeWrapper';
@@ -11,7 +12,7 @@ import ScreenFreezeWrapper from '@libs/Navigation/PlatformStackNavigation/create
 import CONST from '@src/CONST';
 
 import {NavigationContainer} from '@react-navigation/native';
-import React from 'react';
+import React, {useEffect} from 'react';
 import {View} from 'react-native';
 
 import findAncestorByType from '../../../utils/findAncestorByType';
@@ -34,7 +35,12 @@ jest.mock('@libs/getIsNarrowLayout', () => jest.fn());
 const mockedGetIsNarrowLayout = jest.mocked(getIsNarrowLayout);
 const mockedUseResponsiveLayout = jest.mocked(useResponsiveLayout);
 
+const onSidebarMount = jest.fn();
+
 function SidebarScreen() {
+    useEffect(() => {
+        onSidebarMount();
+    }, []);
     return <View testID="sidebar-content" />;
 }
 
@@ -95,6 +101,7 @@ function renderSplitNavigator() {
 
 beforeEach(() => {
     jest.clearAllMocks();
+    clearPreservedNavigatorStates();
     mockedGetIsNarrowLayout.mockReturnValue(false);
     mockedUseResponsiveLayout.mockReturnValue({...CONST.NAVIGATION_TESTS.DEFAULT_USE_RESPONSIVE_LAYOUT_VALUE, shouldUseNarrowLayout: false});
 });
@@ -117,5 +124,47 @@ describe('SplitNavigator non-top screen behavior', () => {
         // Then both take the picked wrapper instead of the navigator default, and only the covered one is blurred
         expect(getNonTopScreenWrapperOf('covered-content')).toEqual({wrapper: ScreenActivityWrapper, isScreenBlurred: true});
         expect(getNonTopScreenWrapperOf('top-content')).toEqual({wrapper: ScreenActivityWrapper, isScreenBlurred: false});
+    });
+
+    describe('on the narrow layout', () => {
+        beforeEach(() => {
+            mockedGetIsNarrowLayout.mockReturnValue(true);
+            mockedUseResponsiveLayout.mockReturnValue({...CONST.NAVIGATION_TESTS.DEFAULT_USE_RESPONSIVE_LAYOUT_VALUE, shouldUseNarrowLayout: true});
+        });
+
+        it('keeps the sidebar mounted under two central screens and marks it as covered', () => {
+            // Given a narrow split navigator with two central screens over the sidebar
+            // When it is rendered
+            renderSplitNavigator();
+
+            // Then the sidebar is still there, and its freeze wrapper knows it is covered, so it does not keep re-rendering
+            expect(getNonTopScreenWrapperOf('sidebar-content')).toEqual({wrapper: ScreenFreezeWrapper, isScreenBlurred: true});
+        });
+
+        it('does not build the sidebar again when going back to the first central screen', () => {
+            // Given a narrow split navigator with two central screens over the sidebar
+            renderSplitNavigator();
+            expect(onSidebarMount).toHaveBeenCalledTimes(1);
+
+            // When the user goes back from the top central screen
+            act(() => {
+                navigationRef.current?.goBack();
+            });
+
+            // Then the covered central screen is on top, and the sidebar below it was not mounted a second time
+            expect(screen.queryByTestId('top-content', {includeHiddenElements: true})).toBeNull();
+            expect(getNonTopScreenWrapperOf('covered-content')).toEqual({wrapper: ScreenActivityWrapper, isScreenBlurred: false});
+            expect(onSidebarMount).toHaveBeenCalledTimes(1);
+        });
+
+        it('preserves the sidebar in the saved navigator state', () => {
+            // Given a narrow split navigator with two central screens over the sidebar
+            // When it is rendered and its state is saved for a later remount
+            renderSplitNavigator();
+
+            // Then the saved state still starts with the sidebar, so a restored stack can go back to it
+            const preservedState = getPreservedNavigatorState(CONST.NAVIGATION_TESTS.DEFAULT_PARENT_ROUTE.key);
+            expect(preservedState?.routes.map((route) => route.name)).toEqual([SIDEBAR, COVERED_CENTRAL, TOP_CENTRAL]);
+        });
     });
 });
