@@ -97,7 +97,7 @@ describe('FeatureTrainingModalWrapper', () => {
         await pressConfirm();
         await pressConfirm();
 
-        // Then the stack is popped once, with the confirm, so a modal underneath is not taken down by the second call
+        // Then the wrapper reports its close once, with the confirm, because the second press has nothing left to close
         expect(closeModal).toHaveBeenCalledTimes(1);
         expect(closeModal).toHaveBeenCalledWith({action: ModalActions.CONFIRM});
     });

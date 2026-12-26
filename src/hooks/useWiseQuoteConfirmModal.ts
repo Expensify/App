@@ -1,4 +1,4 @@
-import type {ModalProps} from '@components/Modal/Global/ModalContext';
+import type {ModalProps, ModalStateChangePayload} from '@components/Modal/Global/ModalContext';
 import {ModalActions, useModal} from '@components/Modal/Global/ModalContext';
 import type {WiseQuoteCarouselModalWrapperProps} from '@components/Modal/Global/WiseQuoteCarouselModalWrapper';
 import WiseQuoteCarouselModalWrapper from '@components/Modal/Global/WiseQuoteCarouselModalWrapper';
@@ -19,6 +19,7 @@ type WiseQuoteCarouselModalOptions = Omit<WiseQuoteCarouselModalWrapperProps, ke
 /**
  * Shows Wise quotes so the admin confirms the fees and rates before Pay: one report, or a carousel for bulk pay.
  * Paying with an expired quote shows an alert instead, and the admin reviews new quotes before paying.
+ * The payment waits for the modal's answer, because an account change also hides the modal, and Android can report the hide twice.
  */
 function useWiseQuoteConfirmModal() {
     const context = useModal();
@@ -39,31 +40,49 @@ function useWiseQuoteConfirmModal() {
         });
     };
 
-    const showWiseQuoteConfirmModal = (options: WiseQuoteConfirmModalOptions) =>
-        context.showModal({
+    const showWiseQuoteConfirmModal = async (options: WiseQuoteConfirmModalOptions): Promise<ModalStateChangePayload> => {
+        const choice: {run?: () => void} = {};
+        const answer = await context.showModal({
             component: WiseQuoteConfirmModalWrapper,
             props: {
                 ...options,
-                onQuoteExpired: () =>
-                    showQuoteExpiredModal(false, () => {
-                        options.getNewQuotes();
-                        showWiseQuoteConfirmModal(options);
-                    }),
+                onConfirm: (wiseQuoteID) => {
+                    choice.run = () => options.onConfirm(wiseQuoteID);
+                },
+                onQuoteExpired: () => {
+                    choice.run = () =>
+                        showQuoteExpiredModal(false, () => {
+                            options.getNewQuotes();
+                            showWiseQuoteConfirmModal(options);
+                        });
+                },
             },
         });
+        choice.run?.();
+        return answer;
+    };
 
-    const showWiseQuoteCarouselModal = (options: WiseQuoteCarouselModalOptions) =>
-        context.showModal({
+    const showWiseQuoteCarouselModal = async (options: WiseQuoteCarouselModalOptions): Promise<ModalStateChangePayload> => {
+        const choice: {run?: () => void} = {};
+        const answer = await context.showModal({
             component: WiseQuoteCarouselModalWrapper,
             props: {
                 ...options,
-                onQuoteExpired: () =>
-                    showQuoteExpiredModal(options.quotedReportIDs.length > 1, () => {
-                        options.getNewQuotes();
-                        showWiseQuoteCarouselModal(options);
-                    }),
+                onConfirm: (wiseQuoteIDsByReportID) => {
+                    choice.run = () => options.onConfirm(wiseQuoteIDsByReportID);
+                },
+                onQuoteExpired: () => {
+                    choice.run = () =>
+                        showQuoteExpiredModal(options.quotedReportIDs.length > 1, () => {
+                            options.getNewQuotes();
+                            showWiseQuoteCarouselModal(options);
+                        });
+                },
             },
         });
+        choice.run?.();
+        return answer;
+    };
 
     return {showWiseQuoteConfirmModal, showWiseQuoteCarouselModal};
 }
