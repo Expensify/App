@@ -2830,10 +2830,13 @@ const CONST = {
         OWNER_EMAIL_FAKE: '__FAKE__',
         OWNER_ACCOUNT_ID_FAKE: 0,
         DEFAULT_REPORT_NAME: 'Chat Report',
+
         // Not translated because default report names are not translated on the backend (matches Expensify Classic behavior)
         DEFAULT_EXPENSE_REPORT_NAME: 'New Report',
+
         // Auth names a new invoice with this prefix and its short reportID, so the optimistic name matches the server
         DEFAULT_INVOICE_REPORT_NAME_PREFIX: 'Invoice #',
+
         // Auth names a new bill created from a Bill Pay invoice with this prefix and the invoice's short reportID
         DEFAULT_BILL_REPORT_NAME_PREFIX: 'Bill #',
         PERMISSIONS: {

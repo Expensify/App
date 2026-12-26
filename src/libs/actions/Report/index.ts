@@ -5711,11 +5711,6 @@ function navigateToSupportTicket(reportID: string | undefined) {
     Navigation.navigate(getReportRouteForCurrentContext({reportID}));
 }
 
-/** Removes a report after creation fails, along with its metadata, actions, linked transactions, and child reports. */
-function removeFailedReport(reportID: string | undefined) {
-    deleteReport(reportID, true);
-}
-
 /** Add a policy report (workspace room) optimistically and navigate to it. */
 function addPolicyReport(policyReport: OptimisticChatReport) {
     const createdReportAction = buildOptimisticCreatedReportAction({emailCreatingAction: CONST.POLICY.OWNER_EMAIL_FAKE});
@@ -10849,7 +10844,6 @@ export {
     dismissChangePolicyModal,
     changeReportPolicy,
     changeReportPolicyAndInviteSubmitter,
-    removeFailedReport,
     createTransactionThreadReport,
     openRecipientPicker,
     openUnreportedExpense,

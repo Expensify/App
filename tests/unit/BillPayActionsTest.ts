@@ -1,5 +1,5 @@
 import {clearBillPaymentError, createBill, payBill} from '@libs/actions/BillPay';
-import {removeFailedReport} from '@libs/actions/Report';
+import deleteReport from '@libs/actions/Report/DeleteReport';
 import {getSearchPayOnyxData} from '@libs/actions/Search';
 import {write} from '@libs/API';
 import {WRITE_COMMANDS} from '@libs/API/types';
@@ -250,7 +250,7 @@ describe('Bill Pay actions', () => {
         await waitForBatchedUpdates();
 
         // When the user dismisses the bill creation error
-        removeFailedReport(reportID);
+        deleteReport(reportID, true);
         await waitForBatchedUpdates();
 
         // Then the bill report, its transaction, its thread, and their metadata and actions are all removed from Onyx

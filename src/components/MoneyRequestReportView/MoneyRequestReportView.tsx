@@ -19,7 +19,8 @@ import useSingleExpenseReportView from '@hooks/useSingleExpenseReportView';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useTopInsetHeaderStyle from '@hooks/useTopInsetHeaderStyle';
 
-import {clearReportErrors, removeFailedReport} from '@libs/actions/Report';
+import {clearReportErrors} from '@libs/actions/Report';
+import deleteReport from '@libs/actions/Report/DeleteReport';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import Log from '@libs/Log';
 import {getAllNonDeletedTransactions, shouldDisplayReportTableView, shouldWaitForTransactions as shouldWaitForTransactionsUtil} from '@libs/MoneyRequestReportUtils';
@@ -155,7 +156,7 @@ function MoneyRequestReportView({report, reportIDFromRoute, reportLoadingState, 
             clearReportErrors(reportID);
             return;
         }
-        goBackFromSearchMoneyRequest({afterTransition: () => removeFailedReport(reportID)});
+        goBackFromSearchMoneyRequest({afterTransition: () => deleteReport(reportID, true)});
     };
 
     // Special case handling a report that is a transaction thread
