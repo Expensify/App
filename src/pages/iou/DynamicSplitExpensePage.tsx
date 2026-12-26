@@ -208,7 +208,7 @@ function DynamicSplitExpensePage({route}: DynamicSplitExpensePageProps) {
         allPolicies,
         parentReport,
     });
-    const frozenSplitsContext = {frozenSplitTransactionIDs, searchResultsData: currentSearchResults?.data};
+    const frozenSplitsContext = {frozenSplitTransactionIDs, allTransactions, searchResultsData: currentSearchResults?.data};
 
     useEffect(() => {
         setErrorMessage('');

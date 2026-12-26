@@ -548,6 +548,9 @@ function redistributeSplitExpenseAmounts(
 /** Bundled to stay within the max-params lint limit. */
 type FrozenSplitsContext = {
     frozenSplitTransactionIDs?: Set<string>;
+
+    /** Where a frozen split's current amount and tax are read from, before falling back to the Search results */
+    allTransactions: OnyxCollection<OnyxTypes.Transaction>;
     searchResultsData?: SearchResultDataType;
 };
 
@@ -576,7 +579,7 @@ function redistributeExcludingFrozenSplits(
         }
         const original = splitExpenses.find((split) => split.transactionID === item.transactionID) ?? item;
         const transactionKey = `${ONYXKEYS.COLLECTION.TRANSACTION}${item.transactionID}` as const;
-        const liveTransaction = getAllTransactions()[transactionKey] ?? frozenSplitsContext?.searchResultsData?.[transactionKey];
+        const liveTransaction = frozenSplitsContext?.allTransactions?.[transactionKey] ?? frozenSplitsContext?.searchResultsData?.[transactionKey];
         if (!liveTransaction) {
             return original;
         }
