@@ -56,7 +56,6 @@ import {getReportIDFromLink} from '@libs/ReportUtils';
 import {runSessionCleanupCallbacks} from '@libs/SessionCleanup';
 import * as SessionUtils from '@libs/SessionUtils';
 import {getPartnerCredentials, resetDidUserLogInDuringSession} from '@libs/SessionUtils';
-import {clearSoundAssetsCache} from '@libs/Sound';
 import {logReceiptQueueSnapshot} from '@libs/telemetry/ReceiptObservability';
 import Timers from '@libs/Timers';
 
@@ -1462,7 +1461,6 @@ function cleanupSession() {
         Log.info('Cleared all cache data', true, {}, true);
     });
     clearCachedAttachments();
-    clearSoundAssetsCache();
     runSessionCleanupCallbacks();
 }
 

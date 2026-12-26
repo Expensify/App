@@ -7,6 +7,11 @@ declare global {
         userAgentData?: {
             getHighEntropyValues?: (hints: string[]) => Promise<{platformVersion?: string}>;
         };
+
+        /** Tells the system how the page's audio mixes with other apps, only available in Safari */
+        audioSession?: {
+            type: 'auto' | 'playback' | 'transient' | 'transient-solo' | 'ambient' | 'play-and-record';
+        };
     }
 }
 
