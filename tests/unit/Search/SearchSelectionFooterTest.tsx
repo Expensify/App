@@ -13,6 +13,7 @@ import type {SearchResults, Transaction} from '@src/types/onyx';
 
 import Onyx from 'react-native-onyx';
 
+import {buildTransactionRow} from '../../utils/collections/searchListItems';
 import createRandomTransaction from '../../utils/collections/transaction';
 import createMock from '../../utils/createMock';
 import {makeSettlementGroup} from '../../utils/ExpensifyCardStatementTestUtils';
@@ -541,6 +542,138 @@ describe('SearchSelectionFooter', () => {
 
             // Then the group's own figures lose Y, which the group's entry no longer stands for
             expect(mockCapturedFooterProps.current).toEqual(expect.objectContaining({count: 2, total: 400, currency: CONST.CURRENCY.USD}));
+        });
+
+        it('takes an expense two excluded groups share off Select all matching once', async () => {
+            // Given three matching expenses worth 700: Missing category holds X and Y worth 400, Receipt required holds X worth 300, and both groups are excluded
+            mockCurrentSearchResults.current = {
+                data: {
+                    [missingCategoryKey]: {violation: CONST.VIOLATIONS.MISSING_CATEGORY, count: 2, total: 400, currency: CONST.CURRENCY.USD},
+                    [receiptRequiredKey]: {violation: CONST.VIOLATIONS.RECEIPT_REQUIRED, count: 1, total: 300, currency: CONST.CURRENCY.USD},
+                },
+            };
+            mockAreAllMatchingItemsSelected.current = true;
+            mockSelectedTransactions.current = {};
+            mockExcludedTransactions.current = {
+                [missingCategoryKey]: buildSelectedGroup(-400, {[CONST.SEARCH.FOOTER_TOTAL.TOTAL]: 400}),
+                [receiptRequiredKey]: buildSelectedGroup(-300, {[CONST.SEARCH.FOOTER_TOTAL.TOTAL]: 300}),
+            };
+
+            // When the footer shows the selection, it asks what the excluded groups hold between them
+            render(<SearchSelectionFooter searchResults={buildSearchResults(CONST.CURRENCY.USD, 3, 700)} />);
+            await waitForBatchedUpdates();
+            expect(mockCapturedFooterProps.current?.isTotalLoading).toBe(true);
+            await answerUnionRequest(2, 400);
+
+            // Then X and Y come off once each, leaving one expense worth 300
+            expect(mockCapturedFooterProps.current).toEqual(expect.objectContaining({count: 1, total: 300, isTotalLoading: false}));
+        });
+
+        it('takes excluded groups off a converted total as their union, and one by one once the union request fails', async () => {
+            // Given the same two excluded groups in a footer showing EUR, with the whole search and each group converted
+            mockCurrentSearchResults.current = {
+                data: {
+                    [missingCategoryKey]: {violation: CONST.VIOLATIONS.MISSING_CATEGORY, count: 2, total: 400, currency: CONST.CURRENCY.USD},
+                    [receiptRequiredKey]: {violation: CONST.VIOLATIONS.RECEIPT_REQUIRED, count: 1, total: 300, currency: CONST.CURRENCY.USD},
+                },
+            };
+            setSearchQuery(`type:expense group-by:${CONST.SEARCH.GROUP_BY.VIOLATION} footerCurrency:${CONST.CURRENCY.EUR}`);
+            mockAreAllMatchingItemsSelected.current = true;
+            mockSelectedTransactions.current = {};
+            mockExcludedTransactions.current = {
+                [missingCategoryKey]: buildSelectedGroup(-400, {[CONST.SEARCH.FOOTER_TOTAL.TOTAL]: 400}),
+                [receiptRequiredKey]: buildSelectedGroup(-300, {[CONST.SEARCH.FOOTER_TOTAL.TOTAL]: 300}),
+            };
+            const searchHash = mockSearchQueryContext.current.currentSearchHash;
+            await Onyx.merge(ONYXKEYS.SEARCH_FOOTER_CONVERSION, {
+                searchTotals: {[searchHash]: {[CONST.CURRENCY.EUR]: {count: 3, total: 1400}}},
+                groups: {[missingCategoryKey]: {[CONST.CURRENCY.EUR]: -800}, [receiptRequiredKey]: {[CONST.CURRENCY.EUR]: -600}},
+                sources: {
+                    searchTotals: {[searchHash]: {[CONST.CURRENCY.EUR]: 700}},
+                    groups: {[missingCategoryKey]: {[CONST.CURRENCY.EUR]: -400}, [receiptRequiredKey]: {[CONST.CURRENCY.EUR]: -300}},
+                },
+            });
+            render(<SearchSelectionFooter searchResults={buildSearchResults(CONST.CURRENCY.USD, 3, 700)} />);
+            await waitForBatchedUpdates();
+            // When the server answers for the union in EUR
+            await answerUnionRequest(2, 800);
+
+            // Then the union comes off the converted search total
+            expect(mockCapturedFooterProps.current).toEqual(expect.objectContaining({count: 1, total: 600, currency: CONST.CURRENCY.EUR}));
+
+            // When the union has no answer because its request failed
+            await Onyx.merge(ONYXKEYS.SEARCH_FOOTER_CONVERSION, {searchTotals: {[getUnionRequest().queryJSON.hash]: null}});
+            await failUnionRequest();
+
+            // Then the footer takes the groups off one by one, as it can't know what they share
+            expect(mockCapturedFooterProps.current).toEqual(expect.objectContaining({count: 0, total: 0, isTotalLoading: false}));
+        });
+
+        it('keeps the default currency while a re-checked expense has no converted amount', async () => {
+            // Given a footer showing EUR offline, two excluded groups with their union cached, and an expense checked again that has no EUR amount
+            mockCurrentSearchResults.current = {
+                data: {
+                    [missingCategoryKey]: {violation: CONST.VIOLATIONS.MISSING_CATEGORY, count: 2, total: 400, currency: CONST.CURRENCY.USD},
+                    [receiptRequiredKey]: {violation: CONST.VIOLATIONS.RECEIPT_REQUIRED, count: 1, total: 300, currency: CONST.CURRENCY.USD},
+                },
+            };
+            setSearchQuery(`type:expense group-by:${CONST.SEARCH.GROUP_BY.VIOLATION} footerCurrency:${CONST.CURRENCY.EUR}`);
+            mockAreAllMatchingItemsSelected.current = true;
+            mockSelectedTransactions.current = {
+                X: {
+                    ...buildSelectedTransaction(CONST.CURRENCY.USD),
+                    groupKey: receiptRequiredKey,
+                    transaction: buildTransactionRow(3, 'X', {violationNames: [CONST.VIOLATIONS.MISSING_CATEGORY]}),
+                },
+            };
+            mockExcludedTransactions.current = {
+                [missingCategoryKey]: buildSelectedGroup(-400, {[CONST.SEARCH.FOOTER_TOTAL.TOTAL]: 400}),
+                [receiptRequiredKey]: buildSelectedGroup(-300, {[CONST.SEARCH.FOOTER_TOTAL.TOTAL]: 300}),
+            };
+            const searchHash = mockSearchQueryContext.current.currentSearchHash;
+            await Onyx.merge(ONYXKEYS.SEARCH_FOOTER_CONVERSION, {
+                searchTotals: {[searchHash]: {[CONST.CURRENCY.EUR]: {count: 3, total: 1400}}},
+                sources: {searchTotals: {[searchHash]: {[CONST.CURRENCY.EUR]: 700}}},
+            });
+            render(<SearchSelectionFooter searchResults={buildSearchResults(CONST.CURRENCY.USD, 3, 700)} />);
+            await waitForBatchedUpdates();
+            await answerUnionRequest(2, 800);
+            mockIsOffline.current = true;
+
+            // When the footer is drawn again
+            await Onyx.merge(ONYXKEYS.SEARCH_FOOTER_CONVERSION, {sources: {searchTotals: {[searchHash]: {[CONST.CURRENCY.EUR]: 700}}}});
+            await answerUnionRequest(2, 802);
+
+            // Then no USD amount is added into a EUR total
+            expect(mockCapturedFooterProps.current?.currency).toBe(CONST.CURRENCY.USD);
+        });
+
+        it('adds back an expense checked under another group after a group holding it was excluded', async () => {
+            // Given Missing category, holding X and Y, excluded from three matching expenses, then X checked again under Receipt required
+            mockCurrentSearchResults.current = {
+                data: {
+                    [missingCategoryKey]: {violation: CONST.VIOLATIONS.MISSING_CATEGORY, count: 2, total: 400, currency: CONST.CURRENCY.USD},
+                    [receiptRequiredKey]: {violation: CONST.VIOLATIONS.RECEIPT_REQUIRED, count: 1, total: 300, currency: CONST.CURRENCY.USD},
+                },
+            };
+            mockAreAllMatchingItemsSelected.current = true;
+            mockExcludedTransactions.current = {[missingCategoryKey]: buildSelectedGroup(-400, {[CONST.SEARCH.FOOTER_TOTAL.TOTAL]: 400})};
+            mockSelectedTransactions.current = {
+                X: {
+                    ...buildSelectedTransaction(CONST.CURRENCY.USD),
+                    amount: 300,
+                    displayAmount: 300,
+                    groupKey: receiptRequiredKey,
+                    transaction: buildTransactionRow(3, 'X', {violationNames: [CONST.VIOLATIONS.MISSING_CATEGORY, CONST.VIOLATIONS.RECEIPT_REQUIRED]}),
+                },
+            };
+
+            // When the footer shows the selection
+            render(<SearchSelectionFooter searchResults={buildSearchResults(CONST.CURRENCY.USD, 3, 700)} />);
+            await waitForBatchedUpdates();
+
+            // Then only Y is taken off
+            expect(mockCapturedFooterProps.current).toEqual(expect.objectContaining({count: 2, total: 600}));
         });
 
         it('takes an expense unchecked out of a group checked while collapsed off the union of the groups', async () => {

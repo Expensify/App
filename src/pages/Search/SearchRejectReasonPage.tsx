@@ -15,7 +15,7 @@ import {clearErrorFields, clearErrors} from '@libs/actions/FormActions';
 import {queueBulkExpenseAction, rejectExpenseReportsOnSearch, rejectMoneyRequestsOnSearch} from '@libs/actions/Search';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
-import {getAllMatchingExpenseActionQuery} from '@libs/SearchUIUtils';
+import {canGroupsShareExpenses, getAllMatchingExpenseActionQuery} from '@libs/SearchUIUtils';
 import {getFieldRequiredErrors} from '@libs/ValidationUtils';
 
 import type {SearchReportActionsParamList} from '@navigation/types';
@@ -85,7 +85,7 @@ function SearchRejectReasonPage({route}: SearchRejectReasonPageProps) {
             queueBulkExpenseAction(
                 CONST.SEARCH.BULK_ACTION_TYPES.REJECT,
                 getAllMatchingExpenseActionQuery(currentSearchQueryJSON, excludedTransactions, currentSearchResults?.data, currentSearchKey),
-                getRowsCheckedInExcludedGroups(selectedTransactions, excludedTransactions),
+                getRowsCheckedInExcludedGroups(selectedTransactions, excludedTransactions, canGroupsShareExpenses(currentSearchQueryJSON?.groupBy), currentSearchResults?.data),
                 comment,
             );
             clearSelectedTransactions();
