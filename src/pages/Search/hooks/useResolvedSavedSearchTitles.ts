@@ -1,8 +1,6 @@
-import {usePersonalDetails} from '@components/OnyxListItemProvider';
-
-import useFeedKeysWithAssignedCards from '@hooks/useFeedKeysWithAssignedCards';
 import useLocalize from '@hooks/useLocalize';
-import useOnyx from '@hooks/useOnyx';
+import useOnyxState from '@hooks/useOnyxState';
+import {selectAllPersonalDetails} from '@hooks/usePersonalDetails';
 import useReportAttributes from '@hooks/useReportAttributes';
 
 import {mergeCardListWithWorkspaceFeeds} from '@libs/CardUtils';
@@ -15,8 +13,9 @@ import type {SaveSearch} from '@src/types/onyx';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
-import {selectNoCardList, selectNoWorkspaceCardsLists} from '@selectors/Card';
+import {buildFeedKeysWithAssignedCards} from '@selectors/Card';
 import {accountIDSelector} from '@selectors/Session';
+import {shallowEqual} from 'fast-equals';
 
 import useSavedSearchTitles from './useSavedSearchTitles';
 
@@ -24,34 +23,40 @@ import useSavedSearchTitles from './useSavedSearchTitles';
 function useResolvedSavedSearchTitles(savedSearches: OnyxEntry<SaveSearch>, enabled = true): Map<string, string> {
     const {translate, formatPhoneNumber} = useLocalize();
 
-    const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
-    const personalDetails = usePersonalDetails();
-
     const shouldResolveTitles = enabled && hasUnnamedSavedSearchSelector(savedSearches);
-    const [cardList] = useOnyx(ONYXKEYS.CARD_LIST, {selector: shouldResolveTitles ? undefined : selectNoCardList});
-    const [workspaceCardList] = useOnyx(ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST, {selector: shouldResolveTitles ? undefined : selectNoWorkspaceCardsLists});
+    const inputs = useOnyxState(
+        (state) =>
+            shouldResolveTitles
+                ? {
+                      policies: state[ONYXKEYS.COLLECTION.POLICY],
+                      personalDetails: selectAllPersonalDetails(state),
+                      cardList: state[ONYXKEYS.CARD_LIST],
+                      workspaceCardList: state[ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST],
+                      reports: state[ONYXKEYS.COLLECTION.REPORT],
+                      cardFeeds: state[ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER],
+                      bankAccountList: state[ONYXKEYS.BANK_ACCOUNT_LIST],
+                      currentUserAccountID: accountIDSelector(state[ONYXKEYS.SESSION]),
+                  }
+                : undefined,
+        {shouldUseLiveData: true, selectorEquality: shallowEqual},
+    );
     const reportAttributes = useReportAttributes(shouldResolveTitles);
-    const [reports] = useOnyx(ONYXKEYS.COLLECTION.REPORT);
-    const [allFeeds] = useOnyx(ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER);
-    const [bankAccountList] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
-    const feedKeysWithCards = useFeedKeysWithAssignedCards();
-    const [currentUserAccountID = -1] = useOnyx(ONYXKEYS.SESSION, {selector: accountIDSelector});
 
     return useSavedSearchTitles({
         savedSearches,
-        PersonalDetails: personalDetails,
-        reports,
-        taxRates: getAllTaxRates(allPolicies),
-        cardList: mergeCardListWithWorkspaceFeeds(workspaceCardList ?? CONST.EMPTY_OBJECT, cardList),
-        cardFeeds: allFeeds,
-        policies: allPolicies,
-        currentUserAccountID,
+        PersonalDetails: inputs?.personalDetails,
+        reports: inputs?.reports,
+        taxRates: inputs ? getAllTaxRates(inputs.policies) : CONST.EMPTY_OBJECT,
+        cardList: inputs ? mergeCardListWithWorkspaceFeeds(inputs.workspaceCardList ?? CONST.EMPTY_OBJECT, inputs.cardList) : undefined,
+        cardFeeds: inputs?.cardFeeds,
+        policies: inputs?.policies,
+        currentUserAccountID: inputs?.currentUserAccountID ?? CONST.DEFAULT_MISSING_ID,
         translate,
         formatPhoneNumber,
-        feedKeysWithCards,
+        feedKeysWithCards: inputs ? buildFeedKeysWithAssignedCards(inputs.workspaceCardList) : undefined,
         reportAttributes,
-        bankAccountList,
-        enabled,
+        bankAccountList: inputs?.bankAccountList,
+        enabled: shouldResolveTitles,
     });
 }
 
