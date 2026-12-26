@@ -12,7 +12,7 @@ import {registerSessionCleanupCallback} from '@libs/SessionCleanup';
 
 import type {CloudflareSession} from '@src/types/onyx';
 
-import {readCloudflareSession, removeCloudflareSession, saveCloudflareSession} from './CloudflareSessionStorage';
+import {clearSpentRefreshToken, markRefreshTokenSpent, readCloudflareSession, removeCloudflareSession, saveCloudflareSession} from './CloudflareSessionStorage';
 
 /** Refresh proactively when the access token has less lifetime left than this */
 const ACCESS_TOKEN_EXPIRY_BUFFER_MS = 60_000;
@@ -25,6 +25,7 @@ let codeExchangeErrorMessage: string | undefined;
 function resetSessionState() {
     sessionGeneration++;
     codeExchangeErrorMessage = undefined;
+    clearSpentRefreshToken();
 }
 
 if (isQAAuthConfigured()) {
@@ -142,6 +143,7 @@ async function refreshCloudflareSessionUnderLock(staleAccessToken: string): Prom
         }
         // Both codes mean the submitted token is spent (invalid_response = CF rotated but the new pair was
         // unreadable). Never delete the shared session here. Another tab may hold a working rotation.
+        markRefreshTokenSpent(submittedRefreshToken);
         return 'reauth-required';
     }
 }
