@@ -189,7 +189,7 @@ function isSingleTransactionReport(report: OnyxEntry<Report>, transactions: Tran
  * Returns whether a "table" ReportView/MoneyRequestReportView should be used for the report.
  *
  * If report is a special "transaction thread" we want to use other Report views.
- * A single expense stays inline unless its report is eligible for the beta-gated table preference.
+ * A single expense stays inline unless the user chose the table view and its report can use it.
  */
 function shouldDisplayReportTableView(report: OnyxEntry<Report>, transactions: Transaction[], shouldUseSingleExpenseTableView = false, reportActions: ReportAction[] = []) {
     return (

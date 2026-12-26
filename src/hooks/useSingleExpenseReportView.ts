@@ -1,4 +1,4 @@
-/** Applies the rollout gate before a saved single-expense view can affect report rendering. */
+/** Reads the view the user saved for single-expense reports, so every screen shows such a report the same way. */
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
@@ -7,14 +7,16 @@ import usePermissions from './usePermissions';
 
 function useSingleExpenseReportView() {
     const [singleExpenseReportView] = useOnyx(ONYXKEYS.NVP_SINGLE_EXPENSE_REPORT_VIEW);
-    const {isBetaEnabled, isBetaEnabledOrUnknown} = usePermissions();
-    const isSingleExpenseTableViewEnabled = isBetaEnabled(CONST.BETAS.SINGLE_EXPENSE_TABLE_VIEW);
+
+    // The saved view comes in the same OpenApp response as the betas. Unlike hasLoadedApp, the betas are also cleared
+    // when switching to a copilot account, so they tell whether this account's saved view has arrived. Any beta works
+    // here, since only whether the betas are known matters.
+    const {isBetaEnabledOrUnknown} = usePermissions();
 
     return {
         singleExpenseReportView,
-        isSingleExpenseTableViewEnabled,
-        shouldUseSingleExpenseTableView: isSingleExpenseTableViewEnabled && singleExpenseReportView === CONST.REPORT_LAYOUT.SINGLE_EXPENSE_VIEW.TABLE,
-        isLoading: isBetaEnabledOrUnknown(CONST.BETAS.SINGLE_EXPENSE_TABLE_VIEW) === undefined,
+        shouldUseSingleExpenseTableView: singleExpenseReportView === CONST.REPORT_LAYOUT.SINGLE_EXPENSE_VIEW.TABLE,
+        isLoading: isBetaEnabledOrUnknown(CONST.BETAS.ALL) === undefined,
     };
 }
 
