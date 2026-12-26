@@ -83,7 +83,7 @@ import {
     isIOUReport as isIOUReportUtil,
 } from '@libs/ReportUtils';
 import type {SearchKey} from '@libs/SearchKeyUtils';
-import {getSearchColumnResizingID, isReportEntry, savedSearchIDToSearchKey, TODO_SEARCH_KEYS} from '@libs/SearchKeyUtils';
+import {EXPENSE_REPORT_TODO_SEARCH_KEYS, getSearchColumnResizingID, isReportEntry, savedSearchIDToSearchKey} from '@libs/SearchKeyUtils';
 import {
     buildSearchQueryJSON,
     buildSearchQueryString,
@@ -1844,7 +1844,7 @@ function search({
                 }
 
                 // Record the reports this to-do response held. Totals bring a fresh count, so they restart the record.
-                if (searchKey && TODO_SEARCH_KEYS.has(searchKey) && result?.jsonCode === CONST.JSON_CODE.SUCCESS) {
+                if (searchKey && EXPENSE_REPORT_TODO_SEARCH_KEYS.has(searchKey) && result?.jsonCode === CONST.JSON_CODE.SUCCESS) {
                     const countedReportIDs = getExpenseReportIDs(response?.data ?? {});
                     const clearRecord = shouldCalculateTotals ? Onyx.merge(snapshotKey, {search: {countedReportIDs: null}}) : Promise.resolve();
                     clearRecord

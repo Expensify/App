@@ -12180,6 +12180,13 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
                 title: 'Brak wydatków do opłacenia',
                 subtitle: 'Gratulacje! Przekroczyłeś linię mety.',
             },
+            emptyBillsApproveResults: {
+                title: 'Brak rachunków do zatwierdzenia',
+                subtitle: 'Zero rachunków. Maksymalny luz. Dobra robota!',
+            },
+            emptyBillsPayResults: {
+                title: 'Brak rachunków do opłacenia',
+            },
             emptyExportResults: {
                 title: 'Brak wydatków do wyeksportowania',
                 subtitle: 'Czas trochę odetchnąć, dobra robota.',

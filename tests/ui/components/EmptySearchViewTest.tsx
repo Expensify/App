@@ -879,4 +879,109 @@ describe('EmptySearchView', () => {
             expect(screen.getByText(translateLocal('search.searchResults.emptyTripResults.buttonText'))).toBeOnTheScreen();
         });
     });
+
+    describe('Bills to-do empty states', () => {
+        const BILL_POLICY_ID = 'billPolicy';
+
+        const seedBillUser = async () => {
+            await act(async () => {
+                await Onyx.merge(ONYXKEYS.SESSION, SESSION);
+                await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.NEW_DOT_BILL_PAY]);
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${BILL_POLICY_ID}`, {
+                    id: BILL_POLICY_ID,
+                    name: 'Bills Policy',
+                    type: CONST.POLICY.TYPE.CORPORATE,
+                    role: CONST.POLICY.ROLE.ADMIN,
+                    approver: CURRENT_USER_EMAIL,
+                    reimburser: CURRENT_USER_EMAIL,
+                    approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
+                    reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_MANUAL,
+                });
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}bill1`, {
+                    reportID: 'bill1',
+                    type: CONST.REPORT.TYPE.BILL,
+                    policyID: BILL_POLICY_ID,
+                    ownerAccountID: CURRENT_USER_ACCOUNT_ID,
+                    managerID: CURRENT_USER_ACCOUNT_ID,
+                });
+            });
+        };
+
+        it('displays "No bills to approve" for Spend > Bills > Needs approval', async () => {
+            // Given a user with the newDotBillPay beta, bills, and approval permissions viewing an empty Bills Needs approval search
+            await seedBillUser();
+            const billsApproveSearch = getSuggestedSearches(CURRENT_USER_ACCOUNT_ID)[CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE];
+
+            // When EmptySearchView renders for BILLS_APPROVE
+            render(
+                <Wrapper queryJSON={billsApproveSearch.searchQueryJSON}>
+                    <EmptySearchView
+                        similarSearchHash={billsApproveSearch.similarSearchHash}
+                        type={CONST.SEARCH.DATA_TYPES.BILL}
+                        hasResults={false}
+                        queryJSON={billsApproveSearch.searchQueryJSON}
+                    />
+                </Wrapper>,
+            );
+            await waitForBatchedUpdatesWithAct();
+
+            // Then it displays the bill approval empty state title and subtitle
+            expect(screen.getByText(translateLocal('search.searchResults.emptyBillsApproveResults.title'))).toBeOnTheScreen();
+            expect(screen.getByText(translateLocal('search.searchResults.emptyBillsApproveResults.subtitle'))).toBeOnTheScreen();
+        });
+
+        it('displays "No bills to pay" for Spend > Bills > Ready to pay', async () => {
+            // Given a user with the newDotBillPay beta, bills, and payment permissions viewing an empty Bills Ready to pay search
+            await seedBillUser();
+            const billsPaySearch = getSuggestedSearches(CURRENT_USER_ACCOUNT_ID)[CONST.SEARCH.SEARCH_KEYS.BILLS_PAY];
+
+            // When EmptySearchView renders for BILLS_PAY
+            render(
+                <Wrapper queryJSON={billsPaySearch.searchQueryJSON}>
+                    <EmptySearchView
+                        similarSearchHash={billsPaySearch.similarSearchHash}
+                        type={CONST.SEARCH.DATA_TYPES.BILL}
+                        hasResults={false}
+                        queryJSON={billsPaySearch.searchQueryJSON}
+                    />
+                </Wrapper>,
+            );
+            await waitForBatchedUpdatesWithAct();
+
+            // Then it displays the bill payment empty state title and subtitle
+            expect(screen.getByText(translateLocal('search.searchResults.emptyBillsPayResults.title'))).toBeOnTheScreen();
+            expect(screen.getByText(translateLocal('search.searchResults.emptyPayResults.subtitle'))).toBeOnTheScreen();
+        });
+
+        it.each([
+            [CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE, 'type:bill action:approve to:999', 'search.searchResults.emptyBillsApproveResults.title'],
+            [CONST.SEARCH.SEARCH_KEYS.BILLS_PAY, 'type:bill action:pay payer:999', 'search.searchResults.emptyBillsPayResults.title'],
+        ] as const)('falls back to generic empty results when %s filters for another user (%s)', async (searchKey, editedQuery, billEmptyTitleKey) => {
+            // Given a user with the newDotBillPay beta whose bill to-do query was edited to filter for another approver or payer
+            await seedBillUser();
+            const defaultSearch = getSuggestedSearches(CURRENT_USER_ACCOUNT_ID)[searchKey];
+            const editedQueryJSON = buildSearchQueryJSON(editedQuery);
+            expect(editedQueryJSON?.similarSearchHash).toBe(defaultSearch.similarSearchHash);
+
+            // When EmptySearchView renders for the edited query
+            render(
+                <Wrapper
+                    queryJSON={editedQueryJSON}
+                    defaultQueryJSON={defaultSearch.searchQueryJSON}
+                >
+                    <EmptySearchView
+                        similarSearchHash={editedQueryJSON?.similarSearchHash ?? -1}
+                        type={CONST.SEARCH.DATA_TYPES.BILL}
+                        hasResults
+                        queryJSON={editedQueryJSON}
+                    />
+                </Wrapper>,
+            );
+            await waitForBatchedUpdatesWithAct();
+
+            // Then it shows the generic empty results instead of the celebratory bill to-do empty state
+            expect(screen.getByText(translateLocal('search.searchResults.emptyResults.title'))).toBeOnTheScreen();
+            expect(screen.queryByText(translateLocal(billEmptyTitleKey))).not.toBeOnTheScreen();
+        });
+    });
 });

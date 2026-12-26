@@ -11906,6 +11906,13 @@ ${reportName}`,
                 title: '支払う経費はありません',
                 subtitle: 'おめでとうございます！ゴールに到達しました。',
             },
+            emptyBillsApproveResults: {
+                title: '承認する支払請求書はありません',
+                subtitle: '支払請求書はゼロ。リラックス度マックス。お見事です！',
+            },
+            emptyBillsPayResults: {
+                title: '支払う支払請求書はありません',
+            },
             emptyExportResults: {
                 title: 'エクスポートする経費はありません',
                 subtitle: 'ひと休みする時間です、お疲れさまでした。',

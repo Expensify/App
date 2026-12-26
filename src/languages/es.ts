@@ -12082,6 +12082,13 @@ ${reportName}`,
                 title: 'No hay gastos para pagar',
                 subtitle: '¡Felicidades! Has cruzado la línea de meta.',
             },
+            emptyBillsApproveResults: {
+                title: 'No hay facturas por pagar para aprobar',
+                subtitle: 'Cero facturas por pagar. Máxima relajación. ¡Bien hecho!',
+            },
+            emptyBillsPayResults: {
+                title: 'No hay facturas por pagar',
+            },
             emptyExportResults: {
                 title: 'No hay gastos para exportar',
                 subtitle: 'Es hora de relajarse, buen trabajo.',

@@ -12189,6 +12189,13 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
                 title: 'Aucune dépense à payer',
                 subtitle: 'Félicitations ! Vous avez franchi la ligne d’arrivée.',
             },
+            emptyBillsApproveResults: {
+                title: 'Aucune facture à approuver',
+                subtitle: 'Zéro facture. Détente maximale. Bien joué !',
+            },
+            emptyBillsPayResults: {
+                title: 'Aucune facture à payer',
+            },
             emptyExportResults: {
                 title: 'Aucune dépense à exporter',
                 subtitle: 'Il est temps de se détendre, beau travail.',

@@ -29,7 +29,9 @@ const isNeedsApprovalRememberedSelector = (lastSearchKeyBySection: OnyxEntry<Fla
 function useFlatNavSectionRows(isSearchFocused: boolean): FlatNavSection[] {
     const {localeCompare} = useLocalize();
     const [isNeedsApprovalRemembered = false] = useOnyx(ONYXKEYS.FLAT_NAV_LAST_SEARCH_KEY_BY_SECTION, {selector: isNeedsApprovalRememberedSelector});
-    const typeMenuSections = useSearchTypeMenuSectionsForNavigation(isSearchFocused, true, isNeedsApprovalRemembered);
+    const [isLoadingApp = false] = useOnyx(ONYXKEYS.IS_LOADING_APP);
+    // Watch Bills during initial app load so the sidebar row populates once OpenApp hydrates reports, then freeze off Search until a bill or invoice report arrives.
+    const typeMenuSections = useSearchTypeMenuSectionsForNavigation(isSearchFocused, true, isNeedsApprovalRemembered, isLoadingApp);
     const [savedSearches] = useOnyx(ONYXKEYS.SAVED_SEARCHES);
 
     // Sorting by name avoids resolving titles, so for never renamed searches the Saved row may not open the first one the subnav lists.

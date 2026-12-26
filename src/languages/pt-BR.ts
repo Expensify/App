@@ -12076,6 +12076,13 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
                 title: 'Nenhuma despesa para pagar',
                 subtitle: 'Parabéns! Você cruzou a linha de chegada.',
             },
+            emptyBillsApproveResults: {
+                title: 'Nenhuma conta a pagar para aprovar',
+                subtitle: 'Zero contas a pagar. Máximo sossego. Muito bem!',
+            },
+            emptyBillsPayResults: {
+                title: 'Nenhuma conta para pagar',
+            },
             emptyExportResults: {
                 title: 'Nenhuma despesa para exportar',
                 subtitle: 'Hora de relaxar, bom trabalho.',

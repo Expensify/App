@@ -61,7 +61,7 @@ describe('getFABMenuIconTile', () => {
             {
                 tileColor: colors.ice700,
                 iconColor: colors.ice200,
-                iconName: 'InvoiceGeneric',
+                iconName: 'Paycheck',
             },
         ],
         [

@@ -239,7 +239,7 @@ import {
 } from './ReportUtils';
 import {getAmountFilterDisplayValue} from './SearchAmountFilterUtils';
 import {getCustomColumns, getSortByForColumn, groupByRequiredColumns, isColumnAvailableForViolationFilter} from './SearchColumnsUtils';
-import {ACCOUNTING_WORKFLOWS_SEARCH_KEYS, FLAT_NAV_ONLY_SEARCH_KEYS, isReportEntry, TODO_SEARCH_KEYS} from './SearchKeyUtils';
+import {ACCOUNTING_WORKFLOWS_SEARCH_KEYS, EXPENSE_REPORT_TODO_SEARCH_KEYS, FLAT_NAV_ONLY_SEARCH_KEYS, isReportEntry, TODO_SEARCH_KEYS} from './SearchKeyUtils';
 import {
     buildSearchQueryJSON,
     buildSearchQueryString,
@@ -607,6 +607,10 @@ function getSectionBadgeText(sectionTranslationPath: TranslationPaths, reportCou
         );
     }
 
+    if (sectionTranslationPath === 'workspace.common.bills' && (CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE in reportCounts || CONST.SEARCH.SEARCH_KEYS.BILLS_PAY in reportCounts)) {
+        return formatBadgeText((reportCounts[CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE] ?? 0) + (reportCounts[CONST.SEARCH.SEARCH_KEYS.BILLS_PAY] ?? 0));
+    }
+
     if (sectionTranslationPath === 'search.tabs.accounting' && CONST.SEARCH.SEARCH_KEYS.EXPORT in reportCounts) {
         return formatBadgeText(reportCounts[CONST.SEARCH.SEARCH_KEYS.EXPORT]);
     }
@@ -889,13 +893,13 @@ function getSuggestedSearchesVisibility(
     policyCategories?: OnyxCollection<OnyxTypes.PolicyCategories>,
     shouldShowRejectedSuggestion = false,
     shouldShowHeldSuggestion = false,
-    billSearchVisibility: {hasBills?: boolean; hasBillAwaitingApproval?: boolean} = {},
+    billSearchVisibility: {hasBills?: boolean; hasBillReports?: boolean; hasBillAwaitingApproval?: boolean; hasStandaloneInvoice?: boolean} = {},
 ): {visibility: Record<ValueOf<typeof CONST.SEARCH.SEARCH_KEYS>, boolean>; hasEligibleGroupPolicies: boolean; shouldShowExpensifyCard: boolean} {
-    const {hasBills = false, hasBillAwaitingApproval = false} = billSearchVisibility;
+    const {hasBills = false, hasBillAwaitingApproval = false, hasStandaloneInvoice = false, hasBillReports = hasBills && !hasStandaloneInvoice} = billSearchVisibility;
     let shouldShowSubmitSuggestion = false;
     let shouldShowPaySuggestion = false;
     let shouldShowBillsApproveSuggestion = hasBillAwaitingApproval;
-    let shouldShowBillsPaySuggestion = false;
+    let shouldShowBillsPaySuggestion = hasStandaloneInvoice;
     let shouldShowApproveSuggestion = hasReportAwaitingApproval;
     let shouldShowExportSuggestion = false;
     let shouldShowStatementsSuggestion = false;
@@ -942,7 +946,7 @@ function getSuggestedSearchesVisibility(
 
         const isEligibleForSubmitSuggestion = isGroupPolicyEligible;
         const isEligibleForPaySuggestion = isPaidPolicy && isPayer;
-        const isEligibleForBillsPaySuggestion = hasBills && isPaidPolicy && isPaymentEnabled && isBillPayer(policy, currentUserEmail ?? '');
+        const isEligibleForBillsPaySuggestion = hasBills && hasBillReports && isPaidPolicy && isPaymentEnabled && isBillPayer(policy, currentUserEmail ?? '');
         // A sync error does not stop the user exporting by hand, and the server still lists those reports
         const isEligibleForExportSuggestion = isExporter && !!getValidConnectedIntegration(policy);
         const isEligibleForStatementsSuggestion = isPaidPolicy && (hasCardFeed || !!defaultExpensifyCard);
@@ -967,7 +971,7 @@ function getSuggestedSearchesVisibility(
         shouldShowSubmitSuggestion ||= isEligibleForSubmitSuggestion;
         shouldShowPaySuggestion ||= isEligibleForPaySuggestion;
         shouldShowBillsPaySuggestion ||= isEligibleForBillsPaySuggestion;
-        if (!shouldShowApproveSuggestion || (hasBills && !shouldShowBillsApproveSuggestion)) {
+        if (!shouldShowApproveSuggestion || (hasBills && hasBillReports && !shouldShowBillsApproveSuggestion)) {
             const isPolicyApproveEligible = isPolicyEligibleForApproveSuggestion(policy, currentUserEmail);
             shouldShowBillsApproveSuggestion ||= isPolicyApproveEligible;
             shouldShowApproveSuggestion ||= isPolicyApproveEligible;
@@ -999,8 +1003,8 @@ function getSuggestedSearchesVisibility(
             [CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES]: isSubmitter && isApprover,
             [CONST.SEARCH.SEARCH_KEYS.REPORTS]: true,
             [CONST.SEARCH.SEARCH_KEYS.BILLS]: hasBills,
-            [CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]: hasBills && shouldShowBillsApproveSuggestion,
-            [CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]: hasBills && shouldShowBillsPaySuggestion,
+            [CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]: hasBills && hasBillReports && shouldShowBillsApproveSuggestion,
+            [CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]: hasBills && ((hasBillReports && shouldShowBillsPaySuggestion) || hasStandaloneInvoice),
             [CONST.SEARCH.SEARCH_KEYS.MY_REPORTS]: isSubmitter && isApprover,
             [CONST.SEARCH.SEARCH_KEYS.SUBMIT]: shouldShowSubmitSuggestion,
             [CONST.SEARCH.SEARCH_KEYS.PAY]: shouldShowPaySuggestion,
@@ -5798,9 +5802,13 @@ function getGroupTotalsByBreakdown(group: Partial<SearchGroupBase>): Partial<Rec
     };
 }
 
+/**
+ * Whether a search reads live Onyx to-do data instead of its server snapshot.
+ * Only expense report to-do searches use live data; bill searches keep reading their server snapshot so standalone received invoices remain listed.
+ */
 function isTodoSearch(recentSearchHash: number, suggestedSearches: Partial<Record<string, SearchTypeMenuItem>>) {
     const matchedSearchKey = Object.values(suggestedSearches).find((search) => search?.recentSearchHash === recentSearchHash)?.key;
-    return !!matchedSearchKey && TODO_SEARCH_KEYS.has(matchedSearchKey);
+    return !!matchedSearchKey && EXPENSE_REPORT_TODO_SEARCH_KEYS.has(matchedSearchKey);
 }
 
 const SPEND_INSIGHT_KEYS = [
@@ -5829,7 +5837,9 @@ type TypeMenuSectionsParams = {
     shouldShowRejectedSuggestion?: boolean;
     shouldShowHeldSuggestion?: boolean;
     hasBills?: boolean;
+    hasBillReports?: boolean;
     hasBillAwaitingApproval?: boolean;
+    hasStandaloneInvoice?: boolean;
     policyCategories?: OnyxCollection<OnyxTypes.PolicyCategories>;
     session: OnyxEntry<OnyxTypes.Session>;
 };
@@ -5850,7 +5860,9 @@ function createTypeMenuSections(params: TypeMenuSectionsParams): SearchTypeMenuS
         shouldShowRejectedSuggestion = false,
         shouldShowHeldSuggestion = false,
         hasBills = false,
+        hasBillReports,
         hasBillAwaitingApproval = false,
+        hasStandaloneInvoice = false,
         policyCategories,
         session,
     } = params;
@@ -5870,7 +5882,7 @@ function createTypeMenuSections(params: TypeMenuSectionsParams): SearchTypeMenuS
         policyCategories,
         shouldShowRejectedSuggestion,
         shouldShowHeldSuggestion,
-        {hasBills, hasBillAwaitingApproval},
+        {hasBills, hasBillReports, hasBillAwaitingApproval, hasStandaloneInvoice},
     );
     const suggestedSearches = getSuggestedSearches(currentUserAccountID, defaultCardFeed?.id, shouldShowExpensifyCard);
     const hasAnyPolicyWithWorkflowsEnabled = Object.values(policies ?? {}).some((policy) => policy?.areWorkflowsEnabled);
@@ -5957,12 +5969,26 @@ function createTypeMenuSections(params: TypeMenuSectionsParams): SearchTypeMenuS
 
         // Needs approval shows only when the user is in an approval workflow or has a bill awaiting their approval
         if (suggestedSearchesVisibility[CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]) {
-            billMenuItems.push(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]);
+            billMenuItems.push({
+                ...suggestedSearches[CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE],
+                emptyState: {
+                    title: 'search.searchResults.emptyBillsApproveResults.title',
+                    subtitle: 'search.searchResults.emptyBillsApproveResults.subtitle',
+                    shouldMatchFilterValues: true,
+                },
+            });
         }
 
         // Ready to pay uses bill payer eligibility, which includes policy admins and payments admins when payments are turned on
         if (suggestedSearchesVisibility[CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]) {
-            billMenuItems.push(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]);
+            billMenuItems.push({
+                ...suggestedSearches[CONST.SEARCH.SEARCH_KEYS.BILLS_PAY],
+                emptyState: {
+                    title: 'search.searchResults.emptyBillsPayResults.title',
+                    subtitle: 'search.searchResults.emptyPayResults.subtitle',
+                    shouldMatchFilterValues: true,
+                },
+            });
         }
         typeMenuSections.push({
             translationPath: 'workspace.common.bills',

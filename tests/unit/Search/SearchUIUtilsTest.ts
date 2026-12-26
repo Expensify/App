@@ -11242,12 +11242,47 @@ describe('SearchUIUtils', () => {
         });
     });
 
+    describe('getSectionBadgeText', () => {
+        it('should sum bill to-do counts for the Bills section and cap at the maximum', () => {
+            // Given bill to-do counts for Needs approval and Ready to pay
+            const reportCounts = {
+                [CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]: 2,
+                [CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]: 3,
+            };
+
+            // When we compute the section badge text for Bills
+            // Then it returns the sum, returns empty string when zero, and caps above the maximum
+            expect(SearchUIUtils.getSectionBadgeText('workspace.common.bills', reportCounts)).toBe('5');
+            expect(
+                SearchUIUtils.getSectionBadgeText('workspace.common.bills', {
+                    [CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]: 0,
+                    [CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]: 0,
+                }),
+            ).toBe('');
+            expect(
+                SearchUIUtils.getSectionBadgeText('workspace.common.bills', {
+                    [CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]: 30,
+                    [CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]: 25,
+                }),
+            ).toBe('50+');
+        });
+    });
+
     describe('getItemBadgeText', () => {
-        const reportCounts = {submit: 5, approve: 0, pay: 51, export: 1};
+        const reportCounts = {
+            submit: 5,
+            approve: 0,
+            pay: 51,
+            export: 1,
+            [CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]: 2,
+            [CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]: 4,
+        };
 
         it('should return formatted badge text for a matching key', () => {
             expect(SearchUIUtils.getItemBadgeText('submit', reportCounts)).toBe('5');
             expect(SearchUIUtils.getItemBadgeText('export', reportCounts)).toBe('1');
+            expect(SearchUIUtils.getItemBadgeText(CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE, reportCounts)).toBe('2');
+            expect(SearchUIUtils.getItemBadgeText(CONST.SEARCH.SEARCH_KEYS.BILLS_PAY, reportCounts)).toBe('4');
         });
 
         it('should return empty string when count is 0', () => {
@@ -11266,8 +11301,15 @@ describe('SearchUIUtils', () => {
     describe('isTodoSearchKey', () => {
         it('should accept only the searches that have a to-do count', () => {
             // Given the to-do searches and searches that have no to-do count
-            const todoSearchKeys = [CONST.SEARCH.SEARCH_KEYS.SUBMIT, CONST.SEARCH.SEARCH_KEYS.APPROVE, CONST.SEARCH.SEARCH_KEYS.PAY, CONST.SEARCH.SEARCH_KEYS.EXPORT];
-            const otherSearchKeys = [CONST.SEARCH.SEARCH_KEYS.EXPENSES, CONST.SEARCH.SEARCH_KEYS.REPORTS, CONST.SEARCH.SEARCH_KEYS.STATEMENTS];
+            const todoSearchKeys = [
+                CONST.SEARCH.SEARCH_KEYS.SUBMIT,
+                CONST.SEARCH.SEARCH_KEYS.APPROVE,
+                CONST.SEARCH.SEARCH_KEYS.PAY,
+                CONST.SEARCH.SEARCH_KEYS.EXPORT,
+                CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE,
+                CONST.SEARCH.SEARCH_KEYS.BILLS_PAY,
+            ];
+            const otherSearchKeys = [CONST.SEARCH.SEARCH_KEYS.EXPENSES, CONST.SEARCH.SEARCH_KEYS.REPORTS, CONST.SEARCH.SEARCH_KEYS.BILLS, CONST.SEARCH.SEARCH_KEYS.STATEMENTS];
 
             // When we check each of them
             // Then only the to-do searches are accepted, since only they can index the live to-do counts
@@ -11277,6 +11319,20 @@ describe('SearchUIUtils', () => {
             for (const searchKey of otherSearchKeys) {
                 expect(SearchUIUtils.isTodoSearchKey(searchKey)).toBe(false);
             }
+        });
+    });
+
+    describe('isTodoSearch', () => {
+        it('should return false for bill to-do searches so they keep reading their server snapshot', () => {
+            // Given suggested searches including expense report to-dos and bill to-dos
+            const suggestedSearches = SearchUIUtils.getSuggestedSearches(1);
+
+            // When we check whether each search uses live to-do results
+            // Then expense report to-dos use live data while bill to-dos stay on their server snapshot
+            expect(SearchUIUtils.isTodoSearch(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.APPROVE].recentSearchHash, suggestedSearches)).toBe(true);
+            expect(SearchUIUtils.isTodoSearch(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.PAY].recentSearchHash, suggestedSearches)).toBe(true);
+            expect(SearchUIUtils.isTodoSearch(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE].recentSearchHash, suggestedSearches)).toBe(false);
+            expect(SearchUIUtils.isTodoSearch(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.BILLS_PAY].recentSearchHash, suggestedSearches)).toBe(false);
         });
     });
 

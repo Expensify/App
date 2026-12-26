@@ -12162,6 +12162,13 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
                 title: 'Keine zu bezahlenden Ausgaben',
                 subtitle: 'Glückwunsch! Du hast die Ziellinie überquert.',
             },
+            emptyBillsApproveResults: {
+                title: 'Keine Eingangsrechnungen zum Genehmigen',
+                subtitle: 'Null Eingangsrechnungen. Maximale Entspannung. Gut gemacht!',
+            },
+            emptyBillsPayResults: {
+                title: 'Keine zu bezahlenden Eingangsrechnungen',
+            },
             emptyExportResults: {
                 title: 'Keine Spesen zum Exportieren',
                 subtitle: 'Zeit, es ruhig angehen zu lassen – gute Arbeit.',

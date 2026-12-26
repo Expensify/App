@@ -6,11 +6,12 @@ import Pusher from '@libs/Pusher';
 import {processWithMiddleware} from '@libs/Request';
 import {sanitizeLogRecord} from '@libs/sanitizeLogParams';
 
+import notifyBillReportWrites, {hasBillOrInvoiceReportUpdate} from '@userActions/notifyBillReportWrites';
 import {getAll} from '@userActions/PersistedRequests';
 
 import CONST from '@src/CONST';
 import type OnyxRequest from '@src/types/onyx/Request';
-import type {OnyxData, RequestConflictResolver} from '@src/types/onyx/Request';
+import type {AnyOnyxUpdate, OnyxData, RequestConflictResolver} from '@src/types/onyx/Request';
 import type Response from '@src/types/onyx/Response';
 
 import type {OnyxKey} from 'react-native-onyx';
@@ -27,6 +28,16 @@ let requestIndex = Date.now();
 
 function buildLogParams(command: string, params: Record<string, unknown>): Record<string, unknown> {
     return sanitizeLogRecord({command, ...params});
+}
+
+async function applyOptimisticDataAndNotifyBillWrites(optimisticData: AnyOnyxUpdate[]) {
+    try {
+        await Onyx.update(optimisticData);
+    } catch (error) {
+        Log.warn('[API] Failed to apply optimistic data', {error});
+        return;
+    }
+    notifyBillReportWrites(optimisticData);
 }
 
 /**
@@ -52,7 +63,11 @@ function prepareRequest<TCommand extends ApiCommand, TKey extends OnyxKey>(
 
     if (optimisticData && shouldApplyOptimisticData) {
         Log.info('[API] Applying optimistic data', false, {command, type}, undefined, optimisticData);
-        Onyx.update(optimisticData);
+        if (hasBillOrInvoiceReportUpdate(optimisticData)) {
+            applyOptimisticDataAndNotifyBillWrites(optimisticData);
+        } else {
+            Onyx.update(optimisticData);
+        }
     }
 
     const isWriteRequest = type === CONST.API_REQUEST_TYPE.WRITE;

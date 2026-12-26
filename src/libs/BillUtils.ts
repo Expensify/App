@@ -1,5 +1,5 @@
 import CONST from '@src/CONST';
-import type {BankAccountList, Domain, OnyxInputOrEntry, Policy, Report} from '@src/types/onyx';
+import type {BankAccountList, Domain, OnyxInputOrEntry, Policy, Report, ReportNameValuePairs} from '@src/types/onyx';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
@@ -7,6 +7,7 @@ import {Str} from 'expensify-common';
 
 import {isPolicyAdmin} from './PolicyUtils/permissions';
 import {isArchivedOrPendingDeletePolicy, isPaidGroupPolicy} from './PolicyUtils/policyType';
+import {isInvoiceReport} from './ReportTypeAndStatus';
 
 type BillReceiverEmailParams = {
     /** Email of the current user */
@@ -20,9 +21,40 @@ type BillReceiverEmailParams = {
     domains: OnyxCollection<Domain>;
 };
 
+type StandaloneReceivedInvoiceParams = {
+    report: OnyxInputOrEntry<Report>;
+    currentUserAccountID: number;
+    chatReport?: OnyxInputOrEntry<Report>;
+    invoiceReceiverPolicy?: OnyxInputOrEntry<Policy>;
+    invoiceReportNameValuePairs?: OnyxInputOrEntry<ReportNameValuePairs>;
+};
+
 /** Bills are the reports that receivers approve and pay for a vendor's invoice. */
 function isBillReport(report: OnyxInputOrEntry<Report>): boolean {
     return report?.type === CONST.REPORT.TYPE.BILL;
+}
+
+/**
+ * Returns whether an invoice report is a standalone received invoice that belongs in Spend > Bills.
+ * Uses Auth's isBillPayReport flag when present, and falls back to checking the receiver and linked bill state from Onyx.
+ */
+function isStandaloneReceivedInvoice({report, currentUserAccountID, chatReport, invoiceReceiverPolicy, invoiceReportNameValuePairs}: StandaloneReceivedInvoiceParams): boolean {
+    if (!report || !isInvoiceReport(report) || report.isHiddenForBillReceiver) {
+        return false;
+    }
+    if (report.isBillPayReport !== undefined) {
+        return report.isBillPayReport;
+    }
+    if (invoiceReportNameValuePairs?.billID) {
+        return false;
+    }
+    if (chatReport?.invoiceReceiver?.type === CONST.REPORT.INVOICE_RECEIVER_TYPE.INDIVIDUAL) {
+        return currentUserAccountID !== CONST.DEFAULT_NUMBER_ID && chatReport.invoiceReceiver.accountID === currentUserAccountID;
+    }
+    if (chatReport?.invoiceReceiver?.type === CONST.REPORT.INVOICE_RECEIVER_TYPE.BUSINESS) {
+        return isPolicyAdmin(invoiceReceiverPolicy);
+    }
+    return currentUserAccountID !== CONST.DEFAULT_NUMBER_ID && report.managerID === currentUserAccountID;
 }
 
 /** Returns whether a bill has a payment or cancellation in flight. */
@@ -77,4 +109,5 @@ function getPayableBillBankAccounts(bankAccounts: OnyxEntry<BankAccountList>): B
     );
 }
 
-export {getBillReceiverEmail, getPayableBillBankAccounts, getRejectToStartAccountID, isBillReimbursementPending, isBillReport, shouldHideBillReport};
+export {getBillReceiverEmail, getPayableBillBankAccounts, getRejectToStartAccountID, isBillReimbursementPending, isBillReport, isStandaloneReceivedInvoice, shouldHideBillReport};
+export type {StandaloneReceivedInvoiceParams};

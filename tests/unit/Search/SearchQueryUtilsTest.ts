@@ -3,7 +3,7 @@ import type {ASTNode, QueryFilter, SearchFilterKey, SearchQueryJSON} from '@comp
 import {generatePolicyID} from '@libs/actions/Policy/Policy';
 import {clearPreservedNavigatorStates, setPreservedNavigatorState} from '@libs/Navigation/AppNavigator/createSplitNavigator/usePreserveNavigatorState';
 import {getDisplayDefaultSort, getGroupCurrencyValue, isSearchQuerySavable, getChangedDisplayOptions, getChangedDisplayOptionsCount} from '@libs/SearchDisplayUtils';
-import {TODO_SEARCH_KEYS} from '@libs/SearchKeyUtils';
+import {EXPENSE_REPORT_TODO_SEARCH_KEYS} from '@libs/SearchKeyUtils';
 import isDefaultOwnQuery from '@libs/SearchOwnQueryUtils';
 
 import CONST from '@src/CONST';
@@ -8032,7 +8032,7 @@ describe('SearchQueryUtils', () => {
     });
 
     describe('doesQueryMatchSearchContext', () => {
-        it.each([...TODO_SEARCH_KEYS])('keeps %s after removing its other default filters', (searchKey) => {
+        it.each([...EXPENSE_REPORT_TODO_SEARCH_KEYS])('keeps %s after removing its other default filters', (searchKey) => {
             // Given a to-do search whose recipient and other default filters can be edited
             const todoDefaultQuery = `type:expense-report action:${searchKey} to:123 reimbursable:yes`;
             const editedQuery = `type:expense-report action:${searchKey} status:approved policyID:456`;
@@ -8043,6 +8043,39 @@ describe('SearchQueryUtils', () => {
             // Then its action keeps it on the same tab, including when revisiting
             expect(matches).toBe(true);
             expect(getValidLastQuery(editedQuery, todoDefaultQuery, searchKey)).toBe(editedQuery);
+        });
+
+        it.each([
+            [CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE, 'type:bill action:approve to:123', 'type:bill action:approve'],
+            [CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE, 'type:bill action:approve to:123', 'type:bill action:approve to:456'],
+            [CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE, 'type:bill action:approve to:123', 'type:bill action:approve to:123,456'],
+            [CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE, 'type:bill action:approve to:123', 'type:bill action:approve -to:123'],
+            [CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE, 'type:bill action:approve to:123', 'type:bill action:pay to:123'],
+            [CONST.SEARCH.SEARCH_KEYS.BILLS_PAY, 'type:bill action:pay payer:123', 'type:bill action:pay'],
+            [CONST.SEARCH.SEARCH_KEYS.BILLS_PAY, 'type:bill action:pay payer:123', 'type:bill action:pay payer:456'],
+            [CONST.SEARCH.SEARCH_KEYS.BILLS_PAY, 'type:bill action:pay payer:123', 'type:bill action:pay -payer:123'],
+            [CONST.SEARCH.SEARCH_KEYS.BILLS_PAY, 'type:bill action:pay payer:123', 'type:bill action:approve payer:123'],
+        ])('rejects %s when clearing or changing its action, to:, or payer: value (%s -> %s)', (searchKey, billDefaultQuery, editedQuery) => {
+            // Given a bill to-do search whose action or user-scoped filter (to: or payer:) was cleared or changed
+            // When the edited query is validated against the bill to-do context
+            const matches = doesQueryMatchSearchContext(buildSearchQueryJSON(editedQuery), buildSearchQueryJSON(billDefaultQuery), searchKey);
+
+            // Then the query no longer belongs to that bill to-do tab, because its badge only counts the current user's bills
+            expect(matches).toBe(false);
+            expect(getValidLastQuery(editedQuery, billDefaultQuery, searchKey)).toBe(billDefaultQuery);
+        });
+
+        it.each([
+            [CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE, 'type:bill action:approve to:123', 'type:bill action:approve to:123 policyID:456'],
+            [CONST.SEARCH.SEARCH_KEYS.BILLS_PAY, 'type:bill action:pay payer:123', 'type:bill action:pay payer:123 policyID:456'],
+        ])('keeps %s when extra filters are added without changing action, to:, or payer:', (searchKey, billDefaultQuery, editedQuery) => {
+            // Given a bill to-do search with an additional policy filter that keeps the same action and user filter
+            // When the edited query is validated against the bill to-do context
+            const matches = doesQueryMatchSearchContext(buildSearchQueryJSON(editedQuery), buildSearchQueryJSON(billDefaultQuery), searchKey);
+
+            // Then the query still belongs to that bill to-do tab
+            expect(matches).toBe(true);
+            expect(getValidLastQuery(editedQuery, billDefaultQuery, searchKey)).toBe(editedQuery);
         });
 
         it.each([

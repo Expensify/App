@@ -12,6 +12,8 @@ type TodoCounts = {
     [CONST.SEARCH.SEARCH_KEYS.APPROVE]: number;
     [CONST.SEARCH.SEARCH_KEYS.PAY]: number;
     [CONST.SEARCH.SEARCH_KEYS.EXPORT]: number;
+    [CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]: number;
+    [CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]: number;
 };
 
 /** Each to-do bucket's report IDs, in the order its Spend search lists them */
@@ -20,6 +22,8 @@ type TodoReportIDs = {
     [CONST.SEARCH.SEARCH_KEYS.APPROVE]: string[];
     [CONST.SEARCH.SEARCH_KEYS.PAY]: string[];
     [CONST.SEARCH.SEARCH_KEYS.EXPORT]: string[];
+    [CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]: string[];
+    [CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]: string[];
 };
 
 type TodoCountsResult = {counts: TodoCounts; reportIDs: TodoReportIDs};
@@ -32,21 +36,32 @@ function areReportIDListsEqual(a: string[], b: string[]): boolean {
     return a.length === b.length && a.every((reportID, index) => reportID === b.at(index));
 }
 
-const TODO_KEYS = [CONST.SEARCH.SEARCH_KEYS.SUBMIT, CONST.SEARCH.SEARCH_KEYS.APPROVE, CONST.SEARCH.SEARCH_KEYS.PAY, CONST.SEARCH.SEARCH_KEYS.EXPORT] as const;
+const TODO_KEYS = [
+    CONST.SEARCH.SEARCH_KEYS.SUBMIT,
+    CONST.SEARCH.SEARCH_KEYS.APPROVE,
+    CONST.SEARCH.SEARCH_KEYS.PAY,
+    CONST.SEARCH.SEARCH_KEYS.EXPORT,
+    CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE,
+    CONST.SEARCH.SEARCH_KEYS.BILLS_PAY,
+] as const;
 
 type TodoReports = {
     reportsToSubmit: Report[];
     reportsToApprove: Report[];
     reportsToPay: Report[];
     reportsToExport: Report[];
+    billsToApprove: Report[];
+    billsToPay: Report[];
 };
 
-function getTodoCounts({reportsToSubmit, reportsToApprove, reportsToPay, reportsToExport}: TodoReports): TodoCounts {
+function getTodoCounts({reportsToSubmit, reportsToApprove, reportsToPay, reportsToExport, billsToApprove, billsToPay}: TodoReports): TodoCounts {
     return {
         [CONST.SEARCH.SEARCH_KEYS.SUBMIT]: reportsToSubmit.length,
         [CONST.SEARCH.SEARCH_KEYS.APPROVE]: reportsToApprove.length,
         [CONST.SEARCH.SEARCH_KEYS.PAY]: reportsToPay.length,
         [CONST.SEARCH.SEARCH_KEYS.EXPORT]: reportsToExport.length,
+        [CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]: billsToApprove.length,
+        [CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]: billsToPay.length,
     };
 }
 
@@ -70,18 +85,20 @@ function useTodoCounts(enabled = true, shouldExcludeEmptySubmitReports = false):
         return frozen;
     }
 
-    const {reportsToSubmit, reportsToApprove, reportsToPay, reportsToExport, transactionsByReportID} = getTodosReportsAndTransactions(todoClassificationParams);
+    const {reportsToSubmit, reportsToApprove, reportsToPay, reportsToExport, billsToApprove, billsToPay, transactionsByReportID} = getTodosReportsAndTransactions(todoClassificationParams);
     const submitReports = shouldExcludeEmptySubmitReports
         ? reportsToSubmit.filter((report) => !isEmptySubmitReport(CONST.SEARCH.SEARCH_KEYS.SUBMIT, report.reportID, transactionsByReportID))
         : reportsToSubmit;
 
-    const counts = getTodoCounts({reportsToSubmit: submitReports, reportsToApprove, reportsToPay, reportsToExport});
+    const counts = getTodoCounts({reportsToSubmit: submitReports, reportsToApprove, reportsToPay, reportsToExport, billsToApprove, billsToPay});
 
     const reportIDs: TodoReportIDs = {
         [CONST.SEARCH.SEARCH_KEYS.SUBMIT]: getSortedReportIDs(submitReports),
         [CONST.SEARCH.SEARCH_KEYS.APPROVE]: getSortedReportIDs(reportsToApprove),
         [CONST.SEARCH.SEARCH_KEYS.PAY]: getSortedReportIDs(reportsToPay),
         [CONST.SEARCH.SEARCH_KEYS.EXPORT]: getSortedReportIDs(reportsToExport),
+        [CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]: getSortedReportIDs(billsToApprove),
+        [CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]: getSortedReportIDs(billsToPay),
     };
 
     const value = {counts, reportIDs};
