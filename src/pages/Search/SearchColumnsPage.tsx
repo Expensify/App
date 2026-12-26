@@ -9,13 +9,14 @@ import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import useShouldReturnTripRooms from '@hooks/useShouldReturnTripRooms';
 
-import {getCustomColumns, getRequiredSearchColumns, isColumnAvailableForViolationFilter} from '@libs/SearchColumnsUtils';
+import {getCustomColumns, getRequiredSearchColumns, isColumnAvailableForReportFields, isColumnAvailableForViolationFilter, isReportFieldColumn} from '@libs/SearchColumnsUtils';
 import {getPinnedColumns} from '@libs/SearchPinnedColumnsUtils';
 import {buildQueryStringFromFilterFormValues, getCurrentSearchQueryJSON, hasValuesIncludeViolationFilter, getValidGroupBy} from '@libs/SearchQueryUtils';
 import {getCustomColumnDefault, insertColumnBeforeTotalAmount, isSearchDataLoaded, navigateToSearchWithColumns} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import {reportFieldColumnNamesSelector} from '@src/selectors/Policy';
 import type {SearchAdvancedFiltersForm} from '@src/types/form';
 
 import React from 'react';
@@ -26,6 +27,7 @@ function SearchColumnsPage() {
     const {currentSearchResults, shouldUseLiveData} = useSearchResultsContext();
     const {isOffline} = useNetwork();
     const isVendorColumnAvailable = useIsVendorColumnAvailable();
+    const [reportFieldColumnNames] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: reportFieldColumnNamesSelector});
 
     const groupBy = searchAdvancedFiltersForm?.groupBy;
     const queryType = searchAdvancedFiltersForm?.type ?? CONST.SEARCH.DATA_TYPES.EXPENSE;
@@ -34,14 +36,18 @@ function SearchColumnsPage() {
     const shouldRequireViolationsColumn = hasValuesIncludeViolationFilter(searchAdvancedFiltersForm?.has);
 
     // The vendor column only exists for workspaces with the vendor feature, so hide it when none of the user's workspaces has it.
+    // A report field's column goes the same way once no workspace has the field.
     const isColumnAvailable = (column: SearchCustomColumnIds) =>
-        isColumnAvailableForViolationFilter(column, shouldRequireViolationsColumn) && (isVendorColumnAvailable || column !== CONST.SEARCH.TABLE_COLUMNS.VENDOR);
+        isColumnAvailableForViolationFilter(column, shouldRequireViolationsColumn) &&
+        isColumnAvailableForReportFields(column, reportFieldColumnNames) &&
+        (isVendorColumnAvailable || column !== CONST.SEARCH.TABLE_COLUMNS.VENDOR);
 
     // Without the TravelApproval beta a trip search is an expense search with no trip columns to pick
     const shouldReturnTripRooms = useShouldReturnTripRooms(queryType);
     const canPickTypeColumns = queryType !== CONST.SEARCH.DATA_TYPES.TRIP || shouldReturnTripRooms;
-    // Spreading before filtering lets React Compiler cache the column selection.
-    const allTypeCustomColumns = canPickTypeColumns ? [...getCustomColumns(queryType)].filter(isColumnAvailable) : [];
+    // Reports can show any report field of the user's workspaces as well, so those are picked here like the fixed columns.
+    const reportFieldColumns = queryType === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT ? Object.keys(reportFieldColumnNames ?? {}).filter(isReportFieldColumn) : [];
+    const allTypeCustomColumns = canPickTypeColumns ? [...getCustomColumns(queryType).filter(isColumnAvailable), ...reportFieldColumns] : [];
     const allGroupCustomColumns = getCustomColumns(groupBy);
     const defaultGroupCustomColumns = getCustomColumnDefault(groupBy);
     const defaultTypeCustomColumns = canPickTypeColumns ? [...getCustomColumnDefault(queryType)] : [];
@@ -133,6 +139,7 @@ function SearchColumnsPage() {
             onReset={resetColumns}
             shouldShowResetColumns={hasCustomizedColumns}
             type={queryType}
+            reportFieldColumnNames={reportFieldColumnNames}
         />
     );
 }

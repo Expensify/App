@@ -197,6 +197,7 @@ import {
     restoreAttachmentAnchorAttributes,
     restoreAttachmentAnchorLabels,
 } from '@libs/ReportUtils';
+import {getReportFieldKeyFromName} from '@libs/SearchColumnsUtils';
 import {buildOptimisticSnapshotData, getCurrentSearchQueryJSON} from '@libs/SearchQueryUtils';
 import playSound, {SOUNDS} from '@libs/Sound';
 import {startSendMessagePhase} from '@libs/telemetry/sendMessageSpans';
@@ -289,7 +290,7 @@ import type {ConnectionName} from '@src/types/onyx/Policy';
 import type {NotificationPreference, Participants, Participant as ReportParticipant, RoomVisibility, WriteCapability} from '@src/types/onyx/Report';
 import type {Message, ReportActions} from '@src/types/onyx/ReportAction';
 import type {OnyxData} from '@src/types/onyx/Request';
-import type {SearchResultDataType} from '@src/types/onyx/SearchResults';
+import type {SearchReport, SearchResultDataType} from '@src/types/onyx/SearchResults';
 import type {FileObject} from '@src/types/utils/Attachment';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import type {Dimensions} from '@src/types/utils/Layout';
@@ -4794,6 +4795,19 @@ function clearReportFieldKeyErrors(reportID: string | undefined, fieldKey: strin
     });
 }
 
+/**
+ * Builds the report update that shows a report field's value in its Search column. It goes on the report itself because Onyx copies
+ * report changes to the search results that show the report, and to-do searches read their rows from the reports.
+ */
+function buildReportFieldColumnUpdate(reportField: PolicyReportField, value: string | null): Pick<SearchReport, 'reportFieldValues'> {
+    return {reportFieldValues: {[getReportFieldKeyFromName(reportField.name)]: value}};
+}
+
+/** Returns the value a report field's Search column shows. A formula field's initial value is its formula, so only its calculated value counts. */
+function getReportFieldColumnValue(reportField: PolicyReportField): string | null {
+    return reportField.value ?? (reportField.type === CONST.REPORT_FIELD_TYPES.FORMULA ? null : reportField.defaultValue);
+}
+
 function updateReportField({
     report,
     reportField,
@@ -4860,6 +4874,7 @@ function updateReportField({
                 fieldList: {
                     [fieldKey]: optimisticReportFieldValue,
                 },
+                ...buildReportFieldColumnUpdate(reportField, getReportFieldColumnValue(reportField)),
                 nextStep: optimisticNextStep,
                 pendingFields: {
                     [fieldKey]: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
@@ -4909,6 +4924,7 @@ function updateReportField({
                 fieldList: {
                     [fieldKey]: failureReportFieldValue,
                 },
+                ...buildReportFieldColumnUpdate(previousReportField, getReportFieldColumnValue(previousReportField)),
                 nextStep: report.nextStep ?? null,
                 pendingFields: {
                     [fieldKey]: null,
@@ -5011,6 +5027,7 @@ function deleteReportField(reportID: string, reportField: PolicyReportField) {
                 fieldList: {
                     [fieldKey]: null,
                 },
+                ...buildReportFieldColumnUpdate(reportField, null),
                 pendingFields: {
                     [fieldKey]: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
                 },
@@ -5026,6 +5043,7 @@ function deleteReportField(reportID: string, reportField: PolicyReportField) {
                 fieldList: {
                     [fieldKey]: reportField,
                 },
+                ...buildReportFieldColumnUpdate(reportField, getReportFieldColumnValue(reportField)),
                 pendingFields: {
                     [fieldKey]: null,
                 },

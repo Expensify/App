@@ -57,6 +57,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type * as OnyxTypes from '@src/types/onyx';
 import type {Attendee} from '@src/types/onyx/IOU';
+import type {SearchResultDataType} from '@src/types/onyx/SearchResults';
 import type {FileObject} from '@src/types/utils/Attachment';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
@@ -5773,6 +5774,95 @@ describe('actions/Report', () => {
             expect(updateReport?.lastActorAccountID).toBe(currentUserAccountID);
 
             mockFetch.mockReset();
+        });
+    });
+
+    describe('report field values in the open Reports search', () => {
+        const reportID = '1';
+        const column = 'reportField-project';
+        const snapshotKey = `${ONYXKEYS.COLLECTION.SNAPSHOT}${currentHash}` as const;
+        const projectField = createMock<OnyxTypes.PolicyReportField>({
+            fieldID: 'field_id_PROJECT',
+            name: 'Project',
+            type: CONST.REPORT_FIELD_TYPES.TEXT,
+            defaultValue: 'None',
+            value: 'Apollo',
+        });
+        const report: OnyxTypes.Report = {...createRandomReport(1, undefined), reportID, type: CONST.REPORT.TYPE.EXPENSE};
+
+        const getShownValue = async () => {
+            const snapshot = await getOnyxValue(snapshotKey);
+            return snapshot?.data?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`]?.reportFieldValues?.[column];
+        };
+
+        const updateProject = (value: string) =>
+            Report.updateReportField({
+                report,
+                reportField: {...projectField, value},
+                previousReportField: projectField,
+                policy: undefined,
+                isASAPSubmitBetaEnabled: false,
+                accountID: 1,
+                email: 'test@test.com',
+                hasViolationsParam: false,
+                recentlyUsedReportFields: undefined,
+                shouldFixViolations: false,
+                isTrackIntentUser: false,
+                rules: undefined,
+            });
+
+        beforeEach(async () => {
+            const data: SearchResultDataType = {};
+            data[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`] = {...report, reportFieldValues: {[column]: 'Apollo'}};
+            await Onyx.set(snapshotKey, createMock<OnyxTypes.SearchResults>({data}));
+        });
+
+        it('should show an edited value right away', async () => {
+            // Given a report whose Project column shows "Apollo" in the open Reports search
+            global.fetch = TestHelper.createGlobalFetchMock();
+
+            // When the user changes the field on the report
+            updateProject('Zeus');
+            await waitForBatchedUpdates();
+
+            // Then the column shows the new value without searching again
+            expect(await getShownValue()).toBe('Zeus');
+        });
+
+        it('should go back to the previous value when the edit fails', async () => {
+            // Given a report whose Project column shows "Apollo", and a server that rejects the edit
+            const mockFetch = TestHelper.createGlobalFetchMock();
+            global.fetch = mockFetch;
+            mockFetch.fail();
+
+            // When the user changes the field on the report
+            updateProject('Zeus');
+            await waitForBatchedUpdates();
+
+            // Then the column shows the previous value again, matching the report
+            expect(await getShownValue()).toBe('Apollo');
+        });
+
+        it('should clear the value when the field is deleted from the report, and bring it back when that fails', async () => {
+            // Given a report whose Project column shows "Apollo", and a paused request so the optimistic value can be read
+            const mockFetch = TestHelper.createGlobalFetchMock();
+            global.fetch = mockFetch;
+            mockFetch.pause();
+
+            // When the user deletes the field from the report
+            Report.deleteReportField(reportID, projectField);
+            await waitForBatchedUpdates();
+
+            // Then the column is blank for this report
+            expect(await getShownValue()).toBeUndefined();
+
+            // When the server rejects the deletion
+            mockFetch.fail();
+            await mockFetch.resume();
+            await waitForBatchedUpdates();
+
+            // Then the column shows the value again, since the report still has the field
+            expect(await getShownValue()).toBe('Apollo');
         });
     });
 

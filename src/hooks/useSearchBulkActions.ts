@@ -123,7 +123,7 @@ import {
     getChatReportForBulkPay,
     getColumnsToShow,
     getExportCurrencyColumn,
-    getSearchColumnTranslationKey,
+    getSearchColumnLabel,
     getTransactionsByReportID,
     getViolationsFromSearchData,
     insertColumnBeforeTotalAmount,
@@ -168,6 +168,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import {columnsSelector} from '@src/selectors/AdvancedSearchFiltersForm';
 import {doesPersonalDetailExistSelector} from '@src/selectors/PersonalDetails';
+import {reportFieldColumnNamesSelector} from '@src/selectors/Policy';
 import type {BillingGraceEndPeriod, ExportTemplate, Policy, Report, ReportAction, ReportNameValuePairs, SearchResults, Transaction, TransactionViolations} from '@src/types/onyx';
 import type DeepValueOf from '@src/types/utils/DeepValueOf';
 import {getEmptyObject, isEmptyObject} from '@src/types/utils/EmptyObject';
@@ -985,6 +986,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
     const getCSVExportParameters = useCallback(
         (isBasicExport: boolean, queryJSONToExport: SearchQueryJSON | undefined) => {
             const groupBy = getValidGroupBy(queryJSON?.groupBy);
+            const reportFieldColumnNames = reportFieldColumnNamesSelector(policies);
             let columnsToExport: SearchColumnType[];
             let groupColumnsToExport: SearchColumnType[] = [];
 
@@ -1020,6 +1022,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                     sortBy: queryJSON?.sortBy,
                     shouldShowViolationsColumn: queryHasViolationFilter(queryJSON),
                     isVendorColumnAvailable,
+                    reportFieldColumnNames,
                 });
             }
 
@@ -1029,7 +1032,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
 
             const exportColumnLabels: Partial<Record<SearchColumnType | ValueOf<typeof CONST.SEARCH.EXPORT_CURRENCY_COLUMNS>, string>> = {};
             for (const column of [...exportableColumns, ...exportableGroupColumns]) {
-                exportColumnLabels[column] = translate(getSearchColumnTranslationKey(column, exportSearchType));
+                exportColumnLabels[column] = getSearchColumnLabel(column, translate, reportFieldColumnNames, exportSearchType);
 
                 const currencyColumn = getExportCurrencyColumn(column);
                 if (currencyColumn) {
@@ -1066,7 +1069,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                 exportColumnLabels: JSON.stringify(exportColumnLabels),
             };
         },
-        [accountID, currentSearchKey, exportSearchData, exportSearchType, isVendorColumnAvailable, policyForMovingExpensesID, queryJSON, translate, visibleColumns],
+        [accountID, currentSearchKey, exportSearchData, exportSearchType, isVendorColumnAvailable, policies, policyForMovingExpensesID, queryJSON, translate, visibleColumns],
     );
 
     const handleCSVExport = useCallback(

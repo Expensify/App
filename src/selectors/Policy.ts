@@ -35,13 +35,17 @@ import {
     isTimeTrackingEnabled,
     shouldShowPolicy,
 } from '@libs/PolicyUtils';
+import {getReportFieldKeyFromName} from '@libs/SearchColumnsUtils';
+import type {ReportFieldColumnNames} from '@libs/SearchColumnsUtils';
 import type {BillingRestrictionPolicy} from '@libs/SubscriptionUtils';
 import {getDefaultAvatarURL} from '@libs/UserAvatarUtils';
+import {isReportFieldTargetValid} from '@libs/WorkspaceReportFieldUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Card, FullPolicySnapshot, Policy, PolicyConnectionSyncProgress, PolicyDataLoadingState, PolicyEmployee, PolicyReportField} from '@src/types/onyx';
 import type {PolicyConnectionName, PolicyDetailsForNonMembers} from '@src/types/onyx/Policy';
+import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import ObjectUtils from '@src/types/utils/ObjectUtils';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
@@ -354,8 +358,8 @@ const createHasWorkspaceToSubmitToSelector =
         getActivePoliciesWithExpenseChat(policies, currentUserLogin).length > 0;
 
 /**
- * Creates a selector that aggregates all non-formula policy report fields from all policies,
- * sorted alphabetically by field key using the provided locale compare function
+ * Creates a selector that aggregates the policy report fields from all policies, sorted alphabetically by field key
+ * using the provided locale compare function. The report title is stored as a report field too, but it has its own filter.
  */
 const createAllPolicyReportFieldsSelector = (policies: OnyxCollection<Policy>, localeCompare: (a: string, b: string) => number) => {
     const allPolicyReportFields = Object.values(policies ?? {}).reduce<Record<string, PolicyReportField>>((acc, policy) => {
@@ -363,12 +367,36 @@ const createAllPolicyReportFieldsSelector = (policies: OnyxCollection<Policy>, l
         return acc;
     }, {});
 
-    const nonFormulaReportFields = Object.entries(allPolicyReportFields)
+    const filterableReportFields = Object.entries(allPolicyReportFields)
         // eslint-disable-next-line @typescript-eslint/no-unused-vars
-        .filter(([_, value]) => value.type !== CONST.POLICY.DEFAULT_FIELD_LIST_TYPE)
+        .filter(([_, value]) => value.fieldID !== CONST.REPORT_FIELD_TITLE_FIELD_ID)
         .sort(([aKey], [bKey]) => localeCompare(aKey, bKey));
 
-    return Object.fromEntries(nonFormulaReportFields);
+    return Object.fromEntries(filterableReportFields);
+};
+
+/**
+ * Names the column of every report field in the user's workspaces. Fields with the same name in different workspaces share a
+ * column, the way they share a filter. The report title is stored as a report field too, but it has its own column.
+ * The columns only show on expense reports, so invoice fields are left out. Returns undefined until the workspaces load, so
+ * saved columns aren't taken for deleted fields in the meantime.
+ */
+const reportFieldColumnNamesSelector = (policies: OnyxCollection<Policy>): ReportFieldColumnNames | undefined => {
+    if (isEmptyObject(policies)) {
+        return undefined;
+    }
+
+    const reportFieldColumnNames: ReportFieldColumnNames = {};
+    for (const policy of Object.values(policies ?? {})) {
+        for (const field of Object.values(policy?.fieldList ?? {})) {
+            if (field.fieldID === CONST.REPORT_FIELD_TITLE_FIELD_ID || !isReportFieldTargetValid(field, CONST.REPORT_FIELD_TARGETS.EXPENSE)) {
+                continue;
+            }
+            const column = getReportFieldKeyFromName(field.name);
+            reportFieldColumnNames[column] ??= field.name;
+        }
+    }
+    return reportFieldColumnNames;
 };
 
 /**
@@ -887,6 +915,7 @@ export type {MemberCustomFieldsByPolicyID, PolicySelector, TimeSensitiveAdminPol
 export {
     reportPreviewPolicySelector,
     createAllPolicyReportFieldsSelector,
+    reportFieldColumnNamesSelector,
     ownerPoliciesSelector,
     createOwnedPaidPoliciesCountsSelector,
     createOwnedPaidAdminPolicyIDsSelector,
