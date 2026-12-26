@@ -196,7 +196,7 @@ describe('runCloudflareAuthProbe', () => {
         // Given a session near expiry whose refresh fails terminally. The refresh token itself is no longer good
         jest.mocked(readCloudflareSession).mockReturnValue(SESSION);
         jest.mocked(isSessionNearExpiry).mockReturnValue(true);
-        jest.mocked(refreshCloudflareSession).mockResolvedValue('reauth-required');
+        jest.mocked(refreshCloudflareSession).mockResolvedValue({status: 'reauth-required'});
 
         // When the probe runs without consent to redirect
         // Then it should report reauthRequired, so the user is told re-auth is needed before anything drastic happens
@@ -212,7 +212,7 @@ describe('runCloudflareAuthProbe', () => {
         // Given the same terminal refresh failure as above
         jest.mocked(readCloudflareSession).mockReturnValue(SESSION);
         jest.mocked(isSessionNearExpiry).mockReturnValue(true);
-        jest.mocked(refreshCloudflareSession).mockResolvedValue('reauth-required');
+        jest.mocked(refreshCloudflareSession).mockResolvedValue({status: 'reauth-required'});
         // Given a redirect stub that, like the real one, stays pending while the tab navigates away
         jest.mocked(redirectToCloudflareSignIn).mockReturnValue(new Promise<never>(() => {}));
 
