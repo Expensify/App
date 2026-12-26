@@ -176,10 +176,13 @@ function AgentAIPromptSection({accountID, parentScrollViewRef}: AgentAIPromptSec
     };
 
     const handleKeyPress = (e: TextInputKeyPressEvent) => {
-        const event = e as unknown as KeyboardEvent;
-        if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+        // On web the markdown input passes React's keyboard event, which carries the key and modifiers; native key press events do not.
+        if (!('key' in e && 'metaKey' in e && 'ctrlKey' in e)) {
+            return;
+        }
+        if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
             // The markdown input inserts a line break for any Enter keydown whose default is not already prevented, so the submit combo has to claim it first.
-            event.preventDefault();
+            e.preventDefault();
             handleSave();
         }
     };
