@@ -52,8 +52,8 @@ function getVendorSelectionItems(
  * Resolves the picker's currently-selected item for a stored vendorID using the same display-value fallback as
  * every other merchant-rule surface.
  */
-function getSelectedVendorItem(policy: Policy | undefined, vendorID: string | undefined, unavailableLabel: string): VendorSelectionItem | undefined {
-    return vendorID ? {name: getVendorRuleDisplayValue(policy, vendorID, unavailableLabel), value: vendorID} : undefined;
+function getSelectedVendorItem(policy: Policy | undefined, vendorID: string | undefined, unavailableLabel: string, noneLabel: string): VendorSelectionItem | undefined {
+    return vendorID ? {name: getVendorRuleDisplayValue(policy, vendorID, unavailableLabel, noneLabel), value: vendorID} : undefined;
 }
 
 function AddVendorPage({route}: AddVendorPageProps) {
@@ -95,7 +95,7 @@ function AddVendorPage({route}: AddVendorPageProps) {
     }, []);
 
     const unavailableLabel = translate('workspace.rules.merchantRules.vendorUnavailable');
-    const selectedVendorItem = getSelectedVendorItem(policy, form?.vendorID, unavailableLabel);
+    const selectedVendorItem = getSelectedVendorItem(policy, form?.vendorID, unavailableLabel, translate('common.none'));
 
     const vendorItems = getVendorSelectionItems(policy, localeCompare, policyVendors, form?.vendorID);
 
@@ -131,6 +131,7 @@ function AddVendorPage({route}: AddVendorPageProps) {
                 items={vendorItems}
                 onSave={saveVendor}
                 backToRoute={backToRoute}
+                noneOptionValue={CONST.RULES.VENDOR_ID_NONE}
             />
         </RuleSelectionBase>
     );

@@ -89,7 +89,13 @@ function getExpenseDefaultRuleDescription(
             actions.push(translate('workspace.rules.merchantRules.ruleSummarySubtitleUpdateField', fieldLabels.amount, convertToDisplayString(Math.abs(value), policy?.outputCurrency)));
         } else if (field === FIELD.VENDOR_ID && typeof value === 'string') {
             const unavailableLabel = translate('workspace.rules.merchantRules.vendorUnavailable');
-            actions.push(translate('workspace.rules.merchantRules.ruleSummarySubtitleUpdateField', fieldLabels.vendor, getVendorRuleDisplayValue(policy, value, unavailableLabel)));
+            actions.push(
+                translate(
+                    'workspace.rules.merchantRules.ruleSummarySubtitleUpdateField',
+                    fieldLabels.vendor,
+                    getVendorRuleDisplayValue(policy, value, unavailableLabel, translate('common.none')),
+                ),
+            );
         } else if (field === FIELD.REIMBURSABLE && typeof value === 'boolean') {
             actions.push(translate('workspace.rules.merchantRules.ruleSummarySubtitleReimbursable', value));
         } else if (field === FIELD.BILLABLE && typeof value === 'boolean') {

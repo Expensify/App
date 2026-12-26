@@ -54,6 +54,9 @@ type RuleSelectionPickerProps = {
     /** When true, shows a "None" option in the picker */
     allowNoneOption?: boolean;
 
+    /** What the "None" option saves. Defaults to empty, which means the rule doesn't set the field. */
+    noneOptionValue?: string;
+
     /** Set at parents whose Save is `pressOnEnter` so an auto-save selection can't leave the row re-focused and hijack the next Enter. */
     shouldSkipFocusRestoreOnSave?: boolean;
 };
@@ -83,7 +86,7 @@ function RuleSelectionBaseComponent({titleKey, title, testID, onBack, hash, chil
     );
 }
 
-function RuleSelectionPicker({selectedItem, items, onSave, backToRoute, allowNoneOption = true, shouldSkipFocusRestoreOnSave}: RuleSelectionPickerProps) {
+function RuleSelectionPicker({selectedItem, items, onSave, backToRoute, allowNoneOption = true, noneOptionValue, shouldSkipFocusRestoreOnSave}: RuleSelectionPickerProps) {
     const handleSaveSelection = (value?: string) => {
         onSave(value);
         Navigation.goBack(resolveBackToRoute(backToRoute, value), {shouldSkipFocusRestore: shouldSkipFocusRestoreOnSave});
@@ -97,6 +100,7 @@ function RuleSelectionPicker({selectedItem, items, onSave, backToRoute, allowNon
             shouldAutoSave
             shouldNavigateOnSave={false}
             allowNoneOption={allowNoneOption}
+            noneOptionValue={noneOptionValue}
             shouldSkipFocusRestoreOnSave={shouldSkipFocusRestoreOnSave}
         />
     );

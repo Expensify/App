@@ -8257,12 +8257,12 @@ describe('PolicyUtils', () => {
                 expect(findVendorByID(policy, '5')).toBeUndefined();
                 expect(findVendorByID(policy, '4')?.name).toBe('Other company');
                 expect(findVendorByID(policy, '2')?.name).toBe('Organization vendor');
-                expect(getVendorRuleDisplayValue(policy, '1', 'Unavailable')).toBe('Unavailable');
-                expect(getVendorRuleDisplayValue(policy, '2', 'Unavailable')).toBe('Organization vendor');
+                expect(getVendorRuleDisplayValue(policy, '1', 'Unavailable', 'None')).toBe('Unavailable');
+                expect(getVendorRuleDisplayValue(policy, '2', 'Unavailable', 'None')).toBe('Organization vendor');
             });
 
             it('keeps an offline rule ID while the vendor list loads', () => {
-                expect(getVendorRuleDisplayValue(buildDualEntryPolicy(undefined), '1', 'Unavailable')).toBe('1');
+                expect(getVendorRuleDisplayValue(buildDualEntryPolicy(undefined), '1', 'Unavailable', 'None')).toBe('1');
             });
 
             it('keeps the DualEntry default picker bound to DualEntry when Rillet takes precedence', () => {
