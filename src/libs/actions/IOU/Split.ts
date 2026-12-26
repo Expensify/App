@@ -244,8 +244,8 @@ type CreateSplitsAndOnyxDataParams = {
     /** The draft transaction at CONST.IOU.OPTIMISTIC_TRANSACTION_ID, merged into the optimistic split transaction */
     existingTransactionDraft: OnyxEntry<OnyxTypes.Transaction>;
 
-    /** Draft of the split chat's workspace, used when an expense report is created for a workspace that isn't saved yet. Remove optional when all callers pass it. Tracked in https://github.com/Expensify/App/issues/108337 */
-    policyDraft?: OnyxEntry<OnyxTypes.Policy>;
+    /** Draft of the split chat's workspace, used when an expense report is created for a workspace that isn't saved yet */
+    policyDraft: OnyxEntry<OnyxTypes.Policy>;
 };
 
 type StartSplitBilActionParams = {
@@ -352,6 +352,9 @@ type SplitBillActionsParams = {
 type SplitBillWithDraftParams = SplitBillActionsParams & {
     /** The draft transaction at CONST.IOU.OPTIMISTIC_TRANSACTION_ID, merged into the optimistic split transaction */
     existingTransactionDraft: OnyxEntry<OnyxTypes.Transaction>;
+
+    /** Draft of the split chat's workspace, used when an expense report is created for a workspace that isn't saved yet */
+    policyDraft: OnyxEntry<OnyxTypes.Policy>;
 };
 
 /**
@@ -395,6 +398,7 @@ function splitBill({
     personalDetailsByLogins,
     isVendorMatchingBetaEnabled,
     existingTransactionDraft,
+    policyDraft,
 }: SplitBillWithDraftParams) {
     const parsedComment = getParsedComment(comment);
     const {splitData, splits, onyxData} = createSplitsAndOnyxData({
@@ -435,6 +439,7 @@ function splitBill({
         personalDetailsByLogins,
         isVendorMatchingBetaEnabled,
         existingTransactionDraft,
+        policyDraft,
     });
 
     const parameters: SplitBillParams = {
@@ -509,10 +514,12 @@ function splitBillAndOpenReport({
     personalDetailsByLogins,
     isVendorMatchingBetaEnabled,
     existingTransactionDraft,
+    policyDraft,
 }: SplitBillWithDraftParams) {
     const parsedComment = getParsedComment(comment);
     const {splitData, splits, onyxData} = createSplitsAndOnyxData({
         existingTransactionDraft,
+        policyDraft,
         participants,
         currentUserLogin,
         currentUserAccountID,
