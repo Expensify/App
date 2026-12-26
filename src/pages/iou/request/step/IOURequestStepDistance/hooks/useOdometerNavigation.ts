@@ -188,6 +188,7 @@ function useOdometerNavigation({
             allTransactionDrafts,
             onboarding,
             conciergeChat,
+            allReportNameValuePairs,
         ] = await Onyx.multiGet([
             ONYXKEYS.NVP_LAST_SELECTED_DISTANCE_RATES,
             ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE,
@@ -201,6 +202,7 @@ function useOdometerNavigation({
             ONYXKEYS.COLLECTION.TRANSACTION_DRAFT,
             ONYXKEYS.NVP_ONBOARDING,
             `${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`,
+            ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS,
         ]);
 
         handleMoneyRequestStepDistanceNavigation({
@@ -262,6 +264,7 @@ function useOdometerNavigation({
             chatReportPreviewActions,
             existingTransactionDraft: allTransactionDrafts?.[`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_TRANSACTION_ID}`],
             policyDraft: reportPolicyDraft,
+            allReportNameValuePairs,
         });
     };
 }

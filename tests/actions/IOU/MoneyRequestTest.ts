@@ -920,6 +920,7 @@ describe('MoneyRequest', () => {
             rules: undefined,
             chatReportPreviewActions: undefined,
             existingTransactionDraft: undefined,
+            allReportNameValuePairs: undefined,
         };
         const splitShares: SplitShares = {
             [firstSplitParticipantID]: {
@@ -1376,6 +1377,29 @@ describe('MoneyRequest', () => {
 
             // Then the distance request is planned with those current user details
             expect(Split.planDistanceRequest).toHaveBeenCalledWith(expect.objectContaining({currentUserPersonalDetails}));
+        });
+
+        it('plans the skip-confirm distance request with the RNVP collection it was given', () => {
+            // Given an RNVP collection and a submit distance expense that skips confirmation
+            // eslint-disable-next-line @typescript-eslint/naming-convention
+            const allReportNameValuePairs = {[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}1`]: {private_isArchived: ''}};
+
+            // When the distance step submits it with that collection
+            handleMoneyRequestStepDistanceNavigation({
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                ...baseParams,
+                allReportNameValuePairs,
+                shouldSkipConfirmation: true,
+                manualDistance: 20,
+                iouType: CONST.IOU.TYPE.SUBMIT,
+                draftTransactionIDs: [baseParams.transactionID],
+                delegateAccountID: undefined,
+                getCurrencySymbol: getCurrencySymbolLocal,
+                policyDraft: undefined,
+            });
+
+            // Then the distance request is planned with the same collection, so planDistanceRequest doesn't have to read the RNVPs from the Onyx cache
+            expect(Split.planDistanceRequest).toHaveBeenCalledWith(expect.objectContaining({allReportNameValuePairs}));
         });
 
         it('plans a split distance request with the given workspace draft when skipping confirmation', () => {
