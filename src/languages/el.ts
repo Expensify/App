@@ -40,6 +40,8 @@ const translations: TranslationDeepObject<typeof en> = {
         paymentFailed: 'Δεν μπορέσαμε να πληρώσουμε αυτόν τον λογαριασμό. Δοκιμάστε ξανά.',
         createBill: 'Δημιουργία λογαριασμού',
         vendorEmail: 'Email προμηθευτή',
+        attachPDF: 'Επισύναψη PDF',
+        replacePDF: 'Αντικατάσταση PDF',
         createFailed: 'Δεν μπορέσαμε να δημιουργήσουμε αυτόν τον λογαριασμό. Δοκιμάστε ξανά.',
     },
     common: {

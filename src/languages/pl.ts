@@ -44,6 +44,8 @@ const translations: TranslationDeepObject<typeof en> = {
         paymentFailed: 'Nie udało się opłacić tego rachunku. Spróbuj ponownie.',
         createBill: 'Utwórz rachunek',
         vendorEmail: 'E-mail dostawcy',
+        attachPDF: 'Załącz PDF',
+        replacePDF: 'Zamień PDF',
         createFailed: 'Nie udało się utworzyć tego rachunku. Spróbuj ponownie.',
     },
     common: {
