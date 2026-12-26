@@ -153,10 +153,16 @@ describe.each([
 ])('BankConnection when adding cards ($platform)', ({Component}) => {
     const POLICY_ID = 'policy1';
 
-    function mockFeedExpirations(amexExpiration: number, capitalOneExpiration: number) {
+    function mockFeedExpirations(amexExpiration: number, capitalOneExpiration: number, isAmexFeedLoading = false) {
         mockUseCardFeeds.mockReturnValue([
             {
-                [AMEX_FEED]: {feed: CONST.COMPANY_CARD.FEED_BANK_NAME.AMEX_DIRECT, accountList: ['card'], credentials: '', expiration: amexExpiration},
+                [AMEX_FEED]: {
+                    feed: CONST.COMPANY_CARD.FEED_BANK_NAME.AMEX_DIRECT,
+                    accountList: ['card'],
+                    credentials: '',
+                    expiration: amexExpiration,
+                    status: {isLoading: isAmexFeedLoading},
+                },
                 [FEED]: {feed: CONST.COMPANY_CARD.FEED_BANK_NAME.CAPITAL_ONE, accountList: ['card'], credentials: '', expiration: capitalOneExpiration},
             },
             undefined,
@@ -197,5 +203,24 @@ describe.each([
         // Then the panel closes on the Amex feed only when that feed was signed in to again
         expect(mockCloseRHPFlow).toHaveBeenCalledTimes(shouldClose ? 1 : 0);
         expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.LAST_SELECTED_FEED}${POLICY_ID}`)).toBe(shouldClose ? AMEX_FEED : undefined);
+    });
+
+    it('stays open when the renewed expiration comes from loading the feed', async () => {
+        // Given an admin adding cards while the existing Amex feed is still loading
+        await Onyx.merge(ONYXKEYS.ADD_NEW_COMPANY_CARD, {data: {selectedBank: CONST.COMPANY_CARDS.BANKS.AMEX}});
+        mockFeedExpirations(VALID, VALID, true);
+        const {rerender} = render(<Component policyID={POLICY_ID} />);
+        await waitForBatchedUpdates();
+
+        // When the load brings in a later expiration and then finishes
+        mockFeedExpirations(RENEWED, VALID, true);
+        rerender(<Component policyID={POLICY_ID} />);
+        await waitForBatchedUpdates();
+        mockFeedExpirations(RENEWED, VALID);
+        rerender(<Component policyID={POLICY_ID} />);
+        await waitForBatchedUpdates();
+
+        // Then the panel stays open for the sign-in in progress
+        expect(mockCloseRHPFlow).not.toHaveBeenCalled();
     });
 });
