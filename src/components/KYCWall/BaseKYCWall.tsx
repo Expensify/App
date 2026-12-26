@@ -177,6 +177,13 @@ function KYCWall({
                 Navigation.navigate(addDebitCardRoute ?? ROUTES.INBOX);
             } else if (paymentMethod === CONST.PAYMENT_METHODS.BUSINESS_BANK_ACCOUNT || policy) {
                 if (iouReport && isIOUReport(iouReport)) {
+                    const iouExpenseData = {
+                        transactionViolations: reportTransactionViolations,
+                        reportActions: iouReportActions,
+                        getCurrencySymbol,
+                        getCurrencyDecimals,
+                        isVendorMatchingBetaEnabled,
+                    };
                     const adminPolicy = policies?.[`${ONYXKEYS.COLLECTION.POLICY}${policy?.id}`];
                     if (adminPolicy) {
                         // The workspace is only known once it's chosen, so its categories and tags are read here for the expense violations.
@@ -184,15 +191,7 @@ function KYCWall({
                             `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${adminPolicy.id}`,
                             `${ONYXKEYS.COLLECTION.POLICY_TAGS}${adminPolicy.id}`,
                         ]);
-                        const expenseData = {
-                            policyCategories,
-                            policyTagList,
-                            transactionViolations: reportTransactionViolations,
-                            reportActions: iouReportActions,
-                            getCurrencySymbol,
-                            getCurrencyDecimals,
-                            isVendorMatchingBetaEnabled,
-                        };
+                        const expenseData = {...iouExpenseData, policyCategories, policyTagList};
                         const inviteResult = moveIOUReportToPolicyAndInviteSubmitter(
                             iouReport,
                             adminPolicy,
@@ -254,9 +253,11 @@ function KYCWall({
                             localeTranslate: translate,
                             reportActionsList: submitterWorkspaceChatActions,
                             doesEmployeePersonalDetailExist: doesSubmitterPersonalDetailExist ?? false,
-                            getCurrencyDecimals,
                             reportTransactions,
                             hasOwnedPaidPolicy: ownerPoliciesSelector(policies, currentUserAccountID).length > 0,
+                            rules,
+                            // The new workspace has no categories or tags until the server creates them.
+                            expenseData: {...iouExpenseData, policyCategories: undefined, policyTagList: undefined},
                         }) ?? {};
                     if (policyID && iouReport?.policyID) {
                         savePreferredPaymentMethod(iouReport.policyID, policyID, CONST.LAST_PAYMENT_METHOD.IOU, lastPaymentMethod?.[iouReport?.policyID]);
