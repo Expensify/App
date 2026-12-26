@@ -48,6 +48,7 @@ function createReadinessSignals(overrides: Partial<ReportActionsReadinessSignals
         oldestUnreadReportAction: undefined,
         isSingleExpenseReport: false,
         isMissingReportActions: true,
+        upToDateLinkedActionID: undefined,
         hasVisibleReportActionsData: false,
         derivedIsEmptyReport: undefined,
         hasUnreadConciergeMessageFromOthers: false,
@@ -263,6 +264,40 @@ describe('computeReportActionsSkeletonState', () => {
             }),
         );
 
+        expect(state.shouldShowLoadingSkeleton).toBe(true);
+    });
+
+    it('opens a linked message right away when everything below it is stored', () => {
+        // Given a link to a stored action, and the model found that the report has nothing newer than its stored actions.
+        const state = computeReportActionsSkeletonState(
+            createReadinessSignals({
+                report: readReport,
+                reportActionIDFromRoute: '5678',
+                upToDateLinkedActionID: '5678',
+                isMissingReportActions: false,
+                reportActionsLength: 2,
+                isReportLoadPending: true,
+            }),
+        );
+
+        // Then the list opens without waiting for OpenReport, because its response cannot add anything below the link.
+        expect(state.shouldShowLoadingSkeleton).toBe(false);
+    });
+
+    it('keeps the linked message skeleton for a link other than the one found up to date', () => {
+        // Given the chat was opened at an up-to-date link, and the route now points at another action before the first load finished.
+        const state = computeReportActionsSkeletonState(
+            createReadinessSignals({
+                report: readReport,
+                reportActionIDFromRoute: '9012',
+                upToDateLinkedActionID: '5678',
+                isMissingReportActions: false,
+                reportActionsLength: 2,
+                isReportLoadPending: true,
+            }),
+        );
+
+        // Then the new link waits for the first load as before, because nothing was checked for it.
         expect(state.shouldShowLoadingSkeleton).toBe(true);
     });
 

@@ -87,6 +87,9 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
     const isAppLoadPending = useIsAppLoadPending();
 
     const [reportPaginationState] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_PAGINATION_STATE}${reportID}`);
+    const [reportActionPages] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS_PAGES}${reportID}`);
+    const [isLoadingReportData] = useOnyx(ONYXKEYS.IS_LOADING_REPORT_DATA);
+    const [hasFreshAppData] = useOnyx(ONYXKEYS.RAM_ONLY_HAS_FRESH_APP_DATA);
 
     const {loadOlderChats, loadNewerChats, currentReportOldestActionID} = useLoadReportActions({
         reportID,
@@ -109,6 +112,23 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
     });
 
     const isMissingReportActions = sortedVisibleReportActions.length === 0;
+    // Until the app's refresh (OpenApp, ReconnectApp or GetMissingOnyxMessages) has landed in this session, the stored report can miss newer actions.
+    // Taken when the chat opens, so a refresh that ends before OpenReport responds keeps the skeleton as before.
+    const wasAppRefreshPendingOnOpen = useInitial(isLoadingReportData !== false || !hasFreshAppData);
+    // Inbox rows with a to-do link to an action that is already stored. When the report has nothing newer than the newest stored action,
+    // and that action is the linked one or shares a saved page with it, nothing newer than the link is known on this device, so the list can open before OpenReport responds.
+    const newestAction = reportActions.at(0);
+    const isLinkedActionUpToDate =
+        !wasAppRefreshPendingOnOpen &&
+        !!reportActionIDFromRoute &&
+        !!newestAction &&
+        !hasNewerActions &&
+        newestAction.created >= (report?.lastVisibleActionCreated ?? '') &&
+        !!reportActionPages?.some(
+            (page) => newestAction.reportActionID === reportActionIDFromRoute || (page.includes(reportActionIDFromRoute) && page.includes(newestAction.reportActionID)),
+        );
+    // Decided once per link. A new action that arrives before the response is in no saved page yet, and must not bring the skeleton back over the open list.
+    const upToDateLinkedActionID = useInitial(isLinkedActionUpToDate ? reportActionIDFromRoute : undefined);
     const isSingleExpenseReport = reportPreviewAction?.childMoneyRequestCount === 1;
 
     // Readiness signals for the skeleton decision (some also read by the guard's effect hooks). Off the
@@ -134,6 +154,7 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
         oldestUnreadReportAction,
         isSingleExpenseReport,
         isMissingReportActions,
+        upToDateLinkedActionID,
         hasVisibleReportActionsData,
         derivedIsEmptyReport,
         hasUnreadConciergeMessageFromOthers,
