@@ -779,6 +779,23 @@ describe('actions/PolicyRules', () => {
             expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_RULES_FETCH_STATUS}${otherPolicyID}`)).toBeUndefined();
         });
 
+        it('replaces rules that a failed save restored with an error, but keeps failed additions', async () => {
+            // Given rules restored with an error by a failed save, one since deleted on the server and one since changed,
+            // and a failed addition that still waits for the admin to dismiss it
+            const errors = {[ERROR_KEY]: 'boom'};
+            const serverRule = {...rule, priority: 42};
+            const failedAddition = {...rule, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD, errors};
+            await Onyx.multiSet({[ruleKey]: {...rule, errors}, [otherRuleKey]: {...rule, errors}, [pendingRuleKey]: failedAddition});
+            mockFetch.mockAPICommand(command, () => ({jsonCode: CONST.JSON_CODE.SUCCESS, rules: {[otherRuleKey]: serverRule}}));
+
+            // When the workspace's rules are fetched again
+            await getPolicyRules(policyID);
+            await waitForBatchedUpdates();
+
+            // Then the deleted rule is gone, the changed rule matches the server, and the failed addition stays
+            expect(await getRules()).toEqual({[otherRuleKey]: serverRule, [pendingRuleKey]: failedAddition});
+        });
+
         it('retries when a rule changes during the fetch', async () => {
             // Given a cached rule and a request waiting on an older, empty snapshot
             await Onyx.set(ruleKey, rule);
