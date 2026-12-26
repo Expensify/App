@@ -5,9 +5,12 @@
 import useLocalize from '@hooks/useLocalize';
 
 import HttpsError from '@libs/Errors/HttpsError';
+import {getErrorMessage} from '@libs/ErrorUtils';
+import {showGeneralErrorAlert} from '@libs/fileDownload/FileUtils';
 import Log from '@libs/Log';
 import {getSkippedABAReportsMessages} from '@libs/PaymentUtils';
 import saveTextFile from '@libs/saveTextFile';
+import showFileSavedAlert from '@libs/saveTextFile/showFileSavedAlert';
 
 import type {PayViaABAResult} from '@userActions/IOU/PayMoneyRequest';
 
@@ -69,7 +72,12 @@ function PayViaABADownloadModal({abaFileRequest, getDownloadFailedMessage, close
                 }
 
                 // Re-requesting the file again would pay the reports again, so this saves the copy from the first request
-                saveTextFile(abaFile).catch(() => Log.warn('[PayViaABADownloadModal] Failed to save the ABA file'));
+                saveTextFile({...abaFile, shouldShare: false})
+                    .then(() => showFileSavedAlert(translate))
+                    .catch((error: unknown) => {
+                        Log.warn('[PayViaABADownloadModal] Failed to save the ABA file', {error: getErrorMessage(error)});
+                        showGeneralErrorAlert(translate);
+                    });
             }}
         />
     );

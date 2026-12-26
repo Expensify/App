@@ -50,7 +50,7 @@ describe('PayViaABADownloadModal', () => {
         // Then it's saved straight away and the user is told to upload it to their bank
         expect(screen.getByText('iou.successABAFile')).toBeOnTheScreen();
         expect(saveTextFile).toHaveBeenCalledTimes(1);
-        expect(saveTextFile).toHaveBeenCalledWith(abaFile);
+        expect(saveTextFile).toHaveBeenCalledWith({...abaFile, shouldShare: false});
 
         // When the user presses Download, e.g. because the automatic download didn't work
         fireEvent.press(screen.getByText('common.download'));
@@ -68,7 +68,7 @@ describe('PayViaABADownloadModal', () => {
         await act(async () => resolve({abaFile, skippedReportIDs: {[CONST.ABA_SKIPPED_REPORT_REASON.MISSING_DEPOSIT_ACCOUNT]: ['456']}}));
 
         // Then the file is still saved for the reports it pays, and the user is asked to get the other submitters to add a bank account
-        expect(saveTextFile).toHaveBeenCalledWith(abaFile);
+        expect(saveTextFile).toHaveBeenCalledWith({...abaFile, shouldShare: false});
         expect(screen.getByText('iou.successABAFile\n\niou.submittersMissingABADepositAccount')).toBeOnTheScreen();
     });
 
