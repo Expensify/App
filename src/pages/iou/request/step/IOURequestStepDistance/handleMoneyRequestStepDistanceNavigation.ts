@@ -132,7 +132,7 @@ type MoneyRequestStepDistanceNavigationParams = {
     /** Report preview actions of the chat report of `report`, where a skipped confirmation adds the expense */
     chatReportPreviewActions: OnyxEntry<ReportActions>;
 
-    /** The draft transaction at CONST.IOU.OPTIMISTIC_TRANSACTION_ID, merged into the optimistic split transaction of a split distance request */
+    /** The draft transaction at CONST.IOU.OPTIMISTIC_TRANSACTION_ID, merged into the optimistic split transaction of a split distance request and used to build a tracked expense when no transaction is given */
     existingTransactionDraft: OnyxEntry<Transaction>;
 
     /** Draft of the chat's workspace, used when a split distance expense creates an expense report for a workspace that isn't saved yet. */
@@ -338,6 +338,7 @@ function handleMoneyRequestStepDistanceNavigation({
                             isDraftPolicy: false,
                             isDraftChatReport,
                             existingTransaction: transaction,
+                            existingTransactionDraft,
                             participantParams: {
                                 payeeEmail: currentUserLogin,
                                 payeeAccountID: currentUserAccountID,

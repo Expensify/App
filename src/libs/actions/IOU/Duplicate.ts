@@ -1107,6 +1107,7 @@ function planDuplicateExpense({
                     waypoints,
                 },
             },
+            existingTransactionDraft: optimisticTransactionDraft,
             transactionParams: {
                 ...(params.transactionParams ?? {}),
                 validWaypoints: waypoints,
