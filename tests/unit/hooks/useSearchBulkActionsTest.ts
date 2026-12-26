@@ -12,6 +12,7 @@ import {
     exportSearchItemsToCSV,
     getExportTemplates,
     queueBulkApproveReports,
+    queueBulkApproveSelectedReports,
     queueBulkDeleteExpenses,
     queueBulkDeleteReports,
     queueBulkSubmitReports,
@@ -57,6 +58,7 @@ jest.mock('@libs/actions/Search', () => ({
     queueExportSearchItemsToCSV: jest.fn(() => 'mock-export-id'),
     queueExportSearchWithTemplate: jest.fn(() => 'mock-template-export-id'),
     queueBulkApproveReports: jest.fn(),
+    queueBulkApproveSelectedReports: jest.fn(),
     queueBulkSubmitReports: jest.fn(),
     queueBulkExpenseAction: jest.fn(),
     queueBulkDeleteExpenses: jest.fn(),
@@ -1494,6 +1496,73 @@ describe('useSearchBulkActions - approval blockers', () => {
             expect(approveMoneyRequest).not.toHaveBeenCalled();
             expect(mockClearSelectedTransactions).not.toHaveBeenCalled();
         });
+    });
+});
+
+describe('useSearchBulkActions - Approve for selected reports', () => {
+    beforeAll(() => {
+        Onyx.init({keys: ONYXKEYS});
+    });
+
+    beforeEach(async () => {
+        jest.clearAllMocks();
+        mockIsOffline = false;
+        mockAreAllMatchingItemsSelected = false;
+        await Onyx.clear();
+        mockExcludedTransactions = {};
+        mockCurrentSearchResults = undefined;
+        mockGetExportTemplates.mockReturnValue({customTemplates: [], defaultTemplates: []});
+        await Onyx.merge(ONYXKEYS.SESSION, {accountID: CURRENT_USER_ACCOUNT_ID, email: 'test@example.com'});
+    });
+
+    afterEach(async () => {
+        await Onyx.clear();
+    });
+
+    async function approveSelectedReports(reports: Report[]) {
+        mockSelectedTransactions = Object.fromEntries(reports.map(({reportID}) => [`tx${reportID}`, makeSelectedTransaction({reportID})]));
+        mockSelectedReports = reports.map(({reportID}) => makeSelectedReport({reportID, canApprove: true}));
+        mockCurrentSearchResults = {data: Object.fromEntries(reports.map((report) => [`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`, report]))};
+        const {result} = renderHook(() => useSearchBulkActions({queryJSON: expenseReportQueryJSON}), {wrapper: OnyxListItemProvider});
+        await waitFor(() => expect(result.current.headerButtonsOptions.some((option) => option.value === CONST.SEARCH.BULK_ACTION_TYPES.APPROVE)).toBe(true));
+        await act(async () => {
+            await result.current.headerButtonsOptions.find((option) => option.value === CONST.SEARCH.BULK_ACTION_TYPES.APPROVE)?.onSelected?.();
+        });
+    }
+
+    it('approves several selected reports in one request', async () => {
+        // Given two selected reports the user can approve, when they select Approve
+        await approveSelectedReports([
+            createMock<Report>({reportID: 'report1', type: CONST.REPORT.TYPE.EXPENSE, policyID: 'policy1'}),
+            createMock<Report>({reportID: 'report2', type: CONST.REPORT.TYPE.EXPENSE, policyID: 'policy1'}),
+        ]);
+
+        // Then one request carries both reports
+        expect(queueBulkApproveSelectedReports).toHaveBeenCalledTimes(1);
+        expect(queueBulkApproveSelectedReports).toHaveBeenCalledWith(['report1', 'report2']);
+        expect(approveMoneyRequest).not.toHaveBeenCalled();
+        expect(mockClearSelectedTransactions).toHaveBeenCalledTimes(1);
+    });
+
+    it('approves a single selected report with its own request', async () => {
+        // Given one selected report, when the user selects Approve
+        await approveSelectedReports([createMock<Report>({reportID: 'report1', type: CONST.REPORT.TYPE.EXPENSE, policyID: 'policy1'})]);
+
+        // Then it is approved right away, without the status modal of a bulk action
+        expect(approveMoneyRequest).toHaveBeenCalledTimes(1);
+        expect(queueBulkApproveSelectedReports).not.toHaveBeenCalled();
+    });
+
+    it('approves each report with its own request when a bill is selected', async () => {
+        // Given a selected report and a selected bill, when the user selects Approve
+        await approveSelectedReports([
+            createMock<Report>({reportID: 'report1', type: CONST.REPORT.TYPE.EXPENSE, policyID: 'policy1'}),
+            createMock<Report>({reportID: 'bill1', type: CONST.REPORT.TYPE.BILL, policyID: 'policy1'}),
+        ]);
+
+        // Then nothing is queued in bulk, because the backend would skip the bill
+        expect(approveMoneyRequest).toHaveBeenCalledTimes(2);
+        expect(queueBulkApproveSelectedReports).not.toHaveBeenCalled();
     });
 });
 
