@@ -36,11 +36,14 @@ type BaseWidgetItemProps = WithRequiredSentryLabel & {
     /** The visual variant of the CTA button */
     buttonVariant?: ButtonVariant;
 
+    /** When true, the CTA button shows a loading state and ignores extra presses */
+    isCtaLoading?: boolean;
+
     /** Sentry label for the CTA button, which is pressable on its own inside the row */
     buttonSentryLabel: SentryLabel;
 };
 
-function BaseWidgetItem({icon, title, subtitle, ctaText, onCtaPress, buttonVariant, sentryLabel, buttonSentryLabel}: BaseWidgetItemProps) {
+function BaseWidgetItem({icon, title, subtitle, ctaText, onCtaPress, buttonVariant, sentryLabel, buttonSentryLabel, isCtaLoading}: BaseWidgetItemProps) {
     const styles = useThemeStyles();
     const theme = useTheme();
     const {cardRowHoverInset} = useLayoutSpacing();
@@ -72,6 +75,8 @@ function BaseWidgetItem({icon, title, subtitle, ctaText, onCtaPress, buttonVaria
                         size={CONST.BUTTON_SIZE.SMALL}
                         style={styles.widgetItemButton}
                         variant={buttonVariant}
+                        isLoading={isCtaLoading}
+                        isDisabled={isCtaLoading}
                     >
                         <Button.Text>{ctaText}</Button.Text>
                     </Button>

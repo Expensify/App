@@ -1619,6 +1619,7 @@ const SENTRY_LABEL = {
         TIME_SENSITIVE_ITEM: {
             ACTIVATE_CARD: 'HomePage-TimeSensitiveItem-ActivateCard',
             ADD_BANK_ACCOUNT: 'HomePage-TimeSensitiveItem-AddBankAccount',
+            ADD_BANK_ACCOUNT_ADDRESS: 'HomePage-TimeSensitiveItem-AddBankAccountAddress',
             ADD_DEPOSIT_ACCOUNT: 'HomePage-TimeSensitiveItem-AddDepositAccount',
             ADD_HOME_ADDRESS: 'HomePage-TimeSensitiveItem-AddHomeAddress',
             ADD_PAYMENT_CARD: 'HomePage-TimeSensitiveItem-AddPaymentCard',
@@ -1641,6 +1642,7 @@ const SENTRY_LABEL = {
         TIME_SENSITIVE_ITEM_BUTTON: {
             ACTIVATE_CARD: 'HomePage-TimeSensitiveItemButton-ActivateCard',
             ADD_BANK_ACCOUNT: 'HomePage-TimeSensitiveItemButton-AddBankAccount',
+            ADD_BANK_ACCOUNT_ADDRESS: 'HomePage-TimeSensitiveItemButton-AddBankAccountAddress',
             ADD_DEPOSIT_ACCOUNT: 'HomePage-TimeSensitiveItemButton-AddDepositAccount',
             ADD_HOME_ADDRESS: 'HomePage-TimeSensitiveItemButton-AddHomeAddress',
             ADD_PAYMENT_CARD: 'HomePage-TimeSensitiveItemButton-AddPaymentCard',
