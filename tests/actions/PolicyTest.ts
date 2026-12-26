@@ -4648,7 +4648,7 @@ describe('actions/Policy', () => {
             const buildNextStepNewSpy = jest.spyOn(require('@libs/NextStepUtils'), 'buildOptimisticNextStep').mockReturnValue(optimisticNextStep);
 
             const getAllPolicyReportsSpy = jest.spyOn(ReportUtils, 'getAllPolicyReports');
-            const isExpenseReportSpy = jest.spyOn(ReportUtils, 'isExpenseReport');
+            const isExpenseOrBillReportSpy = jest.spyOn(ReportUtils, 'isExpenseOrBillReport');
             const hasViolationsSpy = jest.spyOn(ReportUtils, 'hasViolations');
 
             const policyID = Policy.generatePolicyID();
@@ -4662,10 +4662,10 @@ describe('actions/Policy', () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, fakePolicy);
             await waitForBatchedUpdates();
 
-            const submittedExpenseReport1 = createMock<Report>({reportID: '100', policyID, statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED});
-            const submittedExpenseReport2 = createMock<Report>({reportID: '101', policyID, statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED});
+            const submittedExpenseReport1 = createMock<Report>({reportID: '100', policyID, type: CONST.REPORT.TYPE.EXPENSE, statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED});
+            const submittedExpenseReport2 = createMock<Report>({reportID: '101', policyID, type: CONST.REPORT.TYPE.EXPENSE, statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED});
             getAllPolicyReportsSpy.mockReturnValue([submittedExpenseReport1, submittedExpenseReport2]);
-            isExpenseReportSpy.mockReturnValue(true);
+            isExpenseOrBillReportSpy.mockReturnValue(true);
             hasViolationsSpy.mockReturnValue(false);
 
             const reportKey1 = `${ONYXKEYS.COLLECTION.REPORT}${submittedExpenseReport1.reportID}` as const;
@@ -4703,8 +4703,146 @@ describe('actions/Policy', () => {
             apiWriteSpy.mockRestore();
             buildNextStepNewSpy.mockRestore();
             getAllPolicyReportsSpy.mockRestore();
-            isExpenseReportSpy.mockRestore();
+            isExpenseOrBillReportSpy.mockRestore();
             hasViolationsSpy.mockRestore();
+        });
+
+        it('should optimistically refresh next steps for submitted bills when disabling and enabling approvals', async () => {
+            // Given a policy with approvals enabled, a submitted bill waiting for approval, and an open bill on the same policy
+            const policyID = Policy.generatePolicyID();
+            const submittedBillID = '300';
+            const openBillID = '301';
+            const waitingToApproveNextStep: ReportNextStep = {
+                messageKey: CONST.NEXT_STEP.MESSAGE_KEY.WAITING_TO_APPROVE,
+                icon: CONST.NEXT_STEP.ICONS.HOURGLASS,
+                actorAccountID: ESH_ACCOUNT_ID,
+            };
+            const fakePolicy: PolicyType = {
+                ...createRandomPolicy(0, CONST.POLICY.TYPE.TEAM),
+                id: policyID,
+                approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
+                approver: ESH_EMAIL,
+                owner: ESH_EMAIL,
+                ownerAccountID: ESH_ACCOUNT_ID,
+            };
+            const submittedBill = createMock<Report>({
+                reportID: submittedBillID,
+                policyID,
+                type: CONST.REPORT.TYPE.BILL,
+                ownerAccountID: ESH_ACCOUNT_ID,
+                managerID: ESH_ACCOUNT_ID,
+                stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                total: -10000,
+                nextStep: waitingToApproveNextStep,
+            });
+            const openBill = createMock<Report>({
+                reportID: openBillID,
+                policyID,
+                type: CONST.REPORT.TYPE.BILL,
+                ownerAccountID: ESH_ACCOUNT_ID,
+                managerID: ESH_ACCOUNT_ID,
+                stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+                total: -5000,
+            });
+            const personalDetailsList = {
+                [ESH_ACCOUNT_ID]: {
+                    accountID: ESH_ACCOUNT_ID,
+                    login: ESH_EMAIL,
+                },
+            };
+
+            const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${policyID}` as const;
+            const submittedBillKey = `${ONYXKEYS.COLLECTION.REPORT}${submittedBillID}` as const;
+            const openBillKey = `${ONYXKEYS.COLLECTION.REPORT}${openBillID}` as const;
+
+            await Onyx.set(ONYXKEYS.SESSION, {email: ESH_EMAIL, accountID: ESH_ACCOUNT_ID});
+            await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, personalDetailsList);
+            await Onyx.set(policyKey, fakePolicy);
+            await Onyx.set(submittedBillKey, submittedBill);
+            await Onyx.set(openBillKey, openBill);
+            await waitForBatchedUpdates();
+
+            const apiWriteSpy = jest.spyOn(APIModule, 'write').mockImplementation(() => Promise.resolve());
+
+            // When the policy owner disables approvals on the policy
+            Policy.setWorkspaceApprovalMode(fakePolicy, ESH_EMAIL, CONST.POLICY.APPROVAL_MODE.OPTIONAL, ESH_ACCOUNT_ID, ESH_EMAIL, false, undefined, {
+                transactionViolations: {},
+                isASAPSubmitBetaEnabled: false,
+                personalDetailsList,
+                personalDetailsByLogins: undefined,
+            });
+            await waitForBatchedUpdates();
+
+            // Then the submitted bill optimistically updates its next step to waiting to pay, and the open bill is untouched
+            const expectedPayNextStep: ReportNextStep = {
+                messageKey: CONST.NEXT_STEP.MESSAGE_KEY.WAITING_TO_PAY,
+                icon: CONST.NEXT_STEP.ICONS.HOURGLASS,
+                actorAccountID: ESH_ACCOUNT_ID,
+            };
+            expect(apiWriteSpy).toHaveBeenCalledWith(
+                WRITE_COMMANDS.DISABLE_POLICY_APPROVALS,
+                expect.anything(),
+                expect.objectContaining({
+                    optimisticData: expect.arrayContaining([
+                        expect.objectContaining({
+                            onyxMethod: Onyx.METHOD.MERGE,
+                            key: submittedBillKey,
+                            value: {nextStep: expectedPayNextStep, pendingFields: {nextStep: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}},
+                        }),
+                    ]),
+                    failureData: expect.arrayContaining([
+                        expect.objectContaining({
+                            onyxMethod: Onyx.METHOD.MERGE,
+                            key: submittedBillKey,
+                            value: {nextStep: waitingToApproveNextStep, pendingFields: {nextStep: null}},
+                        }),
+                    ]),
+                    successData: expect.arrayContaining([
+                        expect.objectContaining({
+                            onyxMethod: Onyx.METHOD.MERGE,
+                            key: submittedBillKey,
+                            value: {pendingFields: {nextStep: null}},
+                        }),
+                    ]),
+                }),
+            );
+            const disableCallArgs = apiWriteSpy.mock.calls.find((call) => call.at(0) === WRITE_COMMANDS.DISABLE_POLICY_APPROVALS);
+            const disableWriteOptions = requireRecord(requireCallArgument(disableCallArgs, 2), 'DISABLE_POLICY_APPROVALS write options');
+            expect(requireRecordArrayProperty(disableWriteOptions, 'optimisticData').some((update) => requireStringProperty(update, 'key') === openBillKey)).toBe(false);
+
+            // When the policy owner enables approvals again on the policy
+            const optionalPolicy: PolicyType = {...fakePolicy, approvalMode: CONST.POLICY.APPROVAL_MODE.OPTIONAL};
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {approvalMode: CONST.POLICY.APPROVAL_MODE.OPTIONAL});
+            await Onyx.merge(submittedBillKey, {nextStep: expectedPayNextStep});
+            await waitForBatchedUpdates();
+            apiWriteSpy.mockClear();
+
+            Policy.setWorkspaceApprovalMode(optionalPolicy, ESH_EMAIL, CONST.POLICY.APPROVAL_MODE.BASIC, ESH_ACCOUNT_ID, ESH_EMAIL, false, undefined, {
+                transactionViolations: {},
+                isASAPSubmitBetaEnabled: false,
+                personalDetailsList,
+                personalDetailsByLogins: {[ESH_EMAIL]: personalDetailsList[ESH_ACCOUNT_ID]},
+            });
+            await waitForBatchedUpdates();
+
+            // Then the submitted bill optimistically updates its next step back to waiting to approve
+            expect(apiWriteSpy).toHaveBeenCalledWith(
+                WRITE_COMMANDS.SET_WORKSPACE_APPROVAL_MODE,
+                expect.anything(),
+                expect.objectContaining({
+                    optimisticData: expect.arrayContaining([
+                        expect.objectContaining({
+                            onyxMethod: Onyx.METHOD.MERGE,
+                            key: submittedBillKey,
+                            value: {nextStep: waitingToApproveNextStep, pendingFields: {nextStep: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}},
+                        }),
+                    ]),
+                }),
+            );
+
+            apiWriteSpy.mockRestore();
         });
 
         it('should skip refreshing next steps while the account betas have not loaded yet', async () => {
@@ -4716,7 +4854,7 @@ describe('actions/Policy', () => {
             const buildNextStepNewSpy = jest.spyOn(require('@libs/NextStepUtils'), 'buildOptimisticNextStep').mockReturnValue(optimisticNextStep);
 
             const getAllPolicyReportsSpy = jest.spyOn(ReportUtils, 'getAllPolicyReports');
-            const isExpenseReportSpy = jest.spyOn(ReportUtils, 'isExpenseReport');
+            const isExpenseOrBillReportSpy = jest.spyOn(ReportUtils, 'isExpenseOrBillReport');
             const hasViolationsSpy = jest.spyOn(ReportUtils, 'hasViolations');
 
             const policyID = Policy.generatePolicyID();
@@ -4730,9 +4868,9 @@ describe('actions/Policy', () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, fakePolicy);
             await waitForBatchedUpdates();
 
-            const submittedExpenseReport = createMock<Report>({reportID: '100', policyID, statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED});
+            const submittedExpenseReport = createMock<Report>({reportID: '100', policyID, type: CONST.REPORT.TYPE.EXPENSE, statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED});
             getAllPolicyReportsSpy.mockReturnValue([submittedExpenseReport]);
-            isExpenseReportSpy.mockReturnValue(true);
+            isExpenseOrBillReportSpy.mockReturnValue(true);
             hasViolationsSpy.mockReturnValue(false);
 
             // Given the caller cannot resolve the beta yet, it passes undefined rather than guessing
@@ -4750,7 +4888,7 @@ describe('actions/Policy', () => {
             apiWriteSpy.mockRestore();
             buildNextStepNewSpy.mockRestore();
             getAllPolicyReportsSpy.mockRestore();
-            isExpenseReportSpy.mockRestore();
+            isExpenseOrBillReportSpy.mockRestore();
             hasViolationsSpy.mockRestore();
         });
 
@@ -4763,7 +4901,7 @@ describe('actions/Policy', () => {
             const buildNextStepNewSpy = jest.spyOn(require('@libs/NextStepUtils'), 'buildOptimisticNextStep').mockReturnValue(optimisticNextStep);
 
             const getAllPolicyReportsSpy = jest.spyOn(ReportUtils, 'getAllPolicyReports');
-            const isExpenseReportSpy = jest.spyOn(ReportUtils, 'isExpenseReport');
+            const isExpenseOrBillReportSpy = jest.spyOn(ReportUtils, 'isExpenseOrBillReport');
             const hasViolationsSpy = jest.spyOn(ReportUtils, 'hasViolations').mockReturnValue(false);
 
             const policyID = Policy.generatePolicyID();
@@ -4777,9 +4915,9 @@ describe('actions/Policy', () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, fakePolicy);
             await waitForBatchedUpdates();
 
-            const submittedReport = createMock<Report>({reportID: '200', policyID, statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED});
+            const submittedReport = createMock<Report>({reportID: '200', policyID, type: CONST.REPORT.TYPE.EXPENSE, statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED});
             getAllPolicyReportsSpy.mockReturnValue([submittedReport]);
-            isExpenseReportSpy.mockReturnValue(true);
+            isExpenseOrBillReportSpy.mockReturnValue(true);
 
             const customAccountID = 999;
             const customEmail = 'custom@example.com';
@@ -4816,7 +4954,7 @@ describe('actions/Policy', () => {
             apiWriteSpy.mockRestore();
             buildNextStepNewSpy.mockRestore();
             getAllPolicyReportsSpy.mockRestore();
-            isExpenseReportSpy.mockRestore();
+            isExpenseOrBillReportSpy.mockRestore();
             hasViolationsSpy.mockRestore();
         });
 
