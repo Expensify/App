@@ -1,3 +1,5 @@
+import MenuItem from '@components/MenuItem';
+
 import useBlockDistanceRequest from '@hooks/useBlockDistanceRequest';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
@@ -9,6 +11,7 @@ import {getDistanceExpenseTypeForPolicy} from '@libs/PolicyDistanceRatesUtils';
 import {getPolicyIDOrDefault} from '@libs/PolicyUtils';
 
 import FABFocusableMenuItem from '@pages/inbox/sidebar/FABPopoverContent/FABFocusableMenuItem';
+import FABMenuItemIcon from '@pages/inbox/sidebar/FABPopoverContent/FABMenuItemIcon';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -57,12 +60,17 @@ function TrackDistanceMenuItem({reportID}: TrackDistanceMenuItemProps) {
         <FABFocusableMenuItem
             sentryLabel={CONST.SENTRY_LABEL.FAB_MENU.TRACK_DISTANCE}
             itemId={ITEM_ID}
-            pressableTestID={CONST.SENTRY_LABEL.FAB_MENU.TRACK_DISTANCE}
-            icon={icons.Location}
-            title={translate('iou.trackDistance')}
+            testID={CONST.SENTRY_LABEL.FAB_MENU.TRACK_DISTANCE}
             onPress={trackDistance}
             shouldPassMenuHidden
-        />
+        >
+            <MenuItem.Leading>
+                <FABMenuItemIcon src={icons.Location} />
+            </MenuItem.Leading>
+            <MenuItem.Content>
+                <MenuItem.Title>{translate('iou.trackDistance')}</MenuItem.Title>
+            </MenuItem.Content>
+        </FABFocusableMenuItem>
     );
 }
 

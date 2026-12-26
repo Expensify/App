@@ -1,3 +1,5 @@
+import MenuItem from '@components/MenuItem';
+
 import useCanOpenTravelDot from '@hooks/useCanOpenTravelDot';
 import useDefaultWorkspaceTravelGuard from '@hooks/useDefaultWorkspaceTravelGuard';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
@@ -9,6 +11,7 @@ import Navigation from '@libs/Navigation/Navigation';
 import {openTravelDotLink, shouldOpenTravelDotLinkWeb} from '@libs/openTravelDotLink';
 
 import FABFocusableMenuItem from '@pages/inbox/sidebar/FABPopoverContent/FABFocusableMenuItem';
+import FABMenuItemIcon from '@pages/inbox/sidebar/FABPopoverContent/FABMenuItemIcon';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -45,18 +48,28 @@ function TravelMenuItem() {
         Navigation.navigate(ROUTES.TRAVEL_MY_TRIPS.getRoute(activePolicy?.id));
     };
 
+    const shouldOpenInNewWindow = isTravelEnabled && shouldOpenTravelDotLinkWeb();
+
     return (
         <FABFocusableMenuItem
             sentryLabel={CONST.SENTRY_LABEL.FAB_MENU.BOOK_TRAVEL}
             itemId={ITEM_ID}
             isVisible={isVisible}
-            pressableTestID={CONST.SENTRY_LABEL.FAB_MENU.BOOK_TRAVEL}
-            icon={icons.Suitcase}
-            title={translate('travel.bookTravel')}
-            iconRight={isTravelEnabled && shouldOpenTravelDotLinkWeb() ? icons.NewWindow : undefined}
-            shouldShowRightIcon={!!(isTravelEnabled && shouldOpenTravelDotLinkWeb())}
+            testID={CONST.SENTRY_LABEL.FAB_MENU.BOOK_TRAVEL}
             onPress={() => interceptAnonymousUser(() => openTravel(), session)}
-        />
+        >
+            <MenuItem.Leading>
+                <FABMenuItemIcon src={icons.Suitcase} />
+            </MenuItem.Leading>
+            <MenuItem.Content>
+                <MenuItem.Title>{translate('travel.bookTravel')}</MenuItem.Title>
+            </MenuItem.Content>
+            {shouldOpenInNewWindow && (
+                <MenuItem.Trailing>
+                    <MenuItem.NewWindowIcon />
+                </MenuItem.Trailing>
+            )}
+        </FABFocusableMenuItem>
     );
 }
 

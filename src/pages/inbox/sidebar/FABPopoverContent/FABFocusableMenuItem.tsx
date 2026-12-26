@@ -1,24 +1,29 @@
-import FocusableMenuItem from '@components/FocusableMenuItem';
-import type {MenuItemProps} from '@components/MenuItem';
+import MenuItem from '@components/MenuItem';
+import Text from '@components/Text';
 
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useStyleUtils from '@hooks/useStyleUtils';
+import useSyncFocus from '@hooks/useSyncFocus';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import variables from '@styles/variables';
 
-import CONST from '@src/CONST';
 import type {QuickActionName} from '@src/types/onyx/QuickAction';
 import type {WithRequiredSentryLabel} from '@src/types/utils/SentryLabel';
+import type WithTestID from '@src/types/utils/TestID';
 
+import type {ComponentRef, PropsWithChildren} from 'react';
+
+import React, {useRef} from 'react';
 import {View} from 'react-native';
 
-import FABMenuIconTile from './FABMenuIconTile';
+import FABMenuItemTileContext from './FABMenuItemTileContext';
 import getFABMenuIconTile from './getFABMenuIconTile';
 import useFABMenuItem from './useFABMenuItem';
 
-type FABFocusableMenuItemProps = Omit<MenuItemProps, 'focused' | 'onFocus' | 'wrapperStyle' | 'shouldCheckActionAllowedOnPress' | 'role' | 'onPress'> &
-    WithRequiredSentryLabel & {
+type FABFocusableMenuItemProps = PropsWithChildren &
+    WithRequiredSentryLabel &
+    WithTestID & {
         itemId: string;
         isVisible?: boolean;
         onPress?: (menuHidden?: Promise<void>) => void | Promise<void>;
@@ -26,75 +31,58 @@ type FABFocusableMenuItemProps = Omit<MenuItemProps, 'focused' | 'onFocus' | 'wr
         /** Whether onPress runs at the press, so it reads Onyx there and not in the menu's hide callback. When the menu has to hide first, onPress gets menuHidden, which resolves once the menu has closed */
         shouldPassMenuHidden?: boolean;
 
+        /** Text above the row naming the section it starts. It sits outside the row, so it isn't pressable and doesn't pick up the hover background */
+        label?: string;
+
         /** Last create action of the user, which picks the tile color of the quick action row */
         quickActionName?: QuickActionName;
     };
 
-function FABFocusableMenuItem({itemId, isVisible = true, onPress, shouldPassMenuHidden, sentryLabel, quickActionName, ...props}: FABFocusableMenuItemProps) {
-    const {itemIndex, isFocused, wrapperStyle, shouldShowIconTiles, setFocusedIndex, onItemPress} = useFABMenuItem(itemId, isVisible);
+/**
+ * A create menu row. It registers with the menu for arrow key focus and runs its press through the menu, so the menu closes first.
+ * The children are the row's cells, with `FABMenuItemIcon` as the icon so it turns into the colored tile when the menu shows tiles.
+ */
+function FABFocusableMenuItem({itemId, isVisible = true, onPress, shouldPassMenuHidden, label, sentryLabel, testID, quickActionName, children}: FABFocusableMenuItemProps) {
+    const {itemIndex, isFocused, shouldShowIconTiles, setFocusedIndex, onItemPress} = useFABMenuItem(itemId, isVisible);
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
+    const rowRef = useRef<ComponentRef<typeof View>>(null);
+
+    // Keyboard focus follows the row the arrow keys highlight
+    useSyncFocus(rowRef, isFocused);
 
     if (!isVisible) {
         return null;
     }
 
-    const {icon} = props;
-    const iconTileStyle = shouldShowIconTiles ? getFABMenuIconTile(itemId, quickActionName) : undefined;
-    // Avatars and icon stacks keep their default rendering, only a single plain icon moves onto the tile.
-    const rowIcon = !!icon && typeof icon !== 'string' && !Array.isArray(icon) ? icon : undefined;
-    const iconTile =
-        iconTileStyle && (iconTileStyle.iconName ?? rowIcon) ? (
-            <FABMenuIconTile
-                tile={iconTileStyle}
-                fallbackIcon={rowIcon}
-            />
-        ) : undefined;
-
-    const menuItem = (
-        <FocusableMenuItem
-            // FABFocusableMenuItemProps is a strict subset of MenuItemProps — spreading forwards all remaining props safely
-
-            {...(props as MenuItemProps)}
-            // The tile takes the place of the regular icon, so the row drops its own icon and centers the tile next to the text
-            {...(iconTile
-                ? {
-                      icon: undefined,
-                      iconWidth: undefined,
-                      iconHeight: undefined,
-                      displayInDefaultIconColor: false,
-                      leftComponent: iconTile,
-                      innerContainerStyle: styles.alignItemsCenter,
-                      // The divider above the row already adds space, so the section label sits closer to it.
-                      // Together with the 17px divider, 6px above and 2px below keep the label section 45px tall, as in the design
-                      labelStyle: [styles.pt1half, StyleUtils.getPaddingBottom(2)],
-                  }
-                : {})}
-            sentryLabel={sentryLabel}
-            focused={isFocused}
-            onFocus={() => setFocusedIndex(itemIndex)}
-            // The row size goes with the wrapper style, which MenuItem applies after its compact popover styles, so the design height holds on every layout
-            wrapperStyle={
-                iconTile
-                    ? [wrapperStyle, StyleUtils.getMinimumHeight(shouldUseNarrowLayout ? variables.optionRowHeight : variables.optionRowHeightCompact), styles.pv0, styles.alignItemsCenter]
-                    : wrapperStyle
-            }
-            shouldCheckActionAllowedOnPress={false}
-            role={CONST.ROLE.BUTTON}
-            onPress={onPress ? () => onItemPress(onPress, {shouldPassMenuHidden}) : undefined}
-        />
-    );
-
-    if (!iconTileStyle?.shouldShowDividerAbove) {
-        return menuItem;
-    }
+    const tile = shouldShowIconTiles ? getFABMenuIconTile(itemId, quickActionName) : undefined;
 
     return (
-        <>
-            <View style={[styles.sectionDividerLine, styles.mh5, styles.mv2]} />
-            {menuItem}
-        </>
+        <FABMenuItemTileContext.Provider value={tile}>
+            {!!tile?.shouldShowDividerAbove && <View style={[styles.sectionDividerLine, styles.mh5, styles.mv2]} />}
+            {!!label && (
+                // The divider above the row already adds space, so with tiles the label sits closer to it.
+                // Together with the 17px divider, 6px above and 2px below keep the label section 45px tall, as in the design
+                // Plain text, since the label sits outside the row, where the MenuItem leaves have no row to read from
+                <View style={[styles.ph5, tile ? [styles.pt1half, StyleUtils.getPaddingBottom(2)] : [styles.pt3, styles.pb2]]}>
+                    <Text style={[styles.sidebarLinkText, styles.optionAlternateText, styles.textLabelSupporting, styles.pre]}>{label}</Text>
+                </View>
+            )}
+            <MenuItem.Root
+                ref={rowRef}
+                onPress={onPress ? () => onItemPress(onPress, {shouldPassMenuHidden}) : undefined}
+                sentryLabel={sentryLabel}
+                testID={testID}
+                isFocused={isFocused}
+                onFocus={() => setFocusedIndex(itemIndex)}
+                // A tile row has the design height on every layout, which goes after the compact popover styles.
+                // Its content is centered in that height, since the compact popover only centers it on wide layouts
+                style={tile && [StyleUtils.getMinimumHeight(shouldUseNarrowLayout ? variables.optionRowHeight : variables.optionRowHeightCompact), styles.pv0, styles.alignItemsCenter]}
+            >
+                <MenuItem.Row>{children}</MenuItem.Row>
+            </MenuItem.Root>
+        </FABMenuItemTileContext.Provider>
     );
 }
 
