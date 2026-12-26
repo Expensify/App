@@ -2383,20 +2383,10 @@ function buildFilterFormValuesFromQuery(
             );
         }
         if (filterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.PAID_STATUS) {
-            const paidStatusValues = filterValues.filter((paidStatus): paidStatus is ValueOf<typeof CONST.SEARCH.PAID_STATUS> => VALID_PAID_STATUSES.has(paidStatus));
-            if (isNegated) {
-                filtersForm[FILTER_KEYS.PAID_STATUS_NOT] = paidStatusValues;
-            } else {
-                filtersForm[FILTER_KEYS.PAID_STATUS] = paidStatusValues;
-            }
+            filtersForm[addNegation(filterKey, isNegated)] = filterValues.filter((status): status is ValueOf<typeof CONST.SEARCH.PAID_STATUS> => VALID_PAID_STATUSES.has(status));
         }
         if (filterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVAL_TYPE) {
-            const approvalTypeValues = filterValues.filter((approvalType): approvalType is ValueOf<typeof CONST.SEARCH.APPROVAL_TYPE> => VALID_APPROVAL_TYPES.has(approvalType));
-            if (isNegated) {
-                filtersForm[FILTER_KEYS.APPROVAL_TYPE_NOT] = approvalTypeValues;
-            } else {
-                filtersForm[FILTER_KEYS.APPROVAL_TYPE] = approvalTypeValues;
-            }
+            filtersForm[addNegation(filterKey, isNegated)] = filterValues.filter((type): type is ValueOf<typeof CONST.SEARCH.APPROVAL_TYPE> => VALID_APPROVAL_TYPES.has(type));
         }
         if (filterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.CARD_ID) {
             filtersForm[addNegation(filterKey, isNegated)] = filterValues.filter((card) => cardList?.[card]);
