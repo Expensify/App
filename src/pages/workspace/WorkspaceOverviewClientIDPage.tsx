@@ -6,6 +6,7 @@ import ScreenWrapper from '@components/ScreenWrapper';
 import Text from '@components/Text';
 import TextInput from '@components/TextInput';
 
+import useAutoFocusInput from '@hooks/useAutoFocusInput';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -29,6 +30,7 @@ type Props = WithPolicyProps;
 
 function WorkspaceOverviewClientIDPage({policy}: Props) {
     const styles = useThemeStyles();
+    const {inputCallbackRef} = useAutoFocusInput();
     const {translate} = useLocalize();
     const [account] = useOnyx(ONYXKEYS.ACCOUNT);
 
@@ -73,7 +75,7 @@ function WorkspaceOverviewClientIDPage({policy}: Props) {
                         defaultValue={policy?.clientID}
                         spellCheck={false}
                         containerStyles={styles.mb4}
-                        autoFocus
+                        ref={inputCallbackRef}
                     />
                 </FormProvider>
             </ScreenWrapper>

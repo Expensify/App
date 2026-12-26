@@ -1,5 +1,6 @@
 import Accessibility from '@libs/Accessibility';
 import ComposerFocusManager from '@libs/ComposerFocusManager';
+import getPlatform from '@libs/getPlatform';
 import {moveSelectionToEnd, scrollToBottom} from '@libs/InputUtils';
 import isWindowReadyToFocus from '@libs/isWindowReadyToFocus';
 import type {PlatformStackNavigationProp} from '@libs/Navigation/PlatformStackNavigation/types';
@@ -28,7 +29,13 @@ type UseAutoFocusInput = {
     cancelAutoFocus: () => void;
 };
 
-export default function useAutoFocusInput(isMultiline = false): UseAutoFocusInput {
+type TransitionNavigation = Pick<PlatformStackNavigationProp<RootNavigatorParamList>, 'addListener'>;
+
+/**
+ * With shouldFocusOnce, autofocus is limited to the screen's first visit, even if the user leaves before focus is ready.
+ * Pass the enclosing stack when it animates the panel independently of the input's screen.
+ */
+export default function useAutoFocusInput(isMultiline = false, shouldFocusOnce = false, transitionNavigation?: TransitionNavigation): UseAutoFocusInput {
     const [isInputInitialized, setIsInputInitialized] = useState(false);
     const [isScreenTransitionEnded, setIsScreenTransitionEnded] = useState(false);
     const [modal] = useOnyx(ONYXKEYS.MODAL);
@@ -42,6 +49,17 @@ export default function useAutoFocusInput(isMultiline = false): UseAutoFocusInpu
     const inputRef = useRef<ComponentRef<typeof TextInput> | null>(null);
     const transitionEndTimeoutRef = useRef<NodeJS.Timeout | null>(null);
     const isAutoFocusCancelledRef = useRef(false);
+    const hasFinishedInitialFocusRef = useRef(false);
+
+    useEffect(() => {
+        if (!shouldFocusOnce) {
+            return;
+        }
+        // Effect cleanup can run while the screen is still active, so only a navigation blur ends the visit.
+        return navigation.addListener('blur', () => {
+            hasFinishedInitialFocusRef.current = true;
+        });
+    }, [navigation, shouldFocusOnce]);
 
     const clearTransitionEndTimeout = () => {
         if (!transitionEndTimeoutRef.current) {
@@ -59,6 +77,7 @@ export default function useAutoFocusInput(isMultiline = false): UseAutoFocusInpu
 
     useEffect(() => {
         if (
+            (shouldFocusOnce && hasFinishedInitialFocusRef.current) ||
             isScreenReaderEnabled ||
             !isScreenTransitionEnded ||
             !isInputInitialized ||
@@ -77,7 +96,12 @@ export default function useAutoFocusInput(isMultiline = false): UseAutoFocusInpu
                 isWindowReadyToFocus().then(() => {
                     // Null-ref claim would block fallbacks on the destination screen.
                     const input = inputRef.current;
-                    if (!input) {
+                    if (!input || (shouldFocusOnce && hasFinishedInitialFocusRef.current)) {
+                        return;
+                    }
+                    // The user may have selected a different field while the screen was opening.
+                    if (shouldFocusOnce && ComposerFocusManager.getActiveInput()) {
+                        hasFinishedInitialFocusRef.current = true;
                         return;
                     }
                     if (shouldSkipAutoFocusDueToExistingFocus()) {
@@ -88,6 +112,9 @@ export default function useAutoFocusInput(isMultiline = false): UseAutoFocusInpu
                     }
                     // Silent no-op (RN-Web TextInput hidden/disabled) leaves AUTO claimed; release so INITIAL/RETURN aren't blocked for 2s.
                     const beforeActive = typeof document !== 'undefined' ? document.activeElement : null;
+                    if (shouldFocusOnce) {
+                        hasFinishedInitialFocusRef.current = true;
+                    }
                     input.focus();
                     if (beforeActive !== null && document.activeElement === beforeActive) {
                         resetCycle();
@@ -100,20 +127,33 @@ export default function useAutoFocusInput(isMultiline = false): UseAutoFocusInpu
         return () => {
             focusTaskHandle.cancel();
         };
-    }, [isScreenReaderEnabled, isMultiline, isScreenTransitionEnded, isInputInitialized, splashScreenState, isPopoverVisible, isInLandscapeMode]);
+    }, [isScreenReaderEnabled, isMultiline, isScreenTransitionEnded, isInputInitialized, splashScreenState, isPopoverVisible, isInLandscapeMode, shouldFocusOnce]);
 
     useFocusEffect(
         useCallback(() => {
+            if (shouldFocusOnce && hasFinishedInitialFocusRef.current) {
+                return;
+            }
             isAutoFocusCancelledRef.current = false;
             setIsScreenTransitionEnded(false);
-            transitionEndTimeoutRef.current = setTimeout(() => {
-                if (isAutoFocusCancelledRef.current) {
+            // On Android a slow screen can accept focus before it can open the keyboard, consuming the only focus attempt.
+            if (!shouldFocusOnce || getPlatform() !== CONST.PLATFORM.ANDROID) {
+                transitionEndTimeoutRef.current = setTimeout(() => {
+                    if (isAutoFocusCancelledRef.current) {
+                        return;
+                    }
+                    setIsScreenTransitionEnded(true);
+                }, CONST.SCREEN_TRANSITION_END_TIMEOUT);
+            }
+
+            // A panel that is already open has no entry animation. Keep the fallback only until an opening starts.
+            const unsubscribeTransitionStart = transitionNavigation?.addListener('transitionStart', (event) => {
+                if (event?.data?.closing) {
                     return;
                 }
-                setIsScreenTransitionEnded(true);
-            }, CONST.SCREEN_TRANSITION_END_TIMEOUT);
-
-            const unsubscribeTransitionEnd = navigation.addListener?.('transitionEnd', (event) => {
+                clearTransitionEndTimeout();
+            });
+            const unsubscribeTransitionEnd = (transitionNavigation ?? navigation).addListener?.('transitionEnd', (event) => {
                 if (event?.data?.closing || isAutoFocusCancelledRef.current) {
                     return;
                 }
@@ -123,11 +163,12 @@ export default function useAutoFocusInput(isMultiline = false): UseAutoFocusInpu
             return () => {
                 setIsScreenTransitionEnded(false);
                 clearTransitionEndTimeout();
+                unsubscribeTransitionStart?.();
                 if (unsubscribeTransitionEnd) {
                     unsubscribeTransitionEnd();
                 }
             };
-        }, [clearTransitionEndTimeout, navigation]),
+        }, [clearTransitionEndTimeout, navigation, shouldFocusOnce, transitionNavigation]),
     );
 
     // Trigger focus when Side Panel transition ends

@@ -1,6 +1,7 @@
 import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
 import SearchNLFilterContent from '@components/Search/FilterComponents/AdvancedFilters/SearchNLFilterContent';
+import TextInput from '@components/TextInput';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
@@ -19,6 +20,10 @@ type ParseResult = {success: true; searchURL: string; humanReadableSummary: stri
 const mockParseExpenseFilters = jest.fn<Promise<ParseResult>, [string, string | undefined]>();
 const mockIsEnterWhileComposition = jest.fn<boolean, []>();
 const mockIsOffline = jest.fn<boolean, []>();
+
+const mockInputCallbackRef = jest.fn();
+
+jest.mock('@hooks/useAutoFocusInput', () => () => ({inputCallbackRef: mockInputCallbackRef}));
 
 jest.mock('@libs/actions/Search', () => ({
     parseExpenseFilters: (nlQuery: string, policyID?: string) => mockParseExpenseFilters(nlQuery, policyID),
@@ -104,6 +109,35 @@ describe('SearchNLFilterContent', () => {
 
     afterEach(() => {
         jest.restoreAllMocks();
+    });
+
+    it('registers the input for deferred focus only on the full-screen filter', () => {
+        // Given the popup should leave focus where it is
+        const onSuccess = jest.fn();
+        const {rerender} = render(<SearchNLFilterContent onSuccess={onSuccess} />);
+        expect(screen.UNSAFE_getByType(TextInput).props.ref).toBeUndefined();
+        expect(screen.UNSAFE_getByType(TextInput).props.autoFocus).not.toBe(true);
+
+        // When the full-screen filter requests focus
+        rerender(
+            <SearchNLFilterContent
+                onSuccess={onSuccess}
+                autoFocus
+            />,
+        );
+
+        // Then the shared hook controls when the input receives focus
+        expect(screen.UNSAFE_getByType(TextInput).props.autoFocus).not.toBe(true);
+        const input = {isFocused: () => false};
+        const registerInput: unknown = screen.UNSAFE_getByType(TextInput).props.ref;
+        const isCallbackRef = (ref: unknown): ref is (node: typeof input | null) => void => typeof ref === 'function';
+        if (!isCallbackRef(registerInput)) {
+            throw new Error('Expected a callback ref for deferred focus');
+        }
+        registerInput(input);
+        expect(mockInputCallbackRef).toHaveBeenLastCalledWith(input);
+        registerInput(null);
+        expect(mockInputCallbackRef).toHaveBeenLastCalledWith(null);
     });
 
     describe('Apply button', () => {

@@ -6,8 +6,8 @@ import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWith
 import ScreenWrapper from '@components/ScreenWrapper';
 import Text from '@components/Text';
 import TextInput from '@components/TextInput';
-import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 
+import useAutoFocusInput from '@hooks/useAutoFocusInput';
 import useLocalize from '@hooks/useLocalize';
 import useReportIDToNameMap from '@hooks/useReportIDToNameMap';
 import useReviewWorkspaceSettingsTaskCompletion from '@hooks/useReviewWorkspaceSettingsTaskCompletion';
@@ -17,12 +17,11 @@ import {updateWorkspaceDescription} from '@libs/actions/Policy/Policy';
 import {addErrorMessage} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import Parser from '@libs/Parser';
-import updateMultilineInputRange from '@libs/updateMultilineInputRange';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
-import React, {useRef, useState} from 'react';
+import React, {useState} from 'react';
 import {Keyboard, View} from 'react-native';
 
 import type {WithPolicyProps} from './withPolicy';
@@ -36,7 +35,7 @@ function WorkspaceOverviewDescriptionPage({policy}: Props) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const getReviewWorkspaceSettingsTaskCompletion = useReviewWorkspaceSettingsTaskCompletion();
-    const isInputInitializedRef = useRef(false);
+    const {inputCallbackRef} = useAutoFocusInput(true);
     const reportIDToName = useReportIDToNameMap();
     const [description, setDescription] = useState(() => Parser.htmlToMarkdown(policy?.description ?? translate('workspace.common.defaultDescription'), {reportIDToName}));
 
@@ -104,17 +103,11 @@ function WorkspaceOverviewDescriptionPage({policy}: Props) {
                                 maxAutoGrowHeight={maxAutoGrowHeight}
                                 value={description}
                                 spellCheck={false}
-                                autoFocus
                                 onChangeText={setDescription}
                                 autoGrowHeight
                                 shouldSubmitForm
                                 type="markdown"
-                                ref={(el: BaseTextInputRef | null): void => {
-                                    if (!isInputInitializedRef.current) {
-                                        updateMultilineInputRange(el);
-                                    }
-                                    isInputInitializedRef.current = true;
-                                }}
+                                ref={inputCallbackRef}
                             />
                         )}
                     </AutoGrowHeightInputContainer>

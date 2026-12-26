@@ -148,6 +148,10 @@ function WorkspaceRoomsPage({route}: WorkspaceRoomsPageProps) {
         openPolicyRoomsPage(policyID, pageNumber, sortBy, roomSort.order, searchValue);
     }, [isFocused, isOffline, pageNumber, policyID, roomSort.order, searchValue, sortBy]);
 
+    const openCreateRoom = () => {
+        Navigation.navigate(ROUTES.WORKSPACE_ROOM_CREATE.getRoute(policyID));
+    };
+
     const loadMoreRooms = () => {
         // The requested page is only bumped once the previous one has landed, so repeated end-reached events while
         // a page is in flight cannot skip a page.
@@ -167,7 +171,7 @@ function WorkspaceRoomsPage({route}: WorkspaceRoomsPageProps) {
                 <Button
                     sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ROOMS.CREATE}
                     variant={CONST.BUTTON_VARIANT.SUCCESS}
-                    onPress={() => Navigation.navigate(ROUTES.WORKSPACE_ROOM_CREATE.getRoute(policyID))}
+                    onPress={openCreateRoom}
                     style={styles.w100}
                 >
                     <Button.Icon src={headerIcons.Plus} />
@@ -190,7 +194,7 @@ function WorkspaceRoomsPage({route}: WorkspaceRoomsPageProps) {
                         <Button
                             sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ROOMS.CREATE}
                             variant={CONST.BUTTON_VARIANT.SUCCESS}
-                            onPress={() => Navigation.navigate(ROUTES.WORKSPACE_ROOM_CREATE.getRoute(policyID))}
+                            onPress={openCreateRoom}
                         >
                             <Button.Icon src={headerIcons.Plus} />
                             <Button.Text>{translate('common.create')}</Button.Text>
