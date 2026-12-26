@@ -13683,6 +13683,21 @@ describe('planDistanceRequest and commitDistanceRequest', () => {
         expect((await getOnyxValue(ONYXKEYS.RAM_ONLY_EXPENSE_ADDED_GROWL_TRANSACTION_IDS))?.[plan.transactionID]).toBe(CONST.SEARCH.DATA_TYPES.EXPENSE);
     });
 
+    it('passes the RNVP collection to getMoneyRequestInformation', async () => {
+        // Given a distance request for one participant and an RNVP collection
+        const recentWaypoints = (await getOnyxValue(ONYXKEYS.NVP_RECENT_WAYPOINTS)) ?? [];
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        const allReportNameValuePairs = {[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}123`]: {private_isArchived: ''}};
+        const getMoneyRequestInformationSpy = jest.spyOn(require<typeof MoneyRequestBuilder>('@libs/actions/IOU/MoneyRequestBuilder'), 'getMoneyRequestInformation');
+
+        // When the distance request is planned with that collection
+        planDistanceRequest({...getDefaultDistanceRequestParams({reportID: '123'}, {amount: 1}, recentWaypoints), allReportNameValuePairs});
+
+        // Then getMoneyRequestInformation gets the same collection, so it doesn't have to read the RNVPs from the Onyx cache
+        expect(getMoneyRequestInformationSpy).toHaveBeenCalledWith(expect.objectContaining({allReportNameValuePairs}));
+        getMoneyRequestInformationSpy.mockRestore();
+    });
+
     it('writes the given current user details as the sender in the expense search snapshot of the planned distance request', async () => {
         // Given an open expense search and a distance request from Rory whose current user details have a display name and avatar
         const expenseQueryJSON = SearchQueryUtils.buildSearchQueryJSON('type:expense');

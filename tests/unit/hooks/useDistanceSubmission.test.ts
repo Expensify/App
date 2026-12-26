@@ -11,7 +11,7 @@ import {commitDistanceRequest, planDistanceRequest} from '@userActions/IOU/Split
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Policy, ReportAction, ReportActions} from '@src/types/onyx';
+import type {Policy, ReportAction, ReportActions, ReportNameValuePairs} from '@src/types/onyx';
 
 import Onyx from 'react-native-onyx';
 
@@ -136,6 +136,21 @@ describe('useDistanceSubmission', () => {
 
         // Then the plan gets the current user details, so search results show the current user as the sender
         expect(mockPlanDistanceRequest).toHaveBeenCalledWith(expect.objectContaining({currentUserPersonalDetails: CURRENT_USER_PERSONAL_DETAILS}));
+    });
+
+    it('plans the distance request with the stored RNVPs', async () => {
+        // Given an RNVP stored in Onyx and a manual distance expense
+        const reportNameValuePairsKey = `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}distance-rnvp` as const;
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        const reportNameValuePairs: ReportNameValuePairs = {private_isArchived: ''};
+        await Onyx.merge(reportNameValuePairsKey, reportNameValuePairs);
+        const distanceTransaction = buildTransaction({iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE_MANUAL});
+
+        // When it is submitted
+        await submit(buildParams({transaction: distanceTransaction, transactions: [distanceTransaction], isManualDistanceRequest: true}));
+
+        // Then the plan gets the RNVP collection, so planDistanceRequest doesn't have to read it from the Onyx cache
+        expect(mockPlanDistanceRequest).toHaveBeenCalledWith(expect.objectContaining({allReportNameValuePairs: expect.objectContaining({[reportNameValuePairsKey]: reportNameValuePairs})}));
     });
 
     it('plans the distance request with the draft transaction saved at the optimistic transaction ID', async () => {

@@ -189,6 +189,9 @@ type CreateDistanceRequestInformation = {
 
     /** The draft transaction at CONST.IOU.OPTIMISTIC_TRANSACTION_ID, merged into the optimistic split transaction of a split distance request. Remove optional when all callers pass it. Tracked in https://github.com/Expensify/App/issues/108339 */
     existingTransactionDraft?: OnyxEntry<OnyxTypes.Transaction>;
+
+    /** All RNVPs, used to find the report to add the expense to and to recalculate its title when the title is a formula. Falls back to the module-level Onyx cache when omitted */
+    allReportNameValuePairs?: OnyxCollection<OnyxTypes.ReportNameValuePairs>;
 };
 
 type DistanceRequestOnyxKeys =
@@ -2250,6 +2253,7 @@ function planDistanceRequest(distanceRequestInformation: CreateDistanceRequestIn
         policyDraft,
         // Callers that don't pass the draft yet still read it from the deprecated Onyx.connect subscription, tracked in https://github.com/Expensify/App/issues/108339
         existingTransactionDraft = getAllTransactionDrafts()[`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_TRANSACTION_ID}`],
+        allReportNameValuePairs,
     } = distanceRequestInformation;
     const {policy, policyCategories, policyTagList, policyRecentlyUsedCategories, policyRecentlyUsedTags} = policyParams;
     const parsedComment = getParsedComment(transactionParams.comment);
@@ -2458,6 +2462,7 @@ function planDistanceRequest(distanceRequestInformation: CreateDistanceRequestIn
             participantChatReportActions: participantChatReportPreviewActions,
             shouldDeferAutoSubmit,
             currentUserPersonalDetails,
+            allReportNameValuePairs,
         });
 
         onyxData = moneyRequestOnyxData;
