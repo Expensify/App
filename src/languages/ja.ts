@@ -5736,6 +5736,11 @@ ${integrationName === CONST.ONBOARDING_ACCOUNTING_MAPPING.other ? 'あなたの'
             inputLabel: '法人納税者番号',
             error: {required: '法的事業体の納税者番号を入力してください。'},
         },
+        travelMembers: {
+            headline: '誰が出張を予約できますか？',
+            subtitle: 'このワークスペースで誰が出張を予約できるかを選択してください。メンバーのページからはいつでも変更できます。',
+            everyone: 'このワークスペースの全員',
+        },
         nudge: {
             airfareManual:
                 'Expensify で直接フライトを予約しても、マイレージプログラムでマイルを獲得できることをご存じでしたか？ 次回からは経費を手動で作成する手間を省き、ぜひ <a href="https://travel.expensify.com">Expensify Travel</a> から予約してください ✈️',
@@ -11760,6 +11765,11 @@ ${reportName}`,
             `${member} さんの承認ワークフローを、${limit} を超えるレポートを転送するように変更しました（以前は ${previousLimit}）。`,
         updatedMemberTravelAccess: ({displayName, canUseTravel}: {displayName: string; canUseTravel: boolean}) =>
             canUseTravel ? `${displayName} さん向けの出張予約を有効にしました` : `${displayName} さんの出張予約をオフにしました`,
+        setUpTravelMemberAccess: ({memberNames}: {memberNames: string}) => `${memberNames} の出張予約をオフにしました`,
+        travelSetupOtherMembers: ({count}: {count: number}) => ({
+            one: 'その他1件',
+            other: `その他 ${count} 人`,
+        }),
         updatedMemberWorkArrangement: ({displayName, newArrangement, oldArrangement}: {displayName: string; newArrangement: string; oldArrangement: string}) =>
             `${displayName}さんの勤務形態を${newArrangement}（以前は${oldArrangement}）に変更しました`,
         updatedDefaultWorkArrangement: ({newArrangement, oldArrangement}: {newArrangement: string; oldArrangement: string}) =>
