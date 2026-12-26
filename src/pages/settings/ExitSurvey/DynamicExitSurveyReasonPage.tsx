@@ -59,7 +59,7 @@ function DynamicExitSurveyReasonPage() {
     const {windowHeight} = useWindowDimensions();
     const {contentHeaderHeight} = useContentHeaderHeight();
     const {inputCallbackRef} = useAutoFocusInput(true);
-    const {switchToClassic, isSwitchingToClassic} = useSwitchToClassic({shouldDismissModal: true});
+    const {switchToClassic, canSwitchToClassic, isSwitchingToClassic} = useSwitchToClassic({shouldDismissModal: true});
 
     // Device safe area top and bottom insets.
     // When the keyboard is shown, the bottom inset doesn't affect the height, so we take it out from the calculation.
@@ -87,7 +87,7 @@ function DynamicExitSurveyReasonPage() {
         }
         switchToClassic(draftResponse);
     };
-    useKeyboardShortcut(CONST.KEYBOARD_SHORTCUTS.CTRL_ENTER, submitAndSwitchToClassic, {isActive: !isOffline && !isSwitchingToClassic});
+    useKeyboardShortcut(CONST.KEYBOARD_SHORTCUTS.CTRL_ENTER, submitAndSwitchToClassic, {isActive: !isOffline && canSwitchToClassic && !isSwitchingToClassic});
 
     const formTopMarginsStyle = styles.mt3;
     const baseResponseInputContainerStyle = styles.mt3;
@@ -161,6 +161,7 @@ function DynamicExitSurveyReasonPage() {
                     size={CONST.BUTTON_SIZE.LARGE}
                     onPress={submitAndSwitchToClassic}
                     isLoading={isSwitchingToClassic}
+                    isDisabled={!canSwitchToClassic}
                 >
                     <Button.Text>{translate('exitSurvey.goToExpensifyClassic')}</Button.Text>
                 </ButtonDisabledWhenOffline>

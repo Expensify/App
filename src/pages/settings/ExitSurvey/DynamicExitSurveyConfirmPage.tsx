@@ -42,7 +42,7 @@ function DynamicExitSurveyConfirmPage() {
     const {isOffline} = useNetwork();
     const styles = useThemeStyles();
     const illustrations = useMemoizedLazyIllustrations(['MushroomTopHat']);
-    const {switchToClassic, isSwitchingToClassic} = useSwitchToClassic({shouldDismissModal: true});
+    const {switchToClassic, canSwitchToClassic, isSwitchingToClassic} = useSwitchToClassic({shouldDismissModal: true});
     const [tryNewDot] = useOnyx(ONYXKEYS.NVP_TRY_NEW_DOT);
     const [exitSurveyResponse] = useOnyx(ONYXKEYS.FORMS.EXIT_SURVEY_RESPONSE_FORM, {
         selector: exitResponseSelector,
@@ -95,6 +95,7 @@ function DynamicExitSurveyConfirmPage() {
                     sentryLabel={CONST.SENTRY_LABEL.SETTINGS_EXIT_SURVEY.GO_TO_CLASSIC}
                     onPress={() => switchToClassic(exitSurveyResponse)}
                     isLoading={isSwitchingToClassic}
+                    isDisabled={!canSwitchToClassic}
                 >
                     <Button.KeyboardShortcut />
                     <Button.Text>{translate(shouldShowQuickTips ? 'exitSurvey.takeMeToExpensifyClassic' : 'exitSurvey.goToExpensifyClassic')}</Button.Text>

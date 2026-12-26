@@ -5,12 +5,16 @@ import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import useSwitchToClassic from '@hooks/useSwitchToClassic';
 
+import {resetExitSurveyForm} from '@libs/actions/ExitSurvey';
 import {maskOnyxState, readOnyxState, saveOnyxStateFile} from '@libs/ExportOnyxState';
+import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
+import Navigation from '@libs/Navigation/Navigation';
 
 import TroubleshootPage from '@pages/settings/Troubleshoot/TroubleshootPage';
 
 import type CONFIG from '@src/CONFIG';
 import ONYXKEYS from '@src/ONYXKEYS';
+import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type {TryNewDot} from '@src/types/onyx';
 
 import {subDays} from 'date-fns';
@@ -134,7 +138,7 @@ const exportedState = {test: {value: 1}};
 const maskedState = {test: {value: 0}};
 
 function arrangeSwitchToClassic(isSwitchingToClassic: boolean) {
-    jest.mocked(useSwitchToClassic).mockReturnValue({switchToClassic: mockSwitchToClassic, isSwitchingToClassic});
+    jest.mocked(useSwitchToClassic).mockReturnValue({switchToClassic: mockSwitchToClassic, canSwitchToClassic: true, isSwitchingToClassic});
 }
 
 describe('TroubleshootPage Onyx export', () => {
@@ -346,5 +350,69 @@ describe('TroubleshootPage switch to Classic', () => {
 
         // Then the user can't send another one
         expect(screen.getByRole('button', {name: goToClassicButtonName})).toBeDisabled();
+    });
+});
+
+describe('TroubleshootPage switch to Classic after a cache reset on web', () => {
+    let tryNewDot: TryNewDot | undefined;
+    let isLoadingApp: boolean;
+
+    beforeEach(() => {
+        mockIsHybridApp = false;
+        arrangeSwitchToClassic(false);
+        tryNewDot = undefined;
+        isLoadingApp = true;
+        jest.mocked(useConfirmModal).mockReturnValue(createMock<ReturnType<typeof useConfirmModal>>({showConfirmModal: mockShowConfirmModal}));
+        jest.mocked(resetExitSurveyForm).mockImplementation((callback) => callback());
+        jest.mocked(useOnyx).mockImplementation((key) => {
+            switch (key) {
+                case ONYXKEYS.NVP_TRY_NEW_DOT:
+                    return [tryNewDot, {status: 'loaded'}];
+                case ONYXKEYS.IS_LOADING_APP:
+                    return [isLoadingApp, {status: 'loaded'}];
+                default:
+                    return [undefined, {status: 'loaded'}];
+            }
+        });
+    });
+
+    afterEach(() => {
+        mockIsHybridApp = true;
+        jest.clearAllMocks();
+    });
+
+    it('disables the entry while the cleared NVP is still loading', () => {
+        // Given the NVP cleared by the reset and OpenApp still loading
+        render(React.createElement(TroubleshootPage));
+
+        // Then the entry cannot be pressed, so no survey page is chosen from unresolved data
+        expect(screen.getByRole('button', {name: goToClassicButtonName})).toBeDisabled();
+    });
+
+    it('opens the reason page once OpenApp restores a New Expensify user', () => {
+        // Given the entry rendered while the NVP is unresolved
+        const {rerender} = render(React.createElement(TroubleshootPage));
+
+        // When OpenApp returns dismissed: false and the user taps the entry
+        tryNewDot = createMock<TryNewDot>({classicRedirect: {dismissed: false}});
+        isLoadingApp = false;
+        rerender(React.createElement(TroubleshootPage));
+        expect(screen.getByRole('button', {name: goToClassicButtonName})).toBeEnabled();
+        fireEvent.press(screen.getByRole('button', {name: goToClassicButtonName}), PRESS_EVENT);
+
+        // Then the reason page, which has "Go back just once", opens
+        expect(createDynamicRoute).toHaveBeenCalledWith(DYNAMIC_ROUTES.EXIT_SURVEY_REASON.path);
+        expect(Navigation.navigate).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the entry enabled when OpenApp finishes without an NVP', () => {
+        // Given a Classic user whose NVP is absent after loading
+        isLoadingApp = false;
+        render(React.createElement(TroubleshootPage));
+
+        // Then the entry works and opens the quick-tips confirm page
+        fireEvent.press(screen.getByRole('button', {name: goToClassicButtonName}), PRESS_EVENT);
+        expect(createDynamicRoute).toHaveBeenCalledWith(DYNAMIC_ROUTES.EXIT_SURVEY_CONFIRM.path);
+        expect(Navigation.navigate).toHaveBeenCalledTimes(1);
     });
 });

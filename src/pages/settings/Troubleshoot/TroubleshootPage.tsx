@@ -136,8 +136,9 @@ function TroubleshootPage() {
     const surveyCompletedWithinLastMonth = getSurveyCompletedWithinLastMonth();
 
     const shouldShowClassicRedirect = !shouldHideOldAppRedirect(tryNewDot, isLoadingTryNewDot, CONFIG.IS_HYBRID_APP, isDevelopment);
+    // The survey page is chosen from the NVP, which is missing after a cache reset until OpenApp returns it.
     // If the exit survey was completed recently, Classic opens only after the server saves the switch, which can't happen offline
-    const isClassicRedirectDisabled = !CONFIG.IS_HYBRID_APP && (isSwitchingToClassic || (isOffline && surveyCompletedWithinLastMonth));
+    const isClassicRedirectDisabled = !CONFIG.IS_HYBRID_APP && (isSwitchingToClassic || isLoadingTryNewDot || (isOffline && surveyCompletedWithinLastMonth));
 
     const goToClassic = () => {
         if (CONFIG.IS_HYBRID_APP) {
