@@ -503,7 +503,7 @@ function validateImageForCorruption(file: FileObject): Promise<{width: number; h
                 if (size.height <= 0 || size.width <= 0) {
                     return reject(new Error('Error reading file: The file is corrupted'));
                 }
-                resolve();
+                resolve(size);
             })
             .catch(() => {
                 return reject(new Error('Error reading file: The file is corrupted'));
