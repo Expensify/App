@@ -1,8 +1,10 @@
 import type ReanimatedModalProps from '@components/Modal/ReanimatedModal/types';
 import type {ContainerProps} from '@components/Modal/ReanimatedModal/types';
-import {easing, getModalInAnimationStyle, getModalOutAnimation} from '@components/Modal/ReanimatedModal/utils';
+import {getModalInAnimationStyle, getModalOutAnimation} from '@components/Modal/ReanimatedModal/utils';
 
 import useThemeStyles from '@hooks/useThemeStyles';
+
+import {easing} from '@libs/Animation/easing';
 
 import CONST from '@src/CONST';
 

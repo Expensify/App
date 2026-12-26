@@ -18,9 +18,6 @@ type TextSelectorModalProps = {
 
     shouldShowTooltips?: boolean;
 
-    /** Whether to clear the input value when the modal closes */
-    shouldClearOnClose?: boolean;
-
     /** The ID used to uniquely identify the input in a Form */
     inputID: string;
 

@@ -1,6 +1,6 @@
 import CompactMenuContext from '@components/CompactMenuContext';
 import FocusTrapForModal from '@components/FocusTrap/FocusTrapForModal';
-import type BaseModalProps from '@components/Modal/types';
+import type PopoverProps from '@components/Popover/types';
 import {useRootMeta, useRootVisibility} from '@components/PopoverMenu/v2/root/RootContext';
 import type {ActiveAnchor} from '@components/PopoverMenu/v2/root/RootContext';
 import PopoverWithMeasuredContent from '@components/PopoverWithMeasuredContent';
@@ -33,8 +33,7 @@ type BasePopoverProps = {
     onLayout?: (e: LayoutChangeEvent) => void;
     onModalShow?: () => void;
     onModalHide?: () => void;
-    restoreFocusType?: BaseModalProps['restoreFocusType'];
-    testID?: string;
+    restoreFocusType?: PopoverProps['restoreFocusType'];
 };
 
 type BaseContentProps = BasePopoverProps & {
@@ -73,7 +72,6 @@ function BaseContentInner({
     onModalShow,
     onModalHide,
     restoreFocusType,
-    testID,
     maxHeightStyle,
     shouldWrapModalChildrenInScrollViewIfBottomDockedInLandscapeMode = true,
     activeAnchor,
@@ -101,7 +99,6 @@ function BaseContentInner({
             restoreFocusType={restoreFocusType}
             innerContainerStyle={innerContainerStyle ?? styles.pv0}
             shouldWrapModalChildrenInScrollViewIfBottomDockedInLandscapeMode={shouldWrapModalChildrenInScrollViewIfBottomDockedInLandscapeMode}
-            testID={testID}
         >
             <FocusTrapForModal
                 active={isVisible}

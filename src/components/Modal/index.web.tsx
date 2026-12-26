@@ -2,6 +2,7 @@ import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
 
+import type {AnimationProps} from '@libs/Animation/types';
 import StatusBar from '@libs/StatusBar';
 
 import CONST from '@src/CONST';
@@ -13,8 +14,6 @@ import type BaseModalProps from './types';
 import BaseModal from './BaseModal';
 import useSyncModalWithHistory from './useSyncModalWithHistory';
 
-type WebModalAnimation = Pick<BaseModalProps, 'animationIn' | 'animationOut' | 'animationInTiming' | 'animationOutTiming'>;
-
 const CENTERED_MODAL_TYPES = new Set<BaseModalProps['type']>([
     CONST.MODAL.MODAL_TYPE.CONFIRM,
     CONST.MODAL.MODAL_TYPE.CENTERED,
@@ -24,7 +23,7 @@ const CENTERED_MODAL_TYPES = new Set<BaseModalProps['type']>([
 ]);
 
 // Faster timing and slide-and-fade are desktop-only; narrow web keeps the full-slide baseline at the original 300/200 timing.
-function getWebModalAnimation(type: BaseModalProps['type'], isSmallScreenWidth: boolean): WebModalAnimation {
+function getWebModalAnimation(type: BaseModalProps['type'], isSmallScreenWidth: boolean): AnimationProps {
     const isRightDocked = type === CONST.MODAL.MODAL_TYPE.RIGHT_DOCKED;
     const isCentered = CENTERED_MODAL_TYPES.has(type);
     if (!isRightDocked && !isCentered) {
@@ -51,7 +50,7 @@ function getWebModalAnimation(type: BaseModalProps['type'], isSmallScreenWidth: 
     };
 }
 
-function Modal({fullscreen = true, onModalHide = () => {}, type, onModalShow = () => {}, children, shouldHandleNavigationBack, ...rest}: BaseModalProps) {
+function Modal({onModalHide = () => {}, type, onModalShow = () => {}, children, shouldHandleNavigationBack, ...rest}: BaseModalProps) {
     const theme = useTheme();
     const StyleUtils = useStyleUtils();
     // We gate the web animation on raw screen width (desktop vs mobile web) rather than shouldUseNarrowLayout,
@@ -64,10 +63,6 @@ function Modal({fullscreen = true, onModalHide = () => {}, type, onModalShow = (
     const defaultStatusBarColor = theme.appBG;
 
     const setStatusBarColor = (color = defaultStatusBarColor) => {
-        if (!fullscreen) {
-            return;
-        }
-
         StatusBar.setBackgroundColor(color);
     };
 
@@ -108,7 +103,6 @@ function Modal({fullscreen = true, onModalHide = () => {}, type, onModalShow = (
             onModalWillShow={onModalWillShow}
             onModalWillHide={onModalWillHide}
             avoidKeyboard={false}
-            fullscreen={fullscreen}
             type={type}
         >
             {children}

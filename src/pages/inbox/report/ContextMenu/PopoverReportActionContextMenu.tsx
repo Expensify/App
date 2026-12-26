@@ -469,7 +469,6 @@ function PopoverReportActionContextMenu({ref}: PopoverReportActionContextMenuPro
                 animationIn="fadeIn"
                 disableAnimation={false}
                 shouldSetModalVisibility={false}
-                fullscreen
                 withoutOverlay={isWithoutOverlay}
                 anchorDimensions={contextMenuDimensions.current}
                 anchorRef={anchorRef}

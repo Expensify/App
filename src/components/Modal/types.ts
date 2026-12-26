@@ -1,28 +1,20 @@
+import type {PopoverAnchorPosition} from '@components/Popover/types';
+
+import type {AnimationProps} from '@libs/Animation/types';
 import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
 
 import type CONST from '@src/CONST';
 
-import type {FocusTrapProps} from 'focus-trap-react';
-import type {ComponentRef, ForwardedRef} from 'react';
-import type {View, ViewStyle} from 'react-native';
+import type {ReactNode} from 'react';
+import type {ViewStyle} from 'react-native';
 import type {ValueOf} from 'type-fest';
 
-import type ReanimatedModalProps from './ReanimatedModal/types';
-import type {SwipeDirection} from './ReanimatedModal/types';
+import type {ModalFocusProps, SwipeDirection} from './ReanimatedModal/types';
 
-type FocusTrapOptions = Exclude<FocusTrapProps['focusTrapOptions'], undefined>;
-
-type PopoverAnchorPosition = {
-    top?: number;
-    right?: number;
-    bottom?: number;
-    left?: number;
-};
-
-type BaseModalProps = Partial<ReanimatedModalProps> &
-    ForwardedFSClassProps & {
-        /** Decides whether the modal should cover fullscreen. FullScreen modal has backdrop */
-        fullscreen?: boolean;
+type BaseModalProps = ForwardedFSClassProps &
+    AnimationProps &
+    ModalFocusProps & {
+        children?: ReactNode;
 
         /** Should we announce the Modal visibility changes? */
         shouldSetModalVisibility?: boolean;
@@ -42,6 +34,9 @@ type BaseModalProps = Partial<ReanimatedModalProps> &
         /** State that determines whether to display the modal or not */
         isVisible: boolean;
 
+        onModalWillShow?: () => void;
+        onModalWillHide?: () => void;
+
         /** Callback method fired when the modal is hidden */
         onModalHide?: () => void;
 
@@ -56,12 +51,6 @@ type BaseModalProps = Partial<ReanimatedModalProps> &
         /** Styles for the outer most view wrapper */
         outerStyle?: ViewStyle;
 
-        /** Whether the modal should go under the system statusbar */
-        statusBarTranslucent?: boolean;
-
-        /** Whether the modal should go under the system navigation bar */
-        navigationBarTranslucent?: boolean;
-
         avoidKeyboard?: boolean;
 
         /** Modal container styles  */
@@ -75,29 +64,14 @@ type BaseModalProps = Partial<ReanimatedModalProps> &
 
         modalId?: number;
 
-        /**
-         * Whether the modal should enable the new focus manager.
-         * We are attempting to migrate to a new refocus manager, adding this property for gradual migration.
-         * */
-        shouldEnableNewFocusManagement?: boolean;
-
         /** How to re-focus after the modal is dismissed */
         restoreFocusType?: ValueOf<typeof CONST.MODAL.RESTORE_FOCUS_TYPE>;
 
         /** Should we apply padding style in modal itself. If this value is false, we will handle it in ScreenWrapper */
         shouldUseModalPaddingStyle?: boolean;
 
-        /** After swipe more than threshold modal will close */
-        swipeThreshold?: number;
-
         swipeDirection?: SwipeDirection;
-        initialFocus?: FocusTrapOptions['initialFocus'];
-
-        /** Whether to prevent the focus trap from scrolling the element into view. */
-        shouldPreventScrollOnFocus?: boolean;
-
-        /** Web only. Defaults to true, so a click outside or Escape releases focus. Pass false for a modal that ignores both. */
-        shouldDeactivateFocusTrapOnOutsideInteraction?: boolean;
+        shouldIgnoreBackHandlerDuringTransition?: boolean;
 
         /**
          * Temporary flag to disable safe area bottom spacing in modals and to allow edge-to-edge content.
@@ -107,17 +81,9 @@ type BaseModalProps = Partial<ReanimatedModalProps> &
         enableEdgeToEdgeBottomSafeAreaPadding?: boolean;
 
         /**
-         * Whether the modal should apply the Side Panel offset.
-         * This is used to adjust the modal position when the Side Panel is open.
-         */
-        shouldApplySidePanelOffset?: boolean;
-
-        /**
          * Disables the bottom safe area padding in the modal. Used in for scrollable FeatureTrainingModal.
          */
         shouldDisableBottomSafeAreaPadding?: boolean;
-
-        ref?: ForwardedRef<ComponentRef<typeof View>>;
 
         /**
          * Whether the modal should display under the side panel.
@@ -153,4 +119,3 @@ type BaseModalProps = Partial<ReanimatedModalProps> &
     };
 
 export default BaseModalProps;
-export type {PopoverAnchorPosition, FocusTrapOptions};
