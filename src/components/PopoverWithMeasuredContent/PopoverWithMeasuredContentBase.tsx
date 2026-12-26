@@ -1,24 +1,24 @@
 import * as ActionSheetAwareScrollView from '@components/ActionSheetAwareScrollView';
 import type {PopoverAnchorPosition} from '@components/Modal/types';
 import Popover from '@components/Popover';
-import ScreenWrapperOfflineIndicatorContext from '@components/ScreenWrapper/ScreenWrapperOfflineIndicatorContext';
 
 import usePrevious from '@hooks/usePrevious';
-import useThemeStyles from '@hooks/useThemeStyles';
 import useWindowDimensions from '@hooks/useWindowDimensions';
 
 import ComposerFocusManager from '@libs/ComposerFocusManager';
+import isWithinOnePixel from '@libs/isWithinOnePixel';
 import PopoverWithMeasuredContentUtils from '@libs/PopoverWithMeasuredContentUtils';
 
 import CONST from '@src/CONST';
+import type {Dimensions} from '@src/types/utils/Layout';
 
 import type {LayoutChangeEvent} from 'react-native';
 
-import {deepEqual} from 'fast-equals';
 import React, {useEffect, useState} from 'react';
-import {View} from 'react-native';
 
 import type PopoverWithMeasuredContentProps from './types';
+
+import MeasuredContent from './MeasuredContent';
 
 /**
  * This is a convenient wrapper around the regular Popover component that allows us to use a more sophisticated
@@ -54,31 +54,28 @@ function PopoverWithMeasuredContentBase({
     shouldHandleNavigationBack = false,
     shouldEnableNewFocusManagement,
     shouldMeasureAnchorPositionFromTop = false,
-    shouldSkipRemeasurement = false,
     windowMargin = 0,
     ...props
 }: PopoverWithMeasuredContentProps) {
     const {currentActionSheetState} = ActionSheetAwareScrollView.useActionSheetAwareScrollViewState();
     const {transitionActionSheetState} = ActionSheetAwareScrollView.useActionSheetAwareScrollViewActions();
-    const styles = useThemeStyles();
     const {windowWidth, windowHeight} = useWindowDimensions();
-    const [popoverWidth, setPopoverWidth] = useState(popoverDimensions.width);
-    const [popoverHeight, setPopoverHeight] = useState(popoverDimensions.height);
-    const [isContentMeasured, setIsContentMeasured] = useState(popoverWidth > 0 && popoverHeight > 0);
     const prevIsVisible = usePrevious(isVisible);
-    const prevAnchorPosition = usePrevious(anchorPosition);
-    const prevWindowDimensions = usePrevious({windowWidth, windowHeight});
-
-    const hasStaticDimensions = popoverDimensions.width > 0 && popoverDimensions.height > 0;
     const modalId = ComposerFocusManager.getId();
 
-    // Static dimensions skip `onLayout`, so sync size changes from the prop.
-    if (hasStaticDimensions && popoverWidth !== popoverDimensions.width) {
-        setPopoverWidth(popoverDimensions.width);
+    const hasStaticDimensions = popoverDimensions.width > 0 && popoverDimensions.height > 0;
+    const [measuredSize, setMeasuredSize] = useState<Dimensions>();
+    const [wasVisible, setWasVisible] = useState(isVisible);
+    if (isVisible !== wasVisible) {
+        setWasVisible(isVisible);
+        // Clearing the size on closing would move the popover during its closing animation.
+        if (isVisible) {
+            setMeasuredSize(undefined);
+        }
     }
-    if (hasStaticDimensions && popoverHeight !== popoverDimensions.height) {
-        setPopoverHeight(popoverDimensions.height);
-    }
+
+    const shouldMeasure = !hasStaticDimensions && !measuredSize;
+    const {width: popoverWidth, height: popoverHeight} = hasStaticDimensions || !measuredSize ? popoverDimensions : measuredSize;
 
     useEffect(() => {
         if (prevIsVisible || !isVisible || !shouldEnableNewFocusManagement) {
@@ -87,36 +84,23 @@ function PopoverWithMeasuredContentBase({
         ComposerFocusManager.saveFocusState(modalId);
     }, [isVisible, shouldEnableNewFocusManagement, prevIsVisible, modalId]);
 
-    if (!prevIsVisible && isVisible && isContentMeasured && !shouldSkipRemeasurement) {
-        // Check if anything significant changed that would require re-measurement
-        const hasAnchorPositionChanged = !deepEqual(prevAnchorPosition, anchorPosition);
-        const hasWindowSizeChanged = !deepEqual(prevWindowDimensions, {windowWidth, windowHeight});
-
-        // Only reset if:
-        // 1. We don't have static dimensions, OR
-        // 2. The anchor position changed significantly, OR
-        // 3. The window size changed significantly
-        if (!hasStaticDimensions || hasAnchorPositionChanged || hasWindowSizeChanged) {
-            setIsContentMeasured(false);
+    const storeSize = ({width, height}: Dimensions) => {
+        if (hasStaticDimensions) {
+            return;
         }
-    }
+        // Empty content measures 0, so the popover keeps its current size.
+        const newSize = {width: width || popoverWidth, height: height || popoverHeight};
+        if (measuredSize && isWithinOnePixel(newSize.width, popoverWidth) && isWithinOnePixel(newSize.height, popoverHeight)) {
+            return;
+        }
+        setMeasuredSize(newSize);
+    };
 
-    /**
-     * Measure the size of the popover's content.
-     */
-    const measurePopover = ({nativeEvent}: LayoutChangeEvent) => {
+    const updateMeasuredSize = ({nativeEvent}: LayoutChangeEvent) => {
         const {width, height} = nativeEvent.layout;
-        if (width !== 0 && !hasStaticDimensions) {
-            setPopoverWidth(width);
-        }
-        if (height !== 0 && !hasStaticDimensions) {
-            setPopoverHeight(height);
-        }
-        setIsContentMeasured(true);
+        storeSize({width, height});
 
-        // it handles the case when `measurePopover` is called with values like: 192, 192.00003051757812, 192
-        // if we update it, then animation in `ActionSheetAwareScrollView` may be re-running
-        // and we'll see out-of-sync and junky animation
+        // Heights like 192 and 192.00003 count as the same, because an update would restart the `ActionSheetAwareScrollView` animation.
         if (currentActionSheetState.get().current.payload?.popoverHeight !== Math.floor(height) && height !== 0) {
             transitionActionSheetState({
                 type: ActionSheetAwareScrollView.Actions.MEASURE_POPOVER,
@@ -202,9 +186,10 @@ function PopoverWithMeasuredContentBase({
         const maxBottom = windowHeight - popoverHeight - windowMargin;
         result.bottom = windowMargin > 0 ? Math.min(Math.max(bottom, windowMargin), Math.max(maxBottom, windowMargin)) : Math.min(bottom, maxBottom);
     }
-    const shiftedAnchorPosition: PopoverAnchorPosition = result;
+    // The content is measured in the window's corner, because near the right edge it would wrap.
+    const shiftedAnchorPosition: PopoverAnchorPosition = shouldMeasure ? {left: 0, top: 0} : result;
 
-    return isContentMeasured ? (
+    return (
         <Popover
             shouldHandleNavigationBack={shouldHandleNavigationBack}
             popoverDimensions={{height: popoverHeight, width: popoverWidth}}
@@ -222,21 +207,14 @@ function PopoverWithMeasuredContentBase({
             {...props}
             anchorPosition={shiftedAnchorPosition}
         >
-            <View onLayout={measurePopover}>{(isVisible || prevIsVisible) && children}</View>
+            <MeasuredContent
+                shouldMeasure={shouldMeasure}
+                onMeasure={storeSize}
+                onLayout={updateMeasuredSize}
+            >
+                {(isVisible || prevIsVisible) && children}
+            </MeasuredContent>
         </Popover>
-    ) : (
-        /*
-      This is an invisible view used to measure the size of the popover,
-      before it ever needs to be displayed.
-      We do this because we need to know its dimensions in order to correctly animate the popover,
-      but we can't measure its dimensions without first rendering it.
-  */
-        <View
-            style={styles.invisiblePopover}
-            onLayout={measurePopover}
-        >
-            <ScreenWrapperOfflineIndicatorContext.Provider value={{}}>{children}</ScreenWrapperOfflineIndicatorContext.Provider>
-        </View>
     );
 }
 

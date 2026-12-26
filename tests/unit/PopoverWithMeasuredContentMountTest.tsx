@@ -1,0 +1,196 @@
+import {fireEvent, render, screen} from '@testing-library/react-native';
+
+import type {PopoverAnchorPosition} from '@components/Modal/types';
+import PopoverWithMeasuredContentBase from '@components/PopoverWithMeasuredContent/PopoverWithMeasuredContentBase';
+
+import CONST from '@src/CONST';
+
+import type {ComponentRef, ReactNode} from 'react';
+
+import React, {createRef, useEffect} from 'react';
+import {View} from 'react-native';
+
+const mockWindowDimensions = {windowWidth: 1000, windowHeight: 600};
+const ANCHOR = {horizontal: 500, vertical: 500};
+const CONTENT_TEST_ID = 'popover-content';
+
+const mockPositions: PopoverAnchorPosition[] = [];
+const onContentMount = jest.fn();
+
+jest.mock('@hooks/useWindowDimensions', () => () => mockWindowDimensions);
+
+// Shows its children only while visible, like the real popover, and records the position of each commit
+jest.mock('@components/Popover', () => {
+    const {useLayoutEffect} = jest.requireActual<typeof React>('react');
+    function MockPopover({isVisible, anchorPosition, children}: {isVisible: boolean; anchorPosition: PopoverAnchorPosition; children: ReactNode}) {
+        useLayoutEffect(() => {
+            mockPositions.push(anchorPosition);
+        });
+        return isVisible ? children : null;
+    }
+    return MockPopover;
+});
+
+function Content() {
+    useEffect(() => {
+        onContentMount();
+    }, []);
+    return <View testID={CONTENT_TEST_ID} />;
+}
+
+/** The popover's bottom right corner sits on the anchor */
+function buildPopover(isVisible: boolean) {
+    return (
+        <PopoverWithMeasuredContentBase
+            isVisible={isVisible}
+            onClose={() => {}}
+            anchorRef={createRef<ComponentRef<typeof View>>()}
+            anchorPosition={ANCHOR}
+            anchorAlignment={{horizontal: CONST.MODAL.ANCHOR_ORIGIN_HORIZONTAL.RIGHT, vertical: CONST.MODAL.ANCHOR_ORIGIN_VERTICAL.BOTTOM}}
+        >
+            <Content />
+        </PopoverWithMeasuredContentBase>
+    );
+}
+
+/** The event bubbles up to the view that measures the content */
+function layOutContent(width: number, height: number) {
+    const content = screen.queryByTestId(CONTENT_TEST_ID, {includeHiddenElements: true});
+    if (!content) {
+        return;
+    }
+    fireEvent(content, 'layout', {nativeEvent: {layout: {x: 0, y: 0, width, height}}});
+}
+
+function getViewPrototype() {
+    const viewPrototype: unknown = View.prototype;
+    if (!viewPrototype || typeof viewPrototype !== 'object') {
+        throw new Error('View is not mocked as a class');
+    }
+    return viewPrototype;
+}
+
+/** Sets the size that can be read from a view before any layout event */
+function mockElementSize(width: number, height: number) {
+    const viewPrototype = getViewPrototype();
+    Object.defineProperty(viewPrototype, 'offsetWidth', {configurable: true, get: () => width});
+    Object.defineProperty(viewPrototype, 'offsetHeight', {configurable: true, get: () => height});
+}
+
+describe('PopoverWithMeasuredContentBase content mounting', () => {
+    beforeEach(() => {
+        onContentMount.mockClear();
+        mockPositions.length = 0;
+    });
+
+    afterEach(() => {
+        Reflect.deleteProperty(getViewPrototype(), 'offsetWidth');
+        Reflect.deleteProperty(getViewPrototype(), 'offsetHeight');
+    });
+
+    it('does not mount the content while the popover is closed', () => {
+        // Given a popover that a screen keeps mounted for later
+        render(buildPopover(false));
+
+        // When it gets the layout event it would measure hidden content with
+        layOutContent(200, 100);
+
+        // Then the content was never mounted, because a menu that nobody opened should cost nothing
+        expect(onContentMount).not.toHaveBeenCalled();
+    });
+
+    it('mounts the content once for each opening', () => {
+        // Given an open popover whose content has been laid out
+        const {rerender} = render(buildPopover(true));
+        layOutContent(200, 100);
+
+        // Then the content mounted once, because a second mount repeats all of its work
+        expect(onContentMount).toHaveBeenCalledTimes(1);
+
+        // When it is closed and opened again
+        rerender(buildPopover(false));
+        rerender(buildPopover(true));
+        layOutContent(200, 100);
+
+        // Then only the new opening mounted the content again
+        expect(onContentMount).toHaveBeenCalledTimes(2);
+    });
+
+    it('is at its final position before the first layout event', () => {
+        // Given content that is 200 by 100 once it is mounted
+        mockElementSize(200, 100);
+
+        // When the popover opens
+        render(buildPopover(true));
+
+        // Then it is already placed by that size, because the layout event only comes after the first paint
+        expect(mockPositions.at(-1)).toEqual({left: ANCHOR.horizontal - 200, bottom: mockWindowDimensions.windowHeight - ANCHOR.vertical});
+    });
+
+    it('measures the content in the corner of the window', () => {
+        // Given content that is 200 by 100 once it is mounted
+        mockElementSize(200, 100);
+
+        // When the popover opens
+        render(buildPopover(true));
+
+        // Then its first position is the corner, because next to the right edge the content would wrap and measure too narrow
+        expect(mockPositions.at(0)).toEqual({left: 0, top: 0});
+    });
+
+    it('stays where it is while it closes', () => {
+        // Given an open popover that is placed by the size of its content
+        mockElementSize(200, 100);
+        const {rerender} = render(buildPopover(true));
+        const openPosition = {left: ANCHOR.horizontal - 200, bottom: mockWindowDimensions.windowHeight - ANCHOR.vertical};
+        expect(mockPositions.at(-1)).toEqual(openPosition);
+
+        // When it closes
+        mockPositions.length = 0;
+        rerender(buildPopover(false));
+
+        // Then every position it gets is still the open one, because it is visible until its closing animation ends
+        expect(mockPositions.length).toBeGreaterThan(0);
+        expect(mockPositions.every((position) => position.left === openPosition.left && position.bottom === openPosition.bottom)).toBe(true);
+    });
+
+    it('measures the content again when it reopens with another size', () => {
+        // Given a popover that was open with a 200px wide content
+        mockElementSize(200, 100);
+        const {rerender} = render(buildPopover(true));
+        rerender(buildPopover(false));
+
+        // When it reopens with a content that is wider now
+        mockElementSize(300, 100);
+        rerender(buildPopover(true));
+
+        // Then it is placed by the new width, because the old one would leave its right edge past the anchor
+        expect(mockPositions.at(-1)?.left).toBe(ANCHOR.horizontal - 300);
+    });
+
+    it('follows a content that changes size while it is open', () => {
+        // Given an open popover that is placed by the size of its content
+        mockElementSize(200, 100);
+        render(buildPopover(true));
+        expect(mockPositions.at(-1)?.left).toBe(ANCHOR.horizontal - 200);
+
+        // When its content gets wider, for example after its data has loaded
+        layOutContent(300, 100);
+
+        // Then the popover moves so its right edge stays on the anchor
+        expect(mockPositions.at(-1)?.left).toBe(ANCHOR.horizontal - 300);
+    });
+
+    it('does not move for a layout event that reports the same size with a rounding difference', () => {
+        // Given an open popover
+        mockElementSize(200, 100);
+        render(buildPopover(true));
+        const commitCount = mockPositions.length;
+
+        // When the layout event reports the size with a fraction the first measurement did not have
+        layOutContent(200.00003, 100.2);
+
+        // Then nothing is committed, because following every rounding difference may never settle
+        expect(mockPositions).toHaveLength(commitCount);
+    });
+});

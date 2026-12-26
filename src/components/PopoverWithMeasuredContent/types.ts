@@ -16,9 +16,6 @@ type PopoverWithMeasuredContentProps = Omit<PopoverProps, 'anchorPosition'> & {
 
     shouldMeasureAnchorPositionFromTop?: boolean;
 
-    /** Whether to skip re-measurement when becoming visible (for components with static dimensions) */
-    shouldSkipRemeasurement?: boolean;
-
     /** Gap (in px) to keep from the window edges when the popover is clamped inside the window */
     windowMargin?: number;
 };
