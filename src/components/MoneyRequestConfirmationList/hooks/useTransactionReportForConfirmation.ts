@@ -5,7 +5,7 @@ import type * as OnyxTypes from '@src/types/onyx';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
-const transactionReportSelector = (report: OnyxEntry<OnyxTypes.Report>) => report && ({type: report.type} as OnyxEntry<OnyxTypes.Report>);
+const transactionReportSelector = (report: OnyxEntry<OnyxTypes.Report>): OnyxEntry<Pick<OnyxTypes.Report, 'type'>> => report && {type: report.type};
 
 /**
  * Owns the transaction-report subscription for the confirmation flow.

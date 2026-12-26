@@ -46,7 +46,7 @@ type CommuterExclusionCustomUnitUpdate = {[Key in TupleToUnion<typeof COMMUTER_E
 
 const DEFAULT_P2P_RATE_CENTS_PER_MILE = 67;
 
-function getMileageRates(policy: OnyxInputOrEntry<Policy>, includeDisabledRates = false, selectedRateID?: string): Record<string, MileageRate> {
+function getMileageRates(policy: OnyxInputOrEntry<Pick<Policy, 'customUnits'>>, includeDisabledRates = false, selectedRateID?: string): Record<string, MileageRate> {
     const mileageRates: Record<string, MileageRate> = {};
 
     if (!policy?.customUnits) {
@@ -914,7 +914,7 @@ function getRate({
 }: {
     transaction: OnyxEntry<Transaction>;
     policy: OnyxEntry<Policy>;
-    policyDraft?: OnyxEntry<Policy>;
+    policyDraft?: OnyxEntry<Pick<Policy, 'customUnits'>>;
     policyForMovingExpenses?: OnyxEntry<Policy>;
     useTransactionDistanceUnit?: boolean;
     isFakeP2PRate?: boolean;

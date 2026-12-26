@@ -12,7 +12,7 @@ import type * as OnyxTypes from '@src/types/onyx';
 import type {OnyxEntry} from 'react-native-onyx';
 
 const mileageRateSelector = (policy: OnyxEntry<OnyxTypes.Policy>) => DistanceRequestUtils.getDefaultMileageRate(policy);
-const policyDraftSelector = (draft: OnyxEntry<OnyxTypes.Policy>) => draft && ({customUnits: draft.customUnits} as OnyxEntry<OnyxTypes.Policy>);
+const policyDraftSelector = (draft: OnyxEntry<OnyxTypes.Policy>): OnyxEntry<Pick<OnyxTypes.Policy, 'customUnits'>> => draft && {customUnits: draft.customUnits};
 
 type UseDistanceRequestStateParams = {
     /** Transaction being confirmed */

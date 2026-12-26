@@ -24,7 +24,7 @@ import PendingMapView from './MapView/PendingMapView';
 
 type ConfirmedRouteProps = {
     /** Transaction that stores the distance expense data */
-    transaction: OnyxEntry<Transaction>;
+    transaction: OnyxEntry<Pick<Transaction, 'routes' | 'comment'>>;
 
     /** Whether the size of the route pending icon is smaller. */
     isSmallerIcon?: boolean;

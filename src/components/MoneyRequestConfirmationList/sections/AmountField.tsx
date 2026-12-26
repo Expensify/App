@@ -117,7 +117,6 @@ function AmountField({
 
     const transactionSlice = useTransactionSelector(transactionID, amountSliceSelector);
 
-    const transactionForHandlers = transactionSlice as OnyxEntry<OnyxTypes.Transaction>;
     const amountIsMissing = transactionSlice?.isAmountMissing ?? false;
 
     const [isCurrencyPickerVisible, setIsCurrencyPickerVisible] = useState(false);
@@ -268,7 +267,7 @@ function AmountField({
             return;
         }
 
-        updateSplitSharesForNewTotal(transactionForHandlers, iouType, updatedAmount, updatedCurrency, currentUserPersonalDetails.accountID, getCurrencyDecimals);
+        updateSplitSharesForNewTotal(transactionSlice, iouType, updatedAmount, updatedCurrency, currentUserPersonalDetails.accountID, getCurrencyDecimals);
     };
 
     /** Writes `amount` / `currency` to the main transaction draft unless we only touched the split-bill draft above. */
@@ -315,7 +314,7 @@ function AmountField({
             const taxCode = value !== policy?.outputCurrency ? policy?.taxRates?.foreignTaxDefault : policy?.taxRates?.defaultExternalID;
             if (taxCode) {
                 setMoneyRequestTaxRate(transactionID, taxCode);
-                const taxPercentage = getTaxValue(policy, transactionForHandlers, taxCode) ?? '';
+                const taxPercentage = getTaxValue(policy, transactionSlice, taxCode) ?? '';
                 const taxAmount = convertToBackendAmount(calculateTaxAmount(taxPercentage, updatedAmount, getCurrencyDecimals(value)));
                 setMoneyRequestTaxAmount(transactionID, taxAmount);
             }
@@ -347,10 +346,10 @@ function AmountField({
         if (isMovingTransactionFromTrackExpense(action)) {
             const amountInSmallestCurrencyUnits = convertToBackendAmount(Number.parseFloat(newAmount));
             const defaultTaxCode = effectiveCurrency !== policy?.outputCurrency ? policy?.taxRates?.foreignTaxDefault : policy?.taxRates?.defaultExternalID;
-            const taxCode = getTaxCode(transactionForHandlers) || defaultTaxCode;
+            const taxCode = getTaxCode(transactionSlice) || defaultTaxCode;
             if (taxCode) {
                 setMoneyRequestTaxRate(transactionID, taxCode);
-                const taxPercentage = getTaxValue(policy, transactionForHandlers, taxCode) ?? '';
+                const taxPercentage = getTaxValue(policy, transactionSlice, taxCode) ?? '';
                 const taxAmount = convertToBackendAmount(calculateTaxAmount(taxPercentage, amountInSmallestCurrencyUnits, decimals));
                 setMoneyRequestTaxAmount(transactionID, taxAmount);
             }

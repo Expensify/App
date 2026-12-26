@@ -23,6 +23,12 @@ import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 import {getAmount, getCurrency, getRateID, getTaxCode, isDistanceRequest, isPerDiemRequest, isTimeRequest} from './fields';
 import getDistanceInMeters from './getDistanceInMeters';
 
+/** The transaction fields the default tax code is worked out from */
+type DefaultTaxCodeTransaction = Pick<Transaction, 'iouRequestType' | 'comment' | 'currency' | 'modifiedCurrency'>;
+
+/** The transaction fields the displayed tax name is worked out from */
+type TaxNameTransaction = DefaultTaxCodeTransaction & Pick<Transaction, 'taxCode' | 'taxValue'>;
+
 function getTaxCodeForDisplay(transaction: Transaction, policy: OnyxEntry<Policy>): string {
     if (isPerDiemRequest(transaction) || isTimeRequest(transaction) || !isTaxCodeCustomized(transaction.taxCode, policy)) {
         return '';
@@ -106,7 +112,7 @@ function getDistanceCategoryTaxCode(
  * If it is distance request, then returns the tax code corresponding to the custom unit rate
  * Else returns policy default tax rate if transaction is in policy default currency, otherwise foreign default tax rate
  */
-function getDefaultTaxCode(policy: OnyxEntry<Policy>, transaction: OnyxEntry<Transaction>, currency?: string | undefined, newCustomUnitRateID?: string): string | undefined {
+function getDefaultTaxCode(policy: OnyxEntry<Policy>, transaction: OnyxEntry<DefaultTaxCodeTransaction>, currency?: string | undefined, newCustomUnitRateID?: string): string | undefined {
     if (isDistanceRequest(transaction)) {
         // When editing a distance rate, the draft transaction's customUnitRateID
         // does not reflect the newly selected rate until setMoneyRequestDistanceRate is called, and the draft transaction's is updated.
@@ -131,7 +137,7 @@ function formatTaxRateDisplayName(translate: LocalizedTranslate, taxRate: TaxRat
     return isDefault ? `${name} ${CONST.DOT_SEPARATOR} ${translate('common.default')}` : name;
 }
 
-function getDisplayDefaultTaxCode(policy: OnyxEntry<Policy>, transaction?: OnyxEntry<Transaction>): string | undefined {
+function getDisplayDefaultTaxCode(policy: OnyxEntry<Policy>, transaction?: OnyxEntry<DefaultTaxCodeTransaction>): string | undefined {
     return transaction ? getDefaultTaxCode(policy, transaction) : policy?.taxRates?.defaultExternalID;
 }
 
@@ -156,7 +162,7 @@ function getPolicyTaxRate(policy: OnyxEntry<Policy>, taxCode: string | undefined
 /**
  * Gets the tax value of a selected tax
  */
-function getTaxValue(policy: OnyxEntry<Policy>, transaction: OnyxEntry<Transaction>, taxCode: string) {
+function getTaxValue(policy: OnyxEntry<Policy>, transaction: OnyxEntry<Partial<Transaction>>, taxCode: string) {
     return getPolicyTaxRate(policy, resolveCurrentTaxCode(policy, taxCode))?.value;
 }
 
@@ -197,7 +203,12 @@ function getDistanceRateTaxUpdates(
  * i.e. the tax computed from the selected tax rate (or the policy default) and the expense amount.
  * Used to validate manually entered tax amounts so they can't exceed the calculated tax.
  */
-function getCalculatedTaxAmount(policy: OnyxEntry<Policy>, transaction: OnyxEntry<Transaction>, currency: string, decimals: number): number {
+function getCalculatedTaxAmount(
+    policy: OnyxEntry<Policy>,
+    transaction: OnyxEntry<DefaultTaxCodeTransaction & Pick<Transaction, 'taxCode' | 'amount' | 'modifiedAmount'>>,
+    currency: string,
+    decimals: number,
+): number {
     const taxableAmount = Math.abs(getAmount(transaction));
     const taxCode = transaction?.taxCode ?? getDefaultTaxCode(policy, transaction, currency) ?? '';
     const taxPercentage = getTaxValue(policy, transaction, taxCode) ?? '';
@@ -215,7 +226,7 @@ function getWorkspaceTaxesSettingsName(translate: LocalizedTranslate, policy: On
 /**
  * Gets the name corresponding to the taxCode that is displayed to the user
  */
-function getTaxName(translate: LocalizedTranslate, policy: OnyxEntry<Policy>, transaction: OnyxEntry<Transaction>, shouldFallbackToValue = false) {
+function getTaxName(translate: LocalizedTranslate, policy: OnyxEntry<Policy>, transaction: OnyxEntry<TaxNameTransaction>, shouldFallbackToValue = false) {
     const displayDefaultTaxCode = getDisplayDefaultTaxCode(policy, transaction);
     // Without a transaction, the fallback still depends on currency while the label marks the workspace default.
     const defaultTaxCode = transaction ? displayDefaultTaxCode : getDefaultTaxCode(policy, transaction);
@@ -238,7 +249,7 @@ function getTaxName(translate: LocalizedTranslate, policy: OnyxEntry<Policy>, tr
 /**
  * Checks if the tax rate with matching transaction's tax rate value exists in the policy tax rates
  */
-function hasTaxRateWithMatchingValue(policy: OnyxEntry<Policy>, transaction: OnyxEntry<Transaction>) {
+function hasTaxRateWithMatchingValue(policy: OnyxEntry<Policy>, transaction: OnyxEntry<Pick<Transaction, 'taxCode' | 'taxValue'>>) {
     if (!policy || !transaction) {
         return false;
     }
@@ -260,7 +271,7 @@ function hasTaxRateWithMatchingValue(policy: OnyxEntry<Policy>, transaction: Ony
 function getTaxRateTitle(
     translate: LocalizedTranslate,
     policy: OnyxEntry<Policy>,
-    transaction: OnyxEntry<Transaction>,
+    transaction: OnyxEntry<TaxNameTransaction>,
     isMovingFromTrackExpense: boolean,
     policyForMovingExpenses?: OnyxEntry<Policy>,
 ): string {
