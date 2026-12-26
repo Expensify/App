@@ -5,7 +5,7 @@ import {getCurrentRequest, registerPauseWatchdogEscalation, unpause as unpauseSe
 import {isRecord} from '@libs/ObjectUtils';
 
 import {finalReconnectAppAfterActivatingReliableUpdates, getMissingOnyxUpdates, reconnectApp, reconnectAppWithSideEffects} from '@userActions/App';
-import {getEffectiveLastUpdateID, getPersistedLastUpdateID} from '@userActions/OnyxUpdates';
+import {getEffectiveLastUpdateID, getPersistedLastUpdateID, writeFlushDataFailures} from '@userActions/OnyxUpdates';
 import {getOngoingRequest} from '@userActions/PersistedRequests';
 import {getCurrentAccountID, getCurrentFlushPromise} from '@userActions/QueuedOnyxUpdates';
 import {isReconnectFamilyRequest, reconnectCoverageFrom} from '@userActions/RequestConflictUtils';
@@ -83,14 +83,7 @@ const resetDeferralLogicVariables = () => {
 // A response skipped while recovering never applies, so its request's flush data, which lands only after the response, would
 // never land either. Write that request's failure values for the same keys instead, so a tab waiting on them stops waiting.
 function settleFlushDataOfDroppedUpdates(droppedUpdates: AnyOnyxUpdatesFromServer[]) {
-    const failureUpdates = droppedUpdates.flatMap((update) => {
-        const queueFlushedData = update.request?.queueFlushedData ?? [];
-        return (update.request?.failureData ?? []).filter((failureUpdate) => queueFlushedData.some((flushedUpdate) => flushedUpdate.key === failureUpdate.key));
-    });
-    if (failureUpdates.length === 0) {
-        return;
-    }
-    Onyx.update(failureUpdates);
+    writeFlushDataFailures(droppedUpdates.map((update) => update.request));
 }
 
 function escalateIfFetchStalled(response: Awaited<ReturnType<typeof getMissingOnyxUpdates>>, lastUpdateIDFromClient: number): boolean {

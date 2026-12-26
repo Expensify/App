@@ -440,6 +440,9 @@ type OpenReportActionBaseParams = {
 
     /** Whether the guided setup should create the "Review your workspace settings" task already completed */
     shouldAutoCompleteReviewWorkspaceSettingsTask?: boolean;
+
+    /** Records the result under this ID in OPEN_REPORT_RESULT, once the response is stored in Onyx or the request failed */
+    openReportResultID?: string;
 };
 
 type OpenReportActionParams = OpenReportActionBaseParams &
@@ -670,10 +673,21 @@ Onyx.connectWithoutView({
 // Far longer than a waiting tab needs, since `created` is when the request was made and it can sit in the offline queue before it runs
 const OPEN_REPORT_RESULT_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
-/** The result ID the leader will record for this OpenReport, read from its flush data */
+/** The result IDs the leader will record for this OpenReport, read from its flush data */
+function getExpectedOpenReportResultIDs(request: AnyRequest): string[] {
+    const resultIDs: string[] = [];
+    for (const update of request.queueFlushedData ?? []) {
+        const value: unknown = update.value;
+        if (typeof update.key === 'string' && update.key.startsWith(ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT) && isRecord(value) && typeof value.id === 'string') {
+            resultIDs.push(value.id);
+        }
+    }
+    return resultIDs;
+}
+
+/** The result ID the leader will record for this OpenReport on a linked message, which records only one */
 function getExpectedOpenReportResultID(request: AnyRequest): string | undefined {
-    const value: unknown = request.queueFlushedData?.find((update) => typeof update.key === 'string' && update.key.startsWith(ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT))?.value;
-    return isRecord(value) && typeof value.id === 'string' ? value.id : undefined;
+    return getExpectedOpenReportResultIDs(request).at(0);
 }
 
 // In a tab that isn't the leader, the leader sends OpenReport and applies the response only in its own memory, so the
@@ -2028,6 +2042,7 @@ function openReport(params: OpenReportActionParams) {
         fullPolicySnapshot,
         delegateAccountID,
         shouldAutoCompleteReviewWorkspaceSettingsTask,
+        openReportResultID: requestedResultID,
     } = params;
     if (!reportID) {
         return;
@@ -2151,15 +2166,29 @@ function openReport(params: OpenReportActionParams) {
         },
     ];
 
+    // A request for the newest page replaces a queued one, so it also has to record the results that the queued one's callers wait for. They can be in another tab.
+    const replacedRequest = reportActionID
+        ? undefined
+        : getAll().find((request) => request.command === WRITE_COMMANDS.OPEN_REPORT && request.data?.reportID === reportID && !request.data?.reportActionID);
+    const openReportResultIDs = replacedRequest ? getExpectedOpenReportResultIDs(replacedRequest) : [];
+    if (requestedResultID) {
+        openReportResultIDs.push(requestedResultID);
+    } else if (reportActionID) {
+        // Keyed by the request, so a later write for another OpenReport of the same report can't overwrite this one's result
+        openReportResultIDs.push(rand64());
+    }
+
     // Lets a tab that isn't the leader stop waiting for a message that never comes. On success it lands once the leader's queue drains.
     let queueFlushedData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT>> | undefined;
-    if (reportActionID) {
-        // Keyed by the request, so a later write for another OpenReport of the same report can't overwrite this one's result
-        const openReportResultID = rand64();
-        const openReportResultKey = `${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}${openReportResultID}` as const;
+    if (openReportResultIDs.length > 0) {
         const created = Date.now();
-        queueFlushedData = [{onyxMethod: Onyx.METHOD.SET, key: openReportResultKey, value: {id: openReportResultID, created}}];
-        failureData.push({onyxMethod: Onyx.METHOD.SET, key: openReportResultKey, value: {id: openReportResultID, created, hasFailed: true}});
+        queueFlushedData = [];
+        for (const openReportResultID of openReportResultIDs) {
+            const openReportResultKey = `${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}${openReportResultID}` as const;
+            // Merged, so a failure recorded when the response's data was skipped or its flush failed stays
+            queueFlushedData.push({onyxMethod: Onyx.METHOD.MERGE, key: openReportResultKey, value: {id: openReportResultID, created}});
+            failureData.push({onyxMethod: Onyx.METHOD.SET, key: openReportResultKey, value: {id: openReportResultID, created, hasFailed: true}});
+        }
     }
 
     if (isNewThread) {

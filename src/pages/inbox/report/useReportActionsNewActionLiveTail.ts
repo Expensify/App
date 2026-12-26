@@ -1,6 +1,6 @@
+import {useIsReportLoadPending} from '@hooks/useInFlightRequests';
 import useIsInSidePanel from '@hooks/useIsInSidePanel';
 import useOnyx from '@hooks/useOnyx';
-import usePrevious from '@hooks/usePrevious';
 import type useReportScrollManager from '@hooks/useReportScrollManager';
 
 import {openReport, pruneReportActionPagesToNewestWindow} from '@libs/actions/Report';
@@ -11,13 +11,13 @@ import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackNavigationProp} from '@libs/Navigation/PlatformStackNavigation/types';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
 import {getIsOffline} from '@libs/NetworkState';
+import {rand64} from '@libs/NumberUtils';
 
 import type {ReportsSplitNavigatorParamList} from '@navigation/types';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type SCREENS from '@src/SCREENS';
-import {isLoadingInitialReportActionsSelector} from '@src/selectors/ReportMetaData';
 import type * as OnyxTypes from '@src/types/onyx';
 
 import {useNavigation} from '@react-navigation/native';
@@ -74,12 +74,15 @@ function useReportActionsNewActionLiveTail({
     const isInSidePanel = useIsInSidePanel();
     const [policyID] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {selector: getReportPolicyID});
     const [reportActionPages] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS_PAGES}${getNonEmptyStringOnyxID(reportID)}`);
-    const [isLoadingInitialReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${reportID}`, {selector: isLoadingInitialReportActionsSelector});
-    const prevIsLoadingInitialReportActions = usePrevious(isLoadingInitialReportActions);
+    const isReportLoadPending = useIsReportLoadPending(reportID);
+    // The loading flag is not enough to tell that the newest page arrived. It can clear while the OpenReport for that page is still queued,
+    // or while its response waits for the queue to drain or for missed updates. The result is recorded once the response is stored.
+    const [newestPageResultID, setNewestPageResultID] = useState<string>();
+    const [newestPageResult] = useOnyx(`${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}${getNonEmptyStringOnyxID(newestPageResultID)}`);
     const liveTailJumpRef = useRef<{stage: LiveTailJumpStage}>({stage: 'idle'});
     const [isScrollToBottomEnabled, setIsScrollToBottomEnabled] = useState(false);
 
-    const openReportAtLiveTail = async () => {
+    const openReportAtLiveTail = async (openReportResultID?: string) => {
         const [conciergeReportID, introSelected, onboarding, session, fullPolicySnapshotData] = await Onyx.multiGet([
             ONYXKEYS.CONCIERGE_REPORT_ID,
             ONYXKEYS.NVP_INTRO_SELECTED,
@@ -99,6 +102,7 @@ function useReportActionsNewActionLiveTail({
             isSelfTourViewed,
             hasCompletedGuidedSetupFlow,
             fullPolicySnapshot: policyID && fullPolicySnapshotLastModified ? {policyID, lastModified: fullPolicySnapshotLastModified} : undefined,
+            openReportResultID,
         });
     };
 
@@ -120,9 +124,12 @@ function useReportActionsNewActionLiveTail({
                     (hasNewerActions || !!linkedReportActionID || (!!unreadMarkerReportActionID && !hasNewestReportAction));
 
                 if (shouldJumpToLiveTail) {
-                    if (liveTailJumpRef.current.stage === 'idle') {
+                    // A cancelled or replaced request never records a result, so request the page again when nothing is pending anymore.
+                    if (liveTailJumpRef.current.stage === 'idle' || (liveTailJumpRef.current.stage === 'open_report' && !isReportLoadPending)) {
+                        const resultID = rand64();
                         liveTailJumpRef.current = {stage: 'open_report'};
-                        openReportAtLiveTail();
+                        setNewestPageResultID(resultID);
+                        openReportAtLiveTail(resultID);
                     }
                     return;
                 }
@@ -190,19 +197,20 @@ function useReportActionsNewActionLiveTail({
     });
 
     useEffect(() => {
-        if (liveTailJumpRef.current.stage !== 'open_report') {
+        if (liveTailJumpRef.current.stage !== 'open_report' || !newestPageResult) {
             return;
         }
 
-        const didFinishInitialLoad = prevIsLoadingInitialReportActions === true && isLoadingInitialReportActions === false;
-        if (!didFinishInitialLoad) {
+        // The newest page never arrived, so stay on the linked message and let the next send request it again.
+        if (newestPageResult.hasFailed) {
+            liveTailJumpRef.current = {stage: 'idle'};
             return;
         }
 
         setTreatAsNoPaginationAnchor(true);
         clearLinkedActionParam();
         liveTailJumpRef.current = {stage: 'await_scroll'};
-    }, [prevIsLoadingInitialReportActions, isLoadingInitialReportActions, setTreatAsNoPaginationAnchor]);
+    }, [newestPageResult, setTreatAsNoPaginationAnchor]);
 
     useEffect(() => {
         if (liveTailJumpRef.current.stage !== 'await_scroll') {

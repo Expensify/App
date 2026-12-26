@@ -273,6 +273,21 @@ function hasRequestOnyxData(request: Pick<AnyRequest, 'successData' | 'failureDa
     return !!request && (!isEmptyObject(request.successData) || !isEmptyObject(request.failureData) || !isEmptyObject(request.finallyData));
 }
 
+/** Writes the requests' failure values for the keys of their flush data, which tell a waiting tab that the response never landed */
+function writeFlushDataFailures(requests: Array<Pick<AnyRequest, 'failureData' | 'queueFlushedData'> | undefined>) {
+    const failureUpdates = requests.flatMap((request) => {
+        const queueFlushedData = request?.queueFlushedData;
+        if (!queueFlushedData?.length || !request?.failureData) {
+            return [];
+        }
+        return request.failureData.filter((failureUpdate) => queueFlushedData.some((flushedUpdate) => flushedUpdate.key === failureUpdate.key));
+    });
+    if (failureUpdates.length === 0) {
+        return;
+    }
+    Onyx.update(failureUpdates);
+}
+
 /**
  * @param [updateParams.request] Exists if updateParams.type === 'https'
  * @param [updateParams.response] Exists if updateParams.type === 'https'
@@ -315,6 +330,9 @@ function apply<TKey extends OnyxKey>({lastUpdateID, previousUpdateID, type, requ
         // However, we do need to apply the successData and failureData from the request
         if (type === CONST.ONYX_UPDATE_TYPES.HTTPS && request && response && hasRequestOnyxData(request)) {
             Log.info('[OnyxUpdateManager] Applying success or failure data from request without onyxData from response');
+
+            // The skipped data also holds the page that pagination added, so the flush data must not report that the response landed
+            writeFlushDataFailures([request]);
 
             // We use a spread here instead of delete because we don't want to change the response for other middlewares
             const {onyxData, ...responseWithoutOnyxData} = response;
@@ -416,6 +434,9 @@ function apply<TKey extends OnyxKey>({lastUpdateID, previousUpdateID, type, requ
                 // The staged updates never applied, so stop counting them as pending — the next gap check
                 // then sees the missing range against the persisted watermark and triggers recovery.
                 lastUpdateIDPendingWriteFlush = 0;
+
+                // A later flush would still publish this response's flush data, so record that the response never landed
+                writeFlushDataFailures([request]);
             });
             return applyPromise;
         }
@@ -493,7 +514,7 @@ function doesClientNeedToBeUpdated({previousUpdateID, clientLastUpdateID, update
     return false;
 }
 
-export {apply, doesClientNeedToBeUpdated, getEffectiveLastUpdateID, getPersistedLastUpdateID, hasRequestOnyxData, saveUpdateInformation};
+export {apply, doesClientNeedToBeUpdated, getEffectiveLastUpdateID, getPersistedLastUpdateID, hasRequestOnyxData, saveUpdateInformation, writeFlushDataFailures};
 /** @public Read only through `jest.requireActual` in tests, which knip cannot see. Remove this tag together with the last such call. */
 export {applyHTTPSOnyxUpdates as INTERNAL_DO_NOT_USE_applyHTTPSOnyxUpdates};
 export type {DoesClientNeedToBeUpdatedParams as ManualOnyxUpdateCheckIds};
