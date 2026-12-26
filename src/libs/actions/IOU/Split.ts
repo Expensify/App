@@ -185,7 +185,7 @@ type CreateDistanceRequestInformation = {
     participantChatReportPreviewActions?: OnyxEntry<OnyxTypes.ReportActions>;
 
     /** The current user, shown as the sender of the new expense in search results. Remove optional when all callers pass it. Tracked in https://github.com/Expensify/App/issues/108340 */
-    currentUserPersonalDetails?: CurrentUserPersonalDetails;
+    currentUserPersonalDetails: CurrentUserPersonalDetails;
 
     /** The draft transaction at CONST.IOU.OPTIMISTIC_TRANSACTION_ID, merged into the optimistic split transaction of a split distance request. Remove optional when all callers pass it. Tracked in https://github.com/Expensify/App/issues/108339 */
     existingTransactionDraft?: OnyxEntry<OnyxTypes.Transaction>;
@@ -222,6 +222,7 @@ type CreateSplitsAndOnyxDataParams = {
     participants: Participant[];
     currentUserLogin: string;
     currentUserAccountID: number;
+    currentUserPersonalDetails: CurrentUserPersonalDetails;
     existingSplitChatReportID?: string;
     optimisticSplitChatReportID?: string;
     transactionParams: CreateSplitsTransactionParams;
@@ -292,6 +293,7 @@ type CompleteSplitBillActionParams = {
     /** The stored split transaction before the user's edits, used to roll it back if the request fails */
     unmodifiedTransaction: OnyxEntry<OnyxTypes.Transaction>;
     sessionAccountID: number;
+    currentUserPersonalDetails: CurrentUserPersonalDetails;
     isASAPSubmitBetaEnabled: boolean;
     quickAction: OnyxEntry<OnyxTypes.QuickAction>;
     transactionViolations: OnyxCollection<OnyxTypes.TransactionViolation[]>;
@@ -313,6 +315,7 @@ type SplitBillActionsParams = {
     participants: Participant[];
     currentUserLogin: string;
     currentUserAccountID: number;
+    currentUserPersonalDetails: CurrentUserPersonalDetails;
     amount: number;
     comment: string;
     currency: string;
@@ -362,6 +365,7 @@ function splitBill({
     participants,
     currentUserLogin,
     currentUserAccountID,
+    currentUserPersonalDetails,
     amount,
     comment,
     currency,
@@ -401,6 +405,7 @@ function splitBill({
         participants,
         currentUserLogin,
         currentUserAccountID,
+        currentUserPersonalDetails,
         existingSplitChatReportID,
         optimisticSplitChatReportID,
         transactionParams: {
@@ -476,6 +481,7 @@ function splitBillAndOpenReport({
     participants,
     currentUserLogin,
     currentUserAccountID,
+    currentUserPersonalDetails,
     amount,
     comment,
     currency,
@@ -516,6 +522,7 @@ function splitBillAndOpenReport({
         participants,
         currentUserLogin,
         currentUserAccountID,
+        currentUserPersonalDetails,
         existingSplitChatReportID,
         optimisticSplitChatReportID,
         isASAPSubmitBetaEnabled,
@@ -1008,6 +1015,7 @@ function completeSplitBill({
     updatedTransaction,
     unmodifiedTransaction,
     sessionAccountID,
+    currentUserPersonalDetails,
     isASAPSubmitBetaEnabled,
     quickAction,
     transactionViolations,
@@ -1266,6 +1274,7 @@ function completeSplitBill({
             isOneOnOneSplit: true,
             shouldCreateNewMoneyRequestReport: shouldCreateNewOneOnOneIOUReport,
             isASAPSubmitBetaEnabled,
+            currentUserPersonalDetails,
             currentUserAccountIDParam: sessionAccountID,
             currentUserEmailParam: sessionEmail ?? '',
             hasViolations,
@@ -1639,6 +1648,7 @@ function createSplitsAndOnyxData({
     participants,
     currentUserLogin,
     currentUserAccountID,
+    currentUserPersonalDetails,
     existingSplitChatReportID,
     optimisticSplitChatReportID,
     transactionParams: {
@@ -2119,6 +2129,7 @@ function createSplitsAndOnyxData({
             shouldCreateNewMoneyRequestReport: shouldCreateNewOneOnOneIOUReport,
             isOneOnOneSplit: true,
             isASAPSubmitBetaEnabled,
+            currentUserPersonalDetails,
             optimisticParams: {
                 chat: {
                     report: oneOnOneChatReport,
@@ -2310,6 +2321,7 @@ function planDistanceRequest(distanceRequestInformation: CreateDistanceRequestIn
             participants,
             currentUserLogin: currentUserLogin ?? '',
             currentUserAccountID,
+            currentUserPersonalDetails,
             existingSplitChatReportID: report?.reportID,
             transactionParams: {
                 amount,

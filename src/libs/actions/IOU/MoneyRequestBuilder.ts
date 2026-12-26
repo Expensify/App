@@ -235,7 +235,7 @@ type RequestMoneyInformation = {
     isVendorMatchingBetaEnabled: boolean | undefined;
 
     /** The current user, shown as the sender of the new expense in search results. Remove optional when all callers pass it. Tracked in https://github.com/Expensify/App/issues/108340 */
-    currentUserPersonalDetails?: CurrentUserPersonalDetails;
+    currentUserPersonalDetails: CurrentUserPersonalDetails;
 };
 
 type MoneyRequestInformationParams = {
@@ -300,7 +300,7 @@ type MoneyRequestInformationParams = {
     shouldDeferAutoSubmit?: boolean;
 
     /** The current user, shown as the sender of the new expense in search results. Remove optional when all callers pass it. Tracked in https://github.com/Expensify/App/issues/108340 */
-    currentUserPersonalDetails?: CurrentUserPersonalDetails;
+    currentUserPersonalDetails: CurrentUserPersonalDetails;
 };
 
 type MoneyRequestOptimisticParams = {
@@ -364,7 +364,7 @@ type BuildOnyxDataForMoneyRequestParams = {
     previousIOUReportState?: ReportStateAndStatus;
 
     /** The current user, shown as the sender of the new expense in search results. Optional because completeSplitBill, createSplitsAndOnyxData and getPerDiemExpenseInformation do not pass it yet. */
-    currentUserPersonalDetails?: CurrentUserPersonalDetails;
+    currentUserPersonalDetails: CurrentUserPersonalDetails;
 };
 
 type BuildOnyxDataForTestDriveIOUParams = {

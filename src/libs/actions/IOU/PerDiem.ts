@@ -48,6 +48,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type * as OnyxTypes from '@src/types/onyx';
 import type {Attendee, Participant} from '@src/types/onyx/IOU';
+import type {CurrentUserPersonalDetails} from '@src/types/onyx/PersonalDetails';
 import type {OnyxData} from '@src/types/onyx/Request';
 import type {TransactionCustomUnit} from '@src/types/onyx/Transaction';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
@@ -269,6 +270,7 @@ type PerDiemExpenseInformation = {
     isASAPSubmitBetaEnabled: boolean;
     currentUserAccountIDParam: number;
     currentUserEmailParam: string;
+    currentUserPersonalDetails: CurrentUserPersonalDetails;
     hasViolations: boolean;
     quickAction: OnyxEntry<OnyxTypes.QuickAction>;
     policyRecentlyUsedCurrencies: string[];
@@ -319,6 +321,7 @@ type PerDiemExpenseInformationParams = {
     isASAPSubmitBetaEnabled: boolean;
     currentUserAccountIDParam: number;
     currentUserEmailParam: string;
+    currentUserPersonalDetails: CurrentUserPersonalDetails;
     hasViolations: boolean;
     quickAction: OnyxEntry<OnyxTypes.QuickAction>;
     policyRecentlyUsedCurrencies: string[];
@@ -441,6 +444,7 @@ function getPerDiemExpenseInformation(perDiemExpenseInformation: PerDiemExpenseI
         isASAPSubmitBetaEnabled,
         currentUserAccountIDParam,
         currentUserEmailParam,
+        currentUserPersonalDetails,
         hasViolations,
         quickAction,
         policyRecentlyUsedCurrencies,
@@ -752,6 +756,7 @@ function getPerDiemExpenseInformation(perDiemExpenseInformation: PerDiemExpenseI
         },
         currentUserAccountIDParam,
         currentUserEmailParam,
+        currentUserPersonalDetails,
         hasViolations,
         quickAction,
         personalDetails,
@@ -1116,6 +1121,7 @@ function planPerDiemExpense(perDiemExpenseInformation: PerDiemExpenseInformation
         isASAPSubmitBetaEnabled,
         currentUserAccountIDParam,
         currentUserEmailParam,
+        currentUserPersonalDetails,
         hasViolations,
         quickAction,
         policyRecentlyUsedCurrencies,
@@ -1176,6 +1182,7 @@ function planPerDiemExpense(perDiemExpenseInformation: PerDiemExpenseInformation
         isASAPSubmitBetaEnabled,
         currentUserAccountIDParam,
         currentUserEmailParam,
+        currentUserPersonalDetails,
         hasViolations,
         quickAction,
         policyRecentlyUsedCurrencies,

@@ -230,6 +230,7 @@ function usePerDiemSubmission({
             isASAPSubmitBetaEnabled,
             currentUserAccountIDParam: currentUserPersonalDetails.accountID,
             currentUserEmailParam: currentUserPersonalDetails.login ?? '',
+            currentUserPersonalDetails,
             hasViolations,
             policyRecentlyUsedCurrencies,
             quickAction,
