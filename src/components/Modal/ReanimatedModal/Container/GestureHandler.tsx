@@ -10,13 +10,9 @@ import {GestureDetector, usePanGesture} from 'react-native-gesture-handler';
 import {useSharedValue} from 'react-native-reanimated';
 import {scheduleOnRN} from 'react-native-worklets';
 
-function hasSwipeEnded(
-    e: PanGestureActiveEvent,
-    initialPosition: {x: number; y: number},
-    swipeThreshold: number,
-    swipeDirection?: SwipeDirection | SwipeDirection[],
-    onSwipeComplete?: () => void,
-) {
+const SWIPE_THRESHOLD = 100;
+
+function hasSwipeEnded(e: PanGestureActiveEvent, initialPosition: {x: number; y: number}, swipeDirection?: SwipeDirection | SwipeDirection[], onSwipeComplete?: () => void) {
     'worklet';
 
     if (!swipeDirection || !swipeDirection?.length || !onSwipeComplete) {
@@ -27,22 +23,22 @@ function hasSwipeEnded(
     for (const direction of directions) {
         switch (direction) {
             case CONST.SWIPE_DIRECTION.RIGHT:
-                if (e.translationX - initialPosition.x > swipeThreshold) {
+                if (e.translationX - initialPosition.x > SWIPE_THRESHOLD) {
                     scheduleOnRN(onSwipeComplete);
                 }
                 break;
             case CONST.SWIPE_DIRECTION.LEFT:
-                if (initialPosition.x - e.translationX > swipeThreshold) {
+                if (initialPosition.x - e.translationX > SWIPE_THRESHOLD) {
                     scheduleOnRN(onSwipeComplete);
                 }
                 break;
             case CONST.SWIPE_DIRECTION.UP:
-                if (initialPosition.y - e.translationY > swipeThreshold) {
+                if (initialPosition.y - e.translationY > SWIPE_THRESHOLD) {
                     scheduleOnRN(onSwipeComplete);
                 }
                 break;
             case CONST.SWIPE_DIRECTION.DOWN:
-                if (e.translationY - initialPosition.y > swipeThreshold) {
+                if (e.translationY - initialPosition.y > SWIPE_THRESHOLD) {
                     scheduleOnRN(onSwipeComplete);
                 }
                 break;
@@ -52,7 +48,7 @@ function hasSwipeEnded(
     }
 }
 
-function GestureHandler({swipeDirection, onSwipeComplete, swipeThreshold = 100, children}: PropsWithChildren<GestureHandlerProps>) {
+function GestureHandler({swipeDirection, onSwipeComplete, children}: PropsWithChildren<GestureHandlerProps>) {
     const initialTranslationX = useSharedValue(0);
     const initialTranslationY = useSharedValue(0);
     const panGesture = usePanGesture({
@@ -61,7 +57,7 @@ function GestureHandler({swipeDirection, onSwipeComplete, swipeThreshold = 100, 
             initialTranslationY.set(e.translationY);
         },
         onDeactivate: (e) => {
-            hasSwipeEnded(e, {x: initialTranslationX.get(), y: initialTranslationY.get()}, swipeThreshold, swipeDirection, onSwipeComplete);
+            hasSwipeEnded(e, {x: initialTranslationX.get(), y: initialTranslationY.get()}, swipeDirection, onSwipeComplete);
         },
     });
 

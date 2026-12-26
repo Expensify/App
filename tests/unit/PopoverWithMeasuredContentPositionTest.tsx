@@ -1,6 +1,6 @@
 import {render} from '@testing-library/react-native';
 
-import type {PopoverAnchorPosition} from '@components/Modal/types';
+import type {PopoverAnchorPosition} from '@components/Popover/types';
 import PopoverWithMeasuredContentBase from '@components/PopoverWithMeasuredContent/PopoverWithMeasuredContentBase';
 import Text from '@components/Text';
 

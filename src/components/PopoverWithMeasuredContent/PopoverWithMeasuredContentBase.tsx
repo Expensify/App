@@ -1,6 +1,6 @@
 import * as ActionSheetAwareScrollView from '@components/ActionSheetAwareScrollView';
-import type {PopoverAnchorPosition} from '@components/Modal/types';
 import Popover from '@components/Popover';
+import type {PopoverAnchorPosition} from '@components/Popover/types';
 import ScreenWrapperOfflineIndicatorContext from '@components/ScreenWrapper/ScreenWrapperOfflineIndicatorContext';
 
 import usePrevious from '@hooks/usePrevious';
@@ -40,12 +40,8 @@ function PopoverWithMeasuredContentBase({
     },
     children,
     withoutOverlay = false,
-    fullscreen = true,
     shouldSetModalVisibility = true,
-    statusBarTranslucent = true,
-    navigationBarTranslucent = true,
     avoidKeyboard = false,
-    hideModalContentWhileAnimating = false,
     anchorDimensions = {
         height: 0,
         width: 0,
@@ -207,16 +203,10 @@ function PopoverWithMeasuredContentBase({
     return isContentMeasured ? (
         <Popover
             shouldHandleNavigationBack={shouldHandleNavigationBack}
-            popoverDimensions={{height: popoverHeight, width: popoverWidth}}
-            anchorAlignment={anchorAlignment}
             isVisible={isVisible}
             withoutOverlay={withoutOverlay}
-            fullscreen={fullscreen}
             shouldSetModalVisibility={shouldSetModalVisibility}
-            statusBarTranslucent={statusBarTranslucent}
-            navigationBarTranslucent={navigationBarTranslucent}
             avoidKeyboard={avoidKeyboard}
-            hideModalContentWhileAnimating={hideModalContentWhileAnimating}
             modalId={modalId}
             shouldEnableNewFocusManagement={shouldEnableNewFocusManagement}
             {...props}

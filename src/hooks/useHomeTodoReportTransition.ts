@@ -1,6 +1,5 @@
-import {easing} from '@components/Modal/ReanimatedModal/utils';
-
 import Accessibility from '@libs/Accessibility';
+import {easing} from '@libs/Animation/easing';
 import {finishHomeTodoReportTransition, homeTodoPanelOpacity, homeTodoPanelTranslateX, registerHomeTodoReportTransition, resetHomeTodoReportTransition} from '@libs/HomeTodoReportTransition';
 
 import CONST from '@src/CONST';

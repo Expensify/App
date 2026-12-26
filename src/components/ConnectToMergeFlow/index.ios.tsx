@@ -70,7 +70,6 @@ function ConnectToMergeFlow({setupLink, title, onDone}: ConnectToMergeFlowProps)
         <Modal
             onClose={dismiss}
             onModalHide={onDone}
-            fullscreen
             isVisible={isModalOpen}
             type={CONST.MODAL.MODAL_TYPE.CENTERED_UNSWIPEABLE}
         >

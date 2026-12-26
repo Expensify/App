@@ -181,7 +181,6 @@ function FABPopoverMenu({
                     setContentActivityMode('hidden');
                     onModalHide?.();
                 }}
-                fromSidebarMediumScreen={!shouldUseNarrowLayout}
                 animationIn="fadeIn"
                 animationOut="fadeOut"
                 animationInTiming={CONST.MODAL.ANIMATION_TIMING.FAB_IN}

@@ -141,7 +141,6 @@ function TestDriveDemo() {
                     isVisible={isVisible}
                     onClose={closeModal}
                     type={CONST.MODAL.MODAL_TYPE.FULLSCREEN}
-                    style={styles.backgroundWhite}
                     innerContainerStyle={{...styles.flex1, marginTop: paddingTop, marginBottom: paddingBottom}}
                 >
                     <TestDriveBanner onPress={closeModal} />

@@ -34,7 +34,6 @@ function TextSelectorModal({
     onValueSelected,
     isVisible,
     onClose,
-    shouldClearOnClose,
     maxLength = CONST.CATEGORY_NAME_LIMIT,
     required = false,
     customValidate,
@@ -61,9 +60,6 @@ function TextSelectorModal({
     const hide = () => {
         setIsClosing(true);
         onClose();
-        if (shouldClearOnClose) {
-            setValue('');
-        }
     };
 
     const validate = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.TEXT_PICKER_MODAL_FORM>) => {

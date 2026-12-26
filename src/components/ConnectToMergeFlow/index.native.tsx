@@ -96,7 +96,6 @@ function ConnectToMergeFlow({setupLink, title, onDone}: ConnectToMergeFlowProps)
     return (
         <Modal
             onClose={handleBackPress}
-            fullscreen
             isVisible={isWebViewOpen}
             type={CONST.MODAL.MODAL_TYPE.CENTERED_UNSWIPEABLE}
         >
