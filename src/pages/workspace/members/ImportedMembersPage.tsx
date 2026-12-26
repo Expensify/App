@@ -141,27 +141,16 @@ function ImportedMembersPage({route}: ImportedMembersPageProps) {
 
     const requiredColumns = columnRoles.filter((role) => role.isRequired).map((role) => role);
 
-    const getApprovers = () =>
-        getImportedApprovers({
-            spreadsheetData: spreadsheet?.data ?? [],
-            mappedColumns: Object.values(spreadsheet?.columns ?? {}),
-            containsHeader,
-            currencySymbol,
-            currency,
-        });
-
-    // checks if all required columns are mapped, no column is mapped more than once, and the approval limits and approvers can be imported
-    // returns found errors or empty object if all conditions are met
-    const validate = (): Record<string, string | null> => {
+    const validate = (): {errors: Record<string, string | null>; parsedApprovers?: ReturnType<typeof getImportedApprovers>} => {
         const columns = Object.values(spreadsheet?.columns ?? {});
         const missingRequiredColumns = requiredColumns.find((requiredColumn) => !columns.includes(requiredColumn.value));
         if (missingRequiredColumns) {
-            return {required: translate('spreadsheet.fieldNotMapped', missingRequiredColumns.text)};
+            return {errors: {required: translate('spreadsheet.fieldNotMapped', missingRequiredColumns.text)}};
         }
 
         const duplicate = findDuplicateColumnLabel(columns, columnRoles);
         if (duplicate) {
-            return {duplicates: translate('spreadsheet.singleFieldMultipleColumns', duplicate)};
+            return {errors: {duplicates: translate('spreadsheet.singleFieldMultipleColumns', duplicate)}};
         }
 
         const decimals = getCurrencyDecimals(currency);
@@ -177,12 +166,21 @@ function ImportedMembersPage({route}: ImportedMembersPageProps) {
                 }),
         );
         if (invalidAmountColumn) {
-            return {approvalLimit: translate(invalidAmountColumn === CONST.CSV_IMPORT_COLUMNS.REPORT_THRESHOLD ? 'spreadsheet.invalidApprovalLimit' : 'spreadsheet.invalidOverAmount')};
+            return {
+                errors: {approvalLimit: translate(invalidAmountColumn === CONST.CSV_IMPORT_COLUMNS.REPORT_THRESHOLD ? 'spreadsheet.invalidApprovalLimit' : 'spreadsheet.invalidOverAmount')},
+            };
         }
 
-        const approversError = canImportApprovers ? getApprovers().error : undefined;
-        return approversError ? {approvers: translate(approversError.translationKey, approversError.rowNumber)} : {};
+        if (!canImportApprovers) {
+            return {errors: {}};
+        }
+
+        const parsedApprovers = getImportedApprovers({spreadsheetData: spreadsheet?.data ?? [], mappedColumns: columns, containsHeader, currencySymbol, currency});
+        const {error} = parsedApprovers;
+        return {errors: error ? {approvers: translate(error.translationKey, error.rowNumber)} : {}, parsedApprovers};
     };
+
+    const validation = isValidationEnabled ? validate() : undefined;
 
     const closeImportPageAndModal = () => {
         setIsClosing(true);
@@ -202,14 +200,14 @@ function ImportedMembersPage({route}: ImportedMembersPageProps) {
     const importMembers = async () => {
         setIsValidationEnabled(true);
 
-        const errors = validate();
+        const {errors, parsedApprovers} = validation ?? validate();
         if (Object.keys(errors).length > 0) {
             return;
         }
 
         // A mismatched approval type and limit can happen on any number of approvers, so they're listed together in a modal
         // that scrolls once the list gets long, instead of as an error for the first row with one
-        const {approversByRow, limitMismatchApproverEmails} = canImportApprovers ? getApprovers() : {approversByRow: [], limitMismatchApproverEmails: []};
+        const {approversByRow, limitMismatchApproverEmails} = parsedApprovers ?? {approversByRow: [], limitMismatchApproverEmails: []};
         if (limitMismatchApproverEmails.length > 0) {
             showConfirmModal({
                 title: translate('spreadsheet.importFailedTitle'),
@@ -438,7 +436,7 @@ function ImportedMembersPage({route}: ImportedMembersPageProps) {
                 spreadsheetColumns={spreadsheetColumns}
                 columnNames={columnNames}
                 importFunction={importMembers}
-                errors={isValidationEnabled ? validate() : undefined}
+                errors={validation?.errors}
                 columnRoles={columnRoles}
                 isButtonLoading={isImporting}
                 learnMoreLink={CONST.IMPORT_SPREADSHEET.MEMBERS_ARTICLE_LINK}
