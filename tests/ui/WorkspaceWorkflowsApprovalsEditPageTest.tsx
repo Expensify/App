@@ -112,6 +112,7 @@ function buildPolicy(): Policy {
         owner: ALICE_EMAIL,
         employeeList,
         approver: ALICE_EMAIL,
+        approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED,
         areWorkflowsEnabled: true,
         outputCurrency: 'USD',
         avatarURL: '',
@@ -510,6 +511,60 @@ describe('WorkspaceWorkflowsApprovalsEditPage', () => {
         expect(approvalWorkflows).toHaveLength(1);
         expect(approvalWorkflows.at(0)?.isDefault).toBe(true);
         expect(approvalWorkflows.at(0)?.approvers.map((approver) => approver.email)).toEqual([bobEmail]);
+    });
+
+    describe('basic approval mode', () => {
+        beforeEach(async () => {
+            // Given a basic approval workspace where Alice, the default approver, still forwards to Carol from when it used advanced approvals
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {
+                    approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
+                    employeeList: {
+                        [ALICE_EMAIL]: {forwardsTo: CAROL_EMAIL},
+                        [BOB_EMAIL]: {submitsTo: ALICE_EMAIL},
+                    },
+                });
+                await waitForBatchedUpdatesWithAct();
+            });
+        });
+
+        it.each([false, true])(
+            'ends the default workflow at its first approver, since basic approval ignores forwardsTo (multiple approvers beta: %s)',
+            async (isMultipleApproversBetaEnabled) => {
+                // Given the multiple approvers beta is on or off
+                await act(async () => {
+                    await Onyx.set(ONYXKEYS.BETAS, isMultipleApproversBetaEnabled ? [CONST.BETAS.MULTIPLE_APPROVERS] : []);
+                });
+
+                // When the admin opens the default workflow in the editor
+                renderEditPage();
+                await waitForBatchedUpdatesWithAct();
+
+                // Then Alice is its only approver, as on the Approvals tab, because reports stop at her
+                const approvalWorkflow = await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW);
+                expect(approvalWorkflow?.approvers.map((approver) => approver?.email)).toEqual([ALICE_EMAIL]);
+                expect(screen.queryByText('carol')).not.toBeOnTheScreen();
+            },
+        );
+
+        it('keeps basic approval and drops the stale forwardsTo when the default workflow is saved', async () => {
+            // Given the admin opened the default workflow in the editor
+            renderEditPage();
+            await waitForBatchedUpdatesWithAct();
+
+            // When they save it without changes
+            fireEvent.press(screen.getByText(translateLocal('common.save')));
+            await waitForBatchedUpdatesWithAct();
+            const [, options] = jest.mocked(Navigation.goBack).mock.calls.at(-1) ?? [];
+            await act(async () => {
+                options?.afterTransition?.();
+            });
+
+            // Then Carol, whom the workflow didn't show, isn't turned into a live approver by an upgrade to advanced approval
+            const policy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`);
+            expect(policy?.approvalMode).toBe(CONST.POLICY.APPROVAL_MODE.BASIC);
+            expect(policy?.employeeList?.[ALICE_EMAIL]?.forwardsTo).toBeFalsy();
+        });
     });
 
     describe('Save', () => {

@@ -947,32 +947,56 @@ function convertPolicyEmployeesToApprovalWorkflows({
 }
 
 /**
- * The workflows a workspace actually enforces. Approval workflow rules route every workflow whatever the approval mode.
- * On `employeeList` only the advanced approval modes run more than one workflow, so under every other mode the default
- * workflow is the only one in force and the rest are inert. They can still be derived from `employeeList`, because
- * downgrading a workspace leaves each member's `submitsTo` in place.
+ * The workflows a workspace actually enforces. Approval workflow rules route their workflows whatever the approval mode.
+ * On `employeeList` only the advanced approval modes run more than one workflow, so under every other mode a workflow
+ * that no rule routes is inert unless it is the default one. Such workflows can still be derived from `employeeList`,
+ * because downgrading a workspace or switching an HR provider to basic approval leaves each member's `submitsTo` in place.
+ * A workflow no rule routes that starts at the default approver stays, because it is the path the members no rule covers
+ * take when the default workflow's rules only list other members. Those modes don't follow `forwardsTo` either, so a
+ * workflow no rule routes ends at its first approver, whatever `employeeList` still says comes after them.
  */
 function getEnforcedApprovalWorkflows(approvalWorkflows: ApprovalWorkflow[], policy: OnyxEntry<Policy>, shouldUseRules: boolean): ApprovalWorkflow[] {
-    if (shouldUseRules || policy?.approvalMode === CONST.POLICY.APPROVAL_MODE.ADVANCED || policy?.approvalMode === CONST.POLICY.APPROVAL_MODE.DYNAMICEXTERNAL || isHRAdvancedMode(policy)) {
+    if (policy?.approvalMode === CONST.POLICY.APPROVAL_MODE.ADVANCED || policy?.approvalMode === CONST.POLICY.APPROVAL_MODE.DYNAMICEXTERNAL || isHRAdvancedMode(policy)) {
         return approvalWorkflows;
     }
 
-    return approvalWorkflows.filter((workflow) => workflow.isDefault);
+    const defaultApprover = getHRFinalApprover(policy) ?? getDefaultApprover(policy);
+
+    return approvalWorkflows
+        .filter((workflow) => workflow.isDefault || (shouldUseRules && (!!workflow.isRuleBased || workflow.approvers.at(0)?.email === defaultApprover)))
+        .map((workflow) => (workflow.isRuleBased ? workflow : {...workflow, approvers: workflow.approvers.slice(0, 1).map(getFinalApprover)}));
+}
+
+/** The approver as the last one of a workflow, without the routing `employeeList` gives them past it */
+function getFinalApprover(approver: Approver): Approver {
+    return {...approver, forwardsTo: undefined, forkBranches: undefined, isCircularReference: false};
 }
 
 /**
  * The enforced workflows seen from a member's side. A member left on an inert workflow by a downgrade submits to the
- * default approver like everyone else, so they move onto the default workflow rather than ending up on no workflow.
+ * default approver like everyone else, so they move onto the workflow that ends there rather than ending up on no workflow.
+ * That is the default workflow, unless rules route it: its rules only cover the members they list, so the others join the
+ * workflow no rule routes that starts at the default approver, or get one of their own.
+ * Before the policy loads there is no default approver to build that one from, so they stay on the default workflow.
  */
 function getEnforcedApprovalWorkflowsForMembers(approvalWorkflows: ApprovalWorkflow[], policy: OnyxEntry<Policy>, shouldUseRules: boolean): ApprovalWorkflow[] {
     const enforcedApprovalWorkflows = getEnforcedApprovalWorkflows(approvalWorkflows, policy, shouldUseRules);
-    if (enforcedApprovalWorkflows.length === approvalWorkflows.length) {
+    const enforcedMemberEmails = new Set(enforcedApprovalWorkflows.flatMap((workflow) => workflow.members.map((member) => member.email)));
+    const membersOfInertWorkflows = approvalWorkflows.flatMap((workflow) => workflow.members).filter((member) => !enforcedMemberEmails.has(member.email));
+    if (membersOfInertWorkflows.length === 0) {
         return enforcedApprovalWorkflows;
     }
 
-    const membersOfInertWorkflows = approvalWorkflows.filter((workflow) => !workflow.isDefault).flatMap((workflow) => workflow.members);
+    const defaultApprover = getHRFinalApprover(policy) ?? getDefaultApprover(policy);
+    const fallbackWorkflow = enforcedApprovalWorkflows.find((workflow) => !workflow.isRuleBased && (workflow.isDefault || workflow.approvers.at(0)?.email === defaultApprover));
+    if (!fallbackWorkflow && defaultApprover) {
+        const approver = approvalWorkflows.flatMap((workflow) => workflow.approvers).find(({email}) => email === defaultApprover) ?? {email: defaultApprover, displayName: defaultApprover};
+        return [...enforcedApprovalWorkflows, {members: membersOfInertWorkflows, approvers: [getFinalApprover(approver)], isDefault: false}];
+    }
 
-    return enforcedApprovalWorkflows.map((workflow) => (workflow.isDefault ? {...workflow, members: [...workflow.members, ...membersOfInertWorkflows]} : workflow));
+    return enforcedApprovalWorkflows.map((workflow) =>
+        (fallbackWorkflow ? workflow === fallbackWorkflow : workflow.isDefault) ? {...workflow, members: [...workflow.members, ...membersOfInertWorkflows]} : workflow,
+    );
 }
 
 /**
@@ -2825,10 +2849,11 @@ function convertApprovalWorkflowRulesToWorkflows({
     }
 
     const sortedApprovalWorkflows: ApprovalWorkflow[] = workflowGroups
-        .map(({chain, members, isDefault, pendingAction}) => ({
+        .map(({chain, members, isDefault, hasRuleBasedChain, pendingAction}) => ({
             members,
             approvers: chain,
             isDefault,
+            isRuleBased: hasRuleBasedChain,
             pendingAction,
         }))
         .sort((a, b) => {
