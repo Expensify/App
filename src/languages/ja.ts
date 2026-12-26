@@ -1731,6 +1731,16 @@ const translations: TranslationDeepObject<typeof en> = {
         createTimeExpense: '時間経費を作成',
     },
     iou: {
+        selfSubmitExplainer: {
+            title: 'このレポートは誰が承認しますか？',
+            description: 'Submitプランでは、自分のレポートを承認できません。勤務先に提出して承認を受けるか、別のオプションを選択してください。',
+            submitToEmployer: '勤務先に提出',
+            submitToEmployerDescription: '勤務先のメールアドレスに送信',
+            trackExpenses: '自分用に経費を管理',
+            trackExpensesDescription: 'Collectにアップグレード',
+            sharePDF: 'Expensifyの外部で共有',
+            sharePDFDescription: 'PDFをダウンロード',
+        },
         homeAddressRequired: {
             title: '自宅住所は必須です',
             prompt: ({workspaceName}: {workspaceName: string}) =>

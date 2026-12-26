@@ -1,6 +1,7 @@
 import {act, renderHook} from '@testing-library/react-native';
 
 import {ModalActions} from '@components/Modal/Global/ModalContext';
+import {useOpenReportSubmitToPopover} from '@components/ReportSubmitToPopoverAnchor';
 
 import useConfirmModal from '@hooks/useConfirmModal';
 import useLifecycleActions from '@hooks/useLifecycleActions';
@@ -14,6 +15,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 
 import Onyx from 'react-native-onyx';
 
+import createRandomPolicy from '../../utils/collections/policies';
 import createMock from '../../utils/createMock';
 import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
 
@@ -138,7 +140,7 @@ describe('useLifecycleActions', () => {
         {
             action: CONST.REPORT.SECONDARY_ACTIONS.RETRACT,
             reportAction: retractReport,
-            getRecordedDelegateAccountID: () => jest.mocked(retractReport).mock.lastCall?.[7],
+            getRecordedDelegateAccountID: () => jest.mocked(retractReport).mock.lastCall?.at(0)?.delegateAccountID,
         },
     ] as const)("passes the copilot's accountID to $action", async ({action, reportAction, getRecordedDelegateAccountID}) => {
         // Given a report and a copilot whose personal details give the accountID the action records
@@ -375,5 +377,44 @@ describe('useLifecycleActions', () => {
 
         // Then Cancel payment is disabled until the pending request settles, only for the bill
         expect(!!result.current.actions[CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT].disabled).toBe(shouldBeDisabled);
+    });
+
+    it.each([
+        {name: 'opens the picker on a Submit workspace', type: CONST.POLICY.TYPE.SUBMIT, expectedPickers: 1},
+        {name: 'does nothing once the workspace is on another plan', type: CONST.POLICY.TYPE.TEAM, expectedPickers: 0},
+    ])('$name when only the approver is asked for', async ({type, expectedPickers}) => {
+        // Given an open report on the workspace
+        const openPicker = jest.fn();
+        jest.mocked(useOpenReportSubmitToPopover).mockReturnValue(openPicker);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}1`, {...createRandomPolicy(1, type), id: '1'});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {
+            reportID: REPORT_ID,
+            policyID: '1',
+            type: CONST.REPORT.TYPE.EXPENSE,
+            ownerAccountID: ACCOUNT_ID,
+            stateNum: CONST.REPORT.STATE_NUM.OPEN,
+            statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+        });
+        await waitForBatchedUpdates();
+        const {result} = renderHook(() =>
+            useLifecycleActions({
+                reportID: REPORT_ID,
+                startApprovedAnimation: jest.fn(),
+                startPaidAnimation: jest.fn(),
+                startSubmittedAnimation: jest.fn(),
+                onHoldMenuOpen: jest.fn(),
+            }),
+        );
+        await waitForBatchedUpdates();
+
+        // When something other than the Submit button asks for the approver
+        await act(async () => {
+            result.current.openSubmitToPicker();
+            await waitForBatchedUpdates();
+        });
+
+        // Then the report is never submitted to a default approver, because the user hasn't chosen one
+        expect(openPicker).toHaveBeenCalledTimes(expectedPickers);
+        expect(submitReport).not.toHaveBeenCalled();
     });
 });

@@ -734,18 +734,34 @@ function reopenReport(
     });
 }
 
-function retractReport(
-    expenseReport: OnyxEntry<OnyxTypes.Report>,
-    chatReport: OnyxEntry<OnyxTypes.Report>,
-    policy: OnyxEntry<OnyxTypes.Policy>,
-    currentUserAccountIDParam: number,
-    currentUserEmailParam: string,
-    hasViolations: boolean,
-    isASAPSubmitBetaEnabled: boolean,
-    delegateAccountID: number | undefined,
-    isTrackIntentUser: boolean | undefined,
-    rules: OnyxCollection<OnyxTypes.Rule>,
-) {
+type RetractReportFunctionParams = {
+    expenseReport: OnyxEntry<OnyxTypes.Report>;
+    chatReport: OnyxEntry<OnyxTypes.Report>;
+    policy: OnyxEntry<OnyxTypes.Policy>;
+    currentUserAccountID: number;
+    currentUserEmail: string;
+    hasViolations: boolean;
+    isASAPSubmitBetaEnabled: boolean;
+    delegateAccountID: number | undefined;
+    isTrackIntentUser: boolean | undefined;
+    rules: OnyxCollection<OnyxTypes.Rule>;
+    /** Whether the submit-to picker opens for the report once the server has confirmed the retraction */
+    shouldOpenSubmitToPicker?: boolean;
+};
+
+function retractReport({
+    expenseReport,
+    chatReport,
+    policy,
+    currentUserAccountID,
+    currentUserEmail,
+    hasViolations,
+    isASAPSubmitBetaEnabled,
+    delegateAccountID,
+    isTrackIntentUser,
+    rules,
+    shouldOpenSubmitToPicker = false,
+}: RetractReportFunctionParams) {
     if (!expenseReport) {
         return;
     }
@@ -760,8 +776,8 @@ function retractReport(
         predictedNextStatus: CONST.REPORT.STATUS_NUM.OPEN,
         policy,
         rules,
-        currentUserAccountIDParam,
-        currentUserEmailParam,
+        currentUserAccountIDParam: currentUserAccountID,
+        currentUserEmailParam: currentUserEmail,
         hasViolations,
         isASAPSubmitBetaEnabled,
         // Retracted reports require manual submission, just like reopened reports.
@@ -810,7 +826,7 @@ function retractReport(
         });
     }
 
-    const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS | typeof ONYXKEYS.COLLECTION.REPORT>> = [
+    const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS | typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.RAM_ONLY_SUBMIT_TO_EMPLOYER_REPORT_ID>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${expenseReport.reportID}`,
@@ -879,6 +895,14 @@ function retractReport(
                     childStatusNum: expenseReport.statusNum,
                 },
             },
+        });
+    }
+
+    if (shouldOpenSubmitToPicker) {
+        successData.push({
+            onyxMethod: Onyx.METHOD.SET,
+            key: ONYXKEYS.RAM_ONLY_SUBMIT_TO_EMPLOYER_REPORT_ID,
+            value: expenseReport.reportID,
         });
     }
 
@@ -1401,6 +1425,8 @@ function submitReport({
         });
     }
 
+    // Submit via PDF also submits the report to its submitter, but there it is on purpose, so there is nothing to explain.
+    const shouldExplainSelfSubmit = !shouldExportToPDF && isSubmitPolicy(policy) && apiManagerAccountID !== undefined && apiManagerAccountID === expenseReport.ownerAccountID;
     const parameters: SubmitReportParams = {
         reportID: expenseReport.reportID,
         reportActionID: optimisticSubmittedReportAction.reportActionID,
@@ -1422,6 +1448,7 @@ function submitReport({
               }
             : {}),
         ...(shouldResolveAcknowledgedViolations ? {shouldResolveAcknowledgedViolations} : {}),
+        ...(shouldExplainSelfSubmit ? {shouldExplainSelfSubmit} : {}),
     };
 
     const feedbackData = buildActionFeedback(expenseReport.reportID, optimisticSubmittedReportAction.reportActionID, isDEWPolicy);

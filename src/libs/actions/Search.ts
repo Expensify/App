@@ -2114,8 +2114,8 @@ function submitMoneyRequestOnSearch({
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.REPORT}${firstReport.reportID}`,
             value: isSubmitAndClosePolicy
-                ? {stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.CLOSED}
-                : {stateNum: CONST.REPORT.STATE_NUM.SUBMITTED, statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED},
+                ? {stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.CLOSED, pendingFields: {nextStep: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}}
+                : {stateNum: CONST.REPORT.STATE_NUM.SUBMITTED, statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED, pendingFields: {nextStep: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}},
         });
     }
     // Clear errors from a previous failed submit
@@ -2125,7 +2125,11 @@ function submitMoneyRequestOnSearch({
         value: Object.fromEntries(reportList.map((report) => [`${ONYXKEYS.COLLECTION.REPORT}${report?.reportID}`, {errors: null}])),
     });
 
-    const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE | typeof ONYXKEYS.COLLECTION.SNAPSHOT | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS>> = [
+    const successData: Array<
+        OnyxUpdate<
+            typeof ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE | typeof ONYXKEYS.COLLECTION.SNAPSHOT | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS | typeof ONYXKEYS.COLLECTION.REPORT
+        >
+    > = [
         {
             onyxMethod: Onyx.METHOD.MERGE_COLLECTION,
             key: ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE,
@@ -2138,6 +2142,13 @@ function submitMoneyRequestOnSearch({
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${firstReport.reportID}`,
             value: {[optimisticSubmittedReportAction.reportActionID]: {pendingAction: null}},
+        });
+    }
+    if (!isDEWPolicy) {
+        successData.push({
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: `${ONYXKEYS.COLLECTION.REPORT}${firstReport.reportID}`,
+            value: {pendingFields: {nextStep: null}},
         });
     }
 
@@ -2183,7 +2194,11 @@ function submitMoneyRequestOnSearch({
         failureData.push({
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.REPORT}${firstReport.reportID}`,
-            value: {stateNum: firstReport.stateNum ?? CONST.REPORT.STATE_NUM.OPEN, statusNum: firstReport.statusNum ?? CONST.REPORT.STATUS_NUM.OPEN},
+            value: {
+                stateNum: firstReport.stateNum ?? CONST.REPORT.STATE_NUM.OPEN,
+                statusNum: firstReport.statusNum ?? CONST.REPORT.STATUS_NUM.OPEN,
+                pendingFields: {nextStep: null},
+            },
         });
     }
 
@@ -2194,6 +2209,7 @@ function submitMoneyRequestOnSearch({
     // When an explicit manager email can't be resolved to an accountID, send the email alone rather than a mismatched
     // accountID from the approval chain, which would point the server at someone other than the chosen approver.
     const resolvedManagerAccountID = trimmedManagerEmail ? (managerAccountID ?? managerAccountIDFromEmail) : submitReportManagerAccountID;
+    const shouldExplainSelfSubmit = isSubmitPolicy(firstPolicy) && resolvedManagerAccountID !== undefined && resolvedManagerAccountID === firstReport.ownerAccountID;
 
     const parameters: SubmitReportParams = {
         reportID: firstReport.reportID,
@@ -2201,6 +2217,7 @@ function submitMoneyRequestOnSearch({
         ...(resolvedManagerAccountID !== undefined ? {managerAccountID: resolvedManagerAccountID} : {}),
         ...(trimmedManagerEmail ? {managerEmail: trimmedManagerEmail} : {}),
         ...(shouldResolveAcknowledgedViolations ? {shouldResolveAcknowledgedViolations} : {}),
+        ...(shouldExplainSelfSubmit ? {shouldExplainSelfSubmit} : {}),
     };
 
     // The SubmitReport command is not 1:1:1 yet, which means creating a separate SubmitMoneyRequestOnSearch command is not feasible until https://github.com/Expensify/Expensify/issues/451223 is done.

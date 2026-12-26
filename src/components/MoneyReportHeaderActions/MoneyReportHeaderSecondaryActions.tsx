@@ -44,6 +44,7 @@ import useShouldReturnTripRooms from '@hooks/useShouldReturnTripRooms';
 import useSingleExpenseReportView from '@hooks/useSingleExpenseReportView';
 import useStrictPolicyRules from '@hooks/useStrictPolicyRules';
 import useStyleUtils from '@hooks/useStyleUtils';
+import useSubmitToEmployerAfterRetract from '@hooks/useSubmitToEmployerAfterRetract';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useTransactionsAndViolationsForReport from '@hooks/useTransactionsAndViolationsForReport';
 import useVerifyAccountAndResume from '@hooks/useVerifyAccountAndResume';
@@ -388,7 +389,11 @@ function MoneyReportHeaderSecondaryActionsInner({reportID, primaryAction, isRepo
     }
 
     // Domain hooks
-    const {actions: lifecycleActionEntries, confirmApproval} = useLifecycleActions({
+    const {
+        actions: lifecycleActionEntries,
+        confirmApproval,
+        openSubmitToPicker,
+    } = useLifecycleActions({
         reportID,
         startApprovedAnimation,
         startPaidAnimation,
@@ -401,6 +406,8 @@ function MoneyReportHeaderSecondaryActionsInner({reportID, primaryAction, isRepo
             });
         },
     });
+
+    useSubmitToEmployerAfterRetract({report: moneyRequestReport, onRetracted: openSubmitToPicker});
 
     const {
         actions: expenseActions,

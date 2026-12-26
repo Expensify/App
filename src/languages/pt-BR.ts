@@ -1746,6 +1746,16 @@ const translations: TranslationDeepObject<typeof en> = {
         createTimeExpense: 'Criar despesa de tempo',
     },
     iou: {
+        selfSubmitExplainer: {
+            title: 'Quem deve aprovar este relatório?',
+            description: 'No plano Submit, você não pode aprovar seus próprios relatórios. Envie-o ao seu empregador para aprovação ou escolha outra opção.',
+            submitToEmployer: 'Enviar ao meu empregador',
+            submitToEmployerDescription: 'Envie para o e-mail dele',
+            trackExpenses: 'Acompanhar minhas próprias despesas',
+            trackExpensesDescription: 'Fazer upgrade para o Collect',
+            sharePDF: 'Compartilhar fora do Expensify',
+            sharePDFDescription: 'Baixar um PDF',
+        },
         homeAddressRequired: {
             title: 'Endereço residencial é obrigatório',
             prompt: ({workspaceName}: {workspaceName: string}) =>

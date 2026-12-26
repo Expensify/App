@@ -4184,6 +4184,13 @@ const SENTRY_LABEL = {
         JUST_MOVE_BUTTON: 'MergeReportsSuggestion-JustMove',
         MERGE_REPORTS_BUTTON: 'MergeReportsSuggestion-MergeReports',
     },
+    SELF_SUBMIT_EXPLAINER: {
+        SUBMIT_TO_EMPLOYER: 'SelfSubmitExplainer-SubmitToEmployer',
+        TRACK_EXPENSES: 'SelfSubmitExplainer-TrackExpenses',
+        SHARE_PDF: 'SelfSubmitExplainer-SharePDF',
+        GO_BACK_BUTTON: 'SelfSubmitExplainer-GoBack',
+        CLOSE_BUTTON: 'SelfSubmitExplainer-Close',
+    },
     HOLD_SUBMITTER_EDUCATIONAL_MODAL: {
         CONFIRM_BUTTON: 'HoldSubmitterEducationalModal-ConfirmButton',
     },

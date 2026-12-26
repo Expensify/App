@@ -1744,6 +1744,16 @@ const translations: TranslationDeepObject<typeof en> = {
         createTimeExpense: 'Crea nota spese tempo',
     },
     iou: {
+        selfSubmitExplainer: {
+            title: 'Chi deve approvare questo report?',
+            description: 'Con il piano Submit non puoi approvare i tuoi report. Invialo al tuo datore di lavoro per l’approvazione o scegli un’altra opzione.',
+            submitToEmployer: 'Invia al mio datore di lavoro',
+            submitToEmployerDescription: 'Invialo alla sua email',
+            trackExpenses: 'Monitora le mie spese personali',
+            trackExpensesDescription: 'Passa a Collect',
+            sharePDF: 'Condividi fuori da Expensify',
+            sharePDFDescription: 'Scarica un PDF',
+        },
         homeAddressRequired: {
             title: "L'indirizzo di casa è obbligatorio",
             prompt: ({workspaceName}: {workspaceName: string}) =>

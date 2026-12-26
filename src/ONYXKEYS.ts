@@ -84,6 +84,9 @@ const ONYXKEYS = {
     /** The reports a Home to-do row's `Begin` button pages through. RAM-only so each browser tab keeps its own review, and restored from session storage after a refresh. */
     RAM_ONLY_HOME_TODO_REVIEW: 'homeTodoReview',
 
+    /** The report whose submit-to picker opens once the server has confirmed its retraction. RAM-only, so an unused request ends with the session. */
+    RAM_ONLY_SUBMIT_TO_EMPLOYER_REPORT_ID: 'submitToEmployerReportID',
+
     /** Ordered reportIDs from the latest SearchForReports response, used to display server search results in the tier order Auth returned. */
     RAM_ONLY_SEARCH_RESULT_REPORT_IDS: 'searchResultReportIDs',
 
@@ -705,6 +708,9 @@ const ONYXKEYS = {
 
     // Object containing names/timestamps of dismissed product training elements (Modal, Tooltip, etc.)
     NVP_DISMISSED_PRODUCT_TRAINING: 'nvp_dismissedProductTraining',
+
+    /** The report the user submitted to themselves on a Submit workspace, which the explainer opens over. Set by the server, so it shows on all of their devices. */
+    NVP_SELF_SUBMIT_EXPLAINER_REPORT_ID: 'nvp_selfSubmitExplainerReportID',
 
     // Whether the user has seen the Submit plan migration in-product modal (shown once to existing "Get paid back" users)
     NVP_SUBMIT_MIGRATION_MODAL_SHOWN: 'nvp_submitMigrationModalShown',
@@ -2176,6 +2182,7 @@ type OnyxValuesMapping = {
     [ONYXKEYS.WISE_ONBOARDING_UNSAVED_PAGES]: OnyxTypes.WiseOnboardingUnsavedPages;
     [ONYXKEYS.WISE_UNSAVED_PAYMENT_INSTRUMENTS]: Record<string, OnyxTypes.WiseUnsavedPaymentInstrument>;
     [ONYXKEYS.RAM_ONLY_WISE_INTRO_READ_BANK_ACCOUNT_ID]: number;
+    [ONYXKEYS.RAM_ONLY_SUBMIT_TO_EMPLOYER_REPORT_ID]: string;
     [ONYXKEYS.RAM_ONLY_SEARCH_RESULT_REPORT_IDS]: string[] | null;
     [ONYXKEYS.RAM_ONLY_HOME_TODO_REVIEW]: OnyxTypes.HomeTodoReview | null;
     [ONYXKEYS.RAM_ONLY_SEARCH_TRANSACTION_WRITES]: {writeID: number; oldestWriteID: number; transactionIDs: Record<string, number>; reportIDs: Record<string, number>};
@@ -2271,6 +2278,7 @@ type OnyxValuesMapping = {
     [ONYXKEYS.PRESERVED_USER_SESSION]: OnyxTypes.Session;
     [ONYXKEYS.PRESERVED_ACCOUNT]: OnyxTypes.Account;
     [ONYXKEYS.NVP_DISMISSED_PRODUCT_TRAINING]: OnyxTypes.DismissedProductTraining;
+    [ONYXKEYS.NVP_SELF_SUBMIT_EXPLAINER_REPORT_ID]: string;
     [ONYXKEYS.NVP_SUBMIT_MIGRATION_MODAL_SHOWN]: boolean;
     [ONYXKEYS.ATTACHMENT_RECORD_PATHS_MIGRATED]: boolean;
     [ONYXKEYS.CORPAY_ONBOARDING_FIELDS]: OnyxTypes.CorpayOnboardingFields;

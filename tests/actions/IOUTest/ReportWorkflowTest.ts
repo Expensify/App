@@ -13,6 +13,7 @@ import initOnyxDerivedValues from '@libs/actions/OnyxDerived';
 import {createWorkspace, deleteWorkspace, generatePolicyID, setWorkspaceApprovalMode} from '@libs/actions/Policy/Policy';
 import {submitMoneyRequestOnSearch} from '@libs/actions/Search';
 import Navigation from '@libs/Navigation/Navigation';
+import {resetQueue} from '@libs/Network/SequentialQueue';
 import {getOriginalMessage, isSubmittedAction} from '@libs/ReportActionsUtils';
 import getReportPreviewAction from '@libs/ReportPreviewActionUtils';
 import {
@@ -2969,6 +2970,85 @@ describe('actions/IOU/ReportWorkflow', () => {
             expect(parameters).not.toHaveProperty('managerAccountID');
         });
 
+        describe('self-submit explainer', () => {
+            const submitPolicy: Policy = {...createRandomPolicy(1, CONST.POLICY.TYPE.SUBMIT), employeeList: {}};
+            const collectPolicy: Policy = {...createRandomPolicy(1, CONST.POLICY.TYPE.TEAM), employeeList: {}};
+            const report: Report = {
+                ...createRandomReport(1, undefined),
+                policyID: submitPolicy.id,
+                type: CONST.REPORT.TYPE.EXPENSE,
+                ownerAccountID: RORY_ACCOUNT_ID,
+                stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+            };
+            const personalDetailsByLogins: PersonalDetailsByLogin = {
+                ...RORY_PERSONAL_DETAILS_BY_LOGINS,
+                [CARLOS_EMAIL]: {accountID: CARLOS_ACCOUNT_ID, login: CARLOS_EMAIL},
+            };
+
+            it.each([
+                {name: 'asks for it when the submitter picks themselves', policy: submitPolicy, managerEmail: RORY_EMAIL, shouldExportToPDF: false, expected: true},
+                {name: 'leaves it out of Submit via PDF, which is a self-submit on purpose', policy: submitPolicy, managerEmail: RORY_EMAIL, shouldExportToPDF: true, expected: undefined},
+                {name: 'leaves it out when the submitter picks someone else', policy: submitPolicy, managerEmail: CARLOS_EMAIL, shouldExportToPDF: false, expected: undefined},
+                {name: 'leaves it out on other plans', policy: collectPolicy, managerEmail: RORY_EMAIL, shouldExportToPDF: false, expected: undefined},
+            ])('$name', ({policy, managerEmail, shouldExportToPDF, expected}) => {
+                // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Inspecting API.write calls to verify the submit payload.
+                const apiWriteSpy = jest.spyOn(API, 'write').mockImplementation(() => Promise.resolve());
+
+                // When the submitter submits their report
+                submitReport({
+                    rules: undefined,
+                    getCurrencyDecimals: getCurrencyDecimalsLocal,
+                    expenseReport: report,
+                    expenseReportTransactions: [],
+                    policy,
+                    currentUserAccountIDParam: RORY_ACCOUNT_ID,
+                    currentUserEmailParam: RORY_EMAIL,
+                    hasViolations: false,
+                    isTrackIntentUser: false,
+                    isASAPSubmitBetaEnabled: false,
+                    userBillingGracePeriodEnds: undefined,
+                    amountOwed: 0,
+                    ownerBillingGracePeriodEnd: undefined,
+                    delegateAccountID: undefined,
+                    submitterLogin: RORY_EMAIL,
+                    personalDetailsByLogins,
+                    managerEmail,
+                    shouldExportToPDF,
+                });
+
+                // Then the server is only asked to save the report when the submitter may not know that they can't approve it
+                const [, parameters] = getRequiredWriteCall(apiWriteSpy.mock.calls);
+                expect(parameters.shouldExplainSelfSubmit).toBe(expected);
+            });
+
+            it.each([
+                {name: 'asks for it when the submitter picks themselves from search', policy: submitPolicy, managerEmail: RORY_EMAIL, expected: true},
+                {name: 'leaves it out when the submitter picks someone else from search', policy: submitPolicy, managerEmail: CARLOS_EMAIL, expected: undefined},
+                {name: 'leaves it out on other plans from search', policy: collectPolicy, managerEmail: RORY_EMAIL, expected: undefined},
+            ])('$name', ({policy, managerEmail, expected}) => {
+                // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Inspecting API.write calls to verify the submit payload.
+                const apiWriteSpy = jest.spyOn(API, 'write').mockImplementation(() => Promise.resolve());
+
+                // When the submitter submits their report from search
+                submitMoneyRequestOnSearch({
+                    hash: 1,
+                    reportList: [report],
+                    policy: [policy],
+                    submitterLogin: RORY_EMAIL,
+                    getCurrencyDecimals: getCurrencyDecimalsLocal,
+                    rules: undefined,
+                    personalDetailsByLogins,
+                    delegateAccountID: undefined,
+                    managerEmail,
+                });
+
+                // Then the server saves the report for the explainer in the same cases as from the report itself
+                const [, parameters] = getRequiredWriteCall(apiWriteSpy.mock.calls);
+                expect(parameters.shouldExplainSelfSubmit).toBe(expected);
+            });
+        });
+
         it('uses the popover-selected manager email for search submit managerAccountID', async () => {
             // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Inspecting API.write calls to verify search submit payload.
             const apiWriteSpy = jest.spyOn(API, 'write').mockImplementation(() => Promise.resolve());
@@ -3267,7 +3347,10 @@ describe('actions/IOU/ReportWorkflow', () => {
             expect(optimisticReportUpdate.value).toEqual({
                 stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
                 statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                pendingFields: {nextStep: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
             });
+            const successReportUpdate = getRequiredOnyxUpdate(onyxData, 'successData', reportKey, Onyx.METHOD.MERGE, true);
+            expect(successReportUpdate.value).toEqual({pendingFields: {nextStep: null}});
 
             const optimisticActionsUpdate = getRequiredOnyxUpdate(onyxData, 'optimisticData', reportActionsKey, Onyx.METHOD.MERGE, true);
             expect(optimisticActionsUpdate.value[reportActionID]).toMatchObject({
@@ -3279,6 +3362,7 @@ describe('actions/IOU/ReportWorkflow', () => {
             expect(failureReportUpdate.value).toEqual({
                 stateNum: CONST.REPORT.STATE_NUM.OPEN,
                 statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+                pendingFields: {nextStep: null},
             });
             const failureActionsUpdate = getRequiredOnyxUpdate(onyxData, 'failureData', reportActionsKey, Onyx.METHOD.MERGE, true);
             expect(failureActionsUpdate.value[reportActionID]).toBeNull();
@@ -3513,7 +3597,18 @@ describe('actions/IOU/ReportWorkflow', () => {
             };
 
             // When the copilot retracts the report
-            retractReport(expenseReport, chatReport, undefined, CARLOS_ACCOUNT_ID, CARLOS_EMAIL, false, false, DELEGATE_ACCOUNT_ID, false, undefined);
+            retractReport({
+                expenseReport,
+                chatReport,
+                policy: undefined,
+                currentUserAccountID: CARLOS_ACCOUNT_ID,
+                currentUserEmail: CARLOS_EMAIL,
+                hasViolations: false,
+                isASAPSubmitBetaEnabled: false,
+                delegateAccountID: DELEGATE_ACCOUNT_ID,
+                isTrackIntentUser: false,
+                rules: undefined,
+            });
 
             // Then the optimistic RETRACTED action carries the copilot's accountID
             // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Inspecting mock call args to verify optimistic data structure
@@ -4886,7 +4981,18 @@ describe('actions/IOU/ReportWorkflow', () => {
             };
 
             // When the owner retracts the report to make changes before manually submitting it again
-            retractReport(expenseReport, undefined, policy, RORY_ACCOUNT_ID, RORY_EMAIL, false, false, undefined, false, undefined);
+            retractReport({
+                expenseReport,
+                chatReport: undefined,
+                policy,
+                currentUserAccountID: RORY_ACCOUNT_ID,
+                currentUserEmail: RORY_EMAIL,
+                hasViolations: false,
+                isASAPSubmitBetaEnabled: false,
+                delegateAccountID: undefined,
+                isTrackIntentUser: false,
+                rules: undefined,
+            });
 
             // Then the optimistic next step must not promise automatic submission while the server response is pending
             const [, , onyxData] = getRequiredWriteCall(apiWriteSpy.mock.calls);
@@ -4913,7 +5019,18 @@ describe('actions/IOU/ReportWorkflow', () => {
                 type: CONST.REPORT.TYPE.EXPENSE,
             };
 
-            retractReport(expenseReport, undefined, policy, 1, 'test@example.com', false, false, undefined, false, undefined);
+            retractReport({
+                expenseReport,
+                chatReport: undefined,
+                policy,
+                currentUserAccountID: 1,
+                currentUserEmail: 'test@example.com',
+                hasViolations: false,
+                isASAPSubmitBetaEnabled: false,
+                delegateAccountID: undefined,
+                isTrackIntentUser: false,
+                rules: undefined,
+            });
 
             const [, , onyxData] = getRequiredWriteCall(apiWriteSpy.mock.calls);
             const reportKey = `${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`;
@@ -4939,6 +5056,46 @@ describe('actions/IOU/ReportWorkflow', () => {
             expect(failurePendingFields?.hasReportBeenRetracted).toBeUndefined();
         });
 
+        it.each([
+            {outcome: 'succeeds', shouldFail: false, expectedReportID: '716146'},
+            {outcome: 'fails', shouldFail: true, expectedReportID: undefined},
+        ])('asks for the submit-to picker only when the retraction succeeds: $outcome', async ({shouldFail, expectedReportID}) => {
+            // Requests that other tests leave in the queue would keep this one from being sent
+            resetQueue();
+
+            // Given a submitted report whose submitter chose to submit it to their employer instead
+            const expenseReport: Report = {...createRandomReport(1, undefined), reportID: '716146', type: CONST.REPORT.TYPE.EXPENSE};
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`, expenseReport);
+            if (shouldFail) {
+                mockFetch.fail?.();
+            }
+
+            // When the retraction is sent with the picker requested
+            mockFetch.pause?.();
+            retractReport({
+                expenseReport,
+                chatReport: undefined,
+                policy: createRandomPolicy(1, CONST.POLICY.TYPE.SUBMIT),
+                currentUserAccountID: RORY_ACCOUNT_ID,
+                currentUserEmail: RORY_EMAIL,
+                hasViolations: false,
+                isASAPSubmitBetaEnabled: false,
+                delegateAccountID: undefined,
+                isTrackIntentUser: false,
+                rules: undefined,
+                shouldOpenSubmitToPicker: true,
+            });
+            await waitForBatchedUpdates();
+
+            // Then nothing is requested before the server answers, since the retraction could still fail
+            expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_SUBMIT_TO_EMPLOYER_REPORT_ID)).toBeUndefined();
+
+            // Then the picker is requested only if the server confirmed that the report is open again
+            await mockFetch.resume?.();
+            await waitForBatchedUpdates();
+            expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_SUBMIT_TO_EMPLOYER_REPORT_ID)).toBe(expectedReportID);
+        });
+
         it('should restore the chat report iouReportID', async () => {
             // Given a chat report with no iouReportID
             const chatReport: Report = {
@@ -4953,7 +5110,18 @@ describe('actions/IOU/ReportWorkflow', () => {
             };
 
             // When retracting the submitted expense report
-            retractReport(expenseReport, chatReport, policy, 1, 'test@example.com', false, false, undefined, false, undefined);
+            retractReport({
+                expenseReport,
+                chatReport,
+                policy,
+                currentUserAccountID: 1,
+                currentUserEmail: 'test@example.com',
+                hasViolations: false,
+                isASAPSubmitBetaEnabled: false,
+                delegateAccountID: undefined,
+                isTrackIntentUser: false,
+                rules: undefined,
+            });
 
             // Then the chat report iouReportID should be set back to the retracted expense report
             const iouReportID = await new Promise<string | undefined>((resolve) => {

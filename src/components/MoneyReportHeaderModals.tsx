@@ -10,6 +10,7 @@ import useTransactionsAndViolationsForReport from '@hooks/useTransactionsAndViol
 
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import getHoldMenuAmounts from '@libs/HoldMenuUtils';
+import {isSubmitPolicy} from '@libs/PolicyUtils';
 import {canIOUBePaid as canIOUBePaidAction} from '@libs/ReportUtils';
 
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -22,6 +23,7 @@ import type {HoldMenuParams} from './MoneyReportHeaderModalsContext';
 
 import MoneyReportHeaderModalsContext from './MoneyReportHeaderModalsContext';
 import {MoneyReportTransactionThreadProvider} from './MoneyReportTransactionThreadContext';
+import SelfSubmitExplainer from './SelfSubmitExplainer';
 
 type MoneyReportHeaderModalsProps = {
     reportID: string | undefined;
@@ -94,7 +96,18 @@ function MoneyReportHeaderModalsContent({reportID, children}: MoneyReportHeaderM
         showDownloadErrorModal,
     };
 
-    return <MoneyReportHeaderModalsContext.Provider value={contextValue}>{children}</MoneyReportHeaderModalsContext.Provider>;
+    return (
+        <MoneyReportHeaderModalsContext.Provider value={contextValue}>
+            {children}
+            {isSubmitPolicy(policy) && moneyRequestReport?.ownerAccountID === accountID && (
+                <SelfSubmitExplainer
+                    // Remounts per report, so an option always acts on the report the modal opened for
+                    key={moneyRequestReport.reportID}
+                    reportID={moneyRequestReport.reportID}
+                />
+            )}
+        </MoneyReportHeaderModalsContext.Provider>
+    );
 }
 
 export default MoneyReportHeaderModals;

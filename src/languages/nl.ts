@@ -1746,6 +1746,16 @@ const translations: TranslationDeepObject<typeof en> = {
         createTimeExpense: 'Tijdkosten aanmaken',
     },
     iou: {
+        selfSubmitExplainer: {
+            title: 'Wie moet dit rapport goedkeuren?',
+            description: 'Met het Submit-abonnement kun je je eigen rapporten niet goedkeuren. Dien het ter goedkeuring in bij je werkgever of kies een andere optie.',
+            submitToEmployer: 'Indienen bij mijn werkgever',
+            submitToEmployerDescription: 'Stuur het naar hun e-mailadres',
+            trackExpenses: 'Uitgaven voor mezelf bijhouden',
+            trackExpensesDescription: 'Upgraden naar Collect',
+            sharePDF: 'Delen buiten Expensify',
+            sharePDFDescription: 'Een pdf downloaden',
+        },
         homeAddressRequired: {
             title: 'Woonadres is verplicht',
             prompt: ({workspaceName}: {workspaceName: string}) =>
