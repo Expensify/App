@@ -6,6 +6,7 @@ import usePrimaryContactMethod from '@hooks/usePrimaryContactMethod';
 
 import {revealTravelCardDetails} from '@libs/actions/Card';
 import {requestValidateCodeAction} from '@libs/actions/User';
+import {isCardDetailsLoadingError} from '@libs/CardUtils';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import {getTravelBillingCard} from '@libs/TravelBillingUtils';
@@ -15,7 +16,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 
 import {CONST} from 'expensify-common';
-import React from 'react';
+import React, {useState} from 'react';
 
 import {useTravelCVVActions, useTravelCVVState} from './TravelCVVContextProvider';
 
@@ -29,6 +30,7 @@ function TravelCVVVerifyAccountPage() {
 
     const {isLoading, validateError} = useTravelCVVState();
     const {setCvv, setIsLoading, setValidateError} = useTravelCVVActions();
+    const [shouldAllowResubmittingSameCode, setShouldAllowResubmittingSameCode] = useState(false);
 
     const primaryLogin = usePrimaryContactMethod();
     const travelCard = getTravelBillingCard(cardList);
@@ -51,6 +53,7 @@ function TravelCVVVerifyAccountPage() {
             })
             .catch((error: TranslationPaths) => {
                 setValidateError(getMicroSecondOnyxErrorWithTranslationKey(error));
+                setShouldAllowResubmittingSameCode(isCardDetailsLoadingError(error));
             })
             .finally(() => {
                 setIsLoading(false);
@@ -65,10 +68,11 @@ function TravelCVVVerifyAccountPage() {
         <ValidateCodeActionContent
             title={translate('cardPage.validateCardTitle')}
             descriptionPrimary={translate('cardPage.enterSecurityCode', primaryLogin ?? '')}
-            sendValidateCode={() => requestValidateCodeAction({reasonCode: CONST.VALIDATE_CODE_REASONS.REVEAL_CARD_DETAILS, reasonCardID: travelCard.cardID})}
+            sendValidateCode={() => requestValidateCodeAction({email: primaryLogin, reasonCode: CONST.VALIDATE_CODE_REASONS.REVEAL_CARD_DETAILS, reasonCardID: travelCard.cardID})}
             validateCodeActionErrorField="revealExpensifyCardDetails"
             handleSubmitForm={handleRevealCardDetails}
             validateError={validateError}
+            shouldAllowResubmittingSameCode={shouldAllowResubmittingSameCode}
             clearError={() => setValidateError({})}
             onClose={() => {
                 navigateBack();

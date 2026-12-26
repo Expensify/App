@@ -11,7 +11,6 @@ import type {Route} from './ROUTES';
 
 import {useInitialURLActions} from './components/InitialURLContextProvider';
 import AppleAuthWrapper from './components/SignInButtons/AppleAuthWrapper';
-import SplashScreenHider from './components/SplashScreenHider';
 import UnreadIndicatorUpdater from './components/UnreadIndicatorUpdater';
 import CONFIG from './CONFIG';
 import CONST from './CONST';
@@ -40,14 +39,12 @@ import PushNotification from './libs/Notification/PushNotification';
 import {shouldRedirectToSharedProductHost} from './libs/SharedProductHostRedirect';
 import {endSpan, getSpan, startSpan} from './libs/telemetry/activeSpans';
 import {startBootsplashMonitor} from './libs/telemetry/bootsplashTelemetry';
-import {scheduleInitialDatabaseSizeMeasurement} from './libs/telemetry/databaseSizeTracker';
-import reportFullyDrawn from './libs/telemetry/reportFullyDrawn';
 import {cleanupTelemetryTrackers, initializeTelemetryTrackers} from './libs/telemetry/TelemetrySynchronizer';
 import Visibility from './libs/Visibility';
 import ONYXKEYS from './ONYXKEYS';
 import PriorityModeHandler from './PriorityModeHandler';
 import SharedProductHostRedirectHandler from './SharedProductHostRedirectHandler';
-import {useSplashScreenActions, useSplashScreenState} from './SplashScreenStateContext';
+import {useSplashScreenState} from './SplashScreenStateContext';
 
 Onyx.registerLogger(({level, message, parameters}) => {
     if (level === 'alert') {
@@ -65,7 +62,6 @@ function Expensify() {
     const [isNavigationReady, setIsNavigationReady] = useState(false);
     const [isOnyxMigrated, setIsOnyxMigrated] = useState(false);
     const {splashScreenState} = useSplashScreenState();
-    const {setSplashScreenState} = useSplashScreenActions();
     const [hasAttemptedToOpenPublicRoom, setAttemptedToOpenPublicRoom] = useState(false);
     const {preferredLocale} = useLocalize();
     const [lastRoute] = useOnyx(ONYXKEYS.LAST_ROUTE);
@@ -150,11 +146,7 @@ function Expensify() {
         endSpan(CONST.TELEMETRY.SPAN_BOOTSPLASH.LOCALE);
     }, [preferredLocale]);
 
-    const isSplashReadyToBeHidden = splashScreenState === CONST.BOOT_SPLASH_STATE.READY_TO_BE_HIDDEN;
-    const isSplashVisible = splashScreenState === CONST.BOOT_SPLASH_STATE.VISIBLE;
-
     const shouldInit = isNavigationReady && hasAttemptedToOpenPublicRoom && !!preferredLocale;
-    const shouldHideSplash = shouldInit && (CONFIG.IS_HYBRID_APP ? isSplashReadyToBeHidden : isSplashVisible);
 
     // We store this in a ref to get the latest values in BootsplashMonitor callback
     const gateStatusRef = useRef<BootsplashGateStatus | null>(null);
@@ -166,23 +158,10 @@ function Expensify() {
         isNavigationReady,
         preferredLocale,
         shouldInit,
-        shouldHideSplash,
         isAuthenticated,
         updateRequired,
         lastVisitedPath,
     };
-
-    useEffect(() => {
-        if (!shouldHideSplash) {
-            return;
-        }
-
-        startSpan(CONST.TELEMETRY.SPAN_BOOTSPLASH.SPLASH_HIDER, {
-            name: CONST.TELEMETRY.SPAN_BOOTSPLASH.SPLASH_HIDER,
-            op: CONST.TELEMETRY.SPAN_BOOTSPLASH.SPLASH_HIDER,
-            parentSpan: bootsplashSpan.current,
-        });
-    }, [shouldHideSplash]);
 
     useEffect(() => {
         if (!shouldInit || splashScreenState !== CONST.BOOT_SPLASH_STATE.HIDDEN) {
@@ -214,16 +193,6 @@ function Expensify() {
         // Navigate to any pending routes now that the NavigationContainer is ready
         Navigation.setIsNavigationReady();
     }, []);
-
-    const onSplashHide = useCallback(() => {
-        setSplashScreenState(CONST.BOOT_SPLASH_STATE.HIDDEN);
-        endSpan(CONST.TELEMETRY.SPAN_OD_ND_TRANSITION);
-        endSpan(CONST.TELEMETRY.SPAN_APP_STARTUP);
-        reportFullyDrawn();
-        endSpan(CONST.TELEMETRY.SPAN_BOOTSPLASH.ROOT);
-        endSpan(CONST.TELEMETRY.SPAN_BOOTSPLASH.SPLASH_HIDER);
-        scheduleInitialDatabaseSizeMeasurement();
-    }, [setSplashScreenState]);
 
     useLayoutEffect(() => {
         // Initialize this client as being an active client
@@ -328,12 +297,6 @@ function Expensify() {
                     authenticated={isAuthenticated}
                     lastVisitedPath={lastVisitedPath}
                     initialUrl={initialUrl ?? null}
-                />
-            )}
-            {(isSplashVisible || isSplashReadyToBeHidden) && (
-                <SplashScreenHider
-                    shouldHideSplash={shouldHideSplash}
-                    onHide={onSplashHide}
                 />
             )}
         </>

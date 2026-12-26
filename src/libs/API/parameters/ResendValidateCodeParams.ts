@@ -61,7 +61,7 @@ type ResendValidateCodeNotYetImplementedParams = {
     reasonCode: null;
 };
 
-type ResendValidateCodeParams =
+type ResendValidateCodeReasonParams =
     | ResendValidateCodeBaseParams
     | ResendValidateCodeNotYetImplementedParams
     | ResendValidateCodeForRevealCardDetailsParams
@@ -73,4 +73,10 @@ type ResendValidateCodeParams =
     | ResendValidateCodeForAddDelegateParams
     | ResendValidateCodeForUpdateDelegateParams;
 
+type ResendValidateCodeParams = ResendValidateCodeReasonParams & {
+    /** The login that receives the security code when the caller specifies a destination. */
+    email?: string;
+};
+
 export default ResendValidateCodeParams;
+export type {ResendValidateCodeReasonParams};

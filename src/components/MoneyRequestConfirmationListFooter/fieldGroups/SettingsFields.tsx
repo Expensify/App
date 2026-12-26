@@ -29,8 +29,8 @@ type SettingsFieldsProps = {
 
 /**
  * Renders Toggles + ReportField — both below show-more, so the group returns null while compact.
- * Gating ReportField behind `isPolicyExpenseChat` keeps its 5 Onyx subscriptions
- * (including `COLLECTION.REPORT_NVP`) from instantiating on non-policy-expense flows.
+ * Gating ReportField behind `fieldVisibility.report` keeps its 5 Onyx subscriptions
+ * (including `COLLECTION.REPORT_NVP`) from instantiating on flows that have no report to pick, e.g. a P2P expense.
  */
 function SettingsFields({selectedParticipants, shouldShowBillable, shouldShowReimbursable, toggleHandlers, isCompactMode, fieldVisibility}: SettingsFieldsProps) {
     const {action, iouType, transactionID, reportID, reportActionID, isReadOnly, isPolicyExpenseChat, isPerDiemRequest} = useConfirmationFields();

@@ -4,7 +4,8 @@ import useOnyx from '@hooks/useOnyx';
 import {useReportName} from '@hooks/useReportAttributes';
 
 import {getReportName} from '@libs/ReportNameUtils';
-import {getDefaultGroupAvatar, getPolicyName, getWorkspaceIcon, isGroupChat, isThread, isUserCreatedPolicyRoom} from '@libs/ReportUtils';
+import {isThread} from '@libs/ReportTypeAndStatus';
+import {getDefaultGroupAvatar, getPolicyName, getWorkspaceIcon, isGroupChat, isUserCreatedPolicyRoom} from '@libs/ReportUtils';
 import {getFullSizeAvatar} from '@libs/UserAvatarUtils';
 
 import type {AttachmentModalBaseContentProps} from '@pages/media/AttachmentModalScreen/AttachmentModalBaseContent/types';

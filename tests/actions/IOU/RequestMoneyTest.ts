@@ -2921,6 +2921,54 @@ describe('actions/IOU', () => {
             }
         });
 
+        it('clears the new workspace report when the second tracked expense of a batch fails', async () => {
+            // Given a workspace chat with no open report, and two tracked expenses to submit to it in one batch
+            const policy: Policy = {...createRandomPolicy(1), id: 'batchPolicy', type: CONST.POLICY.TYPE.TEAM, outputCurrency: CONST.CURRENCY.USD};
+            const policyExpenseChat: Report = {
+                reportID: 'batchWorkspaceChat',
+                type: CONST.REPORT.TYPE.CHAT,
+                chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT,
+                policyID: policy.id,
+                ownerAccountID: RORY_ACCOUNT_ID,
+                isOwnPolicyExpenseChat: true,
+                participants: {[RORY_ACCOUNT_ID]: RORY_PARTICIPANT},
+            };
+            await Promise.all([Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy), Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${policyExpenseChat.reportID}`, policyExpenseChat)]);
+            await waitForBatchedUpdates();
+            const buildSubmitInformation = (transactionID: string, existingIOUReport?: Report): Parameters<typeof planRequestMoney>[0] => {
+                const information = buildRequestMoneyInformation({
+                    linkedTrackedExpenseReportAction: {reportActionID: `${transactionID}Action`, actionName: CONST.REPORT.ACTIONS.TYPE.IOU, created: '2024-10-30'},
+                    actionableWhisperReportActionID: `${transactionID}Whisper`,
+                    linkedTrackedExpenseReportID: 'selfDM',
+                });
+                return {
+                    ...information,
+                    action: CONST.IOU.ACTION.SUBMIT,
+                    report: policyExpenseChat,
+                    existingIOUReport,
+                    existingTransaction: {...createRandomTransaction(1), transactionID, amount: 2500, currency: CONST.CURRENCY.USD},
+                    participantParams: {...information.participantParams, participant: {reportID: policyExpenseChat.reportID, isPolicyExpenseChat: true, policyID: policy.id}},
+                    policyParams: {policy},
+                };
+            };
+
+            // When the batch is planned the way the confirmation page does it, handing the first plan's report to the second item before Onyx has it
+            const firstPlan = planRequestMoney(buildSubmitInformation('batchTransaction1'));
+            if (!firstPlan) {
+                throw new Error('Expected the first expense to be planned');
+            }
+            commitRequestMoney(firstPlan);
+            const secondPlan = planRequestMoney(buildSubmitInformation('batchTransaction2', firstPlan.iouReport));
+
+            // Then the second item adds to the report the first one created, and its failure data removes that report instead of merging it back, so a failed batch leaves no empty report behind
+            expect(secondPlan?.iouReport.reportID).toBe(firstPlan.iouReport.reportID);
+            const reportFailureUpdates = secondPlan?.write.onyxData.failureData?.filter((update) => update.key === `${ONYXKEYS.COLLECTION.REPORT}${firstPlan.iouReport.reportID}`);
+            expect(reportFailureUpdates).toContainEqual(expect.objectContaining({onyxMethod: Onyx.METHOD.SET, value: null}));
+            expect(reportFailureUpdates).not.toContainEqual(
+                expect.objectContaining({onyxMethod: Onyx.METHOD.MERGE, value: expect.objectContaining({reportID: firstPlan.iouReport.reportID})}),
+            );
+        });
+
         it('waits for the commit to flag the "Expense added" message', async () => {
             // Given a global-create expense, which takes the message branch
             const requestMoneyInformation = buildRequestMoneyInformation({isFromGlobalCreate: true});

@@ -1,6 +1,6 @@
 import type {MultifactorAuthenticationScenarioParameters} from '@components/MultifactorAuthentication/config/types';
 
-import {getFraudReportFreezeOnyxData} from '@libs/actions/Card';
+import {getFraudReportFreezeOnyxData, getFraudReportTerminateOnyxData} from '@libs/actions/Card';
 import {makeRequestWithSideEffects} from '@libs/API';
 import type {DenyTransactionParams, RecordFraudFeedbackParams, RevokeMultifactorAuthenticationCredentialsParams} from '@libs/API/parameters';
 import {SIDE_EFFECT_REQUEST_COMMANDS} from '@libs/API/types';
@@ -478,34 +478,39 @@ async function confirmRecognizedTransaction({
 }
 
 type ReportFraudulentTransactionParams = Pick<RecordFraudFeedbackParams, 'transactionID'> & {
-    /** Card the transaction was made with, frozen locally until the server's freeze lands */
+    /** Card the transaction was made with, frozen or terminated locally until the server's update lands */
     card?: OnyxEntry<Card>;
+
+    /** Whether the server will terminate the card instead of freezing it */
+    shouldTerminateCard?: boolean;
 };
 
-async function reportFraudulentTransaction({transactionID, card}: ReportFraudulentTransactionParams) {
-    const freezeOnyxData = card ? getFraudReportFreezeOnyxData(card) : undefined;
+async function reportFraudulentTransaction({transactionID, card, shouldTerminateCard = false}: ReportFraudulentTransactionParams) {
+    const getCardOnyxData = shouldTerminateCard ? getFraudReportTerminateOnyxData : getFraudReportFreezeOnyxData;
+    const cardOnyxData = card ? getCardOnyxData(card) : undefined;
     try {
         const response = await makeRequestWithSideEffects(
             SIDE_EFFECT_REQUEST_COMMANDS.RECORD_FRAUD_FEEDBACK,
             {transactionID, transactionRecognized: false},
             {
-                optimisticData: [...getLocallyProcessedFraudReviewOptimisticData(transactionID), ...(freezeOnyxData?.optimisticData ?? [])],
-                failureData: freezeOnyxData?.failureData,
+                optimisticData: [...getLocallyProcessedFraudReviewOptimisticData(transactionID), ...(cardOnyxData?.optimisticData ?? [])],
+                failureData: cardOnyxData?.failureData,
             },
         );
 
-        const {jsonCode, message} = response ?? {};
+        const {jsonCode, message, cardTerminated} = response ?? {};
 
-        return parseHttpResponse(jsonCode, CONST.MULTIFACTOR_AUTHENTICATION.API_RESPONSE_MAP.REPORT_FRAUDULENT_TRANSACTION, message);
+        // The response has no card, so when the server froze or terminated against our guess, swap the local card state
+        if (card && jsonCode === CONST.JSON_CODE.SUCCESS && !!cardTerminated !== shouldTerminateCard) {
+            const actualCardOnyxData = cardTerminated ? getFraudReportTerminateOnyxData(card) : getFraudReportFreezeOnyxData(card);
+            Onyx.update([...(cardOnyxData?.failureData ?? []), ...actualCardOnyxData.optimisticData]);
+        }
+
+        return {...parseHttpResponse(jsonCode, CONST.MULTIFACTOR_AUTHENTICATION.API_RESPONSE_MAP.REPORT_FRAUDULENT_TRANSACTION, message), isCardTerminated: !!cardTerminated};
     } catch (error) {
         Log.hmmm('[MFA] Failed to report fraudulent transaction', {error});
-        return parseHttpResponse(undefined, CONST.MULTIFACTOR_AUTHENTICATION.API_RESPONSE_MAP.REPORT_FRAUDULENT_TRANSACTION, undefined);
+        return {...parseHttpResponse(undefined, CONST.MULTIFACTOR_AUTHENTICATION.API_RESPONSE_MAP.REPORT_FRAUDULENT_TRANSACTION, undefined), isCardTerminated: false};
     }
-}
-
-/** Reports the transaction as fraud without waiting for the response */
-function fireAndForgetReportFraudulentTransaction(params: ReportFraudulentTransactionParams) {
-    reportFraudulentTransaction(params);
 }
 
 function getDeviceBiometricsOnyxKey(accountID: number): `${typeof ONYXKEYS.COLLECTION.DEVICE_BIOMETRICS}${string}` {
@@ -544,7 +549,6 @@ export {
     isTransactionStillPendingFraudReview,
     confirmRecognizedTransaction,
     reportFraudulentTransaction,
-    fireAndForgetReportFraudulentTransaction,
     getLocallyProcessedFraudReviewIDsToCleanUp,
     cleanUpLocallyProcessedFraudTransactionReviews,
 };
