@@ -1,4 +1,5 @@
 /** Only money-request and invoice reports need transactions to select their actions layout. */
+import FullPageOfflineBlockingView from '@components/BlockingViews/FullPageOfflineBlockingView';
 import MoneyRequestReportActionsList from '@components/MoneyRequestReportView/MoneyRequestReportActionsList';
 import OneTransactionThreadCommentRedirectHandler from '@components/MoneyRequestReportView/OneTransactionThreadCommentRedirectHandler';
 import {getMoneyRequestReportTransactions} from '@components/MoneyRequestReportView/useMoneyRequestReportData';
@@ -12,6 +13,8 @@ import useReportTransactionsCollection from '@hooks/useReportTransactionsCollect
 import useSingleExpenseReportView from '@hooks/useSingleExpenseReportView';
 
 import {getAllNonDeletedTransactions, shouldDisplayReportTableView, shouldWaitForTransactions as shouldWaitForTransactionsUtil} from '@libs/MoneyRequestReportUtils';
+import {isAddCommentAction} from '@libs/ReportActionsUtils';
+import {hasDeferredTransactions} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -43,9 +46,11 @@ function MoneyRequestReportActions({report}: MoneyRequestReportActionsProps) {
     const {reportActions} = usePaginatedReportActions(report.reportID);
     const allReportTransactions = useReportTransactionsCollection(report.reportID);
     const reportTransactions = getAllNonDeletedTransactions(allReportTransactions, reportActions, isOffline, true);
+    const shouldShowOfflineMessage = isOffline && hasDeferredTransactions(report, reportTransactions.length);
     const hasPendingAddedExpense = reportTransactions.some((transaction) => transaction.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD);
     const shouldWaitForTransactions = shouldWaitForTransactionsUtil(report, reportTransactions, reportLoadingState, isReportLoadPending, isOffline);
-    const shouldShowTable = !shouldWaitForTransactions && shouldDisplayReportTableView(report, reportTransactions, shouldUseSingleExpenseTableView, reportActions);
+    const shouldShowTable =
+        !shouldShowOfflineMessage && !shouldWaitForTransactions && shouldDisplayReportTableView(report, reportTransactions, shouldUseSingleExpenseTableView, reportActions);
     // Filtered the way the table filters its actions, which this layout check does not do.
     const {reportTransactions: tableTransactions} = getMoneyRequestReportTransactions(allReportTransactions, reportActions, isOffline);
     const newTransactions = useReportNewTransactions({
@@ -55,6 +60,11 @@ function MoneyRequestReportActions({report}: MoneyRequestReportActionsProps) {
         hasOnceLoadedReportActions: reportLoadingState.hasOnceLoadedReportActions,
         isTableShown: shouldShowTable,
     });
+
+    if (shouldShowOfflineMessage) {
+        // The composer stays available offline. Keep cached and queued comments visible without showing a partial expense table.
+        return reportActions.some(isAddCommentAction) ? <ChatReportActions report={report} /> : <FullPageOfflineBlockingView>{null}</FullPageOfflineBlockingView>;
+    }
 
     if (shouldWaitForTransactions) {
         return (
