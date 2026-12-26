@@ -1,6 +1,7 @@
 import {WRITE_COMMANDS} from '@libs/API/types';
 
 import {buildBulkActionOnyxData, clearBulkAction} from '@userActions/BulkAction';
+import {queueBulkApproveSelectedReports} from '@userActions/Search';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -76,5 +77,17 @@ describe('BulkAction actions', () => {
         // Then the record has no payment type at all, so it looks the same as before bank payments existed
         expect(onyxData.optimisticData.at(0)?.value).not.toHaveProperty('paymentType');
         expect(onyxData.failureData.at(0)?.value).not.toHaveProperty('paymentType');
+    });
+
+    test('queueBulkApproveSelectedReports sends every report in one request', async () => {
+        // Given two reports to be approved
+        // When they are queued
+        queueBulkApproveSelectedReports(['1', '2']);
+        await waitForBatchedUpdates();
+
+        // Then one request lists both reports
+        TestHelper.expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.QUEUE_BULK_APPROVE_REPORTS, 1);
+        const body = TestHelper.getFetchMockCalls(WRITE_COMMANDS.QUEUE_BULK_APPROVE_REPORTS).at(0)?.[1]?.body;
+        expect(body instanceof FormData ? body.get('reportIDList') : undefined).toBe('1,2');
     });
 });
