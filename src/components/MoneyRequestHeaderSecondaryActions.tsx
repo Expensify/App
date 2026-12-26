@@ -399,7 +399,7 @@ function MoneyRequestHeaderSecondaryActions({reportID, onBackButtonPress}: Money
         } else {
             dismissRejectUseExplanation();
             if (parentReportAction) {
-                rejectMoneyRequestReason(parentReportAction);
+                rejectMoneyRequestReason(parentReportAction, parentReport);
             }
         }
     };
@@ -737,7 +737,7 @@ function MoneyRequestHeaderSecondaryActions({reportID, onBackButtonPress}: Money
 
                 if (dismissedRejectUseExplanation) {
                     if (parentReportAction) {
-                        rejectMoneyRequestReason(parentReportAction);
+                        rejectMoneyRequestReason(parentReportAction, parentReport);
                     }
                 } else {
                     showHoldOrRejectEducationalModal().finally(() => dismissRejectModalBasedOnAction(CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.REJECT));
