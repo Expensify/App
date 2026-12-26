@@ -10,6 +10,7 @@ import {replaceReceipt, setMoneyRequestReceipt} from '@libs/actions/IOU/Receipt'
 import cropOrRotateImage from '@libs/cropOrRotateImage';
 import type {CustomRNImageManipulatorResult} from '@libs/cropOrRotateImage/types';
 import fetchImage from '@libs/fetchImage';
+import getPlatform from '@libs/getPlatform';
 import Log from '@libs/Log';
 import ReceiptStorage from '@libs/ReceiptStorage';
 import type * as ReportActionsUtils from '@libs/ReportActionsUtils';
@@ -35,6 +36,7 @@ import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct'
 
 jest.mock('@libs/cropOrRotateImage', () => ({__esModule: true, default: jest.fn()}));
 jest.mock('@libs/fetchImage', () => ({__esModule: true, default: jest.fn()}));
+jest.mock('@libs/getPlatform', () => ({__esModule: true, default: jest.fn(() => 'ios')}));
 jest.mock('@components/ReceiptCropView', () => ({__esModule: true, default: () => null}));
 jest.mock('@libs/actions/IOU/Receipt', () => ({
     detachReceipt: jest.fn(),
@@ -374,6 +376,25 @@ describe('TransactionReceiptModalContent', () => {
             // Then even a failed edit releases its image exactly once
             pendingEdit.reject(new Error('Edit failed'));
             await waitFor(() => expect(revokeObjectURLSpy.mock.calls).toEqual([[blobUrl1]]));
+        });
+
+        it('fetches the image on web only when it is rotated', async () => {
+            // Given a receipt opened on web
+            jest.mocked(getPlatform).mockReturnValue(CONST.PLATFORM.WEB);
+            jest.mocked(fetchImage).mockResolvedValueOnce(blobUrl1);
+            jest.mocked(cropOrRotateImage).mockRejectedValueOnce(new Error('Edit failed'));
+            render(receiptViewer(remoteSourceA));
+            await waitForBatchedUpdatesWithAct();
+            expect(fetchImage).not.toHaveBeenCalled();
+
+            // When the user rotates it
+            fireEvent.press(screen.getByText('common.rotate'));
+
+            // Then the edit gets its own copy, and releases it when it has finished
+            await waitFor(() => expect(cropOrRotateImage).toHaveBeenCalledWith(blobUrl1, expect.anything(), expect.anything()));
+            expect(fetchImage).toHaveBeenCalledWith(remoteSourceA, 'token-1');
+            await waitFor(() => expect(revokeObjectURLSpy.mock.calls).toEqual([[blobUrl1]]));
+            jest.mocked(getPlatform).mockReturnValue(CONST.PLATFORM.IOS);
         });
     });
 });

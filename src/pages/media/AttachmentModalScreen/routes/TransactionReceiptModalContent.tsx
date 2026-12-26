@@ -317,11 +317,21 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
     const needsDownload = isAuthTokenRequired && typeof source === 'string';
     // An expired session can still have a token while the displayed image requests reauthentication.
     const hasUsableToken = !!session?.encryptedAuthToken && (isDelegateSession(session) || (!!session.creationDate && !isExpiredSession(session.creationDate)));
-    const sourceToFetch = needsDownload && isImage && hasUsableToken ? source : undefined;
+    // Native downloads a local copy for Rotate and Crop when the viewer opens. Web takes the copy that the viewer saved, and only when an edit needs it.
+    const sourceToFetch = isNative && needsDownload && isImage && hasUsableToken ? source : undefined;
     const getAuthToken = useEffectEvent(() => session?.encryptedAuthToken);
     const retryFailedDownload = useRef<(() => Promise<void>) | null>(null);
     const currentImage = fetchedImage?.source === sourceToFetch ? fetchedImage : undefined;
     const sourceUri = needsDownload ? currentImage?.uri : source;
+    const shouldFetchOnEdit = needsDownload && !isNative;
+    const uriToEdit = shouldFetchOnEdit ? source : sourceUri;
+    const editImage: typeof cropOrRotateImage = async (uri, actions, options) => {
+        if (!shouldFetchOnEdit) {
+            return cropOrRotateImage(uri, actions, options);
+        }
+        const localUri = await fetchImage(uri, session?.encryptedAuthToken ?? '');
+        return cropOrRotateImage(localUri, actions, options).finally(() => URL.revokeObjectURL(localUri));
+    };
 
     useEffect(() => {
         if (!sourceToFetch) {
@@ -510,13 +520,13 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
     };
 
     const rotateReceipt = () => {
-        if (!transaction?.transactionID || typeof sourceUri !== 'string' || !sourceUri || !isImage) {
+        if (!transaction?.transactionID || typeof uriToEdit !== 'string' || !uriToEdit || !isImage) {
             return;
         }
 
         const releaseImage = currentImage?.retain();
         setIsRotating(true);
-        cropOrRotateImage(sourceUri, [{rotate: -90}], {
+        editImage(uriToEdit, [{rotate: -90}], {
             compress: 1,
             name: fileName,
             type: fileType,
@@ -577,15 +587,15 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
     };
 
     const saveCrop = () => {
-        if (!transaction?.transactionID || typeof sourceUri !== 'string' || !sourceUri || !isImage || !cropRect || cropRect.width < 1 || cropRect.height < 1) {
+        if (!transaction?.transactionID || typeof uriToEdit !== 'string' || !uriToEdit || !isImage || !cropRect || cropRect.width < 1 || cropRect.height < 1) {
             exitCropMode();
             return;
         }
 
         const releaseImage = currentImage?.retain();
         setIsCropSaving(true);
-        cropOrRotateImage(
-            sourceUri,
+        editImage(
+            uriToEdit,
             [
                 {
                     crop: {
