@@ -225,6 +225,9 @@ type Report = OnyxCommon.OnyxValueWithOfflineFeedback<
         /** Number of transactions in the report */
         transactionCount?: number;
 
+        /** OpenApp sent only the payment summary. OpenReport clears this when it loads the expenses. */
+        hasDeferredTransactions?: boolean;
+
         parentReportID?: string;
         parentReportActionID?: string;
 

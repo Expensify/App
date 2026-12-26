@@ -545,6 +545,7 @@ function validateReportDraftProperty(key: keyof Report | keyof ReportNameValuePa
             return validateString(value);
         case 'hasOutstandingChildRequest':
         case 'isHiddenForBillReceiver':
+        case 'hasDeferredTransactions':
         case 'isAwaitingActionFromCurrentUser':
         case 'hasOutstandingChildTask':
         case 'isOwnPolicyExpenseChat':
@@ -723,6 +724,7 @@ function validateReportDraftProperty(key: keyof Report | keyof ReportNameValuePa
             return validateConstantEnum(value, CONST.RED_BRICK_ROAD_PENDING_ACTION);
         case 'pendingFields':
             return validateObject<ObjectElement<Report | ReportNameValuePairs, 'pendingFields'>>(value, {
+                hasDeferredTransactions: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 isAwaitingActionFromCurrentUser: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 description: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 privateNotes: CONST.RED_BRICK_ROAD_PENDING_ACTION,

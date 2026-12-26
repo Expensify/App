@@ -382,6 +382,7 @@ function getStableReportSelector(report: OnyxEntry<Report>) {
         isHiddenForBillReceiver: report.isHiddenForBillReceiver,
         isAwaitingActionFromCurrentUser: report.isAwaitingActionFromCurrentUser,
         transactionCount: report.transactionCount,
+        hasDeferredTransactions: report.hasDeferredTransactions,
         parentReportID: report.parentReportID,
         parentReportActionID: report.parentReportActionID,
         // Coerce placeholder `0` to `undefined`. The backend ships `managerID: 0` on chat reports

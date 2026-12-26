@@ -107,6 +107,7 @@ type WhitelistedReport = OnyxCommon.OnyxValueWithOfflineFeedback<
             };
         };
         transactionCount: unknown;
+        hasDeferredTransactions: unknown;
     },
     PolicyReportField['fieldID']
 >;
