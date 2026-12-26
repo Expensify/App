@@ -630,8 +630,11 @@ function useExpenseActions({reportID, isReportInSearch = false, backTo, onDuplic
                             deleteTransactions([transaction.transactionID], duplicateTransactions, duplicateTransactionViolations, currentSearchHash, false);
                             return;
                         }
+                        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces a module-level Onyx.connect used only by handlers, never read a snapshot
+                        const liveTransaction = await Onyx.get(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`);
                         const goBackRoute = getNavigationUrlOnMoneyRequestDelete({
                             transactionID: transaction.transactionID,
+                            transaction: liveTransaction,
                             reportAction: requestParentReportAction,
                             transactionThreadReport,
                             iouReport,

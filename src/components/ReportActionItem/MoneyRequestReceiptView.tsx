@@ -488,7 +488,7 @@ function MoneyRequestReceiptView({
         ...parentReportAction?.errors,
     };
 
-    const dismissReceiptError = () => {
+    const dismissReceiptError = async () => {
         if (!report?.reportID) {
             return;
         }
@@ -547,8 +547,12 @@ function MoneyRequestReceiptView({
             if (parentReportAction) {
                 const backToRoute = routeBackTo ?? Navigation.getActiveRoute();
                 setDeleteTransactionNavigateBackUrl(backToRoute);
+                const transactionIDToCleanUp = transaction?.transactionID ?? linkedTransactionID;
+                // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces a module-level Onyx.connect used only by handlers, never read a snapshot
+                const transactionToCleanUp = await Onyx.get(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionIDToCleanUp}`);
                 cleanUpMoneyRequest({
-                    transactionID: transaction?.transactionID ?? linkedTransactionID,
+                    transactionID: transactionIDToCleanUp,
+                    transaction: transactionToCleanUp,
                     currentUserAccountID,
                     reportAction: parentReportAction,
                     reportID: report.reportID,

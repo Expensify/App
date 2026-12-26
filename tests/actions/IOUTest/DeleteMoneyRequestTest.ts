@@ -665,6 +665,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             if (transaction && createIOUAction && iouReport?.reportID) {
                 cleanUpMoneyRequest({
                     transactionID: transaction.transactionID,
+                    transaction: await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`),
                     currentUserAccountID: TEST_USER_ACCOUNT_ID,
                     reportAction: createIOUAction,
                     reportID: iouReport.reportID,
@@ -688,6 +689,81 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
                 expect.objectContaining({reportID: iouReport?.reportID, isOffline: false, reports: parentHierarchicalReports, reportActions: relatedReportActions}),
             );
             spy.mockRestore();
+        });
+
+        it('cleanUpMoneyRequest takes the removed amount from the transaction it is given, even when that transaction is not stored in Onyx', async () => {
+            // Given a second expense on the IOU report, so the report keeps a total after one expense is cleaned up
+            requestMoney({
+                personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
+                isVendorMatchingBetaEnabled: false,
+                conciergeChat: undefined,
+                report: chatReport,
+                participantParams: {
+                    payeeEmail: TEST_USER_LOGIN,
+                    payeeAccountID: TEST_USER_ACCOUNT_ID,
+                    participant: {login: RORY_EMAIL, accountID: RORY_ACCOUNT_ID},
+                },
+                transactionParams: {
+                    amount,
+                    attendees: [],
+                    currency: CONST.CURRENCY.USD,
+                    created: '',
+                    merchant: '',
+                    comment,
+                },
+                shouldGenerateTransactionThreadReport: true,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                isASAPSubmitBetaEnabled: false,
+                currentUserAccountIDParam: 123,
+                currentUserEmailParam: 'existing@example.com',
+                transactionViolations: {},
+                policyRecentlyUsedCurrencies: [],
+                existingTransactionDraft: undefined,
+                isSelfTourViewed: false,
+                quickAction: undefined,
+                personalDetails: {},
+                delegateAccountID: undefined,
+                isTrackIntentUser: false,
+                formatPhoneNumber,
+                rules: undefined,
+            });
+            await waitForBatchedUpdates();
+            if (!transaction || !createIOUAction || !iouReport?.reportID) {
+                throw new Error('Required transaction, action or report data is missing');
+            }
+
+            // And the expense to clean up is only passed in by the caller, because it was removed from Onyx
+            const iouReportID = iouReport.reportID;
+            const transactionToCleanUp = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`);
+            const reportTransactions = await getReportTransactionsFromOnyx(iouReportID);
+            const totalBefore = (await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${iouReportID}`))?.total ?? 0;
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`, null);
+            await waitForBatchedUpdates();
+
+            // When the expense is cleaned up with the passed-in transaction
+            cleanUpMoneyRequest({
+                transactionID: transaction.transactionID,
+                transaction: transactionToCleanUp,
+                currentUserAccountID: TEST_USER_ACCOUNT_ID,
+                reportAction: createIOUAction,
+                reportID: iouReportID,
+                transactionThreadReport: thread,
+                iouReport: await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${iouReportID}`),
+                iouReportTransactions: reportTransactions,
+                chatReport,
+                isChatIOUReportArchived: false,
+                originalReportID: iouReportID,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                isOffline: false,
+                isSingleTransactionView: true,
+                parentHierarchicalReports: {},
+                relatedReportActions: undefined,
+            });
+            await waitForBatchedUpdates();
+
+            // Then the report total drops by that expense's amount, which is only known from the passed-in transaction
+            const totalAfter = (await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${iouReportID}`))?.total ?? 0;
+            expect(Math.abs(totalAfter)).toBe(Math.abs(totalBefore) - amount);
         });
 
         it('delete the transaction thread if there are no visible comments in the thread', async () => {
@@ -3316,6 +3392,59 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             // Then the last visible action is resolved with that user's whisper visibility instead of the session fallback
             expect(getLastVisibleActionSpy).toHaveBeenCalledWith(IOU_REPORT_ID, expect.anything(), expect.anything(), undefined, undefined, CURRENT_USER_ACCOUNT_ID);
             getLastVisibleActionSpy.mockRestore();
+        });
+
+        it('navigates to the chat when the last expense is deleted, using the transaction it is given even when that transaction is not stored in Onyx', async () => {
+            const CHAT_REPORT_ID = '73101';
+            const IOU_REPORT_ID = '73102';
+            const DELETED_TRANSACTION_ID = '73103';
+
+            // Given an expense report whose only expense is passed in by the caller and was never written to Onyx
+            const deletedTransaction: Transaction = {
+                ...createRandomTransaction(73103),
+                transactionID: DELETED_TRANSACTION_ID,
+                reportID: IOU_REPORT_ID,
+                amount: -100,
+                currency: CONST.CURRENCY.USD,
+            };
+            const deletedIOUAction: ReportAction = {
+                ...createRandomReportAction(73105),
+                reportActionID: '73105',
+                reportID: IOU_REPORT_ID,
+                actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                originalMessage: {type: CONST.IOU.REPORT_ACTION_TYPE.CREATE, IOUTransactionID: DELETED_TRANSACTION_ID, amount: 100, currency: CONST.CURRENCY.USD, IOUReportID: IOU_REPORT_ID},
+            };
+            const chatReport: Report = {...createRandomReport(73101, undefined), reportID: CHAT_REPORT_ID, type: CONST.REPORT.TYPE.CHAT};
+            const iouReport: Report = {
+                ...createRandomReport(73102, undefined),
+                reportID: IOU_REPORT_ID,
+                type: CONST.REPORT.TYPE.EXPENSE,
+                chatReportID: CHAT_REPORT_ID,
+                currency: CONST.CURRENCY.USD,
+                total: -100,
+            };
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${CHAT_REPORT_ID}`, chatReport);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${IOU_REPORT_ID}`, iouReport);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${IOU_REPORT_ID}`, {[deletedIOUAction.reportActionID]: deletedIOUAction});
+            await waitForBatchedUpdates();
+
+            // When the navigation URL is calculated for deleting that expense
+            const route = getNavigationUrlOnMoneyRequestDelete({
+                transactionID: DELETED_TRANSACTION_ID,
+                transaction: deletedTransaction,
+                reportAction: deletedIOUAction,
+                transactionThreadReport: undefined,
+                iouReport,
+                iouReportTransactions: [deletedTransaction],
+                chatReport,
+                isChatReportArchived: false,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                currentUserAccountID: 919,
+                isSingleTransactionView: false,
+            });
+
+            // Then the report is deleted with its last expense, so the user goes back to the chat
+            expect(route).toBe(ROUTES.REPORT_WITH_ID.getRoute(CHAT_REPORT_ID));
         });
     });
 

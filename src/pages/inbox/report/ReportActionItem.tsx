@@ -335,7 +335,7 @@ function ReportActionItem({
     const navigation = useNavigation<PlatformStackNavigationProp<ReportsSplitNavigatorParamList, typeof SCREENS.REPORT>>();
     const dismissError = async () => {
         // Each row would otherwise subscribe to every report's actions just for this dismissal walk, so read them once on press
-        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces ClearReportActionErrors' module-level Onyx.connect fallback and the REPORT_TRANSACTIONS_AND_VIOLATIONS derived value, neither of which read a Search snapshot
+        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces ClearReportActionErrors' module-level Onyx.connect fallback, cleanUpMoneyRequest's module-level Onyx.connect (getAllTransactions) and the REPORT_TRANSACTIONS_AND_VIOLATIONS derived value, none of which read a Search snapshot
         const [allReportActions, allTransactions, allTransactionViolations] = await Onyx.multiGet([
             ONYXKEYS.COLLECTION.REPORT_ACTIONS,
             ONYXKEYS.COLLECTION.TRANSACTION,
@@ -345,6 +345,7 @@ function ReportActionItem({
         if (isSendingMoney && transactionIDToDismiss && reportID) {
             cleanUpMoneyRequest({
                 transactionID: transactionIDToDismiss,
+                transaction: allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionIDToDismiss}`],
                 currentUserAccountID,
                 reportAction: action,
                 reportID,
