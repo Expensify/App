@@ -157,6 +157,8 @@ function WorkspaceListLayout({
         <ScreenWrapper
             testID={testID}
             shouldEnableMaxHeight
+            // When the header scrolls with the table, nothing is fixed around it, so the table can reveal the input on its own
+            shouldExtendBehindKeyboard={!shouldScrollTopBarWithTable}
             shouldEnablePickerAvoiding={false}
             enableEdgeToEdgeBottomSafeAreaPadding={false}
             {...tabRootScreenWrapperProps}

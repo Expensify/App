@@ -402,6 +402,9 @@ function SearchPageNarrow({
                 <ScreenWrapper
                     testID="SearchPageNarrow"
                     shouldEnableMaxHeight
+                    // In phone landscape the header scrolls with the list, so only a footer is left fixed around it. Without
+                    // one, the list can reveal the input on its own.
+                    shouldExtendBehindKeyboard={footerHeight > 0}
                     shouldShowOfflineIndicator={!!searchResults}
                     {...tabRootScreenWrapperProps}
                     offlineIndicatorStyle={[styles.mtAuto, footerHeight > 0 ? styles.offlineIndicatorAboveFooter(footerHeight) : tabRootScreenWrapperProps.offlineIndicatorStyle]}
