@@ -290,6 +290,8 @@ describe('getSelectableRows: the rows selection can act on', () => {
             tripName: 'Trip',
             traveler: {accountID: 1},
             formattedTraveler: 'Traveler',
+            formattedApprover: '',
+            action: CONST.SEARCH.ACTION_TYPES.VIEW,
         };
 
         // When the selectable rows are read

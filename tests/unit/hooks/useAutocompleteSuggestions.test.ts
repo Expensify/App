@@ -541,8 +541,8 @@ describe('useAutocompleteSuggestions', () => {
         const {result: withBeta} = renderHook(() => useAutocompleteSuggestions({...defaultParams, isTravelApprovalBetaEnabled: true, autocompleteQueryValue: 'type:trip status:'}));
         const {result: withoutBeta} = renderHook(() => useAutocompleteSuggestions({...defaultParams, autocompleteQueryValue: 'type:trip status:'}));
 
-        // Then trip rooms suggest upcoming, done and canceled, and the expense search keeps current and past
-        expect(withBeta.current.map((suggestion) => suggestion.text)).toEqual(['canceled', 'done', 'upcoming']);
+        // Then trip rooms suggest their own statuses, including the approval ones, and the expense search keeps current and past
+        expect(withBeta.current.map((suggestion) => suggestion.text)).toEqual(['canceled', 'done', 'outstanding', 'rejected', 'upcoming']);
         expect(withoutBeta.current.map((suggestion) => suggestion.text)).toEqual(['current', 'past']);
     });
 

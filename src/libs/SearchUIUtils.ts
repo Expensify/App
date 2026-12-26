@@ -298,6 +298,7 @@ import {
 } from './TransactionUtils';
 import getFormattedPostedDate from './TransactionUtils/getFormattedPostedDate';
 import shouldShowTransactionPostedYear from './TransactionUtils/shouldShowTransactionPostedYear';
+import {canApproveAnyBooking, getTripApproverAccountID} from './TravelApprovalUtils';
 import {isInvalidMerchantValue} from './ValidationUtils';
 
 type ColumnSortMapping<T> = Partial<Record<SearchSortBy, Extract<keyof T, string> | null>>;
@@ -2672,7 +2673,12 @@ function getRowCapabilities(allActions: SearchTransactionAction[]): RowCapabilit
  *
  * Do not use directly, use only via `getSections()` facade.
  */
-function getTripSections(data: OnyxTypes.SearchResults['data'], formatPhoneNumber: LocaleContextProps['formatPhoneNumber'], translate: LocalizedTranslate): [TripListItemType[], number] {
+function getTripSections(
+    data: OnyxTypes.SearchResults['data'],
+    formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
+    translate: LocalizedTranslate,
+    currentAccountID: number,
+): [TripListItemType[], number] {
     const trips = Object.keys(data)
         .filter(isReportEntry)
         .map((key) => data[key])
@@ -2680,8 +2686,11 @@ function getTripSections(data: OnyxTypes.SearchResults['data'], formatPhoneNumbe
         .map((trip) => {
             // Trip rooms have no owner, so the traveler comes from travelerAccountID
             const traveler = data.personalDetailsList?.[trip.travelerAccountID ?? CONST.DEFAULT_NUMBER_ID] ?? emptyPersonalDetails;
+            const tripData = data[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${trip.reportID}`]?.tripData;
             // Opening the room overwrites the snapshot's report total with the room's own 0, so read the fare the backend computes it from
-            const totalFare = data[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${trip.reportID}`]?.tripData?.payload?.tripPaymentInfo?.totalFare;
+            const totalFare = tripData?.payload?.tripPaymentInfo?.totalFare;
+            const approverAccountID = getTripApproverAccountID(tripData, currentAccountID);
+            const approver = approverAccountID ? data.personalDetailsList?.[approverAccountID] : undefined;
 
             return {
                 ...trip,
@@ -2690,6 +2699,9 @@ function getTripSections(data: OnyxTypes.SearchResults['data'], formatPhoneNumbe
                 tripName: StringUtils.lineBreaksToSpaces(Parser.htmlToText(trip.reportName ?? '')),
                 traveler,
                 formattedTraveler: temporaryGetDisplayNameOrDefault({passedPersonalDetails: traveler, translate, formatPhoneNumber}),
+                approver,
+                formattedApprover: approver ? temporaryGetDisplayNameOrDefault({passedPersonalDetails: approver, translate, formatPhoneNumber}) : '',
+                action: canApproveAnyBooking(tripData, currentAccountID) ? CONST.SEARCH.ACTION_TYPES.REVIEW : CONST.SEARCH.ACTION_TYPES.VIEW,
                 keyForList: trip.reportID,
             };
         });
@@ -4507,7 +4519,7 @@ function getSections({
         return [...getTaskSections(data, formatPhoneNumber, translate, conciergeReportID, reportNameValuePairs, reportAttributes, queryJSON, accountIDToName), false];
     }
     if (type === CONST.SEARCH.DATA_TYPES.TRIP && shouldReturnTripRooms) {
-        return [...getTripSections(data, formatPhoneNumber, translate), false];
+        return [...getTripSections(data, formatPhoneNumber, translate, currentAccountID), false];
     }
 
     if (isReportSearchType(type)) {
@@ -5572,6 +5584,8 @@ function getSearchColumnTranslationKey(column: SearchSortBy, type?: SearchDataTy
             return 'search.trip.tripName';
         case CONST.SEARCH.TABLE_COLUMNS.TRAVELER:
             return 'search.trip.traveler';
+        case CONST.SEARCH.TABLE_COLUMNS.APPROVER:
+            return 'common.approver';
         default:
             // This should never happen, but TypeScript requires a default case
             return 'common.expenses' as TranslationPaths;
