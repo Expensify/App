@@ -2,6 +2,7 @@ import BlockingView from '@components/BlockingViews/BlockingView';
 import type {SelectorType} from '@components/SelectionScreen';
 import SelectionScreen from '@components/SelectionScreen';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
@@ -66,15 +67,18 @@ function DynamicNetSuiteCreditCardAccountSelectPage({policy}: WithPolicyConnecti
         />
     );
 
+    const draft = useAccountingSelectionDraft(filteredData, updateCreditCardAccount, creditCardAccountOptions);
+
     return (
         <SelectionScreen
             displayName="DynamicNetSuiteCreditCardAccountSelectPage"
             title="workspace.netsuite.creditCardAccount"
-            data={filteredData}
+            data={draft.data}
             textInputOptions={textInputOptions}
             shouldShowListEmptyContent={!textInputOptions.value}
             shouldSingleExecuteRowSelect
-            onSelectRow={updateCreditCardAccount}
+            onSelectRow={draft.selectRow}
+            confirmButtonOptions={draft.confirmButtonOptions}
             initiallyFocusedOptionKey={initiallyFocusedOptionKey}
             policyID={policyID}
             accessVariants={[CONST.POLICY.ACCESS_VARIANTS.ADMIN]}
