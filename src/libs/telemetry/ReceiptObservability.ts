@@ -197,12 +197,12 @@ function getThrownErrorResultClass(errorName: string | undefined, errorMessage: 
     return 'transient';
 }
 
-/** A 407 is answered by reauthenticating and replaying the request, so it is the only resolved failure that can recover. */
+/** A 407 is replayed after reauthenticating and a 426 after the app updates, so they are the only resolved failures that can recover. */
 function getResponseResultClass(jsonCode: number | string | undefined): ReceiptServerResultClass {
     if (jsonCode === CONST.JSON_CODE.SUCCESS) {
         return 'success';
     }
-    if (jsonCode === CONST.JSON_CODE.NOT_AUTHENTICATED) {
+    if (jsonCode === CONST.JSON_CODE.NOT_AUTHENTICATED || jsonCode === CONST.JSON_CODE.UPDATE_REQUIRED) {
         return 'transient';
     }
     return 'permanent';
