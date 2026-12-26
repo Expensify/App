@@ -161,10 +161,34 @@ function hasInvalidCSVCalendarDate(input: string, shouldAllowZeroDate = false): 
     return parseCSVDateValue(input, true) === null;
 }
 
+/** Keep date results local to one pass so imported values are released after processing. */
+function memoizeCSVDate<Result extends boolean | string | null>(evaluate: (date: string) => Result) {
+    const results = new Map<string, Result>();
+    return (date: string): Result => {
+        const cached = results.get(date);
+        if (cached !== undefined) {
+            return cached;
+        }
+
+        const result = evaluate(date);
+        results.set(date, result);
+        return result;
+    };
+}
+
+/** Each column has its own zero-date rule. */
+function createCSVCalendarDateValidator(shouldAllowZeroDate: boolean) {
+    const isInvalidDate = memoizeCSVDate((date) => hasInvalidCSVCalendarDate(date, shouldAllowZeroDate));
+    return (value?: string) => {
+        const date = value?.trim();
+        return !!date && isInvalidDate(date);
+    };
+}
+
 /** Parses a CSV date while preserving the existing single-argument callback contract. */
 function parseCSVDate(input: string): string | null {
     return parseCSVDateValue(input);
 }
 
-export {hasInvalidCSVCalendarDate};
+export {createCSVCalendarDateValidator, hasInvalidCSVCalendarDate, memoizeCSVDate};
 export default parseCSVDate;
