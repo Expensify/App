@@ -21894,6 +21894,19 @@ function getJSONInput(name, options, defaultValue) {
   }
   return defaultValue;
 }
+function convertToNumber(value) {
+  switch (typeof value) {
+    case "number":
+      return value;
+    case "string":
+      if (!Number.isNaN(Number(value))) {
+        return Number(value);
+      }
+      return 0;
+    default:
+      return 0;
+  }
+}
 
 // .github/libs/CONST.ts
 var GITHUB_BASE_URL_REGEX = new RegExp("https?://(?:github\\.com|api\\.github\\.com)");
@@ -26589,11 +26602,13 @@ var DEFAULT_PAYLOAD = {
   owner: CONST_default.GITHUB_OWNER,
   repo: CONST_default.APP_REPO
 };
-var pullRequestNumber = getJSONInput("PULL_REQUEST_NUMBER", { required: false }, null);
+var pullRequestNumber = convertToNumber(getJSONInput("PULL_REQUEST_NUMBER", { required: false }));
 var user = getInput("USER", { required: true });
-if (pullRequestNumber) {
-  console.log(`Looking for pull request w/ number: ${pullRequestNumber}`);
+if (!pullRequestNumber) {
+  setFailed("PULL_REQUEST_NUMBER is missing or is not a number");
+  process.exit(1);
 }
+console.log(`Looking for pull request w/ number: ${pullRequestNumber}`);
 if (user) {
   console.log(`Looking for pull request w/ user: ${user}`);
 }

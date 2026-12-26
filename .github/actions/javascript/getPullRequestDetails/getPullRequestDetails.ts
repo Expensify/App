@@ -1,4 +1,4 @@
-import {getJSONInput} from '@github/libs/ActionUtils';
+import {convertToNumber, getJSONInput} from '@github/libs/ActionUtils';
 import CONST from '@github/libs/CONST';
 import GithubUtils from '@github/libs/GithubUtils';
 import {isEmptyObject} from '@github/libs/isEmptyObject';
@@ -12,13 +12,15 @@ const DEFAULT_PAYLOAD = {
     repo: CONST.APP_REPO,
 };
 
-const pullRequestNumber = getJSONInput('PULL_REQUEST_NUMBER', {required: false}, null);
+const pullRequestNumber = convertToNumber(getJSONInput('PULL_REQUEST_NUMBER', {required: false}));
 const user = core.getInput('USER', {required: true});
 
-if (pullRequestNumber) {
-    // eslint-disable-next-line @typescript-eslint/no-base-to-string, @typescript-eslint/restrict-template-expressions
-    console.log(`Looking for pull request w/ number: ${pullRequestNumber}`);
+if (!pullRequestNumber) {
+    core.setFailed('PULL_REQUEST_NUMBER is missing or is not a number');
+    process.exit(1);
 }
+
+console.log(`Looking for pull request w/ number: ${pullRequestNumber}`);
 
 if (user) {
     console.log(`Looking for pull request w/ user: ${user}`);
@@ -50,7 +52,7 @@ GithubUtils.octokit.pulls
     .get({
         ...DEFAULT_PAYLOAD,
         // eslint-disable-next-line @typescript-eslint/naming-convention
-        pull_number: pullRequestNumber as number,
+        pull_number: pullRequestNumber,
     })
     .then(({data: PR}) => {
         if (!isEmptyObject(PR)) {
