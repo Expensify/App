@@ -229,6 +229,7 @@ const FOOTER_FILTER_KEYS = new Set<SearchFilterKey>([
 ]);
 // Report workflow changes can affect these filters without changing a transaction.
 const WORKFLOW_FILTER_KEYS = new Set<SearchFilterKey>([
+    CONST.SEARCH.SYNTAX_FILTER_KEYS.ACTION,
     CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVER,
     CONST.SEARCH.SYNTAX_FILTER_KEYS.ANY_APPROVAL,
     CONST.SEARCH.SYNTAX_FILTER_KEYS.ANY_SUBMISSION,
@@ -990,7 +991,7 @@ function getPositiveHasFilterValues(queryJSON: SearchQueryJSON | undefined): Has
 
 /**
  * Whether the query's results depend on report state that only report actions reveal, so adding a workflow action
- * must refetch it: grouping by approver or violation, an `approver:`, `anyApproval:`, `submitted:`, `approved:`, `declinedUnresolved:` or `exportFailed:` filter,
+ * must refetch it: grouping by approver or violation, an `action:`, `approver:`, `anyApproval:`, `submitted:`, `approved:`, `declinedUnresolved:` or `exportFailed:` filter,
  * or a `submitted-violation` or `approved-violation` filter. Violation groups count the violations saved when a report is
  * submitted or approved, so those actions change them even with no `has:` filter. Negated filters count too, because
  * submitting or approving a report moves its expenses out of a `-has:submitted-violation` or `-has:approved-violation` search.

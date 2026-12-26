@@ -211,6 +211,18 @@ describe('Bill Search', () => {
         expect(new Set([bills?.hash, approval?.hash, payment?.hash]).size).toBe(3);
     });
 
+    it('accepts the syntax filters used by the approve and pay bill searches', () => {
+        // Given the Needs approval and Ready to pay bill searches that Home opens
+        const searches = getSuggestedSearches(accountID);
+        const approval = buildSearchQueryJSON(searches[CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE].searchQuery);
+        const payment = buildSearchQueryJSON(searches[CONST.SEARCH.SEARCH_KEYS.BILLS_PAY].searchQuery);
+
+        // When the client validates each parsed query before calling Search
+        // Then neither query fails validation, because Auth translates bill filters with the expense report translators
+        expect(approval && getSearchQueryError(approval)).toBeUndefined();
+        expect(payment && getSearchQueryError(payment)).toBeUndefined();
+    });
+
     it('accepts report syntax filters such as status, action, and footer-count on bill searches', () => {
         // Given a bill search query that uses report syntax filters supported by Auth
         const queryJSON = buildSearchQueryJSON('type:bill status:approved action:pay footer-count:expenses');

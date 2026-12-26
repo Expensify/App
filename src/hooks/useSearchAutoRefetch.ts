@@ -6,6 +6,7 @@ import {isClientTheLeader} from '@libs/ActiveClientManager';
 import isSearchTopmostFullScreenRoute from '@libs/Navigation/helpers/isSearchTopmostFullScreenRoute';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
 import {isSearchWriteHeld, waitForSearchWriteRelease} from '@libs/pendingSearchWrite';
+import {isPayAction} from '@libs/ReportActionsUtils';
 import type {SearchKey} from '@libs/SearchKeyUtils';
 import {getValidGroupBy, shouldRefetchSearchOnAnyTransactionWrite, shouldRefetchSearchOnReportActionChange} from '@libs/SearchQueryUtils';
 import {isReportActionEntry} from '@libs/SearchUIUtils';
@@ -112,6 +113,7 @@ function useSearchAutoRefetch({
     const deferredRefetchBaselineRef = useRef<DeferredRefetchBaseline | undefined>(undefined);
     const isChat = queryJSON.type === CONST.SEARCH.DATA_TYPES.CHAT;
     const shouldRefetchOnReportActionChange = shouldRefetchSearchOnReportActionChange(queryJSON);
+    const shouldRefetchOnPaymentAction = queryJSON.flatFilters.some((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.ACTION);
     const isGroupedSearch = !!getValidGroupBy(queryJSON.groupBy);
     const shouldRefetchFromFirstPage = shouldRefetchSearchOnAnyTransactionWrite(queryJSON);
     const shouldCountAnyTransaction = isGroupedSearch || shouldRefetchFromFirstPage;
@@ -257,7 +259,8 @@ function useSearchAutoRefetch({
         // Submitting, approving or forwarding a report changes no transaction, but it can move the report's expenses in or out of the results.
         // Resolving a rejection changes no transaction. Only the leader tab gets the write signal, so other tabs wait for the server to confirm the synced action.
         const hasSyncedResolvedRejection = !isChat && shouldRefetchOnResolvedRejection && !isClientTheLeader() && hasConfirmedResolvedRejection(reportActions, baseReportActions);
-        const hasRelevantReportActionChange = (!isChat && shouldRefetchOnReportActionChange && hasAddedWorkflowReportAction(reportActions, baseReportActions)) || hasSyncedResolvedRejection;
+        const hasRelevantReportActionChange =
+            (!isChat && shouldRefetchOnReportActionChange && hasAddedWorkflowReportAction(reportActions, baseReportActions, shouldRefetchOnPaymentAction)) || hasSyncedResolvedRejection;
 
         // Check if there is a change in the transactions or report actions list
         if (
@@ -340,6 +343,7 @@ function useSearchAutoRefetch({
         previousMemberCustomFields,
         isChat,
         shouldRefetchOnReportActionChange,
+        shouldRefetchOnPaymentAction,
         shouldCountAnyTransaction,
         shouldRefetchFromFirstPage,
         shouldRefetchOnResolvedRejection,
@@ -546,13 +550,21 @@ function hasCollectionData(transactions: OnyxCollection<Transaction>, reportActi
 }
 
 const WORKFLOW_ACTION_TYPES = new Set<string>(CONST.REPORT.WORKFLOW_ACTIONS);
+const PAYMENT_ACTION_TYPES = new Set<string>([
+    CONST.REPORT.ACTIONS.TYPE.REIMBURSED,
+    CONST.REPORT.ACTIONS.TYPE.MARKED_REIMBURSED,
+    CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_QUEUED,
+    CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_DEQUEUED,
+    CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_ACH_CANCELED,
+]);
 
 /**
- * Whether a workflow report action was added, which can change the report's approver, workflow dates and its submitted or approved violations.
+ * Whether a workflow or payment report action was added, which can change the report's approver, action membership,
+ * workflow dates, and its submitted or approved violations.
  *
  * Onyx only replaces the report action maps it writes, so maps with an unchanged reference are skipped, and the walk stops at the first match.
  */
-function hasAddedWorkflowReportAction(reportActions: OnyxCollection<ReportActions>, previousReportActions: OnyxCollection<ReportActions>): boolean {
+function hasAddedWorkflowReportAction(reportActions: OnyxCollection<ReportActions>, previousReportActions: OnyxCollection<ReportActions>, includePaymentActions = false): boolean {
     for (const [key, actions] of Object.entries(reportActions ?? {})) {
         const previousActions = previousReportActions?.[key];
         if (!actions || actions === previousActions) {
@@ -562,7 +574,13 @@ function hasAddedWorkflowReportAction(reportActions: OnyxCollection<ReportAction
             if (previousActions?.[reportActionID]) {
                 continue;
             }
-            if (reportAction && WORKFLOW_ACTION_TYPES.has(reportAction.actionName)) {
+            if (!reportAction) {
+                continue;
+            }
+            if (WORKFLOW_ACTION_TYPES.has(reportAction.actionName)) {
+                return true;
+            }
+            if (includePaymentActions && (PAYMENT_ACTION_TYPES.has(reportAction.actionName) || isPayAction(reportAction))) {
                 return true;
             }
         }

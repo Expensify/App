@@ -30,6 +30,8 @@ const translations: TranslationDeepObject<typeof en> = {
         createBill: 'Crear factura por pagar',
         vendorEmail: 'Correo del proveedor',
         createFailed: 'No pudimos crear esta factura. Inténtalo de nuevo.',
+        payBills: ({count}) => ({one: 'Pagar 1 factura', other: `Pagar ${count} facturas`}),
+        approveBills: ({count}) => ({one: 'Aprobar 1 factura', other: `Aprobar ${count} facturas`}),
     },
     common: {
         discard: 'Descartar',

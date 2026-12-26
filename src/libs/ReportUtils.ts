@@ -3125,6 +3125,18 @@ function isBillPayer(policy: OnyxInputOrEntry<Policy>, currentUserLogin: string)
     return (!!reimburser && reimburser === currentUserLogin) || policy?.role === CONST.POLICY.ROLE.ADMIN || policy?.role === CONST.POLICY.ROLE.PAYMENTS_ADMIN;
 }
 
+/**
+ * Returns whether the current user matches Auth's payer filter for a bill on the policy: the designated reimburser
+ * when one is set, or a policy admin when none is set.
+ */
+function isDesignatedBillPayer(policy: OnyxInputOrEntry<Policy>, currentUserLogin: string): boolean {
+    const reimburser = getPolicyReimburserEmail(policy);
+    if (reimburser) {
+        return reimburser === currentUserLogin;
+    }
+    return policy?.role === CONST.POLICY.ROLE.ADMIN;
+}
+
 /** Whether the current user can pay the bill. The header's Pay button, the green dot and the Pay badge all use it. */
 function canPayBill(report: OnyxInputOrEntry<Report>, policy: OnyxInputOrEntry<Policy>, currentUserLogin: string): boolean {
     // A bill stores the amount owed as a negative reimbursable total, so a total of zero or more leaves nothing to pay.
@@ -16669,6 +16681,7 @@ export {
     canApproveExpenseReport,
     canPayBill,
     isBillPayer,
+    isDesignatedBillPayer,
     canIOUBePaid,
     canSubmitReport,
     canCreateRequest,

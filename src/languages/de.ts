@@ -45,6 +45,8 @@ const translations: TranslationDeepObject<typeof en> = {
         createBill: 'Eingangsrechnung erstellen',
         vendorEmail: 'E-Mail des Lieferanten',
         createFailed: 'Diese Rechnung konnte nicht erstellt werden. Bitte versuche es erneut.',
+        payBills: ({count}) => ({one: '1 Rechnung bezahlen', other: `${count} Rechnungen bezahlen`}),
+        approveBills: ({count}) => ({one: '1 Rechnung genehmigen', other: `${count} Rechnungen genehmigen`}),
     },
     common: {
         discard: 'Verwerfen',

@@ -1137,6 +1137,93 @@ describe('useSearchAutoRefetch', () => {
             // Then no search is triggered, because the query's results don't depend on the report's workflow state
             expect(search).not.toHaveBeenCalled();
         });
+
+        it('refreshes Needs approval bill search when a bill is approved', () => {
+            // Given a mounted Needs approval bill search
+            const queryJSON = buildSearchQueryJSON('type:bill action:approve to:1');
+            if (!queryJSON) {
+                throw new Error('Expected the Needs approval bill search query to parse');
+            }
+            const billsApproveProps = createMock<UseSearchAutoRefetch>({...approverProps, queryJSON, searchKey: CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE});
+            const {rerender} = renderHook((props: UseSearchAutoRefetch) => useSearchAutoRefetch(props), {
+                initialProps: billsApproveProps,
+            });
+
+            // When a bill is approved, adding an APPROVED report action without changing a transaction
+            rerender(withAddedAction(billsApproveProps, CONST.REPORT.ACTIONS.TYPE.APPROVED));
+
+            // Then Needs approval refreshes so the approved bill leaves the list
+            expect(search).toHaveBeenCalledTimes(1);
+        });
+
+        it('refreshes Ready to pay bill search when a bill is paid', () => {
+            // Given a mounted Ready to pay bill search
+            const queryJSON = buildSearchQueryJSON('type:bill action:pay payer:1');
+            if (!queryJSON) {
+                throw new Error('Expected the Ready to pay bill search query to parse');
+            }
+            const billsPayProps = createMock<UseSearchAutoRefetch>({...approverProps, queryJSON, searchKey: CONST.SEARCH.SEARCH_KEYS.BILLS_PAY});
+            const {rerender} = renderHook((props: UseSearchAutoRefetch) => useSearchAutoRefetch(props), {
+                initialProps: billsPayProps,
+            });
+
+            // When a bill is paid, adding an IOU PAY report action without changing a transaction
+            rerender(
+                createMock<UseSearchAutoRefetch>({
+                    ...billsPayProps,
+                    reportActions: {
+                        reportActions_1: {
+                            '1': {actionName: CONST.REPORT.ACTIONS.TYPE.CREATED, reportActionID: '1'},
+                            '2': {
+                                actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                                reportActionID: '2',
+                                originalMessage: {type: CONST.IOU.REPORT_ACTION_TYPE.PAY},
+                            },
+                        },
+                    },
+                }),
+            );
+
+            // Then Ready to pay refreshes so the paid bill leaves the list
+            expect(search).toHaveBeenCalledTimes(1);
+        });
+
+        it.each<ReportActionName>([
+            CONST.REPORT.ACTIONS.TYPE.REIMBURSED,
+            CONST.REPORT.ACTIONS.TYPE.MARKED_REIMBURSED,
+            CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_QUEUED,
+            CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_DEQUEUED,
+            CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_ACH_CANCELED,
+        ])('refreshes Ready to pay bill search when a %s report action is added', (actionName) => {
+            // Given a mounted Ready to pay bill search
+            const queryJSON = buildSearchQueryJSON('type:bill action:pay payer:1');
+            if (!queryJSON) {
+                throw new Error('Expected the Ready to pay bill search query to parse');
+            }
+            const billsPayProps = createMock<UseSearchAutoRefetch>({...approverProps, queryJSON, searchKey: CONST.SEARCH.SEARCH_KEYS.BILLS_PAY});
+            const {rerender} = renderHook((props: UseSearchAutoRefetch) => useSearchAutoRefetch(props), {
+                initialProps: billsPayProps,
+            });
+
+            // When a reimbursement or cancellation action is added to a bill
+            rerender(withAddedAction(billsPayProps, actionName));
+
+            // Then Ready to pay refreshes to reflect the updated payment status
+            expect(search).toHaveBeenCalledTimes(1);
+        });
+
+        it('does not refresh an approver-grouped search without an action filter when a payment action is added', () => {
+            // Given a search grouped by approver with no action filter
+            const {rerender} = renderHook((props: UseSearchAutoRefetch) => useSearchAutoRefetch(props), {
+                initialProps: approverProps,
+            });
+
+            // When a payment action is added to a report
+            rerender(withAddedAction(approverProps, CONST.REPORT.ACTIONS.TYPE.REIMBURSED));
+
+            // Then no search runs because payment actions do not change approver groups
+            expect(search).not.toHaveBeenCalled();
+        });
     });
 
     describe('member custom field changes', () => {

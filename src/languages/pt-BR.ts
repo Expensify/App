@@ -45,6 +45,8 @@ const translations: TranslationDeepObject<typeof en> = {
         createBill: 'Criar conta a pagar',
         vendorEmail: 'E-mail do fornecedor',
         createFailed: 'Não foi possível criar esta conta. Tente novamente.',
+        payBills: ({count}) => ({one: 'Pagar 1 conta', other: `Pagar ${count} contas`}),
+        approveBills: ({count}) => ({one: 'Aprovar 1 conta', other: `Aprovar ${count} contas`}),
     },
     common: {
         discard: 'Descartar',
