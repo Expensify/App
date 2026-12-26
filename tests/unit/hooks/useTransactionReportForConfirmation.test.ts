@@ -33,7 +33,7 @@ describe('useTransactionReportForConfirmation', () => {
         await waitFor(() => expect(result.current).toBeDefined());
         expect(result.current?.type).toBe(CONST.REPORT.TYPE.IOU);
         // Selector narrows to only `type`
-        expect((result.current as {reportName?: string} | undefined)?.reportName).toBeUndefined();
+        expect(result.current).not.toHaveProperty('reportName');
     });
 
     it('returns undefined when the report is not in Onyx', async () => {

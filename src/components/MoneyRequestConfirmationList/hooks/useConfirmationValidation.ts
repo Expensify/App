@@ -49,7 +49,7 @@ type UseConfirmationValidationParams = {
     transaction: OnyxEntry<OnyxTypes.Transaction>;
 
     /** Report the IOU is being created on */
-    transactionReport: OnyxEntry<OnyxTypes.Report>;
+    transactionReport: OnyxEntry<Pick<OnyxTypes.Report, 'type'>>;
 
     /** Transaction ID, used to scope tag/violation lookups */
     transactionID: string | undefined;

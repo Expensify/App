@@ -1357,7 +1357,7 @@ function completeSplitBill({
  * Sets the `splitShares` map that holds individual shares of a split bill
  */
 function setSplitShares(
-    transaction: OnyxEntry<OnyxTypes.Transaction>,
+    transaction: OnyxEntry<Pick<OnyxTypes.Transaction, 'iouRequestType' | 'transactionID' | 'splitShares'>>,
     amount: number,
     currency: string,
     newAccountIDs: number[],
@@ -1413,7 +1413,7 @@ function setSplitShares(
  * participants, and any other expense that already has shares gets them worked out again.
  */
 function updateSplitSharesForNewTotal(
-    transaction: OnyxEntry<OnyxTypes.Transaction>,
+    transaction: OnyxEntry<Pick<OnyxTypes.Transaction, 'iouRequestType' | 'transactionID' | 'splitShares' | 'participants' | 'amount' | 'currency'>>,
     iouType: IOUType | undefined,
     amount: number,
     currency: string,
@@ -1446,7 +1446,7 @@ function updateSplitSharesForNewTotal(
 }
 
 function resetSplitShares(
-    transaction: OnyxEntry<OnyxTypes.Transaction>,
+    transaction: OnyxEntry<Pick<OnyxTypes.Transaction, 'iouRequestType' | 'transactionID' | 'splitShares' | 'amount' | 'currency'>>,
     newAmount: number | undefined,
     currency: string | undefined,
     currentUserAccountID: number,
