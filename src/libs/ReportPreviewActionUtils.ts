@@ -19,7 +19,6 @@ import {
     hasIntegrationAutoSync,
     isArchivedOrPendingDeletePolicy,
     isPreferredExporter,
-    isSubmitterApproveBlockedOnSubmitWorkspace,
 } from './PolicyUtils';
 import {hasPendingDEWApprove} from './ReportActionsUtils';
 import {
@@ -27,9 +26,11 @@ import {
     getParentReport,
     hasExportError as hasExportErrorUtil,
     hasOnlyNonReimbursableTransactions,
+    isApproverAllowedToApprove,
     isCardOnlyReport,
     hasSettledZeroReimbursableSpend,
     isClosedReport,
+    isCurrentUserEffectiveSubmitter,
     isCurrentUserSubmitter,
     isExpenseReport,
     isInvoiceReport,
@@ -106,7 +107,7 @@ function canApprove(report: Report, currentUserAccountID: number, reportMetadata
         return false;
     }
 
-    if (isSubmitterApproveBlockedOnSubmitWorkspace(policy, report.ownerAccountID, currentUserAccountID)) {
+    if (!isApproverAllowedToApprove(policy, isCurrentUserEffectiveSubmitter(report, currentUserAccountID))) {
         return false;
     }
 
@@ -131,13 +132,6 @@ function canApprove(report: Report, currentUserAccountID: number, reportMetadata
 
     const isDEWPolicy = hasDynamicExternalWorkflow(policy);
     if (hasPendingDEWApprove(reportMetadata, isDEWPolicy)) {
-        return false;
-    }
-
-    const isPreventSelfApprovalEnabled = policy?.preventSelfApproval;
-    const isReportSubmitter = isCurrentUserSubmitter(report);
-
-    if (isPreventSelfApprovalEnabled && isReportSubmitter) {
         return false;
     }
 
