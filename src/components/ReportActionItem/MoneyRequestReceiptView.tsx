@@ -565,6 +565,7 @@ function MoneyRequestReceiptView({
                     parentHierarchicalReports: reportsParentHierarchy,
                     relatedReportActions,
                     chatReportActions: chatIOUReportActions,
+                    iouReportNameValuePairs: reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${iouReport?.reportID}`],
                 });
                 return;
             }

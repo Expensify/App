@@ -679,6 +679,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
                     isSingleTransactionView: true,
                     parentHierarchicalReports,
                     relatedReportActions,
+                    iouReportNameValuePairs: undefined,
                 });
             }
             await waitForBatchedUpdates();
@@ -2626,6 +2627,59 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             expect(updatedReport?.reportName).toBe('Trip from Jun 25 to Jun 25, 2025');
 
             mockFetch?.resume?.();
+        });
+
+        it('recomputes the title from the RNVP passed to cleanUpMoneyRequest when Onyx has none', async () => {
+            // Given a TRIP report with a formula title whose RNVP is not in Onyx, so the title can only be recalculated from the RNVP the caller passes
+            const {policy, expenseReport, transactions, actions, titleField} = await buildTripFixture({
+                policyID: 'policy-trip-clean-up-passed-rnvp',
+                reportSeed: 302,
+                titleFormula: 'Trip from {report:autoreporting:start:MMM dd} to {report:autoreporting:end:MMM dd, yyyy}',
+                reportTotal: -20000,
+                reportName: 'Trip from Jun 21 to Jun 25, 2025',
+                transactionSpecs: [
+                    {n: 1, created: '2025-06-21'},
+                    {n: 2, created: '2025-06-25'},
+                ],
+                shouldSkipReportNameValuePairsInOnyx: true,
+            });
+            const [oldest] = transactions;
+            const [oldestAction] = Object.values(actions);
+
+            // When the oldest expense is cleaned up, as when dismissing the error of an expense that failed to be created, with the report's RNVP passed in
+            cleanUpMoneyRequest({
+                transactionID: oldest.transactionID,
+                currentUserAccountID: TEST_USER_ACCOUNT_ID,
+                reportAction: oldestAction,
+                reportID: expenseReport.reportID,
+                transactionThreadReport: undefined,
+                iouReport: expenseReport,
+                iouReportTransactions: transactions,
+                chatReport: expenseReport,
+                isChatIOUReportArchived: false,
+                originalReportID: expenseReport.reportID,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                isOffline: true,
+                policy,
+                parentHierarchicalReports: {},
+                relatedReportActions: {},
+                // eslint-disable-next-line @typescript-eslint/naming-convention
+                iouReportNameValuePairs: {expensify_text_title: titleField},
+            });
+            await waitForBatchedUpdates();
+
+            const updatedReport = await new Promise<OnyxEntry<Report>>((resolve) => {
+                const connection = Onyx.connect({
+                    key: `${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`,
+                    callback: (val) => {
+                        connection.unsubscribe();
+                        resolve(val);
+                    },
+                });
+            });
+
+            // Then the title is recalculated from the passed RNVP, so its start date moves to the remaining expense
+            expect(updatedReport?.reportName).toBe('Trip from Jun 25 to Jun 25, 2025');
         });
 
         it('recomputes title after deleting BOTH the first AND the last expense in a TRIP report (offline)', async () => {

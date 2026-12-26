@@ -468,6 +468,9 @@ type CleanUpMoneyRequestParams = {
     parentHierarchicalReports: OnyxCollection<ReportHierarchyInfo>;
     relatedReportActions: OnyxCollection<OnyxTypes.ReportActions>;
     chatReportActions?: OnyxEntry<OnyxTypes.ReportActions>;
+
+    /** RNVP of `iouReport`, needed to recalculate its title when the title is a formula */
+    iouReportNameValuePairs: OnyxEntry<OnyxTypes.ReportNameValuePairs>;
 };
 
 function cleanUpMoneyRequest({
@@ -488,6 +491,7 @@ function cleanUpMoneyRequest({
     parentHierarchicalReports,
     relatedReportActions,
     chatReportActions,
+    iouReportNameValuePairs,
 }: CleanUpMoneyRequestParams) {
     const {shouldDeleteTransactionThread, shouldDeleteIOUReport, updatedReportAction, updatedIOUReport, updatedReportPreviewAction, transactionThreadID, reportPreviewAction} =
         prepareToCleanUpMoneyRequest({
@@ -503,6 +507,7 @@ function cleanUpMoneyRequest({
             policy,
             currentUserAccountID,
             chatReportActions,
+            iouReportNameValuePairs,
         });
 
     const urlToNavigateBack = getNavigationUrlOnMoneyRequestDelete({
