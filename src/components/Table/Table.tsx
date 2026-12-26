@@ -224,9 +224,6 @@ function TableContent<DataType extends TableData, ColumnKey extends string = str
     const {middleware: filterMiddleware, currentFilters, hasActiveFilters, methods: filterMethods} = useFiltering<DataType, FilterKey>({filters, isItemInFilter});
     const filteredData = filterMiddleware(data);
 
-    const {middleware: searchMiddleware, activeSearchString, methods: searchMethods, hasActiveSearchString} = useSearching<DataType>({isItemInSearch});
-    const searchedData = searchMiddleware(filteredData);
-
     const columnKeys = columns.map((column) => column.key);
 
     const {
@@ -241,14 +238,18 @@ function TableContent<DataType extends TableData, ColumnKey extends string = str
         onSortingChange,
         columnKeys,
     });
-    const sortedData = sortMiddleware(searchedData);
+    // Sorting goes before searching so that the sort cache holds while the user types, leaving search to narrow an already sorted list.
+    const sortedData = sortMiddleware(filteredData);
+
+    const {middleware: searchMiddleware, activeSearchString, methods: searchMethods, hasActiveSearchString} = useSearching<DataType>({isItemInSearch});
+    const searchedData = searchMiddleware(sortedData);
 
     const {
         methods: selectionMethods,
         middleware: selectionMiddleware,
         selectableCount,
     } = useSelection<DataType>({
-        data: sortedData,
+        data: searchedData,
         currentFilters,
         activeSearchString,
         selectedKeys,
@@ -258,7 +259,7 @@ function TableContent<DataType extends TableData, ColumnKey extends string = str
         shouldPreserveSelectionOnSearchAndFilter,
         shouldAlwaysEnableSelection,
     });
-    const selectionData = selectionMiddleware(sortedData);
+    const selectionData = selectionMiddleware(searchedData);
 
     const {methods: highlightingMethods, middleware: highlightMiddleware} = useHighlighting<DataType>();
     const processedData = highlightMiddleware(selectionData);
@@ -527,8 +528,8 @@ function TableWithStoredColumnWidths<DataType extends TableData, ColumnKey exten
  *
  * Data processing is handled through a pipeline of middleware functions:
  * 1. **Filtering** - Applies dropdown filter selections
- * 2. **Searching** - Applies search string filtering
- * 3. **Sorting** - Sorts data by the active column
+ * 2. **Sorting** - Sorts data by the active column
+ * 3. **Searching** - Applies search string filtering
  * 4. **Selection** - Applies row selection state & provides helpers for selection
  *
  * Each middleware transforms the data array and passes it to the next.

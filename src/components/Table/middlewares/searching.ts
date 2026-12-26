@@ -87,8 +87,8 @@ type SearchedDataCacheEntry = {
     searchedData: unknown[];
 };
 
-// A search builds a new array on every render, which would defeat the sort and selection caches that are keyed by the array.
-// The last result is kept per data array so those caches still hit when only the selection changed.
+// A search builds a new array on every render, which would defeat the selection cache that is keyed by the array.
+// The last result is kept per data array so that cache still hits when only the selection changed.
 const searchedDataCache = new WeakMap<WeakKey, SearchedDataCacheEntry>();
 
 /**
