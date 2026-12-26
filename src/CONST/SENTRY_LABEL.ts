@@ -3558,6 +3558,7 @@ const SENTRY_LABEL = {
     },
     BANK_ACCOUNT: {
         DATA_SECURE_LINK: 'BankAccount-DataSecureLink',
+        BENEFICIAL_OWNER_EMAIL: 'BankAccount-BeneficialOwnerEmail',
         ROUTING_NUMBER_INPUT: 'BankAccount-RoutingNumberInput',
         ACCOUNT_NUMBER_INPUT: 'BankAccount-AccountNumberInput',
         PRIVACY_LINK: 'BankAccount-PrivacyLink',
