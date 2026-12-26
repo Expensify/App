@@ -49,6 +49,7 @@ import type {
     SearchAdvancedFiltersKey,
 } from '@src/types/form/SearchAdvancedFiltersForm';
 import type * as OnyxTypes from '@src/types/onyx';
+import type {PolicyConnectionsFields} from '@src/types/onyx/Policy';
 import type {SearchDataTypes, SearchResultDataType, SearchResultsInfo} from '@src/types/onyx/SearchResults';
 
 import type {Locale as DateFnsLocale} from 'date-fns';
@@ -2093,10 +2094,8 @@ function getAllPolicyValuesMap<T extends OnyxCollectionKey>(
     }, {});
 }
 
-/**
- * Returns the names of the connected integrations of the given policies, only of the policies in `policyID` when it is set.
- */
-function getConnectedIntegrationNamesForPolicies(policies: OnyxCollection<PolicyNameAndID & Pick<OnyxTypes.Policy, 'connections'>> | undefined, policyID: Filter | undefined): Set<string> {
+/** Returns the connected integration names of the workspaces that match the optional filter. */
+function getConnectedIntegrationNamesForPolicies(policies: OnyxCollection<PolicyNameAndID & PolicyConnectionsFields> | undefined, policyID: Filter | undefined): Set<string> {
     if (!policies) {
         return new Set();
     }

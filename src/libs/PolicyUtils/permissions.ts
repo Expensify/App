@@ -16,10 +16,10 @@ import {isArchivedPolicy, isControlPolicy, isGroupPolicy, isSubmitPolicy} from '
 type PolicyFeature = ValueOf<typeof CONST.POLICY.POLICY_FEATURE>;
 type PolicyFeatureAccess = ValueOf<typeof CONST.POLICY.POLICY_FEATURE_ACCESS>;
 
-/** The workspace fields that decide the user's role. Role checks use the employee entry when the workspace role is missing or the caller opts out of using it */
+/** The workspace fields that decide the user's role: `role`, or, when it is missing or the caller skips it, the role in the `employeeList` entry for the given login */
 type PolicyRoleFields = Pick<Policy, 'role' | 'employeeList'>;
 
-/** The workspace fields that decide whether the user is an admin of a workspace with a card product */
+/** The role fields plus the company card and Expensify Card flags, which decide whether the user is a workspace or card admin of a workspace that has a card product enabled */
 type CardAdminPolicyFields = PolicyRoleFields & Pick<Policy, 'areCompanyCardsEnabled' | 'areExpensifyCardsEnabled'>;
 
 type WorkspaceLeaveRestrictions = {
