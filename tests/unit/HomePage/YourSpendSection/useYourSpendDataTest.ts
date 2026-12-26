@@ -429,6 +429,26 @@ describe('useYourSpendData — paymentRowState', () => {
     });
 });
 
+// Snapshots without search info
+
+describe('useYourSpendData — snapshot with data but no search info', () => {
+    it('keeps both rows LOADING instead of crashing', () => {
+        // Given both snapshots hold only `data`, the shape left behind after an account is closed:
+        // the CloseAccount response's Onyx.update batch merges the workspace back into the snapshots after its clear
+        mockedIsPaidGroupPolicy.mockReturnValue(true);
+        setupPolicies([makeCorporatePolicy({reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES})]);
+        setupApprovalSnapshot(createMock<SearchResults>({data: {}}));
+        setupPaymentSnapshot(createMock<SearchResults>({data: {}}));
+
+        // When Home renders the spend rows after the user signs back in
+        const {result} = renderHook(() => useYourSpendData());
+
+        // Then the rows wait for Home's own searches, as with no snapshot, instead of reading totals from a missing `search`
+        expect(result.current.approvalRowState).toBe(YOUR_SPEND_ROW_STATE.LOADING);
+        expect(result.current.paymentRowState).toBe(YOUR_SPEND_ROW_STATE.LOADING);
+    });
+});
+
 // cardRows
 
 describe('useYourSpendData — cardRows', () => {
@@ -1049,6 +1069,37 @@ describe('useYourSpendData — drops the approval cache when no outstanding repo
         rerender(undefined);
 
         expect(result.current.approvalRowState).toBe(YOUR_SPEND_ROW_STATE.READY);
+    });
+
+    it('does not bridge a snapshot without search info with the cached total', () => {
+        // Given both rows showing a READY total of 900, so their totals are cached
+        setupReports([makeReport()]);
+        const readySnapshot = makeSearchResultsWithCount(1);
+        readySnapshot.search.total = 900;
+        setupApprovalSnapshot(readySnapshot);
+        setupPaymentSnapshot(readySnapshot);
+        const {result, rerender} = renderHook(() => useYourSpendData());
+        expect(result.current.approvalTotals.total).toBe(900);
+        expect(result.current.paymentTotals.total).toBe(900);
+
+        // When both snapshots are rewritten with `data` only, the shape a clearing Onyx.update batch leaves behind
+        setupApprovalSnapshot(createMock<SearchResults>({data: {}}));
+        setupPaymentSnapshot(createMock<SearchResults>({data: {}}));
+        rerender(undefined);
+
+        // Then the rows wait for Home's own search instead of showing the old total as READY
+        expect(result.current.approvalRowState).toBe(YOUR_SPEND_ROW_STATE.LOADING);
+        expect(result.current.paymentRowState).toBe(YOUR_SPEND_ROW_STATE.LOADING);
+
+        // A fresh approval result recovers independently while payment is still missing its search info.
+        const refreshedApproval = makeSearchResultsWithCount(1);
+        refreshedApproval.search.total = 1200;
+        setupApprovalSnapshot(refreshedApproval);
+        rerender(undefined);
+
+        expect(result.current.approvalRowState).toBe(YOUR_SPEND_ROW_STATE.READY);
+        expect(result.current.approvalTotals.total).toBe(1200);
+        expect(result.current.paymentRowState).toBe(YOUR_SPEND_ROW_STATE.LOADING);
     });
 
     it('keeps the plain approval total when the Search footer answers a breakdown on the same snapshot', () => {
