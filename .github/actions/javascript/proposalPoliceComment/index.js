@@ -64984,7 +64984,7 @@ var OpenAIUtils = class _OpenAIUtils {
   static isRetryableError(error2) {
     if (error2 instanceof OpenAI.APIError) {
       const status = error2.status;
-      if (status === 429 || status >= 500) {
+      if (status === 429 || status !== void 0 && status >= 500) {
         return true;
       }
       if ("code" in error2 && error2.code === "conversation_locked") {
