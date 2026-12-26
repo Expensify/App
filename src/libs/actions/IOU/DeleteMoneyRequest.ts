@@ -91,8 +91,8 @@ type DeleteMoneyRequestFunctionParams = {
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
     chatReportActions?: OnyxEntry<OnyxTypes.ReportActions>;
 
-    /** RNVP of `iouReport`, needed to recalculate its title when the title is a formula. Falls back to the module-level Onyx cache when omitted */
-    iouReportNameValuePairs?: OnyxEntry<OnyxTypes.ReportNameValuePairs>;
+    /** RNVP of `iouReport`, needed to recalculate its title when the title is a formula */
+    iouReportNameValuePairs: OnyxEntry<OnyxTypes.ReportNameValuePairs>;
 
     /** Delays the write and its optimistic data until it settles. READs started meanwhile wait for the write. */
     writeBarrier?: WriteReadyBarrier;

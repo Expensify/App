@@ -293,6 +293,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             if (transaction && createIOUAction) {
                 // When the expense is deleted
                 deleteMoneyRequest({
+                    iouReportNameValuePairs: undefined,
                     isArchivedIOUReport: false,
                     transactionThreadReportActions: undefined,
                     getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -425,6 +426,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             // When the expense is deleted and the edit succeeds, before the barrier opens if there is one
             const {promise: barrierOpened, resolve: openBarrier} = Promise.withResolvers<void>();
             deleteMoneyRequest({
+                iouReportNameValuePairs: undefined,
                 transactionThreadReportActions: undefined,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 transactionID: transaction.transactionID,
@@ -466,6 +468,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             if (transaction && createIOUAction) {
                 // When the IOU expense is deleted
                 deleteMoneyRequest({
+                    iouReportNameValuePairs: undefined,
                     isArchivedIOUReport: false,
                     transactionThreadReportActions: undefined,
                     getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -559,6 +562,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             mockFetch?.pause?.();
             if (transaction && createIOUAction) {
                 deleteMoneyRequest({
+                    iouReportNameValuePairs: undefined,
                     isArchivedIOUReport: false,
                     isChatIOUReportArchived: false,
                     transactionThreadReportActions: undefined,
@@ -757,6 +761,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             if (transaction && createIOUAction) {
                 // When Deleting an expense
                 deleteMoneyRequest({
+                    iouReportNameValuePairs: undefined,
                     isArchivedIOUReport: false,
                     isChatIOUReportArchived: false,
                     transactionThreadReportActions: undefined,
@@ -925,6 +930,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             if (transaction && createIOUAction) {
                 // When Deleting an expense
                 deleteMoneyRequest({
+                    iouReportNameValuePairs: undefined,
                     isArchivedIOUReport: false,
                     isChatIOUReportArchived: false,
                     transactionThreadReportActions: undefined,
@@ -1053,6 +1059,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             if (transaction && createIOUAction) {
                 // When deleting expense
                 deleteMoneyRequest({
+                    iouReportNameValuePairs: undefined,
                     isArchivedIOUReport: false,
                     isChatIOUReportArchived: false,
                     transactionThreadReportActions: undefined,
@@ -1253,6 +1260,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             if (transaction && createIOUAction) {
                 // When we delete the expense
                 deleteMoneyRequest({
+                    iouReportNameValuePairs: undefined,
                     isArchivedIOUReport: false,
                     transactionThreadReportActions: undefined,
                     getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -1376,6 +1384,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             jest.advanceTimersByTime(10);
             if (transaction && createIOUAction) {
                 deleteMoneyRequest({
+                    iouReportNameValuePairs: undefined,
                     isArchivedIOUReport: false,
                     transactionThreadReportActions: undefined,
                     getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -1499,6 +1508,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             let navigateToAfterDelete;
             if (transaction && createIOUAction) {
                 navigateToAfterDelete = deleteMoneyRequest({
+                    iouReportNameValuePairs: undefined,
                     isArchivedIOUReport: false,
                     isChatIOUReportArchived: false,
                     transactionThreadReportActions: undefined,
@@ -1562,6 +1572,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             if (transaction && createIOUAction) {
                 // When we delete the expense and we should delete the IOU report
                 navigateToAfterDelete = deleteMoneyRequest({
+                    iouReportNameValuePairs: undefined,
                     isArchivedIOUReport: false,
                     isChatIOUReportArchived: false,
                     transactionThreadReportActions: undefined,
@@ -1748,6 +1759,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             jest.advanceTimersByTime(10);
             if (transaction && createIOUAction) {
                 deleteMoneyRequest({
+                    iouReportNameValuePairs: undefined,
                     isArchivedIOUReport: false,
                     isChatIOUReportArchived: false,
                     transactionThreadReportActions: undefined,
@@ -1844,6 +1856,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
 
             const selectedTransactionIDs = [transaction1.transactionID, transaction2.transactionID];
             deleteMoneyRequest({
+                iouReportNameValuePairs: undefined,
                 isArchivedIOUReport: false,
                 isChatIOUReportArchived: false,
                 transactionThreadReportActions: undefined,
@@ -1863,6 +1876,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
                 currentUserEmail: TEST_USER_LOGIN,
             });
             deleteMoneyRequest({
+                iouReportNameValuePairs: undefined,
                 isArchivedIOUReport: false,
                 isChatIOUReportArchived: false,
                 transactionThreadReportActions: undefined,
@@ -1930,6 +1944,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
 
             // When the third expense is deleted during a bulk delete with the given pending list
             deleteMoneyRequest({
+                iouReportNameValuePairs: undefined,
                 isArchivedIOUReport: false,
                 isChatIOUReportArchived: false,
                 transactionThreadReportActions: undefined,
@@ -2014,6 +2029,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             await waitForBatchedUpdates();
 
             deleteMoneyRequest({
+                iouReportNameValuePairs: undefined,
                 isArchivedIOUReport: false,
                 isChatIOUReportArchived: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -2088,6 +2104,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             };
 
             deleteMoneyRequest({
+                iouReportNameValuePairs: undefined,
                 isArchivedIOUReport: false,
                 isChatIOUReportArchived: false,
                 transactionThreadReportActions: undefined,
@@ -2158,6 +2175,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
 
             // And we call deleteMoneyRequest with empty transaction violations
             deleteMoneyRequest({
+                iouReportNameValuePairs: undefined,
                 isArchivedIOUReport: false,
                 isChatIOUReportArchived: false,
                 transactionThreadReportActions: undefined,
@@ -2245,6 +2263,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             allTransactionViolationsParam: OnyxCollection<TransactionViolations>,
         ) {
             deleteMoneyRequest({
+                iouReportNameValuePairs: undefined,
                 isArchivedIOUReport: false,
                 isChatIOUReportArchived: false,
                 transactionThreadReportActions: undefined,
@@ -2408,6 +2427,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             // When the last expense on the report is deleted with the threaded chatReportActions.
             mockFetch?.pause?.();
             deleteMoneyRequest({
+                iouReportNameValuePairs: undefined,
                 isArchivedIOUReport: false,
                 isChatIOUReportArchived: false,
                 transactionThreadReportActions: undefined,
@@ -2446,6 +2466,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             // When the expense is deleted without the threaded data.
             mockFetch?.pause?.();
             deleteMoneyRequest({
+                iouReportNameValuePairs: undefined,
                 isArchivedIOUReport: false,
                 isChatIOUReportArchived: false,
                 transactionThreadReportActions: undefined,
@@ -2704,6 +2725,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             mockFetch?.pause?.();
 
             deleteMoneyRequest({
+                iouReportNameValuePairs: undefined,
                 isArchivedIOUReport: false,
                 isChatIOUReportArchived: false,
                 transactionThreadReportActions: undefined,
@@ -2734,6 +2756,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             });
 
             deleteMoneyRequest({
+                iouReportNameValuePairs: undefined,
                 isArchivedIOUReport: false,
                 isChatIOUReportArchived: false,
                 transactionThreadReportActions: undefined,
@@ -2787,6 +2810,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             // Pause the fetch so the delete stays in the optimistic (offline) state.
             mockFetch?.pause?.();
             deleteMoneyRequest({
+                iouReportNameValuePairs: undefined,
                 isArchivedIOUReport: false,
                 isChatIOUReportArchived: false,
                 transactionThreadReportActions: undefined,
@@ -2835,6 +2859,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
 
             mockFetch?.pause?.();
             deleteMoneyRequest({
+                iouReportNameValuePairs: undefined,
                 isArchivedIOUReport: false,
                 isChatIOUReportArchived: false,
                 transactionThreadReportActions: undefined,
@@ -2889,6 +2914,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
 
             mockFetch?.pause?.();
             deleteMoneyRequest({
+                iouReportNameValuePairs: undefined,
                 isArchivedIOUReport: false,
                 isChatIOUReportArchived: false,
                 transactionThreadReportActions: undefined,
@@ -2943,6 +2969,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             mockFetch?.pause?.();
             // Iter 1: cross-currency delete → total unchanged → marker must be persisted to Onyx.
             deleteMoneyRequest({
+                iouReportNameValuePairs: undefined,
                 isArchivedIOUReport: false,
                 isChatIOUReportArchived: false,
                 transactionThreadReportActions: undefined,
@@ -2978,6 +3005,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             // Iter 2: same-currency delete. Its own totals would be computable, but the sticky marker
             // from iter 1 must make it inherit indeterminate → recompute skipped → title preserved.
             deleteMoneyRequest({
+                iouReportNameValuePairs: undefined,
                 isArchivedIOUReport: false,
                 isChatIOUReportArchived: false,
                 transactionThreadReportActions: undefined,
@@ -3329,6 +3357,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
                 await waitForBatchedUpdates();
 
                 deleteMoneyRequest({
+                    iouReportNameValuePairs: undefined,
                     isArchivedIOUReport: false,
                     transactionThreadReportActions: undefined,
                     getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -3521,6 +3550,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             // When deleting the invoice's only transaction while offline with isChatIOUReportArchived set to true
             mockFetch?.pause?.();
             deleteMoneyRequest({
+                iouReportNameValuePairs: undefined,
                 isChatIOUReportArchived: true,
                 isArchivedIOUReport: true,
                 transactionThreadReportActions: undefined,
