@@ -1,4 +1,3 @@
-import {AttachmentContext} from '@components/AttachmentContext';
 import Button from '@components/Button';
 import MentionReportContext from '@components/HTMLEngineProvider/HTMLRenderers/MentionReportRenderer/MentionReportContext';
 import Text from '@components/Text';
@@ -64,7 +63,6 @@ function ChatMessageContent({
     const isEditingInline = !shouldEditInComposer && draftMessage !== undefined;
 
     const mentionReportContextValue = {currentReportID: reportID, exactlyMatch: true};
-    const attachmentContextValue = isOnSearch ? {type: CONST.ATTACHMENT_TYPE.SEARCH} : {reportID, type: CONST.ATTACHMENT_TYPE.REPORT};
 
     const {hasBeenFlagged} = getModerationFlagState(action);
 
@@ -83,58 +81,56 @@ function ChatMessageContent({
 
     return (
         <MentionReportContext.Provider value={mentionReportContextValue}>
-            <AttachmentContext.Provider value={attachmentContextValue}>
-                {isEditingInline ? (
-                    <ReportActionItemMessageEdit
-                        key={action.reportActionID}
-                        action={action}
+            {isEditingInline ? (
+                <ReportActionItemMessageEdit
+                    key={action.reportActionID}
+                    action={action}
+                    reportID={reportID}
+                    originalReportID={originalReportID}
+                    policyID={policyID}
+                />
+            ) : (
+                <View style={displayAsGroup && hasBeenFlagged ? styles.blockquote : {}}>
+                    <ReportActionItemMessage
                         reportID={reportID}
-                        originalReportID={originalReportID}
-                        policyID={policyID}
+                        action={action}
+                        displayAsGroup={displayAsGroup}
+                        isHidden={isHidden}
                     />
-                ) : (
-                    <View style={displayAsGroup && hasBeenFlagged ? styles.blockquote : {}}>
-                        <ReportActionItemMessage
-                            reportID={reportID}
-                            action={action}
-                            displayAsGroup={displayAsGroup}
-                            isHidden={isHidden}
-                        />
-                        {hasBeenFlagged && (
-                            <Button
-                                size={CONST.BUTTON_SIZE.SMALL}
-                                style={[styles.mt2, styles.alignSelfStart]}
-                                // Restores the 12px horizontal padding from the legacy implementation.
-                                innerStyles={styles.ph3}
-                                onPress={() => updateHiddenState(!isHidden)}
-                                sentryLabel={CONST.SENTRY_LABEL.REPORT.MODERATION_BUTTON}
+                    {hasBeenFlagged && (
+                        <Button
+                            size={CONST.BUTTON_SIZE.SMALL}
+                            style={[styles.mt2, styles.alignSelfStart]}
+                            // Restores the 12px horizontal padding from the legacy implementation.
+                            innerStyles={styles.ph3}
+                            onPress={() => updateHiddenState(!isHidden)}
+                            sentryLabel={CONST.SENTRY_LABEL.REPORT.MODERATION_BUTTON}
+                        >
+                            <Text
+                                style={[styles.buttonSmallText, styles.userSelectNone]}
+                                dataSet={{[CONST.SELECTION_SCRAPER_HIDDEN_ELEMENT]: true}}
                             >
-                                <Text
-                                    style={[styles.buttonSmallText, styles.userSelectNone]}
-                                    dataSet={{[CONST.SELECTION_SCRAPER_HIDDEN_ELEMENT]: true}}
-                                >
-                                    {isHidden ? translate('moderation.revealMessage') : translate('moderation.hideMessage')}
-                                </Text>
-                            </Button>
-                        )}
-                        {mayHaveActionableButtons && (
-                            <ChatActionableButtons
-                                action={action}
-                                originalReportID={originalReportID}
-                                reportID={reportID}
-                                hasPendingFollowupListSkeleton={hasPendingFollowupListSkeleton}
-                            />
-                        )}
-                        {/* A message hidden by moderation has nothing to rate until the user reveals it */}
-                        {isLatestConciergeFeedbackAction && !isOnSearch && !isHidden && (
-                            <ConciergeFeedbackPrompt
-                                action={action}
-                                reportID={reportID}
-                            />
-                        )}
-                    </View>
-                )}
-            </AttachmentContext.Provider>
+                                {isHidden ? translate('moderation.revealMessage') : translate('moderation.hideMessage')}
+                            </Text>
+                        </Button>
+                    )}
+                    {mayHaveActionableButtons && (
+                        <ChatActionableButtons
+                            action={action}
+                            originalReportID={originalReportID}
+                            reportID={reportID}
+                            hasPendingFollowupListSkeleton={hasPendingFollowupListSkeleton}
+                        />
+                    )}
+                    {/* A message hidden by moderation has nothing to rate until the user reveals it */}
+                    {isLatestConciergeFeedbackAction && !isOnSearch && !isHidden && (
+                        <ConciergeFeedbackPrompt
+                            action={action}
+                            reportID={reportID}
+                        />
+                    )}
+                </View>
+            )}
         </MentionReportContext.Provider>
     );
 }
