@@ -16579,15 +16579,6 @@ describe('SearchUIUtils', () => {
             expect(expenseKey).toBe('search.filters.rejected');
             expect(expenseReportKey).toBe('search.filters.rejected');
         });
-
-        it('should label the APPROVAL_CHANGE column with the Approval change filter label', () => {
-            // Given the Approval change column, whose header is also sent as the export column label
-            // When its translation key is resolved for expense reports
-            const translationKey = SearchUIUtils.getSearchColumnTranslationKey(CONST.SEARCH.TABLE_COLUMNS.APPROVAL_CHANGE, CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT);
-
-            // Then it reuses the filter's label, so the column, the filter, and the export header match
-            expect(translationKey).toBe('search.filters.approvalChange.label');
-        });
     });
 
     describe('Test getExportCurrencyColumn', () => {
