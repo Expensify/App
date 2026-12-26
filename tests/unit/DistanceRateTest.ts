@@ -125,7 +125,7 @@ describe('DistanceRate', () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
 
             if (policy.customUnits) {
-                deletePolicyDistanceRates(policy.id, policy.customUnits[customUnitID], [customUnitRateID1], [transaction1.transactionID], undefined);
+                deletePolicyDistanceRates(policy.id, policy.customUnits[customUnitID], [customUnitRateID1], [transaction1.transactionID], undefined, policy);
             }
             await waitForBatchedUpdates();
             const transactionViolations = await new Promise<Record<string, TransactionViolations | undefined>>((resolve) => {
@@ -139,6 +139,116 @@ describe('DistanceRate', () => {
                 [`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transaction1.transactionID}`]: [
                     {name: CONST.VIOLATIONS.CUSTOM_UNIT_OUT_OF_POLICY, showInReview: true, type: CONST.VIOLATION_TYPES.VIOLATION},
                 ],
+            });
+        });
+    });
+
+    describe('deletePolicyDistanceRates with auto-update on', () => {
+        const customUnitID = '5A55C2B68DDCB';
+        const pastRateID = '7255CA72C7E7A';
+        const currentRateID = '7255CA72C7E7B';
+        const futureRateID = '7255CA72C7E7C';
+        const customRateID = '7255CA72C7E72';
+
+        const customUnit: CustomUnit = {
+            attributes: {unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES},
+            customUnitID,
+            enabled: true,
+            name: 'Distance',
+            rates: {
+                [pastRateID]: {
+                    customUnitRateID: pastRateID,
+                    name: '2020 United States',
+                    rate: 57.5,
+                    currency: 'USD',
+                    enabled: true,
+                    attributes: {governmentRate: {sourceRateID: 'US_2020-01-01', rate: 57.5, startDate: '2020-01-01', endDate: '2020-12-31'}},
+                },
+                [currentRateID]: {
+                    customUnitRateID: currentRateID,
+                    name: '2021 United States',
+                    rate: 56,
+                    currency: 'USD',
+                    enabled: true,
+                    attributes: {governmentRate: {sourceRateID: 'US_2021-01-01', rate: 56, startDate: '2021-01-01', endDate: '2998-12-31'}},
+                },
+                [futureRateID]: {
+                    customUnitRateID: futureRateID,
+                    name: '2999 United States',
+                    rate: 99,
+                    currency: 'USD',
+                    enabled: true,
+                    attributes: {governmentRate: {sourceRateID: 'US_2999-01-01', rate: 99, startDate: '2999-01-01'}},
+                },
+                [customRateID]: {customUnitRateID: customRateID, name: 'Custom', rate: 50, currency: 'USD', enabled: true},
+            },
+        };
+        const policy: Policy = {
+            ...createRandomPolicy(5),
+            areDistanceRatesEnabled: true,
+            outputCurrency: 'USD',
+            shouldAutoUpdateGovernmentDistanceRates: true,
+            customUnits: {[customUnitID]: customUnit},
+        };
+
+        afterEach(() => {
+            jest.restoreAllMocks();
+            resetQueue();
+            return Onyx.clear();
+        });
+
+        it.each([
+            ['the government rate in effect today', currentRateID],
+            ['a government rate that starts later', futureRateID],
+        ])('should turn auto-update off when the admin deletes %s', async (_, rateID) => {
+            // Given a workspace that auto-updates its government rates
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
+
+            // When the admin deletes a rate that auto-update keeps on the workspace
+            pause();
+            deletePolicyDistanceRates(policy.id, customUnit, [rateID], [], undefined, policy);
+            await waitForBatchedUpdates();
+
+            // Then the toggle shows auto-update off before the response, since the server turns it off in the same request
+            const onyxPolicy = await getPolicyFromOnyx(policy.id);
+            expect(onyxPolicy.shouldAutoUpdateGovernmentDistanceRates).toBeUndefined();
+            expect(onyxPolicy.pendingFields?.shouldAutoUpdateGovernmentDistanceRates).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
+        });
+
+        it('should keep auto-update on when the admin deletes only past and custom rates', async () => {
+            // Given a workspace that auto-updates its government rates
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
+
+            // When the admin deletes the rate that ended in 2020 and a rate they created
+            pause();
+            deletePolicyDistanceRates(policy.id, customUnit, [pastRateID, customRateID], [], undefined, policy);
+            await waitForBatchedUpdates();
+
+            // Then auto-update stays on, since the government rates in effect today and later are still there
+            const onyxPolicy = await getPolicyFromOnyx(policy.id);
+            expect(onyxPolicy.shouldAutoUpdateGovernmentDistanceRates).toBe(true);
+            expect(onyxPolicy.pendingFields?.shouldAutoUpdateGovernmentDistanceRates).toBeUndefined();
+        });
+
+        it('should turn auto-update back on when the delete fails', () => {
+            // Given the request is captured instead of sent
+            const writeSpy = mockAPIWrite();
+
+            // When the admin deletes the government rate in effect today
+            deletePolicyDistanceRates(policy.id, customUnit, [currentRateID], [], undefined, policy);
+
+            // Then a failed delete restores auto-update, since the server only turns it off when the rate is deleted
+            const onyxData = writeSpy.mock.calls.at(0)?.[2];
+            expect(onyxData?.failureData?.at(0)).toMatchObject({
+                key: `${ONYXKEYS.COLLECTION.POLICY}${policy.id}`,
+                value: {shouldAutoUpdateGovernmentDistanceRates: true, pendingFields: {shouldAutoUpdateGovernmentDistanceRates: null}},
+            });
+
+            // And a successful one only clears the pending state, since the server's own update clears the flag
+            expect(onyxData?.successData?.at(0)).toEqual({
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.POLICY}${policy.id}`,
+                value: {pendingFields: {shouldAutoUpdateGovernmentDistanceRates: null}},
             });
         });
     });
