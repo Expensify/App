@@ -568,4 +568,125 @@ describe('CreateBillPage', () => {
             dismissModalSpy.mockRestore();
         }
     });
+
+    it('does not show a required error on amount when changing currency from a focused empty amount input', async () => {
+        // Given a policy admin on the Create bill page with the cursor in an empty amount input
+        jest.useFakeTimers();
+        try {
+            renderCreateBillPage();
+            await waitForBatchedUpdatesWithAct();
+
+            const amountInput = screen.getByLabelText('Amount');
+            fireEvent(amountInput, 'focus');
+
+            // When the admin opens the currency picker, the amount input blurs, and the admin selects EUR
+            fireEvent.press(screen.getByLabelText('Currency, USD'));
+            fireEvent(amountInput, 'blur');
+            act(() => {
+                jest.runOnlyPendingTimers();
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            fireEvent.press(screen.getByText('EUR - €'));
+            act(() => {
+                jest.runOnlyPendingTimers();
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the currency updates to EUR without showing a required error on amount, even after editing another field
+            expect(screen.getByLabelText('Currency, EUR')).toBeOnTheScreen();
+            expect(screen.queryByText('This field is required')).toBeNull();
+
+            fireEvent.changeText(screen.getByLabelText('Vendor email'), 'vendor@example.com');
+            await waitForBatchedUpdatesWithAct();
+            expect(screen.queryByText('This field is required')).toBeNull();
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    it('still validates an empty amount input when blurring it without opening the currency picker', async () => {
+        // Given a policy admin on the Create bill page with the cursor in an empty amount input
+        jest.useFakeTimers();
+        try {
+            renderCreateBillPage();
+            await waitForBatchedUpdatesWithAct();
+
+            const amountInput = screen.getByLabelText('Amount');
+            fireEvent(amountInput, 'focus');
+
+            // When the admin blurs the amount input without opening the currency picker
+            fireEvent(amountInput, 'blur');
+            act(() => {
+                jest.runOnlyPendingTimers();
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the required field error shows on the amount input
+            expect(screen.getByText('This field is required')).toBeOnTheScreen();
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    it('does not show a required error when tabbing from an empty amount input to the currency button, and validates once focus leaves the field', async () => {
+        // Given a policy admin on the Create bill page with the cursor in an empty amount input
+        jest.useFakeTimers();
+        try {
+            renderCreateBillPage();
+            await waitForBatchedUpdatesWithAct();
+
+            const amountInput = screen.getByLabelText('Amount');
+            const currencyButton = screen.getByRole(CONST.ROLE.BUTTON, {name: `Currency, ${CONST.CURRENCY.USD}`});
+            const currencyButtonInstance: unknown = currencyButton.parent?.instance;
+            expect(currencyButtonInstance).toBeTruthy();
+
+            fireEvent(amountInput, 'focus');
+
+            // When the admin tabs from the amount input to the currency button
+            fireEvent(amountInput, 'blur', {nativeEvent: {relatedTarget: currencyButtonInstance}});
+            fireEvent(currencyButton, 'focus');
+            act(() => {
+                jest.runOnlyPendingTimers();
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then no required field error shows while focus is on the currency button
+            expect(screen.queryByText('This field is required')).toBeNull();
+
+            // When the admin activates the currency button via keyboard, which blurs the button before calling onPress, and picks EUR
+            fireEvent(currencyButton, 'pressIn');
+            fireEvent(currencyButton, 'pressOut');
+            fireEvent(currencyButton, 'blur', {nativeEvent: {relatedTarget: null}});
+            fireEvent.press(currencyButton);
+            act(() => {
+                jest.runOnlyPendingTimers();
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            fireEvent.press(screen.getByText('EUR - €'));
+            act(() => {
+                jest.runOnlyPendingTimers();
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the currency updates to EUR without showing a required field error
+            expect(screen.getByLabelText(`Currency, ${CONST.CURRENCY.EUR}`)).toBeOnTheScreen();
+            expect(screen.queryByText('This field is required')).toBeNull();
+
+            // When the admin focuses the currency button again and tabs out to another field without opening the picker
+            const updatedCurrencyButton = screen.getByRole(CONST.ROLE.BUTTON, {name: `Currency, ${CONST.CURRENCY.EUR}`});
+            fireEvent(updatedCurrencyButton, 'focus');
+            fireEvent(updatedCurrencyButton, 'blur', {nativeEvent: {relatedTarget: null}});
+            act(() => {
+                jest.runOnlyPendingTimers();
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the required field error shows on the amount input
+            expect(screen.getByText('This field is required')).toBeOnTheScreen();
+        } finally {
+            jest.useRealTimers();
+        }
+    });
 });

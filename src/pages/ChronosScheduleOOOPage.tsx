@@ -283,6 +283,7 @@ function ChronosScheduleOOOPage({route}: ChronosScheduleOOOPageProps) {
                         shouldShowCurrencyButton
                         currencyButtonLabel={durationUnitButtonLabel}
                         currencyButtonAccessibilityLabel={`${translate('common.select')}, ${durationUnitButtonLabel}`}
+                        isCurrencyPickerVisible={isDurationUnitModalVisible}
                         currency={CONST.CURRENCY.USD}
                         decimals={2}
                         value={durationAmount}

@@ -149,6 +149,7 @@ function CreateBillPageContent({receiverEmail}: CreateBillPageContentProps) {
                         currency={currency}
                         shouldShowCurrencyButton
                         currencyButtonAccessibilityLabel={`${translate('common.currency')}, ${currency}`}
+                        isCurrencyPickerVisible={isCurrencyPickerVisible}
                         onCurrencyButtonPress={() => setIsCurrencyPickerVisible(true)}
                     />
                     <InputWrapper
