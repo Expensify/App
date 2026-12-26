@@ -34,10 +34,11 @@ import Log from '@libs/Log';
 import {getAllNonDeletedTransactions, shouldDisplayReportTableView} from '@libs/MoneyRequestReportUtils';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
+import type {CancelHandle} from '@libs/Navigation/TransitionTracker';
 import type {RightModalNavigatorParamList} from '@libs/Navigation/types';
 import {getIOUActionForTransactionID, getReportAction} from '@libs/ReportActionsUtils';
 import {getReportName} from '@libs/ReportNameUtils';
-import {isMoneyRequestReportPendingDeletion, isValidReportIDFromPath} from '@libs/ReportUtils';
+import {isMoneyRequestReportPendingDeletion, isReportNotFound, isValidReportIDFromPath} from '@libs/ReportUtils';
 import {isTransactionEntry} from '@libs/SearchUIUtils';
 import {logReceiptNotFound} from '@libs/telemetry/ReceiptObservability';
 import {cancelSendMessageSpansForReport} from '@libs/telemetry/sendMessageSpans';
@@ -51,6 +52,7 @@ import {ReportActionEditMessageContextProvider} from '@pages/inbox/report/Report
 import useClearReportActionDraftsOnReportChange from '@pages/inbox/report/useClearReportActionDraftsOnReportChange';
 
 import {clearDeleteTransactionNavigateBackUrl, createTransactionThreadReport, openReport, updateLastVisitTime} from '@userActions/Report';
+import {setReportDataFromSearchResults} from '@userActions/Search';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -60,7 +62,7 @@ import {PortalHost} from '@gorhom/portal';
 import {useIsFocused} from '@react-navigation/native';
 import {guidedSetupAndTourStatusSelector} from '@selectors/Onboarding';
 import {fullPolicySnapshotLastModifiedSelector} from '@selectors/Policy';
-import React, {useEffect, useRef} from 'react';
+import React, {useEffect, useEffectEvent, useRef} from 'react';
 
 type SearchMoneyRequestPageProps =
     | PlatformStackScreenProps<RightModalNavigatorParamList, typeof SCREENS.RIGHT_MODAL.SEARCH_MONEY_REQUEST_REPORT>
@@ -208,6 +210,44 @@ function SearchMoneyRequestReportPage({route}: SearchMoneyRequestPageProps) {
     // Tracks initial mount to ensure openReport is called once for multi-transaction reports
     const isInitialMountRef = useRef(true);
     const prevReportIDFromRoute = usePrevious(reportIDFromRoute);
+
+    const [isRequestOngoing] = useOnyx(ONYXKEYS.PERSISTED_ONGOING_REQUESTS, {selector: Boolean});
+    // An effect event reads the latest data, so a report that arrived or was removed in the meantime is left alone
+    const fillReportFromSearchResults = useEffectEvent(() => {
+        const data = snapshot?.data;
+        if (!reportIDFromRoute || !data || report || reportLoadingState.hasOnceLoadedReportActions || Object.keys(allReportTransactions).length > 0) {
+            return;
+        }
+        const transactionKeys = Object.keys(data)
+            .filter(isTransactionEntry)
+            .filter((key) => data[key]?.reportID === reportIDFromRoute);
+        setReportDataFromSearchResults(reportIDFromRoute, data, transactionKeys);
+    });
+
+    useEffect(() => {
+        if (isOffline) {
+            fillReportFromSearchResults();
+            return;
+        }
+        if (!isRequestOngoing) {
+            return;
+        }
+        // Drawing the expenses would hold back both OpenReport and the slide of the panel, so let them go first
+        let innerFrameID: number | undefined;
+        let transitionHandle: CancelHandle | undefined;
+        const outerFrameID = requestAnimationFrame(() => {
+            innerFrameID = requestAnimationFrame(() => {
+                transitionHandle = TransitionTracker.runAfterTransitions({callback: () => fillReportFromSearchResults()});
+            });
+        });
+        return () => {
+            cancelAnimationFrame(outerFrameID);
+            if (innerFrameID !== undefined) {
+                cancelAnimationFrame(innerFrameID);
+            }
+            transitionHandle?.cancel();
+        };
+    }, [reportIDFromRoute, isOffline, isRequestOngoing]);
 
     useEffect(() => {
         // Reset flag when reportID changes (screen stays mounted but navigates to different report)
@@ -362,6 +402,8 @@ function SearchMoneyRequestReportPage({route}: SearchMoneyRequestPageProps) {
         (!(isLoadingApp !== false) &&
             !deleteTransactionNavigateBackUrl &&
             ((!!reportID && !doesReportIDLookValid) ||
+                // A report shown from the search results keeps its data when OpenReport refuses it, so the error of this visit's OpenReport is the only sign
+                (isReportNotFound(report) && reportLoadingState.isLoadingInitialReportActions === false) ||
                 isReportPendingDeletion ||
                 wereAllTransactionsDeleted ||
                 wasParentActionDeleted ||

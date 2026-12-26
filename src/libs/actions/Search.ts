@@ -3338,8 +3338,75 @@ function setOptimisticDataForTransactionThreadPreview(
     Onyx.update(onyxUpdates);
 }
 
+/**
+ * Shows a report with several expenses, opened from the search results, with the data the results already hold, while OpenReport is still loading.
+ * Like setOptimisticDataForTransactionThreadPreview does for a single expense, nothing new is created: the OpenReport response replaces this data.
+ * Only a report whose results hold its actions and all of its expenses is copied.
+ */
+function setReportDataFromSearchResults(reportID: string, data: SearchResultDataType, transactionKeys: Array<`${typeof ONYXKEYS.COLLECTION.TRANSACTION}${string}`>) {
+    const report = data[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`];
+    const reportActions = data[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`];
+
+    // One expense opens as that expense, two make the page call OpenReport twice, and a part of the expenses would contradict the report total
+    if (!report || !reportActions || transactionKeys.length < 3 || transactionKeys.length !== report.transactionCount) {
+        return;
+    }
+
+    const onyxUpdates: Array<
+        OnyxUpdate<
+            | typeof ONYXKEYS.COLLECTION.REPORT
+            | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS
+            | typeof ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS
+            | typeof ONYXKEYS.COLLECTION.TRANSACTION
+            | typeof ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS
+        >
+    > = [
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`,
+            value: report,
+        },
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`,
+            value: reportActions,
+        },
+    ];
+
+    // Holds whether the report is archived, which decides some of its actions
+    const reportNameValuePairs = data[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`];
+    if (reportNameValuePairs) {
+        onyxUpdates.push({
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`,
+            value: reportNameValuePairs,
+        });
+    }
+
+    for (const transactionKey of transactionKeys) {
+        const transaction = data[transactionKey];
+        onyxUpdates.push({
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: transactionKey,
+            value: getTransactionFromTransactionListItem(transaction),
+        });
+
+        const violations = data[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transaction.transactionID}`];
+        if (violations) {
+            onyxUpdates.push({
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transaction.transactionID}`,
+                value: violations,
+            });
+        }
+    }
+
+    Onyx.update(onyxUpdates);
+}
+
 export {
     queueBulkExpenseAction,
+    setReportDataFromSearchResults,
     saveSearchFilters,
     parseExpenseFilters,
     saveSearch,

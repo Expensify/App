@@ -290,6 +290,55 @@ describe('useMoneyRequestReportPagination', () => {
             expect(mockLoadOlderChats).toHaveBeenCalledWith(false);
         });
 
+        it('should load older actions once the first load says they exist, when the start was reached before it', () => {
+            // Given a report shown before its first OpenReport answer, for example from the search results, so nothing says older actions exist yet
+            const params: Params = {
+                reportID: REPORT_ID,
+                reportActions: [makeAction('1')],
+                transactionThreadReportID: undefined,
+                hasOlderActions: false,
+                hasNewerActions: false,
+                isOffline: false,
+                reportPaginationState: undefined,
+                reportLoadingState: {isLoadingInitialReportActions: true},
+            };
+            const {result, rerender} = renderHook((props: Params) => useMoneyRequestReportPagination(props), {initialProps: params});
+
+            // When the list reaches its start, which FlashList reports only once while the list stays there
+            result.current.onStartReached();
+
+            // Then nothing is loaded yet
+            expect(mockLoadOlderChats).not.toHaveBeenCalled();
+
+            // When the answer says older actions exist
+            rerender({...params, hasOlderActions: true, reportLoadingState: {isLoadingInitialReportActions: false}});
+
+            // Then they are loaded, as when the list had reached its start after the answer
+            expect(mockLoadOlderChats).toHaveBeenCalledTimes(1);
+            expect(mockLoadOlderChats).toHaveBeenCalledWith(false);
+        });
+
+        it('should not load older actions after the first load when the start was not reached before it', () => {
+            // Given a report whose first OpenReport answer is loading, and whose list has not reached its start
+            const params: Params = {
+                reportID: REPORT_ID,
+                reportActions: [makeAction('1')],
+                transactionThreadReportID: undefined,
+                hasOlderActions: false,
+                hasNewerActions: false,
+                isOffline: false,
+                reportPaginationState: undefined,
+                reportLoadingState: {isLoadingInitialReportActions: true},
+            };
+            const {rerender} = renderHook((props: Params) => useMoneyRequestReportPagination(props), {initialProps: params});
+
+            // When the answer says older actions exist
+            rerender({...params, hasOlderActions: true, reportLoadingState: {isLoadingInitialReportActions: false}});
+
+            // Then nothing is loaded, since the list asks for older actions itself when it reaches its start
+            expect(mockLoadOlderChats).not.toHaveBeenCalled();
+        });
+
         it('should load newer actions when the list end is reached', () => {
             const {result} = renderPagination();
 
