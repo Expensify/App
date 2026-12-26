@@ -367,3 +367,85 @@ describe('getFreshColumnWidths', () => {
         expect(freshColumnWidths).toEqual({merchant: 219, date: 62, description: 219});
     });
 });
+
+describe('getResizableColumnLayout with a capped column group', () => {
+    it('narrows the group by one factor to its cap, leaving the other columns as they are', () => {
+        // Given a 600px table whose two leading columns, 300px and 100px, may take only 300px together
+        const columns = [column('a'), column('b'), column('c'), column('d')];
+        const widths = {a: 300, b: 100, c: 300, d: 300};
+
+        // When the layout is built
+        const {resolvedColumnWidths} = getResizableColumnLayout({
+            columns,
+            resolvedColumnWidths: widths,
+            freshColumnWidths: widths,
+            resizedColumnKeys: [],
+            tableWidth: 600,
+            rowChromeWidths,
+            cappedColumnGroup: {columnKeys: ['a', 'b'], maxWidth: 300},
+        });
+
+        // Then both narrow to three quarters, so the wider one gives up more, and the columns after them keep their widths
+        expect(resolvedColumnWidths).toEqual({a: 225, b: 75, c: 300, d: 300});
+    });
+
+    it('narrows the group to its cap even when the table has room for every column, and gives that room to the last column', () => {
+        // Given the same columns in a 1200px table, which has 200px more than they need
+        const columns = [column('a'), column('b'), column('c'), column('d')];
+        const widths = {a: 300, b: 100, c: 300, d: 300};
+
+        // When the layout is built
+        const {resolvedColumnWidths} = getResizableColumnLayout({
+            columns,
+            resolvedColumnWidths: widths,
+            freshColumnWidths: widths,
+            resizedColumnKeys: [],
+            tableWidth: 1200,
+            rowChromeWidths,
+            cappedColumnGroup: {columnKeys: ['a', 'b'], maxWidth: 300},
+        });
+
+        // Then the group still takes only its 300px, and the last column fills the 300px the row has left
+        expect(resolvedColumnWidths).toEqual({a: 225, b: 75, c: 300, d: 600});
+    });
+
+    it('holds a column at its floor and narrows the rest of the group further instead', () => {
+        // Given a group of a 400px and a 60px column that may take only 200px together, in an overflowing row
+        const columns = [column('a'), column('b'), column('c'), column('d')];
+        const widths = {a: 400, b: 60, c: 300, d: 300};
+
+        // When the layout is built
+        const {resolvedColumnWidths} = getResizableColumnLayout({
+            columns,
+            resolvedColumnWidths: widths,
+            freshColumnWidths: widths,
+            resizedColumnKeys: [],
+            tableWidth: 600,
+            rowChromeWidths,
+            cappedColumnGroup: {columnKeys: ['a', 'b'], maxWidth: 200},
+        });
+
+        // Then the narrow one stops at the drag bound and the wide one takes what's left of the cap
+        expect(resolvedColumnWidths).toMatchObject({a: 200 - MIN_WIDTH, b: MIN_WIDTH});
+    });
+
+    it('holds a column of the group at its own drag floor, even when it was saved under it', () => {
+        // Given a group capped at 300px: a column saved at 60px that can't go under 120px, and a 300px column
+        const columns = [{...column('a'), dragMinWidth: 120}, column('b'), column('c')];
+        const widths = {a: 60, b: 300, c: 300};
+
+        // When the layout is built
+        const {resolvedColumnWidths} = getResizableColumnLayout({
+            columns,
+            resolvedColumnWidths: widths,
+            freshColumnWidths: widths,
+            resizedColumnKeys: ['a', 'b', 'c'],
+            tableWidth: 600,
+            rowChromeWidths,
+            cappedColumnGroup: {columnKeys: ['a', 'b'], maxWidth: 300},
+        });
+
+        // Then the first column is raised to its 120px floor, and the other one gives up the 120px the group is over its cap
+        expect(resolvedColumnWidths).toMatchObject({a: 120, b: 180});
+    });
+});
