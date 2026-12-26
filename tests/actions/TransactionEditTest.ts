@@ -38,6 +38,60 @@ describe('actions/TransactionEdit', () => {
     });
 
     describe('Transaction backup', () => {
+        it.each(['cancel', 'image cleanup', 'recovery'])('preserves settled move state during %s', async (restorePath) => {
+            // Given a distance editor backup captured while a report move was pending
+            const transaction = {...createRandomTransaction(17), reportID: 'B', pendingFields: {reportID: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}};
+            const transactionKey = `${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}` as const;
+            const backupKey = `${ONYXKEYS.COLLECTION.TRANSACTION_BACKUP}${transaction.transactionID}` as const;
+            await Onyx.set(transactionKey, transaction);
+            createBackupTransaction(transaction, false);
+            await waitForBatchedUpdates();
+
+            // When the move settles and the user cancels unsaved edits, or recovers the editor after a refresh
+            await Onyx.merge(transactionKey, {pendingFields: {reportID: null}, amount: 999});
+            await waitForBatchedUpdates();
+            const currentTransaction = await getOnyxValue(transactionKey);
+            if (restorePath === 'recovery') {
+                createBackupTransaction(transaction, false, false, () => currentTransaction);
+            } else if (restorePath === 'image cleanup') {
+                await restoreOriginalTransactionFromBackupWithImageCleanup(transaction.transactionID, false);
+            } else {
+                restoreOriginalTransactionFromBackup(transaction.transactionID, false, () => currentTransaction);
+            }
+            await waitForBatchedUpdates();
+
+            // Then only editable data rolls back, and no stale pending key survives Onyx.set
+            const restored = await getOnyxValue(transactionKey);
+            expect(restored?.reportID).toBe('B');
+            expect(Object.keys(restored?.pendingFields ?? {})).not.toContain('reportID');
+            expect(restored?.amount).toBe(transaction.amount);
+            if (restorePath !== 'recovery') {
+                expect(await getOnyxValue(backupKey)).toBeUndefined();
+            }
+        });
+
+        it('preserves a newer queued report move without keeping unsaved distance edits', async () => {
+            // Given an editor backup from before another move was queued
+            const transaction = {...createRandomTransaction(17), reportID: 'B', pendingFields: {}};
+            const transactionKey = `${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}` as const;
+            await Onyx.set(transactionKey, transaction);
+            createBackupTransaction(transaction, false);
+            await waitForBatchedUpdates();
+            await Onyx.merge(transactionKey, {reportID: 'C', pendingFields: {reportID: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}, amount: 999});
+            await waitForBatchedUpdates();
+            const currentTransaction = await getOnyxValue(transactionKey);
+
+            // When cancelling the editor
+            restoreOriginalTransactionFromBackup(transaction.transactionID, false, () => currentTransaction);
+            await waitForBatchedUpdates();
+
+            // Then the live report and pending marker stay together while the editable amount is restored
+            const restored = await getOnyxValue(transactionKey);
+            expect(restored?.reportID).toBe('C');
+            expect(restored?.pendingFields?.reportID).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
+            expect(restored?.amount).toBe(transaction.amount);
+        });
+
         describe('createBackupTransaction', () => {
             const transactionOriginal = createRandomTransaction(1);
 

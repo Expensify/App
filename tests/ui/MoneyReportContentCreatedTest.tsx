@@ -1,6 +1,9 @@
 import {act, render, screen} from '@testing-library/react-native';
 
+import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
+import MoneyRequestView from '@components/ReportActionItem/MoneyRequestView';
+import {ReportPendingOpacityProvider} from '@components/ReportPendingOpacityContext';
 import type {ShowContextMenuActionsContextType, ShowContextMenuStateContextType} from '@components/ShowContextMenuContext';
 import {ShowContextMenuActionsContext, ShowContextMenuStateContext} from '@components/ShowContextMenuContext';
 
@@ -12,7 +15,10 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type * as OnyxTypes from '@src/types/onyx';
 
+import type {ViewStyle} from 'react-native';
+
 import React from 'react';
+import {StyleSheet, View} from 'react-native';
 import Onyx from 'react-native-onyx';
 
 import * as LHNTestUtils from '../utils/LHNTestUtils';
@@ -60,7 +66,7 @@ const noopActions: ShowContextMenuActionsContextType = {
     onShowContextMenu: () => {},
 };
 
-const renderWithProps = (props: Partial<React.ComponentProps<typeof MoneyReportContentCreated>>) => {
+const renderWithProps = (props: Partial<React.ComponentProps<typeof MoneyReportContentCreated>>, withReportFeedback = false) => {
     const merged: React.ComponentProps<typeof MoneyReportContentCreated> = {
         report: undefined,
         policy: undefined,
@@ -71,12 +77,29 @@ const renderWithProps = (props: Partial<React.ComponentProps<typeof MoneyReportC
         threadDivider: null,
         ...props,
     };
+    const pendingAction = merged.report?.pendingFields?.createReport ?? merged.report?.pendingFields?.reportName;
+    const errors = merged.report?.errorFields?.createReport ?? merged.report?.errors;
 
     return render(
         <OnyxListItemProvider>
             <ShowContextMenuStateContext.Provider value={noopState}>
                 <ShowContextMenuActionsContext.Provider value={noopActions}>
-                    <MoneyReportContentCreated {...merged} />
+                    {withReportFeedback ? (
+                        <OfflineWithFeedback
+                            pendingAction={pendingAction}
+                            errors={errors}
+                        >
+                            {/* These offline cases mirror the ReportScreen body ancestor. */}
+                            <ReportPendingOpacityProvider
+                                pendingAction={pendingAction}
+                                errors={errors}
+                            >
+                                <MoneyReportContentCreated {...merged} />
+                            </ReportPendingOpacityProvider>
+                        </OfflineWithFeedback>
+                    ) : (
+                        <MoneyReportContentCreated {...merged} />
+                    )}
                 </ShowContextMenuActionsContext.Provider>
             </ShowContextMenuStateContext.Provider>
         </OnyxListItemProvider>,
@@ -94,6 +117,81 @@ describe('MoneyReportContentCreated', () => {
         await act(async () => {
             await Onyx.clear();
         });
+    });
+
+    it.each([
+        {hasReport: false, hasAction: false, hasTransactionAction: false},
+        {hasReport: false, hasAction: true, hasTransactionAction: false},
+        {hasReport: false, hasAction: true, hasTransactionAction: true},
+        {hasReport: true, hasAction: true, hasTransactionAction: false},
+    ])('dims only expense-wide work with report=$hasReport, action=$hasAction, transaction=$hasTransactionAction', async ({hasReport, hasAction, hasTransactionAction}) => {
+        // Given report feedback surrounding the combined view, as ReportScreen renders it
+        const report = buildExpenseReport({
+            pendingFields: hasReport ? {reportName: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE} : {},
+        });
+        const transaction: OnyxTypes.Transaction = {
+            ...LHNTestUtils.getFakeTransaction(report.reportID, 1500),
+            created: '2026-11-24',
+            merchant: 'Merchant',
+            pendingFields: {reportID: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+            pendingAction: hasTransactionAction ? CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE : null,
+        };
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.NETWORK, {shouldForceOffline: true});
+        });
+
+        // When moving into an empty report promotes its CREATED action to UPDATE, with no report-level work
+        const action = hasAction ? {...LHNTestUtils.getFakeReportAction(), pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE} : undefined;
+        const view = renderWithProps({report, transaction, action, transactionThreadReport: buildExpenseReport({reportID: 'thread_1'})}, true);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then only real report/expense-wide work dims the detail, and descendants defer opacity exactly once
+        let ancestor = screen.getByTestId('money-request-view').parent;
+        let dimmedAncestors = 0;
+        while (ancestor) {
+            // React Test Renderer leaves props untyped, including style on nodes already identified as native Views.
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
+            if (ancestor.type === View && StyleSheet.flatten<ViewStyle>(ancestor.props.style)?.opacity === 0.5) {
+                dimmedAncestors += 1;
+            }
+            ancestor = ancestor.parent;
+        }
+        const hasPendingFeedback = hasReport || hasTransactionAction;
+        expect(dimmedAncestors).toBe(hasPendingFeedback ? 1 : 0);
+        expect(view.UNSAFE_getByType(MoneyRequestView).props.hasParentPendingAction).toBe(hasPendingFeedback);
+    });
+
+    it.each([false, true])('does not claim opacity for an errored report rename with pending expense action=%s', async (hasAction) => {
+        // Given a report renamed offline after a failed submit left an error that is still visible
+        const report = buildExpenseReport({pendingFields: {reportName: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}, errors: {submit: 'Submit failed'}});
+        const transaction = {
+            ...LHNTestUtils.getFakeTransaction(report.reportID, 1500),
+            created: '2026-11-24',
+            merchant: 'Merchant',
+            pendingFields: {merchant: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+        };
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.NETWORK, {shouldForceOffline: true});
+        });
+
+        // When expense details render under the report's real error-aware feedback
+        const action = hasAction ? {...LHNTestUtils.getFakeReportAction(), pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE} : undefined;
+        const view = renderWithProps({report, transaction, action, transactionThreadReport: buildExpenseReport({reportID: 'thread_1'})}, true);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then only a pending expense action can own ancestor opacity; otherwise fields retain their local feedback
+        expect(view.UNSAFE_getByType(MoneyRequestView).props.hasParentPendingAction).toBe(hasAction);
+        let ancestor = screen.getByTestId('money-request-view').parent;
+        let dimmedAncestors = 0;
+        while (ancestor) {
+            // React Test Renderer leaves native View styles untyped.
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
+            if (ancestor.type === View && StyleSheet.flatten<ViewStyle>(ancestor.props.style)?.opacity === 0.5) {
+                dimmedAncestors += 1;
+            }
+            ancestor = ancestor.parent;
+        }
+        expect(dimmedAncestors).toBe(hasAction ? 1 : 0);
     });
 
     it('forwards isTotalPending=true when the report has exactly one transaction and the thread report is missing', async () => {

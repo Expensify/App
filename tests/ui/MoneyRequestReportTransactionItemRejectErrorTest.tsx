@@ -1,14 +1,19 @@
 import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
+import {CurrencyListContextProvider} from '@components/CurrencyListContextProvider';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
+import MoneyRequestReportListFooter from '@components/MoneyRequestReportView/MoneyRequestReportListFooter';
 import MoneyRequestReportTransactionItem from '@components/MoneyRequestReportView/MoneyRequestReportTransactionItem';
+import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
+import {ReportPendingOpacityProvider} from '@components/ReportPendingOpacityContext';
 import ScreenWrapper from '@components/ScreenWrapper';
 
 import type * as CopyableTextRowPress from '@hooks/useCopyableTextRowPress';
 
 import canUseTouchScreen from '@libs/DeviceCapabilities/canUseTouchScreen';
+import {getTransactionPendingAction} from '@libs/TransactionUtils';
 
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
@@ -16,8 +21,12 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report} from '@src/types/onyx';
 import type Transaction from '@src/types/onyx/Transaction';
 
+import type {ViewStyle} from 'react-native';
+
 import {PortalProvider} from '@gorhom/portal';
+import {NavigationContainer} from '@react-navigation/native';
 import React from 'react';
+import {StyleSheet, View} from 'react-native';
 import Onyx from 'react-native-onyx';
 
 import createRandomTransaction from '../utils/collections/transaction';
@@ -108,35 +117,49 @@ describe('MoneyRequestReportTransactionItem - reject errors', () => {
         await waitForBatchedUpdatesWithAct();
     });
 
-    async function renderTransactionItem(transaction: Transaction, handleOnPress = jest.fn(), handleLongPress = jest.fn()) {
+    async function renderTransactionItem(transaction: Transaction | Transaction[], handleOnPress = jest.fn(), handleLongPress = jest.fn(), hasReportFeedback = false) {
+        const transactions = Array.isArray(transaction) ? transaction : [transaction];
+        const renderedReport: Report = hasReportFeedback ? {...report, pendingFields: {reportName: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}} : report;
         await act(async () => {
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`, transaction);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, renderedReport);
+            for (const item of transactions) {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${item.transactionID}`, item);
+            }
         });
         await waitForBatchedUpdatesWithAct();
 
+        const rows = transactions.map((item) => (
+            <MoneyRequestReportTransactionItem
+                key={item.transactionID}
+                transactionID={item.transactionID}
+                reportOwnerLogin={undefined}
+                policyID={renderedReport.policyID}
+                report={renderedReport}
+                policy={undefined}
+                isSelectionModeEnabled={false}
+                toggleTransaction={jest.fn()}
+                handleOnPress={handleOnPress}
+                handleLongPress={handleLongPress}
+                isSelected={false}
+                dateColumnSize={CONST.SEARCH.TABLE_COLUMN_SIZES.NORMAL}
+                postedColumnSize={CONST.SEARCH.TABLE_COLUMN_SIZES.NORMAL}
+                amountColumnSize={CONST.SEARCH.TABLE_COLUMN_SIZES.NORMAL}
+                taxAmountColumnSize={CONST.SEARCH.TABLE_COLUMN_SIZES.NORMAL}
+                columns={[CONST.SEARCH.TABLE_COLUMNS.MERCHANT, CONST.SEARCH.TABLE_COLUMNS.TOTAL_AMOUNT]}
+                shouldBeHighlighted={false}
+            />
+        ));
         render(
             <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
                 <ScreenWrapper testID="test">
                     <PortalProvider>
-                        <MoneyRequestReportTransactionItem
-                            transactionID={transaction.transactionID}
-                            reportOwnerLogin={undefined}
-                            policyID={report.policyID}
-                            report={report}
-                            policy={undefined}
-                            isSelectionModeEnabled={false}
-                            toggleTransaction={jest.fn()}
-                            handleOnPress={handleOnPress}
-                            handleLongPress={handleLongPress}
-                            isSelected={false}
-                            dateColumnSize={CONST.SEARCH.TABLE_COLUMN_SIZES.NORMAL}
-                            postedColumnSize={CONST.SEARCH.TABLE_COLUMN_SIZES.NORMAL}
-                            amountColumnSize={CONST.SEARCH.TABLE_COLUMN_SIZES.NORMAL}
-                            taxAmountColumnSize={CONST.SEARCH.TABLE_COLUMN_SIZES.NORMAL}
-                            columns={[CONST.SEARCH.TABLE_COLUMNS.MERCHANT, CONST.SEARCH.TABLE_COLUMNS.TOTAL_AMOUNT]}
-                            shouldBeHighlighted={false}
-                        />
+                        {hasReportFeedback ? (
+                            <OfflineWithFeedback pendingAction={renderedReport.pendingFields?.reportName}>
+                                <ReportPendingOpacityProvider pendingAction={renderedReport.pendingFields?.reportName}>{rows}</ReportPendingOpacityProvider>
+                            </OfflineWithFeedback>
+                        ) : (
+                            rows
+                        )}
                     </PortalProvider>
                 </ScreenWrapper>
             </ComposeProviders>,
@@ -145,6 +168,93 @@ describe('MoneyRequestReportTransactionItem - reject errors', () => {
 
         return {handleLongPress, handleOnPress};
     }
+
+    it.each([false, true])('dims a moved row only once with report feedback=%s', async (hasReportFeedback) => {
+        // Given two same-currency expenses, one moved offline into a report that may also be renamed offline
+        const movedTransaction = buildTransaction({modifiedMerchant: '', pendingAction: null, pendingFields: {reportID: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}});
+        const existingTransaction = buildTransaction({transactionID: 'existing', merchant: 'Existing Merchant', modifiedMerchant: '', pendingAction: null, pendingFields: {}});
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.NETWORK, {shouldForceOffline: true});
+        });
+
+        // When both rows render under the actual report feedback or without a report ancestor
+        await renderTransactionItem([movedTransaction, existingTransaction], undefined, undefined, hasReportFeedback);
+
+        // Then the moved row always has one opacity layer, matching the other row when the report is pending
+        const countOpacityLayers = (label: string) => {
+            let ancestor = screen.getByLabelText(label).parent;
+            let layers = 0;
+            while (ancestor) {
+                // React Test Renderer leaves native View styles untyped.
+                // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
+                if (ancestor.type === View && StyleSheet.flatten<ViewStyle>(ancestor.props.style)?.opacity === 0.5) {
+                    layers += 1;
+                }
+                ancestor = ancestor.parent;
+            }
+            return layers;
+        };
+        expect(countOpacityLayers(movedTransaction.merchant)).toBe(1);
+        expect(countOpacityLayers(existingTransaction.merchant)).toBe(hasReportFeedback ? 1 : 0);
+    });
+
+    it.each([
+        {hasPendingRename: false, hasPendingTotal: false},
+        {hasPendingRename: true, hasPendingTotal: false},
+        {hasPendingRename: true, hasPendingTotal: true},
+    ])('dims a moved report total once with rename=$hasPendingRename and total=$hasPendingTotal', async ({hasPendingRename, hasPendingTotal}) => {
+        // Given an existing expense and a same-currency expense moved offline into a possibly renamed report
+        const transactions = [
+            buildTransaction({billable: false, pendingAction: null, pendingFields: {reportID: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}}),
+            buildTransaction({transactionID: 'existing', amount: 2000, billable: false, pendingAction: null, pendingFields: {}}),
+        ];
+        const renderedReport: Report = {
+            ...report,
+            total: -3000,
+            pendingFields: {
+                ...(hasPendingRename && {reportName: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}),
+                ...(hasPendingTotal && {total: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}),
+            },
+        };
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.NETWORK, {shouldForceOffline: true});
+        });
+
+        // When the real footer renders under the report body's effective pending feedback
+        render(
+            <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, CurrencyListContextProvider]}>
+                <NavigationContainer>
+                    <OfflineWithFeedback pendingAction={renderedReport.pendingFields?.reportName}>
+                        <ReportPendingOpacityProvider pendingAction={renderedReport.pendingFields?.reportName}>
+                            <MoneyRequestReportListFooter
+                                report={renderedReport}
+                                policy={undefined}
+                                transactions={transactions}
+                                hasPendingAction={transactions.some(getTransactionPendingAction)}
+                                showPendingExpensePlaceholder={false}
+                            />
+                        </ReportPendingOpacityProvider>
+                    </OfflineWithFeedback>
+                </NavigationContainer>
+            </ComposeProviders>,
+        );
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the amount's own Text and its native ancestors apply pending opacity exactly once
+        let node: ReturnType<typeof screen.getByText> | null = screen.getByText('$30.00');
+        let opacityLayers = 0;
+        while (node) {
+            if (typeof node.type === 'string') {
+                // React Test Renderer leaves native styles untyped.
+                // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
+                if (StyleSheet.flatten<ViewStyle>(node.props.style)?.opacity === 0.5) {
+                    opacityLayers += 1;
+                }
+            }
+            node = node.parent;
+        }
+        expect(opacityLayers).toBe(1);
+    });
 
     it('should show the translated copy instead of the English message the server sent', async () => {
         // Given: An expense the server refused to reject because it had already moved

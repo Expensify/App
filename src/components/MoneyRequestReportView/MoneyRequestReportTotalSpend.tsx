@@ -1,3 +1,4 @@
+import {useReportPendingOpacity} from '@components/ReportPendingOpacityContext';
 import Text from '@components/Text';
 
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
@@ -42,6 +43,7 @@ function MoneyRequestReportTotalSpend({
 }: MoneyRequestReportTotalSpendProps) {
     const {convertToDisplayString} = useCurrencyListActions();
     const styles = useThemeStyles();
+    const hasReportPendingOpacity = useReportPendingOpacity();
     const {translate} = useLocalize();
     const {shouldUseNarrowLayout} = useResponsiveLayoutOnWideRHP();
     const isFocused = useIsFocused();
@@ -61,7 +63,14 @@ function MoneyRequestReportTotalSpend({
             {!isEmptyTransactions && (
                 <View style={[styles.dFlex, styles.flexRow, styles.alignItemsCenter, styles.pr3, textContainerStyle, shouldUseNarrowLayout && [styles.justifyContentBetween, styles.w100]]}>
                     <Text style={[styles.mr3, styles.textLabelSupporting]}>{translate('common.total')}</Text>
-                    <Text style={[shouldUseNarrowLayout ? styles.mnw64p : styles.mnw100p, styles.textAlignRight, styles.textBold, hasPendingAction && styles.opacitySemiTransparent]}>
+                    <Text
+                        style={[
+                            shouldUseNarrowLayout ? styles.mnw64p : styles.mnw100p,
+                            styles.textAlignRight,
+                            styles.textBold,
+                            hasPendingAction && !hasReportPendingOpacity && styles.opacitySemiTransparent,
+                        ]}
+                    >
                         {convertToDisplayString(totalDisplaySpend, report?.currency)}
                     </Text>
                 </View>

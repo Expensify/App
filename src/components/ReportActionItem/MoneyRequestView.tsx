@@ -114,6 +114,7 @@ import {
     shouldEnableNegative,
 } from '@libs/ReportUtils';
 import {COPYABLE_ROW_DATA_SET, COPYABLE_TEXT_DATA_SET} from '@libs/SelectionScraper';
+import shouldApplyPendingOpacity from '@libs/shouldApplyPendingOpacity';
 import {getDependentTagVisibility, hasEnabledTags} from '@libs/TagsOptionsListUtils';
 import startOpenCategoryPickerSpan from '@libs/telemetry/startOpenCategoryPickerSpan';
 import {
@@ -209,6 +210,9 @@ type MoneyRequestViewProps = {
 
     /** Merge transaction ID to show in merge transaction flow */
     mergeTransactionID?: string;
+
+    /** Prevent nested feedback from dimming fields already dimmed by an ancestor. */
+    hasParentPendingAction?: boolean;
 };
 
 const perDiemPoliciesSelector = (policies: OnyxCollection<OnyxTypes.Policy>) => {
@@ -230,6 +234,7 @@ function MoneyRequestView({
     updatedTransaction,
     isFromReviewDuplicates = false,
     mergeTransactionID,
+    hasParentPendingAction = false,
 }: MoneyRequestViewProps) {
     const icons = useMemoizedLazyExpensifyIcons(['DotIndicator', 'Suitcase', 'NewWindow']);
     const styles = useThemeStyles();
@@ -638,8 +643,12 @@ function MoneyRequestView({
     const {getViolationsForField} = useViolations(transactionViolations ?? [], isTransactionScanning || !isGroupPolicyByType(reportPolicyType));
     const isMarkAsCash =
         parentReport && currentUserEmailParam ? isMarkAsCashActionForTransaction(currentUserEmailParam, currentUserAccountIDParam, parentReport, transactionViolations, policy) : false;
-    // Need to return undefined when we have pendingAction to avoid the duplicate pending action
-    const getPendingFieldAction = (fieldPath: TransactionPendingFieldsKey) => (pendingAction ? undefined : transaction?.pendingFields?.[fieldPath]);
+    // Opening details leaves the list row's opacity behind, so a transaction-wide update needs a local owner.
+    // This View does not render transaction errors, which may belong to an earlier failed attempt.
+    const hasTransactionPendingOpacity = shouldApplyPendingOpacity(isOffline, pendingAction, false);
+    const hasPendingOpacity = hasParentPendingAction || hasTransactionPendingOpacity;
+    // Field feedback must defer only when a surrounding layer actually dims the expense.
+    const getPendingFieldAction = (fieldPath: TransactionPendingFieldsKey) => (hasPendingOpacity ? undefined : transaction?.pendingFields?.[fieldPath]);
 
     const isTaxEnabled = isTaxTrackingEnabled(isPolicyExpenseChat || isExpenseUnreported, policy, isDistanceRequest, isPerDiemRequest, isTimeRequest);
     const hasTransactionTaxData = !!transaction?.taxCode || !!transaction?.taxValue || !!transaction?.taxAmount;
@@ -754,7 +763,7 @@ function MoneyRequestView({
         transaction?.reportID !== CONST.REPORT.UNREPORTED_REPORT_ID &&
         !isFromMergeTransaction &&
         !isFromReviewDuplicates &&
-        !getPendingFieldAction('amount') &&
+        !transaction?.pendingFields?.amount &&
         !pendingAction;
 
     const saveBillable = (newBillable: boolean) => {
@@ -1831,7 +1840,7 @@ function MoneyRequestView({
 
     return (
         <View
-            style={[styles.moneyRequestView]}
+            style={[styles.moneyRequestView, !hasParentPendingAction && hasTransactionPendingOpacity && styles.offlineFeedbackPending]}
             dataSet={COPYABLE_ROW_DATA_SET}
         >
             {shouldShowReceipt && (
@@ -1840,6 +1849,7 @@ function MoneyRequestView({
                     readonly={readonly}
                     updatedTransaction={updatedTransaction}
                     mergeTransactionID={mergeTransactionID}
+                    hasParentPendingAction={hasPendingOpacity}
                 />
             )}
             {isCustomUnitOutOfPolicy && isPerDiemRequest && (

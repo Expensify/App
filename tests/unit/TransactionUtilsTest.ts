@@ -2941,6 +2941,17 @@ describe('TransactionUtils', () => {
         });
     });
     describe('getTransactionPendingAction', () => {
+        it('keeps whole-row feedback for a report move', () => {
+            // Given a moved transaction with no transaction-wide pending action
+            const transaction = generateTransaction({pendingFields: {reportID: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}, pendingAction: null});
+
+            // When a multi-transaction row derives its pending action
+            const result = TransactionUtils.getTransactionPendingAction(transaction);
+
+            // Then the move still dims the row even though only the Report field dims in expense details
+            expect(result).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
+        });
+
         it.each([
             ['when pendingAction is null', null, null],
             ['when pendingAction is delete', CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE, CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE],
