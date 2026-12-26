@@ -244,7 +244,7 @@ To accomplish this, include phrases like:
 
 ## How to write instructions that edit expenses
 
-**Goal:** Edits, deletes, or restores individual expenses — field-level changes such as amount, category, merchant, reimbursable status, tags, tax, or attendees — on the current report, or on the reports of a member who added the agent as their Copilot.
+**Goal:** Edits, deletes, or restores individual expenses — field-level changes such as amount, category, merchant, description, reimbursable status, tags, vendor, tax, or attendees — on the current report, or on the reports of a member who added the agent as their Copilot.
 
 To accomplish this, include phrases like:
 - Set the category to Travel for all flight expenses
@@ -253,6 +253,7 @@ To accomplish this, include phrases like:
 - Change the merchant name to match the receipt
 - Delete expenses that have no receipt attached
 - Tag all meals expenses with the client project code
+- Clear the **Vendor** field on company-card expenses that have not been exported
 - Add Jane Doe as an attendee on this expense
 
 ---
@@ -332,6 +333,15 @@ To accomplish this, include phrases like:
 
 ---
 
+## How to write instructions that look up information on a website
+
+**Goal:** Searches the web for information, limited to the websites that the agent's instructions name or link to. Linking one page lets the agent search the whole website, including its subdomains. An agent with no website in its instructions cannot search the web.
+
+To accomplish this, include phrases like:
+- Check the current business mileage rate on https://www.irs.gov/tax-professionals/standard-mileage-rates when an expense mentions mileage
+
+---
+
 ## How to write instructions that manage workspace settings and members
 
 **Goal:** Inspects workspace configuration, answers membership questions, reads the Expensify Card limit and remaining spend for anyone allowed to see the Expensify Card, and — for workspace admins — adds or removes members, changes member roles, lists and assigns company cards from a connected card feed, modifies workspace settings such as categories and approval rules, saves or replaces the workspace expense policy document from a PDF the admin attaches in chat, and proposes supported configuration changes from the saved document before applying them.
@@ -391,4 +401,4 @@ To accomplish this, include phrases like:
 
 ---
 
-*This reference covers all 29 AI agent capabilities.*
+*This reference covers all 30 AI agent capabilities.*
