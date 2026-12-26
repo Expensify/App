@@ -20,8 +20,8 @@ import Log from '@libs/Log';
 import * as ReportUtils from '@libs/ReportUtils';
 import * as WorkspaceReportFieldUtils from '@libs/WorkspaceReportFieldUtils';
 
-import type {OnboardingTaskCompletionOnyxData} from '@userActions/Task';
-import {withReviewWorkspaceSettingsTaskData} from '@userActions/Task';
+import type {OnboardingTaskCompletionOnyxData} from '@userActions/withReviewWorkspaceSettingsTaskData';
+import withReviewWorkspaceSettingsTaskData from '@userActions/withReviewWorkspaceSettingsTaskData';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';

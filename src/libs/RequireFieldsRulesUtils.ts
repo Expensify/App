@@ -16,7 +16,7 @@ import type DeepValueOf from '@src/types/utils/DeepValueOf';
 
 import type {ValueOf} from 'type-fest';
 
-import type {OnboardingTaskCompletionOnyxData} from './actions/Task';
+import type {OnboardingTaskCompletionOnyxData} from './actions/withReviewWorkspaceSettingsTaskData';
 import type {RequireFieldsPendingFieldKey} from './PolicyRulesUtils';
 
 import {

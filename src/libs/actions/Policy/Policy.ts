@@ -130,10 +130,11 @@ import type {Feature} from '@pages/OnboardingInterestedFeatures/types';
 
 import * as PaymentMethods from '@userActions/PaymentMethods';
 import * as PersistedRequests from '@userActions/PersistedRequests';
-import {buildTaskData, getOnboardingTaskCompletionOnSuccessData, withReviewWorkspaceSettingsTaskData} from '@userActions/Task';
-import type {OnboardingTaskCompletionOnyxData} from '@userActions/Task';
+import {buildTaskData, getOnboardingTaskCompletionOnSuccessData} from '@userActions/Task';
 import {getIntroSelectedCompanySize, getOnboardingMessages} from '@userActions/Welcome/OnboardingFlow';
 import type {OnboardingCompanySize, OnboardingPurpose} from '@userActions/Welcome/OnboardingFlow';
+import type {OnboardingTaskCompletionOnyxData} from '@userActions/withReviewWorkspaceSettingsTaskData';
+import withReviewWorkspaceSettingsTaskData from '@userActions/withReviewWorkspaceSettingsTaskData';
 
 import CONST from '@src/CONST';
 import type {OnboardingAccounting} from '@src/CONST';
@@ -6877,7 +6878,13 @@ function upgradeSubmit(
     API.write(WRITE_COMMANDS.UPGRADE_SUBMIT, {policyID, targetType, reportID}, {optimisticData, successData, failureData});
 }
 
-function downgradeToTeam(policyID: string, currentType: Policy['type'], currentIsAttendeeTrackingEnabled: Policy['isAttendeeTrackingEnabled'], shouldKeepRulesEnabled = false) {
+function downgradeToTeam(
+    policyID: string,
+    currentType: Policy['type'],
+    currentIsAttendeeTrackingEnabled: Policy['isAttendeeTrackingEnabled'],
+    shouldKeepRulesEnabled = false,
+    reviewWorkspaceSettingsTaskData: OnboardingTaskCompletionOnyxData = {},
+) {
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
@@ -6915,9 +6922,9 @@ function downgradeToTeam(policyID: string, currentType: Policy['type'], currentI
         },
     ];
 
-    const parameters: DowngradeToTeamParams = {policyID};
+    const parameters: DowngradeToTeamParams = {policyID, completedTaskReportActionID: reviewWorkspaceSettingsTaskData.completedTaskReportActionID};
 
-    API.write(WRITE_COMMANDS.DOWNGRADE_TO_TEAM, parameters, {optimisticData, successData, failureData});
+    API.write(WRITE_COMMANDS.DOWNGRADE_TO_TEAM, parameters, withReviewWorkspaceSettingsTaskData({optimisticData, successData, failureData}, reviewWorkspaceSettingsTaskData));
 }
 
 function setWorkspaceDefaultSpendCategory(policyID: string, groupID: string, category: string, mccGroup: Policy['mccGroup']) {
