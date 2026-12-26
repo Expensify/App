@@ -293,6 +293,7 @@ describe('BaseVacationDelegateSelectionComponent', () => {
                     recentOptions,
                     personalDetails,
                     userToInvite,
+                    commaSeparatedOptions: [],
                     extraOptions: [],
                     currentUserOption: null,
                 },
@@ -300,6 +301,7 @@ describe('BaseVacationDelegateSelectionComponent', () => {
                 selectedNonExistingOptions: [],
                 totalOptionsCount: 0,
                 toggleSelection: jest.fn(),
+                selectOptions: jest.fn(),
                 resetSelection: jest.fn(),
                 areOptionsInitialized: true,
             };
