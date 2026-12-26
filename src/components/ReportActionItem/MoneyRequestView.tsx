@@ -1232,7 +1232,14 @@ function MoneyRequestView({
             return;
         }
         Navigation.navigate(
-            ROUTES.MONEY_REQUEST_STEP_VENDOR.getRoute(CONST.IOU.ACTION.EDIT, iouType, transaction.transactionID, transactionThreadReport.reportID, getReportRHPActiveRoute()),
+            createDynamicRoute(
+                DYNAMIC_ROUTES.MONEY_REQUEST_STEP_VENDOR.getRoute({
+                    action: CONST.IOU.ACTION.EDIT,
+                    iouType,
+                    transactionID: transaction.transactionID,
+                    reportID: transactionThreadReport.reportID,
+                }),
+            ),
         );
     };
 

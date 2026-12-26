@@ -2,7 +2,10 @@ import {act, render} from '@testing-library/react-native';
 
 import SelectionList from '@components/SelectionList';
 
+import Navigation from '@libs/Navigation/Navigation';
+
 import CONST from '@src/CONST';
+import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type {Report, Transaction} from '@src/types/onyx';
 import type PolicyVendors from '@src/types/onyx/PolicyVendor';
 
@@ -13,7 +16,12 @@ import React from 'react';
 import createMock from '../../../../../utils/createMock';
 
 // Vendors the page reads from the policyVendors_ Onyx collection; set per test before rendering.
-const mockState: {policyVendors?: PolicyVendors; shouldShowNotFoundPage?: boolean} = {};
+const mockState: {
+    policyVendors?: PolicyVendors;
+    canCreateVendor?: boolean;
+    shouldShowNotFoundPage?: boolean;
+    threeDotsMenuItems?: Array<{onSelected: () => void}>;
+} = {};
 
 // The page is wrapped in data-fetching HOCs and a transition wrapper; make them pass-through so we can render the
 // inner component directly and inspect the props it hands to SelectionList.
@@ -22,13 +30,27 @@ jest.mock('@pages/iou/request/step/withFullTransactionOrNotFound', () => (Compon
 jest.mock(
     '@pages/iou/request/step/StepScreenWrapper',
     () =>
-        ({children, shouldShowNotFoundPage}: {children: (props: {didScreenTransitionEnd: boolean}) => React.ReactNode; shouldShowNotFoundPage?: boolean}) => {
+        ({
+            children,
+            shouldShowNotFoundPage,
+            threeDotsMenuItems,
+        }: {
+            children: (props: {didScreenTransitionEnd: boolean}) => React.ReactNode;
+            shouldShowNotFoundPage?: boolean;
+            threeDotsMenuItems?: Array<{onSelected: () => void}>;
+        }) => {
             mockState.shouldShowNotFoundPage = shouldShowNotFoundPage;
+            mockState.threeDotsMenuItems = threeDotsMenuItems;
             return children({didScreenTransitionEnd: true});
         },
 );
 
 jest.mock('@components/SelectionList', () => jest.fn(() => null));
+
+jest.mock('@hooks/useDynamicBackPath', () => ({
+    __esModule: true,
+    default: () => 'r/1',
+}));
 
 jest.mock('@hooks/useLocalize', () => ({
     __esModule: true,
@@ -78,7 +100,7 @@ jest.mock('@hooks/usePolicyForTransaction', () => ({
 
 // Only the vendor helpers the page uses are mocked; sortVendors sorts by name like the real one.
 jest.mock('@libs/PolicyUtils', () => ({
-    canCreatePolicyVendor: () => false,
+    canCreatePolicyVendor: () => !!mockState.canCreateVendor,
     findVendorByName: () => undefined,
     hasVendorFeature: () => true,
     getVendorEmptyState: () => ({title: '', subtitle: ''}),
@@ -95,9 +117,14 @@ jest.mock('@libs/actions/IOU/UpdateMoneyRequest', () => ({
     updateMoneyRequestVendor: jest.fn(),
 }));
 
+jest.mock('@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute', () => ({
+    __esModule: true,
+    default: (suffix: string) => `edit/submit/vendor/t1/r1/${suffix}`,
+}));
+
 jest.mock('@libs/Navigation/Navigation', () => ({
     __esModule: true,
-    default: {goBack: jest.fn()},
+    default: {goBack: jest.fn(), navigate: jest.fn()},
 }));
 
 const IOURequestStepVendor = require<{
@@ -136,6 +163,9 @@ describe('IOURequestStepVendor', () => {
     beforeEach(() => {
         jest.clearAllMocks();
         mockState.policyVendors = undefined;
+        mockState.canCreateVendor = false;
+        mockState.shouldShowNotFoundPage = undefined;
+        mockState.threeDotsMenuItems = undefined;
     });
 
     it('pins the currently selected vendor to the top of a long list, above the "None" row', () => {
@@ -240,6 +270,19 @@ describe('IOURequestStepVendor', () => {
         // Then only the matching vendor shows and the "None" clear row is filtered out
         const {data} = getListProps();
         expect(data.map((item) => item.keyForList)).toEqual(['v09']);
+    });
+
+    it('navigates to the Add vendor child route when the header + button is pressed', () => {
+        // Given vendor creation is enabled for the workspace
+        mockState.policyVendors = buildPolicyVendors(3);
+        mockState.canCreateVendor = true;
+        renderPicker('v01');
+
+        // When the user taps the header + button
+        mockState.threeDotsMenuItems?.at(0)?.onSelected();
+
+        // Then navigation pushes the dedicated Add vendor dynamic child route
+        expect(Navigation.navigate).toHaveBeenCalledWith(`edit/submit/vendor/t1/r1/${DYNAMIC_ROUTES.MONEY_REQUEST_STEP_VENDOR_CREATE.path}`);
     });
 
     it('shows Not Found for tracked and unreported self-DM expenses while allowing workspace expenses', () => {
