@@ -3638,6 +3638,14 @@ const translations: TranslationDeepObject<typeof en> = {
                 chatWithConcierge: 'Chatten met Concierge',
             },
             approved: {title: 'Account goedgekeurd', heading: 'Goedgekeurd om wereldwijd te betalen', description: 'Betaal leden, waar ze ook zijn.'},
+            setupInProgress: {
+                heading: 'De configuratie is al bezig',
+                description: (name: string, firstName: string, lastFourDigits: string) =>
+                    `<muted-text><centered-text>${name} stelt de rekening in die eindigt op ${lastFourDigits}. Kun je ${firstName} niet bereiken? <concierge-link>Chat met Concierge</concierge-link>.</centered-text></muted-text>`,
+                descriptionWithoutAdmin: (lastFourDigits: string) =>
+                    `<muted-text><centered-text>Een andere beheerder stelt de rekening in die eindigt op ${lastFourDigits}. Hulp nodig? <concierge-link>Chat met Concierge</concierge-link>.</centered-text></muted-text>`,
+                messageAdmin: (firstName: string) => `Stuur ${firstName} een bericht`,
+            },
             unsupportedIndustry: {
                 heading: 'Deze bedrijfstak wordt niet ondersteund',
                 description: 'Onze betalingspartner ondersteunt deze branche meestal niet. Chat met Concierge en dan vragen wij of een uitzondering mogelijk is.',

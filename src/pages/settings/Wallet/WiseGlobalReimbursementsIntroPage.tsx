@@ -16,7 +16,7 @@ import useRunWhenOnline from '@hooks/useRunWhenOnline';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {isBankAccountEligibleForGlobalReimbursements, isWiseOnboardingPendingSubmit, isWiseOnboardingSubmitted} from '@libs/BankAccountUtils';
+import {getWiseSharedOnboardingAccountID, isBankAccountEligibleForGlobalReimbursements, isWiseOnboardingPendingSubmit, isWiseOnboardingSubmitted} from '@libs/BankAccountUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import {isWiseGlobalReimbursementsIntroOverPayReportScreen} from '@libs/Navigation/helpers/enableGlobalReimbursementsNavigationUtils';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
@@ -34,6 +34,8 @@ import type SCREENS from '@src/SCREENS';
 import {useIsFocused} from '@react-navigation/native';
 import React, {useEffect} from 'react';
 
+import WiseSetupInProgressContent from './EnableGlobalReimbursements/Wise/WiseSetupInProgressContent';
+
 type WiseGlobalReimbursementsIntroPageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.SETTINGS.WALLET.DYNAMIC_WISE_GLOBAL_REIMBURSEMENTS_INTRO>;
 
 function WiseGlobalReimbursementsIntroPage({route}: WiseGlobalReimbursementsIntroPageProps) {
@@ -45,6 +47,9 @@ function WiseGlobalReimbursementsIntroPage({route}: WiseGlobalReimbursementsIntr
     const [isLoadingPaymentMethods = true] = useOnyx(ONYXKEYS.IS_LOADING_PAYMENT_METHODS);
     const bankAccount = bankAccountList?.[bankAccountID];
     const isOnboardingSubmitted = isWiseOnboardingSubmitted(bankAccount?.accountData);
+    const [sharedOnboardingAccountID] = useOnyx(ONYXKEYS.REIMBURSEMENT_ACCOUNT, {selector: (reimbursementAccount) => getWiseSharedOnboardingAccountID(reimbursementAccount, bankAccountID)});
+    // A submitted account stops reading its business details, so an admin named there may be left over from before it was submitted
+    const shouldShowSetupInProgress = !!sharedOnboardingAccountID && !isOnboardingSubmitted;
 
     const {translate} = useLocalize();
     const {isBetaEnabledOrUnknown} = usePermissions();
@@ -87,44 +92,54 @@ function WiseGlobalReimbursementsIntroPage({route}: WiseGlobalReimbursementsIntr
                     <Header.BackButton onPress={goBackToEntryPoint} />
                     <Header.Title title={translate('walletPage.wiseGlobalReimbursementsIntro.headerTitle')} />
                 </Header>
-                <ConfirmationPage>
-                    <ConfirmationPage.Content>
-                        <ConfirmationPage.Illustration
-                            illustration={illustrations.EarthWithCoins}
-                            illustrationStyle={StyleUtils.getWidthAndHeightStyle(variables.wiseGlobalReimbursementsIntroIllustrationSize)}
-                        />
-                        <ConfirmationPage.Heading>{translate('walletPage.wiseGlobalReimbursementsIntro.title')}</ConfirmationPage.Heading>
-                        <ConfirmationPage.Description style={styles.textSupporting}>
-                            {isPayingMultipleReports
-                                ? translate('walletPage.wiseGlobalReimbursementsIntro.payingMultipleReportsSubtitle')
-                                : translate(isPayingReport ? 'walletPage.wiseGlobalReimbursementsIntro.payingReportSubtitle' : 'walletPage.wiseGlobalReimbursementsIntro.subtitle')}
-                        </ConfirmationPage.Description>
-                    </ConfirmationPage.Content>
-                    <FixedFooter>
-                        <ConfirmationPage.SecondaryButton
-                            sentryLabel={CONST.SENTRY_LABEL.SETTINGS_WALLET.WISE_INTRO_NOT_NOW}
-                            text={translate('common.notNow')}
-                            onPress={goBackToEntryPoint}
-                        />
-                        <ConfirmationPage.PrimaryButton
-                            sentryLabel={
-                                isOnboardingSubmitted
-                                    ? CONST.SENTRY_LABEL.SETTINGS_WALLET.WISE_INTRO_PRIMARY_ACTION.ONBOARDING_STATUS
-                                    : CONST.SENTRY_LABEL.SETTINGS_WALLET.WISE_INTRO_PRIMARY_ACTION.ONBOARDING
-                            }
-                            text={translate(isOnboardingSubmitted || isWiseOnboardingPendingSubmit(bankAccount) ? 'common.continue' : 'walletPage.wiseGlobalReimbursementsIntro.getStarted')}
-                            onPress={() => {
-                                // A submitted business has nothing left to submit, so it sees where its onboarding stands instead of ending on the terms
-                                if (isOnboardingSubmitted) {
-                                    Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WISE_ONBOARDING_STATUS.path));
-                                    return;
+                {shouldShowSetupInProgress ? (
+                    <WiseSetupInProgressContent
+                        bankAccountID={bankAccountID}
+                        adminAccountID={sharedOnboardingAccountID}
+                        onDone={goBackToEntryPoint}
+                    />
+                ) : (
+                    <ConfirmationPage>
+                        <ConfirmationPage.Content>
+                            <ConfirmationPage.Illustration
+                                illustration={illustrations.EarthWithCoins}
+                                illustrationStyle={StyleUtils.getWidthAndHeightStyle(variables.wiseGlobalReimbursementsIntroIllustrationSize)}
+                            />
+                            <ConfirmationPage.Heading>{translate('walletPage.wiseGlobalReimbursementsIntro.title')}</ConfirmationPage.Heading>
+                            <ConfirmationPage.Description style={styles.textSupporting}>
+                                {isPayingMultipleReports
+                                    ? translate('walletPage.wiseGlobalReimbursementsIntro.payingMultipleReportsSubtitle')
+                                    : translate(isPayingReport ? 'walletPage.wiseGlobalReimbursementsIntro.payingReportSubtitle' : 'walletPage.wiseGlobalReimbursementsIntro.subtitle')}
+                            </ConfirmationPage.Description>
+                        </ConfirmationPage.Content>
+                        <FixedFooter>
+                            <ConfirmationPage.SecondaryButton
+                                sentryLabel={CONST.SENTRY_LABEL.SETTINGS_WALLET.WISE_INTRO_NOT_NOW}
+                                text={translate('common.notNow')}
+                                onPress={goBackToEntryPoint}
+                            />
+                            <ConfirmationPage.PrimaryButton
+                                sentryLabel={
+                                    isOnboardingSubmitted
+                                        ? CONST.SENTRY_LABEL.SETTINGS_WALLET.WISE_INTRO_PRIMARY_ACTION.ONBOARDING_STATUS
+                                        : CONST.SENTRY_LABEL.SETTINGS_WALLET.WISE_INTRO_PRIMARY_ACTION.ONBOARDING
                                 }
-                                // The form saves each page to the server, so it opens only online
-                                runWhenOnline(() => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WISE_BUSINESS_ONBOARDING.getRoute())));
-                            }}
-                        />
-                    </FixedFooter>
-                </ConfirmationPage>
+                                text={translate(
+                                    isOnboardingSubmitted || isWiseOnboardingPendingSubmit(bankAccount) ? 'common.continue' : 'walletPage.wiseGlobalReimbursementsIntro.getStarted',
+                                )}
+                                onPress={() => {
+                                    // A submitted business has nothing left to submit, so it sees where its onboarding stands instead of ending on the terms
+                                    if (isOnboardingSubmitted) {
+                                        Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WISE_ONBOARDING_STATUS.path));
+                                        return;
+                                    }
+                                    // The form saves each page to the server, so it opens only online
+                                    runWhenOnline(() => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WISE_BUSINESS_ONBOARDING.getRoute())));
+                                }}
+                            />
+                        </FixedFooter>
+                    </ConfirmationPage>
+                )}
             </FullPageNotFoundView>
         </ScreenWrapper>
     );

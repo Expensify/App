@@ -3700,6 +3700,14 @@ const translations: TranslationDeepObject<typeof en> = {
                 chatWithConcierge: 'Συνομιλήστε με το Concierge',
             },
             approved: {title: 'Ο λογαριασμός εγκρίθηκε', heading: 'Εγκρίθηκε για πληρωμές παγκοσμίως', description: 'Πληρώστε τα μέλη όπου κι αν βρίσκονται.'},
+            setupInProgress: {
+                heading: 'Η ρύθμιση βρίσκεται ήδη σε εξέλιξη',
+                description: (name: string, firstName: string, lastFourDigits: string) =>
+                    `<muted-text><centered-text>Ο χρήστης ${name} ρυθμίζει τον λογαριασμό που λήγει σε ${lastFourDigits}. Δεν μπορείτε να επικοινωνήσετε με τον χρήστη ${firstName}; <concierge-link>Συνομιλήστε με το Concierge</concierge-link>.</centered-text></muted-text>`,
+                descriptionWithoutAdmin: (lastFourDigits: string) =>
+                    `<muted-text><centered-text>Ένας άλλος διαχειριστής ρυθμίζει τον λογαριασμό που λήγει σε ${lastFourDigits}. Χρειάζεστε βοήθεια; <concierge-link>Συνομιλήστε με το Concierge</concierge-link>.</centered-text></muted-text>`,
+                messageAdmin: (firstName: string) => `Μήνυμα προς ${firstName}`,
+            },
             unsupportedIndustry: {
                 heading: 'Αυτός ο κλάδος δεν υποστηρίζεται',
                 description: 'Ο συνεργάτης πληρωμών μας συνήθως δεν υποστηρίζει αυτόν τον κλάδο. Συνομιλήστε με το Concierge και θα ρωτήσουμε αν είναι δυνατή κάποια εξαίρεση.',

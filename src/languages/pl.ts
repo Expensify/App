@@ -3731,6 +3731,14 @@ const translations: TranslationDeepObject<typeof en> = {
                 chatWithConcierge: 'Czat z Concierge',
             },
             approved: {title: 'Konto zatwierdzone', heading: 'Zatwierdzone do płatności na całym świecie', description: 'Wypłacaj członkom wynagrodzenie, gdziekolwiek są.'},
+            setupInProgress: {
+                heading: 'Konfiguracja jest już w toku',
+                description: (name: string, firstName: string, lastFourDigits: string) =>
+                    `<muted-text><centered-text>${name} konfiguruje konto o numerze kończącym się na ${lastFourDigits}. Nie możesz się skontaktować z użytkownikiem ${firstName}? <concierge-link>Napisz na czacie do Concierge</concierge-link>.</centered-text></muted-text>`,
+                descriptionWithoutAdmin: (lastFourDigits: string) =>
+                    `<muted-text><centered-text>Inny administrator konfiguruje konto o numerze kończącym się na ${lastFourDigits}. Potrzebujesz pomocy? <concierge-link>Napisz na czacie do Concierge</concierge-link>.</centered-text></muted-text>`,
+                messageAdmin: (firstName: string) => `Napisz do użytkownika ${firstName}`,
+            },
             unsupportedIndustry: {
                 heading: 'Ta branża nie jest obsługiwana',
                 description: 'Nasz partner płatniczy zwykle nie obsługuje tej branży. Napisz na czacie do Concierge, a zapytamy, czy wyjątek jest możliwy.',

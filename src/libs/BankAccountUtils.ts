@@ -465,6 +465,12 @@ function isWiseOnboardingSubmitted(accountData: AccountData | undefined): boolea
     return !!accountData?.additionalData?.wise?.status;
 }
 
+/** The admin already setting up Wise on another copy of the shared bank account, when the reimbursement account was read for this bank account and names one. */
+function getWiseSharedOnboardingAccountID(reimbursementAccount: OnyxEntry<OnyxTypes.ReimbursementAccount>, bankAccountID: number): number | undefined {
+    const achData = reimbursementAccount?.achData;
+    return achData?.bankAccountID === bankAccountID ? achData.wise?.sharedOnboardingAccountID : undefined;
+}
+
 /**
  * Whether the admin saved part of the Wise onboarding for any of their bank accounts. The server sets Wise as the provider on the first saved page,
  * and from then on Wallet shows the account's setup so the admin can return to it.
@@ -766,6 +772,7 @@ export {
     shouldSetUpGlobalReimbursementsBeforePaying,
     isGlobalReimbursementsEnabled,
     isWiseOnboardingSubmitted,
+    getWiseSharedOnboardingAccountID,
     getWiseGlobalReimbursementsBannerBankAccountID,
     getWorkspaceWiseGlobalReimbursementsBannerBankAccountID,
     isWiseOnboardingPendingSubmit,

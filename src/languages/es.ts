@@ -3624,6 +3624,14 @@ const translations: TranslationDeepObject<typeof en> = {
                 chatWithConcierge: 'Chatea con Concierge',
             },
             approved: {title: 'Cuenta aprobada', heading: 'Aprobada para pagar en todo el mundo', description: 'Paga a los miembros estén donde estén.'},
+            setupInProgress: {
+                heading: 'La configuración ya está en curso',
+                description: (name: string, firstName: string, lastFourDigits: string) =>
+                    `<muted-text><centered-text>${name} está configurando la cuenta terminada en ${lastFourDigits}. ¿No puedes contactar con ${firstName}? <concierge-link>Chatea con Concierge</concierge-link>.</centered-text></muted-text>`,
+                descriptionWithoutAdmin: (lastFourDigits: string) =>
+                    `<muted-text><centered-text>Otro administrador está configurando la cuenta terminada en ${lastFourDigits}. ¿Necesitas ayuda? <concierge-link>Chatea con Concierge</concierge-link>.</centered-text></muted-text>`,
+                messageAdmin: (firstName: string) => `Enviar mensaje a ${firstName}`,
+            },
             unsupportedIndustry: {
                 heading: 'Este sector no es compatible',
                 description: 'Nuestro socio de pagos normalmente no admite este sector. Chatea con Concierge y le preguntaremos si es posible hacer una excepción.',

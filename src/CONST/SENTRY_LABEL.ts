@@ -211,6 +211,10 @@ const SENTRY_LABEL = {
         CHAT_WITH_CONCIERGE: 'WiseOnboardingRejected-ChatWithConcierge',
         GOT_IT: 'WiseOnboardingRejected-GotIt',
     },
+    WISE_ONBOARDING_SETUP_IN_PROGRESS: {
+        MESSAGE_ADMIN: 'WiseOnboardingSetupInProgress-MessageAdmin',
+        GOT_IT: 'WiseOnboardingSetupInProgress-GotIt',
+    },
     WISE_ONBOARDING_UNSUPPORTED_INDUSTRY: {
         CHAT_WITH_CONCIERGE: 'WiseOnboardingUnsupportedIndustry-ChatWithConcierge',
     },

@@ -1192,6 +1192,31 @@ describe('WiseBusinessOnboardingPage', () => {
         expect(navigateSpy).toHaveBeenCalledWith(expect.stringMatching(/business-onboarding\/business$/), {forceReplace: true});
     });
 
+    it('hands over to the intro when another admin is setting up the shared bank account', async () => {
+        // Given business details that name the admin setting up their own copy of this shared bank account
+        const goBackSpy = jest.spyOn(Navigation, 'goBack').mockImplementation(() => {});
+        const reimbursementAccount = {achData: {...REIMBURSEMENT_ACCOUNT.achData, wise: {sharedOnboardingAccountID: 4471}}};
+
+        // When the user opens the form on a direct link
+        await renderPage({reimbursementAccount, readResponse: reimbursementAccount});
+
+        // Then the form gives way to the intro, which says who is setting it up, so the admin closes that screen only once
+        expect(screen.queryByTestId(FLOW_TEST_ID)).not.toBeOnTheScreen();
+        expect(goBackSpy).toHaveBeenCalledWith(INTRO_PATH);
+        goBackSpy.mockRestore();
+    });
+
+    it('keeps the form when the business details naming another admin are for a different bank account', async () => {
+        // Given a read that leaves the details of another bank account, one an admin is already setting up
+        const otherAccount = {achData: {...REIMBURSEMENT_ACCOUNT.achData, bankAccountID: BANK_ACCOUNT_ID + 1, wise: {sharedOnboardingAccountID: 4471}}};
+
+        // When the user opens the form for this bank account
+        await renderPage({readResponse: otherAccount});
+
+        // Then the flow shows, since the other account's details say nothing about this one
+        expect(screen.getByTestId(FLOW_TEST_ID)).toBeOnTheScreen();
+    });
+
     it('keeps the business page open when its saved industry cannot be onboarded, so the industry can be changed', async () => {
         // Given a business page saved with an industry that cannot be onboarded
         const reimbursementAccount = {achData: {...REIMBURSEMENT_ACCOUNT.achData, wise: {hasRestrictedIndustry: true}}};
