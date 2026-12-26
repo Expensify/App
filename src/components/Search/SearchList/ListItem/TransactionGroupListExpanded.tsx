@@ -1,15 +1,14 @@
 import ActivityIndicator from '@components/ActivityIndicator';
 import LinkButton from '@components/Button/composed/LinkButton';
-import OfflineWithFeedback from '@components/OfflineWithFeedback';
-import {PressableWithFeedback} from '@components/Pressable';
 import ScrollView from '@components/ScrollView';
 import {useSyncedHorizontalScroll} from '@components/Search/hooks/useSyncedHorizontalScroll';
+import {useRowSelection} from '@components/Search/SearchSelectionProvider';
 import SearchTableHeader from '@components/Search/SearchTableHeader';
 import type {ListItem} from '@components/SelectionList/types';
 import Text from '@components/Text';
 import {useWideRHPActions} from '@components/WideRHPContextProvider';
 
-import useCopyableTextRowPress, {isPressStartOnCopyableText} from '@hooks/useCopyableTextRowPress';
+import useCopyableTextRowPress from '@hooks/useCopyableTextRowPress';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useDelegateAccountID from '@hooks/useDelegateAccountID';
@@ -30,7 +29,6 @@ import type {ModifiedMouseEvent} from '@libs/Navigation/helpers/openInternalRout
 import Navigation from '@libs/Navigation/Navigation';
 import {queryHasViolationFilter} from '@libs/SearchQueryUtils';
 import {createAndOpenSearchTransactionThread, getColumnsToShow, getGroupColumnWidthFlags, getGroupTableScrollLayout} from '@libs/SearchUIUtils';
-import {COPYABLE_ROW_DATA_SET} from '@libs/SelectionScraper';
 import {isDeletedTransaction, isTransactionPendingDelete} from '@libs/TransactionUtils';
 
 import {CAROUSEL_SOURCE, setActiveTransactionIDs} from '@userActions/TransactionThreadNavigation';
@@ -49,8 +47,17 @@ import {View} from 'react-native';
 
 import type {TransactionGroupListExpandedProps, TransactionListItemType} from './types';
 
-import ExpandedTransactionItemRow from './ExpandedTransactionItemRow';
+import ExpandedTransactionRow from './ExpandedTransactionRow';
 import getGroupShowMoreState from './getGroupShowMoreState';
+
+/** The line above the first row, colored by that row's checked state. It reads the state here so a click doesn't re-render the whole list. */
+function TableHeaderBottomBorder({firstTransaction}: {firstTransaction: TransactionListItemType | undefined}) {
+    const styles = useThemeStyles();
+    const StyleUtils = useStyleUtils();
+    const {isSelected} = useRowSelection(firstTransaction?.keyForList, firstTransaction?.selectionGroupKey);
+
+    return <View style={[StyleUtils.getSelectedBorderBottomStyle(isSelected), styles.ml3, styles.mr3]} />;
+}
 
 /**
  * Non-generic implementation so OXC's React Compiler can memoize the component.
@@ -141,7 +148,6 @@ function TransactionGroupListExpandedImpl({
     });
     const {markMouseDownOnCopyableText, markTouchStartOnCopyableText, shouldSuppressCopyableTextRowLongPress, shouldSuppressCopyableTextRowPress} = useCopyableTextRowPress();
     const {isLargeScreenWidth} = useResponsiveLayout();
-    const StyleUtils = useStyleUtils();
 
     const columnWidthFlags = getGroupColumnWidthFlags(transactions);
     const {
@@ -326,89 +332,42 @@ function TransactionGroupListExpandedImpl({
                             isActionColumnWide={isActionColumnWide}
                         />
                     </View>
-                    <View style={[StyleUtils.getSelectedBorderBottomStyle(visibleTransactions.at(0)?.isSelected), styles.ml3, styles.mr3]} />
+                    <TableHeaderBottomBorder firstTransaction={visibleTransactions.at(0)} />
                 </>
             )}
-            {visibleTransactions.map((transaction, index) => {
-                const shouldShowBottomBorder = !isLastTransaction(index);
-                const reportActions = Object.values(transactionsSnapshot?.data?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${transaction?.reportID}`] ?? {});
-                const isDeletedOrPendingDelete = isDeletedTransaction(transaction) || isTransactionPendingDelete(transaction);
-
-                return (
-                    <OfflineWithFeedback
-                        pendingAction={transaction.pendingAction}
-                        key={transaction.transactionID}
-                    >
-                        <PressableWithFeedback
-                            onPress={isDeletedOrPendingDelete && !canSelectMultiple ? undefined : (event) => handleOnPress(transaction, event)}
-                            disabled={isTransactionPendingDelete(transaction) && !transaction.isSelected}
-                            onLongPress={() => {
-                                if (shouldSuppressCopyableTextRowLongPress()) {
-                                    return;
-                                }
-                                onLongPress?.(transaction);
-                            }}
-                            accessibilityRole={CONST.ROLE.BUTTON}
-                            accessibilityLabel={transaction.text ?? ''}
-                            isNested
-                            shouldAllowTextSelection
-                            onMouseDown={(e) => {
-                                const isCopyableTarget = markMouseDownOnCopyableText(e?.target);
-                                if (isCopyableTarget) {
-                                    return;
-                                }
-                                e.preventDefault();
-                            }}
-                            onTouchStart={(event) => {
-                                markTouchStartOnCopyableText(event, isPressStartOnCopyableText(event));
-                            }}
-                            hoverStyle={[!transaction.isDisabled && styles.hoveredComponentBG, transaction.isSelected && styles.activeComponentBG]}
-                            wrapperStyle={isDeletedOrPendingDelete ? styles.cursorDisabled : undefined}
-                            dataSet={{...COPYABLE_ROW_DATA_SET, [CONST.INNER_BOX_SHADOW_ELEMENT]: true}}
-                            id={transaction.transactionID}
-                            sentryLabel={CONST.SENTRY_LABEL.SEARCH.EXPANDED_TRANSACTION_ROW}
-                        >
-                            {({hovered}) => (
-                                <ExpandedTransactionItemRow
-                                    report={transaction.report}
-                                    policy={transaction.policy}
-                                    policyID={getTransactionPolicyID(transaction)}
-                                    transactionItem={transaction}
-                                    violations={violations?.[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transaction.transactionID}`]}
-                                    isSelected={!!transaction.isSelected}
-                                    isDisabled={isTransactionPendingDelete(transaction)}
-                                    dateColumnSize={dateColumnSize}
-                                    submittedColumnSize={submittedColumnSize}
-                                    shouldUseFullHeightEditableCellHoverTarget={isLargeScreenWidth}
-                                    approvedColumnSize={approvedColumnSize}
-                                    paidColumnSize={paidColumnSize}
-                                    postedColumnSize={postedColumnSize}
-                                    exportedColumnSize={exportedColumnSize}
-                                    amountColumnSize={amountColumnSize}
-                                    taxAmountColumnSize={taxAmountColumnSize}
-                                    shouldShowTooltip={showTooltip}
-                                    shouldUseNarrowLayout={!isLargeScreenWidth}
-                                    shouldShowCheckbox={!!canSelectMultiple}
-                                    checkboxSentryLabel={CONST.SENTRY_LABEL.SEARCH.EXPANDED_TRANSACTION_ROW_CHECKBOX}
-                                    onCheckboxPress={(_transactionID, shiftKey) => onSelectionButtonPress?.(transaction as ListItem, undefined, shiftKey)}
-                                    columns={currentColumns}
-                                    onButtonPress={(event) => handleButtonPress(transaction, event)}
-                                    style={[styles.noBorderRadius, isLargeScreenWidth ? styles.ph3 : styles.p4, styles.flex1]}
-                                    isReportItemChild
-                                    isInSingleTransactionReport={isInSingleTransactionReport}
-                                    shouldShowBottomBorder={shouldShowBottomBorder}
-                                    onArrowRightPress={isDeletedOrPendingDelete ? undefined : (event) => openReportInRHP(transaction, event)}
-                                    shouldShowArrowRightOnNarrowLayout
-                                    reportActions={reportActions}
-                                    nonPersonalAndWorkspaceCards={nonPersonalAndWorkspaceCards}
-                                    isActionColumnWide={isActionColumnWide}
-                                    isHover={hovered}
-                                />
-                            )}
-                        </PressableWithFeedback>
-                    </OfflineWithFeedback>
-                );
-            })}
+            {visibleTransactions.map((transaction, index) => (
+                <ExpandedTransactionRow
+                    key={transaction.transactionID}
+                    transaction={transaction}
+                    policyID={getTransactionPolicyID(transaction)}
+                    violations={violations?.[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transaction.transactionID}`]}
+                    reportActions={Object.values(transactionsSnapshot?.data?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${transaction?.reportID}`] ?? {})}
+                    canSelectMultiple={canSelectMultiple}
+                    isLargeScreenWidth={isLargeScreenWidth}
+                    onPress={handleOnPress}
+                    onButtonPress={handleButtonPress}
+                    onArrowRightPress={openReportInRHP}
+                    onLongPress={onLongPress}
+                    onSelectionButtonPress={onSelectionButtonPress}
+                    markMouseDownOnCopyableText={markMouseDownOnCopyableText}
+                    markTouchStartOnCopyableText={markTouchStartOnCopyableText}
+                    shouldSuppressCopyableTextRowLongPress={shouldSuppressCopyableTextRowLongPress}
+                    dateColumnSize={dateColumnSize}
+                    submittedColumnSize={submittedColumnSize}
+                    approvedColumnSize={approvedColumnSize}
+                    paidColumnSize={paidColumnSize}
+                    postedColumnSize={postedColumnSize}
+                    exportedColumnSize={exportedColumnSize}
+                    amountColumnSize={amountColumnSize}
+                    taxAmountColumnSize={taxAmountColumnSize}
+                    shouldShowTooltip={showTooltip}
+                    columns={currentColumns}
+                    isInSingleTransactionReport={isInSingleTransactionReport}
+                    shouldShowBottomBorder={!isLastTransaction(index)}
+                    nonPersonalAndWorkspaceCards={nonPersonalAndWorkspaceCards}
+                    isActionColumnWide={isActionColumnWide}
+                />
+            ))}
             {shouldDisplayShowMoreButton && (
                 <View style={[styles.w100, styles.flexRow, isLargeScreenWidth && styles.pl10]}>
                     <LinkButton
