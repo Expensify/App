@@ -12152,6 +12152,13 @@ ${reportName}`,
                 [CONST.SEARCH.TRAVEL_PLATFORM.PERK]: 'Perk',
                 [CONST.SEARCH.TRAVEL_PLATFORM.OTHER]: 'その他',
             },
+            approvalChange: {
+                label: '承認の変更',
+                [CONST.SEARCH.APPROVAL_CHANGE.BYPASS]: 'バイパス',
+                [CONST.SEARCH.APPROVAL_CHANGE.ADD]: '追加',
+                [CONST.SEARCH.APPROVAL_CHANGE.REASSIGN]: '再割り当て',
+                [CONST.SEARCH.APPROVAL_CHANGE.NONE]: 'なし',
+            },
         },
         display: {
             label: '表示',

@@ -12438,6 +12438,13 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
                 [CONST.SEARCH.TRAVEL_PLATFORM.PERK]: 'Perk',
                 [CONST.SEARCH.TRAVEL_PLATFORM.OTHER]: 'Autre',
             },
+            approvalChange: {
+                label: 'Modification d’approbation',
+                [CONST.SEARCH.APPROVAL_CHANGE.BYPASS]: 'Ignorer',
+                [CONST.SEARCH.APPROVAL_CHANGE.ADD]: 'Ajouter',
+                [CONST.SEARCH.APPROVAL_CHANGE.REASSIGN]: 'Réattribuer',
+                [CONST.SEARCH.APPROVAL_CHANGE.NONE]: 'Aucune',
+            },
         },
         display: {
             label: 'Affichage',

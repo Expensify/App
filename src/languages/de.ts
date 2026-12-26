@@ -12408,6 +12408,13 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
                 [CONST.SEARCH.TRAVEL_PLATFORM.PERK]: 'Perk',
                 [CONST.SEARCH.TRAVEL_PLATFORM.OTHER]: 'Sonstiges',
             },
+            approvalChange: {
+                label: 'Genehmigungsänderung',
+                [CONST.SEARCH.APPROVAL_CHANGE.BYPASS]: 'Umgehen',
+                [CONST.SEARCH.APPROVAL_CHANGE.ADD]: 'Hinzufügen',
+                [CONST.SEARCH.APPROVAL_CHANGE.REASSIGN]: 'Neu zuweisen',
+                [CONST.SEARCH.APPROVAL_CHANGE.NONE]: 'Keine',
+            },
         },
         display: {
             label: 'Anzeige',

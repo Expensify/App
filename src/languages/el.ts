@@ -12629,6 +12629,13 @@ ${reportName}`,
                 [CONST.SEARCH.TRAVEL_PLATFORM.PERK]: 'Perk',
                 [CONST.SEARCH.TRAVEL_PLATFORM.OTHER]: 'Άλλο',
             },
+            approvalChange: {
+                label: 'Αλλαγή έγκρισης',
+                [CONST.SEARCH.APPROVAL_CHANGE.BYPASS]: 'Παράκαμψη',
+                [CONST.SEARCH.APPROVAL_CHANGE.ADD]: 'Προσθήκη',
+                [CONST.SEARCH.APPROVAL_CHANGE.REASSIGN]: 'Επανανάθεση',
+                [CONST.SEARCH.APPROVAL_CHANGE.NONE]: 'Καμία',
+            },
         },
         display: {
             label: 'Εμφάνιση',

@@ -12338,6 +12338,13 @@ ${reportName}`,
                 [CONST.SEARCH.TRAVEL_PLATFORM.PERK]: 'Perk',
                 [CONST.SEARCH.TRAVEL_PLATFORM.OTHER]: 'Otro',
             },
+            approvalChange: {
+                label: 'Cambio de aprobación',
+                [CONST.SEARCH.APPROVAL_CHANGE.BYPASS]: 'Omitir',
+                [CONST.SEARCH.APPROVAL_CHANGE.ADD]: 'Añadir',
+                [CONST.SEARCH.APPROVAL_CHANGE.REASSIGN]: 'Reasignar',
+                [CONST.SEARCH.APPROVAL_CHANGE.NONE]: 'Ninguno',
+            },
         },
         chartTitles: {
             [CONST.SEARCH.GROUP_BY.FROM]: 'De',

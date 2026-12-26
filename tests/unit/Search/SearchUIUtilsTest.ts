@@ -1243,6 +1243,7 @@ const transactionReportGroupListItems = createMock<Array<TransactionReportGroupL
         formattedFrom: 'Admin',
         formattedStatus: 'Draft',
         formattedPaidStatus: '',
+        formattedApprovalChange: '',
         formattedTo: '',
         from: {
             accountID: 18439984,
@@ -1386,6 +1387,7 @@ const transactionReportGroupListItems = createMock<Array<TransactionReportGroupL
         formattedFrom: 'Admin',
         formattedStatus: 'Outstanding',
         formattedPaidStatus: '',
+        formattedApprovalChange: '',
         formattedTo: 'Admin',
         from: {
             accountID: 18439984,
@@ -1534,6 +1536,7 @@ const transactionReportGroupListItems = createMock<Array<TransactionReportGroupL
         formattedFrom: 'Admin',
         formattedStatus: 'Outstanding',
         formattedPaidStatus: '',
+        formattedApprovalChange: '',
         formattedTo: 'Approver',
         hasVisibleViolations: false,
         isActionColumnWide: false,
@@ -1766,6 +1769,7 @@ const transactionReportGroupListItems = createMock<Array<TransactionReportGroupL
         formattedFrom: 'Admin',
         formattedStatus: 'Draft',
         formattedPaidStatus: '',
+        formattedApprovalChange: '',
         formattedTo: '',
         from: {
             accountID: 18439984,
@@ -3660,6 +3664,40 @@ describe('SearchUIUtils', () => {
             )[0];
 
             expect(result.find((group) => group.reportID === reportID)?.isRejectedReport).toBe(true);
+        });
+
+        it('should show the approval changes of a report by their labels, in the order they first happened', () => {
+            // Given a report with an Add followed by a Bypass
+            const data = {
+                ...searchResults.data,
+                [`${ONYXKEYS.COLLECTION.REPORT}${reportID}`]: {
+                    ...report1,
+                    approvalChange: [CONST.SEARCH.APPROVAL_CHANGE.ADD, CONST.SEARCH.APPROVAL_CHANGE.BYPASS],
+                },
+            } as OnyxTypes.SearchResults['data'];
+
+            // When the expense report sections are built
+            const result = getSectionsByType(
+                SearchUIUtils.getSections({
+                    dateFnsLocale: undefined,
+                    type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT,
+                    data,
+                    currentAccountID: approverAccountID,
+                    currentUserEmail: '',
+                    translate: translateLocal,
+                    formatPhoneNumber,
+                    bankAccountList: {},
+                    approvalRulesByPolicyID: undefined,
+                    conciergeReportID: undefined,
+                    convertToDisplayString,
+                    reportAttributes: {},
+                }),
+                SearchUIUtils.isTransactionReportGroupListItemType,
+            )[0];
+
+            // Then the Approval change cell lists them in that order, and a report with none shows an empty cell
+            expect(result.find((group) => group.reportID === reportID)?.formattedApprovalChange).toBe('Add, Bypass');
+            expect(result.find((group) => group.reportID !== reportID)?.formattedApprovalChange).toBe('');
         });
 
         it('should derive exportedTo from every export action of the report', () => {
@@ -10549,6 +10587,42 @@ describe('SearchUIUtils', () => {
             expect(sortReports(CONST.SEARCH.SORT_ORDER.DESC)).toStrictEqual(['report_rejected', 'report_not_rejected', 'report_no_field']);
         });
 
+        it('should sort expense reports by the Approval change column, ranking reports with no approval changes first', () => {
+            // Given reports with one or more approval changes, and one with none
+            const createReport = (keyForList: string, approvalChange: TransactionReportGroupListItemType['approvalChange']) =>
+                createMock<TransactionReportGroupListItemType>({
+                    groupedBy: 'expense-report',
+                    keyForList,
+                    reportID: keyForList,
+                    created: '2025-08-12 17:11:22',
+                    currency: 'USD',
+                    transactions: [],
+                    approvalChange,
+                });
+            const reports = [
+                createReport('report_reassign', [CONST.SEARCH.APPROVAL_CHANGE.REASSIGN]),
+                createReport('report_add_bypass', [CONST.SEARCH.APPROVAL_CHANGE.ADD, CONST.SEARCH.APPROVAL_CHANGE.BYPASS]),
+                createReport('report_none', null),
+                createReport('report_bypass_reassign', [CONST.SEARCH.APPROVAL_CHANGE.BYPASS, CONST.SEARCH.APPROVAL_CHANGE.REASSIGN]),
+                createReport('report_add', [CONST.SEARCH.APPROVAL_CHANGE.ADD]),
+            ];
+
+            // When the reports are sorted by Approval change in each direction
+            const sortReports = (sortOrder: SortOrder) =>
+                SearchUIUtils.getSortedSections(
+                    CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT,
+                    [...reports],
+                    localeCompare,
+                    translateLocal,
+                    CONST.SEARCH.TABLE_COLUMNS.APPROVAL_CHANGE,
+                    sortOrder,
+                ).map((report) => report.keyForList);
+
+            // Then they are ranked by the comma-separated values the backend sorts by, with the report that has none first
+            expect(sortReports(CONST.SEARCH.SORT_ORDER.ASC)).toStrictEqual(['report_none', 'report_add', 'report_add_bypass', 'report_bypass_reassign', 'report_reassign']);
+            expect(sortReports(CONST.SEARCH.SORT_ORDER.DESC)).toStrictEqual(['report_reassign', 'report_bypass_reassign', 'report_add_bypass', 'report_add', 'report_none']);
+        });
+
         it('should return getSortedReportData result when type is expense-report', () => {
             expect(SearchUIUtils.getSortedSections(CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, transactionReportGroupListItems, localeCompare, translateLocal, 'date', 'asc')).toStrictEqual(
                 transactionReportGroupListItems,
@@ -15032,6 +15106,23 @@ describe('SearchUIUtils', () => {
             expect(pickedResult).toEqual(visibleColumns);
         });
 
+        test('Should keep the Approval change column hidden on expense report searches until the user picks it', () => {
+            // Given the column lists for expense report searches
+            const visibleColumns = [CONST.SEARCH.TABLE_COLUMNS.DATE, CONST.SEARCH.TABLE_COLUMNS.APPROVAL_CHANGE, CONST.SEARCH.TABLE_COLUMNS.TOTAL];
+
+            // When the columns are resolved with and without the user picking Approval change
+            const defaultColumns = SearchUIUtils.getColumnsToShow({currentAccountID: 1, data: [], visibleColumns: [], type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT});
+            const pickedResult = SearchUIUtils.getColumnsToShow({currentAccountID: 1, data: [], visibleColumns, type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT});
+
+            // Then Approval change is offered only in the expense report column picker, stays out of the defaults, and is
+            // shown once chosen, so it is sent in the query columns the backend reads to return the value
+            expect(getCustomColumns(CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT)).toContain(CONST.SEARCH.TABLE_COLUMNS.APPROVAL_CHANGE);
+            expect(getCustomColumns(CONST.SEARCH.DATA_TYPES.EXPENSE)).not.toContain(CONST.SEARCH.TABLE_COLUMNS.APPROVAL_CHANGE);
+            expect(SearchUIUtils.getCustomColumnDefault(CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT)).not.toContain(CONST.SEARCH.TABLE_COLUMNS.APPROVAL_CHANGE);
+            expect(defaultColumns).not.toContain(CONST.SEARCH.TABLE_COLUMNS.APPROVAL_CHANGE);
+            expect(pickedResult).toEqual(visibleColumns);
+        });
+
         test('Should not force Avatar for group-by:from when toggled off', () => {
             const visibleColumns = [CONST.SEARCH.TABLE_COLUMNS.GROUP_FROM, CONST.SEARCH.TABLE_COLUMNS.GROUP_TOTAL];
 
@@ -18401,6 +18492,32 @@ describe('SearchUIUtils', () => {
             const result = SearchUIUtils.getDisplayValue(filterKey, form, CONST.SEARCH.DATA_TYPES.EXPENSE, translateLocal, localeCompare, convertToDisplayStringWithoutCurrency);
 
             // Then the row shows the names people picked from the list, not the stored values
+            expect(result).toBe(expected);
+        });
+
+        test('lists every approval change in the design order', () => {
+            // Given the approval change filter on an expense report search
+            // When its options are built for the filter list
+            const options = SearchUIUtils.getMultiSelectFilterOptions(FILTER_KEYS.APPROVAL_CHANGE, CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, translateLocal);
+
+            // Then the options follow the mockup, with None last
+            expect(options).toEqual([
+                {text: 'Bypass', value: CONST.SEARCH.APPROVAL_CHANGE.BYPASS},
+                {text: 'Add', value: CONST.SEARCH.APPROVAL_CHANGE.ADD},
+                {text: 'Reassign', value: CONST.SEARCH.APPROVAL_CHANGE.REASSIGN},
+                {text: 'None', value: CONST.SEARCH.APPROVAL_CHANGE.NONE},
+            ]);
+        });
+
+        test.each<[SearchAdvancedFiltersKey, Partial<SearchAdvancedFiltersForm>, string]>([
+            [FILTER_KEYS.APPROVAL_CHANGE, {approvalChange: [CONST.SEARCH.APPROVAL_CHANGE.BYPASS, CONST.SEARCH.APPROVAL_CHANGE.REASSIGN]}, 'Bypass, Reassign'],
+            [FILTER_KEYS.APPROVAL_CHANGE_NOT, {approvalChangeNot: [CONST.SEARCH.APPROVAL_CHANGE.NONE]}, 'None'],
+        ])('shows %s values by their labels', (filterKey, form, expected) => {
+            // Given an approval change filter saved with stored values, including an "is not" filter
+            // When the filter chip builds its value
+            const result = SearchUIUtils.getDisplayValue(filterKey, form, CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, translateLocal, localeCompare, convertToDisplayStringWithoutCurrency);
+
+            // Then the chip shows the translated labels, as in "Approval change: Bypass, Reassign"
             expect(result).toBe(expected);
         });
 

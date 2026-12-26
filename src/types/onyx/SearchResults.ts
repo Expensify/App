@@ -427,6 +427,9 @@ type SearchTransaction = Transaction & {
 type SearchReport = Report & {
     /** Whether the expense report was ever rejected, only returned when the Rejected column is shown or sorted by */
     declined?: boolean;
+
+    /** Approval changes made on the report, each listed once in the order it first happened. Only returned when the Approval change column is shown or sorted by. It is null when the report has none. */
+    approvalChange?: Array<ValueOf<typeof CONST.SEARCH.APPROVAL_CHANGE>> | null;
 };
 
 /** SearchResultDataType */

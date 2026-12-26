@@ -82,6 +82,9 @@ withdrawalStatus
 paidStatus
   = "paidStatus"
   / "paid-status"i { return "paidStatus"; }
+approvalChange
+  = "approvalChange"i { return "approvalChange"; }
+  / "approval-change"i { return "approvalChange"; }
 withdrawalID
   = "withdrawalID"i
   / "withdrawal-id"i { return "withdrawalID"; }

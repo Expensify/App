@@ -12342,6 +12342,13 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
                 [CONST.SEARCH.TRAVEL_PLATFORM.PERK]: 'Perk',
                 [CONST.SEARCH.TRAVEL_PLATFORM.OTHER]: 'Altro',
             },
+            approvalChange: {
+                label: 'Modifica approvazione',
+                [CONST.SEARCH.APPROVAL_CHANGE.BYPASS]: 'Ignora',
+                [CONST.SEARCH.APPROVAL_CHANGE.ADD]: 'Aggiungi',
+                [CONST.SEARCH.APPROVAL_CHANGE.REASSIGN]: 'Riassegna',
+                [CONST.SEARCH.APPROVAL_CHANGE.NONE]: 'Nessuna',
+            },
         },
         display: {
             label: 'Visualizza',

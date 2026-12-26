@@ -106,6 +106,7 @@ autocompleteKey "key"
       / withdrawalType
       / withdrawalStatus
       / paidStatus
+      / approvalChange
       / type
       / status
       / cardID

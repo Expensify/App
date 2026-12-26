@@ -1573,6 +1573,21 @@ describe('SearchQueryUtils', () => {
             expect(result).toEqual('type:expense-report paidStatus:markedAsPaid,withdrawing,confirmed');
         });
 
+        test('with approval change filters', () => {
+            // Given an expense report search filtered to two approval changes and excluding reports with none
+            const filterValues: Partial<SearchAdvancedFiltersForm> = {
+                type: 'expense-report',
+                approvalChange: [CONST.SEARCH.APPROVAL_CHANGE.ADD, CONST.SEARCH.APPROVAL_CHANGE.REASSIGN],
+                approvalChangeNot: [CONST.SEARCH.APPROVAL_CHANGE.NONE],
+            };
+
+            // When the query string is built from the form
+            const result = buildQueryStringFromFilterFormValues(filterValues);
+
+            // Then both filters are written with the approvalChange key, the excluded one negated
+            expect(result).toEqual('type:expense-report approvalChange:add,reassign -approvalChange:none');
+        });
+
         test('with withdrawn filter', () => {
             const filterValues: Partial<SearchAdvancedFiltersForm> = {
                 type: 'expense',
@@ -2672,6 +2687,24 @@ describe('SearchQueryUtils', () => {
             expect(result).toEqual({
                 type: 'expense-report',
                 paidStatus: [CONST.SEARCH.PAID_STATUS.MARKED_AS_PAID, CONST.SEARCH.PAID_STATUS.CONFIRMED],
+            });
+        });
+
+        test('approval change filter parses valid values, drops invalid ones, and keeps negated values apart', () => {
+            // Given an expense report query with an approval change filter holding an unknown value, and a negated one
+            const queryJSON = buildSearchQueryJSON('sortBy:date sortOrder:desc type:expense-report approval-change:bypass,INVALID,add -approval-change:none');
+            if (!queryJSON) {
+                throw new Error('Failed to parse query string');
+            }
+
+            // When the filter form is built from the query
+            const result = buildFilterFormValuesFromQuery(queryJSON, {}, {}, {}, {}, {}, {});
+
+            // Then only the known approval changes are kept, and the negated one goes to its "is not" field
+            expect(result).toEqual({
+                type: 'expense-report',
+                approvalChange: [CONST.SEARCH.APPROVAL_CHANGE.BYPASS, CONST.SEARCH.APPROVAL_CHANGE.ADD],
+                approvalChangeNot: [CONST.SEARCH.APPROVAL_CHANGE.NONE],
             });
         });
 
@@ -7535,6 +7568,20 @@ describe('SearchQueryUtils', () => {
             const shouldRefetch = queryJSON && shouldRefetchSearchOnReportActionChange(queryJSON);
 
             // Then it should, because each of those exports adds a report action and changes the report's export failure date
+            expect(shouldRefetch).toBe(true);
+        });
+
+        test.each([
+            `${CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVAL_CHANGE}:${CONST.SEARCH.APPROVAL_CHANGE.NONE}`,
+            `-${CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVAL_CHANGE}:${CONST.SEARCH.APPROVAL_CHANGE.NONE}`,
+        ])('returns true for the %s filter', (filter) => {
+            // Given a query filtered by approval change, whose matches change when an approver is added, reassigned or bypassed
+            const queryJSON = buildSearchQueryJSON(`type:expense-report ${filter}`);
+
+            // When checking whether report actions should refetch it
+            const shouldRefetch = queryJSON && shouldRefetchSearchOnReportActionChange(queryJSON);
+
+            // Then it should, because each of those adds a report action and changes the report's approval changes
             expect(shouldRefetch).toBe(true);
         });
     });
