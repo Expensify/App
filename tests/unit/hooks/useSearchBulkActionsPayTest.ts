@@ -774,6 +774,99 @@ describe('useSearchBulkActions - Pay option', () => {
     });
 });
 
+describe('useSearchBulkActions - bulk pay of an IOU report moved to the paying workspace', () => {
+    const repricedReport = {reportID: '1', reportName: 'Trip', type: CONST.REPORT.TYPE.EXPENSE, policyID: 'policy1', currency: 'USD', total: -800};
+
+    beforeAll(() => {
+        Onyx.init({keys: ONYXKEYS});
+    });
+
+    beforeEach(async () => {
+        jest.clearAllMocks();
+        mockIsOffline = false;
+        mockShouldEnableBulkPayOption = true;
+        mockBulkPayButtonOptions = [{text: 'Pay with bank account', key: CONST.IOU.PAYMENT_TYPE.VBBA}];
+        mockAreAllMatchingItemsSelected = false;
+        mockSelectedTransactions = {tx1: makeSelectedTransaction({amount: 500})};
+        mockSelectedReports = [];
+        mockCurrentSearchResults = undefined;
+        jest.mocked(getLastPolicyPaymentMethod).mockImplementation(jest.requireActual<typeof SearchActions>('@libs/actions/Search').getLastPolicyPaymentMethod);
+
+        await Onyx.merge(ONYXKEYS.SESSION, {accountID: CURRENT_USER_ACCOUNT_ID, email: 'test@example.com'});
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}policy1`, {id: 'policy1', role: CONST.POLICY.ROLE.ADMIN});
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}1`, {reportID: '1', type: CONST.REPORT.TYPE.IOU, chatReportID: '2', currency: 'USD', total: 500});
+        // The last payment method of an IOU paid through a workspace is that workspace's ID
+        await Onyx.merge(ONYXKEYS.NVP_LAST_PAYMENT_METHOD, {policy1: 'policy1'});
+    });
+
+    afterEach(async () => {
+        await Onyx.clear();
+    });
+
+    async function selectBulkPay() {
+        const {result} = renderHook(() => useSearchBulkActions({queryJSON: expenseQueryJSON}), {wrapper: OnyxListItemProvider});
+        await waitFor(() => {
+            expect(getPayOptionFromResult(result.current.headerButtonsOptions)).toBeDefined();
+        });
+        await act(async () => {
+            await getPayOptionFromResult(result.current.headerButtonsOptions)?.onSelected?.();
+        });
+    }
+
+    it('pays the moved report when the move keeps its total', async () => {
+        // Given an IOU report whose move to the paying workspace doesn't reprice any expense
+        jest.mocked(moveIOUReportToPolicy).mockReturnValue({policyExpenseChatReportID: '3', useTemporaryOptimisticExpenseChatReportID: false});
+
+        // When the user pays it in bulk
+        await selectBulkPay();
+
+        // Then it's paid right after the move, because the selected total is still the one the server expects
+        expect(moveIOUReportToPolicy).toHaveBeenCalledTimes(1);
+        expect(payMoneyRequest).toHaveBeenCalledWith(expect.objectContaining({iouReport: expect.objectContaining({reportID: '1'})}));
+        expect(mockShowConfirmModal).not.toHaveBeenCalledWith(expect.objectContaining({title: 'iou.repricedReportsTitle'}));
+    });
+
+    it('moves a repriced report without paying it and lists its new total', async () => {
+        // Given an IOU report whose move to the paying workspace reprices a distance expense from $5.00 to $8.00
+        jest.mocked(moveIOUReportToPolicy).mockReturnValue({
+            policyExpenseChatReportID: '3',
+            useTemporaryOptimisticExpenseChatReportID: false,
+            repricedExpenseReport: {report: repricedReport, isTotalKnown: true},
+        });
+
+        // When the user pays it in bulk
+        await selectBulkPay();
+
+        // Then the report is moved but not paid, since the server rejects a payment of the $5.00 the user selected
+        expect(moveIOUReportToPolicy).toHaveBeenCalledTimes(1);
+        expect(payMoneyRequest).not.toHaveBeenCalled();
+
+        // And the user sees the new total to pay, with the selection cleared so its old total can't be paid again
+        expect(mockShowConfirmModal).toHaveBeenCalledWith(
+            expect.objectContaining({
+                title: 'iou.repricedReportsTitle',
+                prompt: `${CONST.DOT_SEPARATOR} iou.repricedReportTotal`,
+            }),
+        );
+        expect(mockClearSelectedTransactions).toHaveBeenCalled();
+    });
+
+    it('lists a repriced report by name alone when the app does not know its new total', async () => {
+        // Given an IOU report whose move reprices an expense into a currency the report total can't count yet
+        jest.mocked(moveIOUReportToPolicy).mockReturnValue({
+            policyExpenseChatReportID: '3',
+            useTemporaryOptimisticExpenseChatReportID: false,
+            repricedExpenseReport: {report: repricedReport, isTotalKnown: false},
+        });
+
+        // When the user pays it in bulk
+        await selectBulkPay();
+
+        // Then the alert names the report without a total, rather than showing the total from before the move as the new one
+        expect(mockShowConfirmModal).toHaveBeenCalledWith(expect.objectContaining({title: 'iou.repricedReportsTitle', prompt: `${CONST.DOT_SEPARATOR} Trip`}));
+    });
+});
+
 describe('useSearchBulkActions - bulk pay chat report fallback', () => {
     beforeAll(() => {
         Onyx.init({keys: ONYXKEYS});

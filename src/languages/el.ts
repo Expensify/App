@@ -1982,6 +1982,12 @@ const translations: TranslationDeepObject<typeof en> = {
         settleInvoicePersonal: (amount?: string, last4Digits?: string) => (amount ? `πληρώθηκε ${amount} με προσωπικό λογαριασμό ${last4Digits}` : `Πληρώθηκε με προσωπικό λογαριασμό`),
         settleInvoiceBusiness: (amount?: string, last4Digits?: string) => (amount ? `πληρώθηκε ${amount} με επαγγελματικό λογαριασμό ${last4Digits}` : `Πληρωμή με επαγγελματικό λογαριασμό`),
         payWithPolicy: (policyName: string, formattedAmount?: string) => (formattedAmount ? `Πληρώστε ${formattedAmount} μέσω ${policyName}` : `Πληρωμή μέσω ${policyName}`),
+        repricedReportsTitle: 'Οι τιμές χιλιομετρικής αποζημίωσης ενημερώθηκαν',
+        repricedReportsDescription: () => ({
+            one: 'Αυτή η αναφορά δεν πληρώθηκε, επειδή με τη μεταφορά της στον χώρο εργασίας ενημερώθηκαν οι τιμές χιλιομετρικής αποζημίωσης και το σύνολό της. Ελέγξτε το νέο σύνολο και πληρώστε την ξανά.',
+            other: 'Αυτές οι αναφορές δεν πληρώθηκαν, επειδή με τη μεταφορά τους στον χώρο εργασίας ενημερώθηκαν οι τιμές χιλιομετρικής αποζημίωσης και τα σύνολά τους. Ελέγξτε τα νέα σύνολα και πληρώστε τις ξανά.',
+        }),
+        repricedReportTotal: (reportName: string, formattedTotal: string) => `${reportName}: ${formattedTotal}`,
         bankPaySkippedReportsDescription:
             'Αυτές οι αναφορές δεν πληρώθηκαν μέσω του τραπεζικού λογαριασμού, επειδή είτε δεν είναι αποζημιώσιμες είτε έχουν συνολικό ποσό μηδέν ή μικρότερο. Μπορείτε να τις σημειώσετε χειροκίνητα ως πληρωμένες, αν το προτιμάτε.',
         bankPayAllReportsSkippedDescription:
