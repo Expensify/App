@@ -41,6 +41,37 @@ describe('getSubmitExpensePreMountDestinationRoute', () => {
         jest.mocked(Navigation.getIsFullscreenPreInsertedUnderRHP).mockReturnValue(false);
     });
 
+    it.each([
+        {isNarrowLayout: true, isFromGlobalCreate: true, isReportTopmostSplit: true, isOptimisticNewChatDestination: true},
+        {isNarrowLayout: false, isFromGlobalCreate: true, isReportTopmostSplit: true, isOptimisticNewChatDestination: true},
+        {isNarrowLayout: true, isFromGlobalCreate: true, isReportTopmostSplit: false, isOptimisticNewChatDestination: false},
+        {isNarrowLayout: false, isFromGlobalCreate: true, isReportTopmostSplit: false, isOptimisticNewChatDestination: false},
+        {isNarrowLayout: true, isFromGlobalCreate: false, isReportTopmostSplit: true, isOptimisticNewChatDestination: false},
+        {isNarrowLayout: false, isFromGlobalCreate: false, isReportTopmostSplit: true, isOptimisticNewChatDestination: false},
+    ])('does not pre-mount an invoice destination for %o', ({isNarrowLayout, isFromGlobalCreate, isReportTopmostSplit, isOptimisticNewChatDestination}) => {
+        // Given a provisional Contacts destination, a global Search flow, or a loaded chat destination
+        mockGetIsNarrowLayout.mockReturnValue(isNarrowLayout);
+        mockIsReportTopmostSplitNavigator.mockReturnValue(isReportTopmostSplit);
+
+        // When selecting a route before invoice submission resolves the invoice chat
+        const route = getSubmitExpensePreMountDestinationRoute({
+            isTransactionReady: true,
+            destinationReportID: '123',
+            destinationReport: isOptimisticNewChatDestination ? undefined : {reportID: '123'},
+            isFromGlobalCreate,
+            canPreInsertSearch: true,
+            iouType: CONST.IOU.TYPE.INVOICE,
+            isCreatingTrackExpense: false,
+            isSelfDMDestination: false,
+            isOptimisticNewChatDestination,
+            isLookingAroundUser: false,
+            isMovingTransactionFromTrackExpense: false,
+        });
+
+        // Then no speculative route can override the destination chosen by invoice submission
+        expect(route).toBeUndefined();
+    });
+
     it('resolves the destination on wide layout too', () => {
         // Given a wide layout, where the destination gets pre-mounted as a preloaded route instead of under the RHP
         mockGetIsNarrowLayout.mockReturnValue(false);

@@ -11,6 +11,7 @@ const SUBMIT_HANDLER = {
 type SubmitHandler = (typeof SUBMIT_HANDLER)[keyof typeof SUBMIT_HANDLER];
 
 type SubmitNavigationSnapshot = {
+    isInvoice: boolean;
     /** Whether search list already has the optimistic item pre-inserted. */
     isPreInserted: boolean;
     /** Whether the destination report already has the optimistic item pre-inserted. */
@@ -66,6 +67,7 @@ function canUseDismissModalFastPath(snapshot: SubmitNavigationSnapshot): boolean
  * returns which submit handler should run. No side effects, no Navigation calls.
  *
  * Decision tree (evaluated top to bottom):
+ *   isInvoice                                                                  -> DEFAULT
  *   isPreInserted && !isReportPreInserted                                       -> SEARCH_PRE_INSERT
  *   isReportPreInserted                                                         -> REPORT_PRE_INSERT
  *   isFromGlobalCreate && isLookingAroundUser && isSelfDMDestination && canDismissFromSearch -> SEARCH_DISMISS
@@ -78,6 +80,11 @@ function canUseDismissModalFastPath(snapshot: SubmitNavigationSnapshot): boolean
  *   else                                                                        -> DEFAULT
  */
 function getSubmitHandler(snapshot: SubmitNavigationSnapshot): SubmitHandler {
+    // Invoice submission owns navigation to the invoice chat, which can differ from the generic expense destination.
+    if (snapshot.isInvoice) {
+        return SUBMIT_HANDLER.DEFAULT;
+    }
+
     if (snapshot.isPreInserted && !snapshot.isReportPreInserted) {
         return SUBMIT_HANDLER.SEARCH_PRE_INSERT;
     }
