@@ -35,6 +35,7 @@ import ConciergeChatHistoryToggle from '@pages/inbox/report/ConciergeChatHistory
 import {useReportActionsListActions, useReportActionsListState} from '@pages/inbox/report/ReportActionsListContext';
 import ReportActionsListHeader from '@pages/inbox/report/ReportActionsListHeader';
 import ReportActionsListPaddingView from '@pages/inbox/report/ReportActionsListPaddingView';
+import useGlassComposerOverlap from '@pages/inbox/report/useGlassComposerOverlap';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -97,6 +98,7 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
 
     const [reportNameValuePairs] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`);
     const isReportArchived = !!isArchivedReport(reportNameValuePairs);
+    const glassComposerOverlap = useGlassComposerOverlap(reportID);
 
     const reportAttributes = useReportStatus(reportID);
 
@@ -256,7 +258,7 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
                     renderItem={renderItem}
                     drawDistance={1500}
                     renderScrollComponent={renderActionSheetAwareScrollView}
-                    contentContainerStyle={styles.chatContentScrollView}
+                    contentContainerStyle={[styles.chatContentScrollView, {paddingTop: glassComposerOverlap}]}
                     ListHeaderComponent={listHeaderComponent}
                     ListHeaderComponentStyle={shouldAlignListToTop ? styles.flex1 : undefined}
                     ListFooterComponent={listFooterComponent}

@@ -1,3 +1,4 @@
+import {isFloatingButtonGlassAvailable} from '@components/FloatingButtonGlass';
 import FSClassView from '@components/FSClassView';
 
 import useConciergeAskState from '@hooks/useConciergeAskState';
@@ -29,7 +30,7 @@ function ReportActionsListPaddingView({report, isReportArchived, children}: Repo
     const shouldUseCompactChrome = useIsMobileWebLandscape();
     const {isHistoryExpanded: isConciergeHistoryExpanded} = useConciergeAskState(report.reportID);
     const hideComposer = !canUserPerformWriteAction(report, isReportArchived) && !shouldShowComposerForActiveEditDraft;
-    const applyPaddingBetweenListAndComposer = !canShowRecipientLocalTime && !hideComposer && !isConciergeHistoryExpanded && !shouldUseCompactChrome;
+    const applyPaddingBetweenListAndComposer = !isFloatingButtonGlassAvailable && !canShowRecipientLocalTime && !hideComposer && !isConciergeHistoryExpanded && !shouldUseCompactChrome;
 
     return (
         <FSClassView

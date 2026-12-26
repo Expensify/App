@@ -2671,6 +2671,17 @@ const staticStyles = (theme: ThemeColors) =>
             backgroundColor: theme.appBG,
         },
 
+        chatItemComposeInputGlass: {
+            marginLeft: -spacing.p1.padding,
+        },
+
+        chatItemComposeBoxGlass: {
+            ...spacing.p1,
+            borderRadius: variables.componentBorderRadiusXLarge,
+            backgroundColor: theme.transparent,
+            borderColor: theme.transparent,
+        },
+
         chatFooterFullCompose: {
             height: '100%',
             paddingTop: 20,
@@ -2700,7 +2711,7 @@ const staticStyles = (theme: ThemeColors) =>
         textInputCompose: addOutlineWidth(
             theme,
             {
-                backgroundColor: theme.componentBG,
+                backgroundColor: theme.transparent,
                 borderColor: theme.bordersBold,
                 color: theme.text,
                 ...FontUtils.fontFamily.platform.EXP_NEUE,
@@ -7392,6 +7403,13 @@ const staticStyles = (theme: ThemeColors) =>
 
 const dynamicStyles = (theme: ThemeColors) =>
     ({
+        chatFooterGlass: (overlap: number) =>
+            ({
+                backgroundColor: theme.transparent,
+                experimental_backgroundImage: `linear-gradient(to bottom, ${theme.appBG}00, ${theme.appBG}E6 40%)`,
+                marginTop: -overlap,
+            }) satisfies ViewStyle,
+
         // Fixed width so the stack never re-measures mid-drag, and always rendered because adding or removing it remounts the stack.
         singleRHPStackBox: (isResizable: boolean) =>
             (isResizable

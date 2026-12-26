@@ -101,7 +101,7 @@ function emitKeyboardWillShow(target: number) {
 
 /** Renders the hook with the footer measured, as it is before any keyboard opens */
 function renderCollapse() {
-    const {result} = renderHook(() => useCollapseComposerBehindKeyboard());
+    const {result} = renderHook(() => useCollapseComposerBehindKeyboard(0));
     const layFooterOut = (height: number) => result.current.storeFooterHeight?.(createMock<LayoutChangeEvent>({nativeEvent: {layout: {x: 0, y: 0, width: 400, height}}}));
     layFooterOut(FOOTER_HEIGHT);
     return {

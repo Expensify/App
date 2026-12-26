@@ -1,3 +1,5 @@
+import ComposerSurface from '@components/ComposerSurface';
+import {isFloatingButtonGlassAvailable} from '@components/FloatingButtonGlass';
 import Icon from '@components/Icon';
 import PulsingView from '@components/PulsingView';
 import Text from '@components/Text';
@@ -6,6 +8,8 @@ import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
+
+import useReportFooterBottomSafeArea from '@pages/inbox/report/useReportFooterBottomSafeArea';
 
 import variables from '@styles/variables';
 
@@ -32,7 +36,13 @@ function ComposerPlaceholder() {
     const {translate} = useLocalize();
     const icons = useMemoizedLazyExpensifyIcons(['Plus', 'Emoji', 'Send']);
 
-    const wrapperStyle = [styles.chatFooter, {minHeight: CONST.CHAT_FOOTER_MIN_HEIGHT}];
+    const {bottomSafeAreaPadding, bottomSafeAreaPaddingStyle} = useReportFooterBottomSafeArea();
+    const wrapperStyle = [
+        styles.chatFooter,
+        {minHeight: CONST.CHAT_FOOTER_MIN_HEIGHT},
+        isFloatingButtonGlassAvailable ? styles.chatFooterGlass(variables.chatFooterGlassOverlap + bottomSafeAreaPadding) : undefined,
+        bottomSafeAreaPaddingStyle,
+    ];
 
     const plusButtonStyle = [
         {flexBasis: (styles.composerSizeButton.width ?? 0) + (styles.composerSizeButton.marginHorizontal ?? 0) * 2},
@@ -42,7 +52,7 @@ function ComposerPlaceholder() {
         styles.alignItemsCenter,
     ];
 
-    const textInputStyle = [styles.textInputComposeSpacing, {paddingVertical: 0}];
+    const textInputStyle = [styles.textInputComposeSpacing, {paddingVertical: 0}, isFloatingButtonGlassAvailable ? styles.chatItemComposeInputGlass : undefined];
 
     const placeholderTextStyle = [
         styles.textNormal,
@@ -60,10 +70,7 @@ function ComposerPlaceholder() {
             shouldPulse
             wrapperStyle={wrapperStyle}
         >
-            <View
-                style={[styles.chatItemComposeBoxColor, styles.flexRow, styles.chatItemComposeBox]}
-                pointerEvents="none"
-            >
+            <ComposerSurface pointerEvents="none">
                 <View style={plusButtonStyle}>
                     <Icon
                         src={icons.Plus}
@@ -85,7 +92,7 @@ function ComposerPlaceholder() {
                         fill={theme.icon}
                     />
                 </View>
-            </View>
+            </ComposerSurface>
             <View style={[styles.flexRow, styles.justifyContentBetween, styles.alignItemsCenter, styles.chatItemComposeSecondaryRow]} />
         </PulsingView>
     );

@@ -10,7 +10,6 @@ import Text from '@components/Text';
 
 import useConciergeAskState from '@hooks/useConciergeAskState';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
-import {useIsReportLoadPending} from '@hooks/useInFlightRequests';
 import useIsAnonymousUser from '@hooks/useIsAnonymousUser';
 import useIsMobileWebLandscape from '@hooks/useIsMobileWebLandscape';
 import useIsReportReadyToDisplay from '@hooks/useIsReportReadyToDisplay';
@@ -24,13 +23,10 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {
-    canUserPerformWriteAction,
     canWriteInReport as canWriteInReportUtil,
     isAdminsOnlyPostingRoom as isAdminsOnlyPostingRoomUtil,
     isArchivedNonExpenseReport,
-    isPublicRoom,
     isResolvedSupportTicket,
-    isSupportTicket,
     isSystemChat as isSystemChatUtil,
 } from '@libs/ReportUtils';
 
@@ -50,6 +46,9 @@ import EnableNotificationsBanner, {BANNER_COMPOSER_OVERLAP_PX} from './EnableNot
 import ReportActionCompose from './ReportActionCompose/ReportActionCompose';
 import SystemChatReportFooterMessage from './SystemChatReportFooterMessage';
 import useCollapseComposerBehindKeyboard from './useCollapseComposerBehindKeyboard';
+import useGlassComposerOverlap from './useGlassComposerOverlap';
+import useReportFooterBottomSafeArea from './useReportFooterBottomSafeArea';
+import useShouldHideComposer from './useShouldHideComposer';
 import useShouldShowComposerForActiveEditDraft from './useShouldShowComposerForActiveEditDraft';
 import useShouldShowEnableNotificationsBanner from './useShouldShowEnableNotificationsBanner';
 
@@ -69,13 +68,14 @@ function ReportFooter() {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const {isOffline} = useNetwork();
+    const {bottomSafeAreaPadding, bottomSafeAreaPaddingStyle} = useReportFooterBottomSafeArea();
     // shouldUseNarrowLayout drives layout-only spacing, while the offline indicator keys off isSmallScreenWidth:
     // only actual small screens get the page-level indicator from ScreenWrapper, so RHP footers on wide screens
     // must keep rendering their own inline one.
     // eslint-disable-next-line rulesdir/prefer-shouldUseNarrowLayout-instead-of-isSmallScreenWidth
     const {shouldUseNarrowLayout, isSmallScreenWidth} = useResponsiveLayout();
     const shouldUseCompactChrome = useIsMobileWebLandscape();
-    const {collapseStyle, storeFooterHeight, isCollapsed: isComposerCollapsed} = useCollapseComposerBehindKeyboard();
+    const {collapseStyle, storeFooterHeight, isCollapsed: isComposerCollapsed} = useCollapseComposerBehindKeyboard(bottomSafeAreaPadding);
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['Lightbulb']);
 
     const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportIDFromRoute}`);
@@ -93,15 +93,13 @@ function ReportFooter() {
     });
     const [isComposerFullSize = false] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_IS_COMPOSER_FULL_SIZE}${reportIDFromRoute}`);
     const [reportNameValuePairs] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportIDFromRoute}`);
-    const isLoadingInitialReportActions = useIsReportLoadPending(reportIDFromRoute);
 
     const isUserPolicyAdmin = policyRole === CONST.POLICY.ROLE.ADMIN;
     const isArchivedRoom = isArchivedNonExpenseReport(report, isReportArchived);
     const shouldShowEnableNotificationsBanner = useShouldShowEnableNotificationsBanner(report, currentUserAccountID);
 
-    const shouldShowComposerOptimistically = !isAnonymousUser && isPublicRoom(report) && !!isLoadingInitialReportActions;
-    const canPerformWriteAction = canUserPerformWriteAction(report, isReportArchived) ?? shouldShowComposerOptimistically;
-    const shouldHideComposer = !canPerformWriteAction || (isBlockedFromChat ?? false) || isResolvedSupportTicket(report) || (isOffline && isSupportTicket(report));
+    const shouldHideComposer = useShouldHideComposer(reportIDFromRoute);
+    const glassComposerOverlap = useGlassComposerOverlap(reportIDFromRoute);
     const canWriteInReport = canWriteInReportUtil(report);
     const isSystemChat = isSystemChatUtil(report);
     const isAdminsOnlyPostingRoom = isAdminsOnlyPostingRoomUtil(report);
@@ -118,7 +116,7 @@ function ReportFooter() {
 
     if (shouldShowResolvedSupportTicketFooter) {
         return (
-            <View style={[styles.chatFooter, styles.mt4, styles.mb5]}>
+            <View style={[styles.chatFooter, styles.mt4, styles.mb5, bottomSafeAreaPaddingStyle]}>
                 <SupportTicketResolvedFooter
                     reportID={reportIDFromRoute}
                     isOffline={isOffline}
@@ -147,7 +145,14 @@ function ReportFooter() {
         );
         return (
             <Animated.View
-                style={[chatFooterStyles, shouldShowConciergeWelcome && styles.conciergeAskColumn, isComposerFullSize && styles.chatFooterFullCompose, collapseStyle]}
+                style={[
+                    chatFooterStyles,
+                    glassComposerOverlap > 0 && styles.chatFooterGlass(glassComposerOverlap),
+                    bottomSafeAreaPaddingStyle,
+                    shouldShowConciergeWelcome && styles.conciergeAskColumn,
+                    isComposerFullSize && styles.chatFooterFullCompose,
+                    collapseStyle,
+                ]}
                 onLayout={storeFooterHeight}
                 aria-hidden={isComposerCollapsed}
             >
@@ -163,7 +168,7 @@ function ReportFooter() {
     // Archived room
     if (isArchivedRoom) {
         return (
-            <View style={[styles.chatFooter, styles.mt4, shouldUseNarrowLayout && styles.mb5]}>
+            <View style={[styles.chatFooter, styles.mt4, shouldUseNarrowLayout && styles.mb5, bottomSafeAreaPaddingStyle]}>
                 <ArchivedReportFooter reportID={reportIDFromRoute} />
                 {!isSmallScreenWidth && (
                     <View style={styles.offlineIndicatorContainer}>
@@ -177,7 +182,7 @@ function ReportFooter() {
     // Anonymous user
     if (isAnonymousUser) {
         return (
-            <View style={[styles.chatFooter, styles.mt4, shouldUseNarrowLayout && styles.mb5]}>
+            <View style={[styles.chatFooter, styles.mt4, shouldUseNarrowLayout && styles.mb5, bottomSafeAreaPaddingStyle]}>
                 <AnonymousReportFooter reportID={reportIDFromRoute} />
                 {!isSmallScreenWidth && (
                     <View style={styles.offlineIndicatorContainer}>
@@ -191,7 +196,7 @@ function ReportFooter() {
     // Blocked from chat
     if (isBlockedFromChat) {
         return (
-            <View style={[styles.chatFooter, styles.mt4, shouldUseNarrowLayout && styles.mb5]}>
+            <View style={[styles.chatFooter, styles.mt4, shouldUseNarrowLayout && styles.mb5, bottomSafeAreaPaddingStyle]}>
                 <BlockedReportFooter />
                 {!isSmallScreenWidth && (
                     <View style={styles.offlineIndicatorContainer}>
@@ -205,7 +210,7 @@ function ReportFooter() {
     // System chat where user can't write
     if (!canWriteInReport && isSystemChat) {
         return (
-            <View style={[styles.chatFooter, styles.mt4, shouldUseNarrowLayout && styles.mb5]}>
+            <View style={[styles.chatFooter, styles.mt4, shouldUseNarrowLayout && styles.mb5, bottomSafeAreaPaddingStyle]}>
                 <SystemChatReportFooterMessage />
                 {!isSmallScreenWidth && (
                     <View style={styles.offlineIndicatorContainer}>
@@ -221,7 +226,7 @@ function ReportFooter() {
         const isEditingWithComposer = shouldShowComposerForActiveEditDraft;
 
         return (
-            <View style={[styles.chatFooter, !isEditingWithComposer && styles.mt4, shouldUseNarrowLayout && styles.mb5]}>
+            <View style={[styles.chatFooter, !isEditingWithComposer && styles.mt4, shouldUseNarrowLayout && styles.mb5, bottomSafeAreaPaddingStyle]}>
                 {isEditingWithComposer && (
                     <View style={[isComposerFullSize ? styles.chatFooterFullCompose : undefined, styles.mb2]}>
                         <SwipeableView onSwipeDown={() => Keyboard.dismiss()}>
@@ -252,7 +257,7 @@ function ReportFooter() {
     // indicators keep priority.
     if (!canWriteInReport) {
         return (
-            <View style={[styles.chatFooter, styles.mt4, shouldUseNarrowLayout && styles.mb5]}>
+            <View style={[styles.chatFooter, styles.mt4, shouldUseNarrowLayout && styles.mb5, bottomSafeAreaPaddingStyle]}>
                 <Banner
                     containerStyles={[styles.chatFooterBanner]}
                     text={translate('readOnlyConversation')}
@@ -268,7 +273,7 @@ function ReportFooter() {
         );
     }
 
-    return null;
+    return <View style={bottomSafeAreaPaddingStyle} />;
 }
 
 export default ReportFooter;

@@ -1,5 +1,6 @@
 import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView';
 import DragAndDropProvider from '@components/DragAndDrop/Provider';
+import {isFloatingButtonGlassAvailable} from '@components/FloatingButtonGlass';
 import MoneyRequestReportView from '@components/MoneyRequestReportView/MoneyRequestReportView';
 import {usePersonalDetails} from '@components/OnyxListItemProvider';
 import ScreenWrapper from '@components/ScreenWrapper';
@@ -430,6 +431,7 @@ function SearchMoneyRequestReportPage({route}: SearchMoneyRequestPageProps) {
                         <ScreenWrapper
                             testID="SearchMoneyRequestReportPage"
                             shouldEnableMaxHeight
+                            enableEdgeToEdgeBottomSafeAreaPadding={isFloatingButtonGlassAvailable || undefined}
                             offlineIndicatorStyle={styles.mtAuto}
                         >
                             <FullPageNotFoundView

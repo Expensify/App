@@ -1,7 +1,9 @@
 import AttachmentPicker from '@components/AttachmentPicker';
 import Composer from '@components/Composer';
 import type {ComposerRef, TextSelection} from '@components/Composer/types';
+import ComposerSurface from '@components/ComposerSurface';
 import ExceededCommentLength from '@components/ExceededCommentLength';
+import {isFloatingButtonGlassAvailable} from '@components/FloatingButtonGlass';
 import Icon from '@components/Icon';
 import PopoverMenu from '@components/PopoverMenu';
 import {PressableWithoutFeedback} from '@components/Pressable';
@@ -277,15 +279,10 @@ function ConciergePromptBox({isMenuVisible, setIsMenuVisible, isCopyLoading}: Co
                 )}
             </View>
             <View style={styles.pRelative}>
-                <View
+                <ComposerSurface
                     ref={containerRef}
                     testID="ConciergePromptBox"
-                    style={[
-                        isFocused ? styles.chatItemComposeBoxFocusedColor : styles.chatItemComposeBoxColor,
-                        styles.flexRow,
-                        styles.chatItemComposeBox,
-                        isExceedingMaxLength && styles.borderColorDanger,
-                    ]}
+                    style={[isFocused && !isFloatingButtonGlassAvailable && styles.chatItemComposeBoxFocusedColor, isExceedingMaxLength && styles.borderColorDanger]}
                     // Claim taps here so that the ScrollView does not and we don't lose focus on disabled Send button tap
                     onStartShouldSetResponder={() => true}
                 >
@@ -368,7 +365,7 @@ function ConciergePromptBox({isMenuVisible, setIsMenuVisible, isCopyLoading}: Co
                         </View>
                     </View>
                     <View
-                        style={[StyleUtils.getContainerComposeStyles(), styles.pRelative]}
+                        style={[StyleUtils.getContainerComposeStyles(), styles.pRelative, isFloatingButtonGlassAvailable && styles.chatItemComposeInputGlass]}
                         // Composer can't take a sentryLabel, so the label sits on its wrapper, which Sentry and FullStory find from the input.
                         // sentryLabelExact makes Sentry report every click inside the composer with just the label, whichever inner element was hit.
                         dataSet={{sentryLabel: CONST.SENTRY_LABEL.CONCIERGE_PROMPT_BOX.INPUT, sentryLabelExact: true}}
@@ -459,7 +456,7 @@ function ConciergePromptBox({isMenuVisible, setIsMenuVisible, isCopyLoading}: Co
                             onMouseDown={(e) => e.preventDefault()}
                         />
                     </View>
-                </View>
+                </ComposerSurface>
                 {!!exceededMaxLength && (
                     <View style={styles.conciergePromptBoxExceededLength}>
                         <ExceededCommentLength
