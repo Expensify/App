@@ -1,10 +1,5 @@
-import useOnyxState from '@hooks/useOnyxState';
-
-import {isGroupPolicyByType} from '@libs/PolicyUtils';
 import type {ConciergeDraftEvent} from '@libs/Pusher/types';
 
-import ONYXKEYS from '@src/ONYXKEYS';
-import {policyTypeSelector} from '@src/selectors/Policy';
 import type {ReportAction} from '@src/types/onyx';
 
 import React, {createContext, useContext} from 'react';
@@ -51,15 +46,11 @@ type ConciergeDraftProviderProps = React.PropsWithChildren<{
 
 function ConciergeDraftProvider({reportID, children}: ConciergeDraftProviderProps) {
     const {isActive} = useAgentZeroStatus();
-    const isGroupPolicyReport = useOnyxState((state) => {
-        const policyID = state[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`]?.policyID;
-        return !!policyID && isGroupPolicyByType(policyTypeSelector(state[`${ONYXKEYS.COLLECTION.POLICY}${policyID}`]));
-    });
-    const {clearDraft, dispatchLocalDraftEvent, draft, revealDraftFromReportAction} = usePusherDraftPacing(reportID, isGroupPolicyReport, isActive);
+    const {clearDraft, dispatchLocalDraftEvent, draft, revealDraftFromReportAction} = usePusherDraftPacing(reportID, isActive);
     const stateValue: ConciergeDraftState = {
         draftReportAction: draft?.reportAction ?? null,
         hasActiveDraft: !!draft?.reportAction,
-        isDraftPendingCompletion: !!draft?.reportAction && (draft.status !== CONCIERGE_DRAFT_STATUS.COMPLETED || !!draft.pusherPendingCompletionEvent),
+        isDraftPendingCompletion: !!draft?.reportAction && draft.status !== CONCIERGE_DRAFT_STATUS.COMPLETED,
     };
     const actionsValue: ConciergeDraftActions = {
         clearDraft,

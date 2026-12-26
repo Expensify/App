@@ -67,11 +67,7 @@ const REPORT_ID = '123';
 const REPORT_ACTION_ID = '456';
 const CREATED = '2026-04-03 10:00:00.000';
 const STREAM_SESSION_ID = 'stream-session-1';
-const TARGET_BODY_MARKDOWN = 'Hello';
-const COMPLETED_BODY_MARKDOWN = 'Hello world';
-const NEXT_BODY_MARKDOWN = 'HelloWorld';
 const FINAL_RENDERED_HTML = '<comment>Server final response</comment>';
-const PUSHER_DRAFT_PACE_INTERVAL_MS = 10;
 const SHORT_FINAL_RENDERED_HTML = '<comment>OK</comment>';
 const LONG_FINAL_RENDERED_TEXT = Array.from({length: 12}, (_, index) => `Streaming response ${index}`).join(' ');
 const LONG_FINAL_RENDERED_HTML = `<comment>${LONG_FINAL_RENDERED_TEXT}</comment>`;
@@ -93,7 +89,7 @@ function getFirstMessageText(reportAction: ReportAction | null): string | undefi
     return message.at(0)?.text;
 }
 
-function createDraftEvent(bodyMarkdown: string, overrides: Partial<ConciergeDraftEvent> = {}): ConciergeDraftEvent {
+function createDraftEvent(overrides: Partial<ConciergeDraftEvent> = {}): ConciergeDraftEvent {
     return {
         reportID: REPORT_ID,
         reportActionID: REPORT_ACTION_ID,
@@ -101,7 +97,6 @@ function createDraftEvent(bodyMarkdown: string, overrides: Partial<ConciergeDraf
         sequence: 1,
         status: 'updated' as const,
         created: CREATED,
-        bodyMarkdown,
         ...overrides,
     };
 }
@@ -241,15 +236,15 @@ describe('ConciergeDraftContext', () => {
         expect(mounted).toHaveBeenCalledTimes(1);
 
         // When the whole answer arrives in one batch
-        const start = createDraftEvent('H', {status: 'started'});
+        const start = createDraftEvent({status: 'started', bodyHTML: '<comment>H</comment>'});
         act(() => {
             emitPusherEvent(Pusher.TYPE.CONCIERGE_DRAFT_EVENTS, {
-                events: [start, createDraftEvent(COMPLETED_BODY_MARKDOWN, {sequence: 80}), createDraftEvent('', {sequence: 116, status: 'completed'})],
+                events: [start, createDraftEvent({sequence: 80, bodyHTML: SHORT_FINAL_RENDERED_HTML}), createDraftEvent({sequence: 116, status: 'completed'})],
             });
         });
 
         // Then only the first part is visible at first
-        expect(getFirstMessageText(result.current.listData.at(0) ?? null)).toBe('H');
+        expect(getFirstMessageText(result.current.listData.at(0) ?? null)).not.toBe('OK');
 
         // When the indicator clears before the saved reply arrives
         await act(async () => {
@@ -259,10 +254,10 @@ describe('ConciergeDraftContext', () => {
 
         // Then the draft finishes revealing without disappearing
         await waitFor(() => expect(result.current.isDraftPendingCompletion).toBe(false));
-        expect(getFirstMessageText(result.current.listData.at(0) ?? null)).toBe(COMPLETED_BODY_MARKDOWN);
+        expect(getFirstMessageText(result.current.listData.at(0) ?? null)).toBe('OK');
 
         // When Onyx delivers the saved reply
-        const savedAction = createReportAction(FINAL_RENDERED_HTML);
+        const savedAction = createReportAction(SHORT_FINAL_RENDERED_HTML);
         await act(async () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {[REPORT_ACTION_ID]: savedAction});
             await waitForBatchedUpdates();
@@ -287,180 +282,25 @@ describe('ConciergeDraftContext', () => {
         unmount();
     });
 
-    it('resumes pending completion after remount and applies the cached final HTML', async () => {
-        // Given a cached draft with pending completion
-        const visibleDraft = applyConciergeDraftEvent(null, createDraftEvent('H'), REPORT_ID, false);
+    it('resumes the cached reveal after remount and applies the cached final HTML', async () => {
+        // Given a cached draft that was still revealing the final HTML when the chat unmounted
+        const visibleDraft = applyConciergeDraftEvent(null, createDraftEvent({finalRenderedHTML: '<comment>Server</comment>'}), REPORT_ID);
         if (!visibleDraft) {
             throw new Error('Expected visible draft to be created');
         }
         setCachedDraft(REPORT_ID, {
             ...visibleDraft,
-            pusherTargetBodyMarkdown: TARGET_BODY_MARKDOWN,
-            pusherTargetSequence: 1,
-            pusherPendingCompletionEvent: createDraftEvent('', {
-                sequence: 2,
-                status: 'completed',
-                bodyMarkdown: undefined,
-                finalRenderedHTML: FINAL_RENDERED_HTML,
-            }),
+            pusherTargetEvent: createDraftEvent({sequence: 2, finalRenderedHTML: FINAL_RENDERED_HTML}),
         });
 
         // When the provider remounts
         const {result, unmount} = renderHook(() => useConciergeDraft(), {wrapper});
 
-        // Then the cached completion applies final HTML after pacing catches up
+        // Then the cached reveal finishes with the final HTML
         await waitFor(() => {
             expect(getCachedDraft(REPORT_ID)?.status).toBe('completed');
             expect(getFirstMessageText(result.current.draftReportAction)).toBe('Server final response');
         });
-        expect(getCachedDraft(REPORT_ID)?.pusherPendingCompletionEvent).toBeUndefined();
-
-        unmount();
-    });
-
-    it('does not apply completed final HTML until the paced Pusher target is fully visible', async () => {
-        let now = 1000;
-        jest.spyOn(Date, 'now').mockImplementation(() => now);
-        const {result, unmount} = renderHook(() => useConciergeDraft(), {wrapper});
-
-        await waitFor(() => {
-            expect(Pusher.subscribe).toHaveBeenCalledTimes(6);
-        });
-
-        // Given an active paced Pusher target
-        act(() => {
-            emitPusherEvent(Pusher.TYPE.CONCIERGE_DRAFT_UPDATED, createDraftEvent(TARGET_BODY_MARKDOWN));
-        });
-        expect(getFirstMessageText(result.current.draftReportAction)).toBe('H');
-
-        // When completion arrives before the visible body reaches the target
-        now += PUSHER_DRAFT_PACE_INTERVAL_MS;
-        act(() => {
-            emitPusherEvent(
-                Pusher.TYPE.CONCIERGE_DRAFT_COMPLETED,
-                createDraftEvent('', {
-                    sequence: 2,
-                    status: 'completed',
-                    bodyMarkdown: undefined,
-                    finalRenderedHTML: FINAL_RENDERED_HTML,
-                }),
-            );
-        });
-
-        // Then final HTML waits until the banked text is visible
-        expect(getFirstMessageText(result.current.draftReportAction)).toBe('He');
-        expect(getFirstMessageText(result.current.draftReportAction)).not.toBe('Server final response');
-        expect(result.current.isDraftPendingCompletion).toBe(true);
-
-        unmount();
-    });
-
-    it('catches up paced Pusher drafts from elapsed time when visibility returns', async () => {
-        let now = 1000;
-        jest.spyOn(Date, 'now').mockImplementation(() => now);
-        const {result, unmount} = renderHook(() => useConciergeDraft(), {wrapper});
-
-        await waitFor(() => {
-            expect(Pusher.subscribe).toHaveBeenCalledTimes(6);
-        });
-
-        act(() => {
-            emitPusherEvent(Pusher.TYPE.CONCIERGE_DRAFT_UPDATED, createDraftEvent(TARGET_BODY_MARKDOWN));
-        });
-        expect(getFirstMessageText(result.current.draftReportAction)).toBe('H');
-
-        act(() => {
-            triggerVisibilityChange(false);
-        });
-
-        now += 4 * PUSHER_DRAFT_PACE_INTERVAL_MS;
-        act(() => {
-            triggerVisibilityChange(true);
-        });
-
-        expect(getFirstMessageText(result.current.draftReportAction)).toBe('Hello');
-
-        act(() => {
-            emitPusherEvent(Pusher.TYPE.CONCIERGE_DRAFT_UPDATED, createDraftEvent(NEXT_BODY_MARKDOWN, {sequence: 2}));
-        });
-        expect(getFirstMessageText(result.current.draftReportAction)).toBe('HelloW');
-
-        now += PUSHER_DRAFT_PACE_INTERVAL_MS;
-        act(() => {
-            triggerVisibilityChange(true);
-        });
-
-        expect(getFirstMessageText(result.current.draftReportAction)).toBe('HelloWo');
-
-        unmount();
-    });
-
-    it('preserves elapsed catch-up across queued Pusher targets when visibility returns', async () => {
-        let now = 1000;
-        jest.spyOn(Date, 'now').mockImplementation(() => now);
-        const {result, unmount} = renderHook(() => useConciergeDraft(), {wrapper});
-
-        await waitFor(() => {
-            expect(Pusher.subscribe).toHaveBeenCalledTimes(6);
-        });
-
-        act(() => {
-            emitPusherEvent(Pusher.TYPE.CONCIERGE_DRAFT_UPDATED, createDraftEvent(TARGET_BODY_MARKDOWN));
-        });
-        expect(getFirstMessageText(result.current.draftReportAction)).toBe('H');
-
-        act(() => {
-            triggerVisibilityChange(false);
-        });
-        act(() => {
-            emitPusherEvent(Pusher.TYPE.CONCIERGE_DRAFT_UPDATED, createDraftEvent(NEXT_BODY_MARKDOWN, {sequence: 2}));
-        });
-
-        now += 9 * PUSHER_DRAFT_PACE_INTERVAL_MS;
-        act(() => {
-            triggerVisibilityChange(true);
-        });
-
-        expect(getFirstMessageText(result.current.draftReportAction)).toBe(NEXT_BODY_MARKDOWN);
-
-        unmount();
-    });
-
-    it('applies buffered completed Pusher drafts when visibility returns', async () => {
-        const {result, unmount} = renderHook(() => useConciergeDraft(), {wrapper});
-
-        await waitFor(() => {
-            expect(Pusher.subscribe).toHaveBeenCalledTimes(6);
-        });
-
-        act(() => {
-            triggerVisibilityChange(false);
-        });
-        act(() => {
-            emitPusherEvent(Pusher.TYPE.CONCIERGE_DRAFT_UPDATED, createDraftEvent(COMPLETED_BODY_MARKDOWN));
-        });
-        act(() => {
-            emitPusherEvent(
-                Pusher.TYPE.CONCIERGE_DRAFT_COMPLETED,
-                createDraftEvent('', {
-                    sequence: 2,
-                    status: 'completed',
-                    bodyMarkdown: undefined,
-                    finalRenderedHTML: FINAL_RENDERED_HTML,
-                }),
-            );
-        });
-
-        expect(getFirstMessageText(result.current.draftReportAction)).not.toBe('Server final response');
-        expect(result.current.isDraftPendingCompletion).toBe(true);
-
-        act(() => {
-            triggerVisibilityChange(true);
-        });
-
-        expect(getFirstMessageText(result.current.draftReportAction)).toBe('Server final response');
-        expect(result.current.isDraftPendingCompletion).toBe(false);
-        expect(getCachedDraft(REPORT_ID)?.pusherPendingCompletionEvent).toBeUndefined();
 
         unmount();
     });
@@ -477,9 +317,8 @@ describe('ConciergeDraftContext', () => {
             act(() => {
                 emitPusherEvent(
                     Pusher.TYPE.CONCIERGE_DRAFT_STARTED,
-                    createDraftEvent('', {
+                    createDraftEvent({
                         status: 'started',
-                        bodyMarkdown: undefined,
                         finalRenderedHTML: LONG_FINAL_RENDERED_HTML,
                     }),
                 );
@@ -502,6 +341,116 @@ describe('ConciergeDraftContext', () => {
         }
     });
 
+    it('catches up the HTML reveal from elapsed time when visibility returns', async () => {
+        // Given a long reply that is revealing while the tab is visible
+        let now = 1000;
+        jest.spyOn(Date, 'now').mockImplementation(() => now);
+        const {result, unmount} = renderHook(() => useConciergeDraft(), {wrapper});
+
+        await waitFor(() => {
+            expect(Pusher.subscribe).toHaveBeenCalledTimes(6);
+        });
+
+        act(() => {
+            emitPusherEvent(Pusher.TYPE.CONCIERGE_DRAFT_STARTED, createDraftEvent({status: 'started', finalRenderedHTML: LONG_FINAL_RENDERED_HTML}));
+        });
+        expect(getFirstMessageText(result.current.draftReportAction)).not.toBe(LONG_FINAL_RENDERED_TEXT);
+
+        // When the tab is hidden for longer than the reveal and then shown again
+        act(() => {
+            triggerVisibilityChange(false);
+        });
+        now += 16_000;
+        act(() => {
+            triggerVisibilityChange(true);
+        });
+
+        // Then the whole reply is shown at once instead of waiting for throttled timers
+        expect(getFirstMessageText(result.current.draftReportAction)).toBe(LONG_FINAL_RENDERED_TEXT);
+        expect(result.current.isDraftPendingCompletion).toBe(false);
+
+        unmount();
+    });
+
+    it('reveals the server HTML of a streamed draft update and completes it with the saved reply', async () => {
+        // Given a draft update that carries the HTML the server made for it next to its Markdown
+        const {result, unmount} = renderHook(() => ({state: useConciergeDraft(), actions: useConciergeDraftActions()}), {wrapper});
+
+        await waitFor(() => {
+            expect(Pusher.subscribe).toHaveBeenCalledTimes(6);
+        });
+
+        jest.useFakeTimers();
+        try {
+            // When the update arrives and its reveal runs to the end
+            act(() => {
+                emitPusherEvent(
+                    Pusher.TYPE.CONCIERGE_DRAFT_STARTED,
+                    createDraftEvent({
+                        status: 'started',
+                        bodyMarkdown: `## ${LONG_FINAL_RENDERED_TEXT}`,
+                        bodyHTML: LONG_FINAL_RENDERED_HTML,
+                    }),
+                );
+            });
+            act(() => {
+                jest.advanceTimersByTime(15_100);
+            });
+
+            // Then the draft shows the server HTML instead of the Markdown, and waits for the saved reply to complete
+            expect(getFirstMessageText(result.current.state.draftReportAction)).toBe(LONG_FINAL_RENDERED_TEXT);
+            expect(result.current.state.isDraftPendingCompletion).toBe(true);
+
+            // When the saved reply arrives with the same HTML
+            act(() => {
+                result.current.actions.revealDraftFromReportAction(createReportAction(LONG_FINAL_RENDERED_HTML));
+            });
+
+            // Then the draft completes without revealing the reply again
+            expect(getFirstMessageText(result.current.state.draftReportAction)).toBe(LONG_FINAL_RENDERED_TEXT);
+            expect(result.current.state.isDraftPendingCompletion).toBe(false);
+        } finally {
+            unmount();
+            jest.useRealTimers();
+        }
+    });
+
+    it('keeps revealing the next streamed update after one with entities finishes, and completes on a content-free completion', async () => {
+        // Given a streamed update with a character that the reveal stages serialize as an entity
+        const firstText = `It’s ${LONG_FINAL_RENDERED_TEXT}`;
+        const secondText = `${firstText} ${LONG_FINAL_RENDERED_TEXT}`;
+        const {result, unmount} = renderHook(() => useConciergeDraft(), {wrapper});
+        await waitFor(() => expect(Pusher.subscribe).toHaveBeenCalledTimes(6));
+        jest.useFakeTimers();
+
+        try {
+            act(() => emitPusherEvent(Pusher.TYPE.CONCIERGE_DRAFT_UPDATED, createDraftEvent({sequence: 1, bodyHTML: `<comment>${firstText}</comment>`})));
+            act(() => jest.advanceTimersByTime(15_100));
+            expect(getFirstMessageText(result.current.draftReportAction)).toBe(firstText);
+
+            // When the next update arrives after the first one is fully visible
+            act(() => emitPusherEvent(Pusher.TYPE.CONCIERGE_DRAFT_UPDATED, createDraftEvent({sequence: 2, bodyHTML: `<comment>${secondText}</comment>`})));
+            act(() => jest.advanceTimersByTime(80));
+
+            // Then it reveals from where the first update ended, instead of showing everything at once
+            expect(getFirstMessageText(result.current.draftReportAction)).not.toBe(secondText);
+            expect(getFirstMessageText(result.current.draftReportAction)).toContain(firstText);
+
+            // When the reveal finishes and the server then sends a content-free completion
+            act(() => jest.advanceTimersByTime(15_100));
+            expect(result.current.isDraftPendingCompletion).toBe(true);
+            act(() => emitPusherEvent(Pusher.TYPE.CONCIERGE_DRAFT_COMPLETED, createDraftEvent({sequence: 3, status: 'completed'})));
+
+            // Then the draft completes without waiting for the saved reply, and the completion is cached for a remount
+            expect(result.current.isDraftPendingCompletion).toBe(false);
+            expect(getFirstMessageText(result.current.draftReportAction)).toBe(secondText);
+            expect(getCachedDraft(REPORT_ID)?.pusherTerminalEvent?.sequence).toBe(3);
+        } finally {
+            unmount();
+            jest.useRealTimers();
+        }
+    });
+
     it('reveals short finalRenderedHTML-only Pusher events immediately', async () => {
         const {result, unmount} = renderHook(() => useConciergeDraft(), {wrapper});
 
@@ -512,9 +461,8 @@ describe('ConciergeDraftContext', () => {
         act(() => {
             emitPusherEvent(
                 Pusher.TYPE.CONCIERGE_DRAFT_STARTED,
-                createDraftEvent('', {
+                createDraftEvent({
                     status: 'started',
-                    bodyMarkdown: undefined,
                     finalRenderedHTML: SHORT_FINAL_RENDERED_HTML,
                 }),
             );
@@ -526,71 +474,23 @@ describe('ConciergeDraftContext', () => {
         unmount();
     });
 
-    it('paces bodyMarkdown from a completed Pusher event before applying final HTML', async () => {
+    it('does not show a draft from events without HTML', async () => {
+        // Given a mounted draft provider
         const {result, unmount} = renderHook(() => useConciergeDraft(), {wrapper});
 
         await waitFor(() => {
             expect(Pusher.subscribe).toHaveBeenCalledTimes(6);
         });
 
-        // Given an in-progress Pusher target
+        // When draft events arrive with Markdown only
         act(() => {
-            emitPusherEvent(Pusher.TYPE.CONCIERGE_DRAFT_UPDATED, createDraftEvent(TARGET_BODY_MARKDOWN));
-        });
-        expect(getFirstMessageText(result.current.draftReportAction)).toBe('H');
-
-        // When completion includes final markdown and server HTML
-        act(() => {
-            emitPusherEvent(
-                Pusher.TYPE.CONCIERGE_DRAFT_COMPLETED,
-                createDraftEvent(COMPLETED_BODY_MARKDOWN, {
-                    sequence: 2,
-                    status: 'completed',
-                    finalRenderedHTML: FINAL_RENDERED_HTML,
-                }),
-            );
+            emitPusherEvent(Pusher.TYPE.CONCIERGE_DRAFT_STARTED, createDraftEvent({status: 'started', bodyMarkdown: 'Hello'}));
+            emitPusherEvent(Pusher.TYPE.CONCIERGE_DRAFT_EVENTS, {events: [createDraftEvent({sequence: 2, bodyMarkdown: 'Hello world'})]});
         });
 
-        // Then the completed markdown is held as the next Pusher target and final HTML waits for pacing
-        expect(getFirstMessageText(result.current.draftReportAction)).not.toBe('Server final response');
-        expect(getCachedDraft(REPORT_ID)?.pusherQueuedTargetEvents?.at(0)?.bodyMarkdown).toBe(COMPLETED_BODY_MARKDOWN);
-        expect(result.current.isDraftPendingCompletion).toBe(true);
-
-        await waitFor(() => {
-            expect(getCachedDraft(REPORT_ID)?.status).toBe('completed');
-            expect(getFirstMessageText(result.current.draftReportAction)).toBe('Server final response');
-            expect(result.current.isDraftPendingCompletion).toBe(false);
-        });
-
-        unmount();
-    });
-
-    it('renders bodyMarkdown from a completed Pusher event without final HTML', async () => {
-        // Given a mounted draft provider with no prior Pusher target
-        const {result, unmount} = renderHook(() => useConciergeDraft(), {wrapper});
-
-        await waitFor(() => {
-            expect(Pusher.subscribe).toHaveBeenCalledTimes(6);
-        });
-
-        // When completion arrives with markdown only
-        act(() => {
-            emitPusherEvent(
-                Pusher.TYPE.CONCIERGE_DRAFT_COMPLETED,
-                createDraftEvent(TARGET_BODY_MARKDOWN, {
-                    status: 'completed',
-                }),
-            );
-        });
-
-        expect(getFirstMessageText(result.current.draftReportAction)).toBe('H');
-        expect(result.current.isDraftPendingCompletion).toBe(true);
-
-        // Then the completed markdown becomes fully visible
-        await waitFor(() => {
-            expect(getCachedDraft(REPORT_ID)?.status).toBe('completed');
-            expect(getFirstMessageText(result.current.draftReportAction)).toBe(TARGET_BODY_MARKDOWN);
-        });
+        // Then no draft is shown, so the saved reply appears on its own
+        expect(result.current.draftReportAction).toBeNull();
+        expect(getCachedDraft(REPORT_ID)).toBeNull();
 
         unmount();
     });
@@ -605,10 +505,9 @@ describe('ConciergeDraftContext', () => {
         act(() => {
             emitPusherEvent(
                 Pusher.TYPE.CONCIERGE_DRAFT_COMPLETED,
-                createDraftEvent('', {
+                createDraftEvent({
                     sequence: 356,
                     status: 'completed',
-                    bodyMarkdown: undefined,
                     finalRenderedHTML: undefined,
                 }),
             );
@@ -616,7 +515,7 @@ describe('ConciergeDraftContext', () => {
         expect(result.current.draftReportAction).toBeNull();
 
         act(() => {
-            emitPusherEvent(Pusher.TYPE.CONCIERGE_DRAFT_STARTED, createDraftEvent('Here', {sequence: 1, status: 'started'}));
+            emitPusherEvent(Pusher.TYPE.CONCIERGE_DRAFT_STARTED, createDraftEvent({sequence: 1, status: 'started', bodyHTML: '<comment>Here</comment>'}));
         });
 
         expect(result.current.draftReportAction).toBeNull();
@@ -635,13 +534,13 @@ describe('ConciergeDraftContext', () => {
         await waitFor(() => expect(Pusher.subscribe).toHaveBeenCalledTimes(6));
 
         // When the ending arrives and the user reopens the chat before the delayed start.
-        const ending = createDraftEvent('', {streamSessionID, sequence: 2, status, bodyMarkdown: undefined});
+        const ending = createDraftEvent({streamSessionID, sequence: 2, status});
         act(() => emitPusherEvent(eventType, eventType === Pusher.TYPE.CONCIERGE_DRAFT_EVENTS ? {events: [ending]} : ending));
         initialHook.unmount();
         getMockPusherSubscribe().mockClear();
         const {result, unmount} = renderHook(() => useConciergeDraft(), {wrapper});
         await waitFor(() => expect(Pusher.subscribe).toHaveBeenCalledTimes(6));
-        act(() => emitPusherEvent(Pusher.TYPE.CONCIERGE_DRAFT_EVENTS, {events: [createDraftEvent('Late draft', {streamSessionID, status: 'started'})]}));
+        act(() => emitPusherEvent(Pusher.TYPE.CONCIERGE_DRAFT_EVENTS, {events: [createDraftEvent({streamSessionID, status: 'started', bodyHTML: '<comment>Late draft</comment>'})]}));
 
         // Then the draft stays hidden.
         expect(result.current.draftReportAction).toBeNull();
@@ -664,13 +563,13 @@ describe('ConciergeDraftContext', () => {
                 }
             });
         };
-        const start = createDraftEvent('Draft', {streamSessionID, status: 'started'});
+        const start = createDraftEvent({streamSessionID, status: 'started', bodyHTML: '<comment>Draft</comment>'});
         emitToBothViews(start);
         expect(firstView.result.current.draftReportAction).toBeTruthy();
         expect(secondView.result.current.draftReportAction).toBeTruthy();
 
         // When both subscribers receive the same clear event.
-        const ending = createDraftEvent('', {streamSessionID, sequence: 2, status: 'cleared', bodyMarkdown: undefined});
+        const ending = createDraftEvent({streamSessionID, sequence: 2, status: 'cleared'});
         emitToBothViews(ending);
 
         // Then both views retire the draft.
@@ -680,7 +579,8 @@ describe('ConciergeDraftContext', () => {
         secondView.unmount();
     });
 
-    it('ignores delayed lower-sequence chunks after an active body draft receives a content-free completion', async () => {
+    it('ignores delayed lower-sequence chunks after an active draft receives a content-free completion', async () => {
+        // Given a draft that is revealing a streamed update
         const {result, unmount} = renderHook(() => useConciergeDraft(), {wrapper});
 
         await waitFor(() => {
@@ -688,35 +588,40 @@ describe('ConciergeDraftContext', () => {
         });
 
         act(() => {
-            emitPusherEvent(Pusher.TYPE.CONCIERGE_DRAFT_UPDATED, createDraftEvent('Here', {sequence: 1}));
+            emitPusherEvent(Pusher.TYPE.CONCIERGE_DRAFT_UPDATED, createDraftEvent({sequence: 1, bodyHTML: '<comment>Here</comment>'}));
         });
-        expect(getFirstMessageText(result.current.draftReportAction)).toBe('H');
+        expect(result.current.draftReportAction).not.toBeNull();
+
+        // When a content-free completion arrives, followed by an older chunk
 
         act(() => {
             emitPusherEvent(
                 Pusher.TYPE.CONCIERGE_DRAFT_COMPLETED,
-                createDraftEvent('', {
+                createDraftEvent({
                     sequence: 3,
                     status: 'completed',
-                    bodyMarkdown: undefined,
                     finalRenderedHTML: undefined,
                 }),
             );
         });
 
-        expect(getCachedDraft(REPORT_ID)?.pusherTerminalEvent?.sequence).toBe(3);
-
-        act(() => {
-            emitPusherEvent(Pusher.TYPE.CONCIERGE_DRAFT_UPDATED, createDraftEvent('Wrong delayed chunk', {sequence: 2}));
+        await waitFor(() => {
+            expect(getCachedDraft(REPORT_ID)?.pusherTerminalEvent?.sequence).toBe(3);
         });
 
+        act(() => {
+            emitPusherEvent(Pusher.TYPE.CONCIERGE_DRAFT_UPDATED, createDraftEvent({sequence: 2, bodyHTML: '<comment>Wrong delayed chunk</comment>'}));
+        });
+
+        // Then the older chunk is ignored
         expect(getFirstMessageText(result.current.draftReportAction)).not.toBe('Wrong delayed chunk');
-        expect(getCachedDraft(REPORT_ID)?.pusherTargetBodyMarkdown).toBe('Here');
+        expect(getCachedDraft(REPORT_ID)?.pusherTargetEvent?.finalRenderedHTML).toBe('<comment>Here</comment>');
 
         unmount();
     });
 
     it('ignores delayed lower-sequence chunks after a batched content-free completion', async () => {
+        // Given a batch with a streamed update and a content-free completion
         const {result, unmount} = renderHook(() => useConciergeDraft(), {wrapper});
 
         await waitFor(() => {
@@ -726,33 +631,34 @@ describe('ConciergeDraftContext', () => {
         act(() => {
             emitPusherEvent(Pusher.TYPE.CONCIERGE_DRAFT_EVENTS, {
                 events: [
-                    createDraftEvent('Here', {sequence: 1, status: 'started'}),
-                    createDraftEvent('', {
+                    createDraftEvent({sequence: 1, status: 'started', bodyHTML: '<comment>Here</comment>'}),
+                    createDraftEvent({
                         sequence: 3,
                         status: 'completed',
-                        bodyMarkdown: undefined,
                         finalRenderedHTML: undefined,
                     }),
                 ],
             });
         });
 
-        expect(getFirstMessageText(result.current.draftReportAction)).toBe('H');
+        expect(result.current.draftReportAction).not.toBeNull();
         expect(getCachedDraft(REPORT_ID)?.pusherTerminalEvent?.sequence).toBe(3);
 
+        // When an older chunk arrives late
         act(() => {
-            emitPusherEvent(Pusher.TYPE.CONCIERGE_DRAFT_UPDATED, createDraftEvent('Wrong delayed chunk', {sequence: 2}));
+            emitPusherEvent(Pusher.TYPE.CONCIERGE_DRAFT_UPDATED, createDraftEvent({sequence: 2, bodyHTML: '<comment>Wrong delayed chunk</comment>'}));
         });
 
+        // Then it is ignored
         expect(getFirstMessageText(result.current.draftReportAction)).not.toBe('Wrong delayed chunk');
-        expect(getCachedDraft(REPORT_ID)?.pusherTargetBodyMarkdown).toBe('Here');
+        expect(getCachedDraft(REPORT_ID)?.pusherTargetEvent?.finalRenderedHTML).toBe('<comment>Here</comment>');
 
         unmount();
     });
 
     it.each(['missing', 'content-free'])('reveals a matching persisted report action with a %s completion event', async (completionEvent) => {
-        // Given a paced draft containing literal text that only the server can render
-        const bodyMarkdown = 'Here &lt;client team&gt;';
+        // Given a streamed draft whose saved reply differs from it
+        const bodyHTML = '<comment>Draft &lt;client team&gt;</comment>';
         const finalText = `${CANONICAL_FINAL_TEXT} <client team>`;
         const finalRenderedHTML = `<comment>${CANONICAL_FINAL_TEXT} &lt;client team&gt;</comment>`;
         const {result, unmount} = renderHook(
@@ -770,29 +676,21 @@ describe('ConciergeDraftContext', () => {
             jest.useFakeTimers();
 
             act(() => {
-                emitPusherEvent(Pusher.TYPE.CONCIERGE_DRAFT_UPDATED, createDraftEvent(bodyMarkdown));
+                emitPusherEvent(Pusher.TYPE.CONCIERGE_DRAFT_UPDATED, createDraftEvent({bodyHTML}));
             });
-            expect(getFirstMessageText(result.current.state.draftReportAction)).toBe('H');
-
             act(() => {
                 jest.advanceTimersByTime(100);
             });
-            expect(getFirstMessageText(result.current.state.draftReportAction)).toBe('Here ');
-            expect(getCachedDraft(REPORT_ID)?.pusherTargetBodyMarkdown).toBe(bodyMarkdown);
-            const visibleSourceOffset = getCachedDraft(REPORT_ID)?.pusherVisibleSourceOffset;
-            expect(visibleSourceOffset).toBeGreaterThan('Here &'.length);
-            expect(getCachedDraft(REPORT_ID)?.bodyMarkdown).toBe(bodyMarkdown.slice(0, visibleSourceOffset));
-            expect(getCachedDraft(REPORT_ID)?.pusherVisibleSourceMarkdown).toBe(bodyMarkdown.slice(0, visibleSourceOffset));
+            expect(getCachedDraft(REPORT_ID)?.pusherTargetEvent?.finalRenderedHTML).toBe(bodyHTML);
 
             // When completion is missing or has no content, the saved action supplies the final HTML
             if (completionEvent === 'content-free') {
                 act(() => {
                     emitPusherEvent(
                         Pusher.TYPE.CONCIERGE_DRAFT_COMPLETED,
-                        createDraftEvent('', {
+                        createDraftEvent({
                             sequence: 356,
                             status: 'completed',
-                            bodyMarkdown: undefined,
                             finalRenderedHTML: undefined,
                         }),
                     );
@@ -806,19 +704,11 @@ describe('ConciergeDraftContext', () => {
                 result.current.actions.revealDraftFromReportAction(createReportAction(finalRenderedHTML));
             });
 
-            expect(getFirstMessageText(result.current.state.draftReportAction)).not.toBe(finalText);
-
-            act(() => {
-                jest.advanceTimersByTime(2_000);
-            });
-
-            // Then the complete literal text replaces the prefix in the same action
-            await waitFor(() => {
-                expect(getFirstMessageText(result.current.state.draftReportAction)).toBe(finalText);
-                expect(getReportActionHtml(result.current.state.draftReportAction)).toBe(finalRenderedHTML);
-                expect(result.current.state.draftReportAction?.reportActionID).toBe(REPORT_ACTION_ID);
-                expect(result.current.state.isDraftPendingCompletion).toBe(false);
-            });
+            // Then the saved reply replaces the draft at once in the same action
+            expect(getFirstMessageText(result.current.state.draftReportAction)).toBe(finalText);
+            expect(getReportActionHtml(result.current.state.draftReportAction)).toBe(finalRenderedHTML);
+            expect(result.current.state.draftReportAction?.reportActionID).toBe(REPORT_ACTION_ID);
+            expect(result.current.state.isDraftPendingCompletion).toBe(false);
         } finally {
             unmount();
             jest.useRealTimers();
@@ -842,8 +732,8 @@ describe('ConciergeDraftContext', () => {
             jest.useFakeTimers();
 
             act(() => {
-                emitPusherEvent(Pusher.TYPE.CONCIERGE_DRAFT_UPDATED, createDraftEvent('OK'));
-                jest.advanceTimersByTime(100);
+                emitPusherEvent(Pusher.TYPE.CONCIERGE_DRAFT_UPDATED, createDraftEvent({bodyHTML: SHORT_FINAL_RENDERED_HTML}));
+                jest.advanceTimersByTime(1_000);
             });
 
             expect(getFirstMessageText(result.current.state.draftReportAction)).toBe('OK');
@@ -864,23 +754,28 @@ describe('ConciergeDraftContext', () => {
     });
 
     it('applies ordered batched Pusher draft events', async () => {
+        // Given a mounted draft provider
         const {result, unmount} = renderHook(() => useConciergeDraft(), {wrapper});
 
         await waitFor(() => {
             expect(Pusher.subscribe).toHaveBeenCalledTimes(6);
         });
 
+        // When a batch with two ordered updates arrives
         act(() => {
             emitPusherEvent(Pusher.TYPE.CONCIERGE_DRAFT_EVENTS, {
-                events: [createDraftEvent('H', {sequence: 1, status: 'started'}), createDraftEvent(TARGET_BODY_MARKDOWN, {sequence: 2, status: 'updated'})],
+                events: [
+                    createDraftEvent({sequence: 1, status: 'started', bodyHTML: '<comment>H</comment>'}),
+                    createDraftEvent({sequence: 2, status: 'updated', bodyHTML: '<comment>Hello</comment>'}),
+                ],
             });
         });
 
-        expect(getFirstMessageText(result.current.draftReportAction)).toBe('H');
-
+        // Then the draft reveals the newest update in the batch
+        expect(result.current.draftReportAction).not.toBeNull();
         await waitFor(() => {
-            expect(getCachedDraft(REPORT_ID)?.pusherTargetBodyMarkdown).toBe(TARGET_BODY_MARKDOWN);
-            expect(getCachedDraft(REPORT_ID)?.pusherTargetSequence).toBe(2);
+            expect(getCachedDraft(REPORT_ID)?.pusherTargetEvent?.finalRenderedHTML).toBe('<comment>Hello</comment>');
+            expect(getCachedDraft(REPORT_ID)?.pusherTargetEvent?.sequence).toBe(2);
         });
 
         unmount();
@@ -896,9 +791,8 @@ describe('ConciergeDraftContext', () => {
         act(() => {
             emitPusherEvent(Pusher.TYPE.CONCIERGE_DRAFT_EVENTS, {
                 events: [
-                    createDraftEvent('', {
+                    createDraftEvent({
                         status: 'started',
-                        bodyMarkdown: undefined,
                         finalRenderedHTML: SHORT_FINAL_RENDERED_HTML,
                     }),
                 ],
@@ -920,7 +814,7 @@ describe('ConciergeDraftContext', () => {
 
         try {
             // When the reply finishes revealing, its HTML must match the saved action so the list can retire the draft.
-            act(() => emitPusherEvent(Pusher.TYPE.CONCIERGE_DRAFT_STARTED, createDraftEvent('', {status: 'started', bodyMarkdown: undefined, finalRenderedHTML: html})));
+            act(() => emitPusherEvent(Pusher.TYPE.CONCIERGE_DRAFT_STARTED, createDraftEvent({status: 'started', finalRenderedHTML: html})));
             act(() => jest.advanceTimersByTime(15_100));
 
             // Then completion retains the exact server HTML, including its original serialization.
@@ -942,7 +836,7 @@ describe('ConciergeDraftContext', () => {
 
         try {
             // When the answer is still revealing, its buttons must not expose partially revealed responses.
-            act(() => emitPusherEvent(Pusher.TYPE.CONCIERGE_DRAFT_STARTED, createDraftEvent('', {status: 'started', bodyMarkdown: undefined, finalRenderedHTML: html})));
+            act(() => emitPusherEvent(Pusher.TYPE.CONCIERGE_DRAFT_STARTED, createDraftEvent({status: 'started', finalRenderedHTML: html})));
             act(() => jest.advanceTimersByTime(8_000));
 
             // Then only the answer body is revealed until the full message can be displayed.
@@ -964,13 +858,11 @@ describe('ConciergeDraftContext', () => {
             REPORT_ID,
             applyConciergeDraftEvent(
                 null,
-                createDraftEvent('', {
+                createDraftEvent({
                     status: 'completed',
-                    bodyMarkdown: undefined,
                     finalRenderedHTML: html.replace('<br/>', '<br>'),
                 }),
                 REPORT_ID,
-                false,
             ),
         );
         const {result, unmount} = renderHook(() => ({state: useConciergeDraft(), actions: useConciergeDraftActions()}), {wrapper});
@@ -988,7 +880,7 @@ describe('ConciergeDraftContext', () => {
             expect(getCachedDraft(REPORT_ID)).toBeNull();
 
             // Delayed updates cannot recreate the cleared draft, through either subscription path.
-            const lateEvent = createDraftEvent('Old answer', {sequence: 2});
+            const lateEvent = createDraftEvent({sequence: 2, bodyHTML: '<comment>Old answer</comment>'});
             act(() => emitPusherEvent(Pusher.TYPE.CONCIERGE_DRAFT_UPDATED, lateEvent));
             expect(result.current.state.draftReportAction).toBeNull();
             act(() => emitPusherEvent(Pusher.TYPE.CONCIERGE_DRAFT_EVENTS, {events: [lateEvent]}));
@@ -999,8 +891,9 @@ describe('ConciergeDraftContext', () => {
             act(() =>
                 emitPusherEvent(
                     Pusher.TYPE.CONCIERGE_DRAFT_STARTED,
-                    createDraftEvent('New answer', {
+                    createDraftEvent({
                         status: 'started',
+                        bodyHTML: '<comment>New answer</comment>',
                         reportActionID: '789',
                         streamSessionID: 'next-stream',
                     }),
@@ -1023,8 +916,7 @@ describe('ConciergeDraftContext', () => {
         try {
             act(() =>
                 result.current.actions.dispatchLocalDraftEvent(
-                    createDraftEvent('', {
-                        bodyMarkdown: undefined,
+                    createDraftEvent({
                         finalRenderedHTML: LONG_FINAL_RENDERED_HTML,
                     }),
                 ),
