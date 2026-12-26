@@ -14,7 +14,13 @@ type UseFlatListHandleProps<T> = {
 };
 
 function useFlatListHandle<T>({ref, listRef, setCurrentDataId, remainingItemsToDisplay = 0, onScrollToIndexFailed}: UseFlatListHandleProps<T>) {
-    useImperativeHandle(ref, () => {
+    useImperativeHandle<RNFlatList<T> | null, RNFlatList<T> | null>(ref, () => {
+        // Both platform wrappers always render the list, and React attaches the list's ref before this parent's layout effect runs, so it is mounted here.
+        const mountedList = listRef.current;
+        if (!mountedList) {
+            return null;
+        }
+
         // If we're trying to scroll at the start of the list we need to make sure to
         // render all items.
         const scrollToOffsetFn: RNFlatList['scrollToOffset'] = (params) => {
@@ -52,25 +58,22 @@ function useFlatListHandle<T>({ref, listRef, setCurrentDataId, remainingItemsToD
             }
         };
 
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the Proxy reads every other key from the list mounted at call time, which the type of its empty target cannot express
-        return new Proxy(
-            {},
-            {
-                get: (_target, prop): unknown => {
-                    if (prop === 'scrollToOffset') {
-                        return scrollToOffsetFn;
-                    }
-                    if (prop === 'scrollToEnd') {
-                        return scrollToEndFn;
-                    }
-                    if (prop === 'scrollToIndex') {
-                        return scrollToIndexFn;
-                    }
-                    const list = listRef.current;
-                    return list ? Reflect.get(list, prop) : undefined;
-                },
+        // The handle is the mounted list with its three scroll methods replaced, so it keeps the list's type.
+        return new Proxy(mountedList, {
+            get: (_target, prop): unknown => {
+                if (prop === 'scrollToOffset') {
+                    return scrollToOffsetFn;
+                }
+                if (prop === 'scrollToEnd') {
+                    return scrollToEndFn;
+                }
+                if (prop === 'scrollToIndex') {
+                    return scrollToIndexFn;
+                }
+                const list = listRef.current;
+                return list ? Reflect.get(list, prop) : undefined;
             },
-        ) as RNFlatList;
+        });
     });
 }
 
