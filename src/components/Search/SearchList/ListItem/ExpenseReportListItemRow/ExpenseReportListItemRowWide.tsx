@@ -195,6 +195,14 @@ function ExpenseReportListItemRowWide({
                 />
             </View>
         ),
+        [CONST.SEARCH.TABLE_COLUMNS.APPROVAL_TYPE]: (
+            <View style={[getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.APPROVAL_TYPE)]}>
+                <TextCell
+                    text={item.formattedApprovalType ?? ''}
+                    isLargeScreenWidth
+                />
+            </View>
+        ),
         [CONST.SEARCH.TABLE_COLUMNS.DECLINED]: (
             <View style={[getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.DECLINED)]}>
                 <YesNoCell value={!!item.declined} />

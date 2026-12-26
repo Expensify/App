@@ -11826,6 +11826,13 @@ ${reportName}`,
                 [CONST.SEARCH.TRAVEL_PLATFORM.PERK]: 'Perk',
                 [CONST.SEARCH.TRAVEL_PLATFORM.OTHER]: '其他',
             },
+            approvalType: {
+                label: 'Approval type',
+                [CONST.SEARCH.APPROVAL_TYPE.INDEPENDENT]: 'Independent',
+                [CONST.SEARCH.APPROVAL_TYPE.SELF]: 'Self',
+                [CONST.SEARCH.APPROVAL_TYPE.AUTOMATIC]: 'Automatic',
+                [CONST.SEARCH.APPROVAL_TYPE.NONE]: 'None',
+            },
         },
         display: {
             label: '显示',

@@ -220,6 +220,7 @@ const VALID_IS_TYPES = new Set<string>(Object.values(CONST.SEARCH.IS_VALUES));
 const VALID_WITHDRAWAL_TYPES = new Set<string>(Object.values(CONST.SEARCH.WITHDRAWAL_TYPE));
 const VALID_WITHDRAWAL_STATUSES = new Set<string>(Object.values(CONST.SEARCH.SETTLEMENT_STATUS));
 const VALID_PAID_STATUSES = new Set<string>(Object.values(CONST.SEARCH.PAID_STATUS));
+const VALID_APPROVAL_TYPES = new Set<string>(Object.values(CONST.SEARCH.APPROVAL_TYPE));
 const VALID_FOOTER_COUNTS = new Set<string>(Object.values(CONST.SEARCH.FOOTER_COUNT));
 const VALID_FOOTER_TOTALS = new Set<string>(Object.values(CONST.SEARCH.FOOTER_TOTAL));
 const FOOTER_FILTER_KEYS = new Set<SearchFilterKey>([
@@ -234,6 +235,7 @@ const WORKFLOW_FILTER_KEYS = new Set<SearchFilterKey>([
     CONST.SEARCH.SYNTAX_FILTER_KEYS.ANY_SUBMISSION,
     CONST.SEARCH.SYNTAX_FILTER_KEYS.SUBMITTED,
     CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVED,
+    CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVAL_TYPE,
     CONST.SEARCH.SYNTAX_FILTER_KEYS.DECLINED_UNRESOLVED,
     CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED,
 ]);
@@ -989,11 +991,10 @@ function getPositiveHasFilterValues(queryJSON: SearchQueryJSON | undefined): Has
 }
 
 /**
- * Whether the query's results depend on report state that only report actions reveal, so adding a workflow action
- * must refetch it: grouping by approver or violation, an `approver:`, `anyApproval:`, `submitted:`, `approved:`, `declinedUnresolved:` or `exportFailed:` filter,
- * or a `submitted-violation` or `approved-violation` filter. Violation groups count the violations saved when a report is
- * submitted or approved, so those actions change them even with no `has:` filter. Negated filters count too, because
- * submitting or approving a report moves its expenses out of a `-has:submitted-violation` or `-has:approved-violation` search.
+ * Whether the query's results depend on report state that only report actions reveal, so adding a workflow action must refetch it: grouping by
+ * approver or violation, a filter in WORKFLOW_FILTER_KEYS, or a `submitted-violation` or `approved-violation` filter. Violation groups count the
+ * violations saved when a report is submitted or approved, so those actions change them even with no `has:` filter. Negated filters count too,
+ * because submitting or approving a report moves its expenses out of a `-has:submitted-violation` or `-has:approved-violation` search.
  */
 function shouldRefetchSearchOnReportActionChange(queryJSON: SearchQueryJSON): boolean {
     return (
@@ -1968,7 +1969,8 @@ function buildQueryStringFromFilterFormValues(filterValues: Partial<SearchAdvanc
                     filterKey === FILTER_KEYS.COLUMNS ||
                     filterKey === FILTER_KEYS.STATUS ||
                     filterKey === FILTER_KEYS.WITHDRAWAL_STATUS ||
-                    filterKey === FILTER_KEYS.PAID_STATUS) &&
+                    filterKey === FILTER_KEYS.PAID_STATUS ||
+                    filterKey === FILTER_KEYS.APPROVAL_TYPE) &&
                 Array.isArray(filterValue) &&
                 filterValue.length > 0
             ) {
@@ -2381,12 +2383,10 @@ function buildFilterFormValuesFromQuery(
             );
         }
         if (filterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.PAID_STATUS) {
-            const paidStatusValues = filterValues.filter((paidStatus): paidStatus is ValueOf<typeof CONST.SEARCH.PAID_STATUS> => VALID_PAID_STATUSES.has(paidStatus));
-            if (isNegated) {
-                filtersForm[FILTER_KEYS.PAID_STATUS_NOT] = paidStatusValues;
-            } else {
-                filtersForm[FILTER_KEYS.PAID_STATUS] = paidStatusValues;
-            }
+            filtersForm[addNegation(filterKey, isNegated)] = filterValues.filter((status): status is ValueOf<typeof CONST.SEARCH.PAID_STATUS> => VALID_PAID_STATUSES.has(status));
+        }
+        if (filterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVAL_TYPE) {
+            filtersForm[addNegation(filterKey, isNegated)] = filterValues.filter((type): type is ValueOf<typeof CONST.SEARCH.APPROVAL_TYPE> => VALID_APPROVAL_TYPES.has(type));
         }
         if (filterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.CARD_ID) {
             filtersForm[addNegation(filterKey, isNegated)] = filterValues.filter((card) => cardList?.[card]);

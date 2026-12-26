@@ -242,6 +242,7 @@ type SearchDatePreset = ValueOf<typeof CONST.SEARCH.DATE_PRESETS>;
 type SearchWithdrawalType = ValueOf<typeof CONST.SEARCH.WITHDRAWAL_TYPE>;
 type SearchWithdrawalStatus = Array<ValueOf<typeof CONST.SEARCH.SETTLEMENT_STATUS>>;
 type SearchPaidStatus = Array<ValueOf<typeof CONST.SEARCH.PAID_STATUS>>;
+type SearchApprovalType = Array<ValueOf<typeof CONST.SEARCH.APPROVAL_TYPE>>;
 type SyntaxFilterKey = ValueOf<typeof CONST.SEARCH.SYNTAX_FILTER_KEYS>;
 
 type SearchCustomColumnIds =
@@ -677,6 +678,7 @@ export type {
     SearchWithdrawalType,
     SearchWithdrawalStatus,
     SearchPaidStatus,
+    SearchApprovalType,
     SelectedReports,
     SearchTextFilterKeys,
     BankAccountMenuItem,

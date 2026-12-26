@@ -98,6 +98,7 @@ const TRANSACTION_STATUS_FRIENDLY_VALUES = Object.values(CONST.SEARCH.TRANSACTIO
 const WITHDRAWAL_TYPE_VALUES = Object.values(CONST.SEARCH.WITHDRAWAL_TYPE);
 const WITHDRAWAL_STATUS_VALUES = Object.values(CONST.SEARCH.SETTLEMENT_STATUS);
 const PAID_STATUS_VALUES = Object.values(CONST.SEARCH.PAID_STATUS);
+const APPROVAL_TYPE_VALUES = Object.values(CONST.SEARCH.APPROVAL_TYPE);
 const BOOLEAN_VALUES = Object.values(CONST.SEARCH.BOOLEAN);
 const ACTION_FILTER_VALUES = Object.values(CONST.SEARCH.ACTION_FILTERS);
 const IS_VALUES_LIST = Object.values(CONST.SEARCH.IS_VALUES);
@@ -586,6 +587,15 @@ function useAutocompleteSuggestions({
             return filteredPaidStatuses.map((paidStatus) => ({
                 filterKey: CONST.SEARCH.SEARCH_USER_FRIENDLY_KEYS.PAID_STATUS,
                 text: paidStatus,
+            }));
+        }
+        case CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVAL_TYPE: {
+            const searchValue = autocompleteValue.toLowerCase();
+            const filteredApprovalTypes = APPROVAL_TYPE_VALUES.filter((approvalType) => approvalType.includes(searchValue) && !alreadyAutocompletedKeys.has(approvalType)).sort();
+
+            return filteredApprovalTypes.map((approvalType) => ({
+                filterKey: CONST.SEARCH.SEARCH_USER_FRIENDLY_KEYS.APPROVAL_TYPE,
+                text: approvalType,
             }));
         }
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.FEED: {

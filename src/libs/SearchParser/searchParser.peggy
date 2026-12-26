@@ -351,6 +351,7 @@ key "key"
       / withdrawalType
       / withdrawalStatus
       / paidStatus
+      / approvalType
       / withdrawalID
       / submitted
       / anyApproval

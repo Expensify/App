@@ -53,6 +53,7 @@ import type {
     SearchFooterTotal,
     SearchGroupBy,
     SearchPaidStatus,
+    SearchApprovalType,
     SearchQueryJSON,
     SearchQueryString,
     SearchSortBy,
@@ -3302,6 +3303,8 @@ function getReportSections({
 
                 const formattedStatus = getReportStatusTranslation({stateNum: reportItem.stateNum, statusNum: reportItem.statusNum, translate});
                 const formattedPaidStatus = getReportStatusTooltipTranslation({stateNum: reportItem.stateNum, statusNum: reportItem.statusNum, translate});
+                const {approvalType} = data[key];
+                const formattedApprovalType = approvalType ? translate(`search.filters.approvalType.${approvalType}`) : '';
                 const policy = getPolicyFromKey(data, reportItem);
 
                 const shouldShowStatusAsPending = !!isOffline && reportItem?.pendingFields?.nextStep === CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE;
@@ -3353,6 +3356,7 @@ function getReportSections({
                     formattedTo,
                     formattedStatus,
                     formattedPaidStatus,
+                    formattedApprovalType,
                     transactions,
                     shouldShowStatusAsPending,
                     ...(reportPendingAction ? {pendingAction: reportPendingAction} : {}),
@@ -5121,6 +5125,15 @@ function getSortedReportData(
         });
     }
 
+    if (sortBy === CONST.SEARCH.TABLE_COLUMNS.APPROVAL_TYPE) {
+        return data.sort((a, b) => {
+            // Ranked by the stored value to match the backend, with reports that have no approvals first.
+            const aValue = a.approvalType ?? '';
+            const bValue = b.approvalType ?? '';
+            return compareValues(aValue, bValue, sortOrder, sortBy, localeCompare);
+        });
+    }
+
     if (sortBy === CONST.SEARCH.TABLE_COLUMNS.DECLINED) {
         return data.sort((a, b) => {
             // Ranked as 'yes'/'no' to match the backend, with a report that never got the field ranked as not rejected.
@@ -5461,6 +5474,8 @@ function getSearchColumnTranslationKey(column: SearchSortBy, type?: SearchDataTy
             return 'search.filters.held';
         case CONST.SEARCH.TABLE_COLUMNS.DECLINED:
             return 'search.filters.rejected';
+        case CONST.SEARCH.TABLE_COLUMNS.APPROVAL_TYPE:
+            return 'search.filters.approvalType.label';
         case CONST.SEARCH.TABLE_COLUMNS.MCC:
             return 'common.mcc';
         case CONST.SEARCH.TABLE_COLUMNS.TAX_CODE:
@@ -7088,6 +7103,13 @@ const FILTER_VIEW_MAP = {
         advancedFilterSentryLabel: CONST.SENTRY_LABEL.SEARCH.ADVANCED_FILTER.PAID_STATUS,
         applySentryLabel: CONST.SENTRY_LABEL.SEARCH.FILTER_POPUP_APPLY.PAID_STATUS,
     },
+    [CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVAL_TYPE]: {
+        labelKey: 'search.filters.approvalType.label',
+        icon: 'UserCheck',
+        filterSentryLabel: CONST.SENTRY_LABEL.SEARCH.FILTER.APPROVAL_TYPE,
+        advancedFilterSentryLabel: CONST.SENTRY_LABEL.SEARCH.ADVANCED_FILTER.APPROVAL_TYPE,
+        applySentryLabel: CONST.SENTRY_LABEL.SEARCH.FILTER_POPUP_APPLY.APPROVAL_TYPE,
+    },
     [CONST.SEARCH.SYNTAX_FILTER_KEYS.AMOUNT]: {
         labelKey: 'iou.amount',
         icon: 'Coins',
@@ -7408,6 +7430,10 @@ function getDisplayValue(
 
     if (key === FILTER_KEYS.PAID_STATUS) {
         return getPaidStatusDisplayText(form[key], translate);
+    }
+
+    if (key === FILTER_KEYS.APPROVAL_TYPE || key === FILTER_KEYS.APPROVAL_TYPE_NOT) {
+        return getApprovalTypeDisplayText(form[key], translate);
     }
 
     if (key === FILTER_KEYS.STATUS || key === FILTER_KEYS.STATUS_NOT) {
@@ -7819,6 +7845,10 @@ function getMultiSelectFilterOptions(
         return getPaidStatusOptions(translate);
     }
 
+    if (filterKey === FILTER_KEYS.APPROVAL_TYPE) {
+        return getApprovalTypeOptions(translate);
+    }
+
     return [];
 }
 
@@ -7830,14 +7860,18 @@ function getWithdrawalStatusOptions(translate: LocaleContextProps['translate']) 
     return Object.values(CONST.SEARCH.SETTLEMENT_STATUS).map((value) => ({text: translate(`settlement.status.${value}`), value}));
 }
 
-function getWithdrawalStatusDisplayText(value: SearchWithdrawalStatus | undefined, translate: LocaleContextProps['translate']): string | undefined {
+function getSelectedOptionsDisplayText<T extends string>(value: T[] | undefined, options: Array<{text: string; value: T}>): string | undefined {
     if (!value?.length) {
         return undefined;
     }
-    return getWithdrawalStatusOptions(translate)
+    return options
         .filter((option) => value.includes(option.value))
         .map((option) => option.text)
         .join(', ');
+}
+
+function getWithdrawalStatusDisplayText(value: SearchWithdrawalStatus | undefined, translate: LocaleContextProps['translate']): string | undefined {
+    return getSelectedOptionsDisplayText(value, getWithdrawalStatusOptions(translate));
 }
 
 function getPaidStatusOptions(translate: LocaleContextProps['translate']) {
@@ -7845,13 +7879,15 @@ function getPaidStatusOptions(translate: LocaleContextProps['translate']) {
 }
 
 function getPaidStatusDisplayText(value: SearchPaidStatus | undefined, translate: LocaleContextProps['translate']): string | undefined {
-    if (!value?.length) {
-        return undefined;
-    }
-    return getPaidStatusOptions(translate)
-        .filter((option) => value.includes(option.value))
-        .map((option) => option.text)
-        .join(', ');
+    return getSelectedOptionsDisplayText(value, getPaidStatusOptions(translate));
+}
+
+function getApprovalTypeOptions(translate: LocaleContextProps['translate']) {
+    return Object.values(CONST.SEARCH.APPROVAL_TYPE).map((value) => ({text: translate(`search.filters.approvalType.${value}`), value}));
+}
+
+function getApprovalTypeDisplayText(value: SearchApprovalType | undefined, translate: LocaleContextProps['translate']): string | undefined {
+    return getSelectedOptionsDisplayText(value, getApprovalTypeOptions(translate));
 }
 
 /**
