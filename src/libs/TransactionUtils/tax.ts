@@ -23,10 +23,8 @@ import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 import {getAmount, getCurrency, getRateID, getTaxCode, isDistanceRequest, isPerDiemRequest, isTimeRequest} from './fields';
 import getDistanceInMeters from './getDistanceInMeters';
 
-/** The transaction fields the default tax code is worked out from */
 type DefaultTaxCodeTransaction = Pick<Transaction, 'iouRequestType' | 'comment' | 'currency' | 'modifiedCurrency'>;
 
-/** The transaction fields the displayed tax name is worked out from */
 type TaxNameTransaction = DefaultTaxCodeTransaction & Pick<Transaction, 'taxCode' | 'taxValue'>;
 
 function getTaxCodeForDisplay(transaction: Transaction, policy: OnyxEntry<Policy>): string {
