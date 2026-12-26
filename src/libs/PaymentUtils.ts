@@ -457,18 +457,32 @@ function canPayOffline(paymentType: string | undefined, areAllMatchingItemsSelec
 
 const KNOWN_SKIPPED_ABA_REPORT_REASONS = new Set<string>(Object.values(CONST.ABA_SKIPPED_REPORT_REASON));
 
-/** Returns the reasons why reports were left out of an ABA file */
-function getSkippedABAReportsMessages(skippedReportIDs: ExportDownload['skippedReportIDs'], translate: LocalizedTranslate): string[] {
-    const messages = [];
-    if (skippedReportIDs?.[CONST.ABA_SKIPPED_REPORT_REASON.MISSING_DEPOSIT_ACCOUNT]?.length) {
-        messages.push(translate('iou.submittersMissingABADepositAccount'));
+type SkippedABAReportsMessage = {
+    /** Why the reports were left out of the ABA file */
+    message: string;
+
+    /** The reports left out for this reason, when the admin can do something about them */
+    reportIDs?: string[];
+};
+
+/** Returns the reasons why reports were left out of an ABA file, each with the reports left out for it when the admin can act on them */
+function getSkippedABAReportsMessages(skippedReportIDs: ExportDownload['skippedReportIDs'], translate: LocalizedTranslate): SkippedABAReportsMessage[] {
+    const getReportIDs = (reason: string) => (skippedReportIDs?.[reason] ?? []).map(String);
+    const messages: SkippedABAReportsMessage[] = [];
+    const missingDepositAccountReportIDs = getReportIDs(CONST.ABA_SKIPPED_REPORT_REASON.MISSING_DEPOSIT_ACCOUNT);
+    if (missingDepositAccountReportIDs.length) {
+        messages.push({message: translate('iou.submittersMissingABADepositAccount'), reportIDs: missingDepositAccountReportIDs});
     }
-    if (skippedReportIDs?.[CONST.ABA_SKIPPED_REPORT_REASON.NOTHING_TO_PAY]?.length) {
-        messages.push(translate('iou.reportsWithNothingToPayViaABA'));
+    // Reports with nothing to pay are purely informational, so this message doesn't link to them
+    if (getReportIDs(CONST.ABA_SKIPPED_REPORT_REASON.NOTHING_TO_PAY).length) {
+        messages.push({message: translate('iou.reportsWithNothingToPayViaABA')});
     }
     // Fall back to a generic message if there are skipped reports where we don't have the reason in App yet
-    if (Object.keys(skippedReportIDs ?? {}).some((reason) => !KNOWN_SKIPPED_ABA_REPORT_REASONS.has(reason))) {
-        messages.push(translate('iou.reportsLeftOutOfABAFile'));
+    const unknownReasonReportIDs = Object.keys(skippedReportIDs ?? {})
+        .filter((reason) => !KNOWN_SKIPPED_ABA_REPORT_REASONS.has(reason))
+        .flatMap(getReportIDs);
+    if (unknownReasonReportIDs.length) {
+        messages.push({message: translate('iou.reportsLeftOutOfABAFile'), reportIDs: unknownReasonReportIDs});
     }
     return messages;
 }

@@ -3208,6 +3208,14 @@ function buildCannedSearchQuery({
     return buildSearchQueryString(normalizedQueryJSON);
 }
 
+/**
+ * Builds a Search query that lists the given expense reports.
+ */
+function buildExpenseReportsSearchQuery(reportIDs: string[]): SearchQueryString {
+    const normalizedQueryJSON = buildSearchQueryJSON(`type:${CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT} ${CONST.SEARCH.SYNTAX_FILTER_KEYS.REPORT_ID}:${reportIDs.join(',')}`);
+    return buildSearchQueryString(normalizedQueryJSON);
+}
+
 function hasNonFooterFilters(queryJSON: SearchQueryJSON | Readonly<SearchQueryJSON>) {
     return !!queryJSON.filters && queryJSON.flatFilters.some((filter) => !FOOTER_FILTER_KEYS.has(filter.key));
 }
@@ -3940,6 +3948,7 @@ export {
     buildQueryStringFromFilterFormValues,
     buildFilterFormValuesFromQuery,
     buildCannedSearchQuery,
+    buildExpenseReportsSearchQuery,
     resolvePolicyIDFromName,
     sanitizeSearchValue,
     sanitizeFilterValue,

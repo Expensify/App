@@ -67,9 +67,11 @@ describe('PayViaABADownloadModal', () => {
         // When it arrives without a report whose submitter has no AUD bank account
         await act(async () => resolve({abaFile, skippedReportIDs: {[CONST.ABA_SKIPPED_REPORT_REASON.MISSING_DEPOSIT_ACCOUNT]: ['456']}}));
 
-        // Then the file is still saved for the reports it pays, and the user is asked to get the other submitters to add a bank account
+        // Then the file is still saved for the reports it pays, and the user is asked to get the other submitters to add a bank account, with a link to those reports
         expect(saveTextFile).toHaveBeenCalledWith(abaFile);
-        expect(screen.getByText('iou.successABAFile\n\niou.submittersMissingABADepositAccount')).toBeOnTheScreen();
+        expect(screen.getByText('iou.successABAFile')).toBeOnTheScreen();
+        expect(screen.getByText('iou.submittersMissingABADepositAccount', {exact: false})).toBeOnTheScreen();
+        expect(screen.getByText('bulkAction.viewFailedReports')).toBeOnTheScreen();
     });
 
     it('tells the user when some reports had nothing to pay, alongside any submitters without an AUD bank account', async () => {
@@ -85,8 +87,10 @@ describe('PayViaABADownloadModal', () => {
             }),
         );
 
-        // Then the user is told about both, so they know why each report was left out of the file
-        expect(screen.getByText('iou.successABAFile\n\niou.submittersMissingABADepositAccount\n\niou.reportsWithNothingToPayViaABA')).toBeOnTheScreen();
+        // Then the user is told about both, so they know why each report was left out of the file, and only the reports missing a deposit account are linked since those are the ones the admin can act on
+        expect(screen.getByText('iou.submittersMissingABADepositAccount', {exact: false})).toBeOnTheScreen();
+        expect(screen.getByText('iou.reportsWithNothingToPayViaABA')).toBeOnTheScreen();
+        expect(screen.getAllByText('bulkAction.viewFailedReports')).toHaveLength(1);
     });
 
     it("still tells the user about reports left out of the file for a reason the app doesn't know", async () => {
@@ -98,7 +102,7 @@ describe('PayViaABADownloadModal', () => {
         await act(async () => resolve({abaFile, skippedReportIDs: {someNewReason: ['456']}}));
 
         // Then the user is still told some reports weren't included, since those reports stay unpaid
-        expect(screen.getByText('iou.successABAFile\n\niou.reportsLeftOutOfABAFile')).toBeOnTheScreen();
+        expect(screen.getByText('iou.reportsLeftOutOfABAFile', {exact: false})).toBeOnTheScreen();
     });
 
     it("tells the user why the ABA file couldn't be generated", async () => {

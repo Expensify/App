@@ -3,12 +3,15 @@ import {fireEvent, render, screen} from '@testing-library/react-native';
 import ExportDownloadStatusModal from '@components/ExportDownloadStatusModal';
 
 import fileDownload from '@libs/fileDownload';
+import Navigation from '@libs/Navigation/Navigation';
+import {buildExpenseReportsSearchQuery} from '@libs/SearchQueryUtils';
 
 import {clearExportDownload, sendExportFileFromConcierge} from '@userActions/Export';
 import * as Modal from '@userActions/Modal';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import ROUTES from '@src/ROUTES';
 
 import React from 'react';
 import Onyx from 'react-native-onyx';
@@ -441,11 +444,34 @@ describe('ExportDownloadStatusModal', () => {
         renderModal();
         await waitForBatchedUpdatesWithAct();
 
-        // Then each reason is shown
+        // Then each reason is shown, and only the missing deposit account one links to its reports since the admin can't do anything about reports with nothing to pay
         expect(screen.getByText('exportDownload.readyTitle')).toBeTruthy();
-        expect(screen.getByText('iou.submittersMissingABADepositAccount')).toBeTruthy();
+        expect(screen.getByText('iou.submittersMissingABADepositAccount', {exact: false})).toBeTruthy();
         expect(screen.getByText('iou.reportsWithNothingToPayViaABA')).toBeTruthy();
+        expect(screen.getAllByText('bulkAction.viewFailedReports')).toHaveLength(1);
         expect(screen.getByText('exportDownload.readyBody')).toBeTruthy();
+    });
+
+    it('opens the reports left out for a reason in Search when its link is pressed', async () => {
+        // Given a ready Pay via ABA export that left out reports for two reasons
+        await Onyx.set(`${ONYXKEYS.COLLECTION.EXPORT_DOWNLOAD}${EXPORT_ID}`, {
+            state: 'ready',
+            fileName: ABA_FILE_NAME,
+            skippedReportIDs: {
+                [CONST.ABA_SKIPPED_REPORT_REASON.MISSING_DEPOSIT_ACCOUNT]: ['1'],
+                [CONST.ABA_SKIPPED_REPORT_REASON.NOTHING_TO_PAY]: ['2'],
+            },
+        });
+        renderModal();
+        await waitForBatchedUpdatesWithAct();
+
+        // When the link after the missing deposit account reason is pressed
+        const [missingDepositAccountLink] = screen.getAllByText('bulkAction.viewFailedReports');
+        fireEvent.press(missingDepositAccountLink, {preventDefault: jest.fn()});
+
+        // Then the modal closes and Search opens on only the report left out for that reason
+        expect(mockModalClose).toHaveBeenCalled();
+        expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.SEARCH_ROOT.getRoute({query: buildExpenseReportsSearchQuery(['1'])}));
     });
 
     it('does not mention left-out reports when every report made it into the ABA file', async () => {
