@@ -90,6 +90,8 @@ const privateIsArchivedSelector = (nvp: {private_isArchived?: string} | undefine
 
 type SearchRouterProps = {
     onRouterClose: (afterClose?: () => void) => void;
+    /** Closes the router and opens the picked chat right after it is gone, so that its composer can take focus as soon as it mounts */
+    onReportOpen?: (openReport: () => void) => void;
     shouldHideInputCaret?: TextInputProps['caretHidden'];
     isSearchRouterDisplayed?: boolean;
     ref?: React.Ref<ComponentRef<typeof View>>;
@@ -100,7 +102,7 @@ function searchForReportsAndUsersInServer(searchInput: string) {
     searchUserInServer(searchInput);
 }
 
-function SearchRouter({onRouterClose, shouldHideInputCaret, isSearchRouterDisplayed, ref}: SearchRouterProps) {
+function SearchRouter({onRouterClose, onReportOpen, shouldHideInputCaret, isSearchRouterDisplayed, ref}: SearchRouterProps) {
     const {translate, formatPhoneNumber, dateFnsLocale} = useLocalize();
     const {convertToDisplayString, convertToDisplayStringWithoutCurrency} = useCurrencyListActions();
     const styles = useThemeStyles();
@@ -517,6 +519,12 @@ function SearchRouter({onRouterClose, shouldHideInputCaret, isSearchRouterDispla
                 submitSearch(item.searchQuery, item.keyForList !== CONST.SEARCH.SEARCH_ROUTER_ITEM_TYPE.FIND_ITEM);
             }
         } else {
+            if (item?.reportID && onReportOpen) {
+                const {reportID} = item;
+                onReportOpen(() => Navigation.navigate(ROUTES.REPORT_WITH_ID.getRoute(reportID)));
+                return;
+            }
+
             if (item?.reportID) {
                 Navigation.navigate(ROUTES.REPORT_WITH_ID.getRoute(item.reportID));
             } else if ('login' in item) {

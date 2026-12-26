@@ -22,6 +22,7 @@ function SearchRouterModal() {
     const {isSearchRouterDisplayed} = useSearchRouterState();
     const {closeSearchRouter} = useSearchRouterActions();
     const actionAfterModalHideRef = useRef<() => void>(undefined);
+    const [shouldUnmountOnClose, setShouldUnmountOnClose] = useState(false);
 
     // On mWeb Safari, the input caret stuck for a moment while the modal is animating. So, we hide the caret until the animation is done.
     const [shouldHideInputCaret, setShouldHideInputCaret] = useState(isMobileWebIOS);
@@ -38,11 +39,23 @@ function SearchRouterModal() {
         closeSearchRouter();
     };
 
+    const closeSearchRouterForReport = (openReport: () => void) => {
+        setShouldUnmountOnClose(isSearchRouterDisplayed);
+        closeSearchRouterAfterModalHide(openReport);
+    };
+
     const handleModalHide = () => {
         setShouldHideInputCaret(isMobileWebIOS);
+        setShouldUnmountOnClose(false);
         actionAfterModalHideRef.current?.();
         actionAfterModalHideRef.current = undefined;
     };
+
+    // The popover has no closing animation. Unmounting it runs handleModalHide in the same step as the close, so a picked chat opens
+    // without delay and with no modal around it anymore. Otherwise its composer has to wait for the popover before it can take focus.
+    if (shouldUnmountOnClose && !isSearchRouterDisplayed) {
+        return null;
+    }
 
     return (
         <Modal
@@ -68,6 +81,7 @@ function SearchRouterModal() {
                 <FocusTrapForModal active={isSearchRouterDisplayed}>
                     <SearchRouter
                         onRouterClose={closeSearchRouterAfterModalHide}
+                        onReportOpen={shouldUseNarrowLayout ? undefined : closeSearchRouterForReport}
                         shouldHideInputCaret={shouldHideInputCaret}
                         isSearchRouterDisplayed={isSearchRouterDisplayed}
                     />
