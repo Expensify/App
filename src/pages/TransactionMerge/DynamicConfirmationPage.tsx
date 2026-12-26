@@ -18,6 +18,7 @@ import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
 import {usePersonalDetail} from '@hooks/usePersonalDetails';
+import type {StartWithLoading} from '@hooks/usePressLoading';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 import useReportTransactionsCollection from '@hooks/useReportTransactionsCollection';
 import useSelfDMReport from '@hooks/useSelfDMReport';
@@ -38,6 +39,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import {loginSelector} from '@selectors/PersonalDetails';
@@ -113,12 +115,6 @@ function DynamicConfirmationPage({route}: DynamicConfirmationPageProps) {
         if (!targetTransaction || !mergeTransaction || !sourceTransaction) {
             return;
         }
-        const sourceActionsForDeleteCheck = [...Object.values(sourceReportActions ?? {}), ...Object.values(selfDMReportActions ?? {})];
-        if (isMergeSourceDeleted(sourceTransaction.transactionID, isSourcePendingDelete, sourceActionsForDeleteCheck)) {
-            setMergeErrorMessage(translate('transactionMerge.confirmationPage.sourceExpenseDeleted'));
-            return;
-        }
-        setMergeErrorMessage('');
         const reportID = mergeTransaction.reportID === CONST.REPORT.UNREPORTED_REPORT_ID ? (findSelfDMReportID() ?? CONST.REPORT.UNREPORTED_REPORT_ID) : mergeTransaction.reportID;
 
         // When the surviving expense is moved off its original report and that report held only this one expense,
@@ -235,6 +231,20 @@ function DynamicConfirmationPage({route}: DynamicConfirmationPageProps) {
         Navigation.dismissToSuperWideRHP();
     };
 
+    // The checks run before the spinner starts, so a blocked merge shows its error without a flash of the spinner
+    const validateAndMerge = (event?: PressEvent, startWithLoading?: StartWithLoading) => {
+        if (!targetTransaction || !mergeTransaction || !sourceTransaction) {
+            return;
+        }
+        const sourceActionsForDeleteCheck = [...Object.values(sourceReportActions ?? {}), ...Object.values(selfDMReportActions ?? {})];
+        if (isMergeSourceDeleted(sourceTransaction.transactionID, isSourcePendingDelete, sourceActionsForDeleteCheck)) {
+            setMergeErrorMessage(translate('transactionMerge.confirmationPage.sourceExpenseDeleted'));
+            return;
+        }
+        setMergeErrorMessage('');
+        return startWithLoading ? startWithLoading(mergeExpenses) : mergeExpenses();
+    };
+
     return (
         <ScreenWrapper
             testID="ConfirmationPage"
@@ -265,7 +275,7 @@ function DynamicConfirmationPage({route}: DynamicConfirmationPageProps) {
                     <Button
                         sentryLabel={CONST.SENTRY_LABEL.MERGE_EXPENSE.CONFIRM_BUTTON}
                         variant={CONST.BUTTON_VARIANT.SUCCESS}
-                        onPress={mergeExpenses}
+                        onPress={validateAndMerge}
                         size={CONST.BUTTON_SIZE.LARGE}
                     >
                         <Button.Text>{translate('transactionMerge.confirmationPage.confirmButton')}</Button.Text>

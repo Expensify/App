@@ -1,4 +1,4 @@
-import {act, fireEvent, render, screen} from '@testing-library/react-native';
+import {act, fireEvent, render, screen, waitFor} from '@testing-library/react-native';
 
 import ActivityIndicator from '@components/ActivityIndicator';
 import ComposeProviders from '@components/ComposeProviders';
@@ -9,7 +9,9 @@ import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import useNetwork from '@hooks/useNetwork';
 
 import {openReport} from '@libs/actions/Report';
-import {getDuplicateTransactionDetails} from '@libs/actions/Transaction';
+import {dismissDuplicateTransactionViolation, getDuplicateTransactionDetails} from '@libs/actions/Transaction';
+import Log from '@libs/Log';
+import Navigation from '@libs/Navigation/Navigation';
 import navigationRef from '@libs/Navigation/navigationRef';
 import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigator';
 
@@ -17,12 +19,13 @@ import DynamicReviewPage from '@pages/TransactionDuplicate/DynamicReviewPage';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 import type {Report, Transaction} from '@src/types/onyx';
 
 import type {PressableProps, ViewProps} from 'react-native';
 
-import {NavigationContainer} from '@react-navigation/native';
+import {NavigationContainer, StackActions} from '@react-navigation/native';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
@@ -30,6 +33,7 @@ import * as LHNTestUtils from '../utils/LHNTestUtils';
 import * as TestHelper from '../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
+const NEXT_SCREEN = 'nextScreen';
 const ACCOUNT_ID = 1;
 const THREAD_REPORT_ID = 'threadOfDraftExpense';
 const DRAFT_REPORT_ID = 'draftReport';
@@ -46,10 +50,11 @@ const PAID_REPORT_STATE = {stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum:
 jest.mock('@hooks/useDynamicBackPath', () => jest.fn(() => ''));
 jest.mock('@hooks/useNetwork', () => jest.fn(() => ({isOffline: false})));
 
-// The page's loading state is driven from Onyx below, so the request itself isn't sent
+// The page's loading state is driven from Onyx below, so the requests themselves aren't sent
 jest.mock('@libs/actions/Transaction', () => ({
     ...jest.requireActual<Record<string, unknown>>('@libs/actions/Transaction'),
     getDuplicateTransactionDetails: jest.fn(),
+    dismissDuplicateTransactionViolation: jest.fn(),
 }));
 
 type MockDuplicateTransactionsListProps = {
@@ -125,6 +130,10 @@ const renderPage = async () => {
                             name={SCREENS.TRANSACTION_DUPLICATE.DYNAMIC_REVIEW}
                             component={DynamicReviewPage}
                             initialParams={{reportID: THREAD_REPORT_ID}}
+                        />
+                        <Stack.Screen
+                            name={NEXT_SCREEN}
+                            component={() => null}
                         />
                     </Stack.Navigator>
                 </NavigationContainer>
@@ -419,5 +428,170 @@ describe('Reviewing duplicates that load late', () => {
 
         // Then no extra fetch is sent
         expect(openReport).not.toHaveBeenCalled();
+    });
+
+    describe('the spinner on the footer buttons', () => {
+        beforeEach(async () => {
+            jest.mocked(dismissDuplicateTransactionViolation).mockReset();
+            await loadDuplicatePair({draftExpense: {}, otherExpense: {merchant: 'Sushi'}});
+        });
+
+        afterEach(() => {
+            jest.restoreAllMocks();
+        });
+
+        it('shows on Keep all before the duplicates are kept, and clears afterwards', async () => {
+            // Given a review of two duplicates
+            const goBackSpy = jest.spyOn(Navigation, 'goBack').mockImplementation(() => {});
+            await renderPage();
+
+            // When the user presses Keep all
+            fireEvent.press(screen.getByText(keepAllLabel()));
+
+            // Then the spinner is up before the heavy update starts, because once it starts nothing new can be drawn
+            expect(screen.UNSAFE_queryByType(ActivityIndicator)).not.toBeNull();
+            expect(dismissDuplicateTransactionViolation).not.toHaveBeenCalled();
+
+            // And it clears once both are kept, so it can't stay on a page that is still open
+            await waitForBatchedUpdatesWithAct();
+            expect(dismissDuplicateTransactionViolation).toHaveBeenCalledTimes(1);
+            expect(goBackSpy).toHaveBeenCalledTimes(1);
+            await waitFor(() => expect(screen.UNSAFE_queryByType(ActivityIndicator)).toBeNull());
+        });
+
+        it('clears on Keep all when keeping the duplicates throws, so it can be pressed again', async () => {
+            // Given an update that throws the first time
+            const goBackSpy = jest.spyOn(Navigation, 'goBack').mockImplementation(() => {});
+            const alertSpy = jest.spyOn(Log, 'alert').mockImplementation(() => {});
+            jest.mocked(dismissDuplicateTransactionViolation).mockImplementationOnce(() => {
+                throw new Error('update failed');
+            });
+            await renderPage();
+
+            // When the user presses Keep all
+            fireEvent.press(screen.getByText(keepAllLabel()));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the failure is logged, the page stays open and the spinner is gone
+            expect(alertSpy).toHaveBeenCalledTimes(1);
+            expect(goBackSpy).not.toHaveBeenCalled();
+            await waitFor(() => expect(screen.UNSAFE_queryByType(ActivityIndicator)).toBeNull());
+
+            // And a second press goes through, because a stuck button would leave the user with no way to finish
+            fireEvent.press(screen.getByText(keepAllLabel()));
+            await waitForBatchedUpdatesWithAct();
+            expect(dismissDuplicateTransactionViolation).toHaveBeenCalledTimes(2);
+        });
+
+        it('goes back only once when the user goes back right after pressing Keep all, and shows no spinner on the next visit', async () => {
+            // Given a review that was opened on top of a report
+            await renderPage();
+            const openReview = () => navigationRef.dispatch(StackActions.push(SCREENS.TRANSACTION_DUPLICATE.DYNAMIC_REVIEW, {reportID: THREAD_REPORT_ID}));
+            act(() => {
+                navigationRef.dispatch(StackActions.push(NEXT_SCREEN));
+                openReview();
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // When the user presses Keep all and goes back before the update has started
+            fireEvent.press(screen.getByText(keepAllLabel()));
+            act(() => navigationRef.goBack());
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the duplicates the user chose to keep are still kept, once, and the report stays open instead of closing as well
+            expect(dismissDuplicateTransactionViolation).toHaveBeenCalledTimes(1);
+            expect(navigationRef.getCurrentRoute()?.name).toBe(NEXT_SCREEN);
+
+            // And the button is ready when the review opens again, because a leftover spinner would block it
+            act(openReview);
+            await waitForBatchedUpdatesWithAct();
+            expect(screen.getByText(keepAllLabel())).toBeEnabled();
+            expect(screen.UNSAFE_queryByType(ActivityIndicator)).toBeNull();
+        });
+
+        it.each([
+            {first: 'Keep selected', firstLabel: keepSelectedLabel, second: 'Keep all', secondLabel: keepAllLabel, keptAllTimes: 0, openedTimes: 1},
+            {first: 'Keep all', firstLabel: keepAllLabel, second: 'Keep selected', secondLabel: keepSelectedLabel, keptAllTimes: 1, openedTimes: 0},
+        ])('ignores $second when it is pressed right after $first', async ({firstLabel, secondLabel, keptAllTimes, openedTimes}) => {
+            // Given a review of two duplicates
+            jest.spyOn(Navigation, 'goBack').mockImplementation(() => {});
+            const navigateSpy = jest.spyOn(Navigation, 'navigate').mockImplementation(() => navigationRef.dispatch(StackActions.push(NEXT_SCREEN)));
+            await renderPage();
+
+            // When the user presses both buttons before the first one has started its work
+            fireEvent.press(screen.getByText(firstLabel()));
+            fireEvent.press(screen.getByText(secondLabel()));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then only the first choice counts, because keeping all removes the duplicates that keeping the selected one would review
+            expect(dismissDuplicateTransactionViolation).toHaveBeenCalledTimes(keptAllTimes);
+            expect(navigateSpy).toHaveBeenCalledTimes(openedTimes);
+        });
+
+        it('clears on Keep selected when opening the next step throws, so both buttons can be pressed again', async () => {
+            // Given a next step that fails to open the first time
+            const alertSpy = jest.spyOn(Log, 'alert').mockImplementation(() => {});
+            const navigateSpy = jest.spyOn(Navigation, 'navigate').mockImplementation(() => navigationRef.dispatch(StackActions.push(NEXT_SCREEN)));
+            navigateSpy.mockImplementationOnce(() => {
+                throw new Error('navigation failed');
+            });
+            await renderPage();
+
+            // When the user presses Keep selected
+            fireEvent.press(screen.getByText(keepSelectedLabel()));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the failure is logged, the spinner is gone and Keep all is not left disabled
+            expect(alertSpy).toHaveBeenCalledTimes(1);
+            await waitFor(() => expect(screen.UNSAFE_queryByType(ActivityIndicator)).toBeNull());
+            expect(screen.getByText(keepAllLabel())).toBeEnabled();
+
+            // And a second press opens the next step
+            fireEvent.press(screen.getByText(keepSelectedLabel()));
+            await waitForBatchedUpdatesWithAct();
+            expect(navigateSpy).toHaveBeenCalledTimes(2);
+        });
+
+        it('does not open the next step when the user goes back right after pressing Keep selected', async () => {
+            // Given a review that was opened on top of another screen
+            const navigateSpy = jest.spyOn(Navigation, 'navigate').mockImplementation(() => navigationRef.dispatch(StackActions.push(NEXT_SCREEN)));
+            await renderPage();
+            act(() => navigationRef.dispatch(StackActions.push(SCREENS.TRANSACTION_DUPLICATE.DYNAMIC_REVIEW, {reportID: THREAD_REPORT_ID})));
+            await waitForBatchedUpdatesWithAct();
+
+            // When the user presses Keep selected and goes back before the next step has started to open
+            fireEvent.press(screen.getByText(keepSelectedLabel()));
+            act(() => navigationRef.goBack());
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the next step stays closed, because it would open on top of the screen the user went back to
+            expect(navigateSpy).not.toHaveBeenCalled();
+        });
+
+        it('shows on Keep selected before the next step opens, and is gone when the user comes back', async () => {
+            // Given a review of two duplicates whose merchants differ, so Keep selected opens another step
+            const navigateSpy = jest.spyOn(Navigation, 'navigate').mockImplementation(() => navigationRef.dispatch(StackActions.push(NEXT_SCREEN)));
+            await renderPage();
+
+            // When the user presses Keep selected
+            fireEvent.press(screen.getByText(keepSelectedLabel()));
+
+            // Then the spinner is up before the next step starts to open
+            expect(screen.UNSAFE_queryByType(ActivityIndicator)).not.toBeNull();
+            expect(navigateSpy).not.toHaveBeenCalled();
+
+            // When the next step has opened and the user goes back
+            await waitForBatchedUpdatesWithAct();
+            expect(navigateSpy).toHaveBeenCalledTimes(1);
+            expect(navigateSpy).toHaveBeenCalledWith(expect.stringContaining(DYNAMIC_ROUTES.TRANSACTION_DUPLICATE_REVIEW_MERCHANT.getRoute(THREAD_REPORT_ID)));
+            await act(async () => navigationRef.goBack());
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the spinner is gone and the button works again, because the user may have come back to keep the other one
+            expect(screen.UNSAFE_queryByType(ActivityIndicator)).toBeNull();
+            fireEvent.press(screen.getByText(keepSelectedLabel()));
+            await waitForBatchedUpdatesWithAct();
+            expect(navigateSpy).toHaveBeenCalledTimes(2);
+        });
     });
 });

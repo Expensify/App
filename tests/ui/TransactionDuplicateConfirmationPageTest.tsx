@@ -1,10 +1,13 @@
-import {act, fireEvent, render, screen} from '@testing-library/react-native';
+import {act, fireEvent, render, screen, waitFor} from '@testing-library/react-native';
 
+import ActivityIndicator from '@components/ActivityIndicator';
 import ComposeProviders from '@components/ComposeProviders';
 import {CurrentUserPersonalDetailsContext} from '@components/CurrentUserPersonalDetailsProvider';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
+import {mergeDuplicates, resolveDuplicates} from '@libs/actions/IOU/Duplicate';
+import Log from '@libs/Log';
 import Navigation from '@libs/Navigation/Navigation';
 import navigationRef from '@libs/Navigation/navigationRef';
 import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigator';
@@ -18,7 +21,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 
-import {NavigationContainer} from '@react-navigation/native';
+import {NavigationContainer, StackActions} from '@react-navigation/native';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
@@ -40,10 +43,11 @@ const HELD_INFO = `The duplicates you don't keep will be held for the submitter 
 
 jest.mock('@hooks/useDynamicBackPath', () => jest.fn(() => ''));
 
-// The merge's own Onyx updates are covered elsewhere; these tests only check where the app goes after Confirm
+// The merge's and the hold's own Onyx updates are covered elsewhere; these tests only check the page around them
 jest.mock('@libs/actions/IOU/Duplicate', () => ({
     ...jest.requireActual<Record<string, unknown>>('@libs/actions/IOU/Duplicate'),
     mergeDuplicates: jest.fn(),
+    resolveDuplicates: jest.fn(),
 }));
 
 jest.mock('@libs/Navigation/helpers/isSearchTopmostFullScreenRoute', () => jest.fn(() => false));
@@ -76,12 +80,23 @@ const buildExpense = (transactionID: string) => ({
     comment: {},
 });
 
-const renderPageAs = async (accountID: number) => {
+const EARLIER_STEP = 'earlierStep';
+
+const openPage = async () => {
+    act(() => navigationRef.dispatch(StackActions.push(SCREENS.TRANSACTION_DUPLICATE.DYNAMIC_CONFIRMATION, {reportID: TRANSACTION_THREAD_REPORT_ID})));
+    await waitForBatchedUpdatesWithAct();
+};
+
+const renderPageAs = async (accountID: number, isOpenedFromEarlierStep = false) => {
     render(
         <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
             <CurrentUserPersonalDetailsContext.Provider value={{accountID}}>
                 <NavigationContainer ref={navigationRef}>
-                    <Stack.Navigator>
+                    <Stack.Navigator initialRouteName={isOpenedFromEarlierStep ? EARLIER_STEP : SCREENS.TRANSACTION_DUPLICATE.DYNAMIC_CONFIRMATION}>
+                        <Stack.Screen
+                            name={EARLIER_STEP}
+                            component={() => null}
+                        />
                         <Stack.Screen
                             name={SCREENS.TRANSACTION_DUPLICATE.DYNAMIC_CONFIRMATION}
                             component={DynamicConfirmationPage}
@@ -93,6 +108,9 @@ const renderPageAs = async (accountID: number) => {
         </ComposeProviders>,
     );
     await waitForBatchedUpdatesWithAct();
+    if (isOpenedFromEarlierStep) {
+        await openPage();
+    }
 };
 
 describe('Confirming the details kept from duplicate expenses', () => {
@@ -254,6 +272,7 @@ describe('Confirming the details kept from duplicate expenses', () => {
 
             // When the submitter confirms the details they keep
             fireEvent.press(screen.getByText('Confirm'));
+            await waitForBatchedUpdatesWithAct();
 
             // Then the RHP closes and the kept expense's report opens in a super wide RHP over the same screen, instead of
             // going back to the deleted report, which would show the "Not here" page
@@ -291,6 +310,7 @@ describe('Confirming the details kept from duplicate expenses', () => {
 
             // When the submitter confirms the details they keep
             fireEvent.press(screen.getByText('Confirm'));
+            await waitForBatchedUpdatesWithAct();
 
             // Then the kept expense's report opens instead of going back to the deleted source report, which would show
             // the "Not here" page
@@ -308,6 +328,7 @@ describe('Confirming the details kept from duplicate expenses', () => {
 
             // When the submitter confirms the details they keep
             fireEvent.press(screen.getByText('Confirm'));
+            await waitForBatchedUpdatesWithAct();
 
             // Then the app goes back to the source report in the super wide RHP as before
             expect(Navigation.dismissToSuperWideRHP).toHaveBeenCalledTimes(1);
@@ -324,10 +345,141 @@ describe('Confirming the details kept from duplicate expenses', () => {
 
             // When the submitter confirms the details they keep
             fireEvent.press(screen.getByText('Confirm'));
+            await waitForBatchedUpdatesWithAct();
 
             // Then the app goes back to the source report in the super wide RHP instead of treating it as deleted
             expect(Navigation.dismissToSuperWideRHP).toHaveBeenCalledTimes(1);
             expect(Navigation.navigate).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('the spinner on Confirm', () => {
+        const OTHER_REPORT_ID = 'openReportOfDuplicate';
+
+        beforeEach(() => {
+            jest.mocked(mergeDuplicates).mockReset();
+            jest.mocked(resolveDuplicates).mockReset();
+            jest.spyOn(Navigation, 'dismissModal').mockImplementation(() => {});
+            jest.spyOn(Navigation, 'dismissToSuperWideRHP').mockImplementation(() => {});
+        });
+
+        afterEach(() => {
+            jest.restoreAllMocks();
+        });
+
+        it.each([
+            {user: 'the submitter merges', accountID: SUBMITTER_ACCOUNT_ID, sendDuplicates: mergeDuplicates, closePage: 'dismissModal' as const},
+            {user: 'an admin holds', accountID: ADMIN_ACCOUNT_ID, sendDuplicates: resolveDuplicates, closePage: 'dismissToSuperWideRHP' as const},
+        ])('shows before $user the duplicates, and clears afterwards', async ({accountID, sendDuplicates, closePage}) => {
+            // Given the details to keep, with nothing that blocks the duplicates from being handled
+            await renderPageAs(accountID);
+
+            // When the user presses Confirm
+            fireEvent.press(screen.getByText('Confirm'));
+
+            // Then the spinner is up before the heavy update starts, because once it starts nothing new can be drawn
+            expect(screen.UNSAFE_queryByType(ActivityIndicator)).not.toBeNull();
+            expect(sendDuplicates).not.toHaveBeenCalled();
+
+            // And the page closes and the spinner clears once the duplicates are handled, so it can't stay on a page that is still open
+            await waitForBatchedUpdatesWithAct();
+            expect(sendDuplicates).toHaveBeenCalledTimes(1);
+            expect(Navigation[closePage]).toHaveBeenCalledTimes(1);
+            await waitFor(() => expect(screen.UNSAFE_queryByType(ActivityIndicator)).toBeNull());
+        });
+
+        it('is gone on the next visit when the user goes back right after pressing Confirm, and the merge is still sent once', async () => {
+            // Given the page opened from an earlier step of the review
+            await renderPageAs(SUBMITTER_ACCOUNT_ID, true);
+
+            // When the submitter presses Confirm and goes back before the merge has started
+            fireEvent.press(screen.getByText('Confirm'));
+            act(() => navigationRef.goBack());
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the merge the submitter confirmed is still sent, once
+            expect(mergeDuplicates).toHaveBeenCalledTimes(1);
+
+            // And the button is ready when the page opens again, because the page can close before the update runs and a leftover spinner would block the button on the next visit
+            await openPage();
+            expect(screen.getByText('Confirm')).toBeEnabled();
+            expect(screen.UNSAFE_queryByType(ActivityIndicator)).toBeNull();
+        });
+
+        it.each([
+            {
+                reason: 'there is no duplicate left to act on',
+                error: 'violations.cannotMergeDuplicates' as const,
+                block: () => Onyx.merge(ONYXKEYS.REVIEW_DUPLICATES, {duplicates: []}),
+            },
+            {
+                reason: 'a card expense would be removed',
+                error: 'violations.cannotRemoveCardDuplicate' as const,
+                block: () => Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${DUPLICATE_TRANSACTION_ID}`, {managedCard: true, bank: 'vcf', cardName: 'Visa'}),
+            },
+            {
+                reason: 'the report of the kept expense is already approved',
+                error: 'violations.cannotMergeDuplicates' as const,
+                block: async () => {
+                    await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${OTHER_REPORT_ID}`, {
+                        reportID: OTHER_REPORT_ID,
+                        type: CONST.REPORT.TYPE.EXPENSE,
+                        ownerAccountID: SUBMITTER_ACCOUNT_ID,
+                        stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                        statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+                    });
+                    await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${DUPLICATE_TRANSACTION_ID}`, {reportID: OTHER_REPORT_ID});
+                    await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${EXPENSE_REPORT_ID}`, {
+                        stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+                        statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
+                    });
+                },
+            },
+        ])('stays off when $reason', async ({error, block}) => {
+            // Given a merge the page has to refuse
+            await act(async () => {
+                await block();
+            });
+            await waitForBatchedUpdatesWithAct();
+            await renderPageAs(SUBMITTER_ACCOUNT_ID);
+
+            // When the submitter presses Confirm
+            fireEvent.press(screen.getByText('Confirm'));
+
+            // Then the reason shows right away and no spinner blinks before it, because there is nothing to wait for
+            expect(screen.getByText(TestHelper.translateLocal(error))).toBeOnTheScreen();
+            expect(screen.UNSAFE_queryByType(ActivityIndicator)).toBeNull();
+            await waitForBatchedUpdatesWithAct();
+            expect(mergeDuplicates).not.toHaveBeenCalled();
+        });
+
+        it.each([
+            {user: 'the submitter', accountID: SUBMITTER_ACCOUNT_ID, sendDuplicates: mergeDuplicates, closePage: 'dismissModal' as const},
+            {user: 'an admin', accountID: ADMIN_ACCOUNT_ID, sendDuplicates: resolveDuplicates, closePage: 'dismissToSuperWideRHP' as const},
+        ])('clears when the update throws for $user, so Confirm can be pressed again', async ({accountID, sendDuplicates, closePage}) => {
+            // Given an update that throws the first time
+            const alertSpy = jest.spyOn(Log, 'alert').mockImplementation(() => {});
+            const failUpdate = () => {
+                throw new Error('update failed');
+            };
+            jest.mocked(mergeDuplicates).mockImplementationOnce(failUpdate);
+            jest.mocked(resolveDuplicates).mockImplementationOnce(failUpdate);
+            await renderPageAs(accountID);
+
+            // When the user presses Confirm
+            fireEvent.press(screen.getByText('Confirm'));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the failure is logged, the page stays open and the spinner is gone
+            expect(alertSpy).toHaveBeenCalledTimes(1);
+            expect(Navigation[closePage]).not.toHaveBeenCalled();
+            await waitFor(() => expect(screen.UNSAFE_queryByType(ActivityIndicator)).toBeNull());
+
+            // And a second press goes through, because a stuck button would leave the user with no way to finish
+            fireEvent.press(screen.getByText('Confirm'));
+            await waitForBatchedUpdatesWithAct();
+            expect(sendDuplicates).toHaveBeenCalledTimes(2);
+            expect(Navigation[closePage]).toHaveBeenCalledTimes(1);
         });
     });
 });

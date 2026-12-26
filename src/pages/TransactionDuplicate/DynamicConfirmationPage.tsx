@@ -270,7 +270,7 @@ function DynamicConfirmationPage() {
                         <Button
                             sentryLabel={CONST.SENTRY_LABEL.TRANSACTION_DUPLICATE.CONFIRM_BUTTON}
                             variant={CONST.BUTTON_VARIANT.SUCCESS}
-                            onPress={() => {
+                            onPress={(event, startWithLoading) => {
                                 // With every duplicate filtered out (e.g. all on approved/closed/reimbursed reports) there
                                 // is nothing to act on: merging would be rejected by Auth and resolving would only clear
                                 // the kept transaction, leaving the duplicate violation one-sided. Guard both paths.
@@ -278,28 +278,30 @@ function DynamicConfirmationPage() {
                                     setMergeErrorMessage(translate('violations.cannotMergeDuplicates'));
                                     return;
                                 }
-                                if (!isReportOwner) {
-                                    setMergeErrorMessage('');
-                                    isDismissingRef.current = true;
-                                    handleResolveDuplicates();
-                                    return;
-                                }
                                 // The review page already blocks this merge, but a deep link can open this page directly.
                                 // Auth rejects a merge that deletes a card expense, so a card expense can only be kept.
-                                if (wouldDeleteCardExpense(duplicatedTransaction?.transactionID, transactionsMergeParams.transactionList)) {
+                                if (isReportOwner && wouldDeleteCardExpense(duplicatedTransaction?.transactionID, transactionsMergeParams.transactionList)) {
                                     const isEveryChoiceBlocked = hasMultipleCardImports([duplicatedTransaction, ...transactionsMergeParams.transactionList]);
                                     setMergeErrorMessage(translate(isEveryChoiceBlocked ? 'violations.cannotMergeCardDuplicates' : 'violations.cannotRemoveCardDuplicate'));
                                     return;
                                 }
                                 // Auth's MergeTransactions also rejects a merge when the kept expense's report is no
                                 // longer editable, so block it here and explain rather than failing server-side.
-                                if (!canMergeDuplicates(iouReport, newTransaction?.reportID, transactionIDList)) {
+                                if (isReportOwner && !canMergeDuplicates(iouReport, newTransaction?.reportID, transactionIDList)) {
                                     setMergeErrorMessage(translate('violations.cannotMergeDuplicates'));
                                     return;
                                 }
                                 setMergeErrorMessage('');
-                                isDismissingRef.current = true;
-                                handleMergeDuplicates();
+                                // The checks above run before the spinner starts, so a blocked merge shows its error without a flash of the spinner
+                                const sendDuplicatesAndClose = () => {
+                                    isDismissingRef.current = true;
+                                    if (isReportOwner) {
+                                        handleMergeDuplicates();
+                                        return;
+                                    }
+                                    handleResolveDuplicates();
+                                };
+                                return startWithLoading ? startWithLoading(sendDuplicatesAndClose) : sendDuplicatesAndClose();
                             }}
                             size={CONST.BUTTON_SIZE.LARGE}
                         >
