@@ -47,6 +47,18 @@ const SENSITIVE_KEYS = new Set([
     'intacctPassword',
     'netSuiteTokenID',
     'netSuiteTokenSecret',
+    // UpdatePrivatePersonalDetails sends the user's legal name, date of birth, phone number and address under these names.
+    'legalFirstName',
+    'legalLastName',
+    'dob',
+    'phoneNumber',
+    'addressStreet',
+    'addressStreet2',
+    'addressCity',
+    'addressState',
+    'addressProvince',
+    'addressZip',
+    'addressCountry',
     // These are sent as JSON strings, so key matching can't see the SSN and bank fields inside them.
     'inputs',
     'beneficialOwners',
