@@ -3119,6 +3119,12 @@ const staticStyles = (theme: ThemeColors) =>
             minHeight: variables.tableHeaderContentHeight,
         },
 
+        // Keeps a row the browser scrolls up to, such as one reached with the arrow keys, from settling underneath the
+        // sticky column header (WCAG 2.4.11). Matches the header's height: its content, vertical padding and border.
+        tableHeaderScrollPadding: {
+            scrollPaddingTop: variables.tableHeaderContentHeight + spacing.pv2.paddingVertical * 2 + variables.borderTopWidth,
+        },
+
         htmlTable: {
             marginVertical: 8,
             borderRadius: variables.componentBorderRadius,
