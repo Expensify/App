@@ -71,10 +71,12 @@ function useSearchPageSetup(queryJSON: Readonly<SearchQueryJSON> | undefined, is
     // The server already judged the query itself malformed, so re-sending it cannot succeed.
     const isInvalidQuery = currentSearchResults?.search?.responseJsonCode === CONST.JSON_CODE.INVALID_SEARCH_QUERY;
 
-    // Offline is out because the request that would reload the data cannot run there.
-    const hasErrorToClear = isSnapshotForCurrentQuery && !isEmptyObject(currentSearchResults?.errors) && !isInvalidQuery && !isOffline;
+    const hasSnapshotErrors = !isEmptyObject(currentSearchResults?.errors);
 
-    // Hashes this page requested, so an error can be traced to the attempt that produced it.
+    // Offline is out because the request that would reload the data cannot run there.
+    const hasErrorToClear = isSnapshotForCurrentQuery && hasSnapshotErrors && !isInvalidQuery && !isOffline;
+
+    // Hashes this page owns, so an error can be traced to the attempt that produced it.
     const requestedHashesRef = useRef<Set<number>>(new Set());
 
     // The hash this page has shown since the user last came to Search. Its recent search was saved on arrival, so a later refetch need not save it again.
@@ -146,6 +148,10 @@ function useSearchPageSetup(queryJSON: Readonly<SearchQueryJSON> | undefined, is
         // Pagination must not restart page one.
         // First open of a preloaded tab refreshes its cached results and saves the recent search, with no loading state over them.
         if (isSnapshotDataLoaded && !isInitialSearchPending && !isFirstOpenOfPreloadedTab) {
+            // Search refreshes these results itself, so own the hash unless the error was inherited.
+            if (!hasSnapshotErrors) {
+                requestedHashesRef.current.add(hash);
+            }
             // Native keeps background tabs rendering, so an offscreen update must not count as the user seeing the results.
             if (isSearchTopmostFullScreenRoute()) {
                 shownHashRef.current = hash;
@@ -190,6 +196,7 @@ function useSearchPageSetup(queryJSON: Readonly<SearchQueryJSON> | undefined, is
         shouldUseLiveData,
         queryJSON,
         isSnapshotDataLoaded,
+        hasSnapshotErrors,
         isSnapshotSearchLoading,
         isInitialSearchPending,
         currentSearchKey,

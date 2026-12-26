@@ -382,6 +382,48 @@ describe('useSearchPageSetup', () => {
         expect(getClearedHashes()).toEqual([queryJSON?.hash]);
     });
 
+    it('leaves a failed refresh of cached results alone', () => {
+        // Given cached results on screen, so the page skips its own request and the mounted Search refreshes them
+        mockSearchResults = buildLoadedSnapshot(queryJSON?.hash ?? 0);
+        const {rerender} = renderHook(() => useSearchPageSetup(queryJSON));
+        expect(mockSearch).not.toHaveBeenCalled();
+
+        // When that refresh fails and writes an error over the cached data
+        mockSearchResults = {...buildLoadedSnapshot(queryJSON?.hash ?? 0), errors: {error: 'Oops... something went wrong'}};
+        rerender({});
+
+        // Then the error stays, so the user sees "Refresh needed" instead of the stale list
+        expect(getClearedHashes()).toEqual([]);
+    });
+
+    it('keeps a failed refresh when the user switches to another query and back', () => {
+        // Given cached results whose refresh failed while the page was open
+        mockSearchResults = buildLoadedSnapshot(queryJSON?.hash ?? 0);
+        const {rerender} = renderHook(({queryJSON: currentQueryJSON}) => useSearchPageSetup(currentQueryJSON), {initialProps: {queryJSON}});
+        mockSearchResults = {...buildLoadedSnapshot(queryJSON?.hash ?? 0), errors: {error: 'Oops... something went wrong'}};
+        rerender({queryJSON});
+
+        // When the user switches to another tab and comes back to the failed one
+        mockSearchResults = buildLoadedSnapshot(queryJSONB?.hash ?? 0);
+        rerender({queryJSON: queryJSONB});
+        mockSearchResults = {...buildLoadedSnapshot(queryJSON?.hash ?? 0), errors: {error: 'Oops... something went wrong'}};
+        rerender({queryJSON});
+
+        // Then the error is still kept, because the same page already owns that query
+        expect(getClearedHashes()).toEqual([]);
+    });
+
+    it('clears an error left on cached results by an earlier session', () => {
+        // Given cached results that already carry an error when the page opens
+        mockSearchResults = {...buildLoadedSnapshot(queryJSON?.hash ?? 0), errors: {error: 'Oops... something went wrong'}};
+
+        // When the page opens
+        renderHook(() => useSearchPageSetup(queryJSON));
+
+        // Then the inherited error is still dropped once, so the query can be requested again
+        expect(getClearedHashes()).toEqual([queryJSON?.hash]);
+    });
+
     it('clears the selection when the search itself changes', () => {
         const {rerender} = renderHook(({queryJSON: currentQueryJSON}) => useSearchPageSetup(currentQueryJSON), {initialProps: {queryJSON}});
         mockClearSelectedTransactions.mockClear();
