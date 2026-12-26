@@ -1,3 +1,4 @@
+import MenuItem from '@components/MenuItem';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import RenderHTML from '@components/RenderHTML';
@@ -19,6 +20,7 @@ import BaseDomainSettingsPage from '@pages/domain/BaseDomainSettingsPage';
 import ToggleSettingOptionRow from '@pages/workspace/workflows/ToggleSettingsOptionRow';
 
 import {clearSetPrimaryContactError, clearToggleConsolidatedDomainBillingErrors, toggleConsolidatedDomainBilling} from '@userActions/Domain';
+import {callIfAuthenticated, getLinkRouteIfAuthenticated} from '@userActions/Session';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -26,6 +28,7 @@ import ROUTES from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 
 import {domainNameSelector, technicalContactSettingsSelector} from '@selectors/Domain';
+import {authTokenTypeSelector} from '@selectors/Session';
 import {Str} from 'expensify-common';
 import React from 'react';
 import {View} from 'react-native';
@@ -41,6 +44,7 @@ function DomainAdminsSettingsPage({route}: DomainAdminsSettingsPageProps) {
     const {login: currentUserLogin} = useCurrentUserPersonalDetails();
     const {hasPaymentCard, canAddPaymentCard, runWithPaymentCard, showNoPaymentCardModal} = useRunWithPaymentCard();
 
+    const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
     const [domainPendingActions] = useOnyx(`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${domainAccountID}`);
     const [domainErrors] = useOnyx(`${ONYXKEYS.COLLECTION.DOMAIN_ERRORS}${domainAccountID}`);
     const [technicalContactSettings] = useOnyx(`${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}${domainAccountID}`, {
@@ -52,10 +56,29 @@ function DomainAdminsSettingsPage({route}: DomainAdminsSettingsPageProps) {
     const isConsolidatedBillingOn = !!technicalContactSettings?.useTechnicalContactBillingCard;
     const isCurrentUserPrimaryContact = !!technicalContactEmail && Str.caseInsensitiveEquals(technicalContactEmail, currentUserLogin ?? '');
     const isPaymentCardUnavailable = !hasPaymentCard && !canAddPaymentCard;
+    const billPayAddress = domainName ? `${domainName}${CONST.EMAIL.EXPENSIFY_CASH_EMAIL_DOMAIN}` : undefined;
+    const primaryContactLabel = translate('domain.admins.primaryContact');
+    const primaryContactDescription =
+        !!domainName && !!billPayAddress
+            ? translate('domain.admins.primaryContactDescription', {
+                  domainName,
+                  billPayAddress,
+              })
+            : undefined;
+    const primaryContactRoute = ROUTES.DOMAIN_ADD_PRIMARY_CONTACT.getRoute(domainAccountID);
 
     // Consolidated billing charges the primary contact's card, so only they can turn it on.
     const isLocked = !!technicalContactEmail && !isConsolidatedBillingOn && !isCurrentUserPrimaryContact;
     const isLockedWithoutPaymentCard = isCurrentUserPrimaryContact && !isConsolidatedBillingOn && isPaymentCardUnavailable;
+
+    const openPrimaryContactPage = () => {
+        // While consolidated billing is on, taking over as primary contact charges the new contact's card.
+        if (isConsolidatedBillingOn && !isCurrentUserPrimaryContact && isPaymentCardUnavailable) {
+            showNoPaymentCardModal(CONST.DOMAIN.PAYMENT_CARD_FLOW.PRIMARY_CONTACT);
+            return;
+        }
+        Navigation.navigate(primaryContactRoute);
+    };
 
     return (
         <BaseDomainSettingsPage domainAccountID={domainAccountID}>
@@ -65,20 +88,20 @@ function DomainAdminsSettingsPage({route}: DomainAdminsSettingsPageProps) {
                 errors={getLatestError(domainErrors?.technicalContactEmailErrors)}
                 onClose={() => clearSetPrimaryContactError(domainAccountID)}
             >
-                <MenuItemField
+                <MenuItem.Root
                     sentryLabel={CONST.SENTRY_LABEL.DOMAIN.ADMINS.PRIMARY_CONTACT}
-                    name={translate('domain.admins.primaryContact')}
-                    onPress={() => {
-                        // While consolidated billing is on, taking over as primary contact charges the new contact's card.
-                        if (isConsolidatedBillingOn && !isCurrentUserPrimaryContact && isPaymentCardUnavailable) {
-                            showNoPaymentCardModal(CONST.DOMAIN.PAYMENT_CARD_FLOW.PRIMARY_CONTACT);
-                            return;
-                        }
-                        Navigation.navigate(ROUTES.DOMAIN_ADD_PRIMARY_CONTACT.getRoute(domainAccountID));
-                    }}
-                    linkRoute={ROUTES.DOMAIN_ADD_PRIMARY_CONTACT.getRoute(domainAccountID)}
-                    value={technicalContactSettings?.technicalContactEmail}
-                />
+                    accessibilityLabel={[primaryContactLabel, technicalContactEmail, primaryContactDescription].filter(Boolean).join(', ')}
+                    onPress={callIfAuthenticated(openPrimaryContactPage, session)}
+                    linkRoute={getLinkRouteIfAuthenticated(primaryContactRoute, session)}
+                >
+                    <MenuItemField.Row
+                        name={primaryContactLabel}
+                        value={technicalContactEmail}
+                    >
+                        <MenuItem.Chevron />
+                    </MenuItemField.Row>
+                    {!!primaryContactDescription && <MenuItem.HelpText message={primaryContactDescription} />}
+                </MenuItem.Root>
             </OfflineWithFeedback>
             <ToggleSettingOptionRow
                 wrapperStyle={[styles.mv3, styles.ph5]}

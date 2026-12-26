@@ -1,8 +1,8 @@
-import type {DualEntrySettlementStreamKey} from '@src/types/onyx/Policy';
+import type {SettlementStreamKey} from '@src/types/onyx/Policy';
 
 type UpdateDualEntrySettlementStreamEnabledParams = {
     policyID: string;
-    settlementStream: DualEntrySettlementStreamKey;
+    settlementStream: SettlementStreamKey;
     enabled: boolean;
 };
 

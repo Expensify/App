@@ -6,6 +6,7 @@ import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import useInitial from '@hooks/useInitial';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import usePrimaryContactMethod from '@hooks/usePrimaryContactMethod';
 
 import {clearIssueNewCardError, clearIssueNewCardFlow, issueExpensifyCard} from '@libs/actions/Card';
 import {requestValidateCodeAction} from '@libs/actions/User';
@@ -33,9 +34,7 @@ type IssueNewCardConfirmValidateCodePageProps = PlatformStackScreenProps<
 function IssueNewCardConfirmValidateCodePage({route}: IssueNewCardConfirmValidateCodePageProps) {
     const {translate} = useLocalize();
     const policyID = route.params.policyID;
-    const [account] = useOnyx(ONYXKEYS.ACCOUNT);
-    const [session] = useOnyx(ONYXKEYS.SESSION);
-    const primaryLogin = account?.primaryLogin ?? session?.email ?? '';
+    const primaryLogin = usePrimaryContactMethod();
     const [issueNewCard] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_ISSUE_NEW_EXPENSIFY_CARD}${policyID}`);
     const validateError = getLatestErrorMessageField(issueNewCard);
     const data = issueNewCard?.data;
@@ -82,7 +81,7 @@ function IssueNewCardConfirmValidateCodePage({route}: IssueNewCardConfirmValidat
                 isLoading={issueNewCard?.isLoading}
                 title={translate('cardPage.validateCardTitle')}
                 descriptionPrimary={translate('cardPage.enterSecurityCode', primaryLogin)}
-                sendValidateCode={() => requestValidateCodeAction({reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.ISSUE_CARD})}
+                sendValidateCode={() => requestValidateCodeAction({email: primaryLogin, reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.ISSUE_CARD})}
                 validateCodeReasonCode={COMMON_CONST.VALIDATE_CODE_REASONS.ISSUE_CARD}
                 validateCodeActionErrorField={data?.cardType === CONST.EXPENSIFY_CARD.CARD_TYPE.PHYSICAL ? 'createExpensifyCard' : 'createAdminIssuedVirtualCard'}
                 handleSubmitForm={handleSubmit}

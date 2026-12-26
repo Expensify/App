@@ -3677,6 +3677,21 @@ describe('TransactionUtils', () => {
             expect(result?.displayName).toBe(currentUserPersonalDetails.displayName);
             expect(result?.avatarUrl).toBe('');
         });
+
+        it('should return an empty avatarUrl when avatar is not a string and avatarThumbnail is missing', () => {
+            // Given personal details whose avatar is an SVG component rather than a URL string
+            const avatar = () => null;
+
+            // When building the report owner attendee without an avatarThumbnail
+            const result = TransactionUtils.getReportOwnerAsAttendee({accountID: SECOND_USER_ID, login: OTHER_USER_EMAIL, avatar});
+
+            // Then avatarUrl falls back to an empty string instead of storing the non-string component
+            expect(result).toEqual({
+                email: OTHER_USER_EMAIL,
+                displayName: OTHER_USER_EMAIL,
+                avatarUrl: '',
+            });
+        });
     });
 
     describe('getReportOwnerAccountIDAsAttendee', () => {
@@ -4713,6 +4728,26 @@ describe('TransactionUtils', () => {
         });
     });
 
+    it('formats the matched tax rate for a renamed code and preserves the recorded value on request', () => {
+        // Given a renamed workspace default and an expense that still has the old code and value
+        const policy = createMock<Policy>({
+            outputCurrency: 'USD',
+            taxRates: {
+                defaultExternalID: 'sales',
+                taxes: {sales: {name: 'Sales Tax (10%)', value: '10%', previousTaxCode: 'old-sales'}},
+            },
+        });
+        const expense = generateTransaction({currency: 'USD', taxCode: 'old-sales', taxValue: '8%'});
+
+        // When displaying the tax with and without the original-value fallback
+        const displayName = TransactionUtils.getTaxName(translateLocal, policy, expense);
+        const recordedValue = TransactionUtils.getTaxName(translateLocal, policy, expense, true);
+
+        // Then the label includes the default suffix and the fallback retains the value saved on the expense
+        expect(displayName).toBe(`Sales Tax (10%) ${CONST.DOT_SEPARATOR} Default`);
+        expect(recordedValue).toBe('8%');
+    });
+
     describe('getTaxRateTitle', () => {
         const policy: Policy = {
             ...createRandomPolicy(0),
@@ -5228,7 +5263,7 @@ describe('TransactionUtils', () => {
 
                 const result = compareDuplicateTransactionFields({}, reviewingTransaction, duplicates, mockReport, undefined, policy, policyCategories);
 
-                expect(result.change.category).toEqual(expect.arrayContaining(['Travel', '']));
+                expect(result.change.category).toEqual(['Travel', '']);
             });
         });
 
@@ -5374,8 +5409,35 @@ describe('TransactionUtils', () => {
             const fakePolicy = {...createRandomPolicy(0), id: 'fakePolicyID', areTagsEnabled: true};
             const result = compareDuplicateTransactionFields(singleLevelPolicyTags, transaction1, [transaction2], fakeReport, undefined, fakePolicy, undefined);
 
-            expect(result.change.tag).toContain('Engineering');
-            expect(result.change.tag).toContain('');
+            expect(result.change.tag).toEqual(['Engineering', '']);
+        });
+
+        it.each([
+            {name: 'keeps valid choices when the other expense has missing fields', category: 'Travel', tag: 'Engineering'},
+            {name: 'treats explicitly blank and missing fields as equal', category: '', tag: ''},
+        ])('$name', ({category, tag}) => {
+            // Given a workspace with valid category and tag choices and a duplicate with both fields missing
+            const policy = {...mockPolicy, areCategoriesEnabled: true, areTagsEnabled: true};
+            const policyCategories = {Travel: {name: 'Travel', enabled: true}};
+            const policyTags = {
+                Department: {
+                    name: 'Department',
+                    required: false,
+                    orderWeight: 0,
+                    tags: {Engineering: {name: 'Engineering', enabled: true}},
+                },
+            };
+            const reviewingTransaction = generateTransaction({category, tag});
+            const duplicate = generateTransaction({category: undefined, tag: undefined});
+
+            // When deciding whether an omitted field should give the reviewer another choice
+            const result = compareDuplicateTransactionFields(policyTags, reviewingTransaction, [duplicate], mockReport, undefined, policy, policyCategories);
+
+            // Then missing values don't add a choice or replace the first expense's values
+            expect(result.change.category).toBeUndefined();
+            expect(result.change.tag).toBeUndefined();
+            expect(result.keep.category).toBe(category);
+            expect(result.keep.tag).toBe(tag);
         });
 
         describe('description field comparison', () => {
@@ -5458,6 +5520,35 @@ describe('TransactionUtils', () => {
         });
 
         describe('taxCode field comparison', () => {
+            it.each([false, true])('deduplicates a renamed tax code when a different rate is present: %s', (hasDifferentRate) => {
+                // Given expenses coded to the same tax rate before and after a rename
+                const previousTaxCode = 'id_OLD_VAT';
+                const currentTaxCode = 'id_VAT';
+                const otherTaxCode = 'id_OTHER_VAT';
+                const policy = {
+                    ...mockPolicy,
+                    taxRates: {
+                        ...CONST.DEFAULT_TAX,
+                        taxes: {
+                            [currentTaxCode]: {name: 'Standard VAT', value: '5%', previousTaxCodes: [previousTaxCode]},
+                            [otherTaxCode]: {name: 'Other VAT', value: '10%'},
+                        },
+                    },
+                };
+                const reviewingTransaction = generateTransaction({taxCode: previousTaxCode});
+                const duplicates = [generateTransaction({taxCode: currentTaxCode})];
+                if (hasDifferentRate) {
+                    duplicates.push(generateTransaction({taxCode: otherTaxCode}));
+                }
+
+                // When deciding whether the old and current codes represent separate tax choices
+                const result = compareDuplicateTransactionFields({}, reviewingTransaction, duplicates, mockReport, undefined, policy, undefined);
+
+                // Then the renamed rate is kept under its current code or appears once alongside the other rate
+                expect(result.keep.taxCode).toBe(hasDifferentRate ? undefined : currentTaxCode);
+                expect(result.change.taxCode).toEqual(hasDifferentRate ? [currentTaxCode, otherTaxCode] : undefined);
+            });
+
             it('should keep taxCode when all tax codes are the same', () => {
                 const reviewingTransaction = generateTransaction({
                     taxCode: 'id_TAX_EXEMPT',
@@ -5893,6 +5984,7 @@ describe('TransactionUtils', () => {
             });
 
             it('should filter out settled and approved transactions', () => {
+                // Given duplicates on open, approved, and reimbursed reports
                 const reviewingTransaction = generateTransaction({
                     merchant: 'Amazon',
                     reportID: FAKE_OPEN_REPORT_ID,
@@ -5907,17 +5999,21 @@ describe('TransactionUtils', () => {
                         merchant: 'Target',
                         reportID: FAKE_OPEN_REPORT_ID,
                     }),
+                    generateTransaction({
+                        merchant: 'Costco',
+                        reportID: FAKE_SETTLED_REPORT_ID,
+                    }),
                 ];
 
+                // When deciding whether expenses on approved or reimbursed reports can contribute merchant choices
                 const result = compareDuplicateTransactionFields({}, reviewingTransaction, duplicates, mockReport, undefined, mockPolicy, undefined);
 
-                // Should compare all transactions (Amazon, Best Buy, Target) since removeSettledAndApprovedTransactions
-                // checks the actual report state from Onyx, and in this case all reports may not be properly settled
-                expect(result.change.merchant).toBeDefined();
-                expect(result.change.merchant?.length).toBeGreaterThan(1);
+                // Then only the merchants from open reports are offered as choices
+                expect(result.change.merchant).toEqual(['Amazon', 'Target']);
             });
 
-            it('should handle multiple duplicate transactions with mixed fields', () => {
+            it('should keep the review step order and show category choices in workspace order', () => {
+                // Given duplicates that encounter categories in a different order from the workspace
                 const reviewingTransaction = generateTransaction({
                     merchant: 'Starbucks',
                     category: 'Food',
@@ -5943,14 +6039,17 @@ describe('TransactionUtils', () => {
                 };
 
                 const policyCategories = {
-                    Food: {name: 'Food', enabled: true},
                     Travel: {name: 'Travel', enabled: true},
+                    Food: {name: 'Food', enabled: true},
                 };
 
+                // When comparing the fields for review
                 const result = compareDuplicateTransactionFields({}, reviewingTransaction, duplicates, mockReport, undefined, policy, policyCategories);
 
+                // Then the review still visits category before billable and shows the workspace's category order
                 expect(result.keep.merchant).toBe('Starbucks');
-                expect(result.change.category).toEqual(expect.arrayContaining(['Food', 'Travel']));
+                expect(Object.keys(result.change)).toEqual(['category', 'billable']);
+                expect(result.change.category).toEqual(['Travel', 'Food']);
                 expect(result.change.billable).toEqual(expect.arrayContaining([true, false]));
             });
         });

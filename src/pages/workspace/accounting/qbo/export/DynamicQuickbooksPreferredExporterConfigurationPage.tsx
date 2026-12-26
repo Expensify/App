@@ -2,6 +2,7 @@ import type {ListItem} from '@components/SelectionList/types';
 import SelectionScreen from '@components/SelectionScreen';
 import Text from '@components/Text';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import useLocalize from '@hooks/useLocalize';
@@ -65,6 +66,8 @@ function DynamicQuickbooksPreferredExporterConfigurationPage({policy}: WithPolic
         goBack();
     };
 
+    const draft = useAccountingSelectionDraft(data, selectExporter);
+
     const headerContent = (
         <>
             <Text style={[styles.ph5, styles.pb5]}>{translate('workspace.accounting.exportPreferredExporterNote')}</Text>
@@ -78,11 +81,11 @@ function DynamicQuickbooksPreferredExporterConfigurationPage({policy}: WithPolic
             accessVariants={[CONST.POLICY.ACCESS_VARIANTS.ADMIN]}
             featureName={CONST.POLICY.MORE_FEATURES.ARE_CONNECTIONS_ENABLED}
             displayName="QuickbooksPreferredExporterConfigurationPage"
-            data={data}
+            data={draft.data}
             headerContent={headerContent}
             onBackButtonPress={goBack}
-            onSelectRow={selectExporter}
-            shouldSingleExecuteRowSelect
+            onSelectRow={draft.selectRow}
+            confirmButtonOptions={draft.confirmButtonOptions}
             initiallyFocusedOptionKey={data.find((mode) => mode.isSelected)?.keyForList}
             title="workspace.accounting.preferredExporter"
             connectionName={CONST.POLICY.CONNECTIONS.NAME.QBO}

@@ -74,7 +74,7 @@ function splitActions(value: SearchActionsContextValue): {
     selection: SearchSelectionActionsValue;
 } {
     return {
-        query: {setShouldResetSearchQuery: value.setShouldResetSearchQuery, getSearchKeyForQuery: value.getSearchKeyForQuery},
+        query: {setShouldResetSearchQuery: value.setShouldResetSearchQuery, getSearchKeyForQuery: value.getSearchKeyForQuery, getCurrentSearchKey: value.getCurrentSearchKey},
         results: {
             setSortedReportIDs: value.setSortedReportIDs,
             setShouldShowFiltersBarLoading: value.setShouldShowFiltersBarLoading,

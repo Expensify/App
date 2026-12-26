@@ -7,8 +7,9 @@ import Navigation from '@libs/Navigation/Navigation';
 
 import CONST from '@src/CONST';
 import ROUTES from '@src/ROUTES';
+import SCREENS from '@src/SCREENS';
 import type {ExpensifyCardSettings, Policy} from '@src/types/onyx';
-import type {DualEntrySettlementStream} from '@src/types/onyx/Policy';
+import type {SettlementStream} from '@src/types/onyx/Policy';
 
 import type {ComponentType} from 'react';
 
@@ -16,11 +17,11 @@ import React from 'react';
 
 import createMock from '../../../../../utils/createMock';
 
-type PageProps = {policy: Policy; route: {params: {policyID: string; currency: string; setting: string}}};
+type PageProps = {policy: Policy; route: {name: string; params: {policyID: string; currency: string; setting: string}}};
 
 jest.mock('@pages/workspace/withPolicyConnections', () => (Component: ComponentType) => Component);
 
-const DualEntrySettlementStreamAccountPage = require<{default: ComponentType<PageProps>}>('@pages/workspace/accounting/dualentry/advanced/DualEntrySettlementStreamAccountPage').default;
+const SettlementStreamAccountPage = require<{default: ComponentType<PageProps>}>('@pages/workspace/accounting/common/SettlementStreamAccountPage').default;
 
 const POLICY_ID = '1';
 const GBP_BANK_ACCOUNT = {id: '1010', name: 'GBP Checking', accountType: CONST.DUALENTRY_ACCOUNT_TYPE.BANK, currency: CONST.CURRENCY.GBP, isActive: true};
@@ -52,7 +53,7 @@ jest.mock('@hooks/useLazyAsset', () => ({
 
 jest.mock('@hooks/useSelectionListSearch', () => ({
     __esModule: true,
-    default: (data: unknown[]) => ({filteredData: data, textInputOptions: {}}),
+    default: (data: unknown[]) => ({filteredData: data, textInputOptions: {}, pinnedValues: []}),
 }));
 
 jest.mock('@libs/Navigation/Navigation', () => ({
@@ -71,24 +72,24 @@ jest.mock('@expensify/react-native-hybrid-app', () => ({
     default: {isHybridApp: jest.fn(() => false)},
 }));
 
-function buildPolicy(stream: DualEntrySettlementStream = {}): Policy {
+function buildPolicy(stream: SettlementStream = {}): Policy {
     return createMock<Policy>({
         id: POLICY_ID,
         areExpensifyCardsEnabled: true,
         connections: {
             dualEntry: {
-                config: {sync: {settlementStreams: {[CONST.DUALENTRY_SETTLEMENT_STREAM.GBP]: stream}}},
+                config: {sync: {settlementStreams: {[CONST.ACCOUNTING_SETTLEMENT_STREAM.GBP]: stream}}},
                 data: {accounts: [GBP_BANK_ACCOUNT, GBP_CARD_ACCOUNT, USD_BANK_ACCOUNT]},
             },
         },
     });
 }
 
-function renderPicker(currency: string, setting: string, stream?: DualEntrySettlementStream) {
+function renderPicker(currency: string, setting: string, stream?: SettlementStream) {
     render(
-        <DualEntrySettlementStreamAccountPage
+        <SettlementStreamAccountPage
             policy={buildPolicy(stream)}
-            route={{params: {policyID: POLICY_ID, currency, setting}}}
+            route={{name: SCREENS.WORKSPACE.ACCOUNTING.DUALENTRY_SETTLEMENT_STREAM_ACCOUNT, params: {policyID: POLICY_ID, currency, setting}}}
         />,
     );
     const selectionScreenProps = jest.mocked(SelectionScreen).mock.calls.at(-1)?.[0];
@@ -114,7 +115,7 @@ describe('DualEntrySettlementStreamAccountPage', () => {
 
     it('saves the picked account as the bank account of the stream in the URL', () => {
         // Given the GBP bank account picker of a stream that already uses the GBP card account
-        const selectionScreenProps = renderPicker(CONST.CURRENCY.GBP, CONST.DUALENTRY_SETTLEMENT_STREAM_SETTING.BANK_ACCOUNT_ID, {cardAccountID: GBP_CARD_ACCOUNT.id});
+        const selectionScreenProps = renderPicker(CONST.CURRENCY.GBP, CONST.ACCOUNTING_SETTLEMENT_STREAM_SETTING.BANK_ACCOUNT_ID, {cardAccountID: GBP_CARD_ACCOUNT.id});
 
         // Then only the other GBP account is listed, because the two sides of a stream need different accounts in its currency
         expect(selectionScreenProps.shouldBeBlocked).toBe(false);
@@ -124,20 +125,20 @@ describe('DualEntrySettlementStreamAccountPage', () => {
         selectionScreenProps.onSelectRow(getOption(selectionScreenProps, GBP_BANK_ACCOUNT.id));
 
         // Then it is saved as the GBP stream's bank account, not its card account, and the admin returns to the advanced page
-        expect(updateDualEntrySettlementStreamBankAccount).toHaveBeenCalledWith(POLICY_ID, CONST.DUALENTRY_SETTLEMENT_STREAM.GBP, GBP_BANK_ACCOUNT.id, undefined);
+        expect(updateDualEntrySettlementStreamBankAccount).toHaveBeenCalledWith(POLICY_ID, CONST.ACCOUNTING_SETTLEMENT_STREAM.GBP, GBP_BANK_ACCOUNT.id, undefined);
         expect(updateDualEntrySettlementStreamCardAccount).not.toHaveBeenCalled();
         expect(Navigation.goBack).toHaveBeenCalledWith(ROUTES.POLICY_ACCOUNTING_DUALENTRY_ADVANCED.getRoute(POLICY_ID));
     });
 
     it('saves the picked account as the card account when the URL names the card account', () => {
         // Given the GBP card account picker of a stream that already has a card account
-        const selectionScreenProps = renderPicker(CONST.CURRENCY.GBP, CONST.DUALENTRY_SETTLEMENT_STREAM_SETTING.CARD_ACCOUNT_ID, {cardAccountID: GBP_CARD_ACCOUNT.id});
+        const selectionScreenProps = renderPicker(CONST.CURRENCY.GBP, CONST.ACCOUNTING_SETTLEMENT_STREAM_SETTING.CARD_ACCOUNT_ID, {cardAccountID: GBP_CARD_ACCOUNT.id});
 
         // When the admin picks a different account
         selectionScreenProps.onSelectRow(getOption(selectionScreenProps, GBP_BANK_ACCOUNT.id));
 
         // Then it replaces the card account, with the old one passed along for rollback
-        expect(updateDualEntrySettlementStreamCardAccount).toHaveBeenCalledWith(POLICY_ID, CONST.DUALENTRY_SETTLEMENT_STREAM.GBP, GBP_BANK_ACCOUNT.id, GBP_CARD_ACCOUNT.id);
+        expect(updateDualEntrySettlementStreamCardAccount).toHaveBeenCalledWith(POLICY_ID, CONST.ACCOUNTING_SETTLEMENT_STREAM.GBP, GBP_BANK_ACCOUNT.id, GBP_CARD_ACCOUNT.id);
         expect(updateDualEntrySettlementStreamBankAccount).not.toHaveBeenCalled();
     });
 
@@ -145,8 +146,8 @@ describe('DualEntrySettlementStreamAccountPage', () => {
         // Given the currency and the setting come from the URL
 
         // When the page opens with a currency that has no stream, and with a setting that is not an account
-        const unknownCurrencyProps = renderPicker(CONST.CURRENCY.USD, CONST.DUALENTRY_SETTLEMENT_STREAM_SETTING.BANK_ACCOUNT_ID);
-        const unknownSettingProps = renderPicker(CONST.CURRENCY.GBP, CONST.DUALENTRY_SETTLEMENT_STREAM_SETTING.ENABLED);
+        const unknownCurrencyProps = renderPicker(CONST.CURRENCY.USD, CONST.ACCOUNTING_SETTLEMENT_STREAM_SETTING.BANK_ACCOUNT_ID);
+        const unknownSettingProps = renderPicker(CONST.CURRENCY.GBP, CONST.ACCOUNTING_SETTLEMENT_STREAM_SETTING.ENABLED);
 
         // Then both show the not found page with nothing to pick, so an edited link can't write an unexpected setting
         expect(unknownCurrencyProps).toEqual(expect.objectContaining({shouldBeBlocked: true, data: []}));
@@ -157,7 +158,7 @@ describe('DualEntrySettlementStreamAccountPage', () => {
         // Given a workspace whose UK/EU cards settle in GBP, so the advanced page shows no EUR section
 
         // When a link opens the EUR bank account picker
-        const selectionScreenProps = renderPicker(CONST.CURRENCY.EUR, CONST.DUALENTRY_SETTLEMENT_STREAM_SETTING.BANK_ACCOUNT_ID);
+        const selectionScreenProps = renderPicker(CONST.CURRENCY.EUR, CONST.ACCOUNTING_SETTLEMENT_STREAM_SETTING.BANK_ACCOUNT_ID);
 
         // Then it is blocked, the same way the advanced page hides the EUR section
         expect(selectionScreenProps.shouldBeBlocked).toBe(true);

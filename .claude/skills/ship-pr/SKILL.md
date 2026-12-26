@@ -1,12 +1,11 @@
 ---
 name: ship-pr
-disable-model-invocation: true
-description: Take finished work in Expensify/App to a PR a human can review without fighting CI or bots. Runs the checks, verifies the change in the running app, gets a fresh-context self-review for the human to triage, opens a PR from your fork (draft by default) with the App template, then babysits it. Use whenever you are asked to open, create, ship, or submit a PR, or when implementation is done and the next step is review.
+description: Take finished work in Expensify/App to a PR a human can review without fighting CI or bots. Runs the checks, verifies the change in the running app, gets a fresh-context self-review for the human to triage, and opens a PR from your fork (draft by default) with the App template. Use whenever you are asked to open, create, ship, or submit a PR, or when implementation is done and the next step is review.
 ---
 
 # Ship a PR
 
-You're done when the human only has judgment calls left on the PR: the checks are green, the change is shown working in the app, a fresh reviewer has read the diff, and every bot comment is handled.
+You're done when the PR is open and the human only has judgment calls left on it: the checks pass locally, the change is shown working in the app, and a fresh reviewer has read the diff. Clearing CI and bot comments after that is the [babysit](../babysit/SKILL.md) skill's job.
 
 Run every step. If one can't run, say which one and why in the handoff. Nothing gets committed, pushed or posted without the human's approval: they own what goes on the PR (`contributingGuides/AI_ETIQUETTE.md`).
 
@@ -59,7 +58,7 @@ If you couldn't verify something, say so and name what stopped you. "Inconclusiv
 The agent that wrote the change doesn't get to judge it. Spawn two reviewers with no memory of this conversation, in parallel:
 
 1. Bug hunt: give it [references/review-prompt.md](references/review-prompt.md) with `<base>` and `<triage-file>` filled in.
-2. Rules: have it check the local diff (`git diff $(git merge-base upstream/main HEAD)`, since there is no PR for `gh pr diff` yet) against every rule in `.claude/skills/app-coding-standards/rules/`. claude-review applies the same rules once the PR is out of draft, so fixing them now saves a review round.
+2. Rules: have it check the local diff (`git diff $(git merge-base upstream/main HEAD)`, since there is no PR for `gh pr diff` yet, plus every untracked file `git status` lists) against every rule in `.claude/skills/app-coding-standards/rules/`. claude-review applies the same rules once the PR is out of draft, so fixing them now saves a review round.
 
 Don't fix anything yet. Show the human every `critical` and `important` finding with:
 
@@ -81,7 +80,7 @@ If you can't spawn a reviewer, re-read the whole diff cold against the same prom
     - `### Screenshots/Videos`: the step 2 evidence under each platform.
     - The author checklist: never change its text, and leave the boxes to the human. The human ticks them to vouch for the PR.
 - Show the human the title, body, media list and commits, and ask whether to open it as a draft or ready for review. Default to draft:
-    - Draft: claude-review and Codex skip drafts, so babysit clears CI first and the bot round starts when the human marks it ready.
+    - Draft: claude-review and Codex skip drafts, so `/babysit` can clear CI first, and the bot round starts when the human marks it ready.
     - Ready for review: the bots and reviewers start right away.
 - After approval, push to your fork (`origin` below) and open it. Drop `--draft` when the human picked ready for review:
 
@@ -92,15 +91,15 @@ gh pr create --repo Expensify/App --base main --head <fork-owner>:<branch> --dra
 
 Media upload with `gh pr create --attach` needs `gh` 2.99+. With an older `gh`, the human drags the step 2 files into the PR in the browser: list their paths in the handoff.
 
-## 5. Babysit
+## 5. Add the e2e-pr-explore paths
 
-Hand the PR to the [babysit](../babysit/SKILL.md) skill and run it to `READY`. If you opened a draft, babysit again once the human marks it ready, for the claude-review and Codex round that follows.
+Run [e2e-pr-explore](../e2e-pr-explore/SKILL.md) on the PR and add the paths it hands back, without running them, to the end of `### Tests` and `### QA Steps`, each time folded in `<details><summary>Paths from e2e-pr-explore</summary>` between `<!-- e2e-pr-explore -->` and `<!-- /e2e-pr-explore -->`. Only `### Tests` gets the "Why these paths" section. Show the human the new body before you update the PR.
 
 ## Handoff
 
 Reply to the human with:
 
-- the PR URL and the babysit verdict
+- the PR URL, and the next step: `/babysit <url>`, repeated with `/loop` until it is `READY`. On a draft, claude-review and Codex run only once the human marks it ready, so babysit again after that.
 - how it was verified (surface, what you ran, what you saw, where the media is, platforms not covered)
 - which review findings the human chose to fix, and the one-line reason for each one left unfixed
 - anything left for them: checklist boxes, media upload, marking it ready, escalated threads, parts you could not verify

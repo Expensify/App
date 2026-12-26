@@ -14,6 +14,7 @@ import useExpandCollapseAnimation from '@hooks/useExpandCollapseAnimation';
 import useIsVendorColumnAvailable from '@hooks/useIsVendorColumnAvailable';
 import useLayoutSpacing from '@hooks/useLayoutSpacing';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
+import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePolicyForMovingExpenses from '@hooks/usePolicyForMovingExpenses';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
@@ -24,7 +25,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import type {ModifiedMouseEvent} from '@libs/Navigation/helpers/openInternalRouteInNewTab';
 import {queryHasViolationFilter} from '@libs/SearchQueryUtils';
-import {getColumnsToShow, getGroupColumnWidthFlags, getGroupTableScrollLayout, isCashBackWithdrawalGroup} from '@libs/SearchUIUtils';
+import {getColumnsToShow, getGroupColumnWidthFlags, getGroupTableScrollLayout, isCashBackWithdrawalGroup, isReportSearchType} from '@libs/SearchUIUtils';
 import {COPYABLE_ROW_DATA_SET} from '@libs/SelectionScraper';
 
 import variables from '@styles/variables';
@@ -105,6 +106,7 @@ function GroupHeader({
     const theme = useTheme();
     const styles = useThemeStyles();
     const {pageGutterMargin} = useLayoutSpacing();
+    const {translate} = useLocalize();
     const StyleUtils = useStyleUtils();
     const {isLargeScreenWidth} = useResponsiveLayout();
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['UpArrow', 'DownArrow']);
@@ -113,7 +115,7 @@ function GroupHeader({
     const isVendorColumnAvailable = useIsVendorColumnAvailable();
 
     const groupItem = item;
-    const isExpenseReportType = searchType === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT;
+    const isExpenseReportType = isReportSearchType(searchType);
 
     const [transactionsSnapshot] = useOnyx(`${ONYXKEYS.COLLECTION.SNAPSHOT}${groupItem.transactionsQueryJSON?.hash}`);
     const snapshotData = transactionsSnapshot?.data;
@@ -335,7 +337,7 @@ function GroupHeader({
             style={[styles.flexColumn, styles.flex1, styles.userSelectNone]}
             dataSet={{[CONST.SELECTION_SCRAPER_HIDDEN_ELEMENT]: true}}
         >
-            <View style={[styles.searchListHeaderContainerStyle, styles.groupSearchListTableContainerStyle, styles.bgTransparent, styles.pl8]}>
+            <View style={[styles.searchListHeaderContainerStyle, styles.groupSearchListTableContainerStyle, styles.bgTransparent, styles.groupSearchListTableHeaderInset]}>
                 <SearchTableHeader
                     canSelectMultiple
                     type={CONST.SEARCH.DATA_TYPES.EXPENSE}
@@ -465,7 +467,7 @@ function GroupHeader({
                 {({hovered}) => (
                     <View style={styles.flex1}>
                         <View style={[styles.flexRow, styles.alignItemsCenter, isLargeScreenWidth && styles.tableRowHeight]}>
-                            <View style={styles.flex1}>{renderHeader(hovered)}</View>
+                            <View style={[styles.flex1, isLargeScreenWidth && styles.alignSelfStretch]}>{renderHeader(hovered)}</View>
                             {isLargeScreenWidth &&
                                 (isCashBackWithdrawal ? (
                                     // Reserves the toggle's footprint so the Total column stays aligned with the settlement rows.
@@ -483,7 +485,7 @@ function GroupHeader({
                                         }}
                                         style={[styles.p3Half, styles.justifyContentCenter, styles.alignItemsCenter, styles.pv2]}
                                         accessibilityRole={CONST.ROLE.BUTTON}
-                                        accessibilityLabel={isExpanded ? CONST.ACCESSIBILITY_LABELS.COLLAPSE : CONST.ACCESSIBILITY_LABELS.EXPAND}
+                                        accessibilityLabel={isExpanded ? translate('common.collapse') : translate('common.expand')}
                                         sentryLabel={CONST.SENTRY_LABEL.SEARCH.GROUP_EXPAND_TOGGLE}
                                     >
                                         {({hovered: arrowHovered}) => (

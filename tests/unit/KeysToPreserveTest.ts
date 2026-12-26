@@ -19,6 +19,27 @@ import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 Onyx.init({keys: ONYXKEYS});
 
 describe('the lists that survive a sign-out', () => {
+    it('reuses measured PDF canvas limits after normal sign-out', async () => {
+        // Given this browser has already measured its canvas limits while viewing a PDF.
+        await Onyx.multiSet({
+            [ONYXKEYS.MAX_CANVAS_AREA]: 8192 * 8192,
+            [ONYXKEYS.MAX_CANVAS_HEIGHT]: 16384,
+            [ONYXKEYS.MAX_CANVAS_WIDTH]: 32768,
+            [ONYXKEYS.IS_LOADING_REPORT_DATA]: true,
+        });
+        await waitForBatchedUpdates();
+
+        // When normal sign-out clears the account's storage.
+        await Onyx.clear(KEYS_TO_PRESERVE_ON_SIGN_OUT);
+        await waitForBatchedUpdates();
+
+        // Then the viewer can reuse each limit while the account-specific value is cleared.
+        await expect(getOnyxValue(ONYXKEYS.MAX_CANVAS_AREA)).resolves.toBe(8192 * 8192);
+        await expect(getOnyxValue(ONYXKEYS.MAX_CANVAS_HEIGHT)).resolves.toBe(16384);
+        await expect(getOnyxValue(ONYXKEYS.MAX_CANVAS_WIDTH)).resolves.toBe(32768);
+        await expect(getOnyxValue(ONYXKEYS.IS_LOADING_REPORT_DATA)).resolves.toBeUndefined();
+    });
+
     describe.each([
         ['KEYS_TO_PRESERVE', KEYS_TO_PRESERVE],
         ['KEYS_TO_PRESERVE_DELEGATE_ACCESS', KEYS_TO_PRESERVE_DELEGATE_ACCESS],

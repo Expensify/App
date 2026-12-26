@@ -19,6 +19,8 @@ const flatNavigationBarLogoHeight = (flatNavigationBarLogoWidth * 19) / 78;
 
 const spacing2 = 8;
 
+const checkboxSize = 16;
+
 const avatarSizes = {
     avatarSizeXxxxSmall: 12,
     avatarSizeXxxSmall: 16,
@@ -184,19 +186,25 @@ export default {
     nativeTabIconLabelGap: 6,
     /** UIKit puts this much more space before a landscape tab's icon than after it, so the icon adds it after its label to even out the selected pill. */
     nativeTabIconTrailingInsetIOSLandscape: 8,
-    /** Space between the screen edge and the first tab of the iOS 26 floating tab bar. */
-    iosNativeTabBarHorizontalInset: 25,
     /** Space between the screen edge and the edge of the iOS 26 floating tab bar, as UIKit draws it on an iPhone 17. */
     iosNativeTabBarEdgeInset: 21,
-    /** Space between the edge of the iOS 26 floating tab bar and its first and last item in landscape, as UIKit draws it on an iPhone 17. */
-    iosNativeTabBarLandscapePadding: 4,
+    /** Widest the iOS 26 floating tab bar gets in portrait, as UIKit draws it on an unfolded iPhone Duo. */
+    iosNativeTabBarMaxWidth: 400,
+    /** Space between the edge of the iOS 26 floating tab bar and its first and last item, as UIKit draws it on an iPhone 17. */
+    iosNativeTabBarPadding: 4,
+    /**
+     * How far an item of the iOS 26 floating tab bar overlaps the next one in portrait when they don't fit, and so how far
+     * the selected pill reaches over the next icon. Measured on an iPhone 17.
+     */
+    iosNativeTabBarMaxItemOverlap: 20,
+    /** Space UIKit adds around an icon (14 on each side) when the iOS 26 floating tab bar is at its max width in portrait. */
+    iosNativeTabBarItemPadding: 28,
+    /** Narrowest an icon counts as when a narrower iOS 26 floating tab bar shares out its width in portrait. Measured on an iPhone 17. */
+    iosNativeTabBarMinIconWidth: 42,
     /** Space UIKit adds around the icon of an item of the iOS 26 floating tab bar in landscape: 12 before it and 6 after it. */
     iosNativeTabBarLandscapeItemPadding: 18,
     /** Space between two items of the iOS 26 floating tab bar in landscape. */
     iosNativeTabBarLandscapeItemSpacing: 5,
-    // UITabBar sizes its items to their icons and gives the selected pill a minimum width, so a label as wide as an even
-    // share of the bar lets that pill reach over the label next to it.
-    iosNativeTabBarLabelInset: 8,
     /** Material's BottomNavigationView row, without the gesture inset under it. */
     androidNativeTabBarHeight: 80,
     /** Width of Material's selected pill in the Android bar. */
@@ -258,9 +266,9 @@ export default {
     insightsRankingTableShareLabelSpace: 56,
     insightsRankingTableAverageMarkerWidth: 2,
     insightsRankingTableAverageMarkerOverhang: 6,
-    insightsBiggestChangeIconFrameWidth: 36,
-    insightsBiggestChangeIconFrameHeight: 40,
-    insightsDetailsErrorMinHeight: 320,
+    insightsDetailsRowIconFrameWidth: 36,
+    insightsDetailsRowIconFrameHeight: 40,
+    insightsDetailsErrorMinHeight: 380,
     minScanTooltipWidth: 320,
     chartTooltipMinWidth: 200,
     uploadViewMargin: 20,
@@ -329,7 +337,7 @@ export default {
     tableGroupRowPaddingVertical: 4,
     tableGroupRowHeight: 36,
     bulkActionBarPaddingVertical: 20,
-    tableCheckboxColumnWidth: 20,
+    tableCheckboxColumnWidth: checkboxSize,
     tableStatusColumnWidth: 56,
     tableTypeColumnWidth: 84,
     tableRequireFieldsTypeColumnWidth: 112,
@@ -380,6 +388,14 @@ export default {
     INACTIVE_LABEL_TRANSLATE_Y: getValueUsingPixelRatio(17, 22),
     sliderBarHeight: 8,
     sliderKnobSize: 26,
+    checkboxSize,
+    checkboxCaretSize: 12,
+    // Pads the box out to the 40px wide column a table checkbox reacts to, filling the row padding and column gap beside it
+    checkboxTableHitAreaInset: (40 - checkboxSize) / 2,
+    // WCAG 2.5.8 (target size, level AA) minimum for a pointer target
+    selectionButtonMinimumHitArea: 24,
+    radioButtonSize: 20,
+    radioButtonCaretSize: 14,
     checkboxLabelActiveOpacity: 0.7,
     checkboxLabelHoverOpacity: 1,
     avatarChatSpacing: 12,
@@ -735,6 +751,8 @@ export default {
     cardReaderHeight: 260,
     cardPosRefreshWidth: 224,
     cardPosRefreshHeight: 261,
+    cardTerminatedWidth: 210,
+    cardTerminatedHeight: 156,
     humptyDumptyHeight: 165,
     magnifyingGlassSpyMouthClosedWidth: 161,
     magnifyingGlassSpyMouthClosedHeight: 169,

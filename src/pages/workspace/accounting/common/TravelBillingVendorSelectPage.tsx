@@ -2,6 +2,7 @@ import BlockingView from '@components/BlockingViews/BlockingView';
 import type {SelectorType} from '@components/SelectionScreen';
 import SelectionScreen from '@components/SelectionScreen';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -52,6 +53,7 @@ function TravelBillingVendorSelectPage({
     const {translate} = useLocalize();
     const styles = useThemeStyles();
     const illustrations = useMemoizedLazyIllustrations(['Telescope']);
+    const draft = useAccountingSelectionDraft(data, onSelect);
 
     const listEmptyContent = (
         <BlockingView
@@ -71,8 +73,8 @@ function TravelBillingVendorSelectPage({
             featureName={CONST.POLICY.MORE_FEATURES.ARE_CONNECTIONS_ENABLED}
             displayName={displayName}
             title="workspace.common.travelBillingVendor"
-            data={data}
-            onSelectRow={onSelect}
+            data={draft.data}
+            onSelectRow={draft.selectRow}
             shouldSingleExecuteRowSelect
             initiallyFocusedOptionKey={data.find((option) => option.isSelected)?.keyForList}
             listEmptyContent={listEmptyContent}
@@ -82,6 +84,7 @@ function TravelBillingVendorSelectPage({
             errors={errors}
             errorRowStyles={[styles.ph5, styles.pv3]}
             onClose={onClose}
+            confirmButtonOptions={draft.confirmButtonOptions}
         />
     );
 }

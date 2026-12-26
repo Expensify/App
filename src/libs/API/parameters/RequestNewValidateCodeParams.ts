@@ -1,8 +1,8 @@
-import type ResendValidateCodeParams from './ResendValidateCodeParams';
+import type {ResendValidateCodeReasonParams} from './ResendValidateCodeParams';
 
 type RequestNewValidateCodeParams = {
     email?: string;
     deviceInfo: string;
-} & ResendValidateCodeParams;
+} & ResendValidateCodeReasonParams;
 
 export default RequestNewValidateCodeParams;
