@@ -92,7 +92,7 @@ function useDistanceSubmission({
     const isVendorMatchingBetaEnabled = isBetaEnabledOrUnknown(CONST.BETAS.VENDOR_MATCHING);
     const isASAPSubmitBetaEnabled = isBetaEnabled(CONST.BETAS.ASAP_SUBMIT);
 
-    const {isTrackIntentUser, isLookingAroundUser} = useSubmissionOnboardingIntent();
+    const {isTrackIntentUser, shouldOpenSelfDMExpenseInSpend} = useSubmissionOnboardingIntent();
     const delegateAccountID = useDelegateAccountID();
     const {transactionViolationsRef} = useSubmissionViolations();
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
@@ -230,7 +230,7 @@ function useDistanceSubmission({
             action,
             draftTransactionIDs,
             currentUserPersonalDetails,
-            isLookingAroundUser,
+            shouldOpenSelfDMExpenseInSpend,
             isSelfDMDestination,
             participant,
             shouldHandleNavigation,

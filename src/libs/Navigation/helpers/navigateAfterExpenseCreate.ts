@@ -39,18 +39,12 @@ type NavigateAfterExpenseCreateParams = {
     /** Whether to perform navigation, or only run the side effects */
     shouldNavigate?: boolean;
 
-    /**
-     * Whether the current user selected the "Looking around / Something else" (LOOKING_AROUND) onboarding choice.
-     * The caller reads the onboarding choice from Onyx in render context (via `useOnyx`) and passes the result in,
-     * so this helper stays a pure function instead of subscribing to Onyx itself.
-     */
-    isLookingAroundUser?: boolean;
+    /** Whether an expense whose only destination is the self-DM opens in Spend > Expenses, from useShouldOpenSelfDMExpenseInSpend. */
+    shouldOpenSelfDMExpenseInSpend?: boolean;
 
     /**
-     * Whether the sole destination for this expense is the current user's self-DM (Personal Space). The LOOKING_AROUND
-     * "route to Spend > Expenses" behaviour is scoped to this so it only applies when the expense actually lands in the
-     * self-DM. A LOOKING_AROUND user who later has a workspace and submits to a real report/friend keeps their normal
-     * destination instead of being permanently sent to Search by mistake.
+     * Whether the sole destination for this expense is the current user's self-DM (Personal Space). `shouldOpenSelfDMExpenseInSpend`
+     * only applies when this is true, so the same user submitting to a real report or a friend keeps their normal destination.
      */
     isSelfDMDestination?: boolean;
 };
@@ -78,12 +72,12 @@ function navigateAfterExpenseCreate({
     hasMultipleTransactions,
     shouldFlagNewTransactionForChatPreview,
     shouldNavigate = true,
-    isLookingAroundUser = false,
+    shouldOpenSelfDMExpenseInSpend = false,
     isSelfDMDestination = false,
 }: NavigateAfterExpenseCreateParams) {
-    // Treat a LOOKING_AROUND user's self-DM create as "not on inbox" so it falls through to the Search navigation below
-    // (route to Spend > Expenses instead of Personal Space). Scoped to isSelfDMDestination so other destinations are unaffected.
-    const isUserOnInbox = isReportTopmostSplitNavigator() && !(isLookingAroundUser && isSelfDMDestination);
+    // A self-DM expense that opens in Spend > Expenses counts as "not on inbox" so it falls through to the Search navigation below.
+    // Scoped to isSelfDMDestination so other destinations are unaffected.
+    const isUserOnInbox = isReportTopmostSplitNavigator() && !(shouldOpenSelfDMExpenseInSpend && isSelfDMDestination);
 
     // If the expense is not created from global create or is currently on the inbox tab,
     // we just need to dismiss the money request flow screens
@@ -130,9 +124,9 @@ function navigateAfterExpenseCreate({
         } else if (getIsNarrowLayout()) {
             const isRHPStillOnTop = navigationRef.getRootState()?.routes?.at(-1)?.name === NAVIGATORS.RIGHT_MODAL_NAVIGATOR;
             if (!alreadyOnSearchRoot || !isSameSearchType || isRHPStillOnTop) {
-                // forceReplace keeps other callers on the tab they submitted from; skipped for the LOOKING_AROUND self-DM
-                // flow so it actually navigates to Search.
-                Navigation.navigate(ROUTES.SEARCH_ROOT.getRoute({query: queryString, searchKey}), {forceReplace: !(isLookingAroundUser && isSelfDMDestination)});
+                // forceReplace keeps other callers on the tab they submitted from. It is skipped for self-DM expenses that open in
+                // Spend > Expenses so they actually navigate to Search.
+                Navigation.navigate(ROUTES.SEARCH_ROOT.getRoute({query: queryString, searchKey}), {forceReplace: !(shouldOpenSelfDMExpenseInSpend && isSelfDMDestination)});
             } else {
                 Log.info('[IOU] navigateToSearch: already on matching Search root with RHP dismissed - no-op');
             }

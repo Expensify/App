@@ -116,6 +116,27 @@ describe('SubmitPlanWelcomeModalGuard', () => {
         expect(result.type).toBe('ALLOW');
     });
 
+    it('should allow while a join request is pending and redirect once it no longer is', async () => {
+        // Given an eligible user who asked to join a company workspace, so the modal would contradict their request
+        await setUpEligibleUser();
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}policy1`, {isJoinRequestPending: true});
+        await waitForBatchedUpdates();
+
+        // When they navigate while the request is pending
+        const resultWhilePending = SubmitPlanWelcomeModalGuard.evaluate(mockState, mockAction, defaultContext);
+
+        // Then the modal stays closed
+        expect(resultWhilePending.type).toBe('ALLOW');
+
+        // When the request is no longer pending and they navigate again
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}policy1`, {isJoinRequestPending: null});
+        await waitForBatchedUpdates();
+        const resultAfterwards = SubmitPlanWelcomeModalGuard.evaluate(mockState, mockAction, defaultContext);
+
+        // Then the modal opens, because the request only suppresses it for as long as it is pending
+        expect(resultAfterwards.type).toBe('REDIRECT');
+    });
+
     it('should allow when the modal has already been shown', async () => {
         await setUpEligibleUser();
         await Onyx.merge(ONYXKEYS.NVP_SUBMIT_MIGRATION_MODAL_SHOWN, true);
@@ -293,6 +314,22 @@ describe('SubmitPlanWelcomeModalGuard', () => {
             await waitForBatchedUpdates();
 
             // Then the modal is not opened, because the user can still create reports
+            expect(mockNavigate).not.toHaveBeenCalled();
+        });
+
+        it('should not navigate when a pending join request arrives', async () => {
+            // Given a fully loaded user with a pending join request, which is not a workspace they can report on
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}policy1`, {isJoinRequestPending: true});
+            await setUpEligibleUser();
+            await markSessionReady({authToken: 'test-token', accountID: 123});
+
+            // When the server response for the request updates the workspace, which re-checks the modal
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}policy1`, {
+                policyDetailsForNonMembers: {policy1: {name: 'Company', ownerAccountID: 1, ownerEmail: 'owner@company.com', type: CONST.POLICY.TYPE.TEAM}},
+            });
+            await waitForBatchedUpdates();
+
+            // Then the modal doesn't open on top of the request the user just made
             expect(mockNavigate).not.toHaveBeenCalled();
         });
 

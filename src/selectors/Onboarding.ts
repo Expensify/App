@@ -1,6 +1,5 @@
 import {isTrackOnboardingChoice} from '@libs/OnboardingUtils';
 
-import CONST from '@src/CONST';
 import type ONYXKEYS from '@src/ONYXKEYS';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
@@ -108,13 +107,6 @@ function isTrackIntentUserSelector(introSelected: OnyxValue<typeof ONYXKEYS.NVP_
 }
 
 /**
- * Selector to check if the user selected the "Something else" (LOOKING_AROUND) onboarding choice
- */
-function isLookingAroundUserSelector(introSelected: OnyxValue<typeof ONYXKEYS.NVP_INTRO_SELECTED>): boolean {
-    return introSelected?.choice === CONST.ONBOARDING_CHOICES.LOOKING_AROUND;
-}
-
-/**
  * Accounts that never get onboarding: a member of a group workspace, invited to NewDot, or migrated from OldDot.
  * The onboarding guard and router skip these accounts, and AuthScreens uses it to pick ReconnectApp, so all three have to agree.
  * Sessions that skip onboarding for any account are checked separately, in isOnboardingSkippedForSession.
@@ -132,5 +124,4 @@ export {
     guidedSetupAndTourStatusSelector,
     guidedSetupAndTourStatusWithStoredFlagSelector,
     isTrackIntentUserSelector,
-    isLookingAroundUserSelector,
 };

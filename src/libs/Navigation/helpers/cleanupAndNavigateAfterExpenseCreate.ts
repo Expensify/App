@@ -22,15 +22,12 @@ type CleanupAndNavigateAfterExpenseCreateParams = {
     linkedTrackedExpenseReportAction?: OnyxEntry<ReportAction>;
     action: DeepValueOf<typeof CONST.IOU.ACTION>;
 
-    /**
-     * Whether the current user selected the "Looking around / Something else" (LOOKING_AROUND) onboarding choice.
-     * Read from Onyx in render context by the calling component/hook and forwarded to `navigateAfterExpenseCreate`.
-     */
-    isLookingAroundUser?: boolean;
+    /** Whether an expense whose only destination is the self-DM opens in Spend > Expenses, from useShouldOpenSelfDMExpenseInSpend. */
+    shouldOpenSelfDMExpenseInSpend?: boolean;
 
     /**
      * Whether the sole destination for this expense is the current user's self-DM (Personal Space). Forwarded to
-     * `navigateAfterExpenseCreate` so the LOOKING_AROUND "route to Spend > Expenses" behaviour only fires for the self-DM case.
+     * `navigateAfterExpenseCreate` so only self-DM expenses open in Spend > Expenses.
      */
     isSelfDMDestination?: boolean;
     /** When false, runs cleanup only — use when dismiss/reveal already handled navigation.
@@ -57,7 +54,7 @@ function cleanupAndNavigateAfterExpenseCreate({
     isInvoice,
     linkedTrackedExpenseReportAction,
     action,
-    isLookingAroundUser,
+    shouldOpenSelfDMExpenseInSpend,
     isSelfDMDestination,
     shouldNavigate = true,
     navigationReportID,
@@ -85,7 +82,7 @@ function cleanupAndNavigateAfterExpenseCreate({
         isInvoice,
         hasMultipleTransactions,
         shouldFlagNewTransactionForChatPreview,
-        isLookingAroundUser,
+        shouldOpenSelfDMExpenseInSpend,
         isSelfDMDestination,
         shouldNavigate,
     });

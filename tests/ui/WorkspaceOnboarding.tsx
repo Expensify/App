@@ -15,7 +15,7 @@ import type {OnboardingModalNavigatorParamList} from '@libs/Navigation/types';
 
 import OnboardingWorkspaces from '@pages/OnboardingWorkspaces';
 
-import {joinAccessiblePolicy} from '@userActions/Policy/Member';
+import {askToJoinPolicy, joinAccessiblePolicy} from '@userActions/Policy/Member';
 import {createWorkspace, getAccessiblePolicies} from '@userActions/Policy/Policy';
 import {completeOnboarding} from '@userActions/Report';
 import {createJoinWorkspaceOnboardingContent} from '@userActions/Welcome';
@@ -44,6 +44,7 @@ const mockCreateWorkspace = jest.mocked(createWorkspace);
 const mockGetAccessiblePolicies = jest.mocked(getAccessiblePolicies);
 const mockCompleteOnboarding = jest.mocked(completeOnboarding);
 const mockJoinAccessiblePolicy = jest.mocked(joinAccessiblePolicy);
+const mockAskToJoinPolicy = jest.mocked(askToJoinPolicy);
 const mockCreateJoinWorkspaceOnboardingContent = jest.mocked(createJoinWorkspaceOnboardingContent);
 
 // Matches the login TestHelper.signInWithTestUser signs in with, so the LOGINS entry keyed off it counts as validated.
@@ -90,6 +91,7 @@ jest.mock('@userActions/Policy/Member', () => {
     return {
         ...actual,
         joinAccessiblePolicy: jest.fn(),
+        askToJoinPolicy: jest.fn(),
     };
 });
 
@@ -1267,7 +1269,7 @@ describe('OnboardingWorkspaces Page', () => {
         await waitForBatchedUpdatesWithAct();
     });
 
-    it('should keep the generic join message when asking to join a Submit workspace with the Join Workspace intent', async () => {
+    it.each([CONST.ONBOARDING_CHOICES.JOIN_WORKSPACE, CONST.ONBOARDING_CHOICES.EMPLOYER, undefined])('should record Submit when asking to join (%s intent)', async (previousIntent) => {
         jest.spyOn(Navigation, 'dismissModal').mockImplementation(({afterTransition} = {}) => {
             afterTransition?.();
         });
@@ -1275,12 +1277,12 @@ describe('OnboardingWorkspaces Page', () => {
 
         await TestHelper.signInWithTestUser();
 
-        // Given a Submit workspace that requires approval to join, with the JOIN_WORKSPACE purpose
+        // Given a Submit workspace that requires approval to join
         await act(async () => {
             await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {
                 hasCompletedGuidedSetupFlow: false,
             });
-            await Onyx.set(ONYXKEYS.ONBOARDING_PURPOSE_SELECTED, CONST.ONBOARDING_CHOICES.JOIN_WORKSPACE);
+            await Onyx.set(ONYXKEYS.ONBOARDING_PURPOSE_SELECTED, previousIntent ?? null);
             await Onyx.merge(ONYXKEYS.FORMS.ONBOARDING_PERSONAL_DETAILS_FORM, {
                 firstName: 'Test',
                 lastName: 'User',
@@ -1305,21 +1307,96 @@ describe('OnboardingWorkspaces Page', () => {
 
         // When the user presses "Ask to join"
         fireEvent.press(screen.getByText(TestHelper.translateLocal('workspace.workspaceList.askToJoin')));
+        await waitForBatchedUpdatesWithAct();
 
-        // Then onboarding still posts the join-workspace message, because the user is not a member until an admin approves
-        await waitFor(() => {
-            expect(mockCompleteOnboarding).toHaveBeenCalledWith(
-                expect.objectContaining({
-                    engagementChoice: CONST.ONBOARDING_CHOICES.JOIN_WORKSPACE,
-                    shouldSkipConciergeOnboarding: false,
-                }),
-            );
-        });
-        const lastCompleteOnboardingArgs = mockCompleteOnboarding.mock.calls.at(-1)?.[0];
-        expect(lastCompleteOnboardingArgs?.onboardingMessage.message).not.toBe('');
+        // Then onboarding completes with the Submit intent whatever they picked before, and Concierge welcomes them because no new workspace does
+        expect(mockAskToJoinPolicy).toHaveBeenCalledWith('submit-policy-id', undefined, VALIDATED_EMAIL);
+        expect(mockCompleteOnboarding).toHaveBeenCalledTimes(1);
+        expect(mockCompleteOnboarding).toHaveBeenCalledWith(
+            expect.objectContaining({
+                engagementChoice: CONST.ONBOARDING_CHOICES.SUBMIT,
+                shouldSkipConciergeOnboarding: false,
+            }),
+        );
 
-        // And the user does not land on the Concierge DM through the Submit flow
+        // And the welcome only asks them to create an expense, because the test drive offers free months to a company that already uses Expensify
+        const {onboardingMessage} = mockCompleteOnboarding.mock.calls.at(0)?.[0] ?? {};
+        expect(onboardingMessage?.message).toBe(TestHelper.translateLocal('onboarding.messages.onboardingEmployerOrSubmitMessage'));
+        expect(onboardingMessage?.tasks.map((task) => task.type)).toEqual([CONST.ONBOARDING_TASK_TYPE.SUBMIT_EXPENSE]);
+
+        // And no Submit workspace is created, and the requested one is not kept as if onboarding had set it up
+        expect(mockCreateWorkspace).not.toHaveBeenCalled();
+        expect(await getOnyxValue(ONYXKEYS.ONBOARDING_POLICY_ID)).toBeUndefined();
+
+        // And the user does not land on the Concierge DM through the Submit flow, because they are not a member until an admin approves
         expect(navigate).not.toHaveBeenCalledWith(ROUTES.REPORT_WITH_ID.getRoute('concierge-report-id'));
+
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    it('should pass the current workspace along when asking to join it again', async () => {
+        // Given a workspace with a pending request, which the joinable list doesn't show because it isn't refreshed after asking
+        const policyID = 'requested-policy-id';
+        await TestHelper.signInWithTestUser();
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {isJoinRequestPending: true});
+            await Onyx.set(ONYXKEYS.JOINABLE_POLICIES, {
+                [policyID]: {
+                    policyID,
+                    policyName: 'Requested workspace',
+                    policyOwner: 'owner@example.com',
+                    employeeCount: 1,
+                    hasPendingAccess: false,
+                    automaticJoiningEnabled: false,
+                    policyType: CONST.POLICY.TYPE.CORPORATE,
+                },
+            });
+        });
+        const {unmount} = renderOnboardingWorkspacesPage(SCREENS.ONBOARDING.WORKSPACES, {backTo: ''});
+        await waitForBatchedUpdatesWithAct();
+
+        // When the user presses "Ask to join"
+        fireEvent.press(screen.getByText(TestHelper.translateLocal('workspace.workspaceList.askToJoin')));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the request gets the workspace from Onyx, so a failure can keep the earlier request open
+        expect(mockAskToJoinPolicy).toHaveBeenCalledWith(policyID, expect.objectContaining({isJoinRequestPending: true}), VALIDATED_EMAIL);
+
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    it('should keep the requested workspace for the name step when asking to join without a saved name', async () => {
+        // Given a Join Workspace user without a saved name and a workspace that requires approval
+        const policyID = 'requested-policy-id';
+        await TestHelper.signInWithTestUser();
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: false});
+            await Onyx.set(ONYXKEYS.ONBOARDING_PURPOSE_SELECTED, CONST.ONBOARDING_CHOICES.JOIN_WORKSPACE);
+            await Onyx.set(ONYXKEYS.JOINABLE_POLICIES, {
+                [policyID]: {
+                    policyID,
+                    policyName: 'Requested workspace',
+                    policyOwner: 'owner@example.com',
+                    employeeCount: 1,
+                    hasPendingAccess: false,
+                    automaticJoiningEnabled: false,
+                    policyType: CONST.POLICY.TYPE.CORPORATE,
+                },
+            });
+        });
+        const {unmount} = renderOnboardingWorkspacesPage(SCREENS.ONBOARDING.WORKSPACES, {backTo: ''});
+        await waitForBatchedUpdatesWithAct();
+
+        // When the user presses "Ask to join"
+        fireEvent.press(screen.getByText(TestHelper.translateLocal('workspace.workspaceList.askToJoin')));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the name step opens and can still look up the request that decides which intent to record
+        expect(mockCompleteOnboarding).not.toHaveBeenCalled();
+        expect(navigate).toHaveBeenCalledWith(ROUTES.ONBOARDING_PERSONAL_DETAILS.getRoute(), {forceReplace: true});
+        expect(await getOnyxValue(ONYXKEYS.ONBOARDING_POLICY_ID)).toBe(policyID);
 
         unmount();
         await waitForBatchedUpdatesWithAct();

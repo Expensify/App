@@ -10,6 +10,7 @@ import useReportIsArchived from '@hooks/useReportIsArchived';
 
 import {putOnHold} from '@libs/actions/IOU/Hold';
 import type {TaskForParameters} from '@libs/actions/Report';
+import {getOnboardingMessages} from '@libs/actions/Welcome/OnboardingFlow';
 import type {OnboardingTaskLinks} from '@libs/actions/Welcome/OnboardingFlow';
 // Testing only so it's okay to import computeReportName
 // eslint-disable-next-line no-restricted-imports
@@ -1227,6 +1228,30 @@ describe('ReportUtils', () => {
             expect(await getOnyxValue(ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY)).toBe(shouldClearGuidance ? undefined : guidanceKey);
         });
 
+        it.each([undefined, CONST.ONBOARDING_CHOICES.EMPLOYER])('restores the previous onboarding intent (%s) when completion fails', async (previousChoice) => {
+            // Given a user whose stored intent differs from the one onboarding completes with
+            const introSelected = previousChoice ? {choice: previousChoice} : undefined;
+            await Onyx.set(ONYXKEYS.NVP_INTRO_SELECTED, introSelected ?? null);
+            const result = prepareOnboardingOnyxData({
+                introSelected,
+                engagementChoice: CONST.ONBOARDING_CHOICES.SUBMIT,
+                onboardingMessage: {message: '', tasks: []},
+                companySize: undefined,
+                conciergeChat: conciergeChatReport,
+                delegateAccountID: undefined,
+            });
+            const getIntroUpdates = (updates: NonNullable<typeof result>['optimisticData'] | NonNullable<typeof result>['failureData'] | undefined) =>
+                updates?.filter((update) => update.key === ONYXKEYS.NVP_INTRO_SELECTED) ?? [];
+            await Onyx.update(getIntroUpdates(result?.optimisticData));
+            expect((await getOnyxValue(ONYXKEYS.NVP_INTRO_SELECTED))?.choice).toBe(CONST.ONBOARDING_CHOICES.SUBMIT);
+
+            // When the server rejects the completion
+            await Onyx.update(getIntroUpdates(result?.failureData));
+
+            // Then the intent goes back too, because a Submit intent with unfinished onboarding makes OpenReport post the guided setup
+            expect((await getOnyxValue(ONYXKEYS.NVP_INTRO_SELECTED))?.choice).toBe(previousChoice);
+        });
+
         it('persists and rolls back only incremental join-workspace task IDs', () => {
             const result = prepareOnboardingOnyxData({
                 introSelected: {choice: CONST.ONBOARDING_CHOICES.JOIN_WORKSPACE, createWorkspace: 'existing-task'},
@@ -1317,21 +1342,48 @@ describe('ReportUtils', () => {
             expect(result?.guidedSetupData.filter((d) => d.type === 'message').length).toBeGreaterThan(0);
         });
 
-        it('should send nothing to the Concierge DM for EMPLOYER when onboarding is handled elsewhere', () => {
+        it('should send the given message and tasks to the Concierge DM for SUBMIT', () => {
+            // Given the welcome for users who asked to join a workspace, which leaves out the test drive
+            const {joinWorkspaceMessages} = getOnboardingMessages();
+
+            // When onboarding completes with the Submit intent
             const result = prepareOnboardingOnyxData({
                 conciergeChat: conciergeChatReport,
                 introSelected: undefined,
-                engagementChoice: CONST.ONBOARDING_CHOICES.EMPLOYER,
-                onboardingMessage: {message: 'This is a test', tasks: []},
+                engagementChoice: CONST.ONBOARDING_CHOICES.SUBMIT,
+                onboardingMessage: joinWorkspaceMessages.requested,
                 companySize: undefined,
                 delegateAccountID: undefined,
-                shouldSkipConciergeOnboarding: true,
             });
 
-            // No message, tasks, or sign-off for the server to create, and nothing written optimistically.
-            expect(result?.guidedSetupData).toHaveLength(0);
-            expect(result?.optimisticData.filter((i) => i.key === `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`)).toHaveLength(0);
+            // Then the server gets only that message and task, because replacing them with the standard Submit ones would bring the test drive back
+            const tasks = result?.guidedSetupData.filter((item) => item.type === 'task') ?? [];
+            expect(tasks.map((item) => ('task' in item ? item.task : undefined))).toEqual([CONST.ONBOARDING_TASK_TYPE.SUBMIT_EXPENSE]);
+            expect(result?.guidedSetupData).toContainEqual(expect.objectContaining({type: 'message', reportComment: joinWorkspaceMessages.requested.message}));
         });
+
+        it.each([CONST.ONBOARDING_CHOICES.EMPLOYER, CONST.ONBOARDING_CHOICES.SUBMIT])(
+            'should send nothing to the Concierge DM for %s when onboarding is handled elsewhere',
+            (engagementChoice) => {
+                // Given an intent that normally gets a Concierge message, and a caller that already shows its own welcome
+                const shouldSkipConciergeOnboarding = true;
+
+                // When the onboarding data is prepared
+                const result = prepareOnboardingOnyxData({
+                    conciergeChat: conciergeChatReport,
+                    introSelected: undefined,
+                    engagementChoice,
+                    onboardingMessage: {message: 'This is a test', tasks: []},
+                    companySize: undefined,
+                    delegateAccountID: undefined,
+                    shouldSkipConciergeOnboarding,
+                });
+
+                // Then nothing is sent to the server or written optimistically, because a second welcome would compete with the first
+                expect(result?.guidedSetupData).toHaveLength(0);
+                expect(result?.optimisticData.filter((i) => i.key === `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`)).toHaveLength(0);
+            },
+        );
 
         it('should generate bespoke welcome message for SMALL company sizes', async () => {
             const adminsChatReportID = '1';

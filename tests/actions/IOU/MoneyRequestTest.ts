@@ -899,6 +899,7 @@ describe('MoneyRequest', () => {
             currentUserLocalCurrency: undefined,
             policyTagList: {},
             isTrackIntentUser: false,
+            shouldOpenSelfDMExpenseInSpend: false,
             formatPhoneNumber,
             delegateAccountID: undefined,
             participants: getMoneyRequestParticipantOptions({

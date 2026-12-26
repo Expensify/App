@@ -116,8 +116,8 @@ function useGettingStartedItems(): UseGettingStartedItemsResult {
         return {shouldShowSection: true, items: builtItems};
     };
 
-    // "Submit expenses to my employer" writes EMPLOYER when the user picks it themselves and SUBMIT when they were
-    // invited to someone else's workspace. Only the former should see this section, which the ownership gate below enforces.
+    // EMPLOYER means the user picked "Submit expenses to my employer" themselves. SUBMIT means they were invited to someone
+    // else's workspace or asked to join it. Only the former should see this section, which the ownership gate below enforces.
     const isSubmitIntent = intent === CONST.ONBOARDING_CHOICES.EMPLOYER || intent === CONST.ONBOARDING_CHOICES.SUBMIT;
 
     if (intent !== CONST.ONBOARDING_CHOICES.MANAGE_TEAM && intent !== CONST.ONBOARDING_CHOICES.TRACK_WORKSPACE && intent !== CONST.ONBOARDING_CHOICES.TRACK_PERSONAL && !isSubmitIntent) {
