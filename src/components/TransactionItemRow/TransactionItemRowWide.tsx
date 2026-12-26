@@ -717,10 +717,7 @@ function TransactionItemRowWide({
                         key={column}
                         style={[columnStyle]}
                     >
-                        <WorkspaceCell
-                            policyID={transactionItem.report?.policyID}
-                            report={transactionItem.report}
-                        />
+                        <WorkspaceCell report={transactionItem.report} />
                     </View>
                 );
             case CONST.SEARCH.TABLE_COLUMNS.TITLE:

@@ -1983,7 +1983,7 @@ describe('ReportUtils', () => {
             const customTranslate: LocalizedTranslate = () => 'CUSTOM_UNAVAILABLE_WS';
 
             // When the workspace icon is built with that translate
-            const icon = getWorkspaceIcon(report, customTranslate);
+            const icon = getWorkspaceIcon(report, customTranslate, undefined);
 
             // Then the icon name comes from the passed translate, proving it is threaded into getPolicyName
             expect(icon.name).toBe('CUSTOM_UNAVAILABLE_WS');
@@ -1994,7 +1994,7 @@ describe('ReportUtils', () => {
             const report = {...LHNTestUtils.getFakeReport(), policyID: 'nonExistentPolicyID2'};
 
             // When the workspace icon is built with the real translate
-            const icon = getWorkspaceIcon(report, translateLocal);
+            const icon = getWorkspaceIcon(report, translateLocal, undefined);
 
             // Then the name is the localized unavailable-workspace string
             expect(icon.name).toBe(translateLocal('workspace.common.unavailable'));
@@ -2012,6 +2012,65 @@ describe('ReportUtils', () => {
 
             // Then the icon uses the real policy name, not the translate fallback
             expect(icon.name).toBe('Available WS');
+        });
+
+        /**
+         * The policy must come from the caller rather than the module-level `allPolicies` Onyx cache that
+         * `getWorkspaceIcon` used to fall back to, so these tests keep a policy in Onyx that the icon must ignore.
+         * See https://github.com/Expensify/App/issues/66415.
+         */
+        describe('reads the policy from the caller, not the Onyx cache', () => {
+            const CACHED_POLICY_ID = 'wsIconCachedPolicyID';
+            const CACHED_AVATAR_URL = 'https://cached.example.com/avatar.png';
+
+            beforeEach(async () => {
+                await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${CACHED_POLICY_ID}`, {
+                    ...LHNTestUtils.getFakePolicy(CACHED_POLICY_ID, 'Cached WS'),
+                    avatarURL: CACHED_AVATAR_URL,
+                });
+                return waitForBatchedUpdates();
+            });
+
+            afterEach(async () => {
+                await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${CACHED_POLICY_ID}`, null);
+                return waitForBatchedUpdates();
+            });
+
+            it('should use the avatar of the passed policy rather than the cached one', () => {
+                // Given a report whose policy is also sitting in the Onyx cache with a different avatar
+                const report = {...LHNTestUtils.getFakeReport(), policyID: CACHED_POLICY_ID};
+                const passedAvatarURL = 'https://passed.example.com/avatar.png';
+                const passedPolicy = {...LHNTestUtils.getFakePolicy(CACHED_POLICY_ID, 'Passed WS'), avatarURL: passedAvatarURL};
+
+                // When the icon is built with the policy the caller actually holds
+                const icon = getWorkspaceIcon(report, translateLocal, passedPolicy);
+
+                // Then the avatar is the passed one, proving the cache is not consulted
+                expect(icon.source).toBe(passedAvatarURL);
+            });
+
+            it('should not reach for the cached avatar when the caller has no policy', async () => {
+                // Given a policy that only exists in Onyx, under an ID no other test has resolved an icon for.
+                // `workSpaceIconsCache` is module-level and keyed by policy ID, and `getWorkspaceIcon` returns the
+                // cached icon whenever the computed avatar is undefined, so sharing an ID would decide this by test order.
+                const unseenPolicyID = 'wsIconUncachedPolicyID';
+                await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${unseenPolicyID}`, {
+                    ...LHNTestUtils.getFakePolicy(unseenPolicyID, 'Unseen WS'),
+                    avatarURL: CACHED_AVATAR_URL,
+                });
+                await waitForBatchedUpdates();
+                const report = {...LHNTestUtils.getFakeReport(), policyID: unseenPolicyID, policyAvatar: undefined};
+
+                // When the icon is built without a policy
+                const icon = getWorkspaceIcon(report, translateLocal, undefined);
+
+                // Then the cached avatar never reaches the icon. The name still resolves from Onyx because
+                // `getPolicyName` keeps its own fallback, which the next part of #66415 removes.
+                expect(icon.source).not.toBe(CACHED_AVATAR_URL);
+
+                await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${unseenPolicyID}`, null);
+                await waitForBatchedUpdates();
+            });
         });
     });
 
@@ -11429,7 +11488,14 @@ describe('ReportUtils', () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${groupChatReport.reportID}`, groupChatReport);
             await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, fakePersonalDetails);
 
-            const icons = getIcons({report: groupChatReport, formatPhoneNumber, translate: translateLocal, personalDetails: fakePersonalDetails, pendingDeleteMemberAccountIDs: ['4']});
+            const icons = getIcons({
+                policy: undefined,
+                report: groupChatReport,
+                formatPhoneNumber,
+                translate: translateLocal,
+                personalDetails: fakePersonalDetails,
+                pendingDeleteMemberAccountIDs: ['4'],
+            });
 
             expect(icons.at(0)?.name).toEqual('One, Three, Two');
         });
@@ -11443,7 +11509,7 @@ describe('ReportUtils', () => {
             });
 
             // When the caller builds the icons without passing the pending delete members
-            const icons = getIcons({report: groupChatReport, formatPhoneNumber, translate: translateLocal, personalDetails: fakePersonalDetails});
+            const icons = getIcons({policy: undefined, report: groupChatReport, formatPhoneNumber, translate: translateLocal, personalDetails: fakePersonalDetails});
 
             // Then the pending member is still listed: getGroupChatName no longer falls back to reading Onyx itself
             expect(icons.at(0)?.name).toEqual('Four, One, Three, Two');
@@ -11453,7 +11519,14 @@ describe('ReportUtils', () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${groupChatReport.reportID}`, groupChatReport);
             await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, fakePersonalDetails);
 
-            const icons = getIcons({report: groupChatReport, formatPhoneNumber, translate: translateLocal, personalDetails: fakePersonalDetails, pendingDeleteMemberAccountIDs: []});
+            const icons = getIcons({
+                policy: undefined,
+                report: groupChatReport,
+                formatPhoneNumber,
+                translate: translateLocal,
+                personalDetails: fakePersonalDetails,
+                pendingDeleteMemberAccountIDs: [],
+            });
 
             expect(icons.at(0)?.source).toEqual(getDefaultGroupAvatar(groupChatReport.reportID));
             expect(icons.at(0)?.name).toEqual('Four, One, Three, Two');
@@ -11514,6 +11587,7 @@ describe('ReportUtils', () => {
 
             // When the icons are built with the caller's parent report action
             const icons = getIcons({
+                policy: undefined,
                 report: expenseRequest,
                 formatPhoneNumber,
                 translate: translateLocal,
@@ -11551,7 +11625,14 @@ describe('ReportUtils', () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${parentReportID}`, {[createdAction.reportActionID]: createdAction, [parentReportActionID]: submittedAction});
 
             // When the chat list builds the icon of a thread replying to that submission
-            const icons = getIcons({report: chatThread, formatPhoneNumber, translate: translateLocal, personalDetails: fakePersonalDetails, parentReportAction: submittedAction});
+            const icons = getIcons({
+                policy: undefined,
+                report: chatThread,
+                formatPhoneNumber,
+                translate: translateLocal,
+                personalDetails: fakePersonalDetails,
+                parentReportAction: submittedAction,
+            });
 
             // Then it shows the same person as the bill's row instead of the receiver
             expect(icons.at(0)?.id).toBe(expectedActorAccountID);
@@ -11564,6 +11645,7 @@ describe('ReportUtils', () => {
 
             // When the icons are built with the caller's parent report action
             const icons = getIcons({
+                policy: undefined,
                 report: chatThread,
                 formatPhoneNumber,
                 translate: translateLocal,
@@ -11584,7 +11666,7 @@ describe('ReportUtils', () => {
             await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, fakePersonalDetails);
 
             // When the icons are built without a parent report action
-            const icons = getIcons({report: chatThread, formatPhoneNumber, translate: translateLocal, personalDetails: fakePersonalDetails});
+            const icons = getIcons({policy: undefined, report: chatThread, formatPhoneNumber, translate: translateLocal, personalDetails: fakePersonalDetails});
 
             // Then the avatar still resolves from Onyx until every caller passes the action
             expect(icons.at(0)?.id).toBe(onyxActorAccountID);
@@ -15309,15 +15391,23 @@ describe('ReportUtils', () => {
         });
 
         it('should return false for admin of a group policy with reimbursement enabled and report not approved', () => {
-            expect(isPayer(currentUserAccountID, currentUserEmail, unapprovedReport, undefined, undefined, false)).toBe(false);
+            // Given a submitted report on a corporate policy the caller holds
+            // When asking whether the current user can pay it
+            // Then they cannot, because the report has not been approved yet
+            expect(isPayer(currentUserAccountID, currentUserEmail, unapprovedReport, undefined, policyTest, false)).toBe(false);
         });
 
         it('should return false for non-admin of a group policy', () => {
-            expect(isPayer(currentUserAccountID, currentUserEmail, approvedReport, undefined, undefined, false)).toBe(false);
+            // Given an approved report on a corporate policy where the current user is only an auditor
+            // When asking whether they can pay it
+            // Then they cannot
+            expect(isPayer(currentUserAccountID, currentUserEmail, approvedReport, undefined, policyTest, false)).toBe(false);
         });
 
         it('should return true for an admin reimburser of a group policy on a closed report', async () => {
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}1`, {
+            // Given a closed report whose policy makes the current user both an admin and the designated reimburser
+            const adminReimburserPolicy: Policy = {
+                ...policyTest,
                 reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES,
                 role: CONST.POLICY.ROLE.ADMIN,
                 employeeList: {
@@ -15325,8 +15415,18 @@ describe('ReportUtils', () => {
                         role: CONST.POLICY.ROLE.ADMIN,
                     },
                 },
-                achAccount: {reimburser: currentUserEmail},
-            });
+                achAccount: {
+                    reimburser: currentUserEmail,
+                    bankAccountID: 1,
+                    accountNumber: '1234567890',
+                    routingNumber: '987654321',
+                    addressName: 'Test Address',
+                    bankName: 'Test Bank',
+                },
+            };
+
+            // `isPaidGroupPolicy` still reads the policy type off the module cache, so the report's policy has to be there too.
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}1`, adminReimburserPolicy);
 
             const closedReport: Report = {
                 ...createRandomReport(2, undefined),
@@ -15337,7 +15437,9 @@ describe('ReportUtils', () => {
                 policyID: policyTest.id,
             };
 
-            expect(isPayer(currentUserAccountID, currentUserEmail, closedReport, undefined, undefined, false)).toBe(true);
+            // When asking whether they can pay it, with that policy passed in rather than read from the cache
+            // Then they can
+            expect(isPayer(currentUserAccountID, currentUserEmail, closedReport, undefined, adminReimburserPolicy, false)).toBe(true);
         });
 
         it('should return true for admin with bank account access via sharees', () => {
@@ -15445,6 +15547,28 @@ describe('ReportUtils', () => {
 
             // IOU receiver (payer/manager) should still be able to pay even without access to the policy
             expect(isPayer(currentUserAccountID, currentUserEmail, iouReportWithPolicyID, undefined, undefined, false)).toBe(true);
+        });
+
+        it('should use the policy passed by the caller rather than the one cached in Onyx', () => {
+            // Given a policy in Onyx that would deny payment, the auditor-role `policyTest` seeded in beforeAll
+            // And a caller holding a different policy for the same report that makes the user admin and reimburser
+            const payablePolicy: Policy = {
+                ...policyTest,
+                role: CONST.POLICY.ROLE.ADMIN,
+                reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_MANUAL,
+                employeeList: {
+                    [currentUserEmail]: {
+                        role: CONST.POLICY.ROLE.ADMIN,
+                    },
+                },
+                reimburser: currentUserEmail,
+            };
+
+            // When asking whether the user can pay the approved report
+            const result = isPayer(currentUserAccountID, currentUserEmail, approvedReport, undefined, payablePolicy, false);
+
+            // Then the answer follows the passed policy, which the cached auditor policy would have refused
+            expect(result).toBe(true);
         });
 
         it('should return true for designated reimburser in manual reimbursement mode', () => {

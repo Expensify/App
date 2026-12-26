@@ -2733,11 +2733,9 @@ function isPayer(
     currentUserEmailParam: string | undefined,
     iouReport: OnyxEntry<Report>,
     bankAccountList: OnyxEntry<BankAccountList>,
-    reportPolicy?: OnyxInputOrEntry<Policy>,
+    policy: OnyxInputOrEntry<Policy>,
     onlyShowPayElsewhere = false,
 ) {
-    const policy = reportPolicy ?? allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${iouReport?.policyID}`] ?? null;
-
     if (!policy && !isIOUReport(iouReport) && iouReport?.policyID && iouReport.policyID !== CONST.POLICY.ID_FAKE) {
         return false;
     }
@@ -2747,6 +2745,8 @@ function isPayer(
     const isManager = iouReport?.managerID === currentAccountID;
     const reimbursementChoice = getReimbursementChoice(policy);
 
+    // `isPaidGroupPolicy` still resolves the report's policy from the module cache rather than from `policy`,
+    // so the two can disagree for a caller holding a policy the cache has not loaded.
     if (isPaidGroupPolicy(iouReport)) {
         // Pay-elsewhere / mark-paid flows for disabled reimbursement still allow any admin to act.
         if (onlyShowPayElsewhere && reimbursementChoice === CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_NO) {
@@ -3963,12 +3963,11 @@ const workSpaceIconsCache = new Map<string, {name: string; icon: Icon}>();
 /**
  * Given a report, return the associated workspace icon.
  */
-function getWorkspaceIcon(report: OnyxInputOrEntry<Report>, translate: LocalizedTranslate, policy?: OnyxInputOrEntry<Policy>): Icon {
+function getWorkspaceIcon(report: OnyxInputOrEntry<Report>, translate: LocalizedTranslate, policy: OnyxInputOrEntry<Policy>): Icon {
     const workspaceName = getPolicyName({report, policy, unavailableTranslation: translate('workspace.common.unavailable')});
     const cacheKey = report?.policyID ?? workspaceName;
     const iconFromCache = workSpaceIconsCache.get(cacheKey);
-    const reportPolicy = policy ?? allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${report?.policyID}`];
-    const policyAvatarURL = reportPolicy ? reportPolicy?.avatarURL : report?.policyAvatar;
+    const policyAvatarURL = policy ? policy.avatarURL : report?.policyAvatar;
     const policyExpenseChatAvatarSource = policyAvatarURL || getDefaultWorkspaceAvatar(workspaceName);
 
     const isSameAvatarURL = iconFromCache?.icon?.source === policyExpenseChatAvatarSource;
@@ -4572,7 +4571,10 @@ type GetIconsParams = {
     defaultIcon?: AvatarSource | null;
     defaultName?: string;
     defaultAccountID?: number;
-    policy?: OnyxInputOrEntry<Policy>;
+
+    /** Required so a caller cannot silently drop it: `getWorkspaceIcon` has no cache to fall back to, so a missing policy costs the workspace avatar. */
+    policy: OnyxInputOrEntry<Policy>;
+
     invoiceReceiverPolicy?: OnyxInputOrEntry<Policy>;
     isReportArchived?: boolean;
     // TODO: Make `pendingDeleteMemberAccountIDs` a required param once https://github.com/Expensify/App/issues/66421 is done

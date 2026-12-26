@@ -610,7 +610,7 @@ function createOption({
         defaultIcon: personalDetail?.avatar,
         defaultName: personalDetail?.login,
         defaultAccountID: personalDetail?.accountID,
-        policy: null,
+        policy,
         isReportArchived: result?.private_isArchived,
         pendingDeleteMemberAccountIDs,
         conciergeReportID,
