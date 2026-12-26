@@ -197,10 +197,10 @@ tableRef.current?.scrollToIndex({ index: 0 });
 Data processing flows through three middlewares:
 
 ```
-data → [Filtering] → [Searching] → [Sorting] → processedData
+data → [Filtering] → [Sorting] → [Searching] → processedData
 ```
 
-Each middleware transforms the data array. The order is fixed: filters first, then search, then sort.
+Each middleware transforms the data array. The order is fixed: filters first, then sort, then search, so that typing a search does not sort the rows again.
 
 ### Context
 

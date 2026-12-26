@@ -1,4 +1,4 @@
-/** Covers section visibility when domain member filters and table search are combined. */
+/** Covers section visibility and row order when domain member filters, sorting and table search are combined. */
 import {act, render, renderHook} from '@testing-library/react-native';
 
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
@@ -6,18 +6,22 @@ import Table from '@components/Table';
 import type * as TableModule from '@components/Table';
 import useFiltering from '@components/Table/middlewares/filtering';
 import useSearching from '@components/Table/middlewares/searching';
-import type {TableProps} from '@components/Table/types';
+import type {TableHandle, TableProps} from '@components/Table/types';
 import DomainMembersTable from '@components/Tables/DomainMembersTable';
-import type {DomainMemberRowData, DomainMembersMergeRequestRowData, DomainMembersTableRowData} from '@components/Tables/DomainMembersTable';
+import type {DomainMemberRowData, DomainMembersMergeRequestRowData, DomainMembersTableColumnKey, DomainMembersTableRowData} from '@components/Tables/DomainMembersTable';
 
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
 import ONYXKEYS from '@src/ONYXKEYS';
 
+import type * as NativeNavigation from '@react-navigation/native';
+
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
 jest.mock('@hooks/useDomainHighlightOnReturn', () => ({__esModule: true, default: jest.fn()}));
+jest.mock('@hooks/useMobileSelectionMode', () => ({__esModule: true, default: () => false}));
+jest.mock('@react-navigation/native', () => ({...jest.requireActual<typeof NativeNavigation>('@react-navigation/native'), useIsFocused: () => true}));
 jest.mock('@components/Table', () => {
     const actual = jest.requireActual<typeof TableModule>('@components/Table');
     return {
@@ -102,5 +106,62 @@ describe('DomainMembersTable section visibility', () => {
 
         // Then no orphaned headers prevent the table from showing its no-results state
         expect(searchedData.map((row) => row.keyForList)).toEqual(expectedKeys);
+    });
+
+    it('keeps each header above its sorted matches and does not sort again while searching', () => {
+        // Given enough rows in both sections, with Ann and Bob alternating in reverse number order, so the sort has to merge several runs
+        const names = Array.from({length: 100}, (_, index) => `${index % 2 ? 'Bob' : 'Ann'} ${String(index).padStart(3, '0')}`).reverse();
+        const members = names.map((name, index) => ({...MEMBERS[0], keyForList: `member ${name}`, accountID: index, name, email: 'member@example.com'}));
+        const mergeRequests = names.map((name, index) => ({...MERGE_REQUESTS[0], keyForList: `request ${name}`, accountID: index, name, email: 'request@example.com'}));
+        render(
+            <LocaleContextProvider>
+                <DomainMembersTable
+                    domainAccountID={123}
+                    members={members}
+                    mergeRequests={mergeRequests}
+                    selectionEnabled
+                    selectedKeys={[]}
+                    onRowSelectionChange={jest.fn()}
+                    shouldShowGroupColumn
+                />
+            </LocaleContextProvider>,
+        );
+        const props = jest.mocked(Table).mock.lastCall?.[0];
+        if (!isDomainMembersTableProps(props) || !props.compareItems) {
+            throw new Error('The members table was not rendered');
+        }
+        const compareItems = jest.fn(props.compareItems);
+        const {default: ActualTable} = jest.requireActual<typeof TableModule>('@components/Table');
+        const tableRef = React.createRef<TableHandle<DomainMembersTableRowData, DomainMembersTableColumnKey>>();
+        render(
+            <ActualTable
+                ref={tableRef}
+                data={props.data}
+                columns={props.columns}
+                renderItem={props.renderItem}
+                compareItems={compareItems}
+                isItemInSearch={props.isItemInSearch}
+                initialSortColumn="member"
+            />,
+        );
+        const getRowKeys = () => tableRef.current?.getProcessedData().map((row) => row.keyForList);
+        const annNames = names.filter((name) => name.startsWith('Ann')).reverse();
+        compareItems.mockClear();
+
+        // When the admin types one letter at a time, because each keystroke renders the table again and must not sort it again
+        for (const searchString of ['a', 'an', 'ann']) {
+            act(() => tableRef.current?.updateSearchString(searchString));
+        }
+
+        // Then search only narrows the sorted list: matches stay under their own header and no rows are compared again
+        expect(getRowKeys()).toEqual(['group-merge-requests', ...annNames.map((name) => `request ${name}`), 'group-members', ...annNames.map((name) => `member ${name}`)]);
+        expect(compareItems).not.toHaveBeenCalled();
+
+        // When the sort order is reversed during the search, so sorting runs again while a search is active
+        act(() => tableRef.current?.toggleColumnSorting('member'));
+
+        // Then each header stays above its section, because search must take its order from the new sort
+        const descendingNames = [...annNames].reverse();
+        expect(getRowKeys()).toEqual(['group-merge-requests', ...descendingNames.map((name) => `request ${name}`), 'group-members', ...descendingNames.map((name) => `member ${name}`)]);
     });
 });
