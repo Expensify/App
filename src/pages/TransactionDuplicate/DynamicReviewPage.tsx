@@ -21,6 +21,8 @@ import useOnyx from '@hooks/useOnyx';
 import useParentReportAction from '@hooks/useParentReportAction';
 import usePermissions from '@hooks/usePermissions';
 import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
+import usePressLoading from '@hooks/usePressLoading';
+import type {StartWithLoading} from '@hooks/usePressLoading';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useTransactionViolations from '@hooks/useTransactionViolations';
 
@@ -45,7 +47,7 @@ import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 import type {Transaction} from '@src/types/onyx';
 
-import {useFocusEffect, useRoute} from '@react-navigation/native';
+import {useFocusEffect, useNavigation, useRoute} from '@react-navigation/native';
 import {guidedSetupAndTourStatusSelector} from '@selectors/Onboarding';
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
@@ -55,6 +57,7 @@ import DuplicateTransactionsList from './DuplicateTransactionsList';
 
 function DynamicReviewPage() {
     const route = useRoute<PlatformStackRouteProp<TransactionDuplicateNavigatorParamList, typeof SCREENS.TRANSACTION_DUPLICATE.DYNAMIC_REVIEW>>();
+    const navigation = useNavigation();
     const backPath = useDynamicBackPath(DYNAMIC_ROUTES.TRANSACTION_DUPLICATE_REVIEW.path);
 
     const {translate} = useLocalize();
@@ -272,6 +275,20 @@ function DynamicReviewPage() {
         violations: allTransactionViolations?.[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${id}`] ?? [],
     }));
 
+    // Only the first choice counts, because keeping all removes the duplicates that keeping the selected one would review.
+    // Each button is disabled while the other one works, and the ref covers a press that arrives before that has rendered.
+    const {isLoading: isKeepingAll, startWithLoading: startKeepingAll} = usePressLoading();
+    const {isLoading: isKeepingSelected, startWithLoading: startKeepingSelected} = usePressLoading();
+    const hasChosenRef = useRef(false);
+    const chooseOnce = async (startKeeping: StartWithLoading, keep: () => void | Promise<void>) => {
+        if (hasChosenRef.current) {
+            return;
+        }
+        hasChosenRef.current = true;
+        await startKeeping(keep);
+        hasChosenRef.current = false;
+    };
+
     const keepAll = async () => {
         const rules = await Onyx.get(ONYXKEYS.COLLECTION.RULE);
         dismissDuplicateTransactionViolation({
@@ -286,11 +303,19 @@ function DynamicReviewPage() {
             isTrackIntentUser,
             personalDetailsByLogins: getPersonalDetailsByLogin(),
         });
+        // On a busy device the user can go back before this runs, and going back again would close the screen under the review
+        if (!navigation.isFocused()) {
+            return;
+        }
         Navigation.goBack();
     };
 
     const keepSelected = () => {
         if (!selectedTransaction || !selectedTransactionReport) {
+            return;
+        }
+        // On a busy device the user can go back before this runs, and the next step would open over the screen they went back to
+        if (!navigation.isFocused()) {
             return;
         }
 
@@ -386,7 +411,9 @@ function DynamicReviewPage() {
                             sentryLabel={CONST.SENTRY_LABEL.TRANSACTION_DUPLICATE.KEEP_ALL_BUTTON}
                             variant={hasSettledOrApprovedTransaction || isCardMergeBlocked ? CONST.BUTTON_VARIANT.SUCCESS : undefined}
                             size={CONST.BUTTON_SIZE.LARGE}
-                            onPress={keepAll}
+                            onPress={() => chooseOnce(startKeepingAll, keepAll)}
+                            isLoading={isKeepingAll}
+                            isDisabled={isKeepingSelected}
                         >
                             <Button.Text>{translate('iou.keepAll')}</Button.Text>
                         </Button>
@@ -395,8 +422,9 @@ function DynamicReviewPage() {
                                 sentryLabel={CONST.SENTRY_LABEL.TRANSACTION_DUPLICATE.KEEP_SELECTED_BUTTON}
                                 variant={CONST.BUTTON_VARIANT.SUCCESS}
                                 size={CONST.BUTTON_SIZE.LARGE}
-                                onPress={keepSelected}
-                                isDisabled={!selectedTransaction || !selectedTransactionReport || isCardRemovalBlocked}
+                                onPress={() => chooseOnce(startKeepingSelected, keepSelected)}
+                                isLoading={isKeepingSelected}
+                                isDisabled={isKeepingAll || !selectedTransaction || !selectedTransactionReport || isCardRemovalBlocked}
                             >
                                 <Button.Text>{translate('iou.keepSelected')}</Button.Text>
                             </Button>
