@@ -10055,7 +10055,7 @@ Richiedi dettagli sulle spese come ricevute e descrizioni, imposta limiti e valo
                     expenseSubtitle:
                         'Evidenzia gli importi delle spese per categoria. Questa regola sostituisce la regola generale dello spazio di lavoro per l’importo massimo della spesa. Le prenotazioni di più giorni vengono valutate usando la media per notte.',
                     daily: 'Totale categoria',
-                    dailySubtitle: 'Contrassegna la spesa giornaliera totale per categoria per ogni report spese.',
+                    dailySubtitle: 'Segnala la spesa totale di chi invia le note spese in questa categoria, nella stessa data di spesa, in tutti i report dello spazio di lavoro.',
                 },
                 requireReceiptsOver: 'Richiedi ricevute superiori a',
                 requireReceiptsOverList: {
@@ -10073,8 +10073,10 @@ Richiedi dettagli sulle spese come ricevute e descrizioni, imposta limiti e valo
                 enableWorkflows: (moreFeaturesLink: string) =>
                     `Vai su [Altre funzionalità](${moreFeaturesLink}) e abilita i flussi di lavoro, quindi aggiungi le approvazioni per sbloccare questa funzionalità.`,
                 createNewRule: 'Crea nuova regola',
+                loadError: 'Impossibile caricare le regole più recenti.',
                 contextualFlagForReview: (amount: string) => `Se l'importo è superiore a ${amount}, contrassegna per revisione`,
-                contextualFlagForReviewDaily: (amount: string) => `Se il totale giornaliero della categoria supera ${amount}, segnala per revisione`,
+                contextualFlagForReviewDaily: (amount: string) =>
+                    `Se il totale giornaliero per categoria di chi invia le spese, calcolato su tutti i report dello spazio di lavoro, supera ${amount}, segnala per revisione`,
             },
             customRules: {
                 title: 'Politica di spesa',
@@ -10424,7 +10426,7 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
                 findRule: 'Trova regola',
                 typeLabel: 'Segnala',
                 conditionCategoryAndAmount: (category: string, amount: string) => `La categoria è "${category}" e l'importo è superiore a ${amount}`,
-                conditionCategoryAndDailyAmount: (category: string, amount: string) => `La categoria è "${category}" e il totale giornaliero della categoria è superiore a ${amount}`,
+                conditionCategoryAndDailyAmount: (category: string, amount: string) => `Totale di "${category}" superiore a ${amount} al giorno per chi invia le spese, su tutti i report`,
                 flagForReview: 'Contrassegna per revisione',
             },
             flagForReviewEmptyState: {

@@ -5,10 +5,11 @@ import CONST from '@src/CONST';
 import type {PolicyCategories, PolicyCategory} from '@src/types/onyx';
 import type {GeneratedRuleType, GeneratedRuleValues} from '@src/types/onyx/GeneratedRule';
 
+import type {CategoryFlagLimits} from '@selectors/Rule';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import {getDecodedCategoryName} from './CategoryUtils';
-import {hasExplicitFlagAmount} from './FlagForReviewRulesUtils';
+import {hasFlagForReviewRuleForLegacyWrite} from './FlagForReviewRulesUtils';
 import {categoryHasAnyRequireFieldsRule} from './RequireFieldsRulesUtils';
 
 const GENERATED_RULE_TYPES = new Set<string>(Object.values(CONST.GENERATED_RULE.RULE_TYPE));
@@ -61,12 +62,12 @@ function getValuesWithPolicyCategories(values: GeneratedRuleValues, policyCatego
 }
 
 /** Returns whether a new rule of the generated rule type can use the category */
-function isCategoryEligibleForGeneratedRule(category: PolicyCategory, generatedRuleType: GeneratedRuleType): boolean {
+function isCategoryEligibleForGeneratedRule(category: PolicyCategory, generatedRuleType: GeneratedRuleType, categoryFlagLimits?: CategoryFlagLimits): boolean {
     switch (generatedRuleType) {
         case CONST.GENERATED_RULE.RULE_TYPE.REQUIRE_FIELDS:
             return !categoryHasAnyRequireFieldsRule(category);
         case CONST.GENERATED_RULE.RULE_TYPE.FLAG_FOR_REVIEW:
-            return !hasExplicitFlagAmount(category.maxExpenseAmount);
+            return !hasFlagForReviewRuleForLegacyWrite(category, categoryFlagLimits);
         default:
             return true;
     }

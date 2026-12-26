@@ -1,14 +1,19 @@
+import ActivityIndicator from '@components/ActivityIndicator';
 import type {DropdownOption} from '@components/ButtonWithDropdownMenu/types';
+import DotIndicatorMessage from '@components/DotIndicatorMessage';
+import CategoryFlagLimitsLoadError from '@components/Rule/CategoryFlagLimitsLoadError';
 import type {TableEmptyStateProps} from '@components/Table/TableEmptyStates/TableEmptyState';
 import WorkspaceFlagForReviewTable from '@components/Tables/WorkspaceFlagForReviewTable';
+import TextLink from '@components/TextLink';
 
+import useCategoryFlagLimits from '@hooks/useCategoryFlagLimits';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
+import useLoadPolicyCategories from '@hooks/useLoadPolicyCategories';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import usePolicy from '@hooks/usePolicy';
-import usePolicyData from '@hooks/usePolicyData';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -23,6 +28,7 @@ import ROUTES from '@src/ROUTES';
 import type DeepValueOf from '@src/types/utils/DeepValueOf';
 
 import React from 'react';
+import {View} from 'react-native';
 
 type RulesFlagForReviewTabProps = {
     policyID: string;
@@ -43,20 +49,45 @@ function RulesFlagForReviewTab({policyID, canWriteRules, selectedKeys, onSelecti
     // Its own illustration, so Flag for review doesn't repeat the sorting machine that Field requirements uses.
     const icons = useMemoizedLazyExpensifyIcons(['EmptyStateSpyPigeon']);
     const policy = usePolicy(policyID);
-    const policyData = usePolicyData(policyID);
     const StyleUtils = useStyleUtils();
     const {convertToDisplayString} = useCurrencyListActions();
-    const [policyCategoriesOnyx] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`);
-    const arePolicyCategoriesLoading = !!policy?.areCategoriesEnabled && policyCategoriesOnyx === undefined;
+    const [policyCategories] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`);
+    const [hasCachedEmptyFlagSnapshot] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_HAS_EMPTY_CATEGORY_FLAG_SNAPSHOT}${policyID}`);
+    const {categoryFlagLimits, areRulesLoading, haveRulesLoaded, hasRulesFetchFailed, retryRulesFetch} = useCategoryFlagLimits(policyID);
 
     const flagForReviewTableData = getFlagForReviewTableData({
         policy,
-        policyCategories: arePolicyCategoriesLoading ? undefined : policyData.categories,
+        policyCategories,
+        categoryFlagLimits,
         translate,
         convertToDisplayString,
         isOffline,
         onNavigate: Navigation.navigate,
     });
+
+    // A lazy-loaded workspace can have only the categories already used on an expense.
+    const needsCategories = !!policy?.areCategoriesEnabled && Object.keys(categoryFlagLimits.byName).some((categoryName) => !policyCategories?.[categoryName]);
+    const {isLoadingCompletePolicyCategories, hasFailedToLoadPolicyCategories, retryLoadPolicyCategories} = useLoadPolicyCategories(needsCategories ? policyID : undefined);
+    const isLoading = areRulesLoading || isLoadingCompletePolicyCategories;
+    // A reload clears the fetch status, but an offline list can still use the saved snapshot.
+    const areRulesAvailable = haveRulesLoaded || (isOffline && hasCachedEmptyFlagSnapshot && !needsCategories);
+    if (!flagForReviewTableData.length && (isLoading || !areRulesAvailable || hasFailedToLoadPolicyCategories)) {
+        return (
+            <>
+                {headerComponent}
+                {isLoading ? (
+                    <View style={[styles.flex1, styles.justifyContentCenter, styles.alignItemsCenter]}>
+                        <ActivityIndicator size={CONST.ACTIVITY_INDICATOR_SIZE.LARGE} />
+                    </View>
+                ) : (
+                    <CategoryFlagLimitsLoadError
+                        policyID={policyID}
+                        shouldLoadCategories={hasFailedToLoadPolicyCategories}
+                    />
+                )}
+            </>
+        );
+    }
 
     const handleNewFlagForReviewRule = () => {
         if (!canWriteRules) {
@@ -92,7 +123,30 @@ function RulesFlagForReviewTab({policyID, canWriteRules, selectedKeys, onSelecti
             selectionEnabled={canWriteRules}
             selectedKeys={selectedKeys}
             onRowSelectionChange={onSelectionChange}
-            headerComponent={headerComponent}
+            headerComponent={
+                hasFailedToLoadPolicyCategories || hasRulesFetchFailed ? (
+                    <>
+                        {headerComponent}
+                        <View style={styles.mh5}>
+                            <DotIndicatorMessage
+                                type="error"
+                                messages={{rules: translate('workspace.rules.categoryRules.loadError')}}
+                            />
+                            <TextLink
+                                sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.RULES.FLAG_FOR_REVIEW_RETRY_CATEGORIES}
+                                onPress={() => {
+                                    retryRulesFetch();
+                                    retryLoadPolicyCategories();
+                                }}
+                            >
+                                {translate('common.tryAgain')}
+                            </TextLink>
+                        </View>
+                    </>
+                ) : (
+                    headerComponent
+                )
+            }
             bulkActionOptions={bulkActionOptions}
             emptyState={flagForReviewEmptyState}
         />

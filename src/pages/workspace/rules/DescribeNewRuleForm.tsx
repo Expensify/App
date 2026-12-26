@@ -5,6 +5,7 @@
 import Icon from '@components/Icon';
 import Text from '@components/Text';
 
+import useCategoryFlagLimits from '@hooks/useCategoryFlagLimits';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useTheme from '@hooks/useTheme';
@@ -48,6 +49,7 @@ function DescribeNewRuleForm({policyID, children}: DescribeNewRuleFormProps) {
     const isFocused = useIsFocused();
     const icons = useMemoizedLazyExpensifyIcons(['Sparkles']);
     const openGeneratedRule = useOpenGeneratedRule(policyID);
+    const {categoryFlagLimits} = useCategoryFlagLimits(policyID);
     useLoadPolicyCategoriesWhenEnabled(policyID);
 
     useFocusEffect(() => {
@@ -75,7 +77,7 @@ function DescribeNewRuleForm({policyID, children}: DescribeNewRuleFormProps) {
             shouldUseScrollView
             submitFlexEnabled
             onRuleGenerated={(values, ruleType) => openGeneratedRule({values, ruleType})}
-            isCategoryEligible={isCategoryEligibleForGeneratedRule}
+            isCategoryEligible={(category, ruleType) => isCategoryEligibleForGeneratedRule(category, ruleType, categoryFlagLimits)}
             onAgentRuleFallback={offerAgentRule}
         >
             {children}

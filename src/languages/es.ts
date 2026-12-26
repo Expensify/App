@@ -10214,7 +10214,7 @@ ${reportName}`,
                     expenseSubtitle:
                         'Marca importes de gastos por categoría. Esta regla sustituye la regla general del espacio de trabajo para el importe máximo de gasto. Las reservas de varios días se evalúan usando la media por noche.',
                     daily: 'Total por categoría',
-                    dailySubtitle: 'Marcar el gasto total por día por categoría en cada informe de gastos.',
+                    dailySubtitle: 'Marca el gasto total de cada remitente en esta categoría en la misma fecha de gasto, sumando todos los informes del espacio de trabajo.',
                 },
                 requireReceiptsOver: 'Requerir recibos para importes superiores a',
                 requireReceiptsOverList: {
@@ -10232,8 +10232,10 @@ ${reportName}`,
                 enableWorkflows: (moreFeaturesLink) =>
                     `Ve a [Más características](${moreFeaturesLink}) y habilita los flujos de trabajo, luego añade aprobaciones para desbloquear esta función.`,
                 createNewRule: 'Crear nueva regla',
+                loadError: 'No se pudieron cargar las reglas más recientes.',
                 contextualFlagForReview: (amount: string) => `Si el importe es superior a ${amount}, márcalo para revisión`,
-                contextualFlagForReviewDaily: (amount: string) => `Si el total diario de la categoría supera ${amount}, márcalo para revisión`,
+                contextualFlagForReviewDaily: (amount: string) =>
+                    `Si el total diario por categoría de cada remitente supera ${amount} al sumar todos los informes del espacio de trabajo, márcalo para revisión`,
             },
             customRules: {
                 title: 'Reglas personalizadas',
@@ -10555,7 +10557,7 @@ ${reportName}`,
                 findRule: 'Buscar regla',
                 typeLabel: 'Marcar',
                 conditionCategoryAndAmount: (category: string, amount: string) => `La categoría es «${category}» y el importe es superior a ${amount}`,
-                conditionCategoryAndDailyAmount: (category: string, amount: string) => `La categoría es "${category}" y el total diario de la categoría supera ${amount}`,
+                conditionCategoryAndDailyAmount: (category: string, amount: string) => `Total de "${category}" superior a ${amount} por remitente al día en todos los informes`,
                 flagForReview: 'Marcar para revisión',
             },
             flagForReviewEmptyState: {

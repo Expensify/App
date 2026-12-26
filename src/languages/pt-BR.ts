@@ -10052,7 +10052,7 @@ Exija dados de despesas como recibos e descrições, defina limites e padrões e
                     expenseSubtitle:
                         'Sinalize valores de despesas por categoria. Esta regra substitui a regra geral do espaço de trabalho para o valor máximo de despesa. Reservas de vários dias são avaliadas usando a média por noite.',
                     daily: 'Total da categoria',
-                    dailySubtitle: 'Sinalizar o gasto total diário por categoria em cada relatório de despesas.',
+                    dailySubtitle: 'Sinalize o gasto total de quem enviou as despesas nesta categoria na mesma data da despesa, considerando todos os relatórios do workspace.',
                 },
                 requireReceiptsOver: 'Exigir recibos acima de',
                 requireReceiptsOverList: {
@@ -10070,8 +10070,10 @@ Exija dados de despesas como recibos e descrições, defina limites e padrões e
                 enableWorkflows: (moreFeaturesLink: string) =>
                     `Vá para [Mais recursos](${moreFeaturesLink}) e ative os fluxos de trabalho, depois adicione aprovações para desbloquear este recurso.`,
                 createNewRule: 'Criar nova regra',
+                loadError: 'Não foi possível carregar as regras mais recentes.',
                 contextualFlagForReview: (amount: string) => `Se o valor for acima de ${amount}, marcar para revisão`,
-                contextualFlagForReviewDaily: (amount: string) => `Se o total diário da categoria estiver acima de ${amount}, sinalizar para revisão`,
+                contextualFlagForReviewDaily: (amount: string) =>
+                    `Se o total diário por categoria de quem enviou as despesas ultrapassar ${amount} somando todos os relatórios do workspace, sinalize para revisão`,
             },
             customRules: {
                 title: 'Política de despesas',
@@ -10421,7 +10423,8 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
                 findRule: 'Encontrar regra',
                 typeLabel: 'Marcar',
                 conditionCategoryAndAmount: (category: string, amount: string) => `A categoria é "${category}" e o valor é acima de ${amount}`,
-                conditionCategoryAndDailyAmount: (category: string, amount: string) => `A categoria é "${category}" e o total diário da categoria está acima de ${amount}`,
+                conditionCategoryAndDailyAmount: (category: string, amount: string) =>
+                    `Total de "${category}" acima de ${amount} por dia para quem enviou as despesas, considerando todos os relatórios`,
                 flagForReview: 'Marcar para revisão',
             },
             flagForReviewEmptyState: {

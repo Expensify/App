@@ -10038,7 +10038,7 @@ Vereis onkostendetails zoals bonnen en beschrijvingen, stel limieten en standaar
                     expenseSubtitle:
                         'Markeer onkostbedragen per categorie. Deze regel overschrijft de algemene werkruimteregel voor het maximale onkostbedrag. Reserveringen voor meerdere dagen worden beoordeeld op basis van het gemiddelde per nacht.',
                     daily: 'Categorietotaal',
-                    dailySubtitle: 'Markeer totale dagelijkse categorie-uitgaven per onkostendeclaratie.',
+                    dailySubtitle: 'Markeer de totale uitgaven van een indiener in deze categorie op dezelfde uitgavendatum in alle rapporten van de werkruimte.',
                 },
                 requireReceiptsOver: 'Bonnen vereisen boven',
                 requireReceiptsOverList: {
@@ -10056,8 +10056,10 @@ Vereis onkostendetails zoals bonnen en beschrijvingen, stel limieten en standaar
                 enableWorkflows: (moreFeaturesLink: string) =>
                     `Ga naar [Meer functies](${moreFeaturesLink}) en schakel workflows in, voeg daarna goedkeuringen toe om deze functie te ontgrendelen.`,
                 createNewRule: 'Nieuwe regel maken',
+                loadError: 'De nieuwste regels konden niet worden geladen.',
                 contextualFlagForReview: (amount: string) => `Als het bedrag hoger is dan ${amount}, markeren voor controle`,
-                contextualFlagForReviewDaily: (amount: string) => `Als het dagelijkse categorietotaal hoger is dan ${amount}, markeren voor controle`,
+                contextualFlagForReviewDaily: (amount: string) =>
+                    `Als het dagelijkse categorietotaal van een indiener over alle rapporten van de werkruimte hoger is dan ${amount}, markeren voor controle`,
             },
             customRules: {
                 title: 'Declaratiebeleid',
@@ -10406,7 +10408,7 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
                 findRule: 'Regel zoeken',
                 typeLabel: 'Markeer',
                 conditionCategoryAndAmount: (category: string, amount: string) => `Categorie is "${category}" en bedrag boven ${amount}`,
-                conditionCategoryAndDailyAmount: (category: string, amount: string) => `Categorie is "${category}" en dagelijkse categorietotaal boven ${amount}`,
+                conditionCategoryAndDailyAmount: (category: string, amount: string) => `Totaal voor "${category}" boven ${amount} per indiener per dag over alle rapporten`,
                 flagForReview: 'Markeren voor controle',
             },
             flagForReviewEmptyState: {

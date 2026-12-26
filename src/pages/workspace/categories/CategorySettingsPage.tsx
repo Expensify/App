@@ -1,3 +1,4 @@
+import DotIndicatorMessage from '@components/DotIndicatorMessage';
 import DropdownField from '@components/DropdownField';
 import FormFields from '@components/Form/FormFields';
 import FormHelpMessage from '@components/FormHelpMessage';
@@ -101,7 +102,7 @@ function CategorySettingsPage({route: {params, name}, navigation}: CategorySetti
     const {isBetaEnabledOrUnknown} = usePermissions();
     const isVendorMatchingBetaEnabled = isBetaEnabledOrUnknown(CONST.BETAS.VENDOR_MATCHING);
     const {convertToDisplayString, convertToDisplayStringWithoutCurrency} = useCurrencyListActions();
-    const expensifyIcons = useMemoizedLazyExpensifyIcons(['Trashcan', 'Plus', 'Bolt']);
+    const expensifyIcons = useMemoizedLazyExpensifyIcons(['Trashcan', 'Plus', 'Bolt', 'Sync']);
     const {showConfirmModal} = useConfirmModal();
     const {policyMemberAccountIDs, showMembersNeedCategoryModal} = useMembersNeedCategoryModal(policyID);
     const policyData = usePolicyData(policyID);
@@ -112,7 +113,7 @@ function CategorySettingsPage({route: {params, name}, navigation}: CategorySetti
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const {isOffline} = useNetwork();
     // This page can be reached directly before the workspace's rules have loaded.
-    useRulesPrefetch(policyID);
+    const {hasRulesFetchFailed, retryRulesFetch} = useRulesPrefetch(policyID);
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
 
     const policyCategory = policyCategories?.[categoryName] ?? Object.values(policyCategories).find((category) => category.previousCategoryName === categoryName);
@@ -531,7 +532,7 @@ function CategorySettingsPage({route: {params, name}, navigation}: CategorySetti
                         />
                     )}
 
-                    {categoryRulesEnabled && (contextualRules.length > 0 || canWriteRules) && (
+                    {categoryRulesEnabled && (contextualRules.length > 0 || canWriteRules || hasRulesFetchFailed) && (
                         <>
                             <View style={[styles.mh5, styles.pt3, styles.borderTop]}>
                                 <Text style={[styles.textNormal, styles.textStrong, styles.mv3]}>{translate('workspace.rules.categoryRules.title')}</Text>
@@ -568,6 +569,21 @@ function CategorySettingsPage({route: {params, name}, navigation}: CategorySetti
                                     </MenuItem.Root>
                                 </OfflineWithFeedback>
                             ))}
+                            {hasRulesFetchFailed && (
+                                <>
+                                    <DotIndicatorMessage
+                                        type="error"
+                                        messages={{rules: translate('workspace.rules.categoryRules.loadError')}}
+                                        style={styles.mh5}
+                                    />
+                                    <MenuItemAction
+                                        sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.CATEGORIES.SETTINGS_RETRY_FLAG_RULES}
+                                        icon={expensifyIcons.Sync}
+                                        title={translate('common.tryAgain')}
+                                        onPress={retryRulesFetch}
+                                    />
+                                </>
+                            )}
                             {canWriteRules && (
                                 <MenuItemAction
                                     sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.CATEGORIES.SETTINGS_CREATE_RULE}

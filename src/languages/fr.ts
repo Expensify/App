@@ -10145,7 +10145,7 @@ Rendez obligatoires des informations de dépense comme les reçus et les descrip
                     expenseSubtitle:
                         'Signaler les montants de dépense par catégorie. Cette règle remplace la règle générale de l’espace de travail pour le montant maximal de dépense. Les réservations de plusieurs jours sont évaluées selon la moyenne par nuit.',
                     daily: 'Total par catégorie',
-                    dailySubtitle: 'Signaler le montant quotidien total par catégorie pour chaque note de frais.',
+                    dailySubtitle: 'Signaler le total des dépenses d’un déclarant dans cette catégorie à la même date de dépense sur toutes les notes de frais de l’espace de travail.',
                 },
                 requireReceiptsOver: 'Requérir les reçus au-dessus de',
                 requireReceiptsOverList: {
@@ -10163,8 +10163,10 @@ Rendez obligatoires des informations de dépense comme les reçus et les descrip
                 enableWorkflows: (moreFeaturesLink: string) =>
                     `Allez dans [Plus de fonctionnalités](${moreFeaturesLink}) et activez les workflows, puis ajoutez des approbations pour déverrouiller cette fonctionnalité.`,
                 createNewRule: 'Créer une nouvelle règle',
+                loadError: 'Impossible de charger les dernières règles.',
                 contextualFlagForReview: (amount: string) => `Si le montant est supérieur à ${amount}, signaler pour examen`,
-                contextualFlagForReviewDaily: (amount: string) => `Si le total quotidien de la catégorie est supérieur à ${amount}, signaler pour examen`,
+                contextualFlagForReviewDaily: (amount: string) =>
+                    `Si le total quotidien par catégorie d’un déclarant dépasse ${amount} sur l’ensemble des notes de frais de l’espace de travail, signaler pour examen`,
             },
             customRules: {
                 title: 'Politique de dépenses',
@@ -10514,7 +10516,8 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
                 findRule: 'Rechercher une règle',
                 typeLabel: 'Signaler',
                 conditionCategoryAndAmount: (category: string, amount: string) => `La catégorie est « ${category} » et le montant est supérieur à ${amount}`,
-                conditionCategoryAndDailyAmount: (category: string, amount: string) => `La catégorie est « ${category} » et le total quotidien de la catégorie est supérieur à ${amount}`,
+                conditionCategoryAndDailyAmount: (category: string, amount: string) =>
+                    `Total « ${category} » supérieur à ${amount} par déclarant et par jour sur l’ensemble des notes de frais`,
                 flagForReview: 'Marquer pour examen',
             },
             flagForReviewEmptyState: {
