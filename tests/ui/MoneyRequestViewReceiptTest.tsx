@@ -98,7 +98,6 @@ const WIDE_LAYOUT = {
     isExtraSmallScreenWidth: false,
     isExtraSmallScreenHeight: false,
     isExtraLargeScreenWidth: true,
-    isSmallScreen: false,
     isInNarrowPaneModal: false,
     onboardingIsMediumOrLargerScreenWidth: true,
     isInLandscapeMode: false,

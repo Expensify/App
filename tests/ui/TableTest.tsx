@@ -3137,7 +3137,6 @@ describe('Table', () => {
             isLargeScreenWidth: false,
             isExtraLargeScreenWidth: false,
             isExtraSmallScreenWidth: false,
-            isSmallScreen: true,
             onboardingIsMediumOrLargerScreenWidth: false,
             isInLandscapeMode: false,
         } as ResponsiveLayoutResult;
@@ -3234,7 +3233,6 @@ describe('Table', () => {
                 isLargeScreenWidth: false,
                 isExtraLargeScreenWidth: false,
                 isExtraSmallScreenWidth: false,
-                isSmallScreen: false,
                 onboardingIsMediumOrLargerScreenWidth: false,
                 isInLandscapeMode: false,
             });

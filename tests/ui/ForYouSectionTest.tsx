@@ -280,7 +280,6 @@ describe('ForYouSection', () => {
             isLargeScreenWidth: true,
             isExtraLargeScreenWidth: false,
             isExtraSmallScreenWidth: false,
-            isSmallScreen: false,
             onboardingIsMediumOrLargerScreenWidth: true,
             isInLandscapeMode: false,
         });
@@ -923,7 +922,6 @@ describe('ForYouSection', () => {
                     isLargeScreenWidth: true,
                     isExtraLargeScreenWidth: false,
                     isExtraSmallScreenWidth: false,
-                    isSmallScreen: false,
                     onboardingIsMediumOrLargerScreenWidth: true,
                     isInLandscapeMode: false,
                 });
@@ -1017,7 +1015,6 @@ describe('ForYouSection', () => {
                     isLargeScreenWidth: false,
                     isExtraLargeScreenWidth: false,
                     isExtraSmallScreenWidth: false,
-                    isSmallScreen: true,
                     onboardingIsMediumOrLargerScreenWidth: false,
                     isInLandscapeMode: false,
                 });

@@ -29,7 +29,6 @@ const mockLayout = (isLargeScreenWidth: boolean) =>
         isExtraSmallScreenWidth: false,
         isExtraSmallScreenHeight: false,
         isExtraLargeScreenWidth: false,
-        isSmallScreen: !isLargeScreenWidth,
         isInNarrowPaneModal: false,
         onboardingIsMediumOrLargerScreenWidth: isLargeScreenWidth,
         isInLandscapeMode: false,

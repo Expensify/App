@@ -40,7 +40,6 @@ export default function useResponsiveLayout(): ResponsiveLayoutResult {
     const isLargeScreenWidth = false;
     const isExtraLargeScreenWidth = false;
     const isExtraSmallScreenWidth = windowWidth <= variables.extraSmallMobileResponsiveWidthBreakpoint;
-    const isSmallScreen = true;
 
     // Native takes the window's width into consideration too, except in landscape mode. A tablet-sized window, like an
     // unfolded foldable phone's in portrait, fits a centered modal even below the breakpoint.
@@ -79,7 +78,6 @@ export default function useResponsiveLayout(): ResponsiveLayoutResult {
         isMediumScreenWidth,
         onboardingIsMediumOrLargerScreenWidth,
         isLargeScreenWidth,
-        isSmallScreen,
         isExtraLargeScreenWidth,
         isInLandscapeMode,
     };

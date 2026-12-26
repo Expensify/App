@@ -139,7 +139,6 @@ function setWideLayout() {
         isLargeScreenWidth: true,
         isExtraLargeScreenWidth: false,
         isExtraSmallScreenWidth: false,
-        isSmallScreen: false,
         onboardingIsMediumOrLargerScreenWidth: true,
         isInLandscapeMode: false,
     });
@@ -155,7 +154,6 @@ function setNarrowLayout() {
         isLargeScreenWidth: false,
         isExtraLargeScreenWidth: false,
         isExtraSmallScreenWidth: false,
-        isSmallScreen: true,
         onboardingIsMediumOrLargerScreenWidth: false,
         isInLandscapeMode: false,
     });

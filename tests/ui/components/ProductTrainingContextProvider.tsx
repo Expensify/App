@@ -34,7 +34,6 @@ const DEFAULT_USE_RESPONSIVE_LAYOUT_VALUE = {
     isMediumScreenWidth: false,
     isLargeScreenWidth: false,
     isExtraSmallScreenWidth: false,
-    isSmallScreen: false,
     onboardingIsMediumOrLargerScreenWidth: false,
     isExtraLargeScreenWidth: false,
     isInLandscapeMode: false,

@@ -84,7 +84,6 @@ const MAIN_PANE_LAYOUT: ResponsiveLayoutResult = {
     onboardingIsMediumOrLargerScreenWidth: true,
     isLargeScreenWidth: true,
     isExtraLargeScreenWidth: true,
-    isSmallScreen: false,
     isInLandscapeMode: false,
 };
 

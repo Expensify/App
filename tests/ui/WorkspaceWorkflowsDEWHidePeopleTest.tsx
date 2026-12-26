@@ -145,7 +145,6 @@ describe('WorkspaceWorkflowsPageRevamp - DEW "Hide People Table Columns"', () =>
             isLargeScreenWidth: true,
             isExtraLargeScreenWidth: false,
             isExtraSmallScreenWidth: false,
-            isSmallScreen: false,
             onboardingIsMediumOrLargerScreenWidth: true,
             isInLandscapeMode: false,
         };

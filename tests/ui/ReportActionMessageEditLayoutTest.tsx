@@ -47,7 +47,6 @@ const narrowLayout = createMock<ReturnType<typeof useResponsiveLayout>>({
     isMediumScreenWidth: false,
     onboardingIsMediumOrLargerScreenWidth: false,
     isLargeScreenWidth: false,
-    isSmallScreen: true,
 });
 
 const wideLayout = createMock<ReturnType<typeof useResponsiveLayout>>({
@@ -59,7 +58,6 @@ const wideLayout = createMock<ReturnType<typeof useResponsiveLayout>>({
     isMediumScreenWidth: false,
     onboardingIsMediumOrLargerScreenWidth: true,
     isLargeScreenWidth: true,
-    isSmallScreen: false,
 });
 
 // A report opened in the RHP on a wide screen: shouldUseNarrowLayout is true, but the screen is not small

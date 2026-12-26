@@ -168,7 +168,6 @@ function buildLayout(shouldUseNarrowLayout: boolean): ReturnType<typeof useRespo
         isLargeScreenWidth: !shouldUseNarrowLayout,
         isExtraLargeScreenWidth: false,
         isExtraSmallScreenWidth: false,
-        isSmallScreen: shouldUseNarrowLayout,
         onboardingIsMediumOrLargerScreenWidth: !shouldUseNarrowLayout,
         isInLandscapeMode: false,
     };

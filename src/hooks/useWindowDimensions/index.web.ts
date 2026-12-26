@@ -1,12 +1,11 @@
 import type {ResponsiveLayoutProperties} from '@components/VideoPlayerContexts/FullScreenContextProvider';
 import {FullScreenActionsContext, FullScreenStateContext} from '@components/VideoPlayerContexts/FullScreenContextProvider';
+import {applyFullScreenWindowLock, getLockedResponsiveLayoutResults} from '@components/VideoPlayerContexts/FullScreenContextProvider/applyFullScreenWindowLock';
 
 import useDebouncedState from '@hooks/useDebouncedState';
 
-import {isMobile as isMobileBrowser, isMobileWebKit} from '@libs/Browser';
+import {isMobileWebKit} from '@libs/Browser';
 import {isTextFieldElement} from '@libs/FormElementUtils';
-
-import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 
@@ -19,7 +18,6 @@ import {Dimensions, useWindowDimensions} from 'react-native';
 import type WindowDimensions from './types';
 
 const initialViewportHeight = window.visualViewport?.height ?? window.innerHeight;
-const isMobile = isMobileBrowser();
 
 /**
  * A wrapper around React Native's useWindowDimensions hook.
@@ -38,25 +36,7 @@ export default function (useCachedViewportHeight = false): WindowDimensions {
     const cachedViewportHeightWithKeyboardRef = useRef(initialViewportHeight);
     const {width: windowWidth, height: windowHeight} = useWindowDimensions();
 
-    // These are the same as the ones in useResponsiveLayout, but we need to redefine them here to avoid cyclic dependency.
-    // When the soft keyboard opens on mWeb, the window height changes. Use static screen height instead to get real screenHeight.
-    const screenHeight = Dimensions.get('screen').height;
-    const isExtraSmallScreenHeight = screenHeight <= variables.extraSmallMobileResponsiveHeightBreakpoint;
-    const isSmallScreenWidth = windowWidth <= variables.mobileResponsiveWidthBreakpoint;
-    const isMediumScreenWidth = windowWidth > variables.mobileResponsiveWidthBreakpoint && windowWidth <= variables.tabletResponsiveWidthBreakpoint;
-    const isLargeScreenWidth = windowWidth > variables.tabletResponsiveWidthBreakpoint;
-    const isExtraSmallScreenWidth = windowWidth <= variables.extraSmallMobileResponsiveWidthBreakpoint;
-    const lowerScreenDimension = Math.min(windowWidth, windowHeight);
-    const isSmallScreen = lowerScreenDimension <= variables.mobileResponsiveWidthBreakpoint;
-
-    const responsiveLayoutResults = {
-        isSmallScreenWidth,
-        isExtraSmallScreenHeight,
-        isExtraSmallScreenWidth,
-        isMediumScreenWidth,
-        isLargeScreenWidth,
-        isSmallScreen,
-    };
+    const responsiveLayoutResults = getLockedResponsiveLayoutResults(windowWidth, windowHeight, Dimensions.get('screen').height);
 
     const [, cachedViewportHeight, setCachedViewportHeight] = useDebouncedState(windowHeight, CONST.TIMING.RESIZE_DEBOUNCE_TIME);
 
@@ -99,7 +79,7 @@ export default function (useCachedViewportHeight = false): WindowDimensions {
     }, [isCachedViewportHeight]);
 
     useEffect(() => {
-        if (!isCachedViewportHeight && windowHeight >= cachedViewportHeightWithKeyboardRef.current) {
+        if (!isCachedViewportHeight) {
             return;
         }
         setCachedViewportHeight(windowHeight);
@@ -119,31 +99,18 @@ export default function (useCachedViewportHeight = false): WindowDimensions {
         responsiveLayoutResults,
     };
 
-    if (!lockedWindowDimensionsRef.current && !isFullScreen) {
+    const lockedWindowDimensions = applyFullScreenWindowLock({
+        windowDimensions,
+        liveWindowHeight: windowHeight,
+        isFullScreen,
+        lockedWindowDimensions: lockedWindowDimensionsRef.current,
+        lockWindowDimensions,
+        unlockWindowDimensions,
+    });
+    if (!lockedWindowDimensions) {
         return windowDimensions;
     }
 
-    const didScreenChangeOrientation =
-        isMobile &&
-        isExtraSmallScreenWidth === lockedWindowDimensionsRef.current?.responsiveLayoutResults.isExtraSmallScreenHeight &&
-        isSmallScreenWidth === lockedWindowDimensionsRef.current.responsiveLayoutResults.isSmallScreen &&
-        isMediumScreenWidth === lockedWindowDimensionsRef.current.responsiveLayoutResults.isMediumScreenWidth &&
-        isLargeScreenWidth === lockedWindowDimensionsRef.current.responsiveLayoutResults.isLargeScreenWidth &&
-        lockedWindowDimensionsRef.current.windowWidth !== windowWidth &&
-        lockedWindowDimensionsRef.current.windowHeight !== windowHeight;
-
-    // if video is in fullscreen mode, lock the window dimensions since they can change and cause whole app to re-render
-    if (!lockedWindowDimensionsRef.current || didScreenChangeOrientation) {
-        lockWindowDimensions(windowDimensions);
-        return windowDimensions;
-    }
-
-    // if video exits fullscreen mode, unlock the window dimensions
-    if (lockedWindowDimensionsRef.current && !isFullScreen) {
-        const lastLockedWindowDimensions = {...lockedWindowDimensionsRef.current};
-        unlockWindowDimensions();
-        return {windowWidth: lastLockedWindowDimensions.windowWidth, windowHeight: lastLockedWindowDimensions.windowHeight};
-    }
-
-    return {windowWidth: lockedWindowDimensionsRef.current.windowWidth, windowHeight: lockedWindowDimensionsRef.current.windowHeight};
+    // While locked, and once more on the render that releases the lock, return the locked size.
+    return {windowWidth: lockedWindowDimensions.windowWidth, windowHeight: lockedWindowDimensions.windowHeight};
 }

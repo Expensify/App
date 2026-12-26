@@ -160,6 +160,31 @@ describe('useWindowDimensions', () => {
     });
 
     it.each([
+        {useCache: false, isWebKit: true},
+        {useCache: true, isWebKit: false},
+    ])('does not trigger debounced re-renders when viewport shrinks without keyboard caching: %j', ({useCache, isWebKit}) => {
+        // Given an uncached platform, shrinking the viewport below initial height must not schedule unused debounced state updates.
+        mockIsWebKit = isWebKit;
+        let renderCount = 0;
+        const {result, rerender} = renderHook(() => {
+            renderCount += 1;
+            return useWindowDimensions(useCache);
+        });
+        expect(renderCount).toBe(1);
+
+        // When the viewport height shrinks below initialHeight and the resize debounce window elapses
+        mockViewport = {...mockViewport, height: initialHeight - 200};
+        rerender(undefined);
+        const rendersAfterResize = renderCount;
+        settleResize();
+
+        // Then only the resize render itself ran, with no extra debounced re-render wave.
+        expect(rendersAfterResize).toBe(2);
+        expect(renderCount).toBe(2);
+        expect(result.current.windowHeight).toBe(initialHeight - 200);
+    });
+
+    it.each([
         {
             width: variables.extraSmallMobileResponsiveWidthBreakpoint,
             expectedResponsiveLayout: {

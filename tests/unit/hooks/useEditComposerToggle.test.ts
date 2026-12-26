@@ -122,7 +122,6 @@ function wideLayoutResult(): ResponsiveLayoutResult {
         onboardingIsMediumOrLargerScreenWidth: true,
         isLargeScreenWidth: true,
         isExtraLargeScreenWidth: false,
-        isSmallScreen: false,
         isInLandscapeMode: false,
     };
 }
@@ -138,7 +137,6 @@ function narrowLayoutResult(): ResponsiveLayoutResult {
         onboardingIsMediumOrLargerScreenWidth: false,
         isLargeScreenWidth: false,
         isExtraLargeScreenWidth: false,
-        isSmallScreen: true,
         isInLandscapeMode: false,
     };
 }
