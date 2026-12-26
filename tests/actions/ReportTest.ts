@@ -7762,6 +7762,15 @@ describe('actions/Report', () => {
             await mockFetch?.resume();
         });
 
+        it('adds the price change to the cached total when only some of the expenses are loaded', async () => {
+            // Given a $25.00 report with a $5.00 distance expense and a $20.00 expense that isn't loaded
+            // When the report moves to a workspace that reprices the distance expense to $8.00
+            await changeWorkspace({reportOverrides: {total: -2500, unheldTotal: -2500, transactionCount: 2}});
+
+            // Then the total is $28.00, because the expense that isn't loaded still counts
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`)).toMatchObject({currency: 'USD', total: -2800, unheldTotal: -2800});
+        });
+
         if (!inviteSubmitter) {
             it.each([200, 400])('clears the total marker after two offline workspace moves finish with second response %s', async (secondResponse) => {
                 // Given a first queued move reprices the report and marks its total pending
@@ -9287,66 +9296,11 @@ describe('actions/Report', () => {
             expect(transactionOptimisticData).toBeUndefined();
         });
 
-        it('should NOT clear convertedAmount when transaction matches destination currency', async () => {
-            const reportID = 'testReport345';
-            const transactionID = 'testTransaction678';
-            const transaction = {
-                ...createRandomTransaction(1),
-                transactionID,
-                reportID,
-                currency: CONST.CURRENCY.USD, // Transaction is in destination currency
-                convertedAmount: 15000,
-            };
-
-            const report: OnyxTypes.Report = {
-                ...createRandomReport(1, undefined),
-                reportID,
-                statusNum: CONST.REPORT.STATUS_NUM.OPEN,
-                type: CONST.REPORT.TYPE.EXPENSE,
-                currency: 'AUD', // Source report currency is different
-            };
-
-            const policy = {
-                ...createRandomPolicy(Number(1)),
-                outputCurrency: CONST.CURRENCY.USD, // Matches transaction currency
-            };
-
-            // Set up the transaction in Onyx
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, transaction);
-            await waitForBatchedUpdates();
-
-            const {optimisticData} = Report.buildOptimisticChangePolicyData({
-                ...emptyChangePolicyExpenseData,
-                report,
-                getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal,
-                rules: undefined,
-                delegateAccountID: undefined,
-                parentReport: undefined,
-                policy,
-                currentUserAccountID: 1,
-                currentUserEmail: '',
-                ownerLogin: undefined,
-                managerLogin: '',
-                hasViolationsParam: false,
-                isASAPSubmitBetaEnabled: true,
-                isReportLastVisibleArchived: undefined,
-                reportPreviewAction: undefined,
-                isTrackIntentUser: false,
-                reportTransactions: [transaction],
-                personalDetailsByLogins: getPolicyOwnerPersonalDetailsByLogins(policy),
-            });
-
-            // Should NOT find transaction optimistic data when transaction matches destination currency
-            const transactionOptimisticData = optimisticData.find((data) => data.key === `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`);
-            expect(transactionOptimisticData).toBeUndefined();
-        });
-
-        it('should only clear convertedAmount for non-matching transactions in mixed currency scenario', async () => {
+        it('should clear convertedAmount of every expense when the report currency changes, including expenses already in the new currency', async () => {
+            // Given an AUD report with conversions cached in AUD, one of a USD expense and one of an AUD expense
             const reportID = 'testReport999';
             const matchingTransactionID = 'matchingTransaction';
             const nonMatchingTransactionID = 'nonMatchingTransaction';
-
-            // Transaction that matches destination currency (USD)
             const matchingTransaction = {
                 ...createRandomTransaction(1),
                 transactionID: matchingTransactionID,
@@ -9354,8 +9308,6 @@ describe('actions/Report', () => {
                 currency: CONST.CURRENCY.USD,
                 convertedAmount: 10000,
             };
-
-            // Transaction that doesn't match destination currency (AUD != USD)
             const nonMatchingTransaction = {
                 ...createRandomTransaction(2),
                 transactionID: nonMatchingTransactionID,
@@ -9363,26 +9315,23 @@ describe('actions/Report', () => {
                 currency: 'AUD',
                 convertedAmount: 15000,
             };
-
             const report: OnyxTypes.Report = {
                 ...createRandomReport(1, undefined),
                 reportID,
                 statusNum: CONST.REPORT.STATUS_NUM.OPEN,
                 type: CONST.REPORT.TYPE.EXPENSE,
-                currency: 'AUD', // Source report currency
+                currency: 'AUD',
             };
-
             const policy = {
                 ...createRandomPolicy(Number(1)),
-                outputCurrency: CONST.CURRENCY.USD, // Destination currency
+                outputCurrency: CONST.CURRENCY.USD,
             };
-
-            // Set up both transactions in Onyx
             await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${matchingTransactionID}`, matchingTransaction);
             await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${nonMatchingTransactionID}`, nonMatchingTransaction);
             await waitForBatchedUpdates();
 
-            const {optimisticData} = Report.buildOptimisticChangePolicyData({
+            // When the report moves to a USD workspace
+            const {optimisticData, failureData} = Report.buildOptimisticChangePolicyData({
                 ...emptyChangePolicyExpenseData,
                 report,
                 getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal,
@@ -9403,16 +9352,21 @@ describe('actions/Report', () => {
                 personalDetailsByLogins: getPolicyOwnerPersonalDetailsByLogins(policy),
             });
 
-            // Should NOT find optimistic data for the matching transaction (USD matches USD destination)
-            const matchingOptimisticData = optimisticData.find((data) => data.key === `${ONYXKEYS.COLLECTION.TRANSACTION}${matchingTransactionID}`);
-            expect(matchingOptimisticData).toBeUndefined();
+            // Then both conversions are cleared, because a cached conversion is in the old report currency and the Total column would show it as USD
+            for (const {transactionID, convertedAmount} of [
+                {transactionID: matchingTransactionID, convertedAmount: 10000},
+                {transactionID: nonMatchingTransactionID, convertedAmount: 15000},
+            ]) {
+                const optimisticUpdate = optimisticData.find((data) => data.key === `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`);
+                const optimisticMerge = isTransactionMergeUpdate(optimisticUpdate) ? optimisticUpdate : undefined;
+                expect(optimisticMerge?.value?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
+                expect(optimisticMerge?.value?.convertedAmount).toBeNull();
 
-            // Should find optimistic data for the non-matching transaction (AUD doesn't match USD destination)
-            const nonMatchingOptimisticData = optimisticData.find((data) => data.key === `${ONYXKEYS.COLLECTION.TRANSACTION}${nonMatchingTransactionID}`);
-            expect(nonMatchingOptimisticData).toBeDefined();
-            const nonMatchingTransactionMerge = isTransactionMergeUpdate(nonMatchingOptimisticData) ? nonMatchingOptimisticData : undefined;
-            expect(nonMatchingTransactionMerge?.value?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
-            expect(nonMatchingTransactionMerge?.value?.convertedAmount).toBeNull();
+                // Then a failed request restores the cached conversion
+                const failureUpdate = failureData.find((data) => data.key === `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`);
+                const failureMerge = isTransactionMergeUpdate(failureUpdate) ? failureUpdate : undefined;
+                expect(failureMerge?.value?.convertedAmount).toBe(convertedAmount);
+            }
         });
 
         it('should mark old report preview action as deleted when changing report policy', () => {
