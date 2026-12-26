@@ -394,7 +394,6 @@ function computeReportAttributes(
     const translate: LocalizedTranslate = (path, ...parameters) => translateForLocale(preferredLocale, path, ...parameters);
     const formatPhoneNumber: LocaleContextProps['formatPhoneNumber'] = (phoneNumber) => formatPhoneNumberWithCountryCode(phoneNumber, countryCodeByIP ?? CONST.DEFAULT_COUNTRY_CODE);
     const getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'] = (currencyCode) => currencyList?.[currencyCode ?? '']?.decimals ?? CONST.DEFAULT_CURRENCY_DECIMALS;
-    const getCurrencySymbol: CurrencyListActionsContextType['getCurrencySymbol'] = (currencyCode) => currencyList?.[currencyCode]?.symbol;
     const convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'] = (amountInCents, currencyCode) =>
         convertToDisplayStringForLocale(preferredLocale, amountInCents, currencyCode, getCurrencyDecimals);
     const convertToDisplayStringWithoutCurrency: CurrencyListActionsContextType['convertToDisplayStringWithoutCurrency'] = (amountInCents, currencyCode = CONST.CURRENCY.USD) =>
@@ -839,7 +838,6 @@ function computeReportAttributes(
                       isTrackIntentUser: isTrackIntentUserSelector(introSelected),
                       convertToDisplayString,
                       convertToDisplayStringWithoutCurrency,
-                      getCurrencySymbol,
                       pendingDeleteMemberAccountIDs,
                       formatPhoneNumber,
                       rules,
