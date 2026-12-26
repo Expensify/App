@@ -4180,6 +4180,73 @@ describe('actions/Policy', () => {
             expect(policy?.maxExpenseAmountNoReceipt).toBe(receiptAmount);
             expect(policy?.maxExpenseAmountNoItemizedReceipt).toBe(itemizedAmount);
         });
+
+        it('upgradeToCorporate sets a pay-per-use subscription to annual in the same optimistic update', async () => {
+            // Given a Collect policy whose subscription is still pay-per-use, because the card would otherwise show Control with the pay-per-use body and info icon
+            const fakePolicy: PolicyType = createRandomPolicy(0, CONST.POLICY.TYPE.TEAM);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`, fakePolicy);
+            await Onyx.set(ONYXKEYS.NVP_PRIVATE_SUBSCRIPTION, {type: CONST.SUBSCRIPTION.TYPE.PAY_PER_USE});
+
+            // When the workspace is upgraded to Control
+            Policy.upgradeToCorporate(fakePolicy, undefined, CONST.SUBSCRIPTION.TYPE.PAY_PER_USE);
+            await waitForBatchedUpdates();
+
+            const policy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`);
+            const subscription = await getOnyxValue(ONYXKEYS.NVP_PRIVATE_SUBSCRIPTION);
+
+            // Then the plan title and the type row update together, so the pay-per-use card does not flash under Control
+            expect(policy?.type).toBe(CONST.POLICY.TYPE.CORPORATE);
+            expect(subscription?.type).toBe(CONST.SUBSCRIPTION.TYPE.ANNUAL);
+        });
+
+        it('upgradeToCorporate reverts the subscription type when the Control upgrade fails', async () => {
+            // Given a Collect policy whose subscription is pay-per-use
+            const fakePolicy: PolicyType = createRandomPolicy(0, CONST.POLICY.TYPE.TEAM);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`, fakePolicy);
+            const apiWriteSpy = jest.spyOn(APIModule, 'write').mockImplementation(() => Promise.resolve());
+
+            // When the workspace is upgraded to Control
+            Policy.upgradeToCorporate(fakePolicy, undefined, CONST.SUBSCRIPTION.TYPE.PAY_PER_USE);
+            await waitForBatchedUpdates();
+
+            const writeOptions = requireRecord(requireCallArgument(apiWriteSpy.mock.calls.at(-1), 2));
+            const findSubscriptionUpdate = (phase: string) =>
+                requireRecordArrayProperty(writeOptions, phase).find((update) => requireStringProperty(update, 'key') === ONYXKEYS.NVP_PRIVATE_SUBSCRIPTION);
+
+            // Then the optimistic write sets annual, success clears the pending flag, and failure reverts to pay-per-use so the card does not stay on Annual after a failed upgrade
+            const optimisticSubscription = requireRecord(findSubscriptionUpdate('optimisticData')?.value, 'optimistic subscription update');
+            expect(optimisticSubscription.type).toBe(CONST.SUBSCRIPTION.TYPE.ANNUAL);
+            expect(requireRecord(optimisticSubscription.pendingFields).type).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
+
+            const successSubscription = requireRecord(findSubscriptionUpdate('successData')?.value, 'success subscription update');
+            expect(requireRecord(successSubscription.pendingFields).type).toBeNull();
+
+            const failureSubscription = requireRecord(findSubscriptionUpdate('failureData')?.value, 'failure subscription update');
+            expect(failureSubscription.type).toBe(CONST.SUBSCRIPTION.TYPE.PAY_PER_USE);
+            expect(requireRecord(failureSubscription.pendingFields).type).toBeNull();
+
+            apiWriteSpy.mockRestore();
+        });
+
+        it('upgradeToCorporate leaves an annual subscription untouched', async () => {
+            // Given a Collect policy whose subscription is already annual
+            const fakePolicy: PolicyType = createRandomPolicy(0, CONST.POLICY.TYPE.TEAM);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`, fakePolicy);
+            const apiWriteSpy = jest.spyOn(APIModule, 'write').mockImplementation(() => Promise.resolve());
+
+            // When the workspace is upgraded to Control
+            Policy.upgradeToCorporate(fakePolicy, undefined, CONST.SUBSCRIPTION.TYPE.ANNUAL);
+            await waitForBatchedUpdates();
+
+            const writeOptions = requireRecord(requireCallArgument(apiWriteSpy.mock.calls.at(-1), 2));
+
+            // Then no subscription update is written in any phase
+            for (const phase of ['optimisticData', 'successData', 'failureData']) {
+                expect(requireRecordArrayProperty(writeOptions, phase).some((update) => requireStringProperty(update, 'key') === ONYXKEYS.NVP_PRIVATE_SUBSCRIPTION)).toBe(false);
+            }
+
+            apiWriteSpy.mockRestore();
+        });
     });
 
     describe('upgradeSubmit', () => {
