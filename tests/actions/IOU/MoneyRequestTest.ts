@@ -169,6 +169,7 @@ describe('MoneyRequest', () => {
             isDraftChatReport: false,
             formatPhoneNumber,
             rules: undefined,
+            allReportNameValuePairs: undefined,
         };
 
         beforeEach(async () => {
@@ -245,6 +246,18 @@ describe('MoneyRequest', () => {
 
             // Then the expense is planned with those current user details
             expect(TrackExpense.planRequestMoney).toHaveBeenCalledWith(expect.objectContaining({currentUserPersonalDetails}));
+        });
+
+        it('plans the expense with the RNVP collection it was given', () => {
+            // Given an RNVP collection
+            // eslint-disable-next-line @typescript-eslint/naming-convention
+            const allReportNameValuePairs = {[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}1`]: {private_isArchived: ''}};
+
+            // When an expense is created for another person with that collection
+            createTransaction({getCurrencyDecimals: getCurrencyDecimalsLocal, ...baseParams, iouType: CONST.IOU.TYPE.SUBMIT, allReportNameValuePairs});
+
+            // Then the expense is planned with the same collection, so planRequestMoney doesn't have to read the RNVPs from the Onyx cache
+            expect(TrackExpense.planRequestMoney).toHaveBeenCalledWith(expect.objectContaining({allReportNameValuePairs}));
         });
 
         it('should call requestMoney for non-TRACK (SEND) iouType', () => {

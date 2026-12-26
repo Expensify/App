@@ -3661,6 +3661,7 @@ describe('actions/IOU', () => {
                 formatPhoneNumber,
                 delegateAccountID: undefined,
                 rules: undefined,
+                allReportNameValuePairs: undefined,
             };
         };
 
