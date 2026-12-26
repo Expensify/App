@@ -8,13 +8,16 @@ import ReportHeaderSkeletonView from '@components/ReportHeaderSkeletonView';
 
 import useContentHeaderHeight from '@hooks/useContentHeaderHeight';
 import {useIsAppLoadPending, useIsReportLoadPending} from '@hooks/useInFlightRequests';
+import useInitial from '@hooks/useInitial';
 import useMarkOpenReportEndOnSkeleton from '@hooks/useMarkOpenReportEndOnSkeleton';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
+import useOnyxState from '@hooks/useOnyxState';
 import usePaginatedReportActions from '@hooks/usePaginatedReportActions';
 import useReportNewTransactions from '@hooks/useReportNewTransactions';
 import useReportTransactionsCollection from '@hooks/useReportTransactionsCollection';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
+import useRunAfterTransitions from '@hooks/useRunAfterTransitions';
 import useSingleExpenseReportView from '@hooks/useSingleExpenseReportView';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useTopInsetHeaderStyle from '@hooks/useTopInsetHeaderStyle';
@@ -24,10 +27,12 @@ import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import Log from '@libs/Log';
 import {getAllNonDeletedTransactions, shouldDisplayReportTableView, shouldWaitForTransactions as shouldWaitForTransactionsUtil} from '@libs/MoneyRequestReportUtils';
 import navigationRef from '@libs/Navigation/navigationRef';
-import {getFilteredReportActionsForReportView, getOneTransactionThreadReportID} from '@libs/ReportActionsUtils';
-import {getReportOfflinePendingActionAndErrors, isReportTransactionThread} from '@libs/ReportUtils';
+import {canCreateExpensesOnPolicy, isArchivedOrPendingDeletePolicy, isPolicyAccessible} from '@libs/PolicyUtils';
+import {getFilteredReportActionsForReportView, getOneTransactionThreadReportAction, getTransactionThreadReportIDFromAction} from '@libs/ReportActionsUtils';
+import {getReportOfflinePendingActionAndErrors, isArchivedReport, isReportTransactionThread} from '@libs/ReportUtils';
 import {buildCannedSearchQuery} from '@libs/SearchQueryUtils';
 import {cancelSpan} from '@libs/telemetry/activeSpans';
+import {getMerchant, getTransactionPendingAction, hasReceipt, isFromCreditCardImport, isManagedCardTransaction, isMerchantMissing, isSplitChildTransaction} from '@libs/TransactionUtils';
 
 import Navigation from '@navigation/Navigation';
 
@@ -147,7 +152,8 @@ function MoneyRequestReportView({report, reportIDFromRoute, reportLoadingState, 
     // Fall back to the report errors (e.g. a failed submit) so they can be shown and dismissed in the report
     const reportErrors = visibleTransactions.length === 1 && visibleTransactions.at(0)?.errors ? undefined : (allReportErrors ?? report?.errors);
     const reportTransactionIDs = visibleTransactions.map((transaction) => transaction.transactionID);
-    const transactionThreadReportID = getOneTransactionThreadReportID(report, chatReport, reportActions ?? [], isOffline, reportTransactionIDs);
+    const expenseAction = getOneTransactionThreadReportAction(report, chatReport, reportActions ?? [], isOffline, reportTransactionIDs);
+    const transactionThreadReportID = getTransactionThreadReportIDFromAction(expenseAction);
 
     const isReportLoadPending = useIsReportLoadPending(reportID);
     const dismissReportCreationError = () => {
@@ -209,6 +215,68 @@ function MoneyRequestReportView({report, reportIDFromRoute, reportLoadingState, 
 
     const shouldShowEmptyActionsSkeleton = reportActions.length === 0;
     const shouldShowAppLoadSkeleton = !!report && isAppLoadPending;
+    const expense = visibleTransactions.at(0);
+    // Only show the submitter's own draft early while this visit creates its thread.
+    const initialThreadID = useInitial(transactionThreadReportID);
+    const canShowNewDraftThread = useOnyxState(
+        (state) => {
+            if (
+                !isReportLoadPending ||
+                initialThreadID !== CONST.FAKE_REPORT_ID ||
+                !transactionThreadReportID ||
+                transactionThreadReportID === CONST.FAKE_REPORT_ID ||
+                !report?.policyID ||
+                !report.ownerAccountID
+            ) {
+                return false;
+            }
+            const threadLoad = state[`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${transactionThreadReportID}`];
+            if (!threadLoad?.isLoadingInitialReportActions || threadLoad.hasOnceLoadedReportActions) {
+                return false;
+            }
+            const policy = state[`${ONYXKEYS.COLLECTION.POLICY}${report.policyID}`];
+            const session = state[ONYXKEYS.SESSION];
+            return (
+                session?.accountID === report.ownerAccountID &&
+                !isArchivedOrPendingDeletePolicy(policy) &&
+                isPolicyAccessible(policy, session.email ?? '') &&
+                canCreateExpensesOnPolicy(policy, session.email) &&
+                !isArchivedReport(state[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${transactionThreadReportID}`])
+            );
+        },
+        {shouldUseLiveData: true},
+    );
+    const isEligibleDraft =
+        canShowNewDraftThread &&
+        !!report &&
+        report.reportID === reportIDFromRoute &&
+        !reportPendingAction &&
+        !reportErrors &&
+        visibleTransactions.length === 1 &&
+        !!expense &&
+        expense.reportID === report.reportID &&
+        !!expense.currency &&
+        !!expense.amount &&
+        !getTransactionPendingAction(expense) &&
+        !expense.errors &&
+        !expense.comment?.customUnit &&
+        !isManagedCardTransaction(expense) &&
+        !expense.receipt &&
+        !hasReceipt(expense) &&
+        !isSplitChildTransaction(expense) &&
+        !isFromCreditCardImport(expense) &&
+        !!getMerchant(expense).trim() &&
+        !isMerchantMissing(expense) &&
+        !!transactionThreadReport &&
+        transactionThreadReport.reportID === transactionThreadReportID &&
+        transactionThreadReport.parentReportID === reportID &&
+        !transactionThreadReport.errorFields?.notFound &&
+        !transactionThreadReport.errorFields?.createChatThread &&
+        !!expenseAction?.reportActionID &&
+        expenseAction.reportActionID === transactionThreadReport.parentReportActionID;
+    // Keep mounting the editor off the initial navigation click. Recheck eligibility after the transition.
+    const hasFinishedTransition = useRunAfterTransitions(isEligibleDraft);
+    const canShowCachedExpense = isEligibleDraft && hasFinishedTransition;
     const newTransactions = useReportNewTransactions({
         report,
         reportTransactions: transactions,
@@ -292,6 +360,7 @@ function MoneyRequestReportView({report, reportIDFromRoute, reportLoadingState, 
                             ) : (
                                 <>
                                     <ReportActionsList
+                                        canShowCachedExpense={canShowCachedExpense}
                                         reportID={report.reportID}
                                         onLayout={onLayout}
                                     />

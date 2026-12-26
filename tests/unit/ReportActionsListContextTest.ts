@@ -2,6 +2,7 @@ import type {ReportActionsReadinessSignals} from '@hooks/useReportActionsListMod
 
 import {computeReportActionsSkeletonState} from '@pages/inbox/report/ReportActionsListContext';
 
+import CONST from '@src/CONST';
 import type * as OnyxTypes from '@src/types/onyx';
 
 const report: OnyxTypes.Report = {
@@ -42,6 +43,9 @@ function createReadinessSignals(overrides: Partial<ReportActionsReadinessSignals
         isLoadingInitialReportActions: false,
         isLoadingApp: false,
         reportActionsLength: 0,
+        hasOnlyCreatedAction: false,
+        canPerformWriteAction: true,
+        hasLoadedFromServer: false,
         oldestReportActionID: undefined,
         hasOlderActions: false,
         hasNewerActions: false,
@@ -56,6 +60,92 @@ function createReadinessSignals(overrides: Partial<ReportActionsReadinessSignals
 }
 
 describe('computeReportActionsSkeletonState', () => {
+    describe('first visit to a single expense draft', () => {
+        const draft = {
+            ...report,
+            type: CONST.REPORT.TYPE.EXPENSE,
+            stateNum: CONST.REPORT.STATE_NUM.OPEN,
+            statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+            transactionCount: 1,
+        };
+        const thread = {...report, reportID: '5678', parentReportID: draft.reportID, parentReportActionID: '42'};
+        const readyDraft = createReadinessSignals({
+            report: draft,
+            shouldWaitForUnreadAnchor: false,
+            isSingleExpenseReport: true,
+            transactionThreadReport: thread,
+            isMissingReportActions: false,
+            hasVisibleReportActionsData: true,
+            reportActionsLength: 1,
+            hasOnlyCreatedAction: true,
+            isReportLoadPending: true,
+            isLoadingInitialReportActions: true,
+            derivedIsEmptyReport: false,
+        });
+
+        it('shows the cached expense while the first report load is pending', () => {
+            // Given the draft has no read timestamp yet and the only visible row can already show its expense
+            // When the transaction thread becomes available before the report response
+            const state = computeReportActionsSkeletonState(readyDraft, false, true);
+
+            // Then there is no unread message to scroll to before displaying the expense
+            expect(state).toMatchObject({shouldShowLoadingSkeleton: false, shouldShowDerivedTimingSkeleton: false, isShowingPendingDraft: true});
+        });
+
+        it('keeps the original wait outside the eligible expense view', () => {
+            // Given a report with a cached CREATED row but no verified editable expense
+            // When opening it through an ordinary list
+            const state = computeReportActionsSkeletonState(readyDraft);
+
+            // Then the list still waits for the report response
+            expect(state.shouldShowLoadingSkeleton).toBe(true);
+        });
+
+        it('stops holding the read once the report load ends', () => {
+            // Given the cached draft is already on screen
+            const signals = {...readyDraft, isReportLoadPending: false, isLoadingInitialReportActions: false};
+
+            // When the report load finishes without adding a comment
+            const state = computeReportActionsSkeletonState(signals, true);
+
+            // Then the expense remains mounted and the read can proceed
+            expect(state).toMatchObject({shouldShowLoadingSkeleton: false, shouldShowDerivedTimingSkeleton: false, isShowingPendingDraft: false});
+        });
+
+        it.each([
+            ['an older page', {hasOlderActions: true}],
+            ['a report with no write access', {canPerformWriteAction: false}],
+            ['an earlier load', {hasOnceLoadedReportActions: true}],
+            ['an archived report', {isReportArchived: true}],
+            ['an explicit thread marker', {transactionThreadReport: {...thread, manuallyMarkedUnreadReportActionID: '77'}}],
+            ['a linked comment', {reportActionIDFromRoute: '12'}],
+            ['missing actions', {isMissingReportActions: true}],
+            ['a missing thread', {transactionThreadReport: undefined}],
+            ['a cached comment', {hasOnlyCreatedAction: false}],
+            ['a missing thread ID', {transactionThreadReport: {...thread, reportID: ''}}],
+            ['a thread mention', {transactionThreadReport: {...thread, lastMentionedTime: '2026-01-01 00:00:00.000'}}],
+            ['an unqueued request', {isReportLoadPending: false}],
+            ['a different parent', {transactionThreadReport: {...thread, parentReportID: '77'}}],
+            ['a pending app load', {isLoadingApp: true}],
+            ['an unread anchor', {shouldWaitForUnreadAnchor: true}],
+            ['a newer page', {hasNewerActions: true}],
+            ['a manual marker', {report: {...draft, manuallyMarkedUnreadReportActionID: '33'}}],
+            ['a mention', {report: {...draft, lastMentionedTime: '2026-01-01 00:00:00.000'}}],
+            ['another transaction', {report: {...draft, transactionCount: 2}}],
+            ['a submitted report', {report: {...draft, stateNum: CONST.REPORT.STATE_NUM.SUBMITTED}}],
+            ['an earlier read', {report: {...draft, ...unreadReport, type: draft.type}}],
+        ] as const)('keeps the loading skeleton for %s', (_reason, overrides) => {
+            // Given the same cached row but a reason to wait for the report
+            const signals = {...readyDraft, ...overrides};
+
+            // When the report is first opened
+            const state = computeReportActionsSkeletonState(signals, false, true);
+
+            // Then partial data cannot bypass the existing loading rules
+            expect(state.shouldShowLoadingSkeleton).toBe(true);
+        });
+    });
+
     it('keeps a displayed unread action visible while its report refreshes', () => {
         // Given a cached unread action has already been displayed before reconnecting.
         const signals = createReadinessSignals({

@@ -1,4 +1,5 @@
 import type {PlatformStackRouteProp} from '@libs/Navigation/PlatformStackNavigation/types';
+import {isCreatedAction} from '@libs/ReportActionsUtils';
 import {canUserPerformWriteAction, isReportTransactionThread as isReportTransactionThreadUtil} from '@libs/ReportUtils';
 
 import type {ReportsSplitNavigatorParamList} from '@navigation/types';
@@ -128,6 +129,11 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
         isLoadingInitialReportActions,
         isLoadingApp: isAppLoadPending,
         reportActionsLength: reportActions.length,
+        // A synthesized CREATED row is replaced on refresh and would remount the active editor.
+        hasOnlyCreatedAction:
+            isSingleExpenseReport && reportActions.length === 1 && isCreatedAction(reportActions.at(0)) && reportActions.at(0)?.reportActionID === allReportActions.at(-1)?.reportActionID,
+        canPerformWriteAction,
+        hasLoadedFromServer: !!reportLoadingState?.hasOnceLoadedReportActions,
         oldestReportActionID: currentReportOldestActionID,
         hasOlderActions,
         hasNewerActions,

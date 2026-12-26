@@ -680,6 +680,148 @@ describe('useMarkAsRead', () => {
         expect(readNewestAction).toHaveBeenCalledWith(REPORT_ID, true);
     });
 
+    it.each([
+        {manual: false, newer: false, focused: true, expected: 1},
+        {manual: true, newer: false, focused: true, expected: 0},
+        {manual: false, newer: true, focused: true, expected: 0},
+        {manual: false, newer: false, focused: false, expected: 0},
+    ])('protects the first draft read as a new message arrives (manual=$manual, newer=$newer, focused=$focused)', ({manual, newer, focused, expected}) => {
+        // Given a visible draft with no read time and a pending first load
+        const {rerender, result} = renderHook(
+            ({pending}: {pending: boolean}) =>
+                useMarkAsRead({
+                    reportID: REPORT_ID,
+                    report: {
+                        ...REPORT,
+                        lastReadTime: undefined,
+                        lastVisibleActionCreated: pending ? REPORT.lastVisibleActionCreated : '2026-01-01 00:00:00.000',
+                        manuallyMarkedUnreadReportActionID: !pending && manual ? '7' : undefined,
+                    },
+                    transactionThreadReport: undefined,
+                    sortedVisibleReportActions: [],
+                    isScrolledToEnd: true,
+                    hasNewerActions: !pending && newer,
+                    shouldDeferDraftRead: pending,
+                    hasReportLoadFinished: !pending,
+                }),
+            {initialProps: {pending: true}},
+        );
+        expect(readNewestAction).not.toHaveBeenCalled();
+
+        // When the response changes the last message and the list reaches the end
+        mockIsFocused = focused;
+        rerender({pending: false});
+        act(() => result.current.completeSkippedMarkAsRead());
+
+        // Then the read happens once only for the focused view with no manual marker or missing page
+        expect(readNewestAction).toHaveBeenCalledTimes(expected);
+    });
+
+    it.each([
+        {markedUnread: false, expectedReads: 1},
+        {markedUnread: true, expectedReads: 0},
+    ])('respects a manual unread choice on refocus after draft load (markedUnread=$markedUnread)', async ({markedUnread, expectedReads}) => {
+        // Given a single expense draft with cached actions and no prior read time
+        const report: OnyxTypes.Report = {
+            ...REPORT,
+            lastReadTime: undefined,
+            type: CONST.REPORT.TYPE.EXPENSE,
+            transactionCount: 1,
+            stateNum: CONST.REPORT.STATE_NUM.OPEN,
+            statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+        };
+        const created: OnyxTypes.ReportAction = {actionName: CONST.REPORT.ACTIONS.TYPE.CREATED, reportActionID: '7', created: '2023-01-01 11:00:00.000'};
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {[created.reportActionID]: created});
+        const {rerender, unmount, result} = renderHook(
+            ({pending}: {pending: boolean}) =>
+                useMarkAsRead({
+                    reportID: REPORT_ID,
+                    report,
+                    transactionThreadReport: undefined,
+                    sortedVisibleReportActions: [created],
+                    isScrolledToEnd: true,
+                    hasNewerActions: false,
+                    shouldDeferDraftRead: pending,
+                    hasReportLoadFinished: !pending,
+                }),
+            {initialProps: {pending: true}},
+        );
+
+        // When the window loses focus just before the response and the visible rows stay the same
+        act(() => result.current.markNewestActionAsRead());
+        expect(readNewestAction).not.toHaveBeenCalled();
+        if (markedUnread) {
+            act(() => {
+                DeviceEventEmitter.emit(`unreadAction_${REPORT_ID}`);
+            });
+        }
+        mockHasFocus = false;
+        rerender({pending: false});
+        expect(readNewestAction).not.toHaveBeenCalled();
+        mockHasFocus = true;
+        act(() => mockTriggerAppFocus?.());
+
+        // Then the first focus finishes the read unless the user marked the expense unread
+        expect(readNewestAction).toHaveBeenCalledTimes(expectedReads);
+
+        // A second focus cannot repeat a completed read or consume a manual unread choice
+        act(() => mockTriggerAppFocus?.());
+        unmount();
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, null);
+        expect(readNewestAction).toHaveBeenCalledTimes(expectedReads);
+        if (!markedUnread) {
+            expect(readNewestAction).toHaveBeenCalledWith(REPORT_ID, true);
+        }
+    });
+
+    it.each([true, false])('reads later replies on a cached draft after a manual unread choice (marked during load: %s)', async (markedDuringLoad) => {
+        // Given a draft opened before its first load finishes
+        const first: OnyxTypes.ReportAction = {actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, reportActionID: '7', actorAccountID: 2, created: '2026-01-01 10:00:00.000'};
+        const reply = {...first, reportActionID: '8', created: '2026-01-01 10:01:00.000'};
+        const report = {...REPORT, lastVisibleActionCreated: first.created};
+        const marked = {...report, manuallyMarkedUnreadReportActionID: first.reportActionID};
+        const actionsKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}` as const;
+        await Onyx.set(actionsKey, {[first.reportActionID]: first});
+        const initialProps: {pending: boolean; report: OnyxTypes.Report; actions: OnyxTypes.ReportAction[]} = {
+            pending: true,
+            report: {...REPORT, lastReadTime: undefined},
+            actions: [],
+        };
+        const {rerender, unmount} = renderHook(
+            ({pending, report: currentReport, actions}: typeof initialProps) =>
+                useMarkAsRead({
+                    reportID: REPORT_ID,
+                    report: currentReport,
+                    transactionThreadReport: undefined,
+                    sortedVisibleReportActions: actions,
+                    isScrolledToEnd: true,
+                    hasNewerActions: false,
+                    shouldDeferDraftRead: pending,
+                    hasReportLoadFinished: !pending,
+                }),
+            {initialProps},
+        );
+
+        // When the user marks the first comment unread during or after the initial load
+        if (!markedDuringLoad) {
+            rerender({pending: false, report, actions: [first]});
+            expect(readNewestAction).toHaveBeenCalledWith(REPORT_ID, true);
+            readNewestAction.mockClear();
+        }
+        act(() => {
+            DeviceEventEmitter.emit(`unreadAction_${REPORT_ID}`);
+        });
+        rerender({pending: false, report: marked, actions: [first]});
+        expect(readNewestAction).not.toHaveBeenCalled();
+
+        // Then only a later visible reply should trigger a read while the original marker is still present
+        rerender({pending: false, report: {...marked, lastVisibleActionCreated: reply.created}, actions: [reply, first]});
+        expect(readNewestAction).toHaveBeenCalledTimes(1);
+        expect(readNewestAction).toHaveBeenCalledWith(REPORT_ID, true);
+        unmount();
+        await Onyx.set(actionsKey, null);
+    });
+
     it('does not complete a skipped read when the user marked a message unread before the last newer page loads', () => {
         // Given a read skipped while newer pages were on the server, with the user at the loaded bottom
         const {result, rerender} = renderHook(

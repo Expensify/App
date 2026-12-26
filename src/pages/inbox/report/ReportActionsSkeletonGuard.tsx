@@ -22,6 +22,9 @@ type ReportActionsSkeletonGuardProps = {
 
     /** The report-actions list content, rendered only once content is ready */
     children: ReactNode;
+
+    /** Whether the expense view can render a cached draft during its first load. */
+    canShowCachedExpense?: boolean;
 };
 
 /**
@@ -32,16 +35,20 @@ type ReportActionsSkeletonGuardProps = {
  * list's UI-close hooks live in `children`, so they can't run while the skeleton shows.
  *
  */
-function ReportActionsSkeletonGuard({reportID, children}: ReportActionsSkeletonGuardProps) {
+function ReportActionsSkeletonGuard({reportID, children, canShowCachedExpense}: ReportActionsSkeletonGuardProps) {
     const isReportLoadPending = useIsReportLoadPending(reportID);
     const {readinessSignals, state, actions} = useReportActionsListModel(reportID, isReportLoadPending);
-    const [hasDisplayedReportActions, setHasDisplayedReportActions] = useState(false);
-    const {shouldShowLoadingSkeleton, shouldShowDerivedTimingSkeleton} = computeReportActionsSkeletonState(readinessSignals, hasDisplayedReportActions);
+    const [initialDisplay, setInitialDisplay] = useState<'draft' | 'loaded'>();
+    const {shouldShowLoadingSkeleton, shouldShowDerivedTimingSkeleton, isShowingPendingDraft} = computeReportActionsSkeletonState(readinessSignals, !!initialDisplay, canShowCachedExpense);
     const isListDisplayed = !shouldShowLoadingSkeleton && !shouldShowDerivedTimingSkeleton;
     // Remember for this mount that the list is on screen, so a load that resumes on reconnect doesn't remount it and lose the scroll position.
-    if (isListDisplayed && !hasDisplayedReportActions) {
-        setHasDisplayedReportActions(true);
+    if (isListDisplayed && !initialDisplay) {
+        setInitialDisplay(isShowingPendingDraft ? 'draft' : 'loaded');
+    } else if (initialDisplay === 'draft' && state.hasReportLoadFinished && readinessSignals.hasLoadedFromServer) {
+        // A disconnect or a new comment cannot release the read before the original request finishes.
+        setInitialDisplay('loaded');
     }
+    const shouldDeferDraftRead = initialDisplay === 'draft';
 
     const {isMissingReportActions, hasOlderActions, hasNewerActions, isOffline, isLoadingOlderReportActions, hasLoadingOlderReportActionsError, oldestReportActionID} = readinessSignals;
 
@@ -102,7 +109,7 @@ function ReportActionsSkeletonGuard({reportID, children}: ReportActionsSkeletonG
 
     return (
         <ReportActionsListActionsContext.Provider value={actions}>
-            <ReportActionsListStateContext.Provider value={state}>{children}</ReportActionsListStateContext.Provider>
+            <ReportActionsListStateContext.Provider value={{...state, shouldDeferDraftRead}}>{children}</ReportActionsListStateContext.Provider>
         </ReportActionsListActionsContext.Provider>
     );
 }

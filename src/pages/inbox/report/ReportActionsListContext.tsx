@@ -1,8 +1,10 @@
-import type {ReportActionsListActions, ReportActionsListState, ReportActionsReadinessSignals} from '@hooks/useReportActionsListModel';
+import type {ReportActionsListActions, ReportActionsListState as ListState, ReportActionsReadinessSignals} from '@hooks/useReportActionsListModel';
 
-import {isUnread} from '@libs/ReportUtils';
+import {isOneTransactionReport, isOpenExpenseReport, isUnread} from '@libs/ReportUtils';
 
 import {createContext, useContext} from 'react';
+
+type ReportActionsListState = ListState & {shouldDeferDraftRead: boolean};
 
 /**
  * Carries the render `state` slice from the guard to `ReportActionsList` so the list renders from the same
@@ -40,7 +42,7 @@ function useReportActionsListActions(): ReportActionsListActions {
  * skeleton shown while the report has no actions to compute visibility from. The guard uses these to decide whether to render the list.
  * `hasDisplayedReportActions` tells whether the calling guard has already rendered this list since it mounted.
  */
-function computeReportActionsSkeletonState(readinessSignals: ReportActionsReadinessSignals, hasDisplayedReportActions = false) {
+function computeReportActionsSkeletonState(readinessSignals: ReportActionsReadinessSignals, hasDisplayedReportActions = false, canShowCachedExpense = false) {
     const {
         report,
         isOffline,
@@ -70,9 +72,41 @@ function computeReportActionsSkeletonState(readinessSignals: ReportActionsReadin
     // earlier in this session, so it can open at the first unread message.
     const shouldKeepInitialReportLoadGated = !hasDisplayedReportActions && (isReportLoadPending || (!hasOnceLoadedReportActions && isLoadingInitialReportActions !== false));
 
+    // A new draft with no read timestamp looks unread, but its only row is the expense itself.
+    // Never skip an unread position, a linked comment, or a missing page.
+    const isShowingPendingDraft =
+        canShowCachedExpense &&
+        isReportUnread &&
+        !hasDisplayedReportActions &&
+        isReportLoadPending &&
+        !isOffline &&
+        !isLoadingApp &&
+        !isReportArchived &&
+        !hasOnceLoadedReportActions &&
+        readinessSignals.canPerformWriteAction &&
+        isSingleExpenseReport &&
+        readinessSignals.hasOnlyCreatedAction &&
+        !isMissingReportActions &&
+        hasVisibleReportActionsData &&
+        !readinessSignals.hasNewerActions &&
+        !readinessSignals.hasOlderActions &&
+        !reportActionIDFromRoute &&
+        !shouldWaitForUnreadAnchor &&
+        !oldestUnreadReportAction &&
+        !report?.lastReadTime &&
+        !report?.lastMentionedTime &&
+        !report?.manuallyMarkedUnreadReportActionID &&
+        isOpenExpenseReport(report) &&
+        isOneTransactionReport(report) &&
+        !!transactionThreadReport?.reportID &&
+        !!transactionThreadReport.parentReportActionID &&
+        transactionThreadReport.parentReportID === report?.reportID &&
+        !transactionThreadReport.lastMentionedTime &&
+        !transactionThreadReport.manuallyMarkedUnreadReportActionID;
+
     // When opening an unread report, it is very likely that the message we will open to is not the latest,
     // which is the only one we will have in cache.
-    const isInitiallyLoadingReport = isReportUnread && shouldKeepInitialReportLoadGated && reportActionsLength <= 1;
+    const isInitiallyLoadingReport = isReportUnread && shouldKeepInitialReportLoadGated && reportActionsLength <= 1 && !isShowingPendingDraft;
 
     // Same for unread messages, we need to wait for the results from the OpenReport API call
     // if the oldest unread report action is not available yet. Only applies during the *first* load
@@ -109,6 +143,7 @@ function computeReportActionsSkeletonState(readinessSignals: ReportActionsReadin
     return {
         shouldShowLoadingSkeleton,
         shouldShowDerivedTimingSkeleton,
+        isShowingPendingDraft,
     };
 }
 
