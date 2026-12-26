@@ -46,6 +46,7 @@ function ChatSearchView({
     onSelectRow,
     ListFooterComponent,
     onEndReached,
+    canLoadMoreRows,
     onLayout,
     onScroll,
     onViewableItemsChanged,
@@ -60,6 +61,7 @@ function ChatSearchView({
             isMobileSelectionModeEnabled,
             onSelectRow,
             shouldPreventLongPressRow: true,
+            canLoadMoreRows,
         });
 
     // Chat is a flat list: no group children, no empty groups, so selection counts are a single pass.

@@ -69,6 +69,7 @@ function ExpenseFlatSearchView({
     onSelectRow,
     ListFooterComponent,
     onEndReached,
+    canLoadMoreRows,
     onLayout,
     onScroll,
     onViewableItemsChanged,
@@ -97,7 +98,7 @@ function ExpenseFlatSearchView({
         onLongPressRow,
         handleSelectRow,
         scrollToListIndex,
-    } = useSearchListViewState({data, isMobileSelectionModeEnabled, onSelectRow, shouldPreventLongPressRow: false});
+    } = useSearchListViewState({data, isMobileSelectionModeEnabled, onSelectRow, shouldPreventLongPressRow: false, canLoadMoreRows});
 
     const previousHash = usePrevious(queryJSON.hash);
     const previousResultsHash = usePrevious(resultsHash);
