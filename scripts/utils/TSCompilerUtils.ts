@@ -1,4 +1,26 @@
-import ts from '@typescript/typescript6';
+import * as ts from 'tsrs/ast';
+import * as factory from 'tsrs/ast/factory';
+// eslint-disable-next-line rulesdir/no-api-in-views -- This is the local compiler API, not the app's network API.
+import {API as TsrsApi, flattenDiagnosticMessage, isRemoteNode} from 'tsrs/async';
+
+const taggedTemplateRawText = new WeakMap<ts.NoSubstitutionTemplateLiteral, string>();
+
+function getTaggedTemplateWithoutSubstitutions(node: ts.Node): ts.NoSubstitutionTemplateLiteral | undefined {
+    return ts.isTaggedTemplateExpression(node) && ts.isNoSubstitutionTemplateLiteral(node.template) ? node.template : undefined;
+}
+
+function getTaggedTemplatesWithoutSubstitutions(node: ts.Node): ts.NoSubstitutionTemplateLiteral[] {
+    const templates: ts.NoSubstitutionTemplateLiteral[] = [];
+    const visit = (child: ts.Node): void => {
+        const template = getTaggedTemplateWithoutSubstitutions(child);
+        if (template) {
+            templates.push(template);
+        }
+        child.forEachChild(visit);
+    };
+    visit(node);
+    return templates;
+}
 
 /**
  * Actions that can be taken when visiting a node in a transformer.
@@ -15,6 +37,12 @@ enum TransformerAction {
 }
 
 type TransformerResult = {action: TransformerAction.Continue} | {action: TransformerAction.Replace; newNode: (transformedChildNode: ts.Node) => ts.Node} | {action: TransformerAction.Remove};
+
+type SourceFileTransformer = (sourceFile: ts.SourceFile) => ts.SourceFile;
+
+function createPropertyAssignment(name: string | ts.PropertyName, initializer: ts.Expression): ts.PropertyAssignment {
+    return factory.createPropertyAssignment(undefined, typeof name === 'string' ? factory.createIdentifier(name) : name, undefined, undefined, initializer);
+}
 
 /**
  * Walk up the AST from a given node and return the nearest ancestor that matches a predicate.
@@ -94,10 +122,10 @@ function addImport(sourceFile: ts.SourceFile, identifierName: string, modulePath
     }
 
     const phaseModifier = isTypeOnly ? ts.SyntaxKind.TypeKeyword : undefined;
-    const newImport = ts.factory.createImportDeclaration(
+    const newImport = factory.createImportDeclaration(
         undefined,
-        ts.factory.createImportClause(phaseModifier, ts.factory.createIdentifier(identifierName), undefined),
-        ts.factory.createStringLiteral(modulePath),
+        factory.createImportClause(phaseModifier, factory.createIdentifier(identifierName), undefined),
+        factory.createStringLiteral(modulePath, ts.TokenFlags.None),
     );
 
     // Find the index of the last import declaration
@@ -109,9 +137,9 @@ function addImport(sourceFile: ts.SourceFile, identifierName: string, modulePath
         }
     }
 
-    const updatedStatements = ts.factory.createNodeArray([...sourceFile.statements.slice(0, lastImportIndex + 1), newImport, ...sourceFile.statements.slice(lastImportIndex + 1)]);
+    const updatedStatements = factory.createNodeArray([...sourceFile.statements.slice(0, lastImportIndex + 1), newImport, ...sourceFile.statements.slice(lastImportIndex + 1)]);
 
-    return ts.factory.updateSourceFile(sourceFile, updatedStatements);
+    return factory.updateSourceFile(sourceFile, updatedStatements, sourceFile.endOfFileToken);
 }
 
 /**
@@ -171,28 +199,6 @@ function resolveDeclaration(name: string, sourceFile: ts.SourceFile): ts.Node | 
 }
 
 /**
- * Check if a node is an expression that has both 'expression' and 'type' properties.
- * This is useful for satisfies expressions and type assertions.
- */
-function isExpressionWithType(node: ts.Node): node is ExpressionWithType {
-    return 'expression' in node && 'type' in node && node.expression !== undefined && node.type !== undefined;
-}
-
-/**
- * Check if a node is a satisfies expression by examining its structure.
- * This is more robust than checking SyntaxKind numbers which might vary between TS versions.
- */
-function isSatisfiesExpression(node: ts.Node): node is ExpressionWithType {
-    // Check if the node text contains 'satisfies' and has the expected structure
-    const nodeText = node.getText();
-    if (!nodeText.includes(' satisfies ')) {
-        return false;
-    }
-
-    return isExpressionWithType(node);
-}
-
-/**
  * Extracts the identifier name from various expression types.
  * Handles cases like:
  * - Simple identifier: `translations`
@@ -207,9 +213,7 @@ function extractIdentifierFromExpression(node: ts.Node): string | null {
         return node.text;
     }
 
-    // Check for satisfies expression by looking at the node structure
-    // A satisfies expression has the form: expression satisfies type
-    if (isSatisfiesExpression(node)) {
+    if (ts.isSatisfiesExpression(node)) {
         return extractIdentifierFromExpression(node.expression);
     }
 
@@ -224,9 +228,7 @@ function extractIdentifierFromExpression(node: ts.Node): string | null {
     }
 
     // Type assertion: `<SomeType>translations`
-    // Check for type assertion by looking for angle bracket syntax and structure
-    const nodeText = node.getText();
-    if (nodeText.includes('<') && nodeText.includes('>') && isExpressionWithType(node)) {
+    if (ts.isTypeAssertion(node)) {
         return extractIdentifierFromExpression(node.expression);
     }
 
@@ -288,34 +290,36 @@ function buildDotNotationPath(node: ts.Node, rootNode?: ts.Node): string | null 
  * Useful for converting serialized expressions back to AST nodes.
  * @disclaimer This is intended to work only for single expressions of code, not entire files or multiple statements.
  */
-function parseCodeStringToAST(codeString: string): ts.Expression {
-    try {
-        const tempSourceFile = ts.createSourceFile('temp.ts', `const temp = ${codeString};`, ts.ScriptTarget.Latest);
+async function parseCodeStringToAST(codeString: string, api: TsrsApi): Promise<ts.Expression> {
+    const fileName = 'temp.ts';
+    const sourceText = `const temp = ${codeString};`;
+    const {diagnostics} = await api.transpileModule(sourceText, {fileName, reportDiagnostics: true});
+    const diagnostic = diagnostics?.at(0);
+    if (diagnostic) {
+        throw new Error(`Malformed code string: ${codeString}\n${flattenDiagnosticMessage(diagnostic, '\n')}`);
+    }
 
-        // Check for parsing errors
-        // parseDiagnostics is not a public property of the SourceFile type, so it is read through an `in` check.
-        // The "correct" way to do this is with `ts.createProgram`, but it's more complicated and it makes the translation script at least ~4x slower.
-        if ('parseDiagnostics' in tempSourceFile && Array.isArray(tempSourceFile.parseDiagnostics) && tempSourceFile.parseDiagnostics.length > 0) {
-            throw new Error(`Malformed code string: ${codeString}`);
-        }
-
-        const tempStatement = tempSourceFile.statements.at(0);
-        if (!tempStatement || !ts.isVariableStatement(tempStatement)) {
-            throw new Error(`Malformed code string: ${codeString}`);
-        }
-
-        const declaration = tempStatement.declarationList.declarations.at(0);
-        if (!declaration?.initializer) {
-            throw new Error(`No initializer found in code string: ${codeString}`);
-        }
-
-        return declaration.initializer;
-    } catch (error) {
-        if (error instanceof Error && error.message.includes('code string')) {
-            throw error; // Re-throw our custom errors
-        }
+    await using lease = await api.createSourceFile(fileName, sourceText);
+    const tempStatement = lease.sourceFile.statements.at(0);
+    if (!tempStatement || !ts.isVariableStatement(tempStatement)) {
         throw new Error(`Malformed code string: ${codeString}`);
     }
+    const declaration = tempStatement.declarationList.declarations.at(0);
+    if (!declaration?.initializer) {
+        throw new Error(`No initializer found in code string: ${codeString}`);
+    }
+
+    // Synthesized clones lose source spelling, which template tags can observe through strings.raw.
+    const clone = ts.getSynthesizedDeepClone(declaration.initializer);
+    const originalTemplates = getTaggedTemplatesWithoutSubstitutions(declaration.initializer);
+    const clonedTemplates = getTaggedTemplatesWithoutSubstitutions(clone);
+    for (const [index, template] of originalTemplates.entries()) {
+        const clonedTemplate = clonedTemplates.at(index);
+        if (clonedTemplate) {
+            taggedTemplateRawText.set(clonedTemplate, template.getText());
+        }
+    }
+    return clone;
 }
 
 /**
@@ -341,27 +345,25 @@ function createPathAwareVisitor<T>(visitWithPath: (node: ts.Node, path: string) 
  * Create a path-aware transformer that provides clear action-based control over node transformation.
  * Makes transformer logic more explicit and easier to understand.
  */
-function createPathAwareTransformer(visitor: (node: ts.Node, path: string) => TransformerResult): ts.TransformerFactory<ts.SourceFile> {
-    return (context: ts.TransformationContext) => {
-        const visitWithPath = (node: ts.Node, currentPath = ''): ts.Node | undefined => {
-            const result = visitor(node, currentPath);
-            if (result.action === TransformerAction.Remove) {
-                return undefined;
-            }
+function createPathAwareTransformer(visitor: (node: ts.Node, path: string) => TransformerResult): SourceFileTransformer {
+    const visitWithPath = (node: ts.Node, currentPath = ''): ts.Node | undefined => {
+        const result = visitor(node, currentPath);
+        if (result.action === TransformerAction.Remove) {
+            return undefined;
+        }
 
-            const transformedNode = ts.visitEachChild(node, createPathAwareVisitor(visitWithPath, currentPath), context);
-            if (result.action === TransformerAction.Replace) {
-                return result.newNode(transformedNode);
-            }
+        const transformedNode = ts.visitEachChild(node, createPathAwareVisitor(visitWithPath, currentPath));
+        if (result.action === TransformerAction.Replace) {
+            return result.newNode(transformedNode);
+        }
 
-            // Continue, leaving the existing node unchanged
-            return transformedNode;
-        };
+        // Continue, leaving the existing node unchanged
+        return transformedNode;
+    };
 
-        return (sourceFile: ts.SourceFile) => {
-            const visitedNode = ts.visitNode(sourceFile, visitWithPath);
-            return visitedNode && ts.isSourceFile(visitedNode) ? visitedNode : sourceFile;
-        };
+    return (sourceFile: ts.SourceFile) => {
+        const visitedNode = ts.visitNode(sourceFile, visitWithPath);
+        return visitedNode && ts.isSourceFile(visitedNode) ? visitedNode : sourceFile;
     };
 }
 
@@ -450,9 +452,9 @@ function injectDeepObjectValue(objectLiteral: ts.ObjectLiteralExpression, dotPat
         // Key exists - we need to recursively inject into the existing structure
         if (!remainingPath) {
             // This is the final key, replace the existing value
-            const updatedProperty = ts.factory.createPropertyAssignment(topLevelKey, value);
+            const updatedProperty = createPropertyAssignment(topLevelKey, value);
             const updatedProperties = objectLiteral.properties.map((prop) => (prop === existingProperty ? updatedProperty : prop));
-            return ts.factory.createObjectLiteralExpression(updatedProperties);
+            return factory.createObjectLiteralExpression(updatedProperties);
         }
 
         // Recursively inject into the existing nested structure
@@ -474,27 +476,27 @@ function injectDeepObjectValue(objectLiteral: ts.ObjectLiteralExpression, dotPat
         const updatedNestedObject = injectDeepObjectValue(nestedObject, remainingPath, value);
 
         // Re-wrap with satisfies if it was originally wrapped
-        const finalValue = satisfiesType ? ts.factory.createSatisfiesExpression(updatedNestedObject, satisfiesType) : updatedNestedObject;
+        const finalValue = satisfiesType ? factory.createSatisfiesExpression(updatedNestedObject, satisfiesType) : updatedNestedObject;
 
-        const updatedProperty = ts.factory.createPropertyAssignment(topLevelKey, finalValue);
+        const updatedProperty = createPropertyAssignment(topLevelKey, finalValue);
         const updatedProperties = objectLiteral.properties.map((prop) => (prop === existingProperty ? updatedProperty : prop));
-        return ts.factory.createObjectLiteralExpression(updatedProperties);
+        return factory.createObjectLiteralExpression(updatedProperties);
     }
 
     // Key doesn't exist - create new nested structure
     if (!remainingPath) {
         // This is a direct property, just add it
-        const newProperty = ts.factory.createPropertyAssignment(topLevelKey, value);
-        return ts.factory.createObjectLiteralExpression([...objectLiteral.properties, newProperty]);
+        const newProperty = createPropertyAssignment(topLevelKey, value);
+        return factory.createObjectLiteralExpression([...objectLiteral.properties, newProperty]);
     }
 
     // Create nested structure recursively by creating an empty object and injecting into it
-    const emptyNestedObject = ts.factory.createObjectLiteralExpression([]);
+    const emptyNestedObject = factory.createObjectLiteralExpression([]);
     const nestedObjectWithValue = injectDeepObjectValue(emptyNestedObject, remainingPath, value);
-    const newProperty = ts.factory.createPropertyAssignment(topLevelKey, nestedObjectWithValue);
+    const newProperty = createPropertyAssignment(topLevelKey, nestedObjectWithValue);
 
     // Return new ObjectLiteralExpression with the added property
-    return ts.factory.createObjectLiteralExpression([...objectLiteral.properties, newProperty]);
+    return factory.createObjectLiteralExpression([...objectLiteral.properties, newProperty]);
 }
 
 /**
@@ -529,7 +531,63 @@ function isStringConcatenationChain(node: ts.BinaryExpression): boolean {
     return false;
 }
 
+/**
+ * The native printer preserves comments, but translation targets must not carry English context annotations.
+ * AST literal boundaries keep the scanner from treating regex or template contents as comments.
+ */
+async function printWithoutComments(api: TsrsApi, node: ts.Node): Promise<string> {
+    // The printer can cook tagged templates without substitutions, changing the raw strings passed to their tags.
+    const rawTemplates = getTaggedTemplatesWithoutSubstitutions(node).map((template) => (isRemoteNode(template) ? template.getText() : taggedTemplateRawText.get(template)));
+    const code = await api.printer.printNode(node, {preserveSourceNewlines: false});
+    const lease = await api.createSourceFile('printed.ts', code);
+    try {
+        const ranges = new Map<number, number>();
+        const literalEnds = new Map<number, number>();
+        const printedTemplates: ts.NoSubstitutionTemplateLiteral[] = [];
+        const collectLiteralBoundaries = (child: ts.Node): void => {
+            if (ts.isRegularExpressionLiteral(child) || ts.isNoSubstitutionTemplateLiteral(child) || ts.isTemplateLiteralLikeNode(child)) {
+                literalEnds.set(child.getStart(), child.end);
+            }
+            const template = getTaggedTemplateWithoutSubstitutions(child);
+            if (template) {
+                printedTemplates.push(template);
+            }
+            child.forEachChild(collectLiteralBoundaries);
+        };
+        collectLiteralBoundaries(lease.sourceFile);
+        const scanner = ts.createScanner(false, lease.sourceFile.languageVariant, code);
+        for (let token = scanner.scan(); token !== ts.SyntaxKind.EndOfFile; token = scanner.scan()) {
+            const start = scanner.getTokenStart();
+            const literalEnd = literalEnds.get(start);
+            if (literalEnd !== undefined) {
+                scanner.resetTokenState(literalEnd);
+            } else if (token === ts.SyntaxKind.SingleLineCommentTrivia || token === ts.SyntaxKind.MultiLineCommentTrivia) {
+                ranges.set(start, scanner.getTokenEnd());
+            }
+        }
+        const replacements = [...ranges].map(([start, end]) => ({start, end, text: code.slice(start, end).replaceAll(/[^\r\n]/g, ' ')}));
+        if (printedTemplates.length !== rawTemplates.length) {
+            throw new Error('Could not preserve tagged template raw text after printing');
+        }
+        for (const [index, template] of printedTemplates.entries()) {
+            const rawText = rawTemplates.at(index);
+            if (rawText !== undefined) {
+                replacements.push({start: template.getStart(), end: template.end, text: rawText});
+            }
+        }
+        let result = code;
+        // Apply edits from right to left so earlier offsets still refer to the same text.
+        for (const {start, end, text} of replacements.sort((left, right) => right.start - left.start)) {
+            result = result.slice(0, start) + text + result.slice(end);
+        }
+        return result;
+    } finally {
+        await lease.dispose();
+    }
+}
+
 export default {
+    createPropertyAssignment,
     findAncestor,
     getIndentationOfNode,
     addImport,
@@ -544,6 +602,7 @@ export default {
     objectHas,
     injectDeepObjectValue,
     isStringConcatenationChain,
+    printWithoutComments,
 };
-export {TransformerAction};
-export type {ExpressionWithType, TransformerResult};
+export {TransformerAction, TsrsApi};
+export type {ExpressionWithType, SourceFileTransformer, TransformerResult};

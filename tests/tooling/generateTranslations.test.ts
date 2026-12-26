@@ -4,6 +4,7 @@ import type {Mock} from 'bun:test';
 import Git from '@scripts/utils/Git';
 import DummyTranslator from '@scripts/utils/Translator/DummyTranslator';
 import Translator from '@scripts/utils/Translator/Translator';
+import {TsrsApi} from '@scripts/utils/TSCompilerUtils';
 
 import {Str} from 'expensify-common';
 import fs from 'fs';
@@ -410,6 +411,7 @@ describe('generateTranslations', () => {
         });
 
         it('does not include any comments in generated translation files', async () => {
+            // Given context comments and literal comment markers, only actual comments should be removed.
             fs.writeFileSync(
                 EN_PATH,
                 Str.dedent(`
@@ -424,19 +426,23 @@ describe('generateTranslations', () => {
                     /* @context inline multi-line */ inline: 'Inline',
                     // eslint-disable-next-line max-len
                     longString: 'This is a very long string',
+                    literalMarkers: 'https://example.com/*literal*/',
+                    templateMarkers: (name: string) => \`Hello \${name} // literal /* text */\`,
                 };
                 export default strings;
             `),
                 'utf8',
             );
+            // When the native printer emits translations, parsed trivia distinguishes comments from string content.
             await generateTranslations();
             const itContent = fs.readFileSync(IT_PATH, 'utf8');
 
-            // Verify no comments of any kind appear in the output (except the generated file prefix)
+            // Then comments disappear without removing literal markers from translated strings or templates.
             const contentAfterPrefix = itContent.substring(GENERATED_FILE_PREFIX.length);
-            expect(contentAfterPrefix).not.toContain('//');
-            expect(contentAfterPrefix).not.toContain('/*');
-            expect(contentAfterPrefix).not.toContain('*/');
+            const contentWithoutMarkers = contentAfterPrefix.replaceAll('https://example.com/*literal*/', '').replaceAll('// literal /* text */', '');
+            expect(contentWithoutMarkers).not.toContain('//');
+            expect(contentWithoutMarkers).not.toContain('/*');
+            expect(contentWithoutMarkers).not.toContain('*/');
             expect(contentAfterPrefix).not.toContain('@context');
             expect(contentAfterPrefix).not.toContain('eslint-disable');
 
@@ -444,6 +450,8 @@ describe('generateTranslations', () => {
             expect(itContent).toContain('[it][ctx: As in a financial institution] Bank');
             expect(itContent).toContain('[it] Hello');
             expect(itContent).toContain('[it] Goodbye');
+            expect(itContent).toContain('[it] https://example.com/*literal*/');
+            expect(itContent).toContain(`[it] Hello \${name} // literal /* text */`);
         });
 
         it("doesn't request duplicate translations", async () => {
@@ -1232,6 +1240,35 @@ describe('generateTranslations', () => {
             expect(itContent).toContain('${user.name}');
             expect(itContent).toContain("settings.theme === 'dark'");
             expect(itContent).not.toContain('[it] Old complex template');
+        });
+
+        it('leaves the target unchanged when the compiler cannot parse the base revision', async () => {
+            // Given an incremental translation with a deleted key, locating that key requires parsing the base revision.
+            const oldEnglish = "const strings = {\n    removed: 'Old',\n    keep: 'Keep',\n};\nexport default strings;";
+            const existingItalian = "const strings = {\n    removed: '[it] Old',\n    keep: '[it] Keep',\n};\nexport default strings;";
+            fs.writeFileSync(EN_PATH, "const strings = {\n    keep: 'Keep',\n};\nexport default strings;", 'utf8');
+            fs.writeFileSync(IT_PATH, existingItalian, 'utf8');
+            mockIsValidRef.mockReturnValue(true);
+            mockDiff.mockReturnValue({
+                files: [{filePath: 'src/languages/en.ts', diffType: 'modified', hunks: [], addedLines: new Set(), removedLines: new Set([2]), modifiedLines: new Set()}],
+                hasChanges: true,
+            });
+            process.argv = ['bun', 'generateTranslations.ts', '--dry-run', '--locales', 'it', '--compare-ref', 'main'];
+
+            // When the compiler fails to parse the base revision, the updated English source has already parsed successfully.
+            const createSourceFileSpy = jest.spyOn(TsrsApi.prototype, 'createSourceFile');
+            mockShow.mockImplementationOnce(() => {
+                createSourceFileSpy.mockRejectedValueOnce(new Error('API server connection lost'));
+                return oldEnglish;
+            });
+
+            try {
+                // Then generation fails before rewriting the existing translation with incomplete removal information.
+                await expect(generateTranslations()).rejects.toThrow('API server connection lost');
+                expect(fs.readFileSync(IT_PATH, 'utf8')).toBe(existingItalian);
+            } finally {
+                createSourceFileSpy.mockRestore();
+            }
         });
 
         it('handles path removal with nested object cleanup', async () => {
