@@ -2,6 +2,7 @@ import BlockingView from '@components/BlockingViews/BlockingView';
 import type {SelectionScreenProps, SelectorType} from '@components/SelectionScreen';
 import SelectionScreen from '@components/SelectionScreen';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -17,8 +18,6 @@ import type {ConnectionName} from '@src/types/onyx/Policy';
 import type {ReceiptErrors} from '@src/types/onyx/Transaction';
 
 import React from 'react';
-
-import useTravelBillingSelection from './useTravelBillingSelection';
 
 type TravelBillingPayableAccountSelectPageProps = {
     policyID: string;
@@ -68,7 +67,7 @@ function TravelBillingPayableAccountSelectPage({
     const {translate} = useLocalize();
     const styles = useThemeStyles();
     const illustrations = useMemoizedLazyIllustrations(['Telescope']);
-    const {data: draftData, selectOption, confirmButtonOptions} = useTravelBillingSelection(data, onSelect, allData);
+    const draft = useAccountingSelectionDraft(data, onSelect, allData);
 
     const listEmptyContent = (
         <BlockingView
@@ -89,10 +88,10 @@ function TravelBillingPayableAccountSelectPage({
             featureName={CONST.POLICY.MORE_FEATURES.ARE_CONNECTIONS_ENABLED}
             displayName={displayName}
             title={title}
-            data={draftData}
+            data={draft.data}
             textInputOptions={textInputOptions}
             shouldShowListEmptyContent={shouldShowListEmptyContent}
-            onSelectRow={selectOption}
+            onSelectRow={draft.selectRow}
             shouldSingleExecuteRowSelect
             initiallyFocusedOptionKey={initiallyFocusedOptionKey ?? data.find((option) => option.isSelected)?.keyForList}
             listEmptyContent={listEmptyContent}
@@ -102,7 +101,7 @@ function TravelBillingPayableAccountSelectPage({
             errors={errors}
             errorRowStyles={[styles.ph5, styles.pv3]}
             onClose={onClose}
-            confirmButtonOptions={confirmButtonOptions}
+            confirmButtonOptions={draft.confirmButtonOptions}
         />
     );
 }

@@ -9,7 +9,7 @@ import {COPYABLE_TEXT_DATA_SET} from '@libs/SelectionScraper';
 import {isDeletedTransaction} from '@libs/TransactionUtils';
 
 import CONST from '@src/CONST';
-import type {Report} from '@src/types/onyx';
+import type {PersonalDetails, Report} from '@src/types/onyx';
 
 import type {StyleProp, ViewStyle} from 'react-native';
 
@@ -25,7 +25,8 @@ import type {ExpenseReportListItemType} from './types';
 import UserInfoCellsWithArrow from './UserInfoCellsWithArrow';
 
 type UserInfoAndActionButtonRowProps = {
-    item: Pick<ExpenseReportListItemType, 'from' | 'to' | 'formattedFrom'> & Partial<Pick<Report, 'reportID'>>;
+    /** The people can be partial details, as on the merge-reports rows where an owner or manager may not be loaded */
+    item: Pick<ExpenseReportListItemType, 'formattedFrom'> & {from: Partial<PersonalDetails>; to: Partial<PersonalDetails>} & Partial<Pick<Report, 'reportID'>>;
     shouldShowUserInfo: boolean;
     containerStyles?: StyleProp<ViewStyle>;
     stateNum: ExpenseReportListItemType['stateNum'];

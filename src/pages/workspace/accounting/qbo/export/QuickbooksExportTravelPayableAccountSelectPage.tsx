@@ -32,7 +32,7 @@ function QuickbooksExportTravelPayableAccountSelectPage({policy}: WithPolicyConn
         creditCards?.map((account) => ({
             value: account.id,
             text: account.name,
-            keyForList: account.name,
+            keyForList: account.id,
             isSelected: account.id === qboConfig?.travelInvoicingPayableAccountID,
         })) ?? [];
 

@@ -8,8 +8,8 @@ import type {CardFeedWithDomainID, CompanyCardFeedWithDomainID} from '@src/types
 import type {
     BusinessCentralBankAccountSettingName,
     ConnectionName,
-    DualEntrySettlementStreamAccountSetting,
-    DualEntrySettlementStreamCurrency,
+    SettlementStreamAccountSetting,
+    SettlementStreamCurrency,
     PolicyReportFieldType,
     RilletSettlementStreamCurrency,
     SageIntacctMappingName,
@@ -1278,8 +1278,8 @@ type WorkspaceSettingsParamList = {
     };
     [SCREENS.WORKSPACE.ACCOUNTING.DUALENTRY_SETTLEMENT_STREAM_ACCOUNT]: {
         policyID: string;
-        currency: DualEntrySettlementStreamCurrency;
-        setting: DualEntrySettlementStreamAccountSetting;
+        currency: SettlementStreamCurrency;
+        setting: SettlementStreamAccountSetting;
     };
     [SCREENS.WORKSPACE.ACCOUNTING.DUALENTRY_TRAVEL_BILLING_SETTLEMENT_ACCOUNT]: {
         policyID: string;
@@ -1345,6 +1345,11 @@ type WorkspaceSettingsParamList = {
     };
     [SCREENS.WORKSPACE.ACCOUNTING.CAMPFIRE_EXPENSIFY_CARD_SETTLEMENT_ACCOUNT]: {
         policyID: string;
+    };
+    [SCREENS.WORKSPACE.ACCOUNTING.CAMPFIRE_SETTLEMENT_STREAM_ACCOUNT]: {
+        policyID: string;
+        currency: SettlementStreamCurrency;
+        setting: SettlementStreamAccountSetting;
     };
     [SCREENS.WORKSPACE.ACCOUNTING.CAMPFIRE_TRAVEL_BILLING_SETTLEMENT_ACCOUNT]: {
         policyID: string;

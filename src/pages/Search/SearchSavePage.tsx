@@ -269,7 +269,7 @@ function SearchSavePage() {
                     // The applied filters and display settings are listed under the name, so the name keeps the default growth limit instead of filling the panel.
                     autoGrowSingleLine
                     // Without a label the growing input has no top padding, so its first line would touch the border.
-                    textInputContainerStyles={[styles.pt3]}
+                    textInputContainerStyles={[styles.textInputMultilineContainer]}
                 />
                 {!!queryError && (
                     <Text

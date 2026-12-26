@@ -10,5 +10,8 @@
   },
   "author": " <> ()",
   "license": "UNLICENSED",
-  "homepage": "#readme"
+  "homepage": "#readme",
+  "swiftpmConfig": {
+    "name": "ExpensifyBootSplash"
+  }
 }
