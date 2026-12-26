@@ -12,14 +12,14 @@ import Onyx from 'react-native-onyx';
 
 import {isIOUReport} from './ReportTypeAndStatus';
 
+let isTransactionCacheEmpty = false;
 let deprecatedReportsTransactions: Record<string, Transaction[]> = {};
 Onyx.connect({
     key: ONYXKEYS.COLLECTION.TRANSACTION,
     callback: (value) => {
-        if (!value) {
-            return;
-        }
-        deprecatedReportsTransactions = Object.values(value).reduce<Record<string, Transaction[]>>((all, transaction) => {
+        const transactions = Object.values(value ?? {});
+        isTransactionCacheEmpty = transactions.length === 0;
+        deprecatedReportsTransactions = transactions.reduce<Record<string, Transaction[]>>((all, transaction) => {
             const reportsMap = all;
             if (!transaction?.reportID) {
                 return reportsMap;
@@ -73,4 +73,9 @@ function doesReportContainRequestsFromMultipleUsers(iouReport: OnyxEntry<Report>
     return isIOUReport(iouReport) && transactions.some((transaction) => (Number(transaction?.modifiedAmount) || transaction?.amount) <= 0);
 }
 
-export {getReportTransactions, getAllSortedTransactions, doesReportContainRequestsFromMultipleUsers};
+/** False until Onyx has hydrated the collection, including any expenses without a report ID. */
+function hasEmptyTransactionCache(): boolean {
+    return isTransactionCacheEmpty;
+}
+
+export {getReportTransactions, getAllSortedTransactions, doesReportContainRequestsFromMultipleUsers, hasEmptyTransactionCache};
