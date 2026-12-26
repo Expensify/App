@@ -98,7 +98,9 @@ function TaxAmountInputField({transaction, updateParams, policy, taxAmount, expe
                     onBlur={saveTypedAmount}
                     onSubmitEditing={blurInput}
                     sentryLabel={CONST.SENTRY_LABEL.MONEY_REQUEST_VIEW.TAX_AMOUNT_FIELD}
-                />
+                >
+                    <AmountFormField.SignFlipButton shouldUseBorderlessStyle />
+                </AmountFormField.Input>
             </AmountFormField>
         </View>
     );
