@@ -70,6 +70,16 @@ const TEST_DISPLAY_NAME = 'Esh Gupta';
 const TEST_NON_PUBLIC_DOMAIN_EMAIL = 'esh@example.com';
 const TEST_SMS_DOMAIN_EMAIL = 'esh@expensify.sms';
 
+const emptyIOUExpenseData = {
+    policyCategories: undefined,
+    policyTagList: undefined,
+    transactionViolations: undefined,
+    reportActions: undefined,
+    getCurrencySymbol: TestHelper.getCurrencySymbolLocal,
+    getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal,
+    isVendorMatchingBetaEnabled: false,
+};
+
 function requireCallArgument(call: unknown, index: number): unknown {
     if (!Array.isArray(call) || !(index in call)) {
         throw new Error(`Expected API call argument ${index}`);
@@ -10430,9 +10440,10 @@ describe('actions/Policy', () => {
                 localeTranslate: TestHelper.translateLocal,
                 reportActionsList: {},
                 doesEmployeePersonalDetailExist: false,
-                getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal,
                 reportTransactions: [],
                 hasOwnedPaidPolicy: false,
+                rules: undefined,
+                expenseData: emptyIOUExpenseData,
             });
             await waitForBatchedUpdates();
 
@@ -10515,9 +10526,10 @@ describe('actions/Policy', () => {
                 localeTranslate: TestHelper.translateLocal,
                 reportActionsList: {},
                 doesEmployeePersonalDetailExist: false,
-                getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal,
                 reportTransactions: [],
                 hasOwnedPaidPolicy: false,
+                rules: undefined,
+                expenseData: emptyIOUExpenseData,
             });
             await waitForBatchedUpdates();
 
@@ -10573,9 +10585,10 @@ describe('actions/Policy', () => {
                 localeTranslate: TestHelper.translateLocal,
                 reportActionsList: {},
                 doesEmployeePersonalDetailExist: false,
-                getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal,
                 reportTransactions: [],
                 hasOwnedPaidPolicy,
+                rules: undefined,
+                expenseData: emptyIOUExpenseData,
                 currentUserDisplayName: undefined,
             });
             await waitForBatchedUpdates();
@@ -10610,9 +10623,10 @@ describe('actions/Policy', () => {
                 localeTranslate: TestHelper.translateLocal,
                 reportActionsList: {},
                 doesEmployeePersonalDetailExist: false,
-                getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal,
                 reportTransactions: [],
                 hasOwnedPaidPolicy: false,
+                rules: undefined,
+                expenseData: emptyIOUExpenseData,
             });
             expect(result).toBeUndefined();
         });
@@ -10671,9 +10685,10 @@ describe('actions/Policy', () => {
                 localeTranslate: TestHelper.translateLocal,
                 reportActionsList,
                 doesEmployeePersonalDetailExist: true,
-                getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal,
                 reportTransactions: [],
                 hasOwnedPaidPolicy: false,
+                rules: undefined,
+                expenseData: emptyIOUExpenseData,
             });
 
             // Verify the function returns a valid result (not undefined)
@@ -10728,9 +10743,10 @@ describe('actions/Policy', () => {
                 localeTranslate: TestHelper.translateLocal,
                 reportActionsList: {},
                 doesEmployeePersonalDetailExist: false,
-                getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal,
                 reportTransactions: [],
                 hasOwnedPaidPolicy: false,
+                rules: undefined,
+                expenseData: emptyIOUExpenseData,
             });
             await waitForBatchedUpdates();
 
@@ -10806,9 +10822,10 @@ describe('actions/Policy', () => {
                 localeTranslate: TestHelper.translateLocal,
                 reportActionsList: {},
                 doesEmployeePersonalDetailExist: false,
-                getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal,
                 reportTransactions: [transaction],
                 hasOwnedPaidPolicy: false,
+                rules: undefined,
+                expenseData: emptyIOUExpenseData,
             });
             await waitForBatchedUpdates();
 
