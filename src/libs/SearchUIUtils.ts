@@ -1014,6 +1014,7 @@ function getSuggestedSearchesVisibility(
             [CONST.SEARCH.SEARCH_KEYS.RECONCILIATION]: shouldShowExpensifyCardSuggestion || shouldShowReimbursementsSuggestion,
             // createTypeMenuSections adds these only next to another Accounting search, so they have no rule of their own
             [CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT]: true,
+            [CONST.SEARCH.SEARCH_KEYS.MISSING_CODING]: true,
             [CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY]: true,
             [CONST.SEARCH.SEARCH_KEYS.TOP_SPENDERS]: shouldShowTopSpendersSuggestion && !isTrackIntentWithWorkflowsDisabled,
             [CONST.SEARCH.SEARCH_KEYS.TOP_CATEGORIES]: shouldShowTopCategoriesSuggestion,
@@ -5614,6 +5615,7 @@ const SEARCH_TYPE_MENU_TAB_SENTRY_LABELS: Record<Exclude<SearchKey, SavedSearchK
     [CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CARD]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.UNAPPROVED_CARD,
     [CONST.SEARCH.SEARCH_KEYS.RECONCILIATION]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.RECONCILIATION,
     [CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.MISSING_RECEIPT,
+    [CONST.SEARCH.SEARCH_KEYS.MISSING_CODING]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.MISSING_CODING,
     [CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.OUT_OF_POLICY,
     [CONST.SEARCH.SEARCH_KEYS.TOP_SPENDERS]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.TOP_SPENDERS,
     [CONST.SEARCH.SEARCH_KEYS.TOP_CATEGORIES]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.TOP_CATEGORIES,
@@ -5652,6 +5654,7 @@ const SEARCH_TYPE_MENU_ITEM_SENTRY_LABELS: Record<Exclude<SearchKey, SavedSearch
     [CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CARD]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.UNAPPROVED_CARD,
     [CONST.SEARCH.SEARCH_KEYS.RECONCILIATION]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.RECONCILIATION,
     [CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.MISSING_RECEIPT,
+    [CONST.SEARCH.SEARCH_KEYS.MISSING_CODING]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.MISSING_CODING,
     [CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.OUT_OF_POLICY,
     [CONST.SEARCH.SEARCH_KEYS.TOP_SPENDERS]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.TOP_SPENDERS,
     [CONST.SEARCH.SEARCH_KEYS.TOP_CATEGORIES]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.TOP_CATEGORIES,
@@ -6058,6 +6061,16 @@ function createTypeMenuSections(params: TypeMenuSectionsParams): SearchTypeMenuS
                     emptyState: {
                         title: 'search.searchResults.emptyMissingReceiptResults.title',
                         subtitle: 'search.searchResults.emptyMissingReceiptResults.subtitle',
+                        shouldMatchFilterValues: true,
+                    },
+                });
+            }
+            if (suggestedSearchesVisibility[CONST.SEARCH.SEARCH_KEYS.MISSING_CODING]) {
+                accountingSection.menuItems.push({
+                    ...suggestedSearches[CONST.SEARCH.SEARCH_KEYS.MISSING_CODING],
+                    emptyState: {
+                        title: 'search.searchResults.emptyMissingCodingResults.title',
+                        subtitle: 'search.searchResults.emptyMissingCodingResults.subtitle',
                         shouldMatchFilterValues: true,
                     },
                 });

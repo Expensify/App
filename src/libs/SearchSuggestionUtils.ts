@@ -45,6 +45,7 @@ const SEARCH_TYPE_MENU_ICON_NAMES = [
     'CreditCardHourglass',
     'Bank',
     'ReceiptSlash',
+    'QuestionMark',
     'Flag',
     'User',
     'UserEye',
@@ -593,6 +594,46 @@ function getSuggestedSearches(accountID: number = CONST.DEFAULT_NUMBER_ID, defau
                         CONST.SEARCH.TABLE_COLUMNS.DATE,
                         CONST.SEARCH.TABLE_COLUMNS.STATUS,
                         CONST.SEARCH.TABLE_COLUMNS.MERCHANT,
+                        CONST.SEARCH.TABLE_COLUMNS.CARD,
+                        CONST.SEARCH.TABLE_COLUMNS.FROM,
+                        CONST.SEARCH.TABLE_COLUMNS.TOTAL_AMOUNT,
+                        CONST.SEARCH.TABLE_COLUMNS.ACTION,
+                    ],
+                },
+                {
+                    sortBy: CONST.SEARCH.TABLE_COLUMNS.DATE,
+                    sortOrder: CONST.SEARCH.SORT_ORDER.DESC,
+                },
+            ),
+            get searchQueryJSON() {
+                return buildSearchQueryJSON(this.searchQuery);
+            },
+            get hash() {
+                return this.searchQueryJSON?.hash ?? CONST.DEFAULT_NUMBER_ID;
+            },
+            get similarSearchHash() {
+                return this.searchQueryJSON?.similarSearchHash ?? CONST.DEFAULT_NUMBER_ID;
+            },
+            get recentSearchHash() {
+                return this.searchQueryJSON?.recentSearchHash ?? CONST.DEFAULT_NUMBER_ID;
+            },
+        },
+        [CONST.SEARCH.SEARCH_KEYS.MISSING_CODING]: {
+            key: CONST.SEARCH.SEARCH_KEYS.MISSING_CODING,
+            translationPath: 'search.tabs.missingCoding',
+            type: CONST.SEARCH.DATA_TYPES.EXPENSE,
+            icon: 'QuestionMark',
+            searchQuery: buildQueryStringFromFilterFormValues(
+                {
+                    type: CONST.SEARCH.DATA_TYPES.EXPENSE,
+                    status: [CONST.SEARCH.STATUS.EXPENSE.UNREPORTED, CONST.SEARCH.STATUS.EXPENSE.DRAFTS, CONST.SEARCH.STATUS.EXPENSE.OUTSTANDING],
+                    category: [CONST.SEARCH.CATEGORY_EMPTY_VALUE],
+                    columns: [
+                        CONST.SEARCH.TABLE_COLUMNS.RECEIPT,
+                        CONST.SEARCH.TABLE_COLUMNS.DATE,
+                        CONST.SEARCH.TABLE_COLUMNS.STATUS,
+                        CONST.SEARCH.TABLE_COLUMNS.MERCHANT,
+                        CONST.SEARCH.TABLE_COLUMNS.CATEGORY,
                         CONST.SEARCH.TABLE_COLUMNS.CARD,
                         CONST.SEARCH.TABLE_COLUMNS.FROM,
                         CONST.SEARCH.TABLE_COLUMNS.TOTAL_AMOUNT,

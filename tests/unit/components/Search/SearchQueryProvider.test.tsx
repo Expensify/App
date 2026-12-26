@@ -535,7 +535,7 @@ describe('My expenses', () => {
     });
 });
 
-describe('Missing receipt and Out of policy', () => {
+describe('Missing receipt, Missing coding and Out of policy', () => {
     beforeEach(() => {
         mockEmail = '';
         mockIsFlatNavEnabled = false;
@@ -545,7 +545,7 @@ describe('Missing receipt and Out of policy', () => {
         mockPolicies = buildPolicies({});
     });
 
-    it('offers Missing receipt and Out of policy with the flatNav and accountingWorkflows betas', () => {
+    it('offers Missing receipt, Missing coding and Out of policy with the flatNav and accountingWorkflows betas', () => {
         // Given both betas
         mockIsFlatNavEnabled = true;
         mockIsAccountingWorkflowsEnabled = true;
@@ -553,8 +553,9 @@ describe('Missing receipt and Out of policy', () => {
         // When the provider builds the suggested searches
         const suggestedSearches = renderSuggestedSearches();
 
-        // Then both are among them, so their queries resolve to their keys and open Exceptions and Audit
+        // Then all three are among them, so their queries resolve to their keys and open Exceptions and Audit
         expect(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT]).toBeDefined();
+        expect(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.MISSING_CODING]).toBeDefined();
         expect(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY]).toBeDefined();
     });
 
@@ -569,21 +570,23 @@ describe('Missing receipt and Out of policy', () => {
         // When the provider builds the suggested searches
         const suggestedSearches = renderSuggestedSearches();
 
-        // Then both are left out, so their queries stay keyless instead of being stored under a search the user doesn't have
+        // Then all three are left out, so their queries stay keyless instead of being stored under a search the user doesn't have
         expect(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT]).toBeUndefined();
+        expect(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.MISSING_CODING]).toBeUndefined();
         expect(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY]).toBeUndefined();
         expect(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.EXPENSES]).toBeDefined();
     });
 
-    it('offers Missing receipt and Out of policy while the betas are still loading', () => {
+    it('offers Missing receipt, Missing coding and Out of policy while the betas are still loading', () => {
         // Given betas that are not loaded yet
         mockIsFlatNavEnabled = undefined;
 
         // When the provider builds the suggested searches
         const suggestedSearches = renderSuggestedSearches();
 
-        // Then both stay, so a link opened by then keeps its key instead of losing it for good
+        // Then all three stay, so a link opened by then keeps its key instead of losing it for good
         expect(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT]).toBeDefined();
+        expect(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.MISSING_CODING]).toBeDefined();
         expect(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY]).toBeDefined();
     });
 });

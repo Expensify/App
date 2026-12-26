@@ -12210,6 +12210,7 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
                 title: 'Aucune dépense hors politique',
                 subtitle: 'Aucune dépense n’a été approuvée avec une violation de la politique au cours des 30 derniers jours.',
             },
+            emptyMissingCodingResults: {title: 'Aucun code manquant', subtitle: 'Chaque dépense non déclarée, en brouillon et en attente a une catégorie.'},
         },
         columns: 'Colonnes',
         editColumns: 'Modifier les colonnes',
@@ -12573,6 +12574,7 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
             missingReceipt: 'Reçu manquant',
             audit: 'Audit',
             outOfPolicy: 'Hors politique',
+            missingCoding: 'Codage manquant',
         },
         mergeReports: {
             title: 'Fusionner des notes de frais',
