@@ -17,6 +17,8 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type {Policy, Report} from '@src/types/onyx';
 
+import type * as ReactNavigation from '@react-navigation/native';
+
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
@@ -50,6 +52,11 @@ jest.mock('@hooks/useLocalize', () => () => ({translate: (key: string) => key, f
 jest.mock('@hooks/useNetwork', () => () => ({isOffline: false}));
 jest.mock('@hooks/usePermissions', () => () => ({isBetaEnabled: () => false}));
 jest.mock('@hooks/useStrictPolicyRules', () => jest.fn(() => ({areStrictPolicyRulesEnabled: false})));
+// The page opens the only option by itself without asking for focus, so the page stays unfocused here to catch a focus check on that path
+jest.mock('@react-navigation/native', () => ({
+    ...jest.requireActual<typeof ReactNavigation>('@react-navigation/native'),
+    useNavigation: () => ({isFocused: () => false}),
+}));
 jest.mock('@libs/Navigation/Navigation', () => ({
     navigate: jest.fn(),
     closeRHPFlow: jest.fn(),

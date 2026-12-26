@@ -89,6 +89,7 @@ function useReportSubmitToPopover({reportID, onSubmitSuccess, anchorAlignment = 
     const onSubmitWithManagerEmailRef = useRef<ReportSubmitToPopoverOpenOptions['onSubmitWithManagerEmail']>(undefined);
     const [shouldResolveViolationsOnOpen, setShouldResolveViolationsOnOpen] = useState<boolean | undefined>(undefined);
     const canSubmitRef = useRef(true);
+    const isSubmitPendingRef = useRef(false);
     const ignoreNextSearchSubmitPressRef = useRef(false);
     const pendingSearchSubmitOpenOptionsRef = useRef<ReportSubmitToPopoverOpenOptions | undefined>(undefined);
     const {calculatePopoverPosition} = usePopoverPosition();
@@ -139,7 +140,17 @@ function useReportSubmitToPopover({reportID, onSubmitSuccess, anchorAlignment = 
     const interceptSearchSubmitPress = (action: SearchTransactionAction | undefined) =>
         action === CONST.SEARCH.ACTION_TYPES.SUBMIT && (isVisible || isDismissGuardActive || consumeIgnoreNextSearchSubmitPress());
 
+    const setIsSubmitPending = (isSubmitPending: boolean) => {
+        isSubmitPendingRef.current = isSubmitPending;
+        // Kept here because a workspace update can remount the content before the submit starts, and the new content would accept a second confirm
+        canSubmitRef.current = !isSubmitPending;
+    };
+
     const closeReportSubmitToPopover = () => {
+        // The report is about to be submitted, which closes the popover itself. Closing it now would drop the caller's `onSubmitSuccess`.
+        if (isSubmitPendingRef.current) {
+            return;
+        }
         canSubmitRef.current = false;
         onSubmitWithManagerEmailRef.current = undefined;
         setShouldResolveViolationsOnOpen(undefined);
@@ -287,6 +298,7 @@ function useReportSubmitToPopover({reportID, onSubmitSuccess, anchorAlignment = 
                     onSubmitWithManagerEmail={isSearchSubmitFlow ? handleSearchSubmitWithManagerEmail : undefined}
                     shouldResolveAcknowledgedViolations={shouldResolveViolationsOnOpen}
                     canSubmitRef={canSubmitRef}
+                    onSubmitPendingChange={setIsSubmitPending}
                     shouldDismissRHPAfterSubmit={false}
                 />
             </View>

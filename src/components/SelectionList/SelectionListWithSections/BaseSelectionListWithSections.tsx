@@ -1,6 +1,7 @@
 import Footer from '@components/SelectionList/components/Footer';
 import SelectionListEmptyState from '@components/SelectionList/components/SelectionListEmptyState';
 import TextInput from '@components/SelectionList/components/TextInput';
+import useConfirmWithLoading from '@components/SelectionList/hooks/useConfirmWithLoading';
 import useFlattenedSections, {isItemSelected, shouldTreatItemAsDisabled} from '@components/SelectionList/hooks/useFlattenedSections';
 import useScrollToFocusedInput from '@components/SelectionList/hooks/useScrollToFocusedInput';
 import useSearchFocusSync from '@components/SelectionList/hooks/useSearchFocusSync';
@@ -69,7 +70,7 @@ function BaseSelectionListWithSectionsImpl({
     textInputOptions,
     searchValueForFocusSync,
     initiallyFocusedItemKey,
-    confirmButtonOptions,
+    confirmButtonOptions: confirmButtonOptionsProp,
     initialScrollIndex,
     onLayout,
     onSelectRow,
@@ -119,6 +120,7 @@ function BaseSelectionListWithSectionsImpl({
     const {isKeyboardShown} = useKeyboardState();
     const {safeAreaPaddingBottomStyle} = useSafeAreaPaddings();
     const triggerScrollEvent = useScrollEventEmitter();
+    const confirmButtonOptions = useConfirmWithLoading(confirmButtonOptionsProp);
     const paddingBottomStyle = !isKeyboardShown && !footerContent && !confirmButtonOptions?.showButton && safeAreaPaddingBottomStyle;
 
     const {flattenedData, disabledIndexes, itemsCount, selectedItems, initialFocusedIndex, firstFocusableIndex} = useFlattenedSections(sections, initiallyFocusedItemKey);

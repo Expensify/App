@@ -16,6 +16,7 @@ import {usePersonalDetail} from '@hooks/usePersonalDetails';
 import usePersonalPolicy from '@hooks/usePersonalPolicy';
 import usePolicyForMovingExpenses from '@hooks/usePolicyForMovingExpenses';
 import usePolicyForTransaction from '@hooks/usePolicyForTransaction';
+import type {StartWithLoading} from '@hooks/usePressLoading';
 import useShowNotFoundPageInIOUStep from '@hooks/useShowNotFoundPageInIOUStep';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -43,6 +44,8 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 import type * as OnyxTypes from '@src/types/onyx';
+import type {Unit} from '@src/types/onyx/Policy';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
@@ -70,6 +73,7 @@ function DynamicIOURequestStepDistanceRate({
     route: {
         params: {action, transactionID, iouType, reportActionID},
     },
+    navigation,
     transaction,
 }: DynamicIOURequestStepDistanceRateProps) {
     const backTo = useDynamicBackPath(DYNAMIC_ROUTES.MONEY_REQUEST_STEP_DISTANCE_RATE.path);
@@ -147,6 +151,10 @@ function DynamicIOURequestStepDistanceRate({
     };
 
     const saveAndNavigateBack = () => {
+        // On a busy device the user can go back before the save runs, and going back again would close the screen they went back to
+        if (!navigation.isFocused()) {
+            return;
+        }
         Navigation.goBack(backTo, {shouldSkipFocusRestore: true});
     };
 
@@ -182,7 +190,7 @@ function DynamicIOURequestStepDistanceRate({
     const pinnedRateID = useInitialSelection(initiallySelectedRateID, {resetOnFocus: true});
     const orderedOptions = moveInitialSelectionToTop(options, pinnedRateID ? [pinnedRateID] : []);
 
-    async function selectDistanceRate(customUnitRateID: string) {
+    function selectDistanceRate(customUnitRateID: string, startWithLoading?: StartWithLoading) {
         // Validate that the new rate combined with the existing distance doesn't exceed the backend limit.
         // This check runs before any state updates so that an invalid rate doesn't modify tax or rate state.
         const newRate = rates[customUnitRateID]?.rate ?? 0;
@@ -205,6 +213,11 @@ function DynamicIOURequestStepDistanceRate({
             return;
         }
 
+        const saveSelectedRate = () => saveDistanceRate(customUnitRateID, currentUnit, selectedRateUnit);
+        return startWithLoading ? startWithLoading(saveSelectedRate) : saveSelectedRate();
+    }
+
+    async function saveDistanceRate(customUnitRateID: string, currentUnit: Unit, selectedRateUnit: Unit) {
         let taxAmount;
         let taxRateExternalID;
         let taxValue;
@@ -296,11 +309,12 @@ function DynamicIOURequestStepDistanceRate({
         ? {
               showButton: true,
               text: translate('common.save'),
-              onConfirm: () => {
+              // The amount is checked before the spinner starts, so a rate that is too high shows its error without a flash of the spinner
+              onConfirm: (event?: PressEvent, startWithLoading?: StartWithLoading) => {
                   if (!draftRateID) {
                       return;
                   }
-                  selectDistanceRate(draftRateID);
+                  return selectDistanceRate(draftRateID, startWithLoading);
               },
               isDisabled: !draftRateID || draftRateID === currentRateID,
           }
