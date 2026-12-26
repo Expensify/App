@@ -19,7 +19,7 @@ import {Str} from 'expensify-common';
 import lodashSortBy from 'lodash/sortBy';
 import React from 'react';
 
-import type {getEmojiTrie as getEmojiTrieType, loadEmojiLocale as loadEmojiLocaleType} from './EmojiTrie';
+import type {getEmojiTrie as getEmojiTrieType, getPendingEmojiLocale as getPendingEmojiLocaleType, loadEmojiLocale as loadEmojiLocaleType} from './EmojiTrie';
 
 import {isSafari} from './Browser';
 import {containsCustomEmoji, containsOnlyCustomEmoji} from './CustomEmojiUtils';
@@ -31,7 +31,7 @@ type EmojiSpacer = {code: string; spacer: boolean};
 type EmojiPickerListItem = EmojiSpacer | Emoji | HeaderEmoji;
 type EmojiPickerList = EmojiPickerListItem[];
 type ReplacedEmoji = {text: string; emojis: Emoji[]; cursorPosition?: number};
-type EmojiTrieModule = {getEmojiTrie: typeof getEmojiTrieType; loadEmojiLocale: typeof loadEmojiLocaleType};
+type EmojiTrieModule = {getEmojiTrie: typeof getEmojiTrieType; getPendingEmojiLocale: typeof getPendingEmojiLocaleType; loadEmojiLocale: typeof loadEmojiLocaleType};
 type TextWithEmoji = {
     text: string;
     isEmoji: boolean;
@@ -576,6 +576,16 @@ function replaceAndExtractEmojis(text: string, preferredSkinTone: OnyxEntry<numb
     };
 }
 
+function getEmojiLocale(locale: Locale) {
+    return locale && isFullySupportedLocale(locale) ? locale : CONST.LOCALES.EN;
+}
+
+/** Let the picker wait for the same lazy import used by synchronous emoji suggestions. */
+function prepareEmojiSearch(locale: Locale = CONST.LOCALES.DEFAULT) {
+    const {getPendingEmojiLocale} = require<EmojiTrieModule>('./EmojiTrie');
+    return getPendingEmojiLocale(getEmojiLocale(locale));
+}
+
 /**
  * Suggest emojis when typing emojis prefix after colon
  * @param [limit] - matching emojis limit
@@ -583,7 +593,7 @@ function replaceAndExtractEmojis(text: string, preferredSkinTone: OnyxEntry<numb
 function suggestEmojis(text: string, locale: Locale = CONST.LOCALES.DEFAULT, limit: number = CONST.AUTO_COMPLETE_SUGGESTER.MAX_AMOUNT_OF_SUGGESTIONS): Emoji[] | undefined {
     const {getEmojiTrie, loadEmojiLocale} = require<EmojiTrieModule>('./EmojiTrie');
 
-    const normalizedLocale = locale && isFullySupportedLocale(locale) ? locale : CONST.LOCALES.EN;
+    const normalizedLocale = getEmojiLocale(locale);
     const emojiData = text.match(CONST.REGEX.EMOJI_SUGGESTIONS);
     if (!emojiData) {
         // Runs on every composer change, so build the trie only once there is a shortcode, but still start loading the emoji names
@@ -963,6 +973,7 @@ export {
     containsEmojiCodePoint,
     containsOnlyEmojisInDraft,
     replaceEmojis,
+    prepareEmojiSearch,
     suggestEmojis,
     getEmojiCodeWithSkinColor,
     getPreferredEmojiCode,

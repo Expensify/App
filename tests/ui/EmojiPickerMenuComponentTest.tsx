@@ -1,6 +1,7 @@
 import {act, cleanup, fireEvent, render, screen} from '@testing-library/react-native';
 
-import emojis, {importEmojiLocale} from '@assets/emojis';
+import type * as EmojiAssets from '@assets/emojis';
+import emojis, {importEmojiLocale, localeEmojis} from '@assets/emojis';
 import type {Emoji} from '@assets/emojis/types';
 
 import ComposeProviders from '@components/ComposeProviders';
@@ -10,7 +11,7 @@ import type EmojiPickerMenuProps from '@components/EmojiPicker/EmojiPickerMenu/t
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
-import {buildEmojisTrie} from '@libs/EmojiTrie';
+import emojiTrieForLocale, {buildEmojisTrie} from '@libs/EmojiTrie';
 import {getHeaderEmojis, mergeEmojisWithFrequentlyUsedEmojis, processFrequentlyUsedEmojis} from '@libs/EmojiUtils';
 import type {EmojiPickerListItem} from '@libs/EmojiUtils';
 
@@ -35,6 +36,21 @@ import createMock from '../utils/createMock';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 const mockKeyRegistrations: Array<{key: Parameters<typeof KeyCommand.addListener>[0]; callback: Parameters<typeof KeyCommand.addListener>[1]}> = [];
+
+jest.mock('@assets/emojis', () => {
+    const actual = jest.requireActual<typeof EmojiAssets>('@assets/emojis');
+    return {...actual, __esModule: true, importEmojiLocale: jest.fn(actual.importEmojiLocale)};
+});
+
+function delayEmojiImport() {
+    const {promise, resolve, reject} = Promise.withResolvers<void>();
+    const actual = jest.requireActual<typeof EmojiAssets>('@assets/emojis');
+    jest.mocked(importEmojiLocale).mockImplementationOnce(async (locale) => {
+        await promise;
+        await actual.importEmojiLocale(locale);
+    });
+    return {resolve, reject};
+}
 
 // Keep real command registrations and subscribers. Native delivery carries the registered trigger, not the DOM key name.
 jest.mock('react-native-key-command', () => {
@@ -522,6 +538,160 @@ describe('actual web keyboard and header focus', () => {
         jest.clearAllTimers();
         jest.restoreAllMocks();
         jest.useRealTimers();
+    });
+
+    describe('first web search before emoji names load', () => {
+        beforeEach(() => {
+            localeEmojis.en = undefined;
+            emojiTrieForLocale.en = undefined;
+        });
+
+        afterEach(async () => {
+            await importEmojiLocale(CONST.LOCALES.EN);
+            buildEmojisTrie(CONST.LOCALES.EN);
+        });
+
+        it.each(['rocket', 'r', '  :Rocket:  '])('finds the rocket after a single input of "%s"', async (query) => {
+            // Given a freshly opened picker with neither emoji names nor a search index.
+            renderEmojiMenu(WebEmojiPickerMenu, jest.fn());
+            await waitForBatchedUpdatesWithAct();
+            expect(localeEmojis.en).toBeUndefined();
+
+            // When the user pastes or types once and waits without editing again.
+            fireEvent.changeText(screen.getByPlaceholderText(en.common.search), query);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then loading the names should complete the original search.
+            expect(localeEmojis.en).toBeDefined();
+            expect(mockEmojiListProps.data).toContainEqual(expect.objectContaining({name: 'rocket'}));
+            expect(mockEmojiListProps.stickyHeaderIndices).toEqual([]);
+        });
+
+        it('uses the latest query when Clear and a replacement arrive during the same import', async () => {
+            // Given a slow import, there should be no selectable items or premature empty message.
+            renderEmojiMenu(WebEmojiPickerMenu, jest.fn());
+            await waitForBatchedUpdatesWithAct();
+            const input = screen.getByPlaceholderText(en.common.search);
+            const pending = delayEmojiImport();
+            fireEvent.changeText(input, 'rocket');
+            expect(mockEmojiListProps.data).toEqual([]);
+            expect(mockEmojiListProps.ListEmptyComponent).toBeFalsy();
+
+            // When Clear is immediately followed by a replacement, a queued Clear must not restore the catalog.
+            fireEvent.changeText(input, '');
+            fireEvent.changeText(input, 'sm');
+            fireEvent.changeText(input, 'smile');
+            await act(async () => jest.advanceTimersByTime(200));
+            expect(mockEmojiListProps.data).toEqual([]);
+            await act(async () => pending.resolve());
+
+            // Then only the replacement should be searchable.
+            expect(mockEmojiListProps.data).toContainEqual(expect.objectContaining({name: 'smile'}));
+            expect(mockEmojiListProps.data).not.toContainEqual(expect.objectContaining({name: 'rocket'}));
+            expect(mockEmojiListProps.stickyHeaderIndices).toEqual([]);
+        });
+
+        it('keeps the catalog and headers after clearing a pending query', async () => {
+            // Given the unfiltered catalog before the first search.
+            renderEmojiMenu(WebEmojiPickerMenu, jest.fn());
+            await waitForBatchedUpdatesWithAct();
+            const {data, stickyHeaderIndices} = mockEmojiListProps;
+            const input = screen.getByPlaceholderText(en.common.search);
+            const pending = delayEmojiImport();
+            fireEvent.changeText(input, 'rocket');
+
+            // When the user clears the search before the names arrive.
+            fireEvent.changeText(input, '');
+            await act(async () => pending.resolve());
+
+            // Then the abandoned search must not replace the restored catalog.
+            expect(mockEmojiListProps.data).toEqual(data);
+            expect(mockEmojiListProps.stickyHeaderIndices).toEqual(stickyHeaderIndices);
+            expect(emojiTrieForLocale.en).toBeUndefined();
+        });
+
+        it('prevents keyboard selection after a failed import and retries on the next edit', async () => {
+            // Given the first search cannot load its emoji names.
+            const onEmojiSelected = jest.fn();
+            renderEmojiMenu(WebEmojiPickerMenu, onEmojiSelected);
+            await waitForBatchedUpdatesWithAct();
+            const input = screen.getByPlaceholderText(en.common.search);
+            const pending = delayEmojiImport();
+            fireEvent.changeText(input, 'rock');
+            await act(async () => pending.reject(new Error('Emoji names unavailable')));
+
+            // When the user tries to select a result with the keyboard.
+            for (const shortcut of [CONST.KEYBOARD_SHORTCUTS.ARROW_DOWN, CONST.KEYBOARD_SHORTCUTS.ENTER]) {
+                const registration = mockKeyRegistrations.find(({key}) => key.input === shortcut.trigger.DEFAULT.input);
+                if (!registration) {
+                    throw new Error('Expected the picker keyboard shortcut');
+                }
+                const event = new KeyboardEvent('keydown', {key: shortcut.trigger.DEFAULT.input, bubbles: true, cancelable: true});
+                act(() => registration.callback(registration.key, event));
+            }
+
+            // Then no unrelated catalog item is selected and another edit can finish the search.
+            expect(onEmojiSelected).not.toHaveBeenCalled();
+            expect(mockEmojiListProps.data).toEqual([]);
+            fireEvent.changeText(input, 'rocket');
+            await waitForBatchedUpdatesWithAct();
+            expect(mockEmojiListProps.data).toContainEqual(expect.objectContaining({name: 'rocket'}));
+        });
+
+        it('does not run an abandoned search after the picker closes', async () => {
+            // Given the picker is waiting on the first import.
+            const menu = renderEmojiMenu(WebEmojiPickerMenu, jest.fn());
+            await waitForBatchedUpdatesWithAct();
+            const pending = delayEmojiImport();
+            fireEvent.changeText(screen.getByPlaceholderText(en.common.search), 'rocket');
+
+            // When the picker closes before the import finishes.
+            menu.unmount();
+            await act(async () => pending.resolve());
+
+            // Then the names can be cached but the closed picker must not build the index.
+            expect(localeEmojis.en).toBeDefined();
+            expect(emojiTrieForLocale.en).toBeUndefined();
+        });
+
+        it('searches the current language if the previous language finishes loading last', async () => {
+            // Given the user searches for the Spanish name of the rocket while English is loading.
+            await importEmojiLocale(CONST.LOCALES.ES);
+            const spanishName = localeEmojis.es?.['🚀']?.name;
+            if (!spanishName) {
+                throw new Error('Expected a Spanish name for the rocket');
+            }
+            renderEmojiMenu(WebEmojiPickerMenu, jest.fn());
+            await waitForBatchedUpdatesWithAct();
+            const pending = delayEmojiImport();
+            fireEvent.changeText(screen.getByPlaceholderText(en.common.search), spanishName);
+
+            // When the language changes while the picker is open.
+            await act(async () => Onyx.set(ONYXKEYS.NVP_PREFERRED_LOCALE, CONST.LOCALES.ES));
+            await waitForBatchedUpdatesWithAct();
+            await act(async () => pending.resolve());
+
+            // Then the late English import cannot overwrite the Spanish results.
+            expect(mockEmojiListProps.data).toContainEqual(expect.objectContaining({name: spanishName}));
+            expect(emojiTrieForLocale.en).toBeUndefined();
+        });
+
+        it('uses English keywords when the preferred language has no emoji dictionary', async () => {
+            // Given a beta locale without its own emoji names.
+            renderEmojiMenu(WebEmojiPickerMenu, jest.fn());
+            await waitForBatchedUpdatesWithAct();
+            const input = screen.getByPlaceholderText(en.common.search);
+            await act(async () => Onyx.set(ONYXKEYS.NVP_PREFERRED_LOCALE, CONST.LOCALES.DE));
+            await waitForBatchedUpdatesWithAct();
+
+            // When the first search needs the English dictionary.
+            fireEvent.changeText(input, 'rocket');
+            await waitForBatchedUpdatesWithAct();
+
+            // Then loading and searching must use the same fallback language.
+            expect(mockEmojiListProps.data).toContainEqual(expect.objectContaining({name: 'rocket'}));
+            expect(emojiTrieForLocale.en).toBeDefined();
+        });
     });
 
     it('selects the first real search result while suppressing the Enter event', async () => {
