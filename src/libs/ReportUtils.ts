@@ -5956,10 +5956,10 @@ function canEditMoneyRequest(
     reportAction: OnyxInputOrEntry<ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU>>,
     linkedTransaction: OnyxEntry<Transaction>,
     rules: OnyxCollection<Rule>,
-    isChatReportArchived = false,
-    report?: OnyxInputOrEntry<Report>,
-    policy?: OnyxEntry<Policy>,
-    reportActions?: OnyxEntry<ReportActions> | ReportAction[],
+    isChatReportArchived: boolean | undefined,
+    report: OnyxInputOrEntry<Report> | undefined,
+    policy: OnyxEntry<Policy>,
+    reportActions: OnyxEntry<ReportActions> | ReportAction[],
     isActionlessReportedExpense = false,
     reportNameValuePairs?: OnyxCollection<ReportNameValuePairs>,
 ): boolean {
@@ -6004,10 +6004,10 @@ function combineRuleDependents(first: RuleDependent<boolean>, second: RuleDepend
 function resolveCanEditMoneyRequest(
     reportAction: OnyxInputOrEntry<ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU>>,
     linkedTransaction: OnyxEntry<Transaction>,
-    isChatReportArchived = false,
-    report?: OnyxInputOrEntry<Report>,
-    policy?: OnyxEntry<Policy>,
-    reportActions?: OnyxEntry<ReportActions> | ReportAction[],
+    isChatReportArchived: boolean | undefined,
+    report: OnyxInputOrEntry<Report> | undefined,
+    policy: OnyxEntry<Policy>,
+    reportActions: OnyxEntry<ReportActions> | ReportAction[],
     isActionlessReportedExpense = false,
     reportNameValuePairs?: OnyxCollection<ReportNameValuePairs>,
 ): RuleDependent<boolean> {
@@ -6360,8 +6360,8 @@ type CanEditFieldOfMoneyRequestParams = {
     report?: OnyxInputOrEntry<Report>;
     policy?: OnyxEntry<Policy>;
     reportNameValuePairs: OnyxCollection<ReportNameValuePairs>;
-    // Temporarily optional while callers are migrated in smaller PRs. Once every caller passes it, the module-level fallback in hasReportBeenForwardedSinceLastSubmit is removed as part of https://github.com/Expensify/App/issues/66419.
-    reportActions?: OnyxEntry<ReportActions> | ReportAction[];
+    /** Actions of the expense's report, read to tell whether it was forwarded since its last submit */
+    reportActions: OnyxEntry<ReportActions> | ReportAction[];
     rules: OnyxCollection<Rule>;
 };
 

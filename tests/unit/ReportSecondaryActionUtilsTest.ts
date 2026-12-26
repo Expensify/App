@@ -7914,6 +7914,8 @@ describe('getSecondaryTransactionThreadActions', () => {
             expect.objectContaining({
                 isChatReportArchived: false,
                 reportNameValuePairs,
+                // The parent report's own actions, so a forward since the last submit is read from them rather than from Onyx
+                reportActions: {[actionR14932.reportActionID]: actionR14932},
             }),
         );
         expect(ReportUtils.canUserPerformWriteAction).toHaveBeenCalledWith(parentReport, false);

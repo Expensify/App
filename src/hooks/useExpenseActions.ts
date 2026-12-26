@@ -254,6 +254,7 @@ function useExpenseActions({reportID, isReportInSearch = false, backTo, onDuplic
             outstandingReportsByPolicyID,
             reportNameValuePairs,
             transaction: singleTransaction,
+            reportActions: moneyRequestReportActions,
             rules,
         }) &&
         canUserPerformWriteActionReportUtils(moneyRequestReport, isChatReportArchived);

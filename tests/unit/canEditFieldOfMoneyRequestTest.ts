@@ -121,6 +121,7 @@ describe('canEditFieldOfMoneyRequest', () => {
                 const outstandingReportsByPolicyID = await getOutstandingReportsByPolicyID();
 
                 const canEditReportField = canEditFieldOfMoneyRequest({
+                    reportActions: undefined,
                     rules: undefined,
                     reportAction,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.REPORT,
@@ -137,6 +138,7 @@ describe('canEditFieldOfMoneyRequest', () => {
                 const outstandingReportsByPolicyID = await getOutstandingReportsByPolicyID();
 
                 const canEditReportField = canEditFieldOfMoneyRequest({
+                    reportActions: undefined,
                     rules: undefined,
                     reportAction,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.REPORT,
@@ -161,6 +163,7 @@ describe('canEditFieldOfMoneyRequest', () => {
                     reportAction,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.BILLABLE,
                     transaction: moneyRequestTransaction,
+                    reportActions: undefined,
                     rules: undefined,
                     reportNameValuePairs: undefined,
                 });
@@ -183,6 +186,7 @@ describe('canEditFieldOfMoneyRequest', () => {
                     reportAction,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.BILLABLE,
                     transaction: moneyRequestTransaction,
+                    reportActions: undefined,
                     rules: undefined,
                     reportNameValuePairs: undefined,
                 });
@@ -196,6 +200,7 @@ describe('canEditFieldOfMoneyRequest', () => {
                     reportAction,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.BILLABLE,
                     transaction: moneyRequestTransaction,
+                    reportActions: undefined,
                     rules: undefined,
                     reportNameValuePairs: undefined,
                 });
@@ -301,6 +306,7 @@ describe('canEditFieldOfMoneyRequest', () => {
                     reportAction,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.AMOUNT,
                     transaction: distanceTransaction,
+                    reportActions: undefined,
                     rules: undefined,
                     reportNameValuePairs: undefined,
                 });
@@ -308,6 +314,7 @@ describe('canEditFieldOfMoneyRequest', () => {
                     reportAction,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.CURRENCY,
                     transaction: distanceTransaction,
+                    reportActions: undefined,
                     rules: undefined,
                     reportNameValuePairs: undefined,
                 });
@@ -334,6 +341,7 @@ describe('canEditFieldOfMoneyRequest', () => {
 
                 // When the submitter tries to move an expense between reports
                 const canEditReportField = canEditFieldOfMoneyRequest({
+                    reportActions: undefined,
                     rules: undefined,
                     reportAction,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.REPORT,
@@ -356,6 +364,7 @@ describe('canEditFieldOfMoneyRequest', () => {
 
                 // When the owner tries to move the expense to another report
                 const canEditReportField = canEditFieldOfMoneyRequest({
+                    reportActions: undefined,
                     rules: undefined,
                     reportAction,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.REPORT,
@@ -391,6 +400,7 @@ describe('canEditFieldOfMoneyRequest', () => {
 
                 // When the submitter tries to move it to another report
                 const canEditReportField = canEditFieldOfMoneyRequest({
+                    reportActions: undefined,
                     rules: undefined,
                     reportAction,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.REPORT,
@@ -421,6 +431,7 @@ describe('canEditFieldOfMoneyRequest', () => {
 
                 // When the submitter tries to move it to another report
                 const canEditReportField = canEditFieldOfMoneyRequest({
+                    reportActions: undefined,
                     rules: undefined,
                     reportAction,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.REPORT,
@@ -448,6 +459,7 @@ describe('canEditFieldOfMoneyRequest', () => {
                 const outstandingReportsByPolicyID = await getOutstandingReportsByPolicyID();
 
                 const canEditReportField = canEditFieldOfMoneyRequest({
+                    reportActions: undefined,
                     rules: undefined,
                     reportAction,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.REPORT,
@@ -480,6 +492,7 @@ describe('canEditFieldOfMoneyRequest', () => {
 
                 // When a user tries to move an expense between reports
                 const canEditReportField = canEditFieldOfMoneyRequest({
+                    reportActions: undefined,
                     rules: undefined,
                     reportAction,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.REPORT,
@@ -515,6 +528,7 @@ describe('canEditFieldOfMoneyRequest', () => {
 
                 // When trying to move an expense between reports
                 const canEditReportField = canEditFieldOfMoneyRequest({
+                    reportActions: undefined,
                     rules: undefined,
                     reportAction,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.REPORT,
@@ -537,6 +551,7 @@ describe('canEditFieldOfMoneyRequest', () => {
 
                 // When the submitter tries to move an expense between reports
                 const canEditReportField = canEditFieldOfMoneyRequest({
+                    reportActions: undefined,
                     rules: undefined,
                     reportAction,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.REPORT,
@@ -570,6 +585,7 @@ describe('canEditFieldOfMoneyRequest', () => {
 
                 // When checking if the user can move the expense
                 const canEditReportField = canEditFieldOfMoneyRequest({
+                    reportActions: undefined,
                     rules: undefined,
                     reportAction,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.REPORT,
@@ -616,6 +632,7 @@ describe('canEditFieldOfMoneyRequest', () => {
 
                 // When checking if the admin can move the expense
                 const canEditReportField = canEditFieldOfMoneyRequest({
+                    reportActions: undefined,
                     rules: undefined,
                     reportAction,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.REPORT,
@@ -689,6 +706,7 @@ describe('canEditFieldOfMoneyRequest', () => {
                     reportAction: dewReportAction,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.RECEIPT,
                     transaction: dewTransaction,
+                    reportActions: undefined,
                     rules: undefined,
                     reportNameValuePairs: undefined,
                 });
@@ -718,6 +736,7 @@ describe('canEditFieldOfMoneyRequest', () => {
                     reportAction: dewReportAction,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.RECEIPT,
                     transaction: dewTransaction,
+                    reportActions: undefined,
                     rules: undefined,
                     reportNameValuePairs: undefined,
                 });
@@ -751,6 +770,7 @@ describe('canEditFieldOfMoneyRequest', () => {
                     reportAction: dewReportAction,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.RECEIPT,
                     transaction: dewTransaction,
+                    reportActions: undefined,
                     rules: undefined,
                     reportNameValuePairs: undefined,
                 });
@@ -777,6 +797,7 @@ describe('canEditFieldOfMoneyRequest', () => {
                 await waitForBatchedUpdates();
 
                 const canDeleteReceipt = canEditFieldOfMoneyRequest({
+                    reportActions: undefined,
                     rules: undefined,
                     reportAction: dewReportAction,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.RECEIPT,
@@ -818,6 +839,7 @@ describe('canEditFieldOfMoneyRequest', () => {
                 await waitForBatchedUpdates();
 
                 const canDeleteReceipt = canEditFieldOfMoneyRequest({
+                    reportActions: undefined,
                     rules: undefined,
                     reportAction: nonRequestorReportAction,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.RECEIPT,
@@ -896,6 +918,7 @@ describe('canEditFieldOfMoneyRequest', () => {
                     reportAction: distanceReportAction,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.RECEIPT,
                     transaction: odometerTransaction,
+                    reportActions: undefined,
                     rules: undefined,
                     reportNameValuePairs: undefined,
                 });
@@ -904,6 +927,7 @@ describe('canEditFieldOfMoneyRequest', () => {
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.RECEIPT,
                     isDeleteAction: true,
                     transaction: odometerTransaction,
+                    reportActions: undefined,
                     rules: undefined,
                     reportNameValuePairs: undefined,
                 });
@@ -923,6 +947,7 @@ describe('canEditFieldOfMoneyRequest', () => {
                     reportAction: distanceReportAction,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.RECEIPT,
                     transaction: manualTransaction,
+                    reportActions: undefined,
                     rules: undefined,
                     reportNameValuePairs: undefined,
                 });
@@ -941,6 +966,7 @@ describe('canEditFieldOfMoneyRequest', () => {
                     reportAction: distanceReportAction,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.RECEIPT,
                     transaction: mapTransaction,
+                    reportActions: undefined,
                     rules: undefined,
                     reportNameValuePairs: undefined,
                 });
@@ -1016,6 +1042,7 @@ describe('canEditFieldOfMoneyRequest', () => {
                     reportAction,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.RECEIPT,
                     transaction: approvedTransaction,
+                    reportActions: undefined,
                     rules: undefined,
                     reportNameValuePairs: undefined,
                 });
@@ -1030,6 +1057,7 @@ describe('canEditFieldOfMoneyRequest', () => {
                     reportAction,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.RECEIPT,
                     transaction: approvedTransaction,
+                    reportActions: undefined,
                     rules: undefined,
                     reportNameValuePairs: undefined,
                 });
@@ -1048,6 +1076,7 @@ describe('canEditFieldOfMoneyRequest', () => {
                     reportAction,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.RECEIPT,
                     transaction: approvedTransaction,
+                    reportActions: undefined,
                     rules: undefined,
                     reportNameValuePairs: undefined,
                 });
@@ -1063,6 +1092,7 @@ describe('canEditFieldOfMoneyRequest', () => {
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.RECEIPT,
                     isDeleteAction: true,
                     transaction: approvedTransaction,
+                    reportActions: undefined,
                     rules: undefined,
                     reportNameValuePairs: undefined,
                 });
@@ -1080,6 +1110,7 @@ describe('canEditFieldOfMoneyRequest', () => {
                     reportAction,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.RECEIPT,
                     transaction: approvedTransaction,
+                    reportActions: undefined,
                     rules: undefined,
                     reportNameValuePairs: undefined,
                 });
@@ -1099,7 +1130,16 @@ describe('canEditFieldOfMoneyRequest', () => {
                 ];
 
                 for (const fieldToEdit of restrictedFields) {
-                    expect(canEditFieldOfMoneyRequest({reportAction, fieldToEdit, transaction: approvedTransaction, rules: undefined, reportNameValuePairs: undefined})).toBe(false);
+                    expect(
+                        canEditFieldOfMoneyRequest({
+                            reportAction,
+                            fieldToEdit,
+                            transaction: approvedTransaction,
+                            reportActions: undefined,
+                            rules: undefined,
+                            reportNameValuePairs: undefined,
+                        }),
+                    ).toBe(false);
                 }
             });
 
@@ -1112,6 +1152,7 @@ describe('canEditFieldOfMoneyRequest', () => {
                     reportAction,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.BILLABLE,
                     transaction: approvedTransaction,
+                    reportActions: undefined,
                     rules: undefined,
                     reportNameValuePairs: undefined,
                 });
@@ -1133,6 +1174,7 @@ describe('canEditFieldOfMoneyRequest', () => {
                     reportAction,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.BILLABLE,
                     transaction: approvedTransaction,
+                    reportActions: undefined,
                     rules: undefined,
                     reportNameValuePairs: undefined,
                 });
@@ -1150,6 +1192,7 @@ describe('canEditFieldOfMoneyRequest', () => {
                     reportAction,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.BILLABLE,
                     transaction: approvedTransaction,
+                    reportActions: undefined,
                     rules: undefined,
                     reportNameValuePairs: undefined,
                 });
@@ -1218,6 +1261,7 @@ describe('canEditFieldOfMoneyRequest', () => {
 
             it('should return true for a regular legacy unreported expense with no report action', () => {
                 const canEditReportField = canEditFieldOfMoneyRequest({
+                    reportActions: undefined,
                     rules: undefined,
                     reportAction: undefined,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.REPORT,
@@ -1233,6 +1277,7 @@ describe('canEditFieldOfMoneyRequest', () => {
                 await waitForBatchedUpdates();
 
                 const canEditReportField = canEditFieldOfMoneyRequest({
+                    reportActions: undefined,
                     rules: undefined,
                     reportAction: undefined,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.REPORT,
@@ -1248,6 +1293,7 @@ describe('canEditFieldOfMoneyRequest', () => {
                 await waitForBatchedUpdates();
 
                 const canEditReportField = canEditFieldOfMoneyRequest({
+                    reportActions: undefined,
                     rules: undefined,
                     reportAction: undefined,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.REPORT,
@@ -1259,6 +1305,7 @@ describe('canEditFieldOfMoneyRequest', () => {
 
             it('should return false for a legacy unreported expense when field is not REPORT', () => {
                 const canEditDescription = canEditFieldOfMoneyRequest({
+                    reportActions: undefined,
                     rules: undefined,
                     reportAction: undefined,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.DESCRIPTION,
@@ -1315,7 +1362,14 @@ describe('canEditFieldOfMoneyRequest', () => {
 
                 // When checking which fields the submitter can edit, without passing the report
                 const canEdit = (fieldToEdit: EditRequestField) =>
-                    canEditFieldOfMoneyRequest({rules: undefined, reportAction: undefined, fieldToEdit, transaction: actionlessTransaction, reportNameValuePairs: undefined});
+                    canEditFieldOfMoneyRequest({
+                        reportActions: undefined,
+                        rules: undefined,
+                        reportAction: undefined,
+                        fieldToEdit,
+                        transaction: actionlessTransaction,
+                        reportNameValuePairs: undefined,
+                    });
 
                 // Then the report is found through the transaction, and the submitter stands in for the missing action's requester
                 expect(canEdit(CONST.EDIT_REQUEST_FIELD.CATEGORY)).toBe(true);
@@ -1332,6 +1386,7 @@ describe('canEditFieldOfMoneyRequest', () => {
 
                 // When the current user, who isn't an admin, checks whether they can edit it
                 const canEditCategory = canEditFieldOfMoneyRequest({
+                    reportActions: undefined,
                     rules: undefined,
                     reportAction: undefined,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.CATEGORY,
@@ -1352,7 +1407,14 @@ describe('canEditFieldOfMoneyRequest', () => {
 
                 // When checking which fields the admin can edit, without passing the report
                 const canEdit = (fieldToEdit: EditRequestField) =>
-                    canEditFieldOfMoneyRequest({rules: undefined, reportAction: undefined, fieldToEdit, transaction: actionlessTransaction, reportNameValuePairs: undefined});
+                    canEditFieldOfMoneyRequest({
+                        reportActions: undefined,
+                        rules: undefined,
+                        reportAction: undefined,
+                        fieldToEdit,
+                        transaction: actionlessTransaction,
+                        reportNameValuePairs: undefined,
+                    });
 
                 // Then the coding fields stay editable, and the restricted fields are blocked because the approved report is found through the transaction
                 expect(canEdit(CONST.EDIT_REQUEST_FIELD.CATEGORY)).toBe(true);
@@ -1368,6 +1430,7 @@ describe('canEditFieldOfMoneyRequest', () => {
 
                 // When checking whether the owner can edit it
                 const canEditDescription = canEditFieldOfMoneyRequest({
+                    reportActions: undefined,
                     rules: undefined,
                     reportAction: undefined,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.DESCRIPTION,
@@ -1465,6 +1528,7 @@ describe('canEditFieldOfMoneyRequest', () => {
                     reportAction: perDiemReportAction,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.REPORT,
                     transaction: perDiemTransaction,
+                    reportActions: undefined,
                     rules: undefined,
                     reportNameValuePairs: undefined,
                 });
@@ -1484,6 +1548,7 @@ describe('canEditFieldOfMoneyRequest', () => {
                     reportAction: perDiemReportAction,
                     fieldToEdit: CONST.EDIT_REQUEST_FIELD.REPORT,
                     transaction: perDiemTransaction,
+                    reportActions: undefined,
                     rules: undefined,
                     reportNameValuePairs: undefined,
                 });
@@ -1571,6 +1636,7 @@ describe('canEditFieldOfMoneyRequest', () => {
                 reportAction,
                 fieldToEdit: CONST.EDIT_REQUEST_FIELD.RECEIPT,
                 transaction: moneyRequestTransaction,
+                reportActions: undefined,
                 rules: undefined,
                 reportNameValuePairs: undefined,
             });
@@ -1598,6 +1664,7 @@ describe('canEditFieldOfMoneyRequest', () => {
                 reportAction,
                 fieldToEdit: CONST.EDIT_REQUEST_FIELD.RECEIPT,
                 transaction: moneyRequestTransaction,
+                reportActions: undefined,
                 rules: undefined,
                 reportNameValuePairs: undefined,
             });
