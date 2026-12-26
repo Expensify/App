@@ -1,4 +1,6 @@
 import {isMobileSafari} from '@libs/Browser';
+import {canUseTouchScreen} from '@libs/DeviceCapabilities';
+import getHadTabNavigation from '@libs/hadTabNavigation';
 import isHTMLElement from '@libs/isHTMLElement';
 
 import CONST from '@src/CONST';
@@ -16,7 +18,7 @@ function getScrollableNode(scrollable: KeyboardScrollable | null): HTMLElement |
     return isHTMLElement(node) ? node : undefined;
 }
 
-// Web has no keyboard frames, so it scrolls once the keyboard has opened
+// Touch browsers have no keyboard frames, so wait for the keyboard to open before scrolling.
 const useKeyboardDrivenScroll: UseKeyboardDrivenScroll = (scrollableRef) => {
     const cancelScrollRef = useRef<(() => void) | null>(null);
 
@@ -28,6 +30,12 @@ const useKeyboardDrivenScroll: UseKeyboardDrivenScroll = (scrollableRef) => {
 
         const node = getScrollableNode(scrollableRef.current);
         const input = document.activeElement;
+        // Tabbing on a non-touch desktop opens no on-screen keyboard to wait for.
+        if (node && isHTMLElement(input) && input !== document.body && getHadTabNavigation() && !canUseTouchScreen()) {
+            scrollAnimated();
+            return;
+        }
+
         // Only iOS Safari shrinks the page for the keyboard. The wait ends on blur, so it needs a focused input.
         if (!node || !isMobileSafari() || KeyboardUtils.isKeyboardVisible() || !isHTMLElement(input) || input === document.body) {
             const timer = setTimeout(scrollAnimated, CONST.ANIMATED_TRANSITION);

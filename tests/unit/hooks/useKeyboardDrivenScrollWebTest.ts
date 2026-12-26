@@ -2,12 +2,17 @@ import {renderHook} from '@testing-library/react-native';
 
 import type {KeyboardScrollable, UseKeyboardDrivenScroll} from '@hooks/useKeyboardDrivenScroll/types';
 
+import {resetForTests, setupHadTabNavigation, teardownHadTabNavigation} from '@libs/hadTabNavigation';
+
 import CONST from '@src/CONST';
 
 import type {AnimatedRef} from 'react-native-reanimated';
 
 let mockIsMobileSafari = true;
 jest.mock('@libs/Browser', () => ({isMobileSafari: () => mockIsMobileSafari}));
+
+let mockCanUseTouchScreen = true;
+jest.mock('@libs/DeviceCapabilities', () => ({canUseTouchScreen: () => mockCanUseTouchScreen}));
 
 let mockIsKeyboardVisible = false;
 jest.mock('@src/utils/keyboard', () => ({
@@ -94,7 +99,10 @@ function shrinkScrollView() {
 describe('useKeyboardDrivenScroll on web', () => {
     beforeEach(() => {
         jest.useFakeTimers();
+        resetForTests();
+        setupHadTabNavigation();
         mockIsMobileSafari = true;
+        mockCanUseTouchScreen = true;
         mockIsKeyboardVisible = false;
         scrollTop = 0;
         clientHeight = SCROLL_VIEW_HEIGHT;
@@ -105,12 +113,47 @@ describe('useKeyboardDrivenScroll on web', () => {
     });
 
     afterEach(() => {
+        teardownHadTabNavigation();
         jest.useRealTimers();
     });
 
-    it('scrolls once the transition is over outside iOS Safari, as there are no keyboard frames', () => {
-        // Given a browser other than iOS Safari
+    it('starts the animated scroll immediately when tabbing into a desktop input', () => {
+        // Given a non-touch browser with no keyboard transition
         mockIsMobileSafari = false;
+        mockCanUseTouchScreen = false;
+
+        // When keyboard focus reaches the input above the submit button
+        document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Tab'}));
+        focusAndScroll();
+
+        // Then the form animates without jumping or scrolling again after the keyboard delay
+        expect(scrollTop).toBe(0);
+        expect(scrollViewScrollTo).toHaveBeenCalledWith({y: TARGET, animated: true});
+        jest.advanceTimersByTime(CONST.ANIMATED_TRANSITION);
+        expect(scrollViewScrollTo).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the input under the pointer during a desktop click', () => {
+        // Given a desktop user who was navigating the form with Tab
+        mockIsMobileSafari = false;
+        mockCanUseTouchScreen = false;
+        document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Tab'}));
+
+        // When a mouse press focuses the input instead
+        input.dispatchEvent(new MouseEvent('mousedown', {bubbles: true}));
+        focusAndScroll();
+
+        // Then the page stays put until the normal delayed scroll
+        expect(scrollTop).toBe(0);
+        expect(scrollViewScrollTo).not.toHaveBeenCalled();
+        jest.advanceTimersByTime(CONST.ANIMATED_TRANSITION);
+        expect(scrollViewScrollTo).toHaveBeenCalledWith({y: TARGET, animated: true});
+    });
+
+    it('waits for the keyboard transition on touch devices outside iOS Safari', () => {
+        // Given a touch browser other than iOS Safari, even with a physical keyboard
+        mockIsMobileSafari = false;
+        document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Tab'}));
 
         // When the input gets focus
         focusAndScroll();
