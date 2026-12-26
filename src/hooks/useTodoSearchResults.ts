@@ -1,7 +1,8 @@
 import type {SearchFooterTotal} from '@components/Search/types';
 
+import {hasDeferredTransactions} from '@libs/ReportUtils';
 import type {SearchKey} from '@libs/SearchKeyUtils';
-import {doesTransactionMatchFooterTotal} from '@libs/SearchUIUtils';
+import {doesTransactionMatchFooterTotal, getGroupTotalsByBreakdown} from '@libs/SearchUIUtils';
 import {getTodoReportsForSearchKey, peekTodosReportsAndTransactions} from '@libs/TodosUtils';
 
 import CONST from '@src/CONST';
@@ -23,8 +24,8 @@ type TodoSearchResultsData = SearchResults['data'];
 type TodoMetadata = {
     /** Total number of transactions across all reports */
     count: number;
-    /** Sum of all report totals (in cents) */
-    total: number;
+    /** Sum in cents, absent when a deferred report lacks the requested breakdown. */
+    total: number | undefined;
     /** Currency of the first report, used as reference currency */
     currency: string | undefined;
     /** The server's report count, minus the reports that have left the list since its response */
@@ -40,6 +41,9 @@ function computeMetadata(reports: Report[], transactionsByReportID: Record<strin
     let count = 0;
     let total = 0;
     let currency: string | undefined;
+    let hasUnknownTotal = false;
+    let hasDeferredReports = false;
+    let hasMultipleCurrencies = false;
 
     for (const report of reports) {
         if (!report?.reportID) {
@@ -47,6 +51,17 @@ function computeMetadata(reports: Report[], transactionsByReportID: Record<strin
         }
 
         const reportTransactions = transactionsByReportID[report.reportID];
+        if (hasDeferredTransactions(report, reportTransactions?.length ?? 0)) {
+            // Counting only a cached card expense would hide the amount owed.
+            hasDeferredReports = true;
+            count += report.transactionCount ?? 0;
+            const amount = getGroupTotalsByBreakdown(report)[footerTotal ?? CONST.SEARCH.FOOTER_TOTAL.TOTAL];
+            hasUnknownTotal ||= amount === undefined || !report.currency;
+            total -= amount ?? 0;
+            currency ??= report.currency;
+            hasMultipleCurrencies ||= currency !== report.currency;
+            continue;
+        }
         if (reportTransactions) {
             count += reportTransactions.length;
 
@@ -55,14 +70,15 @@ function computeMetadata(reports: Report[], transactionsByReportID: Record<strin
                     total -= transaction.groupAmount;
                 }
 
-                if (currency === undefined && transaction.groupCurrency) {
-                    currency = transaction.groupCurrency;
+                if (transaction.groupCurrency) {
+                    currency ??= transaction.groupCurrency;
+                    hasMultipleCurrencies ||= currency !== transaction.groupCurrency;
                 }
             }
         }
     }
 
-    return {count, total, currency};
+    return {count, total: hasUnknownTotal || (hasDeferredReports && hasMultipleCurrencies) ? undefined : total, currency};
 }
 
 /** Report IDs, each mapped to true */

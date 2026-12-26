@@ -16,7 +16,9 @@ type ExpenseReportRowDisplayValuesDeps = {
 
 // Only the fields this helper reads — keeps the API honest and makes it trivial to unit test.
 // Each one can be missing, as on the merge-reports rows built from a stored report, and the helper falls back for each.
-type ExpenseReportRowDisplayItem = Partial<Pick<ExpenseReportListItemType, 'isAllScanning' | 'totalDisplaySpend' | 'currency' | 'transactionCount' | 'created'>> & {
+type ExpenseReportRowDisplayItem = Partial<
+    Pick<ExpenseReportListItemType, 'isAllScanning' | 'totalDisplaySpend' | 'currency' | 'transactionCount' | 'hasDeferredTransactions' | 'created'>
+> & {
     transactions?: Array<Pick<TransactionListItemType, 'pendingAction'>>;
 };
 
@@ -28,7 +30,7 @@ function getExpenseReportRowDisplayValues(item: ExpenseReportRowDisplayItem, {tr
     const amount = item.isAllScanning ? translate('iou.receiptStatusTitle') : convertToDisplayString(item.totalDisplaySpend ?? 0, item.currency ?? CONST.CURRENCY.USD);
 
     const filteredTransactions = item.transactions?.filter((transaction) => transaction.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
-    const expenseCount = (filteredTransactions?.length ? filteredTransactions.length : undefined) ?? item.transactionCount ?? 0;
+    const expenseCount = item.hasDeferredTransactions ? Math.max(filteredTransactions?.length ?? 0, item.transactionCount ?? 0) : filteredTransactions?.length || item.transactionCount || 0;
     const expenseCountText = translate('iou.expenseCount', {count: expenseCount});
 
     const date = item.created ? DateUtils.formatToMonthDayWithOptionalYearInUTC(item.created, dateFnsLocale) : '';
