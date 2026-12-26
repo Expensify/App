@@ -222,7 +222,12 @@ describe('ConciergeDraftContext', () => {
                     mounted();
                 }, []);
                 const [actions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`);
-                return useReportActionsListData({sortedVisibleReportActions: Object.values(actions ?? {}), linkedReportActionID: undefined, unreadMarkerReportActionID: null});
+                return useReportActionsListData({
+                    sortedVisibleReportActions: Object.values(actions ?? {}),
+                    isOffline: false,
+                    linkedReportActionID: undefined,
+                    unreadMarkerReportActionID: null,
+                });
             },
             {wrapper},
         );

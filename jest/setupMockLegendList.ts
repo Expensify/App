@@ -53,6 +53,7 @@ export default function setupMockLegendList() {
                 ReactActual.useImperativeHandle(
                     ref,
                     () => ({
+                        anchorVisibleContent: jest.fn(),
                         clearCaches: jest.fn(),
                         flashScrollIndicators: jest.fn(),
                         getAnimatableRef: () => null,
@@ -63,6 +64,7 @@ export default function setupMockLegendList() {
                             data: data ?? [],
                             elementAtIndex: () => undefined,
                             endBuffered: (data?.length ?? 0) - 1,
+                            indexByKey: () => undefined,
                             startBuffered: 0,
                             ...listMetricsRef.current,
                         }),

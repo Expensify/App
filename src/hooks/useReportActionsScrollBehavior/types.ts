@@ -1,4 +1,4 @@
-import type {ViewableItemsChangedHandler} from '@components/FlashList/types';
+import type {ViewableItemsInfo} from '@pages/inbox/report/useReportUnreadMessageScrollTracking';
 
 import type * as OnyxTypes from '@src/types/onyx';
 
@@ -6,6 +6,9 @@ import type {NativeScrollEvent, NativeSyntheticEvent} from 'react-native';
 import type {OnyxEntry} from 'react-native-onyx';
 
 type UseReportActionsScrollBehaviorParams = {
+    /** Identifies the mounted list, including linked-message and hydration remounts. */
+    listID: string;
+
     /** The ID of the report currently being looked at */
     reportID: string;
 
@@ -15,7 +18,7 @@ type UseReportActionsScrollBehaviorParams = {
     /** Sorted actions that should be visible to the user */
     sortedVisibleReportActions: OnyxTypes.ReportAction[];
 
-    /** Actions actually rendered by the list (may include a synthetic draft), used for mount scroll positioning */
+    /** Actions actually rendered by the list in chronological order (may include a synthetic draft), used for scroll positioning */
     renderedVisibleReportActions: OnyxTypes.ReportAction[];
 
     /** Maps hidden canonical actions to the summary row used by the list. */
@@ -23,9 +26,6 @@ type UseReportActionsScrollBehaviorParams = {
 
     /** Extracts the list key for an action; used to locate the initial scroll target */
     keyExtractor: (item: OnyxTypes.ReportAction) => string;
-
-    /** Whether the user has scrolled past the "visible" threshold */
-    hasScrolledOverThreshold: boolean;
 
     /** Marks the newest action as read and clears any pending skipped mark-as-read */
     markNewestActionAsRead: () => void;
@@ -41,9 +41,6 @@ type UseReportActionsScrollBehaviorParams = {
 
     /** Whether the report has newer actions to load */
     hasNewerActions: boolean;
-
-    /** Stable key that changes when a streamed concierge draft becomes visible, used to trigger autoscroll */
-    draftAutoScrollKey: string;
 
     /** The index of the action badge target in the rendered actions list (-1 if none) */
     actionBadgeTargetIndex: number;
@@ -62,7 +59,7 @@ type UseReportActionsScrollBehaviorResult = {
     trackVerticalScrolling: (event: NativeSyntheticEvent<NativeScrollEvent> | undefined) => void;
 
     /** Viewability handler that drives the floating counter and badge visibility */
-    onViewableItemsChanged: ViewableItemsChangedHandler;
+    onViewableItemsChanged: (info: ViewableItemsInfo) => void;
 
     /** Whether the floating "new messages" counter is visible */
     isFloatingMessageCounterVisible: boolean;
@@ -76,19 +73,10 @@ type UseReportActionsScrollBehaviorResult = {
     /** Scrolls to the unread marker when available, otherwise to the newest action, and marks the report as read when appropriate */
     scrollToBottomAndMarkReportAsRead: () => void;
 
+    /** Jumps to the latest page even when the New marker is in older history. */
+    scrollToLatest: () => void;
+
     scrollToActionBadgeTarget: () => void;
-
-    /** Completes a live-tail scroll-to-bottom once the list has laid out; call on every list layout and content size change */
-    flushPendingScrollToBottom: () => void;
-
-    /** Whether the list should focus to the visual top on mount */
-    shouldFocusToTopOnMount: boolean;
-
-    /** The initial scroll target key for the list */
-    initialScrollKey: string | undefined;
-
-    /** maintainVisibleContentPosition config for the inverted list */
-    maintainVisibleContentPosition: {disabled: boolean; autoscrollToBottomThreshold?: number; animateAutoScrollToBottom?: boolean};
 
     /** The index the list should scroll to on mount (undefined to keep default position) */
     initialScrollIndex: number | undefined;
@@ -96,8 +84,32 @@ type UseReportActionsScrollBehaviorResult = {
     /** Positioning params (viewPosition/viewOffset) paired with initialScrollIndex */
     initialScrollIndexParams: {viewPosition?: number; viewOffset?: number} | undefined;
 
-    /** onLoad handler that disables autoscroll-to-top once the initial render settles */
+    /** Whether to show a skeleton below a linked final action while newer actions are still to load */
+    shouldShowNewerActionsSkeleton: boolean;
+
+    /** Whether the linked action's row shows a skeleton below it until the first newer row is measured */
+    shouldShowSkeletonBelowLinkedAction: boolean;
+
+    /** Whether rows follow the linked action whose row shows that skeleton */
+    hasRowsBelowLinkedAction: boolean;
+
+    /** Called by that skeleton once LegendList has measured the first newer row */
+    hideSkeletonBelowLinkedAction: () => void;
+
+    /** onLoad handler that enables pill tracking after initial positioning settles */
     onLoad: () => void;
+
+    onItemSizeChanged: (info: {index: number; size: number; previous: number}) => void;
+
+    trackLinkedMessageScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
+
+    stopLinkedMessagePositioning: () => void;
+
+    /** Whether a list opened at a linked action became ready so recently that a late row resize may still be laid out */
+    isLinkedActionSettling: boolean;
 };
 
-export type {UseReportActionsScrollBehaviorParams, UseReportActionsScrollBehaviorResult};
+/** The list whose initial positioning settled, and the unread expense it opened at */
+type ReadyReportActionsList = {listID: string; unreadExpenseID?: string};
+
+export type {UseReportActionsScrollBehaviorParams, UseReportActionsScrollBehaviorResult, ReadyReportActionsList};

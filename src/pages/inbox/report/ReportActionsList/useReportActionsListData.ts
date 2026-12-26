@@ -1,3 +1,6 @@
+/** Prepares chronological report rows, including streamed drafts, initial snapshots, and collapsed system messages. */
+import useInitial from '@hooks/useInitial';
+
 import {getReportActionMessage, isTransactionThread} from '@libs/ReportActionsUtils';
 import {isExpenseOrBillReport, isIOUReport, isInvoiceReport} from '@libs/ReportUtils';
 
@@ -9,15 +12,14 @@ import CONST from '@src/CONST';
 import type * as OnyxTypes from '@src/types/onyx';
 import getEmptyArray from '@src/types/utils/getEmptyArray';
 
-import {useEffect} from 'react';
+import {useEffect, useState} from 'react';
 
 import type {UseReportActionsListDataParams} from './types';
 
 import getReportActionsWithStreamedReply from './getReportActionsWithStreamedReply';
 
-/** Prepares the rendered report rows, including streamed Concierge drafts and collapsed system messages. */
-function useReportActionsListData({sortedVisibleReportActions, linkedReportActionID, unreadMarkerReportActionID}: UseReportActionsListDataParams) {
-    const {report, sortedAllReportActions, parentReportAction} = useReportActionsListState();
+function useReportActionsListData({sortedVisibleReportActions, isOffline, linkedReportActionID, unreadMarkerReportActionID}: UseReportActionsListDataParams) {
+    const {report, sortedAllReportActions, parentReportAction, isInitialReportLoadPending} = useReportActionsListState();
     const {draftReportAction, isDraftPendingCompletion} = useConciergeDraft();
     const {clearDraft, revealDraftFromReportAction} = useConciergeDraftActions();
 
@@ -34,10 +36,23 @@ function useReportActionsListData({sortedVisibleReportActions, linkedReportActio
         hasPersistedDraft: !!persistedDraftReportAction,
     });
 
+    // OpenReport starts with a tiny cached page before replacing it with the hydrated page. Keep that
+    // already-visible page mounted until hydration finishes instead of exposing intermediate estimated
+    // layouts. The hydrated list then mounts from scratch using the full dataset.
+    const initialReportActionsSnapshot = useInitial(renderedVisibleReportActions.length > 0 ? renderedVisibleReportActions : undefined);
+    const [hasReleasedInitialSnapshot, setHasReleasedInitialSnapshot] = useState(isOffline || !isInitialReportLoadPending);
+    const shouldReleaseInitialSnapshot = !hasReleasedInitialSnapshot && (isOffline || !isInitialReportLoadPending);
+    if (shouldReleaseInitialSnapshot) {
+        setHasReleasedInitialSnapshot(true);
+    }
+    const shouldKeepInitialSnapshot = !hasReleasedInitialSnapshot;
+    const reportActionsToRender = shouldKeepInitialSnapshot ? (initialReportActionsSnapshot ?? renderedVisibleReportActions) : renderedVisibleReportActions;
+
+    // Report actions are stored newest-first. LegendList renders them chronologically.
+    const chronologicalReportActions = [...reportActionsToRender].reverse();
     const shouldCollapseSystemMessages = isExpenseOrBillReport(report) || isIOUReport(report) || isInvoiceReport(report) || isTransactionThread(parentReportAction);
     const {
         displayReportActions,
-        canonicalIndexByReportActionID,
         runsByAnchorReportActionID,
         reportActionIDToDisplayIndex,
         expandedSystemMessageReportActionIDs,
@@ -47,18 +62,15 @@ function useReportActionsListData({sortedVisibleReportActions, linkedReportActio
         onExpandedSystemMessageReady,
     } = useReportActionsPresentation({
         // Chats collapse nothing. The shared empty list keeps the presentation's maps from being rebuilt on every render.
-        visibleReportActions: shouldCollapseSystemMessages ? renderedVisibleReportActions : getEmptyArray<OnyxTypes.ReportAction>(),
+        visibleReportActions: shouldCollapseSystemMessages ? chronologicalReportActions : getEmptyArray<OnyxTypes.ReportAction>(),
         linkedReportActionID,
         unreadMarkerReportActionID,
     });
-    const listData = shouldCollapseSystemMessages ? displayReportActions : renderedVisibleReportActions;
-    const unreadMarkerListIndex = shouldCollapseSystemMessages
-        ? unreadMarkerReportActionIndex
-        : renderedVisibleReportActions.findIndex((action) => action.reportActionID === unreadMarkerReportActionID);
+    const listData = shouldCollapseSystemMessages ? displayReportActions : chronologicalReportActions;
+    const canonicalIndexByReportActionID = new Map(reportActionsToRender.map((action, index) => [action.reportActionID, index]));
 
     const draftMessageHTML = draftReportAction ? getReportActionMessage(draftReportAction)?.html : undefined;
     const draftReportActionID = draftReportAction?.reportActionID;
-    const draftAutoScrollKey = isSyntheticDraftVisible && draftReportAction ? `${draftReportAction.reportActionID}:${draftMessageHTML ?? ''}` : '';
 
     useEffect(() => {
         if (!draftReportAction || isSyntheticDraftVisible) {
@@ -78,8 +90,12 @@ function useReportActionsListData({sortedVisibleReportActions, linkedReportActio
         revealDraftFromReportAction(persistedDraftReportAction);
     }, [draftReportAction, isDraftPendingCompletion, persistedDraftReportAction, revealDraftFromReportAction]);
 
+    const unreadMarkerListIndex =
+        shouldCollapseSystemMessages || !unreadMarkerReportActionID ? unreadMarkerReportActionIndex : listData.findIndex((action) => action.reportActionID === unreadMarkerReportActionID);
+
     return {
         renderedVisibleReportActions,
+        reportActionsToRender,
         listData,
         canonicalIndexByReportActionID,
         runsByAnchorReportActionID,
@@ -91,7 +107,6 @@ function useReportActionsListData({sortedVisibleReportActions, linkedReportActio
         onExpandedSystemMessageReady,
         draftMessageHTML,
         draftReportActionID,
-        draftAutoScrollKey,
         isDraftPendingCompletion,
     };
 }
