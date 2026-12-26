@@ -1374,6 +1374,7 @@ describe('split expense', () => {
         // Complete this split bill without changing the description
         completeSplitBill({
             personalDetailsByLogins: mockPersonalDetailsByLogins,
+            allReports: await Onyx.get(ONYXKEYS.COLLECTION.REPORT),
             isVendorMatchingBetaEnabled: false,
             getCurrencyDecimals: getCurrencyDecimalsLocal,
             chatReportID: reportID,
@@ -1413,6 +1414,7 @@ describe('split expense', () => {
         // When the user fills the fields in by hand and completes the split while still offline
         completeSplitBill({
             personalDetailsByLogins: mockPersonalDetailsByLogins,
+            allReports: await Onyx.get(ONYXKEYS.COLLECTION.REPORT),
             isVendorMatchingBetaEnabled: false,
             getCurrencyDecimals: getCurrencyDecimalsLocal,
             chatReportID: reportID,
@@ -1973,6 +1975,7 @@ describe('split expense', () => {
 
         completeSplitBill({
             personalDetailsByLogins: completeSplitPersonalDetailsByLogins,
+            allReports: await Onyx.get(ONYXKEYS.COLLECTION.REPORT),
             isVendorMatchingBetaEnabled: false,
             getCurrencyDecimals: getCurrencyDecimalsLocal,
             chatReportID: reportID,
