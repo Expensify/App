@@ -238,6 +238,7 @@ const SENTRY_LABEL = {
     NAVIGATION_TAB_BAR: {
         EXPENSIFY_LOGO: 'NavigationTabBar-ExpensifyLogo',
         INBOX: 'NavigationTabBar-Inbox',
+        CONCIERGE: 'NavigationTabBar-Concierge',
         REPORTS: 'NavigationTabBar-Reports',
         INSIGHTS: 'NavigationTabBar-Insights',
         WORKSPACES: 'NavigationTabBar-Workspaces',
@@ -270,6 +271,10 @@ const SENTRY_LABEL = {
             EFFICIENCY: 'NavigationTabBar-FlatNavInsightsDashboard-Efficiency',
             COMPLIANCE: 'NavigationTabBar-FlatNavInsightsDashboard-Compliance',
         },
+    },
+    CONCIERGE_SIDEBAR: {
+        NEW_CHAT: 'ConciergeSidebar-NewChat',
+        CONVERSATION: 'ConciergeSidebar-Conversation',
     },
     FAB_MENU: {
         CREATE_EXPENSE: 'FABMenu-CreateExpense',
@@ -525,6 +530,8 @@ const SENTRY_LABEL = {
         JOIN_BUTTON: 'HeaderView-JoinButton',
         TRAVEL_APPROVE_ALL_BUTTON: 'HeaderView-TravelApproveAllButton',
         NEW_CONCIERGE_CHAT_BUTTON: 'HeaderView-NewConciergeChatButton',
+        CONCIERGE_HISTORY_BUTTON: 'HeaderView-ConciergeHistoryButton',
+        CONCIERGE_NEW_CHAT_ICON_BUTTON: 'HeaderView-ConciergeNewChatIconButton',
         CHRONOS_TIMER_MENU_START_TIMER: 'HeaderView-ChronosTimerMenuStartTimer',
         CHRONOS_TIMER_MENU_STOP_TIMER: 'HeaderView-ChronosTimerMenuStopTimer',
         CHRONOS_TIMER_MENU_SCHEDULE_OOO: 'HeaderView-ChronosTimerMenuScheduleOOO',

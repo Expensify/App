@@ -5,6 +5,7 @@ import type {ValueOf} from 'type-fest';
 import type {OnyxDerivedValueConfig} from './types';
 
 import approvalRulesByPolicyIDConfig from './configs/approvalRulesByPolicyID';
+import conciergeThreadsConfig from './configs/conciergeThreads';
 import hasSentInvoiceReportConfig from './configs/hasSentInvoiceReport';
 import sortedReportActionsConfig from './configs/sortedReportActions';
 
@@ -16,6 +17,7 @@ const ONYX_DERIVED_VALUES = {
     [ONYXKEYS.DERIVED.RAM_ONLY_SORTED_REPORT_ACTIONS]: sortedReportActionsConfig,
     [ONYXKEYS.DERIVED.HAS_SENT_INVOICE_REPORT]: hasSentInvoiceReportConfig,
     [ONYXKEYS.DERIVED.RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID]: approvalRulesByPolicyIDConfig,
+    [ONYXKEYS.DERIVED.RAM_ONLY_CONCIERGE_THREADS]: conciergeThreadsConfig,
 } as const satisfies {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     [Key in ValueOf<typeof ONYXKEYS.DERIVED>]: OnyxDerivedValueConfig<Key, any>;

@@ -47,6 +47,7 @@ function createComment(reportActionID: string, actorAccountID: number, created: 
     };
 }
 
+const userQuestion = createComment('50', CURRENT_USER_ACCOUNT_ID, '2026-08-31 00:00:00.000');
 const conciergeComment = createComment('100', CONST.ACCOUNT_ID.CONCIERGE, '2026-09-01 00:00:00.000');
 const olderAgentComment = createComment('200', AGENT_ACCOUNT_ID, '2026-09-02 00:00:00.000');
 const newerAgentComment = createComment('300', AGENT_ACCOUNT_ID, '2026-09-03 00:00:00.000');
@@ -91,6 +92,7 @@ describe('AncestorReportActionItem feedback prompt', () => {
         await Onyx.multiSet({
             [ONYXKEYS.PERSONAL_DETAILS_LIST]: {[AGENT_ACCOUNT_ID]: {accountID: AGENT_ACCOUNT_ID, isCustomAgent: true}},
             [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${PARENT_REPORT_ID}` as const]: {
+                [userQuestion.reportActionID]: userQuestion,
                 [conciergeComment.reportActionID]: conciergeComment,
                 [olderAgentComment.reportActionID]: olderAgentComment,
                 [newerAgentComment.reportActionID]: newerAgentComment,

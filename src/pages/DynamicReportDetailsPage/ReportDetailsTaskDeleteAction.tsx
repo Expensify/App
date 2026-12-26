@@ -1,6 +1,7 @@
 import MenuItemAction from '@components/MenuItem/presets/MenuItemAction';
 
 import useAncestors from '@hooks/useAncestors';
+import useConciergePageReportID from '@hooks/useConciergePageReportID';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useDelegateAccountID from '@hooks/useDelegateAccountID';
 import useGuideAccountIDs, {guideAccountIDsSelector} from '@hooks/useGuideAccountIDs';
@@ -50,6 +51,7 @@ function ReportDetailsTaskDeleteActionContent({report, parentReport, parentRepor
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['Trashcan']);
     const taskDeleteBackTo = Navigation.getTopmostSearchReportRouteParams()?.backTo;
     const hasOutstandingChildTask = useHasOutstandingChildTask(report);
+    const conciergePageReportID = useConciergePageReportID();
     const [reportActionsForOriginalReportID] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.reportID}`);
     const delegateAccountID = useDelegateAccountID();
     const isReportArchived = useReportIsArchived(report.reportID);
@@ -74,7 +76,8 @@ function ReportDetailsTaskDeleteActionContent({report, parentReport, parentRepor
             {
                 ancestors,
                 shouldNavigateBack: !taskDeleteBackTo,
-                lastAccessedReportID: findLastAccessedReport(false, guideAccountIDs, isAnonymousUser, false, report.reportID, reportNameValuePairs)?.reportID,
+                lastAccessedReportID: findLastAccessedReport(false, guideAccountIDs, isAnonymousUser, false, report.reportID, reportNameValuePairs, undefined, conciergePageReportID)
+                    ?.reportID,
             },
         );
     };

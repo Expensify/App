@@ -318,7 +318,7 @@ function init() {
                         key: dependencyOnyxKey,
                         callback: (value) => {
                             Log.info(`[OnyxDerived] dependency ${dependencyOnyxKey} for derived key ${key} changed, recomputing`);
-                            setDependencyValue(dependencyIndex, value as Parameters<typeof compute>[0][typeof dependencyIndex]);
+                            setDependencyValue(dependencyIndex, value);
                             recomputeDerivedValue(dependencyIndex);
                         },
                     });

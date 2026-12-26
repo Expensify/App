@@ -11,12 +11,12 @@ import {View} from 'react-native';
 
 import type MiniReportActionContextMenuProps from './types';
 
-function MiniReportActionContextMenu({displayAsGroup = false, ...rest}: MiniReportActionContextMenuProps) {
+function MiniReportActionContextMenu({displayAsGroup = false, isAtTopOfList = false, ...rest}: MiniReportActionContextMenuProps) {
     const StyleUtils = useStyleUtils();
 
     return (
         <View
-            style={StyleUtils.getMiniReportActionContextMenuWrapperStyle(displayAsGroup)}
+            style={StyleUtils.getMiniReportActionContextMenuWrapperStyle(displayAsGroup, isAtTopOfList)}
             dataSet={{[CONST.SELECTION_SCRAPER_HIDDEN_ELEMENT]: rest.isVisible ?? false}}
             onKeyDown={moveMiniToolbarFocusWithArrowKey}
         >

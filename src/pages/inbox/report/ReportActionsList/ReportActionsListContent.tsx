@@ -4,9 +4,11 @@ import MerchantRuleSuggestionBanner from '@components/MerchantRuleSuggestionBann
 import {ReportActionsAnimatedSkeletonCover} from '@components/ReportActionsSkeletonCover';
 import ReportActionsSkeletonView from '@components/ReportActionsSkeletonView';
 
+import useConciergePageReportID from '@hooks/useConciergePageReportID';
 import useEnvironment from '@hooks/useEnvironment';
 import useInitial from '@hooks/useInitial';
 import useIsFinancialReportOrExpenseThread from '@hooks/useIsFinancialReportOrExpenseThread';
+import useIsInConciergePage from '@hooks/useIsInConciergePage';
 import useIsInSidePanel from '@hooks/useIsInSidePanel';
 import useLinkedMessageOfflineLoading from '@hooks/useLinkedMessageOfflineLoading';
 import useLocalize from '@hooks/useLocalize';
@@ -20,6 +22,7 @@ import useSidePanelActions from '@hooks/useSidePanelActions';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useUnreadMarker from '@hooks/useUnreadMarker';
 
+import {isConciergePageThread} from '@libs/isInConciergeConversation';
 import {isMobilePhoneWeb} from '@libs/isInLandscapeMode';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackRouteProp} from '@libs/Navigation/PlatformStackNavigation/types';
@@ -38,7 +41,7 @@ import ReportActionsListPaddingView from '@pages/inbox/report/ReportActionsListP
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type SCREENS from '@src/SCREENS';
+import SCREENS from '@src/SCREENS';
 
 import {useRoute} from '@react-navigation/native';
 import React, {useState} from 'react';
@@ -76,11 +79,13 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
         shouldShowConciergeWelcome,
         isConciergeHistoryExpanded,
     } = useReportActionsListState();
-    const shouldAlignListToTop = useIsFinancialReportOrExpenseThread(reportID);
+    const conciergePageReportID = useConciergePageReportID();
+    const shouldAlignListToTop = useIsFinancialReportOrExpenseThread(reportID) || isConciergePageThread(report, conciergePageReportID);
 
     const {handleShowPreviousMessages: onShowPreviousMessages} = useReportActionsListActions();
 
     const {isOffline} = useNetwork();
+    const isInConciergePage = useIsInConciergePage();
     const {isInNarrowPaneModal} = useResponsiveLayout();
     const route = useRoute<PlatformStackRouteProp<ReportsSplitNavigatorParamList, typeof SCREENS.REPORT>>();
     const linkedReportActionID = route?.params?.reportActionID;
@@ -114,6 +119,7 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
 
     const {markNewestActionAsRead, completeSkippedMarkAsRead} = useMarkAsRead({
         reportID,
+        scopeKey: isInConciergePage ? SCREENS.CONCIERGE : undefined,
         transactionThreadReport,
         sortedVisibleReportActions,
         isScrolledToEnd: !hasScrolledOverThreshold,
@@ -122,6 +128,8 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
         shouldRequireScreenFocus: isInNarrowPaneModal,
         oldestUnreadReportActionID: oldestUnreadReportAction?.reportActionID,
         hasReportLoadFinished,
+        // On the Concierge page each Concierge message stays unread until the user opens it
+        areMessagesHidden: shouldShowConciergeWelcome && isInConciergePage,
     });
 
     const reportActionsListData = useReportActionsListData({
@@ -256,7 +264,7 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
                     renderItem={renderItem}
                     drawDistance={1500}
                     renderScrollComponent={renderActionSheetAwareScrollView}
-                    contentContainerStyle={styles.chatContentScrollView}
+                    contentContainerStyle={[styles.chatContentScrollView, isInConciergePage && shouldAlignListToTop && styles.pb3]}
                     ListHeaderComponent={listHeaderComponent}
                     ListHeaderComponentStyle={shouldAlignListToTop ? styles.flex1 : undefined}
                     ListFooterComponent={listFooterComponent}

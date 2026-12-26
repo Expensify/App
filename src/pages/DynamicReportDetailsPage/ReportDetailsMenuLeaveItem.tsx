@@ -1,6 +1,7 @@
 import MenuItem from '@components/MenuItem';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
 
+import useConciergePageReportID from '@hooks/useConciergePageReportID';
 import useConfirmModal from '@hooks/useConfirmModal';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import {guideAccountIDsSelector} from '@hooks/useGuideAccountIDs';
@@ -47,6 +48,7 @@ function ReportDetailsMenuLeaveItem({reportID}: ReportDetailsMenuLeaveItemProps)
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const currentUserAccountID = currentUserPersonalDetails?.accountID;
     const isAnonymousUser = useIsAnonymousUser();
+    const conciergePageReportID = useConciergePageReportID();
     const isReportArchived = useReportIsArchived(reportID);
     const {showConfirmModal} = useConfirmModal();
 
@@ -72,7 +74,16 @@ function ReportDetailsMenuLeaveItem({reportID}: ReportDetailsMenuLeaveItemProps)
         ]);
         const guideAccountIDs = guideAccountIDsSelector(getAllPersonalDetails());
         const {isSelfTourViewed, hasCompletedGuidedSetupFlow} = guidedSetupAndTourStatusSelector(onboarding);
-        const lastAccessedReportID = findLastAccessedReport(false, guideAccountIDs, isAnonymousUser, false, report.reportID, allReportNameValuePairs)?.reportID;
+        const lastAccessedReportID = findLastAccessedReport(
+            false,
+            guideAccountIDs,
+            isAnonymousUser,
+            false,
+            report.reportID,
+            allReportNameValuePairs,
+            undefined,
+            conciergePageReportID,
+        )?.reportID;
         if (isRootGroupChat) {
             leaveGroupChat(
                 report,

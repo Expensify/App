@@ -535,6 +535,7 @@ const translations: TranslationDeepObject<typeof en> = {
         vacationDelegate: '休暇代理人',
         expensifyLogo: 'Expensifyロゴ',
         concierge: {
+            title: 'Concierge',
             subtitle: 'あなた専用のAIアシスタント',
             welcomeDescription: 'Conciergeは質問への回答や経費の更新などを行えます。',
             viewChatHistory: 'チャット履歴を表示',
@@ -13786,6 +13787,7 @@ ${reportName}`,
         markAllAsRead: '<tooltip>右クリックで<strong>すべて既読にする</strong>ことができます。</tooltip>',
         markAllAsReadTouchScreen: '<tooltip>長押しで<strong>すべて既読にする</strong>ことができます。</tooltip>',
         connectionsMoved: 'すべての連携をひとまとめに',
+        conciergeHistory: '過去のConciergeとのチャットはこちら',
     },
     tableEditMode: {
         expensesUpdated: ({count}: {count: number}) => ({
