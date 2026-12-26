@@ -56,7 +56,7 @@ function UnreportedExpenseListItem<TItem extends ListItem & TransactionWithOptio
     const [transactionReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${transactionReportID}`);
     const transactionPolicy = usePolicy(policyID);
 
-    useSyncFocus(pressableRef, !!isFocused, shouldSyncFocus);
+    useSyncFocus(pressableRef, !!isFocused, {shouldSyncFocus});
 
     const isItemDisabled = (!!isDisabled && !isSelected) || readOnly;
 
