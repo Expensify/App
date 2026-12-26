@@ -10170,6 +10170,51 @@ describe('ReportActionsUtils', () => {
             const resultWithReport = getCombinedReportActions([parentCreated, iouTrackAction], 'txnThread1', [txnComment], true);
             expect(resultWithReport.map((a) => a.reportActionID)).toContain('2');
         });
+
+        it.each([
+            ['the report is rejected first', '2024-01-01 10:00:00.000', '2024-01-01 10:00:00.001'],
+            ['the expense is rejected first', '2024-01-01 10:00:00.001', '2024-01-01 10:00:00.000'],
+        ])("shows only the expense's rejection when %s", (_, reportRejectedCreated, expenseRejectedCreated) => {
+            // Given a one-expense report whose expense was rejected, which records the same event on the report and on the expense
+            const parentCreated = makeAction('1', CONST.REPORT.ACTIONS.TYPE.CREATED, '2024-01-01 08:00:00');
+            const reportRejected = makeAction('2', CONST.REPORT.ACTIONS.TYPE.REJECTED_TO_SUBMITTER, reportRejectedCreated);
+            const expenseRejected = makeAction('3', CONST.REPORT.ACTIONS.TYPE.REJECTEDTRANSACTION_THREAD, expenseRejectedCreated);
+            const reason = makeAction('4', CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, '2024-01-01 10:00:00.002');
+
+            // When the report and expense actions are combined into one chat
+            const result = getCombinedReportActions([parentCreated, reportRejected], 'txnThread1', [expenseRejected, reason]);
+
+            // Then the rejection shows once in either order, because two actions with the same created time are sorted by their random IDs
+            expect(result.map((action) => action.reportActionID)).toEqual(['4', '3', '1']);
+        });
+
+        it("keeps a whole report's rejection when the expense was also rejected in another round", () => {
+            // Given a one-expense report that was rejected through its expense, resubmitted, and then rejected as a whole
+            const parentCreated = makeAction('1', CONST.REPORT.ACTIONS.TYPE.CREATED, '2024-01-01 08:00:00');
+            const firstReportRejected = makeAction('2', CONST.REPORT.ACTIONS.TYPE.REJECTED_TO_SUBMITTER, '2024-01-01 10:00:00.000');
+            const expenseRejected = makeAction('3', CONST.REPORT.ACTIONS.TYPE.REJECTEDTRANSACTION_THREAD, '2024-01-01 10:00:00.001');
+            const resubmitted = makeAction('4', CONST.REPORT.ACTIONS.TYPE.SUBMITTED, '2024-01-01 11:00:00');
+            const wholeReportRejected = makeAction('5', CONST.REPORT.ACTIONS.TYPE.REJECTED_TO_SUBMITTER, '2024-01-01 12:00:00');
+
+            // When the report and expense actions are combined into one chat
+            const result = getCombinedReportActions([parentCreated, firstReportRejected, resubmitted, wholeReportRejected], 'txnThread1', [expenseRejected]);
+
+            // Then only the first round's duplicate is hidden, because nothing else in the chat shows the second rejection
+            expect(result.map((action) => action.reportActionID)).toEqual(['5', '4', '3', '1']);
+        });
+
+        it("keeps the report's rejection when it is the newest action and the expense's rejection is the oldest", () => {
+            // Given a chat where the two rejections are the first and last actions, with a resubmission between them
+            const expenseRejected = makeAction('1', CONST.REPORT.ACTIONS.TYPE.REJECTEDTRANSACTION_THREAD, '2024-01-01 10:00:00');
+            const resubmitted = makeAction('2', CONST.REPORT.ACTIONS.TYPE.SUBMITTED, '2024-01-01 11:00:00');
+            const wholeReportRejected = makeAction('3', CONST.REPORT.ACTIONS.TYPE.REJECTED_TO_SUBMITTER, '2024-01-01 12:00:00');
+
+            // When the report and expense actions are combined into one chat
+            const result = getCombinedReportActions([resubmitted, wholeReportRejected], 'txnThread1', [expenseRejected]);
+
+            // Then every action stays, because the two ends of the chat are not next to each other
+            expect(result.map((action) => action.reportActionID)).toEqual(['3', '2', '1']);
+        });
     });
 
     describe('getModerationFlagState', () => {

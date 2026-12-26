@@ -773,6 +773,99 @@ describe('actions/IOU/RejectMoneyRequest', () => {
             expect(params).not.toHaveProperty('expenseMovedReportActionID');
             writeSpy.mockRestore();
         });
+
+        describe("recording the rejection on the report's own actions", () => {
+            let rejectParams: Parameters<typeof rejectMoneyRequest>[0];
+            let expenseReport: Report;
+
+            const getReportRejectedAction = async () => {
+                const reportActions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${expenseReport.reportID}`);
+                return Object.values(reportActions ?? {}).find((action) => action?.actionName === CONST.REPORT.ACTIONS.TYPE.REJECTED_TO_SUBMITTER);
+            };
+
+            beforeEach(async () => {
+                if (!transaction || !iouReport) {
+                    throw new Error('Required transaction or report data is missing');
+                }
+                expenseReport = {...iouReport, type: CONST.REPORT.TYPE.EXPENSE};
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`, expenseReport);
+                rejectParams = {
+                    transactionID: transaction.transactionID,
+                    transaction,
+                    reportID: expenseReport.reportID,
+                    comment,
+                    policy,
+                    currentUserAccountIDParam: TEST_USER_ACCOUNT_ID,
+                    currentUserLogin: TEST_USER_EMAIL,
+                    isASAPSubmitBetaEnabled: true,
+                    delegateAccountID: undefined,
+                    getCurrencyDecimals: getCurrencyDecimalsLocal,
+                    rules: undefined,
+                    reportTransactionsCollection: {[transaction.transactionID]: transaction},
+                    isChatReportArchived: false,
+                    allReports: await getOnyxValue(ONYXKEYS.COLLECTION.REPORT),
+                };
+            });
+
+            it('adds a rejection to the report when its only expense is rejected, with the ID sent to the server', async () => {
+                // Given a submitted report with one expense, on a workspace that delays submissions
+                // eslint-disable-next-line rulesdir/no-multiple-api-calls -- the spy only captures the reject request
+                const writeSpy = jest.spyOn(API, 'write');
+
+                // When its only expense is rejected, which sends the whole report back to the submitter
+                rejectMoneyRequest(rejectParams);
+                await waitForBatchedUpdates();
+
+                // Then the report has its own rejection, because the report history doesn't read the expense's actions
+                const rejectedAction = await getReportRejectedAction();
+                expect(rejectedAction).toBeDefined();
+
+                // And the server gets its ID, so the action it saves replaces this one instead of showing twice
+                expect(writeSpy).toHaveBeenCalledWith(
+                    WRITE_COMMANDS.REJECT_MONEY_REQUEST,
+                    expect.objectContaining({reportRejectedReportActionID: rejectedAction?.reportActionID}),
+                    expect.anything(),
+                );
+                writeSpy.mockRestore();
+            });
+
+            it('removes the rejection from the report when the request fails', async () => {
+                // Given a server that refuses the rejection
+                mockFetch.fail();
+
+                // When the report's only expense is rejected
+                rejectMoneyRequest(rejectParams);
+                await waitForBatchedUpdates();
+
+                // Then the report has no rejection left, because it is still submitted
+                expect(await getReportRejectedAction()).toBeUndefined();
+                mockFetch.succeed();
+            });
+
+            it("adds nothing to the report when its other expenses aren't loaded", async () => {
+                // Given a submitted report with five expenses, of which only the rejected one is loaded, like when it is opened from Search
+                const allReports = {[`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`]: {...expenseReport, transactionCount: 5}};
+
+                // When the loaded expense is rejected
+                rejectMoneyRequest({...rejectParams, allReports});
+                await waitForBatchedUpdates();
+
+                // Then the report has no rejection of its own, because the server only moves that expense and would never remove a wrong rejection
+                expect(await getReportRejectedAction()).toBeUndefined();
+            });
+
+            it('adds nothing to the report when only some of its expenses are rejected', async () => {
+                // Given a submitted report with a second expense
+                const secondTransaction = {...createRandomTransaction(2), reportID: expenseReport.reportID, transactionID: '2'};
+
+                // When only the first expense is rejected
+                rejectMoneyRequest({...rejectParams, reportTransactionsCollection: {...rejectParams.reportTransactionsCollection, [secondTransaction.transactionID]: secondTransaction}});
+                await waitForBatchedUpdates();
+
+                // Then the report has no rejection of its own, because the rest of it is still submitted
+                expect(await getReportRejectedAction()).toBeUndefined();
+            });
+        });
     });
 
     describe('rejectExpenseReport', () => {

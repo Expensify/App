@@ -67,6 +67,7 @@ jest.mock('@libs/Network/enhanceParameters', () => ({
     default: jest.fn((_: string, params: Record<string, unknown>) => params),
 }));
 jest.mock('@libs/actions/IOU/RejectMoneyRequest', () => ({
+    ...jest.requireActual<Record<string, unknown>>('@libs/actions/IOU/RejectMoneyRequest'),
     rejectMoneyRequest: jest.fn(),
     prepareRejectMoneyRequestData: jest.fn(),
     rejectExpenseReport: jest.fn(),
@@ -677,6 +678,58 @@ describe('SearchActions', () => {
                 }),
                 expect.anything(),
             );
+        });
+
+        it('records one rejection on the report when all of its expenses are rejected', () => {
+            // Given a submitted report with two expenses, on a workspace that delays submissions
+            const policy: Policy = {...createRandomPolicy(1), autoReporting: true, autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.WEEKLY};
+            const report: Report = {...baseReport, policyID: policy.id, transactionCount: 2};
+            const allTransactions = {
+                [`${ONYXKEYS.COLLECTION.TRANSACTION}tx1`]: {...createRandomTransaction(1), transactionID: 'tx1', reportID},
+                [`${ONYXKEYS.COLLECTION.TRANSACTION}tx2`]: {...createRandomTransaction(2), transactionID: 'tx2', reportID},
+            };
+            jest.mocked(prepareRejectMoneyRequestData).mockImplementation(({transactionID}) => ({
+                optimisticData: [],
+                successData: [],
+                failureData: [],
+                parameters: {transactionID, reportID, comment: 'rejecting', rejectedActionReportActionID: 'rejectedAction', rejectedCommentReportActionID: 'rejectedComment'},
+                urlToNavigateBack: undefined,
+            }));
+
+            // When both expenses are rejected together
+            rejectMoneyRequestsOnSearch({
+                hash: 123,
+                selectedTransactions: {tx1: {reportID}, tx2: {reportID}},
+                comment: 'rejecting',
+                allPolicies: {[`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`]: policy},
+                allReports: {[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`]: report},
+                allReportNameValuePairs: {},
+                currentUserAccountIDParam: 1,
+                currentUserLogin: 'test@example.com',
+                isASAPSubmitBetaEnabled: false,
+                delegateAccountID: undefined,
+                getCurrencyDecimals: jest.fn(() => 2),
+                allReportsTransactionsAndViolations: {[reportID]: {transactions: allTransactions, violations: {}}},
+                allTransactions,
+                rules: undefined,
+            });
+
+            // Then the report gets a single rejection, because its history would otherwise show one step per expense
+            const reportActionsKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`;
+            const {optimisticData, failureData} = getWriteOptions();
+            const params = mockWrite.mock.calls.at(-1)?.[1];
+            if (!params || !('reportRejectedReportActionID' in params) || typeof params.reportRejectedReportActionID !== 'string') {
+                throw new Error('The bulk reject was sent without the ID of the report rejection');
+            }
+            const {reportRejectedReportActionID} = params;
+            expect(optimisticData.filter((update) => update.key === reportActionsKey)).toEqual([
+                expect.objectContaining({
+                    value: {[reportRejectedReportActionID]: expect.objectContaining({actionName: CONST.REPORT.ACTIONS.TYPE.REJECTED_TO_SUBMITTER})},
+                }),
+            ]);
+
+            // And a failed request removes it again, because the report is still submitted
+            expect(failureData).toContainEqual(expect.objectContaining({key: reportActionsKey, value: {[reportRejectedReportActionID]: null}}));
         });
     });
 

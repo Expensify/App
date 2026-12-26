@@ -9,6 +9,7 @@ type RejectMoneyRequestParams = {
     createdIOUReportActionID?: string;
     expenseMovedReportActionID?: string;
     expenseCreatedReportActionID?: string;
+    reportRejectedReportActionID?: string;
 };
 
 export default RejectMoneyRequestParams;
