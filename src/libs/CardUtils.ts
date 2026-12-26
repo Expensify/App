@@ -1691,11 +1691,16 @@ function checkIfNewFeedConnected(prevFeedsData: CombinedCardFeeds, currentFeedsD
           })
         : undefined;
 
-    // Signing in to a bank again renews the expiration of its existing feed, even when no new feed is created
+    // Signing in to a bank again renews the expiration of its existing feed, even when no new feed is created.
+    // A feed load can change the expiration too, so changes that arrive while the feed is loading are ignored.
     const reconnectedFeed = selectedBank
         ? currentFeeds.find((feed) => {
               const prevFeed = prevFeedsData[feed];
-              return !!prevFeed && getBankName(feed) === selectedBank && (currentFeedsData[feed].expiration ?? 0) > (prevFeed.expiration ?? 0);
+              const currentFeed = currentFeedsData[feed];
+              if (!prevFeed || prevFeed.status?.isLoading || currentFeed.status?.isLoading) {
+                  return false;
+              }
+              return getBankName(feed) === selectedBank && (currentFeed.expiration ?? 0) > (prevFeed.expiration ?? 0);
           })
         : undefined;
 
