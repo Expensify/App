@@ -5,6 +5,9 @@ import {READ_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import {getCommandURL} from '@libs/ApiUtils';
 import * as ErrorUtils from '@libs/ErrorUtils';
 
+import type {OnboardingTaskCompletionOnyxData} from '@userActions/withReviewWorkspaceSettingsTaskData';
+import withReviewWorkspaceSettingsTaskData from '@userActions/withReviewWorkspaceSettingsTaskData';
+
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type * as OnyxCommon from '@src/types/onyx/OnyxCommon';
@@ -27,7 +30,8 @@ type SubsidiaryParam = {
 function writeNetSuiteCredentials(
     command: typeof WRITE_COMMANDS.CONNECT_POLICY_TO_NETSUITE | typeof WRITE_COMMANDS.UPDATE_NETSUITE_TOKENS,
     policyID: string,
-    credentials: Omit<ConnectPolicyToNetSuiteParams, 'policyID'>,
+    credentials: Omit<ConnectPolicyToNetSuiteParams, 'policyID' | 'completedTaskReportActionID'>,
+    reviewWorkspaceSettingsTaskData: OnboardingTaskCompletionOnyxData = {},
 ) {
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY_CONNECTION_SYNC_PROGRESS>> = [
         {
@@ -43,12 +47,13 @@ function writeNetSuiteCredentials(
     const parameters: ConnectPolicyToNetSuiteParams = {
         policyID,
         ...credentials,
+        completedTaskReportActionID: reviewWorkspaceSettingsTaskData.completedTaskReportActionID,
     };
-    API.write(command, parameters, {optimisticData});
+    API.write(command, parameters, withReviewWorkspaceSettingsTaskData({optimisticData}, reviewWorkspaceSettingsTaskData));
 }
 
-function connectPolicyToNetSuite(policyID: string, credentials: Omit<ConnectPolicyToNetSuiteParams, 'policyID'>) {
-    writeNetSuiteCredentials(WRITE_COMMANDS.CONNECT_POLICY_TO_NETSUITE, policyID, credentials);
+function connectPolicyToNetSuite(policyID: string, credentials: Omit<ConnectPolicyToNetSuiteParams, 'policyID'>, reviewWorkspaceSettingsTaskData: OnboardingTaskCompletionOnyxData = {}) {
+    writeNetSuiteCredentials(WRITE_COMMANDS.CONNECT_POLICY_TO_NETSUITE, policyID, credentials, reviewWorkspaceSettingsTaskData);
 }
 
 const getNetSuiteSetupLink = (policyID: string, accountID: string, isMigration?: boolean) => {

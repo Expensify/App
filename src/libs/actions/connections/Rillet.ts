@@ -30,6 +30,9 @@ import {WRITE_COMMANDS} from '@libs/API/types';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import {getRilletSettlementStreamFeedbackKey} from '@libs/RilletUtils';
 
+import type {OnboardingTaskCompletionOnyxData} from '@userActions/withReviewWorkspaceSettingsTaskData';
+import withReviewWorkspaceSettingsTaskData from '@userActions/withReviewWorkspaceSettingsTaskData';
+
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {
@@ -50,7 +53,7 @@ import type {ValueOf} from 'type-fest';
 
 import Onyx from 'react-native-onyx';
 
-function connectToRillet(policyID: string, apiKey: string) {
+function connectToRillet(policyID: string, apiKey: string, reviewWorkspaceSettingsTaskData: OnboardingTaskCompletionOnyxData = {}) {
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY_CONNECTION_SYNC_PROGRESS>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
@@ -65,10 +68,9 @@ function connectToRillet(policyID: string, apiKey: string) {
     const parameters: ConnectPolicyToRilletParams = {
         policyID,
         apiKey,
+        completedTaskReportActionID: reviewWorkspaceSettingsTaskData.completedTaskReportActionID,
     };
-    write(WRITE_COMMANDS.CONNECT_POLICY_TO_RILLET, parameters, {
-        optimisticData,
-    });
+    write(WRITE_COMMANDS.CONNECT_POLICY_TO_RILLET, parameters, withReviewWorkspaceSettingsTaskData({optimisticData}, reviewWorkspaceSettingsTaskData));
 }
 
 function clearRilletErrorField(policyID: string, fieldName: string) {

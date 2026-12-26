@@ -8,6 +8,7 @@ import TextInput from '@components/TextInput';
 
 import useAutoFocusInput from '@hooks/useAutoFocusInput';
 import useLocalize from '@hooks/useLocalize';
+import useReviewWorkspaceSettingsTaskCompletion from '@hooks/useReviewWorkspaceSettingsTaskCompletion';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {connectToSageIntacct} from '@libs/actions/connections/SageIntacct';
@@ -31,9 +32,10 @@ function EnterSageIntacctCredentialsPage({route}: SageIntacctPrerequisitesPagePr
     const {translate} = useLocalize();
     const {inputCallbackRef} = useAutoFocusInput();
     const policyID: string = route.params.policyID;
+    const getReviewWorkspaceSettingsTaskCompletion = useReviewWorkspaceSettingsTaskCompletion();
 
     const confirmCredentials = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.SAGE_INTACCT_CREDENTIALS_FORM>) => {
-        connectToSageIntacct(policyID, values);
+        connectToSageIntacct(policyID, values, getReviewWorkspaceSettingsTaskCompletion());
         Navigation.dismissModal();
     };
 
