@@ -9,7 +9,7 @@ import {getPolicyTagsSelector} from '@hooks/useParticipantsPolicyTags';
 import * as API from '@libs/API';
 import type {MergeDuplicatesParams, ResolveDuplicatesParams} from '@libs/API/parameters';
 import {WRITE_COMMANDS} from '@libs/API/types';
-import {convertAttendeesToArray} from '@libs/AttendeeUtils';
+import {normalizeAttendeesForAPI} from '@libs/AttendeeUtils';
 import DateUtils from '@libs/DateUtils';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import {getExistingTransactionID} from '@libs/IOUUtils';
@@ -78,13 +78,13 @@ import type {PerDiemExpenseInformation} from './PerDiem';
 import type {CreateDistanceRequestInformation} from './Split';
 import type {CreateTrackExpenseParams} from './TrackExpense';
 
-import {getIOUAndChatReportForIOUAction} from '.';
+import {getAllReports, getIOUAndChatReportForIOUAction} from '.';
 import {getCleanUpTransactionThreadReportOnyxData} from './DeleteMoneyRequest';
 import {getMoneyRequestParticipantsFromReport} from './MoneyRequest';
-import {computePerDiemExpenseAmount, submitPerDiemExpense} from './PerDiem';
+import {commitPerDiemExpense, computePerDiemExpenseAmount, planPerDiemExpense} from './PerDiem';
 import signalExpenseAddedGrowl from './signalExpenseAddedGrowl';
 import {commitDistanceRequest, planDistanceRequest} from './Split';
-import {commitRequestMoney, planRequestMoney, trackExpense} from './TrackExpense';
+import {commitRequestMoney, commitTrackExpense, planRequestMoney, planTrackExpense} from './TrackExpense';
 
 // Captures the date and the time of day from a per diem date saved by Expensify Classic, like 2026-07-31T05:30:00.000+02:00
 const CLASSIC_PER_DIEM_DATE_REGEX = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2}:\d{2}).*$/;
@@ -145,6 +145,13 @@ function getIOUActionForTransactions(
 type DuplicateRequestMoneyInformation = RequestMoneyInformation & {
     personalDetailsByLogins: PersonalDetailsByLogin;
 };
+
+/** A copy of an expense that is planned but not written yet, with the command its plan is written with. */
+type DuplicateExpensePlan =
+    | {command: typeof WRITE_COMMANDS.CREATE_DISTANCE_REQUEST; plan: ReturnType<typeof planDistanceRequest>}
+    | {command: typeof WRITE_COMMANDS.CREATE_PER_DIEM_REQUEST; plan: NonNullable<ReturnType<typeof planPerDiemExpense>>}
+    | {command: typeof WRITE_COMMANDS.REQUEST_MONEY; plan: NonNullable<ReturnType<typeof planRequestMoney>>}
+    | {command: typeof WRITE_COMMANDS.TRACK_EXPENSE; plan: NonNullable<ReturnType<typeof planTrackExpense>>};
 
 type DiscardedSource = {
     amount: number;
@@ -709,11 +716,13 @@ function buildDuplicateTransactionParams(
     transactionDetails: ReturnType<typeof getTransactionDetails>,
     shouldDuplicateSelfDMExpense = false,
     accountIDToName?: Record<string, string>,
+    shouldPreserveVendor = !shouldDuplicateSelfDMExpense,
 ) {
     const {linkedTrackedExpenseReportAction, ...transactionWithoutLinkedAction} = transaction;
     const isManualDistanceDuplicate = shouldDuplicateAsManualDistance(transaction, shouldDuplicateSelfDMExpense);
     const shouldKeepWaypoints = !isExpenseSplit(transaction) && !isManualDistanceDuplicate;
     const waypoints = shouldKeepWaypoints ? getWaypoints(transaction) : undefined;
+    const attendees = normalizeAttendeesForAPI(transactionDetails?.attendees);
 
     const transactionParams = {
         ...transactionWithoutLinkedAction,
@@ -723,7 +732,18 @@ function buildDuplicateTransactionParams(
         convertedAmount: undefined,
         originalAmount: undefined,
         actionableWhisperReportActionID: undefined,
-        attendees: convertAttendeesToArray(transactionDetails?.attendees),
+        attendees,
+        // A vendor is an accounting-system value tied to a workspace, so it is only carried over for
+        // workspace duplicates, not self-DM/unreported ones. wasManuallySet is set to true here so that the
+        // backend auto-matcher treats the duplicate's vendor as a deliberate selection and won't overwrite it.
+        vendor:
+            shouldPreserveVendor && transaction.comment?.vendor?.externalID
+                ? {
+                      externalID: transaction.comment.vendor.externalID,
+                      name: transaction.comment.vendor.name,
+                      wasManuallySet: true,
+                  }
+                : undefined,
         comment: Parser.htmlToMarkdown(transactionDetails?.comment ?? '', {accountIDToName}),
         created: format(new Date(), CONST.DATE.FNS_FORMAT_STRING),
         customUnitRateID: transaction.comment?.customUnit?.customUnitRateID,
@@ -775,10 +795,10 @@ function getDuplicateRequestType(transaction: OnyxTypes.Transaction, shouldDupli
 }
 
 /**
- * Routes a duplicate expense to the correct creation function based on transaction type.
- * Shared between duplicateExpenseTransaction and duplicateReport.
+ * Plans a duplicate expense with the planner for its transaction type, or returns undefined when that planner has nothing to send.
+ * Shared between planDuplicateExpense and duplicateReport.
  */
-function createExpenseByType({
+function planExpenseByType({
     transactionType,
     params,
     transaction,
@@ -796,6 +816,7 @@ function createExpenseByType({
     policyTags,
     rules,
     accountIDToName,
+    policyDraft,
     optimisticTransactionDraft,
 }: {
     transactionType: string;
@@ -815,9 +836,12 @@ function createExpenseByType({
     policyTags: OnyxTypes.PolicyTagLists;
     rules: OnyxCollection<OnyxTypes.Rule>;
     accountIDToName?: Record<string, string>;
-    /** The draft transaction at CONST.IOU.OPTIMISTIC_TRANSACTION_ID, passed to the distance request plan. Remove optional when all callers pass it. Tracked in https://github.com/Expensify/App/issues/108339 */
-    optimisticTransactionDraft?: OnyxEntry<OnyxTypes.Transaction>;
-}) {
+
+    /** Draft of the target workspace, used when a distance expense creates an expense report for a workspace that isn't saved yet. */
+    policyDraft: OnyxEntry<OnyxTypes.Policy>;
+    /** The draft transaction at CONST.IOU.OPTIMISTIC_TRANSACTION_ID, passed to the distance request plan */
+    optimisticTransactionDraft: OnyxEntry<OnyxTypes.Transaction>;
+}): DuplicateExpensePlan | undefined {
     switch (transactionType) {
         case CONST.SEARCH.TRANSACTION_TYPE.DISTANCE: {
             const duplicateRequestType = getDuplicateRequestType(transaction);
@@ -857,11 +881,10 @@ function createExpenseByType({
                 formatPhoneNumber,
                 participantsPolicyTags,
                 rules,
+                policyDraft,
                 existingTransactionDraft: optimisticTransactionDraft,
             };
-            const distanceRequestPlan = planDistanceRequest(distanceParams);
-            commitDistanceRequest(distanceRequestPlan);
-            return {iouReport: distanceRequestPlan.iouReport, transactionID: distanceRequestPlan.transactionID};
+            return {command: WRITE_COMMANDS.CREATE_DISTANCE_REQUEST, plan: planDistanceRequest(distanceParams)};
         }
         case CONST.SEARCH.TRANSACTION_TYPE.PER_DIEM: {
             const perDiemParams: PerDiemExpenseInformation = {
@@ -878,16 +901,34 @@ function createExpenseByType({
                 policyTags,
                 rules,
             };
-            return submitPerDiemExpense(perDiemParams);
+            const perDiemExpensePlan = planPerDiemExpense(perDiemParams);
+            return perDiemExpensePlan && {command: WRITE_COMMANDS.CREATE_PER_DIEM_REQUEST, plan: perDiemExpensePlan};
         }
         default: {
             const requestMoneyPlan = planRequestMoney(params);
-            if (!requestMoneyPlan) {
-                return undefined;
-            }
-            commitRequestMoney(requestMoneyPlan);
-            return {iouReport: requestMoneyPlan.iouReport, transactionID: requestMoneyPlan.transactionID};
+            return requestMoneyPlan && {command: WRITE_COMMANDS.REQUEST_MONEY, plan: requestMoneyPlan};
         }
+    }
+}
+
+/** Sends a copy planned by planExpenseByType or planDuplicateExpense, using the commit function that matches its command. */
+function commitDuplicateExpense(duplicate: DuplicateExpensePlan) {
+    switch (duplicate.command) {
+        case WRITE_COMMANDS.CREATE_DISTANCE_REQUEST:
+            commitDistanceRequest(duplicate.plan);
+            break;
+        case WRITE_COMMANDS.CREATE_PER_DIEM_REQUEST:
+            commitPerDiemExpense(duplicate.plan);
+            break;
+        case WRITE_COMMANDS.TRACK_EXPENSE:
+            commitTrackExpense(duplicate.plan);
+            break;
+        case WRITE_COMMANDS.REQUEST_MONEY:
+            commitRequestMoney(duplicate.plan);
+            break;
+        default:
+            // TypeScript fails here when a command in DuplicateExpensePlan has no case above.
+            duplicate satisfies never;
     }
 }
 
@@ -928,9 +969,16 @@ type DuplicateExpenseTransactionParams = {
     isVendorMatchingBetaEnabled: boolean | undefined;
     personalDetailsByLogins: PersonalDetailsByLogin;
     accountIDToName?: Record<string, string>;
+
+    /** Draft of the target workspace, used when the duplicate creates an expense report for a workspace that isn't saved yet. */
+    policyDraft: OnyxEntry<OnyxTypes.Policy>;
 };
 
-function duplicateExpenseTransaction({
+/**
+ * Plans a copy of one expense, or returns undefined when there is nothing to copy. A copy of an unreported expense is tracked, and any other copy goes to the target report.
+ * The plan captures report state as it is now, so pass it to commitDuplicateExpense before planning the next copy.
+ */
+function planDuplicateExpense({
     transaction,
     optimisticChatReportID,
     optimisticIOUReportID,
@@ -966,9 +1014,10 @@ function duplicateExpenseTransaction({
     isVendorMatchingBetaEnabled,
     personalDetailsByLogins,
     accountIDToName,
-}: DuplicateExpenseTransactionParams) {
+    policyDraft,
+}: DuplicateExpenseTransactionParams): DuplicateExpensePlan | undefined {
     if (!transaction) {
-        return;
+        return undefined;
     }
     const {accountID: currentUserAccountID, email: currentUserLogin = ''} = currentUser;
     const participants = getMoneyRequestParticipantsFromReport(targetReport, currentUserAccountID);
@@ -977,7 +1026,15 @@ function duplicateExpenseTransaction({
     // A duplicate mirrors the source, so an unreported source stays unreported even when a workspace is available
     const isSourceUnreported = !transaction.reportID || transaction.reportID === CONST.REPORT.UNREPORTED_REPORT_ID;
     const shouldDuplicateSelfDMExpense = !targetPolicy || isSourceUnreported;
-    const {transactionParams, waypoints} = buildDuplicateTransactionParams(transaction, transactionDetails, shouldDuplicateSelfDMExpense, accountIDToName);
+    const sourceReport = transaction.reportID ? getAllReports()?.[`${ONYXKEYS.COLLECTION.REPORT}${transaction.reportID}`] : undefined;
+    const isCrossWorkspace = !!sourceReport?.policyID && sourceReport.policyID !== targetPolicy?.id;
+    const {transactionParams, waypoints} = buildDuplicateTransactionParams(
+        transaction,
+        transactionDetails,
+        shouldDuplicateSelfDMExpense,
+        accountIDToName,
+        !shouldDuplicateSelfDMExpense && !isCrossWorkspace,
+    );
     const duplicateRequestType = getDuplicateRequestType(transaction, shouldDuplicateSelfDMExpense);
 
     const params: DuplicateRequestMoneyInformation = {
@@ -1001,6 +1058,7 @@ function duplicateExpenseTransaction({
         isASAPSubmitBetaEnabled,
         currentUserAccountIDParam: currentUserAccountID,
         currentUserEmailParam: currentUserLogin,
+        currentUserPersonalDetails,
         transactionViolations: {},
         policyRecentlyUsedCurrencies,
         quickAction,
@@ -1069,7 +1127,8 @@ function duplicateExpenseTransaction({
             reportActionsList: undefined,
             rules,
         };
-        return trackExpense(trackExpenseParams);
+        const trackExpensePlan = planTrackExpense(trackExpenseParams);
+        return trackExpensePlan && {command: WRITE_COMMANDS.TRACK_EXPENSE, plan: trackExpensePlan};
     }
 
     params.policyParams = {
@@ -1078,7 +1137,7 @@ function duplicateExpenseTransaction({
         policyCategories: targetPolicyCategories ?? {},
     };
 
-    return createExpenseByType({
+    return planExpenseByType({
         transactionType: getTransactionType(transaction),
         params,
         transaction,
@@ -1096,8 +1155,17 @@ function duplicateExpenseTransaction({
         policyTags: targetPolicyTags ?? {},
         rules,
         accountIDToName,
+        policyDraft,
         optimisticTransactionDraft,
     });
+}
+
+function duplicateExpenseTransaction(params: DuplicateExpenseTransactionParams) {
+    const duplicate = planDuplicateExpense(params);
+    if (!duplicate) {
+        return;
+    }
+    commitDuplicateExpense(duplicate);
 }
 
 type DuplicateReportParams = {
@@ -1130,6 +1198,11 @@ type DuplicateReportParams = {
     isVendorMatchingBetaEnabled: boolean | undefined;
     personalDetailsByLogins: PersonalDetailsByLogin;
     accountIDToName?: Record<string, string>;
+    /** The draft transaction at CONST.IOU.OPTIMISTIC_TRANSACTION_ID, passed to the distance request plan of each distance copy */
+    optimisticTransactionDraft: OnyxEntry<OnyxTypes.Transaction>;
+
+    /** Draft of the target workspace, used when a duplicate creates an expense report for a workspace that isn't saved yet. */
+    policyDraft: OnyxEntry<OnyxTypes.Policy>;
 };
 
 /**
@@ -1232,6 +1305,8 @@ function duplicateReport({
     isVendorMatchingBetaEnabled,
     personalDetailsByLogins,
     accountIDToName,
+    policyDraft,
+    optimisticTransactionDraft,
 }: DuplicateReportParams) {
     if (!targetPolicy || !parentChatReport) {
         return;
@@ -1313,7 +1388,7 @@ function duplicateReport({
         }
 
         const isLastExpense = i === eligibleTransactions.length - 1;
-        const {transactionParams, waypoints} = buildDuplicateTransactionParams(transaction, transactionDetails, false, accountIDToName);
+        const {transactionParams, waypoints} = buildDuplicateTransactionParams(transaction, transactionDetails, false, accountIDToName, !isCrossWorkspace);
 
         const params: DuplicateRequestMoneyInformation = {
             isVendorMatchingBetaEnabled,
@@ -1367,7 +1442,7 @@ function duplicateReport({
             getCurrencyDecimals,
         };
 
-        const result = createExpenseByType({
+        const duplicate = planExpenseByType({
             transactionType: getTransactionType(transaction),
             params,
             transaction,
@@ -1385,10 +1460,13 @@ function duplicateReport({
             policyTags: targetPolicyTags ?? {},
             rules,
             accountIDToName,
+            policyDraft,
+            optimisticTransactionDraft,
         });
 
-        if (result?.iouReport) {
-            currentIOUReport = result.iouReport;
+        if (duplicate) {
+            commitDuplicateExpense(duplicate);
+            currentIOUReport = duplicate.plan.iouReport ?? currentIOUReport;
         }
     }
 
@@ -1426,6 +1504,9 @@ type BulkDuplicateExpensesParams = {
     rules: OnyxCollection<OnyxTypes.Rule>;
     isVendorMatchingBetaEnabled: boolean | undefined;
     personalDetailsByLogins: PersonalDetailsByLogin;
+
+    /** Draft of the target workspace, used when a duplicate creates an expense report for a workspace that isn't saved yet. */
+    policyDraft: OnyxEntry<OnyxTypes.Policy>;
 };
 
 function bulkDuplicateExpenses({
@@ -1457,6 +1538,7 @@ function bulkDuplicateExpenses({
     rules,
     isVendorMatchingBetaEnabled,
     personalDetailsByLogins,
+    policyDraft,
 }: BulkDuplicateExpensesParams) {
     const transactionsToDuplicate = transactionIDs.map((id) => allTransactions[`${ONYXKEYS.COLLECTION.TRANSACTION}${id}`]).filter((t): t is OnyxTypes.Transaction => !!t);
 
@@ -1543,7 +1625,7 @@ function bulkDuplicateExpenses({
         // them should defer.
         const shouldDeferAutoSubmit = i < lastReportBoundIndex && !reportWasSplit && !policyWillSplitReport;
 
-        const result = duplicateExpenseTransaction({
+        const duplicate = planDuplicateExpense({
             isVendorMatchingBetaEnabled,
             personalDetailsByLogins,
             transaction: item,
@@ -1579,13 +1661,13 @@ function bulkDuplicateExpenses({
             conciergeChat,
             rules,
             accountIDToName,
+            policyDraft,
         });
 
-        if (result?.iouReport) {
-            optimisticIOUReport = result.iouReport;
-        }
-        if (result?.transactionID) {
-            lastDuplicateTransactionID = result.transactionID;
+        if (duplicate) {
+            commitDuplicateExpense(duplicate);
+            optimisticIOUReport = duplicate.plan.iouReport ?? optimisticIOUReport;
+            lastDuplicateTransactionID = duplicate.plan.transactionID;
         }
 
         if (currentTargetReport && !isTargetExpenseReport && !currentTargetReport.iouReportID) {
@@ -1605,6 +1687,9 @@ type BulkDuplicateReportsParams = {
     allTransactions: OnyxCollection<OnyxTypes.Transaction>;
     searchData: SearchResultDataType | undefined;
     allPolicies: OnyxCollection<OnyxTypes.Policy>;
+
+    /** Drafts of workspaces that aren't saved yet, used when a duplicate creates an expense report for one of them. */
+    allPolicyDrafts: OnyxCollection<OnyxTypes.Policy>;
     allPolicyCategories: OnyxCollection<OnyxTypes.PolicyCategories>;
     allPolicyTags: OnyxCollection<OnyxTypes.PolicyTagLists>;
     defaultExpensePolicy: OnyxEntry<OnyxTypes.Policy>;
@@ -1631,6 +1716,9 @@ type BulkDuplicateReportsParams = {
     rules: OnyxCollection<OnyxTypes.Rule>;
     isVendorMatchingBetaEnabled: boolean | undefined;
     personalDetailsByLogins: PersonalDetailsByLogin;
+
+    /** The draft transaction at CONST.IOU.OPTIMISTIC_TRANSACTION_ID, passed to the distance request plan of each distance copy */
+    optimisticTransactionDraft: OnyxEntry<OnyxTypes.Transaction>;
 };
 
 async function bulkDuplicateReports({
@@ -1639,6 +1727,7 @@ async function bulkDuplicateReports({
     allTransactions,
     searchData,
     allPolicies,
+    allPolicyDrafts,
     allPolicyCategories,
     allPolicyTags,
     defaultExpensePolicy,
@@ -1663,6 +1752,7 @@ async function bulkDuplicateReports({
     rules,
     isVendorMatchingBetaEnabled,
     personalDetailsByLogins,
+    optimisticTransactionDraft,
 }: BulkDuplicateReportsParams) {
     const transactionsByReportID = new Map<string, OnyxTypes.Transaction[]>();
 
@@ -1765,6 +1855,8 @@ async function bulkDuplicateReports({
             conciergeChat,
             rules,
             accountIDToName,
+            policyDraft: allPolicyDrafts?.[`${ONYXKEYS.COLLECTION.POLICY_DRAFTS}${targetPolicy?.id}`],
+            optimisticTransactionDraft,
         });
 
         hasDuplicatedReport = true;
@@ -1773,5 +1865,15 @@ async function bulkDuplicateReports({
     playSound(SOUNDS.DONE);
 }
 
-export {getIOUActionForTransactions, mergeDuplicates, resolveDuplicates, duplicateExpenseTransaction, bulkDuplicateExpenses, duplicateReport, bulkDuplicateReports, createExpenseByType};
+export {
+    getIOUActionForTransactions,
+    mergeDuplicates,
+    resolveDuplicates,
+    duplicateExpenseTransaction,
+    bulkDuplicateExpenses,
+    duplicateReport,
+    bulkDuplicateReports,
+    planExpenseByType,
+    commitDuplicateExpense,
+};
 export type {DuplicateReportParams, BulkDuplicateReportsParams};

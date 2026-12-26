@@ -36,8 +36,8 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 import type {Rule} from '@src/types/onyx';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
-import type {GestureResponderEvent} from 'react-native';
 import type {OnyxCollection} from 'react-native-onyx';
 
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
@@ -88,7 +88,7 @@ function ImportedMembersConfirmationPage({route}: ImportedMembersConfirmationPag
     const newMembersPersonalDetails = usePersonalDetailsByLogins(newMemberEmails);
 
     /** Opens privacy url as an external link */
-    const openPrivacyURL = (event: GestureResponderEvent | KeyboardEvent | undefined) => {
+    const openPrivacyURL = (event: PressEvent | undefined) => {
         event?.preventDefault();
         openExternalLink(CONST.OLD_DOT_PUBLIC_URLS.PRIVACY_URL);
     };

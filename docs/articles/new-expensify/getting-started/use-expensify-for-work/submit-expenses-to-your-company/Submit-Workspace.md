@@ -79,7 +79,7 @@ If someone on your email domain already owns a Submit workspace, you can join it
 
 When you join, you're added as an editor. You can collaborate on the workspace configuration, but you can't see or take action on other members' expenses or reports.
 
-If you weren't automatically added to the workspace when you created your account, ask a current editor of the Submit workspace to invite you to join. Learn how to [invite members to a workspace](/articles/new-expensify/workspaces/Managing-Workspace-Members#invite-members-to-a-workspace).
+If you weren't automatically added to the workspace when you created your account, ask a current editor of the Submit workspace to invite you to join. Learn how to [invite members to a workspace](/articles/new-expensify/workspaces/Invite-Members-to-a-Workspace).
 
 ---
 
@@ -96,6 +96,8 @@ To submit expenses to an approver:
 2. Select **Submit**.
 3. Select an existing workspace member, or enter the email address of your approver.
 4. Select **Confirm** to submit the report.
+
+**Note:** You can't approve your own reports in a Submit workspace, even if you select your own name or enter your own email as the approver. If you've shared the report and been paid outside of Expensify, [mark it as paid](/articles/new-expensify/getting-started/Submit-Workspace#how-to-mark-a-report-as-paid) to keep track.
 
 ---
 
@@ -199,6 +201,13 @@ If they don't upgrade:
 
 # FAQ
 
+## Can I approve my own report in a Submit workspace?
+
+No. You can't approve your own reports in a Submit workspace, including reports you submit to yourself.
+
+- If you've shared the report and been paid outside of Expensify, [mark it as paid](/articles/new-expensify/getting-started/Submit-Workspace#how-to-mark-a-report-as-paid) by selecting **More (⋮) > Received payment**.
+- If you submitted the report to yourself and want it approved in Expensify, select **More (⋮) > Retract**, then resubmit it to your actual approver. Your approver will need to [upgrade the workspace to a paid plan](/articles/new-expensify/getting-started/Submit-Workspace#what-happens-when-my-approver-selects-approve) to approve it.
+
 ## Can I downgrade a paid workspace back to a Submit workspace?
 
 No. Once a workspace is upgraded to Collect or Control, it can't be downgraded back to Submit. To use a Submit workspace again, archive the upgraded workspace and create a new Submit workspace.
@@ -214,4 +223,3 @@ Members with the editor role can configure the workspace, but can't see other me
 ## Do I have to pay to submit expenses?
 
 No. Submitting expenses and marking reports as paid are free. Payment is only required when someone upgrades the workspace to a paid plan, such as when an approver approves a report.
-

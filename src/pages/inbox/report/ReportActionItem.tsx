@@ -1,4 +1,5 @@
 import * as ActionSheetAwareScrollView from '@components/ActionSheetAwareScrollView';
+import HiddenAccessibilityDescription from '@components/HiddenAccessibilityDescription';
 import Hoverable from '@components/Hoverable';
 import InlineSystemMessage from '@components/InlineSystemMessage';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
@@ -15,6 +16,7 @@ import UnreadActionIndicator from '@components/UnreadActionIndicator';
 import useConfirmModal from '@hooks/useConfirmModal';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import useIsFSLabelMasked from '@hooks/useIsFSLabelMasked';
 import useIsInSidePanel from '@hooks/useIsInSidePanel';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
@@ -98,8 +100,9 @@ import {useNavigation} from '@react-navigation/native';
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import {displayNameOrDefaultSelector} from '@selectors/PersonalDetails';
 import {agentZeroProcessingAgentIDsSelector, isLinkedToBillSelector} from '@selectors/ReportNameValuePairs';
+import {getReportTransactionsAndViolationsIndex} from '@selectors/ReportTransactionsAndViolations';
 import mapValues from 'lodash/mapValues';
-import React, {useContext, useEffect, useRef, useState} from 'react';
+import React, {useContext, useEffect, useId, useRef, useState} from 'react';
 import {Keyboard, View} from 'react-native';
 import Onyx from 'react-native-onyx';
 
@@ -257,6 +260,9 @@ function ReportActionItem({
     const shouldEditInComposer = useShouldEditInComposer();
     const theme = useTheme();
     const styles = useThemeStyles();
+    // The message label holds the whole message, so in a masked chat the message is named from its content instead
+    const isMessageMasked = useIsFSLabelMasked();
+    const senderSummaryID = useId();
     const isInSidePanel = useIsInSidePanel();
     const StyleUtils = useStyleUtils();
     const [isContextMenuActive, setIsContextMenuActive] = useReportActionItemState(() => isActiveReportAction(action.reportActionID));
@@ -327,8 +333,12 @@ function ReportActionItem({
     const navigation = useNavigation<PlatformStackNavigationProp<ReportsSplitNavigatorParamList, typeof SCREENS.REPORT>>();
     const dismissError = async () => {
         // Each row would otherwise subscribe to every report's actions just for this dismissal walk, so read them once on press
-        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces ClearReportActionErrors' module-level Onyx.connect fallback, which never read a Search snapshot
-        const [allReportActions, reportTransactionsAndViolations] = await Onyx.multiGet([ONYXKEYS.COLLECTION.REPORT_ACTIONS, ONYXKEYS.DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS]);
+        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces ClearReportActionErrors' module-level Onyx.connect fallback and the REPORT_TRANSACTIONS_AND_VIOLATIONS derived value, neither of which read a Search snapshot
+        const [allReportActions, allTransactions, allTransactionViolations] = await Onyx.multiGet([
+            ONYXKEYS.COLLECTION.REPORT_ACTIONS,
+            ONYXKEYS.COLLECTION.TRANSACTION,
+            ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS,
+        ]);
         const transactionIDToDismiss = isMoneyRequestAction(action) ? getOriginalMessage(action)?.IOUTransactionID : undefined;
         if (isSendingMoney && transactionIDToDismiss && reportID) {
             cleanUpMoneyRequest({
@@ -338,7 +348,7 @@ function ReportActionItem({
                 reportID,
                 transactionThreadReport,
                 iouReport: report,
-                iouReportTransactions: Object.values(reportTransactionsAndViolations?.[reportID]?.transactions ?? {}),
+                iouReportTransactions: Object.values(getReportTransactionsAndViolationsIndex(allTransactions, allTransactionViolations)?.[reportID]?.transactions ?? {}),
                 chatReport,
                 isChatIOUReportArchived: undefined,
                 originalReportID,
@@ -504,6 +514,7 @@ function ReportActionItem({
     const contextMenuActionsValue: ShowContextMenuActionsContextType = {
         checkIfContextMenuActive: toggleContextMenuFromActiveReportAction,
         onShowContextMenu: handleShowContextMenu,
+        showMessageContextMenu: showPopover,
     };
 
     const createdTransactionID = isMoneyRequestAction(parentReportActionForTransactionThread) ? getOriginalMessage(parentReportActionForTransactionThread)?.IOUTransactionID : undefined;
@@ -552,7 +563,7 @@ function ReportActionItem({
     // We currently send whispers to all report participants and hide them in the UI for users that shouldn't see them.
     // This is a temporary solution needed for comment-linking.
     // The long term solution will leverage end-to-end encryption and only targeted users will be able to decrypt.
-    if (isWhisperActionTargetedToOthers(action)) {
+    if (isWhisperActionTargetedToOthers(action, currentUserAccountID)) {
         return null;
     }
 
@@ -566,7 +577,10 @@ function ReportActionItem({
     const plainMessage = isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.AGENT_PROMPT_UPDATED)
         ? getAgentPromptUpdatedMessage(translate, action)
         : getPaymentMessageWithExpectedDate(translate, dateFnsLocale, getReportActionText(action), paymentExpectedDate);
-    const accessibilityLabel = `${actorDisplayName ?? ''}, ${formattedTimestamp}, ${plainMessage}`;
+    const accessibilityLabel = isMessageMasked ? '' : `${actorDisplayName ?? ''}, ${formattedTimestamp}, ${plainMessage}`;
+    // A grouped message has no header with its sender and time, so its masked content doesn't name them. A label would replace the
+    // content the message is read from, so on the web they go in a description instead, from a hidden summary inside the masked chat
+    const shouldDescribeWithSenderSummary = isMessageMasked && displayAsGroup;
 
     return (
         <ShowContextMenuStateContext.Provider value={contextMenuStateValue}>
@@ -579,6 +593,12 @@ function ReportActionItem({
                             draftMessage={draftMessage}
                             shouldHideThreadDividerLine={shouldHideThreadDividerLine}
                             hasActionsAfterCreated={hasActionsAfterCreated}
+                        />
+                    )}
+                    {shouldDescribeWithSenderSummary && (
+                        <HiddenAccessibilityDescription
+                            description={`${actorDisplayName ?? ''}, ${formattedTimestamp}`}
+                            nativeID={senderSummaryID}
                         />
                     )}
                     <PressableWithSecondaryInteraction
@@ -600,6 +620,7 @@ function ReportActionItem({
                         preventDefaultContextMenu={!isContextMenuDisabled}
                         withoutFocusOnSecondaryInteraction
                         accessibilityLabel={accessibilityLabel}
+                        aria-describedby={shouldDescribeWithSenderSummary ? senderSummaryID : undefined}
                         accessibilityHint={translate('accessibilityHints.chatMessage')}
                         accessibilityRole={isSafari() && hasHoverSupport() ? undefined : CONST.ROLE.BUTTON}
                         shouldAllowTextSelection={hasHoverSupport()}

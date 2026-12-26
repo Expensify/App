@@ -139,6 +139,9 @@ type UpdateSplitTransactionsParams = UpdateSplitTransactionsData & {
 
     /** Whether the splits this update creates flash as new in the report's table. Deleting a split creates none, and flows that never show the report pass false. */
     shouldFlagNewSplitsForReportTable: boolean;
+
+    /** The new split the "Expense added" growl was signalled for, if any. */
+    growlTransactionID?: string;
 };
 
 /** The builder inputs a split sets up, which a reverse split or a confirmed workspace expense then overrides. The rest are passed to the builder directly. */
@@ -353,6 +356,7 @@ function updateSplitTransactions({
     isFromSplitExpensesFlow,
     writeBarrier,
     shouldFlagNewSplitsForReportTable,
+    growlTransactionID,
     personalDetails,
     transactionReport,
     expenseReport: expenseReportFromParams,
@@ -529,7 +533,9 @@ function updateSplitTransactions({
         }) ?? [];
     changesInReportTotal -= splitExpensesTotal;
 
-    const onyxData: OnyxData<BuildOnyxDataForMoneyRequestKeys | UpdateMoneyRequestDataKeys | typeof ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT> = {
+    const onyxData: OnyxData<
+        BuildOnyxDataForMoneyRequestKeys | UpdateMoneyRequestDataKeys | typeof ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT | typeof ONYXKEYS.RAM_ONLY_EXPENSE_ADDED_GROWL_TRANSACTION_IDS
+    > = {
         successData: [],
         failureData: [],
         optimisticData: [],
@@ -2374,6 +2380,21 @@ function updateSplitTransactions({
         });
     }
     onyxData.failureData?.push(...newSplitsFailureCleanupData);
+
+    // The growl waits for the server, and a rejected split removes the new split it waits on, so the growl would never show.
+    // Point it at an expense that stays and carries the error instead: the restored original when creating splits, or a
+    // split that already existed when editing them.
+    if (growlTransactionID) {
+        const existingChildTransactionIDs = new Set(allChildTransactions.map((childTransaction) => childTransaction?.transactionID));
+        const failedGrowlTransactionID = isCreationOfSplits
+            ? originalTransactionID
+            : splitExpenses.find((splitExpense) => existingChildTransactionIDs.has(splitExpense.transactionID))?.transactionID;
+        onyxData.failureData?.push({
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: ONYXKEYS.RAM_ONLY_EXPENSE_ADDED_GROWL_TRANSACTION_IDS,
+            value: {[growlTransactionID]: null, ...(failedGrowlTransactionID ? {[failedGrowlTransactionID]: CONST.SEARCH.DATA_TYPES.EXPENSE} : {})},
+        });
+    }
 
     // A caller that navigates as part of saving passes a barrier, because applying optimisticData mid-transition re-renders the screen it is navigating to. Callers with no navigation pass none and write immediately.
     const writeSplit = <TCommand extends WriteCommand>(command: TCommand, parameters: ApiRequestCommandParameters[TCommand]) => {

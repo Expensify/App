@@ -110,7 +110,8 @@ jest.mock('@libs/actions/IOU/TrackExpense', () => {
         ...actual,
         planRequestMoney: jest.fn(),
         commitRequestMoney: jest.fn(),
-        trackExpense: jest.fn(),
+        planTrackExpense: jest.fn(),
+        commitTrackExpense: jest.fn(),
     };
 });
 jest.mock('@components/ProductTrainingContext', () => ({
@@ -1479,7 +1480,8 @@ describe('IOURequestStepConfirmationPageTest', () => {
         });
 
         it('keeps the IOU report as pre-mount destination when the flow starts from it, instead of the participant chat', async () => {
-            // Given an existing 1:1 chat and an IOU report under it, and a flow started from that IOU report to add another expense
+            // Given an existing 1:1 chat and an IOU report under it, and a flow started from that IOU report to add another expense.
+            // The chat has exactly the current user and the participant, so the 1:1 chat lookup finds it.
             const chatReportID = 'p2p-chat-1';
             const iouReportID = 'p2p-iou-report-1';
             const transactionID = 'tx-from-iou-report';
@@ -1509,12 +1511,6 @@ describe('IOURequestStepConfirmationPageTest', () => {
                         created: '2025-01-15',
                         iouRequestType: CONST.IOU.REQUEST_TYPE.MANUAL,
                         participants: [{accountID: PARTICIPANT_ACCOUNT_ID, reportID: chatReportID, selected: true}],
-                    });
-                    // The page resolves the participant chat through the derived index, so seed the entry the
-                    // derived value would produce for this chat report.
-                    await Onyx.merge(ONYXKEYS.DERIVED.ONE_ON_ONE_CHAT_REPORT_IDS, {
-                        reportIDs: {[ReportUtils.getParticipantsChatKey([PARTICIPANT_ACCOUNT_ID, ACCOUNT_ID])]: chatReportID},
-                        accountID: ACCOUNT_ID,
                     });
                 });
 
@@ -1785,7 +1781,7 @@ describe('IOURequestStepConfirmationPageTest', () => {
                 // And it still resolved the destination as a self-DM one, so confirming tracks the expense
                 fireEvent.press(await screen.findByText(getConfirmButtonRegex()));
 
-                await waitFor(() => expect(TrackExpense.trackExpense).toHaveBeenCalled());
+                await waitFor(() => expect(TrackExpense.planTrackExpense).toHaveBeenCalled());
             } finally {
                 getChatByParticipantsSpy.mockRestore();
             }
@@ -2403,7 +2399,7 @@ describe('IOURequestStepConfirmationPageTest', () => {
             fireEvent.press(await screen.findByText(/^Create .*expense/i));
 
             await waitFor(() => expect(TrackExpense.planRequestMoney).toHaveBeenCalled());
-            expect(TrackExpense.trackExpense).not.toHaveBeenCalled();
+            expect(TrackExpense.planTrackExpense).not.toHaveBeenCalled();
         });
 
         it('should route unreported distance expense to the self DM through trackExpense and never plan a distance request', async () => {
@@ -2482,7 +2478,7 @@ describe('IOURequestStepConfirmationPageTest', () => {
             await waitForBatchedUpdatesWithAct();
 
             // Then it is tracked in the self DM, since CreateDistanceRequest has no self DM target
-            await waitFor(() => expect(TrackExpense.trackExpense).toHaveBeenCalled());
+            await waitFor(() => expect(TrackExpense.planTrackExpense).toHaveBeenCalled());
             expect(Split.planDistanceRequest).not.toHaveBeenCalled();
         });
     });

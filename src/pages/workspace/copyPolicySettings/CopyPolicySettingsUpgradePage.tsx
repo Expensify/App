@@ -1,4 +1,4 @@
-import Header from '@components/Header';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
 
@@ -116,12 +116,16 @@ function CopyPolicySettingsUpgradePage() {
                 shouldEnableMaxHeight
                 testID={CopyPolicySettingsUpgradePage.displayName}
             >
-                <Header>
-                    {!showSuccess && (
-                        <Header.BackButton onPress={() => Navigation.goBack(sourcePolicyID ? ROUTES.POLICY_COPY_SETTINGS_SELECT_FEATURES.getRoute(sourcePolicyID) : undefined)} />
-                    )}
-                    <Header.Title title={translate('common.upgrade')} />
-                </Header>
+                <HeaderWithBackButtonAndTitle
+                    title={translate('common.upgrade')}
+                    onBackButtonPress={() => {
+                        if (showSuccess) {
+                            navigateToConfirm();
+                            return;
+                        }
+                        Navigation.goBack(sourcePolicyID ? ROUTES.POLICY_COPY_SETTINGS_SELECT_FEATURES.getRoute(sourcePolicyID) : undefined);
+                    }}
+                />
                 {showSuccess ? (
                     <UpgradeConfirmation
                         policyName={upgradedWorkspacesName}

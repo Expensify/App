@@ -11,9 +11,10 @@ type WithNavigationTransitionEndProps = {didScreenTransitionEnd: boolean};
 
 type WithNavigationTransitionEndImplProps<TProps> = {
     WrappedComponent: ComponentType<TProps>;
-} & TProps;
+    wrappedProps: TProps;
+};
 
-function WithNavigationTransitionEndImpl<TProps>({WrappedComponent, ...props}: WithNavigationTransitionEndImplProps<TProps>) {
+function WithNavigationTransitionEndImpl<TProps>({WrappedComponent, wrappedProps}: WithNavigationTransitionEndImplProps<TProps>) {
     const [didScreenTransitionEnd, setDidScreenTransitionEnd] = useState(false);
     const navigation = useNavigation<PlatformStackNavigationProp<RootNavigatorParamList>>();
 
@@ -28,7 +29,7 @@ function WithNavigationTransitionEndImpl<TProps>({WrappedComponent, ...props}: W
 
     return (
         <WrappedComponent
-            {...(props as unknown as TProps)}
+            {...wrappedProps}
             didScreenTransitionEnd={didScreenTransitionEnd}
         />
     );
@@ -39,7 +40,7 @@ export default function <TProps>(WrappedComponent: ComponentType<TProps>): React
         return (
             <WithNavigationTransitionEndImpl
                 WrappedComponent={WrappedComponent}
-                {...props}
+                wrappedProps={props}
             />
         );
     }
