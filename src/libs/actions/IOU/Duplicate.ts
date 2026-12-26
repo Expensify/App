@@ -74,6 +74,7 @@ import {format} from 'date-fns';
 import Onyx from 'react-native-onyx';
 
 import type {RequestMoneyInformation} from './MoneyRequestBuilder';
+import type {NewTransactionFlagScope} from './PendingNewTransactions';
 import type {PerDiemExpenseInformation} from './PerDiem';
 import type {CreateDistanceRequestInformation} from './Split';
 import type {CreateTrackExpenseParams} from './TrackExpense';
@@ -953,6 +954,7 @@ type DuplicateExpenseTransactionParams = {
     targetPolicyTags: OnyxEntry<OnyxTypes.PolicyTagLists>;
     shouldPlaySound?: boolean;
     shouldDeferAutoSubmit?: boolean;
+    newTransactionFlagScope?: NewTransactionFlagScope;
     existingIOUReport?: OnyxEntry<OnyxTypes.Report>;
     optimisticReportPreviewActionID?: string;
     currentUser: CurrentUser;
@@ -997,6 +999,7 @@ function planDuplicateExpense({
     recentWaypoints,
     shouldPlaySound = true,
     shouldDeferAutoSubmit = false,
+    newTransactionFlagScope,
     existingIOUReport,
     optimisticReportPreviewActionID: externalReportPreviewActionID,
     currentUser,
@@ -1078,6 +1081,7 @@ function planDuplicateExpense({
         conciergeChat,
         personalDetails,
         shouldDeferAutoSubmit,
+        newTransactionFlagScope,
         isTrackIntentUser,
         delegateAccountID,
         formatPhoneNumber,
@@ -1364,6 +1368,8 @@ function duplicateReport({
     const reportCurrencyAmounts = buildDuplicateReportCurrencyAmounts(eligibleTransactions, sourceReport, targetPolicy);
     const runningTotals: DuplicateReportTotals = {total: 0, reimbursableTotal: 0, nonReimbursableTotal: 0, unheldReimbursableTotal: 0};
 
+    const newTransactionFlagScope: NewTransactionFlagScope = new Map();
+
     for (let i = 0; i < eligibleTransactions.length; i++) {
         const transaction = eligibleTransactions.at(i);
         if (!transaction) {
@@ -1436,6 +1442,7 @@ function duplicateReport({
             conciergeChat,
             personalDetails,
             shouldDeferAutoSubmit: !isLastExpense,
+            newTransactionFlagScope,
             isTrackIntentUser,
             delegateAccountID,
             formatPhoneNumber,
@@ -1586,6 +1593,7 @@ function bulkDuplicateExpenses({
     // A copy of an unreported expense is tracked, so only an expense that lands on the report can submit it.
     const lastReportBoundIndex = targetPolicy ? transactionsToDuplicate.findLastIndex((t) => !!t.reportID && t.reportID !== CONST.REPORT.UNREPORTED_REPORT_ID) : -1;
     let lastDuplicateTransactionID: string | undefined;
+    const newTransactionFlagScope: NewTransactionFlagScope = new Map();
 
     for (let i = 0; i < transactionsToDuplicate.length; i++) {
         const item = transactionsToDuplicate.at(i);
@@ -1647,6 +1655,7 @@ function bulkDuplicateExpenses({
             targetPolicyTags,
             shouldPlaySound: false,
             shouldDeferAutoSubmit,
+            newTransactionFlagScope,
             existingIOUReport: optimisticIOUReport,
             optimisticReportPreviewActionID: currentReportPreviewActionID,
             currentUser,

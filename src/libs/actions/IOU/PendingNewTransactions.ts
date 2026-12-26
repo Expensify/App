@@ -10,21 +10,20 @@ import Onyx from 'react-native-onyx';
 
 type ReportMetadataUpdate = OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_METADATA>;
 
-/** Whether each report showed rows when the current action began. From an action's second add the report includes the first, so every add uses the first answer. */
-const reportsShowingRowsWhenActionBegan = new Map<string, boolean>();
+/**
+ * Whether each report showed rows when one action began, by reportID. From an action's second add the report includes the first, so every add uses the first answer.
+ * A batch creates one before its first add and passes it to every add, and planning an add fills it in. An expense added on its own leaves it out.
+ */
+type NewTransactionFlagScope = Map<string, boolean>;
 
-/** Answers once per report per action. Cleared a microtask later, when the action's synchronous run ends. */
-function wasReportShowingRowsWhenActionBegan(reportID: string, isShowingRowsNow: () => boolean): boolean {
-    const isShowingRowsAtActionStart = reportsShowingRowsWhenActionBegan.get(reportID);
+/** Answers once per report per scope. */
+function wasReportShowingRowsWhenActionBegan(scope: NewTransactionFlagScope, reportID: string, isShowingRowsNow: () => boolean): boolean {
+    const isShowingRowsAtActionStart = scope.get(reportID);
     if (isShowingRowsAtActionStart !== undefined) {
         return isShowingRowsAtActionStart;
     }
     const isShowingRows = isShowingRowsNow();
-    const isFirstAnswerOfThisAction = reportsShowingRowsWhenActionBegan.size === 0;
-    reportsShowingRowsWhenActionBegan.set(reportID, isShowingRows);
-    if (isFirstAnswerOfThisAction) {
-        Promise.resolve().then(() => reportsShowingRowsWhenActionBegan.clear());
-    }
+    scope.set(reportID, isShowingRows);
     return isShowingRows;
 }
 
@@ -61,3 +60,4 @@ function deletePendingNewTransactionFlags(reportID: string | undefined, flagKeys
 }
 
 export {buildNewTransactionFlagForReportTable, deletePendingNewTransactionFlags, flagNewTransactionForChatPreview, wasReportShowingRowsWhenActionBegan};
+export type {NewTransactionFlagScope};

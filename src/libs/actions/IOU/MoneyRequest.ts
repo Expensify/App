@@ -79,6 +79,7 @@ import type {ValueOf} from 'type-fest';
 import {format} from 'date-fns';
 import Onyx from 'react-native-onyx';
 
+import type {NewTransactionFlagScope} from './PendingNewTransactions';
 import type BasePolicyParams from './types/BasePolicyParams';
 import type {GPSPoint as GpsPoint} from './types/TrackExpenseTransactionParams';
 
@@ -177,6 +178,7 @@ function createTransaction({
     const isExpenseReport = isMoneyRequestReport(report);
     let existingIOUReport: Report | undefined;
     let existingReportPreviewAction: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW> | undefined;
+    const newTransactionFlagScope: NewTransactionFlagScope = new Map();
 
     for (const [index, receiptFile] of files.entries()) {
         const transaction = transactions.find((item) => item.transactionID === receiptFile.transactionID);
@@ -289,6 +291,7 @@ function createTransaction({
                 draftTransactionIDs,
                 shouldGenerateTransactionThreadReport,
                 shouldDeferAutoSubmit,
+                newTransactionFlagScope,
                 isASAPSubmitBetaEnabled,
                 currentUserAccountIDParam: currentUserAccountID,
                 currentUserEmailParam: currentUserEmail ?? '',
