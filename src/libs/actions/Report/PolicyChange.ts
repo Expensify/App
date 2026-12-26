@@ -16,7 +16,7 @@ import {
     buildTransactionThread,
     generateReportID,
 } from '@libs/ReportUtils';
-import {getAmount, getConvertedAmount, getCurrency, getReimbursable, hasValidModifiedAmount, isOnHold} from '@libs/TransactionUtils';
+import {getAmount, getConvertedAmount, getCurrency, getNegatedAmountTransaction, getReimbursable, hasValidModifiedAmount, isOnHold} from '@libs/TransactionUtils';
 import ViolationsUtils from '@libs/Violations/ViolationsUtils';
 
 import CONST from '@src/CONST';
@@ -24,8 +24,9 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {Policy, PolicyCategories, PolicyTagLists, Report, Rule, Transaction, TransactionViolations} from '@src/types/onyx';
 import type {ReportActions} from '@src/types/onyx/ReportAction';
 
-import Onyx from 'react-native-onyx';
 import type {OnyxCollection, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
+
+import Onyx from 'react-native-onyx';
 
 type ChangePolicyExpenseData = {
     sourcePolicy: OnyxEntry<Policy>;
@@ -394,8 +395,118 @@ function buildDistanceRatePolicyChangeData({
     };
 }
 
+/**
+ * Builds the distance rate repricing and report totals for an IOU report that becomes an expense report on a workspace.
+ * The optimistic transaction updates apply on top of the negated IOU amounts, and the failure updates must run before the original IOU transactions are restored.
+ */
+function buildIOUReportPolicyChangeData({
+    iouReport,
+    expenseReport,
+    policy,
+    reportTransactions,
+    movedReportActionCreated,
+    currentUserAccountID,
+    ownerLogin,
+    rules,
+    expenseData,
+}: {
+    iouReport: Report;
+    /** The converted report, with negated totals and the workspace's policyID */
+    expenseReport: Report;
+    policy: Policy;
+    reportTransactions: Transaction[];
+    movedReportActionCreated: string;
+    currentUserAccountID: number;
+    ownerLogin: string | undefined;
+    rules: OnyxCollection<Rule>;
+    expenseData: MoveIOUReportExpenseData;
+}) {
+    const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS | typeof ONYXKEYS.COLLECTION.TRANSACTION>> = [];
+
+    // Queued deletions retain their report ID, but moving the report must not revive or count them.
+    const negatedTransactions = reportTransactions
+        .filter((transaction) => transaction.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE)
+        .map((transaction) => getNegatedAmountTransaction(transaction));
+    const {
+        optimisticData,
+        successData: distanceRateSuccessData,
+        failureData,
+        updatedTransactions,
+        hasRepricedTransaction,
+        distanceRateUpdatedReportActionID,
+        transactionIDToReportActionAndThreadData,
+    } = buildDistanceRatePolicyChangeData({
+        ...expenseData,
+        report: expenseReport,
+        policy,
+        transactions: negatedTransactions,
+        // Every moved IOU report gets its distance expenses repriced, whatever its status.
+        shouldMigrateDistanceRates: true,
+        movedReportActionCreated,
+        currentUserAccountID,
+        ownerLogin,
+        rules,
+        // IOU expenses keep their P2P rate on the transaction, so there is no workspace rate to match.
+        sourcePolicy: undefined,
+        policies: undefined,
+    });
+
+    const repricedTransactionIDs: string[] = [];
+    for (const [index, transaction] of negatedTransactions.entries()) {
+        const updatedTransaction = updatedTransactions.at(index);
+        if (updatedTransaction && hasPolicyChangePriceChanged(transaction, updatedTransaction)) {
+            repricedTransactionIDs.push(transaction.transactionID);
+        }
+    }
+
+    // Search can load only some of a report's expenses, while its cached total counts all of them.
+    const isEveryTransactionLoaded = iouReport.transactionCount !== undefined && reportTransactions.length >= iouReport.transactionCount;
+    // The report moves to the workspace currency with the repriced expenses totaled in it. Converting the other expenses needs exchange
+    // rates the app doesn't have, so the report keeps its currency and total until the server responds unless every expense is already in the workspace currency.
+    const isEveryExpenseInWorkspaceCurrency =
+        isEveryTransactionLoaded && updatedTransactions.length > 0 && updatedTransactions.every((transaction) => getCurrency(transaction) === policy.outputCurrency);
+    const reportCurrency = isEveryExpenseInWorkspaceCurrency ? policy.outputCurrency : iouReport.currency;
+    const isReportCurrencyChanged = reportCurrency !== iouReport.currency;
+    let reportTotalsValue: ReturnType<typeof getPolicyChangeReportTotalsOnyxValues>['optimisticValue'] | undefined;
+    if (reportCurrency && (isReportCurrencyChanged || hasRepricedTransaction)) {
+        const newTotals = getPolicyChangeReportTotals({
+            report: expenseReport,
+            originalTransactions: negatedTransactions,
+            updatedTransactions,
+            sourceCurrency: iouReport.currency,
+            destinationCurrency: reportCurrency,
+            isEveryTransactionLoaded,
+        });
+        const {optimisticValue, successValue} = getPolicyChangeReportTotalsOnyxValues(iouReport, reportCurrency, newTotals);
+        reportTotalsValue = optimisticValue;
+        successData.push({onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`, value: successValue});
+    }
+
+    // A cached conversion is for the old price or the old report currency, so the Total column would show it until the expense is converted again.
+    // Restoring the original transactions on failure brings the conversions back.
+    const transactionIDsWithStaleConversion = isReportCurrencyChanged ? negatedTransactions.map((transaction) => transaction.transactionID) : repricedTransactionIDs;
+    for (const transactionID of transactionIDsWithStaleConversion) {
+        optimisticData.push({
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`,
+            value: {convertedAmount: null},
+        });
+    }
+    successData.push(...distanceRateSuccessData);
+
+    return {
+        optimisticData,
+        successData,
+        failureData,
+        reportTotalsValue,
+        distanceRateUpdatedReportActionID,
+        transactionIDToReportActionAndThreadData,
+    };
+}
+
 export {
     buildDistanceRatePolicyChangeData,
+    buildIOUReportPolicyChangeData,
     getPolicyChangeReportTotals,
     getPolicyChangeReportTotalsOnyxValues,
     getReportTotalsRollbackValue,

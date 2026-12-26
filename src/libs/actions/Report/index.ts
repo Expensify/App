@@ -198,7 +198,6 @@ import {buildOptimisticSnapshotData, getCurrentSearchQueryJSON} from '@libs/Sear
 import playSound, {SOUNDS} from '@libs/Sound';
 import {startSendMessagePhase} from '@libs/telemetry/sendMessageSpans';
 import {
-    getCurrency,
     getNegatedAmountTransaction,
     isOnHold,
     isManualDistanceRequest,
@@ -298,11 +297,13 @@ import isEmpty from 'lodash/isEmpty';
 import {DeviceEventEmitter, Linking} from 'react-native';
 import Onyx from 'react-native-onyx';
 
+import type {ChangePolicyExpenseData, MoveIOUReportExpenseData} from './PolicyChange';
+
 import {clearDeferredAttachmentEdit, deferAttachmentEdit, startDeferredAttachmentEditReplays} from './DeferredAttachmentEdits';
 import deleteReport from './DeleteReport';
-import type {ChangePolicyExpenseData, MoveIOUReportExpenseData} from './PolicyChange';
 import {
     buildDistanceRatePolicyChangeData,
+    buildIOUReportPolicyChangeData,
     getPolicyChangeReportTotals,
     getPolicyChangeReportTotalsOnyxValues,
     getReportTotalsRollbackValue,
@@ -8902,63 +8903,25 @@ function convertIOUReportToExpenseReport(
     // Create MOVED report action and add it to the expense report which indicates to the user where the report has been moved
     const movedExpenseReportAction = buildOptimisticMovedReportAction(iouReport.policyID, policyID, optimisticPolicyExpenseChatReportID, reportID, policy.name, true);
 
-    // Queued deletions retain their report ID, but moving the report must not revive or count them.
-    const negatedTransactions = reportTransactions
-        .filter((transaction) => transaction.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE)
-        .map((transaction) => getNegatedAmountTransaction(transaction));
     const {
         optimisticData: distanceRateOptimisticData,
         successData: distanceRateSuccessData,
         failureData: distanceRateFailureData,
-        updatedTransactions,
-        hasRepricedTransaction,
+        reportTotalsValue,
         distanceRateUpdatedReportActionID,
         transactionIDToReportActionAndThreadData,
-    } = buildDistanceRatePolicyChangeData({
-        ...expenseData,
-        report: expenseReport,
+    } = buildIOUReportPolicyChangeData({
+        iouReport,
+        expenseReport,
         policy,
-        transactions: negatedTransactions,
-        // Every moved IOU report gets its distance expenses repriced, whatever its status.
-        shouldMigrateDistanceRates: true,
+        reportTransactions,
         movedReportActionCreated: movedExpenseReportAction.created,
         currentUserAccountID,
         ownerLogin: submitterLogin,
         rules,
-        // IOU expenses keep their P2P rate on the transaction, so there is no workspace rate to match.
-        sourcePolicy: undefined,
-        policies: undefined,
+        expenseData,
     });
-
-    const repricedTransactionIDs: string[] = [];
-    for (const [index, transaction] of negatedTransactions.entries()) {
-        const updatedTransaction = updatedTransactions.at(index);
-        if (updatedTransaction && hasPolicyChangePriceChanged(transaction, updatedTransaction)) {
-            repricedTransactionIDs.push(transaction.transactionID);
-        }
-    }
-
-    // Search can load only some of a report's expenses, while its cached total counts all of them.
-    const isEveryTransactionLoaded = iouReport.transactionCount !== undefined && reportTransactions.length >= iouReport.transactionCount;
-    // The report moves to the workspace currency with the repriced expenses totaled in it. Converting the other expenses needs exchange
-    // rates the app doesn't have, so the report keeps its currency and total until the server responds unless every expense is already in the workspace currency.
-    const isEveryExpenseInWorkspaceCurrency =
-        isEveryTransactionLoaded && updatedTransactions.length > 0 && updatedTransactions.every((transaction) => getCurrency(transaction) === policy.outputCurrency);
-    const reportCurrency = isEveryExpenseInWorkspaceCurrency ? policy.outputCurrency : iouReport.currency;
-    const isReportCurrencyChanged = reportCurrency !== iouReport.currency;
-    if (reportCurrency && (isReportCurrencyChanged || hasRepricedTransaction)) {
-        const newTotals = getPolicyChangeReportTotals({
-            report: expenseReport,
-            originalTransactions: negatedTransactions,
-            updatedTransactions,
-            sourceCurrency: iouReport.currency,
-            destinationCurrency: reportCurrency,
-            isEveryTransactionLoaded,
-        });
-        const {optimisticValue, successValue} = getPolicyChangeReportTotalsOnyxValues(iouReport, reportCurrency, newTotals);
-        Object.assign(expenseReport, optimisticValue);
-        successData.push({onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`, value: successValue});
-    }
+    Object.assign(expenseReport, reportTotalsValue);
 
     // Convert transactions array to Record<string, Transaction> for computeOptimisticReportName
     const transactionsRecord: Record<string, Transaction> = {};
@@ -9001,16 +8964,6 @@ function convertIOUReportToExpenseReport(
     });
     // The repriced values apply on top of the negated amounts.
     optimisticData.push(...distanceRateOptimisticData);
-    // A cached conversion is for the old price or the old report currency, so the Total column would show it until the expense is converted again.
-    // The failure data below restores the original transactions, conversions included.
-    const transactionIDsWithStaleConversion = isReportCurrencyChanged ? negatedTransactions.map((transaction) => transaction.transactionID) : repricedTransactionIDs;
-    for (const transactionID of transactionIDsWithStaleConversion) {
-        optimisticData.push({
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`,
-            value: {convertedAmount: null},
-        });
-    }
     successData.push(...distanceRateSuccessData);
     // The rollback restores the original IOU transactions last, because the repricing rollback holds negated amounts.
     failureData.push(...distanceRateFailureData);
