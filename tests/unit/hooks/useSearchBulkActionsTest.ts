@@ -1507,6 +1507,7 @@ describe('useSearchBulkActions - Approve for selected reports', () => {
     beforeEach(async () => {
         jest.clearAllMocks();
         mockIsOffline = false;
+        mockIsNetworkOffline = false;
         mockAreAllMatchingItemsSelected = false;
         await Onyx.clear();
         mockExcludedTransactions = {};
@@ -1561,6 +1562,19 @@ describe('useSearchBulkActions - Approve for selected reports', () => {
         ]);
 
         // Then nothing is queued in bulk, because the backend would skip the bill
+        expect(approveMoneyRequest).toHaveBeenCalledTimes(2);
+        expect(queueBulkApproveSelectedReports).not.toHaveBeenCalled();
+    });
+
+    it('approves each report with its own request when the user went offline after opening the menu', async () => {
+        // Given two selected reports and a connection that dropped after Approve was shown, when the user approves them
+        mockIsNetworkOffline = true;
+        await approveSelectedReports([
+            createMock<Report>({reportID: 'report1', type: CONST.REPORT.TYPE.EXPENSE, policyID: 'policy1'}),
+            createMock<Report>({reportID: 'report2', type: CONST.REPORT.TYPE.EXPENSE, policyID: 'policy1'}),
+        ]);
+
+        // Then nothing is queued in bulk, because the status modal can't finish until the user is back online
         expect(approveMoneyRequest).toHaveBeenCalledTimes(2);
         expect(queueBulkApproveSelectedReports).not.toHaveBeenCalled();
     });

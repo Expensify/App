@@ -1247,9 +1247,10 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                     return;
                 }
 
-                // The backend's bulk approve doesn't cover bills, so a selection with one is approved report by report.
+                // A single report is approved right away. The backend's bulk approve doesn't cover bills, and its status modal can't finish
+                // if the user went offline while the confirmation was open, so those selections are approved report by report.
                 const hasSelectedBill = uniqueReportIDs.some((reportID) => isBillReport(getReportFromSearchSnapshot(reportID, searchData, allReports)));
-                if (uniqueReportIDs.length > 1 && !hasSelectedBill) {
+                if (uniqueReportIDs.length > 1 && !hasSelectedBill && !getIsOffline()) {
                     queueBulkApproveSelectedReports(uniqueReportIDs);
                     playSound(SOUNDS.SUCCESS);
                     clearSelectedTransactions();
