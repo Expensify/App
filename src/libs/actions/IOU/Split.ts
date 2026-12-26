@@ -184,6 +184,9 @@ type CreateDistanceRequestInformation = {
     /** Report preview actions of the participant's existing chat, which is their workspace chat or the 1:1 chat found by `getChatByParticipants` */
     participantChatReportPreviewActions?: OnyxEntry<OnyxTypes.ReportActions>;
 
+    /** The chat `participantChatReportPreviewActions` belong to. They are ignored when the expense goes to another chat */
+    participantChatReportID?: string;
+
     /** The current user, shown as the sender of the new expense in search results. Remove optional when all callers pass it. Tracked in https://github.com/Expensify/App/issues/108340 */
     currentUserPersonalDetails?: CurrentUserPersonalDetails;
 
@@ -2246,6 +2249,7 @@ function planDistanceRequest(distanceRequestInformation: CreateDistanceRequestIn
         reusableDistanceRoutes,
         parentChatReportPreviewActions,
         participantChatReportPreviewActions,
+        participantChatReportID,
         currentUserPersonalDetails,
         policyDraft,
         // Callers that don't pass the draft yet still read it from the deprecated Onyx.connect subscription, tracked in https://github.com/Expensify/App/issues/108339
@@ -2456,6 +2460,7 @@ function planDistanceRequest(distanceRequestInformation: CreateDistanceRequestIn
             personalDetailsByLogins,
             parentChatReportActions: parentChatReportPreviewActions,
             participantChatReportActions: participantChatReportPreviewActions,
+            participantChatReportID,
             shouldDeferAutoSubmit,
             currentUserPersonalDetails,
         });

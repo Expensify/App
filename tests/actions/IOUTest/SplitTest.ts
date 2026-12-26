@@ -13886,13 +13886,14 @@ describe('planDistanceRequest and commitDistanceRequest', () => {
 
         it('updates the report preview found in participantChatReportPreviewActions when the chat is found by participants', async () => {
             // Given a distance request from global create, so there is no report and the 1:1 chat is found by its participants,
-            // and the chat's preview action is given only through participantChatReportPreviewActions
+            // and the chat's preview action is given only through participantChatReportPreviewActions, with the ID of the chat they belong to
             const recentWaypoints = (await getOnyxValue(ONYXKEYS.NVP_RECENT_WAYPOINTS)) ?? [];
 
             // When it is planned
             const plan = planDistanceRequest({
                 ...getDefaultDistanceRequestParams(undefined, {amount: 1000}, recentWaypoints),
                 participantChatReportPreviewActions: chatReportPreviewActions,
+                participantChatReportID: DM_CHAT_REPORT_ID,
             });
 
             // Then the participant's chat is used and its existing preview is updated, since that is the only chat the preview can be in

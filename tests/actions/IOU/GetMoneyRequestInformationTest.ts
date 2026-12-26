@@ -639,7 +639,7 @@ describe('getMoneyRequestInformation', () => {
         const DM_REPORT_ID = 'report-dm-1';
         const IOU_REPORT_ID = 'iou-report-with-preview';
 
-        // The preview actions below are only ever supplied through the params and deliberately never written to Onyx,
+        // Except in the fallback test, the preview actions below are only supplied through the params and never written to Onyx,
         // so the deprecated getAllReportActionsFromIOU fallback inside getReportPreviewReportAction cannot be their source.
         const buildReportPreviewAction = (linkedReportID: string) =>
             ({
@@ -649,6 +649,34 @@ describe('getMoneyRequestInformation', () => {
                 message: [{type: 'COMMENT', html: '', text: ''}],
                 originalMessage: {linkedReportID},
             }) as ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW>;
+
+        const dmParticipantParams = {
+            payeeAccountID: PAYEE_ACCOUNT_ID,
+            payeeEmail: 'payee@example.com',
+            participant: {accountID: PAYER_ACCOUNT_ID, login: 'payer@example.com'},
+        };
+
+        // An existing 1:1 chat between the payee and the payer with an open IOU report, which getChatByParticipants finds
+        const mergeDMWithOpenIOUReport = async () => {
+            const participants = {
+                [PAYEE_ACCOUNT_ID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS},
+                [PAYER_ACCOUNT_ID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS},
+            };
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${DM_REPORT_ID}`, {reportID: DM_REPORT_ID, type: CONST.REPORT.TYPE.CHAT, participants});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${IOU_REPORT_ID}`, {
+                reportID: IOU_REPORT_ID,
+                type: CONST.REPORT.TYPE.IOU,
+                chatReportID: DM_REPORT_ID,
+                ownerAccountID: PAYEE_ACCOUNT_ID,
+                managerID: PAYER_ACCOUNT_ID,
+                stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                currency: 'USD',
+                total: 0,
+                participants,
+            });
+            await waitForBatchedUpdates();
+        };
 
         beforeEach(async () => {
             // `canAddTransaction` requires the submitter to own the report and the policy to be a group policy.
@@ -718,6 +746,7 @@ describe('getMoneyRequestInformation', () => {
                 parentChatReport: undefined,
                 moneyRequestReportID: EXPENSE_REPORT_ID,
                 participantChatReportActions,
+                participantChatReportID: CHAT_REPORT_ID,
             });
 
             // Then the participant's chat is used and its preview action is reused, since without a parent chat
@@ -729,24 +758,7 @@ describe('getMoneyRequestInformation', () => {
         it('reuses the report preview action supplied via participantChatReportActions when the chat is found by participants', async () => {
             // Given an existing 1:1 chat between the payee and the payer with an open IOU report, no parent chat report,
             // and a REPORT_PREVIEW action for that IOU report supplied only through participantChatReportActions.
-            const participants = {
-                [PAYEE_ACCOUNT_ID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS},
-                [PAYER_ACCOUNT_ID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS},
-            };
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${DM_REPORT_ID}`, {reportID: DM_REPORT_ID, type: CONST.REPORT.TYPE.CHAT, participants});
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${IOU_REPORT_ID}`, {
-                reportID: IOU_REPORT_ID,
-                type: CONST.REPORT.TYPE.IOU,
-                chatReportID: DM_REPORT_ID,
-                ownerAccountID: PAYEE_ACCOUNT_ID,
-                managerID: PAYER_ACCOUNT_ID,
-                stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
-                statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
-                currency: 'USD',
-                total: 0,
-                participants,
-            });
-            await waitForBatchedUpdates();
+            await mergeDMWithOpenIOUReport();
             const participantChatReportActions = {[PREVIEW_ACTION_ID]: buildReportPreviewAction(IOU_REPORT_ID)};
 
             // When a new expense is submitted to the payer on that IOU report.
@@ -754,19 +766,39 @@ describe('getMoneyRequestInformation', () => {
                 ...baseParams,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 parentChatReport: undefined,
-                participantParams: {
-                    payeeAccountID: PAYEE_ACCOUNT_ID,
-                    payeeEmail: 'payee@example.com',
-                    participant: {accountID: PAYER_ACCOUNT_ID, login: 'payer@example.com'},
-                },
+                participantParams: dmParticipantParams,
                 moneyRequestReportID: IOU_REPORT_ID,
                 participantChatReportActions,
+                participantChatReportID: DM_REPORT_ID,
             });
 
             // Then the 1:1 chat found by getChatByParticipants is used and its preview action is reused, so callers
             // only need to pass that single chat's actions instead of the whole report actions collection.
             expect(result.chatReport.reportID).toBe(DM_REPORT_ID);
             expect(result.iouReport.reportID).toBe(IOU_REPORT_ID);
+            expect(result.reportPreviewAction.reportActionID).toBe(PREVIEW_ACTION_ID);
+        });
+
+        it('falls back to its own lookup when participantChatReportActions belong to another DM with the same participants', async () => {
+            // Given the 1:1 chat getChatByParticipants finds, whose preview action is only in Onyx, and participant chat actions
+            // without a preview that the caller read from another DM with the same participants
+            await mergeDMWithOpenIOUReport();
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${DM_REPORT_ID}`, {[PREVIEW_ACTION_ID]: buildReportPreviewAction(IOU_REPORT_ID)});
+            await waitForBatchedUpdates();
+
+            // When a new expense is submitted to the payer on that IOU report
+            const result = getMoneyRequestInformation({
+                ...baseParams,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                parentChatReport: undefined,
+                participantParams: dmParticipantParams,
+                moneyRequestReportID: IOU_REPORT_ID,
+                participantChatReportActions: {},
+                participantChatReportID: 'report-dm-2',
+            });
+
+            // Then the other DM's actions are ignored and the existing preview is still found, instead of a second preview being built
+            expect(result.chatReport.reportID).toBe(DM_REPORT_ID);
             expect(result.reportPreviewAction.reportActionID).toBe(PREVIEW_ACTION_ID);
         });
 

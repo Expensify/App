@@ -272,8 +272,13 @@ describe('useDistanceSubmission', () => {
 
         // Then the plan gets the report previews of both chats, because only the planner knows which one the expense is added to.
         // The comments are left out, since only the previews are read and a new message must not re-render the page.
+        // The 1:1 chat's ID comes along, so the planner only uses its previews when it adds the expense to that chat.
         expect(mockPlanDistanceRequest).toHaveBeenCalledWith(
-            expect.objectContaining({parentChatReportPreviewActions: reportChatActions, participantChatReportPreviewActions: oneOnOneChatActions}),
+            expect.objectContaining({
+                parentChatReportPreviewActions: reportChatActions,
+                participantChatReportPreviewActions: oneOnOneChatActions,
+                participantChatReportID: oneOnOneChatReportID,
+            }),
         );
     });
 
@@ -297,8 +302,14 @@ describe('useDistanceSubmission', () => {
             }),
         );
 
-        // Then the workspace chat actions are given as the participant's chat actions, where the planner looks for the report preview
-        expect(mockPlanDistanceRequest).toHaveBeenCalledWith(expect.objectContaining({parentChatReportPreviewActions: undefined, participantChatReportPreviewActions: workspaceChatActions}));
+        // Then the workspace chat actions are given as the participant's chat actions, with the workspace chat's ID, where the planner looks for the report preview
+        expect(mockPlanDistanceRequest).toHaveBeenCalledWith(
+            expect.objectContaining({
+                parentChatReportPreviewActions: undefined,
+                participantChatReportPreviewActions: workspaceChatActions,
+                participantChatReportID: workspaceChatReportID,
+            }),
+        );
     });
 
     it('passes the write barrier from the caller to the commit', async () => {
