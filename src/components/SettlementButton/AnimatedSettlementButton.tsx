@@ -149,7 +149,7 @@ function AnimatedSettlementButton({
         if (!el || !isAnimationRunning) {
             return;
         }
-        setMinWidth((el as unknown as HTMLElement).getBoundingClientRect?.().width ?? 0);
+        setMinWidth(el.getBoundingClientRect?.().width ?? 0);
     };
 
     useEffect(() => {

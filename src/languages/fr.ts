@@ -520,6 +520,7 @@ const translations: TranslationDeepObject<typeof en> = {
         copyToClipboard: 'Copier dans le presse-papiers',
         thisIsTakingLongerThanExpected: 'Cela prend plus de temps que prévu...',
         domains: 'Domaines',
+        actionRequired: 'Action requise',
         duplicate: 'Dupliquer',
         duplicated: 'Dupliqué',
         duplicateExpense: 'Dépense en double',
@@ -838,6 +839,13 @@ const translations: TranslationDeepObject<typeof en> = {
             yourCardHasBeenFrozen: 'Votre carte a été gelée',
             weFrozeYourCard:
                 'Nous avons gelé votre carte pour empêcher tout nouveau débit. Veuillez contacter <concierge-link>Concierge</concierge-link> si vous craignez que les données de votre carte aient été compromises.',
+            terminateCard: 'Résilier la carte',
+            ifYouDoNotReviewWeWillTerminateCard: "Si vous n'examinez pas cette transaction, nous résilierons votre carte et vous devrez demander une carte de remplacement.",
+            cardTerminated: 'Carte résiliée',
+            yourCardHasBeenTerminated: 'Votre carte a été résiliée',
+            weTerminatedYourCard:
+                "Nous avons résilié votre carte pour protéger votre compte. Vous pouvez demander une carte de remplacement à tout moment ou <concierge-link>contacter Concierge</concierge-link> si vous pensez qu'il s'agit d'une fraude.",
+            goToCardDetails: 'Accéder aux détails de la carte',
         },
         unsupportedDevice: {
             unsupportedDevice: 'Appareil non pris en charge',
@@ -1392,9 +1400,9 @@ const translations: TranslationDeepObject<typeof en> = {
         efficiency: 'Efficacité',
         workflowEfficiency: 'Efficacité du flux de travail',
         averageProcessingTime: 'Délai moyen de traitement',
-        longestToSubmit: 'Le plus long à soumettre',
-        slowestToApprove: 'Plus lent à approuver',
-        mostTimeToPay: 'Délai de paiement le plus long',
+        longestToSubmit: 'Délai de soumission',
+        slowestToApprove: 'Délai d’approbation',
+        mostTimeToPay: 'Délai de paiement',
         share: 'Part de la part totale (%)',
         averageDays: 'Jours en moyenne',
         summary: {
@@ -1521,7 +1529,16 @@ const translations: TranslationDeepObject<typeof en> = {
             setUp: 'Configurer',
             create: 'Créer',
             lessThanHours: (formattedHours: string) => `<${formattedHours} heures`,
+            lessThanDays: (formattedDays: string) => `<${formattedDays} jour`,
         },
+        sortOrder: {slowest: 'Le plus lent', fastest: 'Le plus rapide'},
+        fullyAutomated: {
+            title: 'Entièrement automatisé',
+            submitted: 'Chaque note de frais de cette plage a été soumise par des règles ou par un agent IA.',
+            approved: 'Chaque note de frais de cette plage a été approuvée par des règles ou par un agent IA.',
+            paid: 'Chaque note de frais de cette plage a été payée automatiquement.',
+        },
+        topSubmitters: 'Principaux déclarants',
         noViolationData: 'Aucune donnée d’infraction pour cette période.',
         noSubmittersWithHistory: 'Aucun déclarant avec 3 mois d’activité.',
         noApproversWithHistory: 'Aucun approbateur avec 3 mois d’activité.',
@@ -3330,6 +3347,9 @@ const translations: TranslationDeepObject<typeof en> = {
             plaidBrokenReconnect: 'Corrigez votre connexion Plaid pour un plafond de Carte Expensify plus précis',
             plaidConnectForLimit: 'Connectez Plaid pour une limite de Carte Expensify plus précise',
             connect: 'Connecter',
+            debitBlocked: 'Votre banque a bloqué les transactions de test vers ce compte',
+            insufficientFunds: 'Les transactions de test ont échoué en raison de fonds insuffisants',
+            validationFailedFallback: 'Votre banque a bloqué les transactions de test vers ce compte. <concierge-link>Contacter Concierge</concierge-link>',
         },
         linkPlaid: {
             title: 'Se connecter à Plaid',
@@ -3339,6 +3359,16 @@ const translations: TranslationDeepObject<typeof en> = {
             failureDescription: '<muted-text>Veuillez réessayer ou <concierge-link>contactez Concierge</concierge-link>.</muted-text>',
             wrongAccountHeading: 'Mauvais compte bancaire',
             wrongAccountDescription: 'Veuillez sélectionner le compte bancaire correspondant dans Plaid.',
+        },
+        fixBankAccount: {
+            title: 'Corriger le compte bancaire',
+            debitBlockedBody:
+                'Votre banque a bloqué les transactions de test vers ce compte.<br/><br/>Veuillez leur demander d’ajouter les identifiants ACH d’Expensify à leur liste blanche :<bullet-list><bullet-item>1270239450</bullet-item><bullet-item>2270239450</bullet-item><bullet-item>4270239450</bullet-item></bullet-list>Puis, renvoyez les transactions de test ci-dessous.',
+            insufficientFundsBody: 'Les transactions de test ont échoué en raison de fonds insuffisants. Une fois que des fonds seront disponibles, utilisez le bouton ci-dessous.',
+            resendButton: 'Renvoyer les transactions',
+            successTitle: 'Transactions envoyées !',
+            successBody: 'Vérifiez votre compte bancaire dans un délai de 1 à 2 jours ouvrables.',
+            successButton: 'Compris',
         },
         wiseOnboarding: {
             confirmationTitle: 'Vérifions que tout est correct',
@@ -3638,6 +3668,8 @@ const translations: TranslationDeepObject<typeof en> = {
                 subtitle:
                     'Notre partenaire de paiement a besoin de votre autorisation pour débiter ce compte bancaire lorsque vous effectuez des remboursements internationaux. Cela ne devrait prendre qu’une minute.',
                 authorizationFailed: 'Nous n’avons pas pu confirmer l’autorisation pour ce compte bancaire. Veuillez réessayer.',
+                redirectingHeading: 'Encore une étape',
+                redirectingDescription: 'Ensuite, vous autoriserez notre partenaire de paiement à débiter ce compte bancaire lorsque vous paierez des remboursements internationaux.',
             },
         },
         wiseSetupRow: {
@@ -10755,6 +10787,19 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
             },
             syncExpensifyCardSettlements: 'Synchroniser les règlements de Carte Expensify',
             settlementAccount: {label: 'Compte de règlement de la Carte Expensify', description: 'Choisissez votre compte de règlement et nous créerons le paiement dans Campfire.'},
+            settlementStream: {
+                sync: (currency: string) => `Synchroniser les règlements de Carte Expensify en ${currency}`,
+                description: (currency: string) => `Nous créerons chaque règlement en ${currency} dans Campfire sous forme d’écriture de journal entre les deux comptes ci-dessous.`,
+                selectAccountsFirst: 'Sélectionnez les deux comptes pour activer cette option.',
+                bankAccount: {
+                    label: (currency: string) => `Compte de règlement en ${currency}`,
+                    description: (currency: string) => `Choisissez le compte bancaire en ${currency} à partir duquel les règlements de votre Carte Expensify sont payés.`,
+                },
+                cardAccount: {
+                    label: (currency: string) => `Compte de la Carte Expensify en ${currency}`,
+                    description: (currency: string) => `Choisissez le compte en ${currency} qui suit le solde de votre Carte Expensify dans Campfire.`,
+                },
+            },
             syncTravelBillingSettlements: 'Synchroniser les règlements de facturation de voyage consolidés',
             travelBillingSettlementAccount: {
                 label: 'Compte de règlement de facturation de voyage consolidée',
@@ -12656,10 +12701,12 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
                     automaticActionTwo: 'paramètres comptables',
                     manual: (label: string) => `a marqué cette note de frais comme exportée manuellement vers ${label}.`,
                     automaticActionThree: 'et a créé avec succès un enregistrement pour',
+                    automaticActionThreeExistingRecord: 'et a trouvé l’enregistrement existant pour',
                     reimburseableLink: 'dépenses personnelles',
                     nonReimbursableLink: 'Dépenses de carte d’entreprise',
                     pending: (label: string) => `a commencé à exporter cette note de frais vers ${label}...`,
                     travelCardLink: 'dépenses par carte de voyage',
+                    viewBill: 'Afficher la facture à payer',
                 },
                 integrationsMessage: (errorMessage: string, label: string, linkText?: string, linkURL?: string) =>
                     `échec de l’exportation de cette note de frais vers ${label} (« ${errorMessage}${linkText ? `<a href="${linkURL}">${linkText}</a>` : ''} »)`,
@@ -14009,6 +14056,7 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
             completeHrSetup: 'Terminer la configuration RH',
             theresAProblemWithAnHRConnection: 'Un problème est survenu avec une connexion RH',
             theresAProblemWithYourAgent: 'Il y a un problème avec votre/vos agent(s)',
+            aBankAccountFailedValidation: 'Un compte bancaire n’a pas réussi la validation',
             theresAProblemWithAGmailConnection: 'Un problème est survenu avec une connexion Gmail',
         },
     },
@@ -14252,6 +14300,8 @@ Voici un *reçu test* pour vous montrer comment ça fonctionne :`,
             title: 'Administrateurs',
             findAdmin: 'Trouver un administrateur',
             primaryContact: 'Contact principal',
+            primaryContactDescription: ({domainName, billPayAddress}: {domainName: string; billPayAddress: string}) =>
+                `Le contact principal est le point de contact principal pour ${domainName} et recevra les factures envoyées à l’adresse de paiement des factures de ce domaine ${billPayAddress}`,
             addPrimaryContact: 'Ajouter un contact principal',
             setPrimaryContactError: 'Impossible de définir le contact principal. Veuillez réessayer plus tard.',
             consolidatedDomainBilling: 'Facturation de domaine consolidée',

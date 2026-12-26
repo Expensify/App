@@ -1,6 +1,7 @@
 import type {ExtendedTargetedEvent} from '@components/SelectionList/ListItem/types';
 
 import useCopySelectionEvent from '@hooks/useCopySelectionEvent';
+import usePrevious from '@hooks/usePrevious';
 
 import {NO_PINNED_COLUMNS} from '@libs/SearchPinnedColumnsUtils';
 
@@ -8,7 +9,7 @@ import CONST from '@src/CONST';
 
 import type {NativeSyntheticEvent} from 'react-native';
 
-import React from 'react';
+import React, {useLayoutEffect} from 'react';
 
 import type {SearchListItem} from './SearchList/ListItem/types';
 import type {CommonSearchViewProps, TransactionViewExtras} from './searchViewProps';
@@ -26,6 +27,9 @@ type ExpenseFlatSearchViewProps = CommonSearchViewProps &
     TransactionViewExtras & {
         /** Shown left-pinned columns. Only views whose rows can hold pins get them, so a new two-axis view doesn't hold pins by accident. */
         leftPinnedColumns?: SearchColumnType[];
+
+        /** Hash of the snapshot whose rows are currently displayed. */
+        resultsHash: number;
     };
 
 const keyExtractor = (item: SearchListItem, index: number) => item.keyForList ?? `${index}`;
@@ -46,6 +50,7 @@ const isRowDeleted = (item: SearchListItem) => item.pendingAction === CONST.RED_
  */
 function ExpenseFlatSearchView({
     queryJSON,
+    resultsHash,
     data,
     columns,
     canSelectMultiple,
@@ -93,6 +98,16 @@ function ExpenseFlatSearchView({
         handleSelectRow,
         scrollToListIndex,
     } = useSearchListViewState({data, isMobileSelectionModeEnabled, onSelectRow, shouldPreventLongPressRow: false});
+
+    const previousHash = usePrevious(queryJSON.hash);
+    const previousResultsHash = usePrevious(resultsHash);
+    useLayoutEffect(() => {
+        if (previousHash === queryJSON.hash && previousResultsHash === resultsHash) {
+            return;
+        }
+        // A reused list keeps its old offset, which could trigger page two as soon as the sorted first page arrives.
+        listRef.current?.scrollToOffset({offset: 0, animated: false});
+    }, [listRef, previousHash, previousResultsHash, queryJSON.hash, resultsHash]);
 
     // Flat lists have no group children to skip, so visibility is computed straight off the rendered rows.
     const isItemVisible = (item: SearchListItem) => !isRowDeleted(item) || isOffline;
@@ -176,6 +191,7 @@ function ExpenseFlatSearchView({
                 <BaseSearchList
                     selectionTopBar={selectionTopBar}
                     data={data}
+                    resultsHash={resultsHash}
                     renderItem={renderItem}
                     onSelectRow={handleSelectRow}
                     keyExtractor={keyExtractor}

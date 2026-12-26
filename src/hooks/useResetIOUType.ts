@@ -15,7 +15,7 @@ import type {OnyxEntry} from 'react-native-onyx';
 import {useFocusEffect} from '@react-navigation/native';
 import {hasOnlyPersonalPoliciesSelector} from '@selectors/Policy';
 import {validTransactionDraftIDsSelector} from '@selectors/TransactionDraft';
-import {useRef} from 'react';
+import {useRef, useState} from 'react';
 import {Keyboard} from 'react-native';
 
 import useDefaultParticipants from './useDefaultParticipants';
@@ -45,6 +45,12 @@ type UseResetIOUTypeParams = {
 
     /** Whether this is a track distance expense */
     isTrackDistanceExpense?: boolean;
+
+    /** Sets the form's IOU type back to the one the flow started with, once a tab switch rebuilds the draft */
+    onIOUTypeReset?: (iouType: IOUType) => void;
+
+    /** Whether the tab of a request type is offered for an IOU type. Every tab is, when left out. */
+    isTabOfferedForIOUType?: (requestType: IOURequestType, iouType: IOUType) => boolean;
 };
 
 /**
@@ -59,7 +65,17 @@ function useResetIOUType({
     iouType,
     policy,
     isTrackDistanceExpense = false,
+    onIOUTypeReset,
+    isTabOfferedForIOUType,
 }: UseResetIOUTypeParams): (newIOUType: IOURequestType) => void {
+    // The Report and To rows change the form's IOU type with the destination they pick, e.g. a workspace report picked
+    // from the self DM turns a track expense into a regular one. The page can stay mounted while another flow opens it
+    // with a new report, so the starting type is taken again for each report.
+    const [startedFlow, setStartedFlow] = useState({reportID, iouType});
+    if (startedFlow.reportID !== reportID) {
+        setStartedFlow({reportID, iouType});
+    }
+    const initialIOUType = startedFlow.reportID === reportID ? startedFlow.iouType : iouType;
     const [parentReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${report?.parentReportID}`);
     const [hasOnlyPersonalPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: hasOnlyPersonalPoliciesSelector});
     const [lastSelectedDistanceRates] = useOnyx(ONYXKEYS.NVP_LAST_SELECTED_DISTANCE_RATES);
@@ -76,10 +92,12 @@ function useResetIOUType({
     // Derive participants from the current report (or the global-create fallback) so the freshly-rebuilt transaction
     // already includes them. This prevents the embedded confirmation's auto-assign useEffect from re-firing on every
     // cleanup and dragging back unrelated draft state (receipt, billable, etc.).
+    // They are resolved for the IOU type the flow started with: a track expense always defaults to the self DM, so the
+    // type left by Report > None would keep every tab there.
     const {participants: resolvedDefaultParticipants, defaultPolicy} = useDefaultParticipants({
         sourceReport: report,
         transaction,
-        iouType,
+        iouType: initialIOUType,
     });
     const defaultParticipants = resolvedDefaultParticipants.length > 0 ? resolvedDefaultParticipants : undefined;
 
@@ -116,6 +134,13 @@ function useResetIOUType({
             draftTransactionIDs,
             defaultParticipants: isSelfDMDefault ? undefined : defaultParticipants,
         });
+
+        // The draft is rebuilt for the chat the flow started in, which drops a destination picked in the Report or To
+        // row, so the IOU type that pick set goes too. A self DM default is left to the confirmation's auto-assign effect,
+        // and a tab only the picked type offers keeps that type, or it would be removed as it opens.
+        if (initialIOUType && iouType !== initialIOUType && !isSelfDMDefault && (isTabOfferedForIOUType?.(newIOUType, initialIOUType) ?? true)) {
+            onIOUTypeReset?.(initialIOUType);
+        }
 
         // Set the transaction reportID early for global-create flows with resolved default
         // participants. This ensures destinationReportID is defined from the confirmation's

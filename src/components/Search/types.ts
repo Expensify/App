@@ -271,11 +271,19 @@ type SearchQueryContextValue = {
     currentDefaultSearchQueryFilterKeys: Set<QueryFilterKey>;
     suggestedSearches: Partial<Record<SearchKey, SearchTypeMenuItem>>;
     shouldResetSearchQuery: boolean;
+    isWaitingForCardFeedData?: boolean;
+    /** Keeps the Search header visible while the query waits for a default feed before it can run. */
+    pendingCardSearchQueryJSON?: SearchQueryJSON;
 };
 
 type SearchQueryActionsValue = {
     setShouldResetSearchQuery: (shouldReset: boolean) => void;
     getSearchKeyForQuery: (queryJSON: SearchQueryJSON | undefined) => SearchKey | undefined;
+    /**
+     * Lets event handlers read the current search key without re-rendering the component when it changes.
+     * Call only from event handlers, as a value read during render can be stale. Use `useSearchQueryContext().currentSearchKey` when rendering.
+     */
+    getCurrentSearchKey: () => SearchKey | undefined;
 };
 
 type SearchResultsContextValue = {

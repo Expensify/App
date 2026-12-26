@@ -70,7 +70,7 @@ function usePayViaABA() {
 
         // We can say who's missing a bank account for single reports only
         const submitterAccountID = reports.length === 1 ? reports.at(0)?.ownerAccountID : undefined;
-        const name = getDisplayNameForParticipant({accountID: submitterAccountID, shouldFallbackToHidden: false, formatPhoneNumber});
+        const name = getDisplayNameForParticipant({accountID: submitterAccountID, shouldFallbackToHidden: false, formatPhoneNumber, hiddenTranslation: translate('common.hidden')});
         return name ? translate('iou.missingABADepositAccount', {name}) : translate('iou.submittersMissingABADepositAccount');
     };
 

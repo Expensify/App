@@ -16,6 +16,7 @@ import {isChatRoom, isGroupChat, isInvoiceReport, isSettled, temporary_getMoneyR
 import {hasReceipt as hasReceiptTransactionUtils} from '@libs/TransactionUtils';
 
 import ONYXKEYS from '@src/ONYXKEYS';
+import type {WebDragEvent} from '@src/types/utils/PlatformTypes';
 
 import type {PropsWithChildren} from 'react';
 
@@ -30,12 +31,12 @@ type RichDropZoneProps = {
     reportID: string;
     shouldAddOrReplaceReceipt: boolean;
     transactionID: string | undefined;
-    onAttachmentDrop: (dragEvent: DragEvent) => void;
-    onReceiptDrop: (dragEvent: DragEvent) => void;
+    onAttachmentDrop: (dragEvent: WebDragEvent) => void;
+    onReceiptDrop: (dragEvent: WebDragEvent) => void;
     children: React.ReactNode;
 };
 
-function SimpleDropZone({onAttachmentDrop, children}: {onAttachmentDrop: (dragEvent: DragEvent) => void; children: React.ReactNode}) {
+function SimpleDropZone({onAttachmentDrop, children}: {onAttachmentDrop: (dragEvent: WebDragEvent) => void; children: React.ReactNode}) {
     const styles = useThemeStyles();
     const theme = useTheme();
     const {translate} = useLocalize();
@@ -126,7 +127,7 @@ function ComposerDropZone({children}: PropsWithChildren) {
         transactionID,
     });
 
-    const onAttachmentDrop = (dragEvent: DragEvent) => pickAttachments({dragEvent});
+    const onAttachmentDrop = (dragEvent: WebDragEvent) => pickAttachments({dragEvent});
 
     if (isChatRoom(report) || isGroupChat(report) || isInvoiceReport(report)) {
         return (
