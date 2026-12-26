@@ -6,7 +6,15 @@ import {useSearchSelectionActions} from '@components/Search/SearchContext';
 import type {SearchQueryJSON, SelectedReports, SelectedTransactions} from '@components/Search/types';
 
 import {unapproveExpenseReport} from '@libs/actions/IOU/ReportWorkflow';
-import {getPolicyFromSearchSnapshot, getReportActionsFromSearchSnapshot, getReportFromSearchSnapshot, getSearchUnapproveOnyxData, queueBulkUnapproveReports} from '@libs/actions/Search';
+import {
+    getPolicyFromSearchSnapshot,
+    getReportActionsFromSearchSnapshot,
+    getReportFromSearchSnapshot,
+    getSearchUnapproveOnyxData,
+    queueBulkUnapproveReports,
+    queueBulkUnapproveSelectedReports,
+} from '@libs/actions/Search';
+import {isBillReport} from '@libs/BillUtils';
 import Log from '@libs/Log';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
 import {hasAccountingConnections} from '@libs/PolicyUtils';
@@ -30,6 +38,7 @@ import useConfirmModal from './useConfirmModal';
 import {useCurrencyListActions} from './useCurrencyList';
 import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
 import useLocalize from './useLocalize';
+import useNetwork from './useNetwork';
 import useOnyx from './useOnyx';
 import usePaymentContext from './usePaymentContext';
 import usePermissions from './usePermissions';
@@ -50,7 +59,8 @@ type UseBulkUnapproveActionParams = {
 
 /**
  * Unapprove bulk action for Search. Decides which selected reports the user can unapprove and unapproves them,
- * one request per loaded report or one backend job for every report matching the search when "Select all" is checked.
+ * in one request for the selected reports or for every report matching the search when "Select all" is checked. A single
+ * report, a bill, or a report unapproved offline gets its own request, so it changes right away.
  */
 function useBulkUnapproveAction({
     queryJSON,
@@ -65,6 +75,7 @@ function useBulkUnapproveAction({
     policies,
 }: UseBulkUnapproveActionParams) {
     const {translate} = useLocalize();
+    const {isOffline} = useNetwork();
     const {isDelegateAccessRestricted} = useDelegateNoAccessState();
     const {showDelegateNoAccessModal} = useDelegateNoAccessActions();
     const {isAccountLocked} = useLockedAccountState();
@@ -139,6 +150,15 @@ function useBulkUnapproveAction({
                 return;
             }
             queueBulkUnapproveReports(serializeQueryJSONForBackend(allMatchingQuery));
+            playSound(SOUNDS.SUCCESS);
+            clearSelectedTransactions();
+            return;
+        }
+
+        // The backend's bulk unapprove doesn't cover bills, and its status modal can't finish offline, so those selections are unapproved report by report.
+        const hasSelectedBill = uniqueReportIDs.some((reportID) => isBillReport(getReportFromSearchSnapshot(reportID, searchData, allReports)));
+        if (uniqueReportIDs.length > 1 && !hasSelectedBill && !isOffline) {
+            queueBulkUnapproveSelectedReports(uniqueReportIDs);
             playSound(SOUNDS.SUCCESS);
             clearSelectedTransactions();
             return;
