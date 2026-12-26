@@ -35,7 +35,6 @@ function ReportSearchHeader({report, style, transactions, avatarBorderColor, isT
 
     return (
         <View
-            dataSet={{dragArea: false}}
             style={[style, styles.reportSearchHeaderBar]}
             testID="ReportSearchHeader"
         >

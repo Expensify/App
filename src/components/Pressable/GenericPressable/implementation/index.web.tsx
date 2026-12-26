@@ -68,7 +68,6 @@ function WebGenericPressable({focusable = true, ref, sentryLabel, 'aria-busy': e
             // and shorten interaction selectors. See patches/sentry-core/ before removing or renaming it.
             dataSet={{
                 tag: 'pressable',
-                ...(props.noDragArea && {dragArea: false}),
                 ...(sentryLabel && {sentryLabel}),
                 ...props.dataSet,
             }}
