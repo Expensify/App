@@ -1417,6 +1417,7 @@ function duplicateReport({
             isASAPSubmitBetaEnabled,
             currentUserAccountIDParam: currentUserAccountID,
             currentUserEmailParam: currentUserLogin,
+            currentUserPersonalDetails: ownerPersonalDetails,
             transactionViolations: transactionViolations ?? {},
             quickAction,
             policyRecentlyUsedCurrencies,
