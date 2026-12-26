@@ -6,14 +6,12 @@ import type {OnyxDerivedValueConfig} from './types';
 
 import approvalRulesByPolicyIDConfig from './configs/approvalRulesByPolicyID';
 import hasSentInvoiceReportConfig from './configs/hasSentInvoiceReport';
-import sortedReportActionsConfig from './configs/sortedReportActions';
 
 /**
  * Global map of derived configs.
  * This object holds our derived value configurations.
  */
 const ONYX_DERIVED_VALUES = {
-    [ONYXKEYS.DERIVED.RAM_ONLY_SORTED_REPORT_ACTIONS]: sortedReportActionsConfig,
     [ONYXKEYS.DERIVED.HAS_SENT_INVOICE_REPORT]: hasSentInvoiceReportConfig,
     [ONYXKEYS.DERIVED.RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID]: approvalRulesByPolicyIDConfig,
 } as const satisfies {

@@ -1,7 +1,8 @@
 /* eslint-disable @typescript-eslint/naming-convention */
-import {act} from '@testing-library/react-native';
+import {act, renderHook} from '@testing-library/react-native';
 
 import type {PrivateIsArchivedMap} from '@hooks/usePrivateIsArchivedMap';
+import useSortedReportActionsData from '@hooks/useSortedReportActionsData';
 
 import {getMovedReportID} from '@libs/ModifiedExpenseMessage';
 import {clearFilteredOptionListCache, createFilteredOptionList, getSearchOptions} from '@libs/OptionsListUtils';
@@ -22,7 +23,6 @@ import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 import Onyx from 'react-native-onyx';
 
 import createRandomPolicy from '../utils/collections/policies';
-import getOnyxValue from '../utils/getOnyxValue';
 import readReportAttributes from '../utils/readReportAttributes';
 import {convertToDisplayString, convertToDisplayStringWithoutCurrency, formatPhoneNumber, localeCompare, translateLocal} from '../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
@@ -324,7 +324,7 @@ async function computeBothSurfaces({
         await waitForBatchedUpdatesWithAct();
     }
 
-    const sortedData = await getOnyxValue(ONYXKEYS.DERIVED.RAM_ONLY_SORTED_REPORT_ACTIONS);
+    const sortedData = renderHook(() => useSortedReportActionsData()).result.current;
     const reportAttributesValue = await readReportAttributes();
     const reportAttributesDerived = reportAttributesValue?.reports;
 
