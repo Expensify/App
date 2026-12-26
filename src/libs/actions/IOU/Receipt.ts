@@ -108,6 +108,7 @@ function detachReceipt({
             key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`,
             value: {
                 receipt: null,
+                errorFields: {scan: null},
                 pendingFields: {
                     receipt: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
                 },
@@ -120,6 +121,7 @@ function detachReceipt({
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`,
             value: {
+                errorFields: {scan: null},
                 pendingFields: {
                     receipt: null,
                 },
@@ -135,6 +137,7 @@ function detachReceipt({
             value: {
                 receipt: transaction?.receipt ?? null,
                 errors: getMicroSecondOnyxErrorWithTranslationKey('iou.error.receiptDeleteFailureError'),
+                errorFields: {scan: transaction?.errorFields?.scan ?? null},
                 pendingFields: {
                     receipt: null,
                 },
@@ -335,7 +338,12 @@ function inheritOriginalRollback(
         if (!isRecord(originalValue) || !('receipt' in originalValue) || !isRecord(update.value)) {
             return update;
         }
-        const transactionUpdate: AnyOnyxUpdate = {...update, value: {...update.value, receipt: originalValue.receipt}};
+
+        const originalScan = isRecord(originalValue.errorFields) ? originalValue.errorFields.scan : undefined;
+        const transactionUpdate: AnyOnyxUpdate = {
+            ...update,
+            value: {...update.value, receipt: originalValue.receipt, ...(originalScan ? {errorFields: {scan: originalScan}} : {})},
+        };
         return transactionUpdate;
     });
 
@@ -464,6 +472,7 @@ function replaceReceipt({
                     receipt: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
                 },
                 errors: null,
+                ...(isSameReceiptOnServer ? {} : {errorFields: {scan: null}}),
             },
         },
     ];
@@ -473,6 +482,7 @@ function replaceReceipt({
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`,
             value: {
+                ...(isSameReceiptOnServer ? {} : {errorFields: {scan: null}}),
                 pendingFields: {
                     receipt: null,
                 },
@@ -487,6 +497,7 @@ function replaceReceipt({
             value: {
                 receipt: !isEmptyObject(oldReceipt) ? oldReceipt : null,
                 errors: getReceiptError(receiptOptimistic, file.name, undefined, undefined, CONST.IOU.ACTION_PARAMS.REPLACE_RECEIPT, retryParams),
+                ...(isSameReceiptOnServer ? {} : {errorFields: {scan: transaction?.errorFields?.scan ?? null}}),
                 pendingFields: {
                     receipt: null,
                 },
