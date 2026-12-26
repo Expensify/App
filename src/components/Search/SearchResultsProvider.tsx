@@ -63,7 +63,7 @@ function SearchResultsProvider({children}: SearchResultsProviderProps) {
         const searchInfo: SearchResultsInfo = {
             ...(snapshotSearchResults?.search ?? defaultSearchInfo),
             count: liveTodoData?.metadata.count ?? 0,
-            total: liveTodoData?.metadata.total ?? 0,
+            total: liveTodoData?.metadata.total,
             currency: liveTodoData?.metadata.currency,
             reportCount: liveTodoData?.metadata.reportCount,
         };

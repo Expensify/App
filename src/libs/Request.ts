@@ -35,7 +35,7 @@ function getSentRequestState(request: WeakKey): SentRequestState | undefined {
 function makeXHR<TKey extends OnyxKey>(request: Request<TKey>): Promise<Response<TKey> | void> {
     return hasReadRequiredDataFromStorage().then((): Promise<Response<TKey> | void> => {
         // Add the session only once storage has it, otherwise the first request of a launch goes without one
-        const finalParameters = enhanceParameters(request.command, request?.data ?? {});
+        const finalParameters = enhanceParameters(request.command, request?.data ?? {}, request.initiatedOffline);
         sentRequestStateByRequest.set(request, {
             authToken: typeof finalParameters.authToken === 'string' ? finalParameters.authToken : null,
             authTokenType: getAuthTokenType(),

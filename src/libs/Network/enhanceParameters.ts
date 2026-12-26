@@ -1,7 +1,8 @@
-import {AUTHENTICATION_COMMAND, SIDE_EFFECT_REQUEST_COMMANDS} from '@libs/API/types';
+import {AUTHENTICATION_COMMAND, SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import * as Environment from '@libs/Environment/Environment';
 import getPlatform from '@libs/getPlatform';
 import Log from '@libs/Log';
+import {hasEmptyTransactionCache} from '@libs/ReportTransactions';
 
 import CONFIG from '@src/CONFIG';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -24,6 +25,15 @@ Onyx.connectWithoutView({
         } else {
             lastUpdateIDAppliedToClient = -1;
         }
+    },
+});
+
+// Dispatch runs outside React. Keep all expenses until Onyx confirms this is the first load.
+let hasLoadedApp = true;
+Onyx.connectWithoutView({
+    key: ONYXKEYS.HAS_LOADED_APP,
+    callback: (value) => {
+        hasLoadedApp = !!value;
     },
 });
 
@@ -77,7 +87,7 @@ function getBaseRequestParameters(email?: unknown) {
 /**
  * Adds default values to our request data
  */
-export default function enhanceParameters(command: string, parameters: Record<string, unknown>): Record<string, unknown> {
+export default function enhanceParameters(command: string, parameters: Record<string, unknown>, initiatedOffline = false): Record<string, unknown> {
     const finalParameters: Record<string, unknown> = {...parameters, ...getBaseRequestParameters(parameters.email)};
 
     if (isAuthTokenRequired(command) && !parameters.authToken) {
@@ -93,6 +103,11 @@ export default function enhanceParameters(command: string, parameters: Record<st
             });
         }
         finalParameters.authToken = authToken ?? null;
+    }
+
+    // OpenApp replaces the transaction collection. Recheck at dispatch so a retry preserves newly cached expenses.
+    if (command === WRITE_COMMANDS.OPEN_APP && !initiatedOffline && !hasLoadedApp && lastUpdateIDAppliedToClient <= 0 && hasEmptyTransactionCache()) {
+        finalParameters.canDeferPaymentTransactions = true;
     }
 
     finalParameters.clientUpdateID = lastUpdateIDAppliedToClient;

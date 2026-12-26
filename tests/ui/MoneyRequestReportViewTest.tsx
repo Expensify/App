@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-unsafe-type-assertion */
 import {act, render, screen} from '@testing-library/react-native';
 
+import FullPageOfflineBlockingView from '@components/BlockingViews/FullPageOfflineBlockingView';
 import MoneyRequestReportActionsList from '@components/MoneyRequestReportView/MoneyRequestReportActionsList';
 import MoneyRequestReportView from '@components/MoneyRequestReportView/MoneyRequestReportView';
 import OneTransactionThreadCommentRedirectHandler from '@components/MoneyRequestReportView/OneTransactionThreadCommentRedirectHandler';
@@ -37,6 +38,7 @@ import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct'
 const REPORT_ID = '777';
 
 jest.mock('@hooks/useNetwork', () => jest.fn());
+jest.mock('@components/BlockingViews/FullPageOfflineBlockingView', () => jest.fn(() => null));
 jest.mock('@hooks/useOnyx', () => jest.fn());
 jest.mock('@hooks/useResponsiveLayout', () => jest.fn());
 jest.mock('@hooks/usePaginatedReportActions', () => jest.fn());
@@ -141,11 +143,11 @@ const mockReportActions: OnyxTypes.ReportAction[] = [
     },
 ];
 
-const renderMoneyRequestReportView = (onLayout: (event: LayoutChangeEvent) => void) =>
+const renderMoneyRequestReportView = (onLayout: (event: LayoutChangeEvent) => void, report = mockReport) =>
     render(
         <MoneyRequestReportView
-            report={mockReport}
-            reportIDFromRoute={mockReport.reportID}
+            report={report}
+            reportIDFromRoute={report.reportID}
             reportLoadingState={mockReportLoadingState}
             shouldDisplayReportFooter={false}
             backToRoute={undefined}
@@ -199,6 +201,32 @@ describe('MoneyRequestReportView', () => {
     afterEach(async () => {
         await waitForBatchedUpdatesWithAct();
         await Onyx.clear();
+    });
+
+    it('hides partial expense rows and preserves their highlights while offline', () => {
+        jest.useFakeTimers();
+        try {
+            // Given one newly flagged expense out of two while offline
+            mockUseNetwork.mockReturnValue({isOffline: true});
+            const transaction = {transactionID: '1', reportID: REPORT_ID, amount: 100, currency: CONST.CURRENCY.USD, created: '2024-01-01', merchant: 'Cafe'};
+            const flagKey = buildPendingNewTransactionFlagKey(transaction.transactionID, Date.now());
+            const flags = pendingNewTransactionsSelector({pendingNewTransactionIDs: {[flagKey]: true}});
+            mockUseOnyx.mockImplementation((key) => [key === `${ONYXKEYS.COLLECTION.REPORT_METADATA}${REPORT_ID}` ? flags : undefined, {status: 'loaded'}]);
+            mockUseReportTransactionsCollection.mockReturnValue({[`${ONYXKEYS.COLLECTION.TRANSACTION}1`]: transaction});
+            jest.spyOn(MoneyRequestReportUtils, 'getAllNonDeletedTransactions').mockReturnValue([transaction]);
+            jest.spyOn(MoneyRequestReportUtils, 'shouldDisplayReportTableView').mockReturnValue(true);
+
+            // When the report stays open past the usual highlight timeout
+            renderMoneyRequestReportView(jest.fn(), {...mockReport, hasDeferredTransactions: true, transactionCount: 2});
+            act(() => jest.advanceTimersByTime(CONST.PENDING_TRANSACTION_DELETION_DELAY));
+
+            // Then the offline message replaces the table and the unseen row keeps its highlight
+            expect(FullPageOfflineBlockingView).toHaveBeenCalled();
+            expect(mockMoneyRequestReportActionsList).not.toHaveBeenCalled();
+            expect(deletePendingNewTransactionFlags).not.toHaveBeenCalled();
+        } finally {
+            jest.useRealTimers();
+        }
     });
 
     it('passes report pending state to transaction readiness', () => {

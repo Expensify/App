@@ -1073,6 +1073,34 @@ describe('TodosUtils export bucket', () => {
             expect(exportedReportIDs).toEqual([]);
         });
 
+        it('keeps a mixed report in Pay and out of cash-basis Export until and after OpenReport loads its expenses', () => {
+            // Given an approved report with both reimbursable and card spend
+            const policy = createExportPolicy();
+            const cashPolicy = createMock<Policy>({
+                ...policy,
+                ownerAccountID: CURRENT_USER_ACCOUNT_ID,
+                reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES,
+                connections: {
+                    [CONST.POLICY.CONNECTIONS.NAME.QBO]: {
+                        ...policy.connections?.quickbooksOnline,
+                        config: {...policy.connections?.quickbooksOnline?.config, accountingMethod: COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH},
+                    },
+                },
+            });
+            const report = {...createApprovedReport(), hasDeferredTransactions: true, transactionCount: 2, total: -300, reimbursableTotal: -100, nonReimbursableTotal: -200};
+            const card = createMockTransaction('card', EXPORT_REPORT_ID, {amount: -200, reimbursable: false});
+            const cash = createMockTransaction('cash', EXPORT_REPORT_ID, {amount: -100});
+
+            // When OpenApp sends only totals, an update delivers one card expense, then OpenReport returns both
+            for (const expenses of [[], [card], [card, cash]]) {
+                const result = createTodosReportsAndTransactions({...buildParams(cashPolicy, report), allTransactions: toTransactionsCollection(expenses)});
+
+                // Then the partial list never makes the report look card-only
+                expect(result.reportsToPay).toEqual([report]);
+                expect(result.reportsToExport).toEqual([]);
+            }
+        });
+
         it('excludes an approved report on a cash-basis connection until it is paid', () => {
             // Given the current user is the exporter on a cash-basis QBO connection
             const policy = createExportPolicy();
