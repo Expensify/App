@@ -536,6 +536,24 @@ describe('AmountSubmission', () => {
             expect(mockRequestMoney).toHaveBeenCalledWith(expect.objectContaining({currentUserPersonalDetails}));
         });
 
+        it('requests the skip-confirm expense with the RNVP collection', () => {
+            // Given an RNVP collection in the submit args
+            // eslint-disable-next-line @typescript-eslint/naming-convention
+            const allReportNVPs = {[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}1`]: {private_isArchived: ''}};
+
+            // When a skip-confirm expense is submitted for another person
+            submitAmount(
+                buildBaseArgs({
+                    iouType: CONST.IOU.TYPE.SUBMIT,
+                    shouldSkipConfirmation: true,
+                    allReportNVPs,
+                }),
+            );
+
+            // Then the expense is requested with that collection, so requestMoney doesn't have to read the RNVPs from the Onyx cache
+            expect(mockRequestMoney).toHaveBeenCalledWith(expect.objectContaining({allReportNameValuePairs: allReportNVPs}));
+        });
+
         it('calls requestMoney on non-edit + skip-confirm + REQUEST', () => {
             submitAmount(
                 buildBaseArgs({

@@ -374,6 +374,7 @@ function submitSkipConfirmationExpense(args: SubmitAmountArgs, ctx: SubmitAmount
         formatPhoneNumber,
         getCurrencyDecimals,
         rules,
+        allReportNVPs,
     } = args;
     const {currentUserAccountID, currentUserEmail, existingTransactionID, isASAPSubmitBetaEnabled, newAmount: backendAmount} = ctx;
 
@@ -470,6 +471,7 @@ function submitSkipConfirmationExpense(args: SubmitAmountArgs, ctx: SubmitAmount
                 // Only used for the optimistic manager and next approver of a workspace expense report, which this skip-confirmation flow never targets (it excludes policy expense chats).
                 personalDetailsByLogins: undefined,
                 currentUserPersonalDetails,
+                allReportNameValuePairs: allReportNVPs,
             });
         }
         cleanupAfterSkipConfirmSubmit(overrides.shouldHandleNavigation, {

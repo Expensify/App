@@ -470,7 +470,7 @@ function MoneyRequestReceiptView({
         const personalDetailsByLogins = getPersonalDetailsByLogin();
         try {
             const conciergeChat = await Onyx.get(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
-            await retryReceiptUpload({...receiptRetryContext, personalDetailsByLogins, conciergeChat}, () =>
+            await retryReceiptUpload({...receiptRetryContext, personalDetailsByLogins, conciergeChat, allReportNameValuePairs: reportNameValuePairs}, () =>
                 clearReceiptUploadError({
                     transactionID: transaction?.transactionID,
                     reportID: parentReportAction?.reportID ?? report?.reportID,

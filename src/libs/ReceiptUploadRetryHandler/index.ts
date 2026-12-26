@@ -27,7 +27,7 @@ const RETRY_FLOWS: Partial<Record<string, RetryFlow>> = {
             if (!payload) {
                 return false;
             }
-            requestMoney({...payload, isRetry: true, shouldPlaySound: false});
+            requestMoney({...payload, isRetry: true, shouldPlaySound: false, allReportNameValuePairs: context.allReportNameValuePairs});
             return true;
         },
     },
