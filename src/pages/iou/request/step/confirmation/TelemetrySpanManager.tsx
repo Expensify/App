@@ -1,11 +1,14 @@
-import {cancelSpan, endSpan, endSpanWithAttributes, getSpan, startSpan} from '@libs/telemetry/activeSpans';
+import {cancelSpan, endSpan, endSpanWithAttributes, getSpan, getSpanStartTime, startSpan} from '@libs/telemetry/activeSpans';
 
 import CONST from '@src/CONST';
 import type {IOURequestType, IOUType} from '@src/CONST';
 
 import type {Span} from '@sentry/core';
+import type {RefObject} from 'react';
 
 import {useEffect, useRef} from 'react';
+
+import getConfirmationMountPhaseAttributes from './getConfirmationMountPhaseAttributes';
 
 type TelemetrySpanManagerProps = {
     iouType: IOUType;
@@ -15,6 +18,12 @@ type TelemetrySpanManagerProps = {
 
     /** Whether the transaction has a receipt. Without one, the receipt-load span could never end. */
     hasReceipt: boolean;
+
+    /** When the confirmation page body first rendered, on the `performance.now()` clock */
+    renderStartedAt: number;
+
+    /** When React committed the first render, set by ConfirmationCommitMarker; undefined if the marker is not rendered */
+    committedAtRef: RefObject<number | undefined>;
 };
 
 /**
@@ -22,7 +31,7 @@ type TelemetrySpanManagerProps = {
  * On mount: ends the open/mount spans, starts list-ready and receipt-load spans.
  * On unmount: cancels any still-open child spans.
  */
-function TelemetrySpanManager({iouType, requestType, hasReceipt}: TelemetrySpanManagerProps) {
+function TelemetrySpanManager({iouType, requestType, hasReceipt, renderStartedAt, committedAtRef}: TelemetrySpanManagerProps) {
     // Parent of the receipt-load span. Kept in a ref because that span can only start once the
     // transaction has hydrated, which may happen after this mount effect already ended the parent.
     // Sentry preserves parent_span_id on an already-ended parent.
@@ -31,9 +40,16 @@ function TelemetrySpanManager({iouType, requestType, hasReceipt}: TelemetrySpanM
 
     useEffect(() => {
         endSpan(CONST.TELEMETRY.SPAN_OPEN_CREATE_EXPENSE);
+        const endedAt = performance.now();
         endSpanWithAttributes(CONST.TELEMETRY.SPAN_CONFIRMATION_MOUNT, {
             [CONST.TELEMETRY.ATTRIBUTE_IOU_TYPE]: iouType,
             [CONST.TELEMETRY.ATTRIBUTE_IOU_REQUEST_TYPE]: requestType,
+            ...getConfirmationMountPhaseAttributes({
+                mountStartedAt: getSpanStartTime(CONST.TELEMETRY.SPAN_CONFIRMATION_MOUNT),
+                renderStartedAt,
+                committedAt: committedAtRef.current,
+                endedAt,
+            }),
         });
 
         // Grab parent ref before ending it — children need it for parent_span_id linking
