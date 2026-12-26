@@ -236,6 +236,9 @@ type RequestMoneyInformation = {
 
     /** The current user, shown as the sender of the new expense in search results. Remove optional when all callers pass it. Tracked in https://github.com/Expensify/App/issues/108340 */
     currentUserPersonalDetails?: CurrentUserPersonalDetails;
+
+    /** All RNVPs, used to find the report to add the expense to and to recalculate its title when the title is a formula. Falls back to the module-level Onyx cache when omitted */
+    allReportNameValuePairs?: OnyxCollection<OnyxTypes.ReportNameValuePairs>;
 };
 
 type MoneyRequestInformationParams = {
