@@ -628,16 +628,17 @@ function clearNewRulePrompt() {
 }
 
 /**
- * @param title - Known title of the rule, for example from a selected suggestion. The list shows it right away instead
- * of the prompt, until the server returns its generated title.
+ * @param title - The title that the admin wrote. Without one, the server generates a title from the prompt, and the list
+ * shows the prompt until then.
  */
-function addPolicyAgentRule(policyID: string, agentRuleID: string, prompt: string, title?: string) {
+function addPolicyAgentRule(policyID: string, agentRuleID: string, prompt: string, title = '') {
     if (!policyID || !agentRuleID || !prompt) {
         Log.warn('Invalid params for addPolicyAgentRule', {policyID, agentRuleID, prompt});
         return;
     }
 
     const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${policyID}` as const;
+    const trimmedTitle = title.trim();
 
     const onyxData: OnyxData<typeof ONYXKEYS.COLLECTION.POLICY> = {
         optimisticData: [
@@ -651,7 +652,7 @@ function addPolicyAgentRule(policyID: string, agentRuleID: string, prompt: strin
                                 ruleID: agentRuleID,
                                 created: new Date().toISOString(),
                                 prompt,
-                                ...(title ? {title} : {}),
+                                ...(trimmedTitle ? {title: trimmedTitle, hasCustomTitle: true} : {}),
                                 pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
                             },
                         },
@@ -697,18 +698,35 @@ function addPolicyAgentRule(policyID: string, agentRuleID: string, prompt: strin
         policyID,
         agentRuleID,
         prompt,
+        ...(trimmedTitle ? {title: trimmedTitle} : {}),
     };
 
     API.write(WRITE_COMMANDS.ADD_POLICY_AGENT_RULE, parameters, onyxData);
 }
 
-function updatePolicyAgentRule(policyID: string, agentRuleID: string, prompt: string, previousPrompt: string, previousTitle?: string) {
+/**
+ * @param previousRule - The rule before the update. A failed request restores its values.
+ * @param title - The title that the admin wrote. Omit it when the admin did not change the title. An empty title makes the
+ * server generate a new title from the prompt.
+ */
+function updatePolicyAgentRule(policyID: string, agentRuleID: string, prompt: string, previousRule: Pick<AgentRule, 'prompt' | 'title' | 'hasCustomTitle'>, title?: string) {
     if (!policyID || !agentRuleID || !prompt) {
         Log.warn('Invalid params for updatePolicyAgentRule', {policyID, agentRuleID, prompt});
         return;
     }
 
     const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${policyID}` as const;
+    const trimmedTitle = title?.trim();
+
+    // The server keeps a title that an admin wrote when only the prompt changes. It generates a new title in the other cases.
+    const shouldGenerateTitle = trimmedTitle === '' || (trimmedTitle === undefined && prompt !== previousRule.prompt && !previousRule.hasCustomTitle);
+    let optimisticTitle: {title?: string | null; hasCustomTitle?: boolean | null} = {};
+    if (trimmedTitle) {
+        optimisticTitle = {title: trimmedTitle, hasCustomTitle: true};
+    } else if (shouldGenerateTitle) {
+        // Clear the stale title, so that the list shows the new prompt until the server returns the generated title
+        optimisticTitle = {title: null, hasCustomTitle: null};
+    }
 
     const onyxData: OnyxData<typeof ONYXKEYS.COLLECTION.POLICY> = {
         optimisticData: [
@@ -720,9 +738,7 @@ function updatePolicyAgentRule(policyID: string, agentRuleID: string, prompt: st
                         agentRules: {
                             [agentRuleID]: {
                                 prompt,
-                                // Clear the stale title so the list falls back to the new prompt until the server
-                                // returns the regenerated title.
-                                title: null,
+                                ...optimisticTitle,
                                 pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
                             },
                         },
@@ -754,8 +770,9 @@ function updatePolicyAgentRule(policyID: string, agentRuleID: string, prompt: st
                     rules: {
                         agentRules: {
                             [agentRuleID]: {
-                                prompt: previousPrompt,
-                                title: previousTitle ?? null,
+                                prompt: previousRule.prompt,
+                                title: previousRule.title ?? null,
+                                hasCustomTitle: previousRule.hasCustomTitle ?? null,
                                 pendingAction: null,
                                 errors: getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage'),
                             },
@@ -770,6 +787,7 @@ function updatePolicyAgentRule(policyID: string, agentRuleID: string, prompt: st
         policyID,
         agentRuleID,
         prompt,
+        ...(trimmedTitle !== undefined ? {title: trimmedTitle} : {}),
     };
 
     API.write(WRITE_COMMANDS.UPDATE_POLICY_AGENT_RULE, parameters, onyxData);

@@ -4542,8 +4542,11 @@ type AgentRule = {
     /** The Agent prompt (i.e. the rule defined with natural language) */
     prompt: string;
 
-    /** Short one-line summary generated server-side from the prompt */
+    /** Short one-line summary, written by an admin or generated server-side from the prompt */
     title?: string;
+
+    /** True when an admin wrote the title. A prompt change regenerates only a title that the server generated. */
+    hasCustomTitle?: boolean;
 
     /** When this rule was created */
     created: string;
