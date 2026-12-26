@@ -17,7 +17,7 @@ import useWindowDimensions from '@hooks/useWindowDimensions';
 
 import {isMobile} from '@libs/Browser';
 import canFocusInputOnScreenFocus from '@libs/canFocusInputOnScreenFocus';
-import {getRemovedSkinToneEmoji} from '@libs/EmojiUtils';
+import {getRemovedSkinToneEmoji, prepareEmojiSearch} from '@libs/EmojiUtils';
 import type {EmojiPickerListItem} from '@libs/EmojiUtils';
 import isEnterWhileComposition from '@libs/KeyboardShortcut/isEnterWhileComposition';
 import {shouldAutoFocusOnKeyPress} from '@libs/ReportUtils';
@@ -28,7 +28,7 @@ import type {ListRenderItem} from '@shopify/flash-list';
 import type {ComponentRef} from 'react';
 
 import throttle from 'lodash/throttle';
-import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {View} from 'react-native';
 
 import type EmojiPickerMenuProps from './types';
@@ -48,7 +48,7 @@ function EmojiPickerMenu({onEmojiSelected, activeEmoji, ref}: EmojiPickerMenuPro
     // RHP/narrow pane on web/desktop, so `isSmallScreenWidth` is intentionally used here to keep it compact.
     // eslint-disable-next-line rulesdir/prefer-shouldUseNarrowLayout-instead-of-isSmallScreenWidth
     const {shouldUseNarrowLayout, isSmallScreenWidth} = useResponsiveLayout();
-    const {translate} = useLocalize();
+    const {translate, preferredLocale} = useLocalize();
     const {singleExecution} = useSingleExecution();
     const {
         allEmojis,
@@ -124,6 +124,8 @@ function EmojiPickerMenu({onEmojiSelected, activeEmoji, ref}: EmojiPickerMenuPro
     const shouldFocusInputOnScreenFocus = canFocusInputOnScreenFocus();
 
     const [searchText, setSearchText] = useState('');
+    const [isLoadingEmojiNames, setIsLoadingEmojiNames] = useState(false);
+    const pendingSearchRef = useRef<{text: string} | undefined>(undefined);
     const [arePointerEventsDisabled, setArePointerEventsDisabled] = useState(false);
     const [isFocused, setIsFocused] = useState(false);
     const [isUsingKeyboardMovement, setIsUsingKeyboardMovement] = useState(false);
@@ -175,9 +177,8 @@ function EmojiPickerMenu({onEmojiSelected, activeEmoji, ref}: EmojiPickerMenuPro
         allowNegativeIndexes: true,
     });
 
-    const filterCallbackRef = useRef<(searchTerm: string) => void>(undefined);
-    filterCallbackRef.current = (searchTerm: string) => {
-        const [normalizedSearchTerm, newFilteredEmojiList] = suggestEmojis(searchTerm);
+    const applyFilter = (searchTerm: string) => {
+        const [normalizedSearchTerm, newFilteredEmojiList] = searchTerm ? suggestEmojis(searchTerm) : [''];
 
         emojiListRef.current?.scrollToOffset({offset: 0, animated: false});
         if (normalizedSearchTerm === '') {
@@ -196,10 +197,70 @@ function EmojiPickerMenu({onEmojiSelected, activeEmoji, ref}: EmojiPickerMenuPro
         setIsUsingKeyboardMovement(false);
     };
 
-    // Stable throttled function that delegates to the latest callback via ref,
-    // preventing re-renders from recreating the throttle timer.
+    const searchEmojis = async (text: string) => {
+        const pendingImport = prepareEmojiSearch(preferredLocale);
+        if (!pendingImport) {
+            setIsLoadingEmojiNames(false);
+            applyFilter(text);
+            return;
+        }
+
+        // Keep only the latest input and prevent keyboard selection of unrelated catalog items.
+        const search = {text};
+        pendingSearchRef.current = search;
+        setIsLoadingEmojiNames(true);
+        setFilteredEmojis([]);
+        setHeaderIndices([]);
+        const loaded = await pendingImport;
+        if (pendingSearchRef.current !== search) {
+            return;
+        }
+        pendingSearchRef.current = undefined;
+        setIsLoadingEmojiNames(false);
+        if (loaded) {
+            applyFilter(search.text);
+        }
+    };
+
+    // Keep the existing throttle timer while using the latest locale and catalog.
+    const filterCallbackRef = useRef<typeof searchEmojis>(undefined);
+    useLayoutEffect(() => {
+        filterCallbackRef.current = searchEmojis;
+    });
 
     const filterEmojis = useMemo(() => throttle((text: string) => filterCallbackRef.current?.(text), throttleTime), []);
+
+    const updateSearch = (text: string) => {
+        setSearchText(text);
+        if (!text) {
+            // Clear immediately so a queued reset cannot replace a newer search.
+            filterEmojis.cancel();
+            pendingSearchRef.current = undefined;
+            setIsLoadingEmojiNames(false);
+            applyFilter('');
+            return;
+        }
+        if (pendingSearchRef.current) {
+            pendingSearchRef.current.text = text;
+            return;
+        }
+        filterEmojis(text);
+    };
+
+    const refreshLocaleSearch = useEffectEvent(() => {
+        if (!searchText) {
+            return;
+        }
+        filterEmojis(searchText);
+    });
+
+    useEffect(() => {
+        refreshLocaleSearch();
+        return () => {
+            pendingSearchRef.current = undefined;
+            filterEmojis.cancel();
+        };
+    }, [preferredLocale, filterEmojis]);
 
     const keyDownHandler = useCallback(
         (keyBoardEvent: KeyboardEvent) => {
@@ -418,10 +479,7 @@ function EmojiPickerMenu({onEmojiSelected, activeEmoji, ref}: EmojiPickerMenuPro
                     touchableInputWrapperStyle={isSmallScreenWidth ? styles.listSearchInputNarrowWrapper : styles.listSearchInputWideWrapper}
                     textInputContainerStyles={[styles.pb0, isSmallScreenWidth ? styles.ph3 : styles.ph2]}
                     inputStyle={[styles.w100, styles.lineHeightUndefined, isSmallScreenWidth ? undefined : styles.fontSizeLabel]}
-                    onChangeText={(text: string) => {
-                        setSearchText(text);
-                        filterEmojis(text);
-                    }}
+                    onChangeText={updateSearch}
                     value={searchText}
                     shouldHideClearButton={false}
                     ref={searchInputRef}
@@ -445,7 +503,7 @@ function EmojiPickerMenu({onEmojiSelected, activeEmoji, ref}: EmojiPickerMenuPro
                 scrollToHeader={scrollToHeader}
                 listWrapperStyle={[listStyle, styles.flexShrink1]}
                 ref={emojiListRef}
-                data={filteredEmojis}
+                data={isLoadingEmojiNames ? undefined : filteredEmojis}
                 renderItem={renderItem}
                 extraData={[focusedIndex, preferredSkinTone]}
                 stickyHeaderIndices={headerIndices}

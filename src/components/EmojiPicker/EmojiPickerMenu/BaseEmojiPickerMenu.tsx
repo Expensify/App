@@ -32,7 +32,8 @@ type BaseEmojiPickerMenuProps = {
     selectedHeaderIndex?: number | null;
 
     listWrapperStyle?: StyleProp<ViewStyle>;
-    data: EmojiPickerList;
+    /** Undefined while loading so the list doesn't announce "No results found" before the search runs. */
+    data: EmojiPickerList | undefined;
     renderItem: ListRenderItem<EmojiPickerListItem>;
     extraData?: Array<EmojiPickerList | OnyxEntry<string | number> | ((skinTone: number) => void)>;
     stickyHeaderIndices?: number[];
@@ -119,13 +120,13 @@ function BaseEmojiPickerMenu({
                 <FlashList
                     ref={ref}
                     keyboardShouldPersistTaps="handled"
-                    data={data}
+                    data={data ?? []}
                     drawDistance={CONST.EMOJI_DRAW_AMOUNT}
                     renderItem={renderItem}
                     keyExtractor={keyExtractor}
                     numColumns={CONST.EMOJI_NUM_PER_ROW}
                     stickyHeaderIndices={stickyHeaderIndices}
-                    ListEmptyComponent={<ListEmptyComponent searchValue={searchValue} />}
+                    ListEmptyComponent={data && <ListEmptyComponent searchValue={searchValue} />}
                     alwaysBounceVertical={alwaysBounceVertical}
                     contentContainerStyle={styles.ph4}
                     extraData={extraData}
@@ -139,7 +140,7 @@ function BaseEmojiPickerMenu({
                             scrollPaddingTop: isFiltered ? 0 : CONST.EMOJI_PICKER_ITEM_HEIGHT,
                         },
                     }}
-                    scrollEnabled={data.length > 0}
+                    scrollEnabled={!!data?.length}
                 />
             </View>
             <EmojiSkinToneList />
