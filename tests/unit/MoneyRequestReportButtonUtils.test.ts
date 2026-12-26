@@ -1,5 +1,5 @@
 import {getTotalAmountForIOUReportPreviewButton} from '@libs/MoneyRequestReportUtils';
-import {hasOnlyNonReimbursableTransactions} from '@libs/ReportUtils';
+import {isCardOnlyReport} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -21,7 +21,7 @@ jest.mock('@libs/ReportUtils', () => ({
         reimbursableSpend: 50,
         totalDisplaySpend: 100,
     }),
-    hasOnlyNonReimbursableTransactions: jest.fn().mockReturnValue(false),
+    isCardOnlyReport: jest.fn().mockReturnValue(false),
     hasHeldExpenses: jest.fn().mockReturnValue(false),
     parseReportRouteParams: jest.fn().mockReturnValue({
         reportID: mockedReportID,
@@ -52,9 +52,14 @@ describe('ReportButtonUtils', () => {
         });
 
         it('returns total display spend for PAY when report has only non-reimbursable transactions', () => {
-            jest.mocked(hasOnlyNonReimbursableTransactions).mockReturnValueOnce(true);
+            // Given a card-only report
+            jest.mocked(isCardOnlyReport).mockReturnValueOnce(true);
 
-            expect(getTotalAmountForIOUReportPreviewButton(mockReport, mockPolicy, CONST.REPORT.REPORT_PREVIEW_ACTIONS.PAY, [], convertToDisplayString)).toBe(`$100.00`);
+            // When the payer sees the Mark as paid amount
+            const amount = getTotalAmountForIOUReportPreviewButton(mockReport, mockPolicy, CONST.REPORT.REPORT_PREVIEW_ACTIONS.PAY, [], convertToDisplayString);
+
+            // Then it includes the full card spend
+            expect(amount).toBe('$100.00');
         });
     });
 });
