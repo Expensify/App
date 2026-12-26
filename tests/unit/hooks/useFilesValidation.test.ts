@@ -188,14 +188,17 @@ describe('useFilesValidation', () => {
             const image = createFile({uri: 'file-image', width: 600, height: 1200});
             const document = createFile({uri: 'file-document', name: 'notes.txt', type: 'text/plain'});
             mockValidateAttachmentFile.mockImplementation(async (file) => ({isValid: true, file}));
+            mockGetFileResolution.mockResolvedValue({width: 600, height: 1200});
             const {result, onFilesValidated} = setup();
 
             // When both files are validated
             triggerValidation(result, [image, document]);
 
-            // Then neither needs another image decode and their selection order is unchanged
+            // Then only the image uses the resolution helper and their selection order is unchanged
             await waitFor(() => expect(onFilesValidated).toHaveBeenCalledWith([image, document], []));
-            expect(mockGetFileResolution).not.toHaveBeenCalled();
+            expect(image).toMatchObject({width: 600, height: 1200});
+            expect(mockGetFileResolution).toHaveBeenCalledTimes(1);
+            expect(mockGetFileResolution).toHaveBeenCalledWith(image);
         });
 
         it.each([null, {width: 0, height: 600}, {width: Number.NaN, height: 600}])('still returns a valid attachment when optional resolution is %j', async (resolution) => {

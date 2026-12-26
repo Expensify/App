@@ -406,10 +406,7 @@ function useFilesValidation(onFilesValidated: (files: FileObject[], dataTransfer
 
         // Use the final file's dimensions so optimistic thumbnails keep their aspect ratio when their URL changes.
         for (const file of validNonPdfFiles) {
-            if (
-                !isImageFile(file) ||
-                ('width' in file && 'height' in file && Number.isFinite(file.width) && Number.isFinite(file.height) && (file.width ?? 0) > 0 && (file.height ?? 0) > 0)
-            ) {
+            if (!isImageFile(file)) {
                 continue;
             }
 

@@ -557,17 +557,9 @@ function getFileResolution(targetFile: FileObject | undefined): Promise<{width: 
         return Promise.resolve(null);
     }
 
-    if (
-        'width' in targetFile &&
-        'height' in targetFile &&
-        typeof targetFile.width === 'number' &&
-        typeof targetFile.height === 'number' &&
-        Number.isFinite(targetFile.width) &&
-        Number.isFinite(targetFile.height) &&
-        targetFile.width > 0 &&
-        targetFile.height > 0
-    ) {
-        return Promise.resolve({width: targetFile.width, height: targetFile.height});
+    // If the file already has width and height, return them directly
+    if ('width' in targetFile && 'height' in targetFile) {
+        return Promise.resolve({width: targetFile.width ?? 0, height: targetFile.height ?? 0});
     }
 
     // Otherwise, attempt to get the image resolution
