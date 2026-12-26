@@ -930,6 +930,7 @@ function resetSplitExpensesByDateRange({
 
 function removeSplitExpenseField(
     draftTransaction: OnyxEntry<OnyxTypes.Transaction>,
+    originalTransaction: OnyxEntry<OnyxTypes.Transaction>,
     splitExpenseTransactionID: string,
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'],
     frozenSplitsContext?: FrozenSplitsContext,
@@ -949,7 +950,6 @@ function removeSplitExpenseField(
     const total = getAmount(draftTransaction, undefined, undefined, true, true);
     const currency = getCurrency(draftTransaction);
 
-    const originalTransaction = getAllTransactions()?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${originalTransactionID}`];
     const isDistanceRequest = originalTransaction && isDistanceRequestTransactionUtils(originalTransaction);
     let redistributedSplitExpenses = splitExpenses;
 
