@@ -21,6 +21,7 @@ const mockOpenReport = jest.fn();
 const mockPruneReportActionPages = jest.fn();
 const mockLogAlert = jest.fn();
 let newActionHandler: ((isFromCurrentUser: boolean, action?: ReportAction) => void) | undefined;
+let isListOnScreen: (() => boolean) | undefined;
 
 jest.mock('@libs/Log', () => ({
     __esModule: true,
@@ -83,8 +84,9 @@ jest.mock('@libs/actions/Report', () => ({
 }));
 
 jest.mock('@libs/actions/Report/reportActionSubscribers', () => ({
-    subscribeToNewActionEvent: (_reportID: string, callback: (isFromCurrentUser: boolean, action?: ReportAction) => void) => {
+    subscribeToNewActionEvent: (_reportID: string, callback: (isFromCurrentUser: boolean, action?: ReportAction) => void, isOnScreen?: () => boolean) => {
         newActionHandler = callback;
+        isListOnScreen = isOnScreen;
         return jest.fn();
     },
 }));
@@ -125,6 +127,7 @@ describe('useReportActionsNewActionLiveTail', () => {
         jest.clearAllMocks();
         await Onyx.clear();
         newActionHandler = undefined;
+        isListOnScreen = undefined;
         mockNavigation = {setParams: mockNavigationSetParams, getState: () => ({key: 'stack-report'})};
         mockIsInSidePanel = false;
     });
@@ -158,6 +161,20 @@ describe('useReportActionsNewActionLiveTail', () => {
         expect(params.setIsFloatingMessageCounterVisible).toHaveBeenCalledWith(false);
         expect(mockPruneReportActionPages).toHaveBeenCalledWith(params.reportID, params.sortedAllReportActionsForPagination, reportActionPages);
         expect(params.setTreatAsNoPaginationAnchor).toHaveBeenLastCalledWith(false);
+    });
+
+    it('counts as on screen only while its own screen is focused', () => {
+        // Given a mounted list whose screen is on top
+        let isScreenFocused = true;
+        mockNavigation = {...mockNavigation, isFocused: () => isScreenFocused};
+        renderHook(() => useReportActionsNewActionLiveTail(buildParams()));
+        expect(isListOnScreen?.()).toBe(true);
+
+        // When another screen covers it, which does not unmount it
+        isScreenFocused = false;
+
+        // Then it stops counting as on screen, although it is still subscribed
+        expect(isListOnScreen?.()).toBe(false);
     });
 
     it('does nothing on layout when no scroll is pending', () => {
