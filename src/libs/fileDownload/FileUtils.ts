@@ -503,7 +503,7 @@ function validateImageForCorruption(file: FileObject): Promise<{width: number; h
                 if (size.height <= 0 || size.width <= 0) {
                     return reject(new Error('Error reading file: The file is corrupted'));
                 }
-                resolve();
+                resolve(size);
             })
             .catch(() => {
                 return reject(new Error('Error reading file: The file is corrupted'));
@@ -557,9 +557,17 @@ function getFileResolution(targetFile: FileObject | undefined): Promise<{width: 
         return Promise.resolve(null);
     }
 
-    // If the file already has width and height, return them directly
-    if ('width' in targetFile && 'height' in targetFile) {
-        return Promise.resolve({width: targetFile.width ?? 0, height: targetFile.height ?? 0});
+    if (
+        'width' in targetFile &&
+        'height' in targetFile &&
+        typeof targetFile.width === 'number' &&
+        typeof targetFile.height === 'number' &&
+        Number.isFinite(targetFile.width) &&
+        Number.isFinite(targetFile.height) &&
+        targetFile.width > 0 &&
+        targetFile.height > 0
+    ) {
+        return Promise.resolve({width: targetFile.width, height: targetFile.height});
     }
 
     // Otherwise, attempt to get the image resolution

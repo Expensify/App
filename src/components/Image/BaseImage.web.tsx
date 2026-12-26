@@ -11,7 +11,6 @@ import React, {useContext, useEffect} from 'react';
 
 import type {BaseImageProps} from './types';
 
-// `recyclingKey` is pulled out so it never reaches the spread below: web keeps the key derived from the source.
 function BaseImage({onLoad, onLoadStart, source, cachedUri, style, recyclingKey, ...props}: BaseImageProps) {
     const cachedSource = useCachedImageSource(!cachedUri && typeof source === 'object' && !Array.isArray(source) ? source : undefined);
     const loadableSource = cachedSource !== undefined ? cachedSource : source;
@@ -51,7 +50,7 @@ function BaseImage({onLoad, onLoadStart, source, cachedUri, style, recyclingKey,
             // Only subscribe to onLoad when a handler is provided to avoid unnecessary event registrations, optimizing performance.
             onLoad={onLoad ? imageLoadedSuccessfully : undefined}
             source={resolvedSource}
-            recyclingKey={getImageRecyclingKey(source)}
+            recyclingKey={recyclingKey ?? getImageRecyclingKey(source)}
             style={style}
             {...props}
         />

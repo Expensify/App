@@ -23,6 +23,7 @@ import {
     isLabelledTiff,
     resizeImageIfNeeded,
     splitExtensionFromFileName,
+    validateImageForCorruption,
 } from '@libs/fileDownload/FileUtils';
 import getImageManipulator from '@libs/fileDownload/getImageManipulator';
 import getPlatform from '@libs/getPlatform';
@@ -42,6 +43,17 @@ jest.mock('@libs/getPlatform', () => jest.fn());
 const createFileNameFromLength = ({length, extension}: {length: number; extension?: string | undefined}): string => `${'a'.repeat(length)}${extension ? `.${extension}` : ''}`;
 
 describe('FileUtils', () => {
+    it('returns the dimensions from corruption validation so callers can reuse the decode', async () => {
+        // Given a valid non-square image
+        jest.mocked(ImageSize.getSize).mockResolvedValueOnce({width: 1200, height: 600});
+
+        // When checking its decoded bytes
+        const dimensions = await validateImageForCorruption({uri: 'blob:image', name: 'photo.png'});
+
+        // Then the measured aspect ratio is available without loading the image again
+        expect(dimensions).toEqual({width: 1200, height: 600});
+    });
+
     describe('splitExtensionFromFileName', () => {
         it('should return correct file name and extension', () => {
             const file = splitExtensionFromFileName('image.jpg');

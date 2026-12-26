@@ -4,7 +4,7 @@ import PDFThumbnail, {PDFBatchValidation} from '@components/PDFThumbnail';
 import Text from '@components/Text';
 import TextLink from '@components/TextLink';
 
-import {getFileValidationErrorText, hasHeicOrHeifExtension, resizeImageIfNeeded, splitExtensionFromFileName} from '@libs/fileDownload/FileUtils';
+import {getFileResolution, getFileValidationErrorText, hasHeicOrHeifExtension, resizeImageIfNeeded, splitExtensionFromFileName} from '@libs/fileDownload/FileUtils';
 import type {FileValidationError} from '@libs/fileDownload/FileUtils';
 import convertHeicImage from '@libs/fileDownload/heicConverter';
 import Log from '@libs/Log';
@@ -401,6 +401,22 @@ function useFilesValidation(onFilesValidated: (files: FileObject[], dataTransfer
                         });
                     }
                 }
+            }
+        }
+
+        // Use the final file's dimensions so optimistic thumbnails keep their aspect ratio when their URL changes.
+        for (const file of validNonPdfFiles) {
+            if (
+                !isImageFile(file) ||
+                ('width' in file && 'height' in file && Number.isFinite(file.width) && Number.isFinite(file.height) && (file.width ?? 0) > 0 && (file.height ?? 0) > 0)
+            ) {
+                continue;
+            }
+
+            // eslint-disable-next-line no-await-in-loop -- Decode one image at a time to limit memory use on mobile browsers.
+            const resolution = await getFileResolution(file);
+            if (resolution && Number.isFinite(resolution.width) && Number.isFinite(resolution.height) && resolution.width > 0 && resolution.height > 0) {
+                Object.assign(file, resolution);
             }
         }
 

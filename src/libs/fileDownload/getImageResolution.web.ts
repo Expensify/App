@@ -25,7 +25,10 @@ const getImageResolution: GetImageResolution = (file) => {
             });
             URL.revokeObjectURL(objectUrl);
         };
-        image.onerror = reject;
+        image.onerror = (error) => {
+            URL.revokeObjectURL(objectUrl);
+            reject(error);
+        };
         image.src = objectUrl;
     });
 };
