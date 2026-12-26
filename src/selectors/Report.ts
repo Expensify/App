@@ -453,25 +453,33 @@ function reportParentChainSelector(reportID: string | undefined) {
 }
 
 /**
- * Creates a selector telling whether the report sits anywhere below the Concierge chat, so replies nested in a Concierge thread count too.
+ * Tells whether the report sits anywhere below the Concierge chat, so replies nested in a Concierge thread count too.
+ * A parent lookup lets useOnyxState callers read only the reports on the chain instead of the whole collection.
+ */
+function isConciergeDescendant(reportID: string | undefined, conciergeReportID: string | undefined, getParentReportID: (reportID: string) => string | undefined): boolean {
+    if (!reportID || !conciergeReportID || reportID === conciergeReportID) {
+        return false;
+    }
+    const visitedReportIDs = new Set<string>();
+    let currentReportID: string | undefined = reportID;
+    // Stop at an already visited report in case the links form a cycle
+    while (currentReportID && !visitedReportIDs.has(currentReportID)) {
+        visitedReportIDs.add(currentReportID);
+        const parentReportID: string | undefined = getParentReportID(currentReportID);
+        if (parentReportID === conciergeReportID) {
+            return true;
+        }
+        currentReportID = parentReportID;
+    }
+    return false;
+}
+
+/**
+ * Creates a selector telling whether the report sits anywhere below the Concierge chat.
  */
 function isConciergeDescendantSelector(reportID: string | undefined, conciergeReportID: string | undefined) {
     return function selectIsConciergeDescendant(reports: OnyxCollection<Report>): boolean {
-        if (!reportID || !conciergeReportID || reportID === conciergeReportID) {
-            return false;
-        }
-        const visitedReportIDs = new Set<string>();
-        let currentReportID: string | undefined = reportID;
-        // Stop at an already visited report in case the links form a cycle
-        while (currentReportID && !visitedReportIDs.has(currentReportID)) {
-            visitedReportIDs.add(currentReportID);
-            const parentReportID: string | undefined = reports?.[`${ONYXKEYS.COLLECTION.REPORT}${currentReportID}`]?.parentReportID;
-            if (parentReportID === conciergeReportID) {
-                return true;
-            }
-            currentReportID = parentReportID;
-        }
-        return false;
+        return isConciergeDescendant(reportID, conciergeReportID, (currentReportID) => reports?.[`${ONYXKEYS.COLLECTION.REPORT}${currentReportID}`]?.parentReportID);
     };
 }
 
@@ -530,6 +538,7 @@ export {
     isDraftReportSelector,
     hasDraftCommentSelector,
     reportParentChainSelector,
+    isConciergeDescendant,
     isConciergeDescendantSelector,
     policyExpenseChatSelector,
     reportsByIDsSelector,
