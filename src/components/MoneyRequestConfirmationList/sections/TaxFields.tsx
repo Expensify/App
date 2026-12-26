@@ -72,21 +72,23 @@ function TaxFields({policy, policyForMovingExpenses, iouCurrencyCode, canModifyT
     const taxSlice = useTransactionSelector(transactionID, taxSliceSelector);
     const {baseTransaction} = useSplitDraftBaseTransaction(transactionID);
 
+    const transactionForHelpers = taxSlice;
+
     const shouldDisplayTaxRateError = formError === 'violations.taxOutOfPolicy';
     const isMovingCurrentTransactionFromTrackExpense = isMovingTransactionFromTrackExpense(action);
     const taxRatesPolicy = !policy?.taxRates && isMovingCurrentTransactionFromTrackExpense ? policyForMovingExpenses : policy;
     const taxRates = taxRatesPolicy?.taxRates;
-    const taxAmount = getTaxAmount(taxSlice, false);
+    const taxAmount = getTaxAmount(transactionForHelpers, false);
     const effectiveCurrency = iouCurrencyCode ?? CONST.CURRENCY.USD;
     const decimals = getCurrencyDecimals(effectiveCurrency);
     const formattedTaxAmount = convertToDisplayString(taxAmount, effectiveCurrency);
     const taxAmountInput = convertToFrontendAmountAsString(taxAmount, decimals);
-    const taxRateTitle = getTaxRateTitle(translate, policy, taxSlice, isMovingCurrentTransactionFromTrackExpense, policyForMovingExpenses);
+    const taxRateTitle = getTaxRateTitle(translate, policy, transactionForHelpers, isMovingCurrentTransactionFromTrackExpense, policyForMovingExpenses);
 
     const taxAmountInputKey = `${taxSlice?.taxCode}-${taxSlice?.taxValue}-${taxSlice?.amount}-${effectiveCurrency}`;
 
     // The field errors carry only a translation key, so the limit the over-the-limit message names is formatted here.
-    const maxTaxAmount = getCalculatedTaxAmount(policy, taxSlice, effectiveCurrency, decimals);
+    const maxTaxAmount = getCalculatedTaxAmount(policy, transactionForHelpers, effectiveCurrency, decimals);
     let taxAmountErrorText = '';
     if (taxAmountError === 'iou.error.invalidTaxAmount') {
         taxAmountErrorText = translate(taxAmountError, convertToDisplayString(maxTaxAmount, effectiveCurrency));
