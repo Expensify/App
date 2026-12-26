@@ -83,7 +83,7 @@ paidStatus
   = "paidStatus"
   / "paid-status"i { return "paidStatus"; }
 approvalType
-  = "approvalType"i
+  = "approvalType"i { return "approvalType"; }
   / "approval-type"i { return "approvalType"; }
 withdrawalID
   = "withdrawalID"i

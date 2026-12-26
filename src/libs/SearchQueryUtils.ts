@@ -235,6 +235,7 @@ const WORKFLOW_FILTER_KEYS = new Set<SearchFilterKey>([
     CONST.SEARCH.SYNTAX_FILTER_KEYS.ANY_SUBMISSION,
     CONST.SEARCH.SYNTAX_FILTER_KEYS.SUBMITTED,
     CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVED,
+    CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVAL_TYPE,
     CONST.SEARCH.SYNTAX_FILTER_KEYS.DECLINED_UNRESOLVED,
     CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED,
 ]);
@@ -990,11 +991,10 @@ function getPositiveHasFilterValues(queryJSON: SearchQueryJSON | undefined): Has
 }
 
 /**
- * Whether the query's results depend on report state that only report actions reveal, so adding a workflow action
- * must refetch it: grouping by approver or violation, an `approver:`, `anyApproval:`, `submitted:`, `approved:`, `declinedUnresolved:` or `exportFailed:` filter,
- * or a `submitted-violation` or `approved-violation` filter. Violation groups count the violations saved when a report is
- * submitted or approved, so those actions change them even with no `has:` filter. Negated filters count too, because
- * submitting or approving a report moves its expenses out of a `-has:submitted-violation` or `-has:approved-violation` search.
+ * Whether the query's results depend on report state that only report actions reveal, so adding a workflow action must refetch it: grouping by
+ * approver or violation, a filter in WORKFLOW_FILTER_KEYS, or a `submitted-violation` or `approved-violation` filter. Violation groups count the
+ * violations saved when a report is submitted or approved, so those actions change them even with no `has:` filter. Negated filters count too,
+ * because submitting or approving a report moves its expenses out of a `-has:submitted-violation` or `-has:approved-violation` search.
  */
 function shouldRefetchSearchOnReportActionChange(queryJSON: SearchQueryJSON): boolean {
     return (
