@@ -293,6 +293,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             if (transaction && createIOUAction) {
                 // When the expense is deleted
                 deleteMoneyRequest({
+                    iouReportNameValuePairs: undefined,
                     isArchivedIOUReport: false,
                     transactionThreadReportActions: undefined,
                     getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -425,6 +426,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             // When the expense is deleted and the edit succeeds, before the barrier opens if there is one
             const {promise: barrierOpened, resolve: openBarrier} = Promise.withResolvers<void>();
             deleteMoneyRequest({
+                iouReportNameValuePairs: undefined,
                 transactionThreadReportActions: undefined,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 transactionID: transaction.transactionID,
@@ -466,6 +468,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             if (transaction && createIOUAction) {
                 // When the IOU expense is deleted
                 deleteMoneyRequest({
+                    iouReportNameValuePairs: undefined,
                     isArchivedIOUReport: false,
                     transactionThreadReportActions: undefined,
                     getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -559,6 +562,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             mockFetch?.pause?.();
             if (transaction && createIOUAction) {
                 deleteMoneyRequest({
+                    iouReportNameValuePairs: undefined,
                     isArchivedIOUReport: false,
                     isChatIOUReportArchived: false,
                     transactionThreadReportActions: undefined,
@@ -679,6 +683,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
                     isSingleTransactionView: true,
                     parentHierarchicalReports,
                     relatedReportActions,
+                    iouReportNameValuePairs: undefined,
                 });
             }
             await waitForBatchedUpdates();
@@ -756,6 +761,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             if (transaction && createIOUAction) {
                 // When Deleting an expense
                 deleteMoneyRequest({
+                    iouReportNameValuePairs: undefined,
                     isArchivedIOUReport: false,
                     isChatIOUReportArchived: false,
                     transactionThreadReportActions: undefined,
@@ -924,6 +930,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             if (transaction && createIOUAction) {
                 // When Deleting an expense
                 deleteMoneyRequest({
+                    iouReportNameValuePairs: undefined,
                     isArchivedIOUReport: false,
                     isChatIOUReportArchived: false,
                     transactionThreadReportActions: undefined,
@@ -1052,6 +1059,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             if (transaction && createIOUAction) {
                 // When deleting expense
                 deleteMoneyRequest({
+                    iouReportNameValuePairs: undefined,
                     isArchivedIOUReport: false,
                     isChatIOUReportArchived: false,
                     transactionThreadReportActions: undefined,
@@ -1252,6 +1260,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             if (transaction && createIOUAction) {
                 // When we delete the expense
                 deleteMoneyRequest({
+                    iouReportNameValuePairs: undefined,
                     isArchivedIOUReport: false,
                     transactionThreadReportActions: undefined,
                     getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -1375,6 +1384,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             jest.advanceTimersByTime(10);
             if (transaction && createIOUAction) {
                 deleteMoneyRequest({
+                    iouReportNameValuePairs: undefined,
                     isArchivedIOUReport: false,
                     transactionThreadReportActions: undefined,
                     getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -1498,6 +1508,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             let navigateToAfterDelete;
             if (transaction && createIOUAction) {
                 navigateToAfterDelete = deleteMoneyRequest({
+                    iouReportNameValuePairs: undefined,
                     isArchivedIOUReport: false,
                     isChatIOUReportArchived: false,
                     transactionThreadReportActions: undefined,
@@ -1561,6 +1572,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             if (transaction && createIOUAction) {
                 // When we delete the expense and we should delete the IOU report
                 navigateToAfterDelete = deleteMoneyRequest({
+                    iouReportNameValuePairs: undefined,
                     isArchivedIOUReport: false,
                     isChatIOUReportArchived: false,
                     transactionThreadReportActions: undefined,
@@ -1747,6 +1759,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             jest.advanceTimersByTime(10);
             if (transaction && createIOUAction) {
                 deleteMoneyRequest({
+                    iouReportNameValuePairs: undefined,
                     isArchivedIOUReport: false,
                     isChatIOUReportArchived: false,
                     transactionThreadReportActions: undefined,
@@ -1843,6 +1856,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
 
             const selectedTransactionIDs = [transaction1.transactionID, transaction2.transactionID];
             deleteMoneyRequest({
+                iouReportNameValuePairs: undefined,
                 isArchivedIOUReport: false,
                 isChatIOUReportArchived: false,
                 transactionThreadReportActions: undefined,
@@ -1862,6 +1876,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
                 currentUserEmail: TEST_USER_LOGIN,
             });
             deleteMoneyRequest({
+                iouReportNameValuePairs: undefined,
                 isArchivedIOUReport: false,
                 isChatIOUReportArchived: false,
                 transactionThreadReportActions: undefined,
@@ -1929,6 +1944,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
 
             // When the third expense is deleted during a bulk delete with the given pending list
             deleteMoneyRequest({
+                iouReportNameValuePairs: undefined,
                 isArchivedIOUReport: false,
                 isChatIOUReportArchived: false,
                 transactionThreadReportActions: undefined,
@@ -2013,6 +2029,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             await waitForBatchedUpdates();
 
             deleteMoneyRequest({
+                iouReportNameValuePairs: undefined,
                 isArchivedIOUReport: false,
                 isChatIOUReportArchived: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -2087,6 +2104,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             };
 
             deleteMoneyRequest({
+                iouReportNameValuePairs: undefined,
                 isArchivedIOUReport: false,
                 isChatIOUReportArchived: false,
                 transactionThreadReportActions: undefined,
@@ -2157,6 +2175,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
 
             // And we call deleteMoneyRequest with empty transaction violations
             deleteMoneyRequest({
+                iouReportNameValuePairs: undefined,
                 isArchivedIOUReport: false,
                 isChatIOUReportArchived: false,
                 transactionThreadReportActions: undefined,
@@ -2244,6 +2263,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             allTransactionViolationsParam: OnyxCollection<TransactionViolations>,
         ) {
             deleteMoneyRequest({
+                iouReportNameValuePairs: undefined,
                 isArchivedIOUReport: false,
                 isChatIOUReportArchived: false,
                 transactionThreadReportActions: undefined,
@@ -2407,6 +2427,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             // When the last expense on the report is deleted with the threaded chatReportActions.
             mockFetch?.pause?.();
             deleteMoneyRequest({
+                iouReportNameValuePairs: undefined,
                 isArchivedIOUReport: false,
                 isChatIOUReportArchived: false,
                 transactionThreadReportActions: undefined,
@@ -2445,6 +2466,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             // When the expense is deleted without the threaded data.
             mockFetch?.pause?.();
             deleteMoneyRequest({
+                iouReportNameValuePairs: undefined,
                 isArchivedIOUReport: false,
                 isChatIOUReportArchived: false,
                 transactionThreadReportActions: undefined,
@@ -2486,6 +2508,9 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             autoReportingFrequency?: Policy['autoReportingFrequency'];
             transactionSpecs: TripFixtureTxnSpec[];
             actionsFor?: number[];
+
+            /** Leaves the report's RNVP out of Onyx, so only an RNVP passed by the caller can mark the title as a formula */
+            shouldSkipReportNameValuePairsInOnyx?: boolean;
         };
         const buildTripFixture = async ({
             policyID,
@@ -2497,6 +2522,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             autoReportingFrequency = CONST.POLICY.AUTO_REPORTING_FREQUENCIES.TRIP,
             transactionSpecs,
             actionsFor,
+            shouldSkipReportNameValuePairsInOnyx = false,
         }: TripFixtureArgs) => {
             const titleField = {
                 fieldID: CONST.REPORT_FIELD_TITLE_FIELD_ID,
@@ -2558,12 +2584,124 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${txn.transactionID}`, txn);
             }
             await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${expenseReport.reportID}`, actions);
-            // eslint-disable-next-line @typescript-eslint/naming-convention
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${expenseReport.reportID}`, {expensify_text_title: titleField});
+            if (!shouldSkipReportNameValuePairsInOnyx) {
+                // eslint-disable-next-line @typescript-eslint/naming-convention
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${expenseReport.reportID}`, {expensify_text_title: titleField});
+            }
             await waitForBatchedUpdates();
 
-            return {policy, expenseReport, transactions, actions};
+            return {policy, expenseReport, transactions, actions, titleField};
         };
+
+        it('recomputes the title from the RNVP passed by the caller when Onyx has none', async () => {
+            // Given a TRIP report with a formula title whose RNVP is not in Onyx, so the title can only be recalculated from the RNVP the caller passes
+            const {policy, expenseReport, transactions, actions, titleField} = await buildTripFixture({
+                policyID: 'policy-trip-passed-rnvp',
+                reportSeed: 301,
+                titleFormula: 'Trip from {report:autoreporting:start:MMM dd} to {report:autoreporting:end:MMM dd, yyyy}',
+                reportTotal: -20000,
+                reportName: 'Trip from Jun 21 to Jun 25, 2025',
+                transactionSpecs: [
+                    {n: 1, created: '2025-06-21'},
+                    {n: 2, created: '2025-06-25'},
+                ],
+                shouldSkipReportNameValuePairsInOnyx: true,
+            });
+            const [oldest] = transactions;
+            const [oldestAction] = Object.values(actions);
+
+            // When the oldest expense is deleted offline with the report's RNVP passed in
+            mockFetch?.pause?.();
+            deleteMoneyRequest({
+                isArchivedIOUReport: false,
+                isChatIOUReportArchived: false,
+                transactionThreadReportActions: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                transactionID: oldest.transactionID,
+                reportAction: oldestAction,
+                transactions: {},
+                violations: {},
+                iouReport: expenseReport,
+                iouReportTransactions: transactions,
+                chatReport: expenseReport,
+                transactionThreadReport: undefined,
+                allTransactionViolationsParam: {},
+                currentUserAccountID: TEST_USER_ACCOUNT_ID,
+                currentUserEmail: TEST_USER_LOGIN,
+                policy,
+                // eslint-disable-next-line @typescript-eslint/naming-convention
+                iouReportNameValuePairs: {expensify_text_title: titleField},
+            });
+            await waitForBatchedUpdates();
+
+            const updatedReport = await new Promise<OnyxEntry<Report>>((resolve) => {
+                const connection = Onyx.connect({
+                    key: `${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`,
+                    callback: (val) => {
+                        connection.unsubscribe();
+                        resolve(val);
+                    },
+                });
+            });
+
+            // Then the title is recalculated from the passed RNVP, so its start date moves to the remaining expense
+            expect(updatedReport?.reportName).toBe('Trip from Jun 25 to Jun 25, 2025');
+
+            mockFetch?.resume?.();
+        });
+
+        it('recomputes the title from the RNVP passed to cleanUpMoneyRequest when Onyx has none', async () => {
+            // Given a TRIP report with a formula title whose RNVP is not in Onyx, so the title can only be recalculated from the RNVP the caller passes
+            const {policy, expenseReport, transactions, actions, titleField} = await buildTripFixture({
+                policyID: 'policy-trip-clean-up-passed-rnvp',
+                reportSeed: 302,
+                titleFormula: 'Trip from {report:autoreporting:start:MMM dd} to {report:autoreporting:end:MMM dd, yyyy}',
+                reportTotal: -20000,
+                reportName: 'Trip from Jun 21 to Jun 25, 2025',
+                transactionSpecs: [
+                    {n: 1, created: '2025-06-21'},
+                    {n: 2, created: '2025-06-25'},
+                ],
+                shouldSkipReportNameValuePairsInOnyx: true,
+            });
+            const [oldest] = transactions;
+            const [oldestAction] = Object.values(actions);
+
+            // When the oldest expense is cleaned up, as when dismissing the error of an expense that failed to be created, with the report's RNVP passed in
+            cleanUpMoneyRequest({
+                transactionID: oldest.transactionID,
+                currentUserAccountID: TEST_USER_ACCOUNT_ID,
+                reportAction: oldestAction,
+                reportID: expenseReport.reportID,
+                transactionThreadReport: undefined,
+                iouReport: expenseReport,
+                iouReportTransactions: transactions,
+                chatReport: expenseReport,
+                isChatIOUReportArchived: false,
+                originalReportID: expenseReport.reportID,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                isOffline: true,
+                policy,
+                parentHierarchicalReports: {},
+                relatedReportActions: {},
+                // eslint-disable-next-line @typescript-eslint/naming-convention
+                iouReportNameValuePairs: {expensify_text_title: titleField},
+            });
+            await waitForBatchedUpdates();
+
+            const updatedReport = await new Promise<OnyxEntry<Report>>((resolve) => {
+                const connection = Onyx.connect({
+                    key: `${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`,
+                    callback: (val) => {
+                        connection.unsubscribe();
+                        resolve(val);
+                    },
+                });
+            });
+
+            // Then the title is recalculated from the passed RNVP, so its start date moves to the remaining expense
+            expect(updatedReport?.reportName).toBe('Trip from Jun 25 to Jun 25, 2025');
+        });
 
         it('recomputes title after deleting BOTH the first AND the last expense in a TRIP report (offline)', async () => {
             const {policy, expenseReport, transactions, actions} = await buildTripFixture({
@@ -2587,6 +2725,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             mockFetch?.pause?.();
 
             deleteMoneyRequest({
+                iouReportNameValuePairs: undefined,
                 isArchivedIOUReport: false,
                 isChatIOUReportArchived: false,
                 transactionThreadReportActions: undefined,
@@ -2617,6 +2756,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             });
 
             deleteMoneyRequest({
+                iouReportNameValuePairs: undefined,
                 isArchivedIOUReport: false,
                 isChatIOUReportArchived: false,
                 transactionThreadReportActions: undefined,
@@ -2670,6 +2810,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             // Pause the fetch so the delete stays in the optimistic (offline) state.
             mockFetch?.pause?.();
             deleteMoneyRequest({
+                iouReportNameValuePairs: undefined,
                 isArchivedIOUReport: false,
                 isChatIOUReportArchived: false,
                 transactionThreadReportActions: undefined,
@@ -2718,6 +2859,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
 
             mockFetch?.pause?.();
             deleteMoneyRequest({
+                iouReportNameValuePairs: undefined,
                 isArchivedIOUReport: false,
                 isChatIOUReportArchived: false,
                 transactionThreadReportActions: undefined,
@@ -2772,6 +2914,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
 
             mockFetch?.pause?.();
             deleteMoneyRequest({
+                iouReportNameValuePairs: undefined,
                 isArchivedIOUReport: false,
                 isChatIOUReportArchived: false,
                 transactionThreadReportActions: undefined,
@@ -2826,6 +2969,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             mockFetch?.pause?.();
             // Iter 1: cross-currency delete → total unchanged → marker must be persisted to Onyx.
             deleteMoneyRequest({
+                iouReportNameValuePairs: undefined,
                 isArchivedIOUReport: false,
                 isChatIOUReportArchived: false,
                 transactionThreadReportActions: undefined,
@@ -2861,6 +3005,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             // Iter 2: same-currency delete. Its own totals would be computable, but the sticky marker
             // from iter 1 must make it inherit indeterminate → recompute skipped → title preserved.
             deleteMoneyRequest({
+                iouReportNameValuePairs: undefined,
                 isArchivedIOUReport: false,
                 isChatIOUReportArchived: false,
                 transactionThreadReportActions: undefined,
@@ -3212,6 +3357,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
                 await waitForBatchedUpdates();
 
                 deleteMoneyRequest({
+                    iouReportNameValuePairs: undefined,
                     isArchivedIOUReport: false,
                     transactionThreadReportActions: undefined,
                     getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -3404,6 +3550,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             // When deleting the invoice's only transaction while offline with isChatIOUReportArchived set to true
             mockFetch?.pause?.();
             deleteMoneyRequest({
+                iouReportNameValuePairs: undefined,
                 isChatIOUReportArchived: true,
                 isArchivedIOUReport: true,
                 transactionThreadReportActions: undefined,

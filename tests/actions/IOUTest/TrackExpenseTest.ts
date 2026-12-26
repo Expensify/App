@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-unsafe-assignment */
 import type {RenderAPI} from '@testing-library/react-native';
 
+import type * as DeleteMoneyRequestModule from '@libs/actions/IOU/DeleteMoneyRequest';
 import {
     commitTrackExpense,
     convertBulkTrackedExpensesToIOU,
@@ -34,7 +35,7 @@ import * as API from '@src/libs/API';
 import DateUtils from '@src/libs/DateUtils';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
-import type {IntroSelected, PersonalDetailsList, Policy, Report, SearchResults} from '@src/types/onyx';
+import type {IntroSelected, PersonalDetailsList, Policy, Report, ReportNameValuePairs, SearchResults} from '@src/types/onyx';
 import type {Accountant} from '@src/types/onyx/IOU';
 import type ReportAction from '@src/types/onyx/ReportAction';
 import type {ReportActions} from '@src/types/onyx/ReportAction';
@@ -3513,6 +3514,58 @@ describe('actions/IOU/TrackExpense', () => {
             // Then: the request waits on that same barrier, because losing it on the way would send the delete right away
             expect(writeSpy).toHaveBeenCalledTimes(1);
             expect(writeSpy.mock.calls.at(0)?.at(3)).toBe(writeBarrier);
+            writeSpy.mockRestore();
+        });
+
+        it("should pass the expense report's RNVP to deleteMoneyRequest for non-selfDM track expenses", () => {
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Each test spies on API.writeWhenReady once; the rule's ancestor scan combines sibling tests. The spy blocks requests and doesn't chain API calls.
+            const writeSpy = jest.spyOn(API, 'writeWhenReady').mockImplementation(jest.fn());
+            const deleteMoneyRequestSpy = jest.spyOn(require<typeof DeleteMoneyRequestModule>('@libs/actions/IOU/DeleteMoneyRequest'), 'deleteMoneyRequest');
+
+            // Given: a track expense in a policy expense chat, which deleteTrackExpense deletes through deleteMoneyRequest, and the RNVP of its expense report
+            const policyExpenseChat: Report = {
+                ...createRandomReport(2, CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT),
+                reportID: '30',
+            };
+            const expenseReport: Report = {
+                ...createRandomReport(3, undefined),
+                reportID: '31',
+                type: CONST.REPORT.TYPE.EXPENSE,
+                chatReportID: policyExpenseChat.reportID,
+            };
+            // eslint-disable-next-line @typescript-eslint/naming-convention
+            const iouReportNameValuePairs: ReportNameValuePairs = {private_isArchived: ''};
+
+            // When: it is deleted with the expense report's RNVP
+            deleteTrackExpense({
+                isArchivedIOUReport: false,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                transactionThreadReport: thread,
+                transactionThreadReportActions: undefined,
+                chatReportID: policyExpenseChat.reportID,
+                chatReport: policyExpenseChat,
+                chatReportActions: undefined,
+                transactionID: transaction?.transactionID,
+                // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+                reportAction: iouReportAction!,
+                iouReport: expenseReport,
+                // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+                iouReportTransactions: [transaction!],
+                chatIOUReport: policyExpenseChat,
+                transactions: {},
+                violations: {},
+                isSingleTransactionView: false,
+                isChatReportArchived: false,
+                isChatIOUReportArchived: false,
+                allTransactionViolationsParam: {},
+                currentUserAccountID: TEST_USER_ACCOUNT_ID,
+                currentUserEmail: TEST_USER_LOGIN,
+                iouReportNameValuePairs,
+            });
+
+            // Then: deleteMoneyRequest gets the same RNVP, so it can recalculate a formula title without reading the Onyx cache
+            expect(deleteMoneyRequestSpy).toHaveBeenCalledWith(expect.objectContaining({iouReport: expenseReport, iouReportNameValuePairs}));
+            deleteMoneyRequestSpy.mockRestore();
             writeSpy.mockRestore();
         });
     });

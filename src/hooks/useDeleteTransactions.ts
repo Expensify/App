@@ -464,6 +464,7 @@ function useDeleteTransactions({report, reportActions, policy}: UseDeleteTransac
                 currentUserEmail: currentUserPersonalDetails.email ?? '',
                 policy: iouPolicy,
                 getCurrencyDecimals,
+                iouReportNameValuePairs: allReportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${iouReport?.reportID}`],
                 writeBarrier,
             });
             deletedTransactionIDs.push(transactionID);
