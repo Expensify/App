@@ -8800,13 +8800,13 @@ describe('getSecondaryTransactionThreadActions', () => {
 
         it('should filter policies by admin role using currentUserLogin when report is settled', () => {
             setupMocks({isSettled: true});
-            const mockedIsPolicyAdmin = jest.mocked(jest.requireMock<typeof PolicyUtils>('@libs/PolicyUtils').isPolicyAdmin);
-            mockedIsPolicyAdmin.mockImplementation((policy, login) => {
-                return login === ADMIN_EMAIL && policy?.id === POLICY_ID;
-            });
-
             const report = createReport({policyID: OLD_POLICY_ID});
             const policies = createPolicies(POLICY_ID, OLD_POLICY_ID);
+            const adminPolicy = policies[`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`];
+            const mockedIsPolicyAdmin = jest.mocked(jest.requireMock<typeof PolicyUtils>('@libs/PolicyUtils').isPolicyAdmin);
+            mockedIsPolicyAdmin.mockImplementation((policy, login) => {
+                return login === ADMIN_EMAIL && policy === adminPolicy;
+            });
 
             // Admin user sees the one eligible policy (POLICY_ID) which differs from report's OLD_POLICY_ID
             expect(isChangeWorkspaceAction(report, policies, ADMIN_EMAIL, '')).toBe(true);
