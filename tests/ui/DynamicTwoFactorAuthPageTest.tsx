@@ -8,7 +8,7 @@ import Navigation from '@libs/Navigation/Navigation';
 import DynamicTwoFactorAuthPage from '@pages/settings/Security/TwoFactorAuth/DynamicTwoFactorAuthPage';
 
 import {toggleTwoFactorAuth} from '@userActions/Session';
-import {setCodesAreCopied} from '@userActions/TwoFactorAuthActions';
+import {getEnteredSecurityCode, quitAndNavigateBack, setCodesAreCopied} from '@userActions/TwoFactorAuthActions';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
@@ -27,6 +27,8 @@ const RECOVERY_CODES = 'aaaa1111, bbbb2222';
 jest.mock('@libs/Clipboard', () => ({__esModule: true, default: {setString: jest.fn()}}));
 
 let mockIsFocused = true;
+let mockEnteredSecurityCode: string | undefined;
+const mockSecurityCodeListeners = new Set<() => void>();
 
 jest.mock('@react-navigation/native', () => {
     const actualNav = jest.requireActual<typeof ReactNavigationNative>('@react-navigation/native');
@@ -42,18 +44,26 @@ jest.mock('@libs/Navigation/Navigation', () => ({
         navigate: jest.fn(),
         goBack: jest.fn(),
         isNavigationReady: jest.fn(() => Promise.resolve()),
+        getActiveRoute: jest.fn(() => '/settings/security/two-factor-auth'),
     },
 }));
 
 jest.mock('@hooks/useDynamicBackPath', () => jest.fn(() => 'settings/security'));
 
 jest.mock('@userActions/Session', () => ({
+    clearAccountMessages: jest.fn(),
     toggleTwoFactorAuth: jest.fn(),
 }));
 
 jest.mock('@userActions/TwoFactorAuthActions', () => ({
+    getEnteredSecurityCode: jest.fn(() => mockEnteredSecurityCode),
+    isEnteredSecurityCodeRejected: jest.fn(() => false),
     quitAndNavigateBack: jest.fn(),
     setCodesAreCopied: jest.fn(),
+    subscribeToEnteredSecurityCode: jest.fn((listener: () => void) => {
+        mockSecurityCodeListeners.add(listener);
+        return () => mockSecurityCodeListeners.delete(listener);
+    }),
 }));
 
 jest.mock('@pages/settings/Security/TwoFactorAuth/TwoFactorAuthWrapper', () => {
@@ -85,6 +95,7 @@ jest.mock('@hooks/useThemeStyles', () => {
     return jest.fn(() => styleProxy);
 });
 
+const SECURITY_CODE_ROUTE = 'settings/security/two-factor-auth/security-code';
 const PAGE_ROUTE = {key: 'codes-page', name: SCREENS.TWO_FACTOR_AUTH.DYNAMIC_ROOT};
 const VERIFY_ROUTE = {key: 'verify-page', name: SCREENS.TWO_FACTOR_AUTH.DYNAMIC_VERIFY};
 
@@ -156,13 +167,16 @@ describe('DynamicTwoFactorAuthPage', () => {
     beforeEach(async () => {
         jest.clearAllMocks();
         mockIsFocused = true;
+        mockEnteredSecurityCode = undefined;
+        mockSecurityCodeListeners.clear();
         mockGetState.mockReturnValue(buildStackState([PAGE_ROUTE, VERIFY_ROUTE]));
         await Onyx.clear();
         await waitForBatchedUpdates();
     });
 
     it('withholds copied feedback while pending, allows failure retry, and acknowledges only success', async () => {
-        // Given a clipboard write whose result is not yet known
+        // Given a clipboard write whose result is not yet known, after the user entered the security code
+        mockEnteredSecurityCode = '123456';
         await Onyx.merge(ONYXKEYS.ACCOUNT, {validated: true, recoveryCodes: RECOVERY_CODES});
         const {promise, resolve} = Promise.withResolvers<boolean>();
         jest.mocked(Clipboard.setString).mockReturnValueOnce(promise).mockResolvedValueOnce(true);
@@ -194,7 +208,8 @@ describe('DynamicTwoFactorAuthPage', () => {
     });
 
     it('ignores a successful write that completes after leaving and returning to the page', async () => {
-        // Given a pending clipboard write for this visit
+        // Given a pending clipboard write for this visit, after the user entered the security code
+        mockEnteredSecurityCode = '123456';
         await Onyx.merge(ONYXKEYS.ACCOUNT, {validated: true, recoveryCodes: RECOVERY_CODES});
         const {promise, resolve} = Promise.withResolvers<boolean>();
         jest.mocked(Clipboard.setString).mockReturnValueOnce(promise);
@@ -227,8 +242,106 @@ describe('DynamicTwoFactorAuthPage', () => {
         expect(mockToggleTwoFactorAuth).not.toHaveBeenCalled();
     });
 
+    it('opens the security code step before creating and showing the recovery codes', async () => {
+        // Given a validated account starting a fresh 2FA setup, which has not entered the emailed security code
+        await Onyx.merge(ONYXKEYS.ACCOUNT, {validated: true, requiresTwoFactorAuth: false});
+        await Onyx.merge(ONYXKEYS.SESSION, {accountID: 1});
+
+        // When the setup opens
+        const view = await renderPage();
+
+        // Then it opens the security code step in its place, so the URL names the step on screen, and it does not create the
+        // secret and recovery codes yet, so the user proves they can read their email first. It only looks for a code the
+        // signed-in account entered.
+        expect(jest.mocked(getEnteredSecurityCode)).toHaveBeenCalledWith(1);
+        expect(mockNavigate).toHaveBeenCalledWith(SECURITY_CODE_ROUTE, {forceReplace: true});
+        expect(mockToggleTwoFactorAuth).not.toHaveBeenCalled();
+        expect(screen.queryByText('aaaa1111')).toBeNull();
+
+        // When the user enters the code on that step, which opens this page again, and the recovery codes come back
+        view.unmount();
+        mockNavigate.mockClear();
+        mockEnteredSecurityCode = '123456';
+        await renderPage();
+        await updateAccount({recoveryCodes: RECOVERY_CODES});
+
+        // Then the recovery codes are created and shown
+        expect(mockNavigate).not.toHaveBeenCalled();
+        expect(mockToggleTwoFactorAuth).toHaveBeenCalledTimes(1);
+        expect(screen.getByText('aaaa1111')).toBeTruthy();
+    });
+
+    it('opens the security code step only once it is on top when an unfinished setup has no code', async () => {
+        // Given an unfinished setup with recovery codes, whose security code is gone, as after a rejected code, and another
+        // 2FA step covers this page
+        mockIsFocused = false;
+        await Onyx.merge(ONYXKEYS.ACCOUNT, {validated: true, requiresTwoFactorAuth: false, recoveryCodes: RECOVERY_CODES});
+        await Onyx.merge(ONYXKEYS.SESSION, {accountID: 1});
+        const view = await renderPage();
+
+        // Then it stays where it is, because the step on top decides where the user goes next, and it doesn't show the codes
+        expect(mockNavigate).not.toHaveBeenCalled();
+        expect(screen.queryByText('aaaa1111')).toBeNull();
+
+        // When the user comes back to it without a code
+        await setFocused(view, true);
+
+        // Then it opens the security code step in its place, and reuses the existing recovery codes instead of creating new ones
+        expect(mockNavigate).toHaveBeenCalledWith(SECURITY_CODE_ROUTE, {forceReplace: true});
+        expect(mockToggleTwoFactorAuth).not.toHaveBeenCalled();
+    });
+
+    it('shows the recovery codes when it comes back on top after the security code was entered on another step', async () => {
+        // Given an unfinished setup with recovery codes and no security code, as after a reload on the verify step, with the
+        // security code step covering this page
+        mockIsFocused = false;
+        await Onyx.merge(ONYXKEYS.ACCOUNT, {validated: true, requiresTwoFactorAuth: false, recoveryCodes: RECOVERY_CODES});
+        await Onyx.merge(ONYXKEYS.SESSION, {accountID: 1});
+        const view = await renderPage();
+
+        // When the user enters the code on that step, then goes Back from the verify step to this page
+        act(() => {
+            mockEnteredSecurityCode = '123456';
+            for (const listener of mockSecurityCodeListeners) {
+                listener();
+            }
+        });
+        await setFocused(view, true);
+
+        // Then it shows the recovery codes it already has, instead of asking for the security code again
+        expect(mockNavigate).not.toHaveBeenCalled();
+        expect(mockToggleTwoFactorAuth).not.toHaveBeenCalled();
+        expect(screen.getByText('aaaa1111')).toBeTruthy();
+    });
+
+    it('leaves setup when the user comes back to it after the server rejected the security code', async () => {
+        // Given the recovery codes were shown after the user entered a security code, and the verify step was opened on top
+        mockEnteredSecurityCode = '123456';
+        await Onyx.merge(ONYXKEYS.ACCOUNT, {validated: true, requiresTwoFactorAuth: false, recoveryCodes: RECOVERY_CODES});
+        await Onyx.merge(ONYXKEYS.SESSION, {accountID: 1});
+        const view = await renderPage();
+        expect(screen.getByText('aaaa1111')).toBeTruthy();
+        await setFocused(view, false);
+
+        // When the server rejects the code, so the security code step replaces the verify step, and browser Back returns here
+        act(() => {
+            mockEnteredSecurityCode = undefined;
+            for (const listener of mockSecurityCodeListeners) {
+                listener();
+            }
+        });
+        await setFocused(view, true);
+
+        // Then it leaves setup to the page that opened it, like Back on the security code step, instead of opening that step
+        // again and emailing another code
+        expect(jest.mocked(quitAndNavigateBack)).toHaveBeenCalledTimes(1);
+        expect(jest.mocked(quitAndNavigateBack)).toHaveBeenCalledWith(false, 'settings/security');
+        expect(mockNavigate).not.toHaveBeenCalled();
+    });
+
     it('calls Toggle once for a fresh setup', async () => {
-        // Given a validated account with no setup in progress
+        // Given a validated account with no setup in progress, which has entered the emailed security code
+        mockEnteredSecurityCode = '123456';
         await Onyx.merge(ONYXKEYS.ACCOUNT, {validated: true, requiresTwoFactorAuth: false});
 
         // When the codes page opens
@@ -240,7 +353,8 @@ describe('DynamicTwoFactorAuthPage', () => {
     });
 
     it('does not call Toggle again when focus flickers before the response arrives', async () => {
-        // Given a fresh setup whose EnableTwoFactorAuth request has not returned codes yet
+        // Given a fresh setup past the security code step, whose EnableTwoFactorAuth request has not returned codes yet
+        mockEnteredSecurityCode = '123456';
         await Onyx.merge(ONYXKEYS.ACCOUNT, {validated: true, requiresTwoFactorAuth: false});
         const view = await renderPage();
         expect(mockToggleTwoFactorAuth).toHaveBeenCalledTimes(1);
@@ -254,7 +368,8 @@ describe('DynamicTwoFactorAuthPage', () => {
     });
 
     it('retries Toggle after a failed request once the page is focused again', async () => {
-        // Given a fresh setup whose first EnableTwoFactorAuth request has not returned codes
+        // Given a fresh setup past the security code step, whose first EnableTwoFactorAuth request has not returned codes
+        mockEnteredSecurityCode = '123456';
         await Onyx.merge(ONYXKEYS.ACCOUNT, {validated: true, requiresTwoFactorAuth: false});
         const view = await renderPage();
         expect(mockToggleTwoFactorAuth).toHaveBeenCalledTimes(1);
@@ -298,6 +413,7 @@ describe('DynamicTwoFactorAuthPage', () => {
 
     it('removes itself from the stack when 2FA gets enabled while it is under the verify page', async () => {
         // Given the page was opened during setup and is now covered by the verify page, as on web where Download codes pushes it
+        mockEnteredSecurityCode = '123456';
         await Onyx.merge(ONYXKEYS.ACCOUNT, {validated: true, requiresTwoFactorAuth: false, recoveryCodes: RECOVERY_CODES});
         const view = await renderPage();
         await setFocused(view, false);
@@ -316,6 +432,7 @@ describe('DynamicTwoFactorAuthPage', () => {
 
     it('removes itself without other steps when the forced onboarding handoff resets the account', async () => {
         // Given the page was opened during setup and is now covered by the verify page
+        mockEnteredSecurityCode = '123456';
         await Onyx.merge(ONYXKEYS.ACCOUNT, {validated: true, requiresTwoFactorAuth: false, recoveryCodes: RECOVERY_CODES});
         const view = await renderPage();
         await setFocused(view, false);
@@ -332,6 +449,7 @@ describe('DynamicTwoFactorAuthPage', () => {
 
     it('does nothing while another screen covers it and it is the only page in the 2FA stack', async () => {
         // Given the page is the only page in its stack, and another modal covers it
+        mockEnteredSecurityCode = '123456';
         mockGetState.mockReturnValue(buildStackState([PAGE_ROUTE]));
         await Onyx.merge(ONYXKEYS.ACCOUNT, {validated: true, requiresTwoFactorAuth: false, recoveryCodes: RECOVERY_CODES});
         const view = await renderPage();

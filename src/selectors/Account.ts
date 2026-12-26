@@ -30,6 +30,8 @@ const isTravelOptedOutSelector = (account: OnyxEntry<Account>) => !!account?.isT
 
 const canDowngradeSelector = (account: OnyxEntry<Account>) => !!account?.canDowngrade;
 
+const codesAreCopiedSelector = (account: OnyxEntry<Account>) => !!account?.codesAreCopied;
+
 export {
     isActingAsDelegateSelector,
     canSwitchAccountsSelector,
@@ -45,4 +47,5 @@ export {
     canDowngradeSelector,
     canSupportLoginSelector,
     isTravelOptedOutSelector,
+    codesAreCopiedSelector,
 };
