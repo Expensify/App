@@ -236,6 +236,9 @@ type RequestMoneyInformation = {
 
     /** The current user, shown as the sender of the new expense in search results. Remove optional when all callers pass it. Tracked in https://github.com/Expensify/App/issues/108340 */
     currentUserPersonalDetails?: CurrentUserPersonalDetails;
+
+    /** All RNVPs, used to find the report to add the expense to and to recalculate its title when the title is a formula. Falls back to the module-level Onyx cache when omitted */
+    allReportNameValuePairs?: OnyxCollection<OnyxTypes.ReportNameValuePairs>;
 };
 
 type MoneyRequestInformationParams = {
@@ -301,6 +304,9 @@ type MoneyRequestInformationParams = {
 
     /** The current user, shown as the sender of the new expense in search results. Remove optional when all callers pass it. Tracked in https://github.com/Expensify/App/issues/108340 */
     currentUserPersonalDetails?: CurrentUserPersonalDetails;
+
+    /** All RNVPs, used to find the newest outstanding report to add the expense to and to recalculate its title when the title is a formula. Falls back to the module-level Onyx cache when omitted */
+    allReportNameValuePairs?: OnyxCollection<OnyxTypes.ReportNameValuePairs>;
 };
 
 type MoneyRequestOptimisticParams = {
@@ -1410,6 +1416,7 @@ function getMoneyRequestInformation(moneyRequestInformation: MoneyRequestInforma
         participantChatReportActions,
         shouldDeferAutoSubmit,
         currentUserPersonalDetails,
+        allReportNameValuePairs,
     } = moneyRequestInformation;
     const {payeeAccountID = currentUserAccountIDParam, payeeEmail = currentUserEmailParam, participant} = participantParams;
     const {policy, policyCategories, policyTagList, policyRecentlyUsedCategories, policyRecentlyUsedTags} = policyParams;
@@ -1511,7 +1518,15 @@ function getMoneyRequestInformation(moneyRequestInformation: MoneyRequestInforma
         iouReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${chatReport.iouReportID}`] ?? null;
 
         if (!iouReport && isPolicyExpenseChat) {
-            iouReport = getNewestOutstandingReportForUser(chatReport.policyID, payeeAccountID, payeeEmail, rules, personalDetails, getAllReportNameValuePairs(), allReports);
+            iouReport = getNewestOutstandingReportForUser(
+                chatReport.policyID,
+                payeeAccountID,
+                payeeEmail,
+                rules,
+                personalDetails,
+                allReportNameValuePairs ?? getAllReportNameValuePairs(),
+                allReports,
+            );
         }
     }
 
@@ -1757,7 +1772,13 @@ function getMoneyRequestInformation(moneyRequestInformation: MoneyRequestInforma
     // Runs after STEP 3 so the optimistic transaction is in the formula context; the gate skips
     // total-stale cases where the formula would bake in a wrong `{report:total}`.
     if (!shouldCreateNewMoneyRequestReport && isPolicyExpenseChat && didUpdateOptimisticTotal) {
-        iouReport = maybeUpdateReportNameForFormulaTitle(iouReport, policy, getCurrencyDecimals, {[optimisticTransaction.transactionID]: optimisticTransaction});
+        iouReport = maybeUpdateReportNameForFormulaTitle(
+            iouReport,
+            policy,
+            getCurrencyDecimals,
+            {[optimisticTransaction.transactionID]: optimisticTransaction},
+            allReportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${iouReport.reportID}`],
+        );
     }
 
     // STEP 4: Build optimistic reportActions. We need:
