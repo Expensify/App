@@ -1,4 +1,4 @@
-import {renderHook} from '@testing-library/react-native';
+import {act, renderHook} from '@testing-library/react-native';
 
 import useHasTeam2025Pricing from '@hooks/useHasTeam2025Pricing';
 import useSubscriptionPlan from '@hooks/useSubscriptionPlan';
@@ -309,6 +309,31 @@ describe('useFreeTrial', () => {
             const {result} = renderHook(() => useFreeTrial());
 
             expect(result.current.discountType).toBeNull();
+        });
+    });
+    describe('trial start changes', () => {
+        it('keeps the discount offer when the trial start changes', async () => {
+            // Given a new trial user whose trial start was written on the device before the server answered
+            mockedIsUserOnFreeTrial.mockReturnValue(true);
+            mockedDoesUserHavePaymentCardAdded.mockReturnValue(false);
+            mockedShouldShowDiscountBanner.mockReturnValue(true);
+            mockedCalculateRemainingFreeTrialDays.mockReturnValue(30);
+            mockedGetEarlyDiscountInfo.mockReturnValue({discountType: 50, days: 0, hours: 23, minutes: 58, seconds: 0});
+            await Onyx.set(ONYXKEYS.NVP_FIRST_DAY_FREE_TRIAL, '2026-12-25 10:00:00');
+            const {result} = renderHook(() => useFreeTrial());
+            await waitForBatchedUpdates();
+            expect(result.current.discountType).toBe(50);
+
+            // When the server's trial start replaces it a moment later
+            mockedGetEarlyDiscountInfo.mockReturnValue({discountType: 50, days: 0, hours: 23, minutes: 59, seconds: 0});
+            await act(async () => {
+                await Onyx.set(ONYXKEYS.NVP_FIRST_DAY_FREE_TRIAL, '2026-12-25 10:01:00');
+                await waitForBatchedUpdates();
+            });
+
+            // Then Home keeps the 50% offer with the new countdown, instead of showing the add card offer until the next tick of the countdown
+            expect(result.current.discountType).toBe(50);
+            expect(result.current.discountInfo).toEqual({discountType: 50, days: 0, hours: 23, minutes: 59, seconds: 0});
         });
     });
 });

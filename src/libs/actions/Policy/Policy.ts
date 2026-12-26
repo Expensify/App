@@ -315,6 +315,8 @@ type BuildPolicyDataOptions = {
     /** Whether the current user already owns a paid workspace. CreatePolicy leaves the #admins room unpinned when they do. */
     hasOwnedPaidPolicy: boolean | undefined;
     personalTrackGoal?: string;
+    /** Whether this workspace starts the user's free trial. Writes the trial dates optimistically, so Home can show Getting started before the server answers. */
+    shouldStartFreeTrial?: boolean;
 };
 
 // TODO: Remove this type once we complete refactoring the buildPolicyData function to use isSelfTourViewed. Refactor issue: https://github.com/Expensify/App/issues/66424
@@ -2966,6 +2968,8 @@ type BuildPolicyDataKeys =
     | typeof ONYXKEYS.NVP_ACTIVE_POLICY_ID
     | typeof ONYXKEYS.NVP_INTRO_SELECTED
     | typeof ONYXKEYS.NVP_ONBOARDING
+    | typeof ONYXKEYS.NVP_FIRST_DAY_FREE_TRIAL
+    | typeof ONYXKEYS.NVP_LAST_DAY_FREE_TRIAL
     | typeof ONYXKEYS.COLLECTION.REPORT_DRAFT
     | typeof ONYXKEYS.COLLECTION.POLICY_CATEGORIES
     | typeof ONYXKEYS.COLLECTION.POLICY_CATEGORIES_DRAFT
@@ -3095,6 +3099,15 @@ function buildDefaultPolicySettings() {
     };
 }
 
+/** Free trial dates in the backend's UTC DB timestamp format, for optimistic data. */
+function getOptimisticFreeTrialDates() {
+    const now = new Date();
+    return {
+        firstDayFreeTrial: formatInTimeZone(subMinutes(now, 1), 'UTC', CONST.DATE.FNS_DATE_TIME_FORMAT_STRING),
+        lastDayFreeTrial: formatInTimeZone(addDays(now, 30), 'UTC', CONST.DATE.FNS_DATE_TIME_FORMAT_STRING),
+    };
+}
+
 /**
  * Generates onyx data for creating a new workspace
  *
@@ -3139,6 +3152,7 @@ function buildPolicyData(options: BuildPolicyDataOptions): OnyxData<BuildPolicyD
         delegateAccountID,
         hasOwnedPaidPolicy,
         personalTrackGoal,
+        shouldStartFreeTrial = false,
     } = options;
 
     const {customUnits, customUnitID, customUnitRateID, outputCurrency} = buildOptimisticDistanceRateCustomUnits(currency);
@@ -3201,6 +3215,8 @@ function buildPolicyData(options: BuildPolicyDataOptions): OnyxData<BuildPolicyD
             | typeof ONYXKEYS.NVP_ACTIVE_POLICY_ID
             | typeof ONYXKEYS.NVP_INTRO_SELECTED
             | typeof ONYXKEYS.NVP_ONBOARDING
+            | typeof ONYXKEYS.NVP_FIRST_DAY_FREE_TRIAL
+            | typeof ONYXKEYS.NVP_LAST_DAY_FREE_TRIAL
             | typeof ONYXKEYS.COLLECTION.REPORT_DRAFT
             | typeof ONYXKEYS.COLLECTION.POLICY_CATEGORIES
             | typeof ONYXKEYS.COLLECTION.POLICY_CATEGORIES_DRAFT
@@ -3483,6 +3499,8 @@ function buildPolicyData(options: BuildPolicyDataOptions): OnyxData<BuildPolicyD
             | typeof ONYXKEYS.NVP_ACTIVE_POLICY_ID
             | typeof ONYXKEYS.NVP_INTRO_SELECTED
             | typeof ONYXKEYS.NVP_ONBOARDING
+            | typeof ONYXKEYS.NVP_FIRST_DAY_FREE_TRIAL
+            | typeof ONYXKEYS.NVP_LAST_DAY_FREE_TRIAL
             | typeof ONYXKEYS.COLLECTION.POLICY_CATEGORIES
             | typeof ONYXKEYS.COLLECTION.POLICY_CATEGORIES_DRAFT
             | typeof ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS
@@ -3529,6 +3547,18 @@ function buildPolicyData(options: BuildPolicyDataOptions): OnyxData<BuildPolicyD
             key: ONYXKEYS.NVP_ACTIVE_POLICY_ID,
             value: activePolicy?.id ?? null,
         });
+    }
+
+    if (shouldStartFreeTrial) {
+        const {firstDayFreeTrial, lastDayFreeTrial} = getOptimisticFreeTrialDates();
+        optimisticData.push(
+            {onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.NVP_FIRST_DAY_FREE_TRIAL, value: firstDayFreeTrial},
+            {onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.NVP_LAST_DAY_FREE_TRIAL, value: lastDayFreeTrial},
+        );
+        failureData.push(
+            {onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.NVP_FIRST_DAY_FREE_TRIAL, value: null},
+            {onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.NVP_LAST_DAY_FREE_TRIAL, value: null},
+        );
     }
 
     if (optimisticCategoriesData.optimisticData) {
@@ -6745,10 +6775,7 @@ function upgradeSubmit(
 
     type UpgradeSubmitOnyxKey = typeof ONYXKEYS.COLLECTION.POLICY | typeof ONYXKEYS.NVP_FIRST_DAY_FREE_TRIAL | typeof ONYXKEYS.NVP_LAST_DAY_FREE_TRIAL;
 
-    const now = new Date();
-    // Match the backend's UTC DB timestamp format for optimistic trial dates.
-    const optimisticFirstDayFreeTrial = formatInTimeZone(subMinutes(now, 1), 'UTC', CONST.DATE.FNS_DATE_TIME_FORMAT_STRING);
-    const optimisticLastDayFreeTrial = formatInTimeZone(addDays(now, 30), 'UTC', CONST.DATE.FNS_DATE_TIME_FORMAT_STRING);
+    const {firstDayFreeTrial: optimisticFirstDayFreeTrial, lastDayFreeTrial: optimisticLastDayFreeTrial} = getOptimisticFreeTrialDates();
 
     const policyID = policy?.id ?? CONST.POLICY.ID_FAKE;
     const currentUserLogin = currentUserEmail ?? '';

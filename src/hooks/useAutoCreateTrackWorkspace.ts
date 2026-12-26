@@ -1,18 +1,15 @@
-import isSidePanelReportSupported from '@components/SidePanel/isSidePanelReportSupported';
-
 import Log from '@libs/Log';
 import {navigateAfterOnboardingWithMicrotaskQueue} from '@libs/navigateAfterOnboarding';
-import {isTrackOnboardingChoice} from '@libs/OnboardingUtils';
 import {createDisplayName} from '@libs/PersonalDetailsUtils';
 import {isPaidGroupPolicy, isPolicyAdmin} from '@libs/PolicyUtils';
 
 import {createWorkspace, generateDefaultWorkspaceName, generatePolicyID} from '@userActions/Policy/Policy';
-import {completeOnboarding, extractRHPVariantFromResponse} from '@userActions/Report';
+import {completeOnboarding} from '@userActions/Report';
 import {setOnboardingAdminsChatReportID, setOnboardingPolicyID} from '@userActions/Welcome';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {OnboardingPurpose, OnboardingRHPVariant, Policy} from '@src/types/onyx';
+import type {OnboardingPurpose, Policy} from '@src/types/onyx';
 
 import type {OnyxCollection} from 'react-native-onyx';
 
@@ -67,10 +64,11 @@ function useAutoCreateTrackWorkspace() {
 
     const autoCreateTrackWorkspace = useCallback(
         async (firstName: string, lastName: string, onboardingPurposeSelected: OnboardingPurpose, personalTrackGoalOverride?: string) => {
-            const [onboardingPersonalTrackGoal, onboardingValues, conciergeChat] = await Onyx.multiGet([
+            const [onboardingPersonalTrackGoal, onboardingValues, conciergeChat, firstDayFreeTrial] = await Onyx.multiGet([
                 ONYXKEYS.ONBOARDING_PERSONAL_TRACK_GOAL,
                 ONYXKEYS.NVP_ONBOARDING,
                 `${ONYXKEYS.COLLECTION.REPORT}${conciergeChatReportID}`,
+                ONYXKEYS.NVP_FIRST_DAY_FREE_TRIAL,
             ]);
             const mergedAccountConciergeReportID = !onboardingValues?.shouldRedirectToClassicAfterMerge && onboardingValues?.shouldValidate ? conciergeChatReportID : undefined;
             const shouldCreateWorkspace = !isRestrictedPolicyCreation && !onboardingPolicyID && !hasPaidGroupAdminPolicy;
@@ -102,22 +100,21 @@ function useAutoCreateTrackWorkspace() {
                       hasActiveAdminPolicies,
                       hasOwnedPaidPolicy,
                       personalTrackGoal: onboardingPurposeSelected === CONST.ONBOARDING_CHOICES.TRACK_PERSONAL && !!personalTrackGoal ? personalTrackGoal : undefined,
+                      // Home's Getting started section needs the trial start, and nobody waits for the server's answer here.
+                      shouldStartFreeTrial: !firstDayFreeTrial,
                       delegateAccountID,
                   })
                 : {adminsChatReportID: onboardingAdminsChatReportID, policyID: onboardingPolicyID};
 
-            // On mobile, hardcode trackExpensesWithConcierge since the web flow already works
-            // with the CompleteGuidedSetup response and side panel isn't supported on native.
-            let rhpVariant: OnboardingRHPVariant | undefined = isSidePanelReportSupported ? undefined : CONST.ONBOARDING_RHP_VARIANT.TRACK_EXPENSES_WITH_CONCIERGE;
             try {
-                const response = await completeOnboarding({
+                // Track users always land on Home, so the request is queued and nobody waits for the server's answer.
+                await completeOnboarding({
                     engagementChoice,
                     onboardingMessage: onboardingMessages[engagementChoice],
                     firstName,
                     lastName,
                     adminsChatReportID: newAdminsChatReportID,
                     onboardingPolicyID: newPolicyID,
-                    shouldWaitForRHPVariantInitialization: isSidePanelReportSupported,
                     personalTrackGoal: onboardingPurposeSelected === CONST.ONBOARDING_CHOICES.TRACK_PERSONAL && !!personalTrackGoal ? personalTrackGoal : undefined,
                     introSelected,
                     isSelfTourViewed,
@@ -126,19 +123,9 @@ function useAutoCreateTrackWorkspace() {
                     currentUserAccountID,
                     delegateAccountID,
                 });
-
-                if (isSidePanelReportSupported) {
-                    rhpVariant = extractRHPVariantFromResponse(response);
-                }
             } catch (error) {
                 Log.warn('[useAutoCreateTrackWorkspace] Error completing onboarding', {error});
             } finally {
-                // Every Track onboarding choice should get the Track landing, but the backend doesn't reliably return
-                // trackExpensesWithConcierge for all of them, and a failed request returns nothing. Falling back here
-                // covers both cases.
-                if (!rhpVariant && isTrackOnboardingChoice(onboardingPurposeSelected)) {
-                    rhpVariant = CONST.ONBOARDING_RHP_VARIANT.TRACK_EXPENSES_WITH_CONCIERGE;
-                }
                 setOnboardingAdminsChatReportID();
                 setOnboardingPolicyID();
 
@@ -151,7 +138,7 @@ function useAutoCreateTrackWorkspace() {
                     newPolicyID,
                     mergedAccountConciergeReportID,
                     false,
-                    {variantOverride: rhpVariant},
+                    {variantOverride: CONST.ONBOARDING_RHP_VARIANT.TRACK_EXPENSES_WITH_CONCIERGE},
                 );
             }
         },
