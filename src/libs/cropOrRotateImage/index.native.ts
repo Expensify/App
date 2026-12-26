@@ -1,3 +1,4 @@
+import releaseQuietly from '@libs/cameraCapture/releaseQuietly';
 import fileURIToPath from '@libs/fileURIToPath';
 import Log from '@libs/Log';
 
@@ -24,11 +25,15 @@ const cropOrRotateImage: CropOrRotateImage = (uri, actions, options) =>
                 context.crop(action.crop);
             } else if ('rotate' in action) {
                 context.rotate(action.rotate);
+            } else if ('resize' in action) {
+                context.resize(action.resize);
             }
         }
+        // The size guard can render several 48MP edits in a row, and the garbage collector can't see their native memory.
         context
             .renderAsync()
-            .then((imageRef) => imageRef.saveAsync({compress: options.compress, format}))
+            .then((imageRef) => imageRef.saveAsync({compress: options.compress, format}).finally(() => releaseQuietly(imageRef)))
+            .finally(() => releaseQuietly(context))
             // We need to remove the base64 value from the result, as it is causing crashes on Release builds.
             // More info: https://github.com/Expensify/App/issues/37963#issuecomment-1989260033
             .then(({base64, ...result}) => {
