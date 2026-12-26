@@ -2096,7 +2096,7 @@ function getAllPolicyValuesMap<T extends OnyxCollectionKey>(
  * @param policies - Collection of policies to get connected integrations.
  * @param policyIDs - Policy IDs to filter by. When provided, only integrations from these policies are included.
  */
-function getConnectedIntegrationNamesForPolicies(policies: OnyxCollection<OnyxTypes.Policy> | undefined, policyID: Filter | undefined): Set<string> {
+function getConnectedIntegrationNamesForPolicies(policies: OnyxCollection<Pick<OnyxTypes.Policy, 'id' | 'name' | 'connections'>> | undefined, policyID: Filter | undefined): Set<string> {
     if (!policies) {
         return new Set();
     }

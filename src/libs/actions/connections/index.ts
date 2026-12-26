@@ -353,7 +353,7 @@ function isAuthenticationError(policy: OnyxEntry<Policy>, connectionName: Policy
     return connection?.lastSync?.isAuthenticationError === true;
 }
 
-function isConnectionUnverified(policy: OnyxEntry<Policy>, connectionName: PolicyConnectionName): boolean {
+function isConnectionUnverified(policy: OnyxEntry<Pick<Policy, 'connections'>>, connectionName: PolicyConnectionName): boolean {
     // A verified connection is one that has been successfully synced at least once
     // We'll always err on the side of considering a connection as verified connected even if we can't find a lastSync property saying as such
     // i.e. this is a property that is explicitly set to false, not just missing

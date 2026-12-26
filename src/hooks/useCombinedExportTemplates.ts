@@ -14,7 +14,9 @@ import useOnyx from './useOnyx';
  * In-app templates are skipped because exports made with them can't be identified by the filter. Both the exported-to
  * autocomplete and the exported-to selector rely on this list, so the logic lives here to avoid divergence.
  */
-export default function useCombinedExportTemplates(policiesToLoadTemplatesFrom: Policy[]): ExportTemplate[] {
+export default function useCombinedExportTemplates(
+    policiesToLoadTemplatesFrom: Array<Pick<Policy, 'outputCurrency' | 'role' | 'employeeList' | 'areCompanyCardsEnabled' | 'areExpensifyCardsEnabled'>>,
+): ExportTemplate[] {
     const {translate, localeCompare} = useLocalize();
     const [integrationsExportTemplates] = useOnyx(ONYXKEYS.NVP_INTEGRATION_SERVER_EXPORT_TEMPLATES);
 
