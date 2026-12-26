@@ -184,3 +184,4 @@ function InsightsDataTable({rows, formatValue, isLoading, skeletonRowCount = SKE
 }
 
 export default InsightsDataTable;
+export {SKELETON_ROW_COUNT};

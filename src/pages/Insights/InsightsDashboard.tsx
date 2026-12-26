@@ -17,7 +17,6 @@ import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails'
 import useLayoutSpacing from '@hooks/useLayoutSpacing';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
-import useMultipleSnapshots from '@hooks/useMultipleSnapshots';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import usePrevious from '@hooks/usePrevious';
@@ -44,7 +43,7 @@ import viewRef from '@src/types/utils/viewRef';
 import type {ComponentRef} from 'react';
 import type {OnyxCollection} from 'react-native-onyx';
 
-import React, {useLayoutEffect, useRef, useState} from 'react';
+import React, {useDeferredValue, useLayoutEffect, useRef, useState} from 'react';
 import {StyleSheet, View} from 'react-native';
 import Animated, {FadeIn, FadeOut, LinearTransition} from 'react-native-reanimated';
 
@@ -52,7 +51,6 @@ import type {InsightsViolationStage, InsightsViolationStages} from './dashboardS
 import type {CopyInsightsChart, InsightsCaptureRef} from './exportInsightsDashboard/types';
 import type {InsightsFilters} from './insightsFilters';
 import type {InsightsHandledByStage, InsightsHandledByStages} from './insightsHandledByStage';
-import type {InsightsChartQuery} from './insightsQueries';
 import type {InsightsTagLevelOption} from './insightsTagLevels';
 import type {InsightsDashboardChart, InsightsDashboardState} from './resolveDashboardState';
 
@@ -70,22 +68,13 @@ import InsightsPageControls from './controls/InsightsPageControls';
 import InsightsSortOrderControl from './controls/InsightsSortOrderControl';
 import InsightsTagLevelControl from './controls/InsightsTagLevelControl';
 import useShouldShowInsightsWorkspaceControl from './controls/useShouldShowInsightsWorkspaceControl';
-import INSIGHTS_DASHBOARD_SPECS, {
-    applySortOrder,
-    applyViolationStage,
-    getControlPlanCoverage,
-    getPoliciesInScope,
-    getScopeEligibility,
-    getViolationStage,
-    isPolicyIDInScope,
-    shouldUpsellControlPlan,
-} from './dashboardSpecs';
+import INSIGHTS_DASHBOARD_SPECS, {getControlPlanCoverage, getPoliciesInScope, getScopeEligibility, getViolationStage, isPolicyIDInScope, shouldUpsellControlPlan} from './dashboardSpecs';
 import InsightsDashboardVisibilityTracker from './InsightsDashboardVisibilityTracker';
 import {getExclusionsByGraph} from './insightsExclusions';
 import {getQueryGroupBy, getShownGroupBy} from './insightsGroupByUtils';
-import {applyHandledByStage, resolveHandledByStages} from './insightsHandledByStage';
-import buildInsightsJsonQuery, {buildOtherSortOrderQueryJSON} from './insightsQueries';
-import {getRankedRowCount, getSelectedSortOrders, getSortOrderSearchKey, shouldListSlowestFirst, getShouldShowSortOrderControl} from './insightsSortOrders';
+import {resolveHandledByStages} from './insightsHandledByStage';
+import buildInsightsJsonQuery from './insightsQueries';
+import {getSelectedSortOrders, getSortOrderSearchKey} from './insightsSortOrders';
 import InsightsTabSelector from './InsightsTabSelector';
 import {isTagLevelFallbackPending} from './insightsTagLevels';
 import {getSavedViolationStages, getViolationStageSearchKey} from './insightsViolationStages';
@@ -93,6 +82,7 @@ import {getDashboardState, hasDashboardResponse, INSIGHTS_DASHBOARD_STATE, isDas
 import InsightsEmptyState from './states/InsightsEmptyState';
 import InsightsNoExpensesState from './states/InsightsNoExpensesState';
 import InsightsUpsellState from './states/InsightsUpsellState';
+import useInsightsDashboardCharts from './useInsightsDashboardCharts';
 import useInsightsDashboardQuery from './useInsightsDashboardQuery';
 import {getInsightsLoadKey} from './useInsightsDashboardSpans';
 import useInsightsExport from './useInsightsExport';
@@ -121,6 +111,9 @@ type InsightsDashboardContentProps = {
     hasFailedToLoad: boolean;
 
     headlineChart: InsightsDashboardChart;
+
+    /** Whether the charts of a newly opened dashboard still wait to be built, so their cards show with blank plots */
+    isChartBuildPending: boolean;
 
     /** Last day the charts count expenses through, as the backend resolved today */
     asOfDate: string | undefined;
@@ -201,6 +194,7 @@ function InsightsDashboardContent({
     insightsScope,
     hasFailedToLoad,
     headlineChart,
+    isChartBuildPending,
     asOfDate,
     futureExpenses,
     supportingCharts,
@@ -388,6 +382,7 @@ function InsightsDashboardContent({
             stages={stages}
             isAwaitingData={isAwaitingData}
             isFullyAutomated={isFullyAutomated}
+            isBuildPending={isChartBuildPending}
             filters={filters}
             insightsScope={insightsScope}
             countDimension={countDimension}
@@ -515,6 +510,13 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
     const tabRootScreenWrapperProps = useTabRootScreenWrapperProps(NAVIGATION_TABS.INSIGHTS);
     const {isOffline} = useNetwork();
     const {login} = useCurrentUserPersonalDetails();
+    // Building the charts takes most of a dashboard switch, so the tab, the controls and the cards render first and the charts follow in a render React can interrupt
+    // Defers a new object per switch and not the ID, because going back to a dashboard before the other one's charts are built would find its own ID there and build its charts right away
+    const [dashboardVisit, setDashboardVisit] = useState({dashboardID});
+    if (dashboardVisit.dashboardID !== dashboardID) {
+        setDashboardVisit({dashboardID});
+    }
+    const isChartBuildPending = useDeferredValue(dashboardVisit, null) !== dashboardVisit;
     const isSpendDashboard = dashboardID === CONST.INSIGHTS.DASHBOARD.SPEND;
     // Both policy selectors return IDs and chart keys rather than policies, so a policy write that changes none of them doesn't render the dashboard
     const [policyIndex] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {
@@ -615,23 +617,6 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
     const isCurrentDashboardLoaded = hasDashboardResponse(dashboard);
     const {getReusableAverageGraph, reusableAsOfDate} = useReusableAverageGraph({dashboardID, hash, isCurrentDashboardLoaded, filters, violationStages, exclusions});
     const shownAIInsights = useShownAIInsights(dashboardID, filters, dashboard);
-    // Until the workspaces load, the charts have no query to read data for, so they show their loading state
-    const visibleChartQueries = query
-        ? [query.headlineChart, ...query.supportingCharts]
-        : [headlineSpec, ...eligibleCharts].map((chart): InsightsChartQuery => ({
-              chart: applySortOrder(applyHandledByStage(applyViolationStage(chart, violationStages[chart.graphKey]), handledByStages[chart.graphKey]), sortOrders?.[chart.graphKey]),
-              queryJSON: undefined,
-          }));
-    // Both orders hold as many items, so offline the cached one decides whether the selector shows
-    const otherSortOrderQueries = visibleChartQueries.map(({chart, queryJSON}) =>
-        queryJSON ? buildOtherSortOrderQueryJSON(dashboardID, chart, filters, exclusions?.[chart.graphKey], lastDay) : undefined,
-    );
-    const snapshots = useMultipleSnapshots(
-        visibleChartQueries
-            .flatMap(({queryJSON, previousPeriodQueryJSON, averageQueryJSON}) => [queryJSON, previousPeriodQueryJSON, averageQueryJSON])
-            .concat(otherSortOrderQueries)
-            .flatMap((chartQueryJSON) => (chartQueryJSON ? [String(chartQueryJSON.hash)] : [])),
-    );
     const {options: tagLevelOptions, knownTagLevels} = useInsightsTagLevelOptions({
         respondedTagLevels: hasLatestResponse ? responseTagLevels.tagLevels : undefined,
         policyIDs: filters.policyIDs,
@@ -650,42 +635,23 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
     );
     // A cached chart can appear before its summary arrives. Don't keep the skeleton up offline or after a failed request.
     const shouldWaitForSummary = canWaitForDashboard && !isCurrentDashboardLoaded;
-    const insightsResponseID = dashboard?.insightsResponseID;
-    const charts = visibleChartQueries.map((chartQuery, index): InsightsDashboardChart => {
-        const currentGraph = dashboard?.graphs?.[chartQuery.chart.graphKey];
-        const graph = isCurrentDashboardLoaded ? currentGraph : getReusableAverageGraph(chartQuery.chart);
-        const snapshot = chartQuery.queryJSON ? snapshots[chartQuery.queryJSON.hash] : undefined;
-        const previousPeriodSnapshot = chartQuery.previousPeriodQueryJSON ? snapshots[chartQuery.previousPeriodQueryJSON.hash] : undefined;
-        // A different dashboard query or Search can refresh shared rows without updating this dashboard record.
-        const headlineSummary = insightsResponseID && snapshot?.insightsResponseID === insightsResponseID ? currentGraph?.headlineSummary : undefined;
-        const {chart, queryJSON, previousPeriodQueryJSON} = chartQuery;
-        const otherSortOrderQueryJSON = otherSortOrderQueries.at(index);
-        const rankedRowCount =
-            getRankedRowCount(snapshot, queryJSON) ?? getRankedRowCount(otherSortOrderQueryJSON ? snapshots[otherSortOrderQueryJSON.hash] : undefined, otherSortOrderQueryJSON);
-        return {
-            ...chartQuery,
-            ...(shouldListSlowestFirst(chart, rankedRowCount) && {
-                queryJSON: queryJSON && {...queryJSON, sortOrder: CONST.SEARCH.SORT_ORDER.DESC},
-                previousPeriodQueryJSON: previousPeriodQueryJSON && {...previousPeriodQueryJSON, sortOrder: CONST.SEARCH.SORT_ORDER.DESC},
-            }),
-            snapshot,
-            previousPeriodSnapshot,
-            averageSnapshot: chartQuery.averageQueryJSON ? snapshots[chartQuery.averageQueryJSON.hash] : undefined,
-            average: {
-                [CONST.SEARCH.CHART_METRIC.AMOUNT]: graph?.averageAmount,
-                [CONST.SEARCH.CHART_METRIC.COUNT]: graph?.averageCount,
-                [CONST.SEARCH.CHART_METRIC.DURATION]: graph?.averageDuration,
-            },
-            isAverageLoaded: isCurrentDashboardLoaded || !!graph,
-            headlineSummary: headlineSummary?.previous && previousPeriodSnapshot?.insightsResponseID !== insightsResponseID ? {current: headlineSummary.current} : headlineSummary,
-            shouldWaitForSummary,
-            eligiblePolicyIDs: graph?.eligiblePolicyIDs ?? scopeEligibility.compliancePolicyIDs,
-            stages: chartQuery.chart.stages?.filter(({workflowStage}) => scopeEligibility.enabledStages[chartQuery.chart.graphKey]?.includes(workflowStage)),
-            isAwaitingData: isTopTagsWaitingForLevel && chartQuery.chart.graphKey === CONST.INSIGHTS.GRAPH.TOP_TAGS,
-            // Read from the current response only, since the entry reused for averages can cover other dates
-            isFullyAutomated: isCurrentDashboardLoaded && currentGraph?.isFullyAutomated,
-            shouldShowSortOrderControl: getShouldShowSortOrderControl(chart, rankedRowCount, sortOrders?.[chart.graphKey]),
-        };
+    const charts = useInsightsDashboardCharts({
+        dashboardID,
+        query,
+        eligibleCharts,
+        filters,
+        violationStages,
+        handledByStages,
+        exclusions,
+        sortOrders,
+        lastDay,
+        graphs: dashboard?.graphs,
+        insightsResponseID: dashboard?.insightsResponseID,
+        isCurrentDashboardLoaded,
+        getReusableAverageGraph,
+        scopeEligibility,
+        shouldWaitForSummary,
+        isTopTagsWaitingForLevel,
     });
     const [headlineChart, ...supportingCharts] = charts;
     const currentPeriodHasResponseID = !!headlineChart.snapshot?.insightsResponseID;
@@ -716,7 +682,7 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
             return;
         }
         // Without a request, a selection made before the charts show is part of the load still running, and a new span would cancel the span of that load
-        if (!isDashboardContentVisible(state, charts, filters)) {
+        if (isChartBuildPending || !isDashboardContentVisible(state, charts, filters)) {
             const nextQuery = buildInsightsJsonQuery(
                 dashboardID,
                 nextFilters,
@@ -790,7 +756,7 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
         captureRef: controlsRef,
         onExport: exportDashboard,
         isExporting,
-        isExportDisabled: isChartLoading || captureContext.isCapturing,
+        isExportDisabled: isChartBuildPending || isChartLoading || captureContext.isCapturing,
     };
     let pageControls: React.ReactNode = null;
     if (shouldShowPageControls && shouldUseFlatNavigationBar) {
@@ -870,6 +836,7 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
                             insightsScope={shownAIInsights.scope}
                             hasFailedToLoad={!!dashboard?.errors}
                             headlineChart={headlineChart}
+                            isChartBuildPending={isChartBuildPending}
                             asOfDate={isCurrentDashboardLoaded ? dashboard?.asOfDate : reusableAsOfDate}
                             futureExpenses={dashboard?.futureExpenses}
                             supportingCharts={supportingCharts}
@@ -897,6 +864,7 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
                 dashboardID={dashboardID}
                 requestKey={requestKey}
                 isOffline={isOffline}
+                isChartBuildPending={isChartBuildPending}
                 shouldRefreshHeadline={shouldRefreshHeadline}
                 requestDashboard={requestDashboard}
                 loadKey={loadKey}

@@ -100,4 +100,5 @@ function InsightsPageControls({
     );
 }
 
+export type {InsightsPageControlsProps};
 export default InsightsPageControls;

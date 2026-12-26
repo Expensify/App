@@ -1,7 +1,9 @@
 import AlwaysPaintedView from '@components/AlwaysPaintedView';
+import StackedBarChartLegend from '@components/Charts/BarChart/StackedBarChartLegend';
 import {ChartCaptureContext, useReportChartCaptureLoading} from '@components/Charts/context/ChartCaptureContext';
 import type {ChartAverage} from '@components/Search/buildChartSeries';
 import type {ChartStackStage} from '@components/Search/buildStackedSeries';
+import {getStackSeriesKey, STACK_INDEX} from '@components/Search/buildStackedSeries';
 import {buildViewOnSpendQuery} from '@components/Search/chartDrillDown';
 import ChartEmptyState from '@components/Search/ChartEmptyState';
 import ChartErrorState from '@components/Search/ChartErrorState';
@@ -44,6 +46,7 @@ import {getInsightsGroupByOptions, getQueryGroupBy, getShownGroupBy, isRunningTo
 import type {InsightsHandledByStage} from '@pages/Insights/insightsHandledByStage';
 import {applyInsightsFilters, scopeInsightsDrillDownQuery} from '@pages/Insights/insightsQueries';
 import {doesRangeStartBeforeTracking, getTrackedFrom} from '@pages/Insights/insightsTrackedFrom';
+import {hasSnapshotExpenses} from '@pages/Insights/resolveDashboardState';
 import useInsightsChartData from '@pages/Insights/useInsightsChartData';
 import useInsightsExclusions from '@pages/Insights/useInsightsExclusions';
 
@@ -62,13 +65,16 @@ import {View} from 'react-native';
 import Animated, {FadeIn} from 'react-native-reanimated';
 
 import InsightsAllExcludedState from './InsightsAllExcludedState';
+import InsightsBlankPlot from './InsightsBlankPlot';
 import InsightsChartMenu from './InsightsChartMenu';
 import InsightsChartSummary, {InsightsChartSummarySkeleton} from './InsightsChartSummary';
-import InsightsDataTable from './InsightsDataTable';
+import InsightsDataTable, {SKELETON_ROW_COUNT} from './InsightsDataTable';
+import InsightsDataTableSkeleton from './InsightsDataTableSkeleton';
 import InsightsExclusionsNote from './InsightsExclusionsNote';
 import InsightsFullyAutomatedState from './InsightsFullyAutomatedState';
 import InsightsHandledByTable from './InsightsHandledByTable';
 import {getEfficiencyHeadlineAverage, getEfficiencyHeadlineStages} from './insightsHeadlineValues';
+import InsightsPendingPlot from './InsightsPendingPlot';
 import InsightsRankingTable from './InsightsRankingTable';
 import InsightsTrackedFromNote from './InsightsTrackedFromNote';
 
@@ -115,6 +121,9 @@ type InsightsChartWidgetProps = {
 
     /** Whether the latest response says rules or an AI agent handled every report of the chart's stage, which an empty member ranking shows in place of its empty state */
     isFullyAutomated?: boolean;
+
+    /** Whether the dashboard still defers building its charts, so a chart with data shows its card with a blank plot */
+    isBuildPending?: boolean;
 
     /** Page-level filters every chart on the dashboard is narrowed by */
     filters: InsightsFilters;
@@ -190,6 +199,7 @@ function InsightsChartCard({
     stages,
     isAwaitingData,
     isFullyAutomated,
+    isBuildPending = false,
     filters,
     insightsScope,
     countDimension,
@@ -234,9 +244,11 @@ function InsightsChartCard({
     const excludedItemKeys = rankedItems ? savedExcludedItemKeys : getEmptyArray<string>();
     const efficiencyAverage = getEfficiencyHeadlineAverage(getEfficiencyHeadlineStages(headlineSummary?.current, stages));
     const chartAverage = efficiencyAverage === undefined ? average : {...average, [CONST.SEARCH.CHART_METRIC.DURATION]: efficiencyAverage};
+    // Only a chart with data takes long to build, so the others show their loading, empty or error state right away
+    const isPlotPending = isBuildPending && hasSnapshotExpenses(snapshot);
     const {
         data,
-        state,
+        state: resolvedState,
         comparison,
         isEveryItemExcluded,
         isFullyAutomated: isShowingFullyAutomated,
@@ -244,11 +256,12 @@ function InsightsChartCard({
         {
             chart,
             queryJSON,
-            snapshot,
+            // Grouping the rows is part of the build, so the hook gets none to group until then
+            snapshot: isPlotPending ? undefined : snapshot,
             previousPeriodQueryJSON,
-            previousPeriodSnapshot,
+            previousPeriodSnapshot: isPlotPending ? undefined : previousPeriodSnapshot,
             averageQueryJSON,
-            averageSnapshot,
+            averageSnapshot: isPlotPending ? undefined : averageSnapshot,
             average: chartAverage,
             isAverageLoaded,
             stages,
@@ -262,10 +275,14 @@ function InsightsChartCard({
     const shownSortOrder = sortOrder && (queryJSON?.sortOrder ?? sortOrder);
     const openExcludePanel = () => Navigation.navigate(ROUTES.INSIGHTS_EXCLUDE.getRoute({dashboardID, graphKey: chart.graphKey}));
     const groupBy = chart.groupBy ?? getQueryGroupBy(filters);
+    // The header keeps the actions of a loading chart while the build is pending, but the card shows no loading indicators
+    const state = isPlotPending ? INSIGHTS_CHART_STATE.LOADING : resolvedState;
     const isLoading = state === INSIGHTS_CHART_STATE.LOADING;
-    const isSummaryLoading = isHeadline && (isLoading || (state === INSIGHTS_CHART_STATE.READY && shouldWaitForSummary));
-    useReportChartCaptureLoading(!onImageReady && (isLoading || isSummaryLoading));
-    const view = getChartViewForComparison(chart, !!comparison);
+    const isSummaryReady = state === INSIGHTS_CHART_STATE.READY || isPlotPending;
+    const isSummaryLoading = isHeadline && (isSummaryReady ? shouldWaitForSummary : isLoading);
+    // The dashboard already disables its export while the build is pending, and a report here would render the whole dashboard again before the tab responds
+    useReportChartCaptureLoading(!onImageReady && !isPlotPending && (isLoading || isSummaryLoading));
+    const view = getChartViewForComparison(chart, !!comparison || (isPlotPending && !!filters.compare));
     const isTableView = view === CONST.SEARCH.VIEW.TABLE;
     const isChartReady = state === INSIGHTS_CHART_STATE.READY && !isSummaryLoading && !isPlotLoading;
     // Chart data can be ready before Skia paints the plot.
@@ -277,6 +294,7 @@ function InsightsChartCard({
     }, [chartElement, isChartReady, isTableView, onImageReady, theme.appBG]);
     const isTimeGrouped = !!CHART_GROUP_BY_CONFIG[groupBy].getDateRange;
     const shouldShowTable = !isTimeGrouped && (view === CONST.SEARCH.VIEW.BAR || view === CONST.SEARCH.VIEW.PIE);
+    const skeletonRowCount = groupBy === CONST.SEARCH.GROUP_BY.WORKFLOW_STAGE ? Object.keys(CONST.SEARCH.WORKFLOW_STAGES).length : SKELETON_ROW_COUNT;
     const [firstStackStage, ...otherStackStages] = isStackedChart(chart)
         ? (stages ?? []).map(({workflowStage, durationField, color, comparisonColor}): ChartStackStage => ({
               key: workflowStage,
@@ -287,6 +305,13 @@ function InsightsChartCard({
           }))
         : [];
     const stackStages: NonEmptyTuple<ChartStackStage> | undefined = firstStackStage ? [firstStackStage, ...otherStackStages] : undefined;
+    // The legend can wrap to several lines, so the pending plot lays out the same labels to keep the card's height
+    const pendingLegendStacks = stackStages && [
+        stackStages,
+        ...(filters.compare === CONST.SEARCH.COMPARE.PREVIOUS_PERIOD
+            ? [stackStages.map((stage) => ({...stage, key: getStackSeriesKey(STACK_INDEX.COMPARISON, stage.key), stackLabel: translate('insightsPage.compare.previousPeriod')}))]
+            : []),
+    ];
 
     const groupByOptions = getInsightsGroupByOptions(filters.date);
     // Only line charts plot a running total
@@ -458,6 +483,37 @@ function InsightsChartCard({
             />
         ) : null;
 
+    // While the build is pending, the table lays out its own loading rows in the hidden placeholder
+    const table =
+        !!tableSpec &&
+        (handledByStage ? (
+            <InsightsHandledByTable
+                title={translate(chart.titleKey)}
+                data={data}
+                tableSpec={tableSpec}
+                countDimension={countDimension}
+                comparison={comparison}
+                isComparingPreviousPeriod={filters.compare === CONST.SEARCH.COMPARE.PREVIOUS_PERIOD}
+                stage={handledByStage}
+                policyIDs={filters.policyIDs}
+                isLoading={isLoading}
+            />
+        ) : (
+            <InsightsRankingTable
+                title={translate(chart.titleKey)}
+                data={data}
+                groupBy={groupBy}
+                tableSpec={tableSpec}
+                countDimension={countDimension}
+                rowLimit={chart.limit}
+                comparison={comparison}
+                isComparingPreviousPeriod={filters.compare === CONST.SEARCH.COMPARE.PREVIOUS_PERIOD}
+                queryJSON={queryJSONForSearch}
+                isLoading={isLoading}
+                onRowPress={openDetails}
+            />
+        ));
+
     return (
         <WidgetContainer
             ref={onImageReady ? setChartElement : undefined}
@@ -521,44 +577,38 @@ function InsightsChartCard({
                     />
                 )}
                 {isSummaryLoading && <InsightsChartSummarySkeleton />}
-                {isHeadline && state === INSIGHTS_CHART_STATE.READY && headlineSummary && (
+                {isHeadline && isSummaryReady && headlineSummary && (
                     <InsightsChartSummary
                         summary={headlineSummary}
                         stages={stages}
                         currency={filters.groupCurrency}
-                        shouldShowChange={filters.compare === CONST.SEARCH.COMPARE.PREVIOUS_PERIOD && !!comparison}
+                        shouldShowChange={filters.compare === CONST.SEARCH.COMPARE.PREVIOUS_PERIOD && (!!comparison || isPlotPending)}
                     />
                 )}
-                {(state === INSIGHTS_CHART_STATE.LOADING || state === INSIGHTS_CHART_STATE.READY) &&
-                    (isTableView ? (
-                        !!tableSpec &&
-                        (handledByStage ? (
-                            <InsightsHandledByTable
-                                title={translate(chart.titleKey)}
-                                data={data}
-                                tableSpec={tableSpec}
-                                countDimension={countDimension}
-                                comparison={comparison}
-                                isComparingPreviousPeriod={filters.compare === CONST.SEARCH.COMPARE.PREVIOUS_PERIOD}
-                                stage={handledByStage}
-                                policyIDs={filters.policyIDs}
-                                isLoading={isLoading}
-                            />
+                {isPlotPending && (
+                    <InsightsPendingPlot>
+                        {isTableView ? (
+                            table
                         ) : (
-                            <InsightsRankingTable
-                                title={translate(chart.titleKey)}
-                                data={data}
-                                groupBy={groupBy}
-                                tableSpec={tableSpec}
-                                countDimension={countDimension}
-                                rowLimit={chart.limit}
-                                comparison={comparison}
-                                isComparingPreviousPeriod={filters.compare === CONST.SEARCH.COMPARE.PREVIOUS_PERIOD}
-                                queryJSON={queryJSONForSearch}
-                                isLoading={isLoading}
-                                onRowPress={openDetails}
-                            />
-                        ))
+                            <View style={cardPaddingBottom}>
+                                {!!pendingLegendStacks && (
+                                    <View style={cardPaddingHorizontal}>
+                                        <StackedBarChartLegend stacks={pendingLegendStacks} />
+                                    </View>
+                                )}
+                                <InsightsBlankPlot
+                                    view={view}
+                                    shouldShowGroupLabels={isTimeGrouped}
+                                />
+                                {shouldShowTable && <InsightsDataTableSkeleton fixedNumItems={skeletonRowCount} />}
+                            </View>
+                        )}
+                    </InsightsPendingPlot>
+                )}
+                {!isPlotPending &&
+                    (state === INSIGHTS_CHART_STATE.LOADING || state === INSIGHTS_CHART_STATE.READY) &&
+                    (isTableView ? (
+                        table
                     ) : (
                         <ChartCaptureContext.Provider value={captureContext && {...captureContext, reportLoading: reportPlotLoading}}>
                             <View style={cardPaddingBottom}>
@@ -592,7 +642,7 @@ function InsightsChartCard({
                                                       rows={rows}
                                                       formatValue={formatValue}
                                                       isLoading={isLoading}
-                                                      skeletonRowCount={groupBy === CONST.SEARCH.GROUP_BY.WORKFLOW_STAGE ? Object.keys(CONST.SEARCH.WORKFLOW_STAGES).length : undefined}
+                                                      skeletonRowCount={skeletonRowCount}
                                                       onRowPress={openDetails}
                                                   />
                                               )
@@ -603,7 +653,7 @@ function InsightsChartCard({
                         </ChartCaptureContext.Provider>
                     ))}
             </Animated.View>
-            {(state === INSIGHTS_CHART_STATE.READY || state === INSIGHTS_CHART_STATE.EMPTY) && (
+            {(isPlotPending || state === INSIGHTS_CHART_STATE.READY || state === INSIGHTS_CHART_STATE.EMPTY) && (
                 <>
                     {isTimeGrouped && !!trackedFrom && doesRangeStartBeforeTracking(filters, trackedFrom) && <InsightsTrackedFromNote trackedFrom={trackedFrom} />}
                     {notes}
@@ -658,6 +708,7 @@ function InsightsChartWidget({onCopyChartImage, ...chartProps}: InsightsChartWid
                             <ThemeStylesProvider>
                                 <InsightsChartCard
                                     {...chartProps}
+                                    isBuildPending={false}
                                     onImageReady={resolveChartImage}
                                 />
                             </ThemeStylesProvider>

@@ -24,6 +24,9 @@ type InsightsDashboardVisibilityTrackerProps = {
     requestKey: string;
     isOffline: boolean;
 
+    /** Whether the dashboard still has to build its charts, which the request and the end of the spans wait for */
+    isChartBuildPending: boolean;
+
     /** Whether Search replaced the rows of the headline chart, so it needs a refresh */
     shouldRefreshHeadline: boolean;
 
@@ -44,6 +47,7 @@ function InsightsDashboardVisibilityTracker({
     dashboardID,
     requestKey,
     isOffline,
+    isChartBuildPending,
     shouldRefreshHeadline,
     requestDashboard,
     loadKey,
@@ -62,6 +66,10 @@ function InsightsDashboardVisibilityTracker({
 
     const requestConditionsKey = [requestKey, isDashboardVisible, isFocused].join(':');
     useEffect(() => {
+        // The Onyx updates of a request would interrupt the deferred chart build and start it over
+        if (isChartBuildPending) {
+            return;
+        }
         const previous = previousRequestConditionsRef.current;
         previousRequestConditionsRef.current = {key: requestConditionsKey, isFocused};
         // Opening a side panel can leave the dashboard visible. Refetch on close, since the panel may have changed expenses.
@@ -72,10 +80,10 @@ function InsightsDashboardVisibilityTracker({
             return;
         }
         onRequestConditionsChanged();
-    }, [requestConditionsKey, shouldRefreshHeadline, isDashboardVisible, isFocused]);
+    }, [requestConditionsKey, isChartBuildPending, shouldRefreshHeadline, isDashboardVisible, isFocused]);
 
     // Kept below the request effect, so the effect in here sees a request sent in the same commit
-    useInsightsDashboardSpans({dashboardID, loadKey, state, charts, filters, isDashboardVisible, isOffline, failureRetryCountRef});
+    useInsightsDashboardSpans({dashboardID, loadKey, state, charts, filters, isDashboardVisible, isOffline, isChartBuildPending, failureRetryCountRef});
 
     return null;
 }
