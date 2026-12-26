@@ -1839,6 +1839,7 @@ function planRequestMoney(requestMoneyInformation: RequestMoneyInformation): Req
         personalDetailsByLogins,
         isVendorMatchingBetaEnabled,
         currentUserPersonalDetails,
+        allReportNameValuePairs,
     } = requestMoneyInformation;
     const {payeeAccountID} = participantParams;
     const parsedComment = getParsedComment(transactionParams.comment ?? '');
@@ -1893,6 +1894,8 @@ function planRequestMoney(requestMoneyInformation: RequestMoneyInformation): Req
         existingIOUReport: undefined,
         existingReportPreviewAction: undefined,
         shouldDeferAutoSubmit: undefined,
+        // The whole RNVP collection must not be stored in the transaction, so the retry reads the RNVPs when it runs instead
+        allReportNameValuePairs: undefined,
         participantParams: {
             ...requestMoneyInformation.participantParams,
             participant: (({icons, ...rest}) => rest)(requestMoneyInformation.participantParams.participant),
@@ -1975,6 +1978,7 @@ function planRequestMoney(requestMoneyInformation: RequestMoneyInformation): Req
         participantChatReportActions: undefined,
         shouldDeferAutoSubmit,
         currentUserPersonalDetails,
+        allReportNameValuePairs,
     });
     const activeReportID = isMoneyRequestReport ? report?.reportID : chatReport.reportID;
 

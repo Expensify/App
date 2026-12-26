@@ -4,6 +4,7 @@ import type {SearchQueryJSON} from '@components/Search/types';
 import {clearAllRelatedReportActionErrors} from '@libs/actions/ClearReportActionErrors';
 import type {ReportHierarchyInfo} from '@libs/actions/ClearReportActionErrors';
 import {createTransaction} from '@libs/actions/IOU/MoneyRequest';
+import type * as MoneyRequestBuilder from '@libs/actions/IOU/MoneyRequestBuilder';
 import {commitRequestMoney, planRequestMoney, requestMoney, trackExpense} from '@libs/actions/IOU/TrackExpense';
 import initOnyxDerivedValues from '@libs/actions/OnyxDerived';
 import deleteReport from '@libs/actions/Report/DeleteReport';
@@ -2834,6 +2835,23 @@ describe('actions/IOU', () => {
                     onyxWriteSpy.mockRestore();
                 }
             }
+        });
+
+        it('passes the RNVP collection to getMoneyRequestInformation and keeps it out of the stored retry params', () => {
+            // Given an expense planned with an RNVP collection
+            // eslint-disable-next-line @typescript-eslint/naming-convention
+            const allReportNameValuePairs = {[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}1`]: {private_isArchived: ''}};
+            const getMoneyRequestInformationSpy = jest.spyOn(require<typeof MoneyRequestBuilder>('@libs/actions/IOU/MoneyRequestBuilder'), 'getMoneyRequestInformation');
+
+            // When it is planned
+            planRequestMoney({...buildRequestMoneyInformation(), allReportNameValuePairs});
+
+            // Then getMoneyRequestInformation gets the collection, so it doesn't read the RNVPs from the Onyx cache
+            expect(getMoneyRequestInformationSpy).toHaveBeenCalledWith(expect.objectContaining({allReportNameValuePairs}));
+            // And the retry params saved in the transaction leave it out, so every RNVP isn't written into the transaction
+            const retryParams = getMoneyRequestInformationSpy.mock.calls.at(0)?.at(0)?.retryParams;
+            expect(retryParams).toEqual(expect.objectContaining({allReportNameValuePairs: undefined}));
+            getMoneyRequestInformationSpy.mockRestore();
         });
 
         it('writes the given current user details as the sender in the expense search snapshot of the plan', () => {
