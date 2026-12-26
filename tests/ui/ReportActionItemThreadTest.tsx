@@ -224,7 +224,7 @@ describe('ReportActionItemThread', () => {
             expect(args.at(8)).toBe(false);
         });
 
-        it('passes no flag when the NVP has none, so openReport keeps its own fallback instead of treating the flow as finished', async () => {
+        it('passes no flag when the NVP has none, so openReport treats the flow as not finished and sends the guided setup', async () => {
             // Given an onboarding NVP without the guided setup flag, which the selectors would read as a finished flow
             await Onyx.set(ONYXKEYS.NVP_ONBOARDING, {selfTourViewed: false});
             renderThread(buildReportAction(`${FIRST_COMMENTER_ACCOUNT_ID}`));

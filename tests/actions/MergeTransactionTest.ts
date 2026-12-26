@@ -1339,11 +1339,11 @@ describe('mergeTransactionRequest', () => {
                 return login ? [{login, accountID, accountIDForOptimisticData: accountID}] : [];
             });
             openReport({
+                hasCompletedGuidedSetupFlow: undefined,
                 conciergeChat: undefined,
                 hasReportActions: true,
                 reportID: thread.reportID,
                 introSelected: undefined,
-                hasCompletedGuidedSetupFlow: undefined,
                 participants,
                 personalDetails: allPersonalDetails,
                 newReportObject: thread,
@@ -1539,11 +1539,11 @@ describe('mergeTransactionRequest', () => {
                 return login ? [{login, accountID, accountIDForOptimisticData: accountID}] : [];
             });
             openReport({
+                hasCompletedGuidedSetupFlow: undefined,
                 conciergeChat: undefined,
                 hasReportActions: true,
                 reportID: thread.reportID,
                 introSelected: undefined,
-                hasCompletedGuidedSetupFlow: undefined,
                 participants,
                 personalDetails: allPersonalDetails,
                 newReportObject: thread,

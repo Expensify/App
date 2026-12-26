@@ -134,7 +134,7 @@ describe('ReportActionItemMessageWithExplain', () => {
 
     it.each([
         ['passes the stored guided setup flag when the NVP has one', {hasCompletedGuidedSetupFlow: false}, false],
-        ['passes no flag when the NVP has none, so openReport keeps its own fallback instead of treating the flow as finished', {selfTourViewed: true}, undefined],
+        ['passes no flag when the NVP has none, so openReport treats the flow as not finished and sends the guided setup', {selfTourViewed: true}, undefined],
     ])('%s', async (_description, onboarding, expectedFlag) => {
         // Given a signed-in user whose onboarding NVP holds the given guided setup state
         await act(async () => {

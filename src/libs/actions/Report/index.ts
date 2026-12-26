@@ -411,7 +411,7 @@ type OpenReportActionBaseParams = {
     // TODO: This will be required eventually. Refactor issue: https://github.com/Expensify/App/issues/66424
     isSelfTourViewed?: boolean;
 
-    /** Whether the user has completed the guided setup flow */
+    /** Whether the user has completed the guided setup flow. Undefined means not completed */
     hasCompletedGuidedSetupFlow: boolean | undefined;
 
     hasReportActions: boolean | undefined;
@@ -2830,7 +2830,7 @@ type CreateTransactionThreadReportParams = {
     // TODO: This will be required eventually. Refactor issue: https://github.com/Expensify/App/issues/66424
     isSelfTourViewed?: boolean;
 
-    /** Whether the user has completed the guided setup flow */
+    /** Whether the user has completed the guided setup flow. Undefined means not completed */
     hasCompletedGuidedSetupFlow: boolean | undefined;
 
     conciergeChat: OnyxEntry<Report>;

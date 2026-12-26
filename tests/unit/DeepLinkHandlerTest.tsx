@@ -151,7 +151,7 @@ describe('DeepLinkHandler', () => {
         render(<DeepLinkHandler onInitialUrl={jest.fn()} />);
         await waitForBatchedUpdatesWithAct();
 
-        // Then the stored flag is passed on as undefined instead of the selector's `true`, so openReport applies its own fallback
+        // Then the stored flag is passed on as undefined instead of the selector's `true`, which openReport treats as not completed, so it sends the guided setup
         expect(jest.mocked(openReportFromDeepLink).mock.calls.at(0)?.[6]).toBeUndefined();
     });
 
