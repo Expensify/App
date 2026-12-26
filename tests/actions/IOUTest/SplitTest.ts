@@ -8,6 +8,7 @@ import type {SearchGroupBy} from '@components/Search/types';
 
 import {putOnHold} from '@libs/actions/IOU/Hold';
 import {getReportPreviewReportAction} from '@libs/actions/IOU/MoneyRequestBuilder';
+import type * as MoneyRequestBuilder from '@libs/actions/IOU/MoneyRequestBuilder';
 import {requestMoney} from '@libs/actions/IOU/TrackExpense';
 import initOnyxDerivedValues from '@libs/actions/OnyxDerived';
 import {createWorkspace, generatePolicyID, setWorkspaceApprovalMode} from '@libs/actions/Policy/Policy';
@@ -8388,6 +8389,31 @@ describe('updateSplitTransactions', () => {
         return {splitTransactionID1, splitTransactionID2, splitTransactionID3};
     };
 
+    it('passes the RNVP collection to getMoneyRequestInformation for each split', async () => {
+        // Given an expense report with an RNVP in Onyx, so the RNVP collection the split reads is not empty
+        const {expenseReport, originalTransactionID} = await createBaseExpense();
+        if (!originalTransactionID || !expenseReport?.reportID) {
+            throw new Error('Missing original transaction data');
+        }
+        const reportNameValuePairsKey = `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${expenseReport.reportID}` as const;
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        const reportNameValuePairs: ReportNameValuePairs = {private_isArchived: ''};
+        await Onyx.merge(reportNameValuePairsKey, reportNameValuePairs);
+        await waitForBatchedUpdates();
+        const getMoneyRequestInformationSpy = jest.spyOn(require<typeof MoneyRequestBuilder>('@libs/actions/IOU/MoneyRequestBuilder'), 'getMoneyRequestInformation');
+
+        // When the expense is split in two
+        const iouAction = getIOUActionForReportID(expenseReport.reportID, originalTransactionID);
+        await splitToTwo(expenseReport, originalTransactionID, iouAction);
+
+        // Then every split gets the RNVP collection, so getMoneyRequestInformation doesn't have to read it from the Onyx cache
+        expect(getMoneyRequestInformationSpy).toHaveBeenCalledTimes(2);
+        for (const [params] of getMoneyRequestInformationSpy.mock.calls) {
+            expect(params.allReportNameValuePairs?.[reportNameValuePairsKey]).toEqual(reportNameValuePairs);
+        }
+        getMoneyRequestInformationSpy.mockRestore();
+    });
+
     describe('prev/next carousel', () => {
         afterEach(() => clearActiveTransactionIDs());
 
@@ -13655,6 +13681,21 @@ describe('planDistanceRequest and commitDistanceRequest', () => {
 
         // Then the new expense is flagged for the message
         expect((await getOnyxValue(ONYXKEYS.RAM_ONLY_EXPENSE_ADDED_GROWL_TRANSACTION_IDS))?.[plan.transactionID]).toBe(CONST.SEARCH.DATA_TYPES.EXPENSE);
+    });
+
+    it('passes the RNVP collection to getMoneyRequestInformation', async () => {
+        // Given a distance request for one participant and an RNVP collection
+        const recentWaypoints = (await getOnyxValue(ONYXKEYS.NVP_RECENT_WAYPOINTS)) ?? [];
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        const allReportNameValuePairs = {[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}123`]: {private_isArchived: ''}};
+        const getMoneyRequestInformationSpy = jest.spyOn(require<typeof MoneyRequestBuilder>('@libs/actions/IOU/MoneyRequestBuilder'), 'getMoneyRequestInformation');
+
+        // When the distance request is planned with that collection
+        planDistanceRequest({...getDefaultDistanceRequestParams({reportID: '123'}, {amount: 1}, recentWaypoints), allReportNameValuePairs});
+
+        // Then getMoneyRequestInformation gets the same collection, so it doesn't have to read the RNVPs from the Onyx cache
+        expect(getMoneyRequestInformationSpy).toHaveBeenCalledWith(expect.objectContaining({allReportNameValuePairs}));
+        getMoneyRequestInformationSpy.mockRestore();
     });
 
     it('writes the given current user details as the sender in the expense search snapshot of the planned distance request', async () => {
