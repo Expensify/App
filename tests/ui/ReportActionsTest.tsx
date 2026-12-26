@@ -1,5 +1,6 @@
 import {act, render, renderHook, screen} from '@testing-library/react-native';
 
+import FullPageOfflineBlockingView from '@components/BlockingViews/FullPageOfflineBlockingView';
 import MoneyRequestReportActionsList from '@components/MoneyRequestReportView/MoneyRequestReportActionsList';
 import OneTransactionThreadCommentRedirectHandler from '@components/MoneyRequestReportView/OneTransactionThreadCommentRedirectHandler';
 
@@ -46,6 +47,7 @@ jest.mock('@react-navigation/native', () => {
 });
 
 jest.mock('@hooks/useNetwork', () => jest.fn());
+jest.mock('@components/BlockingViews/FullPageOfflineBlockingView', () => jest.fn(() => null));
 jest.mock('@hooks/useOnyx', () => jest.fn());
 jest.mock('@hooks/usePaginatedReportActions', () => jest.fn());
 jest.mock('@hooks/useReportTransactionsCollection', () => jest.fn());
@@ -353,6 +355,32 @@ describe('ReportActions', () => {
         // Then the user receives the money surface rather than a permanent loader.
         expect(mockMoneyRequestList).toHaveBeenCalled();
         expect(screen.queryByTestId('ReportActionsSkeletonView')).toBeNull();
+    });
+
+    it('keeps offline comments visible while the expense list is incomplete', () => {
+        // Given a deferred report with one of two expenses cached
+        mockUseNetwork.mockReturnValue({isOffline: true});
+        setupUseOnyx({report: {...mockReport, type: CONST.REPORT.TYPE.EXPENSE, transactionCount: 2, hasDeferredTransactions: true}});
+        const transactions = createTransactions(1);
+        setupTransactions(transactions);
+
+        // When the payer opens it offline
+        const {rerender} = render(<ReportActions />);
+
+        // Then the offline message replaces the partial list
+        expect(FullPageOfflineBlockingView).toHaveBeenCalled();
+        expect(mockMoneyRequestList).not.toHaveBeenCalled();
+        expect(mockOneTransactionThreadCommentRedirectHandler).not.toHaveBeenCalled();
+
+        // When a comment is queued, the composer still needs a visible conversation
+        setupTransactions(transactions, [
+            {...createMoneyRequestAction(transactions[0]), actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD},
+        ]);
+        rerender(<ReportActions />);
+
+        // Then the feed can show the comment without displaying an incomplete table
+        expect(mockReportActionsListBody).toHaveBeenCalled();
+        expect(mockMoneyRequestList).not.toHaveBeenCalled();
     });
 
     it('does not wait for transactions in an optimistically created report', () => {
