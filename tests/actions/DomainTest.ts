@@ -1,6 +1,7 @@
 import {
     addAdminToDomain,
     addMemberToDomain,
+    approveDomainAccountMergeRequest,
     approveDomainAdminshipRequest,
     changeDomainSecurityGroup,
     clearAdminshipRequesterError,
@@ -467,9 +468,12 @@ describe('actions/Domain', () => {
         });
     });
 
-    describe('denyDomainAccountMergeRequest', () => {
+    describe.each([
+        {resolveRequest: approveDomainAccountMergeRequest, command: WRITE_COMMANDS.APPROVE_DOMAIN_ACCOUNT_MERGE_REQUEST, successMarker: 'accountMergeRequestApproveSuccess' as const},
+        {resolveRequest: denyDomainAccountMergeRequest, command: WRITE_COMMANDS.DENY_DOMAIN_ACCOUNT_MERGE_REQUEST, successMarker: 'accountMergeRequestDenySuccess' as const},
+    ])('$command', ({resolveRequest, command, successMarker}) => {
         it('stores the pending action off the review entry, restores retry on failure and clears pending on success', () => {
-            // Given a queued denial for one reviewable request
+            // Given one reviewable request, both resolutions must keep it retryable until the server confirms
             const apiWriteSpy = jest.spyOn(require('@libs/API'), 'write').mockImplementation(() => Promise.resolve());
             const domainAccountID = 123;
             const mergeRequestID = 'merge-1';
@@ -477,11 +481,11 @@ describe('actions/Domain', () => {
             const pendingKey = `${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${domainAccountID}` as const;
             const errorsKey = `${ONYXKEYS.COLLECTION.DOMAIN_ERRORS}${domainAccountID}` as const;
 
-            // When the denial is queued
-            denyDomainAccountMergeRequest(domainAccountID, mergeRequestID);
+            // When the chosen resolution is queued
+            resolveRequest(domainAccountID, mergeRequestID);
 
-            // Then it writes the denial command and we can inspect the Onyx updates it queued
-            expect(apiWriteSpy).toHaveBeenCalledWith(WRITE_COMMANDS.DENY_DOMAIN_ACCOUNT_MERGE_REQUEST, {domainAccountID, mergeRequestID}, expect.anything());
+            // Then it writes the matching command and we can inspect the Onyx updates it queued
+            expect(apiWriteSpy).toHaveBeenCalledWith(command, {domainAccountID, mergeRequestID}, expect.anything());
             const [, , onyxData] = TestHelper.getRequiredWriteCall(apiWriteSpy.mock.calls, 0);
 
             // Then the optimistic update marks the request pending and clears its error on the pending-actions/errors keys, which the OpenDomainPage response never replaces, so a slow response cannot clear a denial in flight
@@ -503,7 +507,7 @@ describe('actions/Domain', () => {
             // Then the success update clears the pending action and sets the confirmation marker the page consumes to show the toast once the server applied the denial
             const successPending = TestHelper.getRequiredOnyxUpdate(onyxData, 'successData', pendingKey, Onyx.METHOD.MERGE, true);
             expect(successPending.value.accountMergeRequest).toEqual({[mergeRequestID]: null});
-            expect(successPending.value.accountMergeRequestDenySuccess).toEqual({[mergeRequestID]: true});
+            expect(successPending.value[successMarker]).toEqual({[mergeRequestID]: true});
 
             // Then the success update clears any earlier denial error
             const successErrors = TestHelper.getRequiredOnyxUpdate(onyxData, 'successData', errorsKey, Onyx.METHOD.MERGE, true);

@@ -14243,6 +14243,7 @@ Ecco una *ricevuta di prova* per mostrarti come funziona:`,
         members: {
             title: 'Membri',
             accountMergeRequestDenied: 'Unione dell’account negata.',
+            accountMergeRequestApproved: 'Unione dell’account approvata.',
             findMember: 'Trova membro',
             addMember: 'Aggiungi membro',
             allMembers: 'Tutti i membri',

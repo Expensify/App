@@ -14560,6 +14560,7 @@ ${reportName}`,
         members: {
             title: 'Miembros',
             accountMergeRequestDenied: 'Fusión de cuenta denegada.',
+            accountMergeRequestApproved: 'Fusión de cuenta aprobada.',
             findMember: 'Buscar miembro',
             addMember: 'Añadir miembro',
             emptyMembers: {

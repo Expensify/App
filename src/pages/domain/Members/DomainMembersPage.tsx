@@ -29,8 +29,9 @@ import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {
-    clearDomainAccountMergeRequestDenySuccess,
+    approveDomainAccountMergeRequest,
     clearDomainAccountMergeRequestError,
+    clearDomainAccountMergeRequestSuccess,
     clearDomainMemberError,
     closeUserAccount,
     denyDomainAccountMergeRequest,
@@ -60,6 +61,7 @@ import type SCREENS from '@src/SCREENS';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import {
+    accountMergeRequestApproveSuccessSelector,
     accountMergeRequestDenySuccessSelector,
     accountMergeRequestPendingActionSelector,
     domainIsLoadingMembersSelector,
@@ -75,10 +77,10 @@ import Onyx from 'react-native-onyx';
 
 type DomainMembersPageProps = PlatformStackScreenProps<DomainSplitNavigatorParamList, typeof SCREENS.DOMAIN.MEMBERS>;
 
-// Guards double-tap denials in the same tick, before the optimistic pendingAction lands.
-const submittingDenials = new Set<string>();
+// Guards double-tap approvals and denials in the same tick, before the optimistic pendingAction lands.
+const submittingMergeRequests = new Set<string>();
 
-// Keeps the merge-request row's selection key in one place, so the row and its deselection on denial never drift apart.
+// Keeps the merge-request row's selection key in one place, so the row and its deselection on resolution never drift apart.
 const getMergeRequestRowKey = (requestID: string) => `merge-request-${requestID}`;
 
 function DomainMembersPage({route}: DomainMembersPageProps) {
@@ -117,10 +119,11 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
 
     const [mergeRequestsToReviewFromOnyx] = useOnyx(`${ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW}${domainAccountID}`);
     const mergeRequestsToReview = canUseMergeDomainAccounts ? mergeRequestsToReviewFromOnyx : undefined;
-    // The denial pending action and errors live on the pending-actions/errors keys, not on the review entry, so the OpenDomainPage response cannot clear a denial still in flight or a failed denial's error.
+    // The resolution pending action and errors live on the pending-actions/errors keys, not on the review entry, so the OpenDomainPage response cannot clear an action still in flight or a failed action's error.
     const [mergeRequestPendingActions] = useOnyx(`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${domainAccountID}`, {selector: accountMergeRequestPendingActionSelector});
-    // successData on a denial sets this marker, so a confirmed denial is observable here even after reconnect, unlike the write promise which resolves at enqueue.
+    // successData on a resolution sets these markers, so a confirmed resolution is observable here even after reconnect, unlike the write promise which resolves at enqueue.
     const [mergeRequestDenySuccess] = useOnyx(`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${domainAccountID}`, {selector: accountMergeRequestDenySuccessSelector});
+    const [mergeRequestApproveSuccess] = useOnyx(`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${domainAccountID}`, {selector: accountMergeRequestApproveSuccessSelector});
 
     // Merge-request source and target accounts can live outside this domain, so pull their personal details in alongside the members'
     const personalDetailsAccountIDs = [
@@ -144,39 +147,45 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
         onNavigationCallBack: () => Navigation.goBack(),
     });
 
-    // Request IDs this page instance denied and is awaiting confirmation for. In-memory, so it never crosses tabs: only the tab that clicked Deny reacts to the shared marker.
-    const submittedDenials = useRef(new Set<string>());
-    const hasConsumedInitialDenyMarkers = useRef(false);
+    // Which resolution this page instance submitted for each request. In-memory, so it never crosses tabs: only the tab that pressed the button reacts to the shared marker.
+    const submittedResolutions = useRef(new Map<string, boolean>());
+    const hasConsumedInitialResolutionMarkers = useRef(false);
 
-    // The denial's successData writes a marker that Onyx syncs across tabs. Only the tab that submitted the denial toasts and clears it, so a second open tab can neither steal the confirmation nor clear the marker before this tab reads it. A marker already present on the first run is from a denial confirmed while this page was away, so consume it silently.
+    // The resolution's successData writes a marker that Onyx syncs across tabs. Only the tab that submitted it toasts and clears it, so a second open tab can neither steal the confirmation nor clear the marker before this tab reads it. A marker already present on the first run is from a resolution confirmed while this page was away, so consume it silently.
     useEffect(() => {
-        const isInitialRun = !hasConsumedInitialDenyMarkers.current;
-        hasConsumedInitialDenyMarkers.current = true;
-        for (const [requestID, isConfirmed] of Object.entries(mergeRequestDenySuccess ?? {})) {
-            if (!isConfirmed) {
+        const isInitialRun = !hasConsumedInitialResolutionMarkers.current;
+        hasConsumedInitialResolutionMarkers.current = true;
+        const confirmedRequestIDs = new Set([...Object.keys(mergeRequestDenySuccess ?? {}), ...Object.keys(mergeRequestApproveSuccess ?? {})]);
+        for (const requestID of confirmedRequestIDs) {
+            const isApproved = !!mergeRequestApproveSuccess?.[requestID];
+            if (!isApproved && !mergeRequestDenySuccess?.[requestID]) {
                 continue;
             }
             // Clear a stale marker left on mount, since the tab that submitted it is gone; otherwise leave it for the submitting tab.
-            if (!submittedDenials.current.has(requestID)) {
+            if (submittedResolutions.current.get(requestID) !== isApproved) {
                 if (isInitialRun) {
-                    clearDomainAccountMergeRequestDenySuccess(domainAccountID, requestID);
+                    clearDomainAccountMergeRequestSuccess(domainAccountID, requestID, isApproved);
                 }
                 continue;
             }
-            submittedDenials.current.delete(requestID);
-            clearDomainAccountMergeRequestDenySuccess(domainAccountID, requestID);
-            Growl.error({bodyText: translate('domain.members.accountMergeRequestDenied'), position: CONST.GROWL.POSITION.BOTTOM_RIGHT, icon: icons.Close});
+            submittedResolutions.current.delete(requestID);
+            clearDomainAccountMergeRequestSuccess(domainAccountID, requestID, isApproved);
+            if (isApproved) {
+                Growl.success({bodyText: translate('domain.members.accountMergeRequestApproved'), position: CONST.GROWL.POSITION.BOTTOM_RIGHT});
+            } else {
+                Growl.error({bodyText: translate('domain.members.accountMergeRequestDenied'), position: CONST.GROWL.POSITION.BOTTOM_RIGHT, icon: icons.Close});
+            }
         }
-    }, [mergeRequestDenySuccess, domainAccountID, translate, icons]);
+    }, [mergeRequestDenySuccess, mergeRequestApproveSuccess, domainAccountID, translate, icons]);
 
     const accountMergeRequestErrors = domainErrors?.accountMergeRequestErrors;
-    // A failed denial never yields a success marker, so stop awaiting its toast once its retryable error shows, or its id would linger in the set until the page unmounts.
+    // A failed resolution never yields a success marker, so stop awaiting its toast once its retryable error shows, or its id would linger in the map until the page unmounts.
     useEffect(() => {
-        for (const requestID of submittedDenials.current) {
+        for (const requestID of submittedResolutions.current.keys()) {
             if (isEmptyObject(accountMergeRequestErrors?.[requestID]?.errors)) {
                 continue;
             }
-            submittedDenials.current.delete(requestID);
+            submittedResolutions.current.delete(requestID);
         }
     }, [accountMergeRequestErrors]);
 
@@ -188,18 +197,19 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
         return <FullscreenLoadingIndicator shouldUseGoBackButton />;
     }
 
-    const denyMergeRequest = (requestID: string) => {
+    const resolveMergeRequest = (requestID: string, shouldApprove: boolean) => {
         const submissionKey = `${domainAccountID}-${requestID}`;
-        if (!canUseMergeDomainAccounts || submittingDenials.has(submissionKey) || !!mergeRequestPendingActions?.[requestID]?.pendingAction) {
+        if (!canUseMergeDomainAccounts || submittingMergeRequests.has(submissionKey) || !!mergeRequestPendingActions?.[requestID]?.pendingAction) {
             return;
         }
-        submittingDenials.add(submissionKey);
+        submittingMergeRequests.add(submissionKey);
         // Deselect the request so its soon-to-be-disabled checkbox cannot linger in the selection and block the members' bulk actions.
         const rowKey = getMergeRequestRowKey(requestID);
         setSelectedMembers((prevSelectedMembers) => (prevSelectedMembers.includes(rowKey) ? prevSelectedMembers.filter((key) => key !== rowKey) : prevSelectedMembers));
         // The confirmation toast fires from the successData marker, not here, so it reflects the real server outcome; track the submission so only this tab toasts it.
-        submittedDenials.current.add(requestID);
-        denyDomainAccountMergeRequest(domainAccountID, requestID).finally(() => submittingDenials.delete(submissionKey));
+        submittedResolutions.current.set(requestID, shouldApprove);
+        const resolveRequest = shouldApprove ? approveDomainAccountMergeRequest : denyDomainAccountMergeRequest;
+        resolveRequest(domainAccountID, requestID).finally(() => submittingMergeRequests.delete(submissionKey));
     };
 
     const mergeRequests: DomainMembersMergeRequestRowData[] = Object.values(mergeRequestsToReview ?? {})
@@ -218,8 +228,8 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
                 accountID: request.sourceAccountID,
                 name: temporaryGetDisplayNameOrDefault({passedPersonalDetails: sourceDetails, translate, formatPhoneNumber}),
                 email: `${sourceEmail} → ${targetEmail}`,
-                approve: () => {},
-                deny: () => denyMergeRequest(request.requestID),
+                approve: () => resolveMergeRequest(request.requestID, true),
+                deny: () => resolveMergeRequest(request.requestID, false),
                 disabled: pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
                 pendingAction,
                 errors: getLatestError(domainErrors?.accountMergeRequestErrors?.[request.requestID]?.errors),

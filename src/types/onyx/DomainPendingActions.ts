@@ -103,8 +103,8 @@ type DomainPendingAction = {
     adminshipRequester?: Record<number, GeneralDomainMemberPendingAction>;
 
     /**
-     * Pending actions for denying a pending account merge request, keyed by the merge request ID. Stored here rather than on the
-     * review entry because the OpenDomainPage response replaces that collection and would otherwise clear a denial still in flight.
+     * Pending actions for resolving a pending account merge request, keyed by the merge request ID. Stored here rather than on the
+     * review entry because the OpenDomainPage response replaces that collection and would otherwise clear an action still in flight.
      */
     accountMergeRequest?: Record<string, GeneralDomainMemberPendingAction>;
 
@@ -113,6 +113,12 @@ type DomainPendingAction = {
      * show the confirmation toast only once the server actually applied the denial, and cleared once that toast has been shown.
      */
     accountMergeRequestDenySuccess?: Record<string, boolean>;
+
+    /**
+     * Confirmation markers for approved account merge requests, keyed by the merge request ID. Set by the approval's successData so the page can
+     * show the confirmation toast only once the server actually applied the approval, and cleared once that toast has been shown.
+     */
+    accountMergeRequestApproveSuccess?: Record<string, boolean>;
 
     technicalContactEmail?: OnyxCommon.PendingAction;
 
