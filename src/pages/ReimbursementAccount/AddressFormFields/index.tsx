@@ -10,6 +10,7 @@ import type {StyleProp, ViewStyle} from 'react-native';
 import React from 'react';
 import {View} from 'react-native';
 
+import type {AddressDefaultValues} from './AddressFieldsProvider';
 import type {AddressErrors, AddressInputKeys} from './types';
 
 import AddressFields, {useAddressFields} from './AddressFields';
@@ -18,7 +19,7 @@ type AddressFormProps = ForwardedFSClassProps & {
     /** Translate key for Street name */
     streetTranslationKey: TranslationPaths;
 
-    defaultValues?: Address;
+    defaultValues?: AddressDefaultValues;
     values?: Address;
 
     /** Any errors that can arise from form validation */
