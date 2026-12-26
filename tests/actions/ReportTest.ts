@@ -32,6 +32,7 @@ import {getAccountIDsByLogins} from '@libs/PersonalDetailsUtils';
 import * as ReportActionsUtils from '@libs/ReportActionsUtils';
 import {getCombinedReportActions, getOriginalMessage, getReportActionMessage, isActionOfType, isDeletedAction} from '@libs/ReportActionsUtils';
 import {buildReportIDToNameMap, getMentionedReportIDs} from '@libs/ReportIDToNameMapUtils';
+import {buildSearchQueryJSON, getCurrentSearchQueryJSON} from '@libs/SearchQueryUtils';
 import playSound, {SOUNDS} from '@libs/Sound';
 import {appendParam} from '@libs/Url';
 import ViolationsUtils from '@libs/Violations/ViolationsUtils';
@@ -4729,14 +4730,70 @@ describe('actions/Report', () => {
         });
     });
 
-    it('should pass managed card transaction context when creating a new report', () => {
+    it.each<[string, boolean]>([
+        ['', true],
+        ['policyID:5678', true],
+        ['policyID:9999', false],
+        ['policyID!=5678', false],
+        ['policyID!=9999', true],
+        ['from:1234', true],
+        ['from:1234 policyID:5678', true],
+        ['from:1234 policyID!=9999', true],
+        ['from:1234 -policyID:9999', true],
+        ['-from:9999', true],
+        ['from!=9999', true],
+        ['from!=1234', false],
+        ['action:submit from:1234', true],
+        ['action:submit from:9999', false],
+        ['action:submit from!=1234', false],
+        ['from!=9999,8888', true],
+        ['from!=9999,1234', false],
+        ['from!=9999 from!=8888', true],
+        ['from:1234 from!=9999', true],
+        ['from!=9999 from:1234', true],
+        ['from:1234 from!=1234', false],
+        ['from:1234,9999', true],
+        ['from!=9999 policyID:5678 status:drafts', true],
+        ['from!=9999 policyID:9999', false],
+        ['from!=9999 status:approved', false],
+        ['from!=9999 category:Travel', false],
+        ['from:1234 policyID!=5678', false],
+        ['status:drafts', true],
+        ['status:approved', false],
+        ['from:1234 status:drafts', true],
+        ['from:1234 status:drafts policyID:5678', true],
+        ['from:1234 status:drafts,approved status!=drafts', false],
+        ['from:1234 status!=drafts status:drafts,approved', false],
+        ['from:1234 status:drafts,approved status:approved', false],
+        ['from:1234 status!=paid status!=drafts', false],
+        ['from:1234 status:drafts status!=approved', true],
+        ['from:1234 status:invalid status:drafts', true],
+        ['policyID!=9999 policyID!=5678', false],
+        ['policyID!=5678 policyID!=9999', false],
+        ['-policyID:9999 -policyID:5678', false],
+        ['policyID!=9999,5678', false],
+        ['policyID:5678,9999', true],
+        ['policyID:5678 policyID!=5678', false],
+        ['policyID:5678 policyID!=9999', true],
+        ['policyID!=9999 policyID:5678', true],
+        ['policyID!=9999 policyID:8888', false],
+    ])('preserves report creation context and Search eligibility for %s', (filter, shouldUpdate) => {
+        // Given a report query, each workspace and status condition must apply to the new report.
+        const query = buildSearchQueryJSON(`type:expense-report ${filter}`);
+        if (!query) {
+            throw new Error('Expected a valid report query');
+        }
+        jest.mocked(getCurrentSearchQueryJSON).mockReturnValueOnce(query);
         const managedCardTransactionID = '123456789';
         const policy = {
             ...createRandomPolicy(5678),
             type: CONST.POLICY.TYPE.TEAM,
+            autoReporting: false,
+            harvesting: {enabled: false},
         };
 
-        Report.createNewReport({
+        // When creating the report, filtering Search must not change its creation context.
+        const createdReport = Report.createNewReport({
             ownerPersonalDetails: {accountID: 1234},
             hasViolations: true,
             isASAPSubmitBetaEnabled: false,
@@ -4748,7 +4805,12 @@ describe('actions/Report', () => {
             managedCardTransactionID,
         });
 
+        // Then only matching reports enter Search, while every report retains its card and owner data.
         expect(apiWriteSpy).toHaveBeenCalledWith(WRITE_COMMANDS.CREATE_APP_REPORT, expect.objectContaining({managedCardTransactionID}), expect.anything());
+        expect(createdReport.policyID).toBe('5678');
+        expect(createdReport.ownerAccountID).toBe(1234);
+        const snapshots = apiWriteSpy.mock.calls.at(-1)?.[2]?.optimisticData?.filter(({key}) => key === `${ONYXKEYS.COLLECTION.SNAPSHOT}${query.hash}`);
+        expect(snapshots).toHaveLength(shouldUpdate ? 1 : 0);
     });
 
     it('should set hasOnceLoadedReportActions for parent report metadata when creating a new report', async () => {
@@ -4931,6 +4993,43 @@ describe('actions/Report', () => {
                 },
             });
         });
+    });
+
+    it.each<[string, boolean]>([
+        ['policyID:5678', true],
+        ['policyID:9999', false],
+        ['from:1234', true],
+        ['from!=1234', false],
+        ['action:submit from:1234 policyID:5678', true],
+    ])('keeps additional report snapshots when the current query has %s', async (filter, shouldUpdateCurrent) => {
+        // Given a filtered reports search and the unfiltered destination used when creating a report outside Reports
+        const query = buildSearchQueryJSON(`type:expense-report ${filter}`);
+        const destination = buildSearchQueryJSON('type:expense-report');
+        if (!query || !destination) {
+            throw new Error('Expected valid report queries');
+        }
+        jest.mocked(getCurrentSearchQueryJSON).mockReturnValueOnce(query);
+        const policy = {...createRandomPolicy(5678), type: CONST.POLICY.TYPE.TEAM, autoReporting: false, harvesting: {enabled: false}};
+
+        // When creation also writes the destination snapshot, its hash must not bypass the current query's filters
+        const {reportID} = Report.createNewReport({
+            ownerPersonalDetails: {accountID: 1234},
+            hasViolations: false,
+            isASAPSubmitBetaEnabled: false,
+            policy,
+            isTrackIntentUser: false,
+            getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal,
+            rules: undefined,
+            personalDetailsByLogins: {},
+            additionalSnapshotHashes: [destination.hash],
+        });
+        await waitForBatchedUpdates();
+
+        // Then the destination includes the report while the current query includes it only when its filters match
+        const destinationSnapshot = await getOnyxValue(`${ONYXKEYS.COLLECTION.SNAPSHOT}${destination.hash}`);
+        const currentSnapshot = await getOnyxValue(`${ONYXKEYS.COLLECTION.SNAPSHOT}${query.hash}`);
+        expect(destinationSnapshot?.data?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`]).toBeTruthy();
+        expect(!!currentSnapshot?.data?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`]).toBe(shouldUpdateCurrent);
     });
 
     it('should add the new report to the given additional snapshots', async () => {

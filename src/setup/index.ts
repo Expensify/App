@@ -227,6 +227,9 @@ export default function () {
     // load this module there. Load it here so the Sentry user is set in every JS runtime.
     import('@libs/telemetry/TelemetrySynchronizer');
 
+    // Native actions are lazy, so hydrate their Search snapshot source before the first expense action.
+    import('@userActions/SearchSnapshotCache');
+
     // Must run after Onyx.init(): a completed exchange persists the session
     finishCloudflareSignInFromURL();
 

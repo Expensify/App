@@ -45,6 +45,7 @@ import type {PersonalDetails, Report} from '@src/types/onyx';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
+import {personalAndWorkspaceCardListSelector} from '@selectors/Card';
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import React, {useLayoutEffect, useRef} from 'react';
 import Onyx from 'react-native-onyx';
@@ -155,12 +156,13 @@ function DynamicIOURequestEditReport({route}: DynamicIOURequestEditReportProps) 
 
         const newReport = report ?? allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${item.value}`];
         const moveTransactions = async () => {
-            const [allPolicyCategories, allPolicyTags, rules, cardList, introSelected] = await Onyx.multiGet([
+            const [allPolicyCategories, allPolicyTags, rules, cardList, introSelected, workspaceCards] = await Onyx.multiGet([
                 ONYXKEYS.COLLECTION.POLICY_CATEGORIES,
                 ONYXKEYS.COLLECTION.POLICY_TAGS,
                 ONYXKEYS.COLLECTION.RULE,
                 ONYXKEYS.CARD_LIST,
                 ONYXKEYS.NVP_INTRO_SELECTED,
+                ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST,
             ]);
             const moveParams = getMoveParamsRef.current(item, report);
             if (!moveParams) {
@@ -182,6 +184,7 @@ function DynamicIOURequestEditReport({route}: DynamicIOURequestEditReportProps) 
                     policyTagList: policyID ? allPolicyTags?.[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${policyID}`] : {},
                     rules,
                     cardList,
+                    searchCardList: personalAndWorkspaceCardListSelector(cardList, workspaceCards),
                     isTrackIntentUser: isTrackIntentUserSelector(introSelected),
                 });
                 turnOffMobileSelectionMode();
@@ -235,12 +238,13 @@ function DynamicIOURequestEditReport({route}: DynamicIOURequestEditReportProps) 
         if (!selectedReport || transactionIDs.length === 0) {
             return;
         }
-        const [personalPolicyID, allPolicyTags, rules, cardList, introSelected] = await Onyx.multiGet([
+        const [personalPolicyID, allPolicyTags, rules, cardList, introSelected, workspaceCards] = await Onyx.multiGet([
             ONYXKEYS.PERSONAL_POLICY_ID,
             ONYXKEYS.COLLECTION.POLICY_TAGS,
             ONYXKEYS.COLLECTION.RULE,
             ONYXKEYS.CARD_LIST,
             ONYXKEYS.NVP_INTRO_SELECTED,
+            ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST,
         ]);
         const policyTagList = personalPolicyID ? allPolicyTags?.[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${personalPolicyID}`] : {};
         changeTransactionsReport({
@@ -258,6 +262,7 @@ function DynamicIOURequestEditReport({route}: DynamicIOURequestEditReportProps) 
             reports,
             rules,
             cardList,
+            searchCardList: personalAndWorkspaceCardListSelector(cardList, workspaceCards),
             isTrackIntentUser: isTrackIntentUserSelector(introSelected),
             personalPolicyOutputCurrency: personalPolicy?.outputCurrency,
             selfDMReportActions,

@@ -15,7 +15,8 @@ import '@libs/actions/IOU/MoneyRequest';
 import type * as PolicyUtils from '@libs/PolicyUtils';
 import {getOriginalMessage, isDeletedAction, isMoneyRequestAction, shouldReportActionBeVisible} from '@libs/ReportActionsUtils';
 import {buildOptimisticActionableTrackExpenseWhisper, buildOptimisticIOUReportAction, getReportOrDraftReport} from '@libs/ReportUtils';
-import {buildSearchQueryJSON} from '@libs/SearchQueryUtils';
+import {buildCannedSearchQuery, buildSearchQueryJSON} from '@libs/SearchQueryUtils';
+import {buildSpecificGroupQuery} from '@libs/SearchUIUtils';
 
 import updateSplitTransactionsFromSplitExpensesFlow from '@pages/iou/updateSplitTransactionsFromSplitExpensesFlow';
 
@@ -39,6 +40,7 @@ import createRandomReportAction from 'tests/utils/collections/reportActions';
 import {
     changeTransactionsReport as changeTransactionsReportAction,
     clearError,
+    getChangeTransactionsReportOnyxData,
     getLastFailedModifiedExpense,
     undeleteTransactions as undeleteTransactionsAction,
 } from '../../src/libs/actions/Transaction';
@@ -277,6 +279,152 @@ describe('actions/Transaction', () => {
     });
 
     describe('changeTransactionsReport', () => {
+        it('uses the supplied cards before the lazy Search subscription is ready', async () => {
+            // Given a cardholder differs from the actor and both report owners, with cards already available to the move.
+            const cardID = 999;
+            jest.mocked(buildCannedSearchQuery).mockReturnValue('');
+            const sourceReport: Report = {...createRandomReport(901), reportID: '901', ownerAccountID: 500, type: CONST.REPORT.TYPE.EXPENSE};
+            const destinationReport: Report = {...createRandomReport(902), reportID: '902', ownerAccountID: 600, type: CONST.REPORT.TYPE.EXPENSE};
+            const transaction: Transaction = {
+                transactionID: 'cold-card-move',
+                reportID: sourceReport.reportID,
+                amount: -1234,
+                currency: 'USD',
+                merchant: 'Card move',
+                created: '2026-12-20',
+                cardID,
+                comment: {comment: ''},
+            };
+            const queries = ['type:expense from:200', 'type:expense from!=200', 'type:expense from:400', 'type:expense groupBy:from from!=3'].map((inputQuery) => {
+                const query = buildSearchQueryJSON(inputQuery);
+                if (!query) {
+                    throw new Error('Expected a valid card search');
+                }
+                return {query, inputQuery};
+            });
+            await Onyx.set(ONYXKEYS.SESSION, {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL});
+            for (const {query, inputQuery} of queries) {
+                await Onyx.set(`${ONYXKEYS.COLLECTION.SNAPSHOT}${query.hash}`, {search: {hash: query.hash, type: query.type, inputQuery}});
+            }
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${sourceReport.reportID}`, {
+                cardAction: createMock<ReportAction>({
+                    reportActionID: 'cardAction',
+                    actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                    actorAccountID: 400,
+                    originalMessage: {type: CONST.IOU.REPORT_ACTION_TYPE.CREATE, IOUTransactionID: transaction.transactionID},
+                }),
+            });
+            await waitForBatchedUpdates();
+
+            // When the real move builder runs without any card-list subscription delivery.
+            const result = getChangeTransactionsReportOnyxData({
+                transactionIDs: [transaction.transactionID],
+                transactions: [transaction],
+                accountID: RORY_ACCOUNT_ID,
+                email: RORY_EMAIL,
+                newReport: destinationReport,
+                reports: {[`${ONYXKEYS.COLLECTION.REPORT}${sourceReport.reportID}`]: sourceReport},
+                policy: undefined,
+                policyTagList: {},
+                rules: undefined,
+                cardList: createMock<CardList>({[cardID]: {cardID, accountID: 200, bank: CONST.EXPENSIFY_CARD.BANK}}),
+                isTrackIntentUser: false,
+                isASAPSubmitBetaEnabled: false,
+                personalPolicyOutputCurrency: 'USD',
+                selfDMReportActions: undefined,
+                delegateAccountID: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                getCurrencySymbol: getCurrencySymbolLocal,
+                isVendorMatchingBetaEnabled: false,
+                currentUserPersonalDetails: createCurrentUserPersonalDetails(RORY_EMAIL, RORY_ACCOUNT_ID),
+                personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
+            });
+
+            // Then both the list and group drill-down use the holder, not an actor or owner fallback.
+            const updates = result?.optimisticData ?? [];
+            expect(updates.some((update) => update.key === `${ONYXKEYS.COLLECTION.SNAPSHOT}${queries[0].query.hash}`)).toBe(true);
+            expect(updates.some((update) => update.key === `${ONYXKEYS.COLLECTION.SNAPSHOT}${queries[1].query.hash}`)).toBe(false);
+            expect(updates.some((update) => update.key === `${ONYXKEYS.COLLECTION.SNAPSHOT}${queries[2].query.hash}`)).toBe(false);
+            const child = buildSpecificGroupQuery(queries[3].query, CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM, 200);
+            expect(updates.find((update) => update.key === `${ONYXKEYS.COLLECTION.SNAPSHOT}${child?.hash}`)?.value).toHaveProperty([
+                'data',
+                `${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`,
+            ]);
+        });
+
+        it.each([
+            {sourceOwner: 200, destinationOwner: 500, expectedOwner: 200},
+            {sourceOwner: undefined, destinationOwner: 200, expectedOwner: 200},
+            {sourceOwner: undefined, destinationOwner: undefined, expectedOwner: RORY_ACCOUNT_ID},
+        ])('keeps fallback action and cached From searches on owner $expectedOwner', async ({sourceOwner, destinationOwner, expectedOwner}) => {
+            // Given an admin moving a manual expense without its original IOU action cached
+            jest.mocked(buildCannedSearchQuery).mockReturnValue('');
+            const sourceReport: Report = {...createRandomReport(901), reportID: '901', ownerAccountID: sourceOwner, type: CONST.REPORT.TYPE.EXPENSE};
+            const destinationReport: Report = {...createRandomReport(902), reportID: '902', ownerAccountID: destinationOwner, type: CONST.REPORT.TYPE.EXPENSE};
+            const transaction: Transaction = {
+                transactionID: 'missing-action-move',
+                reportID: sourceReport.reportID,
+                amount: -1234,
+                currency: 'USD',
+                merchant: 'Fallback owner',
+                created: '2026-12-20',
+                comment: {comment: ''},
+            };
+            const queries = [`type:expense from:${expectedOwner}`, `type:expense from!=${expectedOwner}`, `type:expense groupBy:from from!=999`].map((inputQuery) => {
+                const query = buildSearchQueryJSON(inputQuery);
+                if (!query) {
+                    throw new Error('Expected a valid From query');
+                }
+                return {query, inputQuery};
+            });
+            await Onyx.set(ONYXKEYS.SESSION, {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL});
+            for (const {query, inputQuery} of queries) {
+                await Onyx.set(`${ONYXKEYS.COLLECTION.SNAPSHOT}${query.hash}`, {search: {hash: query.hash, type: query.type, inputQuery}});
+            }
+            await waitForBatchedUpdates();
+
+            // When the real move builder must create its fallback action
+            const result = getChangeTransactionsReportOnyxData({
+                transactionIDs: [transaction.transactionID],
+                transactions: [transaction],
+                accountID: RORY_ACCOUNT_ID,
+                email: RORY_EMAIL,
+                newReport: destinationReport,
+                reports: {[`${ONYXKEYS.COLLECTION.REPORT}${sourceReport.reportID}`]: sourceReport},
+                policy: undefined,
+                policyTagList: {},
+                rules: undefined,
+                cardList: undefined,
+                isTrackIntentUser: false,
+                isASAPSubmitBetaEnabled: false,
+                personalPolicyOutputCurrency: 'USD',
+                selfDMReportActions: undefined,
+                delegateAccountID: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                getCurrencySymbol: getCurrencySymbolLocal,
+                isVendorMatchingBetaEnabled: false,
+                currentUserPersonalDetails: createCurrentUserPersonalDetails(RORY_EMAIL, RORY_ACCOUNT_ID),
+                personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
+            });
+
+            // Then the action, matching list and grouped drill-down agree, without leaking into the exclusion
+            expect(result).toBeDefined();
+            const updates = result?.optimisticData ?? [];
+            const destinationActions = updates.find((update) => update.key === `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${destinationReport.reportID}`);
+            expect(
+                Object.values(destinationActions?.value ?? {}).some(
+                    (action: unknown) => typeof action === 'object' && action && 'actorAccountID' in action && action.actorAccountID === expectedOwner,
+                ),
+            ).toBe(true);
+            expect(updates.some((update) => update.key === `${ONYXKEYS.COLLECTION.SNAPSHOT}${queries[0].query.hash}`)).toBe(true);
+            expect(updates.some((update) => update.key === `${ONYXKEYS.COLLECTION.SNAPSHOT}${queries[1].query.hash}`)).toBe(false);
+            const childQuery = buildSpecificGroupQuery(queries[2].query, CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM, expectedOwner);
+            expect(updates.find((update) => update.key === `${ONYXKEYS.COLLECTION.SNAPSHOT}${childQuery?.hash}`)?.value).toHaveProperty([
+                'data',
+                `${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`,
+            ]);
+        });
+
         it('should set the correct optimistic onyx data for reporting a tracked expense', async () => {
             let personalDetailsList: OnyxEntry<PersonalDetailsList>;
             let expenseReport: OnyxEntry<Report>;
@@ -1395,6 +1543,7 @@ describe('actions/Transaction', () => {
 
         describe('bulk search snapshot policy deduplication', () => {
             it('includes policy once per distinct search snapshot hash when moving multiple expenses in one batch', async () => {
+                // Given three unreported expenses and cached flat and grouped searches for the same owner.
                 const policyID = 'policy-bulk-dedupe-1';
                 const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${policyID}` as const;
                 const stalePolicy: Policy = {
@@ -1426,11 +1575,29 @@ describe('actions/Transaction', () => {
                 const reportsQuery = 'type:expense-report sortBy:date sortOrder:desc';
                 const expensesQueryJSON = buildSearchQueryJSON(expensesQuery);
                 const reportsQueryJSON = buildSearchQueryJSON(reportsQuery);
-                if (!expensesQueryJSON || !reportsQueryJSON) {
+                const groupedQuery = 'type:expense groupBy:from';
+                const groupedQueryJSON = buildSearchQueryJSON(groupedQuery);
+                if (!expensesQueryJSON || !reportsQueryJSON || !groupedQueryJSON) {
                     throw new Error('Failed to build bulk move search queries');
                 }
                 const expensesSnapKey = `${ONYXKEYS.COLLECTION.SNAPSHOT}${expensesQueryJSON.hash}` as const;
                 const reportsSnapKey = `${ONYXKEYS.COLLECTION.SNAPSHOT}${reportsQueryJSON.hash}` as const;
+                const groupedSnapKey = `${ONYXKEYS.COLLECTION.SNAPSHOT}${groupedQueryJSON.hash}` as const;
+                await Onyx.set(groupedSnapKey, {
+                    search: {
+                        hash: groupedQueryJSON.hash,
+                        type: groupedQueryJSON.type,
+                        inputQuery: groupedQuery,
+                    },
+                    data: {
+                        [`group_${RORY_ACCOUNT_ID}`]: {
+                            accountID: RORY_ACCOUNT_ID,
+                            count: 0,
+                            total: 0,
+                            currency: CONST.CURRENCY.USD,
+                        },
+                    },
+                });
 
                 const txIDs = ['tx-bulk-1', 'tx-bulk-2', 'tx-bulk-3'];
                 const allTransactions: OnyxCollection<Transaction> = {};
@@ -1465,6 +1632,7 @@ describe('actions/Transaction', () => {
 
                 const onyxUpdateSpy = jest.spyOn(Onyx, 'update');
 
+                // When one move builds all optimistic updates before Onyx applies any of them.
                 changeTransactionsReport({
                     isVendorMatchingBetaEnabled: false,
                     transactionIDs: txIDs,
@@ -1499,6 +1667,13 @@ describe('actions/Transaction', () => {
 
                 const updatedExpensesSnap = await getOnyxValue(expensesSnapKey);
                 const updatedReportsSnap = await getOnyxValue(reportsSnapKey);
+                const updatedGroupedSnap = await getOnyxValue(groupedSnapKey);
+                // Then the grouped summary counts every moved expense, not only the final update.
+                expect(updatedGroupedSnap?.data?.[`group_${RORY_ACCOUNT_ID}`]).toMatchObject({
+                    count: 3,
+                    total: 4800,
+                    currency: CONST.CURRENCY.USD,
+                });
                 expect(updatedExpensesSnap?.data?.[policyKey]).toEqual(freshPolicy);
                 expect(updatedReportsSnap?.data?.[policyKey]).toEqual(freshPolicy);
                 for (const txID of txIDs) {

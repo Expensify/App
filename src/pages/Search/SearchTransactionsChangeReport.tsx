@@ -16,6 +16,7 @@ import useNetwork from '@hooks/useNetwork';
 import useNonPersonalAndWorkspaceCardList from '@hooks/useNonPersonalAndWorkspaceCardList';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
+import usePersonalAndWorkspaceCardList from '@hooks/usePersonalAndWorkspaceCardList';
 import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
 import usePersonalPolicy from '@hooks/usePersonalPolicy';
 import usePolicyForMovingExpenses from '@hooks/usePolicyForMovingExpenses';
@@ -97,6 +98,7 @@ function SearchTransactionsChangeReport() {
     const {areCardsLoaded: isSearchCardListComplete} = useLoadSearchCardData();
     const reports = useChangeTransactionsReportReports(transactions, undefined);
     const [cardList] = useOnyx(ONYXKEYS.CARD_LIST);
+    const searchCardList = usePersonalAndWorkspaceCardList();
     const {isBetaEnabled, isBetaEnabledOrUnknown} = usePermissions();
     const isVendorMatchingBetaEnabled = isBetaEnabledOrUnknown(CONST.BETAS.VENDOR_MATCHING);
     const isASAPSubmitBetaEnabled = isBetaEnabled(CONST.BETAS.ASAP_SUBMIT);
@@ -136,7 +138,13 @@ function SearchTransactionsChangeReport() {
             // Then the cardholder of an unreported card expense, or the report owner, so another cardholder's expenses
             // are not moved onto the current user's reports
             targetOwnerAccountID = selectedTransactionsKeys
-                .map((transactionKey) => getSelectedTransactionOwnerAccountID(transactionKey, selectedTransactions[transactionKey], {cardList, nonPersonalAndWorkspaceCards, allReports}))
+                .map((transactionKey) =>
+                    getSelectedTransactionOwnerAccountID(transactionKey, selectedTransactions[transactionKey], {
+                        cardList: searchCardList,
+                        nonPersonalAndWorkspaceCards,
+                        allReports,
+                    }),
+                )
                 .find((ownerID) => typeof ownerID === 'number');
         }
     }
@@ -154,7 +162,11 @@ function SearchTransactionsChangeReport() {
         transactions.every((transaction) => canResolveTransactionCard(transaction, nonPersonalAndWorkspaceCards, isSearchCardListComplete));
     const ownerAccountIDs = new Set<number>();
     for (const transactionKey of selectedTransactionsKeys) {
-        const ownerAccountID = getSelectedTransactionOwnerAccountID(transactionKey, selectedTransactions[transactionKey], {cardList, nonPersonalAndWorkspaceCards, allReports});
+        const ownerAccountID = getSelectedTransactionOwnerAccountID(transactionKey, selectedTransactions[transactionKey], {
+            cardList: searchCardList,
+            nonPersonalAndWorkspaceCards,
+            allReports,
+        });
         if (typeof ownerAccountID === 'number') {
             ownerAccountIDs.add(ownerAccountID);
         }
@@ -201,6 +213,7 @@ function SearchTransactionsChangeReport() {
                 reports: reportsForCall,
                 rules,
                 cardList,
+                searchCardList,
                 isTrackIntentUser,
                 personalPolicyOutputCurrency: personalPolicy?.outputCurrency,
                 selfDMReportActions,
@@ -317,6 +330,7 @@ function SearchTransactionsChangeReport() {
             reports: reportsForCall,
             rules,
             cardList,
+            searchCardList,
             isTrackIntentUser,
             personalPolicyOutputCurrency: personalPolicy?.outputCurrency,
             selfDMReportActions,
@@ -417,6 +431,7 @@ function SearchTransactionsChangeReport() {
             reports,
             rules,
             cardList,
+            searchCardList,
             isTrackIntentUser,
             personalPolicyOutputCurrency: personalPolicy?.outputCurrency,
             selfDMReportActions,

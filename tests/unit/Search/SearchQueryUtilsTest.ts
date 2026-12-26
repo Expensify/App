@@ -5,6 +5,7 @@ import {clearPreservedNavigatorStates, setPreservedNavigatorState} from '@libs/N
 import {getDisplayDefaultSort, getGroupCurrencyValue, isSearchQuerySavable, getChangedDisplayOptions, getChangedDisplayOptionsCount} from '@libs/SearchDisplayUtils';
 import {TODO_SEARCH_KEYS} from '@libs/SearchKeyUtils';
 import isDefaultOwnQuery from '@libs/SearchOwnQueryUtils';
+import {hashText} from '@libs/UserUtils';
 
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
@@ -30,6 +31,7 @@ import {
     getFilterDisplayValue,
     getFilterFormValues,
     getFilterFromQuery,
+    matchesSearchFilterClauses,
     getMerchantFilterFormValues,
     getFooterSelectionFromQuery,
     getQueryWithFooterSelection,
@@ -92,6 +94,114 @@ import createRandomPolicy from '../../utils/collections/policies';
 import {formatPhoneNumber, localeCompare, translateLocal} from '../../utils/TestHelper';
 
 const mockGetRootState = jest.fn();
+
+describe('repeated workspace and status snapshot filters', () => {
+    it.each([
+        ['status:unreported,drafts,outstanding', 'status:unreported,drafts,outstanding', ''],
+        ['status!=outstanding,drafts', '-status:outstanding,drafts', ''],
+        ['policyID:2222,1111', 'status:', ' policyID:2222,1111 '],
+        ['policyID!=2222,1111', 'status:', ' -policyID:2222,1111 '],
+        ['status:outstanding,drafts policyID:2222,1111', 'status:outstanding,drafts', ' policyID:2222,1111 '],
+    ])('preserves the stored single-clause cache key for %s', (filters, statusSegment, policySegment) => {
+        // Given snapshots saved before repeated clauses were included in cache keys
+        const query = buildSearchQueryJSON(`type:expense ${filters}`);
+        if (!query) {
+            throw new Error('Expected a valid cached search');
+        }
+        const storedQuery = `type:expense ${statusSegment} groupBy:${query.groupBy}${policySegment}`;
+
+        // When the same search is reopened after updating while offline
+        const storedHash = hashText(`${storedQuery} sortBy:${query.sortBy} sortOrder:${query.sortOrder} columns:${String(query.columns)}`, 2 ** 32);
+
+        // Then the existing snapshot and recent search remain reachable without refetching
+        expect(query.hash).toBe(storedHash);
+        expect(query.recentSearchHash).toBe(hashText(storedQuery, 2 ** 32));
+    });
+
+    it('builds repeated filter hashes without Array.toSorted support', () => {
+        // Given a native runtime without the newer non-mutating array method
+        const toSortedMock = jest.spyOn(Array.prototype, 'toSorted').mockImplementation(() => {
+            throw new TypeError('Array.toSorted is unavailable in the native runtime');
+        });
+        try {
+            // When previously unseen repeated workspace clauses are parsed
+            const first = buildSearchQueryJSON('type:expense-report policyID!=100001 merchant:compatibility');
+            const second = buildSearchQueryJSON('type:expense-report policyID!=100001 policyID!=100002 merchant:compatibility');
+
+            // Then both queries remain usable and retain distinct snapshot keys
+            expect(first).toBeDefined();
+            expect(second).toBeDefined();
+            expect(first?.hash).not.toBe(second?.hash);
+        } finally {
+            toSortedMock.mockRestore();
+        }
+    });
+
+    it.each([
+        ['policyID!=1111', 'policyID!=1111 policyID!=2222'],
+        ['policyID:1111,2222', 'policyID:1111,2222 policyID!=2222'],
+        ['status!=approved', 'status!=approved status!=drafts'],
+        ['status:drafts,outstanding', 'status:drafts,outstanding status!=drafts'],
+    ])('does not share snapshots between %s and %s', (first, second) => {
+        // Given two searches whose repeated clauses select different reports
+        const firstQuery = buildSearchQueryJSON(`type:expense-report ${first}`);
+        const secondQuery = buildSearchQueryJSON(`type:expense-report ${second}`);
+
+        // When each search gets its snapshot and recent-search keys
+        const hashes = [firstQuery?.hash, secondQuery?.hash];
+        const recentHashes = [firstQuery?.recentSearchHash, secondQuery?.recentSearchHash];
+
+        // Then an optimistic update cannot leak between the distinct searches
+        expect(hashes[0]).not.toBe(hashes[1]);
+        expect(recentHashes[0]).not.toBe(recentHashes[1]);
+    });
+
+    it.each([
+        ['policyID!=1111 policyID!=2222', 'policyID!=2222 policyID!=1111'],
+        ['policyID:2222,1111 policyID!=3333', 'policyID!=3333 policyID:1111,2222'],
+        ['status!=approved status!=drafts', 'status!=drafts status!=approved'],
+        ['status:drafts,outstanding status!=approved', 'status!=approved status:outstanding,drafts'],
+    ])('keeps reordered equivalent clauses on the same snapshot: %s', (first, second) => {
+        // Given the same filter clauses and values in a different order
+        const firstQuery = buildSearchQueryJSON(`type:expense-report ${first}`);
+        const secondQuery = buildSearchQueryJSON(`type:expense-report ${second}`);
+
+        // When query normalization builds the two cache keys
+        const hashes = [firstQuery?.hash, secondQuery?.hash];
+
+        // Then query order alone does not split the cached search
+        expect(firstQuery).toBeDefined();
+        expect(secondQuery).toBeDefined();
+        expect(hashes[0]).toBe(hashes[1]);
+    });
+});
+
+describe('matchesSearchFilterClauses', () => {
+    it.each<[string, boolean]>([
+        ['policyID:5678', true],
+        ['policyID:9999', false],
+        ['policyID:9999,5678', true],
+        ['policyID!=9999', true],
+        ['policyID!=5678', false],
+        ['policyID!=9999,5678', false],
+        ['policyID!=9999 policyID:5678', true],
+        ['policyID:5678 policyID!=5678', false],
+    ])('preserves equality and exclusion semantics for %s', (input, expected) => {
+        // Given parsed clauses, negation must apply to equality rather than be passed to an equality-only predicate.
+        const query = buildSearchQueryJSON(input);
+        if (!query) {
+            throw new Error('Expected a valid query');
+        }
+        const originalFilters = JSON.stringify(query.flatFilters);
+
+        // When the clauses are combined using the same predicate as the workspace matcher
+        const matches = matchesSearchFilterClauses(query.flatFilters, (value, operator) => operator === CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO && String(value) === '5678');
+
+        // Then all clauses apply without changing the parsed operators or values.
+        expect(matches).toBe(expected);
+        expect(JSON.stringify(query.flatFilters)).toBe(originalFilters);
+    });
+});
 
 describe('hidden unresolved rejection filter', () => {
     it.each(['declinedUnresolved:yes', '-declinedUnresolved:no'])('preserves %s when switching from expenses to reports and back', (predicate) => {

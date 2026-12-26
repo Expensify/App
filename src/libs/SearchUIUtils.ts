@@ -239,6 +239,7 @@ import {
 } from './ReportUtils';
 import {getAmountFilterDisplayValue} from './SearchAmountFilterUtils';
 import {getCustomColumns, getSortByForColumn, groupByRequiredColumns, isColumnAvailableForViolationFilter} from './SearchColumnsUtils';
+import {buildSpecificGroupQuery, replaceIncludedFilterValues} from './SearchGroupQueryUtils';
 import {ACCOUNTING_WORKFLOWS_SEARCH_KEYS, FLAT_NAV_ONLY_SEARCH_KEYS, isReportEntry, TODO_SEARCH_KEYS} from './SearchKeyUtils';
 import {
     buildSearchQueryJSON,
@@ -284,6 +285,7 @@ import {
     getTaxName,
     getCreated as getTransactionCreatedDate,
     getMerchant as getTransactionMerchant,
+    getTransactionFromAccountID,
     getTransactionViolations,
     hasDisplayableMCC,
     isDeletedTransaction,
@@ -2147,7 +2149,7 @@ function getTransactionsSections({
             // The holder of the card an expense was charged to is its canonical owner, so check it first.
             // Fall back to the IOU action and report owner for expenses without a loaded card.
             const cardHolderAccountID = transactionItem.cardID ? cardList?.[transactionItem.cardID]?.accountID : undefined;
-            const fromAccountID = cardHolderAccountID ?? reportAction?.actorAccountID ?? report?.ownerAccountID;
+            const fromAccountID = getTransactionFromAccountID(transactionItem, reportAction, report, cardList);
             const from = fromAccountID ? (personalDetailsMap.get(fromAccountID.toString()) ?? onyxPersonalDetailsList?.[fromAccountID] ?? emptyPersonalDetails) : emptyPersonalDetails;
             const to = getToFieldValueForTransaction(transactionItem, report, data.personalDetailsList, reportAction);
             const isIOUReport = report?.type === CONST.REPORT.TYPE.IOU;
@@ -3658,32 +3660,6 @@ function getAllMatchingExpenseActionQuery(
 
     const expenseQuery = getAllMatchingExportQueryAndExclusions(queryJSON, excludedTransactions, searchData);
     return expenseQuery ? {jsonQuery: serializeQueryJSONForBackend({...expenseQuery.queryJSON, searchKey}), excludedTransactionIDList: expenseQuery.excludedTransactionIDList} : undefined;
-}
-
-/**
- * Narrows a query to the given values of one filter key. Only the key's included values are replaced: exclusions such as
- * `-violation:missingCategory` are kept, because groups can overlap (an expense can be in several violation groups) and
- * dropping the exclusion would bring back expenses the parent query hides.
- */
-function replaceIncludedFilterValues(flatFilters: QueryFilters, filterKey: QueryFilterKey, filterValues: Array<string | number>): QueryFilters {
-    const newFlatFilters = flatFilters.filter((filter) => filter.key !== filterKey || filter.filters.every((item) => item.operator === CONST.SEARCH.SYNTAX_OPERATORS.NOT_EQUAL_TO));
-    newFlatFilters.push({key: filterKey, filters: filterValues.map((value) => ({operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, value}))});
-    return newFlatFilters;
-}
-
-function buildSpecificGroupQuery(queryJSON: SearchQueryJSON, filterKey: QueryFilterKey, filterValue: string | number): SearchQueryJSON | undefined {
-    const newFlatFilters = replaceIncludedFilterValues(queryJSON.flatFilters, filterKey, [filterValue]);
-    // `limit` caps the number of groups on the parent query. Once `groupBy` is dropped it would cap the rows inside this
-    // group instead, so it must not be carried over to the drill-down query.
-    const newQueryJSON: SearchQueryJSON = {
-        ...queryJSON,
-        groupBy: undefined,
-        limit: undefined,
-        sortBy: CONST.SEARCH.TABLE_COLUMNS.DATE,
-        sortOrder: CONST.SEARCH.SORT_ORDER.DESC,
-        flatFilters: newFlatFilters,
-    };
-    return buildSearchQueryJSON(buildSearchQueryString(newQueryJSON));
 }
 
 /**
@@ -9133,6 +9109,7 @@ function isTransactionMatchWithGroupItem(transaction: OnyxTypes.Transaction, gro
 }
 
 export {
+    buildSpecificGroupQuery,
     canGroupsShareExpenses,
     canPolicyAdminChangeApprover,
     getAllMatchingExpenseActionQuery,

@@ -86,6 +86,7 @@ import {getCardDescription} from './CardUtils';
 import getCollator from './CollatorUtils';
 import {convertToBackendAmount, convertToFrontendAmountAsInteger} from './CurrencyUtils';
 import DateUtils from './DateUtils';
+import getSearchQueryFilters from './getSearchQueryFilters';
 import isSyntaxFilterSupported from './isSyntaxFilterSupported';
 import Log from './Log';
 import {validateAmount} from './MoneyRequestUtils';
@@ -794,70 +795,22 @@ function buildFilterValuesString(filterName: string, queryFilters: QueryFilter[]
     return filterValueString;
 }
 
-/**
- * @private
- * Traverses the AST and returns filters as a QueryFilters object.
- */
-function getFilters(queryJSON: SearchQueryJSON) {
-    const filters: QueryFilters = [];
-
-    function traverse(node: ASTNode) {
-        if (!node.operator) {
-            return;
-        }
-
-        if (typeof node.left === 'object' && node.left) {
-            traverse(node.left);
-        }
-
-        if (typeof node.right === 'object' && node.right && !Array.isArray(node.right)) {
-            traverse(node.right);
-        }
-
-        // Only process if its a leaf
-        if (typeof node.left !== 'string') {
-            return;
-        }
-
-        const nodeKey = node.left;
-
-        if (!SYNTAX_FILTER_KEY_VALUES.includes(nodeKey) && !nodeKey.startsWith(CONST.SEARCH.REPORT_FIELD.GLOBAL_PREFIX)) {
-            return;
-        }
-
-        const filterArray: QueryFilter[] = [];
-        if (!Array.isArray(node.right)) {
-            if (typeof node.right !== 'string' && typeof node.right !== 'number') {
-                return;
-            }
-            filterArray.push({
-                operator: node.operator,
-                value: node.right,
-            });
-        } else {
-            for (const element of node.right) {
-                filterArray.push({
-                    operator: node.operator,
-                    value: element,
-                });
-            }
-        }
-        filters.push({key: nodeKey, filters: filterArray});
-    }
-
-    if (queryJSON.filters) {
-        traverse(queryJSON.filters);
-    }
-
-    return filters;
-}
-
 function getFilterFromQuery(queryJSON: SearchQueryJSON | undefined, filterKey: SearchAdvancedFiltersKey): Filter {
     const filters = queryJSON?.flatFilters?.find((filter) => filter.key === filterKey)?.filters;
     const isNegated = filters?.at(0)?.operator === CONST.SEARCH.SYNTAX_OPERATORS.NOT_EQUAL_TO;
     const value = filters?.map((filter) => filter.value.toString());
 
     return {value, isNegated};
+}
+
+/** Separate clauses must all match; negated values exclude equality matches, even for fields that also support contains. */
+function matchesSearchFilterClauses(clauses: QueryFilters, matchesValue: (value: QueryFilter['value'], operator: QueryFilter['operator']) => boolean): boolean {
+    return clauses.every(({filters}) => {
+        if (filters.at(0)?.operator === CONST.SEARCH.SYNTAX_OPERATORS.NOT_EQUAL_TO) {
+            return filters.every(({value}) => !matchesValue(value, CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO));
+        }
+        return filters.some(({value, operator}) => matchesValue(value, operator));
+    });
 }
 
 /**
@@ -1180,18 +1133,26 @@ function getQueryHashWithoutFilters(query: SearchQueryJSON, exclude: ReadonlySet
     return primaryHash;
 }
 
-/**
- * @private
- * Computes and returns a numerical hash for a given queryJSON.
- * Sorts the query keys and values to ensure that hashes stay consistent.
- */
+/** Preserves existing cache keys while distinguishing repeated workspace and status clauses. */
 function getQueryHashes(query: SearchQueryJSON) {
+    const getOrderedFilterString = (key: typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.STATUS | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.POLICY_ID) => {
+        const clauses = query.flatFilters.filter((filter) => filter.key === key);
+        // Existing single-clause snapshots must remain reachable after an update while offline.
+        if (clauses.length <= 1) {
+            const filter = getFilterFromQuery(query, key);
+            return filter.value ? `${filter.isNegated ? CONST.SEARCH.NOT_PREFIX : ''}${key}:${filter.value.join(',')}` : '';
+        }
+        return clauses
+            .map(({filters}) => {
+                const values = [...filters].sort((a, b) => customCollator.compare(String(a.value), String(b.value)));
+                return buildFilterValuesString(key, values).trim();
+            })
+            .sort(customCollator.compare)
+            .join(' ');
+    };
     let orderedQuery = '';
     orderedQuery += `${CONST.SEARCH.SYNTAX_ROOT_KEYS.TYPE}:${query.type}`;
-
-    const status = getFilterFromQuery(query, CONST.SEARCH.SYNTAX_FILTER_KEYS.STATUS);
-    orderedQuery += ` ${status.isNegated ? CONST.SEARCH.NOT_PREFIX : ''}${CONST.SEARCH.SYNTAX_FILTER_KEYS.STATUS}:${status.value?.join(',') ?? ''}`;
-
+    orderedQuery += ` ${getOrderedFilterString(CONST.SEARCH.SYNTAX_FILTER_KEYS.STATUS) || `${CONST.SEARCH.SYNTAX_FILTER_KEYS.STATUS}:`}`;
     orderedQuery += ` ${CONST.SEARCH.SYNTAX_ROOT_KEYS.GROUP_BY}:${query.groupBy}`;
     if (query.tagLevel !== undefined) {
         orderedQuery += ` ${CONST.SEARCH.SYNTAX_ROOT_KEYS.TAG_LEVEL}:${query.tagLevel}`;
@@ -1201,12 +1162,10 @@ function getQueryHashes(query: SearchQueryJSON) {
     }
     const excludedViolationsSegment = getExcludedViolationsSegment(query.excludedViolations?.toSorted());
     orderedQuery += excludedViolationsSegment ? ` ${excludedViolationsSegment}` : '';
-
-    const policyID = getFilterFromQuery(query, CONST.SEARCH.SYNTAX_FILTER_KEYS.POLICY_ID);
-    if (policyID.value) {
-        orderedQuery += ` ${policyID.isNegated ? CONST.SEARCH.NOT_PREFIX : ''}${CONST.SEARCH.SYNTAX_FILTER_KEYS.POLICY_ID}:${policyID.value.join(',')} `;
+    const policyID = getOrderedFilterString(CONST.SEARCH.SYNTAX_FILTER_KEYS.POLICY_ID);
+    if (policyID) {
+        orderedQuery += ` ${policyID} `;
     }
-
     const filterSet = new Set<string>(orderedQuery);
     if (query.tagLevel !== undefined) {
         filterSet.add(`${CONST.SEARCH.SYNTAX_ROOT_KEYS.TAG_LEVEL}:${query.tagLevel}`);
@@ -1217,7 +1176,6 @@ function getQueryHashes(query: SearchQueryJSON) {
     if (excludedViolationsSegment) {
         filterSet.add(CONST.SEARCH.SYNTAX_ROOT_KEYS.EXCLUDED_VIOLATIONS);
     }
-
     // Certain filters shouldn't affect whether two searchers are similar or not, since they dont
     // actually filter out results
     const similarSearchIgnoredFilters = new Set<SearchFilterKey>([
@@ -1395,7 +1353,7 @@ function getCachedSearchQueryJSON(query: SearchQueryString, rawQuery?: SearchQue
 
     try {
         const result = parseSearchQueryJSON(query);
-        const flatFilters = getFilters(result);
+        const flatFilters = getSearchQueryFilters(result);
         const rawFilterList = rawQuery ? getRawFilterListFromQuery(rawQuery) : result.rawFilterList;
 
         // Add the full input and hash to the results
@@ -3263,7 +3221,7 @@ function traverseAndUpdatedQuery(
         traverse(filters);
     }
 
-    standardQuery.flatFilters = getFilters(standardQuery);
+    standardQuery.flatFilters = getSearchQueryFilters(standardQuery);
     return standardQuery;
 }
 
@@ -3505,9 +3463,7 @@ function shouldHighlight(referenceText: string, searchText: string) {
 
 const TIME_BASED_GROUP_BYS = new Set<string>([CONST.SEARCH.GROUP_BY.DAY, CONST.SEARCH.GROUP_BY.MONTH, CONST.SEARCH.GROUP_BY.WEEK, CONST.SEARCH.GROUP_BY.YEAR, CONST.SEARCH.GROUP_BY.QUARTER]);
 
-/**
- * Grouping changes require new sort defaults because each grouping has its own columns and order.
- */
+/** Grouping changes require new sort defaults because each grouping has its own columns and order. */
 function shouldResetSort({newGroupBy, oldGroupBy}: {newGroupBy: string | undefined; oldGroupBy: string | undefined}): boolean {
     return newGroupBy !== oldGroupBy;
 }
@@ -3980,6 +3936,7 @@ export {
     getFilterFormValues,
     getMerchantFilterFormValues,
     getFilterFromQuery,
+    matchesSearchFilterClauses,
     getValidLastQuery,
     haveSameFromFilter,
     doesQueryMatchDefaultFilterKeysAndType,
@@ -3995,6 +3952,4 @@ export {
     VIOLATION_FILTER_VALUES,
 };
 
-export type {BuildUserReadableQueryStringParams};
-
-export type {SearchDateValues};
+export type {BuildUserReadableQueryStringParams, SearchDateValues};

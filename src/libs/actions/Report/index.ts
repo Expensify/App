@@ -5,6 +5,7 @@ import {getAccountIDToNameMapForMentionsInMarkdown} from '@hooks/useAccountIDToN
 import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 
 import {getExportLabelForConnection} from '@libs/AccountingUtils';
+import {shouldOptimisticallyUpdateSearch} from '@libs/actions/IOU/SearchUpdate';
 import {isClientTheLeader} from '@libs/ActiveClientManager';
 import addEncryptedAuthTokenToURL from '@libs/addEncryptedAuthTokenToURL';
 import AgentZeroOptimisticStore from '@libs/AgentZeroOptimisticStore';
@@ -5448,7 +5449,12 @@ function buildNewReportOptimisticData({
     }
 
     const currentSearchQueryJSON = getCurrentSearchQueryJSON();
-    const reportsSnapshotHashes = [...(currentSearchQueryJSON?.type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT ? [currentSearchQueryJSON.hash] : []), ...(additionalSnapshotHashes ?? [])];
+    const reportsSnapshotHashes = [
+        ...(currentSearchQueryJSON?.type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT && shouldOptimisticallyUpdateSearch(currentSearchQueryJSON, optimisticReportData, false, accountID)
+            ? [currentSearchQueryJSON.hash]
+            : []),
+        ...(additionalSnapshotHashes ?? []),
+    ];
     for (const snapshotHash of reportsSnapshotHashes) {
         // Initializing as an empty typed object to allow dynamic key assignment resolves TypeScript type inference issue
         const optimisticSnapshotData: SearchResultDataType = {};
