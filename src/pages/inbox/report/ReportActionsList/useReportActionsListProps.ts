@@ -12,6 +12,8 @@ import type * as OnyxTypes from '@src/types/onyx';
 
 import type {LayoutChangeEvent, NativeScrollEvent, NativeSyntheticEvent} from 'react-native';
 
+import {useState} from 'react';
+
 import type {UseReportActionsListPropsParams} from './types';
 
 import useReportActionsListPaging, {START_REACHED_THRESHOLD} from './useReportActionsListPaging';
@@ -35,7 +37,7 @@ function keyExtractor(item: OnyxTypes.ReportAction): string {
 function useReportActionsListProps({
     reportID,
     sortedVisibleReportActions,
-    renderedVisibleReportActions: listData,
+    renderedVisibleReportActions: allRows,
     reportActionIDToDisplayIndex,
     hasScrolledOverThreshold,
     markNewestActionAsRead,
@@ -50,11 +52,19 @@ function useReportActionsListProps({
     onLayout,
 }: UseReportActionsListPropsParams) {
     const {windowHeight} = useWindowDimensions();
-    const {hasOnceLoadedReportActions, hasNewerActions, sortedAllReportActions, oldestUnreadReportAction, transactionThreadReport, treatAsNoPaginationAnchor} = useReportActionsListState();
+    const {initialDMGroup, hasOnceLoadedReportActions, hasNewerActions, sortedAllReportActions, oldestUnreadReportAction, transactionThreadReport, treatAsNoPaginationAnchor} =
+        useReportActionsListState();
     const {setTreatAsNoPaginationAnchor, loadOlderChats, loadNewerChats} = useReportActionsListActions();
 
     // Remount the list when the deep-linked message or unread anchor changes (scroll positioning), or when the report changes.
     const listID = [reportID, linkedReportActionID, hasOnceLoadedReportActions ? undefined : oldestUnreadReportAction?.reportActionID].join(':');
+
+    // FlashList waits for the initial rows to be measured before showing any of them. Keep its scroll
+    // indexes in sync with the first draw and fall back to live history if a message changes or needs focus.
+    const [hasLoadedInitialGroup, setHasLoadedInitialGroup] = useState(false);
+    const hasTarget = !!(linkedReportActionID || oldestUnreadReportAction || unreadMarkerReportActionID || actionBadgeTargetID || focusRequestedReportActionID);
+    const listData =
+        !hasLoadedInitialGroup && initialDMGroup && !hasTarget && !hasNewerActions && initialDMGroup.every((action, index) => action === allRows.at(index)) ? initialDMGroup : allRows;
 
     const listRef = useActionListRef();
     const viewableRowIndexesRef = useScrollReportActionIntoView({renderedVisibleReportActions: listData, reportActionIDToDisplayIndex, focusRequestedReportActionID, listRef});
@@ -127,10 +137,11 @@ function useReportActionsListProps({
         scrollToBottomAndMarkReportAsRead,
         scrollToActionBadgeTarget,
         listProps: {
+            data: listData,
             ref: listRef,
             keyExtractor,
             getItemType: (item: OnyxTypes.ReportAction) => item.actionName,
-            onEndReached: loadOlderChatsOnEndReached,
+            onEndReached: listData === allRows ? loadOlderChatsOnEndReached : undefined,
             onEndReachedThreshold: 0.75,
             // FlashList calls this once per entry into the start zone, so don't use that call up before there are newer messages.
             onStartReached: hasNewerActions ? loadNewerChatsAfterTransitions : undefined,
@@ -149,7 +160,13 @@ function useReportActionsListProps({
             initialScrollIndex,
             initialScrollIndexParams,
             maintainVisibleContentPosition,
-            onLoad,
+            onLoad:
+                initialDMGroup && !hasLoadedInitialGroup
+                    ? () => {
+                          setHasLoadedInitialGroup(true);
+                          onLoad();
+                      }
+                    : onLoad,
             onContentSizeChange: () => {
                 trackVerticalScrolling(undefined);
                 flushPendingScrollToBottom();

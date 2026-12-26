@@ -252,7 +252,6 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
                     accessibilityLabel={translate('sidebarScreen.listOfChatMessages')}
                     testID={CONST.TEST_ID.REPORT_ACTIONS_LIST}
                     style={styles.overscrollBehaviorContain}
-                    data={listData}
                     renderItem={renderItem}
                     drawDistance={1500}
                     renderScrollComponent={renderActionSheetAwareScrollView}
