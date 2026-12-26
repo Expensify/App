@@ -2,7 +2,6 @@ import type {ReportExportType} from '@components/ButtonWithDropdownMenu/types';
 import type {LocaleContextProps, LocalizedTranslate} from '@components/LocaleContextProvider';
 import type {PersonalDetailsByLogin} from '@components/PersonalDetailsByLoginProvider';
 
-import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 import type PolicyData from '@hooks/usePolicyData/types';
 
 import * as API from '@libs/API';
@@ -5129,7 +5128,7 @@ function createWorkspaceFromIOUPayment({
     } = buildIOUReportPolicyChangeData({
         iouReport,
         expenseReport,
-        policy: newWorkspace as Policy,
+        policy: newWorkspace,
         reportTransactions,
         movedReportActionCreated: movedIouReportAction.created,
         currentUserAccountID,
