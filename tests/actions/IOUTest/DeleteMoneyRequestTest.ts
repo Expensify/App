@@ -2486,6 +2486,9 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             autoReportingFrequency?: Policy['autoReportingFrequency'];
             transactionSpecs: TripFixtureTxnSpec[];
             actionsFor?: number[];
+
+            /** Leaves the report's RNVP out of Onyx, so only an RNVP passed by the caller can mark the title as a formula */
+            shouldSkipReportNameValuePairsInOnyx?: boolean;
         };
         const buildTripFixture = async ({
             policyID,
@@ -2497,6 +2500,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             autoReportingFrequency = CONST.POLICY.AUTO_REPORTING_FREQUENCIES.TRIP,
             transactionSpecs,
             actionsFor,
+            shouldSkipReportNameValuePairsInOnyx = false,
         }: TripFixtureArgs) => {
             const titleField = {
                 fieldID: CONST.REPORT_FIELD_TITLE_FIELD_ID,
@@ -2558,12 +2562,71 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${txn.transactionID}`, txn);
             }
             await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${expenseReport.reportID}`, actions);
-            // eslint-disable-next-line @typescript-eslint/naming-convention
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${expenseReport.reportID}`, {expensify_text_title: titleField});
+            if (!shouldSkipReportNameValuePairsInOnyx) {
+                // eslint-disable-next-line @typescript-eslint/naming-convention
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${expenseReport.reportID}`, {expensify_text_title: titleField});
+            }
             await waitForBatchedUpdates();
 
-            return {policy, expenseReport, transactions, actions};
+            return {policy, expenseReport, transactions, actions, titleField};
         };
+
+        it('recomputes the title from the RNVP passed by the caller when Onyx has none', async () => {
+            // Given a TRIP report with a formula title whose RNVP is not in Onyx, so the title can only be recalculated from the RNVP the caller passes
+            const {policy, expenseReport, transactions, actions, titleField} = await buildTripFixture({
+                policyID: 'policy-trip-passed-rnvp',
+                reportSeed: 301,
+                titleFormula: 'Trip from {report:autoreporting:start:MMM dd} to {report:autoreporting:end:MMM dd, yyyy}',
+                reportTotal: -20000,
+                reportName: 'Trip from Jun 21 to Jun 25, 2025',
+                transactionSpecs: [
+                    {n: 1, created: '2025-06-21'},
+                    {n: 2, created: '2025-06-25'},
+                ],
+                shouldSkipReportNameValuePairsInOnyx: true,
+            });
+            const [oldest] = transactions;
+            const [oldestAction] = Object.values(actions);
+
+            // When the oldest expense is deleted offline with the report's RNVP passed in
+            mockFetch?.pause?.();
+            deleteMoneyRequest({
+                isArchivedIOUReport: false,
+                isChatIOUReportArchived: false,
+                transactionThreadReportActions: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                transactionID: oldest.transactionID,
+                reportAction: oldestAction,
+                transactions: {},
+                violations: {},
+                iouReport: expenseReport,
+                iouReportTransactions: transactions,
+                chatReport: expenseReport,
+                transactionThreadReport: undefined,
+                allTransactionViolationsParam: {},
+                currentUserAccountID: TEST_USER_ACCOUNT_ID,
+                currentUserEmail: TEST_USER_LOGIN,
+                policy,
+                // eslint-disable-next-line @typescript-eslint/naming-convention
+                iouReportNameValuePairs: {expensify_text_title: titleField},
+            });
+            await waitForBatchedUpdates();
+
+            const updatedReport = await new Promise<OnyxEntry<Report>>((resolve) => {
+                const connection = Onyx.connect({
+                    key: `${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`,
+                    callback: (val) => {
+                        connection.unsubscribe();
+                        resolve(val);
+                    },
+                });
+            });
+
+            // Then the title is recalculated from the passed RNVP, so its start date moves to the remaining expense
+            expect(updatedReport?.reportName).toBe('Trip from Jun 25 to Jun 25, 2025');
+
+            mockFetch?.resume?.();
+        });
 
         it('recomputes title after deleting BOTH the first AND the last expense in a TRIP report (offline)', async () => {
             const {policy, expenseReport, transactions, actions} = await buildTripFixture({
