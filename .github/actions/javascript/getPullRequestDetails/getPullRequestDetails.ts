@@ -12,11 +12,16 @@ const DEFAULT_PAYLOAD = {
     repo: CONST.APP_REPO,
 };
 
-const pullRequestNumber = convertToNumber(getJSONInput('PULL_REQUEST_NUMBER', {required: false}));
+let pullRequestNumber: number;
+try {
+    pullRequestNumber = convertToNumber(getJSONInput('PULL_REQUEST_NUMBER', {required: false}));
+} catch {
+    pullRequestNumber = 0;
+}
 const user = core.getInput('USER', {required: true});
 
-if (!pullRequestNumber) {
-    core.setFailed('PULL_REQUEST_NUMBER is missing or is not a number');
+if (!Number.isSafeInteger(pullRequestNumber) || pullRequestNumber <= 0) {
+    core.setFailed('PULL_REQUEST_NUMBER is missing or is not a positive whole number');
     process.exit(1);
 }
 

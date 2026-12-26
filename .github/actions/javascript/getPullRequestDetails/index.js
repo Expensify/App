@@ -26602,10 +26602,15 @@ var DEFAULT_PAYLOAD = {
   owner: CONST_default.GITHUB_OWNER,
   repo: CONST_default.APP_REPO
 };
-var pullRequestNumber = convertToNumber(getJSONInput("PULL_REQUEST_NUMBER", { required: false }));
+var pullRequestNumber;
+try {
+  pullRequestNumber = convertToNumber(getJSONInput("PULL_REQUEST_NUMBER", { required: false }));
+} catch {
+  pullRequestNumber = 0;
+}
 var user = getInput("USER", { required: true });
-if (!pullRequestNumber) {
-  setFailed("PULL_REQUEST_NUMBER is missing or is not a number");
+if (!Number.isSafeInteger(pullRequestNumber) || pullRequestNumber <= 0) {
+  setFailed("PULL_REQUEST_NUMBER is missing or is not a positive whole number");
   process.exit(1);
 }
 console.log(`Looking for pull request w/ number: ${pullRequestNumber}`);
