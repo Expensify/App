@@ -33,6 +33,10 @@ type BaseEmojiPickerMenuProps = {
 
     listWrapperStyle?: StyleProp<ViewStyle>;
     data: EmojiPickerList;
+
+    /** Distance beyond the viewport that FlashList renders in advance, in dp on native and px on web. */
+    drawDistance?: number;
+
     renderItem: ListRenderItem<EmojiPickerListItem>;
     extraData?: Array<EmojiPickerList | OnyxEntry<string | number> | ((skinTone: number) => void)>;
     stickyHeaderIndices?: number[];
@@ -97,6 +101,7 @@ function BaseEmojiPickerMenu({
     isFiltered,
     listWrapperStyle = [],
     data,
+    drawDistance = CONST.EMOJI_DRAW_AMOUNT,
     renderItem,
     stickyHeaderIndices = [],
     extraData = [],
@@ -120,7 +125,7 @@ function BaseEmojiPickerMenu({
                     ref={ref}
                     keyboardShouldPersistTaps="handled"
                     data={data}
-                    drawDistance={CONST.EMOJI_DRAW_AMOUNT}
+                    drawDistance={drawDistance}
                     renderItem={renderItem}
                     keyExtractor={keyExtractor}
                     numColumns={CONST.EMOJI_NUM_PER_ROW}
