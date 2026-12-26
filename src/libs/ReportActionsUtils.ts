@@ -3655,13 +3655,19 @@ function getIOUActionForTransactionID(reportActions: ReportAction[], transaction
  * don't scan every action once per transaction. Each entry is what getIOUActionForTransactionID returns for that
  * transaction: the first matching action, or with `shouldPreferLiveAction` the first live one, falling back to the first match.
  */
-function getIOUActionsByTransactionID(reportActions: OnyxEntry<ReportActions> | ReportAction[], shouldPreferLiveAction = false): Map<string, ReportAction> {
-    const actionsByTransactionID = new Map<string, ReportAction>();
+function getIOUActionsByTransactionID(
+    reportActions: OnyxEntry<ReportActions> | ReportAction[],
+    shouldPreferLiveAction = false,
+): Map<string, ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU>> {
+    const actionsByTransactionID = new Map<string, ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU>>();
     const reportActionsArray = Array.isArray(reportActions) ? reportActions : Object.values(reportActions ?? {});
     // Transactions whose stored action is live, so later live actions don't replace it
     const transactionIDsWithLiveAction = new Set<string>();
     for (const reportAction of reportActionsArray) {
-        const transactionID = isMoneyRequestAction(reportAction) ? getOriginalMessage(reportAction)?.IOUTransactionID : undefined;
+        if (!isMoneyRequestAction(reportAction)) {
+            continue;
+        }
+        const transactionID = getOriginalMessage(reportAction)?.IOUTransactionID;
         if (!transactionID) {
             continue;
         }
@@ -3686,8 +3692,10 @@ function getIOUActionsByTransactionID(reportActions: OnyxEntry<ReportActions> | 
  * actions are indexed once, on first use, instead of scanned per transaction. The lookup reads the actions as they are when a
  * report is first indexed, so use it within one synchronous pass.
  */
-function createIOUActionForReportIDLookup(shouldPreferLiveAction = false): (reportID: string | undefined, transactionID: string | undefined) => OnyxEntry<ReportAction> {
-    const iouActionsByReportID = new Map<string, Map<string, ReportAction>>();
+function createIOUActionForReportIDLookup(
+    shouldPreferLiveAction = false,
+): (reportID: string | undefined, transactionID: string | undefined) => OnyxEntry<ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU>> {
+    const iouActionsByReportID = new Map<string, Map<string, ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU>>>();
     return (reportID, transactionID) => {
         if (!reportID || !transactionID) {
             return undefined;
