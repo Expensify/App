@@ -11,10 +11,9 @@ import {createPolicyVendor} from '@libs/actions/Policy/Vendor';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
-import {canCreatePolicyVendor} from '@libs/PolicyUtils';
+import {canCreatePolicyVendor, getVendorCreationIntegrationName} from '@libs/PolicyUtils';
 
 import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
-import {getQuickbooksOnlineIntegrationName} from '@pages/workspace/accounting/utils';
 
 import CONST from '@src/CONST';
 import type ONYXKEYS from '@src/ONYXKEYS';
@@ -33,7 +32,7 @@ function WorkspaceCreateVendorPage({route}: WorkspaceCreateVendorPageProps) {
     const {translate} = useLocalize();
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
 
-    const integrationName = getQuickbooksOnlineIntegrationName(policy, translate);
+    const integrationName = getVendorCreationIntegrationName(policy, translate);
     const canCreate = canCreatePolicyVendor(policy, currentUserPersonalDetails.email);
 
     const handleSubmit = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.WORKSPACE_VENDOR_FORM>) => {

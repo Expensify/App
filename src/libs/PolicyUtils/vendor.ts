@@ -783,10 +783,38 @@ function canCreateQuickbooksOnlineVendors(policy: OnyxEntry<Policy>): boolean {
 }
 
 /**
+ * Returns whether Sage Intacct vendor creation is enabled for this workspace.
+ */
+function canCreateSageIntacctVendors(policy: OnyxEntry<Policy>): boolean {
+    return isIntacctVendorMatchingActive(policy) && !!policy?.connections?.[CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT]?.config?.canCreateVendors;
+}
+
+/**
  * Returns whether the current user can create a vendor on this workspace.
  */
 function canCreatePolicyVendor(policy: OnyxEntry<Policy>, currentUserEmail?: string): boolean {
-    return isPolicyAdmin(policy, currentUserEmail) && canCreateQuickbooksOnlineVendors(policy);
+    if (!isPolicyAdmin(policy, currentUserEmail)) {
+        return false;
+    }
+    const activeIntegration = getActiveVendorMatchingIntegration(policy);
+    if (activeIntegration === CONST.POLICY.CONNECTIONS.NAME.QBO) {
+        return canCreateQuickbooksOnlineVendors(policy);
+    }
+    if (activeIntegration === CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT) {
+        return canCreateSageIntacctVendors(policy);
+    }
+    return false;
+}
+
+/**
+ * Returns the display name of the integration used for creating vendors on this workspace.
+ */
+function getVendorCreationIntegrationName(policy: OnyxEntry<Policy>, translate: LocaleContextProps['translate']): string {
+    const activeIntegration = getActiveVendorMatchingIntegration(policy);
+    if (activeIntegration === CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT) {
+        return CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.intacct;
+    }
+    return getQuickbooksOnlineIntegrationName(policy, translate);
 }
 
 /**
@@ -823,6 +851,7 @@ export {
     findVendorByID,
     findVendorByName,
     getVendorDisplayName,
+    getVendorCreationIntegrationName,
     getActiveVendorMatchingIntegration,
     getMatchingVendorByID,
     getMatchingVendors,
@@ -841,6 +870,7 @@ export {
     getZohoBooksVendors,
     getCertiniaVendors,
     isQBOVendorMatchingActive,
+    isIntacctVendorMatchingActive,
     isRilletVendorMatchingActive,
     isBusinessCentralVendorMatchingActive,
     isDualEntryVendorMatchingActive,

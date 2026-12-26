@@ -1,7 +1,10 @@
+import type {LocaleContextProps} from '@components/LocaleContextProvider';
+
 import {createPolicyVendor, isOptimisticVendorID} from '@libs/actions/Policy/Vendor';
 import * as API from '@libs/API';
 import {WRITE_COMMANDS} from '@libs/API/types';
-import {canCreatePolicyVendor, findVendorByName} from '@libs/PolicyUtils';
+import {translate} from '@libs/Localize';
+import {canCreatePolicyVendor, findVendorByName, getVendorCreationIntegrationName} from '@libs/PolicyUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -12,8 +15,10 @@ import createRandomPolicy from '../utils/collections/policies';
 import createRandomTransaction from '../utils/collections/transaction';
 import createMock from '../utils/createMock';
 
+type APIWrite = typeof API.write;
+
 describe('Policy vendor creation', () => {
-    let writeSpy: jest.SpyInstance;
+    let writeSpy: jest.SpyInstance<ReturnType<APIWrite>, Parameters<APIWrite>>;
 
     beforeEach(() => {
         writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
@@ -69,6 +74,67 @@ describe('Policy vendor creation', () => {
 
             // Then it returns false
             expect(canCreatePolicyVendor(memberPolicy)).toBe(false);
+        });
+
+        it('returns true for workspace admins with Sage Intacct Credit Card export and canCreateVendors enabled', () => {
+            // Given a workspace connected to Sage Intacct exporting company cards as Credit Card Charge with canCreateVendors enabled
+            const basePolicy = createRandomPolicy(2);
+            const intacctAdminPolicy: Policy = {
+                ...basePolicy,
+                id: 'policy2',
+                role: CONST.POLICY.ROLE.ADMIN,
+                connections: {
+                    intacct: createMock<Connections['intacct']>({
+                        config: {
+                            canCreateVendors: true,
+                            export: {
+                                nonReimbursable: CONST.SAGE_INTACCT_NON_REIMBURSABLE_EXPENSE_TYPE.CREDIT_CARD_CHARGE,
+                            },
+                        },
+                    }),
+                },
+            };
+
+            // When checking vendor creation eligibility and integration name
+            // Then creation is allowed and resolves Sage Intacct as the display name
+            expect(canCreatePolicyVendor(intacctAdminPolicy)).toBe(true);
+            const mockTranslate: LocaleContextProps['translate'] = (path, ...parameters) => translate(CONST.LOCALES.EN, path, ...parameters);
+            expect(getVendorCreationIntegrationName(intacctAdminPolicy, mockTranslate)).toBe(CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.intacct);
+
+            // Given Sage Intacct with Vendor Bill export mode instead of Credit Card Charge
+            const vendorBillPolicy: Policy = {
+                ...intacctAdminPolicy,
+                connections: {
+                    intacct: createMock<Connections['intacct']>({
+                        config: {
+                            canCreateVendors: true,
+                            export: {
+                                nonReimbursable: CONST.SAGE_INTACCT_NON_REIMBURSABLE_EXPENSE_TYPE.VENDOR_BILL,
+                            },
+                        },
+                    }),
+                },
+            };
+
+            // Then creation is blocked
+            expect(canCreatePolicyVendor(vendorBillPolicy)).toBe(false);
+
+            // Given a dual-connected workspace where QBO is active with canCreateVendors disabled and Intacct has it enabled
+            const dualConnectedPolicy: Policy = {
+                ...intacctAdminPolicy,
+                connections: {
+                    ...intacctAdminPolicy.connections,
+                    quickbooksOnline: createMock<Connections['quickbooksOnline']>({
+                        config: {
+                            nonReimbursableExpensesExportDestination: CONST.QUICKBOOKS_NON_REIMBURSABLE_EXPORT_ACCOUNT_TYPE.CREDIT_CARD,
+                            canCreateVendors: false,
+                        },
+                    }),
+                },
+            };
+
+            // Then creation stays blocked because the active QBO integration has creation disabled
+            expect(canCreatePolicyVendor(dualConnectedPolicy)).toBe(false);
         });
     });
 
@@ -171,6 +237,45 @@ describe('Policy vendor creation', () => {
                             key: `${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}draft-1`,
                         }),
                     ]),
+                }),
+            );
+        });
+
+        it('sets optimistic vendor origin to intacct for Sage Intacct policies', () => {
+            // Given a workspace connected to Sage Intacct with Credit Card Charge export
+            const basePolicy = createRandomPolicy(3);
+            const intacctPolicy: Policy = {
+                ...basePolicy,
+                id: 'policy-intacct',
+                role: CONST.POLICY.ROLE.ADMIN,
+                connections: {
+                    intacct: createMock<Connections['intacct']>({
+                        config: {
+                            canCreateVendors: true,
+                            export: {
+                                nonReimbursable: CONST.SAGE_INTACCT_NON_REIMBURSABLE_EXPENSE_TYPE.CREDIT_CARD_CHARGE,
+                            },
+                        },
+                    }),
+                },
+            };
+
+            // When creating a new vendor on that workspace
+            createPolicyVendor({
+                policyID: 'policy-intacct',
+                vendorName: 'Test Courier',
+                failureMessage: 'Failed to create vendor',
+                policy: intacctPolicy,
+            });
+
+            // Then the optimistic vendor entry uses intacct as its origin
+            const onyxData = writeSpy.mock.calls.at(0)?.[2];
+            const vendorUpdate = onyxData?.optimisticData?.find((update) => update.key === `${ONYXKEYS.COLLECTION.POLICY_VENDORS}policy-intacct`);
+            const optimisticVendors = vendorUpdate?.value && typeof vendorUpdate.value === 'object' ? Object.values(vendorUpdate.value) : [];
+            expect(optimisticVendors).toContainEqual(
+                expect.objectContaining({
+                    name: 'Test Courier',
+                    origin: CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT,
                 }),
             );
         });

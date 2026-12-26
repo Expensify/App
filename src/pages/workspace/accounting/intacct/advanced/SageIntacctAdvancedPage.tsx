@@ -11,7 +11,7 @@ import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {getLatestErrorField} from '@libs/ErrorUtils';
-import {areSettingsInErrorFields, getCurrentSageIntacctEntityName, settingsPendingAction} from '@libs/PolicyUtils';
+import {areSettingsInErrorFields, getCurrentSageIntacctEntityName, isIntacctVendorMatchingActive, settingsPendingAction} from '@libs/PolicyUtils';
 
 import createDynamicRoute from '@navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@navigation/Navigation';
@@ -22,6 +22,7 @@ import ToggleSettingOptionRow from '@pages/workspace/workflows/ToggleSettingsOpt
 
 import {
     updateSageIntacctApprovalMode,
+    updateSageIntacctCanCreateVendors,
     updateSageIntacctImportEmployees,
     updateSageIntacctSyncReimbursedReports,
     updateSageIntacctSyncReimbursementAccountID,
@@ -50,9 +51,10 @@ function SageIntacctAdvancedPage({policy}: WithPolicyProps) {
     const policyID = policy?.id;
     const styles = useThemeStyles();
 
-    const {importEmployees, sync, pendingFields, errorFields} = policy?.connections?.intacct?.config ?? {};
+    const {importEmployees, canCreateVendors, sync, pendingFields, errorFields} = policy?.connections?.intacct?.config ?? {};
     const {data, config} = policy?.connections?.intacct ?? {};
     const accountingMethod = config?.export?.accountingMethod ?? COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH;
+    const shouldShowCreateVendorsToggle = isIntacctVendorMatchingActive(policy);
 
     const {isAccordionExpanded, shouldAnimateAccordionSection} = useAccordionAnimation(!!sync?.syncReimbursedReports);
 
@@ -76,6 +78,27 @@ function SageIntacctAdvancedPage({policy}: WithPolicyProps) {
                 clearSageIntacctErrorField(policyID, CONST.SAGE_INTACCT_CONFIG.APPROVAL_MODE);
             },
         },
+        ...(shouldShowCreateVendorsToggle
+            ? [
+                  {
+                      label: translate('workspace.qbo.advancedConfig.createVendors', CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.intacct),
+                      description: translate('workspace.qbo.advancedConfig.createVendorsDescription', CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.intacct),
+                      switchSentryLabel: CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.SAGE_INTACCT.CAN_CREATE_VENDORS_SWITCH,
+                      isActive: !!canCreateVendors,
+                      onToggle: (enabled: boolean) => {
+                          if (!policyID) {
+                              return;
+                          }
+                          updateSageIntacctCanCreateVendors(policyID, enabled);
+                      },
+                      subscribedSettings: [CONST.SAGE_INTACCT_CONFIG.CAN_CREATE_VENDORS],
+                      error: getLatestErrorField(config ?? {}, CONST.SAGE_INTACCT_CONFIG.CAN_CREATE_VENDORS),
+                      onCloseError: () => {
+                          clearSageIntacctErrorField(policyID, CONST.SAGE_INTACCT_CONFIG.CAN_CREATE_VENDORS);
+                      },
+                  },
+              ]
+            : []),
         {
             label: translate('workspace.sageIntacct.syncReimbursedReports'),
             description: translate('workspace.sageIntacct.syncReimbursedReportsDescription'),
