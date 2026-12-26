@@ -1,6 +1,8 @@
 import {act, renderHook} from '@testing-library/react-native';
 
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
+import {SearchQueryContext} from '@components/Search/SearchContextDefinitions';
+import {SearchScopeProvider} from '@components/Search/SearchScopeProvider';
 
 import useTransactionInlineEdit from '@hooks/useTransactionInlineEdit';
 
@@ -11,10 +13,13 @@ import initOnyxDerivedValues from '@userActions/OnyxDerived';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Policy, PolicyCategories, Transaction} from '@src/types/onyx';
+import type {Policy, PolicyCategories, Report, ReportNameValuePairs, Transaction} from '@src/types/onyx';
+import type ChildrenProps from '@src/types/utils/ChildrenProps';
 
+import React, {use, useMemo} from 'react';
 import Onyx from 'react-native-onyx';
 
+import createMock from '../../utils/createMock';
 import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
 
 jest.mock('@libs/actions/TransactionInlineEdit', () => ({
@@ -47,18 +52,55 @@ const transaction: Transaction = {
     created: '2026-01-01',
 };
 
-const wrapper = ({children}: {children: React.ReactNode}) => <OnyxListItemProvider>{children}</OnyxListItemProvider>;
+const SEARCH_HASH = 42;
+const EXPENSE_REPORT_ID = 'expenseReport1';
+const SNAPSHOT_TRANSACTION_KEY = `${ONYXKEYS.COLLECTION.TRANSACTION}${TRANSACTION_ID}` as const;
+const SNAPSHOT_REPORT_KEY = `${ONYXKEYS.COLLECTION.REPORT}${EXPENSE_REPORT_ID}` as const;
+const SNAPSHOT_REPORT_NVP_KEY = `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${EXPENSE_REPORT_ID}` as const;
 
-function renderInlineEditHook() {
+const expenseReport: Report = {reportID: EXPENSE_REPORT_ID, type: CONST.REPORT.TYPE.EXPENSE, policyID: POLICY_ID, ownerAccountID: ACCOUNT_ID};
+
+function buildTitleNVP(type: string): ReportNameValuePairs {
+    return createMock<ReportNameValuePairs>({
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        expensify_text_title: createMock<NonNullable<ReportNameValuePairs['expensify_text_title']>>({type, defaultValue: '{report:startdate}'}),
+    });
+}
+
+const wrapper = ({children}: ChildrenProps) => <OnyxListItemProvider>{children}</OnyxListItemProvider>;
+
+function SearchScreenWrapper({children}: ChildrenProps) {
+    const queryContext = use(SearchQueryContext);
+    const queryContextWithHash = useMemo(() => ({...queryContext, currentSearchHash: SEARCH_HASH}), [queryContext]);
+
+    return (
+        <OnyxListItemProvider>
+            <SearchScopeProvider isOnSearch>
+                <SearchQueryContext.Provider value={queryContextWithHash}>{children}</SearchQueryContext.Provider>
+            </SearchScopeProvider>
+        </OnyxListItemProvider>
+    );
+}
+
+function renderInlineEditHook(hookWrapper: React.ComponentType<ChildrenProps> = wrapper) {
     let renderCount = 0;
     const hook = renderHook(
         () => {
             renderCount++;
             return useTransactionInlineEdit({transactionID: TRANSACTION_ID});
         },
-        {wrapper},
+        {wrapper: hookWrapper},
     );
     return {...hook, getRenderCount: () => renderCount};
+}
+
+/** Moves the expense onto an expense report and stores that report's RNVP in live Onyx */
+async function setUpExpenseReport(liveNVP: ReportNameValuePairs) {
+    await Promise.all([
+        Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${EXPENSE_REPORT_ID}`, expenseReport),
+        Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${EXPENSE_REPORT_ID}`, liveNVP),
+        Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${TRANSACTION_ID}`, {reportID: EXPENSE_REPORT_ID}),
+    ]);
 }
 
 describe('useTransactionInlineEdit', () => {
@@ -106,6 +148,46 @@ describe('useTransactionInlineEdit', () => {
             }),
             'Food',
         );
+    });
+
+    it('should pass the expense report RNVP to the edit action', async () => {
+        // Given an expense on a report whose RNVP holds a formula title, which the edit needs to tell a formula title from a manual one
+        const expenseReportNVP = buildTitleNVP(CONST.REPORT_FIELD_TYPES.FORMULA);
+        await setUpExpenseReport(expenseReportNVP);
+        const {result} = renderInlineEditHook();
+        await waitForBatchedUpdates();
+
+        // When the user saves an inline category edit
+        await act(async () => {
+            await result.current.onEditCategory('Food');
+        });
+
+        // Then the edit action gets the report's RNVP, so a later amount or date edit keeps recomputing the formula title
+        expect(mockEditTransactionCategoryInline).toHaveBeenCalledWith(expect.objectContaining({parentReportNameValuePairs: expenseReportNVP}), 'Food');
+    });
+
+    it('should pass the live expense report RNVP to the edit action on Search, not the snapshot copy', async () => {
+        // Given a report renamed by hand after the search ran, so live Onyx holds a manual title while the snapshot still holds the formula one
+        const liveNVP = buildTitleNVP(CONST.REPORT_FIELD_TYPES.TEXT);
+        const staleSnapshotNVP = buildTitleNVP(CONST.REPORT_FIELD_TYPES.FORMULA);
+        await setUpExpenseReport(liveNVP);
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.SNAPSHOT}${SEARCH_HASH}`, {
+            data: {
+                [SNAPSHOT_TRANSACTION_KEY]: {...transaction, reportID: EXPENSE_REPORT_ID},
+                [SNAPSHOT_REPORT_KEY]: expenseReport,
+                [SNAPSHOT_REPORT_NVP_KEY]: staleSnapshotNVP,
+            },
+        });
+        const {result} = renderInlineEditHook(SearchScreenWrapper);
+        await waitForBatchedUpdates();
+
+        // When the user saves an inline category edit from the Search table
+        await act(async () => {
+            await result.current.onEditCategory('Food');
+        });
+
+        // Then the edit action gets the live RNVP, so the next amount or date edit can't bring back the formula title over the manual rename
+        expect(mockEditTransactionCategoryInline).toHaveBeenCalledWith(expect.objectContaining({parentReportNameValuePairs: liveNVP}), 'Food');
     });
 
     it('should validate a newly created category with the categories supplied by the picker', async () => {

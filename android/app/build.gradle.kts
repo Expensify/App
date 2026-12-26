@@ -74,8 +74,8 @@ android {
         minSdk = rootProject.extra["minSdkVersion"] as Int
         targetSdk = rootProject.extra["targetSdkVersion"] as Int
         multiDexEnabled = rootProject.extra["multiDexEnabled"] as Boolean
-        versionCode = 1009056602
-        versionName = "9.5.66-2"
+        versionCode = 1009056804
+        versionName = "9.5.68-4"
     }
 
     androidResources {

@@ -176,6 +176,7 @@ let mockShouldShowDeleteOption = false;
 jest.mock('@libs/SearchUIUtils', () => ({
     shouldShowDeleteOption: () => mockShouldShowDeleteOption,
     isGroupEntry: jest.requireActual<typeof SearchUIUtilsModule>('@libs/SearchUIUtils').isGroupEntry,
+    isReportSearchType: jest.requireActual<typeof SearchUIUtilsModule>('@libs/SearchUIUtils').isReportSearchType,
     getSelectedGroupFilterEntry: jest.fn(),
     navigateToSearchRHP: jest.fn(),
     getColumnsToShow: jest.fn(() => []),

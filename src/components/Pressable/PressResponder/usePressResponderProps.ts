@@ -6,7 +6,7 @@ import type {AccessibilityState} from 'react-native';
 
 import {use} from 'react';
 
-import type {AccessibilityHasPopup, SecondaryInteractionHandler} from './PressResponderContext';
+import type {SecondaryInteractionHandler} from './PressResponderContext';
 
 import PressResponderContext from './PressResponderContext';
 
@@ -15,9 +15,9 @@ type ConsumablePressProps = {
     onPress?: PressableProps['onPress'];
     onSecondaryInteraction?: SecondaryInteractionHandler;
     accessibilityState?: AccessibilityState;
-    accessibilityHasPopup?: AccessibilityHasPopup;
+    ariaHasPopup?: PressableProps['aria-haspopup'];
     nativeID?: string;
-    accessibilityControls?: string | string[];
+    ariaControls?: PressableProps['aria-controls'];
     sentryLabel?: SentryLabel;
 };
 
@@ -47,9 +47,9 @@ function usePressResponderProps(consumer: ConsumablePressProps): ConsumablePress
               }
             : consumer.onSecondaryInteraction,
         accessibilityState: responder.accessibilityState ? {...consumer.accessibilityState, ...responder.accessibilityState} : consumer.accessibilityState,
-        accessibilityHasPopup: responder.accessibilityHasPopup ?? consumer.accessibilityHasPopup,
+        ariaHasPopup: responder.ariaHasPopup ?? consumer.ariaHasPopup,
         nativeID: responder.nativeID ?? consumer.nativeID,
-        accessibilityControls: responder.accessibilityControls ?? consumer.accessibilityControls,
+        ariaControls: responder.ariaControls ?? consumer.ariaControls,
         sentryLabel: consumer.sentryLabel ?? responder.sentryLabel,
     };
 }

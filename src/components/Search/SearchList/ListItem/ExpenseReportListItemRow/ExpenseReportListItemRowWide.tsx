@@ -11,6 +11,7 @@ import UserInfoCell from '@components/Search/SearchList/ListItem/UserInfoCell';
 import WorkspaceCell from '@components/Search/SearchList/ListItem/WorkspaceCell';
 import YesNoCell from '@components/Search/SearchList/ListItem/YesNoCell';
 import {useRowSelection} from '@components/Search/SearchSelectionProvider';
+import type {SearchColumnType} from '@components/Search/types';
 import {useListItemContext, useListItemHovered} from '@components/SelectionList/ListItemContext';
 import TableCheckbox from '@components/Table/TableCheckbox';
 
@@ -63,7 +64,7 @@ function ExpenseReportListItemRowWide({
     const orderDealNumbers = item.orderDealNumbers;
     const {debitedAmount, debitedCurrency, creditedAmount, creditedCurrency, paid: paidDate = ''} = item;
 
-    const columnComponents = {
+    const columnComponents: Partial<Record<SearchColumnType, React.JSX.Element>> = {
         [CONST.SEARCH.TABLE_COLUMNS.AVATAR]: <ExpenseReportListItemAvatar item={item} />,
         [CONST.SEARCH.TABLE_COLUMNS.DATE]: (
             <View
@@ -391,7 +392,7 @@ function ExpenseReportListItemRowWide({
                     />
                 )}
                 {columns.map((column) => {
-                    const CellComponent = columnComponents[column as keyof typeof columnComponents];
+                    const CellComponent = columnComponents[column];
                     return <Fragment key={column}>{CellComponent}</Fragment>;
                 })}
             </View>

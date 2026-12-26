@@ -23,6 +23,7 @@ import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import getHoldMenuAmounts from '@libs/HoldMenuUtils';
 import {getTotalAmountForIOUReportPreviewButton} from '@libs/MoneyRequestReportUtils';
 import {isTrackOnboardingChoice} from '@libs/OnboardingUtils';
+import {selectPartiallySetupBankAccount} from '@libs/PaymentUtils';
 import {hasDynamicExternalWorkflow} from '@libs/PolicyUtils';
 import {getReportOrDraftReport, hasHeldExpensesFromTransactions as hasHeldExpensesReportUtils, hasUpdatedTotal, isInvoiceReport as isInvoiceReportUtils} from '@libs/ReportUtils';
 
@@ -62,7 +63,7 @@ function PayActionButton({isSecondary = false}: PayActionButtonProps) {
 
     const {iouReportID, chatReportID, chatReport, transactions} = useReportPreviewData();
     const {isPaidAnimationRunning, isApprovedAnimationRunning} = useReportPreviewAnimationState();
-    const {stopAnimation, startAnimation, onPaymentOptionsShow, onPaymentOptionsHide} = useReportPreviewActions();
+    const {stopAnimation, startPaidAnimation, onPaymentOptionsShow, onPaymentOptionsHide} = useReportPreviewActions();
     const {showHoldMenu} = useHoldMenuModal();
     const {buttonMaxWidth} = useReportPreviewUIState();
     const {reportPreviewAction, canIOUBePaid, onlyShowPayElsewhere, shouldShowPayButton, isChatReportArchived} = useReportPreviewActionState();
@@ -99,7 +100,7 @@ function PayActionButton({isSecondary = false}: PayActionButtonProps) {
                 paymentMethod,
                 methodID,
                 ...getHoldMenuAmounts(iouReport, shouldShowPayButton, transactions, convertToDisplayString),
-                onConfirm: startAnimation,
+                onConfirm: startPaidAnimation,
             });
         });
     };
@@ -110,7 +111,17 @@ function PayActionButton({isSecondary = false}: PayActionButtonProps) {
         }
         if (isDelegateAccessRestricted) {
             showDelegateNoAccessModal();
-        } else if (hasHeldExpensesReportUtils(transactions)) {
+            return;
+        }
+
+        if (type === CONST.IOU.PAYMENT_TYPE.VBBA && methodID) {
+            const bankAccountList = await Onyx.get(ONYXKEYS.BANK_ACCOUNT_LIST);
+            if (selectPartiallySetupBankAccount({accountData: bankAccountList?.[methodID]?.accountData, methodID, policy})) {
+                return;
+            }
+        }
+
+        if (hasHeldExpensesReportUtils(transactions)) {
             openHoldMenu(type, methodID, paymentMethod);
         } else if (chatReport && iouReport) {
             const [conciergeReportID, introSelected, onboarding, rules, bankAccountList] = await Onyx.multiGet([
@@ -125,7 +136,7 @@ function PayActionButton({isSecondary = false}: PayActionButtonProps) {
             const isTrackIntentUser = isTrackOnboardingChoice(introSelected?.choice);
             const currentChatReport = getReportOrDraftReport({reportID: chatReportID}) ?? chatReport;
             if (isInvoiceReportUtils(iouReport)) {
-                startAnimation();
+                startPaidAnimation();
                 payInvoice({
                     bankAccountList,
                     isASAPSubmitBetaEnabled: isBetaEnabled(CONST.BETAS.ASAP_SUBMIT),
@@ -153,7 +164,7 @@ function PayActionButton({isSecondary = false}: PayActionButtonProps) {
                     isChatIOUReportArchived: isChatReportArchived,
                 });
             } else if (paymentMethod === CONST.PAYMENT_METHODS.ABA) {
-                payReportsViaABA([iouReport], policy, {onPaid: startAnimation});
+                payReportsViaABA([iouReport], policy, {onPaid: startPaidAnimation});
             } else {
                 payWithWiseQuote({
                     bankAccountList,
@@ -175,7 +186,7 @@ function PayActionButton({isSecondary = false}: PayActionButtonProps) {
                     ownerBillingGracePeriodEnd,
                     methodID: type === CONST.IOU.PAYMENT_TYPE.VBBA ? methodID : undefined,
                     isWiseReimbursementsBetaEnabled: isBetaEnabled(CONST.BETAS.WISE_REIMBURSEMENTS),
-                    onPaid: startAnimation,
+                    onPaid: startPaidAnimation,
                     chatReportActions: getChatReportActions(false),
                     delegateAccountID,
                     isTrackIntentUser,

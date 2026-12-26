@@ -47,6 +47,7 @@ const translations: TranslationDeepObject<typeof en> = {
         createFailed: 'We konden deze factuur niet maken. Probeer het opnieuw.',
     },
     common: {
+        discard: 'Weggooien',
         durationDays: ({count}: {count: number}) => ({
             one: `1 dag`,
             other: `${count} dagen`,
@@ -459,6 +460,7 @@ const translations: TranslationDeepObject<typeof en> = {
         submitViaPDF: 'Indienen via pdf',
         print: 'Afdrukken',
         help: 'Help',
+        collapse: 'Inklappen',
         collapsed: 'Ingeklapt',
         expand: 'Uitklappen',
         expanded: 'Uitgeklapt',
@@ -518,6 +520,7 @@ const translations: TranslationDeepObject<typeof en> = {
         copyToClipboard: 'Kopieer naar klembord',
         thisIsTakingLongerThanExpected: 'Dit duurt langer dan verwacht...',
         domains: 'Domeinen',
+        actionRequired: 'Actie vereist',
         duplicate: 'Dupliceren',
         duplicated: 'Gedupliceerd',
         opensInNewTab: 'Opent in een nieuw tabblad',
@@ -834,6 +837,13 @@ const translations: TranslationDeepObject<typeof en> = {
             yourCardHasBeenFrozen: 'Je kaart is geblokkeerd',
             weFrozeYourCard:
                 'We hebben je kaart geblokkeerd om verdere afschrijvingen te voorkomen. Neem contact op met <concierge-link>Concierge</concierge-link> als je vermoedt dat je kaartgegevens in verkeerde handen zijn gevallen.',
+            terminateCard: 'Zeg kaart op',
+            ifYouDoNotReviewWeWillTerminateCard: 'Als je deze transactie niet controleert, zeggen we je kaart op en moet je een vervangende kaart aanvragen.',
+            cardTerminated: 'Kaart opgezegd',
+            yourCardHasBeenTerminated: 'Je kaart is opgezegd',
+            weTerminatedYourCard:
+                'We hebben je kaart opgezegd om je account te beschermen. Je kunt op elk moment een vervangende kaart aanvragen of <concierge-link>contact opnemen met Concierge</concierge-link> als je denkt dat er sprake was van fraude.',
+            goToCardDetails: 'Ga naar kaartgegevens',
         },
         unsupportedDevice: {
             unsupportedDevice: 'Niet-ondersteund apparaat',
@@ -1384,9 +1394,9 @@ const translations: TranslationDeepObject<typeof en> = {
         efficiency: 'Efficiëntie',
         workflowEfficiency: 'Workflow-efficiëntie',
         averageProcessingTime: 'Gemiddelde verwerkingstijd',
-        longestToSubmit: 'Langste om in te dienen',
-        slowestToApprove: 'Traagst om goed te keuren',
-        mostTimeToPay: 'Meeste tijd om te betalen',
+        longestToSubmit: 'Tijd tot indiening',
+        slowestToApprove: 'Tijd tot goedkeuring',
+        mostTimeToPay: 'Tijd tot betaling',
         share: 'Aandeel',
         averageDays: 'Gemiddeld aantal dagen',
         summary: {
@@ -1513,7 +1523,20 @@ const translations: TranslationDeepObject<typeof en> = {
             setUp: 'Instellen',
             create: 'Aanmaken',
             lessThanHours: (formattedHours: string) => `<${formattedHours} uur`,
+            lessThanDays: (formattedDays: string) => `<${formattedDays} dagen`,
         },
+        sortOrder: {slowest: 'Traagst', fastest: 'Snelst'},
+        fullyAutomated: {
+            title: 'Volledig geautomatiseerd',
+            submitted: 'Elk rapport in dit bereik is ingediend door regels of een AI-agent.',
+            approved: 'Elk rapport in dit bereik is goedgekeurd door regels of een AI-agent.',
+            paid: 'Elk rapport in dit bereik is automatisch betaald.',
+        },
+        topSubmitters: 'Topindieners',
+        noViolationData: 'Geen overtredingsgegevens voor deze periode.',
+        noSubmittersWithHistory: 'Geen indieners met 3 maanden activiteit.',
+        noApproversWithHistory: 'Geen fiatteurs met 3 maanden activiteit.',
+        violationTypes: 'Soorten overtredingen',
         copyChartImage: 'Kopiëren als afbeelding',
         copyChartImageError: 'De afbeelding kon niet worden gekopieerd. Probeer het opnieuw.',
         chartImageCopied: 'Afbeelding gekopieerd',
@@ -1673,6 +1696,11 @@ const translations: TranslationDeepObject<typeof en> = {
         processingReceipt: 'Bon verwerken...',
         receiptCaptured: 'Bon vastgelegd',
         autoCaptureHoldStill: 'Stilhouden, bon wordt vastgelegd',
+        autoCapturePointAtReceipt: 'Richt de camera op een bon',
+        autoCaptureMoveCloser: 'Ga dichterbij',
+        autoCaptureMoveBack: 'Ga verder weg zodat de hele bon in beeld is',
+        autoCaptureMoveAway: 'Beweeg de camera weg om opnieuw te scannen',
+        autoCaptureHoldSteady: 'Houd stabiel',
         shutter: 'Foto maken',
         gallery: 'Galerij',
         deleteReceipt: 'Bon verwijderen',
@@ -2346,7 +2374,7 @@ const translations: TranslationDeepObject<typeof en> = {
             amountTooLargeError: 'Het totale bedrag is te hoog. Verlaag het aantal uren of verlaag het tarief.',
         },
         correctRateError: 'Los de tarieffout op en probeer het opnieuw.',
-        AskToExplain: `. <a href="${CONST.CONCIERGE_EXPLAIN_LINK_PATH}">Uitleggen<sparkles-icon/></a>`,
+        AskToExplain: '. <explain-link>Uitleggen<sparkles-icon/></explain-link>',
         conciergeAutoMatchedVendor: ({vendorName}: {vendorName: string}) => `Concierge heeft deze uitgave gekoppeld aan <strong>${vendorName}</strong>`,
         duplicateNonDefaultWorkspacePerDiemError: 'Je kunt dagvergoedingen niet dupliceren tussen werkruimtes, omdat de tarieven per werkruimte kunnen verschillen.',
         rulesModifiedFields: {
@@ -3302,6 +3330,9 @@ const translations: TranslationDeepObject<typeof en> = {
             plaidBrokenReconnect: 'Herstel je Plaid-verbinding voor een nauwkeurigere limiet op je Expensify Kaart',
             plaidConnectForLimit: 'Maak verbinding met Plaid voor een nauwkeuriger limiet voor je Expensify Kaart',
             connect: 'Verbinding maken',
+            debitBlocked: 'Je bank heeft testtransacties naar deze rekening geblokkeerd',
+            insufficientFunds: 'Testtransacties mislukt door onvoldoende saldo',
+            validationFailedFallback: 'Je bank heeft testtransacties naar deze rekening geblokkeerd. <concierge-link>Neem contact op met Concierge</concierge-link>',
         },
         linkPlaid: {
             title: 'Verbinden met Plaid',
@@ -3311,6 +3342,16 @@ const translations: TranslationDeepObject<typeof en> = {
             failureDescription: '<muted-text>Probeer het opnieuw of <concierge-link>neem contact op met Concierge</concierge-link>.</muted-text>',
             wrongAccountHeading: 'Verkeerde bankrekening',
             wrongAccountDescription: 'Selecteer de overeenkomende bankrekening in Plaid.',
+        },
+        fixBankAccount: {
+            title: 'Bankrekening herstellen',
+            debitBlockedBody:
+                "Je bank heeft de testtransacties naar deze rekening geblokkeerd.<br/><br/>Vraag hen om de ACH-ID's van Expensify op de whitelist te zetten:<bullet-list><bullet-item>1270239450</bullet-item><bullet-item>2270239450</bullet-item><bullet-item>4270239450</bullet-item></bullet-list>Stuur daarna de testtransacties hieronder opnieuw.",
+            insufficientFundsBody: 'Testtransacties zijn mislukt vanwege onvoldoende saldo. Zodra er voldoende saldo is, gebruik je de knop hieronder.',
+            resendButton: 'Transacties opnieuw verzenden',
+            successTitle: 'Transacties verzonden!',
+            successBody: 'Controleer je bankrekening over 1–2 werkdagen.',
+            successButton: 'Begrepen',
         },
         wiseOnboarding: {
             confirmationTitle: 'Laten we controleren of alles klopt',
@@ -3597,6 +3638,10 @@ const translations: TranslationDeepObject<typeof en> = {
                 chatWithConcierge: 'Chatten met Concierge',
             },
             approved: {title: 'Account goedgekeurd', heading: 'Goedgekeurd om wereldwijd te betalen', description: 'Betaal leden, waar ze ook zijn.'},
+            unsupportedIndustry: {
+                heading: 'Deze bedrijfstak wordt niet ondersteund',
+                description: 'Onze betalingspartner ondersteunt deze branche meestal niet. Chat met Concierge en dan vragen wij of een uitzondering mogelijk is.',
+            },
             rejected: {title: 'Bankrekening afgewezen', heading: 'Onze partner heeft je bankrekening afgewezen', description: 'Chat met Concierge voor meer informatie.'},
             kycReviewError: {title: 'Verificatieprobleem', description: 'Er is iets misgegaan bij onze betalingspartner. Probeer het alsjeblieft opnieuw.'},
             directDebitRequired: {
@@ -3604,6 +3649,8 @@ const translations: TranslationDeepObject<typeof en> = {
                 title: 'Automatische incasso autoriseren',
                 subtitle: 'Onze betalingspartner heeft je toestemming nodig om deze bankrekening te debiteren wanneer je wereldwijde terugbetalingen doet. Dit kost maar een minuut.',
                 authorizationFailed: 'We konden de machtiging voor deze bankrekening niet bevestigen. Probeer het opnieuw.',
+                redirectingHeading: 'Nog één stap',
+                redirectingDescription: 'Vervolgens machtig je onze betalingspartner om deze bankrekening te debiteren wanneer je wereldwijde terugbetalingen doet.',
             },
         },
         wiseSetupRow: {
@@ -4178,6 +4225,7 @@ ${amount} voor ${merchant} - ${date}`,
             deleteMultiplePrompt: 'Weet je zeker dat je deze regels wilt verwijderen?',
         },
         subtitle: 'Deze regels zijn van toepassing op je uitgaven.',
+        createRuleFromExpensePrompt: ({merchant}: {merchant: string}) => `om deze wijziging automatisch toe te passen op je toekomstige ${merchant}-uitgaven.`,
     },
     preferencesPage: {
         appSection: {
@@ -5830,6 +5878,7 @@ ${amount} voor ${merchant} - ${date}`,
             reportTitle: 'Rapporttitel',
             reportField: 'Rapportveld',
             taxes: 'Belastingen',
+            bill: 'Te betalen factuur',
             bills: 'Rekeningen',
             invoices: 'Facturen',
             perDiem: 'Dagvergoeding',
@@ -6032,6 +6081,9 @@ ${amount} voor ${merchant} - ${date}`,
             },
             grok: {
                 title: 'Grok',
+            },
+            microsoftCopilot: {
+                title: 'Microsoft Copilot',
             },
         },
         connections: {
@@ -6322,6 +6374,9 @@ ${amount} voor ${merchant} - ${date}`,
                 createEntities: 'Entiteiten automatisch aanmaken',
                 createEntitiesDescription: (integrationName = 'QuickBooks Online') =>
                     `Maak automatisch leveranciersgegevens van werknemers aan in ${integrationName} als ze nog niet bestaan, en maak automatisch klanten aan bij het exporteren van facturen.`,
+                createVendors: (integrationName = 'QuickBooks Online') => `${integrationName}-leveranciers aanmaken`,
+                createVendorsDescription: (integrationName = 'QuickBooks Online') =>
+                    `Sta werkruimtebeheerders toe om nieuwe ${integrationName}-leveranciers aan te maken vanuit Expensify. We synchroniseren ze meteen.`,
                 reimbursedReportsDescription: (integrationName = 'QuickBooks Online') =>
                     `Elke keer dat een rapport wordt betaald via Expensify ACH, wordt de bijbehorende rekeningbetaling aangemaakt in de onderstaande ${integrationName}-account.`,
                 qboBillPaymentAccount: (integrationName = 'QuickBooks Online') => `${integrationName}-betaalrekening voor rekeningen`,
@@ -7550,7 +7605,6 @@ _Voor meer gedetailleerde instructies, [bezoek onze help-site](${CONST.NETSUITE_
             assignCardFailedError: 'Toewijzing van kaart mislukt.',
             unassignCardFailedError: 'Toewijzing van kaart ongedaan maken is mislukt.',
             cardAlreadyAssignedError: 'Deze kaart is al toegewezen aan een gebruiker in een andere werkruimte.',
-            linkFeedFailedError: 'We konden deze kaartfeed niet koppelen aan je werkruimte. Probeer het opnieuw.',
             importTransactions: {
                 title: 'Transacties uit bestand importeren',
                 description: 'Pas de instellingen voor je bestand aan die tijdens het importeren worden toegepast.',
@@ -8115,6 +8169,13 @@ _Voor meer gedetailleerde instructies, [bezoek onze help-site](${CONST.NETSUITE_
             emptySubtitle: 'Leveranciers verschijnen hier zodra je boekhoudkundige synchronisatie is voltooid.',
             findVendor: 'Leverancier zoeken',
             managedInAccountingSoftware: 'Leveranciers worden beheerd in je',
+            addVendor: 'Leverancier toevoegen',
+            createVendorFromSearch: (vendorName: string) => `Leverancier ‘${vendorName}’ aanmaken`,
+            disabledVendorSearchMessage: (vendorName: string) => `“${vendorName}” is uitgeschakeld. Schakel het in op de pagina Leveranciers om het te gebruiken.`,
+            qboCreateHelperText: (integrationName = 'QuickBooks Online') => `We maken deze leverancier aan in ${integrationName}.`,
+            vendorNameRequiredError: 'Leveranciersnaam is vereist',
+            existingVendorError: 'Er bestaat al een leverancier met deze naam',
+            createFailureMessage: (vendorName: string, integrationName = 'QuickBooks Online') => `We konden “${vendorName}” niet aanmaken in ${integrationName}.`,
             enableVendor: 'Leverancier inschakelen',
             enableVendors: 'Leveranciers inschakelen',
             disableVendor: 'Leverancier uitschakelen',
@@ -8469,7 +8530,7 @@ Het Control-abonnement begint bij $9 per actieve deelnemer per maand.`,
             }),
             tagVisibilityRequiredModal: {
                 title: 'Leden moeten ten minste één tag hebben',
-                description: (tagListName: string) => `Selecteer minstens één ${tagListName}-tag die dit lid kan gebruiken.`,
+                description: (tagListName: string) => `Dit lid moet minstens één ${tagListName} kunnen gebruiken.`,
             },
             changeOfficeLocation: 'Locatie kantoor wijzigen',
             changeWorkArrangement: 'Werkregeling wijzigen',
@@ -8849,6 +8910,14 @@ Het Control-abonnement begint bij $9 per actieve deelnemer per maand.`,
                             return 'Belastingtarieven synchroniseren';
                         case 'odooSyncVendors':
                             return 'Leveranciers synchroniseren';
+                        case 'odooSyncJournals':
+                            return 'Journaals synchroniseren';
+                        case 'odooSyncPayments':
+                            return 'Leveranciersbetalingen synchroniseren';
+                        case 'odooSyncCardSettlements':
+                            return 'Kaartafrekeningen synchroniseren';
+                        case 'odooSyncTravelSettlements':
+                            return 'Reisverrekeningen synchroniseren';
                         case 'odooSyncConnection':
                             return 'Verbinding met Odoo initialiseren';
                         case 'countSyncTitle':
@@ -10606,6 +10675,19 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
             },
             syncExpensifyCardSettlements: 'Expensify Kaartafrekeningen synchroniseren',
             settlementAccount: {label: 'Expensify Kaart-verrekeningsrekening', description: 'Kies je afrekenrekening en we maken de betaling aan in Campfire.'},
+            settlementStream: {
+                sync: (currency: string) => `Expensify Kaart-afrekeningen in ${currency} synchroniseren`,
+                description: (currency: string) => `We maken elke afrekening in ${currency} in Campfire aan als een memoriaalboeking tussen de twee onderstaande rekeningen.`,
+                selectAccountsFirst: 'Selecteer beide rekeningen om dit in te schakelen.',
+                bankAccount: {
+                    label: (currency: string) => `Afwikkelingsrekening in ${currency}`,
+                    description: (currency: string) => `Kies de bankrekening in ${currency} waarvan je Expensify Kaart-afrekeningen worden betaald.`,
+                },
+                cardAccount: {
+                    label: (currency: string) => `Rekening voor Expensify Kaart in ${currency}`,
+                    description: (currency: string) => `Kies de rekening in ${currency} die het saldo van je Expensify Kaart in Campfire bijhoudt.`,
+                },
+            },
             syncTravelBillingSettlements: 'Geconsolideerde reisfactureringsafrekeningen synchroniseren',
             travelBillingSettlementAccount: {
                 label: 'Rekening voor afwikkeling van geconsolideerde reisfacturatie',
@@ -10765,6 +10847,29 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
             defaultCompanyCardVendor: {
                 label: 'Standaardleverancier voor bedrijfskaarten',
             },
+            noJournalsFound: 'Geen bankdagboeken gevonden',
+            noJournalsFoundDescription: 'Voeg een bankjournaal toe in Odoo en synchroniseer de verbinding opnieuw',
+            autoSyncDescription: 'Synchroniseer Odoo en Expensify automatisch, elke dag. Rapporten worden in realtime gesynchroniseerd.',
+            accountingMethods: {
+                label: 'Exportmethode',
+                description: 'Kies wanneer je onkosten wilt exporteren.',
+                values: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: 'Opbouwbasis',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Contant',
+                },
+                alternateText: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: 'Uitgaven uit eigen zak worden geëxporteerd zodra ze definitief zijn goedgekeurd',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Declaraties uit eigen zak worden geëxporteerd zodra ze zijn betaald',
+                },
+            },
+            syncReimbursedReports: 'Vergoede rapporten synchroniseren',
+            syncReimbursedReportsDescription: 'Wanneer een rapport via ACH wordt betaald, wordt er in dit journaal een rekeningbetaling geregistreerd.',
+            billPaymentJournal: {label: 'Betalingsjournaal', description: 'Kies het bankjournaal waarin Odoo betaling van facturen registreert wanneer Expensify een rapport betaalt.'},
+            syncExpensifyCardSettlements: 'Expensify Kaartafrekeningen synchroniseren',
+            settlementJournal: {label: 'Journaal voor afwikkeling Expensify Kaart', description: 'Kies je afwikkelingsjournaal en dan maken wij de betaling in Odoo aan.'},
+            syncTravelBillingSettlements: 'Geconsolideerde Travel Billing-afrekeningen synchroniseren',
+            travelBillingSettlementJournal: {label: 'Samengevoegde reiskostenafrekening journaal', description: 'Kies je afwikkelingsjournaal en dan maken wij de betaling in Odoo aan.'},
+            travelBillingPayableAccount: {label: 'Te betalen rekening voor geconsolideerde reiskosten'},
         },
         zohoBooks: {
             organization: 'Zoho Books-organisatie',
@@ -11040,6 +11145,33 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
             noAccountsFoundDescription: 'Voeg bank- of creditcardrekeningen toe in COUNT en synchroniseer de verbinding opnieuw',
             cardFeedsWithBankFeed:
                 'Schakel de kaartfeeds van bedrijfskaarten in die al een bankfeed in COUNT hebben. Hun uitgaven worden geëxporteerd als onkostenbonnen en de rest als transacties.',
+            autoSyncDescription: 'Synchroniseer COUNT en Expensify elke dag automatisch. Rapporten worden in realtime gesynchroniseerd.',
+            accountingMethods: {
+                label: 'Exportmethode',
+                description: 'Kies wanneer je onkosten wilt exporteren.',
+                values: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: 'Toerekening',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Contant',
+                },
+                alternateText: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: 'Uit eigen zak betaalde uitgaven worden geëxporteerd zodra ze definitief zijn goedgekeurd',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Uit eigen zak betaalde uitgaven worden geëxporteerd zodra ze zijn betaald',
+                },
+            },
+            syncReimbursedReports: 'Terugbetaalde rapporten synchroniseren',
+            syncReimbursedReportsDescription: 'Wanneer een rapport via ACH wordt betaald of als betaald wordt gemarkeerd, wordt in deze rekening een rekeningbetaling gegenereerd.',
+            billPaymentAccount: {label: 'Rekening voor factuurbetalingen', description: 'Kies vanwaar je rekeningen wilt betalen en wij maken de betaling aan in COUNT.'},
+            billPaymentAccountHasFeed: {
+                label: 'Heeft een bankfeed in COUNT',
+                description: 'Schakel dit in als de rekening voor factuurbetalingen al een bankfeed in COUNT heeft. Betalingen komen dan binnen via de feed, dus wij maken ze niet aan.',
+            },
+            syncExpensifyCardSettlements: 'Expensify Kaart-afrekeningen synchroniseren',
+            settlementAccount: {label: 'Afwikkelingsrekening voor Expensify Kaart', description: 'Kies je afwikkelingsrekening en wij maken de betaling aan in COUNT.'},
+            syncTravelBillingSettlements: 'Geconsolideerde Travel Billing-afrekeningen synchroniseren',
+            travelBillingSettlementAccount: {label: 'Verzamelafrekeningrekening voor zakelijke reizen', description: 'Kies je afwikkelingsrekening en wij maken de betaling aan in COUNT.'},
+            travelBillingPayableAccount: {label: 'Te betalen rekening voor geconsolideerde reiskosten'},
+            noBankAccountsFoundDescription: 'Voeg bankrekeningen toe in COUNT en synchroniseer de verbinding daarna opnieuw',
+            noPayableAccountsFoundDescription: 'Voeg creditcardrekeningen of kortlopende schuldenrekeningen toe in COUNT en synchroniseer de koppeling daarna opnieuw',
         },
     },
     getAssistancePage: {
@@ -11801,6 +11933,7 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
             }
             return `heeft de tijdzone van de werkruimte bijgewerkt naar "${newValue}" (voorheen "${oldValue}")`;
         },
+        addVendor: (vendorName: string) => `heeft de leverancier "${vendorName}" toegevoegd`,
     },
     roomMembersPage: {
         memberNotFound: 'Lid niet gevonden.',
@@ -12445,10 +12578,12 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
                     automaticActionTwo: 'boekhoudinstellingen',
                     manual: (label: string) => `heeft dit rapport gemarkeerd als handmatig geëxporteerd naar ${label}.`,
                     automaticActionThree: 'en met succes een record gemaakt voor',
+                    automaticActionThreeExistingRecord: 'en het bestaande record gevonden voor',
                     reimburseableLink: 'uit eigen zak gemaakte uitgaven',
                     nonReimbursableLink: 'uitgaven met bedrijfskaart',
                     pending: (label: string) => `is begonnen dit rapport te exporteren naar ${label}...`,
                     travelCardLink: 'reiskartuitgaven',
+                    viewBill: 'Te betalen factuur bekijken',
                 },
                 integrationsMessage: (errorMessage: string, label: string, linkText?: string, linkURL?: string) =>
                     `het exporteren van dit rapport naar ${label} is mislukt ("${errorMessage}${linkText ? `<a href="${linkURL}">${linkText}</a>` : ''}")`,
@@ -12601,6 +12736,9 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
                 reimbursementHeld: 'Betaling in de wacht terwijl onze partner een beoordeling afrondt. Wacht op een volgende update. Chat met <concierge-link>Concierge</concierge-link>.',
                 reimbursementReleased: ({expectedDate}: {expectedDate: string}) => `Betaling vrijgegeven, het geld wordt verwacht uiterlijk ${expectedDate}.`,
                 reimbursementReleasedWithoutDate: 'Betaling vrijgegeven.',
+                actionableCardFraudTransactionApproval: (amount: string, merchant: string | undefined) => {
+                    return `Een transactie${merchant ? ` bij ${merchant}` : ''}${amount ? ` (${amount})` : ''} is geweigerd wegens een vermoeden van fraude.`;
+                },
             },
             error: {
                 invalidCredentials: 'Ongeldige inloggegevens, controleer de configuratie van je verbinding.',
@@ -12696,7 +12834,11 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
         selectAllValues: 'Selecteer alle waarden',
         selectAllRules: 'Selecteer alle regels',
         openConciergeActionsMenu: 'Actiemenu Concierge openen',
+        message: 'Bericht',
+        editMessage: 'Bericht bewerken',
+        error: 'Fout',
         chatDetails: (chatName: string) => `Details van ${chatName}`,
+        moreButtonOptions: (buttonText: string) => `Meer opties voor ${buttonText}`,
     },
     parentReportAction: {
         deletedReport: 'Verwijderd rapport',
@@ -13783,6 +13925,7 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
             completeHrSetup: 'HR-configuratie voltooien',
             theresAProblemWithAnHRConnection: 'Er is een probleem met een HR-verbinding',
             theresAProblemWithYourAgent: 'Er is een probleem met je agent(en)',
+            aBankAccountFailedValidation: 'Een bankrekening is niet door de verificatie gekomen',
             theresAProblemWithAGmailConnection: 'Er is een probleem met een Gmail-verbinding',
         },
     },
@@ -13827,6 +13970,12 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
         markAllAsRead: '<tooltip>Klik met de rechtermuisknop om <strong>alles als gelezen te markeren</strong>.</tooltip>',
         markAllAsReadTouchScreen: '<tooltip>Houd ingedrukt om <strong>alles als gelezen te markeren</strong>.</tooltip>',
         connectionsMoved: 'Al je connecties op één plek',
+    },
+    tableEditMode: {
+        expensesUpdated: ({count}: {count: number}) => ({
+            one: `1 uitgave bijgewerkt`,
+            other: `${count} uitgaven bijgewerkt`,
+        }),
     },
     discardChangesConfirmation: {
         title: 'Wijzigingen negeren?',
@@ -14017,6 +14166,8 @@ Hier is een *proefbon* om je te laten zien hoe het werkt:`,
             title: 'Beheerders',
             findAdmin: 'Beheerder zoeken',
             primaryContact: 'Primair contactpersoon',
+            primaryContactDescription: ({domainName, billPayAddress}: {domainName: string; billPayAddress: string}) =>
+                `De primaire contactpersoon is het belangrijkste aanspreekpunt voor ${domainName} en ontvangt facturen die naar het factuurbetalingsadres van dit domein ${billPayAddress} worden gestuurd`,
             addPrimaryContact: 'Primair contactpersoon toevoegen',
             setPrimaryContactError: 'Kan hoofdcontact niet instellen. Probeer het later opnieuw.',
             consolidatedDomainBilling: 'Geconsolideerde domeinfacturering',
@@ -14151,6 +14302,7 @@ Hier is een *proefbon* om je te laten zien hoe het werkt:`,
             preferredWorkspaceDescription: (enabled: boolean) => `Alle nieuwe rapporten en uitgaven worden aangemaakt in ${enabled ? 'de geselecteerde voorkeurs' : 'deze'} werkruimte.`,
             preferredWorkspaceSelectDescription: 'Alle nieuwe uitgaven en rapporten worden aangemaakt in deze werkruimte.',
             noWorkspacesMessage: 'Er zijn geen werkruimtes op dit domein. Een werkruimte is vereist om deze beperking in te schakelen.',
+            verifyDomainForPreferredWorkspaceMessage: 'Verifieer je domein om een voorkeurswerkruimte in te stellen.',
             restrictDefaultLoginSelection: 'Standaard login-selectie beperken',
             restrictDefaultLoginSelectionDescription: 'Voorkomt dat leden hun login-e-mail wijzigen naar een adres buiten het bedrijfsdomein om beleidsbeperkingen te omzeilen.',
             expensifyCardPreferredWorkspaceDisabledMessage:

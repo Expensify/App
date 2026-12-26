@@ -57,7 +57,12 @@ function Default() {
                         const file = event.dataTransfer?.files?.[0];
                         if (file?.type.includes('image')) {
                             const reader = new FileReader();
-                            reader.addEventListener('load', () => setFileURL(reader.result as string));
+                            reader.addEventListener('load', () => {
+                                if (typeof reader.result !== 'string') {
+                                    return;
+                                }
+                                setFileURL(reader.result);
+                            });
                             reader.readAsDataURL(file);
                         }
                     }}
