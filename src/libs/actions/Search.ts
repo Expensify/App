@@ -2866,6 +2866,12 @@ function queueBulkUnapproveReports(jsonQuery: string) {
     write(WRITE_COMMANDS.QUEUE_BULK_UNAPPROVE_REPORT, {jsonQuery, bulkActionID}, onyxData);
 }
 
+/** Queues an unapprove for each of the given reports in one request. The ones the user can't unapprove are listed as failed. */
+function queueBulkUnapproveSelectedReports(reportIDs: string[]) {
+    const {bulkActionID, onyxData} = buildBulkActionOnyxData(CONST.SEARCH.BULK_ACTION_TYPES.UNAPPROVE);
+    write(WRITE_COMMANDS.QUEUE_BULK_UNAPPROVE_REPORT, {reportIDList: reportIDs.join(','), bulkActionID}, onyxData);
+}
+
 /**
  * Queues a bulk submit for every report matching the given search query. The backend pages through all matches itself,
  * so this covers reports beyond the currently loaded page(s) when "Select all" is checked in Search.
@@ -3360,6 +3366,7 @@ export {
     queueBulkPayReports,
     queueBulkApproveReports,
     queueBulkUnapproveReports,
+    queueBulkUnapproveSelectedReports,
     queueBulkSubmitReports,
     queueBulkChangeReportPolicy,
     queueBulkDeleteReports,

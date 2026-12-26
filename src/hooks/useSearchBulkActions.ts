@@ -3361,7 +3361,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         }
 
         // Unapprove only applies to whole reports, so every selected expense must belong to a selected report and every report must pass the More menu rule.
-        // Each report is unapproved with its own queued request, so this stays available offline like the report's More menu.
+        // Offline, each report is unapproved with its own queued request, so this stays available like the report's More menu.
         const shouldShowUnapproveOption = isExpenseReportType && areSelectedTransactionsIncludedInReports && selectedReports.length > 0 && selectedReports.every(canUnapproveSelectedReport);
 
         if (shouldShowUnapproveOption) {
