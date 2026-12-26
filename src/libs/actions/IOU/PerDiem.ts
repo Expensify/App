@@ -270,10 +270,7 @@ type PerDiemExpenseInformation = {
     isASAPSubmitBetaEnabled: boolean;
     currentUserAccountIDParam: number;
     currentUserEmailParam: string;
-
-    /** The current user, used for their entry in the optimistic Search snapshot. Remove optional when all callers pass it. Tracked in https://github.com/Expensify/App/issues/66508 */
-    currentUserPersonalDetails?: CurrentUserPersonalDetails;
-
+    currentUserPersonalDetails: CurrentUserPersonalDetails;
     hasViolations: boolean;
     quickAction: OnyxEntry<OnyxTypes.QuickAction>;
     policyRecentlyUsedCurrencies: string[];
@@ -324,10 +321,7 @@ type PerDiemExpenseInformationParams = {
     isASAPSubmitBetaEnabled: boolean;
     currentUserAccountIDParam: number;
     currentUserEmailParam: string;
-
-    /** The current user, used for their entry in the optimistic Search snapshot. Remove optional when all callers pass it. Tracked in https://github.com/Expensify/App/issues/66508 */
-    currentUserPersonalDetails?: CurrentUserPersonalDetails;
-
+    currentUserPersonalDetails: CurrentUserPersonalDetails;
     hasViolations: boolean;
     quickAction: OnyxEntry<OnyxTypes.QuickAction>;
     policyRecentlyUsedCurrencies: string[];
