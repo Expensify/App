@@ -1,0 +1,288 @@
+import getTableColumnWidths from '@components/HTMLEngineProvider/HTMLRenderers/getTableColumnWidths';
+
+import FontUtils from '@styles/utils/FontUtils';
+import variables from '@styles/variables';
+
+import CONST from '@src/CONST';
+
+import type {TNode} from '@native-html/render';
+
+// Text measurement is a web-only canvas call, so it is mocked to return whatever each test declares, keyed by the
+// measured string. Regular text measures 3px narrower than bold, so a test fails if bold text is measured as regular.
+// Setting `mockCanMeasure` to false stands in for native, where measurement returns null.
+const mockBoldWidths = new Map<string, number>();
+const mockBoldFontWeight = String(FontUtils.fontWeight.bold);
+let mockCanMeasure = true;
+jest.mock('@libs/measureTextWidth', () => ({
+    __esModule: true,
+    default: (measuredText: string, font?: {fontWeight?: string}) => {
+        if (!mockCanMeasure) {
+            return null;
+        }
+        const boldWidth = mockBoldWidths.get(measuredText) ?? 0;
+        return font?.fontWeight === mockBoldFontWeight ? boldWidth : boldWidth - 3;
+    },
+}));
+
+type FakeNode = {
+    tagName?: string;
+    data?: string;
+    children: FakeNode[];
+    parent?: FakeNode;
+};
+
+/** Hands a fake to the code under test, which reads only tagName, data, children and parent. */
+function asTNode(fakeNode: FakeNode): TNode {
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- minimal mock that only exposes the fields the helper reads
+    return fakeNode as unknown as TNode;
+}
+
+function node(tagName: string, children: FakeNode[] = []): FakeNode {
+    const created: FakeNode = {tagName, children};
+    for (const child of children) {
+        child.parent = created;
+    }
+    return created;
+}
+
+function text(data: string): FakeNode {
+    return {data, children: []};
+}
+
+/** A table with the given header labels and body rows, whose cells are plain text or a given node. */
+function table(headers: string[], rows: Array<Array<string | FakeNode>>): TNode {
+    const headerRow = node(
+        'tr',
+        headers.map((header) => node('th', [text(header)])),
+    );
+    const bodyRows = rows.map((cells) =>
+        node(
+            'tr',
+            cells.map((cell) => node('td', [typeof cell === 'string' ? text(cell) : cell])),
+        ),
+    );
+    return asTNode(node('table', [node('thead', [headerRow]), node('tbody', bodyRows)]));
+}
+
+function sumOf(values: number[]): number {
+    return values.reduce((total, value) => total + value, 0);
+}
+
+const ROW_PADDING_WIDTH = 2 * variables.tableRowPaddingHorizontal;
+const CHEVRON_WIDTH = variables.htmlTableChevronColumnWidth;
+
+// The table from the report: Merchant / Date / Amount with short values.
+const EXPENSE_HEADERS = ['Merchant', 'Date', 'Amount'];
+const EXPENSE_ROWS = [
+    ['Advance', '2026-11-19', '$14'],
+    ['Starbucks', '2026-11-11', '$8.40'],
+    ['United', '2026-11-10', '$756.79'],
+];
+
+// A phone, or the Concierge side panel at its minimum width, leaves roughly this much room for the message.
+const NARROW_VIEWPORT_WIDTH = 300;
+const WIDE_VIEWPORT_WIDTH = 1000;
+
+// Jest renders at the largest font scale, so native tests use a message a bit wider than a phone's to hold that larger text.
+const NATIVE_VIEWPORT_WIDTH = 400;
+
+// A merchant name far wider than a narrow message, and an amount wider than the short ones above.
+const LONG_MERCHANT = 'The Grand Budapest Hotel and Conference Center';
+const LONG_MERCHANT_WIDTH = 320;
+const LARGE_AMOUNT = '$12,345.67';
+const LARGE_AMOUNT_WIDTH = 80;
+
+beforeEach(() => {
+    mockCanMeasure = true;
+    mockBoldWidths.clear();
+    for (const [measuredText, width] of [
+        ['Merchant', 50],
+        ['Date', 30],
+        ['Amount', 45],
+        ['Advance', 55],
+        ['Starbucks', 70],
+        ['United', 45],
+        ['2026-11-19', 75],
+        ['2026-11-11', 72],
+        ['2026-11-10', 75],
+        ['$14', 25],
+        ['$8.40', 38],
+        ['$756.79', 55],
+    ] as const) {
+        mockBoldWidths.set(measuredText, width);
+    }
+});
+
+describe('getTableColumnWidths', () => {
+    it('fits a short expense table in a narrow message without scrolling', () => {
+        // Given the short Merchant / Date / Amount table from the report, whose values easily fit a phone-width message
+        const expenseTable = table(EXPENSE_HEADERS, EXPENSE_ROWS);
+
+        // When it is laid out in a narrow message with a chevron column for its row links
+        const {columnWidths, contentWidth} = getTableColumnWidths(expenseTable, NARROW_VIEWPORT_WIDTH, CHEVRON_WIDTH);
+
+        // Then the rows are exactly as wide as the message, so the table doesn't scroll sideways, and the columns fill it
+        expect(contentWidth).toBe(NARROW_VIEWPORT_WIDTH);
+        expect(sumOf(columnWidths)).toBe(NARROW_VIEWPORT_WIDTH - ROW_PADDING_WIDTH - CHEVRON_WIDTH);
+    });
+
+    it('keeps a table inside a wide message and shows a long merchant name in full while there is room for it', () => {
+        // Given a table with a merchant name wider than an equal share of a wide message
+        mockBoldWidths.set(LONG_MERCHANT, LONG_MERCHANT_WIDTH);
+        const expenseTable = table(EXPENSE_HEADERS, [...EXPENSE_ROWS, [LONG_MERCHANT, '2026-11-09', '$14']]);
+
+        // When it is laid out in the wide dedicated Concierge chat
+        const {columnWidths, contentWidth} = getTableColumnWidths(expenseTable, WIDE_VIEWPORT_WIDTH, CHEVRON_WIDTH);
+
+        // Then the rows end exactly at the message's edge, so the chevrons aren't clipped, and the merchant column is
+        // wide enough for the whole name, since the message has room to spare
+        expect(contentWidth).toBe(WIDE_VIEWPORT_WIDTH);
+        expect(sumOf(columnWidths)).toBe(WIDE_VIEWPORT_WIDTH - ROW_PADDING_WIDTH - CHEVRON_WIDTH);
+        expect(columnWidths.at(0)).toBeGreaterThanOrEqual(LONG_MERCHANT_WIDTH + variables.htmlTableCellSpacing);
+    });
+
+    it('squeezes a long merchant name instead of scrolling, and keeps the amount in full', () => {
+        // Given a merchant name far wider than a narrow message and a large amount
+        mockBoldWidths.set(LONG_MERCHANT, LONG_MERCHANT_WIDTH);
+        mockBoldWidths.set(LARGE_AMOUNT, LARGE_AMOUNT_WIDTH);
+        const expenseTable = table(EXPENSE_HEADERS, [...EXPENSE_ROWS, [LONG_MERCHANT, '2026-11-09', LARGE_AMOUNT]]);
+
+        // When it is laid out in a narrow message
+        const {columnWidths, contentWidth} = getTableColumnWidths(expenseTable, NARROW_VIEWPORT_WIDTH, CHEVRON_WIDTH);
+
+        // Then the merchant column gives up room, down to no less than the readable minimum, so the table still fits
+        // without scrolling, and the amount column keeps its widest value plus the cell spacing so no amount is cut off
+        expect(contentWidth).toBe(NARROW_VIEWPORT_WIDTH);
+        expect(columnWidths.at(0)).toBeGreaterThanOrEqual(variables.htmlTableColumnMinWidth);
+        expect(columnWidths.at(0)).toBeLessThan(LONG_MERCHANT_WIDTH);
+        expect(columnWidths.at(2)).toBeGreaterThanOrEqual(LARGE_AMOUNT_WIDTH + variables.htmlTableCellSpacing);
+    });
+
+    it('keeps a date whole when a long merchant name is squeezed', () => {
+        // Given a date a little wider than the narrowest a long merchant name may be squeezed to
+        const dateWidth = variables.htmlTableColumnMinWidth;
+        for (const date of ['2026-11-19', '2026-11-11', '2026-11-10', '2026-11-09']) {
+            mockBoldWidths.set(date, dateWidth);
+        }
+        mockBoldWidths.set(LONG_MERCHANT, LONG_MERCHANT_WIDTH);
+        const expenseTable = table(EXPENSE_HEADERS, [...EXPENSE_ROWS, [LONG_MERCHANT, '2026-11-09', '$14']]);
+
+        // When it is laid out in a narrow message, so the merchant column has to give up room
+        const {columnWidths, contentWidth} = getTableColumnWidths(expenseTable, NARROW_VIEWPORT_WIDTH, CHEVRON_WIDTH);
+
+        // Then the merchant column takes the squeeze and the date column keeps its full width, so no date is truncated
+        expect(contentWidth).toBe(NARROW_VIEWPORT_WIDTH);
+        expect(columnWidths.at(0)).toBeLessThan(LONG_MERCHANT_WIDTH);
+        expect(columnWidths.at(1)).toBeGreaterThanOrEqual(dateWidth + variables.htmlTableCellSpacing);
+    });
+
+    it('scrolls only when the columns genuinely need more room than the message has', () => {
+        // Given a table with more long free-text columns than a narrow message can hold even at their minimum widths
+        const headers = ['Merchant', 'Description', 'Category', 'Tag', 'Amount'];
+        const longCell = 'A value long enough to need squeezing';
+        mockBoldWidths.set(longCell, 300);
+        const wideTable = table(headers, [[longCell, longCell, longCell, longCell, '$14']]);
+
+        // When it is laid out in a narrow message
+        const {columnWidths, contentWidth} = getTableColumnWidths(wideTable, NARROW_VIEWPORT_WIDTH, 0);
+
+        // Then the rows are wider than the message, so the table scrolls, and they are exactly as wide as the columns
+        // need so the last column's right edge can be scrolled into view rather than clipped
+        expect(contentWidth).toBeGreaterThan(NARROW_VIEWPORT_WIDTH);
+        expect(contentWidth).toBe(sumOf(columnWidths) + ROW_PADDING_WIDTH);
+    });
+
+    it('truncates long text in the last column instead of widening the row for it', () => {
+        // Given a two-column table whose last column holds a long sentence rather than an amount
+        const sentence = 'Receipts over $75 need an itemized receipt attached before the report is submitted';
+        mockBoldWidths.set('Rule', 30).set('Details', 45).set('Receipts', 60).set(sentence, 900);
+        const rulesTable = table(['Rule', 'Details'], [['Receipts', sentence]]);
+
+        // When it is laid out in a narrow message
+        const {contentWidth} = getTableColumnWidths(rulesTable, NARROW_VIEWPORT_WIDTH, 0);
+
+        // Then the sentence is squeezed like any other text, so the row fits the message instead of scrolling to it
+        expect(contentWidth).toBe(NARROW_VIEWPORT_WIDTH);
+    });
+
+    it('widens squeezed text columns once the table scrolls anyway', () => {
+        // Given a table with more text columns than a narrow message can hold even at their narrowest
+        const longCell = 'A long free text value';
+        mockBoldWidths.set(longCell, 200);
+        const wideTable = table(['Merchant', 'Description', 'Category', 'Tag', 'Amount'], [[longCell, longCell, longCell, longCell, '$14']]);
+
+        // When it is laid out in a narrow message
+        const {columnWidths} = getTableColumnWidths(wideTable, NARROW_VIEWPORT_WIDTH, 0);
+
+        // Then the text columns keep the wider minimum used once a table scrolls, instead of staying squeezed while the
+        // user already scrolls sideways to read them
+        for (const columnWidth of columnWidths.slice(0, 4)) {
+            expect(columnWidth).toBeGreaterThanOrEqual(CONST.TABLES.DYNAMIC_COLUMNS.SCROLLED_FREE_TEXT_COLUMN_WIDTH);
+        }
+    });
+
+    it('gives a header cell beyond the body columns a width of its own', () => {
+        // Given a header row with one more cell than the body rows
+        mockBoldWidths.set('Note', 30);
+        const extraHeaderTable = table([...EXPENSE_HEADERS, 'Note'], EXPENSE_ROWS);
+
+        // When it is laid out
+        const {columnWidths} = getTableColumnWidths(extraHeaderTable, WIDE_VIEWPORT_WIDTH, CHEVRON_WIDTH);
+
+        // Then every header cell has a column, so the extra label isn't collapsed to nothing
+        expect(columnWidths).toHaveLength(4);
+        expect(columnWidths.at(3)).toBeGreaterThanOrEqual(30 + variables.htmlTableCellSpacing);
+    });
+
+    it('keeps an amount with a currency code whole when a long merchant name is squeezed', () => {
+        // Given an amount in a currency shown with letters, wider than the narrowest a text column may be squeezed to
+        const amount = 'CA$1,234.56';
+        const amountWidth = variables.htmlTableColumnMinWidth + 5;
+        mockBoldWidths.set(LONG_MERCHANT, LONG_MERCHANT_WIDTH).set(amount, amountWidth);
+        const expenseTable = table(EXPENSE_HEADERS, [[LONG_MERCHANT, '2026-11-19', amount]]);
+
+        // When it is laid out in a narrow message, so the merchant column has to give up room
+        const {columnWidths} = getTableColumnWidths(expenseTable, NARROW_VIEWPORT_WIDTH, CHEVRON_WIDTH);
+
+        // Then the amount column keeps its full width, since the letters of a currency code don't make it text
+        expect(columnWidths.at(2)).toBeGreaterThanOrEqual(amountWidth + variables.htmlTableCellSpacing);
+    });
+
+    it('keeps a bold amount whole', () => {
+        // Given a bold total and a long merchant name that makes the table squeeze its columns down to their minimums
+        mockBoldWidths.set(LONG_MERCHANT, LONG_MERCHANT_WIDTH).set(LARGE_AMOUNT, LARGE_AMOUNT_WIDTH);
+        const expenseTable = table(EXPENSE_HEADERS, [[LONG_MERCHANT, '2026-11-19', node('strong', [text(LARGE_AMOUNT)])]]);
+
+        // When it is laid out in a narrow message
+        const {columnWidths} = getTableColumnWidths(expenseTable, NARROW_VIEWPORT_WIDTH, CHEVRON_WIDTH);
+
+        // Then the amount column fits the amount's bold width, so the total isn't truncated
+        expect(columnWidths.at(2)).toBeGreaterThanOrEqual(LARGE_AMOUNT_WIDTH + variables.htmlTableCellSpacing);
+    });
+
+    it('fits a short expense table without scrolling on native, where text cannot be measured', () => {
+        // Given a platform that can't measure text (native)
+        mockCanMeasure = false;
+
+        // When the short expense table is laid out in a message only a little wider than a phone's
+        const {contentWidth} = getTableColumnWidths(table(EXPENSE_HEADERS, EXPENSE_ROWS), NATIVE_VIEWPORT_WIDTH, CHEVRON_WIDTH);
+
+        // Then the estimated widths still fit, so the table doesn't scroll
+        expect(contentWidth).toBe(NATIVE_VIEWPORT_WIDTH);
+    });
+
+    it('estimates dates and amounts no narrower than they render on native', () => {
+        // Given a platform that can't measure text (native), and a date and an amount made of the font's wider
+        // characters, with the widths they render at relative to the font size
+        mockCanMeasure = false;
+        const date = {value: '2026-08-08', widthToFontSizeRatio: 5.33};
+        const amount = {value: 'MX$600.00', widthToFontSizeRatio: 5.28};
+
+        // When they are laid out next to a long merchant name, which leaves them no spare room
+        const {columnWidths} = getTableColumnWidths(table(EXPENSE_HEADERS, [[LONG_MERCHANT, date.value, amount.value]]), NARROW_VIEWPORT_WIDTH, CHEVRON_WIDTH);
+
+        // Then both columns are at least as wide as their text, so neither value is truncated
+        expect(columnWidths.at(1)).toBeGreaterThanOrEqual(date.widthToFontSizeRatio * variables.fontSizeNormal + variables.htmlTableCellSpacing);
+        expect(columnWidths.at(2)).toBeGreaterThanOrEqual(amount.widthToFontSizeRatio * variables.fontSizeNormal + variables.htmlTableCellSpacing);
+    });
+});

@@ -1,0 +1,97 @@
+/**
+ * Sizes the columns of an HTML table (e.g. the expense tables Concierge sends) from their content, so a table only
+ * scrolls horizontally when its content genuinely needs more room than the message has.
+ */
+import calculateDynamicColumnWidths, {distributeEqualWidths} from '@components/Table/calculateDynamicColumnWidths';
+
+import createWidestTextMeasurer from '@libs/measureTextWidth/widestTextMeasurer';
+
+import {textVariants} from '@styles/typography';
+import variables from '@styles/variables';
+
+import CONST from '@src/CONST';
+
+import type {TNode} from '@native-html/render';
+
+import {getElementChildren} from './TableChildrenRenderer';
+import {getTextContent} from './TableRowLink';
+
+/**
+ * Native can't measure text synchronously, so there a cell's width is estimated from its character count. This is just
+ * above the average for dates and amounts, including ones like `MX$600.00`, so the estimate doesn't cut them off.
+ */
+const ESTIMATED_CHARACTER_WIDTH_TO_FONT_SIZE_RATIO = 0.59;
+
+/**
+ * Matches a word of four or more letters, in any script. Dates and amounts have none, even with a currency code or a
+ * short month name (e.g. `CA$14.00`, `USD 14.00` or `Nov 19, 2026`).
+ */
+const WORD_PATTERN = /\p{L}{4,}/u;
+
+type TableColumnWidths = {
+    /** Px width of each column, in column order. */
+    columnWidths: number[];
+
+    /** Width of the table's rows: the viewport width, or wider when the columns don't fit and the table scrolls. */
+    contentWidth: number;
+};
+
+function measureColumn(cells: TNode[]) {
+    const measurer = createWidestTextMeasurer();
+    let estimatedWidth = 0;
+    let hasText = false;
+
+    for (const cell of cells) {
+        const isHeaderCell = cell.tagName === 'th';
+        const text = getTextContent(cell).trim();
+        // Any cell can hold bold text, which is wider than regular text, so every cell is measured as bold.
+        const {fontFamily, fontSize, fontWeight} = isHeaderCell ? textVariants.microStrong : textVariants.textStrong;
+
+        measurer.add(text, {fontFamily, fontSize, fontWeight: String(fontWeight)});
+        estimatedWidth = Math.max(estimatedWidth, text.length * fontSize * ESTIMATED_CHARACTER_WIDTH_TO_FONT_SIZE_RATIO);
+        hasText = hasText || (!isHeaderCell && WORD_PATTERN.test(text));
+    }
+
+    return {
+        // Rounded up, since a column a fraction of a px narrower than its text would truncate text that fits.
+        contentWidth: Math.ceil((measurer.getWidestWidth() ?? estimatedWidth) + variables.htmlTableCellSpacing),
+        hasText,
+    };
+}
+
+/**
+ * Resolves the column widths of an HTML table for the width it is shown in.
+ *
+ * When the content needs more room than the row has, columns with text are squeezed down to a readable minimum and
+ * truncated, while dates and amounts stay whole, since truncating one hides the value itself. Once even those minimums
+ * don't fit, the table scrolls, and the text columns get a wider minimum since room is no longer scarce.
+ */
+function getTableColumnWidths(tableNode: TNode, viewportWidth: number, chevronWidth: number): TableColumnWidths {
+    const rows = getElementChildren(tableNode)
+        .flatMap((section) => getElementChildren(section))
+        .map((row) => getElementChildren(row));
+    // Counted across every row, header included, so a header cell beyond the body's columns still gets a width.
+    const columnCount = Math.max(0, ...rows.map((cells) => cells.length));
+    const columns = Array.from({length: columnCount}, (_, columnIndex) => measureColumn(rows.flatMap((cells) => cells.at(columnIndex) ?? [])));
+
+    const rowChromeWidth = 2 * variables.tableRowPaddingHorizontal + chevronWidth;
+    // Floored, since the widths are whole px and a fractional budget would leave the last column a sub-px past the row.
+    const availableWidth = Math.max(0, Math.floor(viewportWidth - rowChromeWidth));
+
+    const resolveWidths = (textMinWidth: number) =>
+        calculateDynamicColumnWidths(
+            columns.map(({contentWidth, hasText}) => ({contentWidth, minWidth: hasText ? textMinWidth : contentWidth, maxWidth: Number.POSITIVE_INFINITY})),
+            availableWidth,
+        );
+
+    const squeezedLayout = resolveWidths(variables.htmlTableColumnMinWidth);
+    const {widths} = squeezedLayout.shouldScrollHorizontally ? resolveWidths(CONST.TABLES.DYNAMIC_COLUMNS.SCROLLED_FREE_TEXT_COLUMN_WIDTH) : squeezedLayout;
+
+    // No widths means every column fits an equal share, which the cells still need as px widths.
+    const columnWidths = widths.length > 0 ? widths : distributeEqualWidths(columnCount, availableWidth);
+    const columnsWidth = columnWidths.reduce((total, width) => total + width, 0) + rowChromeWidth;
+
+    return {columnWidths, contentWidth: Math.max(viewportWidth, columnsWidth)};
+}
+
+export default getTableColumnWidths;
