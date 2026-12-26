@@ -22,6 +22,7 @@ import useParentReportAction from '@hooks/useParentReportAction';
 import usePermissions from '@hooks/usePermissions';
 import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
 import usePressLoading from '@hooks/usePressLoading';
+import type {StartWithLoading} from '@hooks/usePressLoading';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useTransactionViolations from '@hooks/useTransactionViolations';
 
@@ -274,9 +275,19 @@ function DynamicReviewPage() {
         violations: allTransactionViolations?.[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${id}`] ?? [],
     }));
 
-    // Each button is disabled while the other one works, because keeping all removes the duplicates that keeping the selected one would review
+    // Only the first choice counts, because keeping all removes the duplicates that keeping the selected one would review.
+    // Each button is disabled while the other one works, and the ref covers a press that arrives before that has rendered.
     const {isLoading: isKeepingAll, startWithLoading: startKeepingAll} = usePressLoading();
     const {isLoading: isKeepingSelected, startWithLoading: startKeepingSelected} = usePressLoading();
+    const hasChosenRef = useRef(false);
+    const chooseOnce = async (startKeeping: StartWithLoading, keep: () => void | Promise<void>) => {
+        if (hasChosenRef.current) {
+            return;
+        }
+        hasChosenRef.current = true;
+        await startKeeping(keep);
+        hasChosenRef.current = false;
+    };
 
     const keepAll = async () => {
         const rules = await Onyx.get(ONYXKEYS.COLLECTION.RULE);
@@ -400,7 +411,7 @@ function DynamicReviewPage() {
                             sentryLabel={CONST.SENTRY_LABEL.TRANSACTION_DUPLICATE.KEEP_ALL_BUTTON}
                             variant={hasSettledOrApprovedTransaction || isCardMergeBlocked ? CONST.BUTTON_VARIANT.SUCCESS : undefined}
                             size={CONST.BUTTON_SIZE.LARGE}
-                            onPress={() => startKeepingAll(keepAll)}
+                            onPress={() => chooseOnce(startKeepingAll, keepAll)}
                             isLoading={isKeepingAll}
                             isDisabled={isKeepingSelected}
                         >
@@ -411,7 +422,7 @@ function DynamicReviewPage() {
                                 sentryLabel={CONST.SENTRY_LABEL.TRANSACTION_DUPLICATE.KEEP_SELECTED_BUTTON}
                                 variant={CONST.BUTTON_VARIANT.SUCCESS}
                                 size={CONST.BUTTON_SIZE.LARGE}
-                                onPress={() => startKeepingSelected(keepSelected)}
+                                onPress={() => chooseOnce(startKeepingSelected, keepSelected)}
                                 isLoading={isKeepingSelected}
                                 isDisabled={isKeepingAll || !selectedTransaction || !selectedTransactionReport || isCardRemovalBlocked}
                             >

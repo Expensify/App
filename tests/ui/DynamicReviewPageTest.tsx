@@ -512,15 +512,18 @@ describe('Reviewing duplicates that load late', () => {
         it.each([
             {first: 'Keep selected', firstLabel: keepSelectedLabel, second: 'Keep all', secondLabel: keepAllLabel, keptAllTimes: 0, openedTimes: 1},
             {first: 'Keep all', firstLabel: keepAllLabel, second: 'Keep selected', secondLabel: keepSelectedLabel, keptAllTimes: 1, openedTimes: 0},
-        ])('ignores $second when it is pressed right after $first', async ({firstLabel, secondLabel, keptAllTimes, openedTimes}) => {
+        ])('ignores $second when it is pressed together with $first', async ({firstLabel, secondLabel, keptAllTimes, openedTimes}) => {
             // Given a review of two duplicates
             jest.spyOn(Navigation, 'goBack').mockImplementation(() => {});
             const navigateSpy = jest.spyOn(Navigation, 'navigate').mockImplementation(() => navigationRef.dispatch(StackActions.push(NEXT_SCREEN)));
             await renderPage();
 
-            // When the user presses both buttons before the first one has started its work
-            fireEvent.press(screen.getByText(firstLabel()));
-            fireEvent.press(screen.getByText(secondLabel()));
+            // When both presses arrive before the first one has rendered, so the second button is not disabled yet
+            // eslint-disable-next-line testing-library/no-unnecessary-act -- a shared act keeps React from rendering between the two presses
+            act(() => {
+                fireEvent.press(screen.getByText(firstLabel()));
+                fireEvent.press(screen.getByText(secondLabel()));
+            });
             await waitForBatchedUpdatesWithAct();
 
             // Then only the first choice counts, because keeping all removes the duplicates that keeping the selected one would review
