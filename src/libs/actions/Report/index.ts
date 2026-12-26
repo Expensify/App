@@ -5711,14 +5711,6 @@ function navigateToSupportTicket(reportID: string | undefined) {
     Navigation.navigate(getReportRouteForCurrentContext({reportID}));
 }
 
-/**
- * Removes the report after failure to create. Also removes it's related report actions and next step from Onyx.
- */
-function removeFailedReport(reportID: string | undefined) {
-    Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, null);
-    Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`, null);
-}
-
 /** Add a policy report (workspace room) optimistically and navigate to it. */
 function addPolicyReport(policyReport: OptimisticChatReport) {
     const createdReportAction = buildOptimisticCreatedReportAction({emailCreatingAction: CONST.POLICY.OWNER_EMAIL_FAKE});
@@ -10852,7 +10844,6 @@ export {
     dismissChangePolicyModal,
     changeReportPolicy,
     changeReportPolicyAndInviteSubmitter,
-    removeFailedReport,
     createTransactionThreadReport,
     openRecipientPicker,
     openUnreportedExpense,

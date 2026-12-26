@@ -13,10 +13,11 @@ import Text from '@components/Text';
 import TextInput from '@components/TextInput';
 
 import useBillReceiverEmail from '@hooks/useBillReceiverEmail';
+import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useDiscardChangesConfirmation from '@hooks/useDiscardChangesConfirmation';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
-import usePersonalDetailByLogin from '@hooks/usePersonalDetailByLogin';
+import usePersonalDetailByLogin, {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {createBill} from '@libs/actions/BillPay';
@@ -30,7 +31,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import INPUT_IDS from '@src/types/form/CreateBillForm';
 
-import {emailSelector} from '@selectors/Session';
+import {accountIDSelector, emailSelector} from '@selectors/Session';
 import {format} from 'date-fns';
 import {Str} from 'expensify-common';
 import React, {useState} from 'react';
@@ -43,7 +44,10 @@ type CreateBillPageContentProps = {
 function CreateBillPageContent({receiverEmail}: CreateBillPageContentProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
+    const {getCurrencyDecimals} = useCurrencyListActions();
+    const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
     const [email] = useOnyx(ONYXKEYS.SESSION, {selector: emailSelector});
+    const [currentUserAccountID = CONST.DEFAULT_NUMBER_ID] = useOnyx(ONYXKEYS.SESSION, {selector: accountIDSelector});
     const receiverAccountID = usePersonalDetailByLogin(receiverEmail, (personalDetails) => personalDetails?.accountID);
     const receiverDisplayName = usePersonalDetailByLogin(receiverEmail, (personalDetails) => personalDetails?.displayName);
     const receiverTitle = receiverDisplayName || receiverEmail;
@@ -93,15 +97,20 @@ function CreateBillPageContent({receiverEmail}: CreateBillPageContentProps) {
 
     const submit = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.CREATE_BILL_FORM>) => {
         suppressDiscardPrompt();
+        const submitterEmail = values.vendorEmail.trim().toLowerCase();
         const reportID = createBill({
             // Classic sends the bill to the bill intake of the user's own email domain.
             domain: Str.extractEmailDomain(email ?? '').toLowerCase(),
-            submitterEmail: values.vendorEmail.trim().toLowerCase(),
+            submitterEmail,
             merchant: values.merchant.trim(),
             amount: convertToBackendAmount(Number(values.amount)),
             currency,
             date: values.date,
             receiverAccountID,
+            receiverEmail,
+            billSenderAccountID: getPersonalDetailsByLogin()[submitterEmail]?.accountID,
+            currentUserAccountID,
+            getCurrencyDecimals,
         });
         Navigation.dismissModalWithReport({reportID});
     };

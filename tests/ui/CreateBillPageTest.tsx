@@ -568,4 +568,42 @@ describe('CreateBillPage', () => {
             dismissModalSpy.mockRestore();
         }
     });
+
+    it('passes billSenderAccountID when the vendor has personal details', async () => {
+        const createBillSpy = jest.spyOn(BillPay, 'createBill').mockReturnValue('bill-report-1');
+        const dismissModalSpy = jest.spyOn(Navigation, 'dismissModalWithReport').mockImplementation(() => {});
+
+        try {
+            // Given a vendor whose personal details are loaded in Onyx
+            const vendorAccountID = 200;
+            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+                [vendorAccountID]: {
+                    accountID: vendorAccountID,
+                    login: 'vendor@example.com',
+                    displayName: 'Acme Vendor',
+                },
+            });
+            renderCreateBillPage();
+            await waitForBatchedUpdatesWithAct();
+
+            fireEvent.changeText(screen.getByLabelText('Amount'), '25');
+            fireEvent.changeText(screen.getByLabelText('Vendor email'), '  Vendor@Example.com  ');
+            fireEvent.changeText(screen.getByLabelText('Merchant'), 'Acme Supplies');
+
+            // When the user submits the form
+            fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Create bill'}));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then createBill receives the normalized vendor email and matching billSenderAccountID
+            expect(createBillSpy).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    submitterEmail: 'vendor@example.com',
+                    billSenderAccountID: 200,
+                }),
+            );
+        } finally {
+            createBillSpy.mockRestore();
+            dismissModalSpy.mockRestore();
+        }
+    });
 });

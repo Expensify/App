@@ -12,7 +12,8 @@ import useSubmitToDestinationVisible from '@hooks/useSubmitToDestinationVisible'
 import useThemeStyles from '@hooks/useThemeStyles';
 import useViewportOffsetTop from '@hooks/useViewportOffsetTop';
 
-import {clearReportErrors, removeFailedReport} from '@libs/actions/Report';
+import {clearReportErrors} from '@libs/actions/Report';
+import deleteReport from '@libs/actions/Report/DeleteReport';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import Navigation from '@libs/Navigation/Navigation';
 import {isMoneyRequestReport} from '@libs/ReportUtils';
@@ -106,7 +107,7 @@ function ReportScreen({route, navigation, shouldDeferReportActions = false}: Rep
             return;
         }
         Navigation.goBack(undefined, {
-            afterTransition: () => removeFailedReport(reportIDFromRoute),
+            afterTransition: () => deleteReport(reportIDFromRoute, true),
         });
     };
 
