@@ -114,6 +114,9 @@ type AttachmentModalBaseContentProps = {
     /** Optional callback to fire when we want to preview an image and approve it for use. */
     onConfirm?: (file: FileObject | FileObject[]) => void;
 
+    /** Called as soon as the user confirms, before the modal starts closing. `onConfirm` itself can run a frame after the modal has closed. */
+    onWillConfirm?: () => void;
+
     /** Set when `onConfirm` navigates off the current screen, so the modal sequences its close with that transition instead of flashing the screen underneath. */
     confirmLeavesScreen?: boolean;
 

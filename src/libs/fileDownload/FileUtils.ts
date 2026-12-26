@@ -562,6 +562,11 @@ function getFileResolution(targetFile: FileObject | undefined): Promise<{width: 
         return Promise.resolve({width: targetFile.width ?? 0, height: targetFile.height ?? 0});
     }
 
+    // PDFs, videos and other non-image files can't be decoded as an image, so don't try
+    if (!Str.isImage(targetFile.name ?? '') && !targetFile.type?.startsWith('image/')) {
+        return Promise.resolve(null);
+    }
+
     // Otherwise, attempt to get the image resolution
     return getImageResolution(targetFile)
         .then(({width, height}) => ({width, height}))
