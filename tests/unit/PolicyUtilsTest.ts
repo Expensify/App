@@ -5273,6 +5273,30 @@ describe('PolicyUtils', () => {
                 expect(isBlocked).toBe(false);
             });
 
+            it('should allow a change when the policy ACH state is absent but the reimbursement account is open', () => {
+                // Given a NOK Direct workspace whose achAccount lacks a state, an open reimbursement account, and a linked non-US Corpay EUR account in the list
+                const policy = createMock<Policy>({
+                    id: '1',
+                    outputCurrency: 'NOK',
+                    reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES,
+                    achAccount: {bankAccountID: 123, bankCurrency: 'EUR'},
+                });
+                const bankAccountList = createMock<BankAccountList>({
+                    '123': {
+                        methodID: 123,
+                        bankCurrency: 'EUR',
+                        bankCountry: 'DE',
+                        accountData: {state: CONST.BANK_ACCOUNT.STATE.OPEN, additionalData: {globalReimbursementProvider: CONST.GLOBAL_REIMBURSEMENT_PROVIDER.CORPAY}},
+                    },
+                });
+
+                // When the admin picks HKD with the beta on and the reimbursement account state passed in
+                const isBlocked = isCurrencyChangeBlockedByDirectReimbursement(policy, 'HKD', true, bankAccountList, CONST.BANK_ACCOUNT.STATE.OPEN);
+
+                // Then the change is allowed, because the effective ACH state is open
+                expect(isBlocked).toBe(false);
+            });
+
             it('should block a currency outside the direct reimbursement list on a Direct workspace', () => {
                 // Given a USD workspace on Direct reimbursement, which the server only lets switch to a direct reimbursement currency
                 const policy = createMock<Policy>({id: '1', outputCurrency: CONST.CURRENCY.USD, reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES});

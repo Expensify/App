@@ -3978,6 +3978,7 @@ ${amount} für ${merchant} – ${date}`,
         companyPays: 'Unternehmen zahlt',
         employeePays: 'Mitarbeitende zahlen',
         errorMessage: 'Die Einstellung für Währungsumrechnungsgebühren konnte nicht geändert werden. Bitte versuche es erneut oder kontaktiere den Support.',
+        employeePaysDisabledDescription: 'Der Workspace muss Umrechnungsgebühren zahlen, wenn das Bankkonto eine andere Währung verwendet.',
     },
     workflowsCreateApprovalsPage: {
         title: 'Bestätigen',

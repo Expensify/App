@@ -3911,6 +3911,7 @@ ${date} の ${merchant} への ${amount}`,
         companyPays: '会社が負担',
         employeePays: '従業員が負担',
         errorMessage: '通貨換算手数料の設定を変更できませんでした。もう一度お試しいただくか、サポートにお問い合わせください。',
+        employeePaysDisabledDescription: '銀行口座が異なる通貨を使用している場合、ワークスペースは両替手数料を支払う必要があります。',
     },
     workflowsCreateApprovalsPage: {
         title: '確認',

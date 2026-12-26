@@ -471,6 +471,46 @@ describe('PaymentMethodList', () => {
         expect(Navigation.navigate).toHaveBeenCalledWith(`settings/wallet/global-reimbursements/${WISE_BANK_ACCOUNT_ID}/status`);
     });
 
+    it.each([
+        ['shows with the beta on', true],
+        ['hides with the beta off', false],
+    ])('%s a mismatched-currency Corpay account in a currency-filtered picker', async (_label, isBetaOn) => {
+        // Given a USD-filtered business bank account picker and an open non-US Corpay EUR account
+        const usdBankAccount = createBusinessBankAccount(1, 'Corpay EUR');
+        const corpayEurBankAccount = {
+            ...usdBankAccount,
+            bankCurrency: CONST.CURRENCY.EUR,
+            bankCountry: 'DE',
+            accountData: {
+                ...usdBankAccount.accountData,
+                additionalData: {...usdBankAccount.accountData?.additionalData, currency: CONST.CURRENCY.EUR, globalReimbursementProvider: CONST.GLOBAL_REIMBURSEMENT_PROVIDER.CORPAY},
+            },
+        };
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.BETAS, isBetaOn ? [CONST.BETAS.MISMATCHED_REIMBURSEMENT_CURRENCY] : []);
+            await Onyx.set(ONYXKEYS.BANK_ACCOUNT_LIST, createBankAccountList(corpayEurBankAccount));
+        });
+
+        // When the picker renders with the mismatched currency beta state
+        render(
+            <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, HTMLEngineProvider]}>
+                <PortalProvider>
+                    <PaymentMethodList
+                        filterType={CONST.BANK_ACCOUNT.TYPE.BUSINESS}
+                        filterCurrency={CONST.CURRENCY.USD}
+                        shouldIncludeMismatchedCurrencyBankAccounts={isBetaOn}
+                        shouldShowAddBankAccount={false}
+                        onPress={() => {}}
+                    />
+                </PortalProvider>
+            </ComposeProviders>,
+        );
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the account is visible only when the beta makes it eligible
+        expect(screen.queryByText('Corpay EUR') !== null).toBe(isBetaOn);
+    });
+
     it('hides the Wise onboarding row without the Wise beta', async () => {
         // Given a business bank account whose Wise onboarding the admin saved a page of and did not submit
         await act(async () => {

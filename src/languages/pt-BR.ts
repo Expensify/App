@@ -3953,6 +3953,7 @@ ${amount} para ${merchant} - ${date}`,
         companyPays: 'A empresa paga',
         employeePays: 'O funcionário paga',
         errorMessage: 'Não foi possível alterar a preferência de taxas de conversão de moeda. Tente novamente ou entre em contato com o suporte.',
+        employeePaysDisabledDescription: 'O workspace deve pagar taxas de conversão quando a conta bancária usa uma moeda diferente.',
     },
     workflowsCreateApprovalsPage: {
         title: 'Confirmar',

@@ -1,29 +1,27 @@
-import {doesPolicyHavePartiallySetupBankAccount} from '@libs/BankAccountUtils';
+import {canUseMismatchedCurrencyPolicyBankAccount, doesPolicyHavePartiallySetupBankAccount, getPolicyACHAccountWithState} from '@libs/BankAccountUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {BankAccountList, Policy, ReimbursementAccount} from '@src/types/onyx';
 
-import type {OnyxEntry} from 'react-native-onyx';
-
-import useOnyx from './useOnyx';
-
-const reimbursementAccountAchStateSelector = (reimbursementAccount: OnyxEntry<ReimbursementAccount>) => reimbursementAccount?.achData?.state;
-
-const policyAchStateSelector = (policy: OnyxEntry<Policy>) => policy?.achAccount?.state;
+import useOnyxState from './useOnyxState';
+import usePermissions from './usePermissions';
 
 function useShouldBlockCurrencyChange(policyID: string | undefined): boolean {
-    const [policyAchState] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {selector: policyAchStateSelector});
-    const [reimbursementAccountAchState] = useOnyx(ONYXKEYS.REIMBURSEMENT_ACCOUNT, {selector: reimbursementAccountAchStateSelector});
-    const bankAccountListSelector = (bankAccountList: OnyxEntry<BankAccountList>) => !!policyID && doesPolicyHavePartiallySetupBankAccount(bankAccountList, policyID);
-    const [hasPartiallySetupBankAccount = false] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST, {
-        selector: bankAccountListSelector,
+    const {isBetaEnabled} = usePermissions();
+    const isMismatchedReimbursementCurrencyBetaEnabled = isBetaEnabled(CONST.BETAS.MISMATCHED_REIMBURSEMENT_CURRENCY);
+
+    return useOnyxState((state) => {
+        const policy = state[`${ONYXKEYS.COLLECTION.POLICY}${policyID}`];
+        const reimbursementAccountAchState = state[ONYXKEYS.REIMBURSEMENT_ACCOUNT]?.achData?.state;
+        const bankAccountList = state[ONYXKEYS.BANK_ACCOUNT_LIST];
+        const achAccount = getPolicyACHAccountWithState(policy?.achAccount, reimbursementAccountAchState);
+        const achState = achAccount?.state ?? reimbursementAccountAchState;
+        const hasVBA = achState === CONST.BANK_ACCOUNT.STATE.OPEN;
+        const canUseMismatchedCurrency = canUseMismatchedCurrencyPolicyBankAccount(achAccount, isMismatchedReimbursementCurrencyBetaEnabled, false, bankAccountList);
+        const hasPartiallySetupBankAccount = !!policyID && doesPolicyHavePartiallySetupBankAccount(bankAccountList, policyID);
+
+        return (hasVBA && !canUseMismatchedCurrency) || hasPartiallySetupBankAccount;
     });
-
-    const achState = policyAchState ?? reimbursementAccountAchState;
-    const hasVBA = achState === CONST.BANK_ACCOUNT.STATE.OPEN;
-
-    return hasVBA || hasPartiallySetupBankAccount;
 }
 
 export default useShouldBlockCurrencyChange;

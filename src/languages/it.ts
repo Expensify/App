@@ -3951,6 +3951,7 @@ ${amount} per ${merchant} - ${date}`,
         companyPays: "Paga l'azienda",
         employeePays: 'Paga il dipendente',
         errorMessage: 'Impossibile modificare la preferenza sulle commissioni di conversione valuta. Riprova oppure contatta l’assistenza.',
+        employeePaysDisabledDescription: 'Lo spazio di lavoro deve pagare commissioni di conversione quando il conto bancario utilizza una valuta diversa.',
     },
     workflowsCreateApprovalsPage: {
         title: 'Conferma',
