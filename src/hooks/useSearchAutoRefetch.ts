@@ -13,7 +13,7 @@ import {isReportActionEntry} from '@libs/SearchUIUtils';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {MemberCustomFieldsByPolicyID} from '@src/selectors/Policy';
-import type {BulkAction, ReportActions, SearchResults, Transaction} from '@src/types/onyx';
+import type {BulkAction, Policy, ReportActions, SearchResults, Transaction} from '@src/types/onyx';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
@@ -79,6 +79,56 @@ function runningBulkActionKeysSelector(bulkActions: OnyxCollection<BulkAction>):
         .map(([key]) => key)
         .sort()
         .join(',');
+}
+
+const emptyStringSelector = () => '';
+
+/** Each policy's approval mode and self approval rule as one string, so unrelated policy writes do not wake Search. */
+function policyApprovalSettingsSelector(policies: OnyxCollection<Policy>): string {
+    let result = '';
+    for (const [key, policy] of Object.entries(policies ?? {})) {
+        if (!policy) {
+            continue;
+        }
+        result += `${key}:${policy.approvalMode ?? ''}:${!!policy.preventSelfApproval},`;
+    }
+    return result;
+}
+
+/** Whether an existing policy changed its approval mode or self approval rule between two selector outputs. */
+function hasChangedPolicyApprovalSettings(current: string, previous: string | undefined): boolean {
+    if (!previous || current === previous) {
+        return false;
+    }
+
+    const previousByKey = new Map<string, string>();
+    for (const entry of previous.split(',')) {
+        if (!entry) {
+            continue;
+        }
+        const separatorIndex = entry.indexOf(':');
+        if (separatorIndex === -1) {
+            continue;
+        }
+        previousByKey.set(entry.slice(0, separatorIndex), entry.slice(separatorIndex + 1));
+    }
+
+    for (const entry of current.split(',')) {
+        if (!entry) {
+            continue;
+        }
+        const separatorIndex = entry.indexOf(':');
+        if (separatorIndex === -1) {
+            continue;
+        }
+        const key = entry.slice(0, separatorIndex);
+        const previousValue = previousByKey.get(key);
+        if (previousValue !== undefined && previousValue !== entry.slice(separatorIndex + 1)) {
+            return true;
+        }
+    }
+
+    return false;
 }
 
 /**
@@ -389,6 +439,54 @@ function useSearchAutoRefetch({
         isFocused,
         isOffline,
         shouldReturnTripRooms,
+        isInPreloadedTab,
+        queryJSON,
+        searchKey,
+        shouldCalculateFirstPageTotals,
+        searchResults?.search?.isLoading,
+        searchResultsData,
+    ]);
+
+    const isBillSearch = queryJSON.type === CONST.SEARCH.DATA_TYPES.BILL;
+    const [policyApprovalSettings = ''] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {
+        selector: isBillSearch ? policyApprovalSettingsSelector : emptyStringSelector,
+    });
+    const previousPolicyApprovalSettings = usePrevious(policyApprovalSettings);
+    const hasChangedPolicyApprovalSettingsRef = useRef(false);
+
+    // Bill search snapshots depend on policy approval settings, so refetch when they change on an existing policy.
+    useEffect(() => {
+        // A preloaded tab refreshes its whole snapshot on first open, and an unloaded snapshot is already requested by useSearchPageSetup.
+        if (isInPreloadedTab || !isBillSearch || !searchResultsData) {
+            hasChangedPolicyApprovalSettingsRef.current = false;
+            return;
+        }
+
+        if (hasChangedPolicyApprovalSettings(policyApprovalSettings, previousPolicyApprovalSettings)) {
+            hasChangedPolicyApprovalSettingsRef.current = true;
+        }
+
+        // Keep the flag until Search is active and online because usePrevious advances on each render.
+        const isSearchStillActive = isFocused || isSearchTopmostFullScreenRoute();
+        if (!hasChangedPolicyApprovalSettingsRef.current || !isSearchStillActive || isOffline || searchResults?.search?.isLoading || searchTriggeredRef.current) {
+            return;
+        }
+
+        hasChangedPolicyApprovalSettingsRef.current = false;
+        searchTriggeredRef.current = true;
+
+        // Changing policy approval settings can add or remove bills on any page, so refetch from the first page.
+        TransitionTracker.runAfterTransitions({
+            callback: () => {
+                search({queryJSON, searchKey, offset: 0, shouldCalculateTotals: shouldCalculateFirstPageTotals, isLoading: !!searchResults?.search?.isLoading});
+            },
+        });
+    }, [
+        policyApprovalSettings,
+        previousPolicyApprovalSettings,
+        isBillSearch,
+        isFocused,
+        isOffline,
         isInPreloadedTab,
         queryJSON,
         searchKey,
