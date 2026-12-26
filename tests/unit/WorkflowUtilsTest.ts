@@ -30,6 +30,7 @@ import {
     getEnforcedApprovalWorkflowsForMembers,
     getFirstApproverByMemberEmail,
     getFirstApproverLabel,
+    getMembersWithChangedApprover,
     getUnsafeLegacyMemberWorkflowFirstApprovers,
     getRulesSubmitterToFirstApprover,
     hasMultiLevelApprovalWorkflow,
@@ -39,6 +40,7 @@ import {
     hasApprovalWorkflowRules,
     hasApprovalWorkflowWithNonMemberApprover,
     includesEveryWorkspaceMember,
+    isApprovalWorkflowImportLockedByIntegration,
     isApprovalWorkflowLockedByIntegration,
     mergeWorkflowMembersWithAvailableMembers,
     reconcileApprovalWorkflowRulesForCreate,
@@ -4864,5 +4866,115 @@ describe('WorkflowUtils', () => {
                 expect(getApprovalWorkflowSource(policy, POLICY_ID, false)).toBeUndefined();
             });
         });
+    });
+});
+
+describe('Merge HR manager mode approver overrides', () => {
+    const POLICY_ID = 'MERGE_HR_MANAGER_POLICY';
+
+    function buildPolicyWithMergeHR(approvalMode: ValueOf<typeof CONST.MERGE.APPROVAL_MODE>): Policy {
+        return createMock<Policy>({
+            id: POLICY_ID,
+            connections: {
+                [CONST.POLICY.CONNECTIONS.NAME.MERGE_HR]: {config: {integration: 'bamboohr', approvalMode, finalApprover: '9@example.com', groups: []}},
+            },
+        });
+    }
+
+    it('lets admins edit the workflows in manager mode, but not import them', () => {
+        // Given a Merge HR connection that syncs approvers from manager relations
+        const policy = buildPolicyWithMergeHR(CONST.MERGE.APPROVAL_MODE.MANAGER);
+
+        // Then admins can change a member's approver, while a spreadsheet import, which would overwrite every route, stays blocked
+        expect(isApprovalWorkflowLockedByIntegration(policy, false)).toBe(false);
+        expect(isApprovalWorkflowImportLockedByIntegration(policy, false)).toBe(true);
+    });
+
+    it('keeps the workflows locked in basic mode', () => {
+        // Given a Merge HR connection that sends everyone to one approver
+        const policy = buildPolicyWithMergeHR(CONST.MERGE.APPROVAL_MODE.BASIC);
+
+        // Then the workflows stay read-only, since the override only exists in manager mode
+        expect(isApprovalWorkflowLockedByIntegration(policy, false)).toBe(true);
+        expect(isApprovalWorkflowImportLockedByIntegration(policy, false)).toBe(true);
+    });
+
+    it('keeps the workflows locked when Gusto is in manager mode', () => {
+        // Given Gusto, whose sync doesn't honor manual approvers
+        const policy = createMock<Policy>({
+            id: POLICY_ID,
+            connections: {[CONST.POLICY.CONNECTIONS.NAME.GUSTO]: {config: {approvalMode: CONST.GUSTO.APPROVAL_MODE.MANAGER}}},
+        });
+
+        // Then the workflows stay read-only
+        expect(isApprovalWorkflowLockedByIntegration(policy, false)).toBe(true);
+    });
+
+    it('marks only the members whose approver changes as manual and keeps their synced approver', () => {
+        // Given member 4 synced to approver 2, member 5 already moved by hand from approver 3, and member 6 already on approver 1
+        const previousEmployeeList: PolicyEmployeeList = {
+            '4@example.com': buildPolicyEmployee(4, {submitsTo: '2@example.com'}),
+            '5@example.com': buildPolicyEmployee(5, {submitsTo: '7@example.com', isApproverManual: true, hrApprover: '3@example.com'}),
+            '6@example.com': buildPolicyEmployee(6, {submitsTo: '1@example.com'}),
+        };
+        const approvalWorkflow: ApprovalWorkflow = {
+            members: [buildMember(4), buildMember(5), buildMember(6)],
+            approvers: [buildApprover(1)],
+            isDefault: false,
+        };
+
+        // When the admin saves the workflow with manual approvers turned on
+        const convertedEmployees = convertApprovalWorkflowToPolicyEmployees({previousEmployeeList, approvalWorkflow, type: 'update', shouldMarkApproverManual: true});
+
+        // Then the moved members are manual, each keeping the approver the sync set for them, and member 6 is left alone
+        expect(convertedEmployees['4@example.com']).toMatchObject({submitsTo: '1@example.com', isApproverManual: true, hrApprover: '2@example.com'});
+        expect(convertedEmployees['5@example.com']).toMatchObject({submitsTo: '1@example.com', isApproverManual: true, hrApprover: '3@example.com'});
+        expect(convertedEmployees['6@example.com']).toBeUndefined();
+    });
+
+    it('does not mark members manual outside HR manager mode', () => {
+        // Given a member who moves to a new approver
+        const previousEmployeeList: PolicyEmployeeList = {'4@example.com': buildPolicyEmployee(4, {submitsTo: '2@example.com'})};
+        const approvalWorkflow: ApprovalWorkflow = {members: [buildMember(4)], approvers: [buildApprover(1)], isDefault: false};
+
+        // When the workflow is saved without the manual option
+        const convertedEmployees = convertApprovalWorkflowToPolicyEmployees({previousEmployeeList, approvalWorkflow, type: 'update'});
+
+        // Then nothing about manual approvers is sent
+        expect(convertedEmployees['4@example.com']).not.toHaveProperty('isApproverManual');
+        expect(convertedEmployees['4@example.com']).not.toHaveProperty('hrApprover');
+    });
+
+    it('counts the members a save moves to another approver, including the ones it removes', () => {
+        // Given member 4 who already submits to approver 1, member 5 who moves to approver 1, and member 6 who is taken out
+        const employeeList: PolicyEmployeeList = {
+            '4@example.com': buildPolicyEmployee(4, {submitsTo: '1@example.com'}),
+            '5@example.com': buildPolicyEmployee(5, {submitsTo: '2@example.com'}),
+        };
+        const approvalWorkflow = {members: [buildMember(4), buildMember(5)], approvers: [buildApprover(1)]};
+
+        // When the changed members are counted for the confirm
+        const changedMembers = getMembersWithChangedApprover(approvalWorkflow, [buildMember(6)], employeeList);
+
+        // Then only members 5 and 6 are named
+        expect(changedMembers.map(({email}) => email)).toEqual(['5@example.com', '6@example.com']);
+    });
+
+    it('carries the manual flag onto the workflow member', () => {
+        // Given a member whose approver an admin set by hand
+        const policy = createMock<Policy>({
+            ...buildPolicyWithMergeHR(CONST.MERGE.APPROVAL_MODE.MANAGER),
+            employeeList: {
+                '1@example.com': buildPolicyEmployee(1, {submitsTo: '9@example.com'}),
+                '4@example.com': buildPolicyEmployee(4, {submitsTo: '1@example.com', isApproverManual: true, hrApprover: '2@example.com'}),
+            },
+        });
+
+        // When the workflows are built from the employee list
+        const {approvalWorkflows} = convertPolicyEmployeesToApprovalWorkflows({policy, personalDetails, localeCompare});
+
+        // Then the card can mark that member's pill
+        const member = approvalWorkflows.flatMap((workflow) => workflow.members).find(({email}) => email === '4@example.com');
+        expect(member?.isApproverManual).toBe(true);
     });
 });

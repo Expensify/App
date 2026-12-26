@@ -18,6 +18,7 @@ import {
     removeApprovalWorkflowApprover,
     removeApprovalWorkflowForks,
     removeApprovalWorkflowRules,
+    resetMemberApproverToHR,
     saveApprovalWorkflowsOnApproversRemoval,
     saveFastEditApprovalWorkflow,
     selectApprovalWorkflowForEdit,
@@ -4308,6 +4309,201 @@ describe('actions/Workflow', () => {
 
             await mockFetch.resume();
             await waitForBatchedUpdates();
+        });
+    });
+
+    describe('Merge HR manager mode', () => {
+        const finalApproverEmail = ownerEmail;
+
+        function buildMergeHRManagerPolicy(employeeList: PolicyType['employeeList']): PolicyType {
+            return createMock<PolicyType>({
+                id: generatePolicyID(),
+                owner: ownerEmail,
+                approver: ownerEmail,
+                approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED,
+                connections: {
+                    [CONST.POLICY.CONNECTIONS.NAME.MERGE_HR]: {
+                        config: {integration: 'bamboohr', approvalMode: CONST.MERGE.APPROVAL_MODE.MANAGER, finalApprover: finalApproverEmail, groups: []},
+                    },
+                },
+                employeeList,
+            });
+        }
+
+        function getSentEmployees(command: WriteCommand): unknown {
+            const requestBody = getFetchMockCalls(command).at(0)?.[1]?.body;
+            const employees = requestBody instanceof FormData ? requestBody.get('employees') : null;
+            return typeof employees === 'string' ? JSON.parse(employees) : undefined;
+        }
+
+        it('rebuilds the chain as the picked approver followed by the HR final approver', async () => {
+            // Given a workflow whose synced manager is employee2, followed by the HR final approver
+            const policy = buildMergeHRManagerPolicy({
+                [ownerEmail]: {email: ownerEmail, role: 'admin', submitsTo: ownerEmail},
+                [employee1Email]: {email: employee1Email, role: 'user', submitsTo: ownerEmail, forwardsTo: employee3Email},
+                [employee2Email]: {email: employee2Email, role: 'user', submitsTo: ownerEmail, forwardsTo: ownerEmail},
+            });
+            const currentApprovalWorkflow: ApprovalWorkflowOnyx = {
+                ...INITIAL_APPROVAL_WORKFLOW,
+                approvers: [
+                    {email: employee2Email, displayName: employee2Email},
+                    {email: finalApproverEmail, displayName: finalApproverEmail},
+                ],
+            };
+            await Onyx.set(ONYXKEYS.APPROVAL_WORKFLOW, currentApprovalWorkflow);
+
+            // When the admin picks employee1, whose own employee settings forward to employee3
+            setApprovalWorkflowApprover({
+                approver: {email: employee1Email, displayName: employee1Email},
+                approverIndex: 0,
+                policy,
+                currentApprovalWorkflow,
+                personalDetailsByEmail: {},
+                shouldUseApprovalWorkflowRules: false,
+            });
+            await waitForBatchedUpdates();
+
+            // Then the final approver from the HR settings follows them, not employee1's own route
+            const approvalWorkflow = await getApprovalWorkflowState();
+            expect(approvalWorkflow?.approvers.map((approver) => approver?.email)).toEqual([employee1Email, finalApproverEmail]);
+        });
+
+        it('sends the manual flag for a moved member and leaves the default approver and approval mode alone', async () => {
+            // Given employee3 synced to employee2, on the default workflow of a Merge HR manager-mode workspace
+            const policy = buildMergeHRManagerPolicy({
+                [ownerEmail]: {email: ownerEmail, role: 'admin', submitsTo: ownerEmail},
+                [employee1Email]: {email: employee1Email, role: 'user', submitsTo: ownerEmail, forwardsTo: ownerEmail},
+                [employee2Email]: {email: employee2Email, role: 'user', submitsTo: ownerEmail, forwardsTo: ownerEmail},
+                [employee3Email]: {email: employee3Email, role: 'user', submitsTo: employee2Email},
+            });
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
+
+            // When the admin moves employee3 to employee1 on a card that also counts as the default one
+            updateApprovalWorkflow(
+                {
+                    members: [{email: employee3Email, displayName: employee3Email}],
+                    approvers: [
+                        {email: employee1Email, displayName: employee1Email},
+                        {email: finalApproverEmail, displayName: finalApproverEmail},
+                    ],
+                    isDefault: true,
+                },
+                [],
+                [],
+                policy,
+            );
+            await waitForBatchedUpdates();
+
+            // Then employee3 is sent as manual, no default approver change goes out, and the HR sync's approval mode stays
+            const sentEmployees = getSentEmployees(WRITE_COMMANDS.UPDATE_WORKSPACE_APPROVAL);
+            expect(sentEmployees).toEqual(expect.arrayContaining([expect.objectContaining({email: employee3Email, submitsTo: employee1Email, isApproverManual: true})]));
+            const requestBody = getFetchMockCalls(WRITE_COMMANDS.UPDATE_WORKSPACE_APPROVAL).at(0)?.[1]?.body;
+            expect(requestBody instanceof FormData ? requestBody.get('defaultApprover') : null).toBeNull();
+            const updatedPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`);
+            expect(updatedPolicy?.approvalMode).toBe(CONST.POLICY.APPROVAL_MODE.ADVANCED);
+            expect(updatedPolicy?.employeeList?.[employee3Email]).toMatchObject({isApproverManual: true, hrApprover: employee2Email});
+        });
+
+        it('creates a default workflow without changing the default approver and marks its members manual', async () => {
+            // Given employee3 synced to employee2 in a Merge HR manager-mode workspace
+            const policy = buildMergeHRManagerPolicy({
+                [ownerEmail]: {email: ownerEmail, role: 'admin', submitsTo: ownerEmail},
+                [employee1Email]: {email: employee1Email, role: 'user', submitsTo: ownerEmail, forwardsTo: ownerEmail},
+                [employee3Email]: {email: employee3Email, role: 'user', submitsTo: employee2Email},
+            });
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
+
+            // When the admin creates a default workflow that routes employee3 to employee1
+            createApprovalWorkflow({
+                approvalWorkflow: {
+                    members: [{email: employee3Email, displayName: employee3Email}],
+                    approvers: [
+                        {email: employee1Email, displayName: employee1Email},
+                        {email: finalApproverEmail, displayName: finalApproverEmail},
+                    ],
+                    isDefault: true,
+                },
+                policy,
+                addExpenseApprovalsTaskReport: undefined,
+            });
+            await waitForBatchedUpdates();
+
+            // Then the policy's default approver stays with the HR sync, and employee3 no longer follows it
+            const requestBody = getFetchMockCalls(WRITE_COMMANDS.CREATE_WORKSPACE_APPROVAL).at(0)?.[1]?.body;
+            expect(requestBody instanceof FormData ? requestBody.get('defaultApprover') : null).toBeNull();
+            expect(getSentEmployees(WRITE_COMMANDS.CREATE_WORKSPACE_APPROVAL)).toEqual(
+                expect.arrayContaining([expect.objectContaining({email: employee3Email, submitsTo: employee1Email, isApproverManual: true, hrApprover: employee2Email})]),
+            );
+        });
+
+        it('marks the members of a removed workflow manual so the sync does not move them back', async () => {
+            // Given employee3, synced to employee2, on a workflow the admin built
+            const policy = buildMergeHRManagerPolicy({
+                [ownerEmail]: {email: ownerEmail, role: 'admin', submitsTo: ownerEmail},
+                [employee1Email]: {email: employee1Email, role: 'user', submitsTo: employee4Email},
+                [employee3Email]: {email: employee3Email, role: 'user', submitsTo: employee2Email},
+            });
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
+
+            // When the admin removes the workflow
+            removeApprovalWorkflow(
+                {
+                    members: [{email: employee3Email, displayName: employee3Email}],
+                    approvers: [
+                        {email: employee2Email, displayName: employee2Email},
+                        {email: finalApproverEmail, displayName: finalApproverEmail},
+                    ],
+                    isDefault: false,
+                },
+                policy,
+            );
+            await waitForBatchedUpdates();
+
+            // Then employee3 falls back to the HR final approver and keeps the approver the sync last set, for switching back later
+            expect(getSentEmployees(WRITE_COMMANDS.REMOVE_WORKSPACE_APPROVAL)).toEqual(
+                expect.arrayContaining([expect.objectContaining({email: employee3Email, submitsTo: '', isApproverManual: true, hrApprover: employee2Email})]),
+            );
+            const updatedEmployee = (await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`))?.employeeList?.[employee3Email];
+            expect(updatedEmployee).toMatchObject({submitsTo: finalApproverEmail, isApproverManual: true, hrApprover: employee2Email});
+        });
+
+        it('sends a manual member back to their HR approver and clears the flag', async () => {
+            // Given employee3, moved by hand from employee2 to employee1
+            const policy = buildMergeHRManagerPolicy({
+                [ownerEmail]: {email: ownerEmail, role: 'admin', submitsTo: ownerEmail},
+                [employee1Email]: {email: employee1Email, role: 'user', submitsTo: ownerEmail},
+                [employee2Email]: {email: employee2Email, role: 'user', submitsTo: ownerEmail},
+                [employee3Email]: {email: employee3Email, role: 'user', submitsTo: employee1Email, isApproverManual: true, hrApprover: employee2Email},
+            });
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
+
+            // When the admin switches them back to their HR manager
+            resetMemberApproverToHR(policy, employee3Email);
+            await waitForBatchedUpdates();
+
+            // Then they submit to employee2 again, the request clears the flag, and Onyx drops both keys
+            expect(getSentEmployees(WRITE_COMMANDS.UPDATE_WORKSPACE_APPROVAL)).toEqual([{email: employee3Email, submitsTo: employee2Email, isApproverManual: false}]);
+            const updatedEmployee = (await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`))?.employeeList?.[employee3Email];
+            expect(updatedEmployee?.submitsTo).toBe(employee2Email);
+            expect(updatedEmployee?.isApproverManual).toBeUndefined();
+            expect(updatedEmployee?.hrApprover).toBeUndefined();
+        });
+
+        it('sends a manual member to the HR final approver when their HR approver left the workspace', async () => {
+            // Given employee3, whose HR manager is no longer a workspace member
+            const policy = buildMergeHRManagerPolicy({
+                [ownerEmail]: {email: ownerEmail, role: 'admin', submitsTo: ownerEmail},
+                [employee1Email]: {email: employee1Email, role: 'user', submitsTo: ownerEmail},
+                [employee3Email]: {email: employee3Email, role: 'user', submitsTo: employee1Email, isApproverManual: true, hrApprover: employee4Email},
+            });
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
+
+            // When the admin switches them back to their HR manager
+            resetMemberApproverToHR(policy, employee3Email);
+            await waitForBatchedUpdates();
+
+            // Then they submit to the final approver, where the sync sends members without a manager
+            expect(getSentEmployees(WRITE_COMMANDS.UPDATE_WORKSPACE_APPROVAL)).toEqual([{email: employee3Email, submitsTo: finalApproverEmail, isApproverManual: false}]);
         });
     });
 });

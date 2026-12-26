@@ -3902,6 +3902,12 @@ ${amount} για ${merchant} - ${date}`,
         ifReportIsOver: ({amount}: {amount: string}) => `Αν η αναφορά υπερβαίνει τα ${amount}`,
         finalApprover: 'Τελικός εγκρίνων',
         approvalForkTooltip: 'Υπάρχει πρόβλημα με αυτήν τη ροή εργασίας. Κάντε κλικ για προβολή.',
+        manualApprover: 'Χειροκίνητα',
+        manualApproverTooltip: ({memberName, provider}: {memberName: string; provider: string}) =>
+            `Ορίστηκε χειροκίνητα. Το ${provider} δεν θα ενημερώνει τον εγκρίνοντα του/της ${memberName}.`,
+        manualApproverHelp: ({provider}: {provider: string}) => `Ορίστηκε χειροκίνητα, οπότε το ${provider} δεν θα τον ενημερώνει.`,
+        useProviderManager: ({provider, managerName}: {provider: string; managerName?: string}) =>
+            managerName ? `Χρήση διαχειριστή από ${provider} (${managerName})` : `Χρήση διαχειριστή από ${provider}`,
         manager: 'Διαχειριστής',
         makeOrTrackPaymentsTitle: 'Πληρωμές',
         makeOrTrackPaymentsDescription: 'Προσθέστε ένα εξουσιοδοτημένο πρόσωπο πληρωμής για πληρωμές που γίνονται στο Expensify ή παρακολουθήστε πληρωμές που έγιναν αλλού.',
@@ -4038,6 +4044,16 @@ ${amount} για ${merchant} - ${date}`,
         title: 'Επεξεργασία ροής έγκρισης',
         deleteTitle: 'Διαγραφή ροής έγκρισης',
         deletePrompt: 'Είστε βέβαιοι ότι θέλετε να διαγράψετε αυτή τη ροή έγκρισης; Όλα τα μέλη θα ακολουθούν στη συνέχεια την προεπιλεγμένη ροή.',
+        stopSyncingApproverTitle: 'Διακοπή συγχρονισμού αυτού του εγκρίνοντα;',
+        stopSyncingApproverPrompt: ({memberName, provider}: {memberName: string; provider: string}) =>
+            `Το ${provider} δεν θα ενημερώνει πλέον τον εγκρίνοντα του/της ${memberName}. Μπορείτε να επιστρέψετε στον διαχειριστή από ${provider} οποιαδήποτε στιγμή.`,
+        stopSyncingApproversTitle: 'Διακοπή συγχρονισμού αυτών των εγκρινόντων;',
+        stopSyncingApproversPrompt: ({provider}: {provider: string}) => ({
+            one: () => `Το ${provider} δεν θα ενημερώνει πλέον τον εγκρίνοντα αυτού του μέλους. Μπορείτε να το επαναφέρετε στον διαχειριστή του από ${provider} οποιαδήποτε στιγμή.`,
+            other: (count: number) =>
+                `Το ${provider} δεν θα ενημερώνει πλέον τον εγκρίνοντα αυτών των ${count} μελών. Μπορείτε να επαναφέρετε το καθένα στον διαχειριστή του από ${provider} οποιαδήποτε στιγμή.`,
+        }),
+        changeApprover: 'Αλλαγή εγκρίνοντα',
         hiddenRoutesTitle: 'Ορισμένες αναφορές θα δρομολογηθούν διαφορετικά',
         hiddenRoutesPrompt:
             'Αυτή η ροή εργασίας έχει ρυθμιστεί με εγκριτές που στέλνουν ορισμένες αναφορές σε άλλους εγκριτές, ανάλογα με το συνολικό ποσό της αναφοράς. Αν την αποθηκεύσετε, θα διατηρηθούν μόνο οι εγκριτές που εμφανίζονται εδώ, επομένως κάθε αναφορά θα περνάει από αυτούς.',

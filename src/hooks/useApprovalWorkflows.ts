@@ -102,7 +102,7 @@ type UseApprovalWorkflowsResult = {
 function useApprovalWorkflows(policy: OnyxEntry<Policy>): UseApprovalWorkflowsResult {
     const policyID = policy?.id;
     const {localeCompare} = useLocalize();
-    const shouldUseRules = useShouldUseApprovalWorkflowRules();
+    const shouldUseRules = useShouldUseApprovalWorkflowRules(policy);
     const {login: currentUserLogin = ''} = useCurrentUserPersonalDetails();
     const {rulesCollection, approvalWorkflowRules} = usePolicyApprovalWorkflowRules(policyID);
     const [hasLoadedMembers = false] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_MEMBERS_LOADING_STATE}${getNonEmptyStringOnyxID(policyID)}`, {

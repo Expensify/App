@@ -3916,6 +3916,11 @@ ${amount} pour ${merchant} - ${date}`,
         ifReportIsOver: ({amount}: {amount: string}) => `Si la note de frais dépasse ${amount}`,
         finalApprover: 'Approbateur final',
         approvalForkTooltip: 'Il y a un problème avec ce flux de travail. Cliquez pour afficher.',
+        manualApprover: 'Manuel',
+        manualApproverTooltip: ({memberName, provider}: {memberName: string; provider: string}) => `Défini manuellement. ${provider} ne mettra pas à jour l’approbateur de ${memberName}.`,
+        manualApproverHelp: ({provider}: {provider: string}) => `Défini manuellement, ${provider} ne le mettra donc pas à jour.`,
+        useProviderManager: ({provider, managerName}: {provider: string; managerName?: string}) =>
+            managerName ? `Utiliser le manager de ${provider} (${managerName})` : `Utiliser le manager de ${provider}`,
         manager: 'Manager',
         submitFrequency: 'Fréquence de soumission',
         submitOn: 'Soumettre le',
@@ -4000,6 +4005,16 @@ ${amount} pour ${merchant} - ${date}`,
         title: 'Modifier le workflow d’approbation',
         deleteTitle: 'Supprimer le workflow d’approbation',
         deletePrompt: 'Voulez-vous vraiment supprimer ce workflow d’approbation ? Tous les membres suivront ensuite le workflow par défaut.',
+        stopSyncingApproverTitle: 'Arrêter la synchronisation de cet approbateur ?',
+        stopSyncingApproverPrompt: ({memberName, provider}: {memberName: string; provider: string}) =>
+            `${provider} ne mettra plus à jour l’approbateur de ${memberName}. Vous pouvez revenir à son manager de ${provider} à tout moment.`,
+        stopSyncingApproversTitle: 'Arrêter la synchronisation de ces approbateurs ?',
+        stopSyncingApproversPrompt: ({provider}: {provider: string}) => ({
+            one: () => `${provider} ne mettra plus à jour l’approbateur de ce membre. Vous pouvez le rattacher à nouveau à son manager de ${provider} à tout moment.`,
+            other: (count: number) =>
+                `${provider} ne mettra plus à jour l’approbateur de ces ${count} membres. Vous pouvez rattacher chacun d’eux à son manager de ${provider} à tout moment.`,
+        }),
+        changeApprover: 'Changer d’approbateur',
         hiddenRoutesTitle: 'Certaines notes de frais seront acheminées différemment',
         hiddenRoutesPrompt:
             'Ce flux de travail a été configuré avec des approbateurs qui envoient certaines notes de frais à d’autres approbateurs, en fonction du total de la note de frais. L’enregistrer conserve uniquement les approbateurs affichés ici, de sorte que chaque note de frais passera par eux.',

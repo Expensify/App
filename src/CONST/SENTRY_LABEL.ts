@@ -2091,6 +2091,7 @@ const SENTRY_LABEL = {
             CHANGE_OFFICE_LOCATION_CONFIRM: 'WorkspaceMembers-ChangeOfficeLocationConfirm',
             CHANGE_WORK_ARRANGEMENT_CONFIRM: 'WorkspaceMembers-ChangeWorkArrangementConfirm',
             DETAILS_APPROVER: 'WorkspaceMemberDetails-Approver',
+            DETAILS_USE_HR_MANAGER: 'WorkspaceMemberDetails-UseHRManager',
             DETAILS_CARD_ROW: {
                 EXPENSIFY_CARD: 'WorkspaceMemberDetails-CardRow-ExpensifyCard',
                 COMPANY_CARD: 'WorkspaceMemberDetails-CardRow-CompanyCard',

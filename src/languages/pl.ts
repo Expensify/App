@@ -3983,6 +3983,12 @@ ${amount} dla ${merchant} - ${date}`,
         ifReportIsOver: ({amount}: {amount: string}) => `Jeśli raport przekracza ${amount}`,
         finalApprover: 'Ostateczny akceptujący',
         approvalForkTooltip: 'W tym przepływie pracy wystąpił problem. Kliknij, aby wyświetlić.',
+        manualApprover: 'Ręcznie',
+        manualApproverTooltip: ({memberName, provider}: {memberName: string; provider: string}) =>
+            `Ustawiono ręcznie. ${provider} nie będzie aktualizować osoby zatwierdzającej dla ${memberName}.`,
+        manualApproverHelp: ({provider}: {provider: string}) => `Ustawiono ręcznie, więc ${provider} nie będzie jej aktualizować.`,
+        useProviderManager: ({provider, managerName}: {provider: string; managerName?: string}) =>
+            managerName ? `Użyj menedżera z ${provider} (${managerName})` : `Użyj menedżera z ${provider}`,
         manager: 'Menedżer',
         submitFrequency: 'Częstotliwość przesyłania',
         submitOn: 'Wyślij dnia',
@@ -4065,6 +4071,20 @@ ${amount} dla ${merchant} - ${date}`,
         title: 'Edytuj proces zatwierdzania',
         deleteTitle: 'Usuń proces zatwierdzania',
         deletePrompt: 'Czy na pewno chcesz usunąć ten proces zatwierdzania? Wszyscy członkowie będą następnie korzystać z domyślnego procesu.',
+        stopSyncingApproverTitle: 'Zatrzymać synchronizację tej osoby zatwierdzającej?',
+        stopSyncingApproverPrompt: ({memberName, provider}: {memberName: string; provider: string}) =>
+            `${provider} nie będzie już aktualizować osoby zatwierdzającej dla ${memberName}. W każdej chwili możesz wrócić do menedżera z ${provider}.`,
+        stopSyncingApproversTitle: 'Zatrzymać synchronizację tych osób zatwierdzających?',
+        stopSyncingApproversPrompt: ({provider}: {provider: string}) => ({
+            one: () => `${provider} nie będzie już aktualizować osoby zatwierdzającej dla tego członka. W każdej chwili możesz przywrócić jego menedżera z ${provider}.`,
+            few: (count: number) =>
+                `${provider} nie będzie już aktualizować osoby zatwierdzającej dla tych ${count} członków. W każdej chwili możesz przywrócić każdemu z nich menedżera z ${provider}.`,
+            many: (count: number) =>
+                `${provider} nie będzie już aktualizować osoby zatwierdzającej dla tych ${count} członków. W każdej chwili możesz przywrócić każdemu z nich menedżera z ${provider}.`,
+            other: (count: number) =>
+                `${provider} nie będzie już aktualizować osoby zatwierdzającej dla tych ${count} członka. W każdej chwili możesz przywrócić każdemu z nich menedżera z ${provider}.`,
+        }),
+        changeApprover: 'Zmień osobę zatwierdzającą',
         hiddenRoutesTitle: 'Niektóre raporty będą kierowane inaczej',
         hiddenRoutesPrompt:
             'Ten przepływ zatwierdzania został skonfigurowany z osobami zatwierdzającymi, które w zależności od łącznej kwoty raportu przekazują część raportów dalej, do innych zatwierdzających. Zapisanie go spowoduje zachowanie tylko zatwierdzających pokazanych tutaj, więc każdy raport będzie przechodził wyłącznie przez nich.',

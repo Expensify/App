@@ -30,7 +30,15 @@ import {Str} from 'expensify-common';
 import type {ApprovalWorkflowRulesDiff} from './RuleUtils';
 
 import {canUseMismatchedCurrencyBankAccount, isBankAccountPartiallySetup} from './BankAccountUtils';
-import {getConnectedHRProvider, getHRAdvancedModeFinalApprover, getHRFinalApprover, isAnyHRConnected, isHRAdvancedMode, isAnyHRReadOnlyWorkflowMode} from './merge/HRUtils';
+import {
+    getConnectedHRProvider,
+    getHRAdvancedModeFinalApprover,
+    getHRFinalApprover,
+    isAnyHRConnected,
+    isAnyHRReadOnlyWorkflowMode,
+    isHRAdvancedMode,
+    isMergeHRManagerMode,
+} from './merge/HRUtils';
 import {getConnectedATSProvider, isAnyRecruitingReadOnlyWorkflowMode} from './merge/RecruitingUtils';
 import {doesNetSuiteSetApprovers} from './NetSuiteUtils';
 import {rand64} from './NumberUtils';
@@ -110,8 +118,18 @@ function getApprovalWorkflowSource(policy: OnyxEntry<Policy>, policyID: string |
     return undefined;
 }
 
-function isApprovalWorkflowLockedByIntegration(policy: OnyxEntry<Policy>, hasPolicyApprovalWorkflowRules: boolean): boolean {
+/** Whether an integration owns the workspace's approval workflows, so they can't be imported from a file */
+function isApprovalWorkflowImportLockedByIntegration(policy: OnyxEntry<Policy>, hasPolicyApprovalWorkflowRules: boolean): boolean {
     return isAnyHRReadOnlyWorkflowMode(policy) || isAnyRecruitingReadOnlyWorkflowMode(policy) || doesNetSuiteOwnApprovalWorkflow(policy, hasPolicyApprovalWorkflowRules);
+}
+
+/**
+ * Whether an integration owns the workspace's approval workflows, so admins can't edit them. Merge HR in manager mode
+ * leaves them editable: each member an admin moves stops following their HR manager, and the rest keep syncing.
+ */
+function isApprovalWorkflowLockedByIntegration(policy: OnyxEntry<Policy>, hasPolicyApprovalWorkflowRules: boolean): boolean {
+    const isLockedByHR = isAnyHRReadOnlyWorkflowMode(policy) && !isMergeHRManagerMode(policy);
+    return isLockedByHR || isAnyRecruitingReadOnlyWorkflowMode(policy) || doesNetSuiteOwnApprovalWorkflow(policy, hasPolicyApprovalWorkflowRules);
 }
 
 type GetApproversParams = {
@@ -747,6 +765,7 @@ function buildMemberFromEmployee(employee: PolicyEmployee, personalDetailsByEmai
         avatar: personalDetailsByEmail[email]?.avatar,
         displayName: personalDetailsByEmail[email]?.displayName ?? email,
         pendingFields: employee.pendingFields,
+        ...(employee.isApproverManual ? {isApproverManual: true} : {}),
     };
 }
 
@@ -1001,6 +1020,19 @@ function getFirstApproverByMemberEmail(approvalWorkflows: ApprovalWorkflow[]): R
     return firstApproverByMemberEmail;
 }
 
+/** The members whose approver a workflow save changes: the members who now submit to someone else, and the ones it moves out */
+function getMembersWithChangedApprover(
+    approvalWorkflow: {
+        members: Member[];
+        approvers: Array<Approver | undefined>;
+    },
+    membersToRemove: Member[],
+    employeeList: PolicyEmployeeList | undefined,
+): Member[] {
+    const firstApproverEmail = approvalWorkflow.approvers.at(0)?.email;
+    return [...approvalWorkflow.members.filter(({email}) => employeeList?.[email]?.submitsTo !== firstApproverEmail), ...membersToRemove];
+}
+
 /** Whether any approval workflow in the workspace has more than one approver */
 function hasMultiLevelApprovalWorkflow(approvalWorkflows: ApprovalWorkflow[]): boolean {
     return approvalWorkflows.some((workflow) => workflow.approvers.length > 1);
@@ -1041,6 +1073,12 @@ type ConvertApprovalWorkflowToPolicyEmployeesParams = {
      * The email of the default approver
      */
     defaultApprover?: string;
+
+    /**
+     * Mark each member whose approver this save changes as manual, so an HR integration that syncs approvers from
+     * manager relations stops updating it. See `PolicyEmployee.isApproverManual`.
+     */
+    shouldMarkApproverManual?: boolean;
 };
 
 type UpdateWorkflowDataOnApproverRemovalParams = {
@@ -1084,8 +1122,21 @@ function convertApprovalWorkflowToPolicyEmployees({
     approversToRemove,
     type,
     defaultApprover,
+    shouldMarkApproverManual = false,
 }: ConvertApprovalWorkflowToPolicyEmployeesParams): PolicyEmployeeList {
     const updatedEmployeeList: PolicyEmployeeList = {};
+
+    // The approver the sync would set is the member's last synced one, so it is kept from the first manual change on
+    const getManualApproverFields = (email: string): Pick<PolicyEmployee, 'isApproverManual' | 'hrApprover'> => {
+        if (!shouldMarkApproverManual) {
+            return {};
+        }
+        const previousEmployee = previousEmployeeList[email];
+        return {
+            isApproverManual: true,
+            hrApprover: previousEmployee?.isApproverManual ? (previousEmployee.hrApprover ?? '') : (previousEmployee?.submitsTo ?? ''),
+        };
+    };
     const firstApprover = approvalWorkflow.approvers.at(0);
 
     if (!firstApprover) {
@@ -1156,6 +1207,7 @@ function convertApprovalWorkflowToPolicyEmployees({
         updatedEmployeeList[email] = {
             ...(updatedEmployeeList[email] ? updatedEmployeeList[email] : {email}),
             submitsTo,
+            ...getManualApproverFields(email),
             pendingAction,
             pendingFields: {
                 submitsTo: pendingAction,
@@ -1171,6 +1223,7 @@ function convertApprovalWorkflowToPolicyEmployees({
             updatedEmployeeList[email] = {
                 ...(existing ?? {email}),
                 submitsTo: defaultApprover,
+                ...getManualApproverFields(email),
                 pendingAction,
                 pendingFields: {...existing?.pendingFields, submitsTo: pendingAction},
             };
@@ -3053,6 +3106,7 @@ export {
     groupApprovalWorkflowRulesBySubmitter,
     getWorkflowMemberEmails,
     getMembersApprovalWorkflowRuleEntries,
+    getMembersWithChangedApprover,
     hasApprovalWorkflowRules,
     hasApprovalWorkflowWithNonMemberApprover,
     hasMultiLevelApprovalWorkflow,
@@ -3063,6 +3117,7 @@ export {
     hasRuleBasedDefaultWorkflow,
     includesEveryWorkspaceMember,
     getEligibleApprovalWorkflowEmployees,
+    isApprovalWorkflowImportLockedByIntegration,
     isApprovalWorkflowLockedByIntegration,
     getEligibleExistingBusinessBankAccounts,
     getOpenConnectedToPolicyBusinessBankAccounts,
