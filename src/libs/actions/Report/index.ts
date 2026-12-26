@@ -104,7 +104,6 @@ import {addSMSDomainIfPhoneNumber} from '@libs/PhoneNumber';
 import {isMapOrGPSRequired} from '@libs/PolicyDistanceRatesUtils';
 import {
     getDefaultApprover,
-    hasDependentTags,
     isGroupPolicy,
     getMemberAccountIDsForWorkspace,
     getReimbursementChoice,
@@ -128,8 +127,6 @@ import {
     buildOptimisticChangeFieldAction,
     buildOptimisticChangePolicyReportAction,
     buildOptimisticChatReport,
-    buildOptimisticConciergeAutoSelectDistanceRateReportAction,
-    buildOptimisticModifiedExpenseReportAction,
     buildOptimisticCreatedReportAction,
     buildOptimisticEmptyReport,
     buildOptimisticExportIntegrationAction,
@@ -201,12 +198,8 @@ import {buildOptimisticSnapshotData, getCurrentSearchQueryJSON} from '@libs/Sear
 import playSound, {SOUNDS} from '@libs/Sound';
 import {startSendMessagePhase} from '@libs/telemetry/sendMessageSpans';
 import {
-    getAmount,
     getCurrency,
-    getConvertedAmount,
     getNegatedAmountTransaction,
-    getReimbursable,
-    hasValidModifiedAmount,
     isOnHold,
     isManualDistanceRequest,
     isOdometerDistanceRequest,
@@ -307,6 +300,14 @@ import Onyx from 'react-native-onyx';
 
 import {clearDeferredAttachmentEdit, deferAttachmentEdit, startDeferredAttachmentEditReplays} from './DeferredAttachmentEdits';
 import deleteReport from './DeleteReport';
+import type {ChangePolicyExpenseData, MoveIOUReportExpenseData} from './PolicyChange';
+import {
+    buildDistanceRatePolicyChangeData,
+    getPolicyChangeReportTotals,
+    getPolicyChangeReportTotalsOnyxValues,
+    getReportTotalsRollbackValue,
+    hasPolicyChangePriceChanged,
+} from './PolicyChange';
 import {notifyNewAction} from './reportActionSubscribers';
 
 type Video = Dimensions & {
@@ -9203,373 +9204,6 @@ function navigateToTrainingModal(isChangePolicyTrainingModalDismissed: boolean) 
     }
 
     Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.CHANGE_POLICY_EDUCATIONAL.path), {waitForTransition: true});
-}
-
-type ChangePolicyExpenseData = {
-    sourcePolicy: OnyxEntry<Policy>;
-    policies: OnyxCollection<Policy>;
-    policyCategories: OnyxEntry<PolicyCategories>;
-    policyTagList: OnyxEntry<PolicyTagLists>;
-    transactionViolations: OnyxCollection<TransactionViolations>;
-    reportActions: OnyxEntry<ReportActions>;
-    getCurrencySymbol: CurrencyListActionsContextType['getCurrencySymbol'];
-    isVendorMatchingBetaEnabled: boolean;
-};
-
-/** Data for repricing and violations when an IOU report moves to a workspace. `reportActions` holds the IOU report's actions. */
-type MoveIOUReportExpenseData = Omit<ChangePolicyExpenseData, 'sourcePolicy' | 'policies'> & {
-    getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
-};
-
-type DistanceRateThreadData = Pick<TransactionThreadInfo, 'modifiedExpenseReportActionID' | 'transactionThreadReportID' | 'transactionThreadCreatedReportActionID'>;
-
-/** Whether moving an expense to another workspace changed its price, given both in expense report amounts. */
-function hasPolicyChangePriceChanged(originalTransaction: Transaction, updatedTransaction: Transaction): boolean {
-    return getAmount(originalTransaction, true) !== getAmount(updatedTransaction, true) || getCurrency(originalTransaction) !== getCurrency(updatedTransaction);
-}
-
-type ReportTotals = Pick<Report, 'total' | 'unheldTotal' | 'reimbursableTotal' | 'nonReimbursableTotal' | 'unheldReimbursableTotal' | 'unheldNonReimbursableTotal'>;
-
-/** Adds a signed amount to each report total that counts the transaction. Totals that aren't cached stay unknown. */
-function addTransactionAmountToReportTotals(totals: ReportTotals, transaction: Transaction, amount: number): ReportTotals {
-    const isUnheld = !isOnHold(transaction);
-    const isReimbursable = getReimbursable(transaction);
-    const add = (value: number | undefined, isCounted: boolean) => (value !== undefined && isCounted ? value + amount : value);
-    return {
-        total: add(totals.total, true),
-        unheldTotal: add(totals.unheldTotal, isUnheld),
-        reimbursableTotal: add(totals.reimbursableTotal, isReimbursable),
-        unheldReimbursableTotal: add(totals.unheldReimbursableTotal, isReimbursable && isUnheld),
-        nonReimbursableTotal: add(totals.nonReimbursableTotal, !isReimbursable),
-        unheldNonReimbursableTotal: add(totals.unheldNonReimbursableTotal, !isReimbursable && isUnheld),
-    };
-}
-
-/**
- * Calculates a report's totals after its expenses move to a workspace in another currency or get repriced.
- * The original and updated transactions must be in the same order and use expense report amounts.
- */
-function getPolicyChangeReportTotals({
-    report,
-    originalTransactions,
-    updatedTransactions,
-    sourceCurrency,
-    destinationCurrency,
-    isEveryTransactionLoaded = true,
-}: {
-    report: ReportTotals;
-    originalTransactions: Transaction[];
-    updatedTransactions: Transaction[];
-    sourceCurrency: string | undefined;
-    destinationCurrency: string;
-    /** Whether the transactions are all of the report's, so its totals can be rebuilt from them */
-    isEveryTransactionLoaded?: boolean;
-}): ReportTotals {
-    const isReportCurrencyUnchanged = sourceCurrency === destinationCurrency;
-    const getReportCurrencyAmount = (transaction: Transaction, canUseConversion: boolean): number | undefined => {
-        if (getCurrency(transaction) === destinationCurrency) {
-            if (transaction.amount == null && !hasValidModifiedAmount(transaction)) {
-                return undefined;
-            }
-            return getAmount(transaction, true);
-        }
-        return canUseConversion && transaction.convertedAmount != null ? getConvertedAmount(transaction, true) : undefined;
-    };
-    const hasUnvaluedTransaction = updatedTransactions.some((transaction, index) => {
-        const originalTransaction = originalTransactions[index];
-        const isPriceUnchanged = !hasPolicyChangePriceChanged(originalTransaction, transaction);
-        return getReportCurrencyAmount(transaction, isReportCurrencyUnchanged && isPriceUnchanged) === undefined;
-    });
-    // Unknown FX may already be included in cached totals, or excluded for an expense added offline, and expenses that aren't loaded are only in cached totals.
-    // Apply only known differences to that baseline and leave absent subtotals unknown.
-    const shouldAdjustCachedTotals = isReportCurrencyUnchanged && (hasUnvaluedTransaction || !isEveryTransactionLoaded);
-    let newTotals: ReportTotals = shouldAdjustCachedTotals
-        ? {
-              total: report.total,
-              unheldTotal: report.unheldTotal,
-              nonReimbursableTotal: report.nonReimbursableTotal,
-              unheldNonReimbursableTotal: report.unheldNonReimbursableTotal,
-              reimbursableTotal: report.reimbursableTotal,
-              unheldReimbursableTotal: report.unheldReimbursableTotal,
-          }
-        : {total: 0, unheldTotal: 0, nonReimbursableTotal: 0, unheldNonReimbursableTotal: 0, reimbursableTotal: 0, unheldReimbursableTotal: 0};
-
-    for (const [index, transaction] of updatedTransactions.entries()) {
-        const originalTransaction = originalTransactions[index];
-        const isPriceUnchanged = !hasPolicyChangePriceChanged(originalTransaction, transaction);
-        const updatedAmount = getReportCurrencyAmount(transaction, isReportCurrencyUnchanged && isPriceUnchanged);
-        let transactionAmount = updatedAmount;
-        if (shouldAdjustCachedTotals) {
-            if (isPriceUnchanged) {
-                continue;
-            }
-            const originalAmount = getReportCurrencyAmount(originalTransaction, true);
-            if (originalAmount === undefined || updatedAmount === undefined) {
-                continue;
-            }
-            transactionAmount = updatedAmount - originalAmount;
-        }
-        if (transactionAmount === undefined) {
-            continue;
-        }
-
-        // Keep the signed hold and reimbursement subtotals in step with the same contribution or delta.
-        newTotals = addTransactionAmountToReportTotals(newTotals, transaction, -transactionAmount);
-    }
-    return newTotals;
-}
-
-/**
- * Restores a report's currency and totals, clearing any subtotal it didn't have. The total stops being pending,
- * since a pending marker from an earlier queued change would otherwise come back with nothing left to clear it.
- */
-function getReportTotalsRollbackValue(report: Report) {
-    return {
-        currency: report.currency ?? null,
-        total: report.total ?? null,
-        unheldTotal: report.unheldTotal ?? null,
-        nonReimbursableTotal: report.nonReimbursableTotal ?? null,
-        unheldNonReimbursableTotal: report.unheldNonReimbursableTotal ?? null,
-        reimbursableTotal: report.reimbursableTotal ?? null,
-        unheldReimbursableTotal: report.unheldReimbursableTotal ?? null,
-        pendingFields: {...report.pendingFields, total: null},
-    };
-}
-
-/** Builds the report updates for totals a policy change recalculates. The totals stay pending until the server sends its own. */
-function getPolicyChangeReportTotalsOnyxValues(originalReport: Report, currency: string, totals: ReportTotals) {
-    return {
-        optimisticValue: {currency, ...totals, pendingFields: {...originalReport.pendingFields, total: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}},
-        successValue: {pendingFields: {total: null}},
-        failureValue: getReportTotalsRollbackValue(originalReport),
-    };
-}
-
-/**
- * Builds the distance rate, violation and Concierge updates made when a report's expenses move to another workspace.
- * The transactions must already use expense report amounts.
- */
-function buildDistanceRatePolicyChangeData({
-    report,
-    policy,
-    transactions,
-    shouldMigrateDistanceRates,
-    movedReportActionCreated,
-    currentUserAccountID,
-    ownerLogin,
-    rules,
-    getCurrencyDecimals,
-    sourcePolicy,
-    policies,
-    policyCategories,
-    policyTagList,
-    transactionViolations,
-    reportActions,
-    getCurrencySymbol,
-    isVendorMatchingBetaEnabled,
-}: {
-    report: Report;
-    policy: Policy;
-    transactions: Transaction[];
-    shouldMigrateDistanceRates: boolean;
-    movedReportActionCreated: string;
-    currentUserAccountID: number;
-    ownerLogin: string | undefined;
-    rules: OnyxCollection<Rule>;
-    getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
-} & ChangePolicyExpenseData) {
-    const optimisticData: Array<
-        OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS | typeof ONYXKEYS.COLLECTION.TRANSACTION | typeof ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS>
-    > = [];
-    const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS | typeof ONYXKEYS.COLLECTION.TRANSACTION>> = [];
-    const failureData: Array<
-        OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS | typeof ONYXKEYS.COLLECTION.TRANSACTION | typeof ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS>
-    > = [];
-    const reportID = report.reportID;
-    const isDestinationGroupPolicy = isGroupPolicy(policy);
-    // Keep the expense explanation before the move so the combined single-expense timeline does not reorder after sync.
-    const modifiedExpenseActionCreated = DateUtils.subtractMillisecondsFromDateTime(movedReportActionCreated, 1);
-    const distanceRateUpdatedActionCreated = DateUtils.addMillisecondsFromDateTime(movedReportActionCreated, 1);
-    const transactionIDToReportActionAndThreadData: Record<string, DistanceRateThreadData> = {};
-    const iouActionsByTransactionID = ReportActionsUtils.getIOUActionsByTransactionID(reportActions, true);
-    const policyHasDependentTags = hasDependentTags(policy, policyTagList);
-    const enabledTagsByListName = isDestinationGroupPolicy && transactions.length > 0 ? ViolationsUtils.getEnabledTagsByListName(policyTagList, policyHasDependentTags) : undefined;
-    let hasFallbackDistanceRate = false;
-    let hasRepricedTransaction = false;
-    const updatedTransactions = transactions.map((transaction) => {
-        const {updatedTransaction, repricedTransaction, isFallback, isRepriced, commuterExclusionUpdate} = shouldMigrateDistanceRates
-            ? getDistanceTransactionForPolicyChange({transaction, policy, sourcePolicy, policies, rules, isExpenseReport: true, getCurrencySymbol, getCurrencyDecimals})
-            : {updatedTransaction: transaction, isFallback: false, isRepriced: false, repricedTransaction: undefined, commuterExclusionUpdate: {}};
-        hasFallbackDistanceRate ||= isFallback;
-        hasRepricedTransaction ||= !!repricedTransaction;
-        if (updatedTransaction !== transaction) {
-            optimisticData.push({
-                onyxMethod: Onyx.METHOD.MERGE,
-                key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`,
-                value: {
-                    comment: {customUnit: {...updatedTransaction.comment?.customUnit, ...commuterExclusionUpdate, defaultP2PRate: null}},
-                    ...(isRepriced
-                        ? {
-                              amount: updatedTransaction.amount,
-                              modifiedAmount: updatedTransaction.modifiedAmount,
-                              modifiedMerchant: updatedTransaction.modifiedMerchant,
-                              modifiedCurrency: updatedTransaction.modifiedCurrency,
-                              taxCode: updatedTransaction.taxCode ?? null,
-                              taxValue: updatedTransaction.taxValue ?? null,
-                              taxAmount: updatedTransaction.taxAmount ?? null,
-                          }
-                        : {}),
-                    pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
-                },
-            });
-            successData.push({onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`, value: {pendingAction: null}});
-            failureData.push({
-                onyxMethod: Onyx.METHOD.MERGE,
-                key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`,
-                value: {
-                    comment: {
-                        customUnit: {
-                            customUnitRateID: transaction.comment?.customUnit?.customUnitRateID ?? null,
-                            defaultP2PRate: transaction.comment?.customUnit?.defaultP2PRate ?? null,
-                            distanceUnit: transaction.comment?.customUnit?.distanceUnit ?? null,
-                            quantity: transaction.comment?.customUnit?.quantity ?? null,
-                            commuterExclusion: transaction.comment?.customUnit?.commuterExclusion ?? null,
-                            reimbursableDistance: transaction.comment?.customUnit?.reimbursableDistance ?? null,
-                            commuterExclusionType: transaction.comment?.customUnit?.commuterExclusionType ?? null,
-                            commuterExclusionMethod: transaction.comment?.customUnit?.commuterExclusionMethod ?? null,
-                        },
-                    },
-                    amount: transaction.amount,
-                    modifiedAmount: transaction.modifiedAmount ?? null,
-                    modifiedMerchant: transaction.modifiedMerchant ?? null,
-                    modifiedCurrency: transaction.modifiedCurrency ?? null,
-                    taxCode: transaction.taxCode ?? null,
-                    taxValue: transaction.taxValue ?? null,
-                    taxAmount: transaction.taxAmount ?? null,
-                    pendingAction: transaction.pendingAction ?? null,
-                },
-            });
-        }
-        if (isDestinationGroupPolicy) {
-            optimisticData.push(
-                ViolationsUtils.getViolationsOnyxData({
-                    updatedTransaction,
-                    transactionViolations: transactionViolations?.[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transaction.transactionID}`] ?? [],
-                    policy,
-                    policyTagList: policyTagList ?? {},
-                    policyCategories: policyCategories ?? {},
-                    hasDependentTags: policyHasDependentTags,
-                    enabledTagsByListName,
-                    isInvoiceTransaction: false,
-                    shouldRemoveRejectedExpenseViolation: true,
-                    ownerLogin,
-                    isVendorMatchingBetaEnabled,
-                    iouReport: {...report, policyID: policy.id},
-                }),
-            );
-            failureData.push({
-                onyxMethod: Onyx.METHOD.MERGE,
-                key: `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transaction.transactionID}`,
-                value: transactionViolations?.[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transaction.transactionID}`] ?? null,
-            });
-        }
-        if (!repricedTransaction) {
-            return updatedTransaction;
-        }
-        const iouAction = iouActionsByTransactionID.get(transaction.transactionID);
-        // Legacy expenses can store '0' instead of a real thread ID on either link.
-        const iouThreadReportID = iouAction?.childReportID === '0' ? undefined : iouAction?.childReportID;
-        const expenseThreadReportID = transaction.transactionThreadReportID === '0' ? undefined : transaction.transactionThreadReportID;
-        let transactionThreadReportID = iouThreadReportID || expenseThreadReportID;
-        let transactionThreadCreatedReportActionID: string | undefined;
-        if (!transactionThreadReportID && iouAction) {
-            // Construct local data only. Opening each thread would queue an API request per expense.
-            const thread = buildTransactionThread(iouAction, {...report, policyID: policy.id}, currentUserAccountID, undefined, generateReportID());
-            transactionThreadReportID = thread.reportID;
-            const createdAction = buildOptimisticCreatedReportAction({
-                currentUserAccountID: CONST.ACCOUNT_ID.CONCIERGE,
-                emailCreatingAction: CONST.EMAIL.CONCIERGE,
-                created: movedReportActionCreated,
-            });
-            transactionThreadCreatedReportActionID = createdAction.reportActionID;
-            optimisticData.push(
-                {onyxMethod: Onyx.METHOD.SET, key: `${ONYXKEYS.COLLECTION.REPORT}${thread.reportID}`, value: thread},
-                {onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${thread.reportID}`, value: {[createdAction.reportActionID]: createdAction}},
-                {onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`, value: {transactionThreadReportID: thread.reportID}},
-            );
-            successData.push({onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${thread.reportID}`, value: {[createdAction.reportActionID]: {pendingAction: null}}});
-            failureData.push(
-                {onyxMethod: Onyx.METHOD.SET, key: `${ONYXKEYS.COLLECTION.REPORT}${thread.reportID}`, value: null},
-                {onyxMethod: Onyx.METHOD.SET, key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${thread.reportID}`, value: null},
-                {
-                    onyxMethod: Onyx.METHOD.MERGE,
-                    key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`,
-                    value: {transactionThreadReportID: transaction.transactionThreadReportID ?? null},
-                },
-            );
-            optimisticData.push({
-                onyxMethod: Onyx.METHOD.MERGE,
-                key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`,
-                value: {[iouAction.reportActionID]: {childReportID: thread.reportID}},
-            });
-            failureData.push({
-                onyxMethod: Onyx.METHOD.MERGE,
-                key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`,
-                value: {[iouAction.reportActionID]: {childReportID: iouAction.childReportID ?? null}},
-            });
-        }
-        if (!transactionThreadReportID) {
-            return updatedTransaction;
-        }
-        const modifiedAction = buildOptimisticModifiedExpenseReportAction(
-            {reportID: transactionThreadReportID},
-            transaction,
-            {customUnitRateID: repricedTransaction.comment?.customUnit?.customUnitRateID},
-            true,
-            policy,
-            undefined,
-            repricedTransaction,
-            false,
-            CONST.ACCOUNT_ID.CONCIERGE,
-        );
-        modifiedAction.created = modifiedExpenseActionCreated;
-        optimisticData.push({
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${transactionThreadReportID}`,
-            value: {[modifiedAction.reportActionID]: modifiedAction},
-        });
-        successData.push({
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${transactionThreadReportID}`,
-            value: {[modifiedAction.reportActionID]: {pendingAction: null}},
-        });
-        if (!transactionThreadCreatedReportActionID) {
-            failureData.push({onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${transactionThreadReportID}`, value: {[modifiedAction.reportActionID]: null}});
-        }
-        transactionIDToReportActionAndThreadData[transaction.transactionID] = {
-            modifiedExpenseReportActionID: modifiedAction.reportActionID,
-            ...(transactionThreadCreatedReportActionID ? {transactionThreadReportID, transactionThreadCreatedReportActionID} : {}),
-        };
-        return updatedTransaction;
-    });
-    let distanceRateUpdatedReportActionID: string | undefined;
-    if (hasFallbackDistanceRate) {
-        const action = buildOptimisticConciergeAutoSelectDistanceRateReportAction(policy.name, distanceRateUpdatedActionCreated);
-        distanceRateUpdatedReportActionID = action.reportActionID;
-        optimisticData.push({onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`, value: {[action.reportActionID]: action}});
-        successData.push({onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`, value: {[action.reportActionID]: {pendingAction: null}}});
-        failureData.push({onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`, value: {[action.reportActionID]: null}});
-    }
-
-    return {
-        optimisticData,
-        successData,
-        failureData,
-        updatedTransactions,
-        hasRepricedTransaction,
-        distanceRateUpdatedReportActionID,
-        transactionIDToReportActionAndThreadData,
-    };
 }
 
 function buildOptimisticChangePolicyData({
