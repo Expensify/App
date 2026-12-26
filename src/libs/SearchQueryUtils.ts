@@ -49,7 +49,6 @@ import type {
     SearchAdvancedFiltersKey,
 } from '@src/types/form/SearchAdvancedFiltersForm';
 import type * as OnyxTypes from '@src/types/onyx';
-import type {PolicyConnectionsFields} from '@src/types/onyx/Policy';
 import type {SearchDataTypes, SearchResultDataType, SearchResultsInfo} from '@src/types/onyx/SearchResults';
 
 import type {Locale as DateFnsLocale} from 'date-fns';
@@ -125,9 +124,6 @@ type NavigationRouteLike = {
  * from a tab navigator with no Search state at all, which returns no resolution so the walk keeps going.
  */
 type TabNavigatorSearchResolution = {params: SearchRootParams | undefined};
-
-/** The workspace fields used to resolve a typed workspace name to its ID */
-type PolicyNameAndID = Pick<OnyxTypes.Policy, 'id' | 'name'>;
 
 // This map contains chars that match each operator
 const operatorToCharMap = {
@@ -1040,7 +1036,7 @@ function getEffectiveSortBy(queryJSON: SearchQueryJSON | undefined): SearchSortB
  * Resolves a typed workspace name to its ID. Names are not unique, so an ambiguous one is left alone rather than
  * guessing which workspace was meant.
  */
-function resolvePolicyIDFromName(value: string, policies: OnyxCollection<PolicyNameAndID>) {
+function resolvePolicyIDFromName(value: string, policies: OnyxCollection<Pick<OnyxTypes.Policy, 'id' | 'name'>>) {
     if (policies?.[`${ONYXKEYS.COLLECTION.POLICY}${value}`]) {
         return value;
     }
@@ -2036,19 +2032,14 @@ function buildQueryStringFromFilterFormValues(filterValues: Partial<SearchAdvanc
     return filtersString.filter(Boolean).join(' ').trim();
 }
 
-function isPolicyCollection(key: OnyxCollectionKey, data: unknown): data is OnyxCollection<PolicyNameAndID> {
+function isPolicyCollection(key: OnyxCollectionKey, data: unknown): data is OnyxCollection<Pick<OnyxTypes.Policy, 'id' | 'name'>> {
     if (key !== ONYXKEYS.COLLECTION.POLICY) {
         return false;
     }
     return !!data;
 }
 
-function getAllPolicyValues<TKey extends OnyxCollectionKey, TValue extends (TKey extends typeof ONYXKEYS.COLLECTION.POLICY ? PolicyNameAndID : unknown)>(
-    policyID: Filter | undefined,
-    key: TKey,
-    policyData: OnyxCollection<TValue>,
-    policies?: OnyxCollection<OnyxTypes.Policy>,
-): TValue[] {
+function getAllPolicyValues<TValue>(policyID: Filter | undefined, key: OnyxCollectionKey, policyData: OnyxCollection<TValue>, policies?: OnyxCollection<OnyxTypes.Policy>): TValue[] {
     if (!policyData || !policyID || !policyID.value) {
         return Object.values(policyData ?? {}).filter((data): data is NonNullable<typeof data> => !!data);
     }
@@ -2105,7 +2096,7 @@ function getAllPolicyValuesMap<T extends OnyxCollectionKey>(
  * @param policies - Collection of policies to get connected integrations.
  * @param policyIDs - Policy IDs to filter by. When provided, only integrations from these policies are included.
  */
-function getConnectedIntegrationNamesForPolicies(policies: OnyxCollection<PolicyNameAndID & PolicyConnectionsFields> | undefined, policyID: Filter | undefined): Set<string> {
+function getConnectedIntegrationNamesForPolicies(policies: OnyxCollection<Pick<OnyxTypes.Policy, 'id' | 'name' | 'connections'>> | undefined, policyID: Filter | undefined): Set<string> {
     if (!policies) {
         return new Set();
     }
