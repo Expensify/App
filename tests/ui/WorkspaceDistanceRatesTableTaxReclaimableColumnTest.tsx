@@ -547,6 +547,9 @@ describe('PolicyDistanceRatesPage', () => {
 
         // Then tax eligibility cannot bypass the workspace write restriction
         expect(capturedData.at(0)?.canEditTaxReclaimable).toBe(false);
+
+        // The page must be gone before the real hook comes back, or its next render calls a different set of hooks
+        screen.unmount();
         accessSpy.mockRestore();
     });
 
