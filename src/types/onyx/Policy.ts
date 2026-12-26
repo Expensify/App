@@ -5008,7 +5008,7 @@ type PolicyConnectionSyncProgress = {
     result?: MergeSyncResult;
 };
 
-/** The workspace field that holds its accounting connections, for helpers that only read connections */
+/** Lets connection helpers accept the partial workspace rows returned by the exported-to selector. */
 type PolicyConnectionsFields = Pick<Policy, 'connections'>;
 
 /** Workspace types a user can create directly (Team/Corporate/Submit), e.g. when creating a draft workspace on the fly. */
