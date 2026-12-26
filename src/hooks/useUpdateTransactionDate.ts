@@ -1,11 +1,15 @@
 /**
- * Saves the date of a saved expense, from wherever it is edited. Both the date page and the inline picker on the
- * expense view save through here, so an edit in either leaves the expense in the same state.
+ * Saves the date of a saved expense, from wherever it is edited, and loads the backend's commuter exclusion preview a
+ * new date can need when the calendar opens. Both the date page and the inline picker on the expense view go through
+ * here, so an edit in either leaves the expense in the same state.
  */
+import DistanceRequestUtils from '@libs/DistanceRequestUtils';
 import {getDistanceRateCustomUnitRate} from '@libs/PolicyUtils';
+import {isCurrentUserSubmitter, isExpenseReport} from '@libs/ReportUtils';
 import {isDistanceRequest} from '@libs/TransactionUtils';
 
 import {updateMoneyRequestDate} from '@userActions/IOU/UpdateMoneyRequest';
+import {getCommuterExclusionPreview} from '@userActions/Transaction';
 
 import type * as OnyxTypes from '@src/types/onyx';
 
@@ -37,6 +41,12 @@ type UseUpdateTransactionDateParams = {
 type UseUpdateTransactionDateResult = {
     /** Saves `created`, a `yyyy-MM-dd` date, to the expense */
     updateDate: (created: string) => Promise<void>;
+
+    /**
+     * Reads how much of the expense's trip is its owner's commute when the calendar opens, so a new date that makes the
+     * workspace exclude the commute takes it off right away. Pass it as the date picker's `onPickerVisibilityChange`.
+     */
+    loadCommuterExclusionPreviewWhenCalendarOpens: (isCalendarVisible: boolean) => void;
 };
 
 function useUpdateTransactionDate({transaction, updateParams: allUpdateParams, duplicates, isTrackExpense}: UseUpdateTransactionDateParams): UseUpdateTransactionDateResult {
@@ -73,7 +83,24 @@ function useUpdateTransactionDate({transaction, updateParams: allUpdateParams, d
         });
     };
 
-    return {updateDate};
+    const loadCommuterExclusionPreviewWhenCalendarOpens = (isCalendarVisible: boolean) => {
+        const {parentReport, currentUserAccountIDParam} = updateParams;
+        // The backend only reprices the commute of the owner's expenses on expense reports, since it measures the trip
+        // from the owner's own home. Offline, a date that needs the preview waits for the backend instead.
+        if (
+            !isCalendarVisible ||
+            !transactionID ||
+            isOffline ||
+            !isExpenseReport(parentReport) ||
+            !isCurrentUserSubmitter(parentReport, currentUserAccountIDParam) ||
+            !DistanceRequestUtils.shouldLoadCommuterExclusionPreviewForNewDate(transaction, effectivePolicy)
+        ) {
+            return;
+        }
+        getCommuterExclusionPreview(transactionID);
+    };
+
+    return {updateDate, loadCommuterExclusionPreviewWhenCalendarOpens};
 }
 
 export default useUpdateTransactionDate;

@@ -4284,6 +4284,12 @@ type CommuterExclusions = OnyxCommon.OnyxValueWithOfflineFeedback<{
 
     /** Default work arrangement for members without a per-member hasOfficeWorkArrangement. */
     isOfficeWorkArrangement?: boolean;
+
+    /**
+     * Only used by the 'homeAndOffice' method. When true, a trip dated on a Saturday or Sunday keeps its exclusion only
+     * if it runs straight between the member's home and office. Absent means off.
+     */
+    isWeekdaysOnly?: boolean;
 }>;
 
 /** An office location of a workspace */

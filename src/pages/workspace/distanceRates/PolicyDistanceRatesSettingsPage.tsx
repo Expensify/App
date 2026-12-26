@@ -44,6 +44,7 @@ import {
     clearPolicyRequireMapOrGPSErrors,
     clearWorkspaceDistanceAutoUpdateErrors,
     openPolicyDistanceRatesPage,
+    setPolicyCommuterExclusionsWeekdaysOnly,
     setPolicyRequireMapOrGPS,
     setWorkspaceDistanceAutoUpdate,
 } from '@userActions/Policy/DistanceRate';
@@ -89,6 +90,23 @@ function ContentWrapper({shouldBlockWhenOffline, children}: ContentWrapperProps)
     return content;
 }
 
+type SectionHeaderProps = {
+    title: string;
+};
+
+function SectionHeader({title}: SectionHeaderProps) {
+    const styles = useThemeStyles();
+
+    return (
+        <Text
+            style={[styles.textLabel, styles.textStrong, styles.mh5, styles.mt3, styles.mb2]}
+            role={CONST.ROLE.HEADING}
+        >
+            {title}
+        </Text>
+    );
+}
+
 function getCommuterExclusionsSummary(commuterExclusions: CommuterExclusions | undefined, defaultUnit: string | undefined, translate: ReturnType<typeof useLocalize>['translate']): string {
     if (commuterExclusions?.method === CONST.POLICY.COMMUTER_EXCLUSION_METHOD.HOME_AND_OFFICE) {
         return translate('workspace.distanceRates.commuterExclusions.summaryHomeAndOffice');
@@ -113,6 +131,7 @@ function PolicyDistanceRatesSettingsPage({route}: PolicyDistanceRatesSettingsPag
     const {showConfirmModal} = useConfirmModal();
     const getReviewWorkspaceSettingsTaskCompletion = useReviewWorkspaceSettingsTaskCompletion();
     const isCommuterExclusionsEnabled = isBetaEnabled(CONST.BETAS.COMMUTER_EXCLUSIONS);
+    const isWeekdaysOnly = !!policy?.commuterExclusions?.isWeekdaysOnly;
     const customUnit = getDistanceRateCustomUnit(policy);
     const {canWrite: canWriteDistanceRates, withReadOnlyFallback} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.DISTANCE_RATES);
     const isDistanceTrackTaxEnabled = !!customUnit?.attributes?.taxEnabled;
@@ -217,6 +236,7 @@ function PolicyDistanceRatesSettingsPage({route}: PolicyDistanceRatesSettingsPag
             >
                 <HeaderWithBackButtonAndTitle title={translate('workspace.common.settings')} />
                 <ContentWrapper shouldBlockWhenOffline={!customUnit}>
+                    <SectionHeader title={translate('common.general')} />
                     {!!defaultUnit && (
                         <OfflineWithFeedback
                             errors={getLatestErrorField(customUnit ?? {}, 'attributes')}
@@ -250,10 +270,6 @@ function PolicyDistanceRatesSettingsPage({route}: PolicyDistanceRatesSettingsPag
                                 interactive={canWriteDistanceRates}
                             />
                         </OfflineWithFeedback>
-                    )}
-                    {isAutoUpdateSupported && <View style={[styles.sectionDividerLine, styles.mh5, styles.mv3]} />}
-                    {isAutoUpdateSupported && (
-                        <Text style={[styles.textLabel, styles.textStrong, styles.mh5, styles.mt3, styles.mb2]}>{translate('workspace.distanceRates.automaticRates')}</Text>
                     )}
                     {isAutoUpdateSupported && (
                         <OfflineWithFeedback
@@ -305,7 +321,6 @@ function PolicyDistanceRatesSettingsPage({route}: PolicyDistanceRatesSettingsPag
                             />
                         </OfflineWithFeedback>
                     )}
-                    {isAutoUpdateSupported && <View style={[styles.sectionDividerLine, styles.mh5, styles.mv3]} />}
                     <ToggleSettingOptionRow
                         title={translate('distance.error.mapOrGpsDistanceRequired.title')}
                         subtitle={translate('workspace.distanceRates.requireMapOrGPSDescription')}
@@ -323,6 +338,8 @@ function PolicyDistanceRatesSettingsPage({route}: PolicyDistanceRatesSettingsPag
                         errors={getLatestErrorField(policy ?? {}, 'requireMapOrGPS')}
                         onCloseError={() => clearPolicyRequireMapOrGPSErrors(policyID)}
                     />
+                    {isCommuterExclusionsEnabled && <View style={[styles.sectionDividerLine, styles.mh5, styles.mv3]} />}
+                    {isCommuterExclusionsEnabled && <SectionHeader title={translate('workspace.distanceRates.commuterExclusionSection')} />}
                     {isCommuterExclusionsEnabled && (
                         <OfflineWithFeedback
                             errors={getLatestErrorField(policy ?? {}, 'commuterExclusions')}
@@ -339,8 +356,26 @@ function PolicyDistanceRatesSettingsPage({route}: PolicyDistanceRatesSettingsPag
                                     linkRoute={ROUTES.WORKSPACE_DISTANCE_RATES_COMMUTER_EXCLUSIONS.getRoute(policyID)}
                                 />
                             </View>
+                            {policy?.commuterExclusions?.method === CONST.POLICY.COMMUTER_EXCLUSION_METHOD.HOME_AND_OFFICE && (
+                                <ToggleSettingOptionRow
+                                    title={translate('workspace.distanceRates.commuterExclusions.weekdaysOnly.title')}
+                                    subtitle={translate('workspace.distanceRates.commuterExclusions.weekdaysOnly.subtitle')}
+                                    switchAccessibilityLabel={translate('workspace.distanceRates.commuterExclusions.weekdaysOnly.title')}
+                                    switchSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.DISTANCE_RATES.COMMUTER_EXCLUSIONS_WEEKDAYS_ONLY_SWITCH}
+                                    shouldPlaceSubtitleBelowSwitch
+                                    shouldUseCompactSubtitleSpacing
+                                    wrapperStyle={[styles.mt2, styles.mh5]}
+                                    isActive={isWeekdaysOnly}
+                                    onToggle={(isOn) => setPolicyCommuterExclusionsWeekdaysOnly(policyID, isOn, policy?.commuterExclusions?.isWeekdaysOnly)}
+                                    disabled={!canWriteDistanceRates}
+                                    disabledAction={withReadOnlyFallback()}
+                                    showLockIcon={!canWriteDistanceRates}
+                                />
+                            )}
                         </OfflineWithFeedback>
                     )}
+                    <View style={[styles.sectionDividerLine, styles.mh5, styles.mv3]} />
+                    <SectionHeader title={translate('workspace.distanceRates.taxReclamationSection')} />
                     <OfflineWithFeedback
                         errors={getLatestErrorField(customUnit ?? {}, 'taxEnabled')}
                         errorRowStyles={styles.mh5}

@@ -75,7 +75,7 @@ import {doesReportContainRequestsFromMultipleUsers} from './ReportTransactions';
 import StringUtils from './StringUtils';
 import {getAutoReportingOffsetDisplayName, parseAutoReportingOffset} from './SubmissionScheduleUtils';
 import {getWorkArrangementLabel} from './WorkArrangementUtils';
-import {getUnitTranslationKey, getWorkspaceAddressStreetLines} from './WorkspaceDisplayUtils';
+import {getCommuterDistanceForMessage, getWorkspaceAddressStreetLines} from './WorkspaceDisplayUtils';
 import {getReportFieldTypeTranslationKey} from './WorkspaceReportFieldUtils';
 
 type LastVisibleMessage = {
@@ -5885,6 +5885,10 @@ function getUpdatedCommuterExclusionsMessage(translate: LocalizedTranslate, repo
         return translate('workspaceActions.commuterExclusions.disabled');
     }
 
+    if (updatedField === CONST.POLICY.COMMUTER_EXCLUSION_TYPE.IS_WEEKDAYS_ONLY && typeof newValue === 'boolean') {
+        return translate('workspaceActions.commuterExclusions.updatedWeekdaysOnly', {isWeekdaysOnly: newValue});
+    }
+
     return getReportActionText(reportAction);
 }
 
@@ -6647,16 +6651,10 @@ function getCommuterExclusionMessage(translate: LocalizedTranslate, action: Onyx
     }
 
     const {distance, unit} = getOriginalMessage(action) ?? {distance: '0', unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES};
-    const distanceValue = Number(distance ?? 0);
-    const unitValue = unit === CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS ? CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS : CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES;
-    const commuterDistance = distanceValue.toFixed(CONST.DISTANCE_DECIMAL_PLACES);
-    const commuterUnit = translate(getUnitTranslationKey(unitValue));
-
     const workspaceDistanceSettingsLink = policyID ? `${environmentURL}/${ROUTES.WORKSPACE_DISTANCE_RATES_SETTINGS.getRoute(policyID)}` : '';
 
     return translate('distance.commuterExclusion.systemMessage', {
-        distance: commuterDistance,
-        unit: commuterUnit,
+        ...getCommuterDistanceForMessage(translate, distance, unit),
         workspaceDistanceSettingsLink,
     });
 }

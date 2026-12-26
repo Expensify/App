@@ -6249,6 +6249,7 @@ const CONST = {
             METHOD: 'method',
             FIXED_DISTANCE: 'fixedDistance',
             DISABLED: 'disabled',
+            IS_WEEKDAYS_ONLY: 'isWeekdaysOnly',
         },
         OFFICE_LOCATION_FIELD: {
             NAME: 'name',

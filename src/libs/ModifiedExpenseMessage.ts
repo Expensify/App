@@ -5,7 +5,7 @@ import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 import CONST from '@src/CONST';
 import ROUTES from '@src/ROUTES';
 import type {Policy, PolicyCategories, PolicyTagLists, Report, ReportAction} from '@src/types/onyx';
-import type {PersonalRulesModifiedFields, PolicyRulesModifiedFields, RulesModifiedVendor} from '@src/types/onyx/OriginalMessage';
+import type {OriginalMessageModifiedExpense, PersonalRulesModifiedFields, PolicyRulesModifiedFields, RulesModifiedVendor} from '@src/types/onyx/OriginalMessage';
 import ObjectUtils from '@src/types/utils/ObjectUtils';
 
 import type {OnyxEntry} from 'react-native-onyx';
@@ -26,6 +26,7 @@ import {buildReportNameFromParticipantNames, getPolicyExpenseChatName, getReport
 import {getPolicyName, getRootParentReport, isPolicyExpenseChat, isSelfDM} from './ReportUtils';
 import {getFormattedAttendees, getTagArrayFromName} from './TransactionUtils';
 import {isInvalidMerchantValue} from './ValidationUtils';
+import {getCommuterDistanceForMessage} from './WorkspaceDisplayUtils';
 
 let environmentURL: string;
 getEnvironmentURL().then((url: string) => (environmentURL = url));
@@ -70,6 +71,8 @@ function buildMessageFragmentForValue(
 
 /**
  * Builds the message fragment for a modified expense date, when both the old and new created dates are present.
+ * A date change that added back or removed commute distance also says how much, and links to the workspace distance
+ * settings when `workspaceDistanceSettingsLink` is passed.
  */
 function buildDateChangeFragment(
     translate: LocalizedTranslate,
@@ -78,12 +81,27 @@ function buildDateChangeFragment(
     setFragments: string[],
     removalFragments: string[],
     changeFragments: string[],
+    commuterExclusionChange?: OriginalMessageModifiedExpense['commuterExclusionChange'],
+    workspaceDistanceSettingsLink = '',
 ) {
     if (!oldCreated || !created) {
         return;
     }
     const formattedOldCreated = DateUtils.formatMachineDateWithUTCTimeZone(oldCreated, CONST.DATE.FNS_FORMAT_STRING);
-    buildMessageFragmentForValue(translate, created, formattedOldCreated, translate('common.date'), false, setFragments, removalFragments, changeFragments);
+    const dateFragments: string[] = [];
+    buildMessageFragmentForValue(translate, created, formattedOldCreated, translate('common.date'), false, setFragments, removalFragments, dateFragments);
+    for (const dateFragment of dateFragments) {
+        changeFragments.push(
+            commuterExclusionChange
+                ? translate('distance.commuterExclusion.dateChange', {
+                      dateFragment,
+                      isAddedBack: commuterExclusionChange.isAddedBack,
+                      ...getCommuterDistanceForMessage(translate, commuterExclusionChange.distance, commuterExclusionChange.unit),
+                      workspaceDistanceSettingsLink,
+                  })
+                : dateFragment,
+        );
+    }
 }
 
 /**
@@ -341,6 +359,11 @@ function getForReportAction({
 
     const hasModifiedMerchant = isReportActionOriginalMessageAnObject && 'oldMerchant' in reportActionOriginalMessage && 'merchant' in reportActionOriginalMessage;
 
+    // Only admins can open the workspace distance settings, so members get plain text instead of a link
+    const commuterExclusionChange = reportActionOriginalMessage?.commuterExclusionChange;
+    const workspaceDistanceSettingsLink =
+        commuterExclusionChange && policy?.id && isPolicyAdmin(policy, currentUserLogin) ? `${environmentURL}/${ROUTES.WORKSPACE_DISTANCE_RATES_SETTINGS.getRoute(policy.id)}` : '';
+
     if (hasModifiedAmount) {
         const currency = reportActionOriginalMessage?.currency;
         const oldCurrency = reportActionOriginalMessage?.oldCurrency ?? currency;
@@ -358,7 +381,16 @@ function getForReportAction({
             // change into a single MODIFIED_EXPENSE action. getForDistanceRequest only describes the rate/distance
             // change, so append the date change here instead of letting it be dropped by the early return.
             const dateChangeFragments: string[] = [];
-            buildDateChangeFragment(translate, reportActionOriginalMessage?.oldCreated, reportActionOriginalMessage?.created, [], [], dateChangeFragments);
+            buildDateChangeFragment(
+                translate,
+                reportActionOriginalMessage?.oldCreated,
+                reportActionOriginalMessage?.created,
+                [],
+                [],
+                dateChangeFragments,
+                commuterExclusionChange,
+                workspaceDistanceSettingsLink,
+            );
             if (dateChangeFragments.length > 0) {
                 return `${distanceMessage}${getMessageLine(translate, `\n${translate('iou.changed')}`, dateChangeFragments)}`;
             }
@@ -398,7 +430,16 @@ function getForReportAction({
         );
     }
 
-    buildDateChangeFragment(translate, reportActionOriginalMessage?.oldCreated, reportActionOriginalMessage?.created, setFragments, removalFragments, changeFragments);
+    buildDateChangeFragment(
+        translate,
+        reportActionOriginalMessage?.oldCreated,
+        reportActionOriginalMessage?.created,
+        setFragments,
+        removalFragments,
+        changeFragments,
+        commuterExclusionChange,
+        workspaceDistanceSettingsLink,
+    );
 
     if (hasModifiedMerchant) {
         buildMessageFragmentForValue(
