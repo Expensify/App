@@ -122,6 +122,7 @@ function useRequestMoneySubmission({
     const {transactionViolationsRef} = useSubmissionViolations();
     const {submitWithGpsPoint} = useGpsCapture();
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
+    const [allReportNameValuePairs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS);
     const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
     const [quickAction] = useOnyx(ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE);
     const [isSelfTourViewed = false] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {selector: hasSeenTourSelector});
@@ -326,6 +327,7 @@ function useRequestMoneySubmission({
                 rules,
                 personalDetailsByLogins: getPersonalDetailsByLogin(),
                 currentUserPersonalDetails,
+                allReportNameValuePairs,
             });
             if (requestMoneyPlan) {
                 commitRequestMoney(requestMoneyPlan, writeBarrier);

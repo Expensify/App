@@ -1133,6 +1133,7 @@ function updateSplitTransactions({
             parentChatReportActions: allReportActionsList?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${parentChatReport?.reportID}`],
             participantChatReportActions: allReportActionsList?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${participantChatReportID}`],
             currentUserPersonalDetails,
+            allReportNameValuePairs: allReportNameValuePairsList,
         });
         if (optimisticTransactionFromGetMoneyRequest) {
             savedTransactionsForReportTotals.push({
