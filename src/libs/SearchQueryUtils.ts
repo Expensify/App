@@ -2043,7 +2043,7 @@ function isPolicyCollection(key: OnyxCollectionKey, data: unknown): data is Onyx
     return !!data;
 }
 
-function getAllPolicyValues<TKey extends OnyxCollectionKey, TValue extends TKey extends typeof ONYXKEYS.COLLECTION.POLICY ? PolicyNameAndID : unknown>(
+function getAllPolicyValues<TKey extends OnyxCollectionKey, TValue extends (TKey extends typeof ONYXKEYS.COLLECTION.POLICY ? PolicyNameAndID : unknown)>(
     policyID: Filter | undefined,
     key: TKey,
     policyData: OnyxCollection<TValue>,
