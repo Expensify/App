@@ -5,6 +5,7 @@ import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePersonalBankAccountDetailsFormSubmit from '@hooks/usePersonalBankAccountDetailsFormSubmit';
 import type {SubPageProps} from '@hooks/useSubPage/types';
+import useUnconfirmedBankAccountEdits from '@hooks/useUnconfirmedBankAccountEdits';
 
 import {appendCountryCode, formatE164PhoneNumber} from '@libs/LoginUtils';
 import {getFieldRequiredErrors, isValidPhoneNumber} from '@libs/ValidationUtils';
@@ -47,6 +48,7 @@ function PhoneNumberStep({onNext, onMove, isEditing, shouldDelayAutoFocus, enabl
         return errors;
     };
 
+    const recordEdit = useUnconfirmedBankAccountEdits(isEditing);
     const handleSubmit = usePersonalBankAccountDetailsFormSubmit({
         fieldIds: STEP_FIELDS,
         onNext,
@@ -72,6 +74,7 @@ function PhoneNumberStep({onNext, onMove, isEditing, shouldDelayAutoFocus, enabl
             defaultValue={defaultPhoneNumber}
             shouldDelayAutoFocus={shouldDelayAutoFocus}
             enabledWhenOffline={enabledWhenOffline}
+            onValueChange={recordEdit}
         />
     );
 }

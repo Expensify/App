@@ -1,6 +1,7 @@
 import ActivityIndicator from '@components/ActivityIndicator';
 import AddressForm from '@components/AddressForm';
 import DelegateNoAccessWrapper from '@components/DelegateNoAccessWrapper';
+import type {FormProviderProps} from '@components/Form/FormProvider';
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 
@@ -43,9 +44,12 @@ type AddressPageProps = ForwardedFSClassProps & {
     defaultCountry?: Country;
     /** Custom address inputs, rendered inside the form's address context and privacy mask. */
     children?: ReactNode;
+
+    /** Reports address edits so callers can detect unsaved changes */
+    onValueChange?: FormProviderProps['onValueChange'];
 } & BackToParams;
 
-function AddressPage({title, address, updateAddress, isLoadingApp = true, backTo, defaultCountry, shouldRequireZip, children, forwardedFSClass}: AddressPageProps) {
+function AddressPage({title, address, updateAddress, isLoadingApp = true, backTo, defaultCountry, shouldRequireZip, children, forwardedFSClass, onValueChange}: AddressPageProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
 
@@ -80,6 +84,7 @@ function AddressPage({title, address, updateAddress, isLoadingApp = true, backTo
         if (addressPartKey === INPUT_IDS.COUNTRY && addressPart !== currentCountry) {
             setCurrentCountry(getCountryCode(addressPart) ?? '');
             setState('');
+            onValueChange?.('', INPUT_IDS.STATE);
             setCity('');
             setZipcode('');
             return;
@@ -116,6 +121,7 @@ function AddressPage({title, address, updateAddress, isLoadingApp = true, backTo
                     <AddressForm
                         formID={ONYXKEYS.FORMS.HOME_ADDRESS_FORM}
                         onSubmit={updateAddress}
+                        onValueChange={onValueChange}
                         submitButtonText={translate('common.save')}
                         city={city}
                         country={currentCountry}

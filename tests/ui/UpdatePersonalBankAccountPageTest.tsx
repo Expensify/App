@@ -17,8 +17,11 @@ import createMock from '../utils/createMock';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 jest.mock('@hooks/useSubPage', () => jest.fn());
+// The page renders outside a navigator here, and the discard guard has its own navigation tests
+jest.mock('@hooks/usePersonalBankAccountDiscardConfirmation', () => jest.fn());
 jest.mock('@userActions/BankAccounts', () => ({
     clearPersonalBankAccount: jest.fn(),
+    clearPersonalBankAccountFlow: jest.fn(),
     clearPersonalBankAccountErrors: jest.fn(),
     updatePersonalBankAccountInfo: jest.fn(),
 }));
@@ -116,5 +119,37 @@ describe('UpdatePersonalBankAccountPage', () => {
             addressZipCode: '73301',
             phoneNumber: '+15125550100',
         });
+    });
+
+    it('sends the address the address step submitted, not only the fields the user typed in', async () => {
+        // Given the address step was submitted after an edit to the first line only, so the home address draft lacks the fields the user left as they were
+        await Onyx.multiSet({
+            [ONYXKEYS.PERSONAL_BANK_ACCOUNT]: {bankAccountID: BANK_ACCOUNT_ID},
+            [ONYXKEYS.PRIVATE_PERSONAL_DETAILS]: {legalFirstName: 'Jane', legalLastName: 'Doe'},
+            [ONYXKEYS.FORMS.HOME_ADDRESS_FORM_DRAFT]: {addressLine1: '2 Main St'},
+            [ONYXKEYS.FORMS.PERSONAL_BANK_ACCOUNT_FORM_DRAFT]: {
+                addressStreet: '2 Main St',
+                addressStreet2: 'Apt 2',
+                addressCity: 'Austin',
+                addressState: 'TX',
+                addressZipCode: '73301',
+                phoneNumber: '+15125550100',
+            },
+            [ONYXKEYS.COUNTRY_CODE]: US_COUNTRY_CODE,
+        });
+        render(<UpdatePersonalBankAccountPage />);
+        await waitForBatchedUpdatesWithAct();
+
+        // When the phone step finishes last and passes no address
+        const finishLastStep = jest.mocked(useSubPage).mock.lastCall?.[0].onFinished;
+        await act(async () => {
+            await finishLastStep?.();
+        });
+
+        // Then the whole address is sent
+        expect(updatePersonalBankAccountInfo).toHaveBeenCalledWith(
+            BANK_ACCOUNT_ID,
+            expect.objectContaining({addressStreet: '2 Main St', addressStreet2: 'Apt 2', addressCity: 'Austin', addressState: 'TX', addressZipCode: '73301'}),
+        );
     });
 });

@@ -210,6 +210,38 @@ describe('WalletPage event handlers', () => {
         });
     });
 
+    describe('personal bank account with missing info', () => {
+        it('leaves the address empty in the update drafts, so the address step fills in the whole profile address', async () => {
+            // Given a bank account that has an owner name but no address
+            await renderWalletPage();
+
+            // When the user presses it to add the missing info
+            await act(async () => {
+                getBankAccountListProps()?.onPress?.({
+                    accountData: createMock<AccountData>({
+                        bankAccountID: DEFAULT_BANK_ACCOUNT_ID,
+                        type: CONST.BANK_ACCOUNT.TYPE.PERSONAL,
+                        state: CONST.BANK_ACCOUNT.STATE.OPEN,
+                        additionalData: {firstName: 'Jane', lastName: 'Doe'},
+                    }),
+                });
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then no draft holds an empty second line, which would hide the profile's one, and the discard guard gets the same starting values
+            const [bankAccount, bankDraft, addressDraft] = await Onyx.multiGet([
+                ONYXKEYS.PERSONAL_BANK_ACCOUNT,
+                ONYXKEYS.FORMS.PERSONAL_BANK_ACCOUNT_FORM_DRAFT,
+                ONYXKEYS.FORMS.HOME_ADDRESS_FORM_DRAFT,
+            ]);
+            expect(bankAccount?.bankAccountID).toBe(DEFAULT_BANK_ACCOUNT_ID);
+            expect(bankAccount?.initialPersonalInfo).toEqual(bankDraft);
+            expect(bankDraft?.legalFirstName).toBe('Jane');
+            expect(bankDraft?.addressStreet2).toBeUndefined();
+            expect(addressDraft?.addressLine2).toBeUndefined();
+        });
+    });
+
     describe('personal bank account menu', () => {
         it('sends the stored member bank accounts to the make default action', async () => {
             // Given stored policy member bank accounts, and a second personal bank account that is not the wallet default

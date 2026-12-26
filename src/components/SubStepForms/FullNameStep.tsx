@@ -1,6 +1,7 @@
 import FormFields from '@components/Form/FormFields';
 import FormHeader from '@components/Form/FormHeader';
 import FormProvider from '@components/Form/FormProvider';
+import type {FormProviderProps} from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormInputErrors, FormOnyxKeys, FormOnyxValues} from '@components/Form/types';
 import PatriotActLink from '@components/PatriotActLink';
@@ -58,6 +59,9 @@ type FullNameStepProps<TFormID extends keyof OnyxFormValuesMapping> = SubPagePro
 
         /** Whether the form submit button should be enabled when offline */
         enabledWhenOffline?: boolean;
+
+        /** Reports each edit. Edit steps don't save drafts, so a flow that guards unsaved changes needs this to see them */
+        onValueChange?: FormProviderProps['onValueChange'];
     };
 
 type FullNameStepPropsWidened = Omit<FullNameStepProps<keyof OnyxFormValuesMapping>, never>;
@@ -83,6 +87,7 @@ function FullNameStepImpl({
     shouldShowPatriotActLink = false,
     forwardedFSClass = CONST.FULLSTORY.CLASS.MASK,
     enabledWhenOffline: enabledWhenOfflineProp = true,
+    onValueChange,
 }: FullNameStepPropsWidened) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
@@ -132,6 +137,7 @@ function FullNameStepImpl({
             submitButtonText={translate(isEditing ? 'common.confirm' : 'common.next')}
             validate={customValidate ?? validate}
             onSubmit={onSubmit}
+            onValueChange={onValueChange}
             style={[styles.mh5, styles.flexGrow1]}
             submitButtonStyles={formSpacingStyles.submitButton}
             enabledWhenOffline={enabledWhenOfflineProp}

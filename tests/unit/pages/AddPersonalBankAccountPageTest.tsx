@@ -6,6 +6,9 @@ import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import ValidateCodeActionContent from '@components/ValidateCodeActionModal/ValidateCodeActionContent';
 
+import usePersonalBankAccountDiscardConfirmation from '@hooks/usePersonalBankAccountDiscardConfirmation';
+import type * as UsePersonalBankAccountDiscardConfirmationModule from '@hooks/usePersonalBankAccountDiscardConfirmation';
+
 import createRootStackNavigator from '@libs/Navigation/AppNavigator/createRootStackNavigator';
 import Navigation, {navigationRef} from '@libs/Navigation/Navigation';
 import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigator';
@@ -13,7 +16,8 @@ import type {AddPersonalBankAccountNavigatorParamList, RightModalNavigatorParamL
 
 import AddPersonalBankAccountPage from '@pages/AddPersonalBankAccountPage';
 
-import {addPersonalBankAccount, clearPersonalBankAccount, clearPersonalBankAccountErrors} from '@userActions/BankAccounts';
+import {addPersonalBankAccount, clearPersonalBankAccountErrors, clearPersonalBankAccountFlow} from '@userActions/BankAccounts';
+import type * as BankAccountsModule from '@userActions/BankAccounts';
 import {openReport} from '@userActions/Report';
 import {requestValidateCodeAction} from '@userActions/User';
 
@@ -44,9 +48,17 @@ jest.mock('react-native-plaid-link-sdk', () => ({
     usePlaidEmitter: jest.fn(),
 }));
 
+// Keeps the real guard, so tests can also run the callbacks the page hands it
+jest.mock('@hooks/usePersonalBankAccountDiscardConfirmation', () => {
+    const actual = jest.requireActual<typeof UsePersonalBankAccountDiscardConfirmationModule>('@hooks/usePersonalBankAccountDiscardConfirmation');
+    return {__esModule: true, default: jest.fn(actual.default)};
+});
 jest.mock('@userActions/BankAccounts', () => ({
     addPersonalBankAccount: jest.fn(),
     clearPersonalBankAccount: jest.fn(),
+    clearPersonalBankAccountFlow: jest.fn(),
+    clearUnconfirmedPersonalBankAccountEdits: jest.requireActual<typeof BankAccountsModule>('@userActions/BankAccounts').clearUnconfirmedPersonalBankAccountEdits,
+    setUnconfirmedPersonalBankAccountEdit: jest.requireActual<typeof BankAccountsModule>('@userActions/BankAccounts').setUnconfirmedPersonalBankAccountEdit,
     clearPersonalBankAccountErrors: jest.fn(),
 }));
 
@@ -130,13 +142,13 @@ function TestTabNavigator() {
 }
 
 /** Renders the real page on the given substep (the success substep by default, so pressing the primary button runs the flow's exit logic). */
-function TestRightModalNavigator({subPage}: {subPage: string}) {
+function TestRightModalNavigator({subPage, action}: {subPage: string; action?: 'edit'}) {
     return (
         <AddPersonalBankAccountStack.Navigator>
             <AddPersonalBankAccountStack.Screen
                 name={SCREENS.ADD_PERSONAL_BANK_ACCOUNT_ROOT}
                 component={AddPersonalBankAccountPage}
-                initialParams={{subPage}}
+                initialParams={{subPage, action}}
             />
             <AddPersonalBankAccountStack.Screen
                 name={SCREENS.SETTINGS.DYNAMIC_KEYBOARD_SHORTCUTS}
@@ -150,7 +162,7 @@ function TestRightModalNavigator({subPage}: {subPage: string}) {
  * Mounts the page inside the RHP with the given tab focused underneath, so it resolves the active tab from
  * an attached navigationRef, as it does in the app.
  */
-async function renderPageOverTab(focusedTabIndex: number, subPage: string = SUB_PAGE_NAMES.SUCCESS) {
+async function renderPageOverTab(focusedTabIndex: number, subPage: string = SUB_PAGE_NAMES.SUCCESS, action?: 'edit') {
     render(
         <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
             <PortalProvider>
@@ -166,7 +178,14 @@ async function renderPageOverTab(focusedTabIndex: number, subPage: string = SUB_
                             name={NAVIGATORS.TAB_NAVIGATOR}
                             component={TestTabNavigator}
                         />
-                        <RootStack.Screen name={NAVIGATORS.RIGHT_MODAL_NAVIGATOR}>{() => <TestRightModalNavigator subPage={subPage} />}</RootStack.Screen>
+                        <RootStack.Screen name={NAVIGATORS.RIGHT_MODAL_NAVIGATOR}>
+                            {() => (
+                                <TestRightModalNavigator
+                                    subPage={subPage}
+                                    action={action}
+                                />
+                            )}
+                        </RootStack.Screen>
                         <RootStack.Screen
                             name={SCREENS.SEARCH_ROUTER.ROOT}
                             component={getEmptyComponent()}
@@ -211,6 +230,109 @@ describe('AddPersonalBankAccountPage', () => {
         // Then the header leaves the destination to the stack's immediate previous screen
         expect(goBackSpy).toHaveBeenCalledTimes(1);
         expect(goBackSpy).toHaveBeenCalledWith();
+    });
+
+    it('drops only the address draft when the user leaves the flow without changes', async () => {
+        // Given the screens before the flow stored where it came from, and an address draft that matches the saved address
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.PRIVATE_PERSONAL_DETAILS, SAVED_PRIVATE_PERSONAL_DETAILS);
+            await Onyx.set(ONYXKEYS.PERSONAL_BANK_ACCOUNT, {exitReportID: '1'});
+            await Onyx.set(ONYXKEYS.FORMS.PERSONAL_BANK_ACCOUNT_FORM_DRAFT, {setupType: CONST.BANK_ACCOUNT.SETUP_TYPE.MANUAL});
+            await Onyx.set(ONYXKEYS.FORMS.HOME_ADDRESS_FORM_DRAFT, {addressLine1: '123 Main St', city: 'San Francisco'});
+        });
+        await renderPageOverTab(
+            TAB_ROUTES.findIndex((route) => route.name === NAVIGATORS.SETTINGS_SPLIT_NAVIGATOR),
+            SUB_PAGE_NAMES.MANUAL_BANK_ACCOUNT_DETAILS,
+        );
+
+        // When the RHP closes, which shows no prompt because nothing changed
+        act(() => {
+            navigationRef.current?.dispatch({...StackActions.pop(), target: navigationRef.current.getRootState().key});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the address draft doesn't outlive the flow, but what the earlier screens stored stays for when the user comes back in
+        expect(await getOnyxValue(ONYXKEYS.FORMS.HOME_ADDRESS_FORM_DRAFT)).toBeUndefined();
+        expect((await getOnyxValue(ONYXKEYS.PERSONAL_BANK_ACCOUNT))?.exitReportID).toBe('1');
+        expect(clearPersonalBankAccountFlow).not.toHaveBeenCalled();
+    });
+
+    it('discards only the edits, keeping what the screens before the flow stored', async () => {
+        // Given unsaved bank and address edits in a flow opened from a report, which the user can return to from the screens before it
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.PRIVATE_PERSONAL_DETAILS, SAVED_PRIVATE_PERSONAL_DETAILS);
+            await Onyx.set(ONYXKEYS.PERSONAL_BANK_ACCOUNT, {exitReportID: '1'});
+            await Onyx.set(ONYXKEYS.FORMS.PERSONAL_BANK_ACCOUNT_FORM_DRAFT, MANUAL_BANK_ACCOUNT_DRAFT);
+            await Onyx.set(ONYXKEYS.FORMS.HOME_ADDRESS_FORM_DRAFT, {addressLine1: '1 Other St'});
+        });
+        await renderPageOverTab(
+            TAB_ROUTES.findIndex((route) => route.name === NAVIGATORS.SETTINGS_SPLIT_NAVIGATOR),
+            SUB_PAGE_NAMES.MANUAL_BANK_ACCOUNT_DETAILS,
+        );
+
+        // When the user confirms Discard
+        await act(async () => jest.mocked(usePersonalBankAccountDiscardConfirmation).mock.lastCall?.[0].onDiscard());
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the edits are gone, but coming back in from those screens still returns to the report afterwards
+        expect(await getOnyxValue(ONYXKEYS.FORMS.PERSONAL_BANK_ACCOUNT_FORM_DRAFT)).toBeUndefined();
+        expect(await getOnyxValue(ONYXKEYS.FORMS.HOME_ADDRESS_FORM_DRAFT)).toBeUndefined();
+        expect((await getOnyxValue(ONYXKEYS.PERSONAL_BANK_ACCOUNT))?.exitReportID).toBe('1');
+        expect(clearPersonalBankAccountFlow).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        {name: 'legal name', subPage: SUB_PAGE_NAMES.LEGAL_NAME, label: 'Legal first name', typed: '', saved: {legalFirstName: 'Janet'}},
+        {name: 'phone number', subPage: SUB_PAGE_NAMES.PHONE_NUMBER, label: 'Phone number', typed: '12', saved: {phoneNumber: '+14155550199'}},
+    ])('guards an unconfirmed $name edit without putting it in the values the confirmation step submits', async ({subPage, label, typed, saved}) => {
+        // Given a step reopened from the confirmation step, with a value the user confirmed earlier
+        const confirmedDraft = {...MANUAL_BANK_ACCOUNT_DRAFT, ...saved};
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.PRIVATE_PERSONAL_DETAILS, SAVED_PRIVATE_PERSONAL_DETAILS);
+            await Onyx.set(ONYXKEYS.FORMS.PERSONAL_BANK_ACCOUNT_FORM_DRAFT, confirmedDraft);
+        });
+        await renderPageOverTab(
+            TAB_ROUTES.findIndex((route) => route.name === NAVIGATORS.SETTINGS_SPLIT_NAVIGATOR),
+            subPage,
+            'edit',
+        );
+
+        // When the user types a value that validation would reject
+        fireEvent.changeText(screen.getByLabelText(label), typed);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the guard knows about it, but the draft the confirmation step submits still has the confirmed value
+        expect(Object.values((await getOnyxValue(ONYXKEYS.PERSONAL_BANK_ACCOUNT))?.unconfirmedEdits ?? {})).toEqual([typed]);
+        expect(await getOnyxValue(ONYXKEYS.FORMS.PERSONAL_BANK_ACCOUNT_FORM_DRAFT)).toEqual(confirmedDraft);
+
+        // And the header's Back button drops the edit, even though the step stays mounted under the confirmation step
+        fireEvent.press(screen.getByLabelText('Back'));
+        await waitForBatchedUpdatesWithAct();
+        expect((await getOnyxValue(ONYXKEYS.PERSONAL_BANK_ACCOUNT))?.unconfirmedEdits).toBeUndefined();
+        expect(await getOnyxValue(ONYXKEYS.FORMS.PERSONAL_BANK_ACCOUNT_FORM_DRAFT)).toEqual(confirmedDraft);
+    });
+
+    it('drops an unconfirmed address edit when the user goes back to the confirmation step', async () => {
+        // Given the address step reopened from the confirmation step
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.PRIVATE_PERSONAL_DETAILS, SAVED_PRIVATE_PERSONAL_DETAILS);
+            await Onyx.set(ONYXKEYS.FORMS.PERSONAL_BANK_ACCOUNT_FORM_DRAFT, MANUAL_BANK_ACCOUNT_DRAFT);
+        });
+        await renderPageOverTab(
+            TAB_ROUTES.findIndex((route) => route.name === NAVIGATORS.SETTINGS_SPLIT_NAVIGATOR),
+            SUB_PAGE_NAMES.ADDRESS,
+            'edit',
+        );
+
+        // When the user edits it and presses Back in the header, which keeps the step mounted under the confirmation step
+        fireEvent.changeText(screen.getByLabelText('City'), 'Oakland');
+        await waitForBatchedUpdatesWithAct();
+        expect((await getOnyxValue(ONYXKEYS.FORMS.HOME_ADDRESS_FORM_DRAFT))?.city).toBe('Oakland');
+        fireEvent.press(screen.getByLabelText('Back'));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then no leftover draft makes the guard ask about an edit the user already gave up
+        expect(await getOnyxValue(ONYXKEYS.FORMS.HOME_ADDRESS_FORM_DRAFT)).toBeUndefined();
     });
 
     it('closes the RHP when the flow was started from the Home tab', async () => {
@@ -518,7 +640,7 @@ describe('AddPersonalBankAccountPage', () => {
 
         it.each([SUB_PAGE_NAMES.CONFIRMATION, SUB_PAGE_NAMES.VALIDATE_CODE])('leaves the flow when the user goes back from the success step to the step under it: %s', async (subPage) => {
             // Given a user on the confirmation step, or on the magic code step it opened, whose bank account was added
-            jest.mocked(clearPersonalBankAccount).mockImplementationOnce(() => {
+            jest.mocked(clearPersonalBankAccountFlow).mockImplementationOnce(() => {
                 Onyx.merge(ONYXKEYS.PERSONAL_BANK_ACCOUNT, {shouldShowSuccess: null});
             });
             await act(async () => {
@@ -543,7 +665,7 @@ describe('AddPersonalBankAccountPage', () => {
             // Then the flow is left, like with the success step's back button, instead of moving on to the success step again
             expect(navigateSpy).toHaveBeenCalledTimes(1);
             expect(goBackSpy).toHaveBeenCalledWith(ROUTES.SETTINGS_WALLET);
-            expect(clearPersonalBankAccount).toHaveBeenCalledTimes(1);
+            expect(clearPersonalBankAccountFlow).toHaveBeenCalledTimes(1);
         });
 
         it('requests the personal details code at the primary contact', async () => {
