@@ -23,6 +23,9 @@ const THREAD_REPORT_ID = '200';
 const PARENT_REPORT_ID = '100';
 const CONCIERGE_REPORT_ID = '300';
 const PREEXISTING_REPORT_ID = '400';
+const WORKSPACE_CHAT_REPORT_ID = '500';
+const EXPENSE_REPORT_PREVIEW_ACTION_ID = '501';
+const EXPENSE_ACTION_ID = '1';
 
 jest.mock('@react-navigation/native', () => {
     const actualNav = jest.requireActual<Record<string, unknown>>('@react-navigation/native');
@@ -130,5 +133,65 @@ describe('ReportNavigateAwayHandler', () => {
         // Then the main pane moves to the parent and Help is left alone
         expect(navigateSpy).toHaveBeenCalledWith(ROUTES.REPORT_WITH_ID.getRoute(PARENT_REPORT_ID));
         expect(mockOpenSidePanel).not.toHaveBeenCalled();
+    });
+
+    async function openExpenseThreadOfReportPreviewWith(previewPendingAction: typeof CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE | null) {
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${PARENT_REPORT_ID}`, {
+                reportID: PARENT_REPORT_ID,
+                type: CONST.REPORT.TYPE.EXPENSE,
+                chatReportID: WORKSPACE_CHAT_REPORT_ID,
+                parentReportID: WORKSPACE_CHAT_REPORT_ID,
+                parentReportActionID: EXPENSE_REPORT_PREVIEW_ACTION_ID,
+            });
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${WORKSPACE_CHAT_REPORT_ID}`, {
+                [EXPENSE_REPORT_PREVIEW_ACTION_ID]: {
+                    reportActionID: EXPENSE_REPORT_PREVIEW_ACTION_ID,
+                    actionName: CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW,
+                    created: '2026-01-01 00:00:00.000',
+                    childReportID: PARENT_REPORT_ID,
+                    pendingAction: previewPendingAction,
+                },
+            });
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${PARENT_REPORT_ID}`, {
+                [EXPENSE_ACTION_ID]: {
+                    reportActionID: EXPENSE_ACTION_ID,
+                    actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                    created: '2026-01-01 00:00:00.000',
+                    childReportID: THREAD_REPORT_ID,
+                    originalMessage: {type: CONST.IOU.REPORT_ACTION_TYPE.CREATE, IOUTransactionID: '600', IOUReportID: PARENT_REPORT_ID, amount: 100, currency: CONST.CURRENCY.USD},
+                },
+            });
+        });
+        renderHandler(false);
+        await waitForBatchedUpdatesWithAct();
+    }
+
+    it('stays off the parent expense report when the expense thread is deleted while that report is being deleted', async () => {
+        // Given an expense thread open in the main pane, whose expense report is being deleted
+        await openExpenseThreadOfReportPreviewWith(CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
+
+        // When the expense thread is deleted
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${THREAD_REPORT_ID}`, null);
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the main pane doesn't open the expense report, because it is about to disappear too
+        expect(navigateSpy).not.toHaveBeenCalledWith(ROUTES.REPORT_WITH_ID.getRoute(PARENT_REPORT_ID));
+    });
+
+    it('opens the parent expense report when the expense thread is deleted and that report stays', async () => {
+        // Given an expense thread open in the main pane, whose expense report is not being deleted
+        await openExpenseThreadOfReportPreviewWith(null);
+
+        // When the expense thread is deleted
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${THREAD_REPORT_ID}`, null);
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the main pane moves to the expense report
+        expect(navigateSpy).toHaveBeenCalledWith(ROUTES.REPORT_WITH_ID.getRoute(PARENT_REPORT_ID));
     });
 });

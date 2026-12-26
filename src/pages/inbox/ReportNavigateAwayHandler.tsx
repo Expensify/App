@@ -30,6 +30,7 @@ import type {OnyxEntry} from 'react-native-onyx';
 
 import {useIsFocused, useRoute} from '@react-navigation/native';
 import {hasCompletedGuidedSetupFlowSelector} from '@selectors/Onboarding';
+import {reportPendingDeletionFieldsSelector} from '@selectors/Report';
 import {useEffect, useEffectEvent, useRef} from 'react';
 
 import useReportWasDeleted from './hooks/useReportWasDeleted';
@@ -100,6 +101,8 @@ function ReportNavigateAwayHandler() {
         preexistingReportID: deletedReportPreexistingReportID,
     } = useReportWasDeleted(reportIDFromRoute, report, isOptimisticDelete, userLeavingStatus);
     const previousReportWasDeleted = usePrevious(reportWasDeleted);
+    // The parent is kept from when the report was still there, so it is known after the report is removed.
+    const [parentReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(deletedReportParentID)}`, {selector: reportPendingDeletionFieldsSelector});
 
     // Track whether the current route is an own workspace chat. A vacation delegate split sends
     // a temporary Onyx SET that wipes the report; by the time effects fire, report is undefined
@@ -154,7 +157,7 @@ function ReportNavigateAwayHandler() {
         }
         if (prevParentReportID) {
             // Prevent navigation to the IOU/Expense Report if it is pending deletion.
-            if (isMoneyRequestReportPendingDeletion(prevParentReportID)) {
+            if (isMoneyRequestReportPendingDeletion(parentReport)) {
                 return;
             }
             Navigation.isNavigationReady().then(() => {
@@ -278,7 +281,7 @@ function ReportNavigateAwayHandler() {
             }
 
             // Try to navigate to parent report if available
-            if (deletedReportParentID && !isMoneyRequestReportPendingDeletion(deletedReportParentID)) {
+            if (deletedReportParentID && !isMoneyRequestReportPendingDeletion(parentReport)) {
                 Navigation.navigate(ROUTES.REPORT_WITH_ID.getRoute(deletedReportParentID));
                 return;
             }
@@ -293,6 +296,7 @@ function ReportNavigateAwayHandler() {
         isPendingCreationFromRoute,
         isInSidePanel,
         deletedReportParentID,
+        parentReport,
         deletedReportPreexistingReportID,
         conciergeReportID,
         introSelected,

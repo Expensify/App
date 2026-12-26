@@ -175,6 +175,14 @@ function reportTypeAndParentIDsSelector(report: OnyxEntry<Report>): Pick<Report,
     return {type: report.type, chatReportID: report.chatReportID, parentReportID: report.parentReportID, transactionCount: report.transactionCount};
 }
 
+/** Keeps only the fields that tell whether a money request report is pending deletion: its type and the parent action it was created from */
+function reportPendingDeletionFieldsSelector(report: OnyxEntry<Report>): Pick<Report, 'reportID' | 'type' | 'parentReportID' | 'parentReportActionID'> | undefined {
+    if (!report) {
+        return undefined;
+    }
+    return {reportID: report.reportID, type: report.type, parentReportID: report.parentReportID, parentReportActionID: report.parentReportActionID};
+}
+
 function reportPolicyAndChatReportIDsSelector(report: OnyxEntry<Report>): Pick<Report, 'policyID' | 'chatReportID'> | undefined {
     if (!report) {
         return undefined;
@@ -521,6 +529,7 @@ export {
     reportAvatarKindSelector,
     reportPolicyAndChatReportIDsSelector,
     reportLastVisibleActionCreatedSelector,
+    reportPendingDeletionFieldsSelector,
     reportPolicyFieldsSelector,
     reportTypeAndParentIDsSelector,
     roomAvatarFieldsSelector,

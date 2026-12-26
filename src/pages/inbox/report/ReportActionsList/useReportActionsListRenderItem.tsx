@@ -150,7 +150,7 @@ function useReportActionsListRenderItem({
                 displayAsGroup={
                     !isAfterCollapsedRun &&
                     !shouldKeepBillPayActorHeader(reportAction, previousReportAction, reportStable, isInvoiceLinkedToBill) &&
-                    !isConsecutiveChronosAutomaticTimerAction(renderedVisibleReportActions, canonicalIndex, chatIncludesChronosWithID(reportAction?.reportID), isOffline) &&
+                    !isConsecutiveChronosAutomaticTimerAction(renderedVisibleReportActions, canonicalIndex, chatIncludesChronosWithID(report), isOffline) &&
                     isConsecutiveActionMadeByPreviousActor(renderedVisibleReportActions, canonicalIndex, isOffline)
                 }
                 shouldHideThreadDividerLine={shouldHideThreadDividerLine}
