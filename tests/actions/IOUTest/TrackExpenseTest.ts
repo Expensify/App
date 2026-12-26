@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-unsafe-assignment */
 import type {RenderAPI} from '@testing-library/react-native';
 
+import type * as MoneyRequestBuilder from '@libs/actions/IOU/MoneyRequestBuilder';
 import {
     commitTrackExpense,
     convertBulkTrackedExpensesToIOU,
@@ -3599,6 +3600,7 @@ describe('actions/IOU/TrackExpense', () => {
             // Call should not throw when personalDetails is provided
             expect(() => {
                 convertBulkTrackedExpensesToIOU({
+                    allReportNameValuePairs: undefined,
                     isVendorMatchingBetaEnabled: false,
                     getCurrencyDecimals: getCurrencyDecimalsLocal,
                     transactions: [transaction],
@@ -3678,6 +3680,7 @@ describe('actions/IOU/TrackExpense', () => {
             // Even if no transactions are provided, it should not throw
             expect(() => {
                 convertBulkTrackedExpensesToIOU({
+                    allReportNameValuePairs: undefined,
                     isVendorMatchingBetaEnabled: false,
                     getCurrencyDecimals: getCurrencyDecimalsLocal,
                     transactions: [],
@@ -3727,6 +3730,7 @@ describe('actions/IOU/TrackExpense', () => {
             // Should not throw even with empty personalDetails
             expect(() => {
                 convertBulkTrackedExpensesToIOU({
+                    allReportNameValuePairs: undefined,
                     isVendorMatchingBetaEnabled: false,
                     getCurrencyDecimals: getCurrencyDecimalsLocal,
                     transactions: [],
@@ -3776,6 +3780,7 @@ describe('actions/IOU/TrackExpense', () => {
             // Should not throw even with undefined personalDetails
             expect(() => {
                 convertBulkTrackedExpensesToIOU({
+                    allReportNameValuePairs: undefined,
                     isVendorMatchingBetaEnabled: false,
                     getCurrencyDecimals: getCurrencyDecimalsLocal,
                     transactions: [],
@@ -3882,6 +3887,7 @@ describe('actions/IOU/TrackExpense', () => {
 
             // When the tracked expense is moved to the IOU report.
             convertBulkTrackedExpensesToIOU({
+                allReportNameValuePairs: undefined,
                 isVendorMatchingBetaEnabled: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 transactions: [transaction],
@@ -3912,6 +3918,120 @@ describe('actions/IOU/TrackExpense', () => {
             const reportPreviewActions = Object.values(updatedChatReportActions ?? {}).filter((action) => action?.actionName === CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW);
             expect(reportPreviewActions).toHaveLength(1);
             expect(reportPreviewActions.at(0)?.reportActionID).toBe(reportPreviewActionID);
+        });
+
+        it('should pass the RNVP collection to getMoneyRequestInformation', async () => {
+            // Given a tracked expense in the self DM, a target IOU report, and an RNVP collection holding that report's RNVP
+            const currentUserAccountID = 40;
+            const currentUserEmail = 'user4@test.com';
+            const payerAccountID = 41;
+            const payerEmail = 'payer4@test.com';
+            const selfDMReportID = 'selfDM400';
+            const targetReportID = 'iouReport400';
+            const chatReportID = 'chatReport400';
+            const transactionID = 'transaction400';
+            const trackExpenseActionID = 'trackExpenseAction400';
+            const reportPreviewActionID = 'reportPreviewAction400';
+
+            const participants = {
+                [currentUserAccountID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS},
+                [payerAccountID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS},
+            };
+            const selfDMReport: Report = {
+                reportID: selfDMReportID,
+                type: CONST.REPORT.TYPE.CHAT,
+                chatType: CONST.REPORT.CHAT_TYPE.SELF_DM,
+                ownerAccountID: currentUserAccountID,
+                participants: {
+                    [currentUserAccountID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS},
+                },
+            };
+            const iouReport: Report = {
+                reportID: targetReportID,
+                type: CONST.REPORT.TYPE.IOU,
+                chatReportID,
+                ownerAccountID: currentUserAccountID,
+                managerID: payerAccountID,
+                stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                currency: 'USD',
+                total: 0,
+                participants,
+            };
+            const chatReport: Report = {
+                reportID: chatReportID,
+                type: CONST.REPORT.TYPE.CHAT,
+                iouReportID: targetReportID,
+                participants,
+            };
+            const transaction: Transaction = {
+                transactionID,
+                reportID: selfDMReportID,
+                amount: 1000,
+                currency: 'USD',
+                merchant: 'Test Merchant',
+                created: DateUtils.getDBTime(),
+                comment: {comment: 'Test expense'},
+            };
+            const selfDMReportActions: ReportActions = {
+                [trackExpenseActionID]: {
+                    reportActionID: trackExpenseActionID,
+                    actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                    created: DateUtils.getDBTime(),
+                    childReportID: 'transactionThread400',
+                    originalMessage: {IOUTransactionID: transactionID, type: CONST.IOU.REPORT_ACTION_TYPE.TRACK, amount: 1000, currency: 'USD'},
+                } as ReportAction,
+            };
+            const chatReportActions: ReportActions = {
+                [reportPreviewActionID]: {
+                    reportActionID: reportPreviewActionID,
+                    actionName: CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW,
+                    created: '2024-01-02 00:00:00',
+                    message: [{type: 'COMMENT', html: '', text: ''}],
+                    originalMessage: {linkedReportID: targetReportID},
+                } as ReportAction,
+            };
+
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${selfDMReportID}`, selfDMReport);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${targetReportID}`, iouReport);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${chatReportID}`, chatReport);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, transaction);
+            await waitForBatchedUpdates();
+
+            // eslint-disable-next-line @typescript-eslint/naming-convention
+            const allReportNameValuePairs = {[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${targetReportID}`]: {private_isArchived: ''}};
+            const getMoneyRequestInformationSpy = jest.spyOn(require<typeof MoneyRequestBuilder>('@libs/actions/IOU/MoneyRequestBuilder'), 'getMoneyRequestInformation');
+
+            // When the tracked expense is moved to the IOU report with the RNVP collection
+            convertBulkTrackedExpensesToIOU({
+                allReportNameValuePairs,
+                isVendorMatchingBetaEnabled: false,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                transactions: [transaction],
+                iouReport,
+                chatReport,
+                isASAPSubmitBetaEnabled: false,
+                currentUserAccountIDParam: currentUserAccountID,
+                currentUserEmailParam: currentUserEmail,
+                transactionViolations: {},
+                policyRecentlyUsedCurrencies: [],
+                quickAction: undefined,
+                personalDetails: {[payerAccountID]: {accountID: payerAccountID, login: payerEmail}},
+                policyTagList: undefined,
+                selfDMReportActions,
+                delegateAccountID: undefined,
+                isTrackIntentUser: false,
+                formatPhoneNumber,
+                rules: undefined,
+                chatReportActions,
+                currentUserPersonalDetails: {accountID: currentUserAccountID, login: currentUserEmail},
+            });
+
+            await waitForBatchedUpdates();
+
+            // Then getMoneyRequestInformation gets the same collection, so it doesn't have to read the RNVPs from the Onyx cache
+            expect(getMoneyRequestInformationSpy).toHaveBeenCalledWith(expect.objectContaining({allReportNameValuePairs}));
+            getMoneyRequestInformationSpy.mockRestore();
         });
 
         it('writes the given current user details as the sender of the moved expense in the expense search snapshot', async () => {
@@ -3986,6 +4106,7 @@ describe('actions/IOU/TrackExpense', () => {
 
             // When the tracked expense is moved to the IOU report.
             convertBulkTrackedExpensesToIOU({
+                allReportNameValuePairs: undefined,
                 isVendorMatchingBetaEnabled: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 transactions: [transaction],
