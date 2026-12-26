@@ -61,9 +61,9 @@ describe('Insights chart summary', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then the average follows the app's currency formatting and the comparison exposes its direction
-        expect(screen.getByText('2 expenses • $50.00 per expense')).toBeOnTheScreen();
-        expect(screen.getByText('50% vs previous period', {includeHiddenElements: true})).toBeOnTheScreen();
-        expect(screen.getByRole('group', {name: 'Down 50% vs previous period'})).toBeOnTheScreen();
+        expect(screen.getByText('2 expenses')).toBeOnTheScreen();
+        expect(screen.getByText('$50.00 per expense')).toBeOnTheScreen();
+        expect(screen.getByText('Down 50% vs previous period')).toBeOnTheScreen();
     });
 
     it.each([
