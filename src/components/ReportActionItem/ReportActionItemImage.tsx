@@ -43,7 +43,7 @@ import type {ViewStyle} from 'react-native';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import {Str} from 'expensify-common';
-import React from 'react';
+import React, {useEffect} from 'react';
 import {StyleSheet, View} from 'react-native';
 
 import deferReceiptNavigation from './deferReceiptNavigation';
@@ -194,6 +194,9 @@ function ReportActionItemImage({
             );
         });
     };
+
+    const localReceiptSource = transaction?.receipt?.localSource;
+    useEffect(() => ReceiptStorage.holdWhileShown(localReceiptSource), [localReceiptSource]);
 
     if (showMapAsImage) {
         return (

@@ -673,7 +673,7 @@ function MoneyRequestReceiptView({
         if (!(file instanceof File) || !linkedTransactionID) {
             return;
         }
-        const source = URL.createObjectURL(file);
+        const source = file.uri ?? URL.createObjectURL(file);
         replaceReceipt({
             isVendorMatchingBetaEnabled,
             transaction,
