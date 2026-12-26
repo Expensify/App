@@ -131,9 +131,6 @@ function ModalProvider({children}: {children: React.ReactNode}) {
         });
     };
 
-    // Closes one named entry wherever it sits in the stack, which a caller needs when the thing its modal was asking
-    // about has gone away and the user never answered. Such a caller cannot use `closeModal`, because by then another
-    // modal may sit above it and that is the one `closeModal` would take down.
     const closeModalByID: ModalContextType['closeModalByID'] = (id, data = {action: ModalActions.CLOSE}) => {
         setModalStack((prevState) => {
             if (!prevState.modals.some((modal) => modal.id === id)) {
