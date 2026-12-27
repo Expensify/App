@@ -10,7 +10,6 @@ jest.mock('@libs/Network/NetworkStore', () => ({
 const URL = 'https://www.expensify.com.dev/api/ReconnectApp?';
 const PREFETCH_KEY = 'ReconnectApp:1';
 const JWT_AUTH_TOKEN = 'eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJl';
-const HEX_AUTH_TOKEN = '0123456789ABCDEF0123456789ABCDEF';
 
 type ReactNativeFormDataPart = {fieldName: string; string: string};
 
@@ -62,19 +61,35 @@ describe('registerPrefetchOnAppStart', () => {
         expect(getSavedPrefetchBody()).toBe(body);
     });
 
-    it.each([
-        ['a JWT', JWT_AUTH_TOKEN],
-        ['a hex token', HEX_AUTH_TOKEN],
-    ])('maps the refreshed token into both the body and the Authorization header for %s', (_description, authToken) => {
-        // Given a ReconnectApp body, whose token Auth can switch between hex and JWT on the next launch when the beta flips
-        const body = createReactNativeFormData([{fieldName: 'authToken', string: authToken}]);
+    it('keeps a JWT sent in the header out of the saved body and refreshes it in the header', () => {
+        // Given a ReconnectApp that sent its JWT in the Authorization header, so its body has no authToken
+        const body = createReactNativeFormData([{fieldName: 'clientUpdateID', string: '123'}]);
+        const headers = {Authorization: `Bearer ${JWT_AUTH_TOKEN}`, prefetchKey: PREFETCH_KEY};
+
+        // When the request is registered for the next app start
+        registerPrefetchOnAppStart({prefetchKey: PREFETCH_KEY, command: 'ReconnectApp', url: URL, fetchParams: {method: 'POST', body, headers}});
+
+        // Then the saved request and its token refresh only use the header, so the token is never sent in the body
+        const savedBody = getSavedPrefetchBody();
+        if (!(savedBody instanceof FormData)) {
+            throw new Error('Expected the saved prefetch body to be FormData');
+        }
+        expect(savedBody.has('authToken')).toBe(false);
+        const [config] = jest.mocked(registerTokenRefresh).mock.calls.at(0) ?? [];
+        expect(config?.mappings).toEqual([{jsonPath: 'authToken', header: 'Authorization', valueTemplate: 'Bearer {{value}}'}]);
+        expect(config?.formDataMappings).toBeUndefined();
+    });
+
+    it('refreshes a token sent in the body only in the body', () => {
+        // Given a ReconnectApp that carries its token in the body, because the QA server's Cloudflare Access bearer takes the Authorization header
+        const body = createReactNativeFormData([{fieldName: 'authToken', string: JWT_AUTH_TOKEN}]);
 
         // When the request is registered for the next app start
         registerPrefetchOnAppStart({prefetchKey: PREFETCH_KEY, command: 'ReconnectApp', url: URL, fetchParams: {method: 'POST', body}});
 
-        // Then both mappings are registered, because the server prefers the body parameter and ignores a Bearer header that isn't a JWT
+        // Then the refreshed token is only mapped into the body
         const [config] = jest.mocked(registerTokenRefresh).mock.calls.at(0) ?? [];
-        expect(config?.mappings).toEqual([{jsonPath: 'authToken', header: 'Authorization', valueTemplate: 'Bearer {{value}}'}]);
         expect(config?.formDataMappings).toEqual([{jsonPath: 'authToken', field: 'authToken'}]);
+        expect(config?.mappings).toBeUndefined();
     });
 });

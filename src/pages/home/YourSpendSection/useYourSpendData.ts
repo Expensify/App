@@ -3,6 +3,7 @@ import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails'
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import useShowSearchSnapshots from '@hooks/useShowSearchSnapshots';
+import useSpendDataSignature from '@hooks/useSpendDataSignature';
 import useTabFocusedRefresh from '@hooks/useTabFocusedRefresh';
 
 import {search} from '@libs/actions/Search';
@@ -407,7 +408,7 @@ function useYourSpendData(): UseYourSpendDataReturn {
 
     const [applicability] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: getYourSpendApplicability});
     const [cardList] = useOnyx(ONYXKEYS.CARD_LIST);
-    const [spendDataSignature] = useOnyx(ONYXKEYS.DERIVED.SPEND_DATA_SIGNATURE);
+    const spendDataSignature = useSpendDataSignature();
 
     const {isApprovalApplicable, isPaymentApplicable, paidGroupPolicyIDs} = applicability ?? EMPTY_APPLICABILITY;
 
@@ -608,11 +609,11 @@ function useYourSpendData(): UseYourSpendDataReturn {
         });
     };
 
-    useTabFocusedRefresh(SCREENS.HOME, [isOffline, accountID, cardGroupQueryJSON?.hash, spendDataSignature?.cardExpenses ?? 0].join('|'), fireCardSearch);
+    useTabFocusedRefresh(SCREENS.HOME, [isOffline, accountID, cardGroupQueryJSON?.hash, spendDataSignature.cardExpenses].join('|'), fireCardSearch);
     useTabFocusedRefresh(
         SCREENS.HOME,
         // The expense counter catches edits on a report that is already outstanding, which leave the report list unchanged.
-        [isOffline, accountID, approvalQueryJSON?.hash, isApprovalApplicable ? 1 : 0, paidGroupPolicyIDs.join(','), outstandingReportTotals, spendDataSignature?.expenses ?? 0].join('|'),
+        [isOffline, accountID, approvalQueryJSON?.hash, isApprovalApplicable ? 1 : 0, paidGroupPolicyIDs.join(','), outstandingReportTotals, spendDataSignature.expenses].join('|'),
         fireApprovalSearch,
     );
     useTabFocusedRefresh(SCREENS.HOME, [isOffline, accountID, paymentQueryJSON?.hash, isPaymentApplicable ? 1 : 0, reimbursedReportsSignature].join('|'), firePaymentSearch);
