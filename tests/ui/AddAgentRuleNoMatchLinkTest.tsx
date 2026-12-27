@@ -36,13 +36,16 @@ describe('AddAgentRuleSuggestionsTab no-match link', () => {
         await IntlStore.load(CONST.LOCALES.EN);
     });
 
-    it('creates a custom rule only when the link is pressed', async () => {
-        // Given a suggestion that the search will not match
+    beforeEach(() => {
+        jest.clearAllMocks();
+    });
+
+    /** Renders the tab with a search that matches no suggestion and returns the "Create your own" link */
+    async function renderNoMatchLink(onCreateCustomRule: () => void) {
         jest.mocked(useSuggestedAgentRules).mockReturnValue({
             data: [{id: 'blockGambling', title: 'Block gambling', prompt: 'Block all spend from gambling websites', category: 'Merchant'}],
             isLoading: false,
         });
-        const onCreateCustomRule = jest.fn();
         render(
             <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, HTMLEngineProvider]}>
                 <AddAgentRuleSuggestionsTab
@@ -52,19 +55,36 @@ describe('AddAgentRuleSuggestionsTab no-match link', () => {
             </ComposeProviders>,
         );
         await waitForBatchedUpdatesWithAct();
-
-        // When the search matches nothing
         fireEvent.changeText(screen.getByLabelText('Find a rule'), 'zzz-no-match');
         await waitForBatchedUpdatesWithAct();
+        return screen.getByRole('link', {name: 'Create your own'});
+    }
+
+    it('creates a custom rule only when the link is pressed', async () => {
+        // Given a search that matches no suggestion
+        const onCreateCustomRule = jest.fn();
+        const link = await renderNoMatchLink(onCreateCustomRule);
 
         // Then the link only shows, because the page must not leave the search before the admin asks for it
-        const link = screen.getByRole('link', {name: 'Create your own'});
         expect(onCreateCustomRule).not.toHaveBeenCalled();
 
         // When the admin presses the link
         fireEvent.press(link, PRESS_EVENT);
 
         // Then the custom rule opens and no URL does, because the link has no address of its own
+        expect(onCreateCustomRule).toHaveBeenCalledTimes(1);
+        expect(openLink).not.toHaveBeenCalled();
+    });
+
+    it('creates a custom rule when the link is activated with the Enter key', async () => {
+        // Given a search that matches no suggestion
+        const onCreateCustomRule = jest.fn();
+        const link = await renderNoMatchLink(onCreateCustomRule);
+
+        // When a keyboard user focuses the link and presses Enter
+        fireEvent(link, 'keyDown', {key: 'Enter', preventDefault: jest.fn()});
+
+        // Then the custom rule opens and no URL does, because the override handles the key press as well as a tap
         expect(onCreateCustomRule).toHaveBeenCalledTimes(1);
         expect(openLink).not.toHaveBeenCalled();
     });
