@@ -2,7 +2,7 @@
 import ActivityIndicator from '@components/ActivityIndicator';
 import FullPageOfflineBlockingView from '@components/BlockingViews/FullPageOfflineBlockingView';
 import Header from '@components/Header';
-import {FreezeCardCancelConfirmModal} from '@components/MultifactorAuthentication/components/Modals';
+import {FreezeCardCancelConfirmModal, TerminateCardCancelConfirmModal} from '@components/MultifactorAuthentication/components/Modals';
 import {AlreadyReviewedFailureScreen, DeniedTransactionServerFailureScreen} from '@components/MultifactorAuthentication/config/scenarios/AuthorizeTransaction';
 import {useMultifactorAuthentication} from '@components/MultifactorAuthentication/Context';
 import ScreenWrapper from '@components/ScreenWrapper';
@@ -12,7 +12,7 @@ import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {fireAndForgetReportFraudulentTransaction, reportFraudulentTransaction} from '@libs/actions/MultifactorAuthentication';
+import {reportFraudulentTransaction} from '@libs/actions/MultifactorAuthentication';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
@@ -35,6 +35,7 @@ import React, {useState} from 'react';
 import {View} from 'react-native';
 
 import FrozenCardOutcomeScreen from './FrozenCardOutcomeScreen';
+import TerminatedCardOutcomeScreen from './TerminatedCardOutcomeScreen';
 
 function addBreadcrumb(message: string, data?: Record<string, string | number | boolean | undefined>, level: SeverityLevel = 'info'): void {
     Sentry.addBreadcrumb({
@@ -48,7 +49,7 @@ function addBreadcrumb(message: string, data?: Record<string, string | number | 
 type ReviewTransactionPageProps = PlatformStackScreenProps<MultifactorAuthenticationParamList, typeof SCREENS.MULTIFACTOR_AUTHENTICATION.REVIEW_TRANSACTION>;
 
 /** Result of reporting fraud, rendered in place of the review screen */
-type Outcome = {type: 'frozen'; cardID: number | undefined} | {type: 'alreadyReviewed'} | {type: 'serverFailure'};
+type Outcome = {type: 'frozen'; cardID: number | undefined} | {type: 'terminated'} | {type: 'alreadyReviewed'} | {type: 'serverFailure'};
 
 /** Forced review where the cardholder tells us whether they recognize a transaction declined as possible fraud */
 function ReviewTransactionPage({route}: ReviewTransactionPageProps) {
@@ -76,6 +77,12 @@ function ReviewTransactionPage({route}: ReviewTransactionPageProps) {
         Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WALLET_DOMAIN_CARD.getRoute(String(cardID)), ROUTES.SETTINGS_WALLET));
     };
 
+    // A terminated card is no longer listed on its own page, so the wallet is the closest place to see the cards
+    const openWallet = () => {
+        closeOutcome();
+        Navigation.navigate(ROUTES.SETTINGS_WALLET);
+    };
+
     // Read before the report changes the card. Unfreeze needs a frozen card, and the server only freezes open ones
     const getCardIDToUnfreeze = () => {
         if (!card) {
@@ -84,21 +91,30 @@ function ReviewTransactionPage({route}: ReviewTransactionPageProps) {
         return card.state === CONST.EXPENSIFY_CARD.STATE.OPEN || !!card.nameValuePairs?.frozen ? card.cardID : undefined;
     };
 
-    const showFrozenCardOutcome = (cardID: number | undefined) => {
-        setOutcome({type: 'frozen', cardID});
+    // The server terminates instead of freezing when this report would be the second one within a day
+    const shouldTerminateCard = !!transaction?.willTerminateIfNotRecognized;
+
+    const showReportedFraudOutcome = (cardIDToUnfreeze: number | undefined, isCardTerminated: boolean) => {
+        setOutcome(isCardTerminated ? {type: 'terminated'} : {type: 'frozen', cardID: cardIDToUnfreeze});
     };
 
-    // Backing out reports fraud, and the outcome shows right away since nobody waits for the response
-    const reportFraudAndShowOutcome = () => {
+    // Backing out reports fraud, and the outcome shows right away without waiting for the response
+    const reportFraudAndShowOutcome = async () => {
         // The explicit report is already on its way and its response shows the outcome
         if (isReportingFraud) {
             addBreadcrumb('Back-out confirmed while reporting fraud, waiting for the report', {transactionID});
             return;
         }
         addBreadcrumb('Back-out confirmed, reporting fraud', {transactionID}, 'warning');
-        const cardID = getCardIDToUnfreeze();
-        fireAndForgetReportFraudulentTransaction({transactionID, card});
-        showFrozenCardOutcome(cardID);
+        const cardIDToUnfreeze = getCardIDToUnfreeze();
+        showReportedFraudOutcome(cardIDToUnfreeze, shouldTerminateCard);
+        const {reason, isCardTerminated} = await reportFraudulentTransaction({transactionID, card, shouldTerminateCard});
+
+        // The 24h window can end while the screen is open, so the outcome follows what the server did
+        if (reason === CONST.MULTIFACTOR_AUTHENTICATION.REASON.FLOW_OUTCOMES.FRAUD_REPORTED && isCardTerminated !== shouldTerminateCard) {
+            addBreadcrumb('Back-out outcome corrected by the response', {transactionID, isCardTerminated});
+            showReportedFraudOutcome(cardIDToUnfreeze, isCardTerminated);
+        }
     };
 
     const {isConfirmModalVisible, showConfirmModal, hideConfirmModal, confirmBackOut} = useForcedReviewScreen({
@@ -106,7 +122,9 @@ function ReviewTransactionPage({route}: ReviewTransactionPageProps) {
         isTransactionPendingReview: !!transaction,
         isSubmitting: isReportingFraud,
         isShowingOutcome: !!outcome,
-        onConfirmBackOut: reportFraudAndShowOutcome,
+        onConfirmBackOut: () => {
+            reportFraudAndShowOutcome();
+        },
         addBreadcrumb,
     });
 
@@ -117,22 +135,21 @@ function ReviewTransactionPage({route}: ReviewTransactionPageProps) {
         });
     };
 
-    const reportFraud = () => {
+    const reportFraud = async () => {
         addBreadcrumb('Unrecognized tapped', {transactionID});
-        const cardID = getCardIDToUnfreeze();
+        const cardIDToUnfreeze = getCardIDToUnfreeze();
         setIsReportingFraud(true);
-        reportFraudulentTransaction({transactionID, card}).then(({reason, httpStatusCode}) => {
-            addBreadcrumb('Fraud report completed', {transactionID, reason, httpStatusCode});
-            if (reason === CONST.MULTIFACTOR_AUTHENTICATION.REASON.FLOW_OUTCOMES.FRAUD_REPORTED) {
-                showFrozenCardOutcome(cardID);
-                return;
-            }
-            if (reason === CONST.MULTIFACTOR_AUTHENTICATION.REASON.CLIENT_ERRORS.ALREADY_REVIEWED) {
-                setOutcome({type: 'alreadyReviewed'});
-                return;
-            }
-            setOutcome({type: 'serverFailure'});
-        });
+        const {reason, httpStatusCode, isCardTerminated} = await reportFraudulentTransaction({transactionID, card, shouldTerminateCard});
+        addBreadcrumb('Fraud report completed', {transactionID, reason, httpStatusCode, isCardTerminated});
+        if (reason === CONST.MULTIFACTOR_AUTHENTICATION.REASON.FLOW_OUTCOMES.FRAUD_REPORTED) {
+            showReportedFraudOutcome(cardIDToUnfreeze, isCardTerminated);
+            return;
+        }
+        if (reason === CONST.MULTIFACTOR_AUTHENTICATION.REASON.CLIENT_ERRORS.ALREADY_REVIEWED) {
+            setOutcome({type: 'alreadyReviewed'});
+            return;
+        }
+        setOutcome({type: 'serverFailure'});
     };
 
     if (outcome?.type === 'frozen') {
@@ -140,6 +157,14 @@ function ReviewTransactionPage({route}: ReviewTransactionPageProps) {
         return (
             <FrozenCardOutcomeScreen
                 onUnfreezePress={cardID ? () => openCardDetails(cardID) : undefined}
+                onClose={closeOutcome}
+            />
+        );
+    }
+    if (outcome?.type === 'terminated') {
+        return (
+            <TerminatedCardOutcomeScreen
+                onCardDetailsPress={openWallet}
                 onClose={closeOutcome}
             />
         );
@@ -170,6 +195,8 @@ function ReviewTransactionPage({route}: ReviewTransactionPageProps) {
         );
     }
 
+    const BackOutConfirmModal = shouldTerminateCard ? TerminateCardCancelConfirmModal : FreezeCardCancelConfirmModal;
+
     return (
         <ScreenWrapper testID={ReviewTransactionPage.displayName}>
             <Header>
@@ -196,11 +223,13 @@ function ReviewTransactionPage({route}: ReviewTransactionPageProps) {
                         />
                         <MultifactorAuthenticationAuthorizeTransactionActions.DenyButton
                             text={translate('multifactorAuthentication.fraudReview.unrecognizedButton')}
-                            onPress={reportFraud}
+                            onPress={() => {
+                                reportFraud();
+                            }}
                             sentryLabel={CONST.SENTRY_LABEL.MULTIFACTOR_AUTHENTICATION.REVIEW_TRANSACTION_NOT_RECOGNIZED}
                         />
                     </MultifactorAuthenticationAuthorizeTransactionActions>
-                    <FreezeCardCancelConfirmModal
+                    <BackOutConfirmModal
                         isVisible={isConfirmModalVisible}
                         onConfirm={confirmBackOut}
                         onCancel={hideConfirmModal}

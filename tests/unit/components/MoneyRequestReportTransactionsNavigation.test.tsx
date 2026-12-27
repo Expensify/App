@@ -822,6 +822,26 @@ describe('MoneyRequestReportTransactionsNavigation', () => {
             expect(Navigation.setParams).toHaveBeenCalledWith(expect.objectContaining({reportID: 'descPrev', anchorTransactionID: PREV_ID}));
         });
 
+        it('uses the thread ID added to the Insights snapshot after the carousel was seeded', () => {
+            // Given a pending card expense whose thread was created after Insights built its descriptors.
+            const reportID = CONST.REPORT.UNREPORTED_REPORT_ID;
+            const transaction = {transactionID: NEXT_ID, reportID, status: CONST.TRANSACTION.STATUS.PENDING};
+            const transactionThreadReportID = 'card-expense-thread';
+            const searchSnapshotHash = 67890;
+            mockState.snapshotHash = String(searchSnapshotHash);
+            mockState.snapshot = {data: {[`${ONYXKEYS.COLLECTION.TRANSACTION}${NEXT_ID}`]: {...transaction, transactionThreadReportID}}};
+            mockState.siblingDescriptors = {[NEXT_ID]: {reportID, transaction, searchSnapshotHash}};
+            jest.mocked(getReportIDToOpenForExpense).mockReturnValue(transactionThreadReportID);
+            renderNavigation();
+
+            // When the user pages to the pending expense.
+            press('next-button');
+
+            // Then the resolver sees the existing thread so it can reopen it.
+            expect(getReportIDToOpenForExpense).toHaveBeenCalledWith(expect.objectContaining({transaction: {...transaction, transactionThreadReportID}}), expect.anything());
+            expect(Navigation.setParams).toHaveBeenCalledWith(expect.objectContaining({reportID: transactionThreadReportID, anchorTransactionID: NEXT_ID}));
+        });
+
         it("opens a single-expense sibling's report from a report in the table view before any expense loads", () => {
             // Given Home opened the current expense's report in the table view before the expenses loaded, so only the
             // descriptors know the expenses and that their reports hold one expense each

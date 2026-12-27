@@ -222,6 +222,7 @@ import {
 import {buildMentionedReportIDToNameMapFromReportNames, buildReportIDToNameMapFromReportNames} from './ReportIDToNameMapUtils';
 import {getReportName} from './ReportNameUtils';
 import {getReportTransactions} from './ReportTransactions';
+import {isThread} from './ReportTypeAndStatus';
 import {
     canUserPerformWriteAction,
     excludeParticipantsForDisplay,
@@ -268,7 +269,6 @@ import {
     isSelfDM as reportUtilsIsSelfDM,
     isSystemChat as isSystemChatUtil,
     isTaskReport,
-    isThread,
     shouldShowMarkAsDone,
 } from './ReportUtils';
 import {getAddExpensifyCardRuleMessage, getRemoveExpensifyCardRuleMessage, getUpdateExpensifyCardRuleMessage} from './SpendRuleChangeLogUtils';
@@ -886,7 +886,7 @@ function getLastMessageTextForReport({
         lastMessageTextFromReport = getReportActionMessageText(lastReportAction);
     } else if (isActionOfType(lastReportAction, CONST.REPORT.ACTIONS.TYPE.EXPORTED_TO_INTEGRATION)) {
         const integrationName = getOriginalMessage(lastReportAction)?.label;
-        lastMessageTextFromReport = getExportIntegrationLastMessageText(translate, lastReportAction, integrationName);
+        lastMessageTextFromReport = getExportIntegrationLastMessageText(translate, lastReportAction, integrationName, report);
     } else if (isActionOfType(lastReportAction, CONST.REPORT.ACTIONS.TYPE.RECEIPT_SCAN_FAILED)) {
         // RECEIPT_SCAN_FAILED is submitted by Concierge, so use the IOU action to determine edit permission
         const iouAction = getReportAction(report?.parentReportID, report?.parentReportActionID);
