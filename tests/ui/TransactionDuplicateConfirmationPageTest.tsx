@@ -81,6 +81,8 @@ const buildExpense = (transactionID: string) => ({
 });
 
 const EARLIER_STEP = 'earlierStep';
+const REPORT_UNDER_REVIEW = 'reportUnderReview';
+const REVIEW_FLOW = 'reviewFlow';
 
 const openPage = async () => {
     act(() => navigationRef.dispatch(StackActions.push(SCREENS.TRANSACTION_DUPLICATE.DYNAMIC_CONFIRMATION, {reportID: TRANSACTION_THREAD_REPORT_ID})));
@@ -111,6 +113,48 @@ const renderPageAs = async (accountID: number, isOpenedFromEarlierStep = false) 
     if (isOpenedFromEarlierStep) {
         await openPage();
     }
+};
+
+/** The review's own navigator, with an earlier step below the page. */
+function ReviewFlow() {
+    return (
+        <Stack.Navigator initialRouteName={EARLIER_STEP}>
+            <Stack.Screen
+                name={EARLIER_STEP}
+                component={() => null}
+            />
+            <Stack.Screen
+                name={SCREENS.TRANSACTION_DUPLICATE.DYNAMIC_CONFIRMATION}
+                component={DynamicConfirmationPage}
+            />
+        </Stack.Navigator>
+    );
+}
+
+/** Renders the review the way the App opens it, on top of the report. */
+const renderReviewOverReport = async (accountID: number) => {
+    render(
+        <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
+            <CurrentUserPersonalDetailsContext.Provider value={{accountID}}>
+                <NavigationContainer ref={navigationRef}>
+                    <Stack.Navigator initialRouteName={REPORT_UNDER_REVIEW}>
+                        <Stack.Screen
+                            name={REPORT_UNDER_REVIEW}
+                            component={() => null}
+                        />
+                        <Stack.Screen
+                            name={REVIEW_FLOW}
+                            component={ReviewFlow}
+                        />
+                    </Stack.Navigator>
+                </NavigationContainer>
+            </CurrentUserPersonalDetailsContext.Provider>
+        </ComposeProviders>,
+    );
+    await waitForBatchedUpdatesWithAct();
+    act(() => navigationRef.dispatch(StackActions.push(REVIEW_FLOW)));
+    await waitForBatchedUpdatesWithAct();
+    await openPage();
 };
 
 describe('Confirming the details kept from duplicate expenses', () => {
@@ -386,6 +430,36 @@ describe('Confirming the details kept from duplicate expenses', () => {
             expect(sendDuplicates).toHaveBeenCalledTimes(1);
             expect(Navigation[closePage]).toHaveBeenCalledTimes(1);
             await waitFor(() => expect(screen.UNSAFE_queryByType(ActivityIndicator)).toBeNull());
+        });
+
+        it('leaves the report open when the user leaves the review right after pressing Confirm', async () => {
+            // Given the review open on top of the report
+            await renderReviewOverReport(ADMIN_ACCOUNT_ID);
+
+            // When the admin presses Confirm and leaves the whole review before the duplicates are handled, as a press on the dimmed report does
+            fireEvent.press(screen.getByText('Confirm'));
+            act(() => navigationRef.dispatch(StackActions.popTo(REPORT_UNDER_REVIEW)));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the duplicates are still handled, once
+            expect(resolveDuplicates).toHaveBeenCalledTimes(1);
+
+            // And nothing more is closed, because the report is already on top and closing again would close the report too
+            expect(Navigation.dismissToSuperWideRHP).not.toHaveBeenCalled();
+        });
+
+        it('still closes the review when the user only goes back one step right after pressing Confirm', async () => {
+            // Given the review open on top of the report
+            await renderReviewOverReport(ADMIN_ACCOUNT_ID);
+
+            // When the admin presses Confirm and goes back to the earlier step before the duplicates are handled
+            fireEvent.press(screen.getByText('Confirm'));
+            act(() => navigationRef.goBack());
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the review closes, because its other steps are about duplicates that are already handled
+            expect(resolveDuplicates).toHaveBeenCalledTimes(1);
+            expect(Navigation.dismissToSuperWideRHP).toHaveBeenCalledTimes(1);
         });
 
         it('is gone on the next visit when the user goes back right after pressing Confirm, and the merge is still sent once', async () => {

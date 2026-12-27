@@ -49,6 +49,24 @@ jest.mock('@libs/Navigation/Navigation', () => {
 
 const Stack = createPlatformStackNavigator<Record<string, {transactionID: string}>>();
 
+const EARLIER_STEP = 'earlierStep';
+
+/** The merge's own navigator, with an earlier step below the confirmation page. */
+function MergeFlow() {
+    return (
+        <Stack.Navigator initialRouteName={EARLIER_STEP}>
+            <Stack.Screen
+                name={EARLIER_STEP}
+                component={() => null}
+            />
+            <Stack.Screen
+                name={SCREENS.MERGE_TRANSACTION.DYNAMIC_CONFIRMATION_PAGE}
+                component={DynamicConfirmationPage}
+            />
+        </Stack.Navigator>
+    );
+}
+
 TestHelper.setupGlobalFetchMock();
 
 const MERGE_TRANSACTION_ID = 'mergeDistanceTransaction';
@@ -338,7 +356,6 @@ describe('Merging identical distance expenses without conflicts', () => {
 });
 
 describe('Confirming a merge', () => {
-    const EARLIER_STEP = 'earlierStep';
     const THREAD_REPORT_ID = '6666';
     const RULE_KEY = `${ONYXKEYS.COLLECTION.RULE}mergeRule` as const;
     const rule: Rule = {
@@ -422,6 +439,33 @@ describe('Confirming a merge', () => {
         }
     };
 
+    /** Renders the merge the way the App opens it, on top of the report. */
+    const renderMergeOverReport = async () => {
+        const reportUnderMerge = 'reportUnderMerge';
+        const mergeFlow = 'mergeFlow';
+        render(
+            <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
+                <NavigationContainer ref={navigationRef}>
+                    <Stack.Navigator initialRouteName={reportUnderMerge}>
+                        <Stack.Screen
+                            name={reportUnderMerge}
+                            component={() => null}
+                        />
+                        <Stack.Screen
+                            name={mergeFlow}
+                            component={MergeFlow}
+                        />
+                    </Stack.Navigator>
+                </NavigationContainer>
+            </ComposeProviders>,
+        );
+        await waitForBatchedUpdatesWithAct();
+        act(() => navigationRef.dispatch(StackActions.push(mergeFlow)));
+        await waitForBatchedUpdatesWithAct();
+        await openConfirmationPage();
+        return {leaveMerge: () => navigationRef.dispatch(StackActions.popTo(reportUnderMerge))};
+    };
+
     const getConfirmButton = () => screen.getByText(TestHelper.translateLocal('transactionMerge.confirmationPage.confirmButton'));
 
     it('sends the stored tags, categories and rules of the right workspaces with the merge', async () => {
@@ -465,6 +509,38 @@ describe('Confirming a merge', () => {
         // And the page closes and the spinner clears once the merge is sent, so it can't stay on a page that is still open
         expect(dismissSpy).toHaveBeenCalledTimes(1);
         await waitFor(() => expect(screen.UNSAFE_queryByType(ActivityIndicator)).toBeNull());
+    });
+
+    it('leaves the report open when the user leaves the merge right after confirming', async () => {
+        // Given the merge open on top of the report
+        const dismissSpy = jest.spyOn(Navigation, 'dismissToSuperWideRHP').mockImplementation(() => {});
+        const {leaveMerge} = await renderMergeOverReport();
+
+        // When the user confirms and leaves the whole merge before it has started, as a press on the dimmed report does
+        fireEvent.press(getConfirmButton());
+        act(leaveMerge);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the merge the user confirmed is still sent, once
+        expect(mergeTransactionRequestSpy).toHaveBeenCalledTimes(1);
+
+        // And nothing more is closed, because the report is already on top and closing again would close the report too
+        expect(dismissSpy).not.toHaveBeenCalled();
+    });
+
+    it('still closes the merge when the user only goes back one step right after confirming', async () => {
+        // Given the merge open on top of the report
+        const dismissSpy = jest.spyOn(Navigation, 'dismissToSuperWideRHP').mockImplementation(() => {});
+        await renderMergeOverReport();
+
+        // When the user confirms and goes back to the earlier step before the merge has started
+        fireEvent.press(getConfirmButton());
+        act(() => navigationRef.goBack());
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the merge closes, because its other steps are about expenses that are already merged
+        expect(mergeTransactionRequestSpy).toHaveBeenCalledTimes(1);
+        expect(dismissSpy).toHaveBeenCalledTimes(1);
     });
 
     it('still merges once when the user goes back right after confirming, and shows no spinner on the next visit', async () => {

@@ -49,7 +49,7 @@ import Onyx from 'react-native-onyx';
 
 type DynamicConfirmationPageProps = PlatformStackScreenProps<MergeTransactionNavigatorParamList, typeof SCREENS.MERGE_TRANSACTION.DYNAMIC_CONFIRMATION_PAGE>;
 
-function DynamicConfirmationPage({route}: DynamicConfirmationPageProps) {
+function DynamicConfirmationPage({route, navigation}: DynamicConfirmationPageProps) {
     const {translate} = useLocalize();
     const {getCurrencyDecimals, getCurrencySymbol} = useCurrencyListActions();
     const styles = useThemeStyles();
@@ -110,6 +110,14 @@ function DynamicConfirmationPage({route}: DynamicConfirmationPageProps) {
     // A delete that reached this device removes the expense, and sending the merge deletes the source too
     const isMergeExpenseDeleted = !isMergingExpenses && !!mergeTransaction?.targetTransactionID && !!mergeTransaction?.sourceTransactionID && (!targetTransaction || !sourceTransaction);
     const errorMessage = isMergeExpenseDeleted ? translate('transactionMerge.confirmationPage.sourceExpenseDeleted') : mergeErrorMessage;
+
+    const dismissToReport = () => {
+        // On a busy device the user can leave the merge before this runs. The report is then already on top, and dismissing again would close it too
+        if (navigation.getParent()?.isFocused() === false) {
+            return;
+        }
+        Navigation.dismissToSuperWideRHP();
+    };
 
     const mergeExpenses = async () => {
         if (!targetTransaction || !mergeTransaction || !sourceTransaction) {
@@ -200,7 +208,7 @@ function DynamicConfirmationPage({route}: DynamicConfirmationPageProps) {
 
                         // The target's report is underneath but another thread may sit on top, so dismiss to that shared
                         // report to clear the stale thread, then open the merged expense's thread over it.
-                        Navigation.dismissToSuperWideRHP();
+                        dismissToReport();
 
                         // Without a thread to open, searchReportIDToOpen falls back to the report we just revealed,
                         // so navigating would stack it on top of itself.
@@ -228,7 +236,7 @@ function DynamicConfirmationPage({route}: DynamicConfirmationPageProps) {
             return;
         }
 
-        Navigation.dismissToSuperWideRHP();
+        dismissToReport();
     };
 
     // The checks run before the spinner starts, so a blocked merge shows its error without a flash of the spinner
