@@ -2842,6 +2842,12 @@ function queueBulkExpenseAction(
     }
 }
 
+/** Queues an unhold for each of the given expenses in one request. The reports with an expense the user can't unhold are listed as failed. */
+function queueBulkUnholdSelectedExpenses(transactionIDs: string[]) {
+    const {bulkActionID, onyxData} = buildBulkActionOnyxData(CONST.SEARCH.BULK_ACTION_TYPES.UNHOLD);
+    write(WRITE_COMMANDS.QUEUE_BULK_UNHOLD_EXPENSES, {transactionIDList: transactionIDs.join(','), bulkActionID}, onyxData);
+}
+
 /** Moves every report matching the search query that the user can move to the given workspace. */
 function queueBulkChangeReportPolicy(jsonQuery: string, policyID: string) {
     const {bulkActionID, onyxData} = buildBulkActionOnyxData(CONST.SEARCH.BULK_ACTION_TYPES.CHANGE_WORKSPACE);
@@ -3340,6 +3346,7 @@ function setOptimisticDataForTransactionThreadPreview(
 
 export {
     queueBulkExpenseAction,
+    queueBulkUnholdSelectedExpenses,
     saveSearchFilters,
     parseExpenseFilters,
     saveSearch,
