@@ -9338,6 +9338,37 @@ describe('PolicyUtils', () => {
                 expect(getMatchingVendorByID(policy, 'xc2')).toEqual({id: 'xc2', name: 'Other Xero', currency: '', email: 'other@example.com'});
             });
 
+            it('reads the Xero contacts once per policy, however many suppliers are looked up', () => {
+                // Given a Xero workspace whose contacts count how many times they are listed
+                let listedCount = 0;
+                const contacts = new Proxy(
+                    {
+                        xc1: {id: 'xc1', name: 'Acme Xero', email: 'acme@example.com'},
+                        xc2: {id: 'xc2', name: 'Other Xero', email: 'other@example.com'},
+                    },
+                    {
+                        ownKeys: (target) => {
+                            listedCount++;
+                            return Reflect.ownKeys(target);
+                        },
+                    },
+                );
+                const policy = buildXeroPolicy(contacts);
+                listedCount = 0;
+
+                // When the suppliers of several expenses are looked up
+                const names = ['xc1', 'xc2', 'xcMissing', 'xc1'].map((vendorID) => (isMatchingVendorListLoaded(policy) ? getMatchingVendorByID(policy, vendorID)?.name : undefined));
+
+                // Then every lookup is right and the contacts were listed once
+                expect(names).toEqual(['Acme Xero', 'Other Xero', undefined, 'Acme Xero']);
+                expect(listedCount).toBe(1);
+
+                // And a sync that saves a new policy object is read again
+                const syncedPolicy = {...policy, connections: buildXeroPolicy({xc3: {id: 'xc3', name: 'New Xero', email: 'new@example.com'}}).connections};
+                expect(getMatchingVendorByID(syncedPolicy, 'xc3')?.name).toBe('New Xero');
+                expect(getMatchingVendorByID(syncedPolicy, 'xc1')).toBeUndefined();
+            });
+
             it('returns undefined for a Xero supplier ID that is not in the contacts list (inactive-supplier case)', () => {
                 expect(getMatchingVendorByID(buildXeroPolicy(), 'xcMissing')).toBeUndefined();
             });
