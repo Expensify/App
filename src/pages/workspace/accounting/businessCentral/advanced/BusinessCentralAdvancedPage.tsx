@@ -9,6 +9,7 @@ import useExpensifyCardFeeds from '@hooks/useExpensifyCardFeeds';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
+import useTravelBillingFundID from '@hooks/useTravelBillingFundID';
 
 import {
     clearBusinessCentralErrorField,
@@ -17,11 +18,13 @@ import {
     updateBusinessCentralExportToNextOpenPeriod,
     updateBusinessCentralSyncExpensifyCardSettlements,
     updateBusinessCentralSyncReimbursedReports,
+    updateBusinessCentralSyncTravelBillingSettlements,
 } from '@libs/actions/connections/BusinessCentral';
-import {isExpensifyCardFullySetUp} from '@libs/CardUtils';
+import {getCardSettings, isExpensifyCardFullySetUp} from '@libs/CardUtils';
 import {getLatestErrorField} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import {areSettingsInErrorFields, settingsPendingAction} from '@libs/PolicyUtils';
+import {getIsTravelBillingEnabled, getTravelBillingCardSettingsKey} from '@libs/TravelBillingUtils';
 
 import withPolicyConnections from '@pages/workspace/withPolicyConnections';
 import type {WithPolicyConnectionsProps} from '@pages/workspace/withPolicyConnections';
@@ -54,8 +57,13 @@ function BusinessCentralAdvancedPage({policy}: WithPolicyConnectionsProps) {
     const reimbursementBankAccount = bankAccounts?.find((bankAccount) => bankAccount.id === businessCentralConfig?.sync?.reimbursementBankAccountID);
     const syncExpensifyCardSettlements = businessCentralConfig?.sync?.syncExpensifyCardSettlements ?? false;
     const settlementsBankAccount = bankAccounts?.find((bankAccount) => bankAccount.id === businessCentralConfig?.sync?.settlementsBankAccountID);
+    const syncTravelInvoicingSettlements = businessCentralConfig?.sync?.syncTravelInvoicingSettlements ?? false;
     const allCardSettings = useExpensifyCardFeeds(policyID);
     const isExpensifyCardsEnabled = Object.values(allCardSettings ?? {}).some((cardSetting) => isExpensifyCardFullySetUp(policy, cardSetting));
+    const travelBillingFundID = useTravelBillingFundID(policyID);
+    const [cardSettings] = useOnyx(getTravelBillingCardSettingsKey(travelBillingFundID));
+    const travelSettings = getCardSettings(cardSettings, CONST.TRAVEL.PROGRAM_TRAVEL_US);
+    const isTravelBillingEnabled = getIsTravelBillingEnabled(travelSettings);
 
     const {isAccordionExpanded: isAutoSyncAccordionExpanded, shouldAnimateAccordionSection: shouldAnimateAutoSyncAccordionSection} = useAccordionAnimation(autoSync);
     const {isAccordionExpanded: isSyncReimbursedReportsAccordionExpanded, shouldAnimateAccordionSection: shouldAnimateSyncReimbursedReportsAccordionSection} =
@@ -225,6 +233,22 @@ function BusinessCentralAdvancedPage({policy}: WithPolicyConnectionsProps) {
                             </MenuItemField>
                         </OfflineWithFeedback>
                     </Accordion>
+                </>
+            )}
+            {isTravelBillingEnabled && (
+                <>
+                    <View style={[styles.mv3, styles.mh5, styles.borderTop]} />
+                    <ToggleSettingOptionRow
+                        title={translate('workspace.businessCentral.advanced.syncTravelBillingSettlements')}
+                        switchAccessibilityLabel={translate('workspace.businessCentral.advanced.syncTravelBillingSettlements')}
+                        switchSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.BUSINESS_CENTRAL.SYNC_TRAVEL_BILLING_SETTLEMENTS_SWITCH}
+                        wrapperStyle={[styles.mv3, styles.mh5]}
+                        isActive={syncTravelInvoicingSettlements}
+                        onToggle={() => policyID && updateBusinessCentralSyncTravelBillingSettlements(policyID, !syncTravelInvoicingSettlements, syncTravelInvoicingSettlements)}
+                        pendingAction={settingsPendingAction([CONST.BUSINESS_CENTRAL_CONFIG.SYNC_TRAVEL_BILLING_SETTLEMENTS], businessCentralConfig?.pendingFields)}
+                        errors={getLatestErrorField(businessCentralConfig ?? {}, CONST.BUSINESS_CENTRAL_CONFIG.SYNC_TRAVEL_BILLING_SETTLEMENTS)}
+                        onCloseError={() => policyID && clearBusinessCentralErrorField(policyID, CONST.BUSINESS_CENTRAL_CONFIG.SYNC_TRAVEL_BILLING_SETTLEMENTS)}
+                    />
                 </>
             )}
         </ConnectionLayout>
