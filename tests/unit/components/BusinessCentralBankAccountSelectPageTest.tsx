@@ -170,4 +170,19 @@ describe('BusinessCentralBankAccountSelectPage', () => {
             expect.anything(),
         );
     });
+
+    it('falls back to the reimbursement bank account for an unknown setting', async () => {
+        // Given a route whose setting name is not one of the bank account settings
+        // When the picker opens and the admin selects the second bank account
+        const props = await renderPage(getRoute('unknownSetting'));
+        props.onSelectRow(props.data[1]);
+
+        // Then it behaves like the reimbursement picker instead of throwing
+        expect(props.title).toBe('workspace.businessCentral.advanced.reimbursementBankAccount.label');
+        expect(writeSpy).toHaveBeenCalledWith(
+            WRITE_COMMANDS.UPDATE_BUSINESS_CENTRAL_REIMBURSEMENT_BANK_ACCOUNT,
+            {policyID: POLICY_ID, reimbursementBankAccountID: 'bank-2'},
+            expect.anything(),
+        );
+    });
 });
