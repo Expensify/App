@@ -6337,6 +6337,10 @@ const ROUTES = {
         getRoute: (policyID: string, settingName: BusinessCentralBankAccountSettingName) =>
             `workspaces/${policyID}/accounting/business-central/advanced/bank-account/${settingName}` as const,
     },
+    POLICY_ACCOUNTING_BUSINESS_CENTRAL_TRAVEL_BILLING_PAYABLE_ACCOUNT: {
+        route: 'workspaces/:policyID/accounting/business-central/advanced/travel-billing-payable-account',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/business-central/advanced/travel-billing-payable-account` as const,
+    },
     ADD_EXISTING_EXPENSE: {
         route: 'search/r/:reportID/add-existing-expense/:backToReport?',
         getRoute: (reportID: string | undefined, backToReport?: string) => `search/r/${reportID}/add-existing-expense/${backToReport ?? ''}` as const,
