@@ -26,6 +26,7 @@ import type {
     UpdateBusinessCentralSyncItemsParams,
     UpdateBusinessCentralSyncReimbursedReportsParams,
     UpdateBusinessCentralSyncTaxRatesParams,
+    UpdateBusinessCentralSyncTravelBillingSettlementsParams,
 } from '@libs/API/parameters';
 import {WRITE_COMMANDS} from '@libs/API/types';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
@@ -718,6 +719,16 @@ function updateBusinessCentralSettlementsBankAccount(
     write(WRITE_COMMANDS.UPDATE_BUSINESS_CENTRAL_SETTLEMENTS_BANK_ACCOUNT, parameters, onyxData);
 }
 
+function updateBusinessCentralSyncTravelBillingSettlements(
+    policyID: string,
+    enabled: BusinessCentralSync['syncTravelInvoicingSettlements'],
+    oldEnabled?: BusinessCentralSync['syncTravelInvoicingSettlements'],
+) {
+    const onyxData = prepareBusinessCentralConfigSectionOnyxData(policyID, 'sync', CONST.BUSINESS_CENTRAL_CONFIG.SYNC_TRAVEL_BILLING_SETTLEMENTS, enabled, oldEnabled ?? null);
+    const parameters: UpdateBusinessCentralSyncTravelBillingSettlementsParams = {policyID, enabled};
+    write(WRITE_COMMANDS.UPDATE_BUSINESS_CENTRAL_SYNC_TRAVEL_BILLING_SETTLEMENTS, parameters, onyxData);
+}
+
 export {
     connectToBusinessCentral,
     clearBusinessCentralErrorField,
@@ -744,6 +755,7 @@ export {
     updateBusinessCentralReimbursementBankAccount,
     updateBusinessCentralSyncExpensifyCardSettlements,
     updateBusinessCentralSettlementsBankAccount,
+    updateBusinessCentralSyncTravelBillingSettlements,
     updateBusinessCentralExportToMultipleAccounts,
     updateBusinessCentralCardProgramAccount,
 };
