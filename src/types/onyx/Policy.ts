@@ -3427,6 +3427,12 @@ type BusinessCentralSync = {
 
     /** ID of the Business Central bank account Expensify Card settlements are paid from */
     settlementsBankAccountID: string;
+
+    /** Whether Consolidated Travel Billing settlements are synced to Business Central */
+    syncTravelInvoicingSettlements: boolean;
+
+    /** ID of the Business Central bank account Consolidated Travel Billing settlements are paid from */
+    travelInvoicingSettlementsBankAccountID: string;
 };
 
 /** Payment sync setting that holds a Business Central bank account ID */
