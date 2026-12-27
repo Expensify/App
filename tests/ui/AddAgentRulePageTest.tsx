@@ -8,6 +8,7 @@ import Log from '@libs/Log';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
+import suppressFocusRing from '@libs/suppressFocusRing';
 
 import AddAgentRulePage from '@pages/workspace/rules/AgentRules/AddAgentRulePage';
 
@@ -26,6 +27,7 @@ import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct'
 const mockWriteTabNode = {focus: jest.fn()};
 const mockPromptInput = {focus: jest.fn()};
 let mockCanFocusInput = false;
+let mockHadTabNavigation = false;
 
 jest.mock('@hooks/useLazyAsset', () => ({
     useMemoizedLazyExpensifyIcons: jest.fn(() => ({Feed: 'Feed', Pencil: 'Pencil', Info: 'Info'})),
@@ -59,6 +61,8 @@ jest.mock('@libs/Navigation/Navigation', () => ({
 jest.mock('@libs/actions/Tab', () => ({setSelectedTab: jest.fn()}));
 jest.mock('@libs/Accessibility', () => ({moveAccessibilityFocus: jest.fn()}));
 jest.mock('@libs/canFocusInputOnScreenFocus', () => () => mockCanFocusInput);
+jest.mock('@libs/hadTabNavigation', () => () => mockHadTabNavigation);
+jest.mock('@libs/suppressFocusRing', () => jest.fn());
 jest.mock('@userActions/Policy/Rules', () => ({
     addPolicyAgentRule: jest.fn(),
     getAgentRuleSuggestions: jest.fn(),
@@ -217,6 +221,7 @@ describe('AddAgentRulePage', () => {
         mockSavedPrompt = PROMPT;
         mockWriteTabMountCount = 0;
         mockCanFocusInput = false;
+        mockHadTabNavigation = false;
         mockedUsePolicy.mockReturnValue({
             ...createRandomPolicy(0, CONST.POLICY.TYPE.CORPORATE),
             id: POLICY_ID,
@@ -464,12 +469,31 @@ describe('AddAgentRulePage', () => {
         expect(Accessibility.moveAccessibilityFocus).toHaveBeenCalledTimes(1);
         expect(Accessibility.moveAccessibilityFocus).toHaveBeenCalledWith(mockWriteTabNode);
         expect(mockPromptInput.focus).not.toHaveBeenCalled();
+
+        // And the tab hides its focus ring, because a tap is not keyboard navigation
+        expect(suppressFocusRing).toHaveBeenCalledWith(mockWriteTabNode);
         expect(screen.getByRole('tab', {name: 'workspace.rules.agentRules.writeTab', selected: true})).toBeOnTheScreen();
         expect(screen.getByText('WriteTab')).toBeVisible();
         expect(mockWriteTabMountCount).toBe(1);
         if (hasDraft) {
             expect(await Onyx.get(ONYXKEYS.FORMS.ADD_AGENT_RULE_FORM_DRAFT)).toEqual({prompt: PROMPT});
         }
+    });
+
+    it('keeps the focus ring on the Write tab for a touch device user who navigates with Tab', async () => {
+        // Given a touch device with a hardware keyboard, where the admin reached the link with Tab
+        mockHadTabNavigation = true;
+        renderAddAgentRulePage();
+        await waitForBatchedUpdatesWithAct();
+        fireEvent.press(screen.getByLabelText('workspace.rules.agentRules.suggestionsTab'));
+
+        // When the admin chooses to create a custom rule
+        fireEvent.press(screen.getByLabelText('CreateCustomRule'));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then focus moves to the tab with its ring, because keyboard users need to see where focus went
+        expect(Accessibility.moveAccessibilityFocus).toHaveBeenCalledWith(mockWriteTabNode);
+        expect(suppressFocusRing).not.toHaveBeenCalled();
     });
 
     it('focuses the prompt when creating a custom rule on a device with a keyboard', async () => {
@@ -486,6 +510,7 @@ describe('AddAgentRulePage', () => {
         // Then the prompt takes focus so they can type right away, and the tab doesn't, because focus already left the hidden panel
         expect(mockPromptInput.focus).toHaveBeenCalledTimes(1);
         expect(Accessibility.moveAccessibilityFocus).not.toHaveBeenCalled();
+        expect(suppressFocusRing).not.toHaveBeenCalled();
         expect(screen.getByText('WriteTab')).toBeVisible();
     });
 

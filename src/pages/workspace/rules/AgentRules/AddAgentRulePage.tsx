@@ -24,11 +24,13 @@ import Accessibility from '@libs/Accessibility';
 import {clearDraftValues, setDraftValues} from '@libs/actions/FormActions';
 import Tab from '@libs/actions/Tab';
 import canFocusInputOnScreenFocus from '@libs/canFocusInputOnScreenFocus';
+import getHadTabNavigation from '@libs/hadTabNavigation';
 import Log from '@libs/Log';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
 import {rand64} from '@libs/NumberUtils';
+import suppressFocusRing from '@libs/suppressFocusRing';
 
 import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
 
@@ -98,6 +100,10 @@ function AddAgentRulePage({
         if (canFocusInputOnScreenFocus()) {
             promptInputRef.current?.focus();
             return;
+        }
+        // A tap on mobile web is not keyboard navigation, so the tab should not show the keyboard focus ring.
+        if (!getHadTabNavigation()) {
+            suppressFocusRing(writeTabRef.current);
         }
         Accessibility.moveAccessibilityFocus(writeTabRef.current);
     }, [activeTab]);
