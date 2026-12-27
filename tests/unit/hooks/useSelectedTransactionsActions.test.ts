@@ -8,6 +8,7 @@ import useSelectedTransactionsActions from '@hooks/useSelectedTransactionsAction
 import {unholdRequest} from '@libs/actions/IOU/Hold';
 import {setupMergeTransactionDataAndNavigate} from '@libs/actions/MergeTransaction';
 import {exportReportToCSV} from '@libs/actions/Report';
+import {queueBulkUnholdSelectedExpenses} from '@libs/actions/Search';
 import initSplitExpense from '@libs/actions/SplitExpenses';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
@@ -62,6 +63,7 @@ jest.mock('@libs/actions/Search', () => ({
                 : [],
         }),
     ),
+    queueBulkUnholdSelectedExpenses: jest.fn(),
 }));
 
 jest.mock('@libs/actions/SplitExpenses.ts', () => ({
@@ -854,7 +856,8 @@ describe('useSelectedTransactionsActions', () => {
     });
 
     it('starts each unhold from the totals the previous unhold on the same report returned', async () => {
-        // Given two held expenses on one report, since the hook reads the report once and then removes the hold from both in one loop
+        // Given the user is offline with two held expenses on one report, since the hook reads the report once and then removes the hold from both in one loop
+        mockIsOffline = true;
         const report = {...createRandomReport(1, undefined), type: CONST.REPORT.TYPE.EXPENSE, unheldTotal: 0, unheldReimbursableTotal: 0};
         const reportActions: ReportAction[] = [
             {
@@ -904,6 +907,59 @@ describe('useSelectedTransactionsActions', () => {
         // Then the second unhold gets the totals the first one returned, not the report read before the loop
         expect(unholdRequest).toHaveBeenNthCalledWith(1, expect.objectContaining({transactionID: '123', transactionReport: expect.objectContaining({unheldTotal: 0})}));
         expect(unholdRequest).toHaveBeenNthCalledWith(2, expect.objectContaining({transactionID: '456', transactionReport: reportAfterFirstUnhold}));
+    });
+
+    it('removes the hold from several selected expenses in one request', async () => {
+        // Given two held expenses selected on one report
+        const report = {...createRandomReport(1, undefined), type: CONST.REPORT.TYPE.EXPENSE};
+        const reportActions: ReportAction[] = [
+            {
+                ...createRandomReportAction(1),
+                reportActionID: 'action1',
+                actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                childReportID: 'child123',
+                reportID: report.reportID,
+                originalMessage: {
+                    type: CONST.IOU.REPORT_ACTION_TYPE.CREATE,
+                    transactionID: '123',
+                },
+            },
+        ];
+        const firstTransaction = {...createRandomTransaction(1), transactionID: '123', reportID: report.reportID};
+        const secondTransaction = {...createRandomTransaction(2), transactionID: '456', reportID: report.reportID};
+        mockSelectedTransactionIDs.push(firstTransaction.transactionID, secondTransaction.transactionID);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`, report);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${firstTransaction.transactionID}`, firstTransaction);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${secondTransaction.transactionID}`, secondTransaction);
+
+        jest.spyOn(require('@libs/ReportUtils'), 'isMoneyRequestReport').mockReturnValue(true);
+        jest.spyOn(require('@libs/ReportUtils'), 'canHoldUnholdReportAction').mockReturnValue({
+            canHoldRequest: false,
+            canUnholdRequest: true,
+        });
+        jest.spyOn(require('@libs/ReportActionsUtils'), 'getIOUActionForTransactionID').mockReturnValue(reportActions.at(0));
+
+        const {result} = renderHookWithProvider(() =>
+            useSelectedTransactionsActions({
+                report,
+                reportActions,
+                allTransactionsLength: 2,
+                beginExportWithTemplate: mockBeginExportWithTemplate,
+            }),
+        );
+
+        await waitFor(() => {
+            expect(result.current.options.find((option) => option.value === UNHOLD)).toBeDefined();
+        });
+
+        // When the user removes the hold from both
+        result.current.options.find((option) => option.value === UNHOLD)?.onSelected?.();
+
+        // Then one request carries both expenses
+        expect(queueBulkUnholdSelectedExpenses).toHaveBeenCalledTimes(1);
+        expect(queueBulkUnholdSelectedExpenses).toHaveBeenCalledWith(['123', '456']);
+        expect(unholdRequest).not.toHaveBeenCalled();
+        expect(mockClearSelectedTransactions).toHaveBeenCalledWith(true);
     });
 
     it('should show move option when transactions can be moved', async () => {
