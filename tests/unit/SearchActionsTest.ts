@@ -559,6 +559,7 @@ describe('SearchActions', () => {
             allReportsTransactionsAndViolations: ReportTransactionsAndViolationsByReportID | undefined,
             allTransactions: OnyxCollection<Transaction> = {},
             selectedTransactions: Record<string, {reportID: string}> = {tx1: {reportID}},
+            delegateAccountID?: number,
         ) {
             return rejectMoneyRequestsOnSearch({
                 hash: 123,
@@ -570,7 +571,7 @@ describe('SearchActions', () => {
                 currentUserAccountIDParam: 1,
                 currentUserLogin: 'test@example.com',
                 isASAPSubmitBetaEnabled: false,
-                delegateAccountID: undefined,
+                delegateAccountID,
                 getCurrencyDecimals: jest.fn(() => 2),
                 allReportsTransactionsAndViolations,
                 allTransactions,
@@ -672,6 +673,15 @@ describe('SearchActions', () => {
             expect(mockWrite).not.toHaveBeenCalled();
         });
 
+        it('rejects each selected expense with its own request when a copilot rejects them', () => {
+            // Given two selected expenses, when a copilot rejects them
+            reject(undefined, {}, {tx1: {reportID}, tx2: {reportID}}, 77);
+
+            // Then nothing is queued in bulk, because each expense's history has to say that the copilot rejected it
+            expect(jest.mocked(rejectMoneyRequest)).toHaveBeenCalledTimes(2);
+            expect(mockWrite).not.toHaveBeenCalled();
+        });
+
         it('still sends an expense that moved here after a failed reject in the bulk reject', () => {
             // Given a policy with scheduled submission, so rejecting every expense on the report goes through the bulk reject
             const policy: Policy = {...createRandomPolicy(1), autoReporting: true, autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.WEEKLY};
@@ -742,6 +752,7 @@ describe('SearchActions', () => {
             searchData?: SearchResultDataType,
             currentSearchKey?: SearchKey,
             allReports: OnyxCollection<Report> = {[`${ONYXKEYS.COLLECTION.REPORT}${LIVE_REPORT_ID}`]: liveReport},
+            delegateAccountID?: number,
         ) {
             rejectExpenseReportsOnSearch({
                 hash: 123,
@@ -754,7 +765,7 @@ describe('SearchActions', () => {
                 currentUserDisplayName: 'Approver',
                 currentUserAvatarSource: undefined,
                 isTrackIntentUser: false,
-                delegateAccountID: undefined,
+                delegateAccountID,
                 rules: undefined,
             });
         }
@@ -771,6 +782,19 @@ describe('SearchActions', () => {
                 expect.anything(),
             );
             expect(mockRejectExpenseReport).not.toHaveBeenCalled();
+        });
+
+        it('rejects each selected report with its own request when a copilot rejects them', () => {
+            // Given two selected reports that the user has opened
+            const secondReport: Report = {...liveReport, reportID: 'report2'};
+            const reports = {[`${ONYXKEYS.COLLECTION.REPORT}${LIVE_REPORT_ID}`]: liveReport, [`${ONYXKEYS.COLLECTION.REPORT}report2`]: secondReport};
+
+            // When a copilot rejects them
+            rejectReports([LIVE_REPORT_ID, 'report2'], undefined, undefined, reports, 77);
+
+            // Then nothing is queued in bulk, because each report's history has to say that the copilot rejected it
+            expect(mockRejectExpenseReport).toHaveBeenCalledTimes(2);
+            expect(mockWrite).not.toHaveBeenCalled();
         });
 
         it('rejects each selected report back to its submitter with the same reason when offline', () => {

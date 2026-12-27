@@ -2453,8 +2453,9 @@ function rejectMoneyRequestsOnSearch({
 
     const isSingleReport = Object.keys(transactionsByReport).length === 1;
 
-    // A single expense is rejected right away. The status modal of a bulk action can't finish offline, so each expense is rejected on its own then.
-    const shouldRejectInOneRequest = Object.values(transactionsByReport).flat().length > 1 && !getIsOffline();
+    // A single expense is rejected right away. The status modal of a bulk action can't finish offline, and a bulk action can't record which copilot
+    // acted, so each expense is rejected on its own then.
+    const shouldRejectInOneRequest = Object.values(transactionsByReport).flat().length > 1 && !getIsOffline() && !delegateAccountID;
     const transactionIDsToQueue: string[] = [];
     let urlToNavigateBack;
     for (const [reportID, selectedTransactionIDs] of Object.entries(transactionsByReport)) {
@@ -2580,8 +2581,8 @@ type RejectExpenseReportsOnSearchParams = {
 
 /**
  * Rejects each selected report back to its submitter. Several reports go in one request, and the ones the server can't reject are listed as failed.
- * A single report and offline rejects send one RejectExpenseReport call per report. Each call carries its own failure data, so a report the server
- * can't reject rolls back and shows its error while the other reports stay rejected.
+ * A single report, offline rejects and rejects by a copilot, which a bulk action can't record, send one RejectExpenseReport call per report. Each call
+ * carries its own failure data, so a report the server can't reject rolls back and shows its error while the other reports stay rejected.
  */
 function rejectExpenseReportsOnSearch({
     hash,
@@ -2597,7 +2598,7 @@ function rejectExpenseReportsOnSearch({
     delegateAccountID,
     rules,
 }: RejectExpenseReportsOnSearchParams) {
-    if (reportIDs.length > 1 && !getIsOffline()) {
+    if (reportIDs.length > 1 && !getIsOffline() && !delegateAccountID) {
         queueBulkRejectSelected({reportIDList: reportIDs.join(',')}, comment);
         return;
     }
