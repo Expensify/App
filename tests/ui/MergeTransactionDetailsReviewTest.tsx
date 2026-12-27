@@ -565,6 +565,23 @@ describe('Confirming a merge', () => {
         expect(dismissSpy).not.toHaveBeenCalled();
     });
 
+    it('leaves the report open when the merge was opened from it in Spend and the user leaves right after confirming', async () => {
+        // Given a merge opened from the kept expense's report in Spend, on a report that keeps more than one expense after it
+        const dismissSpy = jest.spyOn(Navigation, 'dismissToSuperWideRHP').mockImplementation(() => {});
+        jest.spyOn(Navigation, 'getTopmostSuperWideRHPReportID').mockReturnValue(PLAIN_REPORT_ID);
+        jest.spyOn(MergeTransactionUtils, 'willReportBecomeOneTransactionReportAfterMerge').mockReturnValue(false);
+        const {leaveMerge} = await renderMergeOverReport(true);
+
+        // When the user confirms and leaves the whole merge before it has started
+        fireEvent.press(getConfirmButton());
+        act(leaveMerge);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the merge is sent, and the report stays open because it is already on top
+        expect(mergeTransactionRequestSpy).toHaveBeenCalledTimes(1);
+        expect(dismissSpy).not.toHaveBeenCalled();
+    });
+
     it('still closes the merge when the user only goes back one step right after confirming', async () => {
         // Given the merge open on top of the report
         const dismissSpy = jest.spyOn(Navigation, 'dismissToSuperWideRHP').mockImplementation(() => {});
