@@ -197,24 +197,104 @@ describe('SelectionScraper', () => {
         expect(getClipboardText(selectionHTML)).toBe('26 Paid Expense Report\nAug 27 Draft Expense');
     });
 
-    it('falls back to regular scraping when selected text extends outside copyable rows', () => {
+    it('keeps each row on one line when the selection also covers text outside the rows', () => {
+        // Given a heading above two table rows and a comment below them, where the cells are block elements like the real table cells
         createFixture(`
             <div>
+                <h1 id="title">Expenses</h1>
+                <div ${hiddenElementAttribute}="true">Type</div>
                 <div ${copyableRowAttribute}="true">
-                    <span id="amount" ${copyableTextAttribute}="true">$40.00</span>
-                    <span id="merchant" ${copyableTextAttribute}="true">APPLE TEST</span>
+                    <div id="amount" ${copyableTextAttribute}="true">$40.00</div>
+                    <div id="merchant" ${copyableTextAttribute}="true">APPLE TEST</div>
+                </div>
+                <div ${copyableRowAttribute}="true">
+                    <div ${copyableTextAttribute}="true">$12.00</div>
+                    <div ${copyableTextAttribute}="true">PLAIN SHOP</div>
                 </div>
                 <p id="comment">submitted a comment</p>
             </div>
         `);
 
-        selectText(getTextNode('amount'), 0, getTextNode('comment'), 'submitted a comment'.length);
-
+        // When the selection runs from the heading to the comment
+        selectText(getTextNode('title'), 0, getTextNode('comment'), 'submitted a comment'.length);
         const selectionHTML = SelectionScraper.getCurrentSelection();
-        expect(selectionHTML).toContain('$40.00');
-        expect(selectionHTML).toContain('APPLE TEST');
-        expect(selectionHTML).toContain('submitted a comment');
-        expect(selectionHTML).not.toBe('$40.00 APPLE TEST');
+
+        // Then the outside text is kept, the hidden header label is left out, and each row is still a single line, because
+        // cloning the rows like ordinary content would put every cell on its own line
+        expect(getClipboardText(selectionHTML)).toBe('Expenses\n$40.00 APPLE TEST\n$12.00 PLAIN SHOP\nsubmitted a comment');
+    });
+
+    it('copies only the selected part of the first and last row when the selection starts outside the rows', () => {
+        // Given a heading above two table rows
+        createFixture(`
+            <div>
+                <h1 id="heading">Expenses</h1>
+                <div ${copyableRowAttribute}="true">
+                    <div ${copyableTextAttribute}="true">$40.00</div>
+                    <div ${copyableTextAttribute}="true">APPLE TEST</div>
+                </div>
+                <div ${copyableRowAttribute}="true">
+                    <div id="lastAmount" ${copyableTextAttribute}="true">$12.00</div>
+                    <div ${copyableTextAttribute}="true">PLAIN SHOP</div>
+                </div>
+            </div>
+        `);
+
+        // When the selection ends in the middle of the first cell of the last row
+        selectText(getTextNode('heading'), 0, getTextNode('lastAmount'), '$12'.length);
+        const selectionHTML = SelectionScraper.getCurrentSelection();
+
+        // Then the last row holds only what was selected, because a row line must not add cells the user left out
+        expect(getClipboardText(selectionHTML)).toBe('Expenses\n$40.00 APPLE TEST\n$12');
+    });
+
+    it('copies the row line and the text after it when the selection starts inside a row', () => {
+        // Given a table row followed by a comment
+        createFixture(`
+            <div>
+                <div ${copyableRowAttribute}="true">
+                    <div id="startAmount" ${copyableTextAttribute}="true">$40.00</div>
+                    <div ${copyableTextAttribute}="true">APPLE TEST</div>
+                </div>
+                <p id="after">submitted a comment</p>
+            </div>
+        `);
+
+        // When the selection starts in the first cell, so there is no text in front of the row to copy
+        selectText(getTextNode('startAmount'), 0, getTextNode('after'), 'submitted a comment'.length);
+        const selectionHTML = SelectionScraper.getCurrentSelection();
+
+        // Then the row is written once, followed by the comment, because the empty part before the row must add nothing
+        expect(getClipboardText(selectionHTML)).toBe('$40.00 APPLE TEST\nsubmitted a comment');
+    });
+
+    it('writes nested rows under their outer row when the selection also covers text outside the rows', () => {
+        // Given a group row that holds its own cells and two expense rows, like a grouped expense list, below a heading
+        createFixture(`
+            <div>
+                <h1 id="groupTitle">Reports</h1>
+                <div ${copyableRowAttribute}="true">
+                    <div ${copyableTextAttribute}="true">Trip to Paris</div>
+                    <div ${copyableTextAttribute}="true">$52.00</div>
+                    <div ${copyableRowAttribute}="true">
+                        <div ${copyableTextAttribute}="true">Aug 26</div>
+                        <div ${copyableTextAttribute}="true">$40.00</div>
+                    </div>
+                    <div ${copyableRowAttribute}="true">
+                        <div ${copyableTextAttribute}="true">Aug 27</div>
+                        <div id="lastNested" ${copyableTextAttribute}="true">$12.00</div>
+                    </div>
+                </div>
+            </div>
+        `);
+
+        // When the selection runs from the heading to the last nested cell
+        selectText(getTextNode('groupTitle'), 0, getTextNode('lastNested'), '$12.00'.length);
+        const selectionHTML = SelectionScraper.getCurrentSelection();
+
+        // Then the group and each expense are one line each and no cell is copied twice, because the nested rows
+        // belong to the outer row and must not be cloned again as text between rows
+        expect(getClipboardText(selectionHTML)).toBe('Reports\nTrip to Paris $52.00\nAug 26 $40.00\nAug 27 $12.00');
     });
 
     it('serializes HTML children in SVG foreignObject with paired tags', () => {
