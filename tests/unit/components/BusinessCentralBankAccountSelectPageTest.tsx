@@ -1,5 +1,7 @@
 import {render} from '@testing-library/react-native';
 
+import {getTravelBillingCardSettingsKey} from '@libs/TravelBillingUtils';
+
 import BusinessCentralBankAccountSelectPage from '@pages/workspace/accounting/businessCentral/advanced/BusinessCentralBankAccountSelectPage';
 import type {WithPolicyConnectionsProps} from '@pages/workspace/withPolicyConnections';
 
@@ -19,6 +21,7 @@ type PageProps = React.ComponentProps<typeof BusinessCentralBankAccountSelectPag
 type PageRoute = PageProps['route'];
 
 const POLICY_ID = 'policy-1';
+const DOMAIN_FUND_ID = 18452096;
 
 const mockSelectionScreen = jest.fn<null, [SelectionProps]>().mockReturnValue(null);
 let mockPolicy: Policy;
@@ -69,6 +72,12 @@ function getRoute(settingName: string): PageRoute {
     return createMock<PageRoute>({params: {policyID: POLICY_ID, settingName: settingName as PageRoute['params']['settingName']}});
 }
 
+function enableTravelBilling() {
+    return Onyx.merge(getTravelBillingCardSettingsKey(DOMAIN_FUND_ID), {
+        [CONST.TRAVEL.PROGRAM_TRAVEL_US]: {isEnabled: true, linkedPolicyIDs: [POLICY_ID], paymentBankAccountID: 8789966},
+    });
+}
+
 describe('BusinessCentralBankAccountSelectPage', () => {
     beforeAll(() => {
         Onyx.init({keys: ONYXKEYS});
@@ -107,6 +116,22 @@ describe('BusinessCentralBankAccountSelectPage', () => {
             throw new Error('Expected Business Central sync settings');
         }
         sync.syncTravelInvoicingSettlements = true;
+
+        // When the travel billing settlement account picker opens
+        const props = await renderPage(getRoute(CONST.BUSINESS_CENTRAL_CONFIG.TRAVEL_BILLING_SETTLEMENTS_BANK_ACCOUNT_ID));
+
+        // Then the page is blocked
+        expect(props.shouldBeBlocked).toBe(true);
+    });
+
+    it('blocks the travel billing settlement account when its sync is off', async () => {
+        // Given the workspace has Consolidated Travel Billing, but the travel billing settlements sync is off
+        await enableTravelBilling();
+        const sync = mockPolicy.connections?.businessCentral?.config?.sync;
+        if (!sync) {
+            throw new Error('Expected Business Central sync settings');
+        }
+        sync.syncTravelInvoicingSettlements = false;
 
         // When the travel billing settlement account picker opens
         const props = await renderPage(getRoute(CONST.BUSINESS_CENTRAL_CONFIG.TRAVEL_BILLING_SETTLEMENTS_BANK_ACCOUNT_ID));
