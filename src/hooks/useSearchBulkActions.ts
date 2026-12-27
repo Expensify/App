@@ -2932,10 +2932,11 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
 
                 const runSubmit = (shouldResolveViolations?: boolean) => {
                     // The backend's bulk submit only covers the user's own reports, and can't resolve violations or pick an approver on a Submit plan workspace.
-                    // Its status modal can't finish offline either, so those selections are submitted report by report.
+                    // Its status modal can't finish offline either, and it can't record which copilot acted, so those selections are submitted report by report.
                     const shouldSubmitInOneRequest =
                         reportIDsToSubmit.size > 1 &&
                         blockedReportIDs.size === 0 &&
+                        !delegateAccountID &&
                         !shouldResolveViolations &&
                         !doSelectedItemsBelongToSubmitPolicy &&
                         noReportsShouldMarkAsDone &&
