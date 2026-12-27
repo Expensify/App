@@ -53,6 +53,7 @@ const POLICY_ID = 'bulkChangeApproverPolicy';
 const REPORT_IDS = ['920100', '920200'];
 
 const CHANGE_APPROVER_PATH = ROUTES.CHANGE_APPROVER_SEARCH_RHP.getRoute();
+const REPORT_PATH = ROUTES.EXPENSE_REPORT_RHP.getRoute({reportID: '920100'});
 const ADD_APPROVER_PATH = ROUTES.CHANGE_APPROVER_ADD_APPROVER_SEARCH_RHP;
 const REASSIGN_APPROVER_PATH = ROUTES.CHANGE_APPROVER_REASSIGN_APPROVER_SEARCH_RHP;
 const UPGRADE_PATH = ROUTES.WORKSPACE_UPGRADE.getRoute(POLICY_ID, CONST.UPGRADE_FEATURE_INTRO_MAPPING.multiApprovalLevels.alias, ROUTES.CHANGE_APPROVER_ADD_APPROVER_SEARCH_RHP);
@@ -93,6 +94,10 @@ function RightModalNavigator() {
     return (
         <RightModalStack.Navigator>
             <RightModalStack.Screen
+                name={SCREENS.RIGHT_MODAL.EXPENSE_REPORT}
+                component={EmptyScreen}
+            />
+            <RightModalStack.Screen
                 name={SCREENS.RIGHT_MODAL.SEARCH_REPORT_ACTIONS}
                 component={SearchReportActionsNavigator}
             />
@@ -124,7 +129,7 @@ const translate = TestHelper.translateLocal;
 describe('SearchChangeApproverPage', () => {
     let assignReportToMeSpy: jest.SpyInstance<void, Parameters<typeof ReportWorkflow.assignReportToMe>>;
 
-    const renderPage = async () => {
+    const renderPage = async (isOverReport = false) => {
         render(
             <ComposeProviders components={[OnyxListItemProvider, CurrentUserPersonalDetailsProvider, LocaleContextProvider, SelectionProvider]}>
                 <NavigationContainer ref={navigationRef}>
@@ -142,6 +147,10 @@ describe('SearchChangeApproverPage', () => {
             </ComposeProviders>,
         );
         await waitForBatchedUpdatesWithAct();
+        if (isOverReport) {
+            act(() => Navigation.navigate(REPORT_PATH));
+            await waitForBatchedUpdatesWithAct();
+        }
         act(() => Navigation.navigate(CHANGE_APPROVER_PATH));
         await waitForBatchedUpdatesWithAct();
     };
@@ -347,6 +356,40 @@ describe('SearchChangeApproverPage', () => {
             // Then the change they confirmed is saved, and the screen they went back to stays open
             expect(getSavedReportIDs()).toEqual(REPORT_IDS);
             expect(getOpenRootScreens()).toEqual([NAVIGATORS.TAB_NAVIGATOR]);
+        });
+
+        it('closes only this page when the save finishes with a report under it', async () => {
+            // Given an admin who picked Bypass with a report open under the page
+            await renderPage(true);
+            await pickOption('bypassApprovers');
+
+            // When they confirm and stay on the page
+            pressConfirm();
+            await waitForBatchedUpdatesWithAct();
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the change is saved and only this page closes
+            expect(getSavedReportIDs()).toEqual(REPORT_IDS);
+            expect(getOpenPath()).toBe(REPORT_PATH);
+        });
+
+        it.each([
+            {way: 'presses the back arrow', leave: () => pressBack()},
+            {way: 'presses the dimmed report', leave: () => act(() => Navigation.dismissToSuperWideRHP())},
+        ])('still saves when the user $way right after confirming, and leaves the report under it open', async ({leave}) => {
+            // Given an admin who picked Bypass with a report open under the page
+            await renderPage(true);
+            await pickOption('bypassApprovers');
+
+            // When they confirm and leave before the save has started
+            pressConfirm();
+            leave();
+            await waitForBatchedUpdatesWithAct();
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the change they confirmed is saved, and the report stays open because it is already on top
+            expect(getSavedReportIDs()).toEqual(REPORT_IDS);
+            expect(getOpenPath()).toBe(REPORT_PATH);
         });
 
         it('clears the spinner and stays open when the save throws, so the user can try again', async () => {

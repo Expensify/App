@@ -110,6 +110,25 @@ const transaction = createMock<Transaction>({
     },
 });
 
+const RATE_FLOW = 'DistanceRateFlow';
+
+/** The page's own navigator with an earlier step below it, the way the App opens it on top of an expense */
+function DistanceRateFlow() {
+    return (
+        <Stack.Navigator initialRouteName="EarlierStep">
+            <Stack.Screen
+                name="EarlierStep"
+                component={View}
+            />
+            <Stack.Screen
+                name={DISTANCE_RATE_SCREEN}
+                // @ts-expect-error The test navigator doesn't know the page's own route params.
+                component={DynamicIOURequestStepDistanceRate}
+            />
+        </Stack.Navigator>
+    );
+}
+
 const openRatePage = async () => {
     act(() =>
         navigationRef.dispatch(
@@ -125,7 +144,7 @@ const openRatePage = async () => {
 };
 
 /** Opens the page on top of two screens, so a second close would be visible, and picks a rate */
-const openPageAndPickRate = async (rateName: string) => {
+const openPageAndPickRate = async (rateName: string, isInOwnFlow = false) => {
     render(
         <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, CurrencyListContextProvider]}>
             <NavigationContainer ref={navigationRef}>
@@ -143,11 +162,18 @@ const openPageAndPickRate = async (rateName: string) => {
                         // @ts-expect-error The test navigator doesn't know the page's own route params.
                         component={DynamicIOURequestStepDistanceRate}
                     />
+                    <Stack.Screen
+                        name={RATE_FLOW}
+                        component={DistanceRateFlow}
+                    />
                 </Stack.Navigator>
             </NavigationContainer>
         </ComposeProviders>,
     );
     act(() => navigationRef.dispatch(StackActions.push('Expense')));
+    if (isInOwnFlow) {
+        act(() => navigationRef.dispatch(StackActions.push(RATE_FLOW)));
+    }
     await openRatePage();
     fireEvent.press(screen.getByText(rateName));
     await waitForBatchedUpdatesWithAct();
@@ -226,6 +252,20 @@ describe('DynamicIOURequestStepDistanceRate spinner', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then the rate the user confirmed is still saved, and the screen they went back to stays open
+        expect(updateMoneyRequestDistanceRate).toHaveBeenCalledTimes(1);
+        expect(getCurrentScreen()).toBe('Expense');
+    });
+
+    it('still saves the rate when the user leaves the whole flow right after saving, and closes nothing else', async () => {
+        // Given another rate picked, with the page in its own navigator on top of the expense
+        await openPageAndPickRate(OTHER_RATE, true);
+
+        // When the user presses Save and leaves the whole flow before the save has started, as a press on the dimmed report does
+        fireEvent.press(getSaveButton());
+        act(() => navigationRef.dispatch(StackActions.popTo('Expense')));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the rate the user confirmed is still saved, and the expense stays open because it is already on top
         expect(updateMoneyRequestDistanceRate).toHaveBeenCalledTimes(1);
         expect(getCurrentScreen()).toBe('Expense');
     });

@@ -19,8 +19,9 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Policy, Report} from '@src/types/onyx';
 
-import {NavigationContainer} from '@react-navigation/native';
+import {createNavigationContainerRef, NavigationContainer, StackActions} from '@react-navigation/native';
 import React from 'react';
+import {View} from 'react-native';
 import Onyx from 'react-native-onyx';
 
 import createMock from '../utils/createMock';
@@ -56,7 +57,8 @@ jest.mock('@userActions/IOU/ReportWorkflow', () => ({
     submitReport: jest.fn(),
 }));
 
-const Stack = createPlatformStackNavigator<{Report: undefined}>();
+const Stack = createPlatformStackNavigator<{Home: undefined; Search: undefined; Report: undefined}>();
+const testNavigationRef = createNavigationContainerRef();
 const mockSubmitReport = jest.mocked(submitReport);
 
 TestHelper.setupGlobalFetchMock();
@@ -148,8 +150,16 @@ describe('Submit to popover', () => {
         });
         render(
             <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, PersonalDetailsByLoginProvider, CurrentUserPersonalDetailsProvider]}>
-                <NavigationContainer>
+                <NavigationContainer ref={testNavigationRef}>
                     <Stack.Navigator>
+                        <Stack.Screen
+                            name="Home"
+                            component={View}
+                        />
+                        <Stack.Screen
+                            name="Search"
+                            component={View}
+                        />
                         <Stack.Screen
                             name="Report"
                             component={HostScreen}
@@ -158,6 +168,8 @@ describe('Submit to popover', () => {
                 </NavigationContainer>
             </ComposeProviders>,
         );
+        act(() => testNavigationRef.dispatch(StackActions.push('Search')));
+        act(() => testNavigationRef.dispatch(StackActions.push('Report')));
         await waitForBatchedUpdatesWithAct();
     });
 
@@ -240,6 +252,22 @@ describe('Submit to popover', () => {
         expect(mockSubmitReport).toHaveBeenCalledTimes(1);
         expect(onSubmitSuccess).toHaveBeenCalledTimes(1);
         expect(isPopoverOpen()).toBe(false);
+    });
+
+    it('still submits the report once when the user leaves the page right after confirming, and closes nothing else', async () => {
+        // Given the popover of a report with a recipient selected, on a page above two other screens
+        mockSubmitReport.mockImplementation(({onSubmitted}) => onSubmitted?.({reportActionID: '1', requiresServerValidation: false}));
+        await openFor(REPORT_ID);
+        await selectManager();
+
+        // When the user presses Confirm and leaves the page before the submit has started, as the browser's Back button does
+        pressConfirm();
+        act(() => testNavigationRef.goBack());
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the submit the user confirmed isn't lost, and the screen they went back to stays open
+        expect(mockSubmitReport).toHaveBeenCalledTimes(1);
+        expect(testNavigationRef.getCurrentRoute()?.name).toBe('Search');
     });
 
     it('submits the report once when the list reloads between the confirm and the submit', async () => {

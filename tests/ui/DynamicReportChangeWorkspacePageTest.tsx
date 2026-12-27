@@ -57,6 +57,7 @@ type TestStackParamList = {
     Home: undefined;
     Report: undefined;
     ChangeWorkspace: undefined;
+    ChangeWorkspaceFlow: undefined;
 };
 
 const Stack = createPlatformStackNavigator<TestStackParamList>();
@@ -91,8 +92,21 @@ function ChangeWorkspaceScreen(props: React.ComponentProps<typeof DynamicReportC
     );
 }
 
+/** The page's own navigator, the way the App opens it on top of a report */
+function ChangeWorkspaceFlow() {
+    return (
+        <Stack.Navigator>
+            <Stack.Screen
+                name="ChangeWorkspace"
+                // @ts-expect-error The test navigator doesn't know the page's own route name.
+                component={ChangeWorkspaceScreen}
+            />
+        </Stack.Navigator>
+    );
+}
+
 /** Opens the page on top of two screens, so a second close would be visible, and picks another workspace */
-const openPageAndPickWorkspace = async () => {
+const openPageAndPickWorkspace = async (pageRoute: 'ChangeWorkspace' | 'ChangeWorkspaceFlow' = 'ChangeWorkspace') => {
     render(
         <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, CurrentUserPersonalDetailsProvider]}>
             <NavigationContainer ref={navigationRef}>
@@ -110,12 +124,16 @@ const openPageAndPickWorkspace = async () => {
                         // @ts-expect-error The test navigator doesn't know the page's own route name.
                         component={ChangeWorkspaceScreen}
                     />
+                    <Stack.Screen
+                        name="ChangeWorkspaceFlow"
+                        component={ChangeWorkspaceFlow}
+                    />
                 </Stack.Navigator>
             </NavigationContainer>
         </ComposeProviders>,
     );
     act(() => navigationRef.dispatch(StackActions.push('Report')));
-    act(() => navigationRef.dispatch(StackActions.push('ChangeWorkspace')));
+    act(() => navigationRef.dispatch(StackActions.push(pageRoute)));
     await waitForBatchedUpdatesWithAct();
     fireEvent.press(screen.getByText(DESTINATION_NAME));
     await waitForBatchedUpdatesWithAct();
@@ -200,6 +218,20 @@ describe('DynamicReportChangeWorkspacePage spinner', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then the move the user confirmed still happens, and the screen they went back to stays open
+        expect(changeReportPolicy).toHaveBeenCalledTimes(1);
+        expect(getCurrentScreen()).toBe('Report');
+    });
+
+    it('still moves the report when the user leaves the whole flow right after saving, and closes nothing else', async () => {
+        // Given another workspace picked, with the page in its own navigator on top of the report
+        await openPageAndPickWorkspace('ChangeWorkspaceFlow');
+
+        // When the user presses Save and leaves the whole flow before the move has started, as a press on the dimmed report does
+        fireEvent.press(getSaveButton());
+        act(() => navigationRef.dispatch(StackActions.popTo('Report')));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the move the user confirmed still happens, and the report stays open because it is already on top
         expect(changeReportPolicy).toHaveBeenCalledTimes(1);
         expect(getCurrentScreen()).toBe('Report');
     });

@@ -233,6 +233,20 @@ describe('DynamicReportChangeApproverPage', () => {
             expect(getOpenPath()).toBe(REPORT_PATH);
         });
 
+        it('opens and closes nothing when the user presses the dimmed report right after confirming', async () => {
+            // Given an admin who picked an option that only opens the next page
+            await renderPage();
+            await pickOption(option);
+
+            // When they confirm and press the dimmed report before the next page has started to open
+            pressConfirm();
+            act(() => Navigation.dismissToSuperWideRHP());
+            await waitForBatchedUpdatesWithAct();
+
+            // Then they stay on the report
+            expect(getOpenPath()).toBe(REPORT_PATH);
+        });
+
         it('clears the spinner when the next page fails to open, so the user can try again', async () => {
             // Given a next page that fails to open the first time
             const alertSpy = jest.spyOn(Log, 'alert').mockImplementation(() => {});
@@ -281,6 +295,21 @@ describe('DynamicReportChangeApproverPage', () => {
             await waitForBatchedUpdatesWithAct();
             expect(getOpenPath()).toBe(CHANGE_APPROVER_PATH);
             expect(isSpinning()).toBe(false);
+        });
+
+        it('still saves when the user presses the dimmed report right after confirming, and closes nothing else', async () => {
+            // Given an admin who picked Bypass on a report open in the side panel
+            await renderPage();
+            await pickOption('bypassApprovers');
+
+            // When they confirm and press the dimmed report before the save has started
+            pressConfirm();
+            act(() => Navigation.dismissToSuperWideRHP());
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the change they confirmed is saved, and the report stays open because it is already on top
+            expect(assignReportToMeSpy).toHaveBeenCalledTimes(1);
+            expect(getOpenPath()).toBe(REPORT_PATH);
         });
 
         it('still saves when the user goes back right after confirming, and closes nothing else', async () => {
