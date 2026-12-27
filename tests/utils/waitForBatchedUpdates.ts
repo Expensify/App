@@ -33,7 +33,8 @@ const waitForBatchedUpdates = (): Promise<void> =>
                 outerResolve();
                 return;
             }
-            setTimeout(outerResolve, 0);
+            // Buttons that show a spinner on press start their work one macro-task after the next frame, so we wait for both.
+            requestAnimationFrame(() => setTimeout(outerResolve, 0));
         });
     });
 
