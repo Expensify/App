@@ -2875,6 +2875,12 @@ function queueBulkSubmitReports(jsonQuery: string) {
     write(WRITE_COMMANDS.QUEUE_BULK_SUBMIT_REPORTS, {jsonQuery, bulkActionID}, onyxData);
 }
 
+/** Queues a submit for each of the given reports in one request. The ones the user can't submit are listed as failed. */
+function queueBulkSubmitSelectedReports(reportIDs: string[]) {
+    const {bulkActionID, onyxData} = buildBulkActionOnyxData(CONST.SEARCH.BULK_ACTION_TYPES.SUBMIT);
+    write(WRITE_COMMANDS.QUEUE_BULK_SUBMIT_REPORTS, {reportIDList: reportIDs.join(','), bulkActionID}, onyxData);
+}
+
 /** Queues a delete for every report matching the search query that the user can delete. */
 function queueBulkDeleteReports(jsonQuery: string) {
     const {bulkActionID, onyxData} = buildBulkActionOnyxData(CONST.SEARCH.BULK_ACTION_TYPES.DELETE);
@@ -3361,6 +3367,7 @@ export {
     queueBulkApproveReports,
     queueBulkUnapproveReports,
     queueBulkSubmitReports,
+    queueBulkSubmitSelectedReports,
     queueBulkChangeReportPolicy,
     queueBulkDeleteReports,
     queueBulkDeleteExpenses,
