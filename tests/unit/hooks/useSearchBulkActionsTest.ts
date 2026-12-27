@@ -1500,6 +1500,8 @@ describe('useSearchBulkActions - approval blockers', () => {
 });
 
 describe('useSearchBulkActions - Approve for selected reports', () => {
+    const COPILOT_ACCOUNT_ID = 77;
+
     beforeAll(() => {
         Onyx.init({keys: ONYXKEYS});
     });
@@ -1563,6 +1565,23 @@ describe('useSearchBulkActions - Approve for selected reports', () => {
 
         // Then nothing is queued in bulk, because the backend would skip the bill
         expect(approveMoneyRequest).toHaveBeenCalledTimes(2);
+        expect(queueBulkApproveSelectedReports).not.toHaveBeenCalled();
+    });
+
+    it('approves each report with its own request when a copilot approves them', async () => {
+        // Given a copilot acting for the approver of two selected reports
+        await Onyx.merge(ONYXKEYS.ACCOUNT, {delegatedAccess: {delegate: 'copilot@example.com'}});
+        await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[COPILOT_ACCOUNT_ID]: {accountID: COPILOT_ACCOUNT_ID, login: 'copilot@example.com'}});
+
+        // When they approve them
+        await approveSelectedReports([
+            createMock<Report>({reportID: 'report1', type: CONST.REPORT.TYPE.EXPENSE, policyID: 'policy1'}),
+            createMock<Report>({reportID: 'report2', type: CONST.REPORT.TYPE.EXPENSE, policyID: 'policy1'}),
+        ]);
+
+        // Then nothing is queued in bulk, because each report's history has to say that the copilot approved it
+        expect(approveMoneyRequest).toHaveBeenCalledTimes(2);
+        expect(approveMoneyRequest).toHaveBeenCalledWith(expect.objectContaining({delegateAccountID: COPILOT_ACCOUNT_ID}));
         expect(queueBulkApproveSelectedReports).not.toHaveBeenCalled();
     });
 
