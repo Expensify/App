@@ -52,6 +52,7 @@ describe('no-modal-boolean-props', () => {
             'type FooProps = {onChange: (state: {isOpen: boolean}) => void};',
             'type FooProps = {items: Array<{isSelected: boolean}>; option: {isLoading: boolean}};',
             'type FooProps = {title: string} & WithResult<{isLoading: boolean}>;',
+            'type FooProps = PropsWithChildren<{option: {isLoading: boolean}}>;',
             'type ItemsProps = Record<string, {isSelected: boolean}>;',
             // Types that are not props.
             'type OnToggle = (state: {isOpen: boolean}) => void;',
@@ -66,6 +67,8 @@ describe('no-modal-boolean-props', () => {
             {code: 'type FooProps = {shouldShowIcon?: true};', errors},
             {code: 'type FooProps = ViewProps & {shouldShowIcon?: boolean};', errors},
             {code: 'type FooProps = {title: string} | {shouldShowIcon: boolean};', errors},
+            {code: 'type FooProps = PropsWithChildren<{shouldShowIcon: boolean}>;', errors},
+            {code: 'type FooProps = ViewProps & React.PropsWithChildren<{title: string} & {shouldShowIcon?: boolean}>;', errors},
         ],
     });
 });

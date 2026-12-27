@@ -32,10 +32,18 @@ function isBooleanType(type) {
     return type.type === 'TSBooleanKeyword' || isBooleanLiteral(type);
 }
 
+/** Whether the node is `PropsWithChildren<...>`, or the type arguments inside it. */
+function isPropsWithChildren(node) {
+    const typeReference = node.type === 'TSTypeParameterInstantiation' ? node.parent : node;
+    // `React.PropsWithChildren` has the name on its right side.
+    const typeName = typeReference.typeName?.right ?? typeReference.typeName;
+    return typeName?.name === 'PropsWithChildren';
+}
+
 /** Whether the property is declared directly in a `*Props` type, and not in an object or a function inside one. */
 function isProp(property) {
     let node = property.parent;
-    while (PROPS_TYPE_PARTS.has(node.type)) {
+    while (PROPS_TYPE_PARTS.has(node.type) || isPropsWithChildren(node)) {
         node = node.parent;
     }
     return node.type === 'TSTypeAliasDeclaration' && node.id.name.endsWith('Props');
