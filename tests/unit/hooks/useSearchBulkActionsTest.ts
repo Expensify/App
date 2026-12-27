@@ -1892,6 +1892,19 @@ describe('useSearchBulkActions - Submit for selected reports', () => {
         expect(queueBulkSubmitSelectedReports).not.toHaveBeenCalled();
     });
 
+    it('submits each report with its own request when another selected report is blocked', async () => {
+        // Given three selected reports of the user, one with only a held expense
+        await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}held`, createMock<Transaction>({transactionID: 'held', reportID: 'report3', comment: {hold: 'hold1'}}));
+
+        // When the user submits them
+        await submitSelectedReports([CURRENT_USER_ACCOUNT_ID, CURRENT_USER_ACCOUNT_ID, CURRENT_USER_ACCOUNT_ID]);
+
+        // Then nothing is queued in bulk, because its status modal would open together with the one listing the blocked report
+        expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
+        expect(submitMoneyRequestOnSearch).toHaveBeenCalledTimes(2);
+        expect(queueBulkSubmitSelectedReports).not.toHaveBeenCalled();
+    });
+
     it('submits each report with its own request when the user went offline after opening the menu', async () => {
         // Given two selected reports and a connection that dropped after Submit was shown, when the user submits them
         mockIsNetworkOffline = true;

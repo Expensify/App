@@ -2935,6 +2935,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                     // Its status modal can't finish offline either, so those selections are submitted report by report.
                     const shouldSubmitInOneRequest =
                         reportIDsToSubmit.size > 1 &&
+                        blockedReportIDs.size === 0 &&
                         !shouldResolveViolations &&
                         !doSelectedItemsBelongToSubmitPolicy &&
                         noReportsShouldMarkAsDone &&
