@@ -4,6 +4,7 @@ import type {PopoverAnchorPosition} from '@components/Modal/types';
 import PopoverWithMeasuredContentBase from '@components/PopoverWithMeasuredContent/PopoverWithMeasuredContentBase';
 
 import CONST from '@src/CONST';
+import type {Dimensions} from '@src/types/utils/Layout';
 
 import type {ComponentRef, ReactNode} from 'react';
 
@@ -39,10 +40,11 @@ function Content() {
 }
 
 /** The popover's bottom right corner sits on the anchor */
-function buildPopover(isVisible: boolean) {
+function buildPopover(isVisible: boolean, popoverDimensions?: Dimensions) {
     return (
         <PopoverWithMeasuredContentBase
             isVisible={isVisible}
+            popoverDimensions={popoverDimensions}
             onClose={() => {}}
             anchorRef={createRef<ComponentRef<typeof View>>()}
             anchorPosition={ANCHOR}
@@ -192,5 +194,30 @@ describe('PopoverWithMeasuredContentBase content mounting', () => {
 
         // Then nothing is committed, because following every rounding difference may never settle
         expect(mockPositions).toHaveLength(commitCount);
+    });
+
+    it('is placed by its fixed size, whatever its content measures', () => {
+        // Given a popover with a fixed size, whose content is smaller
+        mockElementSize(200, 100);
+        render(buildPopover(true, {width: 320, height: 240}));
+        const commitCount = mockPositions.length;
+
+        // When the layout event reports the size of the content
+        layOutContent(200, 100);
+
+        // Then every position used the fixed width and nothing more is committed, because the caller already reserved that space
+        expect(mockPositions.every(({left}) => left === ANCHOR.horizontal - 320)).toBe(true);
+        expect(mockPositions).toHaveLength(commitCount);
+    });
+
+    it('is placed by the default width while its content is empty', () => {
+        // Given content that is empty until its data has loaded, so it measures 0 by 0
+        mockElementSize(0, 0);
+
+        // When the popover opens
+        render(buildPopover(true));
+
+        // Then it is placed by the default width, because with a width of 0 it would start at the anchor and reach past it
+        expect(mockPositions.at(-1)?.left).toBe(ANCHOR.horizontal - CONST.POPOVER_DROPDOWN_WIDTH);
     });
 });

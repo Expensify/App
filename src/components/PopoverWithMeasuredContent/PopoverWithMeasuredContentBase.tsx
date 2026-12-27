@@ -100,12 +100,13 @@ function PopoverWithMeasuredContentBase({
         const {width, height} = nativeEvent.layout;
         storeSize({width, height});
 
-        // Heights like 192 and 192.00003 count as the same, because an update would restart the `ActionSheetAwareScrollView` animation.
-        if (currentActionSheetState.get().current.payload?.popoverHeight !== Math.floor(height) && height !== 0) {
+        // A rounding difference is ignored, because an update would restart the `ActionSheetAwareScrollView` animation.
+        const previousHeight = currentActionSheetState.get().current.payload?.popoverHeight ?? 0;
+        if (height !== 0 && !isWithinOnePixel(height, previousHeight)) {
             transitionActionSheetState({
                 type: ActionSheetAwareScrollView.Actions.MEASURE_POPOVER,
                 payload: {
-                    popoverHeight: Math.floor(height),
+                    popoverHeight: height,
                 },
             });
         }
