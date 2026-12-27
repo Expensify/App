@@ -18,6 +18,8 @@ import {areAllModalsHidden} from '@userActions/Modal';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
+import type {ReactNode, RefObject} from 'react';
+
 import {isRHPVisibleSelector} from '@selectors/Modal';
 import React, {useEffect} from 'react';
 // eslint-disable-next-line no-restricted-imports
@@ -25,7 +27,12 @@ import {Animated, View} from 'react-native';
 // Workaround to show SidePanel on top of everything, a react-native Modal would block interactions with the rest of the app
 import ModalPortal from 'react-native-web/dist/exports/Modal/ModalPortal.js';
 
-import type SidePanelModalProps from './types';
+type SidePanelModalProps = {
+    children: ReactNode;
+    sidePanelTranslateX: RefObject<Animated.Value>;
+    shouldHideSidePanelBackdrop: boolean;
+    closeSidePanel: (options?: {afterTransition?: () => void}) => void;
+};
 
 function SidePanelModal({children, sidePanelTranslateX, closeSidePanel, shouldHideSidePanelBackdrop}: SidePanelModalProps) {
     const styles = useThemeStyles();
@@ -48,9 +55,7 @@ function SidePanelModal({children, sidePanelTranslateX, closeSidePanel, shouldHi
         closeSidePanel();
     };
 
-    // Close Side Panel on escape key press. Stand down while any modal is open on top of it, otherwise the same Esc
-    // that closes the modal (whose handler bubbles) would also close the panel underneath. The open-modal registry is
-    // read when the key is pressed, so it stays correct for stacked modals and has no gap while Onyx writes are pending.
+    // The Escape that closes a modal on top must not also close the panel. Open modals are read on the key press, because Onyx can lag behind.
     useKeyboardShortcut(
         CONST.KEYBOARD_SHORTCUTS.ESCAPE,
         () => {
