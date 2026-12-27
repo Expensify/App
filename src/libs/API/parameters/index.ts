@@ -223,6 +223,7 @@ export type {default as UpdateBusinessCentralAutoCreateEntitiesParams} from './U
 export type {default as UpdateBusinessCentralReimbursementBankAccountParams} from './UpdateBusinessCentralReimbursementBankAccountParams';
 export type {default as UpdateBusinessCentralSettlementsBankAccountParams} from './UpdateBusinessCentralSettlementsBankAccountParams';
 export type {default as UpdateBusinessCentralSyncTravelBillingSettlementsParams} from './UpdateBusinessCentralSyncTravelBillingSettlementsParams';
+export type {default as UpdateBusinessCentralTravelBillingSettlementsBankAccountParams} from './UpdateBusinessCentralTravelBillingSettlementsBankAccountParams';
 export type {default as UpdateBusinessCentralAccountingMethodParams} from './UpdateBusinessCentralAccountingMethodParams';
 export type {default as UpdateBusinessCentralPostingModeParams} from './UpdateBusinessCentralPostingModeParams';
 export type {default as UpdateNetSuiteAccountingMethodParams} from './UpdateNetSuiteAccountingMethodParams';
