@@ -34,7 +34,8 @@ const waitForBatchedUpdates = (): Promise<void> =>
                 return;
             }
             // Buttons that show a spinner on press start their work one macro-task after the next frame, so we wait for both.
-            requestAnimationFrame(() => setTimeout(outerResolve, 0));
+            // A frame is a zero timeout in Jest. We don't request a real one, because some tests count the frames the code under test requests.
+            setTimeout(() => setTimeout(outerResolve, 0), 0);
         });
     });
 
