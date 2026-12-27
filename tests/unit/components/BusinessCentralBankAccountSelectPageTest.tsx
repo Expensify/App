@@ -185,4 +185,28 @@ describe('BusinessCentralBankAccountSelectPage', () => {
             expect.anything(),
         );
     });
+
+    it('blocks the reimbursement bank account only when reimbursed reports sync is off, and saves with the reimbursement command', async () => {
+        // Given the reimbursed reports sync is turned off
+        const sync = mockPolicy.connections?.businessCentral?.config?.sync;
+        if (!sync) {
+            throw new Error('Expected Business Central sync settings');
+        }
+        sync.syncReimbursedReports = false;
+        const blockedProps = await renderPage(getRoute(CONST.BUSINESS_CENTRAL_CONFIG.REIMBURSEMENT_BANK_ACCOUNT_ID));
+
+        // When it is turned on and the picker opens again, then the admin selects the second bank account
+        sync.syncReimbursedReports = true;
+        const props = await renderPage(getRoute(CONST.BUSINESS_CENTRAL_CONFIG.REIMBURSEMENT_BANK_ACCOUNT_ID));
+        props.onSelectRow(props.data[1]);
+
+        // Then the page is blocked only while the sync is off, and the reimbursement command is sent
+        expect(blockedProps.shouldBeBlocked).toBe(true);
+        expect(props.shouldBeBlocked).toBe(false);
+        expect(writeSpy).toHaveBeenCalledWith(
+            WRITE_COMMANDS.UPDATE_BUSINESS_CENTRAL_REIMBURSEMENT_BANK_ACCOUNT,
+            {policyID: POLICY_ID, reimbursementBankAccountID: 'bank-2'},
+            expect.anything(),
+        );
+    });
 });
