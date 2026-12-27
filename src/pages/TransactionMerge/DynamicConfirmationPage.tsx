@@ -111,14 +111,6 @@ function DynamicConfirmationPage({route, navigation}: DynamicConfirmationPagePro
     const isMergeExpenseDeleted = !isMergingExpenses && !!mergeTransaction?.targetTransactionID && !!mergeTransaction?.sourceTransactionID && (!targetTransaction || !sourceTransaction);
     const errorMessage = isMergeExpenseDeleted ? translate('transactionMerge.confirmationPage.sourceExpenseDeleted') : mergeErrorMessage;
 
-    const dismissToReport = () => {
-        // On a busy device the user can leave the merge before this runs. The report is then already on top, and dismissing again would close it too
-        if (navigation.getParent()?.isFocused() === false) {
-            return;
-        }
-        Navigation.dismissToSuperWideRHP();
-    };
-
     const mergeExpenses = async () => {
         if (!targetTransaction || !mergeTransaction || !sourceTransaction) {
             return;
@@ -175,6 +167,9 @@ function DynamicConfirmationPage({route, navigation}: DynamicConfirmationPagePro
             isSourceActionIOUReportArchived,
         });
 
+        // On a busy device the user can leave the merge before this runs. The screen under it is then already on top, and dismissing again would close it too
+        const hasLeftMerge = navigation.getParent()?.isFocused() === false;
+
         const reportIDToDismiss = reportID !== CONST.REPORT.UNREPORTED_REPORT_ID ? reportID : undefined;
 
         const searchReportIDToOpen = targetTransactionThreadReportID ?? reportIDToDismiss;
@@ -202,13 +197,17 @@ function DynamicConfirmationPage({route, navigation}: DynamicConfirmationPagePro
                     if (!willTargetReportBeOneTransactionReport) {
                         if (isTargetThreadTopmost) {
                             // The target's own thread is already the RHP underneath, so just close the merge modal to reveal it.
-                            Navigation.dismissToPreviousRHP();
+                            if (!hasLeftMerge) {
+                                Navigation.dismissToPreviousRHP();
+                            }
                             return;
                         }
 
                         // The target's report is underneath but another thread may sit on top, so dismiss to that shared
                         // report to clear the stale thread, then open the merged expense's thread over it.
-                        dismissToReport();
+                        if (!hasLeftMerge) {
+                            Navigation.dismissToSuperWideRHP();
+                        }
 
                         // Without a thread to open, searchReportIDToOpen falls back to the report we just revealed,
                         // so navigating would stack it on top of itself.
@@ -232,11 +231,16 @@ function DynamicConfirmationPage({route, navigation}: DynamicConfirmationPagePro
         }
 
         if (reportIDToDismiss && reportID !== targetTransaction.reportID) {
+            if (hasLeftMerge && Navigation.getTopmostSuperWideRHPReportID() === reportIDToDismiss) {
+                return;
+            }
             Navigation.dismissModalWithReport({reportID: reportIDToDismiss}, undefined, {forceReplace: willDeleteTargetTransactionReport});
             return;
         }
 
-        dismissToReport();
+        if (!hasLeftMerge) {
+            Navigation.dismissToSuperWideRHP();
+        }
     };
 
     // The checks run before the spinner starts, so a blocked merge shows its error without a flash of the spinner

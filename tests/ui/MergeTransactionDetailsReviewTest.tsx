@@ -8,6 +8,7 @@ import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import * as MergeTransactionActions from '@libs/actions/MergeTransaction';
 import KeyboardShortcut from '@libs/KeyboardShortcut';
 import Log from '@libs/Log';
+import * as MergeTransactionUtils from '@libs/MergeTransactionUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import navigationRef from '@libs/Navigation/navigationRef';
 import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigator';
@@ -47,7 +48,7 @@ jest.mock('@libs/Navigation/Navigation', () => {
     };
 });
 
-const Stack = createPlatformStackNavigator<Record<string, {transactionID: string}>>();
+const Stack = createPlatformStackNavigator<Record<string, {transactionID: string; isOnSearch?: boolean}>>();
 
 const EARLIER_STEP = 'earlierStep';
 
@@ -410,8 +411,8 @@ describe('Confirming a merge', () => {
         jest.restoreAllMocks();
     });
 
-    const openConfirmationPage = async () => {
-        act(() => navigationRef.dispatch(StackActions.push(SCREENS.MERGE_TRANSACTION.DYNAMIC_CONFIRMATION_PAGE, {transactionID: MERGE_TRANSACTION_ID})));
+    const openConfirmationPage = async (isOnSearch = false) => {
+        act(() => navigationRef.dispatch(StackActions.push(SCREENS.MERGE_TRANSACTION.DYNAMIC_CONFIRMATION_PAGE, {transactionID: MERGE_TRANSACTION_ID, isOnSearch})));
         await waitForBatchedUpdatesWithAct();
     };
 
@@ -440,7 +441,7 @@ describe('Confirming a merge', () => {
     };
 
     /** Renders the merge the way the App opens it, on top of the report. */
-    const renderMergeOverReport = async () => {
+    const renderMergeOverReport = async (isOnSearch = false) => {
         const reportUnderMerge = 'reportUnderMerge';
         const mergeFlow = 'mergeFlow';
         render(
@@ -462,7 +463,7 @@ describe('Confirming a merge', () => {
         await waitForBatchedUpdatesWithAct();
         act(() => navigationRef.dispatch(StackActions.push(mergeFlow)));
         await waitForBatchedUpdatesWithAct();
-        await openConfirmationPage();
+        await openConfirmationPage(isOnSearch);
         return {leaveMerge: () => navigationRef.dispatch(StackActions.popTo(reportUnderMerge))};
     };
 
@@ -525,6 +526,42 @@ describe('Confirming a merge', () => {
         expect(mergeTransactionRequestSpy).toHaveBeenCalledTimes(1);
 
         // And nothing more is closed, because the report is already on top and closing again would close the report too
+        expect(dismissSpy).not.toHaveBeenCalled();
+    });
+
+    it('leaves the report open when the merged expense moves to it and the user leaves the merge right after confirming', async () => {
+        // Given a merge that moves the kept expense to the report the merge was opened from
+        const dismissSpy = jest.spyOn(Navigation, 'dismissModalWithReport').mockImplementation(() => {});
+        jest.spyOn(Navigation, 'getTopmostSuperWideRHPReportID').mockReturnValue(EXCLUDING_REPORT_ID);
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.MERGE_TRANSACTION}${MERGE_TRANSACTION_ID}`, {reportID: EXCLUDING_REPORT_ID});
+        });
+        const {leaveMerge} = await renderMergeOverReport();
+
+        // When the user confirms and leaves the whole merge before it has started
+        fireEvent.press(getConfirmButton());
+        act(leaveMerge);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the merge is sent, and the report stays open because it is already on top
+        expect(mergeTransactionRequestSpy).toHaveBeenCalledTimes(1);
+        expect(dismissSpy).not.toHaveBeenCalled();
+    });
+
+    it('leaves the expense open when the merge was opened from it in Spend and the user leaves right after confirming', async () => {
+        // Given a merge opened from the kept expense in Spend, on a report that keeps more than one expense after it
+        const dismissSpy = jest.spyOn(Navigation, 'dismissToPreviousRHP').mockImplementation(() => {});
+        jest.spyOn(Navigation, 'getTopmostSearchReportID').mockReturnValue(THREAD_REPORT_ID);
+        jest.spyOn(MergeTransactionUtils, 'willReportBecomeOneTransactionReportAfterMerge').mockReturnValue(false);
+        const {leaveMerge} = await renderMergeOverReport(true);
+
+        // When the user confirms and leaves the whole merge before it has started
+        fireEvent.press(getConfirmButton());
+        act(leaveMerge);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the merge is sent, and the expense stays open because it is already on top
+        expect(mergeTransactionRequestSpy).toHaveBeenCalledTimes(1);
         expect(dismissSpy).not.toHaveBeenCalled();
     });
 
