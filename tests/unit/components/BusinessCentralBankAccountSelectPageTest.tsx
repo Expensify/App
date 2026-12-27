@@ -209,4 +209,21 @@ describe('BusinessCentralBankAccountSelectPage', () => {
             expect.anything(),
         );
     });
+
+    it('blocks the Expensify Card settlement account without an Expensify Card feed, and saves with the settlements command', async () => {
+        // Given the Expensify Card settlements sync is on, but the workspace has no Expensify Card feed
+        const sync = mockPolicy.connections?.businessCentral?.config?.sync;
+        if (!sync) {
+            throw new Error('Expected Business Central sync settings');
+        }
+        sync.syncExpensifyCardSettlements = true;
+
+        // When the picker opens and the admin selects the second bank account
+        const props = await renderPage(getRoute(CONST.BUSINESS_CENTRAL_CONFIG.SETTLEMENTS_BANK_ACCOUNT_ID));
+        props.onSelectRow(props.data[1]);
+
+        // Then the page is blocked, and the settlements command is sent
+        expect(props.shouldBeBlocked).toBe(true);
+        expect(writeSpy).toHaveBeenCalledWith(WRITE_COMMANDS.UPDATE_BUSINESS_CENTRAL_SETTLEMENTS_BANK_ACCOUNT, {policyID: POLICY_ID, settlementsBankAccountID: 'bank-2'}, expect.anything());
+    });
 });
