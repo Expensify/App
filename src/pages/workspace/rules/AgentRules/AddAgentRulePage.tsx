@@ -4,6 +4,7 @@ import type {FormOnyxValues} from '@components/Form/types';
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import {BotAvatarBlue} from '@components/Icon/DefaultBotAvatars';
 import RenderHTML from '@components/RenderHTML';
+import type {AnimatedTextInputRef} from '@components/RNTextInput';
 import ScreenWrapper from '@components/ScreenWrapper';
 import SidePanelButton from '@components/SidePanel/SidePanelButton';
 import TabSelectorBase from '@components/TabSelector/TabSelectorBase';
@@ -22,6 +23,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import Accessibility from '@libs/Accessibility';
 import {clearDraftValues, setDraftValues} from '@libs/actions/FormActions';
 import Tab from '@libs/actions/Tab';
+import canFocusInputOnScreenFocus from '@libs/canFocusInputOnScreenFocus';
 import Log from '@libs/Log';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
@@ -73,6 +75,7 @@ function AddAgentRulePage({
     const policy = usePolicy(policyID);
     const linkPressedRef = useRef(false);
     const writeTabRef = useRef<ComponentRef<typeof View>>(null);
+    const promptInputRef = useRef<AnimatedTextInputRef>(null);
     const shouldFocusWriteTabRef = useRef(false);
     const {showConfirmModal, closeModal} = useConfirmModal();
     const [activeTab, setActiveTab] = useState<AgentRuleTab>(CONST.TAB.AGENT_RULE.SUGGESTIONS);
@@ -90,7 +93,12 @@ function AddAgentRulePage({
             return;
         }
         shouldFocusWriteTabRef.current = false;
-        // Wait for the selected state to commit before moving focus out of the now-hidden Suggestions panel.
+        // Wait for the selected state to commit before moving focus out of the now-hidden Suggestions panel. The admin
+        // asked to write a rule, so the prompt takes focus. Touch devices keep the keyboard closed and focus the tab instead.
+        if (canFocusInputOnScreenFocus()) {
+            promptInputRef.current?.focus();
+            return;
+        }
         Accessibility.moveAccessibilityFocus(writeTabRef.current);
     }, [activeTab]);
 
@@ -318,6 +326,7 @@ function AddAgentRulePage({
                             checkedPrompt={checkedPrompt}
                             isTabActive={activeTab === CONST.TAB.AGENT_RULE.WRITE}
                             onSave={saveRule}
+                            promptInputRef={promptInputRef}
                         />
                     </View>
                 </View>
