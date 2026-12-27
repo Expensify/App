@@ -1,6 +1,6 @@
 import * as ActionSheetAwareScrollView from '@components/ActionSheetAwareScrollView';
+import type {PopoverAnchorPosition} from '@components/Modal/types';
 import Popover from '@components/Popover';
-import type {PopoverAnchorPosition} from '@components/Popover/types';
 import ScreenWrapperOfflineIndicatorContext from '@components/ScreenWrapper/ScreenWrapperOfflineIndicatorContext';
 
 import usePrevious from '@hooks/usePrevious';

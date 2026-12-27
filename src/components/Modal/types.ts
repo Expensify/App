@@ -1,5 +1,3 @@
-import type {PopoverAnchorPosition} from '@components/Popover/types';
-
 import type {AnimationProps} from '@libs/Animation/types';
 import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
 
@@ -11,12 +9,19 @@ import type {ValueOf} from 'type-fest';
 
 import type {ModalFocusProps, SwipeDirection} from './ReanimatedModal/types';
 
+type PopoverAnchorPosition = {
+    top?: number;
+    right?: number;
+    bottom?: number;
+    left?: number;
+};
+
 type BaseModalProps = ForwardedFSClassProps &
     AnimationProps &
     ModalFocusProps & {
         children?: ReactNode;
 
-        /** Should we announce the Modal visibility changes? */
+        /** Defaults to true. When false, the visibility in `ONYXKEYS.MODAL` does not change. */
         shouldSetModalVisibility?: boolean;
 
         /**
@@ -51,12 +56,13 @@ type BaseModalProps = ForwardedFSClassProps &
         /** Styles for the outer most view wrapper */
         outerStyle?: ViewStyle;
 
+        /** iOS and Android only */
         avoidKeyboard?: boolean;
 
         /** Modal container styles  */
         innerContainerStyle?: ViewStyle;
 
-        /** Whether handle navigation back when modal show. */
+        /** Web only. Browser Back closes the modal instead of leaving the page. */
         shouldHandleNavigationBack?: boolean;
 
         /** Should we use a custom backdrop for the modal? (This prevents focus issues on desktop) */
@@ -119,3 +125,4 @@ type BaseModalProps = ForwardedFSClassProps &
     };
 
 export default BaseModalProps;
+export type {PopoverAnchorPosition};
