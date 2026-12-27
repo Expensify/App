@@ -20,7 +20,12 @@ function NumberedItemRenderer({tnode, index}: NumberedItemRendererProps) {
             style={[styles.flexRow, styles.w100]}
             dataSet={{[CONST.SELECTION_SCRAPER_LIST_ITEM_ELEMENT]: true}}
         >
-            <Text style={styles.numberedListItemMarker}>{`${index}.`}</Text>
+            <Text
+                style={styles.numberedListItemMarker}
+                dataSet={{[CONST.SELECTION_SCRAPER_LIST_ITEM_MARKER_ELEMENT]: true}}
+            >
+                {`${index}.`}
+            </Text>
             <View style={styles.flex1}>
                 <TNodeChildrenRenderer tnode={tnode} />
             </View>

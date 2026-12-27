@@ -269,20 +269,66 @@ describe('SelectionScraper', () => {
         expect(getClipboardText(selectionHTML)).toBe('Sep 10, 2026 at 4:42 PM\nadded nischay.extension@gmail.com as a member');
     });
 
-    it('keeps list markers beside their item text', () => {
-        // Given rendered list items whose marker and content are separate flex children
-        selectFixture(
-            `<div data-testid="report-actions-list">` +
-                `<div data-${CONST.SELECTION_SCRAPER_LIST_ITEM_ELEMENT}="true"><div id="number">1.</div><div><div id="first">First item</div></div></div>` +
-                `<div data-${CONST.SELECTION_SCRAPER_LIST_ITEM_ELEMENT}="true"><div id="bullet">•</div><div><div id="second">Second item</div></div></div>` +
-                `</div>`,
-        );
+    describe('list items', () => {
+        const listItemAttribute = `data-${CONST.SELECTION_SCRAPER_LIST_ITEM_ELEMENT}="true"`;
+        const markerAttribute = `data-${CONST.SELECTION_SCRAPER_LIST_ITEM_MARKER_ELEMENT}="true"`;
 
-        // When the list is copied
-        const selectionHTML = SelectionScraper.getCurrentSelection();
+        // The list renderers draw the marker and the item content as separate flex children of one row
+        const createList = () =>
+            createFixture(
+                `<div data-testid="report-actions-list">` +
+                    `<div ${listItemAttribute}><div id="number" ${markerAttribute}>1.</div><div><div><span id="firstStart">Click </span><span data-testid="strong">Create</span><span id="firstEnd"> to start</span></div></div></div>` +
+                    `<div ${listItemAttribute}><div id="bullet" ${markerAttribute}>•</div><div><div id="second">Second item</div></div></div>` +
+                    `</div>`,
+            );
 
-        // Then each marker stays on the same line as its item text
-        expect(getClipboardText(selectionHTML)).toBe('1. First item\n• Second item');
+        it('keeps list markers beside their item text', () => {
+            // Given a selection that covers two whole list items
+            createList();
+            selectText(getTextNode('number'), 0, getTextNode('second'), 'Second item'.length);
+
+            // When the list is copied
+            const selectionHTML = SelectionScraper.getCurrentSelection();
+
+            // Then each marker stays on the same line as its item text
+            expect(getClipboardText(selectionHTML)).toBe('1. Click Create to start\n• Second item');
+        });
+
+        it('keeps the marker beside the text when only one list item is selected', () => {
+            // Given a selection from the marker to the end of the same item, so the item row itself is the common ancestor of the range
+            createList();
+            selectText(getTextNode('bullet'), 0, getTextNode('second'), 'Second item'.length);
+
+            // When that single item is copied
+            const selectionHTML = SelectionScraper.getCurrentSelection();
+
+            // Then the marker is not split onto its own line, which is what happened when the row was left out of the copy
+            expect(getClipboardText(selectionHTML)).toBe('• Second item');
+        });
+
+        it('does not add a space inside the item text when the selection starts after the marker', () => {
+            // Given a selection of formatted item text that leaves the marker out
+            createList();
+            selectText(getTextNode('firstStart'), 0, getTextNode('firstEnd'), ' to start'.length);
+
+            // When the text is copied
+            const selectionHTML = SelectionScraper.getCurrentSelection();
+
+            // Then only the spaces of the original text remain, because the separator belongs after a marker and there is none here
+            expect(getClipboardText(selectionHTML)).toBe('Click Create to start');
+        });
+
+        it('copies a marker without a trailing space when the selection ends in it', () => {
+            // Given a selection that runs from the first item text into the marker of the second item and stops there
+            createList();
+            selectText(getTextNode('firstStart'), 0, getTextNode('bullet'), CONST.DOT_SEPARATOR.length);
+
+            // When it is copied, so the second row holds its marker and nothing after it
+            const selectionHTML = SelectionScraper.getCurrentSelection();
+
+            // Then nothing is appended to that marker, because there is no item text to separate it from
+            expect(getClipboardText(selectionHTML)).toBe('Click Create to start\n•');
+        });
     });
 
     it('strips copied content when the row wrapper carries the selection-scraper hidden marker', () => {

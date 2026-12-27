@@ -1,6 +1,7 @@
 import formatClipboardContent from '@libs/Clipboard/formatClipboardContent';
 import resolveComposerPaste from '@libs/Clipboard/resolveComposerPaste';
 import transformPastedHTML, {isEditorMarkdownWrapper} from '@libs/Clipboard/transformPastedHTML';
+import Parser from '@libs/Parser';
 
 describe('formatClipboardContent', () => {
     it('keeps a single message and its HTML flavor', () => {
@@ -185,6 +186,18 @@ describe('formatClipboardContent', () => {
         // Then the break remains a newline in plain text
         expect(content.plainText).toBe('first line\nsecond line');
     });
+
+    it('writes list numbers and bullets into plain text and keeps the lists in HTML', () => {
+        // Given a stored message with a numbered list followed by a bullet list, as Copy message reads it
+        const html = '<ol><li>Click <strong>Create</strong></li><li>Submit</li></ol><ul><li>Check the receipt</li></ul>';
+
+        // When both clipboard flavors are built
+        const content = formatClipboardContent({html});
+
+        // Then plain text shows the markers the chat draws, and HTML keeps real lists for rich-text destinations
+        expect(content.plainText).toBe('1. Click Create\n2. Submit\n• Check the receipt');
+        expect(content.html).toBe(html);
+    });
 });
 
 describe('resolveComposerPaste', () => {
@@ -226,6 +239,17 @@ describe('resolveComposerPaste', () => {
 
         // Then the link is converted, because rejecting every direction paragraph would drop the target
         expect(paste).toEqual({kind: 'html', markdown: `md:${html}`});
+    });
+
+    it('keeps list numbers and bullets when a copied list is pasted', () => {
+        // Given the HTML flavor of a copied list, which the Markdown conversion would paste without markers
+        const html = '<ol><li>Click <strong>Create</strong></li><li>Submit</li></ol><ul><li>Check the receipt</li></ul>';
+
+        // When the composer converts it with the real parser
+        const paste = resolveComposerPaste(html, (value) => Parser.htmlToMarkdown(value));
+
+        // Then every item is pasted with its marker, the same as a painted selection of that list
+        expect(paste).toEqual({kind: 'html', markdown: '1. Click *Create*\n2. Submit\n• Check the receipt'});
     });
 });
 
