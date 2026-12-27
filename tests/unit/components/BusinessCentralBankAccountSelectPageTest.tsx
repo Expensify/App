@@ -1,0 +1,117 @@
+import {render} from '@testing-library/react-native';
+
+import BusinessCentralBankAccountSelectPage from '@pages/workspace/accounting/businessCentral/advanced/BusinessCentralBankAccountSelectPage';
+import type {WithPolicyConnectionsProps} from '@pages/workspace/withPolicyConnections';
+
+import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
+import type {Policy} from '@src/types/onyx';
+
+import React from 'react';
+import Onyx from 'react-native-onyx';
+
+import createMock from '../../utils/createMock';
+import waitForBatchedUpdatesWithAct from '../../utils/waitForBatchedUpdatesWithAct';
+
+type Option = {value: string; text: string; isSelected?: boolean};
+type SelectionProps = {data: Option[]; shouldBeBlocked: boolean; title: string; onSelectRow: (item: Option) => void};
+type PageProps = React.ComponentProps<typeof BusinessCentralBankAccountSelectPage>;
+type PageRoute = PageProps['route'];
+
+const POLICY_ID = 'policy-1';
+
+const mockSelectionScreen = jest.fn<null, [SelectionProps]>().mockReturnValue(null);
+let mockPolicy: Policy;
+
+jest.mock('@expensify/react-native-hybrid-app', () => ({
+    __esModule: true,
+    default: {
+        isHybridApp: jest.fn(),
+    },
+}));
+jest.mock('@components/SelectionScreen', () => (props: SelectionProps) => mockSelectionScreen(props));
+jest.mock('@hooks/useLazyAsset', () => ({useMemoizedLazyIllustrations: () => ({Telescope: 1})}));
+jest.mock('@hooks/useLocalize', () => () => ({translate: (key: string) => key, localeCompare: (a: string, b: string) => a.localeCompare(b)}));
+jest.mock('@hooks/useThemeStyles', () => () => ({}));
+jest.mock('@hooks/useSelectionListSearch', () => (data: Option[]) => ({filteredData: data, textInputOptions: {value: ''}}));
+jest.mock('@libs/Navigation/Navigation', () => ({goBack: jest.fn()}));
+jest.mock('@pages/workspace/withPolicyConnections', () => (WrappedComponent: React.ComponentType<WithPolicyConnectionsProps>) => {
+    function MockPolicyConnections(props: WithPolicyConnectionsProps) {
+        return (
+            <WrappedComponent
+                {...props}
+                policy={mockPolicy}
+            />
+        );
+    }
+    return MockPolicyConnections;
+});
+
+async function renderPage(route: PageRoute) {
+    render(
+        <BusinessCentralBankAccountSelectPage
+            route={route}
+            navigation={createMock<PageProps['navigation']>({})}
+            isConnectionDataFetchNeeded={false}
+        />,
+    );
+    await waitForBatchedUpdatesWithAct();
+    const props = mockSelectionScreen.mock.calls.at(-1)?.at(0);
+    if (!props) {
+        throw new Error('Expected bank account selection screen');
+    }
+    return props;
+}
+
+function getRoute(settingName: string): PageRoute {
+    // The route param type only allows the three bank account settings, so an unknown one needs this assertion.
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the test passes a setting name outside the route's union on purpose
+    return createMock<PageRoute>({params: {policyID: POLICY_ID, settingName: settingName as PageRoute['params']['settingName']}});
+}
+
+describe('BusinessCentralBankAccountSelectPage', () => {
+    beforeAll(() => {
+        Onyx.init({keys: ONYXKEYS});
+    });
+
+    beforeEach(async () => {
+        jest.clearAllMocks();
+        await Onyx.clear();
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {id: POLICY_ID, policyAccountID: 22588762});
+        mockPolicy = createMock<Policy>({
+            id: POLICY_ID,
+            connections: {
+                businessCentral: {
+                    config: {
+                        sync: {
+                            reimbursementBankAccountID: 'bank-1',
+                            settlementsBankAccountID: 'bank-1',
+                            travelInvoicingSettlementsBankAccountID: 'bank-1',
+                        },
+                    },
+                    data: {
+                        bankAccounts: [
+                            {id: 'bank-1', number: '1000', name: 'Main'},
+                            {id: 'bank-2', number: '2000', name: 'Reserve'},
+                        ],
+                    },
+                },
+            },
+        });
+    });
+
+    it('blocks the travel billing settlement account when Consolidated Travel Billing is not enabled', async () => {
+        // Given the travel billing settlements sync is on, but the workspace has no Consolidated Travel Billing
+        const sync = mockPolicy.connections?.businessCentral?.config?.sync;
+        if (!sync) {
+            throw new Error('Expected Business Central sync settings');
+        }
+        sync.syncTravelInvoicingSettlements = true;
+
+        // When the travel billing settlement account picker opens
+        const props = await renderPage(getRoute(CONST.BUSINESS_CENTRAL_CONFIG.TRAVEL_BILLING_SETTLEMENTS_BANK_ACCOUNT_ID));
+
+        // Then the page is blocked
+        expect(props.shouldBeBlocked).toBe(true);
+    });
+});
