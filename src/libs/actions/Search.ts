@@ -39,7 +39,6 @@ import type {
 import {READ_COMMANDS, SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import {getCommandURL} from '@libs/ApiUtils';
 import {shouldConfirmWiseQuoteBeforePaying} from '@libs/BankAccountUtils';
-import {isBillReport} from '@libs/BillUtils';
 import deferModalPresentationAfterPopoverDismiss from '@libs/deferModalPresentationAfterPopoverDismiss';
 import {getMicroSecondOnyxErrorWithTranslationKey, getSearchErrorMessage} from '@libs/ErrorUtils';
 import fileDownload from '@libs/fileDownload';
@@ -2581,8 +2580,8 @@ type RejectExpenseReportsOnSearchParams = {
 
 /**
  * Rejects each selected report back to its submitter. Several reports go in one request, and the ones the server can't reject are listed as failed.
- * A single report, bills, which the server's bulk reject doesn't cover, and offline rejects send one RejectExpenseReport call per report. Each call
- * carries its own failure data, so a report the server can't reject rolls back and shows its error while the other reports stay rejected.
+ * A single report and offline rejects send one RejectExpenseReport call per report. Each call carries its own failure data, so a report the server
+ * can't reject rolls back and shows its error while the other reports stay rejected.
  */
 function rejectExpenseReportsOnSearch({
     hash,
@@ -2598,8 +2597,7 @@ function rejectExpenseReportsOnSearch({
     delegateAccountID,
     rules,
 }: RejectExpenseReportsOnSearchParams) {
-    const hasSelectedBill = reportIDs.some((reportID) => isBillReport(allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`] ?? searchData?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`]));
-    if (reportIDs.length > 1 && !hasSelectedBill && !getIsOffline()) {
+    if (reportIDs.length > 1 && !getIsOffline()) {
         queueBulkRejectSelected({reportIDList: reportIDs.join(',')}, comment);
         return;
     }

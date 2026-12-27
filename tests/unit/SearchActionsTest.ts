@@ -773,19 +773,6 @@ describe('SearchActions', () => {
             expect(mockRejectExpenseReport).not.toHaveBeenCalled();
         });
 
-        it('rejects each report with its own request when a bill is selected', () => {
-            // Given a selected report and a selected bill that only the search results hold
-            const searchData: SearchResultDataType = {};
-            searchData[`${ONYXKEYS.COLLECTION.REPORT}bill1`] = {reportID: 'bill1', type: CONST.REPORT.TYPE.BILL, ownerAccountID: 22};
-
-            // When they are rejected
-            rejectReports([LIVE_REPORT_ID, 'bill1'], searchData);
-
-            // Then nothing is queued in bulk, because the backend would skip the bill
-            expect(mockRejectExpenseReport).toHaveBeenCalledTimes(2);
-            expect(mockWrite).not.toHaveBeenCalled();
-        });
-
         it('rejects each selected report back to its submitter with the same reason when offline', () => {
             // Given the user is offline with two selected reports, one the user has opened and one that only the search results hold
             const searchData: SearchResultDataType = {};
