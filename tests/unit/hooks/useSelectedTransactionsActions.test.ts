@@ -962,6 +962,59 @@ describe('useSelectedTransactionsActions', () => {
         expect(mockClearSelectedTransactions).toHaveBeenCalledWith(true);
     });
 
+    it('removes the hold from each expense with its own request when a copilot does it', async () => {
+        // Given a copilot with two held expenses selected on one report
+        await Onyx.merge(ONYXKEYS.ACCOUNT, {delegatedAccess: {delegate: 'copilot@example.com'}});
+        await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {77: {accountID: 77, login: 'copilot@example.com'}});
+        const report = {...createRandomReport(1, undefined), type: CONST.REPORT.TYPE.EXPENSE};
+        const reportActions: ReportAction[] = [
+            {
+                ...createRandomReportAction(1),
+                reportActionID: 'action1',
+                actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                childReportID: 'child123',
+                reportID: report.reportID,
+                originalMessage: {
+                    type: CONST.IOU.REPORT_ACTION_TYPE.CREATE,
+                    transactionID: '123',
+                },
+            },
+        ];
+        const firstTransaction = {...createRandomTransaction(1), transactionID: '123', reportID: report.reportID};
+        const secondTransaction = {...createRandomTransaction(2), transactionID: '456', reportID: report.reportID};
+        mockSelectedTransactionIDs.push(firstTransaction.transactionID, secondTransaction.transactionID);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`, report);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${firstTransaction.transactionID}`, firstTransaction);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${secondTransaction.transactionID}`, secondTransaction);
+
+        jest.spyOn(require('@libs/ReportUtils'), 'isMoneyRequestReport').mockReturnValue(true);
+        jest.spyOn(require('@libs/ReportUtils'), 'canHoldUnholdReportAction').mockReturnValue({
+            canHoldRequest: false,
+            canUnholdRequest: true,
+        });
+        jest.spyOn(require('@libs/ReportActionsUtils'), 'getIOUActionForTransactionID').mockReturnValue(reportActions.at(0));
+
+        const {result} = renderHookWithProvider(() =>
+            useSelectedTransactionsActions({
+                report,
+                reportActions,
+                allTransactionsLength: 2,
+                beginExportWithTemplate: mockBeginExportWithTemplate,
+            }),
+        );
+
+        await waitFor(() => {
+            expect(result.current.options.find((option) => option.value === UNHOLD)).toBeDefined();
+        });
+
+        // When they remove the hold from both
+        result.current.options.find((option) => option.value === UNHOLD)?.onSelected?.();
+
+        // Then nothing is queued in bulk, because each expense's history has to say that the copilot removed the hold
+        expect(unholdRequest).toHaveBeenCalledTimes(2);
+        expect(queueBulkUnholdSelectedExpenses).not.toHaveBeenCalled();
+    });
+
     it('should show move option when transactions can be moved', async () => {
         const transactionID = '123';
         const report = createRandomReport(1, undefined);

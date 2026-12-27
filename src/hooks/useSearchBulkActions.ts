@@ -3085,8 +3085,9 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                     return;
                 }
 
-                // The status modal of a bulk action can't finish offline, so the hold is removed from each expense then.
-                if (selectedTransactionsKeys.length > 1 && !isOffline) {
+                // The status modal of a bulk action can't finish offline, and a bulk action can't record which copilot acted, so the hold is
+                // removed from each expense then.
+                if (selectedTransactionsKeys.length > 1 && !isOffline && !delegateAccountID) {
                     queueBulkUnholdSelectedExpenses(selectedTransactionsKeys);
                     clearSelectedTransactions();
                     return;

@@ -1118,6 +1118,29 @@ describe('useSearchBulkActions - CSV export flow', () => {
             expect(mockClearSelectedTransactions).toHaveBeenCalledTimes(1);
         });
 
+        it('removes the hold from each expense with its own request when a copilot does it', async () => {
+            // Given a copilot with two held expenses selected
+            await Onyx.merge(ONYXKEYS.ACCOUNT, {delegatedAccess: {delegate: 'copilot@example.com'}});
+            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {77: {accountID: 77, login: 'copilot@example.com'}});
+            mockSelectedTransactions = {
+                tx1: makeSelectedTransaction({canUnhold: true, isHeld: true, policyID: undefined, reportAction: createMock<ReportAction>({childReportID: 'childReport1'})}),
+                tx2: makeSelectedTransaction({canUnhold: true, isHeld: true, policyID: undefined, reportAction: createMock<ReportAction>({childReportID: 'childReport2'})}),
+            };
+            const {result} = renderHook(() => useSearchBulkActions({queryJSON: baseQueryJSON}), {wrapper: OnyxListItemProvider});
+            await waitFor(() => {
+                expect(result.current.headerButtonsOptions.find((option) => option.value === CONST.SEARCH.BULK_ACTION_TYPES.UNHOLD)).toBeDefined();
+            });
+
+            // When they select Unhold
+            act(() => {
+                result.current.headerButtonsOptions.find((option) => option.value === CONST.SEARCH.BULK_ACTION_TYPES.UNHOLD)?.onSelected?.();
+            });
+
+            // Then nothing is queued in bulk, because each expense's history has to say that the copilot removed the hold
+            expect(mockUnholdRequest).toHaveBeenCalledTimes(2);
+            expect(queueBulkUnholdSelectedExpenses).not.toHaveBeenCalled();
+        });
+
         it('starts each unhold from the totals the previous unhold on the same report returned', async () => {
             // Given the user is offline with two held expenses on one report, since the hook reads the report once and then removes the hold from both in one loop
             mockIsOffline = true;
