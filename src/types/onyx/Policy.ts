@@ -3439,7 +3439,7 @@ type BusinessCentralSync = {
 };
 
 /** Payment sync setting that holds a Business Central bank account ID */
-type BusinessCentralBankAccountSettingName = keyof Pick<BusinessCentralSync, 'reimbursementBankAccountID' | 'settlementsBankAccountID'>;
+type BusinessCentralBankAccountSettingName = keyof Pick<BusinessCentralSync, 'reimbursementBankAccountID' | 'settlementsBankAccountID' | 'travelInvoicingSettlementsBankAccountID'>;
 
 /**
  * Connection config for Business Central.
