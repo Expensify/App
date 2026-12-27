@@ -12560,9 +12560,6 @@ describe('initDraftSplitExpenseDataForEdit', () => {
             reportID,
         };
 
-        await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${originalTransactionID}`, originalTransaction);
-        await waitForBatchedUpdates();
-
         const draftTransaction: Transaction = {
             transactionID: 'draft-123',
             amount: 20000,
