@@ -2,7 +2,7 @@ import ActivityIndicator from '@components/ActivityIndicator';
 import Badge from '@components/Badge';
 import PressableWithoutFocus from '@components/Pressable/PressableWithoutFocus';
 import ReceiptImage from '@components/ReceiptImage';
-import LocalPDFReceiptPreview from '@components/ReportActionItem/LocalPDFReceiptPreview';
+import LocalPDFReceiptPreview, {PreparePDFViewer} from '@components/ReportActionItem/LocalPDFReceiptPreview';
 
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -177,7 +177,7 @@ function ConfirmationReceiptThumbnail({
         >
             {isLoadingReceipt && <ActivityIndicator />}
             {!isLoadingReceipt &&
-                (isPDF ? (
+                (isPDF && resolvedReceiptImage !== undefined ? (
                     <PressableWithoutFocus
                         onPress={navigateToReceipt}
                         accessibilityRole={CONST.ROLE.BUTTON}
@@ -190,8 +190,7 @@ function ConfirmationReceiptThumbnail({
                         <LocalPDFReceiptPreview
                             // Remount per source so a renderer still loading the replaced file can't report through the new file's callbacks.
                             key={resolvedReceiptImage}
-                            // eslint-disable-next-line @typescript-eslint/non-nullable-type-assertion-style -- resolvedReceiptImage is guaranteed string when isLocalFile + PDF
-                            sourceURL={resolvedReceiptImage as string}
+                            sourceURL={resolvedReceiptImage}
                             onLoadFailure={() => {
                                 resetDetectedPDF();
                                 onPDFLoadError?.();
@@ -205,7 +204,9 @@ function ConfirmationReceiptThumbnail({
                                 setDetectedPDF({source: resolvedReceiptImage, pageCount: pageCount ?? 0});
                                 onPDFLoadSuccess?.();
                             }}
-                        />
+                        >
+                            {shouldDisplayReceipt && <PreparePDFViewer />}
+                        </LocalPDFReceiptPreview>
                     </PressableWithoutFocus>
                 ) : (
                     <PressableWithoutFocus

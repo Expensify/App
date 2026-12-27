@@ -12,6 +12,7 @@ import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
+import {getPrimaryContactMethod} from '@hooks/usePrimaryContactMethod';
 
 import {dismissContactMethodError, requestValidateCodeAction, setAlertContactMethod} from '@libs/actions/User';
 import {getLatestErrorField} from '@libs/ErrorUtils';
@@ -19,7 +20,7 @@ import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
 import {addSMSDomainIfPhoneNumber} from '@libs/PhoneNumber';
-import {expensifyLoginsSelector, getAlertContactMethod, getContactMethod} from '@libs/UserUtils';
+import {expensifyLoginsSelector, getAlertContactMethod} from '@libs/UserUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -42,7 +43,7 @@ function DynamicUseContactMethodForAlertsPage({route}: DynamicUseContactMethodFo
     const [loginList] = useOnyx(ONYXKEYS.LOGINS, {selector: expensifyLoginsSelector});
     const [isLoadingReportData = true] = useOnyx(ONYXKEYS.IS_LOADING_REPORT_DATA);
     const listPath = useDynamicBackPath(DYNAMIC_ROUTES.USE_CONTACT_METHOD_FOR_ALERTS.path);
-    const defaultContactMethod = getContactMethod(primaryLogin, defaultEmail);
+    const defaultContactMethod = getPrimaryContactMethod(primaryLogin, defaultEmail);
     const {isBetaEnabled} = usePermissions();
     const {isActingAsDelegate} = useDelegateNoAccessState();
     const {isAccountLocked} = useLockedAccountState();
@@ -103,7 +104,7 @@ function DynamicUseContactMethodForAlertsPage({route}: DynamicUseContactMethodFo
     return (
         <ValidateCodeActionContent
             title={translate('delegate.makeSureItIsYou')}
-            sendValidateCode={() => requestValidateCodeAction({reasonCode: CONST.CHANGE_ALERT_LOGIN_VALIDATE_CODE_REASON})}
+            sendValidateCode={() => requestValidateCodeAction({email: defaultContactMethod, reasonCode: CONST.CHANGE_ALERT_LOGIN_VALIDATE_CODE_REASON})}
             validateCodeReasonCode={CONST.CHANGE_ALERT_LOGIN_VALIDATE_CODE_REASON}
             descriptionPrimary={translate('contacts.enterSecurityCode', Str.isSMSLogin(defaultContactMethod) ? formatPhoneNumber(defaultContactMethod) : defaultContactMethod)}
             shouldMaskDescription

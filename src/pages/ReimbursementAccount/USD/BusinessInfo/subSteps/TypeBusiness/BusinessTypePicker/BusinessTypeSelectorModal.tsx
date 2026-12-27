@@ -10,10 +10,11 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import Navigation from '@libs/Navigation/Navigation';
 
 import CONST from '@src/CONST';
+import ObjectUtils from '@src/types/utils/ObjectUtils';
 
 import React from 'react';
 
-import type {BusinessTypeItemType, IncorporationType} from './types';
+import type {BusinessTypeItemType} from './types';
 
 type BusinessTypeSelectorModalProps = {
     isVisible: boolean;
@@ -30,9 +31,9 @@ function BusinessTypeSelectorModal({isVisible, currentBusinessType, onBusinessTy
     const styles = useThemeStyles();
     const {translate} = useLocalize();
 
-    const incorporationTypes = Object.keys(CONST.INCORPORATION_TYPES).map((key) => ({
+    const incorporationTypes = ObjectUtils.typedKeys(CONST.INCORPORATION_TYPES).map((key) => ({
         value: key,
-        text: translate(`businessInfoStep.incorporationType.${key as IncorporationType}`),
+        text: translate(`businessInfoStep.incorporationType.${key}`),
         keyForList: key,
         isSelected: key === currentBusinessType,
     }));

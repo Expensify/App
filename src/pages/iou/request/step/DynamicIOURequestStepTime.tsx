@@ -40,7 +40,7 @@ type DynamicIOURequestStepTimeProps = WithWritableReportOrNotFoundProps<typeof S
     transaction: OnyxEntry<OnyxTypes.Transaction>;
 
     /** The report linked to the transaction */
-    report: OnyxEntry<Report>;
+    report: OnyxEntry<OnyxTypes.Report>;
 };
 
 function DynamicIOURequestStepTime({
