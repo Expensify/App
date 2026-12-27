@@ -6,8 +6,9 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {AnyOnyxUpdate} from '@src/types/onyx/Request';
 
-import type {OnyxKey, OnyxUpdate} from 'react-native-onyx';
+import type {OnyxKey, OnyxUpdate, OnyxValue} from 'react-native-onyx';
 
+import {fastMerge} from 'expensify-common';
 import Onyx from 'react-native-onyx';
 
 // In this file we manage a queue of Onyx updates while the SequentialQueue is processing. There are functions to get the updates and clear the queue after saving the updates in Onyx.
@@ -20,6 +21,9 @@ let currentAccountID: number | undefined;
 let flushPromise: Promise<void> | null = null;
 let resolveFlushPromise: (() => void) | undefined;
 let rejectFlushPromise: ((error: unknown) => void) | undefined;
+
+// Settles once every flush that left the queue is written to Onyx, whether it succeeded or not. Flushes can finish in a different order than they started.
+let ongoingFlushPromise: Promise<void> | null = null;
 
 // We use `connectWithoutView` because it is not connected to any UI component.
 Onyx.connectWithoutView({
@@ -53,6 +57,15 @@ function queueOnyxUpdates<TKey extends OnyxKey>(updates: Array<OnyxUpdate<TKey>>
  */
 function getCurrentFlushPromise(): Promise<void> {
     return flushPromise ?? Promise.resolve();
+}
+
+/** Returns a promise that settles once all flushes that are still being written to Onyx are done, or null. Doesn't cover updates that are still queued. */
+function getOngoingFlushPromise(): Promise<void> | null {
+    return ongoingFlushPromise;
+}
+
+function hasQueuedUpdates(key: OnyxKey): boolean {
+    return queuedOnyxUpdates.some((update) => update.key === key);
 }
 
 function flushQueue(): Promise<void> {
@@ -91,7 +104,7 @@ function flushQueue(): Promise<void> {
     const frameDropOperationID = copyUpdates.length > 0 ? startOperation(CONST.TELEMETRY.FRAME_DROPS.OPERATION_QUEUED_UPDATES) : undefined;
     // WRITE requests gate their lastUpdateID watermark advance on this flush (see OnyxUpdates.apply), so a
     // failure here keeps the watermark back and the next reconnect can refetch and reapply the missed updates.
-    return Onyx.update(copyUpdates)
+    const currentFlush = Onyx.update(copyUpdates)
         .finally(() => endOperation(frameDropOperationID))
         .then(() => resolveCurrentFlush?.())
         .catch((error: unknown) => {
@@ -101,6 +114,33 @@ function flushQueue(): Promise<void> {
             rejectCurrentFlush?.(error);
             throw error;
         });
+
+    const allFlushes = Promise.allSettled([ongoingFlushPromise, currentFlush]).then(() => {
+        if (ongoingFlushPromise !== allFlushes) {
+            return;
+        }
+        ongoingFlushPromise = null;
+    });
+    ongoingFlushPromise = allFlushes;
+
+    return currentFlush;
+}
+
+/** Includes staged SET and MERGE updates for one key without storing a second copy of the queue. */
+function getQueuedOnyxValue<TKey extends OnyxKey>(key: TKey, cachedValue: OnyxValue<TKey>): OnyxValue<TKey> {
+    let value: unknown = cachedValue;
+    for (const update of queuedOnyxUpdates) {
+        if (update.key !== key || update.value === undefined) {
+            continue;
+        }
+        if (update.onyxMethod === Onyx.METHOD.SET) {
+            value = update.value;
+        } else if (update.onyxMethod === Onyx.METHOD.MERGE) {
+            value = fastMerge(value, update.value, true);
+        }
+    }
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- matching the key preserves its value type, but the queue's union type loses that relationship
+    return (value ?? undefined) as OnyxValue<TKey>;
 }
 
 function isEmpty() {
@@ -111,4 +151,4 @@ function getCurrentAccountID() {
     return currentAccountID;
 }
 
-export {queueOnyxUpdates, flushQueue, getCurrentFlushPromise, getCurrentAccountID, isEmpty};
+export {queueOnyxUpdates, flushQueue, getCurrentFlushPromise, getCurrentAccountID, getQueuedOnyxValue, hasQueuedUpdates, isEmpty, getOngoingFlushPromise};
