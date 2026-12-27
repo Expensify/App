@@ -222,7 +222,6 @@ function CardReconciliationPage({policy, route}: CardReconciliationPageProps) {
                                 <MenuItemField
                                     name={translate('workspace.accounting.referenceWorkspace')}
                                     value={policy.name}
-                                    interactive={false}
                                 />
                             )}
                             <MenuItemField

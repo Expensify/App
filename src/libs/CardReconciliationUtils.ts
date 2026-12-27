@@ -105,4 +105,3 @@ export {
     didLastReconciliationSyncFail,
     canChangeReconciliationLiabilityAccount,
 };
-export type {ReconciliationLiabilityAccount};
