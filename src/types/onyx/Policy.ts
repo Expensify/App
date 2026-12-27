@@ -3391,6 +3391,9 @@ type BusinessCentralExport = {
 
     /** Whether reports dated in a closed accounting period are exported to the next open period */
     exportToNextOpenPeriod: boolean;
+
+    /** ID of the Business Central bank account Consolidated Travel Billing expenses export against, empty when none is set */
+    travelInvoicingPayableAccountID: string;
 };
 
 /** Offline feedback key for card program account */
