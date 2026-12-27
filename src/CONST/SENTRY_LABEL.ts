@@ -2376,6 +2376,7 @@ const SENTRY_LABEL = {
             },
             JOIN_WAITLIST_BUTTON: 'WorkspaceAccounting-JoinWaitlist',
             CARD_RECONCILIATION_ACCOUNT: 'WorkspaceAccounting-CardReconciliationAccount',
+            CARD_RECONCILIATION_LIABILITY_ACCOUNT: 'WorkspaceAccounting-CardReconciliationLiabilityAccount',
             CLAIM_OFFER: 'WorkspaceAccounting-ClaimOffer',
             CLAIM_OFFER_CONNECT: {
                 XERO: 'WorkspaceAccounting-ClaimOfferConnect-Xero',

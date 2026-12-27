@@ -1676,6 +1676,10 @@ const DYNAMIC_ROUTES = {
         path: 'reconciliation-select-feed',
         entryScreens: [SCREENS.WORKSPACE.ACCOUNTING.CARD_RECONCILIATION],
     },
+    WORKSPACE_ACCOUNTING_RECONCILIATION_LIABILITY_ACCOUNT_SELECT: {
+        path: 'reconciliation-liability-account-select',
+        entryScreens: [SCREENS.WORKSPACE.ACCOUNTING.CARD_RECONCILIATION],
+    },
     WORKSPACE_COMPANY_CARDS_ADD_NEW: {
         path: 'add-card-feed',
         entryScreens: [SCREENS.WORKSPACE.COMPANY_CARDS, SCREENS.WORKSPACE.COMPANY_CARDS_SELECT_FEED],
