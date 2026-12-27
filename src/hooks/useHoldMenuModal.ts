@@ -11,18 +11,17 @@ const useHoldMenuModal = () => {
     const context = useModal();
 
     const showHoldMenu = async (options: HoldMenuOptions) => {
-        const choice: {payOrApprove?: Promise<RunPayOrApprove>} = {};
+        const choice: {runPayOrApprove?: RunPayOrApprove} = {};
         const answer = await context.showModal({
             component: HoldMenuModalWrapper,
             props: {
                 ...options,
-                saveChoice: (payOrApprove) => {
-                    choice.payOrApprove = payOrApprove;
+                saveChoice: (runPayOrApprove) => {
+                    choice.runPayOrApprove = runPayOrApprove;
                 },
             },
         });
-        const runPayOrApprove = await choice.payOrApprove;
-        runPayOrApprove?.();
+        choice.runPayOrApprove?.();
         return answer;
     };
 

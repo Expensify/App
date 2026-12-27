@@ -39,9 +39,7 @@ function renderWrapper(overrides: {nonHeldAmount?: string; hasNonHeldExpenses?: 
             requestType={CONST.IOU.REPORT_ACTION_TYPE.APPROVE}
             fullAmount="$100.00"
             transactionCount={2}
-            saveChoice={(choice) => {
-                choice.then((runPayOrApprove) => runPayOrApprove());
-            }}
+            saveChoice={(runPayOrApprove) => runPayOrApprove()}
             {...overrides}
         />,
     );

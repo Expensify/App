@@ -27,6 +27,7 @@ import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct'
 
 let mockReanimatedModalProps: ReanimatedModalProps | undefined;
 const mockPay = jest.fn();
+const mockSubmitHoldMenu = jest.fn<Promise<typeof mockPay>, []>();
 
 // Only the animation layer is replaced, so the test decides when the modal has finished hiding
 jest.mock('@components/Modal/ReanimatedModal', () => ({
@@ -37,7 +38,7 @@ jest.mock('@components/Modal/ReanimatedModal', () => ({
     },
 }));
 jest.mock('@components/RenderHTML', () => () => null);
-jest.mock('@hooks/useHoldMenuSubmit', () => ({__esModule: true, default: () => ({onSubmit: () => Promise.resolve(mockPay), isApprove: false})}));
+jest.mock('@hooks/useHoldMenuSubmit', () => ({__esModule: true, default: () => ({onSubmit: mockSubmitHoldMenu, isApprove: false})}));
 
 const REPORT_ID = '1';
 const FULL_AMOUNT = '$100.00';
@@ -88,22 +89,21 @@ const wiseQuoteModals: PaymentModal[] = [
     },
 ];
 
-const paymentModals: PaymentModal[] = [
-    ...wiseQuoteModals,
-    {
-        name: 'hold menu',
-        open: ({showHoldMenu}) =>
-            showHoldMenu({
-                reportID: REPORT_ID,
-                chatReportID: '2',
-                requestType: CONST.IOU.REPORT_ACTION_TYPE.PAY,
-                fullAmount: FULL_AMOUNT,
-                transactionCount: 2,
-                hasNonHeldExpenses: true,
-            }),
-        payButton: /^Pay \$/,
-    },
-];
+const holdMenu: PaymentModal = {
+    name: 'hold menu',
+    open: ({showHoldMenu}) =>
+        showHoldMenu({
+            reportID: REPORT_ID,
+            chatReportID: '2',
+            requestType: CONST.IOU.REPORT_ACTION_TYPE.PAY,
+            fullAmount: FULL_AMOUNT,
+            transactionCount: 2,
+            hasNonHeldExpenses: true,
+        }),
+    payButton: /^Pay \$/,
+};
+
+const paymentModals: PaymentModal[] = [...wiseQuoteModals, holdMenu];
 
 async function openAndPressPay({open, payButton}: PaymentModal) {
     act(() => {
@@ -122,6 +122,7 @@ describe('payment modals', () => {
 
     beforeEach(async () => {
         mockPay.mockClear();
+        mockSubmitHoldMenu.mockReset().mockResolvedValue(mockPay);
         await Onyx.set(ONYXKEYS.CURRENCY_LIST, currencyList);
         await Onyx.set(ONYXKEYS.SESSION, {accountID: 1, authToken: 'admin', email: 'admin@test.com'});
         await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
@@ -209,6 +210,24 @@ describe('payment modals', () => {
         expect(screen.queryByText(modal.payButton)).toBeNull();
 
         // Then nothing is paid, because the payment would already use the token of the copilot account
+        expect(mockPay).not.toHaveBeenCalled();
+    });
+
+    it('should not pay when the account changes while the hold menu still reads the data for the payment', async () => {
+        // Given a payment the admin has just confirmed, whose data is slow to arrive from storage
+        const paymentData = Promise.withResolvers<typeof mockPay>();
+        mockSubmitHoldMenu.mockReturnValue(paymentData.promise);
+        await openAndPressPay(holdMenu);
+        act(() => mockReanimatedModalProps?.onModalHide?.());
+        await waitForBatchedUpdatesWithAct();
+
+        // When the session moves to another account before the data has arrived
+        await Onyx.set(ONYXKEYS.SESSION, {accountID: 2, authToken: 'copilot', email: 'copilot@test.com'});
+        await waitForBatchedUpdatesWithAct();
+        await act(async () => paymentData.resolve(mockPay));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then nothing is paid, because the new account didn't confirm this payment
         expect(mockPay).not.toHaveBeenCalled();
     });
 
