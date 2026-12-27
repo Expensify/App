@@ -43,16 +43,26 @@ function BusinessCentralBankAccountSelectPage({policy, route}: BusinessCentralBa
     const illustrations = useMemoizedLazyIllustrations(['Telescope']);
     const policyID = policy?.id;
     const settingName = route.params.settingName;
-    const isSettlementsBankAccount = settingName === CONST.BUSINESS_CENTRAL_CONFIG.SETTLEMENTS_BANK_ACCOUNT_ID;
     const businessCentralConfig = policy?.connections?.businessCentral?.config;
     const selectedBankAccountID = businessCentralConfig?.sync?.[settingName];
     const backPath = policyID ? ROUTES.POLICY_ACCOUNTING_BUSINESS_CENTRAL_ADVANCED.getRoute(policyID) : undefined;
     const allCardSettings = useExpensifyCardFeeds(policyID);
     const isExpensifyCardsEnabled = Object.values(allCardSettings ?? {}).some((cardSetting) => isExpensifyCardFullySetUp(policy, cardSetting));
-    const shouldBeBlocked = isSettlementsBankAccount
-        ? !isExpensifyCardsEnabled || !(businessCentralConfig?.sync?.syncExpensifyCardSettlements ?? false)
-        : !(businessCentralConfig?.sync?.syncReimbursedReports ?? true);
-    const translationKey = isSettlementsBankAccount ? 'settlementsBankAccount' : 'reimbursementBankAccount';
+    const bankAccountSettings = {
+        [CONST.BUSINESS_CENTRAL_CONFIG.REIMBURSEMENT_BANK_ACCOUNT_ID]: {
+            shouldBeBlocked: !(businessCentralConfig?.sync?.syncReimbursedReports ?? true),
+            translationKey: 'reimbursementBankAccount',
+            updateBankAccount: updateBusinessCentralReimbursementBankAccount,
+        },
+        [CONST.BUSINESS_CENTRAL_CONFIG.SETTLEMENTS_BANK_ACCOUNT_ID]: {
+            shouldBeBlocked: !isExpensifyCardsEnabled || !(businessCentralConfig?.sync?.syncExpensifyCardSettlements ?? false),
+            translationKey: 'settlementsBankAccount',
+            updateBankAccount: updateBusinessCentralSettlementsBankAccount,
+        },
+    } as const;
+    // An unknown setting in the route falls back to the reimbursement bank account.
+    const {shouldBeBlocked, translationKey, updateBankAccount} =
+        bankAccountSettings[settingName in bankAccountSettings ? settingName : CONST.BUSINESS_CENTRAL_CONFIG.REIMBURSEMENT_BANK_ACCOUNT_ID];
 
     const data: BankAccountListItem[] =
         policy?.connections?.businessCentral?.data?.bankAccounts?.map((bankAccount) => ({
@@ -82,11 +92,7 @@ function BusinessCentralBankAccountSelectPage({policy, route}: BusinessCentralBa
 
     const selectBankAccount = (item: BankAccountListItem) => {
         if (item.value !== selectedBankAccountID && policyID) {
-            if (isSettlementsBankAccount) {
-                updateBusinessCentralSettlementsBankAccount(policyID, item.value, selectedBankAccountID);
-            } else {
-                updateBusinessCentralReimbursementBankAccount(policyID, item.value, selectedBankAccountID);
-            }
+            updateBankAccount(policyID, item.value, selectedBankAccountID);
         }
         Navigation.goBack(backPath);
     };
