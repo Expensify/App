@@ -1,5 +1,7 @@
 import {render} from '@testing-library/react-native';
 
+import * as API from '@libs/API';
+import {WRITE_COMMANDS} from '@libs/API/types';
 import {getTravelBillingCardSettingsKey} from '@libs/TravelBillingUtils';
 
 import BusinessCentralBankAccountSelectPage from '@pages/workspace/accounting/businessCentral/advanced/BusinessCentralBankAccountSelectPage';
@@ -26,6 +28,7 @@ const DOMAIN_FUND_ID = 18452096;
 const mockSelectionScreen = jest.fn<null, [SelectionProps]>().mockReturnValue(null);
 let mockPolicy: Policy;
 
+jest.mock('@libs/API');
 jest.mock('@expensify/react-native-hybrid-app', () => ({
     __esModule: true,
     default: {
@@ -49,6 +52,8 @@ jest.mock('@pages/workspace/withPolicyConnections', () => (WrappedComponent: Rea
     }
     return MockPolicyConnections;
 });
+
+const writeSpy = jest.spyOn(API, 'write');
 
 async function renderPage(route: PageRoute) {
     render(
@@ -138,5 +143,31 @@ describe('BusinessCentralBankAccountSelectPage', () => {
 
         // Then the page is blocked
         expect(props.shouldBeBlocked).toBe(true);
+    });
+
+    it('lists the bank accounts and saves the selected travel billing settlement account', async () => {
+        // Given the workspace has Consolidated Travel Billing and the travel billing settlements sync is on
+        await enableTravelBilling();
+        const sync = mockPolicy.connections?.businessCentral?.config?.sync;
+        if (!sync) {
+            throw new Error('Expected Business Central sync settings');
+        }
+        sync.syncTravelInvoicingSettlements = true;
+
+        // When the picker opens and the admin selects the second bank account
+        const props = await renderPage(getRoute(CONST.BUSINESS_CENTRAL_CONFIG.TRAVEL_BILLING_SETTLEMENTS_BANK_ACCOUNT_ID));
+        props.onSelectRow(props.data[1]);
+
+        // Then the page is not blocked, lists both accounts with the current one selected, and sends the travel billing command
+        expect(props.shouldBeBlocked).toBe(false);
+        expect(props.data).toMatchObject([
+            {value: 'bank-1', text: '1000 Main', isSelected: true},
+            {value: 'bank-2', text: '2000 Reserve', isSelected: false},
+        ]);
+        expect(writeSpy).toHaveBeenCalledWith(
+            WRITE_COMMANDS.UPDATE_BUSINESS_CENTRAL_TRAVEL_BILLING_SETTLEMENTS_BANK_ACCOUNT,
+            {policyID: POLICY_ID, travelBillingSettlementsBankAccountID: 'bank-2'},
+            expect.anything(),
+        );
     });
 });
