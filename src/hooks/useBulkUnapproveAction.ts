@@ -60,7 +60,7 @@ type UseBulkUnapproveActionParams = {
 /**
  * Unapprove bulk action for Search. Decides which selected reports the user can unapprove and unapproves them,
  * in one request for the selected reports or for every report matching the search when "Select all" is checked. A single
- * report, a selection with a bill, or an offline selection is unapproved report by report, so it changes right away.
+ * report, a selection with a bill, an offline selection, or one a copilot unapproves goes report by report, so it changes right away.
  */
 function useBulkUnapproveAction({
     queryJSON,
@@ -154,9 +154,10 @@ function useBulkUnapproveAction({
             return;
         }
 
-        // The backend's bulk unapprove doesn't cover bills, and its status modal can't finish offline, so those selections are unapproved report by report.
+        // The backend's bulk unapprove doesn't cover bills or record which copilot acted, and its status modal can't finish offline, so those selections
+        // are unapproved report by report.
         const hasSelectedBill = uniqueReportIDs.some((reportID) => isBillReport(getReportFromSearchSnapshot(reportID, searchData, allReports)));
-        if (uniqueReportIDs.length > 1 && !hasSelectedBill && !getIsOffline()) {
+        if (uniqueReportIDs.length > 1 && !hasSelectedBill && !getIsOffline() && !delegateAccountID) {
             queueBulkUnapproveSelectedReports(uniqueReportIDs);
             playSound(SOUNDS.SUCCESS);
             clearSelectedTransactions();

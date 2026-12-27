@@ -51,9 +51,10 @@ jest.mock('@hooks/usePermissions', () => ({
     default: () => ({isBetaEnabled: () => false}),
 }));
 
+let mockDelegateAccountID: number | undefined;
 jest.mock('@hooks/usePaymentContext', () => ({
     __esModule: true,
-    default: () => ({delegateAccountID: undefined}),
+    default: () => ({delegateAccountID: mockDelegateAccountID}),
 }));
 
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => ({
@@ -122,6 +123,7 @@ describe('useBulkUnapproveAction', () => {
     beforeEach(() => {
         jest.clearAllMocks();
         mockIsOffline = false;
+        mockDelegateAccountID = undefined;
     });
 
     it('unapproves several selected reports in one request', async () => {
@@ -160,6 +162,17 @@ describe('useBulkUnapproveAction', () => {
 
         // Then nothing is queued in bulk, because the backend would skip the bill
         expect(unapproveExpenseReport).toHaveBeenCalledTimes(2);
+        expect(queueBulkUnapproveSelectedReports).not.toHaveBeenCalled();
+    });
+
+    it('unapproves each selected report with its own request when a copilot unapproves them', async () => {
+        // Given two selected reports, when a copilot unapproves them
+        mockDelegateAccountID = 77;
+        await unapproveReports({report1: CONST.REPORT.TYPE.EXPENSE, report2: CONST.REPORT.TYPE.EXPENSE});
+
+        // Then nothing is queued in bulk, because each report's history has to say that the copilot unapproved it
+        expect(unapproveExpenseReport).toHaveBeenCalledTimes(2);
+        expect(unapproveExpenseReport).toHaveBeenCalledWith(expect.objectContaining({delegateAccountID: 77}));
         expect(queueBulkUnapproveSelectedReports).not.toHaveBeenCalled();
     });
 
