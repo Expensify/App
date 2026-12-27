@@ -30,6 +30,7 @@ import {
     updateBusinessCentralSyncItems,
     updateBusinessCentralSyncReimbursedReports,
     updateBusinessCentralSyncTaxRates,
+    updateBusinessCentralTravelBillingPayableAccount,
 } from '@src/libs/actions/connections/BusinessCentral';
 import ONYXKEYS from '@src/ONYXKEYS';
 
@@ -577,6 +578,14 @@ describe('actions/connections/BusinessCentral', () => {
                 parameters: {enabled: true},
                 settingName: CONST.BUSINESS_CENTRAL_CONFIG.EXPORT_TO_MULTIPLE_ACCOUNTS,
                 value: true,
+            },
+            {
+                name: 'updateBusinessCentralTravelBillingPayableAccount',
+                update: () => updateBusinessCentralTravelBillingPayableAccount(MOCK_POLICY_ID, 'bank-2', 'bank-1'),
+                command: WRITE_COMMANDS.UPDATE_BUSINESS_CENTRAL_TRAVEL_BILLING_PAYABLE_ACCOUNT,
+                parameters: {travelBillingPayableAccountID: 'bank-2'},
+                settingName: CONST.BUSINESS_CENTRAL_CONFIG.TRAVEL_BILLING_PAYABLE_ACCOUNT_ID,
+                value: 'bank-2',
             },
         ];
 
