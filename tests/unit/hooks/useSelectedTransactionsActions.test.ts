@@ -186,6 +186,7 @@ const {HOLD, UNHOLD, MOVE} = CONST.REPORT.SELECTED_TRANSACTIONS_BULK_ACTION_TYPE
 const renderHookWithProvider: typeof renderHook = (callback, options) => renderHook(callback, {...options, wrapper: OnyxListItemProvider});
 
 describe('useSelectedTransactionsActions', () => {
+    const COPILOT_ACCOUNT_ID = 77;
     const mockBeginExportWithTemplate = jest.fn();
     const mockOnExportFailed = jest.fn();
     const mockOnExportOffline = jest.fn();
@@ -965,7 +966,7 @@ describe('useSelectedTransactionsActions', () => {
     it('removes the hold from each expense with its own request when a copilot does it', async () => {
         // Given a copilot with two held expenses selected on one report
         await Onyx.merge(ONYXKEYS.ACCOUNT, {delegatedAccess: {delegate: 'copilot@example.com'}});
-        await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {77: {accountID: 77, login: 'copilot@example.com'}});
+        await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[COPILOT_ACCOUNT_ID]: {accountID: COPILOT_ACCOUNT_ID, login: 'copilot@example.com'}});
         const report = {...createRandomReport(1, undefined), type: CONST.REPORT.TYPE.EXPENSE};
         const reportActions: ReportAction[] = [
             {

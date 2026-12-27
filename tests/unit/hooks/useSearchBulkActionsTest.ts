@@ -267,6 +267,7 @@ jest.mock('@components/Search/SearchContext', () => ({
 }));
 
 const CURRENT_USER_ACCOUNT_ID = 1;
+const COPILOT_ACCOUNT_ID = 77;
 
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => ({
     __esModule: true,
@@ -1121,7 +1122,7 @@ describe('useSearchBulkActions - CSV export flow', () => {
         it('removes the hold from each expense with its own request when a copilot does it', async () => {
             // Given a copilot with two held expenses selected
             await Onyx.merge(ONYXKEYS.ACCOUNT, {delegatedAccess: {delegate: 'copilot@example.com'}});
-            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {77: {accountID: 77, login: 'copilot@example.com'}});
+            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[COPILOT_ACCOUNT_ID]: {accountID: COPILOT_ACCOUNT_ID, login: 'copilot@example.com'}});
             mockSelectedTransactions = {
                 tx1: makeSelectedTransaction({canUnhold: true, isHeld: true, policyID: undefined, reportAction: createMock<ReportAction>({childReportID: 'childReport1'})}),
                 tx2: makeSelectedTransaction({canUnhold: true, isHeld: true, policyID: undefined, reportAction: createMock<ReportAction>({childReportID: 'childReport2'})}),
