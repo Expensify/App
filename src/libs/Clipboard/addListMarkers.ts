@@ -14,6 +14,9 @@ const TAG_ATTRIBUTES = String.raw`(?:"[^"]*"|'[^']*'|[^'">])*`;
 const LIST_TAG = new RegExp(String.raw`<(\/?)(ol|ul|li)\b(${TAG_ATTRIBUTES})>((?:\s*<(?:p|div)\b${TAG_ATTRIBUTES}>)*)(\s*)`, 'gi');
 const LIST_ITEM_TAG = /<li\b/i;
 
+// Code is copied as written. Some pages number the lines of a code block with list tags, and those are not list items.
+const CODE_BLOCK = /(<pre\b[\s\S]*?<\/pre>)/gi;
+
 // The space in front keeps attributes that only end in "start", such as `data-start`, from setting the first number.
 const START_ATTRIBUTE = /\sstart\s*=\s*["']?(\d+)/i;
 
@@ -27,7 +30,7 @@ function addListMarkers(html: string): string {
     // Lists can be nested, and each ordered list keeps its own count.
     const openLists: OpenList[] = [];
 
-    return html.replaceAll(LIST_TAG, (match: string, closingSlash: string, name: string, attributes: string, wrappers: string, whitespace: string) => {
+    const writeMarker = (match: string, closingSlash: string, name: string, attributes: string, wrappers: string, whitespace: string) => {
         const isClosingTag = !!closingSlash;
 
         // The list tags themselves are removed and each item becomes a div. The Markdown conversion indents every
@@ -54,7 +57,13 @@ function addListMarkers(html: string): string {
         const marker = `${list.nextNumber}.`;
         list.nextNumber += 1;
         return `<div>${wrappers}${marker} `;
-    });
+    };
+
+    // Splitting on a pattern with one capture group puts every code block at an odd index.
+    return html
+        .split(CODE_BLOCK)
+        .map((part, index) => (index % 2 === 1 ? part : part.replaceAll(LIST_TAG, writeMarker)))
+        .join('');
 }
 
 export default addListMarkers;

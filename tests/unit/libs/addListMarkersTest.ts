@@ -67,6 +67,17 @@ describe('addListMarkers', () => {
         expect(result).toBe('<div>• x</div>');
     });
 
+    it('does not number the lines of a code block', () => {
+        // Given a list item that holds a code block whose lines a page numbered with list tags
+        const html = '<ol><li>Run this<pre><ol><li>npm install</li><li>npm test</li></ol></pre></li><li>Done</li></ol>';
+
+        // When the markers are written out, where code has to stay exactly as it was written
+        const result = addListMarkers(html);
+
+        // Then the code block is untouched and the list around it keeps counting
+        expect(result).toBe('<div>1. Run this<pre><ol><li>npm install</li><li>npm test</li></ol></pre></div><div>2. Done</div>');
+    });
+
     it('leaves HTML without a list unchanged', () => {
         // Given a message whose text looks like a list but has no list tags
         const html = '<div>1. typed by hand</div><strong>bold</strong>';
