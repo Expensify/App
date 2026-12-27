@@ -29,6 +29,16 @@ type UsePressLoadingReturn = {
     startWithLoading: StartWithLoading;
 };
 
+/** Resolves once the next frame is drawn, or after `MAX_FRAME_WAIT_MS` when the browser draws none. */
+function waitForNextPaint(): Promise<void> {
+    return new Promise((resolve) => {
+        // Safari can run a zero timeout before it draws the spinner, so the wait starts from the next frame
+        requestAnimationFrame(() => setTimeout(resolve, 0));
+        // In a hidden tab the work can't wait for the user to come back, because they may close it
+        setTimeout(resolve, MAX_FRAME_WAIT_MS);
+    });
+}
+
 /** Shows a spinner the moment a button is pressed, before the real work runs. */
 function usePressLoading({isLoading = false, resetOnFocus = true}: UsePressLoadingOptions = {}): UsePressLoadingReturn {
     const [isPressed, setIsPressed] = useState(false);
@@ -61,12 +71,7 @@ function usePressLoading({isLoading = false, resetOnFocus = true}: UsePressLoadi
         activePressRef.current = press;
         isWaitingForFrameRef.current = true;
         setIsPressed(true);
-        await new Promise<void>((resolve) => {
-            // Safari can run a zero timeout before it draws the spinner, so the wait starts from the next frame
-            requestAnimationFrame(() => setTimeout(resolve, 0));
-            // In a hidden tab the work can't wait for the user to come back, because they may close it
-            setTimeout(resolve, MAX_FRAME_WAIT_MS);
-        });
+        await waitForNextPaint();
         isWaitingForFrameRef.current = false;
         try {
             await runAfterPaint();
