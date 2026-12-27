@@ -58,6 +58,7 @@ function BusinessCentralAdvancedPage({policy}: WithPolicyConnectionsProps) {
     const syncExpensifyCardSettlements = businessCentralConfig?.sync?.syncExpensifyCardSettlements ?? false;
     const settlementsBankAccount = bankAccounts?.find((bankAccount) => bankAccount.id === businessCentralConfig?.sync?.settlementsBankAccountID);
     const syncTravelInvoicingSettlements = businessCentralConfig?.sync?.syncTravelInvoicingSettlements ?? false;
+    const travelBillingSettlementsBankAccount = bankAccounts?.find((bankAccount) => bankAccount.id === businessCentralConfig?.sync?.travelInvoicingSettlementsBankAccountID);
     const allCardSettings = useExpensifyCardFeeds(policyID);
     const isExpensifyCardsEnabled = Object.values(allCardSettings ?? {}).some((cardSetting) => isExpensifyCardFullySetUp(policy, cardSetting));
     const travelBillingFundID = useTravelBillingFundID(policyID);
@@ -70,6 +71,8 @@ function BusinessCentralAdvancedPage({policy}: WithPolicyConnectionsProps) {
         useAccordionAnimation(syncReimbursedReports);
     const {isAccordionExpanded: isSyncExpensifyCardSettlementsAccordionExpanded, shouldAnimateAccordionSection: shouldAnimateSyncExpensifyCardSettlementsAccordionSection} =
         useAccordionAnimation(syncExpensifyCardSettlements);
+    const {isAccordionExpanded: isSyncTravelBillingSettlementsAccordionExpanded, shouldAnimateAccordionSection: shouldAnimateSyncTravelBillingSettlementsAccordionSection} =
+        useAccordionAnimation(syncTravelInvoicingSettlements);
 
     return (
         <ConnectionLayout
@@ -249,6 +252,34 @@ function BusinessCentralAdvancedPage({policy}: WithPolicyConnectionsProps) {
                         errors={getLatestErrorField(businessCentralConfig ?? {}, CONST.BUSINESS_CENTRAL_CONFIG.SYNC_TRAVEL_BILLING_SETTLEMENTS)}
                         onCloseError={() => policyID && clearBusinessCentralErrorField(policyID, CONST.BUSINESS_CENTRAL_CONFIG.SYNC_TRAVEL_BILLING_SETTLEMENTS)}
                     />
+                    <Accordion
+                        isExpanded={isSyncTravelBillingSettlementsAccordionExpanded}
+                        isToggleTriggered={shouldAnimateSyncTravelBillingSettlementsAccordionSection}
+                    >
+                        <OfflineWithFeedback
+                            pendingAction={settingsPendingAction([CONST.BUSINESS_CENTRAL_CONFIG.TRAVEL_BILLING_SETTLEMENTS_BANK_ACCOUNT_ID], businessCentralConfig?.pendingFields)}
+                        >
+                            <MenuItemField
+                                sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.BUSINESS_CENTRAL.TRAVEL_BILLING_SETTLEMENTS_BANK_ACCOUNT}
+                                name={translate('workspace.businessCentral.advanced.travelBillingSettlementsBankAccount.label')}
+                                onPress={() =>
+                                    policyID
+                                        ? Navigation.navigate(
+                                              ROUTES.POLICY_ACCOUNTING_BUSINESS_CENTRAL_BANK_ACCOUNT_SELECTOR.getRoute(
+                                                  policyID,
+                                                  CONST.BUSINESS_CENTRAL_CONFIG.TRAVEL_BILLING_SETTLEMENTS_BANK_ACCOUNT_ID,
+                                              ),
+                                          )
+                                        : undefined
+                                }
+                                value={travelBillingSettlementsBankAccount ? `${travelBillingSettlementsBankAccount.number} ${travelBillingSettlementsBankAccount.name}` : undefined}
+                            >
+                                {areSettingsInErrorFields([CONST.BUSINESS_CENTRAL_CONFIG.TRAVEL_BILLING_SETTLEMENTS_BANK_ACCOUNT_ID], businessCentralConfig?.errorFields) && (
+                                    <MenuItem.BrickRoadIndicator status={CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR} />
+                                )}
+                            </MenuItemField>
+                        </OfflineWithFeedback>
+                    </Accordion>
                 </>
             )}
         </ConnectionLayout>
