@@ -8973,16 +8973,52 @@ function convertIOUReportToExpenseReport(
         expenseReport.reportName = computedName;
     }
 
+    // Use the destination's recalculated violations, since a paid DM expense may not have needed a category before the move.
+    const optimisticTransactionViolations = distanceRateOptimisticData.flatMap((update) =>
+        update.key.startsWith(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS) && Array.isArray(update.value) ? update.value : [],
+    );
+    const optimisticNextStep = buildOptimisticNextStep({
+        report: {...expenseReport, transactionCount: expenseReport.transactionCount ?? negatedTransactions.length},
+        predictedNextStatus: CONST.REPORT.STATUS_NUM.OPEN,
+        policy,
+        currentUserAccountIDParam: currentUserAccountID,
+        hasViolations: optimisticTransactionViolations.some((violation) => violation.type === CONST.VIOLATION_TYPES.VIOLATION),
+        shouldFixViolations: optimisticTransactionViolations.some((violation) => violation.name === CONST.VIOLATIONS.MISSING_CATEGORY),
+        isASAPSubmitBetaEnabled: expenseData.isASAPSubmitBetaEnabled,
+        isTrackIntentUser: expenseData.isTrackIntentUser,
+        rules,
+        personalDetailsByLogins: undefined,
+    });
+
     optimisticData.push({
         onyxMethod: Onyx.METHOD.MERGE,
         key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`,
-        value: expenseReport,
+        value: {
+            ...expenseReport,
+            nextStep: optimisticNextStep,
+            pendingFields: {...expenseReport.pendingFields, nextStep: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+        },
     });
+    successData.push({
+        onyxMethod: Onyx.METHOD.MERGE,
+        key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`,
+        value: {pendingFields: {nextStep: null}},
+    });
+    const reportTotalsRollbackValue = getReportTotalsRollbackValue(iouReport);
     failureData.push({
         onyxMethod: Onyx.METHOD.MERGE,
         key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`,
-        value: {...iouReport, ...getReportTotalsRollbackValue(iouReport)},
+        value: {
+            ...iouReport,
+            ...reportTotalsRollbackValue,
+            // Clear the optimistic object so fields absent from the old next step do not survive a deep merge.
+            nextStep: null,
+            pendingFields: {...reportTotalsRollbackValue.pendingFields, nextStep: iouReport.pendingFields?.nextStep ?? null},
+        },
     });
+    if (iouReport.nextStep) {
+        failureData.push({onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`, value: {nextStep: iouReport.nextStep}});
+    }
 
     // For performance reasons, we are going to compose a merge collection data for transactions
     const transactionsOptimisticData: Record<string, Transaction> = {};
@@ -9219,6 +9255,8 @@ type ChangePolicyExpenseData = {
 /** Data for repricing and violations when an IOU report moves to a workspace. `reportActions` holds the IOU report's actions. */
 type MoveIOUReportExpenseData = Omit<ChangePolicyExpenseData, 'sourcePolicy' | 'policies'> & {
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
+    isASAPSubmitBetaEnabled?: boolean;
+    isTrackIntentUser?: boolean;
 };
 
 type DistanceRateThreadData = Pick<TransactionThreadInfo, 'modifiedExpenseReportActionID' | 'transactionThreadReportID' | 'transactionThreadCreatedReportActionID'>;

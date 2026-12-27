@@ -28,6 +28,7 @@ import * as SearchNavigation from '@libs/Navigation/helpers/isSearchTopmostFullS
 import Navigation from '@libs/Navigation/Navigation';
 import REPORT_LINK_ROUTE_PARAMS from '@libs/Navigation/reportLinkRouteParams';
 import {buildOptimisticNextStep} from '@libs/NextStepUtils';
+import type * as NextStepUtils from '@libs/NextStepUtils';
 import {getAccountIDsByLogins} from '@libs/PersonalDetailsUtils';
 import * as ReportActionsUtils from '@libs/ReportActionsUtils';
 import {getCombinedReportActions, getOriginalMessage, getReportActionMessage, isActionOfType, isDeletedAction} from '@libs/ReportActionsUtils';
@@ -7076,6 +7077,154 @@ describe('actions/Report', () => {
         });
 
         describe('convertIOUReportToExpenseReport', () => {
+            it.each([
+                {name: 'missing count', transactionCount: undefined, deleted: false, requiresCategory: false, scheduled: false, expected: CONST.NEXT_STEP.MESSAGE_KEY.WAITING_TO_SUBMIT},
+                {
+                    name: 'cached count with partial expenses',
+                    transactionCount: 3,
+                    deleted: true,
+                    requiresCategory: false,
+                    scheduled: false,
+                    expected: CONST.NEXT_STEP.MESSAGE_KEY.WAITING_TO_SUBMIT,
+                },
+                {
+                    name: 'explicit zero count',
+                    transactionCount: 0,
+                    deleted: false,
+                    requiresCategory: false,
+                    scheduled: false,
+                    expected: CONST.NEXT_STEP.MESSAGE_KEY.WAITING_TO_ADD_TRANSACTIONS,
+                },
+                {
+                    name: 'only deleted expenses',
+                    transactionCount: undefined,
+                    deleted: true,
+                    requiresCategory: true,
+                    scheduled: false,
+                    expected: CONST.NEXT_STEP.MESSAGE_KEY.WAITING_TO_ADD_TRANSACTIONS,
+                },
+                {
+                    name: 'missing required category',
+                    transactionCount: undefined,
+                    deleted: false,
+                    requiresCategory: true,
+                    scheduled: false,
+                    expected: CONST.NEXT_STEP.MESSAGE_KEY.WAITING_TO_FIX_ISSUES,
+                },
+                {
+                    name: 'scheduled submission',
+                    transactionCount: undefined,
+                    deleted: false,
+                    requiresCategory: false,
+                    scheduled: true,
+                    expected: CONST.NEXT_STEP.MESSAGE_KEY.WAITING_FOR_AUTOMATIC_SUBMIT,
+                },
+                {
+                    name: 'missing category before scheduled submission',
+                    transactionCount: undefined,
+                    deleted: false,
+                    requiresCategory: true,
+                    scheduled: true,
+                    expected: CONST.NEXT_STEP.MESSAGE_KEY.WAITING_TO_FIX_ISSUES,
+                },
+            ])('shows the destination next step for $name', async ({transactionCount, deleted, requiresCategory, scheduled, expected}) => {
+                // Given a paid IOU without a next step and a destination workspace with its own coding and submission rules
+                const policy: OnyxTypes.Policy = {
+                    ...createRandomPolicy(306),
+                    type: CONST.POLICY.TYPE.TEAM,
+                    requiresCategory,
+                    harvesting: {enabled: scheduled},
+                    autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.WEEKLY,
+                };
+                const iouReport: OnyxTypes.Report = {
+                    reportID: 'iouNextStep',
+                    type: CONST.REPORT.TYPE.IOU,
+                    ownerAccountID: 1,
+                    total: 1000,
+                    currency: CONST.CURRENCY.USD,
+                    stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+                    statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED,
+                    transactionCount,
+                };
+                const transaction: OnyxTypes.Transaction = {
+                    transactionID: 'iouNextStepExpense',
+                    reportID: iouReport.reportID,
+                    amount: 1000,
+                    currency: CONST.CURRENCY.USD,
+                    created: '2026-12-01',
+                    merchant: 'Lunch',
+                    pendingAction: deleted ? CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE : undefined,
+                };
+                jest.mocked(buildOptimisticNextStep).mockImplementationOnce(jest.requireActual<typeof NextStepUtils>('@libs/NextStepUtils').buildOptimisticNextStep);
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`, iouReport);
+
+                // When the paid report moves, before any server response or reopening
+                const result = Report.convertIOUReportToExpenseReport(
+                    iouReport,
+                    policy,
+                    policy.id,
+                    'expenseChat',
+                    undefined,
+                    1,
+                    'owner@example.com',
+                    undefined,
+                    emptyMoveIOUReportExpenseData,
+                    [transaction],
+                );
+                await Onyx.update(result.optimisticData);
+
+                // Then the immediate next step uses the active expenses and the destination violations, not the paid IOU state
+                const convertedReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`);
+                expect(convertedReport?.nextStep?.messageKey).toBe(expected);
+                expect(convertedReport?.pendingFields?.nextStep).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
+                expect(convertedReport?.transactionCount).toBe(transactionCount);
+
+                // A response that omits nextStep must retain the optimistic message
+                await Onyx.update(result.successData);
+                expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`))?.nextStep?.messageKey).toBe(expected);
+
+                // Successful cleanup must preserve a next step supplied by the server
+                const serverNextStep = {messageKey: CONST.NEXT_STEP.MESSAGE_KEY.WAITING_TO_FIX_ISSUES};
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`, {nextStep: serverNextStep});
+                await Onyx.update(result.successData);
+                const settledReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`);
+                expect(settledReport?.nextStep?.messageKey).toBe(serverNextStep.messageKey);
+                expect(settledReport?.pendingFields?.nextStep).toBeFalsy();
+            });
+
+            it.each([undefined, {messageKey: CONST.NEXT_STEP.MESSAGE_KEY.NO_FURTHER_ACTION, icon: CONST.NEXT_STEP.ICONS.CHECKMARK}])(
+                'restores the original next step %j when a move fails',
+                async (nextStep) => {
+                    // Given a paid IOU with either no next step or an existing one
+                    const iouReport: OnyxTypes.Report = {
+                        reportID: 'iouNextStepRollback',
+                        type: CONST.REPORT.TYPE.IOU,
+                        ownerAccountID: 1,
+                        transactionCount: 1,
+                        stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+                        statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED,
+                        nextStep,
+                        pendingFields: {reportName: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+                    };
+                    const policy = {...createRandomPolicy(307), type: CONST.POLICY.TYPE.TEAM, harvesting: {enabled: false}};
+                    jest.mocked(buildOptimisticNextStep).mockImplementationOnce(jest.requireActual<typeof NextStepUtils>('@libs/NextStepUtils').buildOptimisticNextStep);
+                    await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`, iouReport);
+
+                    // When the move writes a new next step and then fails
+                    const result = Report.convertIOUReportToExpenseReport(iouReport, policy, policy.id, 'expenseChat', undefined, 1, undefined, undefined, emptyMoveIOUReportExpenseData);
+                    await Onyx.update(result.optimisticData);
+                    expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`))?.nextStep?.messageKey).toBe(CONST.NEXT_STEP.MESSAGE_KEY.WAITING_TO_SUBMIT);
+                    await Onyx.update(result.failureData);
+
+                    // Then the original next step and paid status return without leaving pending state or clearing unrelated fields
+                    const restoredReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`);
+                    expect(restoredReport?.nextStep ?? undefined).toEqual(nextStep);
+                    expect(restoredReport?.statusNum).toBe(CONST.REPORT.STATUS_NUM.REIMBURSED);
+                    expect(restoredReport?.pendingFields?.nextStep).toBeFalsy();
+                    expect(restoredReport?.pendingFields?.reportName).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
+                },
+            );
+
             it('should set reportName to default formula when policy field list is empty', () => {
                 // Given a policy with an empty field list
                 const policyID = '300';
@@ -8895,6 +9044,9 @@ describe('actions/Report', () => {
                 transactionViolations: {[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transactionID}`]: originalViolations},
             });
             const entry = threadMap[transactionID];
+            const pendingReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
+            expect(pendingReport?.pendingFields?.total).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
+            expect(pendingReport?.pendingFields?.nextStep).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
 
             // When the server rejects the move
             mockFetch.fail();
@@ -8912,7 +9064,10 @@ describe('actions/Report', () => {
 
             // And its violations, the IOU total, the new thread and the Concierge action are restored or removed
             expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transactionID}`)).toEqual(originalViolations);
-            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`))?.total).toBe(500);
+            const restoredReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
+            expect(restoredReport?.total).toBe(500);
+            expect(restoredReport?.pendingFields?.total).toBeFalsy();
+            expect(restoredReport?.pendingFields?.nextStep).toBeFalsy();
             expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${entry?.transactionThreadReportID}`)).toBeUndefined();
             const reportActions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`);
             expect(params.distanceRateUpdatedReportActionID && reportActions?.[params.distanceRateUpdatedReportActionID]).toBeUndefined();

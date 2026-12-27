@@ -179,6 +179,8 @@ function DynamicReportChangeWorkspacePage({report}: DynamicReportChangeWorkspace
             getCurrencySymbol,
             getCurrencyDecimals,
             isVendorMatchingBetaEnabled,
+            isASAPSubmitBetaEnabled,
+            isTrackIntentUser,
         };
         if (isIOUReport(reportID)) {
             const currentUserAccountID = session?.accountID ?? CONST.DEFAULT_NUMBER_ID;
