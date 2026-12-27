@@ -59,6 +59,7 @@ function BusinessCentralAdvancedPage({policy}: WithPolicyConnectionsProps) {
     const settlementsBankAccount = bankAccounts?.find((bankAccount) => bankAccount.id === businessCentralConfig?.sync?.settlementsBankAccountID);
     const syncTravelInvoicingSettlements = businessCentralConfig?.sync?.syncTravelInvoicingSettlements ?? false;
     const travelBillingSettlementsBankAccount = bankAccounts?.find((bankAccount) => bankAccount.id === businessCentralConfig?.sync?.travelInvoicingSettlementsBankAccountID);
+    const travelBillingPayableAccount = bankAccounts?.find((bankAccount) => bankAccount.id === businessCentralConfig?.export?.travelInvoicingPayableAccountID);
     const allCardSettings = useExpensifyCardFeeds(policyID);
     const isExpensifyCardsEnabled = Object.values(allCardSettings ?? {}).some((cardSetting) => isExpensifyCardFullySetUp(policy, cardSetting));
     const travelBillingFundID = useTravelBillingFundID(policyID);
@@ -275,6 +276,18 @@ function BusinessCentralAdvancedPage({policy}: WithPolicyConnectionsProps) {
                                 value={travelBillingSettlementsBankAccount ? `${travelBillingSettlementsBankAccount.number} ${travelBillingSettlementsBankAccount.name}` : undefined}
                             >
                                 {areSettingsInErrorFields([CONST.BUSINESS_CENTRAL_CONFIG.TRAVEL_BILLING_SETTLEMENTS_BANK_ACCOUNT_ID], businessCentralConfig?.errorFields) && (
+                                    <MenuItem.BrickRoadIndicator status={CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR} />
+                                )}
+                            </MenuItemField>
+                        </OfflineWithFeedback>
+                        <OfflineWithFeedback pendingAction={settingsPendingAction([CONST.BUSINESS_CENTRAL_CONFIG.TRAVEL_BILLING_PAYABLE_ACCOUNT_ID], businessCentralConfig?.pendingFields)}>
+                            <MenuItemField
+                                sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.BUSINESS_CENTRAL.TRAVEL_BILLING_PAYABLE_ACCOUNT}
+                                name={translate('workspace.businessCentral.advanced.travelBillingPayableAccount.label')}
+                                onPress={() => (policyID ? Navigation.navigate(ROUTES.POLICY_ACCOUNTING_BUSINESS_CENTRAL_TRAVEL_BILLING_PAYABLE_ACCOUNT.getRoute(policyID)) : undefined)}
+                                value={travelBillingPayableAccount ? `${travelBillingPayableAccount.number} ${travelBillingPayableAccount.name}` : undefined}
+                            >
+                                {areSettingsInErrorFields([CONST.BUSINESS_CENTRAL_CONFIG.TRAVEL_BILLING_PAYABLE_ACCOUNT_ID], businessCentralConfig?.errorFields) && (
                                     <MenuItem.BrickRoadIndicator status={CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR} />
                                 )}
                             </MenuItemField>
