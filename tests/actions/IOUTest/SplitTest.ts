@@ -1374,7 +1374,7 @@ describe('split expense', () => {
         // Complete this split bill without changing the description
         completeSplitBill({
             personalDetailsByLogins: mockPersonalDetailsByLogins,
-            allReports: await Onyx.get(ONYXKEYS.COLLECTION.REPORT),
+            allReports: await getOnyxValue(ONYXKEYS.COLLECTION.REPORT),
             isVendorMatchingBetaEnabled: false,
             getCurrencyDecimals: getCurrencyDecimalsLocal,
             chatReportID: reportID,
@@ -1414,7 +1414,7 @@ describe('split expense', () => {
         // When the user fills the fields in by hand and completes the split while still offline
         completeSplitBill({
             personalDetailsByLogins: mockPersonalDetailsByLogins,
-            allReports: await Onyx.get(ONYXKEYS.COLLECTION.REPORT),
+            allReports: await getOnyxValue(ONYXKEYS.COLLECTION.REPORT),
             isVendorMatchingBetaEnabled: false,
             getCurrencyDecimals: getCurrencyDecimalsLocal,
             chatReportID: reportID,
@@ -1470,6 +1470,7 @@ describe('split expense', () => {
         // When the user changes the merchant, completes the split and the request fails
         completeSplitBill({
             personalDetailsByLogins: mockPersonalDetailsByLogins,
+            allReports: await getOnyxValue(ONYXKEYS.COLLECTION.REPORT),
             isVendorMatchingBetaEnabled: false,
             getCurrencyDecimals: getCurrencyDecimalsLocal,
             chatReportID: reportID,
@@ -1534,6 +1535,7 @@ describe('split expense', () => {
         // When the split is completed without the ASAP submit beta
         completeSplitBill({
             personalDetailsByLogins: mockPersonalDetailsByLogins,
+            allReports: await getOnyxValue(ONYXKEYS.COLLECTION.REPORT),
             isVendorMatchingBetaEnabled: false,
             getCurrencyDecimals: getCurrencyDecimalsLocal,
             chatReportID: expenseChatReportID,
@@ -1975,7 +1977,7 @@ describe('split expense', () => {
 
         completeSplitBill({
             personalDetailsByLogins: completeSplitPersonalDetailsByLogins,
-            allReports: await Onyx.get(ONYXKEYS.COLLECTION.REPORT),
+            allReports: await getOnyxValue(ONYXKEYS.COLLECTION.REPORT),
             isVendorMatchingBetaEnabled: false,
             getCurrencyDecimals: getCurrencyDecimalsLocal,
             chatReportID: reportID,
