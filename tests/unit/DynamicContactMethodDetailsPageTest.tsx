@@ -9,6 +9,7 @@ import ValidateCodeCountdown from '@components/ValidateCodeCountdown';
 import ValidateCodeInput from '@components/ValidateCodeInput';
 
 import * as UserActions from '@libs/actions/User';
+import {getMicroSecondOnyxErrorWithMessage} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
 
 import DynamicContactMethodDetailsPage from '@pages/settings/Profile/Contacts/DynamicContactMethodDetailsPage';
@@ -284,7 +285,7 @@ describe('DynamicContactMethodDetailsPage', () => {
                     <BaseValidateCodeForm
                         validateCodeActionErrorField="validateLogin"
                         validateError={errorSource === 'flow' ? staleError : undefined}
-                        sendValidateCode={() => UserActions.requestValidateCodeAction()}
+                        sendValidateCode={() => UserActions.requestValidateCodeAction({email: '', reasonCode: null})}
                         clearError={jest.fn()}
                         handleSubmitForm={jest.fn()}
                     />
@@ -466,5 +467,85 @@ describe('DynamicContactMethodDetailsPage', () => {
 
         // Then the user stays on it, since there was no validation to react to
         expect(Navigation.goBack).not.toHaveBeenCalled();
+    });
+
+    it.each(['code', 'flow'] as const)('does not let the user resend a code the server rejected with a %s error until they change it', async (errorSource) => {
+        // Given a code form that submitted a code on its own once all its digits were entered
+        const handleSubmitForm = jest.fn();
+        const renderForm = (validateError?: Errors) => (
+            <NavigationContainer>
+                <HTMLProviderWrapper>
+                    <BaseValidateCodeForm
+                        validateCodeActionErrorField="validateLogin"
+                        validateError={validateError}
+                        sendValidateCode={jest.fn()}
+                        clearError={jest.fn()}
+                        handleSubmitForm={handleSubmitForm}
+                    />
+                </HTMLProviderWrapper>
+            </NavigationContainer>
+        );
+        const {rerender} = render(renderForm());
+        await waitForBatchedUpdatesWithAct();
+        fireEvent(screen.UNSAFE_getByType(ValidateCodeInput), 'changeText', '123456');
+        await waitForBatchedUpdatesWithAct();
+        expect(handleSubmitForm).toHaveBeenCalledTimes(1);
+
+        // When the server rejects it, either as a bad code or with an error of the flow
+        const serverError = getMicroSecondOnyxErrorWithMessage('Incorrect magic code');
+        if (errorSource === 'code') {
+            await Onyx.merge(ONYXKEYS.VALIDATE_ACTION_CODE, {errorFields: {validateLogin: serverError}});
+        } else {
+            rerender(renderForm(serverError));
+        }
+        await waitForBatchedUpdatesWithAct();
+
+        // Then Verify is disabled and pressing Enter in the code input does nothing, so the same code can't be sent again
+        expect(screen.UNSAFE_queryByProps({sentryLabel: CONST.SENTRY_LABEL.VALIDATE_CODE.VERIFY, disabled: true})).not.toBeNull();
+        fireEvent(screen.UNSAFE_getByType(ValidateCodeInput), 'fulfill');
+        expect(handleSubmitForm).toHaveBeenCalledTimes(1);
+
+        // And once the user changes the code, Verify sends the new one
+        fireEvent(screen.UNSAFE_getByType(ValidateCodeInput), 'changeText', '654321');
+        await waitForBatchedUpdatesWithAct();
+        expect(screen.UNSAFE_queryByProps({sentryLabel: CONST.SENTRY_LABEL.VALIDATE_CODE.VERIFY, disabled: true})).toBeNull();
+        fireEvent.press(screen.UNSAFE_getByProps({sentryLabel: CONST.SENTRY_LABEL.VALIDATE_CODE.VERIFY}));
+        expect(handleSubmitForm).toHaveBeenLastCalledWith('654321');
+    });
+
+    it('lets the user retry the same code when the flow allows resubmitting it', async () => {
+        // Given a code form that submitted a code on its own once all its digits were entered
+        const handleSubmitForm = jest.fn();
+        const renderForm = (validateError?: Errors) => (
+            <NavigationContainer>
+                <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
+                    <HTMLProviderWrapper>
+                        <BaseValidateCodeForm
+                            validateCodeActionErrorField="revealExpensifyCardDetails"
+                            validateError={validateError}
+                            shouldAllowResubmittingSameCode={!!validateError}
+                            sendValidateCode={jest.fn()}
+                            clearError={jest.fn()}
+                            handleSubmitForm={handleSubmitForm}
+                        />
+                    </HTMLProviderWrapper>
+                </ComposeProviders>
+            </NavigationContainer>
+        );
+        const {rerender} = render(renderForm());
+        await waitForBatchedUpdatesWithAct();
+        fireEvent(screen.UNSAFE_getByType(ValidateCodeInput), 'changeText', '123456');
+        await waitForBatchedUpdatesWithAct();
+        expect(handleSubmitForm).toHaveBeenCalledTimes(1);
+
+        // When the flow fails without using up the code, ie revealing a card while the network dropped
+        rerender(renderForm(getMicroSecondOnyxErrorWithMessage(translateLocal('cardPage.cardDetailsLoadingFailure'))));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then Verify stays enabled and sends the same code again
+        expect(screen.UNSAFE_queryByProps({sentryLabel: CONST.SENTRY_LABEL.VALIDATE_CODE.VERIFY, disabled: true})).toBeNull();
+        fireEvent.press(screen.UNSAFE_getByProps({sentryLabel: CONST.SENTRY_LABEL.VALIDATE_CODE.VERIFY}));
+        expect(handleSubmitForm).toHaveBeenCalledTimes(2);
+        expect(handleSubmitForm).toHaveBeenLastCalledWith('123456');
     });
 });

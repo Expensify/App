@@ -1144,7 +1144,7 @@ const getBankCardDetailsImage = (bank: BankName, illustrations: IllustrationsTyp
 
 function getCustomOrFormattedFeedName(
     translate: LocalizedTranslate,
-    // Feed keys include Plaid feeds (plaid.ins_123) that the feed types cannot represent, and only string operations read them
+    // Only string operations read the feed, so any feed key or card bank name can be passed
     feed?: string,
     customFeedName?: string,
     shouldAddCardsSuffix = true,
@@ -2806,6 +2806,13 @@ function getEffectiveFeedReimbursable(value: string | undefined): SelectableFeed
     return isSelectableFeedReimbursable(value) ? value : undefined;
 }
 
+/**
+ * Whether revealing a card failed while loading its details (ie the network dropped), so the same magic code can still work on a retry
+ */
+function isCardDetailsLoadingError(error: TranslationPaths): boolean {
+    return error === 'cardPage.cardDetailsLoadingFailure' || error === 'cardPage.unexpectedError';
+}
+
 export {
     getEffectiveFeedReimbursable,
     canResolveTransactionCard,
@@ -2968,6 +2975,7 @@ export {
     getSelectedCardsSharedCurrency,
     getCardHintText,
     resolveTransactionCardFields,
+    isCardDetailsLoadingError,
 };
 
 export type {CompanyCardFeedIcons, CompanyCardBankIcons, CardProgramKey};

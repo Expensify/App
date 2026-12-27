@@ -1878,13 +1878,16 @@ describe('Session', () => {
     });
 
     describe('resendValidateCode', () => {
-        test('sends the login argument as the email param, independent of the CREDENTIALS Onyx cache', async () => {
+        test('uses the sign-in login even if the reason parameters carry a different email', async () => {
+            // Given a sign-in request and reason parameters that also carry an email.
             const writeSpy = jest.spyOn(API, 'write').mockResolvedValue(undefined);
+            const reasonParams = {reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.SIGN_IN, email: 'other@example.com'} as const;
 
-            // CREDENTIALS is empty (cleared in beforeEach), so a correct email here proves the value comes from the param, not the module cache.
-            SessionUtil.resendValidateCode({reasonCode: null}, 'passed-in@expensify.com');
+            // When the caller requests a code for a specific login.
+            SessionUtil.resendValidateCode(reasonParams, 'passed-in@expensify.com');
             await waitForBatchedUpdates();
 
+            // Then the request uses the sign-in login.
             const call = writeSpy.mock.calls.at(0);
             expect(call?.at(0)).toBe(WRITE_COMMANDS.REQUEST_NEW_VALIDATE_CODE);
             expect(call?.at(1)).toEqual(expect.objectContaining({email: 'passed-in@expensify.com'}));

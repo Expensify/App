@@ -21,7 +21,7 @@ jest.mock('react-native', () => jest.requireActual<Record<string, unknown>>('rea
 // The global Reanimated mock exposes a native ref. Use the real web primitive so dataSet conversion is exercised in the DOM.
 jest.mock('@components/RNTextInput', () => ({
     __esModule: true,
-    default: jest.requireActual<typeof TextInput>('react-native-web/dist/cjs/exports/TextInput'),
+    default: jest.requireActual<{default: typeof TextInput}>('react-native-web/dist/exports/TextInput').default,
 }));
 jest.mock('@components/Form/FormWrapper', () => ({__esModule: true, default: ({children}: {children: React.ReactNode}) => children}));
 jest.mock('@hooks/useIsFocusedRef', () => () => ({current: true}));

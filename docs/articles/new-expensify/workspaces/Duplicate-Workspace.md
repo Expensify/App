@@ -12,7 +12,7 @@ Duplicating a workspace helps Workspace Admins quickly create a new workspace us
 ---
 
 ## Who can duplicate a workspace in Expensify
-Only **Workspace Admins** can duplicate an existing workspace. Members without admin access won’t see the duplicate option in the workspace menu.
+Only workspace admins can duplicate an existing workspace. Members without admin access won't see **Duplicate** when selecting a workspace.
 
 ---
 
@@ -20,7 +20,9 @@ Only **Workspace Admins** can duplicate an existing workspace. Members without a
 Follow these steps to create a new workspace based on an existing one:
 
 1. In the navigation tabs (on the left on web, and at the bottom on mobile), go to **Workspaces**.
-2. Select the three dots **(⋮)** next to your workspace name and choose **Duplicate workspace**.
+2. Select the workspace you want to duplicate:
+   - On web: Select its checkbox, then select **Duplicate** from the selection bar. If it isn't shown, select **More (⋮)** first.
+   - On mobile: Long-press the workspace, select **Select**, then select **1 selected** and **Duplicate**.
 3. Enter a name for your new workspace.  
 4. Choose which data and settings to carry over. You can select from:
    - Overview  
@@ -42,8 +44,6 @@ Follow these steps to create a new workspace based on an existing one:
    - Receipt partners
 5. If you choose to copy Members, review and confirm your selections before proceeding.  
 6. Click **Continue** to create your new workspace.
-
-![Click Duplicate Workspace]({{site.url}}/assets/images/ExpensifyHelp-DuplicateWorkspace_01.png){:width="100%"}
 
 ![Choose which data and settings to carry over]({{site.url}}/assets/images/ExpensifyHelp-DuplicateWorkspace_02.png){:width="100%"}
 

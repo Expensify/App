@@ -5,6 +5,8 @@
         // Without this the app project's build info path is inherited and this module would write
         // over it.
         "tsBuildInfoFile": "./tsconfig.ts7.tsbuildinfo",
+        // Keep emitted files under lib/src.
+        "rootDir": ".",
         "outDir": "./lib"
     },
     "include": ["src/**/*"],
