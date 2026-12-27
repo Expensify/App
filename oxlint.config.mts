@@ -598,6 +598,10 @@ export default await buildOxlintConfig({
             },
         },
         {
+            files: ['src/components/Modal/**/*.{ts,tsx}', 'src/components/{ConfirmContent,ConfirmModal,DecisionModal}.tsx'],
+            rules: {'rulesdir/no-modal-boolean-props': 'error'},
+        },
+        {
             // bun-types declares `expect(...).resolves`/`.rejects` as returning `void` even though Bun
             // requires awaiting them. See https://github.com/oven-sh/bun/pull/23425.
             files: ['tests/tooling/**/*.ts'],
