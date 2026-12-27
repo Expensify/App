@@ -7,7 +7,7 @@ import {initBulkEditDraftTransaction} from '@libs/actions/IOU/BulkEdit';
 import {unholdRequest} from '@libs/actions/IOU/Hold';
 import {setupMergeTransactionDataAndNavigate} from '@libs/actions/MergeTransaction';
 import {exportReportToCSV} from '@libs/actions/Report';
-import {getExportTemplates, handlePreventSearchAPI} from '@libs/actions/Search';
+import {getExportTemplates, handlePreventSearchAPI, queueBulkUnholdSelectedExpenses} from '@libs/actions/Search';
 import initSplitExpense from '@libs/actions/SplitExpenses';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation, {navigationRef} from '@libs/Navigation/Navigation';
@@ -397,6 +397,13 @@ function useSelectedTransactionsActions({
                 onSelected: () => {
                     if (isDelegateAccessRestricted) {
                         showDelegateNoAccessModal();
+                        return;
+                    }
+
+                    // The status modal of a bulk action can't finish offline, so the hold is removed from each expense then.
+                    if (selectedTransactionIDs.length > 1 && !isOffline) {
+                        queueBulkUnholdSelectedExpenses(selectedTransactionIDs);
+                        clearSelectedTransactions(true);
                         return;
                     }
 
