@@ -78,6 +78,7 @@ function MobileSelectionMenuModalWrapper({closeModal, resolveModal, sentryLabel,
     return (
         <Modal
             isVisible={isVisible}
+            accessibilityLabel={translate('common.select')}
             type={CONST.MODAL.MODAL_TYPE.BOTTOM_DOCKED}
             onClose={() => setIsVisible(false)}
             onModalHide={handleModalHide}

@@ -76,6 +76,7 @@ function BaseModal({
     statusBarTranslucent = true,
     navigationBarTranslucent = true,
     onLayout,
+    accessibilityLabel,
     avoidKeyboard = false,
     children,
     shouldUseCustomBackdrop = false,
@@ -440,6 +441,7 @@ function BaseModal({
                         statusBarTranslucent={statusBarTranslucent}
                         navigationBarTranslucent={navigationBarTranslucent}
                         onLayout={onLayout}
+                        accessibilityLabel={accessibilityLabel}
                         avoidKeyboard={avoidKeyboard}
                         customBackdrop={shouldUseCustomBackdrop ? <Overlay onPress={handleBackdropPress} /> : undefined}
                         type={type}
