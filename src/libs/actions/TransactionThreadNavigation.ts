@@ -166,20 +166,18 @@ function getActiveTransactionIDs(): {
  * screen that seeds its own carousel, such as a report's transaction list, that screen becomes the owner and the
  * background list must leave it alone until the user comes back out to it.
  */
-function shouldRefreshActiveTransactionIDs(source: string, ids: string[]): boolean {
+function shouldRefreshActiveTransactionIDs(source: string, ids: string[], snapshotHash?: number): boolean {
     if (!lastSetIDs?.length) {
         // Nothing to defer to: only seed a carousel for a list there is actually something to page through.
         return ids.length > 1;
     }
 
-    if (!lastSetSource) {
-        return !areIDListsEqual(lastSetIDs, ids);
-    }
-    if (lastSetSource !== source) {
+    if (lastSetSource && lastSetSource !== source) {
         return false;
     }
 
-    return !areIDListsEqual(lastSetIDs, ids);
+    // A replacement search can return identical IDs while needing a new backing snapshot for the open expense.
+    return !areIDListsEqual(lastSetIDs, ids) || (snapshotHash !== undefined && snapshotHash !== lastSetSnapshotHash);
 }
 
 function clearActiveTransactionIDs() {
@@ -262,8 +260,8 @@ function removeActiveTransactionIDsForReport(transactionIDs: string[], reportID:
  * Gives up ownership of the carousel without clearing it, for a writer that unmounts while the list it seeded is
  * still driving the arrows of an expense open on top of it.
  *
- * Search is keyed by its query hash, so re-sorting or re-filtering unmounts one list and mounts another. Clearing
- * on the way out stripped the open expense's arrows until the replacement finished loading, and left them gone for
+ * Search changes carousel ownership when its query changes, even when sorting reuses the mounted expense list. Clearing
+ * on the way out stripped the open expense's arrows until the new results finished loading, and left them gone for
  * good when the new results no longer contained that expense. Dropping only the stamp keeps the arrows working in
  * the meantime and lets the replacement take the carousel over once it has results of its own.
  */

@@ -34,6 +34,7 @@ import {
     isActionableTrackExpense,
     isModifiedExpenseAction,
 } from '@libs/ReportActionsUtils';
+import {getReportTransactions} from '@libs/ReportTransactions';
 import {
     buildOptimisticCreatedReportAction,
     buildOptimisticDismissedViolationReportAction,
@@ -47,7 +48,6 @@ import {
     findSelfDMReportID,
     getIOUReportActionMessage,
     getReimbursableTotal,
-    getReportTransactions,
     getTransactionDetails,
     getUnheldReimbursableTotal,
     hasViolations as hasViolationsReportUtils,
@@ -100,6 +100,7 @@ import type {Unit} from '@src/types/onyx/Policy';
 import type {OnyxData} from '@src/types/onyx/Request';
 import type {SearchDataTypes} from '@src/types/onyx/SearchResults';
 import type {Waypoint, WaypointCollection} from '@src/types/onyx/Transaction';
+import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import type TransactionState from '@src/types/utils/TransactionStateType';
 
 import type {NullishDeep, OnyxCollection, OnyxEntry, OnyxKey, OnyxUpdate} from 'react-native-onyx';
@@ -789,10 +790,18 @@ function clearErrorWithOriginalTransactionError(transactionID: string, originalT
     clearError(originalTransactionID);
 }
 
-function getLastModifiedExpense(reportID?: string): OriginalMessageModifiedExpense | undefined {
+/**
+ * The latest edit of the expense, but only when that edit failed. Dismissing any error on the expense reverts this edit,
+ * and reverting one the server accepted would show the old amount while the server keeps the new one.
+ */
+function getLastFailedModifiedExpense(reportID?: string): OriginalMessageModifiedExpense | undefined {
     const modifiedExpenseActions = Object.values(getAllReportActions(reportID)).filter(isModifiedExpenseAction);
     modifiedExpenseActions.sort((a, b) => Number(a.reportActionID) - Number(b.reportActionID));
-    return getOriginalMessage(modifiedExpenseActions.at(-1));
+    const lastModifiedExpenseAction = modifiedExpenseActions.at(-1);
+    if (isEmptyObject(lastModifiedExpenseAction?.errors)) {
+        return undefined;
+    }
+    return getOriginalMessage(lastModifiedExpenseAction);
 }
 
 function revert(transaction?: OnyxEntry<Transaction>, originalMessage?: OriginalMessageModifiedExpense | undefined) {
@@ -879,8 +888,9 @@ function generateTransactionID(): string {
     return NumberUtils.generateHexadecimalValue(16);
 }
 
+/** Resolves once the transaction is saved to storage. Subscribers already have the new value by then. */
 function setTransactionReport(transactionID: string, transaction: Partial<Transaction>, isDraft: boolean) {
-    Onyx.merge(`${isDraft ? ONYXKEYS.COLLECTION.TRANSACTION_DRAFT : ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, transaction);
+    return Onyx.merge(`${isDraft ? ONYXKEYS.COLLECTION.TRANSACTION_DRAFT : ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, transaction);
 }
 
 type ChangeTransactionsReportProps = {
@@ -1095,7 +1105,10 @@ function getChangeTransactionsReportOnyxData({
     const movedTransactionIDsByOldReportID: Record<string, string[]> = {};
     let shouldFixViolations = false;
 
+    const isDestinationGroupPolicy = !!policy?.id && isGroupPolicy(policy);
     const policyHasDependentTags = hasDependentTags(policy, policyTagList);
+    // Moved expenses and expenses already in the destination report use the same tag rules.
+    const enabledTagsByListName = isDestinationGroupPolicy && transactions.length > 0 ? ViolationsUtils.getEnabledTagsByListName(policyTagList, policyHasDependentTags) : undefined;
 
     // Determine the destination currency for convertedAmount clearing logic
     const destinationCurrency = newReport?.currency ?? policy?.outputCurrency;
@@ -1180,6 +1193,8 @@ function getChangeTransactionsReportOnyxData({
         }
         return trackExpenseWhispersByTransactionID.get(transactionID);
     };
+
+    const writtenSnapshotPolicyKeys = new Set<string>();
 
     for (const transaction of transactions) {
         const isDeletedExpense = isDeletedTransaction(transaction);
@@ -1517,7 +1532,7 @@ function getChangeTransactionsReportOnyxData({
 
         let transactionReimbursable = transaction.reimbursable;
         // 2. Calculate transaction violations if moving transaction to a workspace
-        if (isGroupPolicy(policy) && policy?.id) {
+        if (isDestinationGroupPolicy) {
             const violationData = ViolationsUtils.getViolationsOnyxData({
                 updatedTransaction: transactionForViolations,
                 transactionViolations: currentTransactionViolations[transaction.transactionID] ?? [],
@@ -1525,6 +1540,7 @@ function getChangeTransactionsReportOnyxData({
                 policyTagList: policyTagList ?? {},
                 policyCategories: policyCategories ?? {},
                 hasDependentTags: policyHasDependentTags,
+                enabledTagsByListName,
                 isInvoiceTransaction: false,
                 shouldRemoveRejectedExpenseViolation: true,
                 ownerLogin: undefined,
@@ -1983,6 +1999,7 @@ function getChangeTransactionsReportOnyxData({
                           reportActionID: oldIOUAction.reportActionID,
                       }
                     : undefined,
+            writtenSnapshotPolicyKeys,
         });
         if (searchUpdate?.optimisticData) {
             optimisticData.push(...searchUpdate.optimisticData);
@@ -2169,7 +2186,7 @@ function getChangeTransactionsReportOnyxData({
 
     const reportTransactions = getReportTransactions(reportID);
     for (const transaction of reportTransactions) {
-        if (!isGroupPolicy(policy) || !policy?.id) {
+        if (!isDestinationGroupPolicy) {
             continue;
         }
         const violationData = ViolationsUtils.getViolationsOnyxData({
@@ -2179,6 +2196,7 @@ function getChangeTransactionsReportOnyxData({
             policyTagList: policyTagList ?? {},
             policyCategories: policyCategories ?? {},
             hasDependentTags: policyHasDependentTags,
+            enabledTagsByListName,
             isInvoiceTransaction: false,
             ownerLogin: undefined,
             isVendorMatchingBetaEnabled,
@@ -2514,7 +2532,7 @@ export {
     openDraftDistanceExpense,
     sanitizeWaypointsForAPI,
     stringifyWaypointsForAPI,
-    getLastModifiedExpense,
+    getLastFailedModifiedExpense,
     revert,
     changeTransactionsReport,
     getChangeTransactionsReportOnyxData,

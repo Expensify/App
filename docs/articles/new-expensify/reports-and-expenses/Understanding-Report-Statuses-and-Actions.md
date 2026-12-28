@@ -26,7 +26,12 @@ Each report status reflects a different stage in the reporting workflow:
   - **Confirmed**: The reimbursement has been confirmed.
 - **Done**: The report is locked. No further edits or deletions can be made. This is the final status for non-approvable reports.
 
-To view **Report history**, open a workspace expense report and select the next-step message in the report header. You can see completed actions and upcoming steps, including who needs to act next.
+
+## How to view report history
+
+Open a report and select the next-step message in the report header. **Report history** shows which actions are complete, what steps are coming up, and who needs to act next.
+
+![Report with report history exposed showing next steps]({{site.url}}/assets/images/report_report-history.png){:width="100%"}
 
 ---
 
@@ -89,7 +94,7 @@ Depending on the report status and your role, the primary action button may say:
 - **Export**: Send the approved report to your accounting system.
 - **View**: No further action is required; you have view-only access.
 
-**Note:** If your workspace does not use an approval workflow, you'll see **Mark as done** instead of **Submit** and **Approve**. 
+**Note:** If you chose **Track expenses for my business** or **Organize my personal spending** during onboarding and no one else approves your reports, you'll see **Mark as done** instead of **Submit**. 
 
 ---
 

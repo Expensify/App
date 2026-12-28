@@ -15,6 +15,7 @@ import UserPill from '@components/UserPill';
 
 import {useMentionedAccountIDToNameMap} from '@hooks/useAccountIDToNameMap';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import useDelegateAccountID from '@hooks/useDelegateAccountID';
 import useHasOutstandingChildTask from '@hooks/useHasOutstandingChildTask';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
@@ -27,6 +28,7 @@ import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import getButtonState from '@libs/getButtonState';
+import isHTMLElement from '@libs/isHTMLElement';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import Parser from '@libs/Parser';
@@ -45,7 +47,6 @@ import type {Report, ReportAction} from '@src/types/onyx';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
-import {delegateEmailSelector} from '@selectors/Account';
 import {guidedSetupAndTourStatusSelector} from '@selectors/Onboarding';
 import {authTokenTypeSelector} from '@selectors/Session';
 import React, {useEffect} from 'react';
@@ -71,7 +72,7 @@ function TaskView({report, parentReport, action}: TaskViewProps) {
     const [guidedSetupAndTourStatus] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {selector: guidedSetupAndTourStatusSelector});
     const isSelfTourViewed = guidedSetupAndTourStatus?.isSelfTourViewed;
     const hasCompletedGuidedSetupFlow = guidedSetupAndTourStatus?.hasCompletedGuidedSetupFlow;
-    const [delegateEmail] = useOnyx(ONYXKEYS.ACCOUNT, {selector: delegateEmailSelector});
+    const delegateAccountID = useDelegateAccountID();
 
     useEffect(() => {
         setTaskReport(report);
@@ -92,6 +93,8 @@ function TaskView({report, parentReport, action}: TaskViewProps) {
         taskAccessibilityLabel,
         taskCheckboxAccessibilityLabel,
         taskCheckboxAccessibilityHint,
+        taskCheckboxAccessibilityDescribedBy,
+        taskTitleNativeID,
         titlePressableAccessibilityHint,
         updateTaskCheckboxStateForAccessibility,
     } = useTaskCheckboxAccessibility(isCompletedFromOnyx, taskTitlePlainText);
@@ -157,8 +160,8 @@ function TaskView({report, parentReport, action}: TaskViewProps) {
                                         if (isDisableInteractive) {
                                             return;
                                         }
-                                        if (e?.type === 'click') {
-                                            (e.currentTarget as HTMLElement).blur();
+                                        if (e?.type === 'click' && isHTMLElement(e.currentTarget)) {
+                                            e.currentTarget.blur();
                                         }
 
                                         Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.TASK_TITLE.path));
@@ -178,7 +181,10 @@ function TaskView({report, parentReport, action}: TaskViewProps) {
                                 >
                                     {() => {
                                         const titleContent = (
-                                            <View style={[styles.flexRow, styles.flex1, styles.textAlignLeft]}>
+                                            <View
+                                                style={[styles.flexRow, styles.flex1, styles.textAlignLeft]}
+                                                nativeID={taskTitleNativeID}
+                                            >
                                                 <RenderHTML html={taskTitle} />
                                             </View>
                                         );
@@ -198,14 +204,14 @@ function TaskView({report, parentReport, action}: TaskViewProps) {
                                                                     }
                                                                     updateTaskCheckboxStateForAccessibility(isCompleted);
                                                                     if (isCompleted) {
-                                                                        reopenTask(report, parentReport, currentUserPersonalDetails.accountID, delegateEmail);
+                                                                        reopenTask(report, parentReport, currentUserPersonalDetails.accountID, delegateAccountID);
                                                                     } else {
                                                                         completeTask(
                                                                             report,
                                                                             parentReport?.hasOutstandingChildTask ?? false,
                                                                             hasOutstandingChildTask,
                                                                             parentReportAction,
-                                                                            delegateEmail,
+                                                                            delegateAccountID,
                                                                         );
                                                                     }
                                                                 }, session)}
@@ -216,6 +222,7 @@ function TaskView({report, parentReport, action}: TaskViewProps) {
                                                                 caretSize={16}
                                                                 accessibilityLabel={taskCheckboxAccessibilityLabel}
                                                                 accessibilityHint={taskCheckboxAccessibilityHint}
+                                                                accessibilityDescribedBy={taskCheckboxAccessibilityDescribedBy}
                                                                 disabled={!isTaskActionable}
                                                                 sentryLabel={CONST.SENTRY_LABEL.TASK.VIEW_CHECKBOX}
                                                             />

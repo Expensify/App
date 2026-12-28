@@ -1,9 +1,9 @@
 import {hasPersonalAgentErrors} from '@libs/AgentUtils';
-import {hasPartiallySetupBankAccount, hasPersonalBankAccountMissingInfo} from '@libs/BankAccountUtils';
+import {hasPartiallySetupBankAccount, hasPersonalBankAccountMissingInfo, hasValidationFailedBankAccount} from '@libs/BankAccountUtils';
 import {hasCardPendingDigitalWalletApproval, hasPendingExpensifyCardAction} from '@libs/CardUtils';
 import {hasGmailConnectionErrorSelector} from '@libs/OAuthConnectionUtils';
 import {hasSubscriptionGreenDotInfo, hasSubscriptionRedDotError} from '@libs/SubscriptionUtils';
-import {expensifyLoginsSelector, hasDeviceManagementError, hasIntegrationServerLoginError, hasLoginListError, hasLoginListInfo} from '@libs/UserUtils';
+import {expensifyLoginsSelector, hasDeviceManagementError, hasIntegrationServerLoginError, hasLoginListError, hasLoginListInfo, hasMissingDisplayName} from '@libs/UserUtils';
 
 import useTimeSensitiveHomeAddress from '@pages/home/TimeSensitiveSection/hooks/useTimeSensitiveHomeAddress';
 import useTimeSensitiveWiseMoreInfoNeeded from '@pages/home/TimeSensitiveSection/hooks/useTimeSensitiveWiseMoreInfoNeeded';
@@ -13,6 +13,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type IndicatorStatus from '@src/types/utils/IndicatorStatus';
 
 import useCardFeedErrors from './useCardFeedErrors';
+import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
 import useHasPaymentMethodError from './useHasPaymentMethodError';
 import useOnyx from './useOnyx';
 import usePermissions from './usePermissions';
@@ -29,6 +30,7 @@ function getFirstMatchingStatus(checks: Array<[IndicatorStatus, boolean | undefi
 }
 
 function useAccountIndicatorChecks(): AccountIndicatorChecksResult {
+    const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const [bankAccountList] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
     const [fundList] = useOnyx(ONYXKEYS.FUND_LIST);
     const [userWallet] = useOnyx(ONYXKEYS.USER_WALLET);
@@ -86,12 +88,14 @@ function useAccountIndicatorChecks(): AccountIndicatorChecksResult {
         [CONST.INDICATOR_STATUS.HAS_LOCKED_BANK_ACCOUNT, Object.values(bankAccountList ?? {}).some((bankAccount) => bankAccount?.accountData?.state === CONST.BANK_ACCOUNT.STATE.LOCKED)],
         [CONST.INDICATOR_STATUS.HAS_DEVICE_MANAGEMENT_ERROR, hasDeviceManagementErrorValue],
         [CONST.INDICATOR_STATUS.HAS_AGENT_ERRORS, !!hasAgentError],
+        [CONST.INDICATOR_STATUS.HAS_VALIDATION_FAILED_BANK_ACCOUNT, hasValidationFailedBankAccount(bankAccountList)],
         [CONST.INDICATOR_STATUS.HAS_GMAIL_CONNECTION_ERRORS, isBetaEnabled(CONST.BETAS.RECEIPT_SYNC) && !!hasGmailConnectionError],
     ];
 
     const infoChecks: Array<[IndicatorStatus, boolean]> = [
         [CONST.INDICATOR_STATUS.HAS_LOGIN_LIST_INFO, !!loginList && hasLoginListInfo(loginList, session?.email)],
         [CONST.INDICATOR_STATUS.HAS_HOME_ADDRESS_INFO, shouldShowAddHomeAddress],
+        [CONST.INDICATOR_STATUS.HAS_MISSING_DISPLAY_NAME_INFO, hasMissingDisplayName(currentUserPersonalDetails)],
         [CONST.INDICATOR_STATUS.HAS_PENDING_CARD_INFO, hasPendingExpensifyCardAction(allCards, privatePersonalDetails) || hasCardPendingDigitalWalletApproval(allCards)],
         [
             CONST.INDICATOR_STATUS.HAS_SUBSCRIPTION_INFO,

@@ -7,11 +7,13 @@ import type {LocaleContextProps} from '@components/LocaleContextProvider';
 import {getQuickbooksOnlineIntegrationName} from '@libs/AccountingUtils';
 
 import CONST from '@src/CONST';
-import type {Policy, PolicyVendor} from '@src/types/onyx';
-import type {ConnectionName, Vendor} from '@src/types/onyx/Policy';
+import type {Policy, PolicyVendor, PolicyVendors} from '@src/types/onyx';
+import type {ConnectionName, CountVendor, Vendor} from '@src/types/onyx/Policy';
 import type {TransactionCommentVendor} from '@src/types/onyx/Transaction';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
+
+import {isPolicyAdmin} from './permissions';
 
 /**
  * True when the QBO connection is exporting non-reimbursables to a card account, which is the
@@ -84,6 +86,13 @@ function isDigitsVendorMatchingActive(policy: OnyxEntry<Policy>): boolean {
 }
 
 /**
+ * True when COUNT is connected AND configured, the same rule as Digits.
+ */
+function isCountVendorMatchingActive(policy: OnyxEntry<Policy>): boolean {
+    return !!policy?.connections?.[CONST.POLICY.CONNECTIONS.NAME.COUNT]?.config?.isConfigured;
+}
+
+/**
  * True when a Certinia FFA connection is configured. Only FFA qualifies. A PSA connection's
  * account dimension is a PSA project rather than a vendor. A missing `hasPSA` flag is treated
  * as FFA, matching how the rest of the product reads it. Mirrors `FinancialForce::hasVendorFeature`
@@ -130,16 +139,17 @@ function isNetSuiteVendorMatchingActive(policy: OnyxEntry<Policy>): boolean {
  * the field.
  *
  * The `vendorMatching` beta only gates the integrations that haven't reached GA yet, so
- * `isVendorMatchingBetaEnabled` is consulted on every branch but QBO, Sage Intacct, Xero, Rillet, DualEntry, Campfire, Zoho Books, Digits and Certinia:
+ * `isVendorMatchingBetaEnabled` is consulted on every branch but QBO, Sage Intacct, Xero, Rillet, DualEntry, Campfire, Zoho Books, Digits, COUNT, Certinia and Business Central:
  *   - QBO (R1) with non-reimbursable export = Credit Card or Debit Card. GA, so no beta required
  *   - Sage Intacct (R2) with non-reimbursable export = Credit Card Charge. GA, so no beta required
  *   - Xero (R3) has no export destination enum, so a configured connection is enough. GA, so no beta required
  *   - Rillet (R4) configured connection. GA, so no beta required
  *   - DualEntry configured connection. GA, so no beta required
- *   - Business Central configured connection. Beta required
+ *   - Business Central configured connection. GA, so no beta required
  *   - Campfire has no export destination enum, so a configured connection is enough. GA, so no beta required
  *   - Zoho Books has a single company card export type, so a configured connection is enough. GA, so no beta required
  *   - Digits only exports company cards as transactions, so a configured connection is enough. GA, so no beta required
+ *   - COUNT configured connection, the same rule as Digits. GA, so no beta required
  *   - Certinia FFA configured connection. GA, so no beta required
  *   - QBD Codat + CREDIT_CARD_CHARGE export mode. Beta required
  */
@@ -156,11 +166,13 @@ function hasVendorFeature(policy: OnyxEntry<Policy>, isVendorMatchingBetaEnabled
         isCampfireVendorMatchingActive(policy) ||
         isZohoBooksVendorMatchingActive(policy) ||
         isDigitsVendorMatchingActive(policy) ||
-        isCertiniaVendorMatchingActive(policy)
+        isCountVendorMatchingActive(policy) ||
+        isCertiniaVendorMatchingActive(policy) ||
+        isBusinessCentralVendorMatchingActive(policy)
     ) {
         return true;
     }
-    return isVendorMatchingBetaEnabled && (isBusinessCentralVendorMatchingActive(policy) || isQuickbooksDesktopVendorMatchingActive(policy) || isNetSuiteVendorMatchingActive(policy));
+    return isVendorMatchingBetaEnabled && (isQuickbooksDesktopVendorMatchingActive(policy) || isNetSuiteVendorMatchingActive(policy));
 }
 
 /**
@@ -185,7 +197,7 @@ function getVendorFeaturePolicyIDs(policies: OnyxCollection<Policy>, isVendorMat
 
 /**
  * Single source of truth for which connected integration scopes the vendor field for this workspace
- * (QBO, Sage Intacct, Xero, Rillet, DualEntry, Business Central, Campfire, Zoho Books, Digits, Certinia, or QBD) and what its vendor list looks like. Returns `undefined` when no
+ * (QBO, Sage Intacct, Xero, Rillet, DualEntry, Business Central, Campfire, Zoho Books, Digits, COUNT, Certinia, or QBD) and what its vendor list looks like. Returns `undefined` when no
  * vendor-matching integration is active OR when the active integration's list hasn't synced yet —
  * distinct from `[]` (loaded-empty). Lets callers tell "no vendors" from "not loaded".
  *
@@ -234,6 +246,9 @@ function getActiveVendorMatchingIntegration(policy: OnyxEntry<Policy>): Connecti
     }
     if (isDigitsVendorMatchingActive(policy)) {
         return CONST.POLICY.CONNECTIONS.NAME.DIGITS;
+    }
+    if (isCountVendorMatchingActive(policy)) {
+        return CONST.POLICY.CONNECTIONS.NAME.COUNT;
     }
     if (isCertiniaVendorMatchingActive(policy)) {
         return CONST.POLICY.CONNECTIONS.NAME.CERTINIA;
@@ -300,6 +315,9 @@ function getActiveVendorMatchingVendors(policy: OnyxEntry<Policy>): Vendor[] | u
     if (isDigitsVendorMatchingActive(policy)) {
         return policy.connections?.[CONST.POLICY.CONNECTIONS.NAME.DIGITS]?.data?.vendors === undefined ? undefined : getDigitsVendors(policy);
     }
+    if (isCountVendorMatchingActive(policy)) {
+        return getCountVendorIndex(policy)?.vendors;
+    }
     if (isCertiniaVendorMatchingActive(policy)) {
         return policy.connections?.[CONST.POLICY.CONNECTIONS.NAME.CERTINIA]?.data?.vendors === undefined ? undefined : getCertiniaVendors(policy);
     }
@@ -340,7 +358,7 @@ function getActiveVendorMatchingVendors(policy: OnyxEntry<Policy>): Vendor[] | u
 
 /**
  * Returns the vendor list imported into the workspace from whichever connected integration scopes
- * the vendor field for this workspace (QBO, Sage Intacct, Xero, Rillet, DualEntry, Business Central, Campfire, Zoho Books, Digits, Certinia, or QBD). Empty array when no integration
+ * the vendor field for this workspace (QBO, Sage Intacct, Xero, Rillet, DualEntry, Business Central, Campfire, Zoho Books, Digits, COUNT, Certinia, or QBD). Empty array when no integration
  * is connected or the sync hasn't populated vendors yet. Source of truth for the vendor selector
  * RHP and inactive-vendor lookups.
  */
@@ -404,6 +422,9 @@ function getDefaultVendorID(policy: OnyxEntry<Policy>, origin?: ConnectionName):
     } else if (integrationOrigin === CONST.POLICY.CONNECTIONS.NAME.DIGITS) {
         const digitsConfig = policy.connections[CONST.POLICY.CONNECTIONS.NAME.DIGITS]?.config;
         return digitsConfig?.export?.defaultVendorID ?? undefined;
+    } else if (integrationOrigin === CONST.POLICY.CONNECTIONS.NAME.COUNT) {
+        const countConfig = policy.connections[CONST.POLICY.CONNECTIONS.NAME.COUNT]?.config;
+        return countConfig?.export?.defaultVendorID ?? undefined;
     } else if (integrationOrigin === CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL) {
         const businessCentralConfig = policy.connections[CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL]?.config;
         return businessCentralConfig?.export?.defaultVendorID ?? undefined;
@@ -437,6 +458,10 @@ function getMatchingVendorByID(policy: OnyxEntry<Policy>, vendorID: string | und
     if (!vendorID) {
         return undefined;
     }
+    // Expense rows and rule tables look vendors up one at a time, so COUNT vendors are read from an index instead of scanning the list per lookup
+    if (getActiveVendorMatchingIntegration(policy) === CONST.POLICY.CONNECTIONS.NAME.COUNT) {
+        return getCountVendorIndex(policy)?.vendorsByID.get(vendorID);
+    }
     return getMatchingVendors(policy).find((vendor) => vendor.id === vendorID);
 }
 
@@ -455,7 +480,7 @@ function findVendorByID(policy: OnyxEntry<Policy>, vendorID: string | undefined)
     if (!policy || !vendorID) {
         return undefined;
     }
-    const activeMatch = getMatchingVendors(policy).find((vendor) => vendor.id === vendorID);
+    const activeMatch = getMatchingVendorByID(policy, vendorID);
     if (activeMatch) {
         return activeMatch;
     }
@@ -505,6 +530,10 @@ function findVendorByID(policy: OnyxEntry<Policy>, vendorID: string | undefined)
     const digitsVendor = getDigitsVendors(policy).find((vendor) => vendor.id === vendorID);
     if (digitsVendor) {
         return digitsVendor;
+    }
+    const countVendor = getCountVendorIndex(policy)?.vendorsByID.get(vendorID);
+    if (countVendor) {
+        return countVendor;
     }
     const dualEntryVendor = getDualEntryVendors(policy).find((vendor) => vendor.id === vendorID);
     if (dualEntryVendor) {
@@ -610,6 +639,11 @@ function getVendorEmptyState(policy: OnyxEntry<Policy>, translate: LocaleContext
                 title: translate('workspace.common.noVendorsFound'),
                 subtitle: translate('workspace.digits.noVendorsFoundDescription'),
             };
+        case CONST.POLICY.CONNECTIONS.NAME.COUNT:
+            return {
+                title: translate('workspace.common.noVendorsFound'),
+                subtitle: translate('workspace.count.noVendorsFoundDescription'),
+            };
         case CONST.POLICY.CONNECTIONS.NAME.CERTINIA:
             return {
                 title: translate('workspace.common.noVendorsFound'),
@@ -668,6 +702,39 @@ function getDigitsVendors(policy: OnyxEntry<Policy>): Vendor[] {
     return (vendors ?? []).filter((vendor) => !!vendor.id).map((vendor) => ({id: vendor.id, name: vendor.name, currency: '', email: vendor.email ?? ''}));
 }
 
+type CountVendorIndex = {
+    vendors: Vendor[];
+    vendorsByID: Map<string, Vendor>;
+};
+
+const countVendorIndexes = new WeakMap<CountVendor[], CountVendorIndex>();
+
+/**
+ * Normalizes the synced COUNT vendors once per list and indexes them by ID. Lists of expenses show each row's vendor
+ * name, so rebuilding or scanning the vendors on every lookup would cost rows × vendors. A new sync saves a new list,
+ * which gets its own entry. Returns undefined until a sync has saved the vendors.
+ */
+function getCountVendorIndex(policy: OnyxEntry<Policy>): CountVendorIndex | undefined {
+    const countVendors = policy?.connections?.[CONST.POLICY.CONNECTIONS.NAME.COUNT]?.data?.vendors;
+    if (!countVendors) {
+        return undefined;
+    }
+    const cachedIndex = countVendorIndexes.get(countVendors);
+    if (cachedIndex) {
+        return cachedIndex;
+    }
+    // The backend only accepts active COUNT vendors, so inactive ones are left out of the pickers and of vendor matching
+    const vendors = countVendors.filter((vendor) => !!vendor.id && vendor.isActive === true).map((vendor) => ({id: vendor.id, name: vendor.name, currency: '', email: ''}));
+    const index = {vendors, vendorsByID: new Map(vendors.map((vendor) => [vendor.id, vendor]))};
+    countVendorIndexes.set(countVendors, index);
+    return index;
+}
+
+/** The COUNT vendors that export settings and vendor matching use. Callers must not change the returned list, because it's shared */
+function getCountVendors(policy: OnyxEntry<Policy>): Vendor[] {
+    return getCountVendorIndex(policy)?.vendors ?? [];
+}
+
 /** Zoho Books export settings and vendor matching use only active vendor-type records, never customers or inactive vendors */
 function getZohoBooksVendors(policy: OnyxEntry<Policy>): Vendor[] {
     const vendors = policy?.connections?.[CONST.POLICY.CONNECTIONS.NAME.ZOHO_BOOKS]?.data?.vendors;
@@ -709,6 +776,31 @@ function getXeroSupplierByID(policy: OnyxEntry<Policy>, supplierID: string | und
 }
 
 /**
+ * Returns whether QBO vendor creation is enabled for this workspace.
+ */
+function canCreateQuickbooksOnlineVendors(policy: OnyxEntry<Policy>): boolean {
+    return isQBOVendorMatchingActive(policy) && !!policy?.connections?.[CONST.POLICY.CONNECTIONS.NAME.QBO]?.config?.canCreateVendors;
+}
+
+/**
+ * Returns whether the current user can create a vendor on this workspace.
+ */
+function canCreatePolicyVendor(policy: OnyxEntry<Policy>, currentUserEmail?: string): boolean {
+    return isPolicyAdmin(policy, currentUserEmail) && canCreateQuickbooksOnlineVendors(policy);
+}
+
+/**
+ * Finds a vendor in policyVendors by trimmed, case-insensitive name across both enabled and disabled rows.
+ */
+function findVendorByName(policyVendors: OnyxEntry<PolicyVendors>, vendorName: string): PolicyVendor | undefined {
+    const normalizedName = vendorName.trim().toLowerCase();
+    if (!normalizedName || !policyVendors) {
+        return undefined;
+    }
+    return Object.values(policyVendors).find((vendor) => vendor?.name?.trim().toLowerCase() === normalizedName);
+}
+
+/**
  * Whether a normalized vendor entry matches the workspace's configured default vendor ID.
  */
 function isDefaultVendor(vendorKey: string, externalID: string | undefined, defaultVendorID: string | undefined): boolean {
@@ -727,7 +819,9 @@ function isVendorReadOnly(vendor: PolicyVendor | undefined): boolean {
 }
 
 export {
+    canCreatePolicyVendor,
     findVendorByID,
+    findVendorByName,
     getVendorDisplayName,
     getActiveVendorMatchingIntegration,
     getMatchingVendorByID,
@@ -743,8 +837,10 @@ export {
     getDualEntryVendors,
     getCampfireVendors,
     getDigitsVendors,
+    getCountVendors,
     getZohoBooksVendors,
     getCertiniaVendors,
+    isQBOVendorMatchingActive,
     isRilletVendorMatchingActive,
     isBusinessCentralVendorMatchingActive,
     isDualEntryVendorMatchingActive,

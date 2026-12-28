@@ -8,9 +8,8 @@ import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 import type IconAsset from '@src/types/utils/IconAsset';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 import type {WithRequiredSentryLabel} from '@src/types/utils/SentryLabel';
-
-import type {GestureResponderEvent} from 'react-native';
 
 import React from 'react';
 
@@ -23,7 +22,7 @@ type SubTriggerOwnProps = {
     rightIcon?: IconAsset;
     testID?: string;
     /** Call `event.preventDefault()` to gate drilling into the sub. */
-    onPress?: (event: GestureResponderEvent | KeyboardEvent | undefined) => void;
+    onPress?: (event: PressEvent | undefined) => void;
 };
 
 type SubTriggerProps = SubTriggerOwnProps & MenuItemForwardProps & WithRequiredSentryLabel;
@@ -40,7 +39,7 @@ function SubTrigger({text, disabled = false, rightIcon, testID, iconWidth, iconH
         return null;
     }
 
-    const handlePress = (event: GestureResponderEvent | KeyboardEvent | undefined) => {
+    const handlePress = (event: PressEvent | undefined) => {
         consumerOnPress?.(event);
         if (event?.defaultPrevented) {
             return;

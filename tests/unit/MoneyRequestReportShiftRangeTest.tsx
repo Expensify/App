@@ -178,6 +178,18 @@ describe('MoneyRequestReport shift+click', () => {
         expect(state.selectedTransactionIDs).toEqual(['1', '2']);
     });
 
+    it('writes nothing for a Select All with no row to select', () => {
+        // Given nothing selected
+        const {result, setSelectedTransactions} = renderShiftRange();
+
+        // When Select All is pressed while no row can be selected yet
+        act(() => result.current.toggleAll([]));
+
+        // Then nothing is written. An empty list written over an empty selection leaves the selection's own array in place,
+        // so the next click would take that array for a change made elsewhere and end the session.
+        expect(setSelectedTransactions).not.toHaveBeenCalled();
+    });
+
     it('collapses a Select All onto the span the next shift+click lands in', () => {
         // Given Select All, which records the whole list as the block to narrow
         const {result, state, settle} = renderShiftRange();

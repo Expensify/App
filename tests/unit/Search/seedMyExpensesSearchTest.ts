@@ -1,6 +1,8 @@
-import {seedMyExpensesSearch} from '@libs/actions/Search';
+import {getMyExpensesSeedQuery, getMyExpensesSeedSavedSearchID, seedMyExpensesSearch} from '@libs/actions/Search';
+import {WRITE_COMMANDS} from '@libs/API/types';
 import {isSubmitterAndApprover} from '@libs/PolicyUtils';
 import {buildSearchQueryJSON} from '@libs/SearchQueryUtils';
+import {getSuggestedSearches} from '@libs/SearchSuggestionUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -167,10 +169,13 @@ describe('seedMyExpensesSearch', () => {
         return Onyx.clear().then(waitForBatchedUpdates);
     });
 
-    it('writes the seeded search and sets NVP to true optimistically', async () => {
-        seedMyExpensesSearch(ACCOUNT_ID, 'My expenses', undefined);
+    it.each(['My expenses', 'Mis gastos'])('persists the seeded flag when creating the search named %s', async (searchName) => {
+        // Given a user without a saved My expenses search, regardless of their language.
+        // When the default search is seeded.
+        seedMyExpensesSearch(ACCOUNT_ID, searchName, undefined);
         await waitForBatchedUpdates();
 
+        // Then both the search and the account flag are saved, without relying on the search name.
         const savedSearches = await getOnyxValue(ONYXKEYS.SAVED_SEARCHES);
         const nvp = await getOnyxValue(ONYXKEYS.NVP_HAS_SEEDED_MY_EXPENSES_SEARCH);
 
@@ -181,7 +186,10 @@ describe('seedMyExpensesSearch', () => {
         expect(entries).toHaveLength(1);
 
         const entry = entries.at(0);
-        expect(entry?.name).toBe('My expenses');
+        expect(entry?.name).toBe(searchName);
+        TestHelper.expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.SAVE_SEARCH, 1);
+        TestHelper.expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.SET_NAME_VALUE_PAIR, 1);
+        TestHelper.expectAPICommandToHaveBeenCalledWith(WRITE_COMMANDS.SET_NAME_VALUE_PAIR, 0, {name: 'hasSeededMyExpensesSearch', value: true});
         // pendingAction is cleared by successData once the mock fetch resolves, so only name/query are stable
     });
 
@@ -201,6 +209,31 @@ describe('seedMyExpensesSearch', () => {
         expect(fromValues).toContain(String(ACCOUNT_ID));
     });
 
+    it('stores the seeded search under the ID the delete targets', async () => {
+        // Given a seeded search
+        seedMyExpensesSearch(ACCOUNT_ID, 'My expenses', undefined);
+        await waitForBatchedUpdates();
+
+        // When we look for it under the ID the flat nav cleanup uses
+        const savedSearches = await getOnyxValue(ONYXKEYS.SAVED_SEARCHES);
+
+        // Then it is stored there, and the ID is a string, as the delete action expects
+        const seedSavedSearchID = getMyExpensesSeedSavedSearchID(ACCOUNT_ID);
+        expect(typeof seedSavedSearchID).toBe('string');
+        expect(Object.keys(savedSearches ?? {})).toEqual([seedSavedSearchID]);
+    });
+
+    it('seeds the same search that the fixed My expenses item opens', () => {
+        // Given the query the seed saves and the default query of the fixed item
+        const seedQueryJSON = buildSearchQueryJSON(getMyExpensesSeedQuery(ACCOUNT_ID));
+        const fixedItem = getSuggestedSearches(ACCOUNT_ID)[CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES];
+
+        // When we compare their hashes
+        // Then they are equal, so deleting the seeded search loses nothing the fixed item does not show
+        expect(seedQueryJSON?.hash).toBeDefined();
+        expect(fixedItem.hash).toBe(seedQueryJSON?.hash);
+    });
+
     it('does not re-seed when NVP is already true', async () => {
         await Onyx.set(ONYXKEYS.NVP_HAS_SEEDED_MY_EXPENSES_SEARCH, true);
         await waitForBatchedUpdates();
@@ -218,16 +251,39 @@ describe('seedMyExpensesSearch', () => {
     });
 
     it('does not overwrite an existing saved search with the same query hash', async () => {
+        // Given an existing search whose custom name must be preserved.
         const queryJSON = buildSearchQueryJSON(`type:expense from:${ACCOUNT_ID}`);
         const existingSavedSearches = {
             [String(queryJSON?.hash)]: {name: 'My custom name', query: `type:expense from:${ACCOUNT_ID}`},
         };
+        await Onyx.set(ONYXKEYS.SAVED_SEARCHES, existingSavedSearches);
 
-        seedMyExpensesSearch(ACCOUNT_ID, 'My expenses', existingSavedSearches);
+        // When seeding finds the same query under another name.
+        seedMyExpensesSearch(ACCOUNT_ID, 'Mis gastos', existingSavedSearches);
         await waitForBatchedUpdates();
 
+        // Then only the seeded flag is saved, leaving the existing search untouched.
         const savedSearches = await getOnyxValue(ONYXKEYS.SAVED_SEARCHES);
-        // Should be null/undefined — no write was made since the hash already existed.
-        expect(savedSearches).toBeFalsy();
+        expect(savedSearches).toEqual(existingSavedSearches);
+        expect(await getOnyxValue(ONYXKEYS.NVP_HAS_SEEDED_MY_EXPENSES_SEARCH)).toBe(true);
+        TestHelper.expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.SAVE_SEARCH, 0);
+        TestHelper.expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.SET_NAME_VALUE_PAIR, 1);
+        TestHelper.expectAPICommandToHaveBeenCalledWith(WRITE_COMMANDS.SET_NAME_VALUE_PAIR, 0, {name: 'hasSeededMyExpensesSearch', value: true});
+    });
+
+    it('rolls back the seeded flag if persisting it fails without removing the saved search', async () => {
+        // Given the search can be saved but the separate flag request fails.
+        const mockFetch = TestHelper.getGlobalFetchMock();
+        mockFetch.mockAPICommand(WRITE_COMMANDS.SET_NAME_VALUE_PAIR, () => ({jsonCode: 400}));
+        global.fetch = mockFetch;
+
+        // When seeding a localized search.
+        seedMyExpensesSearch(ACCOUNT_ID, 'Mis gastos', undefined);
+        await waitForBatchedUpdates();
+
+        // Then the flag is reverted so it can be retried, while the saved search remains.
+        expect(await getOnyxValue(ONYXKEYS.NVP_HAS_SEEDED_MY_EXPENSES_SEARCH)).toBe(false);
+        const savedSearches = await getOnyxValue(ONYXKEYS.SAVED_SEARCHES);
+        expect(Object.values(savedSearches ?? {}).at(0)?.name).toBe('Mis gastos');
     });
 });

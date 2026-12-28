@@ -21,11 +21,11 @@ jobs:
     runs-on: blacksmith-4vcpu-ubuntu-2404
     steps:
       - name: Checkout
-        uses: useblacksmith/checkout@0647fdbab2614a5eb86d2971070e325060d91056 # v1.7.0
+        uses: useblacksmith/checkout@v1.7.0
 
       # Writes normalized-package-lock.json, which the transform cache key hashes.
       - name: Setup NodeJS
-        uses: ./.github/actions/composite/setupNode
+        uses: $/.github/actions/composite/setupNode
 
       # Keyed on the commit alone, so a PR run can look it up by its own base.sha. Nothing restores it
       # yet; a lookup that misses is a cold baseline, never a wrong one.
@@ -35,7 +35,7 @@ jobs:
         uses: actions/cache/restore@9255dc7a253b0ccc959486e2bca901246202afeb
         with:
           path: .reassure/baseline.perf
-          key: ${{ format('{0}-{1}-reassure-baseline-{2}', runner.os, runner.arch, github.sha) }}
+          key: ${{ format('{0}-{1}-reassure-render-count-baseline-{2}', runner.os, runner.arch, github.sha) }}
           lookup-only: true
 
       # normalized-package-lock.json is the app-version-stripped lockfile, so deploy bumps do not rotate
@@ -57,7 +57,7 @@ jobs:
         id: measureBaseline
         if: steps.lookupBaseline.outputs.cache-hit != 'true' || steps.restoreJestCache.outputs.cache-hit != 'true'
         shell: bash
-        run: NODE_OPTIONS=--experimental-vm-modules npx reassure --baseline
+        run: NODE_OPTIONS=--experimental-vm-modules npx reassure --mode render-count --baseline
 
       - name: Save this commit's baseline
         if: steps.lookupBaseline.outputs.cache-hit != 'true'
@@ -65,7 +65,7 @@ jobs:
         uses: actions/cache/save@9255dc7a253b0ccc959486e2bca901246202afeb
         with:
           path: .reassure/baseline.perf
-          key: ${{ format('{0}-{1}-reassure-baseline-{2}', runner.os, runner.arch, github.sha) }}
+          key: ${{ format('{0}-{1}-reassure-render-count-baseline-{2}', runner.os, runner.arch, github.sha) }}
 
       - name: Save the Jest transform cache
         if: steps.restoreJestCache.outputs.cache-hit != 'true'

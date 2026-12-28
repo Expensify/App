@@ -9,16 +9,17 @@ import mergeRefs from '@libs/mergeRefs';
 
 import CONST from '@src/CONST';
 import type IconAsset from '@src/types/utils/IconAsset';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 import type {SentryLabel} from '@src/types/utils/SentryLabel';
 
 import type {ComponentRef, Ref} from 'react';
-import type {GestureResponderEvent, StyleProp, View, ViewStyle} from 'react-native';
+import type {StyleProp, View, ViewStyle} from 'react-native';
 
 import React from 'react';
 
 type IconButtonProps = {
     src: IconAsset;
-    onPress?: (event?: GestureResponderEvent | KeyboardEvent) => void | Promise<void>;
+    onPress?: (event?: PressEvent) => void | Promise<void>;
     fill?: string;
     tooltipText?: string;
     style?: StyleProp<ViewStyle>;

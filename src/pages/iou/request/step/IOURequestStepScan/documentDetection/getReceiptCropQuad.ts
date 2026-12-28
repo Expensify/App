@@ -2,6 +2,9 @@
  * Works out where to crop a captured receipt: the detected corners, pushed out to cover any part of the bent edge that
  * bulges past them, plus a margin. The saved receipt replaces the original, so whatever this cuts off is gone for good.
  * That is why it errs wide and returns nothing whenever the detection looks wrong.
+ *
+ * Android crops the full-resolution photo natively with a Kotlin copy of this rule (ReceiptCropQuad.kt in
+ * @expensify/nitro-utils), so a change here must be made there too.
  */
 import type DocumentQuad from './types';
 import type {QuadPoint} from './types';

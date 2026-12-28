@@ -1,0 +1,135 @@
+import mergeRefs from '@libs/mergeRefs';
+
+import CONST from '@src/CONST';
+import callOrReturn from '@src/types/utils/callOrReturn';
+
+import {useEffect, useRef, useState} from 'react';
+import {DeviceEventEmitter} from 'react-native';
+
+import type HoverableProps from './types';
+
+type ActiveHoverableProps = Omit<HoverableProps, 'disabled'>;
+
+function ActiveHoverable({onHoverIn, onHoverOut, shouldHandleScroll, isFocused = true, shouldFreezeCapture, shouldUseNativeHoverEvents = false, children, ref}: ActiveHoverableProps) {
+    const [isHovered, setIsHovered] = useState(false);
+    const elementRef = useRef<HTMLElement | null>(null);
+    const isScrollingRef = useRef(false);
+    const isHoveredRef = useRef(false);
+    const isVisibilityHidden = useRef(false);
+
+    const updateIsHovered = (hovered: boolean) => {
+        if (shouldFreezeCapture) {
+            return;
+        }
+
+        isHoveredRef.current = hovered;
+        isVisibilityHidden.current = false;
+
+        if (shouldHandleScroll && isScrollingRef.current) {
+            return;
+        }
+
+        setIsHovered(hovered);
+
+        if (hovered) {
+            onHoverIn?.();
+        } else {
+            onHoverOut?.();
+        }
+    };
+
+    useEffect(() => {
+        if (!shouldHandleScroll) {
+            return;
+        }
+
+        const scrollingListener = DeviceEventEmitter.addListener(CONST.EVENTS.SCROLLING, (scrolling: boolean) => {
+            isScrollingRef.current = scrolling;
+            if (scrolling && isHoveredRef.current) {
+                isHoveredRef.current = false;
+                setIsHovered(false);
+                onHoverOut?.();
+            } else if (!scrolling && elementRef.current?.matches(':hover')) {
+                isHoveredRef.current = true;
+                setIsHovered(true);
+                onHoverIn?.();
+            }
+        });
+
+        return () => scrollingListener.remove();
+    }, [shouldHandleScroll, onHoverIn, onHoverOut]);
+
+    useEffect(() => {
+        const handleVisibilityChange = () => {
+            if (document.visibilityState === 'hidden') {
+                isVisibilityHidden.current = true;
+                setIsHovered(false);
+            } else {
+                isVisibilityHidden.current = false;
+            }
+        };
+
+        document.addEventListener('visibilitychange', handleVisibilityChange);
+        return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
+    }, []);
+
+    useEffect(() => {
+        if (isFocused) {
+            return;
+        }
+        setIsHovered(false);
+    }, [isFocused]);
+
+    const handleMouseEvents = (type: 'enter' | 'leave') => () => {
+        if (shouldFreezeCapture) {
+            return;
+        }
+
+        const newHoverState = type === 'enter';
+        isHoveredRef.current = newHoverState;
+        isVisibilityHidden.current = false;
+
+        updateIsHovered(newHoverState);
+    };
+
+    useEffect(() => {
+        const element = elementRef.current;
+        if (!shouldUseNativeHoverEvents || !element) {
+            return;
+        }
+        const handleNativeEnter = handleMouseEvents('enter');
+        const handleNativeLeave = handleMouseEvents('leave');
+        element.addEventListener('mouseenter', handleNativeEnter);
+        element.addEventListener('mouseleave', handleNativeLeave);
+        return () => {
+            element.removeEventListener('mouseenter', handleNativeEnter);
+            element.removeEventListener('mouseleave', handleNativeLeave);
+        };
+    }, [shouldUseNativeHoverEvents, handleMouseEvents]);
+
+    const child = callOrReturn(children, isHovered);
+
+    const {onMouseEnter, onMouseLeave} = child.props;
+
+    return (
+        <child.type
+            {...child.props}
+            key={child.key}
+            ref={mergeRefs(elementRef, ref, child.props.ref)}
+            onMouseEnter={(e: React.MouseEvent<HTMLElement>) => {
+                if (!shouldUseNativeHoverEvents) {
+                    handleMouseEvents('enter')();
+                }
+                onMouseEnter?.(e);
+            }}
+            onMouseLeave={(e: React.MouseEvent<HTMLElement>) => {
+                if (!shouldUseNativeHoverEvents) {
+                    handleMouseEvents('leave')();
+                }
+                onMouseLeave?.(e);
+            }}
+        />
+    );
+}
+
+export default ActiveHoverable;

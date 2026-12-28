@@ -5,10 +5,12 @@ import type Navigation from '@libs/Navigation/Navigation';
 import useReportUnreadMessageScrollTracking from '@pages/inbox/report/useReportUnreadMessageScrollTracking';
 
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
 
 import type {NativeScrollEvent, NativeSyntheticEvent} from 'react-native';
 
 import {useIsFocused} from '@react-navigation/native';
+import Onyx from 'react-native-onyx';
 
 import createMock from '../utils/createMock';
 
@@ -503,26 +505,30 @@ describe('useReportUnreadMessageScrollTracking', () => {
             expect(result.current.isFloatingMessageCounterVisible).toBe(false);
         });
 
-        it('does not show the pill for a non-inverted report aligned to top', () => {
+        it('does not show the pill based on scroll distance in a non-inverted expense report', async () => {
+            // Given an expense report with no unread marker
+            const expenseReportID = '12346';
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${expenseReportID}`, {reportID: expenseReportID, type: CONST.REPORT.TYPE.EXPENSE});
             const offsetRef = {current: 0};
             const {result} = renderHook(() =>
                 useReportUnreadMessageScrollTracking({
-                    reportID,
+                    reportID: expenseReportID,
                     currentVerticalScrollingOffsetRef: offsetRef,
                     onUnreadActionVisible: onUnreadActionVisibleMockFn,
                     onTrackScrolling: onTrackScrollingMockFn,
                     hasNewerActions: false,
                     unreadMarkerReportActionIndex: -1,
                     isInverted: false,
-                    shouldBeAlignedToTop: true,
                 }),
             );
 
+            // When the user scrolls away from the latest messages
             act(() => {
                 offsetRef.current = shortHistoryScrollOffset;
                 result.current.trackVerticalScrolling(emptyScrollEventMock);
             });
 
+            // Then distance alone does not show the Latest messages pill
             expect(result.current.isFloatingMessageCounterVisible).toBe(false);
         });
 

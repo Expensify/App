@@ -1308,6 +1308,7 @@ describe('actions/IOU', () => {
 
             // First create a tracked expense in self DM
             trackExpense({
+                personalDetailsByLogins: {},
                 isDraftChatReport: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 conciergeChat: undefined,
@@ -1371,6 +1372,7 @@ describe('actions/IOU', () => {
             // Now pause fetch and share the tracked expense with accountant
             mockFetch?.pause?.();
             trackExpense({
+                personalDetailsByLogins: {},
                 isDraftChatReport: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 conciergeChat: undefined,
@@ -2048,6 +2050,7 @@ describe('actions/IOU', () => {
 
             // Create a tracked expense
             trackExpense({
+                personalDetailsByLogins: {},
                 isDraftChatReport: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 conciergeChat: undefined,
@@ -2860,6 +2863,33 @@ describe('actions/IOU', () => {
             }
         });
 
+        it('requestMoney writes the given current user details as the sender in the expense search snapshot', async () => {
+            // Given an open expense search, an expense from Rory to Carlos, and current user details for Rory with a display name and avatar
+            const expenseQueryJSON = SearchQueryUtils.buildSearchQueryJSON('type:expense');
+            if (!expenseQueryJSON) {
+                throw new Error('The expense search query could not be built');
+            }
+            const getCurrentSearchQueryJSONSpy = jest.spyOn(SearchQueryUtils, 'getCurrentSearchQueryJSON').mockReturnValue(expenseQueryJSON);
+            const roryPersonalDetails = {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL, displayName: 'Rory Sharer', avatar: 'https://example.com/rory-sharer.png'};
+
+            try {
+                // When the expense is requested
+                requestMoney({...buildRequestMoneyInformation(), currentUserPersonalDetails: roryPersonalDetails});
+                await waitForBatchedUpdates();
+
+                // Then the expense search snapshot lists Rory with the given display name, avatar and login
+                const snapshot = await getOnyxValue(`${ONYXKEYS.COLLECTION.SNAPSHOT}${expenseQueryJSON.hash}`);
+                expect(snapshot?.data?.[ONYXKEYS.PERSONAL_DETAILS_LIST]?.[RORY_ACCOUNT_ID]).toEqual({
+                    accountID: RORY_ACCOUNT_ID,
+                    avatar: 'https://example.com/rory-sharer.png',
+                    displayName: 'Rory Sharer',
+                    login: RORY_EMAIL,
+                });
+            } finally {
+                getCurrentSearchQueryJSONSpy.mockRestore();
+            }
+        });
+
         it('parses the comment into the plan without changing the information it was given', () => {
             // Given expense information whose comment has markdown in it
             const requestMoneyInformation = buildRequestMoneyInformation({comment: '**Client lunch**'});
@@ -2889,6 +2919,54 @@ describe('actions/IOU', () => {
             } finally {
                 writeWhenReadySpy.mockRestore();
             }
+        });
+
+        it('clears the new workspace report when the second tracked expense of a batch fails', async () => {
+            // Given a workspace chat with no open report, and two tracked expenses to submit to it in one batch
+            const policy: Policy = {...createRandomPolicy(1), id: 'batchPolicy', type: CONST.POLICY.TYPE.TEAM, outputCurrency: CONST.CURRENCY.USD};
+            const policyExpenseChat: Report = {
+                reportID: 'batchWorkspaceChat',
+                type: CONST.REPORT.TYPE.CHAT,
+                chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT,
+                policyID: policy.id,
+                ownerAccountID: RORY_ACCOUNT_ID,
+                isOwnPolicyExpenseChat: true,
+                participants: {[RORY_ACCOUNT_ID]: RORY_PARTICIPANT},
+            };
+            await Promise.all([Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy), Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${policyExpenseChat.reportID}`, policyExpenseChat)]);
+            await waitForBatchedUpdates();
+            const buildSubmitInformation = (transactionID: string, existingIOUReport?: Report): Parameters<typeof planRequestMoney>[0] => {
+                const information = buildRequestMoneyInformation({
+                    linkedTrackedExpenseReportAction: {reportActionID: `${transactionID}Action`, actionName: CONST.REPORT.ACTIONS.TYPE.IOU, created: '2024-10-30'},
+                    actionableWhisperReportActionID: `${transactionID}Whisper`,
+                    linkedTrackedExpenseReportID: 'selfDM',
+                });
+                return {
+                    ...information,
+                    action: CONST.IOU.ACTION.SUBMIT,
+                    report: policyExpenseChat,
+                    existingIOUReport,
+                    existingTransaction: {...createRandomTransaction(1), transactionID, amount: 2500, currency: CONST.CURRENCY.USD},
+                    participantParams: {...information.participantParams, participant: {reportID: policyExpenseChat.reportID, isPolicyExpenseChat: true, policyID: policy.id}},
+                    policyParams: {policy},
+                };
+            };
+
+            // When the batch is planned the way the confirmation page does it, handing the first plan's report to the second item before Onyx has it
+            const firstPlan = planRequestMoney(buildSubmitInformation('batchTransaction1'));
+            if (!firstPlan) {
+                throw new Error('Expected the first expense to be planned');
+            }
+            commitRequestMoney(firstPlan);
+            const secondPlan = planRequestMoney(buildSubmitInformation('batchTransaction2', firstPlan.iouReport));
+
+            // Then the second item adds to the report the first one created, and its failure data removes that report instead of merging it back, so a failed batch leaves no empty report behind
+            expect(secondPlan?.iouReport.reportID).toBe(firstPlan.iouReport.reportID);
+            const reportFailureUpdates = secondPlan?.write.onyxData.failureData?.filter((update) => update.key === `${ONYXKEYS.COLLECTION.REPORT}${firstPlan.iouReport.reportID}`);
+            expect(reportFailureUpdates).toContainEqual(expect.objectContaining({onyxMethod: Onyx.METHOD.SET, value: null}));
+            expect(reportFailureUpdates).not.toContainEqual(
+                expect.objectContaining({onyxMethod: Onyx.METHOD.MERGE, value: expect.objectContaining({reportID: firstPlan.iouReport.reportID})}),
+            );
         });
 
         it('waits for the commit to flag the "Expense added" message', async () => {
@@ -3136,6 +3214,7 @@ describe('actions/IOU', () => {
 
                 // When it is moved with a stale local receipt file
                 trackExpense({
+                    personalDetailsByLogins: {},
                     isDraftChatReport: false,
                     getCurrencyDecimals: getCurrencyDecimalsLocal,
                     conciergeChat: undefined,
@@ -3208,6 +3287,7 @@ describe('actions/IOU', () => {
 
                 // When it is moved before its upload response is processed
                 trackExpense({
+                    personalDetailsByLogins: {},
                     isDraftChatReport: false,
                     getCurrencyDecimals: getCurrencyDecimalsLocal,
                     conciergeChat: undefined,
@@ -3465,6 +3545,7 @@ describe('actions/IOU', () => {
 
             // When a track expense is created
             trackExpense({
+                personalDetailsByLogins: {},
                 isDraftChatReport: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 conciergeChat: undefined,

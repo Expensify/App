@@ -1,0 +1,306 @@
+diff --git a/node_modules/react-native-screens/android/src/main/java/com/swmansion/rnscreens/gamma/tabs/appearance/TabsAppearanceApplicator.kt b/node_modules/react-native-screens/android/src/main/java/com/swmansion/rnscreens/gamma/tabs/appearance/TabsAppearanceApplicator.kt
+index 7298772..af5c060 100644
+--- a/node_modules/react-native-screens/android/src/main/java/com/swmansion/rnscreens/gamma/tabs/appearance/TabsAppearanceApplicator.kt
++++ b/node_modules/react-native-screens/android/src/main/java/com/swmansion/rnscreens/gamma/tabs/appearance/TabsAppearanceApplicator.kt
+@@ -3,6 +3,7 @@ package com.swmansion.rnscreens.gamma.tabs.appearance
+ import android.annotation.SuppressLint
+ import android.content.Context
+ import android.content.res.ColorStateList
++import android.graphics.Color
+ import android.graphics.Typeface
+ import android.graphics.drawable.Drawable
+ import android.graphics.drawable.InsetDrawable
+@@ -243,7 +244,7 @@ internal class TabsAppearanceApplicator(
+             // Bold is set here rather than with `setItemTextAppearanceActiveBoldEnabled`, which re-applies Material's text size
+             // to this label alone, so Material lifts the selected item by the size difference between the two labels.
+             largeLabel.setTextSize(TypedValue.COMPLEX_UNIT_PX, largeFontSize)
+-            largeLabel.setTypeface(fontFamily, Typeface.BOLD)
++            largeLabel.setTypeface(fontFamily, if (tabBarAppearance?.tabBarItemActiveIndicatorColor == Color.TRANSPARENT) Typeface.NORMAL else Typeface.BOLD)
+             largeLabel.letterSpacing = 0f
+         }
+     }
+@@ -251,6 +252,7 @@ internal class TabsAppearanceApplicator(
+     fun updateMenuItemAppearance(
+         menuItem: MenuItem,
+         tabsScreen: TabsScreen,
++        tabBarAppearance: TabsAppearance?,
+         iconBoxDp: Float,
+     ) {
+         if (menuItem.title != tabsScreen.tabTitle) {
+@@ -264,8 +266,10 @@ internal class TabsAppearanceApplicator(
+             val effectiveDp = effectiveIconSizeDp(tabsScreen)
+             val iconDrawable = sizeIcon(tabsScreen.icon.drawable, effectiveDp, iconBoxDp)
+             val selectedIconDrawable = sizeIcon(tabsScreen.selectedIcon.drawable, effectiveDp, iconBoxDp)
++            // With the selection hidden the selected tab is drawn unselected, so it must not switch to its selected icon.
++            val isSelectionHidden = tabBarAppearance?.tabBarItemActiveIndicatorColor == Color.TRANSPARENT
+             menuItem.icon =
+-                if (selectedIconDrawable != null && iconDrawable != null) {
++                if (!isSelectionHidden && selectedIconDrawable != null && iconDrawable != null) {
+                     StateListDrawable().apply {
+                         addState(intArrayOf(android.R.attr.state_checked), selectedIconDrawable.mutate())
+                         addState(intArrayOf(), iconDrawable.mutate())
+diff --git a/node_modules/react-native-screens/android/src/main/java/com/swmansion/rnscreens/gamma/tabs/appearance/TabsAppearanceCoordinator.kt b/node_modules/react-native-screens/android/src/main/java/com/swmansion/rnscreens/gamma/tabs/appearance/TabsAppearanceCoordinator.kt
+index 801bde4..9d09454 100644
+--- a/node_modules/react-native-screens/android/src/main/java/com/swmansion/rnscreens/gamma/tabs/appearance/TabsAppearanceCoordinator.kt
++++ b/node_modules/react-native-screens/android/src/main/java/com/swmansion/rnscreens/gamma/tabs/appearance/TabsAppearanceCoordinator.kt
+@@ -1,6 +1,7 @@
+ package com.swmansion.rnscreens.gamma.tabs.appearance
+ 
+ import android.content.Context
++import android.graphics.Color
+ import android.view.MenuItem
+ import com.google.android.material.bottomnavigation.BottomNavigationView
+ import com.swmansion.rnscreens.gamma.tabs.container.TabsContainer
+@@ -15,6 +16,9 @@ internal class TabsAppearanceCoordinator(
+ 
+     private var appliedIconBoxDp: Float? = null
+ 
++    // The menu item icons are kept between updates, and one built while the selection is hidden has no selected icon.
++    private var appliedSelectionHidden: Boolean? = null
++
+     // Icon box is bar-wide: the largest effective size across tabs.
+     internal fun resolveIconBoxDp(): Float {
+         if (tabsScreenFragments.isEmpty()) {
+@@ -56,6 +60,11 @@ internal class TabsAppearanceCoordinator(
+             appliedIconBoxDp = iconBoxDp
+             invalidateMenuItemIcons()
+         }
++        val isSelectionHidden = selectedTabAppearance?.tabBarItemActiveIndicatorColor == Color.TRANSPARENT
++        if (isSelectionHidden != appliedSelectionHidden) {
++            appliedSelectionHidden = isSelectionHidden
++            invalidateMenuItemIcons()
++        }
+         appearanceApplicator.applyIconBox(iconBoxDp)
+         appearanceApplicator.updateSharedAppearance(context, selectedTabAppearance, tabsContainer.tabBarHidden)
+         updateMenuItems(context, selectedTabAppearance, iconBoxDp)
+@@ -84,7 +93,7 @@ internal class TabsAppearanceCoordinator(
+         appearance: TabsAppearance?,
+         iconBoxDp: Float,
+     ) {
+-        appearanceApplicator.updateMenuItemAppearance(menuItem, tabsScreen, iconBoxDp)
++        appearanceApplicator.updateMenuItemAppearance(menuItem, tabsScreen, appearance, iconBoxDp)
+         appearanceApplicator.updateBadgeAppearance(context, menuItem, tabsScreen, appearance)
+     }
+ }
+diff --git a/node_modules/react-native-screens/android/src/main/java/com/swmansion/rnscreens/gamma/tabs/container/TabsContainer.kt b/node_modules/react-native-screens/android/src/main/java/com/swmansion/rnscreens/gamma/tabs/container/TabsContainer.kt
+index 70ae54d..93e3d72 100644
+--- a/node_modules/react-native-screens/android/src/main/java/com/swmansion/rnscreens/gamma/tabs/container/TabsContainer.kt
++++ b/node_modules/react-native-screens/android/src/main/java/com/swmansion/rnscreens/gamma/tabs/container/TabsContainer.kt
+@@ -3,6 +3,8 @@ package com.swmansion.rnscreens.gamma.tabs.container
+ import android.annotation.SuppressLint
+ import android.content.Context
+ import android.content.res.Configuration
++import android.graphics.Color
++import android.graphics.drawable.ColorDrawable
+ import android.view.Gravity
+ import android.view.MenuItem
+ import android.view.View
+@@ -19,6 +21,7 @@ import androidx.core.widget.NestedScrollView
+ import androidx.fragment.app.FragmentManager
+ import com.google.android.material.R
+ import com.google.android.material.bottomnavigation.BottomNavigationView
++import com.google.android.material.navigation.NavigationBarItemView
+ import com.swmansion.rnscreens.gamma.common.colorscheme.ColorScheme
+ import com.swmansion.rnscreens.gamma.common.colorscheme.ColorSchemeCoordinator
+ import com.swmansion.rnscreens.gamma.common.colorscheme.ColorSchemeListener
+@@ -117,6 +120,9 @@ class TabsContainer internal constructor(
+      */
+     private var isInExternalOperationContext: Boolean = false
+ 
++    /** The tab the selection was hidden on, until it is selected again. */
++    private var hiddenSelectionMenuItemId: Int? = null
++
+     private var fragmentManager: FragmentManager? = null
+     private val requireFragmentManager: FragmentManager
+         get() = checkNotNull(fragmentManager) { "[RNScreens] Attempt to use nullish FragmentManager" }
+@@ -562,12 +568,29 @@ class TabsContainer internal constructor(
+         RNSLog.d(TAG, "updateBottomNavigationViewAppearance")
+ 
+         appearanceCoordinator.updateTabAppearance(themedContext, this)
++        hideActiveIndicatorOfHiddenSelectionTab()
+ 
+         post {
+             requestLayout()
+         }
+     }
+ 
++    /**
++     * The shared active indicator color comes from the selected tab, so the tab the selection was hidden on would fade
++     * its indicator out in the color of the tab the user switched to. It keeps a transparent indicator until it is
++     * selected again. Every appearance update replaces all indicators with the shared color, so this runs after each one.
++     */
++    @SuppressLint("RestrictedApi")
++    private fun hideActiveIndicatorOfHiddenSelectionTab() {
++        val menuItemId = hiddenSelectionMenuItemId ?: return
++        if (menuItemId == bottomNavigationView.selectedItemId) {
++            hiddenSelectionMenuItemId = null
++            return
++        }
++        val itemView = bottomNavigationView.findViewById<View>(menuItemId) as? NavigationBarItemView ?: return
++        itemView.setActiveIndicatorDrawable(ColorDrawable(Color.TRANSPARENT))
++    }
++
+     private fun updateNavigationStateAndSelectedFragment(
+         nextSelectedFragment: TabsScreenFragment,
+         actionOrigin: TabsActionOrigin,
+@@ -662,6 +685,10 @@ class TabsContainer internal constructor(
+         val hasTriggeredSpecialEffect =
+             if (isRepeated) specialEffectsHandler.handleRepeatedTabSelection() else false
+ 
++        if (!isRepeated && bottomNavigationView.itemActiveIndicatorColor?.defaultColor == Color.TRANSPARENT) {
++            hiddenSelectionMenuItemId = bottomNavigationView.selectedItemId
++        }
++
+         if (stateChanged && !isRepeated) {
+             // If we've effectively changed the tab, we need to raise appropriate flags.
+             // This line assumes that any required e.g. appearance actions will be performed
+diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabBarController.h b/node_modules/react-native-screens/ios/tabs/host/RNSTabBarController.h
+index bf679ba..3565e69 100644
+--- a/node_modules/react-native-screens/ios/tabs/host/RNSTabBarController.h
++++ b/node_modules/react-native-screens/ios/tabs/host/RNSTabBarController.h
+@@ -136,6 +136,8 @@ NS_ASSUME_NONNULL_BEGIN
+  */
+ @property (nonatomic, readwrite) BOOL rejectStaleNavigationStateUpdates;
+ 
++@property (nonatomic, readwrite) BOOL tabBarItemSelectionHidden;
++
+ /**
+  * Tell the controller that react provided tabs have changed (count / instances) & the child
+  * view controllers need to be updated.
+diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabBarController.mm b/node_modules/react-native-screens/ios/tabs/host/RNSTabBarController.mm
+index 5260c35..99b92f1 100644
+--- a/node_modules/react-native-screens/ios/tabs/host/RNSTabBarController.mm
++++ b/node_modules/react-native-screens/ios/tabs/host/RNSTabBarController.mm
+@@ -123,6 +123,9 @@ @implementation RNSTabBarController {
+   /// delegate handling). Setter overrides skip reconciliation while this flag is set.
+   BOOL _isHandlingExplicitSelectionUpdate;
+ 
++  // Set when the selection is shown again together with a tab switch from JS, so it appears on the new tab.
++  BOOL _isSelectionRevealDeferred;
++
+   /// UITab path only. YES while this controller itself writes `tabs` / `selectedTab` /
+   /// `selectedViewController`. UIKit sends `didSelectTab:` synchronously from inside those writes -
+   /// this flag filters them out, so that only UIKit-driven (user) selections reach the delegate
+@@ -240,6 +243,54 @@ - (void)detachFromParentContainerItem
+ 
+ #pragma mark - UIKit callbacks
+ 
++- (void)viewDidLayoutSubviews
++{
++  [super viewDidLayoutSubviews];
++  if (_tabBarItemSelectionHidden) {
++    [self updateTabBarItemSelectionIn:self.view];
++  }
++}
++
++- (void)setTabBarItemSelectionHidden:(BOOL)tabBarItemSelectionHidden
++{
++  // The selected tab is still the one the selection was hidden on until the pending switch runs.
++  if (!tabBarItemSelectionHidden && _tabBarItemSelectionHidden && _pendingStateUpdate != nil) {
++    _isSelectionRevealDeferred = YES;
++    return;
++  }
++  _isSelectionRevealDeferred = NO;
++  _tabBarItemSelectionHidden = tabBarItemSelectionHidden;
++  [self updateTabBarItemSelectionIn:self.view];
++}
++
++// Private views that draw the iOS 26 liquid glass selection. A foldable iPhone draws the tab bar items in a floating bar
++// next to `self.tabBar`, and UIKit moves these views between the two, so the whole container is searched, except the
++// selected tab's content. The floating bar iPadOS draws at the top gives each item its own selection view, and shows the
++// lens while it slides between items, and UIKit animates the visibility and alpha of both, so every selection view,
++// including the one inside the lens, is covered by an empty mask instead.
++- (void)updateTabBarItemSelectionIn:(UIView *)view
++{
++  UIView *contentView = [self effectiveSelectedViewController].viewIfLoaded;
++  for (UIView *subview in view.subviews) {
++    if (subview == contentView) {
++      continue;
++    }
++    NSString *className = NSStringFromClass(subview.class);
++    if ([className hasSuffix:@"TabSelectionView"]) {
++      subview.maskView = _tabBarItemSelectionHidden ? [UIView new] : nil;
++      continue;
++    }
++    BOOL isLensView = [className hasSuffix:@"LiquidLensView"];
++    BOOL isOtherSelectionView = [className hasSuffix:@"SelectedContentView"] || [className hasSuffix:@"DestOutView"];
++    if (isLensView || isOtherSelectionView) {
++      subview.hidden = _tabBarItemSelectionHidden;
++    }
++    if (!isOtherSelectionView) {
++      [self updateTabBarItemSelectionIn:subview];
++    }
++  }
++}
++
+ - (void)didMoveToParentViewController:(UIViewController *)parent
+ {
+   [super didMoveToParentViewController:parent];
+@@ -260,6 +311,10 @@ - (void)tabBar:(UITabBar *)tabBar didSelectItem:(UITabBarItem *)item
+     // Mirrors the More branch of the legacy `shouldSelectViewController:`: enforce selection
+     // prevention on the More stack top before UIKit displays it.
+     if ([self isMoreNavigationControllerPresentInTabBar] && item == self.moreNavigationController.tabBarItem) {
++      // `userDidSelectViewController:` is not reached for More on this path, so its selection is shown again here.
++      if (_tabBarItemSelectionHidden) {
++        self.tabBarItemSelectionHidden = NO;
++      }
+       [self prepareForMoreNavigationControllerHandlingIfNeeded];
+       [self disableNavigationBarInMoreNavigationController];
+       UIViewController *_Nullable poppedViewController =
+@@ -377,7 +432,16 @@ - (void)performContainerUpdate
+   [self createTabBarItemsIfNeeded];
+   [self updateChildViewControllersIfNeeded];
+   [self updateSearchTabsIfNeeded];
+-  [self updateSelectedViewControllerIfNeeded];
++  if (_isSelectionRevealDeferred) {
++    // Without the animation the selection appears on the new tab instead of sliding over from the hidden one.
++    [UIView performWithoutAnimation:^{
++      [self updateSelectedViewControllerIfNeeded];
++      self.tabBarItemSelectionHidden = NO;
++      [self.tabBar layoutIfNeeded];
++    }];
++  } else {
++    [self updateSelectedViewControllerIfNeeded];
++  }
+   _isHandlingExplicitSelectionUpdate = NO;
+ 
+   [self updateTabBarItemsIfNeeded];
+@@ -445,6 +509,11 @@ - (void)userDidRepeatSelectionOfScreenController:(nonnull RNSTabsScreenViewContr
+ 
+ - (void)userDidSelectViewController:(nonnull UIViewController *)viewController
+ {
++  // The tab the user picked shows its selection right away, without waiting for JS to turn the prop off.
++  if (_tabBarItemSelectionHidden) {
++    self.tabBarItemSelectionHidden = NO;
++  }
++
+   // At this moment the `UITabBarController` model is already updated.
+   RCTAssert(self.selectedViewController == viewController,
+             @"[RNScreens] Expected UIKit to update selectedViewController");
+diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponentView.mm b/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponentView.mm
+index 499413e..95ae86c 100644
+--- a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponentView.mm
++++ b/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponentView.mm
+@@ -267,6 +267,10 @@ - (void)updateProps:(const facebook::react::Props::Shared &)props
+     }
+   }
+ 
++  if (newComponentProps.tabBarItemSelectionHidden != oldComponentProps.tabBarItemSelectionHidden) {
++    _controller.tabBarItemSelectionHidden = newComponentProps.tabBarItemSelectionHidden;
++  }
++
+   if (newComponentProps.bottomAccessoryHidden != oldComponentProps.bottomAccessoryHidden) {
+     _bottomAccessoryHidden = newComponentProps.bottomAccessoryHidden;
+ #if RNS_TABS_BOTTOM_ACCESSORY_AVAILABLE
+diff --git a/node_modules/react-native-screens/src/fabric/tabs/TabsHostIOSNativeComponent.ts b/node_modules/react-native-screens/src/fabric/tabs/TabsHostIOSNativeComponent.ts
+index be9af5b..644f3b1 100644
+--- a/node_modules/react-native-screens/src/fabric/tabs/TabsHostIOSNativeComponent.ts
++++ b/node_modules/react-native-screens/src/fabric/tabs/TabsHostIOSNativeComponent.ts
+@@ -79,6 +79,7 @@ export interface NativeProps extends ViewProps {
+ 
+   // General
+   tabBarHidden?: CT.WithDefault<boolean, false>;
++  tabBarItemSelectionHidden?: CT.WithDefault<boolean, false>;
+   nativeContainerBackgroundColor?: ColorValue | undefined;
+   colorScheme?: CT.WithDefault<TabsHostColorScheme, 'inherit'>;
+ 

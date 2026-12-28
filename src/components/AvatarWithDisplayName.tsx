@@ -3,9 +3,9 @@ import useIsInSidePanel from '@hooks/useIsInSidePanel';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
-import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
+import {usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
 import usePolicy from '@hooks/usePolicy';
-import {useDerivedReportNamesByReportIDs} from '@hooks/useReportAttributes';
+import {useReportNames} from '@hooks/useReportAttributes';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useSubmittedAndForwardedReportActions from '@hooks/useSubmittedAndForwardedReportActions';
@@ -46,8 +46,9 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type {Report} from '@src/types/onyx';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
-import type {ColorValue, GestureResponderEvent, StyleProp, TextStyle, ViewStyle} from 'react-native';
+import type {ColorValue, StyleProp, TextStyle, ViewStyle} from 'react-native';
 import type {OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
@@ -217,7 +218,6 @@ function AvatarWithDisplayName({
     const [invoiceReceiverPolicyID] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(report?.parentReportID)}`, {
         selector: getInvoiceReceiverPolicyID,
     });
-    const [personalDetails] = useAllPersonalDetails() ?? CONST.EMPTY_OBJECT;
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     // Only the title edit button reads these, and it only shows with detail page navigation, so headers without it skip the subscription
@@ -230,7 +230,7 @@ function AvatarWithDisplayName({
     // eslint-disable-next-line rulesdir/prefer-shouldUseNarrowLayout-instead-of-isSmallScreenWidth
     const {isSmallScreenWidth} = useResponsiveLayout();
 
-    const derivedReportNames = useDerivedReportNamesByReportIDs([report?.reportID, report?.parentReportID]);
+    const derivedReportNames = useReportNames([report?.reportID, report?.parentReportID]);
     const isReportArchived = useReportIsArchived(report?.reportID);
     const isParentReportArchived = useReportIsArchived(report?.parentReportID);
     const icons = useMemoizedLazyExpensifyIcons(['Pencil']);
@@ -244,6 +244,10 @@ function AvatarWithDisplayName({
         }
         actorAccountID.current = parentReportActionActorAccountID ?? CONST.DEFAULT_NUMBER_ID;
     }, [parentReportActionActorAccountID, report?.parentReportActionID]);
+
+    const humanAgentAccountID = getHumanAgentAccountIDFromReportAction(parentReportAction);
+    // Only the report owner, its manager and the human agent are read, so writes to anyone else's profile skip this header
+    const [personalDetails] = usePersonalDetailsByIDs([report?.ownerAccountID, report?.managerID, humanAgentAccountID]);
 
     const derivedReportName = getReportNameFromNames(derivedReportNames, report?.reportID);
 
@@ -293,14 +297,13 @@ function AvatarWithDisplayName({
             getLoginByAccountID(report?.managerID, personalDetails),
             submittedAndForwardedActions,
         );
-    const humanAgentAccountID = getHumanAgentAccountIDFromReportAction(parentReportAction);
     const humanAgentName = getHumanAgentFirstName(parentReportAction, personalDetails);
 
     const goToDetailsPage = () => {
         navigateToDetailsPage(report, isInSidePanel);
     };
 
-    const navigateToEditReportTitle = (event?: GestureResponderEvent | KeyboardEvent) => {
+    const navigateToEditReportTitle = (event?: PressEvent) => {
         event?.stopPropagation?.();
         if (!report?.policyID) {
             return;

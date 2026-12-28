@@ -11,6 +11,8 @@ import {
 } from '@components/Search/selectionBuilders';
 import type {SelectedTransactions} from '@components/Search/types';
 
+// eslint-disable-next-line no-restricted-imports -- Namespace import is required to spy on ReportSecondaryActionUtils without replacing the production module.
+import * as ReportSecondaryActionUtils from '@libs/ReportSecondaryActionUtils';
 // eslint-disable-next-line no-restricted-imports -- Namespace import is required to spy on ReportUtils without replacing the production module.
 import * as ReportUtils from '@libs/ReportUtils';
 import type {SearchGroupKey} from '@libs/SearchUIUtils';
@@ -168,6 +170,33 @@ describe('selectionBuilders', () => {
             expect(canHoldUnholdReportActionSpy.mock.calls.at(0)?.[8]).toBe(managerLogin);
             canHoldUnholdReportActionSpy.mockRestore();
         });
+
+        it('passes the owner login stored on the row to the hold and split checks', () => {
+            // Given a row whose report owner login was looked up from the personal details the search returned
+            const ownerLogin = 'owner@test.com';
+            const item = buildTransactionRow(1, 'row1', {reportOwnerLogin: ownerLogin});
+            const canHoldUnholdReportActionSpy = jest.spyOn(ReportUtils, 'canHoldUnholdReportAction');
+            const isSplitActionSpy = jest.spyOn(ReportSecondaryActionUtils, 'isSplitAction');
+
+            // When the row is turned into a selection entry
+            mapTransactionItemToSelectedEntry({
+                item,
+                itemTransaction: item,
+                originalItemTransaction: undefined,
+                currentUserLogin: 'user@test.com',
+                currentUserAccountID: 1,
+                selfDMReport: undefined,
+                allowNegativeAmount: false,
+                parentReport: undefined,
+                rules: undefined,
+            });
+
+            // Then both checks receive that login, so neither needs the owner in the local personal details store
+            expect(canHoldUnholdReportActionSpy.mock.calls.at(0)?.[7]).toBe(ownerLogin);
+            expect(isSplitActionSpy.mock.calls.at(0)?.[0].reportOwnerLogin).toBe(ownerLogin);
+            canHoldUnholdReportActionSpy.mockRestore();
+            isSplitActionSpy.mockRestore();
+        });
     });
 
     describe('stampGroupCoverageFlags', () => {
@@ -246,6 +275,26 @@ describe('selectionBuilders', () => {
 
     describe('mergeRowsIntoPartlyLoadedGroups', () => {
         const otherGroupKey: SearchGroupKey = `${CONST.SEARCH.GROUP_PREFIX}43`;
+
+        it('keeps the workspace and report of an expense checked on its own in the entry of a partly loaded group that counts it in its place', () => {
+            // Given a partly loaded group checked through its header, and an expense of another workspace on a multi-expense report checked on its own
+            // under another group, which lists this group's check
+            const searchData = buildDayGroupData([
+                [groupKey, {count: 3, total: 30}],
+                [otherGroupKey, {count: 1, total: 10}],
+            ]);
+            const selection = buildSelection({
+                txn1: {isSelectedViaGroup: true, groupKey, policyID: 'policyA', isFromOneTransactionReport: true},
+                txnX: {groupKey: otherGroupKey, policyID: 'policyB', isFromOneTransactionReport: false, otherGroupChecks: {[groupKey]: {claimedGroupCount: 3}}},
+            });
+
+            // When the rows are merged into the groups they stand for
+            const merged = mergeRowsIntoPartlyLoadedGroups(selection, searchData, false);
+
+            // Then the group's entry counts the expense in its place, while still telling the Export menu the selection spans two workspaces and a multi-expense report
+            expect(Object.keys(merged)).toEqual([groupKey]);
+            expect(merged[groupKey]).toEqual(expect.objectContaining({policyID: CONST.POLICY.ID_FAKE, isFromOneTransactionReport: false}));
+        });
 
         it('puts one entry for the whole group in place of its loaded rows when they were checked through the header', () => {
             // Given two loaded rows of a 692-expense group checked through its header, next to a row of another group

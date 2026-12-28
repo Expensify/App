@@ -2,7 +2,8 @@ import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapperWithRef from '@components/Form/InputWrapper';
 import type {FormOnyxValues} from '@components/Form/types';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import Header from '@components/Header';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
 import type {AnimatedTextInputRef} from '@components/RNTextInput';
 import ScreenWrapper from '@components/ScreenWrapper';
@@ -192,24 +193,27 @@ function DynamicIOURequestStepSubrate({
             testID={DynamicIOURequestStepSubrate.displayName}
         >
             <FullPageNotFoundView shouldShow={shouldDisableEditor}>
-                <HeaderWithBackButton
+                <HeaderWithBackButtonAndTitle
                     title={translate('common.subrate')}
-                    shouldShowBackButton
                     onBackButtonPress={goBack}
-                    shouldShowThreeDotsButton={shouldShowThreeDotsButton}
-                    shouldSetModalVisibility={false}
-                    threeDotsMenuItems={[
-                        {
-                            icon: expensifyIcons.Trashcan,
-                            text: translate('iou.deleteSubrate'),
-                            sentryLabel: CONST.SENTRY_LABEL.IOU_REQUEST_STEP.SUBRATE_DELETE,
-                            onSelected: () => {
-                                handleDeleteSubrate();
-                            },
-                            shouldCallAfterModalHide: true,
-                        },
-                    ]}
-                />
+                >
+                    {shouldShowThreeDotsButton && (
+                        <Header.ThreeDotsMenu
+                            items={[
+                                {
+                                    icon: expensifyIcons.Trashcan,
+                                    text: translate('iou.deleteSubrate'),
+                                    onSelected: () => {
+                                        handleDeleteSubrate();
+                                    },
+                                    shouldCallAfterModalHide: true,
+                                    sentryLabel: CONST.SENTRY_LABEL.IOU_REQUEST_STEP.SUBRATE_DELETE,
+                                },
+                            ]}
+                            shouldSetModalVisibility={false}
+                        />
+                    )}
+                </HeaderWithBackButtonAndTitle>
                 <FormProvider
                     style={[styles.flexGrow1, styles.mh5]}
                     formID={ONYXKEYS.FORMS.MONEY_REQUEST_SUBRATE_FORM}
@@ -231,7 +235,7 @@ function DynamicIOURequestStepSubrate({
                             items={validOptions}
                             sentryLabel={CONST.SENTRY_LABEL.IOU_REQUEST_STEP.PER_DIEM_SUBRATE_FIELD}
                             onValueChange={(value) => {
-                                setSubrateValue(value as string);
+                                setSubrateValue(typeof value === 'string' ? value : undefined);
 
                                 // Focus the Quantity input after the subrate list closes.
                                 // TransitionTracker's callback fires synchronously inside Reanimated's animation

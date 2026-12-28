@@ -56,7 +56,7 @@ function getViolationSections(queryJSON: SearchQueryJSON): TransactionViolationG
         groupBy: CONST.SEARCH.GROUP_BY.VIOLATION,
         conciergeReportID: undefined,
         convertToDisplayString,
-        reportAttributesDerivedValue: {},
+        reportAttributes: {},
         queryJSON,
     });
     return sections.filter(SearchUIUtils.isTransactionViolationGroupListItemType);

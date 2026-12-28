@@ -1,6 +1,7 @@
 import {act, fireEvent, render, screen, waitFor, within} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
+import {CurrentUserPersonalDetailsProvider} from '@components/CurrentUserPersonalDetailsProvider';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import {SearchSelectionContext} from '@components/Search/SearchContext';
@@ -17,10 +18,16 @@ import type {NewReportWorkspaceSelectionNavigatorParamList} from '@libs/Navigati
 
 import DynamicNewReportWorkspaceSelectionPage from '@pages/DynamicNewReportWorkspaceSelectionPage';
 
+import {changeTransactionsReport} from '@userActions/Transaction';
+import type * as TransactionActions from '@userActions/Transaction';
+import {setNameValuePair} from '@userActions/User';
+import type * as UserActions from '@userActions/User';
+
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import ROUTES from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
-import type {Policy, Report, Transaction} from '@src/types/onyx';
+import type {CardList, Policy, PolicyTagLists, Report, Rule, Transaction} from '@src/types/onyx';
 
 import {PortalProvider} from '@gorhom/portal';
 import {NavigationContainer} from '@react-navigation/native';
@@ -36,6 +43,15 @@ jest.mock('@libs/actions/Report', () => ({
 }));
 
 const mockOpenCreateReportConfirmation = jest.fn();
+jest.mock('@userActions/Transaction', () => ({
+    ...jest.requireActual<typeof TransactionActions>('@userActions/Transaction'),
+    changeTransactionsReport: jest.fn(),
+}));
+jest.mock('@userActions/User', () => ({
+    ...jest.requireActual<typeof UserActions>('@userActions/User'),
+    setNameValuePair: jest.fn(),
+}));
+
 jest.mock('@hooks/useCreateEmptyReportConfirmation', () => jest.fn(() => ({openCreateReportConfirmation: mockOpenCreateReportConfirmation})));
 jest.mock('@hooks/useShouldFooterBeInsideList', () => jest.fn(() => false));
 
@@ -67,12 +83,15 @@ const EMAIL = 'test@example.com';
 const POLICY_ID = 'policy-1';
 const POLICY_NAME = 'Test Workspace';
 const REPORT_ID = 'report-1';
+const OWNER_ACCOUNT_ID = 67890;
+const PAST_GRACE_PERIOD_END = 1700000000;
+const AMOUNT_OWED = 1500;
 
 const Stack = createPlatformStackNavigator<NewReportWorkspaceSelectionNavigatorParamList>();
 
-function renderPage(selectedTransactionIDs: string[] = []) {
+function renderPage(selectedTransactionIDs: string[] = [], isMovingExpenses?: boolean) {
     return render(
-        <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
+        <ComposeProviders components={[OnyxListItemProvider, CurrentUserPersonalDetailsProvider, LocaleContextProvider]}>
             <SearchSelectionContext value={createMock<SearchSelectionContextValue>({selectedTransactions: {}, selectedTransactionIDs, excludedTransactions: {}})}>
                 <PortalProvider>
                     <NavigationContainer>
@@ -80,7 +99,7 @@ function renderPage(selectedTransactionIDs: string[] = []) {
                             <Stack.Screen
                                 name={SCREENS.NEW_REPORT_WORKSPACE_SELECTION.DYNAMIC_ROOT}
                                 component={DynamicNewReportWorkspaceSelectionPage}
-                                initialParams={{}}
+                                initialParams={{isMovingExpenses}}
                             />
                         </Stack.Navigator>
                     </NavigationContainer>
@@ -427,6 +446,78 @@ describe('NewReportWorkspaceSelectionPage', () => {
 
         expect(mockCreateNewReport).toHaveBeenCalled();
         expect(mockOpenCreateReportConfirmation).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        {
+            name: 'the current user owns the workspace and owes an amount past the grace period',
+            ownerAccountID: ACCOUNT_ID,
+            seedBilling: () =>
+                Onyx.multiSet({
+                    [ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END]: PAST_GRACE_PERIOD_END,
+                    [ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED]: AMOUNT_OWED,
+                }),
+        },
+        {
+            name: 'the workspace owner is past their billing grace period',
+            ownerAccountID: OWNER_ACCOUNT_ID,
+            seedBilling: () => Onyx.set(`${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END}${OWNER_ACCOUNT_ID}`, {value: PAST_GRACE_PERIOD_END}),
+        },
+    ])('opens the restricted action page instead of creating a report when $name', async ({ownerAccountID, seedBilling}) => {
+        // Given a workspace whose billing blocks billable actions, with a live transaction so Create would otherwise create the report directly
+        await act(async () => {
+            await seedBaseOnyx({ownerAccountID});
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}txn-1`, createMock<Transaction>({transactionID: 'txn-1', reportID: REPORT_ID, pendingAction: null}));
+            await seedBilling();
+        });
+        await waitForBatchedUpdatesWithAct();
+        renderPage();
+        await waitForBatchedUpdatesWithAct();
+
+        // When the user confirms that workspace with Create
+        await selectWorkspaceAndCreate(POLICY_NAME);
+
+        // Then the stored billing state still reaches the restriction check, so the user is sent to the restricted action page
+        expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.RESTRICTED_ACTION.getRoute(POLICY_ID));
+        // And no report is created in a workspace that cannot take billable actions
+        expect(mockCreateNewReport).not.toHaveBeenCalled();
+    });
+
+    it('moves the selected expenses with the stored rules, cards, tags, intent and previous active workspace', async () => {
+        // Given selected expenses to move, and stored data the move needs: tags of the chosen and another workspace,
+        // expense rules, cards, a track intent and a different previously active workspace
+        const transactionID = 'txn-1';
+        const ruleKey = `${ONYXKEYS.COLLECTION.RULE}rule-1` as const;
+        const rule = createMock<Rule>({scope: CONST.RULES.SCOPE.POLICY, scopeID: POLICY_ID});
+        const policyTags = createMock<PolicyTagLists>({Department: {name: 'Department', orderWeight: 0, required: false, tags: {}}});
+        const cardID = 1234;
+        const cardList = createMock<CardList>({[cardID]: {cardID, bank: CONST.EXPENSIFY_CARD.BANK}});
+        const previousActivePolicyID = 'previous-policy';
+        await act(async () => {
+            await seedBaseOnyx();
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, createMock<Transaction>({transactionID, reportID: REPORT_ID, pendingAction: null}));
+            await Onyx.multiSet({
+                [`${ONYXKEYS.COLLECTION.POLICY_TAGS}${POLICY_ID}` as const]: policyTags,
+                [`${ONYXKEYS.COLLECTION.POLICY_TAGS}other-policy` as const]: createMock<PolicyTagLists>({Project: {name: 'Project', orderWeight: 0, required: false, tags: {}}}),
+                [ruleKey]: rule,
+                [ONYXKEYS.CARD_LIST]: cardList,
+                [ONYXKEYS.NVP_INTRO_SELECTED]: {choice: CONST.ONBOARDING_CHOICES.TRACK_PERSONAL},
+                [ONYXKEYS.NVP_ACTIVE_POLICY_ID]: previousActivePolicyID,
+            });
+        });
+        await waitForBatchedUpdatesWithAct();
+        renderPage([transactionID], true);
+        await waitForBatchedUpdatesWithAct();
+
+        // When the user moves the expenses to a new report in that workspace
+        await selectWorkspaceAndCreate(POLICY_NAME);
+
+        // Then the stored tags of the chosen workspace, rules, cards and track intent still reach changeTransactionsReport
+        await waitFor(() =>
+            expect(changeTransactionsReport).toHaveBeenCalledWith(expect.objectContaining({policyTagList: policyTags, rules: {[ruleKey]: rule}, cardList, isTrackIntentUser: true})),
+        );
+        // And the stored previous active workspace still reaches setNameValuePair as the value to revert to
+        expect(setNameValuePair).toHaveBeenCalledWith(ONYXKEYS.NVP_ACTIVE_POLICY_ID, POLICY_ID, previousActivePolicyID);
     });
 
     it('shows only group workspaces in the selector', async () => {

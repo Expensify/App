@@ -34,20 +34,20 @@ function currentCycleForwardedActorAccountIDsSelector(reportActions: OnyxEntry<R
 }
 
 function submitterAndLastForwardedActorEmailSelector(
-    submitterAccountID: number | undefined,
+    rejectToStartAccountID: number | undefined,
     forwardedActorAccountIDs: number[] | undefined,
     currentUserAccountID: number | undefined,
     policy: OnyxEntry<Policy>,
 ) {
     return (personalDetailsList: OnyxEntry<PersonalDetailsList>) => ({
-        submitterEmail: personalDetailsLoginSelector(submitterAccountID)(personalDetailsList),
-        // Skip the current user, the submitter, approvers no longer in the workspace, and approvers
+        submitterEmail: personalDetailsLoginSelector(rejectToStartAccountID)(personalDetailsList),
+        // Skip the current user, the account at the start (the submitter, or the invoice sender of a bill), approvers no longer in the policy, and approvers
         // whose removal is optimistically pending (offline or in-flight), so a queued reject can't still target them.
         // isPolicyMember fails closed when employeeList isn't loaded, matching Auth's server-side strictness.
         // The pending-delete check is inlined (rather than calling isPolicyMemberWithoutPendingDelete) so the
         // owner-not-in-employeeList case still counts as a member — that helper only inspects employeeList.
         lastForwardedActorEmail: forwardedActorAccountIDs
-            ?.filter((accountID) => accountID !== currentUserAccountID && accountID !== submitterAccountID)
+            ?.filter((accountID) => accountID !== currentUserAccountID && accountID !== rejectToStartAccountID)
             .map((accountID) => getLoginByAccountID(accountID, personalDetailsList))
             .find((login) => {
                 if (!isPolicyMember(policy, login)) {

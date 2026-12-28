@@ -205,7 +205,7 @@ function MoneyRequestAmountInput({
             ref={(newRef) => {
                 if (typeof ref === 'function') {
                     ref(newRef);
-                } else if (ref?.current) {
+                } else if (ref) {
                     // eslint-disable-next-line no-param-reassign
                     ref.current = newRef;
                 }
