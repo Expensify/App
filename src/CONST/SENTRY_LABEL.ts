@@ -3459,7 +3459,6 @@ const SENTRY_LABEL = {
         LINKEDIN: 'Socials-Link-LinkedIn',
     },
     CONFIRM_CONTENT: {
-        DISMISS_BUTTON: 'ConfirmContent-DismissButton',
         CONFIRM_BUTTON: 'ConfirmContent-ConfirmButton',
         CANCEL_BUTTON: 'ConfirmContent-CancelButton',
     },
@@ -4159,10 +4158,6 @@ const SENTRY_LABEL = {
                 VERIFY_DOMAIN: 'DomainList-ThreeDotMenuItem-VerifyDomain',
             },
         },
-    },
-    FEATURE_TRAINING: {
-        CLOSE_BUTTON: 'FeatureTraining-CloseButton',
-        BACK_BUTTON: 'FeatureTraining-BackButton',
     },
     TOOLTIP: {
         OVERLAY: 'Tooltip-Overlay',
