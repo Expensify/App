@@ -179,7 +179,13 @@ const mockedUsePolicy = jest.mocked(usePolicy);
 type WriteSpy = jest.SpiedFunction<typeof API.write>;
 
 async function setAdminPolicy(areCategoriesEnabled = false) {
-    const policy = {...createRandomPolicy(0, CONST.POLICY.TYPE.CORPORATE), id: POLICY_ID, role: CONST.POLICY.ROLE.ADMIN, areCategoriesEnabled};
+    const policy = {
+        ...createRandomPolicy(0, CONST.POLICY.TYPE.CORPORATE),
+        id: POLICY_ID,
+        role: CONST.POLICY.ROLE.ADMIN,
+        outputCurrency: CONST.CURRENCY.CAD,
+        areCategoriesEnabled,
+    };
     mockedUsePolicy.mockReturnValue(policy);
     await act(async () => {
         await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, policy);
@@ -437,8 +443,8 @@ describe('New rule describe section', () => {
             rule: {maxExpenseAmount: '500'},
         });
 
-        // Then the flag for review editor opens with the generated values, so the admin only reviews and saves
-        expect(await getOnyxValue(ONYXKEYS.FORMS.FLAG_FOR_REVIEW_RULE_FORM)).toEqual({maxExpenseAmount: '500', draftKey: `${POLICY_ID}/new`});
+        // Then the amount condition opens with the generated amount in the workspace currency.
+        expect(await getOnyxValue(ONYXKEYS.FORMS.FLAG_FOR_REVIEW_RULE_FORM)).toEqual({amountToMatch: '500.00 CAD', draftKey: `${POLICY_ID}/new`});
         expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.RULES_FLAG_FOR_REVIEW_RULE_NEW.getRoute(POLICY_ID));
     });
 

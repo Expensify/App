@@ -347,16 +347,8 @@ function getNonEmptyValues(values: string[] | undefined): string[] {
     return (values ?? []).map((value) => value.trim()).filter(Boolean);
 }
 
-/**
- * Builds the filter tree for a merchant rule, ANDing every condition the form set.
- *
- * The tree is left nested, so three conditions become `and(and(a, b), c)`. Each node only takes two children,
- * and nesting to the left keeps the order the form reads them back in.
- *
- * `policy` is what a tax rate condition is widened against. A caller that only asks whether the form matches on
- * anything can leave it out.
- */
-function buildExpenseDefaultFilters(formValues: Partial<ExpenseDefaultFormValues>, policy?: Policy): RuleFilterNode | undefined {
+/** Use the policy to keep matching historical codes when a tax rate has been renamed. */
+function buildExpenseConditionComparisons(formValues: Partial<EditableConditions>, policy?: Policy): RuleFilterComparison[] {
     const comparisons: RuleFilterComparison[] = [];
 
     const merchantToMatch = formValues.merchantToMatch?.trim();
@@ -423,7 +415,12 @@ function buildExpenseDefaultFilters(formValues: Partial<ExpenseDefaultFormValues
         comparisons.push({left: CONDITION.CARD, operator: EQUAL_TO, right: cardsToMatch});
     }
 
-    const [firstComparison, ...rest] = comparisons;
+    return comparisons;
+}
+
+/** Left-nest the comparisons to keep the order the form reads them back in. */
+function buildExpenseDefaultFilters(formValues: Partial<ExpenseDefaultFormValues>, policy?: Policy): RuleFilterNode | undefined {
+    const [firstComparison, ...rest] = buildExpenseConditionComparisons(formValues, policy);
     if (!firstComparison) {
         return undefined;
     }
@@ -621,7 +618,7 @@ type EditableConditions = Pick<
  *
  * Returns undefined when the form can't represent the leaf, which makes the whole rule read-only.
  */
-function getConditionFromLeaf(leaf: RuleFilterComparison, policy: Policy | undefined): EditableConditions | undefined {
+function getConditionFromLeaf(leaf: RuleFilterComparison, policy?: Policy): EditableConditions | undefined {
     // The backend ORs a list of values together, and stores a single value unwrapped.
     const values: string[] = [];
     for (const value of [leaf.right].flat()) {
@@ -1069,11 +1066,12 @@ function canEditExpenseDefaultRule(rule: Rule | undefined, policyID: string | un
     return isPolicyScopedRule(rule, policyID) && isEditableExpenseDefaultRule(rule);
 }
 
-export type {ExpenseDefaultFormValues, ExpenseDefaultRuleSummaryField, OtherCondition};
+export type {EditableConditions, ExpenseDefaultFormValues, ExpenseDefaultRuleSummaryField, OtherCondition};
 export {
     CONDITION,
     buildCopiedExpenseDefaultRules,
     buildExpenseDefaultFilters,
+    buildExpenseConditionComparisons,
     buildExpenseDefaultRule,
     getMerchantTypeLabel,
     MERCHANT_TYPES,
@@ -1086,6 +1084,7 @@ export {
     getExpenseDefaultRuleCount,
     getExpenseDefaultRuleSummaryFields,
     getExpenseDefaultFormValues,
+    getConditionFromLeaf,
     getPolicyExpenseDefaultRules,
     hasCardAndAmountConflict,
     hasExpenseDefaultConditions,

@@ -5,6 +5,7 @@ import ComposeProviders from '@components/ComposeProviders';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
+import {getFlagForReviewDraftKey} from '@libs/FlagForReviewRulesUtils';
 import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigator';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
 
@@ -24,6 +25,7 @@ import {NavigationContainer} from '@react-navigation/native';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
+import createRandomPolicy from '../utils/collections/policies';
 import createMock from '../utils/createMock';
 import {getOnyxData} from '../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
@@ -32,7 +34,7 @@ const POLICY_ID = 'ruleTagPickerPolicy';
 const Stack = createPlatformStackNavigator<SettingsNavigatorParamList>();
 const pickerScreens = [SCREENS.SETTINGS.RULES.EDIT_TAG, SCREENS.WORKSPACE.RULES_MERCHANT_TAG, SCREENS.WORKSPACE.RULES_TAG_TO_MATCH] as const;
 
-function renderPicker(initialRouteName: TupleToUnion<typeof pickerScreens>, index = 0) {
+function renderPicker(initialRouteName: TupleToUnion<typeof pickerScreens>, {index = 0, flagCondition}: {index?: number; flagCondition?: 'flag'} = {}) {
     return render(
         <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
             <PortalProvider>
@@ -51,7 +53,7 @@ function renderPicker(initialRouteName: TupleToUnion<typeof pickerScreens>, inde
                         <Stack.Screen
                             name={SCREENS.WORKSPACE.RULES_TAG_TO_MATCH}
                             component={AddTagToMatchPage}
-                            initialParams={{policyID: POLICY_ID, ruleID: 'new'}}
+                            initialParams={{policyID: POLICY_ID, ruleID: 'new', flagCondition}}
                         />
                     </Stack.Navigator>
                 </NavigationContainer>
@@ -119,6 +121,34 @@ describe('Rule tag pickers', () => {
         unmount();
     });
 
+    it('requires a new tag selection when adding a daily budget to a flag with an existing tag', async () => {
+        // Given a flag whose existing tag has no list level.
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {
+                ...createRandomPolicy(1, CONST.POLICY.TYPE.CORPORATE),
+                id: POLICY_ID,
+                role: CONST.POLICY.ROLE.ADMIN,
+                areRulesEnabled: true,
+                areTagsEnabled: true,
+            });
+            await Onyx.set(ONYXKEYS.FORMS.FLAG_FOR_REVIEW_RULE_FORM, {
+                draftKey: getFlagForReviewDraftKey(POLICY_ID),
+                dailyBudgetToMatch: '100.00 USD',
+                tagsToMatch: ['Sales'],
+            });
+        });
+
+        // When the admin opens the budget's tag picker.
+        const {unmount} = renderPicker(SCREENS.WORKSPACE.RULES_TAG_TO_MATCH, {flagCondition: 'flag'});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then saving stays disabled until the admin explicitly chooses a tag or Any.
+        expect(screen.getByRole('button', {name: 'Save'})).toBeDisabled();
+        fireEvent.press(screen.getByText('Any'));
+        expect(screen.getByRole('button', {name: 'Save'})).not.toBeDisabled();
+        unmount();
+    });
+
     it.each([SCREENS.SETTINGS.RULES.EDIT_TAG, SCREENS.WORKSPACE.RULES_MERCHANT_TAG] as const)('shows and clears a saved tag at a missing level on %s', async (initialRouteName) => {
         // Given a saved multilevel tag whose second list is absent from the current workspace.
         const formKey = initialRouteName === SCREENS.SETTINGS.RULES.EDIT_TAG ? ONYXKEYS.FORMS.EXPENSE_RULE_FORM : ONYXKEYS.FORMS.MERCHANT_RULE_FORM;
@@ -127,7 +157,7 @@ describe('Rule tag pickers', () => {
         });
 
         // When opening the missing level, its saved value is still shown as the selected option.
-        const {unmount} = renderPicker(initialRouteName, 1);
+        const {unmount} = renderPicker(initialRouteName, {index: 1});
         await waitForBatchedUpdatesWithAct();
         expect(screen.getByText('Client:West')).toBeOnTheScreen();
 
@@ -158,6 +188,7 @@ describe('Rule tag pickers', () => {
         expect(form).toEqual(expect.objectContaining({tag: '', category: 'Coffee'}));
         unmount();
     });
+
     it('does not select a saved tag that is being deleted on the workspace picker', async () => {
         // Given a workspace rule whose saved tag is being deleted from a list that still exists.
         await act(async () => {
