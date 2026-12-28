@@ -1149,7 +1149,7 @@ function getTrackExpenseInformation(params: GetTrackExpenseInformationParams): T
                 reportTransactions,
                 getCurrencyDecimals,
                 rules,
-                personalDetailsByLogins,
+                personalDetailsByLogins: personalDetailsByLogins ?? {},
                 shouldDeferAutoSubmit,
             });
         } else {

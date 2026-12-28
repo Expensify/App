@@ -300,6 +300,7 @@ function MoneyReportHeaderSecondaryActionsInner({reportID, primaryAction, isRepo
                 conciergeChat,
                 rules,
                 isChatIOUReportArchived: isChatReportArchived,
+                personalDetailsByLogins: getPersonalDetailsByLogin(),
             });
         }
     };
