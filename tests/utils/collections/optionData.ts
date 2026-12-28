@@ -45,7 +45,6 @@ export default function createRandomOptionData(index: number): OptionData {
         isCancelledIOU: randBoolean(),
         iouReportID: `iou_${index}`,
         currency: randWord(),
-        isWaitingOnBankAccount: randBoolean(),
         lastVisibleActionLastModified: new Date().toISOString(),
         lastActorAccountID: randNumber(),
         ownerAccountID: randNumber(),

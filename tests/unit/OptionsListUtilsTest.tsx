@@ -1574,7 +1574,6 @@ describe('OptionsListUtils', () => {
                 reportID: 'waitingOnBankAccountReport',
                 type: CONST.REPORT.TYPE.EXPENSE,
                 ownerAccountID: CURRENT_USER_ACCOUNT_ID,
-                isWaitingOnBankAccount: true,
             };
             const chatReport: Report = {
                 reportID: 'waitingOnBankAccountChat',
@@ -1589,6 +1588,7 @@ describe('OptionsListUtils', () => {
                 participants: {[CURRENT_USER_ACCOUNT_ID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS}},
             };
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${waitingReport.reportID}`, waitingReport);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${waitingReport.reportID}`, {expensify_waitingOnEmployeeBankAccount: {paymentType: CONST.IOU.PAYMENT_TYPE.VBBA}});
             await waitForBatchedUpdates();
             const reports = {[`${ONYXKEYS.COLLECTION.REPORT}${chatReport.reportID}`]: chatReport};
             const optionList = createFilteredOptionList(
@@ -1637,6 +1637,7 @@ describe('OptionsListUtils', () => {
             // Then the workspace remains selectable despite the earlier payment
             expect(results.workspaceChats).toEqual(expect.arrayContaining([expect.objectContaining({reportID: chatReport.reportID})]));
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${waitingReport.reportID}`, null);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${waitingReport.reportID}`, null);
         });
 
         describe('excludeWorkspacesWithoutCreateExpensePermission', () => {

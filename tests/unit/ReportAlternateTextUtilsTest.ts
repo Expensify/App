@@ -168,6 +168,7 @@ function getAlternateText({
         policy,
         invoiceReceiverPolicy: undefined,
         isReportArchived,
+        isWaitingOnBankAccount: false,
         privateIsArchived: isReportArchived,
         conciergeReportID: '999',
         reportAttributesDerived,
@@ -718,6 +719,7 @@ describe('ReportAlternateTextUtils', () => {
                 policy: undefined,
                 invoiceReceiverPolicy: undefined,
                 isReportArchived: false,
+                isWaitingOnBankAccount: false,
                 privateIsArchived: false,
                 conciergeReportID: '999',
                 reportAttributesDerived: {[mentionedRoomID]: {reportName: '#mentioned-room', rawReportName: '#mentioned-room'}},
@@ -1080,6 +1082,59 @@ describe('ReportAlternateTextUtils', () => {
 
             // Then it shows the comment, because the receiver must not see the invoice in the Inbox
             expect(lastMessage).toBe('Thanks for the order');
+        });
+
+        it("previews a DM's IOU report as paid while its payment waits for the payee's bank account", async () => {
+            // Given a DM whose last action previews an approved IOU report that Alice owes the current user
+            const chat = makeReport({reportID: '9300', chatType: undefined, reportName: undefined, policyID: CONST.POLICY.ID_FAKE, iouReportID: '9301'});
+            const iouReport = makeReport({
+                reportID: '9301',
+                type: CONST.REPORT.TYPE.IOU,
+                chatType: undefined,
+                chatReportID: chat.reportID,
+                policyID: CONST.POLICY.ID_FAKE,
+                ownerAccountID: CURRENT_USER_ACCOUNT_ID,
+                managerID: 1,
+                currency: CONST.CURRENCY.USD,
+                total: 1000,
+                stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+                statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
+            });
+            const previewAction = makeAction(CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW, {
+                reportActionID: '9302',
+                reportID: chat.reportID,
+                originalMessage: {linkedReportID: iouReport.reportID},
+                childReportID: iouReport.reportID,
+            });
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${chat.reportID}`, chat);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`, iouReport);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${chat.reportID}`, {[previewAction.reportActionID]: previewAction});
+            await waitForBatchedUpdates();
+
+            const getLastMessage = (isIOUReportWaitingOnBankAccount: boolean) =>
+                getLastMessageTextForReport({
+                    lastAction: previewAction,
+                    lastOriginalAction: undefined,
+                    dateFnsLocale: undefined,
+                    conciergeReportID: undefined,
+                    currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                    personalDetails: PERSONAL_DETAILS,
+                    translate: translateLocal,
+                    convertToDisplayString,
+                    report: chat,
+                    lastActorDetails: null,
+                    isReportArchived: false,
+                    currentUserLogin: CURRENT_USER_LOGIN,
+                    formatPhoneNumber,
+                    rules: undefined,
+                    isIOUReportWaitingOnBankAccount,
+                });
+
+            // When the IOU report's payment doesn't wait on a bank account, Then the preview says what Alice owes
+            expect(getLastMessage(false)).toContain('owes');
+
+            // When the payment waits for the payee to add a bank account, Then the preview says Alice paid
+            expect(getLastMessage(true)).toContain('paid');
         });
 
         it("resolves a closed report's fallback last message from the current user's own whisper visibility", async () => {
@@ -1554,7 +1609,6 @@ describe('ReportAlternateTextUtils', () => {
                     ...createRandomReport(1, undefined),
                     isOwnPolicyExpenseChat: false,
                     type: CONST.REPORT.TYPE.IOU,
-                    isWaitingOnBankAccount: false,
                     currency: CONST.CURRENCY.USD,
                     total: 100,
                     unheldTotal: 100,
@@ -2088,7 +2142,6 @@ describe('ReportAlternateTextUtils', () => {
                     transactionCount: 1,
                     ownerAccountID: 1,
                     managerID: CURRENT_USER_ACCOUNT_ID,
-                    isWaitingOnBankAccount: false,
                 };
                 const createdAction: ReportAction = {
                     ...createRandomReportAction(17),

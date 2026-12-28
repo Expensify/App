@@ -324,6 +324,8 @@ function getAlternateText(
                 // The Search path has no separate report NVP source here. The archived flag and private_isArchived
                 // both derive from the same NVP, so the option's archived flag is the equivalent input.
                 privateIsArchived: !!isReportArchived,
+                // Option lists don't load name value pairs, so their preview never adds the waiting on bank account note.
+                isWaitingOnBankAccount: false,
                 conciergeReportID,
                 reportAttributesDerived,
                 visibleReportActionsData,

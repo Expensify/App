@@ -608,6 +608,8 @@ function getLastMessageTextForReport({
     formatPhoneNumber,
     lastActionTransaction,
     accountIDToName,
+    isWaitingOnBankAccount = false,
+    isIOUReportWaitingOnBankAccount = false,
 }: {
     billParticipant?: BillPayHistoryParticipantInfo;
     translate: LocalizedTranslate;
@@ -644,6 +646,12 @@ function getLastMessageTextForReport({
     /** The transaction of `lastAction`. Pass it from a subscription so a memoized caller doesn't read an outdated module-level copy. */
     lastActionTransaction?: OnyxEntry<Transaction>;
     accountIDToName?: Record<string, string>;
+
+    /** Whether `report` was paid and the payment waits for the payee to add a bank account, read from its name value pairs. Defaults to false. */
+    isWaitingOnBankAccount?: boolean;
+
+    /** Whether the payment of the report that `lastAction` previews waits for the payee to add a bank account, read from that report's name value pairs. Defaults to false. */
+    isIOUReportWaitingOnBankAccount?: boolean;
 }): string {
     const reportID = report?.reportID;
     const canUserPerformWrite = canUserPerformWriteAction(report, isReportArchived);
@@ -718,6 +726,7 @@ function getLastMessageTextForReport({
                 isForListPreview: true,
                 bankAccountList,
                 linkedTransaction: lastActionTransaction,
+                isWaitingOnBankAccount,
             },
             formatPhoneNumber,
         );
@@ -756,6 +765,7 @@ function getLastMessageTextForReport({
                     isForListPreview: true,
                     originalReportAction: lastReportAction,
                     bankAccountList,
+                    isWaitingOnBankAccount: isIOUReportWaitingOnBankAccount,
                 },
                 formatPhoneNumber,
             );
@@ -1150,6 +1160,7 @@ function getLastMessageTextForReport({
                                     policy,
                                     isForListPreview: true,
                                     bankAccountList,
+                                    isWaitingOnBankAccount,
                                 },
                                 formatPhoneNumber,
                             ),
@@ -1385,6 +1396,12 @@ type GetReportAlternateTextParams = {
     /** The transaction of `lastAction`, see `getLastMessageTextForReport`. */
     lastActionTransaction?: OnyxEntry<Transaction>;
     accountIDToName?: Record<string, string>;
+
+    /** Whether `report` was paid and the payment waits for the payee to add a bank account, read from its name value pairs */
+    isWaitingOnBankAccount: boolean;
+
+    /** Whether the payment of the report that `lastAction` previews waits for the payee to add a bank account, read from that report's name value pairs */
+    isIOUReportWaitingOnBankAccount?: boolean;
 };
 
 /**
@@ -1428,6 +1445,8 @@ function getReportAlternateText({
     bankAccountList,
     lastActionTransaction,
     accountIDToName,
+    isWaitingOnBankAccount,
+    isIOUReportWaitingOnBankAccount,
 }: GetReportAlternateTextParams): string | undefined {
     let alternateText: string | undefined;
     const isChatRoomReport = isChatRoom(report);
@@ -1496,6 +1515,8 @@ function getReportAlternateText({
             formatPhoneNumber,
             lastActionTransaction,
             accountIDToName,
+            isWaitingOnBankAccount,
+            isIOUReportWaitingOnBankAccount,
         });
 
     const getLastActorDisplayNamePrefix = () =>
