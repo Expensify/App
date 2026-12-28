@@ -6,7 +6,7 @@ import {ModalProvider} from '@components/Modal/Global/ModalContext';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
 import * as Member from '@libs/actions/Policy/Member';
-import {getApproverColumnRole} from '@libs/importSpreadsheetUtils';
+import * as SpreadsheetUtils from '@libs/importSpreadsheetUtils';
 import Navigation from '@libs/Navigation/Navigation';
 
 import ImportedMembersPage from '@pages/workspace/members/ImportedMembersPage';
@@ -25,6 +25,7 @@ import createMock from '../utils/createMock';
 import {buildPersonalDetails} from '../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
+const {getApproverColumnRole} = SpreadsheetUtils;
 const POLICY_ID = 'imported-members-test-policy';
 const ADMIN_EMAIL = 'admin@example.com';
 const ADMIN_ACCOUNT_ID = 1;
@@ -512,6 +513,30 @@ describe('ImportedMembersPage', () => {
         expect(setImportedSpreadsheetMemberDataSpy).not.toHaveBeenCalled();
     });
 
+    it('clears a validation error when the invalid amount column is ignored', async () => {
+        // Given an invalid approval limit that has already failed validation
+        const data = [
+            ['Email', 'member@example.com'],
+            ['Custom amount', 'a lot'],
+        ];
+        await seedOnyx(buildSpreadsheet([CONST.CSV_IMPORT_COLUMNS.EMAIL, CONST.CSV_IMPORT_COLUMNS.REPORT_THRESHOLD], data), buildControlPolicy());
+        renderImportedMembersPage();
+        await waitForBatchedUpdatesWithAct();
+        fireEvent.press(screen.getByText(IMPORT_BUTTON_TEXT));
+        await waitForBatchedUpdatesWithAct();
+        const message = 'Approval limits must be valid amounts for the workspace currency.';
+        expect(screen.getByText(message)).toBeTruthy();
+
+        // When the admin ignores that column without replacing the file
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.IMPORTED_SPREADSHEET, buildSpreadsheet([CONST.CSV_IMPORT_COLUMNS.EMAIL, CONST.CSV_IMPORT_COLUMNS.IGNORE], data));
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        // Then validation uses the new mapping without requiring a second import click
+        expect(screen.queryByText(message)).toBeNull();
+    });
+
     it('lists every approver whose approval type and limit do not match in a modal, without importing anything', async () => {
         // Given multiple approvers, and rows with a second approver who gets every report but has a limit, and one who is an over
         // limit approver without one
@@ -541,14 +566,17 @@ describe('ImportedMembersPage', () => {
         const importPolicyMembersSpy = jest.spyOn(Member, 'importPolicyMembers');
         const setImportedSpreadsheetMemberDataSpy = jest.spyOn(Member, 'setImportedSpreadsheetMemberData');
 
+        const parseApprovers = jest.spyOn(SpreadsheetUtils, 'getImportedApprovers');
         renderImportedMembersPage();
         await waitForBatchedUpdatesWithAct();
 
-        // When the spreadsheet is imported
+        // When the first import enables inline validation
         fireEvent.press(screen.getByText(IMPORT_BUTTON_TEXT));
         await waitForBatchedUpdatesWithAct();
 
-        // Then a modal lists both approvers for the admin to fix, and nothing is imported
+        // Then rendering the mismatch dialog does not parse the spreadsheet again
+        expect(parseApprovers).toHaveBeenCalledTimes(1);
+        parseApprovers.mockRestore();
         expect(screen.getByText('Import failed')).toBeTruthy();
         expect(
             screen.getByText(

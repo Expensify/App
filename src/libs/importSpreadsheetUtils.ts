@@ -476,6 +476,7 @@ type GetImportedApproversParams = {
     containsHeader: boolean;
     currencySymbol?: string;
     currency?: string;
+    validatedAmounts?: ReadonlyMap<string, string>;
 };
 
 /**
@@ -483,7 +484,7 @@ type GetImportedApproversParams = {
  * workflow can't hold, along with every approver whose approval type and limit don't match. Limits are converted to cents, so
  * their cells are expected to hold valid amounts.
  */
-function getImportedApprovers({spreadsheetData, mappedColumns, containsHeader, currencySymbol, currency}: GetImportedApproversParams): {
+function getImportedApprovers({spreadsheetData, mappedColumns, containsHeader, currencySymbol, currency, validatedAmounts}: GetImportedApproversParams): {
     approversByRow: ImportedSpreadsheetApprover[][];
     error?: ImportedApproversError;
 
@@ -519,7 +520,7 @@ function getImportedApprovers({spreadsheetData, mappedColumns, containsHeader, c
             const rawApprovalType = String(columns.approvalType?.at(rowIndex) ?? '').trim();
             const approvalType = rawApprovalType ? normalizeApproverText(rawApprovalType) : '';
             const rawLimit = String(columns.limit?.at(rowIndex) ?? '').trim();
-            const limitAmount = rawLimit ? normalizeImportedAmount(rawLimit, currencySymbol, currency) : '';
+            const limitAmount = rawLimit ? (validatedAmounts?.get(rawLimit) ?? normalizeImportedAmount(rawLimit, currencySymbol, currency)) : '';
             if (!email) {
                 hasSkippedApprover = true;
                 if (approvalType || limitAmount) {

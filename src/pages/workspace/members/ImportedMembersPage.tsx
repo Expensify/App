@@ -49,12 +49,77 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
-import type {ImportedSpreadsheetMemberData} from '@src/types/onyx';
+import type {ImportedSpreadsheet, ImportedSpreadsheetMemberData} from '@src/types/onyx';
 
+import type {OnyxEntry} from 'react-native-onyx';
+
+import once from 'lodash/once';
 import React, {useState} from 'react';
 import {View} from 'react-native';
 
 type ImportedMembersPageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.MEMBERS_IMPORTED | typeof SCREENS.WORKSPACE.WORKFLOWS_IMPORTED>;
+
+type ImportValidation = {
+    errors: Record<string, string | null>;
+    parsedApprovers?: ReturnType<typeof getImportedApprovers>;
+};
+
+function useMemberRowValidation(spreadsheet: OnyxEntry<ImportedSpreadsheet>, currency: string | undefined, currencySymbol: string | undefined, canImportApprovers: boolean) {
+    const {translate} = useLocalize();
+    const {getCurrencyDecimals} = useCurrencyListActions();
+
+    // The first click and the render that enables inline errors share the same row checks.
+    return once((): ImportValidation => {
+        const columns = Object.values(spreadsheet?.columns ?? {});
+        const {containsHeader = true} = spreadsheet ?? {};
+        const decimals = getCurrencyDecimals(currency);
+        const validatedAmounts = new Map<string, string>();
+        const invalidAmountColumn = columns.find(
+            (column, columnIndex) =>
+                (column === CONST.CSV_IMPORT_COLUMNS.REPORT_THRESHOLD || parseApproverColumnRole(column)?.field === 'limit') &&
+                spreadsheet?.data?.at(columnIndex)?.some((value, index) => {
+                    if (containsHeader && index === 0) {
+                        return false;
+                    }
+                    const amount = String(value).trim();
+                    if (!amount || validatedAmounts.has(amount)) {
+                        return false;
+                    }
+                    const normalizedValue = normalizeImportedAmount(amount, currencySymbol, currency);
+                    if (!validateAmount(normalizedValue, decimals)) {
+                        return true;
+                    }
+                    validatedAmounts.set(amount, normalizedValue);
+                    return false;
+                }),
+        );
+        if (invalidAmountColumn) {
+            return {
+                errors: {
+                    approvalLimit: translate(invalidAmountColumn === CONST.CSV_IMPORT_COLUMNS.REPORT_THRESHOLD ? 'spreadsheet.invalidApprovalLimit' : 'spreadsheet.invalidOverAmount'),
+                },
+            };
+        }
+
+        if (!canImportApprovers) {
+            return {errors: {}};
+        }
+
+        const parsedApprovers = getImportedApprovers({
+            spreadsheetData: spreadsheet?.data ?? [],
+            mappedColumns: columns,
+            containsHeader,
+            currencySymbol,
+            currency,
+            validatedAmounts,
+        });
+        const {error} = parsedApprovers;
+        return {
+            errors: error ? {approvers: translate(error.translationKey, error.rowNumber)} : {},
+            parsedApprovers,
+        };
+    });
+}
 
 function ImportedMembersPage({route}: ImportedMembersPageProps) {
     const {translate, formatPhoneNumber} = useLocalize();
@@ -68,7 +133,7 @@ function ImportedMembersPage({route}: ImportedMembersPageProps) {
     const policyID = route.params.policyID;
     const policy = usePolicy(policyID);
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE, {selector: (rulesCollection) => filterRulesForPolicy(rulesCollection, policyID)});
-    const {getCurrencyDecimals, getCurrencySymbol} = useCurrencyListActions();
+    const {getCurrencySymbol} = useCurrencyListActions();
     const {login: currentUserLogin = ''} = useCurrentUserPersonalDetails();
     const canAssignElevatedRoles = canMemberAssignElevatedRole(policy, currentUserLogin);
     const currency = policy?.outputCurrency;
@@ -93,6 +158,7 @@ function ImportedMembersPage({route}: ImportedMembersPageProps) {
     // Approval workflows don't route any report while approvals are off, so their approvers are only imported while approvals are on
     const canImportApprovers = shouldUseApprovalWorkflowRules && canImportApproverColumns && getApprovalWorkflow(policy) !== CONST.POLICY.APPROVAL_MODE.OPTIONAL;
 
+    const columns = Object.values(spreadsheet?.columns ?? {});
     const columnRoles: ColumnRole[] = [
         {text: translate('common.ignore'), value: CONST.CSV_IMPORT_COLUMNS.IGNORE},
         {text: translate('common.email'), value: CONST.CSV_IMPORT_COLUMNS.EMAIL, isRequired: true},
@@ -108,7 +174,7 @@ function ImportedMembersPage({route}: ImportedMembersPageProps) {
 
         if (canImportApprovers) {
             // Offer the approvers that the headers or the mapping already use, plus the next one so its columns can be mapped too
-            const usedApproverPositions = [...(spreadsheet?.data ?? []).map((column) => findColumnName(column.at(0) ?? '')), ...Object.values(spreadsheet?.columns ?? {})].map(
+            const usedApproverPositions = [...(spreadsheet?.data ?? []).map((column) => findColumnName(column.at(0) ?? '')), ...columns].map(
                 (columnRole) => parseApproverColumnRole(columnRole)?.position ?? 0,
             );
             const approverCount = Math.min(Math.max(0, ...usedApproverPositions) + 1, CONST.IMPORT_SPREADSHEET.MAX_APPROVERS);
@@ -139,11 +205,9 @@ function ImportedMembersPage({route}: ImportedMembersPageProps) {
         }
     }
 
-    const requiredColumns = columnRoles.filter((role) => role.isRequired).map((role) => role);
-
-    const validate = (): {errors: Record<string, string | null>; parsedApprovers?: ReturnType<typeof getImportedApprovers>} => {
-        const columns = Object.values(spreadsheet?.columns ?? {});
-        const missingRequiredColumns = requiredColumns.find((requiredColumn) => !columns.includes(requiredColumn.value));
+    const validateRows = useMemberRowValidation(spreadsheet, currency, currencySymbol, canImportApprovers);
+    const validate = (): ImportValidation => {
+        const missingRequiredColumns = columnRoles.find((role) => role.isRequired && !columns.includes(role.value));
         if (missingRequiredColumns) {
             return {errors: {required: translate('spreadsheet.fieldNotMapped', missingRequiredColumns.text)}};
         }
@@ -153,34 +217,8 @@ function ImportedMembersPage({route}: ImportedMembersPageProps) {
             return {errors: {duplicates: translate('spreadsheet.singleFieldMultipleColumns', duplicate)}};
         }
 
-        const decimals = getCurrencyDecimals(currency);
-        const invalidAmountColumn = columns.find(
-            (column, columnIndex) =>
-                (column === CONST.CSV_IMPORT_COLUMNS.REPORT_THRESHOLD || parseApproverColumnRole(column)?.field === 'limit') &&
-                spreadsheet?.data?.at(columnIndex)?.some((value, index) => {
-                    if (containsHeader && index === 0) {
-                        return false;
-                    }
-                    const normalizedValue = normalizeImportedAmount(String(value), currencySymbol, currency);
-                    return !validateAmount(normalizedValue, decimals);
-                }),
-        );
-        if (invalidAmountColumn) {
-            return {
-                errors: {approvalLimit: translate(invalidAmountColumn === CONST.CSV_IMPORT_COLUMNS.REPORT_THRESHOLD ? 'spreadsheet.invalidApprovalLimit' : 'spreadsheet.invalidOverAmount')},
-            };
-        }
-
-        if (!canImportApprovers) {
-            return {errors: {}};
-        }
-
-        const parsedApprovers = getImportedApprovers({spreadsheetData: spreadsheet?.data ?? [], mappedColumns: columns, containsHeader, currencySymbol, currency});
-        const {error} = parsedApprovers;
-        return {errors: error ? {approvers: translate(error.translationKey, error.rowNumber)} : {}, parsedApprovers};
+        return validateRows();
     };
-
-    const validation = isValidationEnabled ? validate() : undefined;
 
     const closeImportPageAndModal = () => {
         setIsClosing(true);
@@ -200,7 +238,7 @@ function ImportedMembersPage({route}: ImportedMembersPageProps) {
     const importMembers = async () => {
         setIsValidationEnabled(true);
 
-        const {errors, parsedApprovers} = validation ?? validate();
+        const {errors, parsedApprovers} = validate();
         if (Object.keys(errors).length > 0) {
             return;
         }
@@ -226,8 +264,6 @@ function ImportedMembersPage({route}: ImportedMembersPageProps) {
 
         let isRoleMissing = false;
         let shouldShowMemberRolePermissionWarning = false;
-
-        const columns = Object.values(spreadsheet?.columns ?? {});
 
         const membersRolesColumn = columns.findIndex((column) => column === CONST.CSV_IMPORT_COLUMNS.ROLE);
 
@@ -436,7 +472,7 @@ function ImportedMembersPage({route}: ImportedMembersPageProps) {
                 spreadsheetColumns={spreadsheetColumns}
                 columnNames={columnNames}
                 importFunction={importMembers}
-                errors={validation?.errors}
+                errors={isValidationEnabled ? validate().errors : undefined}
                 columnRoles={columnRoles}
                 isButtonLoading={isImporting}
                 learnMoreLink={CONST.IMPORT_SPREADSHEET.MEMBERS_ARTICLE_LINK}
