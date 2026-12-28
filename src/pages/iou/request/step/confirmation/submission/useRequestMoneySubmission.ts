@@ -24,6 +24,7 @@ import {
     isManualDistanceRequest as isManualDistanceRequestTransactionUtils,
 } from '@libs/TransactionUtils';
 
+import type {NewTransactionFlagScope} from '@userActions/IOU/PendingNewTransactions';
 import {commitRequestMoney, planRequestMoney} from '@userActions/IOU/TrackExpense';
 import type {GPSPoint as GpsPoint} from '@userActions/IOU/types/TrackExpenseTransactionParams';
 
@@ -179,6 +180,7 @@ function useRequestMoneySubmission({
         let existingReportPreviewAction: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW> | undefined;
         let allTransactionsCreated = true;
         let lastOptimisticTransactionID: string | undefined;
+        const newTransactionFlagScope: NewTransactionFlagScope = new Map();
 
         for (const [index, item] of transactions.entries()) {
             const shouldDeferAutoSubmit = shouldDeferAutoSubmitForBatchItem({
@@ -308,6 +310,7 @@ function useRequestMoneySubmission({
                 optimisticTransactionID: lastOptimisticTransactionID,
                 shouldGenerateTransactionThreadReport,
                 shouldDeferAutoSubmit,
+                newTransactionFlagScope,
                 isASAPSubmitBetaEnabled,
                 currentUserAccountIDParam: currentUserPersonalDetails.accountID,
                 currentUserEmailParam: currentUserPersonalDetails.email ?? '',

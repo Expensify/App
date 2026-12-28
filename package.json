@@ -1,6 +1,6 @@
 {
   "name": "new.expensify",
-  "version": "9.5.67-3",
+  "version": "9.5.69-0",
   "author": "Expensify, Inc.",
   "homepage": "https://new.expensify.com",
   "description": "New Expensify is the next generation of Expensify: a reimagination of payments based atop a foundation of chat.",
@@ -149,7 +149,7 @@
     "date-fns-tz": "^3.2.0",
     "dom-serializer": "^0.2.2",
     "domhandler": "^5.0.3",
-    "expensify-common": "2.0.234",
+    "expensify-common": "2.0.240",
     "expo": "58.0.14",
     "expo-asset": "58.0.16",
     "expo-audio": "58.0.9",

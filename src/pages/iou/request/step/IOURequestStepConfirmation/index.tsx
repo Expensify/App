@@ -58,6 +58,7 @@ import {
 } from '@libs/TransactionUtils';
 
 import CategoryDefaultsSetter from '@pages/iou/request/step/confirmation/CategoryDefaultsSetter';
+import ConfirmationCommitMarker from '@pages/iou/request/step/confirmation/ConfirmationCommitMarker';
 import DraftWorkspaceOpener from '@pages/iou/request/step/confirmation/DraftWorkspaceOpener';
 import ExpenseDefaultsSetter from '@pages/iou/request/step/confirmation/ExpenseDefaultsSetter';
 import MoneyRequestInitializer from '@pages/iou/request/step/confirmation/MoneyRequestInitializer';
@@ -87,12 +88,13 @@ import type {Report} from '@src/types/onyx';
 import type {Participant} from '@src/types/onyx/IOU';
 import type {Receipt} from '@src/types/onyx/Transaction';
 import type {FileObject} from '@src/types/utils/Attachment';
+import type {WebDragEvent} from '@src/types/utils/PlatformTypes';
 import KeyboardUtils from '@src/utils/keyboard';
 
 import type {OnyxCollection} from 'react-native-onyx';
 
 import {validTransactionDraftIDsSelector} from '@selectors/TransactionDraft';
-import React, {startTransition, useEffect, useState} from 'react';
+import React, {startTransition, useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 
 import type {IOURequestStepConfirmationProps} from './types';
@@ -163,6 +165,9 @@ function getBulkEditReportType(iouType: IOUType, isPolicyExpenseChat: boolean) {
 }
 
 function IOURequestStepConfirmationContent({report: reportReal, reportDraft, route, transaction: initialTransaction, shouldHideHeader = false, navigation}: IOURequestStepConfirmationProps) {
+    // Read before any other hook, so the hooks' own cost counts as render time rather than time before the render.
+    const [renderStartedAt] = useState(() => performance.now());
+    const committedAtRef = useRef<number | undefined>(undefined);
     const {convertToDisplayString} = useCurrencyListActions();
     const params = route.params;
     const {iouType, reportID, transactionID: initialTransactionID, action, backToReport, backTo} = params;
@@ -602,11 +607,11 @@ function IOURequestStepConfirmationContent({report: reportReal, reportDraft, rou
 
     const {validateFiles, PDFValidationComponent} = useFilesValidation(setReceiptOnDrop);
 
-    const handleDroppingReceipt = (e: DragEvent) => {
+    const handleDroppingReceipt = (e: WebDragEvent) => {
         const file = e?.dataTransfer?.files[0];
         if (file) {
             file.uri = URL.createObjectURL(file);
-            validateFiles([file], Array.from(e.dataTransfer?.items));
+            validateFiles([file], Array.from(e.dataTransfer?.items ?? []));
         }
     };
 
@@ -710,6 +715,8 @@ function IOURequestStepConfirmationContent({report: reportReal, reportDraft, rou
                 iouType={iouType}
                 requestType={requestType}
                 hasReceipt={!!transaction?.receipt}
+                renderStartedAt={renderStartedAt}
+                committedAtRef={committedAtRef}
             />
             <DraftWorkspaceOpener
                 isCreatingTrackExpense={isCreatingTrackExpense}
@@ -852,6 +859,8 @@ function IOURequestStepConfirmationContent({report: reportReal, reportDraft, rou
                     </View>
                 </View>
             </DragAndDropProvider>
+            {/* Keep last: its layout effect must run after the layout effects of the body's other children (see the component) */}
+            <ConfirmationCommitMarker committedAtRef={committedAtRef} />
         </>
     );
 }

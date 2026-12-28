@@ -1579,7 +1579,7 @@ const ContextMenuActions: ContextMenuAction[] = [
                     setClipboardText(translate('violations.resolvedDuplicates'));
                 } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.EXPORTED_TO_INTEGRATION)) {
                     const integrationName = getOriginalMessage(reportAction)?.label;
-                    setClipboardMessage(getExportIntegrationMessageHTML(translate, reportAction, integrationName));
+                    setClipboardMessage(getExportIntegrationMessageHTML(translate, reportAction, integrationName, false, originalReport));
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.ROOM_CHANGE_LOG.UPDATE_ROOM_DESCRIPTION) {
                     setClipboardMessage(getUpdateRoomDescriptionMessage(translate, reportAction), reportIDToName);
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.ROOM_CHANGE_LOG.UPDATE_ROOM_AVATAR) {

@@ -4,7 +4,7 @@ import type {Shortcut as DocumentedShortcut} from '@libs/KeyboardShortcut';
 import {useScreenFreezeContext} from '@navigation/PlatformStackNavigation/createPlatformStackNavigatorComponent/ScreenFreezeWrapper/ScreenFreezeContext';
 
 import CONST from '@src/CONST';
-import type {PressEvent} from '@src/types/utils/PlatformTypes';
+import type {PressEvent, WebKeyboardEvent} from '@src/types/utils/PlatformTypes';
 
 import type {ValueOf} from 'type-fest';
 
@@ -27,7 +27,7 @@ type KeyboardShortcutConfig = {
     /* Should stop propagation? */
     shouldStopPropagation?: boolean;
     /** Return false to leave the event to the remaining shortcut handlers. */
-    shouldHandleEvent?: (event: KeyboardEvent | undefined) => boolean;
+    shouldHandleEvent?: (event: WebKeyboardEvent | undefined) => boolean;
 };
 
 /**
