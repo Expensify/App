@@ -679,26 +679,20 @@ function removeMembers(policy: OnyxEntry<Policy>, selectedMemberEmails: string[]
     const canRemovalBeBlocked = !!policy.areExpensifyCardsEnabled;
 
     // Outstanding Expensify Card expenses can block members from being removed, so we need to wait for the response if
-    // cards are enabled, unless we're going through the flow that submits them first.
-    const shouldWaitForResponse = canRemovalBeBlocked && !shouldSubmitExpensifyCardReports;
-
-    // Only the employee list is updated optimistically when cards are enabled, since some members may not be removed
+    // cards are enabled. Submitting those expenses first can fail too, for example when some are still pending.
+    // Only the employee list is updated optimistically, since some members may not be removed.
     const onyxData = canRemovalBeBlocked
         ? {
               optimisticData: [
                   {onyxMethod: Onyx.METHOD.MERGE, key: policyKey, value: {employeeList: optimisticMembersState}},
-                  ...(shouldWaitForResponse
-                      ? [
-                            {onyxMethod: Onyx.METHOD.SET, key: ONYXKEYS.RAM_ONLY_IS_REMOVING_WORKSPACE_MEMBERS, value: true},
-                            // An earlier removal's blocked members would otherwise be mistaken for this one's
-                            {onyxMethod: Onyx.METHOD.SET, key: ONYXKEYS.BLOCKED_MEMBER_REMOVAL, value: null},
-                        ]
-                      : []),
+                  {onyxMethod: Onyx.METHOD.SET, key: ONYXKEYS.RAM_ONLY_IS_REMOVING_WORKSPACE_MEMBERS, value: true},
+                  // An earlier removal's blocked members would otherwise be mistaken for this one's
+                  {onyxMethod: Onyx.METHOD.SET, key: ONYXKEYS.BLOCKED_MEMBER_REMOVAL, value: null},
               ],
               // successData is applied after the server's response, so the approver and approval rules worked out before the request would overwrite the server's
               successData: [...optimisticData.filter((update) => update !== optimisticPolicyUpdate), ...successData],
               failureData: [{onyxMethod: Onyx.METHOD.MERGE, key: policyKey, value: {employeeList: failureMembersState}}],
-              finallyData: shouldWaitForResponse ? [{onyxMethod: Onyx.METHOD.SET, key: ONYXKEYS.RAM_ONLY_IS_REMOVING_WORKSPACE_MEMBERS, value: false}] : [],
+              finallyData: [{onyxMethod: Onyx.METHOD.SET, key: ONYXKEYS.RAM_ONLY_IS_REMOVING_WORKSPACE_MEMBERS, value: false}],
           }
         : {optimisticData, successData, failureData};
 

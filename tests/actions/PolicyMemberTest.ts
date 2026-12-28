@@ -1929,6 +1929,9 @@ describe('actions/PolicyMember', () => {
             const policyResult = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
             expect(policyResult?.employeeList?.[removedEmail]).toBeUndefined();
             expect(Object.values(policyResult?.employeeList?.[failedEmail]?.errors ?? {})).toEqual([errorMessage]);
+
+            // And the removal is marked as finished, so the page can tell which members the server removed
+            expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_IS_REMOVING_WORKSPACE_MEMBERS)).toBe(false);
         });
 
         it('should roll back the members on a workspace with Expensify Cards when the whole removal fails', async () => {
