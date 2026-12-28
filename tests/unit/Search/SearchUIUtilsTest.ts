@@ -8606,7 +8606,7 @@ describe('SearchUIUtils', () => {
             });
 
             it('should show a submitted and closed bill under the Done filter', () => {
-                // Given a bill that closed after its payment was canceled.
+                // Given a bill that closed after its payment was canceled, for a user with the newDotBillPay beta.
                 const data = makeReportFilterTestData({
                     stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
                     statusNum: CONST.REPORT.STATUS_NUM.CLOSED,
@@ -8617,6 +8617,7 @@ describe('SearchUIUtils', () => {
                 const [sections] = callGetReportSections(data, {
                     queryJSON: makeBillQueryJSON([CONST.SEARCH.STATUS.EXPENSE.DONE]),
                     type: CONST.SEARCH.DATA_TYPES.BILL,
+                    isBillPayBetaEnabled: true,
                 });
 
                 // Then the bill remains visible in the results.
@@ -11396,7 +11397,7 @@ describe('SearchUIUtils', () => {
             expect(menuItemKeys).toContain(CONST.SEARCH.SEARCH_KEYS.EXPORT);
         });
 
-        it.each([adminAccountID, adminAccountID + 1])('shows Rejected and Held only for the current user %s after they become relevant', (currentAccountID) => {
+        it.each([adminAccountID, adminAccountID + 1])('shows Rejected and Held only for the current user %s while they have matching expenses', (currentAccountID) => {
             // Given a user with no policies, so no policy-based signal affects these suggestions
             const params = {
                 currentUserEmail: adminEmail,
@@ -11412,14 +11413,14 @@ describe('SearchUIUtils', () => {
                 session: undefined,
             };
 
-            // When the user has never had a relevant expense
+            // When the user has no rejected or held expense
             const hiddenKeys = SearchUIUtils.createTypeMenuSections(params).flatMap((section) => section.menuItems.map((item) => item.key));
 
             // Then both suggestions are hidden
             expect(hiddenKeys).not.toContain(CONST.SEARCH.SEARCH_KEYS.REJECTED);
             expect(hiddenKeys).not.toContain(CONST.SEARCH.SEARCH_KEYS.HELD);
 
-            // When current expenses or previously persisted flags make the suggestions relevant
+            // When the user has a rejected and a held expense
             const sections = SearchUIUtils.createTypeMenuSections({...params, shouldShowRejectedSuggestion: true, shouldShowHeldSuggestion: true});
             const expenseReports = sections.find((section) => section.translationPath === 'search.tabs.expenseReports');
             const rejected = expenseReports?.menuItems.find((item) => item.key === CONST.SEARCH.SEARCH_KEYS.REJECTED);
@@ -11437,6 +11438,10 @@ describe('SearchUIUtils', () => {
             expect(held?.searchQuery).toContain('held:yes');
             expect(held?.searchQuery).toContain(`from:${currentAccountID}`);
             expect(held?.searchQueryJSON?.flatFilters).toContainEqual({key: 'from', filters: [{operator: 'eq', value: currentAccountID.toString()}]});
+
+            // Then both close the section, after the report to-dos, where users of this menu already look for them
+            const keys = expenseReports?.menuItems.map((item) => item.key) ?? [];
+            expect(keys.slice(-2)).toEqual([CONST.SEARCH.SEARCH_KEYS.REJECTED, CONST.SEARCH.SEARCH_KEYS.HELD]);
         });
 
         it('should keep Submit visible without CTA buttons for group workspaces that are not CTA-eligible', () => {
@@ -12913,7 +12918,7 @@ describe('SearchUIUtils', () => {
             });
         });
 
-        describe('Missing receipt and Out of policy searches', () => {
+        describe('Missing receipt, Missing coding and Out of policy searches', () => {
             const createSections = (role: ValueOf<typeof CONST.POLICY.ROLE>) =>
                 SearchUIUtils.createTypeMenuSections({
                     currentUserEmail: adminEmail,
@@ -12939,7 +12944,7 @@ describe('SearchUIUtils', () => {
             const getAccountingKeys = (sections: SearchUIUtils.SearchTypeMenuSection[]) =>
                 sections.find((section) => section.translationPath === 'search.tabs.accounting')?.menuItems.map((item) => item.key) ?? [];
 
-            it('should list Missing receipt and Out of policy last in Accounting for a user who sees another Accounting search', () => {
+            it('should list Missing receipt, Missing coding and Out of policy last in Accounting for a user who sees another Accounting search', () => {
                 // Given an admin of a workspace with the Expensify Card, who sees Bank reconciliation
                 const sections = createSections(CONST.POLICY.ROLE.ADMIN);
 
@@ -12948,7 +12953,7 @@ describe('SearchUIUtils', () => {
 
                 // Then they follow the Month end close searches in subtab order, because they add no visibility rule of their own
                 expect(accountingKeys).toContain(CONST.SEARCH.SEARCH_KEYS.RECONCILIATION);
-                expect(accountingKeys.slice(-2)).toEqual([CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT, CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY]);
+                expect(accountingKeys.slice(-3)).toEqual([CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT, CONST.SEARCH.SEARCH_KEYS.MISSING_CODING, CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY]);
             });
 
             it('should not show Missing receipt to a user who sees no other Accounting search', () => {
@@ -12958,8 +12963,9 @@ describe('SearchUIUtils', () => {
                 // When looking for Missing receipt in the Spend menu
                 const menuKeys = sections.flatMap((section) => section.menuItems.map((item) => item.key));
 
-                // Then it is hidden along with the rest of Accounting, so the search gives no new access, and so is Out of policy
+                // Then it is hidden along with the rest of Accounting, so the search gives no new access, and so are Missing coding and Out of policy
                 expect(menuKeys).not.toContain(CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT);
+                expect(menuKeys).not.toContain(CONST.SEARCH.SEARCH_KEYS.MISSING_CODING);
                 expect(menuKeys).not.toContain(CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY);
             });
 
@@ -12970,8 +12976,9 @@ describe('SearchUIUtils', () => {
                 // When the menu drops the items behind the accountingWorkflows beta, as it does when the beta is off
                 const accountingKeys = getAccountingKeys(SearchUIUtils.omitAccountingWorkflowsMenuItems(sections));
 
-                // Then Missing receipt and Out of policy are gone and the other Accounting searches stay
+                // Then Missing receipt, Missing coding and Out of policy are gone and the other Accounting searches stay
                 expect(accountingKeys).not.toContain(CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT);
+                expect(accountingKeys).not.toContain(CONST.SEARCH.SEARCH_KEYS.MISSING_CODING);
                 expect(accountingKeys).not.toContain(CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY);
                 expect(accountingKeys).toContain(CONST.SEARCH.SEARCH_KEYS.RECONCILIATION);
             });
@@ -12984,6 +12991,17 @@ describe('SearchUIUtils', () => {
                 // Then it matches the spec, newest card expenses without a receipt first, with the spec's columns
                 expect(searchQuery).toBe(
                     'sortBy:date sortOrder:desc type:expense columns:receipt,date,status,merchant,card,from,amount,action expenseType:card -has:receipt status:drafts,outstanding',
+                );
+            });
+
+            it('should build the Missing coding query from the existing filters and columns', () => {
+                // Given the Missing coding suggested search
+                const {searchQuery} = SearchUIUtils.getSuggestedSearches(adminAccountID)[CONST.SEARCH.SEARCH_KEYS.MISSING_CODING];
+
+                // When it is read as a query
+                // Then it matches the spec, newest unreported, draft and outstanding expenses without a category first, with the spec's columns
+                expect(searchQuery).toBe(
+                    'sortBy:date sortOrder:desc type:expense columns:receipt,date,status,merchant,category,card,from,amount,action status:unreported,drafts,outstanding category:none',
                 );
             });
 
