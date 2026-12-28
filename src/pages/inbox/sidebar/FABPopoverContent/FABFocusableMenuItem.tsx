@@ -11,13 +11,15 @@ import CONST from '@src/CONST';
 import type {QuickActionName} from '@src/types/onyx/QuickAction';
 import type {WithRequiredSentryLabel} from '@src/types/utils/SentryLabel';
 
+import type {DistributedOmit} from 'type-fest';
+
 import {View} from 'react-native';
 
 import FABMenuIconTile from './FABMenuIconTile';
 import getFABMenuIconTile from './getFABMenuIconTile';
 import useFABMenuItem from './useFABMenuItem';
 
-type FABFocusableMenuItemProps = Omit<MenuItemProps, 'focused' | 'onFocus' | 'wrapperStyle' | 'shouldCheckActionAllowedOnPress' | 'role' | 'onPress'> &
+type FABFocusableMenuItemProps = DistributedOmit<MenuItemProps, 'focused' | 'onFocus' | 'wrapperStyle' | 'shouldCheckActionAllowedOnPress' | 'role' | 'onPress'> &
     WithRequiredSentryLabel & {
         itemId: string;
         isVisible?: boolean;
@@ -52,37 +54,39 @@ function FABFocusableMenuItem({itemId, isVisible = true, onPress, shouldPassMenu
             />
         ) : undefined;
 
-    const menuItem = (
-        <FocusableMenuItem
-            // FABFocusableMenuItemProps is a strict subset of MenuItemProps — spreading forwards all remaining props safely
+    const sharedMenuItemProps = {
+        sentryLabel,
+        focused: isFocused,
+        onFocus: () => setFocusedIndex(itemIndex),
+        // The row size goes with the wrapper style, which MenuItem applies after its compact popover styles, so the design height holds on every layout
+        wrapperStyle: iconTile
+            ? [wrapperStyle, StyleUtils.getMinimumHeight(shouldUseNarrowLayout ? variables.optionRowHeight : variables.optionRowHeightCompact), styles.pv0, styles.alignItemsCenter]
+            : wrapperStyle,
+        shouldCheckActionAllowedOnPress: false,
+        role: CONST.ROLE.BUTTON,
+        onPress: onPress ? () => onItemPress(onPress, {shouldPassMenuHidden}) : undefined,
+    } satisfies Partial<MenuItemProps>;
 
-            {...(props as MenuItemProps)}
+    const menuItem = iconTile ? (
+        <FocusableMenuItem
+            {...props}
             // The tile takes the place of the regular icon, so the row drops its own icon and centers the tile next to the text
-            {...(iconTile
-                ? {
-                      icon: undefined,
-                      iconWidth: undefined,
-                      iconHeight: undefined,
-                      displayInDefaultIconColor: false,
-                      leftComponent: iconTile,
-                      innerContainerStyle: styles.alignItemsCenter,
-                      // The divider above the row already adds space, so the section label sits closer to it.
-                      // Together with the 17px divider, 6px above and 2px below keep the label section 45px tall, as in the design
-                      labelStyle: [styles.pt1half, StyleUtils.getPaddingBottom(2)],
-                  }
-                : {})}
-            sentryLabel={sentryLabel}
-            focused={isFocused}
-            onFocus={() => setFocusedIndex(itemIndex)}
-            // The row size goes with the wrapper style, which MenuItem applies after its compact popover styles, so the design height holds on every layout
-            wrapperStyle={
-                iconTile
-                    ? [wrapperStyle, StyleUtils.getMinimumHeight(shouldUseNarrowLayout ? variables.optionRowHeight : variables.optionRowHeightCompact), styles.pv0, styles.alignItemsCenter]
-                    : wrapperStyle
-            }
-            shouldCheckActionAllowedOnPress={false}
-            role={CONST.ROLE.BUTTON}
-            onPress={onPress ? () => onItemPress(onPress, {shouldPassMenuHidden}) : undefined}
+            icon={undefined}
+            iconType={undefined}
+            iconWidth={undefined}
+            iconHeight={undefined}
+            displayInDefaultIconColor={false}
+            leftComponent={iconTile}
+            innerContainerStyle={styles.alignItemsCenter}
+            // The divider above the row already adds space, so the section label sits closer to it.
+            // Together with the 17px divider, 6px above and 2px below keep the label section 45px tall, as in the design
+            labelStyle={[styles.pt1half, StyleUtils.getPaddingBottom(2)]}
+            {...sharedMenuItemProps}
+        />
+    ) : (
+        <FocusableMenuItem
+            {...props}
+            {...sharedMenuItemProps}
         />
     );
 
