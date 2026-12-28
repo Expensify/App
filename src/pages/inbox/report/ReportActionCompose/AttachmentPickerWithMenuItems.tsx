@@ -1,5 +1,6 @@
 import AttachmentPicker from '@components/AttachmentPicker';
 import {useDelegateNoAccessActions, useDelegateNoAccessState} from '@components/DelegateNoAccessModalProvider';
+import {isFloatingButtonGlassAvailable} from '@components/FloatingButtonGlass';
 import {useFullScreenLoaderActions} from '@components/FullScreenLoaderContext';
 import Icon from '@components/Icon';
 import type {PopoverMenuItem} from '@components/PopoverMenu';
@@ -453,6 +454,7 @@ function AttachmentPickerWithMenuItems({
                                             style={({hovered, pressed}) => [
                                                 styles.composerSizeButton,
                                                 StyleUtils.getButtonBackgroundColorStyle(getButtonState({isActive: hovered && !disabled, isPressed: pressed && !disabled})),
+                                                pressed && isFloatingButtonGlassAvailable && styles.activeComponentBG,
                                             ]}
                                             disabled={disabled}
                                             role={CONST.ROLE.BUTTON}

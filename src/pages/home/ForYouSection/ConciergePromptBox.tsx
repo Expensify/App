@@ -315,6 +315,7 @@ function ConciergePromptBox({isMenuVisible, setIsMenuVisible, isCopyLoading}: Co
                                                             StyleUtils.getButtonBackgroundColorStyle(
                                                                 getButtonState({isActive: hovered && canAddAttachment, isPressed: pressed && canAddAttachment}),
                                                             ),
+                                                            pressed && isFloatingButtonGlassAvailable && styles.activeComponentBG,
                                                         ]}
                                                     >
                                                         {({hovered, pressed}) => (
