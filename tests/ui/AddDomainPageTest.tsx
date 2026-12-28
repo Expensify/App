@@ -126,6 +126,58 @@ function getExistingDomain() {
     });
 }
 
+function getBetas() {
+    return new Promise<string[] | undefined>((resolve) => {
+        const connection = Onyx.connect({
+            key: ONYXKEYS.BETAS,
+            callback: (value) => {
+                connection.unsubscribe();
+                resolve(value);
+            },
+        });
+    });
+}
+
+const MERGE_DOMAIN_ACCOUNT_ID = 7777;
+
+// Seeds a verified domain the test user administers plus one reviewable merge request on it.
+async function seedAdminDomainWithMergeRequest() {
+    const domain: Domain = {
+        accountID: MERGE_DOMAIN_ACCOUNT_ID,
+        email: 'admin@merge.com',
+        validated: true,
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        domain_defaultSecurityGroupID: '0',
+    };
+    Reflect.set(domain, `${CONST.DOMAIN.EXPENSIFY_ADMIN_ACCESS_PREFIX}0`, 1);
+    await act(async () => {
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.DOMAIN}${MERGE_DOMAIN_ACCOUNT_ID}`, domain);
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW}${MERGE_DOMAIN_ACCOUNT_ID}`, {
+            request1: {
+                requestID: 'request1',
+                requesterAccountID: 2,
+                sourceAccountID: 3,
+                targetAccountID: 4,
+                sourceDomainAccountID: 99,
+                targetDomainAccountID: MERGE_DOMAIN_ACCOUNT_ID,
+                createdAt: '2026-11-20T00:00:00Z',
+            },
+        });
+    });
+}
+
+// signInWithTestUser applies a deferred BETAS=['all'] write through the mocked Authenticate response. Wait for it to land so a
+// later Onyx.set is the final value, otherwise it clobbers an explicit-only beta an earlier set turned on.
+async function enableMergeDomainAccountsBeta() {
+    for (let attempt = 0; attempt < 20 && !(await getBetas())?.includes(CONST.BETAS.ALL); attempt++) {
+        await waitForBatchedUpdatesWithAct();
+    }
+    await act(async () => {
+        await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.MERGE_DOMAIN_ACCOUNTS]);
+    });
+    await waitForBatchedUpdatesWithAct();
+}
+
 describe('AddDomainPage', () => {
     beforeAll(() => {
         Onyx.init({keys: ONYXKEYS});
@@ -336,6 +388,34 @@ describe('AddDomainPage', () => {
         expect(existingDomain?.email).toBeUndefined();
         // eslint-disable-next-line @typescript-eslint/naming-convention
         expect(existingDomain?.domain_adminRequesters).toEqual({'1': 'read'});
+    });
+
+    it('shows the green indicator on a domain row with a reviewable account merge request', async () => {
+        // Given an administered, verified domain that has a reviewable merge request and no errors or admin requests
+        await seedAdminDomainWithMergeRequest();
+
+        // When the domains list renders with the merge beta on
+        renderDomainsListPage();
+        await waitForBatchedUpdatesWithAct();
+        await enableMergeDomainAccountsBeta();
+
+        // Then the row is shown with a single brick-road dot, the green indicator the merge-request branch drives.
+        // The dot Icon has no accessibility label, so include hidden elements to reach it.
+        expect(screen.getByText('merge.com')).toBeOnTheScreen();
+        expect(screen.queryAllByTestId(CONST.DOT_INDICATOR_TEST_ID, {includeHiddenElements: true})).toHaveLength(1);
+    });
+
+    it('shows no indicator on a domain row when the merge beta is off even with a reviewable request', async () => {
+        // Given the same administered domain and reviewable merge request but the merge beta turned off
+        await seedAdminDomainWithMergeRequest();
+
+        // When the domains list renders with the beta off
+        renderDomainsListPage();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the row shows but carries no dot, so the beta gates the indicator
+        expect(screen.getByText('merge.com')).toBeOnTheScreen();
+        expect(screen.queryAllByTestId(CONST.DOT_INDICATOR_TEST_ID, {includeHiddenElements: true})).toHaveLength(0);
     });
 
     it('holds the submit back while the initial app load is still fetching the domains', async () => {
