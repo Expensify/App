@@ -43,7 +43,7 @@ type ModalFocusProps = {
     launcherRef?: RefObject<AnchorType>;
 };
 
-type ReanimatedModalProps = Pick<ModalProps, 'accessibilityLabel' | 'dataSet' | 'onClick' | 'onDismiss' | 'statusBarTranslucent' | 'navigationBarTranslucent' | 'supportedOrientations'> &
+type ReanimatedModalProps = Pick<ModalProps, 'accessibilityLabel' | 'onClick' | 'onDismiss' | 'statusBarTranslucent' | 'navigationBarTranslucent' | 'supportedOrientations'> &
     AnimationProps &
     ModalFocusProps &
     GestureHandlerProps & {
