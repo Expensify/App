@@ -2,6 +2,7 @@ import type {ListItem} from '@components/SelectionList/types';
 import SelectionScreen from '@components/SelectionScreen';
 import Text from '@components/Text';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -61,13 +62,16 @@ function DynamicQuickbooksOnlineAccountingMethodPage({policy}: WithPolicyConnect
         goBack();
     };
 
+    const draft = useAccountingSelectionDraft(data, selectExpenseReportApprovalLevel);
+
     return (
         <SelectionScreen
             displayName="DynamicQuickbooksOnlineAccountingMethodPage"
             headerTitleAlreadyTranslated={translate('workspace.qbo.accountingMethods.label')}
             headerContent={headerContent}
-            data={data}
-            onSelectRow={selectExpenseReportApprovalLevel}
+            data={draft.data}
+            onSelectRow={draft.selectRow}
+            confirmButtonOptions={draft.confirmButtonOptions}
             initiallyFocusedOptionKey={data.find((mode) => mode.isSelected)?.keyForList}
             policyID={policyID}
             accessVariants={[CONST.POLICY.ACCESS_VARIANTS.ADMIN]}
