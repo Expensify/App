@@ -1920,7 +1920,7 @@ describe('ReportActionsUtils', () => {
                     nonReimbursableUrls: [],
                     reimbursableUrls: [],
                     droppedFields: 'Unknown field name isBillable. The field does not exist on this record instance.',
-                } satisfies OriginalMessageExportIntegration,
+                },
             });
 
             // When the fragments are built
@@ -1943,7 +1943,7 @@ describe('ReportActionsUtils', () => {
                     nonReimbursableUrls: [],
                     reimbursableUrls: [],
                     droppedFields: 'Unknown field name custbody_qa_project. The field does not exist on this record instance.',
-                } satisfies OriginalMessageExportIntegration,
+                }, // cspell:ignore custbody
             });
 
             // When the fragments are built
@@ -1951,7 +1951,7 @@ describe('ReportActionsUtils', () => {
 
             // Then the singular message shows the raw NetSuite field ID as-is
             expect(fragments.at(-1)).toEqual({
-                text: `NetSuite ignored this field because it isn't on your transaction form: custbody_qa_project. To include it in future exports, show it on your <a href="${CONST.POLICY.CONNECTIONS.NETSUITE.FAQ_URL}">preferred form</a> in NetSuite. If this record needs the value, add it in NetSuite now.`,
+                text: `NetSuite ignored this field because it isn't on your transaction form: custbody_qa_project. To include it in future exports, show it on your <a href="${CONST.POLICY.CONNECTIONS.NETSUITE.FAQ_URL}">preferred form</a> in NetSuite. If this record needs the value, add it in NetSuite now.`, // cspell:ignore custbody
                 url: '',
             });
         });
@@ -1967,7 +1967,7 @@ describe('ReportActionsUtils', () => {
                     reimbursableUrls: [],
                     droppedFields:
                         'Unknown field name isBillable. The field does not exist on this record instance. Unknown field name location. The field does not exist on this record instance.',
-                } satisfies OriginalMessageExportIntegration,
+                },
             });
 
             // When the fragments are built
@@ -1981,7 +1981,7 @@ describe('ReportActionsUtils', () => {
         });
 
         it('passes an unparseable droppedFields value through as-is', () => {
-            // Given a NetSuite export where the validation header has an unrecognised format
+            // Given a NetSuite export where the validation header has an unrecognized format
             const action = buildExportedToIntegrationAction(CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.netsuite, []);
             const rawHeader = 'Some unexpected validation message.';
             Object.assign(action, {
@@ -1991,7 +1991,7 @@ describe('ReportActionsUtils', () => {
                     nonReimbursableUrls: [],
                     reimbursableUrls: [],
                     droppedFields: rawHeader,
-                } satisfies OriginalMessageExportIntegration,
+                },
             });
 
             // When the fragments are built
@@ -2014,7 +2014,7 @@ describe('ReportActionsUtils', () => {
                     nonReimbursableUrls: [],
                     reimbursableUrls: [],
                     droppedFields: 'Unknown field name isBillable. The field does not exist on this record instance.',
-                } satisfies OriginalMessageExportIntegration,
+                },
             });
 
             // When the fragments are built
@@ -2035,7 +2035,7 @@ describe('ReportActionsUtils', () => {
                     nonReimbursableUrls: [],
                     reimbursableUrls: [],
                     droppedFields: 'Unknown field name isBillable. The field does not exist on this record instance.',
-                } satisfies OriginalMessageExportIntegration,
+                },
             });
 
             // When the fragments are built
@@ -2109,7 +2109,8 @@ describe('ReportActionsUtils', () => {
             // When the field names are parsed
             // Then the raw field ID and a count of 1 are returned
             expect(ReportActionsUtils.parseDroppedFieldNames(translateLocal, 'Unknown field name custbody_qa_project. The field does not exist on this record instance.')).toEqual({
-                names: 'custbody_qa_project',
+                // cspell:ignore custbody
+                names: 'custbody_qa_project', // cspell:ignore custbody
                 count: 1,
             });
         });

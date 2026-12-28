@@ -8,6 +8,7 @@ import {getDisplayNameForParticipant, getReportOrDraftReport} from '@libs/Report
 
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
+import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Route} from '@src/ROUTES';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
@@ -3817,7 +3818,7 @@ const NETSUITE_FIELD_TRANSLATION_KEYS = {
  * Extracts field names from a NetSuite X-NetSuite-PropertyValidation header value.
  * The header repeats "Unknown field name X. The field does not exist on this record instance."
  * for each dropped field. Known internal field names are resolved through translate() so labels
- * are localised. Custom segment names (custbody_*, custcol_*) and any unrecognised name are
+ * are localized. Custom segment names (custbody_*, custcol_*) and any unrecognized name are  // cspell:ignore custbody custcol
  * shown as-is. Returns the raw string when no names can be parsed, with a count of zero.
  */
 function parseDroppedFieldNames(translate: LocalizedTranslate, raw: string): {names: string; count: number} {
@@ -3828,8 +3829,9 @@ function parseDroppedFieldNames(translate: LocalizedTranslate, raw: string): {na
     return {
         names: matches
             .map((m) => {
-                const key = NETSUITE_FIELD_TRANSLATION_KEYS[m[1] as keyof typeof NETSUITE_FIELD_TRANSLATION_KEYS];
-                return key ? translate(key) : m[1];
+                const fieldName = m[1];
+                const entry = Object.entries(NETSUITE_FIELD_TRANSLATION_KEYS).find(([k]) => k === fieldName);
+                return entry ? translate(entry[1]) : fieldName;
             })
             .join(', '),
         count: matches.length,
@@ -4018,7 +4020,7 @@ function getExportIntegrationActionFragments(
         result.push({text, url});
     }
 
-    const droppedFields = originalMessage.droppedFields;
+    const droppedFields = originalMessage?.droppedFields;
     if (!isPending && droppedFields && label === CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.netsuite) {
         const {names, count} = parseDroppedFieldNames(translate, droppedFields);
         result.push({
