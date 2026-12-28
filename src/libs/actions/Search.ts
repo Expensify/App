@@ -2916,6 +2916,10 @@ function queueBulkDeleteExpenses(jsonQuery: string, excludedTransactionIDList: s
 /** The fields an edit of every expense matching a Select all search can set */
 type BulkEditExpensesChanges = Pick<TransactionChanges, 'merchant' | 'comment' | 'category' | 'reimbursable' | 'billable'>;
 
+function getBulkEditChangesParam({merchant, comment, category, reimbursable, billable}: BulkEditExpensesChanges) {
+    return JSON.stringify({merchant, comment: comment === undefined ? undefined : getParsedComment(comment), category, reimbursable, billable});
+}
+
 /** Queues an edit of the given fields on every expense matching a Select all search that the user can edit. */
 function queueBulkEditExpenses(allMatchingQuery: {jsonQuery: string; excludedTransactionIDList: string[]} | undefined, changes: BulkEditExpensesChanges) {
     if (!allMatchingQuery) {
@@ -2923,17 +2927,22 @@ function queueBulkEditExpenses(allMatchingQuery: {jsonQuery: string; excludedTra
         return;
     }
     const {bulkActionID, onyxData} = buildBulkActionOnyxData(CONST.BULK_ACTION.EDIT_EXPENSES);
-    const {merchant, comment, category, reimbursable, billable} = changes;
     write(
         WRITE_COMMANDS.QUEUE_BULK_EDIT_EXPENSES,
         {
             jsonQuery: allMatchingQuery.jsonQuery,
             bulkActionID,
             excludedTransactionIDList: allMatchingQuery.excludedTransactionIDList.join(','),
-            changes: JSON.stringify({merchant, comment: comment === undefined ? undefined : getParsedComment(comment), category, reimbursable, billable}),
+            changes: getBulkEditChangesParam(changes),
         },
         onyxData,
     );
+}
+
+/** Queues an edit of the given fields on the expenses the user ticked. */
+function queueBulkEditSelectedExpenses(transactionIDs: string[], changes: BulkEditExpensesChanges) {
+    const {bulkActionID, onyxData} = buildBulkActionOnyxData(CONST.BULK_ACTION.EDIT_EXPENSES);
+    write(WRITE_COMMANDS.QUEUE_BULK_EDIT_EXPENSES, {transactionIDList: transactionIDs.join(','), bulkActionID, changes: getBulkEditChangesParam(changes)}, onyxData);
 }
 
 /**
@@ -3406,6 +3415,7 @@ export {
     queueBulkDeleteReports,
     queueBulkDeleteExpenses,
     queueBulkEditExpenses,
+    queueBulkEditSelectedExpenses,
     queueBulkMarkAsExported,
     updateAdvancedFilters,
     setSearchContext,
