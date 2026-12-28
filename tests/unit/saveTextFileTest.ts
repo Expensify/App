@@ -104,9 +104,22 @@ describe('saveTextFile', () => {
         // Then iOS opens the Save to Files screen instead of the share sheet, and the temporary file is removed
         expect(mockShareOpen).toHaveBeenCalledWith({
             url: 'file:///cache/onyx-state.txt',
-            failOnCancel: false,
             saveToFiles: true,
         });
+        expect(mockUnlink).toHaveBeenCalledWith('/cache/onyx-state.txt');
+    });
+
+    it('treats closing the Save to Files screen as a cancel, not a failed save', async () => {
+        // Given the user closes the Save to Files screen, which react-native-share reports as a rejection
+        mockWriteFile.mockResolvedValueOnce(undefined);
+        mockShareOpen.mockRejectedValueOnce(Object.assign(new Error('PICKER_WAS_CANCELLED'), {code: 'CANCELLED'}));
+        mockUnlink.mockResolvedValueOnce(undefined);
+
+        // When saving with sharing disabled
+        const save = saveTextFileNative({...options, shouldShare: false});
+
+        // Then the save finishes without an error, so the caller doesn't tell the user something went wrong, and the temporary file is removed
+        await expect(save).resolves.toBeUndefined();
         expect(mockUnlink).toHaveBeenCalledWith('/cache/onyx-state.txt');
     });
 
