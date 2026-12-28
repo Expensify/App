@@ -1454,8 +1454,16 @@ function resetNavigationState() {
 }
 
 /**
- * Put any logic that needs to run when we are signed out here. This can be triggered when the current tab or another tab signs out.
- * - Cancels pending network calls - any lingering requests are discarded to prevent unwanted storage writes
+ * Cancels pending network calls - any lingering requests are discarded to prevent unwanted storage writes
+ */
+function discardPendingRequests() {
+    HttpUtils.cancelPendingRequests();
+    clearPersistedRequests();
+}
+
+/**
+ * Put any logic that needs to run when the signed-in screens unmount here. This can be triggered when the current tab or another tab signs out,
+ * and also when the Update Required screen replaces them while the user is still signed in.
  * - Clears all current params of the Home route - the login page URL should not contain any parameter
  */
 function cleanupSession() {
@@ -1463,8 +1471,6 @@ function cleanupSession() {
     Timers.clearAll();
     Welcome.resetAllChecks();
     MainQueue.clear();
-    HttpUtils.cancelPendingRequests();
-    clearPersistedRequests();
     SessionUtils.resetDidUserLogInDuringSession();
     resetNavigationState();
     clearCache().then(() => {
@@ -2236,6 +2242,7 @@ export {
     signInWithShortLivedAuthToken,
     setIsAuthenticatingWithShortLivedToken,
     cleanupSession,
+    discardPendingRequests,
     signOut,
     revokeAllSessions,
     finishSigningOutOnAllDevices,

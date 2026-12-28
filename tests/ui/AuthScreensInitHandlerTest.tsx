@@ -15,7 +15,7 @@ import Pusher from '@libs/Pusher';
 import {didUserLogInDuringSession, isLoggingInAsNewUser} from '@libs/SessionUtils';
 
 import {openApp, openAppOnceOnline, reconnectApp} from '@userActions/App';
-import {signOutAndRedirectToSignIn} from '@userActions/Session';
+import {discardPendingRequests, signOutAndRedirectToSignIn} from '@userActions/Session';
 import {subscribeToUserEvents} from '@userActions/User';
 import {canDecideOnboarding, isWaitingForRequiredOpenApp, resetAppDataSync} from '@userActions/Welcome/AppDataSync';
 
@@ -111,6 +111,7 @@ jest.mock('@userActions/Report', () => ({
 jest.mock('@userActions/Session', () => ({
     signOutAndRedirectToSignIn: jest.fn(),
     cleanupSession: jest.fn(),
+    discardPendingRequests: jest.fn(),
     isDelegateSession: jest.fn(() => false),
 }));
 
@@ -308,6 +309,26 @@ describe('AuthScreensInitHandler', () => {
 
         expect(mockedPusherInit).not.toHaveBeenCalled();
         expect(mockedSubscribeToUserEvents).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        {isSignedOut: true, expectedCalls: 1},
+        {isSignedOut: false, expectedCalls: 0},
+    ])('discards pending requests on unmount only after a sign-out (isSignedOut: $isSignedOut)', async ({isSignedOut, expectedCalls}) => {
+        // Given the signed-in screens are mounted for a signed-in user
+        await Onyx.merge(ONYXKEYS.SESSION, {accountID: TEST_ACCOUNT_ID, email: 'test@test.com', authToken: 'authToken'});
+        const {unmount} = renderAuthScreensInitHandler();
+        await waitForBatchedUpdatesWithAct();
+
+        // When they unmount, either because the session is gone or because another screen, like Update Required, replaces them
+        if (isSignedOut) {
+            await Onyx.set(ONYXKEYS.SESSION, null);
+            await waitForBatchedUpdatesWithAct();
+        }
+        unmount();
+
+        // Then the requests are discarded only after a sign-out, because a user who is still signed in needs them sent later
+        expect(discardPendingRequests).toHaveBeenCalledTimes(expectedCalls);
     });
 
     it('signs out when logging in as a new user via a supportal transition', async () => {
