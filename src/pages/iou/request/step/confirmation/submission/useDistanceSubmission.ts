@@ -1,6 +1,7 @@
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useDelegateAccountID from '@hooks/useDelegateAccountID';
 import useLocalize from '@hooks/useLocalize';
+import useOneOnOneChatReportID from '@hooks/useOneOnOneChatReportID';
 import useOnyx from '@hooks/useOnyx';
 import useParticipantsPolicyTags from '@hooks/useParticipantsPolicyTags';
 import usePermissions from '@hooks/usePermissions';
@@ -123,12 +124,11 @@ function useDistanceSubmission({
 
     // The expense goes to the chat of `report` when that chat belongs to the participant, otherwise to the participant's workspace chat
     // or their 1:1 chat (the one getChatByParticipants finds). The report preview is looked up in that chat, so both chats' actions are read.
-    const [participantOneOnOneChatReportID] = useOnyx(ONYXKEYS.DERIVED.ONE_ON_ONE_CHAT_REPORT_IDS, {
-        selector: (chatReportIDs) =>
-            firstSelectedParticipant && !firstSelectedParticipant.isPolicyExpenseChat
-                ? chatReportIDs?.reportIDs?.[getParticipantsChatKey([firstSelectedParticipant.accountID ?? CONST.DEFAULT_NUMBER_ID, currentUserPersonalDetails.accountID])]
-                : undefined,
-    });
+    const participantOneOnOneChatReportID = useOneOnOneChatReportID(
+        firstSelectedParticipant && !firstSelectedParticipant.isPolicyExpenseChat
+            ? getParticipantsChatKey([firstSelectedParticipant.accountID ?? CONST.DEFAULT_NUMBER_ID, currentUserPersonalDetails.accountID])
+            : undefined,
+    );
     const participantChatReportID = firstSelectedParticipant?.isPolicyExpenseChat ? firstSelectedParticipantReportID : participantOneOnOneChatReportID;
     const [parentChatReportPreviewActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${currentChatReport?.reportID}`, {selector: reportPreviewActionsSelector});
     const [participantChatReportPreviewActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${participantChatReportID}`, {selector: reportPreviewActionsSelector});

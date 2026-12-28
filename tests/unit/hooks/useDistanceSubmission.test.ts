@@ -2,7 +2,6 @@ import {act, renderHook} from '@testing-library/react-native';
 
 import type {WriteReadyBarrier} from '@libs/API';
 import cleanupAndNavigateAfterExpenseCreate from '@libs/Navigation/helpers/cleanupAndNavigateAfterExpenseCreate';
-import {getParticipantsChatKey} from '@libs/ReportUtils';
 
 import useDistanceSubmission from '@pages/iou/request/step/confirmation/submission/useDistanceSubmission';
 import {resolveChatTargetForSubmitCleanup} from '@pages/iou/request/step/resolveChatTarget';
@@ -257,9 +256,14 @@ describe('useDistanceSubmission', () => {
         const commentAction = createMock<ReportAction>({reportActionID: 'commentAction', actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT});
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {...reportChatActions, commentAction});
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${oneOnOneChatReportID}`, {...oneOnOneChatActions, commentAction});
-        await Onyx.merge(ONYXKEYS.DERIVED.ONE_ON_ONE_CHAT_REPORT_IDS, {
-            reportIDs: {[getParticipantsChatKey([OTHER_USER_PARTICIPANT.accountID ?? CONST.DEFAULT_NUMBER_ID, CURRENT_USER_ACCOUNT_ID])]: oneOnOneChatReportID},
-            accountID: CURRENT_USER_ACCOUNT_ID,
+        await Onyx.merge(ONYXKEYS.SESSION, {accountID: CURRENT_USER_ACCOUNT_ID});
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${oneOnOneChatReportID}`, {
+            reportID: oneOnOneChatReportID,
+            type: CONST.REPORT.TYPE.CHAT,
+            participants: {
+                [CURRENT_USER_ACCOUNT_ID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS},
+                [OTHER_USER_PARTICIPANT.accountID ?? CONST.DEFAULT_NUMBER_ID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS},
+            },
         });
         const distanceTransaction = buildTransaction({iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE_MANUAL});
 
