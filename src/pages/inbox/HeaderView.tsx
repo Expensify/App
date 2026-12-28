@@ -460,7 +460,6 @@ function HeaderView({onNavigationMenuButtonClicked, reportID}: HeaderViewProps) 
         <>
             <View
                 style={styles.borderBottom}
-                dataSet={{dragArea: true}}
                 onTouchStart={isInLandscapeMode ? () => Keyboard.dismiss() : undefined}
             >
                 <View style={[titleRowStyle, topInsetHeaderStyle]}>

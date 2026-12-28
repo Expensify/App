@@ -118,6 +118,9 @@ export type {default as UpdateCampfireSyncReimbursedReportsParams} from './Updat
 export type {default as UpdateCampfireBillPaymentAccountParams} from './UpdateCampfireBillPaymentAccountParams';
 export type {default as UpdateCampfireSyncExpensifyCardSettlementsParams} from './UpdateCampfireSyncExpensifyCardSettlementsParams';
 export type {default as UpdateCampfireSettlementsAccountParams} from './UpdateCampfireSettlementsAccountParams';
+export type {default as UpdateCampfireSettlementStreamEnabledParams} from './UpdateCampfireSettlementStreamEnabledParams';
+export type {default as UpdateCampfireSettlementStreamBankAccountParams} from './UpdateCampfireSettlementStreamBankAccountParams';
+export type {default as UpdateCampfireSettlementStreamCardAccountParams} from './UpdateCampfireSettlementStreamCardAccountParams';
 export type {default as UpdateCampfireSyncTravelBillingSettlementsParams} from './UpdateCampfireSyncTravelBillingSettlementsParams';
 export type {default as UpdateCampfireTravelBillingSettlementsAccountParams} from './UpdateCampfireTravelBillingSettlementsAccountParams';
 export type {default as UpdateCampfireTravelBillingPayableAccountParams} from './UpdateCampfireTravelBillingPayableAccountParams';
@@ -316,6 +319,7 @@ export type {default as UpdateThemeParams} from './UpdateThemeParams';
 export type {default as UpdateUserAvatarParams} from './UpdateUserAvatarParams';
 export type {default as UpdateGroupChatAvatarParams} from './UpdateGroupChatAvatarParams';
 export type {default as UpdateRoomAvatarParams} from './UpdateRoomAvatarParams';
+export type {default as ResendFailedValidationAmountsParams} from './ResendFailedValidationAmountsParams';
 export type {default as ValidateBankAccountWithTransactionsParams} from './ValidateBankAccountWithTransactionsParams';
 export type {default as ValidateSecondaryLoginParams} from './ValidateSecondaryLoginParams';
 export type {default as ValidateTwoFactorAuthParams} from './ValidateTwoFactorAuthParams';
