@@ -1,6 +1,7 @@
 import {WRITE_COMMANDS} from '@libs/API/types';
 
 import {buildBulkActionOnyxData, clearBulkAction} from '@userActions/BulkAction';
+import {queueBulkPaySelectedReports} from '@userActions/Search';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -76,5 +77,27 @@ describe('BulkAction actions', () => {
         // Then the record has no payment type at all, so it looks the same as before bank payments existed
         expect(onyxData.optimisticData.at(0)?.value).not.toHaveProperty('paymentType');
         expect(onyxData.failureData.at(0)?.value).not.toHaveProperty('paymentType');
+    });
+
+    test('queueBulkPaySelectedReports sends every report and its amount in one request', async () => {
+        // Given two reports to be paid through a bank account
+        const amountsByReportID = Object.fromEntries([
+            ['1', 10000],
+            ['2', 5000],
+        ]);
+
+        // When they are queued
+        queueBulkPaySelectedReports(amountsByReportID, {paymentType: CONST.IOU.PAYMENT_TYPE.VBBA, bankAccountID: 999});
+        await waitForBatchedUpdates();
+
+        // Then one request lists both reports with the amount shown for each
+        TestHelper.expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.QUEUE_BULK_PAY_REPORTS, 1);
+        const body = TestHelper.getFetchMockCalls(WRITE_COMMANDS.QUEUE_BULK_PAY_REPORTS).at(0)?.[1]?.body;
+        expect(body instanceof FormData ? [body.get('reportIDList'), body.get('amountsByReportID'), body.get('paymentType'), body.get('bankAccountID')] : undefined).toEqual([
+            '1,2',
+            '{"1":10000,"2":5000}',
+            CONST.IOU.PAYMENT_TYPE.VBBA,
+            '999',
+        ]);
     });
 });

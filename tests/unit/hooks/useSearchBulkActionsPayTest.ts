@@ -16,16 +16,18 @@ import {payInvoice, payMoneyRequest} from '@libs/actions/IOU/PayMoneyRequest';
 import type * as PayMoneyRequestActions from '@libs/actions/IOU/PayMoneyRequest';
 import {openPaymentMethods} from '@libs/actions/PaymentMethods';
 import {moveIOUReportToPolicy} from '@libs/actions/Report';
-import {getLastPolicyPaymentMethod, getSearchPayOnyxData, queueBulkPayReports} from '@libs/actions/Search';
+import {getLastPolicyPaymentMethod, getSearchPayOnyxData, queueBulkPayReports, queueBulkPaySelectedReports} from '@libs/actions/Search';
 import type * as SearchActions from '@libs/actions/Search';
 import {getWiseQuote} from '@libs/actions/Wise';
 import Navigation from '@libs/Navigation/Navigation';
+import type * as NetworkState from '@libs/NetworkState';
 import {shouldRestrictUserBillableActions} from '@libs/SubscriptionUtils';
 import type * as SubscriptionUtilsModule from '@libs/SubscriptionUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {BankAccount} from '@src/types/onyx';
+import type {BankAccount, Report} from '@src/types/onyx';
+import type {PaymentMethodType} from '@src/types/onyx/OriginalMessage';
 
 import type {ValueOf} from 'type-fest';
 
@@ -74,6 +76,12 @@ jest.mock('@libs/actions/GlobalReimbursementsBulkPay', () => ({
     followGlobalReimbursementsBulkPay: jest.fn(),
 }));
 
+let mockIsNetworkOffline = false;
+jest.mock('@libs/NetworkState', () => ({
+    ...jest.requireActual<typeof NetworkState>('@libs/NetworkState'),
+    getIsOffline: () => mockIsNetworkOffline,
+}));
+
 // Only the leader tab sends the queued requests, so the tests choose which tab pays
 let mockIsClientTheLeader = true;
 jest.mock('@libs/ActiveClientManager', () => ({
@@ -99,6 +107,7 @@ jest.mock('@libs/actions/Search', () => {
         queueExportSearchItemsToCSV: jest.fn(),
         queueExportSearchWithTemplate: jest.fn(),
         queueBulkPayReports: jest.fn(),
+        queueBulkPaySelectedReports: jest.fn(),
         getSearchApproveOnyxData: jest.fn(() => ({})),
         getSearchPayOnyxData: jest.fn(() => ({})),
         bulkDeleteReports: jest.fn(),
@@ -363,6 +372,20 @@ function makeSelectedReport(overrides: Partial<SelectedReports> = {}): SelectedR
         canChangeApprover: false,
         canReject: false,
         ...overrides,
+    };
+}
+
+function makeBankAccount(bankAccountID: number, accountNumber: string, isGlobalReimbursementEnabled: boolean): BankAccount {
+    return {
+        accountData: {
+            bankAccountID,
+            accountNumber,
+            type: CONST.BANK_ACCOUNT.TYPE.BUSINESS,
+            state: CONST.BANK_ACCOUNT.STATE.OPEN,
+            additionalData: {currency: CONST.CURRENCY.USD, isGlobalReimbursementEnabled},
+        },
+        bankCountry: 'US',
+        bankCurrency: CONST.CURRENCY.USD,
     };
 }
 
@@ -982,20 +1005,6 @@ describe('useSearchBulkActions - bulk pay with reports that need global reimburs
     const BANK_ACCOUNT_ID = 99;
     const ENABLED_BANK_ACCOUNT_ID = 88;
     const OTHER_BANK_ACCOUNT_ID = 77;
-
-    function makeBankAccount(bankAccountID: number, accountNumber: string, isGlobalReimbursementEnabled: boolean): BankAccount {
-        return {
-            accountData: {
-                bankAccountID,
-                accountNumber,
-                type: CONST.BANK_ACCOUNT.TYPE.BUSINESS,
-                state: CONST.BANK_ACCOUNT.STATE.OPEN,
-                additionalData: {currency: CONST.CURRENCY.USD, isGlobalReimbursementEnabled},
-            },
-            bankCountry: 'US',
-            bankCurrency: CONST.CURRENCY.USD,
-        };
-    }
 
     async function seedPolicy(policyID: string, bankAccountID: number) {
         await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {id: policyID, role: CONST.POLICY.ROLE.ADMIN, achAccount: {bankAccountID}});
@@ -1738,7 +1747,7 @@ describe('useSearchBulkActions - bank pay with nothing owed', () => {
         });
 
         // Then both reports are marked as paid and nothing is skipped, since marking as paid works whatever is owed
-        await waitFor(() => expect(payMoneyRequest).toHaveBeenCalledTimes(2));
+        await waitFor(() => expect(queueBulkPaySelectedReports).toHaveBeenCalledWith({[OWED_REPORT_ID]: 10000, [NON_REIMBURSABLE_REPORT_ID]: 0}, undefined));
         expect(mockShowBankPaySkippedModal).not.toHaveBeenCalled();
     });
 
@@ -1808,5 +1817,151 @@ describe('useSearchBulkActions - Select all bank pay option', () => {
 
         // Then only Mark as paid is offered, so picking a wallet or workspace can't silently mark the reports as paid
         await waitFor(() => expect(jest.mocked(useBulkPayOptions).mock.calls.at(-1)?.at(0)?.onlyShowPayElsewhere).toBe(true));
+    });
+});
+
+describe('useSearchBulkActions - Pay for selected reports', () => {
+    const WORKSPACE_BANK_ACCOUNT_ID = 111;
+    const OTHER_WORKSPACE_BANK_ACCOUNT_ID = 222;
+    const PICKED_BANK_ACCOUNT_ID = 999;
+    const COPILOT_ACCOUNT_ID = 77;
+    const FIRST_REPORT_ID = '1';
+    const SECOND_REPORT_ID = '3';
+
+    beforeAll(() => {
+        Onyx.init({keys: ONYXKEYS});
+    });
+
+    beforeEach(async () => {
+        jest.clearAllMocks();
+        mockIsOffline = false;
+        mockIsNetworkOffline = false;
+        mockShouldEnableBulkPayOption = true;
+        mockShouldConfirmWiseQuote = false;
+        mockBulkPayButtonOptions = [{text: 'Pay with bank account', key: CONST.IOU.PAYMENT_TYPE.VBBA}];
+        mockAreAllMatchingItemsSelected = false;
+        mockExcludedTransactions = {};
+        mockCurrentSearchResults = undefined;
+        mockSelectedTransactions = {tx1: makeSelectedTransaction({reportID: FIRST_REPORT_ID}), tx3: makeSelectedTransaction({reportID: SECOND_REPORT_ID})};
+        mockSelectedReports = [makeSelectedReport({reportID: FIRST_REPORT_ID, chatReportID: '2'}), makeSelectedReport({reportID: SECOND_REPORT_ID, chatReportID: '4'})];
+        jest.mocked(getLastPolicyPaymentMethod).mockReturnValue(CONST.IOU.PAYMENT_TYPE.VBBA);
+
+        await Onyx.merge(ONYXKEYS.SESSION, {accountID: CURRENT_USER_ACCOUNT_ID, email: 'test@example.com'});
+        await Onyx.merge(ONYXKEYS.BANK_ACCOUNT_LIST, {
+            [WORKSPACE_BANK_ACCOUNT_ID]: makeBankAccount(WORKSPACE_BANK_ACCOUNT_ID, 'XXXXXX1234', false),
+            [OTHER_WORKSPACE_BANK_ACCOUNT_ID]: makeBankAccount(OTHER_WORKSPACE_BANK_ACCOUNT_ID, 'XXXXXX5678', false),
+        });
+        await seedPolicy('policy1', WORKSPACE_BANK_ACCOUNT_ID);
+        await seedReport(FIRST_REPORT_ID, {chatReportID: '2', total: -10000});
+        await seedReport(SECOND_REPORT_ID, {chatReportID: '4', total: -5000});
+    });
+
+    afterEach(async () => {
+        await Onyx.clear();
+    });
+
+    async function seedPolicy(policyID: string, bankAccountID: number) {
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {id: policyID, role: CONST.POLICY.ROLE.ADMIN, achAccount: {bankAccountID}});
+    }
+
+    async function seedReport(reportID: string, report: Partial<Report>) {
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {reportID, type: CONST.REPORT.TYPE.EXPENSE, policyID: 'policy1', nonReimbursableTotal: 0, ...report});
+    }
+
+    async function pay(paymentType: PaymentMethodType, bankAccountID?: number) {
+        const {result} = renderHook(() => useSearchBulkActions({queryJSON: expenseReportQueryJSON}), {wrapper: OnyxListItemProvider});
+        await waitFor(() => expect(getPayOptionFromResult(result.current.headerButtonsOptions)).toBeDefined());
+        await act(async () => {
+            result.current.confirmPayment(paymentType, {bankAccountID});
+        });
+        await waitFor(() => expect(mockClearSelectedTransactions).toHaveBeenCalledTimes(1));
+    }
+
+    it('pays several selected reports from the picked bank account in one request', async () => {
+        // Given two selected expense reports, when the user pays them from a bank account they pick
+        await pay(CONST.IOU.PAYMENT_TYPE.VBBA, PICKED_BANK_ACCOUNT_ID);
+
+        // Then one request carries both reports with the amount shown for each
+        expect(queueBulkPaySelectedReports).toHaveBeenCalledTimes(1);
+        expect(queueBulkPaySelectedReports).toHaveBeenCalledWith(
+            {[FIRST_REPORT_ID]: 10000, [SECOND_REPORT_ID]: 5000},
+            {paymentType: CONST.IOU.PAYMENT_TYPE.VBBA, bankAccountID: PICKED_BANK_ACCOUNT_ID},
+        );
+        expect(payMoneyRequest).not.toHaveBeenCalled();
+    });
+
+    it('leaves the bank account out when each report is paid from its workspace bank account', async () => {
+        // Given two selected reports of one workspace, when the user pays them without picking a bank account
+        await pay(CONST.IOU.PAYMENT_TYPE.VBBA);
+
+        // Then the backend pays each report from its workspace bank account
+        expect(queueBulkPaySelectedReports).toHaveBeenCalledWith({[FIRST_REPORT_ID]: 10000, [SECOND_REPORT_ID]: 5000}, {paymentType: CONST.IOU.PAYMENT_TYPE.VBBA, bankAccountID: undefined});
+        expect(payMoneyRequest).not.toHaveBeenCalled();
+    });
+
+    it('pays each report with its own request when one is paid from the bank account of another workspace', async () => {
+        // Given a second selected report on a workspace with another bank account
+        await seedPolicy('policy2', OTHER_WORKSPACE_BANK_ACCOUNT_ID);
+        await seedReport(SECOND_REPORT_ID, {policyID: 'policy2'});
+        mockSelectedReports = [makeSelectedReport({reportID: FIRST_REPORT_ID, chatReportID: '2'}), makeSelectedReport({reportID: SECOND_REPORT_ID, chatReportID: '4', policyID: 'policy2'})];
+
+        // When the user pays both without picking a bank account
+        await pay(CONST.IOU.PAYMENT_TYPE.VBBA);
+
+        // Then nothing is queued in bulk, because the backend would pay the second report from its own workspace bank account
+        expect(payMoneyRequest).toHaveBeenCalledTimes(2);
+        expect(queueBulkPaySelectedReports).not.toHaveBeenCalled();
+    });
+
+    it('pays a single selected report with its own request', async () => {
+        // Given one selected report
+        mockSelectedTransactions = {tx1: makeSelectedTransaction({reportID: FIRST_REPORT_ID})};
+        mockSelectedReports = [makeSelectedReport({reportID: FIRST_REPORT_ID, chatReportID: '2'})];
+
+        // When the user pays it
+        await pay(CONST.IOU.PAYMENT_TYPE.VBBA, PICKED_BANK_ACCOUNT_ID);
+
+        // Then it is paid right away, without the status modal of a bulk action
+        expect(payMoneyRequest).toHaveBeenCalledTimes(1);
+        expect(queueBulkPaySelectedReports).not.toHaveBeenCalled();
+    });
+
+    it('pays each report with its own request when an IOU report is selected', async () => {
+        // Given a selected expense report and a selected IOU report
+        await seedReport(SECOND_REPORT_ID, {type: CONST.REPORT.TYPE.IOU});
+
+        // When the user marks them as paid
+        await pay(CONST.IOU.PAYMENT_TYPE.ELSEWHERE);
+
+        // Then nothing is queued in bulk
+        expect(payMoneyRequest).toHaveBeenCalledTimes(2);
+        expect(queueBulkPaySelectedReports).not.toHaveBeenCalled();
+    });
+
+    it('pays each report with its own request when a copilot pays them', async () => {
+        // Given a copilot acting for the payer of two selected reports
+        await Onyx.merge(ONYXKEYS.ACCOUNT, {delegatedAccess: {delegate: 'copilot@example.com'}});
+        await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[COPILOT_ACCOUNT_ID]: {accountID: COPILOT_ACCOUNT_ID, login: 'copilot@example.com'}});
+
+        // When they mark them as paid
+        await pay(CONST.IOU.PAYMENT_TYPE.ELSEWHERE);
+
+        // Then nothing is queued in bulk, because each report's history has to say that the copilot paid it
+        expect(payMoneyRequest).toHaveBeenCalledTimes(2);
+        expect(payMoneyRequest).toHaveBeenCalledWith(expect.objectContaining({delegateAccountID: COPILOT_ACCOUNT_ID}));
+        expect(queueBulkPaySelectedReports).not.toHaveBeenCalled();
+    });
+
+    it('marks each report as paid with its own request when the user is offline', async () => {
+        // Given two selected reports and no connection
+        mockIsOffline = true;
+        mockIsNetworkOffline = true;
+
+        // When the user marks them as paid
+        await pay(CONST.IOU.PAYMENT_TYPE.ELSEWHERE);
+
+        // Then nothing is queued in bulk, because the status modal can't finish until the user is back online
+        expect(payMoneyRequest).toHaveBeenCalledTimes(2);
+        expect(queueBulkPaySelectedReports).not.toHaveBeenCalled();
     });
 });
