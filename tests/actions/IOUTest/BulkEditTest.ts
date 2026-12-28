@@ -2811,15 +2811,17 @@ describe('actions/IOU/BulkEdit', () => {
                 return getOptimisticExpenseMessages(writeSpy, callIndex).at(0)?.created;
             };
 
-            // Then for the whisper's target, the edit message comes right after the whispered expense
-            expect(editAsAndReadMessageCreated(RORY_ACCOUNT_ID, 0)).toBe('2099-01-01 12:05:00.001');
+            try {
+                // Then for the whisper's target, the edit message comes right after the whispered expense
+                expect(editAsAndReadMessageCreated(RORY_ACCOUNT_ID, 0)).toBe('2099-01-01 12:05:00.001');
 
-            // Then for anyone else, the edit message comes right after the comment, because the expense is whispered to someone else
-            expect(editAsAndReadMessageCreated(RORY_ACCOUNT_ID + 1, 1)).toBe('2099-01-01 12:00:00.001');
-
-            writeSpy.mockRestore();
-            canEditFieldSpy.mockRestore();
-            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${threadReportID}`, null);
+                // Then for anyone else, the edit message comes right after the comment, because the expense is whispered to someone else
+                expect(editAsAndReadMessageCreated(RORY_ACCOUNT_ID + 1, 1)).toBe('2099-01-01 12:00:00.001');
+            } finally {
+                writeSpy.mockRestore();
+                canEditFieldSpy.mockRestore();
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${threadReportID}`, null);
+            }
         });
 
         it('resolves each expense thread from its first IOU action when several expenses share a report', () => {
