@@ -59,6 +59,7 @@ import {
     isHiddenForCurrentUser,
     isMoneyRequestReport as isMoneyRequestReportReportUtils,
     isPolicyExpenseChat as isPolicyExpenseChatReportUtil,
+    isReportWaitingOnBankAccount,
     isSelfDM,
     prepareOnboardingOnyxData,
     shouldCreateNewMoneyRequestReport as shouldCreateNewMoneyRequestReportReportUtils,
@@ -132,7 +133,7 @@ import type {
 } from './types/TrackedExpenseParams';
 
 import {deleteMoneyRequest, getCleanUpTransactionThreadReportOnyxData, getNavigationUrlOnMoneyRequestDelete} from './DeleteMoneyRequest';
-import {getAllReports, getAllTransactionDrafts, getAllTransactions, getAllTransactionViolations} from './index';
+import {getAllReportNameValuePairs, getAllReports, getAllTransactionDrafts, getAllTransactions, getAllTransactionViolations} from './index';
 import {
     buildMinimalTransactionForFormula,
     getMoneyRequestInformation,
@@ -1132,6 +1133,7 @@ function getTrackExpenseInformation(params: GetTrackExpenseInformationParams): T
             isScanRequest,
             isASAPSubmitBetaEnabled,
             rules,
+            isReportWaitingOnBankAccount(getAllReportNameValuePairs()?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${chatReport.iouReportID}`]),
             action,
             !!moneyRequestReportID,
         );

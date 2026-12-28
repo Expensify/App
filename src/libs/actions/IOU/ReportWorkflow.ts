@@ -63,6 +63,7 @@ import Onyx from 'react-native-onyx';
 
 import type AdditionalPayOnyxData from './types/AdditionalPayOnyxData';
 
+import {getAllReportNameValuePairs} from '.';
 import {getReportFromHoldRequestsOnyxData} from './Hold';
 import mergeAdditionalPayOnyxData from './mergeAdditionalPayOnyxData';
 
@@ -314,6 +315,7 @@ function approveMoneyRequest(params: ApproveMoneyRequestFunctionParams) {
                     allTransactionViolations,
                     undefined,
                     isChatReportArchived,
+                    getAllReportNameValuePairs(),
                 ),
             },
         });

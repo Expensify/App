@@ -35,6 +35,7 @@ import usePermissions from './usePermissions';
 import {useGetPersonalDetailsByLogin} from './usePersonalDetailByLogin';
 import {usePersonalDetailsByIDs} from './usePersonalDetails';
 import useReportIsArchived from './useReportIsArchived';
+import useReportIsWaitingOnBankAccount from './useReportIsWaitingOnBankAccount';
 
 type UseBulkDuplicateActionParams = {
     selectedTransactionsKeys: string[];
@@ -80,6 +81,7 @@ function useBulkDuplicateAction({
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     const isSourceReportArchived = useReportIsArchived(sourceReport?.reportID);
     const isSourceChatReportArchived = useReportIsArchived(sourceChatReport?.reportID);
+    const isSourceChatIOUReportWaitingOnBankAccount = useReportIsWaitingOnBankAccount(sourceChatReport?.iouReportID);
 
     // Duplicate target: the source report when every copy comes from it and it can accept them, otherwise the default workspace chat
     const areAllSelectedTransactionsOnSourceReport =
@@ -96,6 +98,7 @@ function useBulkDuplicateAction({
             isChatReportArchived: isSourceChatReportArchived,
             isASAPSubmitBetaEnabled,
             rules,
+            isWaitingOnBankAccount: isSourceChatIOUReportWaitingOnBankAccount,
         });
     const [activePolicyExpenseChat] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {selector: policyExpenseChatSelector(accountID, defaultExpensePolicy?.id)});
     const duplicateTargetPolicy = canDuplicateIntoSourceReport ? sourcePolicy : defaultExpensePolicy;

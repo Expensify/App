@@ -44,6 +44,7 @@ import {
     isOneTransactionReport,
     isPolicyExpenseChat as isPolicyExpenseChatReportUtil,
     isReportTotalPending,
+    isReportWaitingOnBankAccount,
     isSelfDM,
     shouldCreateNewMoneyRequestReport as shouldCreateNewMoneyRequestReportReportUtils,
     updateReportPreview,
@@ -1526,7 +1527,16 @@ function getMoneyRequestInformation(moneyRequestInformation: MoneyRequestInforma
 
     const shouldCreateNewMoneyRequestReport = isSplitExpense
         ? false
-        : shouldCreateNewMoneyRequestReportReportUtils(iouReport, chatReport, isScanRequest, isASAPSubmitBetaEnabled, rules, action, !!moneyRequestReportID);
+        : shouldCreateNewMoneyRequestReportReportUtils(
+              iouReport,
+              chatReport,
+              isScanRequest,
+              isASAPSubmitBetaEnabled,
+              rules,
+              isReportWaitingOnBankAccount(getAllReportNameValuePairs()?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${chatReport.iouReportID}`]),
+              action,
+              !!moneyRequestReportID,
+          );
     // Read from Onyx rather than using iouReport, which can be the previous batch item's in-memory report that Onyx doesn't have yet
     const previousIOUReport = shouldCreateNewMoneyRequestReport ? undefined : allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${iouReport?.reportID}`];
 

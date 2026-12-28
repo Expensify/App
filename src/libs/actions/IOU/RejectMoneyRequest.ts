@@ -50,7 +50,7 @@ import Onyx from 'react-native-onyx';
 
 import type AdditionalPayOnyxData from './types/AdditionalPayOnyxData';
 
-import {getAllTransactionViolations} from '.';
+import {getAllReportNameValuePairs, getAllTransactionViolations} from '.';
 import mergeAdditionalPayOnyxData from './mergeAdditionalPayOnyxData';
 
 type RejectMoneyRequestData = {
@@ -827,6 +827,7 @@ function prepareRejectMoneyRequestData({
             allTransactionViolations,
             undefined,
             isChatReportArchived,
+            getAllReportNameValuePairs(),
         );
 
         if (policyExpenseChat.hasOutstandingChildRequest !== shouldHaveOutstandingChildRequest) {

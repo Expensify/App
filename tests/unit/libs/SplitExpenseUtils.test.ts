@@ -457,9 +457,14 @@ describe('isSplitExpenseFrozen', () => {
         expect(isSplitExpenseFrozen(report)).toBe(true);
     });
 
-    it('returns false when waiting on payee bank account, not otherwise approved/closed', () => {
-        // isSettled's exclusion; stateNum stays SUBMITTED so isReportApproved/isClosedReport don't mask it.
-        const report = makeReport({stateNum: CONST.REPORT.STATE_NUM.SUBMITTED, statusNum: CONST.REPORT.STATUS_NUM.APPROVED, isWaitingOnBankAccount: true});
-        expect(isSplitExpenseFrozen(report)).toBe(false);
+    it('returns false for a submitted report whose status is approved but not reimbursed', () => {
+        // Given a report whose payment is not settled yet, such as one waiting on the payee's bank account. stateNum stays SUBMITTED so isReportApproved/isClosedReport don't mask it.
+        const report = makeReport({stateNum: CONST.REPORT.STATE_NUM.SUBMITTED, statusNum: CONST.REPORT.STATUS_NUM.APPROVED});
+
+        // When checking whether its splits are frozen
+        const isFrozen = isSplitExpenseFrozen(report);
+
+        // Then they can still be edited, because the report is not settled
+        expect(isFrozen).toBe(false);
     });
 });
