@@ -147,7 +147,6 @@ function FeatureTrainingModal({
                     }
                     closeModal();
                 }}
-                onClose={closeModal}
                 width={width}
             >
                 {children}

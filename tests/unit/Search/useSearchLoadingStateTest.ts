@@ -22,6 +22,15 @@ jest.mock('@components/Search/SearchContext', () => ({
     useSearchResultsContext: () => ({shouldUseLiveData: false}),
 }));
 
+const mockIsBetaEnabledOrUnknown = jest.fn<boolean | undefined, [string]>(() => false);
+jest.mock('@hooks/usePermissions', () => ({
+    __esModule: true,
+    default: () => ({
+        isBetaEnabled: (beta: string) => mockIsBetaEnabledOrUnknown(beta) === true,
+        isBetaEnabledOrUnknown: (beta: string) => mockIsBetaEnabledOrUnknown(beta),
+    }),
+}));
+
 const queryJSON = buildSearchQueryJSON(`type:${CONST.SEARCH.DATA_TYPES.EXPENSE}`);
 
 const buildErroredSnapshot = (responseJsonCode: number | null) =>
@@ -82,5 +91,29 @@ describe('useSearchLoadingState', () => {
 
         // Then it drops the skeleton so Search can render the results
         expect(result.current).toBe(false);
+    });
+
+    it('drops the skeleton for type:bill when the newDotBillPay beta is off', () => {
+        // Given a type:bill search opened by a user without the newDotBillPay beta and no snapshot
+        mockIsBetaEnabledOrUnknown.mockReturnValue(false);
+        const billQueryJSON = buildSearchQueryJSON(`type:${CONST.SEARCH.DATA_TYPES.BILL}`);
+
+        // When the page decides whether to show its skeleton
+        const {result} = renderHook(() => useSearchLoadingState(billQueryJSON, undefined));
+
+        // Then it drops the skeleton so Search renders the invalid query error right away
+        expect(result.current).toBe(false);
+    });
+
+    it('keeps the skeleton for type:bill while betas have not loaded yet', () => {
+        // Given a type:bill search opened before betas finish loading
+        mockIsBetaEnabledOrUnknown.mockReturnValue(undefined);
+        const billQueryJSON = buildSearchQueryJSON(`type:${CONST.SEARCH.DATA_TYPES.BILL}`);
+
+        // When the page decides whether to show its skeleton
+        const {result} = renderHook(() => useSearchLoadingState(billQueryJSON, undefined));
+
+        // Then it keeps the skeleton so Search neither flashes an error nor queries Auth before betas arrive
+        expect(result.current).toBe(true);
     });
 });
