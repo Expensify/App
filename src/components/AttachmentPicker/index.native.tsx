@@ -14,7 +14,6 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import {cleanFileName, isLabelledDng, showCameraPermissionsAlert} from '@libs/fileDownload/FileUtils';
 import processPickedAssetsSequentially from '@libs/fileDownload/processPickedAssets';
 import fileURIToPath from '@libs/fileURIToPath';
-import getPlatform from '@libs/getPlatform';
 import ReceiptStorage from '@libs/ReceiptStorage';
 import {getPickerCaptureSource, logReceiptAdoptFailed} from '@libs/telemetry/ReceiptObservability';
 
@@ -42,9 +41,6 @@ import type {CapturedPhoto} from './AttachmentCamera';
 import type AttachmentPickerProps from './types';
 
 import AttachmentCamera from './AttachmentCamera';
-
-/** Gives the popover a frame to finish dismissing on iOS. Launching immediately would close the gallery/camera along with it. */
-const MODAL_DISMISS_DELAY_MS = 200;
 
 const EXTENSION_TO_NATIVE_TYPE: Record<string, string> = {
     pdf: String(types.pdf),
@@ -223,22 +219,18 @@ function AttachmentPicker({
     const [isAttachmentCameraVisible, setIsAttachmentCameraVisible] = useState(false);
 
     const completeAttachmentSelection = useRef<(data: FileObject[]) => void>(() => {});
-    const onModalHide = useRef<(() => void) | undefined>(undefined);
+    const pickerRequest = useRef<Item | 'active' | null>(null);
     const onCanceled = useRef<() => void>(() => {});
     const onClosed = useRef<() => void>(() => {});
     const popoverRef = useRef(null);
     const modalDismissTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-    const androidDocumentRequest = useRef<'pending' | 'active' | null>(null);
 
     useEffect(() => {
         return () => {
-            if (androidDocumentRequest.current === 'pending') {
-                delete onModalHide.current;
+            pickerRequest.current = null;
+            if (modalDismissTimeoutRef.current !== null) {
+                clearTimeout(modalDismissTimeoutRef.current);
             }
-            if (!modalDismissTimeoutRef.current) {
-                return;
-            }
-            clearTimeout(modalDismissTimeoutRef.current);
         };
     }, []);
 
@@ -507,10 +499,6 @@ function AttachmentPicker({
     const handleCameraCapture = useCallback(
         (photos: CapturedPhoto[]) => {
             setIsAttachmentCameraVisible(false);
-            if (modalDismissTimeoutRef.current) {
-                clearTimeout(modalDismissTimeoutRef.current);
-                modalDismissTimeoutRef.current = null;
-            }
             const assets: Asset[] = photos.map((photo) => ({
                 uri: photo.uri,
                 fileName: photo.fileName,
@@ -519,8 +507,8 @@ function AttachmentPicker({
                 height: photo.height,
             }));
             Promise.resolve(pickAttachment(assets)).finally(() => {
+                pickerRequest.current = null;
                 onClosed.current();
-                delete onModalHide.current;
             });
         },
         [pickAttachment],
@@ -528,20 +516,16 @@ function AttachmentPicker({
 
     const handleCameraClose = useCallback(() => {
         setIsAttachmentCameraVisible(false);
-        if (modalDismissTimeoutRef.current) {
-            clearTimeout(modalDismissTimeoutRef.current);
-            modalDismissTimeoutRef.current = null;
-        }
+        pickerRequest.current = null;
         onCanceled.current();
         onClosed.current();
-        delete onModalHide.current;
     }, []);
 
     /**
      * Opens the attachment modal, or directly launches the document picker when shouldSkipAttachmentTypeModal is true.
      */
     const open = (onPickedHandler: (files: FileObject[]) => void, onCanceledHandler: () => void = () => {}, onClosedHandler: () => void = () => {}) => {
-        if (androidDocumentRequest.current) {
+        if (pickerRequest.current) {
             return;
         }
         completeAttachmentSelection.current = onPickedHandler;
@@ -567,81 +551,47 @@ function AttachmentPicker({
         setIsVisible(true);
     };
 
-    /**
-     * Setup native attachment selection to start after this popover closes
-     *
-     * @param {Object} item - an item from this.menuItemData
-     * @param {Function} item.pickAttachment
-     */
-    const selectItem = useCallback(
-        (item: Item) => {
-            if (androidDocumentRequest.current) {
-                return;
-            }
-            if (modalDismissTimeoutRef.current) {
-                clearTimeout(modalDismissTimeoutRef.current);
-                modalDismissTimeoutRef.current = null;
-            }
+    const selectItem = (item: Item) => {
+        if (pickerRequest.current) {
+            return;
+        }
+        pickerRequest.current = item;
+        close();
+    };
 
-            /* Presenting a second modal while the first is still dismissing fails silently on iOS, so
-             * defer the camera launch to onModalHide. onPress items report completion themselves and
-             * skip the promise-based pickAttachment chain below. */
+    const handleMenuHide = () => {
+        const item = pickerRequest.current;
+        if (!item || item === 'active' || modalDismissTimeoutRef.current !== null) {
+            return;
+        }
+
+        // On iOS this callback follows native dismissal. Keep the launch cancellable through the current turn for Back and unmount.
+        modalDismissTimeoutRef.current = setTimeout(() => {
+            modalDismissTimeoutRef.current = null;
+            pickerRequest.current = 'active';
             if ('onPress' in item) {
-                onModalHide.current = () => {
-                    modalDismissTimeoutRef.current = setTimeout(() => {
-                        modalDismissTimeoutRef.current = null;
-                        item.onPress();
-                        delete onModalHide.current;
-                    }, MODAL_DISMISS_DELAY_MS);
-                };
-                close();
+                item.onPress();
                 return;
             }
 
-            // Android can launch the document activity after dismissal. Showing the loader earlier covers the chat behind the open menu.
-            const isAndroidDocument = getPlatform() === CONST.PLATFORM.ANDROID && item.pickAttachment === showDocumentPicker;
-            if (isAndroidDocument) {
-                androidDocumentRequest.current = 'pending';
-            } else {
-                onOpenPicker?.();
-            }
-            onModalHide.current = () => {
-                if (isAndroidDocument) {
-                    delete onModalHide.current;
-                }
-                modalDismissTimeoutRef.current = setTimeout(
-                    () => {
-                        modalDismissTimeoutRef.current = null;
-                        if (isAndroidDocument) {
-                            androidDocumentRequest.current = 'active';
-                            onOpenPicker?.();
-                        }
-                        item.pickAttachment()
-                            .catch((error: Error) => {
-                                if (JSON.stringify(error).includes('OPERATION_CANCELED')) {
-                                    return;
-                                }
+            onOpenPicker?.();
+            item.pickAttachment()
+                .catch((error: Error) => {
+                    if (JSON.stringify(error).includes('OPERATION_CANCELED')) {
+                        return;
+                    }
 
-                                showGeneralAlert(error.message);
-                                throw error;
-                            })
-                            .then((result) => pickAttachment(result))
-                            .catch(console.error)
-                            .finally(() => {
-                                if (isAndroidDocument) {
-                                    androidDocumentRequest.current = null;
-                                }
-                                onClosed.current();
-                                delete onModalHide.current;
-                            });
-                    },
-                    isAndroidDocument ? 0 : MODAL_DISMISS_DELAY_MS,
-                );
-            };
-            close();
-        },
-        [onOpenPicker, pickAttachment, showDocumentPicker, showGeneralAlert],
-    );
+                    showGeneralAlert(error.message);
+                    throw error;
+                })
+                .then((result) => pickAttachment(result))
+                .catch(console.error)
+                .finally(() => {
+                    pickerRequest.current = null;
+                    onClosed.current();
+                });
+        }, 0);
+    };
 
     useKeyboardShortcut(
         CONST.KEYBOARD_SHORTCUTS.ENTER,
@@ -672,14 +622,11 @@ function AttachmentPicker({
         <>
             <Popover
                 onClose={() => {
-                    if (androidDocumentRequest.current === 'active') {
+                    if (pickerRequest.current === 'active') {
                         return;
                     }
-                    if (androidDocumentRequest.current === 'pending') {
-                        androidDocumentRequest.current = null;
-                        delete onModalHide.current;
-                    }
-                    if (modalDismissTimeoutRef.current) {
+                    pickerRequest.current = null;
+                    if (modalDismissTimeoutRef.current !== null) {
                         clearTimeout(modalDismissTimeoutRef.current);
                         modalDismissTimeoutRef.current = null;
                     }
@@ -688,7 +635,7 @@ function AttachmentPicker({
                 }}
                 isVisible={isVisible}
                 anchorRef={popoverRef}
-                onModalHide={() => onModalHide.current?.()}
+                onModalHide={handleMenuHide}
                 enableEdgeToEdgeBottomSafeAreaPadding
             >
                 <View style={[!shouldUseNarrowLayout && styles.createMenuContainer, bottomSafeAreaPaddingStyle]}>

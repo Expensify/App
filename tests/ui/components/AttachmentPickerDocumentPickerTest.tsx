@@ -178,55 +178,71 @@ describe('AttachmentPicker document picker DNG transcoding', () => {
         const popover = screen.UNSAFE_getByType(Popover);
         expect(popover.props.isVisible).toBe(false);
         expect(popover.props.animationOutTiming).toBeUndefined();
-        expect(onOpenPicker).toHaveBeenCalledTimes(platform === CONST.PLATFORM.ANDROID ? 0 : 1);
+        expect(onOpenPicker).not.toHaveBeenCalled();
         jest.advanceTimersByTime(200);
         expect(mockPick).not.toHaveBeenCalled();
         fireEvent(popover, 'modalHide');
 
-        // Then Android can open the system activity on the next turn. Only iOS needs extra time to dismiss its modal.
+        // Then both platforms can launch on the next turn without waiting another 200 ms.
         await act(async () => {
             jest.advanceTimersByTime(0);
         });
-        if (platform === CONST.PLATFORM.IOS) {
-            expect(mockPick).not.toHaveBeenCalled();
-            await act(async () => {
-                jest.advanceTimersByTime(200);
-            });
-        }
         expect(onOpenPicker).toHaveBeenCalledTimes(1);
         expect(mockPick).toHaveBeenCalledTimes(1);
         await waitFor(() => expect(onClosed).toHaveBeenCalledTimes(1));
         expect(onPicked).toHaveBeenCalledWith([expect.objectContaining({name: PDF_DOCUMENT.name})]);
     });
 
-    it.each(['attachmentPicker.chooseFromGallery', 'attachmentPicker.takePhoto'] as const)('keeps the normal Android dismissal for %s', async (option) => {
+    it.each([
+        [CONST.PLATFORM.ANDROID, 'attachmentPicker.chooseFromGallery'],
+        [CONST.PLATFORM.ANDROID, 'attachmentPicker.takePhoto'],
+        [CONST.PLATFORM.IOS, 'attachmentPicker.chooseFromGallery'],
+        [CONST.PLATFORM.IOS, 'attachmentPicker.takePhoto'],
+    ] as const)('waits for dismissal on %s before opening %s', async (platform, option) => {
         // Given the other two sources still need the normal menu transition.
-        jest.mocked(getPlatform).mockReturnValue(CONST.PLATFORM.ANDROID);
+        jest.mocked(getPlatform).mockReturnValue(platform);
         jest.useFakeTimers();
-        renderPicker(false);
+        const {onCanceled, onClosed, onOpenPicker} = renderPicker(false);
+        if (option === 'attachmentPicker.chooseFromGallery') {
+            jest.mocked(launchImageLibrary).mockImplementationOnce((options, callback) => {
+                callback?.({didCancel: true});
+                return Promise.resolve({didCancel: true});
+            });
+        }
         fireEvent.press(screen.getByRole('button', {name: 'Open picker'}), {nativeEvent: {}});
 
-        // When the menu closes, neither source should launch during the existing delay.
+        // When the menu is still dismissing, elapsed time alone must never launch the picker.
         fireEvent.press(screen.getByRole('button', {name: translateLocal(option)}), {nativeEvent: {}});
         const popover = screen.UNSAFE_getByType(Popover);
         expect(popover.props.animationOutTiming).toBeUndefined();
-        fireEvent(popover, 'modalHide');
-        jest.advanceTimersByTime(199);
+        jest.advanceTimersByTime(200);
+        expect(onOpenPicker).not.toHaveBeenCalled();
         expect(launchImageLibrary).not.toHaveBeenCalled();
         expect(screen.UNSAFE_queryByType(AttachmentCamera)).toBeNull();
 
-        // Then only the requested source opens after the full delay.
+        // Then only the requested source opens on the next turn, even if dismissal is reported twice.
+        fireEvent(popover, 'modalHide');
+        fireEvent(popover, 'modalHide');
         await act(async () => {
-            jest.advanceTimersByTime(1);
+            jest.advanceTimersByTime(0);
         });
         expect(mockPick).not.toHaveBeenCalled();
         if (option === 'attachmentPicker.takePhoto') {
-            expect(screen.UNSAFE_getByType(AttachmentCamera).props.isVisible).toBe(true);
+            const camera = screen.UNSAFE_getByType(AttachmentCamera);
+            expect(camera.props.isVisible).toBe(true);
             expect(launchImageLibrary).not.toHaveBeenCalled();
+            fireEvent(camera, 'close');
+            fireEvent(camera, 'modalHide');
         } else {
             expect(launchImageLibrary).toHaveBeenCalledTimes(1);
             expect(screen.UNSAFE_queryByType(AttachmentCamera)).toBeNull();
         }
+
+        // Cancellation must release the request so the next attachment can be selected.
+        expect(onCanceled).toHaveBeenCalledTimes(1);
+        expect(onClosed).toHaveBeenCalledTimes(1);
+        fireEvent.press(screen.getByRole('button', {name: 'Open picker'}), {nativeEvent: {}});
+        expect(screen.getByRole('button', {name: translateLocal(option)})).toBeTruthy();
     });
 
     it.each([false, true])('cancels Android Choose file on Back with dismissal complete: %s', (hasHidden) => {
