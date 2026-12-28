@@ -8503,6 +8503,12 @@ Het Control-abonnement begint bij $9 per actieve deelnemer per maand.`,
                 title: 'Nieuwe rollen beschikbaar',
                 subtitle: '<label-text>Geef leden precies de toegang die ze nodig hebben met de nieuwe rollen <strong>Alleen goedkeuren</strong> en <strong>Gast</strong>.</label-text>',
             },
+            submitAndRemovePrompt: ({memberName, expensesLink}: {memberName: string; expensesLink: string}) => ({
+                one: `${memberName} heeft <a href="${expensesLink}">niet-ingediende uitgaven met de Expensify Kaart</a>, dus we konden hen niet verwijderen. We dienen eerst die uitgaven in en verwijderen daarna ${memberName}.`,
+                other: (count: number) =>
+                    `<a href="${expensesLink}">${count} leden</a> hebben niet-ingediende uitgaven van de Expensify Kaart, dus we konden ze niet verwijderen. We dienen die uitgaven eerst in en verwijderen ze daarna.`,
+            }),
+            submitAndRemove: 'Indienen en verwijderen',
         },
         card: {
             getStartedIssuing: 'Begin met het uitgeven van je eerste virtuele of fysieke kaart.',

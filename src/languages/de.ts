@@ -8580,6 +8580,12 @@ Der Control-Tarif beginnt bei 9 $ pro aktivem Mitglied und Monat.`,
                 subtitle:
                     '<label-text>Geben Sie Mitgliedern genau den Zugriff, den sie benötigen – mit den neuen Rollen <strong>Nur genehmigen</strong> und <strong>Gast</strong>.</label-text>',
             },
+            submitAndRemovePrompt: ({memberName, expensesLink}: {memberName: string; expensesLink: string}) => ({
+                one: `${memberName} hat <a href="${expensesLink}">nicht eingereichte Expensify Karte-Ausgaben</a>, daher konnten wir sie nicht entfernen. Wir reichen diese Ausgaben zuerst ein und entfernen dann ${memberName}.`,
+                other: (count: number) =>
+                    `<a href="${expensesLink}">${count} Mitglieder</a> haben nicht eingereichte Ausgaben mit der Expensify Karte, daher konnten wir sie nicht entfernen. Wir reichen diese Ausgaben zuerst ein und entfernen sie danach.`,
+            }),
+            submitAndRemove: 'Senden und entfernen',
         },
         card: {
             getStartedIssuing: 'Beginne, indem du deine erste virtuelle oder physische Karte ausstellst.',

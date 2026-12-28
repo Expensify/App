@@ -8594,6 +8594,12 @@ Le forfait Control commence à 9 $ par Membre actif et par mois.`,
                 subtitle:
                     '<label-text>Donnez aux membres uniquement l’accès dont ils ont besoin grâce aux nouveaux rôles <strong>Approbation uniquement</strong> et <strong>Invité</strong>.</label-text>',
             },
+            submitAndRemovePrompt: ({memberName, expensesLink}: {memberName: string; expensesLink: string}) => ({
+                one: `${memberName} a des <a href="${expensesLink}">dépenses de Carte Expensify non soumises</a>, nous n’avons donc pas pu le supprimer. Nous soumettrons d’abord ces dépenses, puis nous supprimerons ${memberName}.`,
+                other: (count: number) =>
+                    `<a href="${expensesLink}">${count} membres</a> ont des dépenses Carte Expensify non soumises, nous n’avons donc pas pu les supprimer. Nous soumettrons d’abord ces dépenses, puis nous les supprimerons.`,
+            }),
+            submitAndRemove: 'Soumettre et supprimer',
         },
         card: {
             getStartedIssuing: 'Commencez par émettre votre première carte virtuelle ou physique.',

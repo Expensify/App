@@ -8680,6 +8680,12 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
                 subtitle:
                     '<label-text>Δώστε στα μέλη ακριβώς το επίπεδο πρόσβασης που χρειάζονται με τους νέους ρόλους <strong>μόνο έγκρισης</strong> και <strong>επισκέπτη</strong>.</label-text>',
             },
+            submitAndRemovePrompt: ({memberName, expensesLink}: {memberName: string; expensesLink: string}) => ({
+                one: `Ο/Η ${memberName} έχει <a href="${expensesLink}">μη υποβληθείσες δαπάνες με την Κάρτα Expensify</a>, οπότε δεν μπορέσαμε να τον/την αφαιρέσουμε. Θα υποβάλουμε πρώτα αυτές τις δαπάνες και μετά θα αφαιρέσουμε τον/την ${memberName}.`,
+                other: (count: number) =>
+                    `<a href="${expensesLink}">${count} μέλη</a> έχουν μη υποβληθέντα έξοδα με την Κάρτα Expensify, οπότε δεν μπορέσαμε να τα αφαιρέσουμε. Θα υποβάλουμε πρώτα αυτά τα έξοδα και μετά θα τα αφαιρέσουμε.`,
+            }),
+            submitAndRemove: 'Υποβολή και κατάργηση',
         },
         card: {
             getStartedIssuing: 'Ξεκινήστε εκδίδοντας την πρώτη σας εικονική ή φυσική κάρτα.',

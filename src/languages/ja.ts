@@ -8404,6 +8404,12 @@ Control プランは、アクティブメンバー1人あたり月額 $9 から�
                 title: '新しいロールが利用可能です',
                 subtitle: '<label-text>新しく追加された<strong>承認のみ</strong>ロールと<strong>ゲスト</strong>ロールで、メンバーに必要なアクセス権だけを付与できます。</label-text>',
             },
+            submitAndRemovePrompt: ({memberName, expensesLink}: {memberName: string; expensesLink: string}) => ({
+                one: `${memberName} には<a href="${expensesLink}">未提出の Expensify カード経費</a>があるため、メンバーを削除できませんでした。先にその経費を提出してから、${memberName} を削除します。`,
+                other: (count: number) =>
+                    `<a href="${expensesLink}">未提出の Expensify カード経費があるメンバー：${count}名</a>がいるため、これらのメンバーを削除できませんでした。先にその経費を提出してから、メンバーを削除します。`,
+            }),
+            submitAndRemove: '送信して削除',
         },
         card: {
             getStartedIssuing: 'まずは最初のバーチャルカードまたは物理カードを発行しましょう。',
