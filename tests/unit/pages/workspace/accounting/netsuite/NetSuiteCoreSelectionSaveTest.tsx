@@ -3,9 +3,10 @@ import {act} from '@testing-library/react-native';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
 
 import CONST from '@src/CONST';
+import type {Policy} from '@src/types/onyx';
 
 import createMock from '../../../../../utils/createMock';
-import {actions, Navigation, useConfirmModal, getScreen, open, select, save, verifyPages} from '../../../../../utils/NetSuiteSelectionSaveTestUtils';
+import {actions, Navigation, useConfirmModal, policy, getScreen, open, select, save, verifyPages} from '../../../../../utils/NetSuiteSelectionSaveTestUtils';
 
 describe('NetSuite core settings Save', () => {
     const showConfirmModal = jest.fn();
@@ -29,6 +30,28 @@ describe('NetSuite core settings Save', () => {
         ['advanced/DynamicNetSuiteAccountingMethodPage', actions.updateNetSuiteAccountingMethod],
         ['export/DynamicNetSuiteExportExpensesVendorSelectPage', actions.updateNetSuiteDefaultVendor],
     ]);
+    it('selects the subsidiary with the saved ID and disables Save when the saved name differs from the list', () => {
+        // Given: the saved subsidiary ID is in the list, but the saved name differs from the name in the list.
+        const netsuite = policy.connections?.netsuite;
+        const renamedPolicy = createMock<Policy>({
+            ...policy,
+            connections: {
+                netsuite: {
+                    ...netsuite,
+                    options: {...netsuite?.options, config: {...netsuite?.options?.config, subsidiary: 'Old name', subsidiaryID: '2'}},
+                },
+            },
+        });
+        // When: the subsidiary selector opens.
+        open('NetSuiteSubsidiarySelector', renamedPolicy);
+        // Then: only the row with the saved ID is selected and Save is disabled.
+        expect(
+            getScreen()
+                .data.filter((row) => row.isSelected)
+                .map((row) => row.keyForList),
+        ).toEqual(['2']);
+        expect(getScreen().confirmButtonOptions?.isDisabled).toBe(true);
+    });
     it('defers confirmation until Save, retains cancelled drafts, and permits only one confirmed write', async () => {
         // Given: non-reimbursable expense reports need confirmation when company cards are enabled.
         showConfirmModal.mockResolvedValueOnce({action: ModalActions.CLOSE}).mockResolvedValueOnce({action: ModalActions.CONFIRM});

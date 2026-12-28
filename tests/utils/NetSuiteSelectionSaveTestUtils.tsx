@@ -116,13 +116,13 @@ function getScreen() {
     }
     return props;
 }
-function open(path: string) {
+function open(path: string, pagePolicy: Policy = policy) {
     const Page = require<{default: ComponentType<{policy: Policy; route: {params: {policyID: string; importField: string; expenseType: string}}}>}>(
         `@pages/workspace/accounting/netsuite/${path}`,
     ).default;
     return render(
         <Page
-            policy={policy}
+            policy={pagePolicy}
             route={{params: {policyID: '1', importField: 'departments', expenseType: 'nonReimbursable'}}}
         />,
     );
@@ -169,4 +169,4 @@ function verifyPages(cases: ReadonlyArray<readonly [string, unknown]>) {
         expect(getScreen().confirmButtonOptions?.isDisabled).toBe(true);
     });
 }
-export {actions, Navigation, useConfirmModal, getScreen, open, select, save, verifyPages};
+export {actions, Navigation, useConfirmModal, policy, getScreen, open, select, save, verifyPages};
