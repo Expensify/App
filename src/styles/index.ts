@@ -132,7 +132,7 @@ type CustomPickerStyle = PickerStyle & {icon?: ViewStyle};
 
 // Accepts both an Animated.Value and the card's progress interpolation. Calling .interpolate()
 // on a union of the two is a type error, because their signatures differ.
-type OverlayStylesParams = Pick<Animated.Value, 'interpolate'>;
+type OverlayStylesParams = Pick<Animated.AnimatedInterpolation<number>, 'interpolate'>;
 
 type OverlayPositionValue = number | Animated.Value | Animated.AnimatedAddition | Animated.AnimatedSubtraction;
 
@@ -2212,6 +2212,7 @@ const staticStyles = (theme: ThemeColors) =>
         // The liquid glass behind the rows draws the card's surface and its own depth, with the rounder corners of the glass bar.
         moreMenuCardGlass: {
             backgroundColor: 'transparent',
+            borderWidth: 0,
             boxShadow: 'none',
             borderRadius: variables.componentBorderRadiusXLarge,
         },
@@ -3316,12 +3317,6 @@ const staticStyles = (theme: ThemeColors) =>
 
         modalAnimatedContainer: {width: '100%'},
 
-        modalContainerBox: {
-            zIndex: 2,
-            opacity: 1,
-            backgroundColor: 'transparent',
-        },
-
         modalBackdrop: {
             position: 'absolute',
             top: 0,
@@ -3655,13 +3650,6 @@ const staticStyles = (theme: ThemeColors) =>
         invisible: {
             position: 'absolute',
             opacity: 0,
-        },
-
-        invisiblePopover: {
-            position: 'absolute',
-            opacity: 0,
-            left: -9999,
-            top: -9999,
         },
 
         containerWithSpaceBetween: {
@@ -5897,11 +5885,6 @@ const staticStyles = (theme: ThemeColors) =>
             backgroundColor: theme.appBG,
         },
 
-        draggableTopBar: {
-            height: 30,
-            width: '100%',
-        },
-
         menuItemError: {
             marginTop: 4,
             marginBottom: 0,
@@ -7239,7 +7222,7 @@ const staticStyles = (theme: ThemeColors) =>
             height: 180,
         },
         paymentMethodErrorRow: {
-            paddingHorizontal: variables.iconSizeMenuItem + variables.iconSizeNormal / 2,
+            paddingHorizontal: variables.iconSizeMenuItem,
         },
         transactionReceiptButton: {
             minWidth: variables.transactionReceiptButtonWidth,
@@ -7579,6 +7562,9 @@ const dynamicStyles = (theme: ThemeColors) =>
                 marginBottom: bottomOffset + variables.moreMenuCardGap,
                 borderRadius: variables.componentBorderRadiusCard,
                 backgroundColor: theme.componentBG,
+                // The dark theme draws the card in the color of the sidebar under it, where the shadow alone doesn't show.
+                borderWidth: variables.hairlineBorderWidth,
+                borderColor: theme.border,
                 boxShadow: theme.shadow,
             }) satisfies ViewStyle,
 

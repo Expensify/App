@@ -623,6 +623,24 @@ describe('getRecruitingCards', () => {
         expect(card?.completeSetupRoute).toBe(ROUTES.WORKSPACE_RECRUITING_MERGE_IMPORT_SETTINGS.getRoute(POLICY_ID));
     });
 
+    it('keeps no setup link and no config rows while its copy is unconfirmed', () => {
+        // Given a copied connection the server has not confirmed yet
+        const policy = makeMergeATSPolicy({
+            config: {pendingFields: {integration: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD}},
+            data: {stages: [{id: 's1', name: 'Offer'}]},
+            lastSync: {syncStatus: CONST.MERGE.SYNC_STATUS.DONE},
+        });
+
+        // When the Greenhouse card is built
+        const card = getGreenhouseCard({policy});
+
+        // Then the card is busy and offers no way into setup, so no setup write can be queued behind a copy that may still fail
+        expect(card?.isConnected).toBe(true);
+        expect(card?.isSyncInProgress).toBe(true);
+        expect(card?.completeSetupRoute).toBeUndefined();
+        expect(card?.configRows).toEqual([]);
+    });
+
     it('does not ask to complete the setup once filters are chosen', () => {
         // Given a synced connection whose filters are already saved
         const policy = makeMergeATSPolicy({

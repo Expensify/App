@@ -1,4 +1,4 @@
-import type BaseModalProps from '@components/Modal/types';
+import type PopoverProps from '@components/Popover/types';
 
 import {acquireBackgroundInputFocusSuppression} from '@libs/ModalFocusManager';
 
@@ -23,7 +23,7 @@ function useNativePopoverMenuFocusManagement(
     {isVisible, menuItems, restoreFocusType, shouldEnableNewFocusManagement}: UsePopoverMenuFocusManagementParams,
     isFocusHandoffEnabled: boolean,
 ): UsePopoverMenuFocusManagementResult {
-    const [restoreFocusTypeOverride, setRestoreFocusTypeOverride] = useState<BaseModalProps['restoreFocusType'] | null>(null);
+    const [restoreFocusTypeOverride, setRestoreFocusTypeOverride] = useState<PopoverProps['restoreFocusType'] | null>(null);
     const [pendingClose, setPendingClose] = useState<PendingClose | null>(null);
     const releaseBackgroundInputFocusSuppressionRef = useRef<(() => void) | null>(null);
     const isVisibleRef = useRef(isVisible);
