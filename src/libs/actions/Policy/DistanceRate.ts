@@ -513,7 +513,11 @@ function deletePolicyDistanceRates(
             key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
             value: {
                 ...(shouldTurnOffAutoUpdate
-                    ? {shouldAutoUpdateGovernmentDistanceRates: null, pendingFields: {shouldAutoUpdateGovernmentDistanceRates: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}}
+                    ? {
+                          shouldAutoUpdateGovernmentDistanceRates: null,
+                          pendingFields: {shouldAutoUpdateGovernmentDistanceRates: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+                          errorFields: {shouldAutoUpdateGovernmentDistanceRates: null},
+                      }
                     : {}),
                 customUnits: {
                     [customUnit.customUnitID]: {

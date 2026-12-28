@@ -201,8 +201,8 @@ describe('DistanceRate', () => {
             ['the government rate in effect today', currentRateID],
             ['a government rate that starts later', futureRateID],
         ])('should turn auto-update off when the admin deletes %s', async (_, rateID) => {
-            // Given a workspace that auto-updates its government rates
-            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
+            // Given a workspace that auto-updates its government rates and still shows an error from an earlier toggle
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {...policy, errorFields: {shouldAutoUpdateGovernmentDistanceRates: {error: 'Something went wrong'}}});
 
             // When the admin deletes a rate that auto-update keeps on the workspace
             pause();
@@ -213,6 +213,9 @@ describe('DistanceRate', () => {
             const onyxPolicy = await getPolicyFromOnyx(policy.id);
             expect(onyxPolicy.shouldAutoUpdateGovernmentDistanceRates).toBeUndefined();
             expect(onyxPolicy.pendingFields?.shouldAutoUpdateGovernmentDistanceRates).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
+
+            // And the earlier error is gone, since it doesn't apply to the setting the delete changes
+            expect(onyxPolicy.errorFields?.shouldAutoUpdateGovernmentDistanceRates).toBeUndefined();
         });
 
         it('should keep auto-update on when the admin deletes only past and custom rates', async () => {
