@@ -427,6 +427,9 @@ type SearchTransaction = Transaction & {
 type SearchReport = Report & {
     /** Whether the expense report was ever rejected, only returned when the Rejected column is shown or sorted by */
     declined?: boolean;
+
+    /** Whether a payment of the report waits for the payee to add a bank account. Search results send it on the report, not in its name value pairs. */
+    isWaitingOnBankAccount?: boolean;
 };
 
 /** SearchResultDataType */
