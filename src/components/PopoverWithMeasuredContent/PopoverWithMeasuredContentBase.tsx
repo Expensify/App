@@ -12,13 +12,13 @@ import PopoverWithMeasuredContentUtils from '@libs/PopoverWithMeasuredContentUti
 import CONST from '@src/CONST';
 import type {Dimensions} from '@src/types/utils/Layout';
 
+import type {ComponentRef} from 'react';
 import type {LayoutChangeEvent} from 'react-native';
 
 import React, {useEffect, useState} from 'react';
+import {View} from 'react-native';
 
 import type PopoverWithMeasuredContentProps from './types';
-
-import MeasuredContent from './MeasuredContent';
 
 /**
  * This is a convenient wrapper around the regular Popover component that allows us to use a more sophisticated
@@ -90,6 +90,14 @@ function PopoverWithMeasuredContentBase({
             return;
         }
         setMeasuredSize(newSize);
+    };
+
+    // The modal mounts the content later, from an effect, so only the content's own ref can read its size before the first paint.
+    const measureContent = (content: ComponentRef<typeof View> | null) => {
+        if (!content) {
+            return;
+        }
+        storeSize({width: content.offsetWidth, height: content.offsetHeight});
     };
 
     const updateMeasuredSize = ({nativeEvent}: LayoutChangeEvent) => {
@@ -198,13 +206,12 @@ function PopoverWithMeasuredContentBase({
             {...props}
             anchorPosition={shiftedAnchorPosition}
         >
-            <MeasuredContent
-                shouldMeasure={shouldMeasure}
-                onMeasure={storeSize}
+            <View
+                ref={shouldMeasure ? measureContent : undefined}
                 onLayout={updateMeasuredSize}
             >
                 {(isVisible || prevIsVisible) && children}
-            </MeasuredContent>
+            </View>
         </Popover>
     );
 }

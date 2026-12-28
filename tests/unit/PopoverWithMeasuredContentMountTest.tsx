@@ -17,17 +17,18 @@ const CONTENT_TEST_ID = 'popover-content';
 
 const mockPositions: PopoverAnchorPosition[] = [];
 const onContentMount = jest.fn();
+let mockShouldKeepContentMounted = false;
 
 jest.mock('@hooks/useWindowDimensions', () => () => mockWindowDimensions);
 
-// Shows its children only while visible, like the real popover, and records the position of each commit
+// Shows its children only while visible, like the real popover, unless a test keeps them mounted, and records the position of each commit
 jest.mock('@components/Popover', () => {
     const {useLayoutEffect} = jest.requireActual<typeof React>('react');
     function MockPopover({isVisible, anchorPosition, children}: {isVisible: boolean; anchorPosition: PopoverAnchorPosition; children: ReactNode}) {
         useLayoutEffect(() => {
             mockPositions.push(anchorPosition);
         });
-        return isVisible ? children : null;
+        return isVisible || mockShouldKeepContentMounted ? children : null;
     }
     return MockPopover;
 });
@@ -83,6 +84,7 @@ describe('PopoverWithMeasuredContentBase content mounting', () => {
     beforeEach(() => {
         onContentMount.mockClear();
         mockPositions.length = 0;
+        mockShouldKeepContentMounted = false;
     });
 
     afterEach(() => {
@@ -168,6 +170,21 @@ describe('PopoverWithMeasuredContentBase content mounting', () => {
 
         // Then it is placed by the new width, because the old one would leave its right edge past the anchor
         expect(mockPositions.at(-1)?.left).toBe(ANCHOR.horizontal - 300);
+    });
+
+    it('measures the content again when it reopens before the content is unmounted', () => {
+        // Given a popover that closes while its opening animation still runs, so the modal keeps the content mounted
+        mockShouldKeepContentMounted = true;
+        mockElementSize(200, 100);
+        const {rerender} = render(buildPopover(true));
+        rerender(buildPopover(false));
+
+        // When it reopens and the same content is measured again
+        rerender(buildPopover(true));
+
+        // Then it is back at the anchor, because no layout event comes for an unchanged size and it would stay in the corner
+        expect(mockPositions.at(-1)).toEqual({left: ANCHOR.horizontal - 200, bottom: mockWindowDimensions.windowHeight - ANCHOR.vertical});
+        expect(onContentMount).toHaveBeenCalledTimes(1);
     });
 
     it('follows a content that changes size while it is open', () => {
