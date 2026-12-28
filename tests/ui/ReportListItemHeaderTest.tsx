@@ -87,6 +87,7 @@ const mockSearchActionsContext = {
     removeTransaction: jest.fn(),
     setSortedReportIDs: jest.fn(),
     getSearchKeyForQuery: jest.fn(),
+    getCurrentSearchKey: jest.fn(),
 } satisfies SearchActionsContextValue;
 
 const mockPersonalDetails: Record<string, PersonalDetails> = {

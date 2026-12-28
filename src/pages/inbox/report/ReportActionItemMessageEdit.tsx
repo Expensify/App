@@ -36,7 +36,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type * as OnyxTypes from '@src/types/onyx';
 
-import type {ComponentRef} from 'react';
+import type {ComponentRef, KeyboardEvent} from 'react';
 import type {TextInputKeyPressEvent} from 'react-native';
 
 import React, {useCallback, useContext, useEffect, useMemo, useRef, useState} from 'react';
@@ -133,7 +133,7 @@ function ReportActionItemMessageEdit({action, reportID, originalReportID, policy
         isEditing: true,
     });
 
-    const [modal = DEFAULT_MODAL_VALUE] = useOnyx(ONYXKEYS.MODAL);
+    const [modal = DEFAULT_MODAL_VALUE] = useOnyx(ONYXKEYS.RAM_ONLY_MODAL);
     const [onyxInputFocused = false] = useOnyx(ONYXKEYS.INPUT_FOCUSED);
 
     const composerRef = useRef<ComposerRef | null>(null);

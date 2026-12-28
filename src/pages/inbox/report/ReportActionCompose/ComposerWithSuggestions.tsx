@@ -59,6 +59,7 @@ import SCREENS from '@src/SCREENS';
 import type {FileObject} from '@src/types/utils/Attachment';
 import type ChildrenProps from '@src/types/utils/ChildrenProps';
 import type {Dimensions} from '@src/types/utils/Layout';
+import type {WebKeyboardEvent} from '@src/types/utils/PlatformTypes';
 
 import type {Ref, RefObject} from 'react';
 import type {BlurEvent, LayoutChangeEvent, MeasureInWindowOnSuccessCallback, TextInputContentSizeChangeEvent, TextInputKeyPressEvent} from 'react-native';
@@ -362,7 +363,7 @@ function ComposerWithSuggestions({
         onSelectionChange: setSelection,
     });
 
-    const [modal] = useOnyx(ONYXKEYS.MODAL);
+    const [modal] = useOnyx(ONYXKEYS.RAM_ONLY_MODAL);
     const [preferredSkinTone = CONST.EMOJI_DEFAULT_SKIN_TONE] = useOnyx(ONYXKEYS.PREFERRED_EMOJI_SKIN_TONE);
     const [editFocused] = useOnyx(ONYXKEYS.INPUT_FOCUSED);
 
@@ -778,7 +779,7 @@ function ComposerWithSuggestions({
         return !isComposerCoveredUp;
     };
 
-    const focusComposerOnKeyPress = (e: KeyboardEvent) => {
+    const focusComposerOnKeyPress = (e: WebKeyboardEvent) => {
         const isComposerVisible = checkComposerVisibility();
         if (!isComposerVisible) {
             return;

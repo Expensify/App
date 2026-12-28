@@ -20,4 +20,10 @@ function LocalPDFReceiptPreview({sourceURL, onLoadFailure, onPassword, onLoadSuc
     );
 }
 
+// Native PDF rendering does not use browser canvas limits.
+function PreparePDFViewer() {
+    return null;
+}
+
+export {PreparePDFViewer};
 export default LocalPDFReceiptPreview;

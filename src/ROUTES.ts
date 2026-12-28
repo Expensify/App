@@ -22,8 +22,8 @@ import type {CardFeedWithDomainID, CompanyCardFeedWithDomainID} from './types/on
 import type {
     BusinessCentralBankAccountSettingName,
     ConnectionName,
-    DualEntrySettlementStreamAccountSetting,
-    DualEntrySettlementStreamCurrency,
+    SettlementStreamAccountSetting,
+    SettlementStreamCurrency,
     PolicyReportFieldType,
     RilletSettlementStreamCurrency,
     SageIntacctMappingName,
@@ -277,18 +277,40 @@ const DYNAMIC_ROUTES = {
     WISE_KYC_REVIEW: {
         path: 'kyc-review',
         entryScreens: [SCREENS.SETTINGS.WALLET.DYNAMIC_WISE_ONBOARDING_STATUS],
+        getRoute: (isDirectDebit: boolean) => getUrlWithParams('kyc-review', {isDirectDebit: isDirectDebit ? 'true' : undefined}),
+        queryParams: ['isDirectDebit'],
     },
     WISE_ONBOARDING_STATUS: {
         path: 'status',
         entryScreens: [SCREENS.SETTINGS.WALLET.DYNAMIC_WISE_GLOBAL_REIMBURSEMENTS_INTRO],
-        // Wise's redirect after its hosted pages adds the outcome as `status`, and after the direct-debit page also the instrument's ID as `paymentInstrumentId`
-        getRoute: (embeddedFlowStatus: string, paymentInstrumentID?: string) => getUrlWithParams('status', {status: embeddedFlowStatus, paymentInstrumentId: paymentInstrumentID}),
-        queryParams: ['status', 'paymentInstrumentId'],
+        // Wise's redirect after its hosted pages adds the outcome as `status`, and after the direct-debit page also the instrument's ID as `paymentInstrumentId`. The server
+        // adds `continueToDirectDebit` to the KYC form's redirect when the direct-debit page comes next
+        getRoute: (embeddedFlowStatus: string, paymentInstrumentID?: string, shouldContinueToDirectDebit?: boolean) =>
+            getUrlWithParams('status', {
+                status: embeddedFlowStatus,
+                paymentInstrumentId: paymentInstrumentID,
+                continueToDirectDebit: shouldContinueToDirectDebit ? 'true' : undefined,
+            }),
+        queryParams: ['status', 'paymentInstrumentId', 'continueToDirectDebit'],
     },
     BANK_ACCOUNT_LINK_PLAID: {
         path: ':bankAccountID/link-plaid',
         entryScreens: [SCREENS.SETTINGS.WALLET.ROOT],
         getRoute: (bankAccountID: string) => `${bankAccountID}/link-plaid` as const,
+    },
+    FIX_BANK_ACCOUNT: {
+        path: 'fix-bank-account/:bankAccountID',
+        entryScreens: [
+            SCREENS.SETTINGS.WALLET.ROOT,
+            SCREENS.WORKSPACE.WORKFLOWS,
+            SCREENS.CONNECT_EXISTING_BUSINESS_BANK_ACCOUNT_ROOT,
+            SCREENS.RIGHT_MODAL.SEARCH_REPORT,
+            SCREENS.RIGHT_MODAL.EXPENSE_REPORT,
+            SCREENS.RIGHT_MODAL.SEARCH_MONEY_REQUEST_REPORT,
+            SCREENS.REPORT,
+            SCREENS.SEARCH.ROOT,
+        ],
+        getRoute: (bankAccountID: string) => `fix-bank-account/${bankAccountID}` as const,
     },
     BANK_ACCOUNT_VERIFY_ACCOUNT: {
         path: 'verify-bank-account',
@@ -4070,6 +4092,15 @@ const ROUTES = {
             return `workspaces/${policyID}/connections/recruiting` as const;
         },
     },
+    WORKSPACE_CONNECTIONS_MERGE_EXISTING: {
+        route: 'workspaces/:policyID/connections/merge-existing/:connectionName/:providerSlug',
+        getRoute: (policyID: string | undefined, connectionName: string, providerSlug: string) => {
+            if (!policyID) {
+                Log.warn('Invalid policyID is used to build the WORKSPACE_CONNECTIONS_MERGE_EXISTING route');
+            }
+            return `workspaces/${policyID}/connections/merge-existing/${connectionName}/${providerSlug}` as const;
+        },
+    },
     WORKSPACE_CONNECTIONS_RECEIPT_PARTNERS: {
         route: 'workspaces/:policyID/connections/receipt-partners',
         getRoute: (policyID: string | undefined) => {
@@ -5941,7 +5972,7 @@ const ROUTES = {
     },
     POLICY_ACCOUNTING_DUALENTRY_SETTLEMENT_STREAM_ACCOUNT: {
         route: 'workspaces/:policyID/accounting/dualentry/advanced/settlement-stream/:currency/:setting',
-        getRoute: (policyID: string, currency: DualEntrySettlementStreamCurrency, setting: DualEntrySettlementStreamAccountSetting) =>
+        getRoute: (policyID: string, currency: SettlementStreamCurrency, setting: SettlementStreamAccountSetting) =>
             `workspaces/${policyID}/accounting/dualentry/advanced/settlement-stream/${currency}/${setting}` as const,
     },
     POLICY_ACCOUNTING_DUALENTRY_TRAVEL_BILLING_SETTLEMENT_ACCOUNT: {
@@ -6019,6 +6050,11 @@ const ROUTES = {
     POLICY_ACCOUNTING_CAMPFIRE_EXPENSIFY_CARD_SETTLEMENT_ACCOUNT: {
         route: 'workspaces/:policyID/accounting/campfire/advanced/expensify-card-settlement-account',
         getRoute: (policyID: string) => `workspaces/${policyID}/accounting/campfire/advanced/expensify-card-settlement-account` as const,
+    },
+    POLICY_ACCOUNTING_CAMPFIRE_SETTLEMENT_STREAM_ACCOUNT: {
+        route: 'workspaces/:policyID/accounting/campfire/advanced/settlement-stream/:currency/:setting',
+        getRoute: (policyID: string, currency: SettlementStreamCurrency, setting: SettlementStreamAccountSetting) =>
+            `workspaces/${policyID}/accounting/campfire/advanced/settlement-stream/${currency}/${setting}` as const,
     },
     POLICY_ACCOUNTING_CAMPFIRE_TRAVEL_BILLING_SETTLEMENT_ACCOUNT: {
         route: 'workspaces/:policyID/accounting/campfire/advanced/travel-billing-settlement-account',
@@ -6667,4 +6703,4 @@ type Route = {
 
 type DynamicRouteSuffix = (typeof DYNAMIC_ROUTES)[keyof typeof DYNAMIC_ROUTES]['path'];
 
-export type {Route, DynamicRouteSuffix};
+export type {Route, DynamicRouteConfig, DynamicRouteSuffix};
