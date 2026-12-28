@@ -941,6 +941,166 @@ type DistanceRepricing = {
 };
 
 /**
+ * Builds the Onyx updates for a distance expense that is repriced when it changes report, and returns the expense as those updates leave it.
+ */
+function buildDistanceRepricingOnyxData({
+    transaction,
+    distanceRepricing,
+    personalPolicyOutputCurrency,
+    getCurrencySymbol,
+}: {
+    transaction: Transaction;
+    distanceRepricing: DistanceRepricing;
+    personalPolicyOutputCurrency: string | undefined;
+    getCurrencySymbol: CurrencyListActionsContextType['getCurrencySymbol'];
+}) {
+    const {rateSelection, ratePolicy, commuterExclusionPolicy, shouldNegateAmount} = distanceRepricing;
+    const selectedRate = rateSelection.rate;
+    const currentRateID = transaction.comment?.customUnit?.customUnitRateID;
+    // Build an updated transaction with the new rate so we can derive fields from it
+    const updatedTransaction: typeof transaction = {
+        ...transaction,
+        comment: {
+            ...transaction.comment,
+            customUnit: {
+                ...transaction.comment?.customUnit,
+                customUnitRateID: selectedRate.customUnitRateID,
+                defaultP2PRate: undefined,
+            },
+        },
+    };
+
+    // The server stores the distance in the unit of the rate it prices the expense on, even a matching rate, so a distance
+    // saved in another unit, such as before the workspace switched units, is converted to it
+    const existingDistanceUnit = transaction.comment?.customUnit?.distanceUnit;
+    const newDistanceUnit = DistanceRequestUtils.getUpdatedDistanceUnit({transaction: updatedTransaction, policy: ratePolicy});
+    if (updatedTransaction.comment?.customUnit) {
+        updatedTransaction.comment.customUnit.distanceUnit = newDistanceUnit;
+    }
+    if (existingDistanceUnit && newDistanceUnit !== existingDistanceUnit && !isOdometerDistanceRequest(transaction)) {
+        const conversionFactor = existingDistanceUnit === CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES ? CONST.CUSTOM_UNITS.MILES_TO_KILOMETERS : CONST.CUSTOM_UNITS.KILOMETERS_TO_MILES;
+        const distance = roundToTwoDecimalPlaces((transaction.comment?.customUnit?.quantity ?? 0) * conversionFactor);
+        if (updatedTransaction.comment?.customUnit) {
+            updatedTransaction.comment.customUnit.quantity = distance;
+
+            // A home and office destination keeps the saved exclusion, so its distances move to the new unit too
+            const {commuterExclusion, reimbursableDistance} = updatedTransaction.comment.customUnit;
+            if (typeof commuterExclusion === 'number') {
+                updatedTransaction.comment.customUnit.commuterExclusion = roundToTwoDecimalPlaces(commuterExclusion * conversionFactor);
+            }
+            if (typeof reimbursableDistance === 'number') {
+                updatedTransaction.comment.customUnit.reimbursableDistance = roundToTwoDecimalPlaces(reimbursableDistance * conversionFactor);
+            }
+        }
+    }
+
+    // Only the server can match a trip against the owner's home and office, so a workspace that excludes
+    // commutes that way keeps the saved exclusion until the server responds
+    const isHomeAndOfficeDestination = commuterExclusionPolicy?.commuterExclusions?.method === CONST.POLICY.COMMUTER_EXCLUSION_METHOD.HOME_AND_OFFICE;
+    const commuterExclusionUpdate: CommuterExclusionCustomUnitUpdate = isHomeAndOfficeDestination
+        ? {}
+        : DistanceRequestUtils.getCommuterExclusionCustomUnitUpdate(updatedTransaction.comment?.customUnit, undefined, commuterExclusionPolicy, transaction.iouRequestType);
+    const previousReimbursableDistance = updatedTransaction.comment?.customUnit?.reimbursableDistance;
+    const reimbursableDistance = commuterExclusionUpdate.reimbursableDistance === undefined ? previousReimbursableDistance : (commuterExclusionUpdate.reimbursableDistance ?? undefined);
+    const optimisticComment = {
+        ...updatedTransaction.comment,
+        customUnit: {...updatedTransaction.comment?.customUnit, ...commuterExclusionUpdate},
+    };
+
+    // Recalculate amount, merchant, and currency from the new rate. A matching rate keeps the price
+    // unless the exclusion changes the distance the expense reimburses.
+    const optimisticValue: Partial<Pick<Transaction, 'amount' | 'modifiedAmount' | 'modifiedMerchant' | 'modifiedCurrency'>> = {};
+
+    const shouldReprice = (!rateSelection.isMatchingRate || reimbursableDistance !== previousReimbursableDistance) && !isFetchingWaypointsFromServer(transaction);
+    if (shouldReprice) {
+        const updatedMileageRate = DistanceRequestUtils.getRate({
+            transaction: updatedTransaction,
+            policy: ratePolicy,
+            useTransactionDistanceUnit: false,
+            personalPolicyOutputCurrency,
+        });
+        const {unit, rate} = updatedMileageRate;
+
+        // A commuter exclusion takes its distance out of what the expense reimburses
+        const distanceInMeters =
+            typeof reimbursableDistance === 'number' ? DistanceRequestUtils.convertToDistanceInMeters(reimbursableDistance, unit) : getDistanceInMeters(updatedTransaction, unit);
+        const calculatedAmount = DistanceRequestUtils.getDistanceRequestAmount(distanceInMeters, unit, rate ?? 0);
+        const updatedAmount = shouldNegateAmount ? -calculatedAmount : calculatedAmount;
+        const updatedCurrency = updatedMileageRate.currency ?? CONST.CURRENCY.USD;
+        const updatedMerchant = DistanceRequestUtils.getDistanceMerchant(
+            true,
+            distanceInMeters,
+            unit,
+            rate,
+            updatedCurrency,
+            // eslint-disable-next-line @typescript-eslint/no-deprecated
+            translateLocal,
+            (digit) => toLocaleDigit(IntlStore.getCurrentLocale(), digit),
+            getCurrencySymbol,
+            isManualDistanceRequest(transaction),
+        );
+
+        optimisticValue.amount = updatedAmount;
+        optimisticValue.modifiedAmount = updatedAmount;
+        optimisticValue.modifiedMerchant = updatedMerchant;
+        optimisticValue.modifiedCurrency = updatedCurrency;
+    }
+
+    // Only the custom unit changes here, and merging the whole comment would restore fields the move cleared, such as the hold
+    const optimisticUpdate: OnyxUpdate<typeof ONYXKEYS.COLLECTION.TRANSACTION> = {
+        onyxMethod: Onyx.METHOD.MERGE,
+        key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`,
+        value: {...optimisticValue, comment: {customUnit: optimisticComment.customUnit}},
+    };
+    const previousCustomUnit = transaction.comment?.customUnit;
+    const failureUpdate: OnyxUpdate<typeof ONYXKEYS.COLLECTION.TRANSACTION> = {
+        onyxMethod: Onyx.METHOD.MERGE,
+        key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`,
+        value: {
+            comment: {
+                customUnit: {
+                    customUnitRateID: currentRateID ?? null,
+                    defaultP2PRate: previousCustomUnit?.defaultP2PRate,
+                    distanceUnit: existingDistanceUnit,
+                    quantity: previousCustomUnit?.quantity,
+                    commuterExclusion: previousCustomUnit?.commuterExclusion ?? null,
+                    reimbursableDistance: previousCustomUnit?.reimbursableDistance ?? null,
+                    commuterExclusionType: previousCustomUnit?.commuterExclusionType ?? null,
+                    commuterExclusionMethod: previousCustomUnit?.commuterExclusionMethod ?? null,
+                },
+            },
+            amount: transaction.amount,
+            modifiedAmount: transaction.modifiedAmount,
+            modifiedMerchant: transaction.modifiedMerchant,
+            modifiedCurrency: transaction.modifiedCurrency,
+        },
+    };
+    const transactionAfterRepricing = {
+        ...updatedTransaction,
+        ...optimisticValue,
+        comment: {
+            ...optimisticComment,
+            // The optimistic update nulls cleared exclusion fields so Onyx.merge removes them, but the
+            // transaction used to build violations must leave those fields out instead of holding null
+            customUnit: {
+                ...optimisticComment.customUnit,
+                commuterExclusion: optimisticComment.customUnit.commuterExclusion ?? undefined,
+                reimbursableDistance: optimisticComment.customUnit.reimbursableDistance ?? undefined,
+                commuterExclusionType: optimisticComment.customUnit.commuterExclusionType ?? undefined,
+                commuterExclusionMethod: optimisticComment.customUnit.commuterExclusionMethod ?? undefined,
+            },
+        },
+    };
+    const isPriceChanged =
+        shouldReprice &&
+        (getTransactionAmount(transactionAfterRepricing, true) !== getTransactionAmount(transaction, true) ||
+            getMerchant(transactionAfterRepricing) !== getMerchant(transaction) ||
+            getCurrency(transactionAfterRepricing) !== getCurrency(transaction));
+
+    return {optimisticUpdate, failureUpdate, transactionAfterRepricing, isPriceChanged};
+}
+
+/**
  * Returns how a distance expense that changes report is repriced, matching Auth, or undefined when it keeps its price.
  * A commuter exclusion is a setting of the workspace the expense is on, so an expense leaving its report drops its
  * exclusion and reimburses its full distance. An expense joining a workspace takes that workspace's exclusion: one
@@ -1457,151 +1617,17 @@ function getChangeTransactionsReportOnyxData({
         let repricedTransaction: Transaction | undefined;
         const distanceRepricing = getDistanceRepricingForMove({transaction, isUnreporting, oldReport, newReport, policy, policies});
         if (distanceRepricing) {
-            const {rateSelection, ratePolicy, commuterExclusionPolicy, shouldNegateAmount} = distanceRepricing;
-            const selectedRate = rateSelection.rate;
-            const currentRateID = transaction.comment?.customUnit?.customUnitRateID;
-            // Build an updated transaction with the new rate so we can derive fields from it
-            const updatedTransaction: typeof transaction = {
-                ...transaction,
-                comment: {
-                    ...transaction.comment,
-                    customUnit: {
-                        ...transaction.comment?.customUnit,
-                        customUnitRateID: selectedRate.customUnitRateID,
-                        defaultP2PRate: undefined,
-                    },
-                },
-            };
-
-            // The server stores the distance in the unit of the rate it prices the expense on, even a matching rate, so a distance
-            // saved in another unit, such as before the workspace switched units, is converted to it
-            const existingDistanceUnit = transaction.comment?.customUnit?.distanceUnit;
-            const newDistanceUnit = DistanceRequestUtils.getUpdatedDistanceUnit({transaction: updatedTransaction, policy: ratePolicy});
-            if (updatedTransaction.comment?.customUnit) {
-                updatedTransaction.comment.customUnit.distanceUnit = newDistanceUnit;
-            }
-            if (existingDistanceUnit && newDistanceUnit !== existingDistanceUnit && !isOdometerDistanceRequest(transaction)) {
-                const conversionFactor = existingDistanceUnit === CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES ? CONST.CUSTOM_UNITS.MILES_TO_KILOMETERS : CONST.CUSTOM_UNITS.KILOMETERS_TO_MILES;
-                const distance = roundToTwoDecimalPlaces((transaction.comment?.customUnit?.quantity ?? 0) * conversionFactor);
-                if (updatedTransaction.comment?.customUnit) {
-                    updatedTransaction.comment.customUnit.quantity = distance;
-
-                    // A home and office destination keeps the saved exclusion, so its distances move to the new unit too
-                    const {commuterExclusion, reimbursableDistance} = updatedTransaction.comment.customUnit;
-                    if (typeof commuterExclusion === 'number') {
-                        updatedTransaction.comment.customUnit.commuterExclusion = roundToTwoDecimalPlaces(commuterExclusion * conversionFactor);
-                    }
-                    if (typeof reimbursableDistance === 'number') {
-                        updatedTransaction.comment.customUnit.reimbursableDistance = roundToTwoDecimalPlaces(reimbursableDistance * conversionFactor);
-                    }
-                }
-            }
-
-            // Only the server can match a trip against the owner's home and office, so a workspace that excludes
-            // commutes that way keeps the saved exclusion until the server responds
-            const isHomeAndOfficeDestination = commuterExclusionPolicy?.commuterExclusions?.method === CONST.POLICY.COMMUTER_EXCLUSION_METHOD.HOME_AND_OFFICE;
-            const commuterExclusionUpdate: CommuterExclusionCustomUnitUpdate = isHomeAndOfficeDestination
-                ? {}
-                : DistanceRequestUtils.getCommuterExclusionCustomUnitUpdate(updatedTransaction.comment?.customUnit, undefined, commuterExclusionPolicy, transaction.iouRequestType);
-            const previousReimbursableDistance = updatedTransaction.comment?.customUnit?.reimbursableDistance;
-            const reimbursableDistance =
-                commuterExclusionUpdate.reimbursableDistance === undefined ? previousReimbursableDistance : (commuterExclusionUpdate.reimbursableDistance ?? undefined);
-            const optimisticComment = {
-                ...updatedTransaction.comment,
-                customUnit: {...updatedTransaction.comment?.customUnit, ...commuterExclusionUpdate},
-            };
-
-            // Recalculate amount, merchant, and currency from the new rate. A matching rate keeps the price
-            // unless the exclusion changes the distance the expense reimburses.
-            const optimisticValue: Partial<Pick<Transaction, 'amount' | 'modifiedAmount' | 'modifiedMerchant' | 'modifiedCurrency'>> = {};
-
-            const shouldReprice = (!rateSelection.isMatchingRate || reimbursableDistance !== previousReimbursableDistance) && !isFetchingWaypointsFromServer(transaction);
-            if (shouldReprice) {
-                const updatedMileageRate = DistanceRequestUtils.getRate({
-                    transaction: updatedTransaction,
-                    policy: ratePolicy,
-                    useTransactionDistanceUnit: false,
-                    personalPolicyOutputCurrency,
-                });
-                const {unit, rate} = updatedMileageRate;
-
-                // A commuter exclusion takes its distance out of what the expense reimburses
-                const distanceInMeters =
-                    typeof reimbursableDistance === 'number' ? DistanceRequestUtils.convertToDistanceInMeters(reimbursableDistance, unit) : getDistanceInMeters(updatedTransaction, unit);
-                const calculatedAmount = DistanceRequestUtils.getDistanceRequestAmount(distanceInMeters, unit, rate ?? 0);
-                const updatedAmount = shouldNegateAmount ? -calculatedAmount : calculatedAmount;
-                const updatedCurrency = updatedMileageRate.currency ?? CONST.CURRENCY.USD;
-                const updatedMerchant = DistanceRequestUtils.getDistanceMerchant(
-                    true,
-                    distanceInMeters,
-                    unit,
-                    rate,
-                    updatedCurrency,
-                    // eslint-disable-next-line @typescript-eslint/no-deprecated
-                    translateLocal,
-                    (digit) => toLocaleDigit(IntlStore.getCurrentLocale(), digit),
-                    getCurrencySymbol,
-                    isManualDistanceRequest(transaction),
-                );
-
-                optimisticValue.amount = updatedAmount;
-                optimisticValue.modifiedAmount = updatedAmount;
-                optimisticValue.modifiedMerchant = updatedMerchant;
-                optimisticValue.modifiedCurrency = updatedCurrency;
-            }
-
-            // Only the custom unit changes here, and merging the whole comment would restore fields the move cleared, such as the hold
-            optimisticData.push({
-                onyxMethod: Onyx.METHOD.MERGE,
-                key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`,
-                value: {...optimisticValue, comment: {customUnit: optimisticComment.customUnit}},
+            const {optimisticUpdate, failureUpdate, transactionAfterRepricing, isPriceChanged} = buildDistanceRepricingOnyxData({
+                transaction,
+                distanceRepricing,
+                personalPolicyOutputCurrency,
+                getCurrencySymbol,
             });
-            const previousCustomUnit = transaction.comment?.customUnit;
-            failureData.push({
-                onyxMethod: Onyx.METHOD.MERGE,
-                key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`,
-                value: {
-                    comment: {
-                        customUnit: {
-                            customUnitRateID: currentRateID ?? null,
-                            defaultP2PRate: previousCustomUnit?.defaultP2PRate,
-                            distanceUnit: existingDistanceUnit,
-                            quantity: previousCustomUnit?.quantity,
-                            commuterExclusion: previousCustomUnit?.commuterExclusion ?? null,
-                            reimbursableDistance: previousCustomUnit?.reimbursableDistance ?? null,
-                            commuterExclusionType: previousCustomUnit?.commuterExclusionType ?? null,
-                            commuterExclusionMethod: previousCustomUnit?.commuterExclusionMethod ?? null,
-                        },
-                    },
-                    amount: transaction.amount,
-                    modifiedAmount: transaction.modifiedAmount,
-                    modifiedMerchant: transaction.modifiedMerchant,
-                    modifiedCurrency: transaction.modifiedCurrency,
-                },
-            });
-            transactionForViolations = {
-                ...updatedTransaction,
-                ...optimisticValue,
-                comment: {
-                    ...optimisticComment,
-                    // The optimistic update nulls cleared exclusion fields so Onyx.merge removes them, but the
-                    // transaction used to build violations must leave those fields out instead of holding null
-                    customUnit: {
-                        ...optimisticComment.customUnit,
-                        commuterExclusion: optimisticComment.customUnit.commuterExclusion ?? undefined,
-                        reimbursableDistance: optimisticComment.customUnit.reimbursableDistance ?? undefined,
-                        commuterExclusionType: optimisticComment.customUnit.commuterExclusionType ?? undefined,
-                        commuterExclusionMethod: optimisticComment.customUnit.commuterExclusionMethod ?? undefined,
-                    },
-                },
-            };
-            if (
-                shouldReprice &&
-                (getTransactionAmount(transactionForViolations, true) !== getTransactionAmount(transaction, true) ||
-                    getMerchant(transactionForViolations) !== getMerchant(transaction) ||
-                    getCurrency(transactionForViolations) !== getCurrency(transaction))
-            ) {
-                repricedTransaction = transactionForViolations;
+            optimisticData.push(optimisticUpdate);
+            failureData.push(failureUpdate);
+            transactionForViolations = transactionAfterRepricing;
+            if (isPriceChanged) {
+                repricedTransaction = transactionAfterRepricing;
             }
         }
 
