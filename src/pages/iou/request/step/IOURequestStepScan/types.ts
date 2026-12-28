@@ -6,16 +6,19 @@ import type {MoneyRequestNavigatorParamList} from '@libs/Navigation/types';
 import type {WithWritableReportOrNotFoundProps} from '@pages/iou/request/step/withWritableReportOrNotFound';
 
 import type SCREENS from '@src/SCREENS';
+import type {ScanStepDraft} from '@src/selectors/TransactionDraft';
 import type {ReceiptSource} from '@src/types/onyx/Transaction';
-import type Transaction from '@src/types/onyx/Transaction';
 import type {FileObject} from '@src/types/utils/Attachment';
 
-import type {OnyxEntry} from 'react-native-onyx';
+import type {ScanTransactionKey} from './utils/getScanStepTransactionKey';
 
 type IOURequestStepScanProps = WithCurrentUserPersonalDetailsProps &
     WithWritableReportOrNotFoundProps<typeof SCREENS.MONEY_REQUEST.DYNAMIC_STEP_SCAN | typeof SCREENS.MONEY_REQUEST.CREATE> & {
-        /** Holds data related to Money Request view state, rather than the underlying Money Request data. */
-        transaction: OnyxEntry<Transaction>;
+        /** The few fields of the expense the Scan step renders from */
+        draft: ScanStepDraft | undefined;
+
+        /** Onyx key of the expense, for the parts of the Scan step that read all of it when they run */
+        transactionKey: ScanTransactionKey;
     };
 
 type ReceiptFile = {

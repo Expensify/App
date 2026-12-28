@@ -92,11 +92,6 @@ export default defineConfig(async ({command}) => {
                       key: fs.readFileSync(path.join(dirname, 'key.pem')),
                       cert: fs.readFileSync(path.join(dirname, 'certificate.pem')),
                   },
-            headers: {
-                // HTTP header names aren't valid camelCase identifiers.
-                // eslint-disable-next-line @typescript-eslint/naming-convention
-                'Document-Policy': 'js-profiling',
-            },
         },
         performance: {
             ...common.performance,

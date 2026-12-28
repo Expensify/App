@@ -1,3 +1,4 @@
+import isCountryCode from '@components/DynamicForm/utils/isCountryCode';
 import ConfirmationStep from '@components/SubStepForms/ConfirmationStep';
 
 import useLocalize from '@hooks/useLocalize';
@@ -44,7 +45,7 @@ function Confirmation({onNext, onMove, isEditing, ownerBeingModifiedID}: Confirm
         },
         {
             id: 'nationality',
-            title: CONST.ALL_COUNTRIES[values.nationality as keyof typeof CONST.ALL_COUNTRIES],
+            title: isCountryCode(values.nationality) ? CONST.ALL_COUNTRIES[values.nationality] : undefined,
             description: translate('ownershipInfoStep.countryOfCitizenship'),
             shouldShowRightIcon: true,
             onPress: () => {

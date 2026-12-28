@@ -266,8 +266,9 @@ jobs:
           java-version: ${{ steps.get-java-version.outputs.version }}
 
       - name: Block compromised Java certificates
-        uses: Expensify/GitHub-Actions/block-compromised-java-certificates@70194d727358e859e5bb51bbf690e39f993e5e75
+        uses: Expensify/GitHub-Actions/block-compromised-java-certificates@6295842df566f3d481275f3eb9af129437679216
         with:
+          remove-compromised-roots: 'true'
           restrict-gradle: 'true'
 
       - name: Publish to GitHub Packages Maven
