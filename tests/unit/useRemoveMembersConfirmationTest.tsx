@@ -38,21 +38,31 @@ jest.mock('@libs/actions/Policy/Member', () => ({
 }));
 
 const BLOCKED_EMAIL = 'blocked@example.com';
-const POLICY: Policy = {...createRandomPolicy(1), areExpensifyCardsEnabled: true};
+const REMOVED_EMAIL = 'removed@example.com';
+const POLICY: Policy = {
+    ...createRandomPolicy(1),
+    areExpensifyCardsEnabled: true,
+    employeeList: {[BLOCKED_EMAIL]: {email: BLOCKED_EMAIL}, [REMOVED_EMAIL]: {email: REMOVED_EMAIL}},
+};
 
-/** Opens the Remove modal on a workspace with Expensify Cards, confirms it, and returns the modal's options */
-async function confirmRemoval() {
-    const {result} = renderHook(() => useRemoveMembersConfirmation(POLICY, {[BLOCKED_EMAIL]: 2}), {wrapper: LocaleContextProvider});
+type HookProps = {currentPolicy: Policy; onMembersRemoved?: (removedEmails: string[]) => void};
+
+/** Opens the Remove modal for the given members, confirms it, and returns the hook and the modal's options */
+async function confirmRemoval(memberEmails: string[], initialProps: HookProps = {currentPolicy: POLICY}) {
+    const hook = renderHook(({currentPolicy, onMembersRemoved}: HookProps) => useRemoveMembersConfirmation(currentPolicy, {[BLOCKED_EMAIL]: 2, [REMOVED_EMAIL]: 3}, {onMembersRemoved}), {
+        wrapper: LocaleContextProvider,
+        initialProps,
+    });
     await waitForBatchedUpdatesWithAct();
 
     await act(async () => {
-        await result.current({title: 'Remove member', prompt: 'Remove them?'}, () => {
+        await hook.result.current({title: 'Remove member', prompt: 'Remove them?'}, memberEmails, () => {
             Onyx.set(ONYXKEYS.RAM_ONLY_IS_REMOVING_WORKSPACE_MEMBERS, true);
         });
     });
     await waitForBatchedUpdatesWithAct();
 
-    return mockShowConfirmModal.mock.calls.at(0)?.at(0);
+    return {hook, removeModalOptions: mockShowConfirmModal.mock.calls.at(0)?.at(0)};
 }
 
 /** Sends back the server's response saying the member couldn't be removed because of their Expensify Card expenses */
@@ -79,7 +89,7 @@ describe('useRemoveMembersConfirmation', () => {
 
     it('asks to submit and remove when the server blocks the removal', async () => {
         // Given the admin confirmed removing a member on a workspace with Expensify Cards
-        await confirmRemoval();
+        await confirmRemoval([BLOCKED_EMAIL]);
 
         // When the server says the member's Expensify Card expenses blocked the removal
         await respondWithBlockedMember();
@@ -91,7 +101,7 @@ describe('useRemoveMembersConfirmation', () => {
 
     it("doesn't ask to submit and remove when the admin closed the Remove modal while it was waiting", async () => {
         // Given the admin confirmed removing a member on a workspace with Expensify Cards
-        const removeModalOptions = await confirmRemoval();
+        const {removeModalOptions} = await confirmRemoval([BLOCKED_EMAIL]);
 
         // When the admin closes the Remove modal before the server says the removal was blocked
         act(() => removeModalOptions?.onModalHide?.());
@@ -100,5 +110,42 @@ describe('useRemoveMembersConfirmation', () => {
         // Then no other modal is closed and the admin isn't asked anything else, because they backed out
         expect(closeVisibleModal).not.toHaveBeenCalled();
         expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
+    });
+
+    it('runs onMembersRemoved before removing the members when the removal cannot be blocked', async () => {
+        // Given a workspace without Expensify Cards, where nothing can block the removal
+        const onMembersRemoved = jest.fn();
+        const removeSelectedMembers = jest.fn();
+        const policy = {...POLICY, areExpensifyCardsEnabled: false};
+        const {result} = renderHook(() => useRemoveMembersConfirmation(policy, {}, {onMembersRemoved}), {wrapper: LocaleContextProvider});
+        await waitForBatchedUpdatesWithAct();
+
+        // When the admin confirms removing the members
+        await act(async () => {
+            await result.current({title: 'Remove member', prompt: 'Remove them?'}, [BLOCKED_EMAIL, REMOVED_EMAIL], removeSelectedMembers);
+        });
+
+        // Then onMembersRemoved runs right away for all of them, before the removal request is made
+        expect(onMembersRemoved).toHaveBeenCalledWith([BLOCKED_EMAIL, REMOVED_EMAIL]);
+        expect(onMembersRemoved.mock.invocationCallOrder.at(0)).toBeLessThan(removeSelectedMembers.mock.invocationCallOrder.at(0) ?? 0);
+    });
+
+    it('runs onMembersRemoved only for the members the server removed, then for the blocked members on Submit and remove', async () => {
+        // Given the admin confirmed removing two members on a workspace with Expensify Cards
+        const onMembersRemovedBeforeRemoval = jest.fn();
+        const {hook} = await confirmRemoval([BLOCKED_EMAIL, REMOVED_EMAIL], {currentPolicy: POLICY, onMembersRemoved: onMembersRemovedBeforeRemoval});
+        expect(onMembersRemovedBeforeRemoval).not.toHaveBeenCalled();
+
+        // When the server removes one member and blocks the other, and the admin confirms "Submit and remove"
+        const onMembersRemovedAfterRemoval = jest.fn();
+        hook.rerender({currentPolicy: {...POLICY, employeeList: {[BLOCKED_EMAIL]: {email: BLOCKED_EMAIL}}}, onMembersRemoved: onMembersRemovedAfterRemoval});
+        await respondWithBlockedMember();
+
+        // Then the removed member goes to the callback from before the removal, since it works out the changes from the workspace as it was.
+        // The blocked member goes to the latest callback, which has the workspace without the removed member but still with the blocked one.
+        expect(onMembersRemovedBeforeRemoval).toHaveBeenCalledTimes(1);
+        expect(onMembersRemovedBeforeRemoval).toHaveBeenCalledWith([REMOVED_EMAIL]);
+        expect(onMembersRemovedAfterRemoval).toHaveBeenCalledTimes(1);
+        expect(onMembersRemovedAfterRemoval).toHaveBeenCalledWith([BLOCKED_EMAIL]);
     });
 });

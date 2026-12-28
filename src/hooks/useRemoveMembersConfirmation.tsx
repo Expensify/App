@@ -35,7 +35,18 @@ type RemoveMembersConfirmationOptions = Omit<
     'id' | 'isConfirmLoading' | 'shouldDisableConfirmButtonWhenOffline' | 'onModalHide'
 >;
 
-function useRemoveMembersConfirmation(policy: OnyxEntry<Policy>, policyMemberEmailsToAccountIDs: Record<string, number>, onSubmitAndRemove?: () => void) {
+type RemoveMembersConfirmationCallbacks = {
+    /** Where Expensify Card expenses can block the removal, this waits for the server's response */
+    onMembersRemoved?: (removedEmails: string[]) => void;
+
+    onSubmitAndRemove?: () => void;
+};
+
+function useRemoveMembersConfirmation(
+    policy: OnyxEntry<Policy>,
+    policyMemberEmailsToAccountIDs: Record<string, number>,
+    {onMembersRemoved, onSubmitAndRemove}: RemoveMembersConfirmationCallbacks = {},
+) {
     const {translate, formatPhoneNumber} = useLocalize();
     const styles = useThemeStyles();
     const {environmentURL} = useEnvironment();
@@ -45,6 +56,8 @@ function useRemoveMembersConfirmation(policy: OnyxEntry<Policy>, policyMemberEma
     const wasRemovingMembers = usePrevious(isRemovingMembers);
 
     const isWaitingForRemovalRef = useRef(false);
+    const pendingRemovalEmailsRef = useRef<string[]>([]);
+    const pendingOnMembersRemovedRef = useRef<RemoveMembersConfirmationCallbacks['onMembersRemoved']>(undefined);
 
     const canRemovalBeBlocked = !!policy?.areExpensifyCardsEnabled;
 
@@ -86,12 +99,25 @@ function useRemoveMembersConfirmation(policy: OnyxEntry<Policy>, policyMemberEma
         if (action !== ModalActions.CONFIRM) {
             return;
         }
+        onMembersRemoved?.(blockedEmails);
         removeMembers(policy, blockedEmails, policyMemberEmailsToAccountIDs, true);
         onSubmitAndRemove?.();
     };
 
     useEffect(() => {
-        if (!isWaitingForRemovalRef.current || !wasRemovingMembers || isRemovingMembers) {
+        if (!wasRemovingMembers || isRemovingMembers || pendingRemovalEmailsRef.current.length === 0) {
+            return;
+        }
+        // Members still in the employee list are the ones the server couldn't remove
+        const removedEmails = pendingRemovalEmailsRef.current.filter((email) => !policy?.employeeList?.[email]);
+        const onPendingMembersRemoved = pendingOnMembersRemovedRef.current;
+        pendingRemovalEmailsRef.current = [];
+        pendingOnMembersRemovedRef.current = undefined;
+        if (removedEmails.length > 0) {
+            onPendingMembersRemoved?.(removedEmails);
+        }
+
+        if (!isWaitingForRemovalRef.current) {
             return;
         }
         isWaitingForRemovalRef.current = false;
@@ -104,12 +130,21 @@ function useRemoveMembersConfirmation(policy: OnyxEntry<Policy>, policyMemberEma
 
         // The Remove modal is still open, so close it before showing "Submit and remove?"
         closeVisibleModal(() => showSubmitAndRemoveConfirmation(blockedEmails), false);
-    }, [isRemovingMembers, wasRemovingMembers, blockedMemberRemoval?.policyID, blockedMemberRemoval?.emails, policy?.id, closeModalByID, showSubmitAndRemoveConfirmation]);
+    }, [
+        isRemovingMembers,
+        wasRemovingMembers,
+        blockedMemberRemoval?.policyID,
+        blockedMemberRemoval?.emails,
+        policy?.id,
+        policy?.employeeList,
+        closeModalByID,
+        showSubmitAndRemoveConfirmation,
+    ]);
 
     /**
      * Shows the confirmation to remove members
      */
-    const confirmRemoveMembers = async (options: RemoveMembersConfirmationOptions, removeSelectedMembers: () => void) => {
+    const confirmRemoveMembers = async (options: RemoveMembersConfirmationOptions, memberEmails: string[], removeSelectedMembers: () => void) => {
         const {action} = await showConfirmModal({
             ...options,
             id: REMOVE_MEMBERS_MODAL_ID,
@@ -124,7 +159,15 @@ function useRemoveMembersConfirmation(policy: OnyxEntry<Policy>, policyMemberEma
         if (action !== ModalActions.CONFIRM) {
             return;
         }
-        isWaitingForRemovalRef.current = canRemovalBeBlocked;
+        if (!canRemovalBeBlocked) {
+            onMembersRemoved?.(memberEmails);
+            removeSelectedMembers();
+            return;
+        }
+        isWaitingForRemovalRef.current = true;
+        pendingRemovalEmailsRef.current = memberEmails;
+        // Kept from before the removal, since the workspace will have changed by the time the server responds
+        pendingOnMembersRemovedRef.current = onMembersRemoved;
         removeSelectedMembers();
     };
 

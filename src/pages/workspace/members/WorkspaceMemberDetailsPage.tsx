@@ -290,7 +290,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
     const memberWorkArrangement = getEffectiveWorkArrangement(member?.hasOfficeWorkArrangement, policy?.commuterExclusions?.isOfficeWorkArrangement);
     const memberOfficeLocation = getMemberOfficeLocation(getAssignableOfficeLocations(policy, translate, localeCompare), member?.officeID);
     const prevMember = usePrevious(member);
-    const confirmRemoveMembers = useRemoveMembersConfirmation(policy, {[memberLogin]: accountID}, Navigation.goBack);
+    const confirmRemoveMembers = useRemoveMembersConfirmation(policy, {[memberLogin]: accountID}, {onSubmitAndRemove: Navigation.goBack});
     const canRemovalBeBlocked = !!policy?.areExpensifyCardsEnabled;
     const details: Partial<PersonalDetails> = memberPersonalDetails ?? {};
     const fallbackIcon = details.fallbackIcon ?? '';
@@ -545,6 +545,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
                 confirmText: translate('common.remove'),
                 cancelText: translate('common.cancel'),
             },
+            [memberLogin],
             removeUser,
         );
     };

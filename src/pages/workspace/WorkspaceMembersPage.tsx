@@ -401,6 +401,7 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
                 confirmText: translate('common.remove'),
                 cancelText: translate('common.cancel'),
             },
+            selectedEmployees,
             removeUsers,
         );
     };
