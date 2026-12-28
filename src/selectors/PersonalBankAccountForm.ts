@@ -5,5 +5,8 @@ import type {OnyxEntry} from 'react-native-onyx';
 
 const isPlaidSetupTypeSelector = (form: OnyxEntry<PersonalBankAccountForm>) => form?.setupType === CONST.BANK_ACCOUNT.SETUP_TYPE.PLAID;
 
-// eslint-disable-next-line import/prefer-default-export -- Selectors for one Onyx key share a file and export by name.
-export {isPlaidSetupTypeSelector};
+/** The submitted address as one string, so a component can tell when it changed */
+const submittedAddressSelector = (form: OnyxEntry<PersonalBankAccountForm>) =>
+    JSON.stringify([form?.addressStreet, form?.addressStreet2, form?.addressCity, form?.addressState, form?.addressZipCode, form?.country]);
+
+export {isPlaidSetupTypeSelector, submittedAddressSelector};

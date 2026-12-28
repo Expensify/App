@@ -44,11 +44,11 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import {startNewPersonalCardImport} from '@libs/actions/ImportSpreadsheet';
 import {isBankAccountEligibleForGlobalReimbursements, isPersonalBankAccountMissingInfo, isWiseOnboardingSubmitted, showUnlockAlreadyRequestedModal} from '@libs/BankAccountUtils';
 import {isDirectFeed, maskCardNumber} from '@libs/CardUtils';
+import getBankAccountPersonalInfo from '@libs/getBankAccountPersonalInfo';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import getWiseOnboardingStatusRoute from '@libs/Navigation/helpers/getWiseOnboardingStatusRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import {formatPaymentMethods, getPaymentMethodDescription} from '@libs/PaymentUtils';
-import {getStreetLines} from '@libs/PersonalDetailsUtils';
 import {
     getActiveAdminWorkspaces,
     getDescriptionForPolicyDomainCard,
@@ -251,29 +251,7 @@ function WalletPage() {
 
     const onBankAccountRowPressed = ({accountData}: PaymentMethodPressHandlerParams) => {
         if (isPersonalBankAccountMissingInfo(accountData) && accountData?.bankAccountID) {
-            const additionalData = accountData?.additionalData;
-            const [street1, street2] = additionalData?.addressStreet ? getStreetLines(additionalData.addressStreet) : [];
-            resetPersonalBankAccountForUpdate(
-                accountData.bankAccountID,
-                {
-                    legalFirstName: additionalData?.firstName ?? additionalData?.legalFirstName,
-                    legalLastName: additionalData?.lastName ?? additionalData?.legalLastName,
-                    addressStreet: street1,
-                    addressStreet2: street2 ?? '',
-                    addressCity: additionalData?.addressCity,
-                    addressState: additionalData?.addressState,
-                    addressZipCode: additionalData?.addressZipCode,
-                    phoneNumber: additionalData?.companyPhone,
-                },
-                {
-                    addressLine1: street1,
-                    addressLine2: street2 ?? '',
-                    city: additionalData?.addressCity,
-                    state: additionalData?.addressState,
-                    zipPostCode: additionalData?.addressZipCode,
-                    country: CONST.COUNTRY.US,
-                },
-            );
+            resetPersonalBankAccountForUpdate(accountData.bankAccountID, getBankAccountPersonalInfo(accountData.additionalData));
             Navigation.navigate(ROUTES.SETTINGS_UPDATE_PERSONAL_BANK_ACCOUNT.getRoute(getFirstPageName(bankAccountList[accountData.bankAccountID])));
             return;
         }

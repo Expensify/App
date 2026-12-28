@@ -386,6 +386,12 @@ function getStreetLines(street = '') {
     return [streets.at(0), streets.at(1)];
 }
 
+/** The second line can be saved after a newline in `street` or in a field of its own, depending on where the address was entered */
+function getAddressStreetLines(address: Address | undefined) {
+    const [street1, street2] = getStreetLines(address?.street ?? address?.addressLine1);
+    return [street1, street2 ?? address?.street2 ?? address?.addressLine2];
+}
+
 /**
  * Get the current address from addresses array
  *
@@ -596,6 +602,7 @@ export {
     getFormattedStreet,
     getPrivatePersonalDetailsFormValues,
     getStreetLines,
+    getAddressStreetLines,
     getEffectiveDisplayName,
     createDisplayName,
     extractFirstAndLastNameFromAvailableDetails,

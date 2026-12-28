@@ -6,6 +6,7 @@ import ScrollView from '@components/ScrollView';
 
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import usePersonalBankAccountDiscardConfirmation from '@hooks/usePersonalBankAccountDiscardConfirmation';
 import useSubPage from '@hooks/useSubPage';
 import type {SubPageProps} from '@hooks/useSubPage/types';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -14,7 +15,7 @@ import {getCompletedStepsForBankAccount} from '@libs/BankAccountUtils';
 import Log from '@libs/Log';
 import {formatE164PhoneNumber} from '@libs/LoginUtils';
 import {isRecord} from '@libs/ObjectUtils';
-import {getCurrentAddress, getStreetLines} from '@libs/PersonalDetailsUtils';
+import {getAddressStreetLines, getCurrentAddress, getStreetLines} from '@libs/PersonalDetailsUtils';
 
 import Navigation from '@navigation/Navigation';
 
@@ -22,8 +23,7 @@ import Address from '@pages/AddPersonalBankAccountPage/substeps/AddressStep';
 import LegalName from '@pages/AddPersonalBankAccountPage/substeps/LegalNameStep';
 import PhoneNumber from '@pages/AddPersonalBankAccountPage/substeps/PhoneNumberStep';
 
-import {clearPersonalBankAccount, clearPersonalBankAccountErrors, updatePersonalBankAccountInfo} from '@userActions/BankAccounts';
-import {clearDraftValues} from '@userActions/FormActions';
+import {clearPersonalBankAccountErrors, clearPersonalBankAccountFlow, updatePersonalBankAccountInfo} from '@userActions/BankAccounts';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -33,7 +33,7 @@ import type {BankAccount} from '@src/types/onyx';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import {bankAccountByIDSelector} from '@selectors/BankAccount';
-import React, {useEffect} from 'react';
+import React, {useEffect, useRef} from 'react';
 import Onyx from 'react-native-onyx';
 
 const PAGE_NAME = CONST.UPDATE_PERSONAL_BANK_ACCOUNT.PAGE_NAME;
@@ -106,28 +106,24 @@ function UpdatePersonalBankAccountPage() {
     const bankAccountID = personalBankAccount?.bankAccountID;
     const [bankAccount] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST, {selector: bankAccountByIDSelector(bankAccountID)});
 
-    // Clear PERSONAL_BANK_ACCOUNT (bankAccountID, shouldShowSuccess, updateError) when the page unmounts.
-    useEffect(
-        () => () => {
-            clearPersonalBankAccount();
-        },
-        [],
-    );
+    const hasCheckedBankAccount = useRef(false);
+    usePersonalBankAccountDiscardConfirmation({isUpdating: true, onDiscard: clearPersonalBankAccountFlow, onLeave: clearPersonalBankAccountFlow});
 
     useEffect(() => {
+        if (hasCheckedBankAccount.current) {
+            return;
+        }
+        // Check direct entry once. Confirmed cleanup must not trigger another exit from each retained substep.
+        hasCheckedBankAccount.current = true;
         if (bankAccountID) {
             return;
         }
-
         Navigation.goBack(ROUTES.SETTINGS_WALLET);
     }, [bankAccountID]);
 
     const completedSteps = getCompletedStepsForBankAccount(bankAccount);
 
     const exitFlow = () => {
-        clearPersonalBankAccount();
-        clearDraftValues(ONYXKEYS.FORMS.HOME_ADDRESS_FORM);
-        clearDraftValues(ONYXKEYS.FORMS.PERSONAL_BANK_ACCOUNT_FORM);
         Navigation.goBack(ROUTES.SETTINGS_WALLET);
     };
 
@@ -171,6 +167,13 @@ function UpdatePersonalBankAccountPage() {
             addressCity = finishData.addressCity;
             addressState = finishData.addressState;
             addressZipCode = finishData.addressZipCode;
+        } else if (personalBankAccountDraft?.addressStreet) {
+            // The address step saves the whole submitted address here, while the home address draft holds only the fields the user typed in
+            addressStreet = personalBankAccountDraft.addressStreet;
+            addressStreet2 = personalBankAccountDraft.addressStreet2 ?? '';
+            addressCity = personalBankAccountDraft.addressCity ?? '';
+            addressState = personalBankAccountDraft.addressState ?? '';
+            addressZipCode = personalBankAccountDraft.addressZipCode ?? '';
         } else if (homeAddressDraft?.addressLine1) {
             addressStreet = homeAddressDraft.addressLine1;
             addressStreet2 = homeAddressDraft.addressLine2 ?? '';
@@ -185,9 +188,9 @@ function UpdatePersonalBankAccountPage() {
             addressState = existingData.addressState;
             addressZipCode = existingData.addressZipCode;
         } else if (currentAddress) {
-            const [street1, street2] = getStreetLines(currentAddress.street ?? currentAddress.addressLine1);
+            const [street1, street2] = getAddressStreetLines(currentAddress);
             addressStreet = street1 ?? '';
-            addressStreet2 = street2 ?? currentAddress.street2 ?? currentAddress.addressLine2 ?? '';
+            addressStreet2 = street2 ?? '';
             addressCity = currentAddress.city ?? '';
             addressState = currentAddress.state ?? '';
             addressZipCode = currentAddress.zip ?? currentAddress.zipPostCode ?? '';

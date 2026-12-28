@@ -1,5 +1,6 @@
 import {
     clearPersonalBankAccount,
+    clearPersonalBankAccountFlow,
     connectBankAccountWithPlaid,
     createDepositABAAccount,
     createWiseBankAccount,
@@ -175,9 +176,13 @@ describe('actions/BankAccounts', () => {
                 bankAccountID: 456,
             });
             await Onyx.set(ONYXKEYS.FORMS.PERSONAL_BANK_ACCOUNT_FORM_DRAFT, {setupType: CONST.BANK_ACCOUNT.SETUP_TYPE.PLAID});
+            await Onyx.set(ONYXKEYS.FORMS.HOME_ADDRESS_FORM_DRAFT, {addressLine1: '1 Main St'});
 
             openPersonalBankAccountSetupView({});
             await waitForBatchedUpdates();
+
+            // An address left from an earlier flow would show up in the new one and count as an unsaved edit
+            expect(await getOnyxValue(ONYXKEYS.FORMS.HOME_ADDRESS_FORM_DRAFT)).toBeUndefined();
 
             const personalBankAccount = await getOnyxValue(ONYXKEYS.PERSONAL_BANK_ACCOUNT);
             const formDraft = await getOnyxValue(ONYXKEYS.FORMS.PERSONAL_BANK_ACCOUNT_FORM_DRAFT);
@@ -254,6 +259,24 @@ describe('actions/BankAccounts', () => {
             const personalBankAccount = await getOnyxValue(ONYXKEYS.PERSONAL_BANK_ACCOUNT);
 
             expect(personalBankAccount).toEqual({onSuccessFallbackRoute: ROUTES.ENABLE_PAYMENTS});
+        });
+    });
+
+    describe('clearPersonalBankAccountFlow', () => {
+        test('clears the bank account, its form draft and the address draft', async () => {
+            // Given everything the flow keeps while it is open
+            await Onyx.set(ONYXKEYS.PERSONAL_BANK_ACCOUNT, {bankAccountID: 456});
+            await Onyx.set(ONYXKEYS.FORMS.PERSONAL_BANK_ACCOUNT_FORM_DRAFT, {legalFirstName: 'Jane'});
+            await Onyx.set(ONYXKEYS.FORMS.HOME_ADDRESS_FORM_DRAFT, {addressLine1: '1 Main St'});
+
+            // When the user leaves the flow
+            clearPersonalBankAccountFlow();
+            await waitForBatchedUpdates();
+
+            // Then nothing is left for the next flow to pick up
+            expect(await getOnyxValue(ONYXKEYS.PERSONAL_BANK_ACCOUNT)).toBeFalsy();
+            expect((await getOnyxValue(ONYXKEYS.FORMS.PERSONAL_BANK_ACCOUNT_FORM_DRAFT))?.legalFirstName).toBeUndefined();
+            expect(await getOnyxValue(ONYXKEYS.FORMS.HOME_ADDRESS_FORM_DRAFT)).toBeUndefined();
         });
     });
 

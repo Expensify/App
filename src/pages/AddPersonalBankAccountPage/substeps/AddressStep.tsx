@@ -1,4 +1,5 @@
 import AddressForm from '@components/AddressForm';
+import type {FormProviderProps} from '@components/Form/FormProvider';
 import type {FormOnyxValues} from '@components/Form/types';
 import Text from '@components/Text';
 
@@ -9,7 +10,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import getAddressPartChange from '@libs/AddressUtils';
 import {getCountryCode, normalizeCountryCode} from '@libs/CountryUtils';
-import {getCurrentAddress} from '@libs/PersonalDetailsUtils';
+import {getAddressStreetLines, getCurrentAddress} from '@libs/PersonalDetailsUtils';
 
 import {setDraftValues} from '@userActions/FormActions';
 
@@ -17,6 +18,7 @@ import CONST from '@src/CONST';
 import type {Country} from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import INPUT_IDS from '@src/types/form/HomeAddressForm';
+import type {PersonalBankAccountForm} from '@src/types/form/PersonalBankAccountForm';
 import type {Address} from '@src/types/onyx/PrivatePersonalDetails';
 
 import React, {useState} from 'react';
@@ -31,9 +33,15 @@ type AddressStepProps = SubPageProps & {
 
     /** Whether the form submit button should be enabled when offline */
     enabledWhenOffline?: boolean;
+
+    /** What the user typed before leaving the step without submitting it. It's shown instead of the saved address. */
+    unfinishedAddress?: Partial<PersonalBankAccountForm> | null;
+
+    /** Reports each edit, for a flow that keeps them itself instead of using shouldSaveDraft */
+    onValueChange?: FormProviderProps['onValueChange'];
 };
 
-function AddressStep({onNext, isEditing, shouldSaveDraft = false, shouldHideCountrySelector = false, enabledWhenOffline}: AddressStepProps) {
+function AddressStep({onNext, isEditing, shouldSaveDraft = false, shouldHideCountrySelector = false, enabledWhenOffline, unfinishedAddress, onValueChange}: AddressStepProps) {
     const styles = useThemeStyles();
 
     const [privatePersonalDetails] = useOnyx(ONYXKEYS.PRIVATE_PERSONAL_DETAILS);
@@ -41,8 +49,10 @@ function AddressStep({onNext, isEditing, shouldSaveDraft = false, shouldHideCoun
     const [homeAddressFormDraft] = useOnyx(ONYXKEYS.FORMS.HOME_ADDRESS_FORM_DRAFT);
 
     const normalizedAddress = normalizeCountryCode(getCurrentAddress(privatePersonalDetails));
+    const [street1, street2] = bankAccountPersonalDetails?.addressStreet
+        ? [bankAccountPersonalDetails.addressStreet, bankAccountPersonalDetails.addressStreet2]
+        : getAddressStreetLines(normalizedAddress);
     const address = {
-        street: bankAccountPersonalDetails?.addressStreet ? `${bankAccountPersonalDetails?.addressStreet}\n${bankAccountPersonalDetails?.addressStreet2}` : (normalizedAddress?.street ?? ''),
         city: bankAccountPersonalDetails?.addressCity ?? normalizedAddress?.city ?? '',
         state: bankAccountPersonalDetails?.addressState ?? normalizedAddress?.state ?? '',
         zip: bankAccountPersonalDetails?.addressZipCode ?? normalizedAddress?.zip ?? '',
@@ -52,19 +62,16 @@ function AddressStep({onNext, isEditing, shouldSaveDraft = false, shouldHideCoun
         country: (bankAccountPersonalDetails?.country ?? normalizedAddress?.country ?? '') as Country | '',
     };
 
-    const draftCountry = shouldSaveDraft ? homeAddressFormDraft?.country : undefined;
-    const draftState = shouldSaveDraft ? homeAddressFormDraft?.state : undefined;
+    const draftCountry = shouldSaveDraft ? homeAddressFormDraft?.country : getCountryCode(unfinishedAddress?.country);
+    const draftState = shouldSaveDraft ? homeAddressFormDraft?.state : unfinishedAddress?.addressState;
     const {translate} = useLocalize();
 
-    // Check if country is valid
-    const {street} = address ?? {};
-    const [street1, street2] = street ? street.split('\n') : [undefined, undefined];
     // Store only user edits. Untouched fields are derived from the latest saved address and draft.
     const [addressEdits, setAddressEdits] = useState<Partial<Pick<Address, 'country' | 'state' | 'city' | 'zip'>>>({});
     const currentCountry = addressEdits.country ?? draftCountry ?? address.country;
     const state = addressEdits.state ?? draftState ?? address.state;
-    const city = addressEdits.city ?? address.city;
-    const zipcode = addressEdits.zip ?? address.zip;
+    const city = addressEdits.city ?? unfinishedAddress?.addressCity ?? address.city;
+    const zipcode = addressEdits.zip ?? unfinishedAddress?.addressZipCode ?? address.zip;
 
     const handleAddressChange = (value: unknown, key: unknown) => {
         const addressPartChange = getAddressPartChange(value, key);
@@ -75,6 +82,11 @@ function AddressStep({onNext, isEditing, shouldSaveDraft = false, shouldHideCoun
 
         if (addressPartKey === INPUT_IDS.COUNTRY && addressPart !== currentCountry) {
             setAddressEdits((previousEdits) => ({...previousEdits, country: getCountryCode(addressPart) ?? '', state: '', city: '', zip: ''}));
+            // The state field shows the value from this step, so the form doesn't save or report that it was cleared
+            if (shouldSaveDraft) {
+                setDraftValues(ONYXKEYS.FORMS.HOME_ADDRESS_FORM, {[INPUT_IDS.STATE]: ''});
+            }
+            onValueChange?.('', INPUT_IDS.STATE);
             return;
         }
         if (addressPartKey === INPUT_IDS.STATE) {
@@ -115,9 +127,10 @@ function AddressStep({onNext, isEditing, shouldSaveDraft = false, shouldHideCoun
                 city={city}
                 country={currentCountry}
                 onAddressChanged={handleAddressChange}
+                onValueChange={onValueChange}
                 state={state}
-                street1={street1}
-                street2={street2}
+                street1={unfinishedAddress?.addressStreet ?? street1}
+                street2={unfinishedAddress?.addressStreet2 ?? street2}
                 zip={zipcode}
                 shouldSaveDraft={shouldSaveDraft}
                 shouldHideCountrySelector={shouldHideCountrySelector}
