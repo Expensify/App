@@ -114,7 +114,9 @@ function useReportActionsOpeningPosition({
     if (shouldStartLinkedActionSkeleton) {
         setNewerActionsSkeletonListID(listID);
     }
-    const shouldShowNewerActionsSkeleton = hasNewerActions && (isLinkedTargetLastRow || newerActionsSkeletonListID === listID);
+    // An offline send clears the link and shows the cached newest page, which can still miss newer actions. The skeleton
+    // belongs to the link, so it must not stay below those messages where scrolling to the sent message would land on it.
+    const shouldShowNewerActionsSkeleton = hasNewerActions && !!linkedReportActionID && (isLinkedTargetLastRow || newerActionsSkeletonListID === listID);
     // LegendList hides each newer row until it is measured, and rendering a page of them can take seconds on a slow
     // device. The footer skeleton moves below them as soon as they enter the data, so the linked action's row covers
     // the area below it until the first of them is measured.

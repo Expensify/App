@@ -379,6 +379,22 @@ describe('useReportActionsScrollBehavior', () => {
             expect(result.current.shouldShowNewerActionsSkeleton).toBe(false);
         });
 
+        it('removes the newer-page skeleton once an offline send leaves the link', async () => {
+            // Given a final linked action that opened above a skeleton for the newer page.
+            mockRouteParams = {reportActionID: LINKED_ACTION_ID};
+            const linkedAction = makeAction(LINKED_ACTION_ID);
+            const {result, rerender} = await renderScroll({hasNewerActions: true, sortedVisibleReportActions: [linkedAction], renderedVisibleReportActions: [linkedAction]});
+            expect(result.current.shouldShowNewerActionsSkeleton).toBe(true);
+
+            // When an offline send clears the link and shows the newest cached page, which still misses newer actions.
+            mockRouteParams = {reportActionID: ''};
+            const cachedNewestAction = makeAction('2');
+            rerender(buildParams({hasNewerActions: true, sortedVisibleReportActions: [cachedNewestAction], renderedVisibleReportActions: [cachedNewestAction]}));
+
+            // Then the skeleton is removed, because it holds space below the link, and scrolling to the sent message must land on the cached messages.
+            expect(result.current.shouldShowNewerActionsSkeleton).toBe(false);
+        });
+
         it('keeps the skeleton below a linked action until its row reports the first newer row as measured', async () => {
             // Given a linked final action that opened above a skeleton for the newer page.
             mockRouteParams = {reportActionID: LINKED_ACTION_ID};
