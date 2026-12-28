@@ -1,13 +1,16 @@
 /** Lays resizable columns out from the saved layout when there is one, and from the fresh widths otherwise. */
+import CONST from '@src/CONST';
 import type {StoredTableColumnWidths} from '@src/types/onyx/TableColumnWidths';
 
+import type {CappedColumnGroup} from './getCappedColumnGroupWidths';
 import type {ResizableColumnLayout, RowChromeWidths} from './getResizableColumnLayout';
 import type {ResizableColumn} from './resolveDraggedColumnWidths';
 
+import {getStoredCappedGroupWidths} from './getCappedColumnGroupWidths';
 import getFrozenColumnWidths from './getFrozenColumnWidths';
 import getResizableColumnLayout, {getAvailableColumnsWidth} from './getResizableColumnLayout';
 
-type PersistedColumnLayout = ResizableColumnLayout & {
+type PersistedColumnLayout = Omit<ResizableColumnLayout, 'uncappedColumnWidths'> & {
     /** Layout to save after `columnKey` is dragged or reset. `null` when no resized column is left. */
     getStoredTableColumnWidths: (columnWidths: Record<string, number>, columnKey: string, isResized: boolean) => StoredTableColumnWidths | null;
 };
@@ -26,21 +29,59 @@ type GetPersistedColumnLayoutParams = {
     tableWidth: number;
 
     rowChromeWidths: RowChromeWidths;
+
+    /** Omitted when no columns are capped. */
+    cappedColumnGroup?: CappedColumnGroup;
 };
 
-function getPersistedColumnLayout({columns, freshColumnWidths, storedTableColumnWidths, tableWidth, rowChromeWidths}: GetPersistedColumnLayoutParams): PersistedColumnLayout {
+function getPersistedColumnLayout({
+    columns,
+    freshColumnWidths,
+    storedTableColumnWidths,
+    tableWidth,
+    rowChromeWidths,
+    cappedColumnGroup,
+}: GetPersistedColumnLayoutParams): PersistedColumnLayout {
     const availableColumnsWidth = getAvailableColumnsWidth(tableWidth, rowChromeWidths);
 
-    // After the first drag, only room changes move the columns, so new content never shifts them.
-    const resolvedColumnWidths = storedTableColumnWidths ? getFrozenColumnWidths({columns, storedTableColumnWidths, availableColumnsWidth}) : freshColumnWidths;
     const resizedColumnKeys = storedTableColumnWidths?.resizedColumnKeys ?? [];
+    const cappedGroup = cappedColumnGroup && {cappedColumnGroup, ...storedTableColumnWidths?.cappedGroup};
+
+    // After the first drag, only room changes move the columns, so new content never shifts them. The capped group's
+    // columns don't move with the room either, because only their cap narrows them.
+    const frozenColumnWidths = storedTableColumnWidths
+        ? getFrozenColumnWidths({columns, storedTableColumnWidths, availableColumnsWidth, cappedColumnKeys: cappedColumnGroup?.columnKeys})
+        : freshColumnWidths;
+
+    const {uncappedColumnWidths, ...layout} = getResizableColumnLayout({
+        columns,
+        resolvedColumnWidths: frozenColumnWidths,
+        resizedColumnKeys,
+        tableWidth,
+        rowChromeWidths,
+        freshColumnWidths,
+        cappedGroup,
+    });
 
     return {
-        ...getResizableColumnLayout({columns, resolvedColumnWidths, resizedColumnKeys, tableWidth, rowChromeWidths, freshColumnWidths}),
+        ...layout,
         getStoredTableColumnWidths: (columnWidths, columnKey, isResized) => {
             const nextResizedColumnKeys = isResized ? [...new Set([...resizedColumnKeys, columnKey])] : resizedColumnKeys.filter((resizedColumnKey) => resizedColumnKey !== columnKey);
+            if (nextResizedColumnKeys.length === 0) {
+                return null;
+            }
 
-            return nextResizedColumnKeys.length > 0 ? {availableColumnsWidth, columnWidths, resizedColumnKeys: nextResizedColumnKeys} : null;
+            const nextStoredTableColumnWidths = {availableColumnsWidth, columnWidths, resizedColumnKeys: nextResizedColumnKeys};
+            if (!cappedGroup) {
+                return nextStoredTableColumnWidths;
+            }
+
+            const resetWidth = isResized ? undefined : layout.getTargetColumnWidth(columnKey, CONST.TABLES.COLUMN_RESIZE.WIDTH_TARGET.RESET);
+
+            return {
+                ...nextStoredTableColumnWidths,
+                ...getStoredCappedGroupWidths({columns, paintedColumnWidths: columnWidths, uncappedColumnWidths, cappedGroup, availableColumnsWidth, columnKey, isResized, resetWidth}),
+            };
         },
     };
 }

@@ -50,6 +50,9 @@ type ResolveDraggedColumnWidthsParams = {
 
     /** Width the pointer puts the dragged column at. */
     width: number;
+
+    /** The dragged column's capped group at its new widths, the dragged column included. Its columns don't absorb the drag. */
+    resizedGroupWidths?: Record<string, number>;
 };
 
 /** Only headed, content-sized columns share the row. Columns with a declared width, like a switch, status or count, hold fixed-size content. */
@@ -79,13 +82,25 @@ function getAbsorbedDelta(delta: number, overflowWidth: number): number {
  * Columns left of the dragged one stay put, so its edge stays under the pointer. The change is split equally between
  * the auto-sized columns to its right, within their minimum and maximum. Returns the dragged column and every absorber that moved.
  */
-function resolveDraggedColumnWidths({columns, startWidths, resizedColumnKeys, availableColumnsWidth, columnKey, width}: ResolveDraggedColumnWidthsParams): Record<string, number> {
+function resolveDraggedColumnWidths({
+    columns,
+    startWidths,
+    resizedColumnKeys,
+    availableColumnsWidth,
+    columnKey,
+    width,
+    resizedGroupWidths,
+}: ResolveDraggedColumnWidthsParams): Record<string, number> {
     const draggedIndex = columns.findIndex((column) => column.key === columnKey);
-    const delta = width - (startWidths[columnKey] ?? 0);
+    const resizedWidths = resizedGroupWidths ?? {[columnKey]: width};
+    const delta = Object.entries(resizedWidths).reduce((total, [resizedColumnKey, resizedWidth]) => total + resizedWidth - (startWidths[resizedColumnKey] ?? 0), 0);
     const overflowWidth = getColumnsWidthSum(columns, startWidths) - availableColumnsWidth;
-    const absorbers = getColumnAbsorbers(columns.slice(draggedIndex + 1), resizedColumnKeys);
+    const absorbers = getColumnAbsorbers(
+        columns.slice(draggedIndex + 1).filter((column) => resizedWidths[column.key] === undefined),
+        resizedColumnKeys,
+    );
 
-    return {...getAbsorbedColumnWidths(absorbers, startWidths, getAbsorbedDelta(delta, overflowWidth)), [columnKey]: width};
+    return {...getAbsorbedColumnWidths(absorbers, startWidths, getAbsorbedDelta(delta, overflowWidth)), ...resizedWidths};
 }
 
 export default resolveDraggedColumnWidths;
