@@ -17,8 +17,8 @@ import {alertUser} from './actions/UpdateRequired';
 import {READ_COMMANDS, SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from './API/types';
 import {getCommandURL} from './ApiUtils';
 import HttpsError from './Errors/HttpsError';
-import getJWTAuthorizationHeader from './Network/getJWTAuthorizationHeader';
 import {setLoadTestParameters} from './Network/LoadTestState';
+import moveJWTAuthTokenToHeader from './Network/moveJWTAuthTokenToHeader';
 import {hasOwnKey} from './ObjectUtils';
 import preparePrefetchRequest from './Prefetch/preparePrefetchRequest';
 import registerPrefetchOnAppStart from './Prefetch/registerPrefetchOnAppStart';
@@ -104,10 +104,16 @@ type AttemptResult<TKey extends OnyxKey> =
           /** Whether nitro-fetch served this attempt from a prefetch instead of sending it */
           isPrefetchedResponse: boolean;
           isCloudflareChallenged?: false;
+          isPrefetchUnauthorized?: false;
       }
     | {
           isCloudflareChallenged: true;
           status: number;
+      }
+    | {
+          /** A prefetched response with an HTTP 407, which has no body to read a jsonCode from */
+          isPrefetchUnauthorized: true;
+          isCloudflareChallenged?: false;
       };
 
 /**
@@ -136,6 +142,12 @@ function processHTTPRequest<TKey extends OnyxKey>(
                     throw createUnsolvedChallengeError(result.status);
                 }
                 return requestCloudflareChallengeResolution().then(() => processHTTPRequest<TKey>(url, method, body, abortSignal, true, authorizationHeaders, true));
+            }
+
+            // A prefetch can be sent with a token that has expired or changed format since it was saved. Retry without the prefetchKey,
+            // because nitro-fetch can serve the same cached failure again. A 407 on the retry is left to reauthentication.
+            if (result.isPrefetchUnauthorized || (result.isPrefetchedResponse && result.response.jsonCode === CONST.JSON_CODE.NOT_AUTHENTICATED)) {
+                return processHTTPRequest<TKey>(url, method, body, abortSignal, true, authorizationHeaders, shouldSkipChallengeRetry);
             }
 
             const {response, isPrefetchedResponse} = result;
@@ -231,6 +243,11 @@ function attemptRequest<TKey extends OnyxKey>(
             if (command === READ_COMMANDS.BEGIN_SIGNIN && response.headers?.get(CONST.CLOUDFLARE_CHALLENGE.MITIGATED_HEADER) === CONST.CLOUDFLARE_CHALLENGE.MITIGATED.CHALLENGE) {
                 endSpan(downloadSpanId);
                 return {isCloudflareChallenged: true, status: response.status};
+            }
+
+            if (isPrefetchedResponse && response.status === CONST.HTTP_STATUS.PROXY_AUTHENTICATION_REQUIRED) {
+                endSpan(downloadSpanId);
+                return {isPrefetchUnauthorized: true};
             }
 
             if (!response.ok) {
@@ -356,14 +373,16 @@ function xhr<TKey extends OnyxKey>(
     shouldUseSecure = false,
     initiatedOffline = false,
 ): Promise<Response<TKey>> {
-    return prepareRequestPayload(command, data, initiatedOffline).then((formData) => {
-        const url = getCommandURL({shouldUseSecure, command});
+    const url = getCommandURL({shouldUseSecure, command});
+
+    // The header carries the authToken parameter itself, which callers can override (e.g. for LogOut or 2FA)
+    const {payloadData, authorizationHeaders} = moveJWTAuthTokenToHeader(url, data);
+    return prepareRequestPayload(command, payloadData, initiatedOffline).then((formData) => {
         const abortSignalController = data.canCancel
             ? ((hasOwnKey(ABORT_COMMANDS, command) ? abortControllerMap.get(command) : undefined) ?? abortControllerMap.get(ABORT_COMMANDS.All))
             : undefined;
 
-        // The header carries the same token as the authToken parameter, which callers can override (e.g. for LogOut or 2FA)
-        return processHTTPRequest(url, type, formData, abortSignalController?.signal, false, getJWTAuthorizationHeader(url, data.authToken));
+        return processHTTPRequest(url, type, formData, abortSignalController?.signal, false, authorizationHeaders);
     });
 }
 

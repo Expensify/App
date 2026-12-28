@@ -94,7 +94,7 @@ describe('FlatNavSupportalItem', () => {
         // Then the row is a button that opens a popover, not a tab, and is closed
         const row = screen.getByRole(CONST.ROLE.BUTTON, {name: 'Supportal into another account'});
         expect(row.props.accessibilityState).toEqual(expect.objectContaining({expanded: false}));
-        expect(row.props.accessibilityHasPopup).toBe('dialog');
+        expect(row.props['aria-haspopup']).toBe('dialog');
     });
 
     it('keeps the row reachable by its name while collapsed', async () => {

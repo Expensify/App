@@ -10,6 +10,8 @@ import ValidateCodeInput from '@components/ValidateCodeInput';
 import type {AutoCompleteVariant, ValidateCodeInputHandle} from '@components/ValidateCodeInput';
 import {useWideRHPState} from '@components/WideRHPContextProvider';
 
+import useAccessibilityAnnouncement from '@hooks/useAccessibilityAnnouncement';
+import useIsPastDate from '@hooks/useIsPastDate';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
@@ -69,8 +71,15 @@ type ValidateCodeFormProps = {
     validateCodeActionErrorField: string;
 
     validateError?: Errors;
+
+    /** Whether the code can be submitted again unchanged after validateError, because the request failed without using it up (ie the network dropped) */
+    shouldAllowResubmittingSameCode?: boolean;
+
     /** Send failures are displayed without marking the code input invalid. */
     resendError?: Errors;
+
+    /** Epoch-ms time before which the server rejects a new code, so resending stays disabled until then */
+    resendAvailableAt?: number;
     handleSubmitForm: (validateCode: string) => void;
     buttonStyles?: StyleProp<ViewStyle>;
     clearError: () => void;
@@ -82,7 +91,7 @@ type ValidateCodeFormProps = {
     submitButtonText?: string;
 
     /** Function is called when validate code modal is mounted and on validateCode resend */
-    sendValidateCode: () => void;
+    sendValidateCode: () => void | Promise<void>;
 
     isLoading?: boolean;
     shouldShowSkipButton?: boolean;
@@ -99,7 +108,9 @@ function BaseValidateCodeForm({
     validateCodeActionErrorField,
     validatePendingAction,
     validateError,
+    shouldAllowResubmittingSameCode = false,
     resendError,
+    resendAvailableAt,
     handleSubmitForm,
     clearError,
     sendValidateCode,
@@ -120,17 +131,22 @@ function BaseValidateCodeForm({
     const navigation = useNavigation<PlatformStackNavigationProp<RootNavigatorParamList>>();
     const [formError, setFormError] = useState<ValidateCodeFormError>({});
     const [validateCode, setValidateCode] = useState('');
+    const [submittedValidateCode, setSubmittedValidateCode] = useState('');
 
     const inputValidateCodeRef = useRef<ValidateCodeInputHandle>(null);
     const [account = getEmptyObject<Account>()] = useOnyx(ONYXKEYS.ACCOUNT);
 
-    const shouldDisableResendValidateCode = !!isOffline || account?.isLoading;
+    const hasResendBecomeAvailable = useIsPastDate(resendAvailableAt);
+    const isResendThrottled = !!resendAvailableAt && !hasResendBecomeAvailable;
+    const shouldDisableResendValidateCode = !!isOffline || account?.isLoading || isResendThrottled;
     const focusTimeoutRef = useRef<NodeJS.Timeout | null>(null);
     const [canShowError, setCanShowError] = useState<boolean>(false);
     const [validateCodeAction] = useOnyx(ONYXKEYS.VALIDATE_ACTION_CODE);
     const lastValidateCodeRequestedAt = validateCodeAction?.lastValidateCodeRequestedAt;
     // A code is sent (or resumed) on mount and re-sent on resend, so the resend countdown is running whenever a code was recently requested.
     const [isCountdownRunning, setIsCountdownRunning] = useState(true);
+    // 'throttled' while the server rejects new codes, until resend is usable again, then 'ended' until the next resend
+    const [resendThrottleStatus, setResendThrottleStatus] = useState<'none' | 'throttled' | 'ended'>('none');
     const latestValidateCodeError = getLatestErrorField(validateCodeAction, validateCodeActionErrorField);
     const defaultValidateCodeError = getLatestErrorField(validateCodeAction, 'actionVerified');
     // A request stamps `lastValidateCodeRequestedAt` and reverts it to null on failure, so a present timestamp with no in-flight request and no error means the code was sent successfully.
@@ -262,6 +278,9 @@ function BaseValidateCodeForm({
         inputValidateCodeRef.current?.clear();
         countdownRef.current?.resetCountdown();
         setIsCountdownRunning(true);
+
+        // The countdown announces its own expiry, so the throttle announcement must not repeat it
+        setResendThrottleStatus('none');
     };
 
     /**
@@ -280,10 +299,22 @@ function BaseValidateCodeForm({
         }
     };
 
+    // latestValidateCodeError only holds an error related to bad validateCode
+    // while validateError holds flow-specific errors
+    const finalValidateError = !isEmptyObject(latestValidateCodeError) ? latestValidateCodeError : validateError;
+
+    // The form submits on its own once the code is complete, so Verify would resend a code the server just rejected and use up another try
+    const isRejectedCodeUnchanged = !!submittedValidateCode && validateCode === submittedValidateCode && !isEmptyObject(finalValidateError) && !shouldAllowResubmittingSameCode;
+
     /**
      * Check that all the form fields are valid, then trigger the submit callback
      */
     const validateAndSubmitForm = () => {
+        // Verify is disabled in this case, but pressing Enter in the code input still lands here
+        if (isRejectedCodeUnchanged) {
+            return;
+        }
+
         // Clear flow specific error
         clearError();
 
@@ -303,6 +334,7 @@ function BaseValidateCodeForm({
         }
 
         setFormError({});
+        setSubmittedValidateCode(validateCode);
         handleSubmitForm(validateCode);
     };
 
@@ -310,16 +342,36 @@ function BaseValidateCodeForm({
     // stale sign-in error would otherwise show up here in an unrelated flow.
     const errorText = canShowError && formError?.validateCode ? translate(formError.validateCode) : '';
 
+    // The server rejects new codes until resendAvailableAt, so the countdown is stopped and the disabled link shows instead.
+    // Stopping it, rather than only hiding it, lets the link become usable as soon as the server accepts new codes again.
+    if (isResendThrottled && resendThrottleStatus !== 'throttled') {
+        setIsCountdownRunning(false);
+        setResendThrottleStatus('throttled');
+    }
+
+    // The throttle can end while the user is offline, so this waits until resend is actually usable. The status stays 'ended'
+    // afterwards, so going offline and back online again doesn't repeat the announcement.
+    if (resendThrottleStatus === 'throttled' && !shouldDisableResendValidateCode) {
+        setResendThrottleStatus('ended');
+    }
+
+    // The stopped countdown can't announce its expiry, so screen reader users hear it here once they can request a new code again
+    useAccessibilityAnnouncement(translate('validateCodeForm.timeExpiredAnnouncement'), resendThrottleStatus === 'ended', {
+        shouldAnnounceOnNative: true,
+        shouldAnnounceOnWeb: true,
+    });
+
     const shouldShowTimer = isCountdownRunning && !isOffline;
 
     const handleCountdownFinish = () => {
         setIsCountdownRunning(false);
     };
 
-    // latestValidateCodeError only holds an error related to bad validateCode
-    // while validateError holds flow-specific errors
-    const finalValidateError = !isEmptyObject(latestValidateCodeError) ? latestValidateCodeError : validateError;
     const codeSendError = !isEmptyObject(resendError) ? resendError : defaultValidateCodeError;
+    const shouldShowValidateError = canShowError && !isEmptyObject(finalValidateError);
+
+    // The disabled link needs an explanation once the user dismisses the send error, or when a validate error is shown in its place
+    const shouldShowThrottledMessage = isResendThrottled && (shouldShowValidateError || isEmptyObject(codeSendError));
     return (
         <>
             <ValidateCodeInput
@@ -329,7 +381,7 @@ function BaseValidateCodeForm({
                 value={validateCode}
                 onChangeText={onTextInput}
                 errorText={errorText}
-                hasError={canShowError && !isEmptyObject(finalValidateError)}
+                hasError={shouldShowValidateError}
                 onFulfill={validateAndSubmitForm}
                 autoFocus={false}
             />
@@ -362,6 +414,7 @@ function BaseValidateCodeForm({
                         >
                             <Text style={[StyleUtils.getDisabledLinkStyles(shouldDisableResendValidateCode)]}>{translate('validateCodeForm.securityCodeNotReceived')}</Text>
                         </PressableWithFeedback>
+                        {shouldShowThrottledMessage && <Text style={[styles.textLabelSupporting, styles.mt2]}>{translate('validateCodeForm.error.tooManyAttempts')}</Text>}
                     </View>
                 )}
             </OfflineWithFeedback>
@@ -382,7 +435,7 @@ function BaseValidateCodeForm({
             <OfflineWithFeedback
                 shouldDisplayErrorAbove
                 pendingAction={validatePendingAction}
-                errors={canShowError && !isEmptyObject(finalValidateError) ? finalValidateError : codeSendError}
+                errors={shouldShowValidateError ? finalValidateError : codeSendError}
                 errorRowStyles={[styles.mt2, styles.textWrap]}
                 onClose={() => {
                     clearError();
@@ -410,6 +463,7 @@ function BaseValidateCodeForm({
                         variant={CONST.BUTTON_VARIANT.SUCCESS}
                         size={CONST.BUTTON_SIZE.LARGE}
                         isLoading={account?.isLoading || isLoading}
+                        isDisabled={isRejectedCodeUnchanged}
                         sentryLabel={CONST.SENTRY_LABEL.VALIDATE_CODE.VERIFY}
                     >
                         <Button.Text>{submitButtonText ?? translate('common.verify')}</Button.Text>

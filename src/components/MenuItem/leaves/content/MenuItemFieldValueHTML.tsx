@@ -3,6 +3,7 @@ import {useMenuItemConfig} from '@components/MenuItem/MenuItemContext';
 import RenderHTML from '@components/RenderHTML';
 import Text from '@components/Text';
 
+import {useMentionedReportIDToNameMap} from '@hooks/useReportIDToNameMap';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import convertToLTR from '@libs/convertToLTR';
@@ -40,8 +41,11 @@ function MenuItemFieldValueHTML({children, characterLimit, isMuted = false, isSe
     // A disabled row's text stays out of a selection, as it does in the row's other leaves
     const shouldAllowTextSelection = isSelectable && canRowSelectText && !(isInteractive && isDisabled);
 
+    // Names the rooms the value mentions, so screen readers hear the same names the rendered HTML shows instead of #Hidden
+    const reportIDToName = useMentionedReportIDToNameMap(children);
+
     // The row builds its label from text, so screen readers hear the content rather than the markup
-    useMenuItemAccessibilityLabel('bottom', Parser.htmlToText(children));
+    useMenuItemAccessibilityLabel('bottom', Parser.htmlToText(children, {reportIDToName}));
     useMenuItemMaskedText(forwardedFSClass);
 
     // Truncation needs the value wrapped in a tag, since truncateHTML returns nothing for markup-free input

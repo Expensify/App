@@ -1,4 +1,5 @@
 // cspell:ignore reportid
+import {showContextMenuForReport, useShowContextMenuActions, useShowContextMenuState} from '@components/ShowContextMenuContext';
 import Text from '@components/Text';
 
 import {useCurrentReportIDState} from '@hooks/useCurrentReportID';
@@ -49,6 +50,8 @@ function currentReportSelector(report: OnyxEntry<Report>): OnyxEntry<Pick<Report
 function MentionReportRenderer({style, tnode, TDefaultRenderer, ...defaultRendererProps}: MentionReportRendererProps) {
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
+    const {anchor, report, action, isDisabled, shouldDisplayContextMenu, originalReportID, isInSidePanel} = useShowContextMenuState();
+    const {onShowContextMenu, checkIfContextMenuActive} = useShowContextMenuActions();
     const htmlAttributeReportID = tnode.attributes.reportid;
     const {currentReportID: currentReportIDContext, exactlyMatch, policyID} = useContext(MentionReportContext);
     // Old mentions without a reportid are matched by room name, so they need the whole collection. Without a selector useOnyx compares by reference, which is cheaper than deep-comparing the collection.
@@ -86,6 +89,12 @@ function MentionReportRenderer({style, tnode, TDefaultRenderer, ...defaultRender
                     : [flattenStyle]
             }
             suppressHighlighting
+            // Undefined, not an early return, so a mention with no context menu is not pressable and cannot swallow taps on a parent row
+            onLongPress={
+                isDisabled || !shouldDisplayContextMenu
+                    ? undefined
+                    : (event) => onShowContextMenu(() => showContextMenuForReport(event, anchor, report?.reportID, action, checkIfContextMenuActive, originalReportID, isInSidePanel))
+            }
             onPress={
                 navigationRoute && isGroupPolicyReport
                     ? (event) => {

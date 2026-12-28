@@ -1,6 +1,6 @@
 /** Personal details reads for components, so nothing touches PERSONAL_DETAILS_LIST directly */
 import ONYXKEYS from '@src/ONYXKEYS';
-import {personalDetailsListSelector, personalDetailsSelector} from '@src/selectors/PersonalDetails';
+import {accountIDsForLoginsSelector, personalDetailsForLoginsSelector, personalDetailsListSelector, personalDetailsSelector} from '@src/selectors/PersonalDetails';
 import type {PersonalDetails, PersonalDetailsList} from '@src/types/onyx';
 
 import type {OnyxEntry, UseOnyxResult} from 'react-native-onyx';
@@ -52,8 +52,8 @@ function usePersonalDetail<TReturn>(accountID: number | undefined, selector?: (p
 }
 
 // Re-renders on any account change, prefer usePersonalDetail/usePersonalDetailsByIDs when the accounts are known
-function useAllPersonalDetails(): UseOnyxResult<PersonalDetailsList | undefined>;
 function useAllPersonalDetails<TReturn>(selector: (value: PersonalDetailsList | undefined) => TReturn): UseOnyxResult<TReturn>;
+function useAllPersonalDetails(selector?: (value: PersonalDetailsList | undefined) => PersonalDetailsList | undefined): UseOnyxResult<PersonalDetailsList | undefined>;
 function useAllPersonalDetails<TReturn>(selector?: (value: PersonalDetailsList | undefined) => TReturn) {
     return useOnyx(ONYXKEYS.PERSONAL_DETAILS_LIST, {selector});
 }
@@ -65,4 +65,13 @@ function useAllPersonalDetailsWithoutSnapshots<TReturn>(selector?: (value: Perso
     return useOnyxWithoutSnapshots(ONYXKEYS.PERSONAL_DETAILS_LIST, {selector});
 }
 
-export {usePersonalDetail, usePersonalDetailsByIDs, useAllPersonalDetails, useAllPersonalDetailsWithoutSnapshots};
+// Live list, so attendees on Search show current names and avatars like everywhere else
+function usePersonalDetailsForLogins(logins: Array<string | undefined>) {
+    return useAllPersonalDetailsWithoutSnapshots(personalDetailsForLoginsSelector(logins));
+}
+
+function useAccountIDsForLogins(logins: Array<string | undefined>) {
+    return useAllPersonalDetailsWithoutSnapshots(accountIDsForLoginsSelector(logins));
+}
+
+export {usePersonalDetail, usePersonalDetailsByIDs, useAllPersonalDetails, useAllPersonalDetailsWithoutSnapshots, usePersonalDetailsForLogins, useAccountIDsForLogins};

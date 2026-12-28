@@ -1,6 +1,7 @@
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {OnboardingModalNavigatorParamList} from '@libs/Navigation/types';
 
+import type {TranslationPaths} from '@src/languages/types';
 import type SCREENS from '@src/SCREENS';
 import type IconAsset from '@src/types/utils/IconAsset';
 import type {SentryLabel} from '@src/types/utils/SentryLabel';
@@ -30,7 +31,7 @@ type Feature = {
 type FeatureDetails = Pick<Feature, 'title' | 'subtitle' | 'icon' | 'sentryLabel' | 'checkboxSentryLabel'>;
 
 type SectionObject = {
-    titleTranslationKey: string;
+    titleTranslationKey: TranslationPaths;
     items: Feature[];
 };
 

@@ -58,6 +58,7 @@ function useConfirmationListDataWithPolicy({
     payeePersonalDetails: payeePersonalDetailsProp,
     isReadOnly = false,
     isPolicyExpenseChat = false,
+    shouldShowReportField,
     isEditingSplitBill,
     expensesNumber = 0,
     receiptOptions,
@@ -73,6 +74,7 @@ function useConfirmationListDataWithPolicy({
     onConfirm,
     onSendMoney,
     onOpenParticipantPicker,
+    onIOUTypeChange,
     onSwitchToTransaction,
     isPerDiemRequest = false,
     isTimeRequest = false,
@@ -82,6 +84,7 @@ function useConfirmationListDataWithPolicy({
     onUnsavedAmountInputChange,
     onSubmitWillStart,
     isDiscardModalVisible,
+    onActiveFieldChange,
 }: UseConfirmationListDataParams): ConfirmationListData {
     // Every distance branch below goes inert for the variants that pass no distance state.
     const {
@@ -223,6 +226,7 @@ function useConfirmationListDataWithPolicy({
         shouldHideToSection,
         shouldShowReadOnlySplits,
         isDiscardModalVisible,
+        onActiveFieldChange,
         selectedParticipantsProp,
         payeePersonalDetailsProp,
         formError,
@@ -357,6 +361,7 @@ function useConfirmationListDataWithPolicy({
                 didConfirm: !!didConfirm,
                 canEnterScanFieldsManually,
                 isPolicyExpenseChat,
+                shouldShowReportField,
                 isDiscardModalVisible,
                 isScanRequest,
                 isEditingSplitBill,
@@ -364,7 +369,9 @@ function useConfirmationListDataWithPolicy({
                 fieldViewRefs,
                 onSubmitForm: confirm,
                 setEmptyTaxAmountTransactionID,
+                onIOUTypeChange,
                 onUnsavedAmountInputChange,
+                onActiveFieldChange,
             },
         },
 

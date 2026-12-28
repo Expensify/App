@@ -2,17 +2,19 @@ import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails'
 import useEnvironment from '@hooks/useEnvironment';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
-import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
+import {usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
 import usePreferredPolicy from '@hooks/usePreferredPolicy';
-import {useDerivedReportNameByReportID} from '@hooks/useReportAttributes';
+import {useReportName} from '@hooks/useReportAttributes';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 import useScreenBoundDynamicRoute from '@hooks/useScreenBoundDynamicRoute';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {getPersonalDetailsForAccountIDs} from '@libs/PersonalDetailsUtils';
+import {buildRoomPlaceholderMap} from '@libs/ReportIDToNameMapUtils';
 import {getReportName} from '@libs/ReportNameUtils';
 import {
     getInvoiceReceiverPolicyID,
+    getMentionedReportIDsInDescriptions,
     getParticipantsAccountIDsForDisplay,
     getPolicyName,
     isChatRoom as isChatRoomReportUtils,
@@ -52,8 +54,7 @@ function ReportWelcomeText({report, policy}: ReportWelcomeTextProps) {
     const styles = useThemeStyles();
     const {environmentURL} = useEnvironment();
     const buildDynamicRoute = useScreenBoundDynamicRoute();
-    const derivedReportName = useDerivedReportNameByReportID(report?.reportID);
-    const [personalDetails] = useAllPersonalDetails();
+    const derivedReportName = useReportName(report?.reportID);
     const {isRestrictedToPreferredPolicy} = usePreferredPolicy();
     const isPolicyExpenseChat = isPolicyExpenseChatReportUtils(report);
     const [reportMetadata] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_METADATA}${report?.reportID || undefined}`);
@@ -118,6 +119,8 @@ function ReportWelcomeText({report, policy}: ReportWelcomeTextProps) {
     // If we are the only participant (e.g. solo group chat) then keep the current user personal details so the welcome message does not show up empty.
     const shouldExcludeCurrentUser = participantAccountIDs.length > 0;
     const participantAccountIDsExcludeCurrentUser = getParticipantsAccountIDsForDisplay(report, undefined, undefined, undefined, shouldExcludeCurrentUser);
+    // Only the people the welcome message names are read, so writes to anyone else's profile skip this message
+    const [personalDetails] = usePersonalDetailsByIDs(participantAccountIDsExcludeCurrentUser);
     const participantPersonalDetailListExcludeCurrentUser = Object.values(getPersonalDetailsForAccountIDs(participantAccountIDsExcludeCurrentUser, personalDetails));
     const welcomeMessage = SidebarUtils.getWelcomeMessage({
         report,
@@ -135,6 +138,8 @@ function ReportWelcomeText({report, policy}: ReportWelcomeTextProps) {
         isTrackIntentUser: !!isTrackIntentUser,
         currentUserAccountID,
         formatPhoneNumber,
+        // Rooms and workspace chats render the description as HTML, and only self DMs and system chats show messageText, so the room names in it are never shown
+        reportIDToName: buildRoomPlaceholderMap(getMentionedReportIDsInDescriptions(report, policy)),
     });
 
     return (

@@ -1,9 +1,9 @@
 import {useDelegateNoAccessActions, useDelegateNoAccessState} from '@components/DelegateNoAccessModalProvider';
 import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
-import {useAllReportsTransactionsAndViolations} from '@components/OnyxListItemProvider';
 import {useSearchQueryContext, useSearchResultsContext, useSearchSelectionActions, useSearchSelectionContext} from '@components/Search/SearchContext';
 import {getRowsCheckedInExcludedGroups} from '@components/Search/selectionBuilders';
 
+import useAllReportsTransactionsAndViolations from '@hooks/useAllReportsTransactionsAndViolations';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useDelegateAccountID from '@hooks/useDelegateAccountID';
@@ -49,10 +49,8 @@ function SearchRejectReasonPage({route}: SearchRejectReasonPageProps) {
     const {getCurrencyDecimals} = useCurrencyListActions();
 
     const {isBetaEnabled} = usePermissions();
-    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     const {accountID: currentUserAccountID, login: currentUserLogin, displayName: currentUserDisplayName, avatar: currentUserAvatar} = useCurrentUserPersonalDetails();
     const delegateAccountID = useDelegateAccountID();
-    const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
     // When coming from the report view, selectedTransactions is empty, build it from selectedTransactionIDs
     const selectedTransactionsForReject =
         route.name === SCREENS.SEARCH.MONEY_REQUEST_REPORT_REJECT_TRANSACTIONS && reportID
@@ -96,6 +94,7 @@ function SearchRejectReasonPage({route}: SearchRejectReasonPageProps) {
         }
 
         if (shouldRejectReports) {
+            const [rules, introSelected] = await Onyx.multiGet([ONYXKEYS.COLLECTION.RULE, ONYXKEYS.NVP_INTRO_SELECTED]);
             rejectExpenseReportsOnSearch({
                 hash: currentSearchHash,
                 currentSearchKey,
@@ -106,7 +105,7 @@ function SearchRejectReasonPage({route}: SearchRejectReasonPageProps) {
                 currentUserAccountID,
                 currentUserDisplayName,
                 currentUserAvatarSource: currentUserAvatar,
-                isTrackIntentUser,
+                isTrackIntentUser: isTrackIntentUserSelector(introSelected),
                 delegateAccountID,
                 rules,
             });
@@ -115,8 +114,12 @@ function SearchRejectReasonPage({route}: SearchRejectReasonPageProps) {
             return;
         }
 
-        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces a module-level Onyx.connect used only by handlers, never read a snapshot
-        const allReportNameValuePairs = await Onyx.get(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS);
+        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- Reject has always read the selected expenses and their reports from live Onyx, not the Search snapshot.
+        const [allReportNameValuePairs, rules, allTransactions] = await Onyx.multiGet([
+            ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS,
+            ONYXKEYS.COLLECTION.RULE,
+            ONYXKEYS.COLLECTION.TRANSACTION,
+        ]);
         const urlToNavigateBack = rejectMoneyRequestsOnSearch({
             hash: currentSearchHash,
             selectedTransactions: selectedTransactionsForReject,
@@ -130,6 +133,7 @@ function SearchRejectReasonPage({route}: SearchRejectReasonPageProps) {
             delegateAccountID,
             getCurrencyDecimals,
             allReportsTransactionsAndViolations,
+            allTransactions,
             rules,
         });
         if (route.name === SCREENS.SEARCH.MONEY_REQUEST_REPORT_REJECT_TRANSACTIONS) {

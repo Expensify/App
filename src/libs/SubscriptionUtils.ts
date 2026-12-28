@@ -18,7 +18,7 @@ import {addMonths, differenceInSeconds, fromUnixTime, isAfter, isBefore} from 'd
 import {fromZonedTime} from 'date-fns-tz';
 
 import {convertToShortDisplayString} from './CurrencyUtils';
-import {getOwnedPaidPolicies, isPolicyOwner} from './PolicyUtils';
+import {getOwnedPaidPolicies, isArchivedOrPendingDeletePolicy, isPolicyOwner} from './PolicyUtils';
 
 const PAYMENT_STATUS = {
     POLICY_OWNER_WITH_AMOUNT_OWED: 'policy_owner_with_amount_owed',
@@ -173,7 +173,8 @@ function getEarlyDiscountInfo(firstDayFreeTrial: string | undefined): DiscountIn
     const firstDayTimestamp = fromZonedTime(`${firstDayFreeTrial}`, 'UTC').getTime() / 1000;
 
     let timeLeftInSeconds;
-    const timeLeft24 = CONST.DATE.SECONDS_PER_DAY - (dateNow - firstDayTimestamp);
+    // Home shows only the hours, minutes and seconds, so the time left has to stay under a day when the device clock is behind
+    const timeLeft24 = Math.min(CONST.DATE.SECONDS_PER_DAY - (dateNow - firstDayTimestamp), CONST.DATE.SECONDS_PER_DAY - 1);
     if (timeLeft24 > 0) {
         timeLeftInSeconds = timeLeft24;
     } else {
@@ -391,14 +392,17 @@ function hasSubscriptionGreenDotInfo(
 /**
  * Calculates the remaining number of days of the workspace owner's free trial before it ends.
  */
-function calculateRemainingFreeTrialDays(lastDayFreeTrial: string | undefined): number {
-    if (!lastDayFreeTrial) {
+function calculateRemainingFreeTrialDays(firstDayFreeTrial: string | undefined, lastDayFreeTrial: string | undefined): number {
+    if (!firstDayFreeTrial || !lastDayFreeTrial) {
         return 0;
     }
 
     const currentDate = new Date();
+    const firstDayFreeTrialDate = new Date(`${firstDayFreeTrial}Z`);
+    // A device clock behind the trial start would otherwise count a day more than the trial has
+    const countFrom = isBefore(currentDate, firstDayFreeTrialDate) ? firstDayFreeTrialDate : currentDate;
     const lastDayFreeTrialDate = new Date(`${lastDayFreeTrial}Z`);
-    const diffInSeconds = differenceInSeconds(lastDayFreeTrialDate, currentDate);
+    const diffInSeconds = differenceInSeconds(lastDayFreeTrialDate, countFrom);
     const diffInDays = Math.ceil(diffInSeconds / 86400);
 
     return diffInDays < 0 ? 0 : diffInDays;
@@ -430,7 +434,7 @@ function getFreeTrialText(
     }
     if (isUserOnFreeTrial(firstDayFreeTrial, lastDayFreeTrial)) {
         // Badges have less room than the billing banner, so they drop the "Trial:" prefix and show only the remaining days.
-        return translate('subscription.billingBanner.trialStarted.badgeTitle', {count: calculateRemainingFreeTrialDays(lastDayFreeTrial)});
+        return translate('subscription.billingBanner.trialStarted.badgeTitle', {count: calculateRemainingFreeTrialDays(firstDayFreeTrial, lastDayFreeTrial)});
     }
 
     return undefined;
@@ -438,6 +442,8 @@ function getFreeTrialText(
 
 /**
  * Whether the workspace's owner is on its free trial period.
+ * The server sets the first day when the trial starts, so having one means the trial has started. Comparing it with the
+ * device clock would hide a new trial whenever that clock is behind.
  */
 function isUserOnFreeTrial(firstDayFreeTrial: string | undefined, lastDayFreeTrial: string | undefined): boolean {
     if (!firstDayFreeTrial || !lastDayFreeTrial) {
@@ -447,10 +453,9 @@ function isUserOnFreeTrial(firstDayFreeTrial: string | undefined, lastDayFreeTri
     const currentDate = new Date();
 
     // Free Trials are stored in UTC so the below code will convert the provided UTC datetime to local time
-    const firstDayFreeTrialDate = new Date(`${firstDayFreeTrial}Z`);
     const lastDayFreeTrialDate = new Date(`${lastDayFreeTrial}Z`);
 
-    return isAfter(currentDate, firstDayFreeTrialDate) && isBefore(currentDate, lastDayFreeTrialDate);
+    return isBefore(currentDate, lastDayFreeTrialDate);
 }
 
 /**
@@ -477,7 +482,7 @@ function doesUserHavePaymentCardAdded(userBillingFundID: number | undefined): bo
 /**
  * Whether the user is eligible to cancel their subscription.
  * Annual subscribers who have committed to a subscription can cancel.
- * Excludes: non-annual users, active trial users, pre-trial users, and expired trial users who never subscribed.
+ * Excludes: non-annual users, active trial users, users whose trial end is unknown, and expired trial users who never subscribed.
  */
 function canCancelSubscription(
     subscriptionType: SubscriptionType | undefined,
@@ -495,7 +500,7 @@ function canCancelSubscription(
         return false;
     }
 
-    // User is in pre-trial state (trial dates exist but trial hasn't started yet)
+    // The trial has a first day but no last day, so it can't be treated as ended
     if (firstDayFreeTrial && !hasUserFreeTrialEnded(lastDayFreeTrial)) {
         return false;
     }
@@ -653,7 +658,7 @@ function shouldShowTrialEndedUI(
     isFromInternalDomain: boolean | undefined,
     privateSubscriptionType: SubscriptionType | undefined,
 ): boolean {
-    if (!getOwnedPaidPolicies(policies, currentUserAccountID)?.length) {
+    if (!getOwnedPaidPolicies(policies, currentUserAccountID).some((policy) => !isArchivedOrPendingDeletePolicy(policy))) {
         return false;
     }
     if (isGrandfatheredFree || isFromInternalDomain) {

@@ -1,6 +1,6 @@
 import {useFullScreenLoaderActions} from '@components/FullScreenLoaderContext';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
-import PDFThumbnail from '@components/PDFThumbnail';
+import PDFThumbnail, {PDFBatchValidation} from '@components/PDFThumbnail';
 import Text from '@components/Text';
 import TextLink from '@components/TextLink';
 
@@ -15,6 +15,7 @@ import validateAttachmentFile from '@libs/validateAttachmentFile';
 
 import CONST from '@src/CONST';
 import type {FileObject} from '@src/types/utils/Attachment';
+import type {WebDataTransferItem} from '@src/types/utils/PlatformTypes';
 
 import {Str} from 'expensify-common';
 import React, {useEffect, useRef, useState} from 'react';
@@ -50,7 +51,7 @@ function discardRejectedReceiptFile(file: FileObject | undefined) {
     });
 }
 
-function useFilesValidation(onFilesValidated: (files: FileObject[], dataTransferItems: DataTransferItem[]) => void | Promise<void>) {
+function useFilesValidation(onFilesValidated: (files: FileObject[], dataTransferItems: WebDataTransferItem[]) => void | Promise<void>) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const {showConfirmModal} = useConfirmModal();
@@ -66,7 +67,7 @@ function useFilesValidation(onFilesValidated: (files: FileObject[], dataTransfer
     const validatedPDFs = useRef<FileObject[]>([]);
     const validFiles = useRef<FileObject[]>([]);
     const filesToValidate = useRef<FileObject[]>([]);
-    const dataTransferItemList = useRef<DataTransferItem[]>([]);
+    const dataTransferItemList = useRef<WebDataTransferItem[]>([]);
     const collectedErrors = useRef<FileValidationError[]>([]);
     const originalFileOrder = useRef<Map<string, number>>(new Map());
     const pendingAfterHide = useRef<() => void>(() => {});
@@ -162,6 +163,13 @@ function useFilesValidation(onFilesValidated: (files: FileObject[], dataTransfer
             isValidatingReceipt: currentValidationState.current.isValidatingReceipts,
         });
 
+        Log.info('[useFilesValidation] File validation error shown', true, {
+            error: error.error,
+            isValidatingReceipts: currentValidationState.current.isValidatingReceipts,
+            isValidatingMultipleFiles: currentValidationState.current.isValidatingMultipleFiles,
+            maxFileSize: CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE,
+        });
+
         const result = await showConfirmModal({
             title: fileValidationErrorText.title,
             prompt: getModalPrompt(error),
@@ -253,7 +261,7 @@ function useFilesValidation(onFilesValidated: (files: FileObject[], dataTransfer
         }
     };
 
-    const validateAndResizeFiles = async (files: FileObject[], items: DataTransferItem[], validationState: ValidationState) => {
+    const validateAndResizeFiles = async (files: FileObject[], items: WebDataTransferItem[], validationState: ValidationState) => {
         if (files.length === 0) {
             return;
         }
@@ -354,7 +362,7 @@ function useFilesValidation(onFilesValidated: (files: FileObject[], dataTransfer
                 const keptFile = await adoptDerivedFile(file, convertedFile, 'convert');
                 updateFileOrderMapping(file, keptFile);
 
-                if (validationState.isValidatingReceipts && keptFile.size && keptFile.size > CONST.API_ATTACHMENT_VALIDATIONS.RECEIPT_MAX_SIZE) {
+                if (validationState.isValidatingReceipts && keptFile.size && keptFile.size > CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE) {
                     convertedFilesToResize.push(keptFile);
                     continue;
                 }
@@ -369,9 +377,8 @@ function useFilesValidation(onFilesValidated: (files: FileObject[], dataTransfer
         if (filesToResize.length > 0) {
             showLoader();
 
-            const maxSize = validationState.isValidatingReceipts ? CONST.API_ATTACHMENT_VALIDATIONS.RECEIPT_MAX_SIZE : CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE;
             const toResizeResults = await Promise.allSettled(
-                filesToResize.map((file) => resizeImageIfNeeded(file, maxSize).then((resizedFile) => adoptDerivedFile(file, resizedFile, 'resize'))),
+                filesToResize.map((file) => resizeImageIfNeeded(file, CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE).then((resizedFile) => adoptDerivedFile(file, resizedFile, 'resize'))),
             );
 
             for (const [index, result] of toResizeResults.entries()) {
@@ -453,7 +460,7 @@ function useFilesValidation(onFilesValidated: (files: FileObject[], dataTransfer
         extendLoaderIfNeeded();
     };
 
-    const validateFiles = (files: FileObject[], items?: DataTransferItem[], validationOptions?: ValidationOptions) => {
+    const validateFiles = (files: FileObject[], items?: WebDataTransferItem[], validationOptions?: ValidationOptions) => {
         if (isValidatingFiles) {
             Log.warn('Files are already being validated. Please wait for the current validation to complete before calling `validateFiles` again.');
             return;
@@ -482,15 +489,11 @@ function useFilesValidation(onFilesValidated: (files: FileObject[], dataTransfer
         }
     };
 
-    // Validate the PDFs one at a time: every mounted PDFThumbnail is a full PDF.js document parse (its own
-    // worker + parsed document), so rendering the whole batch at once multiplies peak memory by the number of
-    // selected PDFs — the same batch-decode problem the sequential image validation above avoids — which can
-    // kill the WebContent process on memory-constrained mobile Safari and reload the tab. Each thumbnail
-    // advances validatedPDFCount when it settles (success/password/error), mounting the next one.
+    // Keep only one document open at a time to limit peak memory on mobile Safari.
     const pdfFileToValidate = pdfFilesToRender.at(validatedPDFCount);
+    const Validator = pdfFilesToRender.length > 1 ? PDFBatchValidation : PDFThumbnail;
     const PDFValidationComponent = pdfFileToValidate ? (
-        <PDFThumbnail
-            key={pdfFileToValidate.uri}
+        <Validator
             style={styles.invisiblePDF}
             previewSourceURL={pdfFileToValidate.uri ?? ''}
             onLoadSuccess={() => {

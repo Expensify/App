@@ -2,6 +2,7 @@
 import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
 import ContextMenuItem from '@components/ContextMenuItem';
+import {LocaleContextProvider} from '@components/LocaleContextProvider';
 
 import CONST from '@src/CONST';
 
@@ -9,21 +10,7 @@ import React from 'react';
 // eslint-disable-next-line no-restricted-imports -- Native primitives keep the mocked menu leaves independent of the App UI dependencies.
 import {Pressable as MockPressable, Text as MockText} from 'react-native';
 
-jest.mock('@hooks/useThemeStyles', () => () => ({}));
-jest.mock('@hooks/useStyleUtils', () => () => ({getContextMenuItemStyles: () => [], getIconFillColor: () => ''}));
-jest.mock('@hooks/useWindowDimensions', () => () => ({windowWidth: 1024}));
 jest.mock('@components/Icon', () => () => null);
-
-jest.mock('@components/FocusableMenuItem', () => {
-    function MockFocusableMenuItem({title, onPress}: {title: string; onPress: () => void}) {
-        return (
-            <MockPressable onPress={onPress}>
-                <MockText>{title}</MockText>
-            </MockPressable>
-        );
-    }
-    return MockFocusableMenuItem;
-});
 
 jest.mock('@components/BaseMiniContextMenuItem', () => {
     function MockBaseMiniContextMenuItem({tooltipText, onPress}: {tooltipText: string; onPress: () => void}) {
@@ -54,11 +41,12 @@ describe.each([false, true])('ContextMenuItem (mini: %s)', (isMini) => {
                 isMini={isMini}
                 sentryLabel={CONST.SENTRY_LABEL.TEST.LABEL}
             />,
+            {wrapper: LocaleContextProvider},
         );
 
         // When the item receives duplicate presses before the clipboard completes
-        fireEvent.press(screen.getByText('Copy'));
-        fireEvent.press(screen.getByText('Copy'));
+        fireEvent.press(screen.getByText('Copy'), {nativeEvent: {}});
+        fireEvent.press(screen.getByText('Copy'), {nativeEvent: {}});
 
         // Then the action runs once and no success feedback appears prematurely
         expect(onPress).toHaveBeenCalledTimes(1);
@@ -73,13 +61,13 @@ describe.each([false, true])('ContextMenuItem (mini: %s)', (isMini) => {
             }
         });
         expect(screen.queryByText('Copied!')).toBeNull();
-        fireEvent.press(screen.getByText('Copy'));
+        fireEvent.press(screen.getByText('Copy'), {nativeEvent: {}});
         await act(() => Promise.resolve());
 
         // Then only the successful retry shows confirmation and throttles further presses
         expect(onPress).toHaveBeenCalledTimes(2);
         expect(screen.getByText('Copied!')).toBeTruthy();
-        fireEvent.press(screen.getByText('Copied!'));
+        fireEvent.press(screen.getByText('Copied!'), {nativeEvent: {}});
         expect(onPress).toHaveBeenCalledTimes(2);
     });
 
@@ -95,10 +83,11 @@ describe.each([false, true])('ContextMenuItem (mini: %s)', (isMini) => {
                 isMini={isMini}
                 sentryLabel={CONST.SENTRY_LABEL.TEST.LABEL}
             />,
+            {wrapper: LocaleContextProvider},
         );
 
         // When copying starts, then its confirmation must wait for the result
-        fireEvent.press(screen.getByText('Copy'));
+        fireEvent.press(screen.getByText('Copy'), {nativeEvent: {}});
         expect(screen.queryByText('Copied!')).toBeNull();
 
         // When copying completes successfully, then confirmation is shown
@@ -119,6 +108,7 @@ describe.each([false, true])('ContextMenuItem (mini: %s)', (isMini) => {
                 isMini={isMini}
                 sentryLabel={CONST.SENTRY_LABEL.TEST.LABEL}
             />,
+            {wrapper: LocaleContextProvider},
         );
 
         // When duplicate presses arrive before the synchronous action's async completion
@@ -144,12 +134,13 @@ describe.each([false, true])('ContextMenuItem (mini: %s)', (isMini) => {
                 isMini={isMini}
                 sentryLabel={CONST.SENTRY_LABEL.TEST.LABEL}
             />,
+            {wrapper: LocaleContextProvider},
         );
 
         // When it is pressed twice after each action finishes
-        fireEvent.press(screen.getByText('Open'));
+        fireEvent.press(screen.getByText('Open'), {nativeEvent: {}});
         await act(() => Promise.resolve());
-        fireEvent.press(screen.getByText('Open'));
+        fireEvent.press(screen.getByText('Open'), {nativeEvent: {}});
         await act(() => Promise.resolve());
 
         // Then the success-feedback throttle does not suppress the second action

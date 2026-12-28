@@ -3,6 +3,7 @@ import {isChatThread} from '@libs/ReportUtils';
 import Navigation from '@navigation/Navigation';
 
 import type ChildrenProps from '@src/types/utils/ChildrenProps';
+import type {WebElement} from '@src/types/utils/PlatformTypes';
 
 import type {VideoPlayer, VideoPlayerStatus, VideoView} from 'expo-video';
 import type {ComponentRef} from 'react';
@@ -82,7 +83,7 @@ function PlaybackContextProvider({children}: ChildrenProps) {
     const shareVideoPlayerElements: PlaybackActionsContextValues['shareVideoPlayerElements'] = (
         videoPlayerRef: VideoPlayer | null,
         videoViewRef: VideoView | null,
-        parent: ComponentRef<typeof View> | HTMLDivElement | null,
+        parent: ComponentRef<typeof View> | WebElement<HTMLDivElement> | null,
         child: PlaybackStateContextValues['sharedElement'],
         shouldNotAutoPlay: boolean,
         {shouldUseSharedVideoElement, url, reportID},

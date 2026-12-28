@@ -29,11 +29,19 @@ function rejectPaymentCredentials(): Promise<AndroidPaymentCredentialsResponse> 
 function createPaymentCredentialsHandler(card: Card, walletData: AndroidWalletData, signal?: AbortSignal, walletProvisioningToken?: string) {
     // Hermes resolves the first await in an async arrow with destructured params as undefined, so destructure in the body
     return async (request: onPaymentCredentialsRequestPayload): Promise<AndroidPaymentCredentialsResponse> => {
-        const {serverSessionId, walletId, tokenRequestorId} = request;
+        const {serverSessionId, walletId, stableHardwareId, tokenRequestorId} = request;
         try {
             if (signal?.aborted) {
                 throw new Error('Wallet attempt canceled');
             }
+
+            // A partial pair can mix IDs from different devices.
+            if (!walletProvisioningToken && !!walletId !== !!stableHardwareId) {
+                throw new Error('Google Wallet returned incomplete device IDs');
+            }
+
+            // Without target IDs, reuse the first pair. UK/EU tokens are bound to that pair.
+            const targetDeviceIDs = !walletProvisioningToken && walletId && stableHardwareId ? {walletAccountID: walletId, deviceID: stableHardwareId} : walletData;
             const isTokenRequestorIDSupported = !!tokenRequestorId && TOKEN_REQUESTOR_ID_REGEX.test(tokenRequestorId);
 
             // The backend tracks token requestor IDs it can't accept through this log, the ID itself is left out
@@ -44,11 +52,8 @@ function createPaymentCredentialsHandler(card: Card, walletData: AndroidWalletDa
                 cardID: card.cardID,
                 serverSessionID: serverSessionId,
                 ...(isTokenRequestorIDSupported ? {tokenRequestorID: tokenRequestorId} : {}),
-                ...walletData,
-
-                // Google's wallet ID identifies the device the card is added to, the first call's ID covers an empty one.
-                // A UK/EU token is bound to the first call's wallet account ID, so it has to be sent unchanged.
-                ...(walletProvisioningToken ? {walletProvisioningToken} : {walletAccountID: walletId || walletData.walletAccountID}),
+                ...targetDeviceIDs,
+                ...(walletProvisioningToken ? {walletProvisioningToken} : {}),
             });
             if (signal?.aborted) {
                 throw new Error('Wallet attempt canceled');

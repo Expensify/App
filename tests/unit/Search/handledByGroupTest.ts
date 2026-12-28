@@ -32,7 +32,7 @@ function buildHandledBySections(data: SearchResults['data']): TransactionHandled
         approvalRulesByPolicyID: undefined,
         conciergeReportID: undefined,
         convertToDisplayString,
-        reportAttributesDerivedValue: undefined,
+        reportAttributes: undefined,
     });
 
     // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- getSections returns the union of every grouping's rows

@@ -8,6 +8,7 @@ import {getObjectKeys} from '@libs/ObjectUtils';
 import {
     arePolicyRulesEnabled,
     canMemberRead,
+    canMemberWrite,
     canPolicyAccessFeature,
     hasPolicyCategoriesError,
     hasPolicyRulesError,
@@ -15,7 +16,6 @@ import {
     isGroupPolicy,
     isMatchingVendorListLoaded,
     isPerDiemEnabled,
-    isPolicyAdmin,
     isQBORefreshTokenExpiringSoonSelector,
     isTimeTrackingEnabled,
     shouldShowEmployeeListError,
@@ -178,7 +178,7 @@ function getWorkspaceMenuItems({
 
     const accountingConnectionNames = CONST.POLICY.CONNECTIONS.ACCOUNTING_CONNECTION_NAMES;
     const hasSyncError = shouldShowSyncError(policy, isConnectionInProgress, accountingConnectionNames);
-    const hasHRError = shouldShowHRConnectionError(policy, isConnectionInProgress, isPolicyAdmin(policy));
+    const hasHRError = shouldShowHRConnectionError(policy, isConnectionInProgress, canMemberWrite(policy, currentUserLogin ?? '', CONST.POLICY.POLICY_FEATURE.ACCOUNTING));
     const hasConnectionFeatureError =
         !isEmptyObject(policy?.errorFields?.[CONST.POLICY.MORE_FEATURES.ARE_CONNECTIONS_ENABLED] ?? {}) ||
         !isEmptyObject(policy?.errorFields?.[CONST.POLICY.MORE_FEATURES.ARE_RECEIPT_PARTNERS_ENABLED] ?? {});
@@ -262,7 +262,7 @@ function getWorkspaceMenuItems({
         });
     }
 
-    if (canShowProtectedItems && canReadMoreFeatures) {
+    if (canShowProtectedItems && canReadPolicyFeature(CONST.POLICY.POLICY_FEATURE.ACCOUNTING)) {
         organizeItems.push({
             translationKey: 'workspace.common.connections',
             searchAliasKeys: ['workspace.common.accounting', 'workspace.common.hr', 'workspace.common.recruiting', 'workspace.common.receiptPartners', 'workspace.common.mcp'],

@@ -27,7 +27,6 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
-import type {BankName} from '@src/types/onyx/Bank';
 
 import React from 'react';
 
@@ -66,7 +65,7 @@ function WorkspaceTravelBillingSettlementAccountPage({route}: WorkspaceTravelBil
     const verificationState = getVerificationState();
 
     const eligibleBankAccountsOptions: BankAccountListItem[] = eligibleBankAccounts?.map((bankAccount) => {
-        const bankName = (bankAccount.accountData?.addressName ?? '') as BankName;
+        const bankName = bankAccount.accountData?.addressName ?? '';
         const bankAccountNumber = bankAccount.accountData?.accountNumber ?? '';
         const bankAccountID = bankAccount.accountData?.bankAccountID ?? bankAccount.methodID;
 

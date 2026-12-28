@@ -62,7 +62,8 @@ jest.mock('@hooks/useThemeStyles', () =>
             new Proxy(
                 {},
                 {
-                    get: () => jest.fn(() => ({})),
+                    // borderTransparent is a real style so the separator tests can tell a hidden separator from a visible one
+                    get: (_target, key) => (key === 'borderTransparent' ? {borderColor: 'transparent'} : jest.fn(() => ({}))),
                 },
             ),
     ),
@@ -298,6 +299,36 @@ describe('RecentlyAddedSection', () => {
             expect(screen.queryByTestId('recentlyAddedEmptyState')).not.toBeOnTheScreen();
         });
 
+        it('hides the separators around a hovered row and brings them back on hover out', async () => {
+            // Given three rows, so the middle row has a separator above and below it
+            const row3: RecentlyAddedItem = {
+                transactionID: 't3',
+                reportID: 'thread3',
+                snapshotTransaction: buildTransaction('t3', 'thread3', 'Summit Office Goods', 12345, '2026-03-24'),
+            };
+            mockUseRecentlyAddedData.mockReturnValue({transactions: [ROW_1, ROW_2, row3], isAwaitingFirstResult: false});
+            renderRecentlyAddedSection();
+            await waitForBatchedUpdatesWithAct();
+            expect(screen.getByTestId('recentlyAddedRowSeparator-t1')).not.toHaveStyle({borderColor: 'transparent'});
+            expect(screen.getByTestId('recentlyAddedRowSeparator-t2')).not.toHaveStyle({borderColor: 'transparent'});
+
+            // When the pointer enters the middle row
+            fireEvent(screen.getByTestId('recentlyAddedRow-t2'), 'hoverIn');
+            await waitForBatchedUpdatesWithAct();
+
+            // Then both separators touching it disappear, so the rounded hover background doesn't sit between two lines
+            expect(screen.getByTestId('recentlyAddedRowSeparator-t1')).toHaveStyle({borderColor: 'transparent'});
+            expect(screen.getByTestId('recentlyAddedRowSeparator-t2')).toHaveStyle({borderColor: 'transparent'});
+
+            // When the pointer leaves the row
+            fireEvent(screen.getByTestId('recentlyAddedRow-t2'), 'hoverOut');
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the separators come back
+            expect(screen.getByTestId('recentlyAddedRowSeparator-t1')).not.toHaveStyle({borderColor: 'transparent'});
+            expect(screen.getByTestId('recentlyAddedRowSeparator-t2')).not.toHaveStyle({borderColor: 'transparent'});
+        });
+
         it('hides a failed-scan placeholder amount and shows its failure status', async () => {
             // Given a failed Scan whose zero amount is only a placeholder
             const failedScanRow = {
@@ -516,6 +547,73 @@ describe('RecentlyAddedSection', () => {
             expect(mockCreateTransactionThreadReport).toHaveBeenCalledTimes(1);
             expect(mockNavigate).toHaveBeenCalledTimes(1);
             expect(mockNavigate).toHaveBeenCalledWith(ROUTES.SEARCH_REPORT.getRoute({reportID: 'created_thread_report', backTo: ROUTES.HOME, anchorTransactionID: ROW_1.transactionID}));
+        });
+
+        it('opens the report of a single-expense report in the table view, not its thread', async () => {
+            // Given a user who views single-expense reports in the table view, and an expense alone on its report
+            setWideLayout();
+            const parentReportID = 'report_single_table';
+            await act(async () => {
+                await Onyx.multiSet({
+                    [ONYXKEYS.BETAS]: [CONST.BETAS.SINGLE_EXPENSE_TABLE_VIEW],
+                    [ONYXKEYS.NVP_SINGLE_EXPENSE_REPORT_VIEW]: CONST.REPORT_LAYOUT.SINGLE_EXPENSE_VIEW.TABLE,
+                });
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${parentReportID}`, {reportID: parentReportID, type: CONST.REPORT.TYPE.EXPENSE, transactionCount: 1});
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${parentReportID}`, {
+                    a1: {reportActionID: 'a1', actionName: CONST.REPORT.ACTIONS.TYPE.IOU, childReportID: 'thread_for_t1', originalMessage: {IOUTransactionID: 't1'}},
+                });
+            });
+            await waitForBatchedUpdatesWithAct();
+            mockUseRecentlyAddedData.mockReturnValue({
+                transactions: [{...ROW_1, reportID: parentReportID, snapshotTransaction: {...ROW_1_TRANSACTION, reportID: parentReportID}}],
+                isAwaitingFirstResult: false,
+            });
+
+            renderRecentlyAddedSection();
+            await waitForBatchedUpdatesWithAct();
+
+            // When the user opens that expense from Home
+            fireEvent.press(screen.getByTestId('recentlyAddedRow-t1'));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then its report opens, because the thread shows the expense view while the report shows the table the
+            // user chose
+            expect(mockCreateTransactionThreadReport).not.toHaveBeenCalled();
+            expect(mockNavigate).toHaveBeenCalledTimes(1);
+            expect(mockNavigate).toHaveBeenCalledWith(ROUTES.SEARCH_REPORT.getRoute({reportID: parentReportID, backTo: ROUTES.HOME, anchorTransactionID: ROW_1.transactionID}));
+        });
+
+        it('keeps opening the thread of a multi-expense report in the table view', async () => {
+            // Given a user who views single-expense reports in the table view, and an expense on a report with two
+            setWideLayout();
+            const parentReportID = 'report_multi_table';
+            const threadReportID = 'thread_for_t1';
+            await act(async () => {
+                await Onyx.multiSet({
+                    [ONYXKEYS.BETAS]: [CONST.BETAS.SINGLE_EXPENSE_TABLE_VIEW],
+                    [ONYXKEYS.NVP_SINGLE_EXPENSE_REPORT_VIEW]: CONST.REPORT_LAYOUT.SINGLE_EXPENSE_VIEW.TABLE,
+                });
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${parentReportID}`, {reportID: parentReportID, type: CONST.REPORT.TYPE.EXPENSE, transactionCount: 2});
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${parentReportID}`, {
+                    a1: {reportActionID: 'a1', actionName: CONST.REPORT.ACTIONS.TYPE.IOU, childReportID: threadReportID, originalMessage: {IOUTransactionID: 't1'}},
+                });
+            });
+            await waitForBatchedUpdatesWithAct();
+            mockUseRecentlyAddedData.mockReturnValue({
+                transactions: [{...ROW_1, reportID: parentReportID, snapshotTransaction: {...ROW_1_TRANSACTION, reportID: parentReportID}}],
+                isAwaitingFirstResult: false,
+            });
+
+            renderRecentlyAddedSection();
+            await waitForBatchedUpdatesWithAct();
+
+            // When the user opens that expense from Home
+            fireEvent.press(screen.getByTestId('recentlyAddedRow-t1'));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then its thread opens as before, because a report with several expenses always shows a table
+            expect(mockNavigate).toHaveBeenCalledTimes(1);
+            expect(mockNavigate).toHaveBeenCalledWith(ROUTES.SEARCH_REPORT.getRoute({reportID: threadReportID, backTo: ROUTES.HOME, anchorTransactionID: ROW_1.transactionID}));
         });
 
         it('seeds the prev/next carousel with the IDs and a lazy descriptor for every recently added expense', async () => {

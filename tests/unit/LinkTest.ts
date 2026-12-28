@@ -362,6 +362,7 @@ describe('Link.openLink', () => {
     });
 
     it('updates the focused RHP report action instead of stacking another RHP for the same report', () => {
+        // Given the RHP shows a report with one of its comments linked
         mockedNavigationRef.getRootState.mockReturnValue(buildRootState({isRHPOpen: true, rhpReportID: 'regular-report', rhpReportActionID: '123456789'}));
         mockedNavigation.getActiveRoute.mockReturnValue(
             ROUTES.SEARCH_REPORT.getRoute({
@@ -371,9 +372,13 @@ describe('Link.openLink', () => {
             }),
         );
 
+        // When a link to another comment of the same report is opened
         openLink(`${CONST.NEW_EXPENSIFY_URL}/r/regular-report/987654321`, environmentURL, false, TEST_SESSION);
 
+        // Then the open report links that comment instead of another RHP being stacked
         expect(Navigation.setParams).toHaveBeenCalledWith({reportActionID: '987654321'}, `${SCREENS.RIGHT_MODAL.SEARCH_REPORT}-rhp-report`, `${NAVIGATORS.RIGHT_MODAL_NAVIGATOR}-state`);
+        // The linked comment is the report's own, so an expense thread named by an earlier link is cleared
+        expect(jest.mocked(Navigation.setParams).mock.calls.at(0)?.at(0)).toStrictEqual({reportActionID: '987654321', transactionThreadReportID: undefined});
         expect(Navigation.closeRHPFlow).not.toHaveBeenCalled();
         expect(Navigation.navigate).not.toHaveBeenCalled();
     });
@@ -584,6 +589,43 @@ describe('Link.openLink', () => {
         expect(Navigation.navigate).not.toHaveBeenCalled();
         const oldDotEnvironmentURL = await getOldDotEnvironmentURL();
         await expect(getOpenedClassicURL()).resolves.toBe(`${oldDotEnvironmentURL}/reports?param=%7B%7D&authToken=short-lived-token&email=`);
+    });
+
+    it.each([
+        'api/DeleteReport?reportID=1',
+        'api?command=DeleteReport&reportID=1',
+        'api.php?command=DeleteReport&reportID=1',
+        '%61pi/DeleteReport?reportID=1',
+        '/api/DeleteReport?reportID=1',
+        'inbox%2F..%2F%61pi/DeleteReport?reportID=1',
+        'api/ConnectPolicyToXero/../DeleteReport?reportID=1',
+        '%23%2F..%2F%61pi/DeleteReport?reportID=1',
+        'api/ConnectPolicyToXero?%63%6F%6D%6D%61%6E%64=DeleteReport&reportID=1',
+        'api/ConnectPolicyToXero?%20command=DeleteReport&reportID=1',
+        'api/ConnectPolicyToXero/&command=DeleteReport?reportID=1',
+        '_support/awardCredits.php',
+    ])('opens the Expensify Classic endpoint %s without signing the user in', async (path) => {
+        // Given a link to a Classic endpoint that runs a command, which anyone can post in a chat
+        const href = `${CONFIG.EXPENSIFY.EXPENSIFY_URL}${path}`;
+
+        // When the user opens it
+        openLink(href, environmentURL, false, TEST_SESSION);
+
+        // Then it opens as a plain link without a token, so it can't run the command as the user
+        expect(mockedMakeRequestWithSideEffects).not.toHaveBeenCalled();
+        await expect(getOpenedClassicURL()).resolves.toBe(href);
+    });
+
+    it.each(['ConnectPolicyToXero', 'ConnectPolicyToCount'])('opens the %s integration setup link in Expensify Classic signed in', async (command) => {
+        // Given the link App opens to connect a workspace to an integration, which needs the user signed in to Classic
+        const href = `${CONFIG.EXPENSIFY.EXPENSIFY_URL}api/${command}?policyID=1`;
+
+        // When the user opens it
+        openLink(href, environmentURL, false, TEST_SESSION);
+
+        // Then it opens in Expensify Classic with a token
+        expect(mockedMakeRequestWithSideEffects).toHaveBeenCalled();
+        await expect(getOpenedClassicURL()).resolves.toContain(`api/${command}?policyID=1&authToken=short-lived-token`);
     });
 
     it('navigates for a signed-in session passed in', () => {

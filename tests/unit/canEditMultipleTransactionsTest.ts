@@ -134,19 +134,22 @@ describe('canEditMultipleTransactions', () => {
         expect(result).toBe(false);
     });
 
-    it('returns false when a selected expense is on a report that is archived in the search snapshot', () => {
-        // Given two editable expenses where the second expense's report is archived only in the search snapshot
-        const {transaction1, transaction2, reports, policies, reportActions, report2} = buildTestData();
+    it('returns false when a selected expense is on a report and policy that are archived in the search snapshot', () => {
+        // Given two editable expenses where the second expense's report is archived only in the search snapshot and its policy is archived
+        const {transaction1, transaction2, reports, policies, reportActions, report2, policy2} = buildTestData();
         const snapshotData: SearchResultDataType = {};
         snapshotData[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${report2.reportID}`] = {private_isArchived: '2024-01-01 00:00:00'};
 
-        // When checking whether both expenses can be bulk edited with and without the snapshot
-        const resultWithSnapshot = canEditMultipleTransactions([transaction1, transaction2], reportActions, reports, policies, undefined, false, snapshotData);
+        // When checking whether both expenses can be bulk edited with the archived policy and snapshot, and without them
+        const archivedPolicies = {...policies, [`${ONYXKEYS.COLLECTION.POLICY}${policy2.id}`]: {...policy2, archivedDate: '2024-01-01 00:00:00'}};
+        const resultWithSnapshot = canEditMultipleTransactions([transaction1, transaction2], reportActions, reports, archivedPolicies, undefined, false, snapshotData);
         const resultWithoutSnapshot = canEditMultipleTransactions([transaction1, transaction2], reportActions, reports, policies, undefined);
+        const resultWithSnapshotAndActivePolicy = canEditMultipleTransactions([transaction1, transaction2], reportActions, reports, policies, undefined, false, snapshotData);
 
         // Then bulk edit is blocked only when the snapshot marks the report as archived
         expect(resultWithSnapshot).toBe(false);
         expect(resultWithoutSnapshot).toBe(true);
+        expect(resultWithSnapshotAndActivePolicy).toBe(true);
     });
 
     it('returns false when any selected transaction has no editable fields', () => {

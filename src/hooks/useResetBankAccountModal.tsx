@@ -66,7 +66,11 @@ function useResetBankAccountModal({
     const bankShortName = `${achData?.addressName ?? ''} ${(achData?.accountNumber ?? '').slice(-4)}`;
 
     const [lastPaymentMethod] = useOnyx(ONYXKEYS.NVP_LAST_PAYMENT_METHOD, {
-        selector: (paymentMethods: OnyxEntry<OnyxTypes.LastPaymentMethod>) => (policyID ? (paymentMethods?.[policyID] as OnyxTypes.LastPaymentMethodType) : undefined),
+        selector: (paymentMethods: OnyxEntry<OnyxTypes.LastPaymentMethod>) => {
+            const policyLastPaymentMethod = policyID ? paymentMethods?.[policyID] : undefined;
+            // Bank reset only clears VBBA when the saved method has an expense field. Older string values have no such field.
+            return typeof policyLastPaymentMethod === 'string' ? undefined : policyLastPaymentMethod;
+        },
     });
 
     const handleConfirm = () => {

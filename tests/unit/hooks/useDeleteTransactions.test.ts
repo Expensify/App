@@ -344,4 +344,168 @@ describe('useDeleteTransactions', () => {
             .transactionData.splitExpenses.map((splitExpense) => splitExpense.transactionID);
         expect(remainingSplitIDs).toEqual(['split-kept-1', 'split-kept-2']);
     });
+
+    describe('shouldOpenSplitExpenseEditFlowOnDelete', () => {
+        const expenseReport = {...createExpenseReport(1), statusNum: CONST.REPORT.STATUS_NUM.OPEN};
+        const perDiemOriginal: Transaction = {
+            transactionID: 'original',
+            amount: -2000,
+            currency: 'USD',
+            merchant: 'Per Diem',
+            comment: {comment: ''},
+            created: DateUtils.getDBTime(),
+            reportID: expenseReport.reportID,
+            iouRequestType: CONST.IOU.REQUEST_TYPE.PER_DIEM,
+        };
+        const buildSplit = (transactionID: string, pendingAction?: Transaction['pendingAction']): Transaction => ({
+            transactionID,
+            amount: -1000,
+            currency: 'USD',
+            merchant: 'Per Diem',
+            comment: {comment: '', originalTransactionID: perDiemOriginal.transactionID, source: CONST.IOU.TYPE.SPLIT},
+            created: DateUtils.getDBTime(),
+            reportID: expenseReport.reportID,
+            pendingAction,
+        });
+
+        async function renderWithTransactions(transactions: Transaction[]) {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`, expenseReport);
+            for (const transaction of transactions) {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`, transaction);
+            }
+            await waitForBatchedUpdates();
+            const {result} = renderHook(() => useDeleteTransactions({report: expenseReport, reportActions: []}), {wrapper: OnyxListItemProvider});
+            await waitForBatchedUpdates();
+            return result;
+        }
+
+        it('opens the split edit flow when deleting one of several live per diem splits', async () => {
+            // Given a per diem expense split in two
+            const result = await renderWithTransactions([perDiemOriginal, buildSplit('split-1'), buildSplit('split-2')]);
+
+            // When asking whether deleting one split opens the split edit flow
+            // Then it does, because the remaining split has to be rebalanced
+            expect(result.current.shouldOpenSplitExpenseEditFlowOnDelete(['split-1'])).toBe(true);
+        });
+
+        it('does not open the split edit flow when the per diem split has only one live child', async () => {
+            // Given a per diem expense whose other split is already pending deletion
+            const result = await renderWithTransactions([perDiemOriginal, buildSplit('split-1'), buildSplit('split-2', CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE)]);
+
+            // When asking whether deleting the last live split opens the split edit flow
+            // Then it does not, because there is nothing left to rebalance
+            expect(result.current.shouldOpenSplitExpenseEditFlowOnDelete(['split-1'])).toBe(false);
+        });
+
+        it('does not open the split edit flow for an expense that is not a split', async () => {
+            // Given a plain per diem expense with no split children
+            const result = await renderWithTransactions([perDiemOriginal]);
+
+            // When asking whether deleting it opens the split edit flow
+            // Then it does not, because only split children are rebalanced
+            expect(result.current.shouldOpenSplitExpenseEditFlowOnDelete([perDiemOriginal.transactionID])).toBe(false);
+        });
+    });
+
+    describe('with a write barrier', () => {
+        const transactionID = 'held-transaction';
+        const buildTransaction = (reportID: string): Transaction => ({
+            transactionID,
+            amount: -10000,
+            currency: 'USD',
+            merchant: 'Test Merchant',
+            comment: {comment: 'Test comment'},
+            created: DateUtils.getDBTime(),
+            reportID,
+        });
+
+        // Deleted through deleteMoneyRequest
+        async function setUpRegularExpense() {
+            const expenseReport = createExpenseReport(1);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`, expenseReport);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, buildTransaction(expenseReport.reportID));
+            return {report: expenseReport, reportActions: []};
+        }
+
+        // Deleted through deleteTrackExpense
+        async function setUpTrackedExpense() {
+            const selfDMReport = createSelfDM(2, RORY_ACCOUNT_ID);
+            const iouAction: ReportAction = {
+                ...buildOptimisticIOUReportAction({
+                    type: CONST.IOU.REPORT_ACTION_TYPE.TRACK,
+                    amount: 10000,
+                    currency: 'USD',
+                    comment: '',
+                    participants: [{accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL}],
+                    transactionID,
+                    isPersonalTrackingExpense: true,
+                    getCurrencyDecimals: getCurrencyDecimalsLocal,
+                }),
+                reportID: selfDMReport.reportID,
+            };
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${selfDMReport.reportID}`, selfDMReport);
+            await Onyx.merge(ONYXKEYS.SELF_DM_REPORT_ID, selfDMReport.reportID);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, buildTransaction(CONST.REPORT.UNREPORTED_REPORT_ID));
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${selfDMReport.reportID}`, {[iouAction.reportActionID]: iouAction});
+            return {report: selfDMReport, reportActions: [iouAction]};
+        }
+
+        it.each([
+            ['a regular expense', setUpRegularExpense],
+            ['a tracked expense', setUpTrackedExpense],
+        ])('sends the delete of %s only after the barrier settles', async (_expenseType, setUpExpense) => {
+            // Given an expense and a caller that builds the delete before the expense may leave the screen
+            const hookParams = await setUpExpense();
+            await waitForBatchedUpdates();
+            const {result} = renderHook(() => useDeleteTransactions(hookParams), {wrapper: OnyxListItemProvider});
+            await waitForBatchedUpdates();
+            const {promise: barrierSettled, resolve: settleBarrier} = Promise.withResolvers<void>();
+
+            // When the expense is deleted with a barrier that has not settled yet
+            act(() => {
+                result.current.deleteTransactions([transactionID], {}, {}, undefined, undefined, undefined, () => barrierSettled);
+            });
+            await waitForBatchedUpdates();
+
+            // Then no request is sent and the expense is not marked as deleted, because the barrier holds both
+            expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.DELETE_MONEY_REQUEST, 0);
+            const heldTransaction = (await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`)) as Transaction | undefined;
+            expect(heldTransaction?.transactionID).toBe(transactionID);
+            expect(heldTransaction?.pendingAction).toBeUndefined();
+
+            // When the barrier settles
+            settleBarrier();
+            await waitForBatchedUpdates();
+
+            // Then the delete is sent once
+            expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.DELETE_MONEY_REQUEST, 1);
+            expectAPICommandToHaveBeenCalledWith(WRITE_COMMANDS.DELETE_MONEY_REQUEST, 0, {transactionID});
+        });
+
+        it('hands the barrier to the split update when deleting one split of an expense', async () => {
+            // Given an expense split in three, where deleting one split rewrites the split instead of deleting an expense
+            const expenseReport = {...createExpenseReport(1), statusNum: CONST.REPORT.STATUS_NUM.OPEN};
+            for (const splitID of ['split-deleted-now', 'split-kept-1', 'split-kept-2']) {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${splitID}`, {
+                    ...buildTransaction(expenseReport.reportID),
+                    transactionID: splitID,
+                    comment: {comment: '', originalTransactionID: 'original', source: CONST.IOU.TYPE.SPLIT},
+                });
+            }
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`, expenseReport);
+            await waitForBatchedUpdates();
+            const {result} = renderHook(() => useDeleteTransactions({report: expenseReport, reportActions: []}), {wrapper: OnyxListItemProvider});
+            await waitForBatchedUpdates();
+            const writeBarrier = () => Promise.resolve();
+
+            // When one split is deleted with a barrier
+            act(() => {
+                result.current.deleteTransactions(['split-deleted-now'], {}, {}, undefined, undefined, undefined, writeBarrier);
+            });
+            await waitForBatchedUpdates();
+
+            // Then the split update gets the same barrier, since it is the write this delete turns into
+            expect(updateSplitTransactions).toHaveBeenLastCalledWith(expect.objectContaining({writeBarrier}));
+        });
+    });
 });

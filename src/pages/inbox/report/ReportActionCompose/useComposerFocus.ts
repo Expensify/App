@@ -1,6 +1,8 @@
 import willBlurTextInputOnTapOutsideFunc from '@libs/willBlurTextInputOnTapOutside';
 
-import type {ComponentRef, RefObject} from 'react';
+import type {WebElement} from '@src/types/utils/PlatformTypes';
+
+import type {ComponentRef, FocusEvent, RefObject} from 'react';
 import type {BlurEvent, View} from 'react-native';
 
 import {useRef, useState} from 'react';
@@ -13,7 +15,7 @@ const willBlurTextInputOnTapOutside = willBlurTextInputOnTapOutsideFunc();
 type UseComposerFocusParams = {
     composerRef: RefObject<ComposerWithSuggestionsRef | null>;
     suggestionsRef: RefObject<SuggestionsRef | null>;
-    actionButtonRef: RefObject<ComponentRef<typeof View> | HTMLDivElement | null>;
+    actionButtonRef: RefObject<ComponentRef<typeof View> | WebElement<HTMLDivElement> | null>;
     initialFocused: boolean;
 };
 

@@ -11,12 +11,23 @@ import type {Policy, Report, ReportAction, ReportAttributesDerivedValue, Transac
 import type {ReportAttributes} from '@src/types/onyx/DerivedValues';
 import type {ACHAccount} from '@src/types/onyx/Policy';
 
+import type * as ReportTransactionsAndViolationsSelectors from '@selectors/ReportTransactionsAndViolations';
 import type {OnyxCollection} from 'react-native-onyx';
 
 import Onyx from 'react-native-onyx';
 
 import createMock from '../utils/createMock';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
+
+// Onyx seeds the transactions collection before any test runs, so the not-yet-loaded state is simulated
+let mockAreTransactionsLoaded = true;
+jest.mock('@selectors/ReportTransactionsAndViolations', () => {
+    const actual = jest.requireActual<typeof ReportTransactionsAndViolationsSelectors>('@selectors/ReportTransactionsAndViolations');
+    return {
+        ...actual,
+        areTransactionsLoadedSelector: (state: Parameters<typeof actual.areTransactionsLoadedSelector>[0]) => actual.areTransactionsLoadedSelector(state) && mockAreTransactionsLoaded,
+    };
+});
 
 const CURRENT_USER_ACCOUNT_ID = 1;
 const CURRENT_USER_EMAIL = 'tester@mail.com';
@@ -141,6 +152,7 @@ describe('useTodoCounts', () => {
     });
 
     beforeEach(async () => {
+        mockAreTransactionsLoaded = true;
         await Onyx.clear();
         await waitForBatchedUpdates();
     });
@@ -175,7 +187,6 @@ describe('useTodoCounts', () => {
                 createMockTransaction('expense', 'zero_net', {amount: -100, modifiedAmount: undefined}),
                 createMockTransaction('refund', 'zero_net', {amount: 100, modifiedAmount: undefined}),
             ]);
-            await Onyx.set(ONYXKEYS.DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS, {});
 
             // When Home and Spend read the same shared classification
             const home = await renderTodoCounts(true, true);
@@ -192,7 +203,6 @@ describe('useTodoCounts', () => {
             // Given a report that Home currently offers to submit
             await setReports([createMockReport('submit')]);
             await setTransactions([createMockTransaction('expense', 'submit')]);
-            await Onyx.set(ONYXKEYS.DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS, {});
             const home = await renderTodoCounts(true, true);
             const spend = await renderTodoCounts();
             expect(home.result.current.reportIDs[CONST.SEARCH.SEARCH_KEYS.SUBMIT]).toEqual(['submit']);
@@ -213,6 +223,7 @@ describe('useTodoCounts', () => {
 
         it('preserves submission hydration behavior for Home and Spend', async () => {
             // Given a draft whose transactions have not loaded yet
+            mockAreTransactionsLoaded = false;
             await setReports([createMockReport('draft')]);
             const home = await renderTodoCounts(true, true);
             const spend = await renderTodoCounts();
@@ -230,8 +241,8 @@ describe('useTodoCounts', () => {
 
             // When hydration completes with the expense no longer on the report
             await act(async () => {
+                mockAreTransactionsLoaded = true;
                 await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}expense`, null);
-                await Onyx.set(ONYXKEYS.DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS, {});
                 await waitForBatchedUpdates();
             });
 

@@ -1108,6 +1108,19 @@ describe('DistanceRequestUtils', () => {
             expect(result).toMatchObject({rate: {customUnitRateID: 'DEFAULT_RATE_ID'}, isMatchingRate: false});
         });
 
+        it('compares against the currency of the expense, not the currency of its current rate', () => {
+            // Given a USD expense whose source rate now reads 70 CAD because its workspace changed currency
+            const policy = buildDestinationPolicy({
+                DEFAULT_RATE_ID: buildRate('DEFAULT_RATE_ID', 70, {index: 0, currency: 'CAD', startDate: '2025-01-01', endDate: '2025-12-31'}),
+            });
+
+            // When selecting the rate for the policy change
+            const result = DistanceRequestUtils.getRateForPolicyChange({transaction: buildTransaction(), policy, currentRate: {...currentRate, currency: 'CAD'}});
+
+            // Then the 70 CAD fallback isn't equivalent, because the expense is priced in USD
+            expect(result).toMatchObject({rate: {customUnitRateID: 'DEFAULT_RATE_ID'}, isMatchingRate: false, isEquivalentRate: false});
+        });
+
         it('does not match any rate when the destination policy uses a different distance unit', () => {
             // Given a destination policy measured in kilometers while the expense is in miles
             const policy = buildDestinationPolicy(
