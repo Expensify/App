@@ -81,7 +81,7 @@ async function pushSyncProgress(...args: Parameters<typeof syncProgress>) {
 /** Toggle the app's modal state the way opening or closing a modal on top does, then let the hook render on it. */
 async function setModalVisible(isVisible: boolean) {
     await act(async () => {
-        await Onyx.merge(ONYXKEYS.MODAL, {willAlertModalBecomeVisible: isVisible});
+        await Onyx.merge(ONYXKEYS.RAM_ONLY_MODAL, {willAlertModalBecomeVisible: isVisible});
         await waitForBatchedUpdates();
     });
 }
@@ -265,7 +265,7 @@ describe('useMergeSyncResultsPage', () => {
         // Given a sync started from the HR panel, which leaves the modal state visible for as long as the RHP is open
         await renderWith([RUNNING, '2026-08-26 10:00:00.000']);
         await act(async () => {
-            await Onyx.merge(ONYXKEYS.MODAL, {isVisible: true, willAlertModalBecomeVisible: false});
+            await Onyx.merge(ONYXKEYS.RAM_ONLY_MODAL, {isVisible: true, willAlertModalBecomeVisible: false});
             await waitForBatchedUpdates();
         });
 

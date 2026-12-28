@@ -559,6 +559,7 @@ const SENTRY_LABEL = {
             UNAPPROVED_CARD: 'Search-TypeMenuTab-UnapprovedCard',
             RECONCILIATION: 'Search-TypeMenuTab-Reconciliation',
             MISSING_RECEIPT: 'Search-TypeMenuTab-MissingReceipt',
+            MISSING_CODING: 'Search-TypeMenuTab-MissingCoding',
             OUT_OF_POLICY: 'Search-TypeMenuTab-OutOfPolicy',
             TOP_SPENDERS: 'Search-TypeMenuTab-TopSpenders',
             TOP_CATEGORIES: 'Search-TypeMenuTab-TopCategories',
@@ -844,6 +845,7 @@ const SENTRY_LABEL = {
             UNAPPROVED_CARD: 'Search-TypeMenuItem-UnapprovedCard',
             RECONCILIATION: 'Search-TypeMenuItem-Reconciliation',
             MISSING_RECEIPT: 'Search-TypeMenuItem-MissingReceipt',
+            MISSING_CODING: 'Search-TypeMenuItem-MissingCoding',
             OUT_OF_POLICY: 'Search-TypeMenuItem-OutOfPolicy',
             TOP_SPENDERS: 'Search-TypeMenuItem-TopSpenders',
             TOP_CATEGORIES: 'Search-TypeMenuItem-TopCategories',
@@ -3459,7 +3461,6 @@ const SENTRY_LABEL = {
         LINKEDIN: 'Socials-Link-LinkedIn',
     },
     CONFIRM_CONTENT: {
-        DISMISS_BUTTON: 'ConfirmContent-DismissButton',
         CONFIRM_BUTTON: 'ConfirmContent-ConfirmButton',
         CANCEL_BUTTON: 'ConfirmContent-CancelButton',
     },
@@ -4159,10 +4160,6 @@ const SENTRY_LABEL = {
                 VERIFY_DOMAIN: 'DomainList-ThreeDotMenuItem-VerifyDomain',
             },
         },
-    },
-    FEATURE_TRAINING: {
-        CLOSE_BUTTON: 'FeatureTraining-CloseButton',
-        BACK_BUTTON: 'FeatureTraining-BackButton',
     },
     TOOLTIP: {
         OVERLAY: 'Tooltip-Overlay',
