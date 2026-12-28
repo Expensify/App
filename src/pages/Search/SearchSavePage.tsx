@@ -21,6 +21,7 @@ import useAutoFocusInput from '@hooks/useAutoFocusInput';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import usePermissions from '@hooks/usePermissions';
 import useShouldReturnTripRooms from '@hooks/useShouldReturnTripRooms';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -200,8 +201,10 @@ function SearchSavePage() {
     const {currentDefaultSearchQueryFilterKeys, currentSearchQueryJSON, currentSearchKey} = useSearchQueryContext();
     const activeSavedSearch = useActiveSavedSearch();
     const {currentSearchResults} = useSearchResultsContext();
+    const {isBetaEnabled} = usePermissions();
     const shouldReturnTripRooms = useShouldReturnTripRooms(currentSearchQueryJSON?.type);
-    const queryError = currentSearchQueryJSON ? getSearchQueryError(currentSearchQueryJSON, currentSearchResults?.search, shouldReturnTripRooms) : undefined;
+    const isBillPayBetaEnabled = isBetaEnabled(CONST.BETAS.NEW_DOT_BILL_PAY);
+    const queryError = currentSearchQueryJSON ? getSearchQueryError(currentSearchQueryJSON, currentSearchResults?.search, shouldReturnTripRooms, isBillPayBetaEnabled) : undefined;
     const canSave = !!currentSearchQueryJSON && !queryError;
 
     const onSaveSearch = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.SEARCH_SAVE_FORM>) => {

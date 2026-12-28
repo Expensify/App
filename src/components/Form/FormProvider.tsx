@@ -531,11 +531,7 @@ function FormProvider({
                         // web and mobile web platforms.
 
                         setTimeout(() => {
-                            if (
-                                relatedTargetId === CONST.OVERLAY.BOTTOM_BUTTON_NATIVE_ID ||
-                                relatedTargetId === CONST.OVERLAY.TOP_BUTTON_NATIVE_ID ||
-                                relatedTargetId === CONST.BACK_BUTTON_NATIVE_ID
-                            ) {
+                            if (relatedTargetId === CONST.OVERLAY_BUTTON_NATIVE_ID || relatedTargetId === CONST.BACK_BUTTON_NATIVE_ID) {
                                 return;
                             }
                             setTouchedInput(inputID);
