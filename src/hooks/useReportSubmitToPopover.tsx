@@ -266,7 +266,6 @@ function useReportSubmitToPopover({reportID, onSubmitSuccess, anchorAlignment = 
             restoreFocusType={CONST.MODAL.RESTORE_FOCUS_TYPE.DELETE}
             shouldSwitchPositionIfOverflow
             shouldEnableNewFocusManagement
-            shouldSkipRemeasurement
             shouldDisplayBelowModals
             shouldUseModalPaddingStyle
             enableEdgeToEdgeBottomSafeAreaPadding

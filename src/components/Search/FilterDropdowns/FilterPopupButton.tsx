@@ -106,9 +106,7 @@ function FilterPopupButton({
     const triggerRef = useRef<ComponentRef<typeof View> | null>(null);
     const anchorRef = useRef<ComponentRef<typeof View> | null>(null);
     const [isOverlayVisible, setIsOverlayVisible] = useState(false);
-    // Defer mounting the (potentially heavy) popover content until the dropdown is first opened, then keep it
-    // mounted so the close animation and reopening stay instant. The content is otherwise mounted eagerly on
-    // screen focus even while hidden, which runs each filter selector's expensive option-building on page load.
+    // Even a closed popover mounts a modal, so it is mounted on the first opening. It then stays mounted for its closing animation.
     const [hasEverExpanded, setHasEverExpanded] = useState(false);
     const [customPopoverWidth, setCustomPopoverWidth] = useState<number | undefined>(undefined);
     const {calculatePopoverPosition} = usePopoverPosition();
@@ -160,10 +158,7 @@ function FilterPopupButton({
             ref={anchorRef}
             style={wrapperStyle}
         >
-            {/* Dropdown Trigger */}
             {renderButton({ref: triggerRef, onPress: isInLandscapeMode && onLandscapePress ? onLandscapePress : calculatePopoverPositionAndToggleOverlay, isExpanded: isOverlayVisible})}
-            {/* Dropdown overlay. Gated on hasEverExpanded so the (potentially heavy) content subtree isn't mounted
-                until the dropdown is first opened — PopoverWithMeasuredContentBase mounts children even while hidden. */}
             {isFocused && hasEverExpanded && (
                 <PopoverWithMeasuredContent
                     anchorRef={triggerRef}
@@ -187,7 +182,6 @@ function FilterPopupButton({
                         width: actualPopoverWidth,
                         height: CONST.POPOVER_DROPDOWN_MIN_HEIGHT,
                     }}
-                    shouldSkipRemeasurement
                     shouldDisplayBelowModals
                     shouldWrapModalChildrenInScrollViewIfBottomDockedInLandscapeMode={false}
                     enableEdgeToEdgeBottomSafeAreaPadding
