@@ -1,9 +1,9 @@
 import {search} from '@libs/actions/Search';
-import {showSearchSnapshots, trackSearchSnapshotAccess} from '@libs/actions/SearchSnapshotCache';
+import {evictBillSearchSnapshots, showSearchSnapshots, trackSearchSnapshotAccess} from '@libs/actions/SearchSnapshotCache';
 import * as API from '@libs/API';
 import SeedSearchSnapshotAccess from '@libs/migrations/SeedSearchSnapshotAccess';
 import readOnceOnyxValue from '@libs/readOnceOnyxValue';
-import {buildSearchQueryJSON} from '@libs/SearchQueryUtils';
+import {buildCannedSearchQuery, buildSearchQueryJSON} from '@libs/SearchQueryUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -64,6 +64,26 @@ describe('trackSearchSnapshotAccess', () => {
 
         // Then Only the most recent ones stay cached, so storage stops growing with every new query
         expect(await getSnapshotHashes()).toEqual(range(4, MAX));
+    });
+
+    it('keeps the searches a submitted expense lands on, however long ago they were used', async () => {
+        // Given The canned Expenses and Invoices searches used once, long before anything else
+        const destinationHashes = [CONST.SEARCH.DATA_TYPES.EXPENSE, CONST.SEARCH.DATA_TYPES.INVOICE].map((type) => {
+            const hash = buildSearchQueryJSON(buildCannedSearchQuery({type}))?.hash;
+            if (hash === undefined) {
+                throw new Error(`Unparseable canned ${type} query`);
+            }
+            return hash;
+        });
+        await cacheSearches(destinationHashes);
+
+        // When More newer searches run than the cap allows
+        await cacheSearches(range(1, MAX + 3));
+
+        // Then The next submit still finds them cached, so it doesn't wait for a Search request
+        const hashes = await getSnapshotHashes();
+        expect(hashes).toEqual(expect.arrayContaining([...destinationHashes, ...range(4, MAX)]));
+        expect(hashes).toHaveLength(MAX + destinationHashes.length);
     });
 
     it('keeps a revisited search over ones used after it was first opened', async () => {
@@ -278,5 +298,25 @@ describe('trackSearchSnapshotAccess', () => {
         // Then Nothing changes, since the access records already exist
         expect(await readOnceOnyxValue(ONYXKEYS.SEARCH_SNAPSHOT_ACCESS)).toEqual(accessBefore);
         expect(await getSnapshotHashes()).toEqual([1, 2]);
+    });
+
+    it('evicts only bill snapshots that are not shown and keeps shown bill and non-bill snapshots', async () => {
+        // Given a shown bill snapshot, a bill snapshot that is not shown, and an expense snapshot that is not shown cached in Onyx
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.SNAPSHOT}101`, {search: {hash: 101, type: CONST.SEARCH.DATA_TYPES.BILL}});
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.SNAPSHOT}102`, {search: {hash: 102, type: CONST.SEARCH.DATA_TYPES.BILL}});
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.SNAPSHOT}103`, {search: {hash: 103, type: CONST.SEARCH.DATA_TYPES.EXPENSE}});
+        await trackSearchSnapshotAccess([101, 102, 103]);
+        const hideShownBill = showSearchSnapshots([101]);
+
+        // When bill search snapshots are evicted after a policy approval setting change
+        await evictBillSearchSnapshots();
+        hideShownBill();
+
+        // Then the bill snapshot that is not shown and its access entry are removed while the shown bill and expense snapshots stay cached
+        expect(await getSnapshotHashes()).toEqual([101, 103]);
+        const access = await readOnceOnyxValue(ONYXKEYS.SEARCH_SNAPSHOT_ACCESS);
+        expect(access).toHaveProperty('101');
+        expect(access).not.toHaveProperty('102');
+        expect(access).toHaveProperty('103');
     });
 });

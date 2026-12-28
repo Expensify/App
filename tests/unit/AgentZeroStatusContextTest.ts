@@ -270,7 +270,7 @@ describe('AgentZeroStatusContext', () => {
             expect(result.current.candidateAgentIDs).toContain(CONST.ACCOUNT_ID.CONCIERGE);
         });
 
-        it('does not show thinking over a preloaded Concierge reply in a new thread', async () => {
+        it('does not show thinking when the thread already contains a Concierge reply', async () => {
             // Given a thread with an already visible answer and a newer server-created action.
             await seedServerDrivenReport({type: CONST.REPORT.TYPE.CHAT, parentReportID: '999', parentReportActionID: '789'});
             const replyActionID = '100';

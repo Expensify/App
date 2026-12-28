@@ -10,6 +10,7 @@ import AccountingSubtabSwitcher from '@components/Search/SearchPageHeader/Accoun
 import type {SearchQueryContextValue} from '@components/Search/types';
 
 import {useSearchTypeMenuSectionsForNavigation} from '@hooks/useSearchTypeMenuSections';
+import useTodoCounts from '@hooks/useTodoCounts';
 
 import FLAT_NAV from '@libs/Navigation/FlatNav/FLAT_NAV';
 import type {SearchKey} from '@libs/SearchKeyUtils';
@@ -114,6 +115,23 @@ function mockVisibleSearches(keys: SearchKey[]) {
     jest.mocked(useSearchTypeMenuSectionsForNavigation).mockReturnValue(sections);
 }
 
+function mockAwaitingExportCount(count: number) {
+    jest.mocked(useTodoCounts).mockReturnValue({
+        counts: {
+            [SEARCH_KEYS.SUBMIT]: 0,
+            [SEARCH_KEYS.APPROVE]: 0,
+            [SEARCH_KEYS.PAY]: 0,
+            [SEARCH_KEYS.EXPORT]: count,
+        },
+        reportIDs: {
+            [SEARCH_KEYS.SUBMIT]: [],
+            [SEARCH_KEYS.APPROVE]: [],
+            [SEARCH_KEYS.PAY]: [],
+            [SEARCH_KEYS.EXPORT]: [],
+        },
+    });
+}
+
 function mockCurrentSearch(searchKey: SearchKey) {
     jest.mocked(useSearchQueryContext).mockReturnValue({...defaultSearchContext, currentSearchKey: searchKey});
 }
@@ -148,6 +166,7 @@ describe('Accounting subtabs', () => {
 
     beforeEach(async () => {
         await Onyx.set(ONYXKEYS.NVP_PREFERRED_LOCALE, CONST.LOCALES.EN);
+        mockAwaitingExportCount(0);
         await waitForBatchedUpdatesWithAct();
     });
 
@@ -186,6 +205,19 @@ describe('Accounting subtabs', () => {
             expect(getTabNames()).toEqual([label(SEARCH_KEYS.MISSING_RECEIPT)]);
         });
 
+        it('should title the Out of policy page Audit, with Out of policy as its only tab', async () => {
+            // Given a user on Out of policy who also sees the other Accounting searches
+            mockVisibleSearches([...ALL_ACCOUNTING_KEYS, SEARCH_KEYS.MISSING_RECEIPT, SEARCH_KEYS.OUT_OF_POLICY]);
+            mockCurrentSearch(SEARCH_KEYS.OUT_OF_POLICY);
+
+            // When the wide header renders
+            await renderWithProviders(<AccountingSubtabPageHeaderWide queryJSONType={CONST.SEARCH.DATA_TYPES.EXPENSE} />);
+
+            // Then the page is titled Audit and lists only its own search as a tab
+            expect(screen.getByText(`title:${FLAT_NAV.ACCOUNTING_SUBTAB.AUDIT}`)).toBeOnTheScreen();
+            expect(getTabNames()).toEqual([label(SEARCH_KEYS.OUT_OF_POLICY)]);
+        });
+
         it('should open the pressed tab through the shared navigation', async () => {
             // Given a user on Awaiting export
             mockVisibleSearches(ALL_ACCOUNTING_KEYS);
@@ -198,6 +230,19 @@ describe('Accounting subtabs', () => {
             // Then that search opens the same way the navigation bar opens it
             expect(navigateToFlatNavItem).toHaveBeenCalledTimes(1);
             expect(jest.mocked(navigateToFlatNavItem).mock.calls.at(0)?.at(0)).toMatchObject({key: SEARCH_KEYS.RECONCILIATION});
+        });
+
+        it('should badge the Awaiting export tab with its to-do count', async () => {
+            // Given three reports awaiting export
+            mockVisibleSearches(ALL_ACCOUNTING_KEYS);
+            mockCurrentSearch(SEARCH_KEYS.STATEMENTS);
+            mockAwaitingExportCount(3);
+
+            // When the wide header renders
+            await renderWithProviders(<AccountingSubtabPageHeaderWide queryJSONType={CONST.SEARCH.DATA_TYPES.EXPENSE} />);
+
+            // Then the Awaiting export tab carries the count, the same as its pill on the narrow layout
+            expect(screen.getByText('3')).toBeOnTheScreen();
         });
 
         it('should keep the search title and show no tabs for a search the user cannot see', async () => {
@@ -261,6 +306,22 @@ describe('Accounting subtabs', () => {
             // Then its first search, Missing receipt, opens on the mounted Search page
             expect(mockNavigationDispatch).toHaveBeenCalledWith(
                 expect.objectContaining({type: CONST.NAVIGATION.ACTION_TYPE.PUSH_PARAMS, payload: {params: expect.objectContaining({searchKey: SEARCH_KEYS.MISSING_RECEIPT})}}),
+            );
+        });
+
+        it('should open Out of policy when Audit is picked in the sheet', async () => {
+            // Given a user on Missing receipt who also sees Out of policy, with the sheet open
+            mockVisibleSearches([...ALL_ACCOUNTING_KEYS, SEARCH_KEYS.MISSING_RECEIPT, SEARCH_KEYS.OUT_OF_POLICY]);
+            mockCurrentSearch(SEARCH_KEYS.MISSING_RECEIPT);
+            await renderWithProviders(<AccountingSubtabSwitcher fallbackTitle="Spend" />);
+            fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: translateLocal('search.tabs.exceptions')}));
+
+            // When Audit, listed below Exceptions, is picked
+            fireEvent.press(screen.getByText(translateLocal('search.tabs.audit')));
+
+            // Then its first search, Out of policy, opens on the mounted Search page
+            expect(mockNavigationDispatch).toHaveBeenCalledWith(
+                expect.objectContaining({type: CONST.NAVIGATION.ACTION_TYPE.PUSH_PARAMS, payload: {params: expect.objectContaining({searchKey: SEARCH_KEYS.OUT_OF_POLICY})}}),
             );
         });
 

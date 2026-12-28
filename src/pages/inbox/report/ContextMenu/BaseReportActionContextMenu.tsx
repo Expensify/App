@@ -13,6 +13,7 @@ import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails'
 import useDelegateAccountID from '@hooks/useDelegateAccountID';
 import useEnvironment from '@hooks/useEnvironment';
 import useGetExpensifyCardFromReportAction from '@hooks/useGetExpensifyCardFromReportAction';
+import useIsAttachmentDownloading from '@hooks/useIsAttachmentDownloading';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
@@ -20,7 +21,7 @@ import useOnyx from '@hooks/useOnyx';
 import usePaginatedReportActions from '@hooks/usePaginatedReportActions';
 import useParentReportAction from '@hooks/useParentReportAction';
 import useReportAction from '@hooks/useReportAction';
-import useReportAttributes, {useDerivedIsEmptyReport, useDerivedReportNameByReportID} from '@hooks/useReportAttributes';
+import useReportAttributes, {useDerivedIsEmptyReport, useReportName} from '@hooks/useReportAttributes';
 import useReportIDToNameMap from '@hooks/useReportIDToNameMap';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 import useReportOrReportDraft from '@hooks/useReportOrReportDraft';
@@ -48,7 +49,7 @@ import {
     chatIncludesChronosWithID,
     getHarvestOriginalReportID,
     getReportNameValuePairsCollection,
-    getSourceIDFromReportAction,
+    getAttachmentSourceURLFromReportAction,
     isArchivedNonExpenseReport,
     isArchivedReport,
     isHarvestCreatedExpenseReport,
@@ -73,6 +74,7 @@ import type {OnyxEntry} from 'react-native-onyx';
 
 import {guidedSetupAndTourStatusWithStoredFlagSelector} from '@selectors/Onboarding';
 import {fullPolicySnapshotLastModifiedSelector} from '@selectors/Policy';
+import {isLinkedToBillSelector} from '@selectors/ReportNameValuePairs';
 import {deepEqual} from 'fast-equals';
 import React, {memo, useMemo, useRef, useState} from 'react';
 import {View} from 'react-native';
@@ -213,6 +215,11 @@ function BaseReportActionContextMenu({
     const harvestReportOriginalID = getNonEmptyStringOnyxID(getHarvestOriginalReportID(reportNameValuePairs?.origin, reportNameValuePairs?.originalID));
     const [harvestReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${harvestReportOriginalID}`, {});
     const [originalReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${originalReportID}`);
+    // Bill Pay history rows name the vendor and receiver, so copying them needs to know whether the action's invoice belongs to a bill
+    const [isInvoiceLinkedToBill = false] = useOnyx(
+        `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getNonEmptyStringOnyxID(ReportUtilsIsInvoiceReport(originalReport) ? originalReportID : undefined)}`,
+        {selector: isLinkedToBillSelector},
+    );
     const isOriginalReportArchived = useReportIsArchived(originalReportID);
     const policyID = report?.policyID;
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
@@ -222,9 +229,7 @@ function BaseReportActionContextMenu({
     const [movedFromReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getMovedReportID(reportAction, CONST.REPORT.MOVE_TYPE.FROM)}`);
     const [movedToReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getMovedReportID(reportAction, CONST.REPORT.MOVE_TYPE.TO)}`);
 
-    const sourceID = getSourceIDFromReportAction(reportAction);
-
-    const [download] = useOnyx(`${ONYXKEYS.COLLECTION.DOWNLOAD}${sourceID}`);
+    const isAttachmentDownloading = useIsAttachmentDownloading(getAttachmentSourceURLFromReportAction(reportAction));
 
     const [childReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportAction?.childReportID}`);
     const [childReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportAction?.childReportID}`);
@@ -298,7 +303,7 @@ function BaseReportActionContextMenu({
     const isHarvestReport = isHarvestCreatedExpenseReport(reportNameValuePairs?.origin, reportNameValuePairs?.originalID);
     const memberChangeLogReportActionMessage = isMemberChangeAction(reportAction) ? getOriginalMessage(reportAction) : undefined;
     const [memberChangeLogRoomReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(`${memberChangeLogReportActionMessage?.reportID}`)}`);
-    const derivedMemberChangeLogRoomReportName = useDerivedReportNameByReportID(memberChangeLogRoomReport?.reportID);
+    const derivedMemberChangeLogRoomReportName = useReportName(memberChangeLogRoomReport?.reportID);
     const memberChangeLogRoomReportName = getReportName(memberChangeLogRoomReport, derivedMemberChangeLogRoomReportName) || memberChangeLogReportActionMessage?.roomName;
 
     let filteredContextMenuActions = ContextMenuActions.filter(
@@ -454,6 +459,7 @@ function BaseReportActionContextMenu({
                                 moneyRequestPolicy,
                                 card,
                                 originalReport,
+                                isInvoiceLinkedToBill,
                                 isTryNewDotNVPDismissed,
                                 isTrackIntentUser,
                                 childReport,
@@ -530,8 +536,8 @@ function BaseReportActionContextMenu({
                                     shouldPreventDefaultFocusOnPress={contextAction.shouldPreventDefaultFocusOnPress}
                                     onFocus={() => setFocusedIndex(index)}
                                     onBlur={() => (index === filteredContextMenuActions.length - 1 || index === 1) && setFocusedIndex(-1)}
-                                    disabled={contextAction?.shouldDisable ? contextAction?.shouldDisable(download) : false}
-                                    shouldShowLoadingSpinnerIcon={contextAction?.shouldDisable ? contextAction?.shouldDisable(download) : false}
+                                    disabled={contextAction?.shouldDisable ? contextAction?.shouldDisable(isAttachmentDownloading) : false}
+                                    shouldShowLoadingSpinnerIcon={contextAction?.shouldDisable ? contextAction?.shouldDisable(isAttachmentDownloading) : false}
                                     sentryLabel={contextAction.sentryLabel}
                                 />
                             );

@@ -7,6 +7,7 @@ import type {TabSelectorBaseItem} from '@components/TabSelector/types';
 
 import useConfirmModal from '@hooks/useConfirmModal';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import useHasApprovalWorkflowRules from '@hooks/useHasApprovalWorkflowRules';
 import useHasApprovalWorkflowWithNonMemberApprover from '@hooks/useHasApprovalWorkflowWithNonMemberApprover';
 import useLayoutSpacing from '@hooks/useLayoutSpacing';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
@@ -66,6 +67,7 @@ type WorkspaceWorkflowsPageRevampProps = WithPolicyProps & PlatformStackScreenPr
 
 function WorkspaceWorkflowsPageRevamp({policy, route}: WorkspaceWorkflowsPageRevampProps) {
     const {policyID} = route.params;
+    const hasApprovalWorkflowRules = useHasApprovalWorkflowRules(policyID);
     useWorkspaceDocumentTitle(policy?.name, 'workspace.common.workflows');
     const {translate} = useLocalize();
     const styles = useThemeStyles();
@@ -257,7 +259,7 @@ function WorkspaceWorkflowsPageRevamp({policy, route}: WorkspaceWorkflowsPageRev
     // A Dynamic External Workflow with "Hide People Table Columns" keeps the approval workflows out of the customer's
     // hands entirely, so the importer that would edit them is blocked too.
     const shouldHideApprovalWorkflows = shouldHideDynamicExternalWorkflowPeople(policy);
-    const shouldBlockApprovalWorkflowEditing = isApprovalWorkflowLockedByIntegration(policy) || shouldHideApprovalWorkflows;
+    const shouldBlockApprovalWorkflowEditing = isApprovalWorkflowLockedByIntegration(policy, hasApprovalWorkflowRules) || shouldHideApprovalWorkflows;
 
     // With rules, the spreadsheet sets up approval workflow rules, which don't route anything while approvals are off
     const shouldHideImportWithoutApprovals = shouldUseApprovalWorkflowRules && getApprovalWorkflow(policy) === CONST.POLICY.APPROVAL_MODE.OPTIONAL;

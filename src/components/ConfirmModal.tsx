@@ -12,8 +12,6 @@ import type {StyleProp, TextStyle, ViewStyle} from 'react-native';
 
 import React from 'react';
 
-import type BaseModalProps from './Modal/types';
-
 import ConfirmContent from './ConfirmContent';
 import Modal from './Modal';
 
@@ -65,17 +63,16 @@ type ConfirmModalProps = {
     iconWidth?: number;
     iconHeight?: number;
     shouldCenterIcon?: boolean;
-    shouldShowDismissIcon?: boolean;
     titleContainerStyles?: StyleProp<ViewStyle>;
     titleStyles?: StyleProp<TextStyle>;
+
+    /** Maximum number of lines before the title truncates. 0 shows the full title */
+    numberOfTitleLines?: number;
+
     promptStyles?: StyleProp<TextStyle>;
     subtitleStyles?: StyleProp<TextStyle>;
     iconAdditionalStyles?: StyleProp<ViewStyle>;
 
-    /** Whether to center the icon / text content */
-    shouldCenterContent?: boolean;
-
-    shouldStackButtons?: boolean;
     shouldReverseStackedButtons?: boolean;
     image?: IconAsset;
     imageStyles?: StyleProp<ViewStyle>;
@@ -88,9 +85,6 @@ type ConfirmModalProps = {
      * We are attempting to migrate to a new refocus manager, adding this property for gradual migration.
      * */
     shouldEnableNewFocusManagement?: boolean;
-
-    /** How to re-focus after the modal is dismissed */
-    restoreFocusType?: BaseModalProps['restoreFocusType'];
 
     /** Whether the confirm button is loading */
     isConfirmLoading?: boolean;
@@ -139,10 +133,9 @@ function ConfirmModal({
     iconSource,
     onModalHide = () => {},
     titleStyles,
+    numberOfTitleLines,
     iconAdditionalStyles,
     promptStyles,
-    shouldCenterContent = false,
-    shouldStackButtons = true,
     isVisible,
     onConfirm,
     image,
@@ -154,11 +147,9 @@ function ConfirmModal({
     iconHeight,
     iconFill,
     shouldCenterIcon,
-    shouldShowDismissIcon,
     titleContainerStyles,
     shouldReverseStackedButtons,
     shouldEnableNewFocusManagement,
-    restoreFocusType,
     isConfirmLoading,
     isConfirmDisabled,
     isTitleLoading,
@@ -193,7 +184,6 @@ function ConfirmModal({
             type={isSmallScreenWidth ? CONST.MODAL.MODAL_TYPE.BOTTOM_DOCKED : CONST.MODAL.MODAL_TYPE.CONFIRM}
             innerContainerStyle={innerContainerStyle ? {...styles.pv0, ...innerContainerStyle} : styles.pv0}
             shouldEnableNewFocusManagement={shouldEnableNewFocusManagement}
-            restoreFocusType={restoreFocusType}
             shouldHandleNavigationBack={shouldHandleNavigationBack}
             shouldIgnoreBackHandlerDuringTransition={shouldIgnoreBackHandlerDuringTransition}
             enableEdgeToEdgeBottomSafeAreaPadding
@@ -214,19 +204,16 @@ function ConfirmModal({
                 shouldDisableConfirmButtonWhenOffline={shouldDisableConfirmButtonWhenOffline}
                 shouldShowCancelButton={shouldShowCancelButton}
                 shouldEnableConfirmShortcut={shouldEnableConfirmShortcut}
-                shouldCenterContent={shouldCenterContent}
                 iconSource={iconSource}
-                contentStyles={isSmallScreenWidth && shouldShowDismissIcon ? styles.mt2 : undefined}
                 iconFill={iconFill}
                 iconHeight={iconHeight}
                 iconWidth={iconWidth}
                 shouldCenterIcon={shouldCenterIcon}
-                shouldShowDismissIcon={shouldShowDismissIcon}
                 titleContainerStyles={titleContainerStyles}
                 iconAdditionalStyles={iconAdditionalStyles}
                 titleStyles={titleStyles}
+                numberOfTitleLines={numberOfTitleLines}
                 promptStyles={promptStyles}
-                shouldStackButtons={shouldStackButtons}
                 shouldReverseStackedButtons={shouldReverseStackedButtons}
                 image={image}
                 imageStyles={imageStyles}

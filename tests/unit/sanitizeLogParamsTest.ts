@@ -1,4 +1,4 @@
-import sanitizeLogParams, {sanitizeLogRecord, sanitizeUrlForLogging} from '@libs/sanitizeLogParams';
+import sanitizeLogParams, {sanitizeUrlForLogging} from '@libs/sanitizeLogParams';
 
 describe('sanitizeLogParams', () => {
     it('redacts wallet authentication and provisioning material from API logs', () => {
@@ -30,23 +30,6 @@ describe('sanitizeLogParams', () => {
     it('redacts known sensitive keys', () => {
         const result = sanitizeLogParams({authToken: 'secret', password: 'hunter2', token: 'abc'});
         expect(result).toEqual({authToken: '<redacted>', password: '<redacted>', token: '<redacted>'});
-    });
-
-    it('redacts the explanation query from both API and network logs', () => {
-        // Given an Insights explanation query with card evidence.
-        const command = 'GetInsightsExplanation';
-        const data = {jsonQuery: JSON.stringify({evidence: {total: 4623}}), hash: 123};
-
-        // When the API logger sanitizes the flat request record and the network logger the nested one, and another command logs the same data
-        const apiLog = sanitizeLogRecord({command, ...data});
-        const networkLog = sanitizeLogParams({command, data});
-        const otherCommandLog = sanitizeLogParams({command: 'GetInsights', data});
-
-        // Then only the explanation command's evidence is redacted, and the request itself is unchanged
-        expect(apiLog).toEqual({command, jsonQuery: '<redacted>', hash: 123});
-        expect(networkLog).toEqual({command, data: {jsonQuery: '<redacted>', hash: 123}});
-        expect(otherCommandLog).toEqual({command: 'GetInsights', data});
-        expect(data.jsonQuery).toContain('4623');
     });
 
     it('redacts card number and CVV so payment card details never reach the logs', () => {

@@ -10,7 +10,7 @@ import CONST from '@src/CONST';
  * selected text in the document.
  */
 function clearSelectedTextIfComposerBlurred() {
-    const activeElement = document.activeElement as HTMLElement | null;
+    const activeElement = document.activeElement;
     if (activeElement?.id === CONST.COMPOSER.NATIVE_ID) {
         return;
     }

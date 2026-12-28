@@ -1,4 +1,4 @@
-import {applyCompanyCardColumnMappings, setSpreadsheetData} from '@libs/actions/ImportSpreadsheet';
+import {applyCompanyCardColumnMappings, closeImportPage, setSpreadsheetData} from '@libs/actions/ImportSpreadsheet';
 import {buildTransactionListFromSpreadsheet} from '@libs/actions/ImportTransactions';
 import {buildCategoriesFromSpreadsheet} from '@libs/ImportCategoriesUtils';
 
@@ -374,6 +374,59 @@ describe('ImportSpreadsheet', () => {
                 ['4', CONST.CSV_IMPORT_COLUMNS.CURRENCY],
                 ['5', CONST.CSV_IMPORT_COLUMNS.IGNORE],
             ]);
+        });
+    });
+    describe('releasing the spreadsheet file', () => {
+        const rows = [['Tag'], ['Travel']];
+        let revokeObjectURLSpy: jest.SpyInstance;
+        let mergeSpy: jest.SpyInstance;
+
+        beforeEach(async () => {
+            jest.spyOn(Onyx, 'set').mockResolvedValue();
+            mergeSpy = jest.spyOn(Onyx, 'merge').mockResolvedValue();
+            // Start each test with no file kept from an earlier one
+            await closeImportPage();
+            revokeObjectURLSpy = jest.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+        });
+
+        afterEach(() => {
+            jest.restoreAllMocks();
+        });
+
+        it('keeps a multi-level tag file alive until another spreadsheet replaces it', async () => {
+            // Given a stored multi-level tag spreadsheet, whose file importMultiLevelTags uploads later
+            await setSpreadsheetData(rows, 'blob:http://localhost/first', 'text/csv', 'tags.csv', true);
+            expect(revokeObjectURLSpy).not.toHaveBeenCalled();
+
+            // When the user picks another file instead
+            await setSpreadsheetData(rows, 'blob:http://localhost/second', 'text/csv', 'tags.csv', true);
+
+            // Then only the replaced file is released, and the new one stays readable for the upload
+            expect(revokeObjectURLSpy).toHaveBeenCalledWith('blob:http://localhost/first');
+            expect(revokeObjectURLSpy).not.toHaveBeenCalledWith('blob:http://localhost/second');
+        });
+
+        it('releases a multi-level tag file and clears its URI when the import page closes', async () => {
+            // Given a stored multi-level tag spreadsheet
+            await setSpreadsheetData(rows, 'blob:http://localhost/tags', 'text/csv', 'tags.csv', true);
+
+            // When the import page closes
+            await closeImportPage();
+
+            // Then nothing reads the file again, so its blob URL is released and the stored URI is cleared with the rest of the import
+            expect(revokeObjectURLSpy).toHaveBeenCalledWith('blob:http://localhost/tags');
+            expect(mergeSpy).toHaveBeenLastCalledWith(ONYXKEYS.IMPORTED_SPREADSHEET, expect.objectContaining({fileURI: null}));
+        });
+
+        it('leaves the files of other imports to the component that read them', async () => {
+            // Given a categories spreadsheet, whose file ImportSpreadsheet releases right after parsing it
+            await setSpreadsheetData(rows, 'blob:http://localhost/categories', 'text/csv', 'categories.csv', false);
+
+            // When the import page closes
+            await closeImportPage();
+
+            // Then this action doesn't release it a second time
+            expect(revokeObjectURLSpy).not.toHaveBeenCalled();
         });
     });
 });

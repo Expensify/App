@@ -43,10 +43,7 @@ function TextInput({ref, navigation, ...props}: BaseTextInputProps) {
     return (
         <BaseTextInput
             {...props}
-            // Setting autoCompleteType to new-password throws an error on Android/iOS, so fall back to password in that case
-
             ref={mergeRefs(textInputRef, ref)}
-            autoCompleteType={props.autoCompleteType === 'new-password' ? 'password' : props.autoCompleteType}
             inputStyle={[styles.baseTextInput, props.inputStyle]}
             textInputContainerStyles={[props.textInputContainerStyles]}
         />

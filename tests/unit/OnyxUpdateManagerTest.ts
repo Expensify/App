@@ -15,7 +15,7 @@ import CONST from '@src/CONST';
 import applyOnyxUpdatesReliably from '@src/libs/actions/applyOnyxUpdatesReliably';
 import {flushQueue} from '@src/libs/actions/QueuedOnyxUpdates';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {OnyxUpdatesFromServer} from '@src/types/onyx';
+import type {AnyOnyxUpdatesFromServer, OnyxUpdatesFromServer} from '@src/types/onyx';
 import type {AnyRequest} from '@src/types/onyx/Request';
 
 import Onyx from 'react-native-onyx';
@@ -540,6 +540,38 @@ describe('OnyxUpdateManager', () => {
         await OnyxUpdateManager.queryPromise;
         expect(App.getMissingOnyxUpdates).toHaveBeenCalledTimes(2);
         expect(App.reconnectApp).toHaveBeenCalledTimes(1);
+    });
+
+    it('should write the failure values for the flush data of a response it drops when escalating', async () => {
+        // Given a deferred response whose request stages a result for its flush data, like an OpenReport opened on a linked message
+        const resultKey = `${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}1` as const;
+        const reportKey = `${ONYXKEYS.COLLECTION.REPORT}1` as const;
+        const baseUpdate = OnyxUpdateMockUtils.createUpdate(3);
+        const updateWithFlushData: AnyOnyxUpdatesFromServer = {
+            ...baseUpdate,
+            request: {
+                ...baseUpdate.request,
+                command: WRITE_COMMANDS.OPEN_REPORT,
+                queueFlushedData: [{onyxMethod: Onyx.METHOD.SET, key: resultKey, value: {id: '1'}}],
+                failureData: [
+                    {onyxMethod: Onyx.METHOD.SET, key: resultKey, value: {id: '1', hasFailed: true}},
+                    {onyxMethod: Onyx.METHOD.MERGE, key: reportKey, value: {reportName: 'Rolled back'}},
+                ],
+            },
+        };
+        await Onyx.set(resultKey, null);
+        await Onyx.set(reportKey, null);
+        App.mockValues.missingOnyxUpdatesResponse = {jsonCode: 200, onyxData: []};
+
+        // When the gap fetch doesn't advance the client, so the manager escalates to ReconnectApp and skips the deferred response
+        OnyxUpdateManager.handleMissingOnyxUpdates(updateWithFlushData);
+        await OnyxUpdateManager.queryPromise;
+        await waitForBatchedUpdates();
+
+        // Then the result lands as failed, so a tab waiting on it stops loading, and the rest of the failure data is left alone
+        expect(App.reconnectApp).toHaveBeenCalledTimes(1);
+        expect(await getOnyxValue(resultKey)).toEqual({id: '1', hasFailed: true});
+        expect(await getOnyxValue(reportKey)).toBeUndefined();
     });
 
     it('should retry the gap fetch and escalate again after the back-off expires when the client still has not advanced', async () => {

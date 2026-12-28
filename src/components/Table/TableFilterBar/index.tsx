@@ -3,6 +3,7 @@ import SearchFiltersResetButton from '@components/Search/SearchPageHeader/Search
 import {useTableContext} from '@components/Table/TableContext';
 
 import useLayoutSpacing from '@hooks/useLayoutSpacing';
+import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
@@ -32,7 +33,8 @@ type TableFilterBarProps = PropsWithChildren<
 export default function TableFilterBar({label, shouldShowResetFiltersButton, forwardedFSClass, children}: TableFilterBarProps) {
     const styles = useThemeStyles();
     const {pageGutter} = useLayoutSpacing();
-    const {filterConfig, tableMethods, activeFilters, onSearchStringChange, columns, originalDataLength, shouldUseNarrowTableLayout} = useTableContext();
+    const {shouldUseNarrowLayout} = useResponsiveLayout();
+    const {filterConfig, tableMethods, activeFilters, onSearchStringChange, columns, originalDataLength} = useTableContext();
 
     const hasFiltersAvailable = Object.keys(filterConfig ?? {}).length > 0;
     const showsDisplaySettingsTrigger = shouldShowTableDisplaySettingsTrigger({columns});
@@ -88,17 +90,17 @@ export default function TableFilterBar({label, shouldShowResetFiltersButton, for
 
     return (
         <View style={[styles.w100, styles.gap3, styles.pb3, pageGutter]}>
-            <View style={[styles.flexRow, styles.gap3, styles.justifyContentBetween, shouldUseNarrowTableLayout && styles.alignItemsCenter]}>
+            <View style={[styles.flexRow, styles.justifyContentBetween, shouldUseNarrowLayout ? [styles.gap3, styles.alignItemsCenter] : styles.gap2]}>
                 <View style={[styles.flex1, styles.flexRow, styles.flexWrap, styles.gap2, styles.alignItemsCenter]}>
                     <TableSearchBar
                         label={label}
                         forwardedFSClass={forwardedFSClass}
                     />
-                    {!shouldUseNarrowTableLayout && ActiveFilterChipsComponent}
+                    {!shouldUseNarrowLayout && ActiveFilterChipsComponent}
                 </View>
 
                 {actionColumnVisible && (
-                    <View style={[styles.flexRow, styles.gap1]}>
+                    <View style={shouldUseNarrowLayout ? styles.flexRow : styles.filtersBar}>
                         <TableFilterTrigger />
                         <TableDisplaySettingsTrigger />
                         {children}
@@ -106,7 +108,7 @@ export default function TableFilterBar({label, shouldShowResetFiltersButton, for
                 )}
             </View>
 
-            {shouldUseNarrowTableLayout && ActiveFilterChipsComponent}
+            {shouldUseNarrowLayout && ActiveFilterChipsComponent}
         </View>
     );
 }

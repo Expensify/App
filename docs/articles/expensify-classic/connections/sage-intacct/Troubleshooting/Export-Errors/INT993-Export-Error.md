@@ -34,13 +34,13 @@ This is a connection or session issue, not a category, tax, or configuration err
 
 This error requires additional investigation.
 
-Reach out to **Concierge** for support and include:
+Select **Support > Talk to a human** to request an integration-log investigation and include:
 
 - The full error message.
 - The report name or report ID.
 - The approximate time the export was attempted.
 
-Concierge will review the integration logs and help restore the connection so you can successfully export your report.
+The support team can review the integration logs and advise on next steps for the connection.
 
 ---
 
@@ -52,4 +52,4 @@ No. This error is related to record creation and connection status, and typicall
 
 ## Does This Mean My Integration Is Disconnected?
 
-Not necessarily. It indicates a transaction creation issue. Concierge can confirm whether the connection needs to be refreshed or reconfigured.
+Not necessarily. It indicates a transaction creation issue. Select **Talk to a human** to request a review of whether the connection needs to be refreshed or reconfigured.

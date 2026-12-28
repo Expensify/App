@@ -11,7 +11,6 @@ import useDelegateAccountID from '@hooks/useDelegateAccountID';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
-import usePermissions from '@hooks/usePermissions';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -30,11 +29,13 @@ import CONFIG from '@src/CONFIG';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
+import {isTravelOptedOutSelector} from '@src/selectors/Account';
 
 import {Str} from 'expensify-common';
 import React, {useState} from 'react';
 import {View} from 'react-native';
 import {ScrollView} from 'react-native-gesture-handler';
+import Onyx from 'react-native-onyx';
 
 /** Safely reads the provisioning error code from an onyxData update value without asserting its type. */
 function getProvisioningErrorCode(value: unknown): string | undefined {
@@ -51,13 +52,10 @@ function TermsStep({policyID, resolvedDomain, firstIncompletePrerequisitePageNam
     const {showConfirmModal, closeModal} = useConfirmModal();
     const StyleUtils = useStyleUtils();
     const illustrations = useMemoizedLazyIllustrations(['RocketDude']);
-    const {isBetaEnabled} = usePermissions();
-    const isBlockedFromSpotnanaTravel = isBetaEnabled(CONST.BETAS.PREVENT_SPOTNANA_TRAVEL);
+    const [isBlockedFromSpotnanaTravel] = useOnyx(ONYXKEYS.ACCOUNT, {selector: isTravelOptedOutSelector});
     const [hasAcceptedTravelTerms, setHasAcceptedTravelTerms] = useState(false);
     const [travelProvisioning] = useOnyx(ONYXKEYS.TRAVEL_PROVISIONING);
-    const [account] = useOnyx(ONYXKEYS.ACCOUNT);
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
-    const [conciergeReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
     const delegateAccountID = useDelegateAccountID();
     const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
 
@@ -65,11 +63,12 @@ function TermsStep({policyID, resolvedDomain, firstIncompletePrerequisitePageNam
     const isLoading = travelProvisioning?.isLoading;
     const domain = resolvedDomain === CONST.TRAVEL.DEFAULT_DOMAIN ? undefined : resolvedDomain;
 
-    const createTravelEnablementIssue = () => {
+    const createTravelEnablementIssue = async () => {
         if (!conciergeReportID) {
             return;
         }
 
+        const [account, conciergeReport] = await Onyx.multiGet([ONYXKEYS.ACCOUNT, `${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`]);
         const message = translate('travel.verifyCompany.conciergeMessage', {domain: Str.extractEmailDomain(account?.primaryLogin ?? '')});
 
         addComment({
@@ -130,12 +129,12 @@ function TermsStep({policyID, resolvedDomain, firstIncompletePrerequisitePageNam
                         // close below can start playing at the same time as the modal's dismissal instead of
                         // only after it finishes.
                         isConfirmLoading: false,
-                    }).then((result) => {
+                    }).then(async (result) => {
                         // Only navigate to concierge on confirm, on backdrop just close modal (TermsStep stays visible)
                         if (result.action !== ModalActions.CONFIRM) {
                             return;
                         }
-                        createTravelEnablementIssue();
+                        await createTravelEnablementIssue();
                         closeModal();
                     });
                     return Promise.reject(new Error('Verification required'));

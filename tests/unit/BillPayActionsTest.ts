@@ -1,7 +1,10 @@
-import {clearBillPaymentError, payBill} from '@libs/actions/BillPay';
+import {clearBillPaymentError, createBill, payBill} from '@libs/actions/BillPay';
+import {getSearchPayOnyxData} from '@libs/actions/Search';
 import {write} from '@libs/API';
 import {WRITE_COMMANDS} from '@libs/API/types';
+import DateUtils from '@libs/DateUtils';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
+import playSound, {SOUNDS} from '@libs/Sound';
 
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
@@ -16,8 +19,16 @@ import {getOnyxData, getRequiredOnyxUpdate, getRequiredWriteCall} from '../utils
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 jest.mock('@libs/API');
+jest.mock('@libs/Sound', () => ({
+    __esModule: true,
+    default: jest.fn(),
+    SOUNDS: {SUCCESS: 'success'},
+}));
 
 const getCurrencyDecimals = () => 2;
+
+// Fixes the key of the error that a failed request adds, so the test can compare the whole error.
+const ERROR_KEY = 1;
 
 describe('Bill Pay actions', () => {
     beforeAll(async () => {
@@ -27,6 +38,65 @@ describe('Bill Pay actions', () => {
 
     beforeEach(() => {
         jest.clearAllMocks();
+    });
+
+    it('creates a bill with CreateBill and shows it right away', () => {
+        // Given the details of a vendor's invoice for the technical contact of the user's domain
+        const billInput = {
+            domain: 'receiver.com',
+            submitterEmail: 'vendor@vendor.com',
+            merchant: 'Office chairs',
+            amount: 12500,
+            currency: CONST.CURRENCY.USD,
+            date: '2026-12-01',
+            receiverAccountID: 99,
+        };
+
+        // When the user creates the bill
+        const getMicrosecondsSpy = jest.spyOn(DateUtils, 'getMicroseconds').mockReturnValue(ERROR_KEY);
+        const reportID = createBill(billInput);
+        getMicrosecondsSpy.mockRestore();
+
+        // Then CreateBill gets the invoice details and both optimistic report IDs, so a retry reuses the same bill and invoice
+        const [, params, onyxData] = getRequiredWriteCall(jest.mocked(write).mock.calls, 0);
+        expect(jest.mocked(write).mock.calls.at(0)?.at(0)).toBe(WRITE_COMMANDS.CREATE_BILL);
+        expect(params).toEqual({
+            domain: 'receiver.com',
+            submitterEmail: 'vendor@vendor.com',
+            merchant: 'Office chairs',
+            amount: 12500,
+            currency: CONST.CURRENCY.USD,
+            date: '2026-12-01',
+            reportID,
+            invoiceReportID: params.invoiceReportID,
+        });
+        expect(typeof params.invoiceReportID).toBe('string');
+        expect(params.invoiceReportID).not.toBe(reportID);
+
+        // And the bill shows right away as a submitted bill for the technical contact, with the amount owed as a negative total
+        const reportKey = `${ONYXKEYS.COLLECTION.REPORT}${reportID}` as const;
+        expect(getRequiredOnyxUpdate(onyxData, 'optimisticData', reportKey, Onyx.METHOD.MERGE, true).value).toEqual(
+            expect.objectContaining({
+                reportID,
+                type: CONST.REPORT.TYPE.BILL,
+                ownerAccountID: 99,
+                managerID: 99,
+                total: -12500,
+                currency: CONST.CURRENCY.USD,
+                stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                pendingFields: {createReport: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD},
+            }),
+        );
+
+        // And the pending state clears when the request succeeds
+        expect(getRequiredOnyxUpdate(onyxData, 'successData', reportKey, Onyx.METHOD.MERGE, true).value).toEqual({pendingFields: {createReport: null}});
+
+        // And a failed request leaves an error on the bill, so the user knows that it was not created
+        expect(getRequiredOnyxUpdate(onyxData, 'failureData', reportKey, Onyx.METHOD.MERGE, true).value).toEqual({
+            pendingFields: {createReport: null},
+            errorFields: {createReport: getMicroSecondOnyxErrorWithTranslationKey('billPay.createFailed', ERROR_KEY)},
+        });
     });
 
     it('marks a bill as paid with PayMoneyRequest and shows the pay action right away', () => {
@@ -78,6 +148,10 @@ describe('Bill Pay actions', () => {
                 },
             }),
         );
+
+        // And the success sound plays once for the payment
+        expect(playSound).toHaveBeenCalledTimes(1);
+        expect(playSound).toHaveBeenCalledWith(SOUNDS.SUCCESS);
     });
 
     it('pays a bill by ACH with PayMoneyRequest from the chosen bank account', () => {
@@ -113,6 +187,73 @@ describe('Bill Pay actions', () => {
                 amount: 175,
             }),
             expect.anything(),
+        );
+
+        // And the success sound plays once for the payment
+        expect(playSound).toHaveBeenCalledTimes(1);
+        expect(playSound).toHaveBeenCalledWith(SOUNDS.SUCCESS);
+    });
+
+    it('skips the success sound when the caller handles sound itself', () => {
+        // Given an approved bill paid from a caller like bulk pay that plays one sound for the batch
+        const bill: Report = {
+            reportID: '457',
+            type: CONST.REPORT.TYPE.BILL,
+            currency: CONST.CURRENCY.USD,
+            total: -175,
+            stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+            statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
+        };
+
+        // When payBill is called with shouldPlaySuccessSound set to false
+        payBill({
+            report: bill,
+            paymentMethodType: CONST.IOU.PAYMENT_TYPE.ELSEWHERE,
+            getCurrencyDecimals,
+            delegateAccountID: undefined,
+            isTrackIntentUser: false,
+            rules: undefined,
+            shouldPlaySuccessSound: false,
+        });
+
+        // Then the payment still runs, and payBill does not play a duplicate sound
+        expect(write).toHaveBeenCalledTimes(1);
+        expect(playSound).not.toHaveBeenCalled();
+    });
+
+    it('includes Search snapshot updates when paying a bill from Ready to pay', () => {
+        // Given an approved bill paid from the Ready to pay search
+        const bill: Report = {
+            reportID: '456',
+            type: CONST.REPORT.TYPE.BILL,
+            currency: CONST.CURRENCY.USD,
+            total: -175,
+            stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+            statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
+        };
+        const additionalOnyxData = getSearchPayOnyxData(987, bill.reportID, CONST.SEARCH.SEARCH_KEYS.BILLS_PAY);
+
+        // When the payer marks the bill as paid from that search
+        payBill({
+            report: bill,
+            paymentMethodType: CONST.IOU.PAYMENT_TYPE.ELSEWHERE,
+            getCurrencyDecimals,
+            delegateAccountID: undefined,
+            isTrackIntentUser: false,
+            rules: undefined,
+            additionalOnyxData,
+        });
+
+        // Then the write includes the search's optimistic, success, and failure updates
+        const onyxData = getRequiredWriteCall(jest.mocked(write).mock.calls, 0)[2];
+        expect(onyxData?.optimisticData).toEqual(expect.arrayContaining(additionalOnyxData.optimisticData ?? []));
+        expect(onyxData?.successData).toEqual(expect.arrayContaining(additionalOnyxData.successData ?? []));
+        expect(onyxData?.failureData).toEqual(expect.arrayContaining(additionalOnyxData.failureData ?? []));
+        expect(onyxData?.successData).toContainEqual(
+            expect.objectContaining({
+                key: `${ONYXKEYS.COLLECTION.SNAPSHOT}987`,
+                value: {data: {[`${ONYXKEYS.COLLECTION.REPORT}${bill.reportID}`]: null}},
+            }),
         );
     });
 
@@ -168,8 +309,35 @@ describe('Bill Pay actions', () => {
             rules: undefined,
         });
 
-        // Then it sends no request
+        // Then it sends no request and plays no sound
         expect(write).not.toHaveBeenCalled();
+        expect(playSound).not.toHaveBeenCalled();
+    });
+
+    it('does not pay or play a sound when an ACH payment has no bank account', () => {
+        // Given an approved bill paid by ACH without a bank account ID
+        const bill: Report = {
+            reportID: '322',
+            type: CONST.REPORT.TYPE.BILL,
+            currency: CONST.CURRENCY.USD,
+            total: -175,
+            stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+            statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
+        };
+
+        // When payBill is called without a bankAccountID
+        payBill({
+            report: bill,
+            paymentMethodType: CONST.IOU.PAYMENT_TYPE.VBBA,
+            getCurrencyDecimals,
+            delegateAccountID: undefined,
+            isTrackIntentUser: false,
+            rules: undefined,
+        });
+
+        // Then it sends no request and plays no sound
+        expect(write).not.toHaveBeenCalled();
+        expect(playSound).not.toHaveBeenCalled();
     });
 
     it('shows the paid next step and the pay message on the bill right away, and restores them if the payment fails', () => {

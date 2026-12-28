@@ -62,7 +62,6 @@ If your account is a settlement account:
 - Select a different account as the new settlement account before deleting
 
 If your account is locked due to a failed payment:
-- Contact Concierge for help resolving the issue before deletion is allowed
+- Select **Support > Talk to a human** for help resolving the locked account before deletion is allowed
 
 </div>
-

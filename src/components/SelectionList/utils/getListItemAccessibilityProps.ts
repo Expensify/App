@@ -5,6 +5,7 @@ import {getBrowser, isMobile} from '@libs/Browser';
 
 import CONST from '@src/CONST';
 
+import canLabelRowWithoutRole from './canLabelRowWithoutRole';
 import getAccessibilityLabel from './getAccessibilityLabel';
 import {getItemRole} from './getItemRole';
 import {getSelectableState} from './getSelectableState';
@@ -67,7 +68,10 @@ function getListItemAccessibilityProps({
         role: effectiveRole,
         tabIndex: isInertNavigationalRow ? -1 : tabIndex,
         accessibilityState,
-        accessibleAndAccessibilityLabel: {accessible: undefined, accessibilityLabel: accessibilityLabel ?? getAccessibilityLabel(item)},
+        accessibleAndAccessibilityLabel: {
+            accessible: undefined,
+            accessibilityLabel: isInertNavigationalRow && !canLabelRowWithoutRole() ? '' : (accessibilityLabel ?? getAccessibilityLabel(item)),
+        },
         ariaCurrent,
     } satisfies CalculatedAccessibilityProps;
 }

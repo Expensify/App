@@ -1,5 +1,5 @@
 /**
- * Session-scoped loading state for a policy's on-demand categories, tags, vendors or connection data read, keyed by policyID.
+ * Session-scoped loading state for a policy's on-demand categories, tags, vendors, connection data or members read, keyed by policyID.
  *
  * RAM-only, so a backend SET on that data can't wipe it. `hasOnceLoaded` is written only by `successData`, so a read that never landed
  * leaves it false and the next mount retries. A partial collection looks complete, so only a successful read proves it is.

@@ -262,6 +262,42 @@ describe('Confirming the details kept from duplicate expenses', () => {
             expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.EXPENSE_REPORT_RHP.getRoute({reportID: KEPT_REPORT_ID, backTo: CHAT_ROUTE}));
         });
 
+        it("opens the kept expense's report when the expense was kept from its own thread", async () => {
+            // Given the submitter opened the other duplicate's thread from the review and pressed `Keep this one` there, so
+            // the thread in the route belongs to the kept expense's report, while the source report under the review loses
+            // its only expense
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${TRANSACTION_THREAD_REPORT_ID}`, {parentReportID: KEPT_REPORT_ID, parentReportActionID: IOU_ACTION_ID});
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${KEPT_REPORT_ID}`, {
+                    [IOU_ACTION_ID]: {
+                        ...LHNTestUtils.getFakeReportAction(),
+                        reportActionID: IOU_ACTION_ID,
+                        reportID: KEPT_REPORT_ID,
+                        actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                        actorAccountID: SUBMITTER_ACCOUNT_ID,
+                        childReportID: TRANSACTION_THREAD_REPORT_ID,
+                        message: {
+                            type: CONST.IOU.REPORT_ACTION_TYPE.CREATE,
+                            IOUTransactionID: KEPT_TRANSACTION_ID,
+                            IOUReportID: KEPT_REPORT_ID,
+                            amount: 1000,
+                            currency: CONST.CURRENCY.USD,
+                            text: '',
+                        },
+                    },
+                });
+            });
+            await renderPageAs(SUBMITTER_ACCOUNT_ID);
+
+            // When the submitter confirms the details they keep
+            fireEvent.press(screen.getByText('Confirm'));
+
+            // Then the kept expense's report opens instead of going back to the deleted source report, which would show
+            // the "Not here" page
+            expect(Navigation.dismissToSuperWideRHP).not.toHaveBeenCalled();
+            expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.EXPENSE_REPORT_RHP.getRoute({reportID: KEPT_REPORT_ID, backTo: CHAT_ROUTE}));
+        });
+
         it('goes back to the source report when it keeps another expense', async () => {
             // Given the source report shown in the super wide RHP has another expense besides the discarded duplicate,
             // so the merge doesn't delete it

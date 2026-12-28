@@ -67,6 +67,7 @@ beforeAll(() => {
 });
 
 const mockOnLayout = jest.fn();
+const noNewTransactions: Transaction[] = [];
 function buildActionListContextValue() {
     return {
         scrollOffsetRef: {current: 0},
@@ -163,7 +164,10 @@ function MoneyRequestReportActionsListWrapper() {
                     <ReactionListContext.Provider value={mockReactionListContextValue}>
                         <ActionListContext.Provider value={actionListContextValue}>
                             <ScreenWrapperStatusContext.Provider value={screenWrapperStatusContextValue}>
-                                <MoneyRequestReportActionsList onLayout={mockOnLayout} />
+                                <MoneyRequestReportActionsList
+                                    onLayout={mockOnLayout}
+                                    newTransactions={noNewTransactions}
+                                />
                             </ScreenWrapperStatusContext.Provider>
                         </ActionListContext.Provider>
                     </ReactionListContext.Provider>

@@ -91,6 +91,7 @@ describe('workspace bulk lookups', () => {
         // When one field is selected twice alongside an unknown ID, the other fields must survive.
         deleteReportFields({
             policy,
+            reports: {},
             reportFieldsToUpdate: ['item-0', 'missing', 'item-0'],
         });
 
