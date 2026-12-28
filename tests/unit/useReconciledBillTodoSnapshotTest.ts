@@ -1,0 +1,282 @@
+import {act, renderHook} from '@testing-library/react-native';
+
+import useReconciledBillTodoSnapshot from '@hooks/useReconciledBillTodoSnapshot';
+
+import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
+import type {Report, SearchResults, Transaction} from '@src/types/onyx';
+
+import Onyx from 'react-native-onyx';
+
+import createMock from '../utils/createMock';
+import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
+
+const CURRENT_USER_ACCOUNT_ID = 100;
+const NEXT_APPROVER_ACCOUNT_ID = 200;
+
+const approvedBill: Report = {
+    reportID: 'bill1',
+    type: CONST.REPORT.TYPE.BILL,
+    stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+    statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
+    total: -5000,
+    currency: CONST.CURRENCY.USD,
+};
+
+const submittedBill: Report = {
+    reportID: 'bill2',
+    type: CONST.REPORT.TYPE.BILL,
+    stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+    statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+    managerID: CURRENT_USER_ACCOUNT_ID,
+    total: -2500,
+    currency: CONST.CURRENCY.USD,
+};
+
+const standaloneInvoice: Report = {
+    reportID: 'invoice1',
+    type: CONST.REPORT.TYPE.INVOICE,
+    stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+    statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+    isBillPayReport: true,
+    total: -3000,
+    currency: CONST.CURRENCY.USD,
+};
+
+const billTransaction: Transaction = createMock<Transaction>({
+    transactionID: 'txBill1',
+    reportID: approvedBill.reportID,
+    groupAmount: -5000,
+    groupCurrency: CONST.CURRENCY.USD,
+});
+
+const invoiceTransaction: Transaction = createMock<Transaction>({
+    transactionID: 'txInvoice1',
+    reportID: standaloneInvoice.reportID,
+    groupAmount: -3000,
+    groupCurrency: CONST.CURRENCY.USD,
+});
+
+function buildBillSnapshot(reports: Report[], transactions: Transaction[], overrides: Partial<SearchResults['search']> = {}): SearchResults {
+    const data: SearchResults['data'] = {};
+    for (const report of reports) {
+        data[`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`] = report;
+    }
+    for (const transaction of transactions) {
+        data[`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`] = transaction;
+    }
+
+    const total = transactions.reduce((sum, transaction) => sum - (transaction.groupAmount ?? 0), 0);
+
+    return {
+        search: {
+            offset: 0,
+            hash: 12345,
+            type: CONST.SEARCH.DATA_TYPES.BILL,
+            sortBy: CONST.SEARCH.TABLE_COLUMNS.DATE,
+            sortOrder: CONST.SEARCH.SORT_ORDER.DESC,
+            hasMoreResults: false,
+            hasResults: reports.length > 0,
+            isLoading: false,
+            count: transactions.length,
+            total,
+            reportCount: reports.length,
+            ...overrides,
+        },
+        data,
+    };
+}
+
+describe('useReconciledBillTodoSnapshot', () => {
+    beforeAll(() => {
+        Onyx.init({keys: ONYXKEYS});
+    });
+
+    afterEach(async () => {
+        await act(async () => {
+            await Onyx.clear();
+        });
+    });
+
+    it('removes a bill with a pending offline payment from Ready to pay while keeping standalone received invoices visible', async () => {
+        // Given a cached Ready to pay snapshot holding a bill and a standalone received invoice that is not in live Onyx
+        const snapshot = buildBillSnapshot([approvedBill, standaloneInvoice], [billTransaction, invoiceTransaction]);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${approvedBill.reportID}`, approvedBill);
+        await waitForBatchedUpdatesWithAct();
+
+        const {result} = renderHook(() => useReconciledBillTodoSnapshot(CONST.SEARCH.SEARCH_KEYS.BILLS_PAY, snapshot, undefined));
+        await waitForBatchedUpdatesWithAct();
+        expect(result.current).toBe(snapshot);
+
+        // When the user marks the bill as paid from its report page while offline
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${approvedBill.reportID}`, {
+                stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+                statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED,
+                pendingFields: {reimbursed: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+            });
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        // Then Ready to pay drops the paid bill and its transaction while keeping the standalone received invoice
+        expect(result.current?.data[`${ONYXKEYS.COLLECTION.REPORT}${approvedBill.reportID}`]).toBeUndefined();
+        expect(result.current?.data[`${ONYXKEYS.COLLECTION.TRANSACTION}${billTransaction.transactionID}`]).toBeUndefined();
+        expect(result.current?.data[`${ONYXKEYS.COLLECTION.REPORT}${standaloneInvoice.reportID}`]).toEqual(standaloneInvoice);
+        expect(result.current?.data[`${ONYXKEYS.COLLECTION.TRANSACTION}${invoiceTransaction.transactionID}`]).toEqual(invoiceTransaction);
+        expect(result.current?.search).toMatchObject({
+            hasResults: true,
+            count: 1,
+            total: 3000,
+            reportCount: 1,
+        });
+
+        // When the offline payment fails and rolls back live report state
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${approvedBill.reportID}`, {
+                stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+                statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
+                pendingFields: {reimbursed: null},
+            });
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        // Then the bill reappears and the original snapshot reference is returned unchanged
+        expect(result.current).toBe(snapshot);
+    });
+
+    it('empties Ready to pay when the only bill in the snapshot is marked as paid offline', async () => {
+        // Given a cached Ready to pay snapshot with one bill and a hidden linked invoice
+        const hiddenLinkedInvoice: Report = {...standaloneInvoice, reportID: 'hiddenInv', isHiddenForBillReceiver: true};
+        const snapshot = buildBillSnapshot([approvedBill, hiddenLinkedInvoice], [billTransaction], {reportCount: 1});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${approvedBill.reportID}`, {
+            ...approvedBill,
+            statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED,
+            pendingFields: {reimbursed: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // When the hook reconciles the snapshot
+        const {result} = renderHook(() => useReconciledBillTodoSnapshot(CONST.SEARCH.SEARCH_KEYS.BILLS_PAY, snapshot, undefined));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the snapshot becomes empty so the No bills to pay empty state shows
+        expect(result.current?.data).toEqual({});
+        expect(result.current?.search).toMatchObject({
+            hasResults: false,
+            count: 0,
+            total: 0,
+            reportCount: 0,
+        });
+    });
+
+    it('removes a bill approved offline from Needs approval for both final approval and forwarding to the next approver', async () => {
+        // Given a cached Needs approval snapshot with two submitted bills awaiting the current user
+        const secondSubmittedBill: Report = {...submittedBill, reportID: 'bill3'};
+        const snapshot = buildBillSnapshot([submittedBill, secondSubmittedBill], []);
+        await Onyx.set(ONYXKEYS.SESSION, {accountID: CURRENT_USER_ACCOUNT_ID});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${submittedBill.reportID}`, submittedBill);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${secondSubmittedBill.reportID}`, secondSubmittedBill);
+        await waitForBatchedUpdatesWithAct();
+
+        const {result} = renderHook(() => useReconciledBillTodoSnapshot(CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE, snapshot, undefined));
+        await waitForBatchedUpdatesWithAct();
+        expect(result.current).toBe(snapshot);
+
+        // When the user gives final approval to the first bill without changing managerID
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${submittedBill.reportID}`, {
+                stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+                statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
+            });
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        // Then the finally approved bill leaves Needs approval while the second submitted bill stays listed
+        expect(result.current?.data[`${ONYXKEYS.COLLECTION.REPORT}${submittedBill.reportID}`]).toBeUndefined();
+        expect(result.current?.data[`${ONYXKEYS.COLLECTION.REPORT}${secondSubmittedBill.reportID}`]).toEqual(secondSubmittedBill);
+        expect(result.current?.search.hasResults).toBe(true);
+
+        // When the second bill is forwarded to the next approver while staying submitted
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${secondSubmittedBill.reportID}`, {
+                managerID: NEXT_APPROVER_ACCOUNT_ID,
+            });
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        // Then both bills have left Needs approval and the snapshot becomes empty
+        expect(result.current?.data).toEqual({});
+        expect(result.current?.search.hasResults).toBe(false);
+    });
+
+    it('only subtracts matching transactions from the footer total breakdown when a bill leaves Ready to pay', async () => {
+        // Given a Ready to pay snapshot whose removed bill holds a non-reimbursable transaction while the footer shows reimbursable totals
+        const nonReimbursableBillTransaction: Transaction = {...billTransaction, reimbursable: false};
+        const snapshot = buildBillSnapshot([approvedBill, standaloneInvoice], [nonReimbursableBillTransaction, invoiceTransaction], {total: 3000});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${approvedBill.reportID}`, {
+            ...approvedBill,
+            statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED,
+            pendingFields: {reimbursed: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // When the snapshot is reconciled with the reimbursable footer breakdown
+        const {result} = renderHook(() => useReconciledBillTodoSnapshot(CONST.SEARCH.SEARCH_KEYS.BILLS_PAY, snapshot, CONST.SEARCH.FOOTER_TOTAL.REIMBURSABLE));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then count and reportCount decrement while the reimbursable footer total stays unchanged
+        expect(result.current?.search).toMatchObject({
+            hasResults: true,
+            count: 1,
+            total: 3000,
+            reportCount: 1,
+        });
+    });
+
+    it('preserves hasResults and decrements counts when the last loaded bill is paid on a paginated snapshot', async () => {
+        // Given a paginated Ready to pay snapshot with more pages on the server and one loaded bill marked as paid offline
+        const snapshot = buildBillSnapshot([approvedBill], [billTransaction], {
+            hasMoreResults: true,
+            count: 2,
+            total: 8000,
+            reportCount: 2,
+        });
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${approvedBill.reportID}`, {
+            ...approvedBill,
+            statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED,
+            pendingFields: {reimbursed: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // When the hook reconciles the paginated snapshot
+        const {result} = renderHook(() => useReconciledBillTodoSnapshot(CONST.SEARCH.SEARCH_KEYS.BILLS_PAY, snapshot, undefined));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then hasResults stays true for the unloaded page and counts decrement by the removed bill only
+        expect(result.current?.data[`${ONYXKEYS.COLLECTION.REPORT}${approvedBill.reportID}`]).toBeUndefined();
+        expect(result.current?.search).toMatchObject({
+            hasResults: true,
+            count: 1,
+            total: 3000,
+            reportCount: 1,
+        });
+    });
+
+    it('leaves non-todo bill searches untouched when a bill is marked as paid', async () => {
+        // Given a cached Bills search snapshot with a bill that has been marked as paid in live Onyx
+        const snapshot = buildBillSnapshot([approvedBill], [billTransaction]);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${approvedBill.reportID}`, {
+            ...approvedBill,
+            statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED,
+            pendingFields: {reimbursed: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // When the hook runs for the general BILLS search key
+        const {result} = renderHook(() => useReconciledBillTodoSnapshot(CONST.SEARCH.SEARCH_KEYS.BILLS, snapshot, undefined));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the snapshot stays intact because paid bills still belong in Spend > Bills
+        expect(result.current).toBe(snapshot);
+    });
+});

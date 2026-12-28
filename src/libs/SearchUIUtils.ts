@@ -5815,7 +5815,8 @@ function getGroupTotalsByBreakdown(group: Partial<SearchGroupBase>): Partial<Rec
 
 /**
  * Whether a search reads live Onyx to-do data instead of its server snapshot.
- * Only expense report to-do searches use live data; bill searches keep reading their server snapshot so standalone received invoices remain listed.
+ * Only expense report to-do searches replace their snapshot; bill to-do searches reconcile their server snapshot
+ * against live report state in SearchResultsProvider so standalone received invoices remain listed.
  */
 function isTodoSearch(recentSearchHash: number, suggestedSearches: Partial<Record<string, SearchTypeMenuItem>>) {
     const matchedSearchKey = Object.values(suggestedSearches).find((search) => search?.recentSearchHash === recentSearchHash)?.key;
