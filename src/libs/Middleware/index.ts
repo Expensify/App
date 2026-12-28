@@ -23,6 +23,7 @@ import ReplaceOptimisticMemberAccountID from './ReplaceOptimisticMemberAccountID
 import SaveResponseInOnyx from './SaveResponseInOnyx';
 import SentryServerTiming from './SentryServerTiming';
 import StampInsightsResponse from './StampInsightsResponse';
+import StampSearchResponse from './StampSearchResponse';
 import SupportalPermission from './SupportalPermission';
 
 export {
@@ -43,6 +44,7 @@ export {
     FailureTracking,
     FlagSearchTransactionWrites,
     StampInsightsResponse,
+    StampSearchResponse,
     SaveResponseInOnyx,
     Pagination,
     handleDeletedAccount,

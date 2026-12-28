@@ -24,6 +24,7 @@ import {
     SaveResponseInOnyx,
     SentryServerTiming,
     StampInsightsResponse,
+    StampSearchResponse,
     SupportalPermission,
 } from '@libs/Middleware';
 import registerMiddlewares from '@libs/Middleware/register';
@@ -62,6 +63,7 @@ const EXPECTED_ORDER: RequestModule.Middleware[] = [
     FlagSearchTransactionWrites,
     ReconcileConciergeProcessingStatus,
     StampInsightsResponse,
+    StampSearchResponse,
     SaveResponseInOnyx,
     FraudMonitoring,
 ];
@@ -98,6 +100,10 @@ describe('Middleware registration', () => {
         expect(indexOf(DiscardStaleSearchSnapshot)).toBeLessThan(indexOf(SaveResponseInOnyx));
         expect(indexOf(ReconcileBulkEditReportAction)).toBeLessThan(indexOf(SaveResponseInOnyx));
         expect(indexOf(FlagSearchTransactionWrites)).toBeLessThan(indexOf(SaveResponseInOnyx));
+        // Given stale snapshots are removed first, their provenance must not be stamped or written separately.
+        // When the chain reaches persistence, then the remaining snapshot and provenance travel together.
+        expect(indexOf(StampSearchResponse)).toBeGreaterThan(indexOf(DiscardStaleSearchSnapshot));
+        expect(indexOf(StampSearchResponse)).toBeLessThan(indexOf(SaveResponseInOnyx));
         expect(indexOf(FraudMonitoring)).toBeGreaterThan(indexOf(SaveResponseInOnyx));
     });
 });

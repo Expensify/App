@@ -492,6 +492,8 @@ describe('NewReportWorkspaceSelectionPage', () => {
         const policyTags = createMock<PolicyTagLists>({Department: {name: 'Department', orderWeight: 0, required: false, tags: {}}});
         const cardID = 1234;
         const cardList = createMock<CardList>({[cardID]: {cardID, bank: CONST.EXPENSIFY_CARD.BANK}});
+        const feedCardID = 5678;
+        const feedCards = createMock<CardList>({[feedCardID]: {cardID: feedCardID, accountID: OWNER_ACCOUNT_ID, bank: CONST.EXPENSIFY_CARD.BANK}});
         const previousActivePolicyID = 'previous-policy';
         await act(async () => {
             await seedBaseOnyx();
@@ -501,6 +503,7 @@ describe('NewReportWorkspaceSelectionPage', () => {
                 [`${ONYXKEYS.COLLECTION.POLICY_TAGS}other-policy` as const]: createMock<PolicyTagLists>({Project: {name: 'Project', orderWeight: 0, required: false, tags: {}}}),
                 [ruleKey]: rule,
                 [ONYXKEYS.CARD_LIST]: cardList,
+                [`${ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST}${POLICY_ID}_123` as const]: feedCards,
                 [ONYXKEYS.NVP_INTRO_SELECTED]: {choice: CONST.ONBOARDING_CHOICES.TRACK_PERSONAL},
                 [ONYXKEYS.NVP_ACTIVE_POLICY_ID]: previousActivePolicyID,
             });
@@ -514,7 +517,9 @@ describe('NewReportWorkspaceSelectionPage', () => {
 
         // Then the stored tags of the chosen workspace, rules, cards and track intent still reach changeTransactionsReport
         await waitFor(() =>
-            expect(changeTransactionsReport).toHaveBeenCalledWith(expect.objectContaining({policyTagList: policyTags, rules: {[ruleKey]: rule}, cardList, isTrackIntentUser: true})),
+            expect(changeTransactionsReport).toHaveBeenCalledWith(
+                expect.objectContaining({policyTagList: policyTags, rules: {[ruleKey]: rule}, cardList, searchCardList: {...cardList, ...feedCards}, isTrackIntentUser: true}),
+            ),
         );
         // And the stored previous active workspace still reaches setNameValuePair as the value to revert to
         expect(setNameValuePair).toHaveBeenCalledWith(ONYXKEYS.NVP_ACTIVE_POLICY_ID, POLICY_ID, previousActivePolicyID);

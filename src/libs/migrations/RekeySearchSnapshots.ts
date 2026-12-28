@@ -1,14 +1,85 @@
 /** Keeps cached searches available when their recorded query receives a different hash after an App update. */
+import type {SearchQueryJSON} from '@components/Search/types';
+
 import Log from '@libs/Log';
 import readOnceOnyxValue from '@libs/readOnceOnyxValue';
-import {buildSearchQueryJSON} from '@libs/SearchQueryUtils';
+import {buildSearchQueryJSON, getQueryHashes, matchesSearchFilterClauses} from '@libs/SearchQueryUtils';
+import {isEligibleForStatus} from '@libs/SearchSuggestionUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import type {SearchResults} from '@src/types/onyx';
 
 import type {OnyxUpdate} from 'react-native-onyx';
 
 import Onyx from 'react-native-onyx';
+
+/** Recovers only rows whose workspace and status can be checked without trusting an attempted query. */
+function getRecoverableLegacySnapshot(snapshot: SearchResults, query: SearchQueryJSON, oldHash: string): SearchResults | undefined {
+    if (
+        snapshot.search.resultsInputQuery !== undefined ||
+        query.type !== CONST.SEARCH.DATA_TYPES.EXPENSE ||
+        snapshot.search.type !== query.type ||
+        String(snapshot.search.hash) !== oldHash ||
+        query.groupBy ||
+        snapshot.search.state !== CONST.SEARCH.SNAPSHOT_STATE.LOADED ||
+        snapshot.search.isLoading ||
+        Object.keys(snapshot.errors ?? {}).length > 0 ||
+        (snapshot.search.responseJsonCode !== undefined && snapshot.search.responseJsonCode !== CONST.JSON_CODE.SUCCESS) ||
+        !snapshot.data
+    ) {
+        return;
+    }
+
+    // Before this hash change only the first workspace and status clauses contributed to the key.
+    const seenKeys = new Set<string>();
+    const legacyFilters = query.flatFilters.filter(({key}) => {
+        if (key !== CONST.SEARCH.SYNTAX_FILTER_KEYS.POLICY_ID && key !== CONST.SEARCH.SYNTAX_FILTER_KEYS.STATUS) {
+            return true;
+        }
+        if (seenKeys.has(key)) {
+            return false;
+        }
+        seenKeys.add(key);
+        return true;
+    });
+    if (String(getQueryHashes({...query, flatFilters: legacyFilters}).primaryHash) !== oldHash) {
+        return;
+    }
+
+    const policyFilters = query.flatFilters.filter(({key}) => key === CONST.SEARCH.SYNTAX_FILTER_KEYS.POLICY_ID);
+    const transactionKeys = Object.keys(snapshot.data).filter((key): key is `${typeof ONYXKEYS.COLLECTION.TRANSACTION}${string}` => key.startsWith(ONYXKEYS.COLLECTION.TRANSACTION));
+    // Queued edits still settle at the old key, so copying pending rows would leave their new copy stale.
+    if (
+        transactionKeys.length === 0 ||
+        !transactionKeys.every((key) => {
+            const transaction = snapshot.data[key];
+            const report = transaction?.reportID ? snapshot.data[`${ONYXKEYS.COLLECTION.REPORT}${transaction.reportID}`] : undefined;
+            return (
+                transaction?.transactionID === key.slice(ONYXKEYS.COLLECTION.TRANSACTION.length) &&
+                !transaction.pendingAction &&
+                !Object.values(transaction.pendingFields ?? {}).some(Boolean) &&
+                !!report &&
+                !report.pendingAction &&
+                !Object.values(report.pendingFields ?? {}).some(Boolean) &&
+                report.reportID === transaction.reportID &&
+                typeof report.policyID === 'string' &&
+                typeof report.stateNum === 'number' &&
+                typeof report.statusNum === 'number' &&
+                matchesSearchFilterClauses(policyFilters, (value, operator) => operator === CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO && report.policyID === String(value)) &&
+                isEligibleForStatus(query, report, transaction.reportID)
+            );
+        })
+    ) {
+        return;
+    }
+
+    // These rows match, but the old cache cannot prove completeness. Keep pagination open and omit unverified aggregates.
+    return {
+        ...snapshot,
+        search: {...snapshot.search, hash: query.hash, offset: 0, count: transactionKeys.length, reportCount: undefined, total: undefined, hasResults: true, hasMoreResults: true},
+    };
+}
 
 export default async function RekeySearchSnapshots(): Promise<void> {
     const snapshots = await readOnceOnyxValue(ONYXKEYS.COLLECTION.SNAPSHOT);
@@ -16,8 +87,8 @@ export default async function RekeySearchSnapshots(): Promise<void> {
     const updates: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.SNAPSHOT | typeof ONYXKEYS.SEARCH_SNAPSHOT_ACCESS>> = [];
     const movedKeys = new Set<string>();
     for (const [key, snapshot] of Object.entries(snapshots ?? {})) {
-        const inputQuery = snapshot?.search?.inputQuery;
-        if (!snapshot || typeof inputQuery !== 'string' || !inputQuery) {
+        const inputQuery = snapshot?.search?.resultsInputQuery ?? snapshot?.search?.inputQuery;
+        if (!snapshot || typeof inputQuery !== 'string' || !inputQuery || inputQuery !== snapshot.search.inputQuery) {
             continue;
         }
         const query = buildSearchQueryJSON(inputQuery);
@@ -29,13 +100,32 @@ export default async function RekeySearchSnapshots(): Promise<void> {
             continue;
         }
 
+        const oldHash = key.slice(ONYXKEYS.COLLECTION.SNAPSHOT.length);
+        if (snapshot.search.resultsInputQuery === undefined) {
+            if (snapshots?.[newKey] || movedKeys.has(newKey)) {
+                continue;
+            }
+            const recovered = getRecoverableLegacySnapshot(snapshot, query, oldHash);
+            if (!recovered) {
+                continue;
+            }
+            // Preserve the source and do not invent a producing-query marker or transfer its pinned status.
+            updates.push({onyxMethod: Onyx.METHOD.SET, key: newKey, value: recovered});
+            updates.push({
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: ONYXKEYS.SEARCH_SNAPSHOT_ACCESS,
+                value: {[query.hash]: access?.[query.hash] ?? {lastAccessed: access?.[oldHash]?.lastAccessed ?? 0, isPinned: false}},
+            });
+            movedKeys.add(newKey);
+            continue;
+        }
+
         // The old hash can also belong to a different, shorter query. Only the recorded query identifies these rows.
         const shouldCopySnapshot = !snapshots?.[newKey] && !movedKeys.has(newKey);
         if (shouldCopySnapshot) {
             updates.push({onyxMethod: Onyx.METHOD.SET, key: newKey, value: {...snapshot, search: {...snapshot.search, hash: query.hash}}});
             movedKeys.add(newKey);
         }
-        const oldHash = key.slice(ONYXKEYS.COLLECTION.SNAPSHOT.length);
         updates.push({onyxMethod: Onyx.METHOD.SET, key: `${ONYXKEYS.COLLECTION.SNAPSHOT}${oldHash}`, value: null});
         updates.push({
             onyxMethod: Onyx.METHOD.MERGE,

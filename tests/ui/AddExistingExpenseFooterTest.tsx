@@ -111,6 +111,28 @@ describe('AddExistingExpenseFooter', () => {
         expect(changeTransactionsReport).toHaveBeenCalledWith(expect.objectContaining({rules: {[RULE_KEY]: RULE}, cardList: CARD_LIST, policyTagList: POLICY_TAG_LIST}));
     });
 
+    it('passes feed-only card ownership without changing the personal card list', async () => {
+        // Given the selected expense uses another account's card, available only through a workspace feed.
+        const feedCardID = 999;
+        const feedCards: CardList = {
+            [feedCardID]: {...createRandomCard(feedCardID), accountID: 200},
+        };
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST}${POLICY_ID}_123`, feedCards);
+        });
+
+        // When the user adds the expense to an existing workspace report.
+        await addToReport(expenseReport);
+
+        // Then Search receives the real cardholder while ordinary card processing keeps its original input.
+        expect(changeTransactionsReport).toHaveBeenCalledWith(
+            expect.objectContaining({
+                cardList: CARD_LIST,
+                searchCardList: {...CARD_LIST, ...feedCards},
+            }),
+        );
+    });
+
     it("converts the tracked expenses into an IOU with the stored rules, quick action, currencies and the chat workspace's tags", async () => {
         // Given stored rules, quick action, recently used currencies and tag lists, and an IOU report with no workspace
         // When the user adds the selected expense to it

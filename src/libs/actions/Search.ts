@@ -1817,7 +1817,11 @@ function search({
 
     const startRequest = () => {
         inFlightRequestState.isSent = true;
-        return makeRequestWithSideEffects(READ_COMMANDS.SEARCH, {hash: queryJSON.hash, jsonQuery}, {optimisticData, successData, finallyData, failureData})
+        return makeRequestWithSideEffects(
+            READ_COMMANDS.SEARCH,
+            {hash: queryJSON.hash, jsonQuery},
+            {optimisticData, successData, finallyData, failureData, searchResultsQuery: {hash: queryJSON.hash, inputQuery: queryJSON.inputQuery}},
+        )
             .then((result) => {
                 const snapshotKey = `${ONYXKEYS.COLLECTION.SNAPSHOT}${queryJSON.hash}` as const;
                 // To-do responses list the other collections first and the snapshot last.

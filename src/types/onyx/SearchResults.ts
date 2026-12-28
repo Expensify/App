@@ -55,6 +55,9 @@ type SearchResultsInfo = {
     /** Client-only query string this snapshot was searched with, used to add optimistic expenses to matching snapshots */
     inputQuery?: string;
 
+    /** Query that returned these rows successfully; unlike inputQuery, failed or incomplete responses never replace it. */
+    resultsInputQuery?: string;
+
     /** Client-only footer breakdown the snapshot's `total` answers. Written once a response lands, as it can replace `snapshot.search` */
     footerTotal?: SearchFooterTotal;
 

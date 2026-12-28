@@ -20,6 +20,7 @@ import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
+import usePersonalAndWorkspaceCardList from '@hooks/usePersonalAndWorkspaceCardList';
 import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
 import usePersonalPolicy from '@hooks/usePersonalPolicy';
 import usePreferredPolicy from '@hooks/usePreferredPolicy';
@@ -73,6 +74,7 @@ function DynamicIOURequestStepUpgrade({
     const personalDetails = usePersonalDetails();
     const activePolicy = useActivePolicy();
     const personalPolicy = usePersonalPolicy();
+    const searchCardList = usePersonalAndWorkspaceCardList();
     const hasActiveAdminPolicies = useHasActiveAdminPolicies();
     const hasOwnedPaidPolicy = useHasOwnedPaidPolicy();
     const lastWorkspaceNumber = useLastWorkspaceNumber();
@@ -192,6 +194,7 @@ function DynamicIOURequestStepUpgrade({
                 reports: reportsForCall,
                 rules,
                 cardList,
+                searchCardList,
                 selfDMReportActions,
                 isTrackIntentUser,
                 // Expenses move to the upgraded workspace (newPolicy), whose currency drives any distance calculation, so the personal-policy currency is never read here.
