@@ -272,6 +272,7 @@ import type {
     Report,
     ReportAction,
     ReportLoadingState,
+    ReportNameValuePairs,
     ReportUserIsTyping,
     Rule,
     Session,
@@ -665,6 +666,13 @@ let allReportLoadingStates: OnyxCollection<ReportLoadingState> = {};
 Onyx.connectWithoutView({
     key: ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE,
     callback: (value) => (allReportLoadingStates = value),
+});
+
+// We use connectWithoutView because these rNVPs are only read by clearChatIOUReportID to tell which sibling reports wait on a bank account, not rendered
+let allReportNameValuePairs: OnyxCollection<ReportNameValuePairs> = {};
+Onyx.connectWithoutView({
+    key: ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS,
+    callback: (value) => (allReportNameValuePairs = value),
 });
 
 // Far longer than a waiting tab needs, since `created` is when the request was made and it can sit in the offline queue before it runs
@@ -8194,6 +8202,7 @@ function clearChatIOUReportID(
                     allTransactionViolations,
                     bankAccountList,
                     isChatReportArchived,
+                    allReportNameValuePairs,
                 ),
                 ...(shouldClearChatIOUReportID ? {iouReportID: null} : {}),
             },

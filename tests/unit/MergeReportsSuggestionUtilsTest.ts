@@ -28,7 +28,6 @@ function createReport(reportID: string, overrides: Partial<Report> = {}): Report
         stateNum: CONST.REPORT.STATE_NUM.OPEN,
         statusNum: CONST.REPORT.STATUS_NUM.OPEN,
         transactionCount: 2,
-        isWaitingOnBankAccount: false,
         ...overrides,
     });
 }

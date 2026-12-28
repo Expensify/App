@@ -7678,7 +7678,6 @@ describe('actions/Report', () => {
                 currency: 'USD',
                 total: -500,
                 ownerAccountID: 1,
-                isWaitingOnBankAccount: false,
                 stateNum: CONST.REPORT.STATE_NUM.OPEN,
                 statusNum: CONST.REPORT.STATUS_NUM.OPEN,
                 ...reportOverrides,
