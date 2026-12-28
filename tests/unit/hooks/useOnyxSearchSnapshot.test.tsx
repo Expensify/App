@@ -395,4 +395,21 @@ describe('useOnyx Search snapshot personal details formats', () => {
         expect(result.current[0]).toEqual({[ALICE_KEY]: COLLECTION_ALICE, [BOB_KEY]: BOB});
         expect(result.current[1]).toEqual(COLLECTION_ALICE);
     });
+
+    it('shares one copy of the collection between readers until the snapshot changes', async () => {
+        // Given two rows that read people from the same snapshot
+        await Onyx.merge(SNAPSHOT_KEY, {data: {[ONYXKEYS.PERSONAL_DETAILS_LIST]: {[ALICE_ID]: LEGACY_ALICE}}});
+        const {result} = renderHook(() => [useOnyx(ONYXKEYS.COLLECTION.PERSONAL_DETAILS)[0], useOnyx(ONYXKEYS.COLLECTION.PERSONAL_DETAILS)[0]] as const, {wrapper: SearchScreen});
+        await waitForBatchedUpdatesWithAct();
+        const [firstRow, secondRow] = result.current;
+
+        // When the snapshot gets another person
+        await act(() => Onyx.merge(SNAPSHOT_KEY, {data: {[BOB_KEY]: BOB}}));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the rows shared one copy, because building it goes through the whole snapshot, and the new person still shows up
+        expect(firstRow).toEqual({[ALICE_KEY]: LEGACY_ALICE});
+        expect(secondRow).toBe(firstRow);
+        expect(result.current[0]).toEqual({[ALICE_KEY]: LEGACY_ALICE, [BOB_KEY]: BOB});
+    });
 });

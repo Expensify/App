@@ -1,3 +1,4 @@
+/** Keys, caching and old-format conversion for personal details, which moved from the single `personalDetailsList` key to one key per person */
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {PersonalDetails, PersonalDetailsList} from '@src/types/onyx';
 import type {AnyOnyxUpdate, AnyRequest} from '@src/types/onyx/Request';

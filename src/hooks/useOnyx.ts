@@ -17,13 +17,19 @@ import {useOnyx as useOnyxWithoutSnapshots} from 'react-native-onyx';
 
 type UseOnyxWithoutSnapshots = typeof useOnyxWithoutSnapshots;
 
+// Every Search row reads personal details, so rows share one copy per snapshot write instead of each building its own
+const snapshotPersonalDetailsCache = new WeakMap<Record<string, unknown>, unknown>();
+
 // Reads key data from a snapshot that Onyx hands to a selector as an untyped value
 const readSnapshotKeyData = <TKey extends OnyxKey, TReturnValue>(snapshotData: unknown, key: TKey): TReturnValue => {
     const data: Record<string, unknown> = isRecord(snapshotData) && isRecord(snapshotData.data) ? snapshotData.data : {};
     // Snapshots can carry personal details as the legacy `personalDetailsList` map, so collection reads fall back to it
     const legacyPersonalDetails = key.startsWith(ONYXKEYS.COLLECTION.PERSONAL_DETAILS) ? getSnapshotPersonalDetailsList(data) : undefined;
+    const isPersonalDetailsCollection = key.startsWith(ONYXKEYS.COLLECTION.PERSONAL_DETAILS) && key.endsWith('_');
     let keyData: unknown;
-    if (key.endsWith('_')) {
+    if (isPersonalDetailsCollection && snapshotPersonalDetailsCache.has(data)) {
+        keyData = snapshotPersonalDetailsCache.get(data);
+    } else if (key.endsWith('_')) {
         // Create object to store matching entries
         const result: Record<string, unknown> = {};
         const prefix = key;
@@ -40,6 +46,9 @@ const readSnapshotKeyData = <TKey extends OnyxKey, TReturnValue>(snapshotData: u
             result[dataKey] = value;
         }
         keyData = Object.keys(result).length > 0 ? result : undefined;
+        if (isPersonalDetailsCollection) {
+            snapshotPersonalDetailsCache.set(data, keyData);
+        }
     } else {
         keyData = data[key] ?? legacyPersonalDetails?.[key.slice(ONYXKEYS.COLLECTION.PERSONAL_DETAILS.length)];
     }
