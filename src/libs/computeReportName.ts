@@ -181,6 +181,7 @@ import {
     isInvoiceRoom,
     isMoneyRequestReport,
     isPolicyExpenseChat,
+    isReportWaitingOnBankAccount,
     isSelfDM,
     isSupportTicket,
     isTaskReport,
@@ -1101,6 +1102,7 @@ function computeReportName({
     }
 
     const policy = policies?.[`${ONYXKEYS.COLLECTION.POLICY}${report.policyID}`];
+    const isWaitingOnBankAccount = isReportWaitingOnBankAccount(allReportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${report.reportID}`]);
     if (isMoneyRequestReport(report)) {
         formattedName = getMoneyRequestReportName({
             report,
@@ -1110,6 +1112,7 @@ function computeReportName({
             translate,
             formatPhoneNumber,
             convertToDisplayString,
+            isWaitingOnBankAccount,
         });
     }
 
@@ -1124,6 +1127,7 @@ function computeReportName({
             formatPhoneNumber,
             convertToDisplayString,
             personalDetailsList,
+            isWaitingOnBankAccount,
             policy,
             invoiceReceiverPolicy,
         );
