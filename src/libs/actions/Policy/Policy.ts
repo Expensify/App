@@ -193,7 +193,6 @@ import type {ValueOf} from 'type-fest';
 /* eslint-disable max-lines */
 import {formatInTimeZone} from 'date-fns-tz';
 import {addDays} from 'date-fns/addDays';
-import {addSeconds} from 'date-fns/addSeconds';
 import {subMinutes} from 'date-fns/subMinutes';
 import Onyx from 'react-native-onyx';
 
@@ -3549,10 +3548,10 @@ function buildPolicyData(options: BuildPolicyDataOptions): OnyxData<BuildPolicyD
 
     if (shouldStartFreeTrial) {
         // Home counts elapsed days. Adding local calendar days could show 31 days when daylight saving time ends.
-        const trialDurationSeconds = 30 * CONST.DATE.SECONDS_PER_DAY;
-        const now = new Date();
-        const firstDayFreeTrial = formatInTimeZone(now, 'UTC', CONST.DATE.FNS_DATE_TIME_FORMAT_STRING);
-        const lastDayFreeTrial = formatInTimeZone(addSeconds(now, trialDurationSeconds), 'UTC', CONST.DATE.FNS_DATE_TIME_FORMAT_STRING);
+        const trialDurationMs = 30 * CONST.DATE.SECONDS_PER_DAY * CONST.MILLISECONDS_PER_SECOND;
+        const now = Date.now();
+        const firstDayFreeTrial = DateUtils.formatDBTimeWithoutMilliseconds(now);
+        const lastDayFreeTrial = DateUtils.formatDBTimeWithoutMilliseconds(now + trialDurationMs);
         optimisticData.push(
             {onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.NVP_FIRST_DAY_FREE_TRIAL, value: firstDayFreeTrial},
             {onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.NVP_LAST_DAY_FREE_TRIAL, value: lastDayFreeTrial},
