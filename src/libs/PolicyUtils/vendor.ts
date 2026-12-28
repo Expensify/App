@@ -797,13 +797,14 @@ function canCreatePolicyVendor(policy: OnyxEntry<Policy>, currentUserEmail?: str
         return false;
     }
     const activeIntegration = getActiveVendorMatchingIntegration(policy);
-    if (activeIntegration === CONST.POLICY.CONNECTIONS.NAME.QBO) {
-        return canCreateQuickbooksOnlineVendors(policy);
+    switch (activeIntegration) {
+        case CONST.POLICY.CONNECTIONS.NAME.QBO:
+            return canCreateQuickbooksOnlineVendors(policy);
+        case CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT:
+            return canCreateSageIntacctVendors(policy);
+        default:
+            return false;
     }
-    if (activeIntegration === CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT) {
-        return canCreateSageIntacctVendors(policy);
-    }
-    return false;
 }
 
 /**
@@ -811,10 +812,14 @@ function canCreatePolicyVendor(policy: OnyxEntry<Policy>, currentUserEmail?: str
  */
 function getVendorCreationIntegrationName(policy: OnyxEntry<Policy>, translate: LocaleContextProps['translate']): string {
     const activeIntegration = getActiveVendorMatchingIntegration(policy);
-    if (activeIntegration === CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT) {
-        return CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.intacct;
+    switch (activeIntegration) {
+        case CONST.POLICY.CONNECTIONS.NAME.QBO:
+            return getQuickbooksOnlineIntegrationName(policy, translate);
+        case CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT:
+            return CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.intacct;
+        default:
+            return '';
     }
-    return getQuickbooksOnlineIntegrationName(policy, translate);
 }
 
 /**
