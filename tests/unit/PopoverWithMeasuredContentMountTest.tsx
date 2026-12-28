@@ -9,7 +9,7 @@ import type {Dimensions} from '@src/types/utils/Layout';
 import type {ComponentRef, ReactNode} from 'react';
 
 import React, {createRef, useEffect} from 'react';
-import {View} from 'react-native';
+import {PixelRatio, View} from 'react-native';
 
 const mockWindowDimensions = {windowWidth: 1000, windowHeight: 600};
 const ANCHOR = {horizontal: 500, vertical: 500};
@@ -18,17 +18,33 @@ const CONTENT_TEST_ID = 'popover-content';
 const mockPositions: PopoverAnchorPosition[] = [];
 const onContentMount = jest.fn();
 let mockShouldKeepContentMounted = false;
+let mockPopoverHeightInChat: number | undefined;
 
 jest.mock('@hooks/useWindowDimensions', () => () => mockWindowDimensions);
 
-// Shows its children only while visible, like the real popover, unless a test keeps them mounted, and records the position of each commit
+// Keeps the last height that the popover sent, like the scroll state of the chat
+jest.mock('@components/ActionSheetAwareScrollView', () => ({
+    Actions: {MEASURE_POPOVER: 'MEASURE_POPOVER'},
+    useActionSheetAwareScrollViewState: () => ({currentActionSheetState: {get: () => ({current: {payload: {popoverHeight: mockPopoverHeightInChat}}})}}),
+    useActionSheetAwareScrollViewActions: () => ({
+        transitionActionSheetState: ({payload}: {payload: {popoverHeight: number}}) => {
+            mockPopoverHeightInChat = payload.popoverHeight;
+        },
+    }),
+}));
+
+// Mounts and unmounts its children from an effect, like the real modal, unless a test keeps them mounted, and records the position of each commit
 jest.mock('@components/Popover', () => {
-    const {useLayoutEffect} = jest.requireActual<typeof React>('react');
+    const {useEffect: useMockEffect, useLayoutEffect, useState} = jest.requireActual<typeof React>('react');
     function MockPopover({isVisible, anchorPosition, children}: {isVisible: boolean; anchorPosition: PopoverAnchorPosition; children: ReactNode}) {
         useLayoutEffect(() => {
             mockPositions.push(anchorPosition);
         });
-        return isVisible || mockShouldKeepContentMounted ? children : null;
+        const [isContentMounted, setIsContentMounted] = useState(false);
+        useMockEffect(() => {
+            setIsContentMounted((wasContentMounted) => isVisible || (wasContentMounted && mockShouldKeepContentMounted));
+        }, [isVisible]);
+        return isContentMounted ? children : null;
     }
     return MockPopover;
 });
@@ -85,6 +101,7 @@ describe('PopoverWithMeasuredContentBase content mounting', () => {
         onContentMount.mockClear();
         mockPositions.length = 0;
         mockShouldKeepContentMounted = false;
+        mockPopoverHeightInChat = undefined;
     });
 
     afterEach(() => {
@@ -200,17 +217,44 @@ describe('PopoverWithMeasuredContentBase content mounting', () => {
         expect(mockPositions.at(-1)?.left).toBe(ANCHOR.horizontal - 300);
     });
 
-    it('does not move for a layout event that reports the same size with a rounding difference', () => {
-        // Given an open popover
+    it('does not move when the content measures one device pixel more', () => {
+        // Given an open popover, on a screen with two device pixels per layout pixel
+        expect(PixelRatio.get()).toBe(2);
         mockElementSize(200, 100);
         render(buildPopover(true));
         const commitCount = mockPositions.length;
 
-        // When the layout event reports the size with a fraction the first measurement did not have
-        layOutContent(200.00003, 100.2);
+        // When the layout event reports one device pixel more in both directions
+        layOutContent(200.5, 100.5);
 
-        // Then nothing is committed, because following every rounding difference may never settle
+        // Then nothing is committed, because the same content can measure one pixel more after it moves, and following that may never settle
         expect(mockPositions).toHaveLength(commitCount);
+
+        // When the layout event reports two device pixels more
+        layOutContent(201, 100);
+
+        // Then the popover moves, because the content really changed
+        expect(mockPositions.at(-1)?.left).toBe(ANCHOR.horizontal - 201);
+    });
+
+    it('sends its height to the chat only when it changes by more than one device pixel', () => {
+        // Given an open popover in a chat, which scrolls to keep the message above its menu
+        mockElementSize(200, 100);
+        render(buildPopover(true));
+        layOutContent(200, 100);
+        expect(mockPopoverHeightInChat).toBe(100);
+
+        // When the same content is reported with a rounding difference
+        layOutContent(200, 99.99997);
+
+        // Then the chat keeps the first height, because a new one would restart its scroll animation
+        expect(mockPopoverHeightInChat).toBe(100);
+
+        // When the content really gets taller
+        layOutContent(200, 120.5);
+
+        // Then the chat gets the new height, because it has to scroll further
+        expect(mockPopoverHeightInChat).toBe(120.5);
     });
 
     it('is placed by its fixed size, whatever its content measures', () => {
