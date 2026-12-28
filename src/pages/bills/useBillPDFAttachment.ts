@@ -8,6 +8,7 @@ import {getFileValidationErrorText} from '@libs/fileDownload/FileUtils';
 import Log from '@libs/Log';
 import ReceiptStorage from '@libs/ReceiptStorage';
 import {isInDurableFolder} from '@libs/ReceiptStorage/durableFolder';
+import revokeBlobURL from '@libs/revokeBlobURL';
 import validateAttachmentFile from '@libs/validateAttachmentFile';
 
 import CONST from '@src/CONST';
@@ -25,16 +26,12 @@ type PendingPDFValidation = {
 
 type OpenPicker = Parameters<AttachmentPickerProps['children']>[0]['openPicker'];
 
-function revokeBlobURI(uri: string | undefined): boolean {
-    if (!uri?.startsWith('blob:')) {
-        return false;
-    }
-    URL.revokeObjectURL(uri);
-    return true;
-}
-
 function releaseAttachmentURI(uri: string | undefined) {
-    if (!uri || revokeBlobURI(uri) || !isInDurableFolder(uri)) {
+    if (!uri) {
+        return;
+    }
+    if (!isInDurableFolder(uri)) {
+        revokeBlobURL(uri);
         return;
     }
     ReceiptStorage.discard(uri).catch((error: unknown) => {
@@ -68,7 +65,7 @@ function useBillPDFAttachment() {
             pendingPDFValidationRef.current = undefined;
             // After submit, leave the native durable copy on disk so the upload queue can send or retry it.
             if (hasSubmittedRef.current) {
-                revokeBlobURI(attachmentRef.current?.uri);
+                revokeBlobURL(attachmentRef.current?.uri);
             } else {
                 releaseAttachmentURI(attachmentRef.current?.uri);
             }
