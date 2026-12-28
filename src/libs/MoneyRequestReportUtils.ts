@@ -413,7 +413,6 @@ export {
     canUseSingleExpenseTableView,
     shouldWaitForTransactions,
     isBillableEnabledOnPolicy,
-    getTransactionRejectErrorKey,
     getReportRowErrors,
     isSelectableReportTransaction,
     isEveryReportTransactionSelected,
