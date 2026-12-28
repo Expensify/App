@@ -193,6 +193,7 @@ import type {ValueOf} from 'type-fest';
 /* eslint-disable max-lines */
 import {formatInTimeZone} from 'date-fns-tz';
 import {addDays} from 'date-fns/addDays';
+import {addSeconds} from 'date-fns/addSeconds';
 import {subMinutes} from 'date-fns/subMinutes';
 import Onyx from 'react-native-onyx';
 
@@ -3105,15 +3106,6 @@ function buildDefaultPolicySettings() {
     };
 }
 
-/** Free trial dates in the backend's UTC DB timestamp format, for optimistic data. */
-function getOptimisticFreeTrialDates() {
-    const now = new Date();
-    return {
-        firstDayFreeTrial: formatInTimeZone(subMinutes(now, 1), 'UTC', CONST.DATE.FNS_DATE_TIME_FORMAT_STRING),
-        lastDayFreeTrial: formatInTimeZone(addDays(now, 30), 'UTC', CONST.DATE.FNS_DATE_TIME_FORMAT_STRING),
-    };
-}
-
 /**
  * Generates onyx data for creating a new workspace
  *
@@ -3556,7 +3548,11 @@ function buildPolicyData(options: BuildPolicyDataOptions): OnyxData<BuildPolicyD
     }
 
     if (shouldStartFreeTrial) {
-        const {firstDayFreeTrial, lastDayFreeTrial} = getOptimisticFreeTrialDates();
+        // Home counts elapsed days. Adding local calendar days could show 31 days when daylight saving time ends.
+        const trialDurationSeconds = 30 * CONST.DATE.SECONDS_PER_DAY;
+        const now = new Date();
+        const firstDayFreeTrial = formatInTimeZone(now, 'UTC', CONST.DATE.FNS_DATE_TIME_FORMAT_STRING);
+        const lastDayFreeTrial = formatInTimeZone(addSeconds(now, trialDurationSeconds), 'UTC', CONST.DATE.FNS_DATE_TIME_FORMAT_STRING);
         optimisticData.push(
             {onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.NVP_FIRST_DAY_FREE_TRIAL, value: firstDayFreeTrial},
             {onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.NVP_LAST_DAY_FREE_TRIAL, value: lastDayFreeTrial},
@@ -6791,7 +6787,10 @@ function upgradeSubmit(
 
     type UpgradeSubmitOnyxKey = typeof ONYXKEYS.COLLECTION.POLICY | typeof ONYXKEYS.NVP_FIRST_DAY_FREE_TRIAL | typeof ONYXKEYS.NVP_LAST_DAY_FREE_TRIAL;
 
-    const {firstDayFreeTrial: optimisticFirstDayFreeTrial, lastDayFreeTrial: optimisticLastDayFreeTrial} = getOptimisticFreeTrialDates();
+    const now = new Date();
+    // Match the backend's UTC DB timestamp format for optimistic trial dates.
+    const optimisticFirstDayFreeTrial = formatInTimeZone(subMinutes(now, 1), 'UTC', CONST.DATE.FNS_DATE_TIME_FORMAT_STRING);
+    const optimisticLastDayFreeTrial = formatInTimeZone(addDays(now, 30), 'UTC', CONST.DATE.FNS_DATE_TIME_FORMAT_STRING);
 
     const policyID = policy?.id ?? CONST.POLICY.ID_FAKE;
     const currentUserLogin = currentUserEmail ?? '';

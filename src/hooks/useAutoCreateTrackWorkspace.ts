@@ -26,7 +26,7 @@ import usePermissions from './usePermissions';
  * Hook that provides a function to auto-create a workspace for Track (PERSONAL_SPEND)
  * users during onboarding and complete the onboarding flow.
  *
- * Shared by BaseOnboardingPersonalDetails and BaseOnboardingPurpose.
+ * Shared by BaseOnboardingPersonalDetails, BaseOnboardingPurpose and BaseOnboardingPersonalTrackGoal.
  */
 function useAutoCreateTrackWorkspace() {
     const {
@@ -64,11 +64,12 @@ function useAutoCreateTrackWorkspace() {
 
     const autoCreateTrackWorkspace = useCallback(
         async (firstName: string, lastName: string, onboardingPurposeSelected: OnboardingPurpose, personalTrackGoalOverride?: string) => {
-            const [onboardingPersonalTrackGoal, onboardingValues, conciergeChat, firstDayFreeTrial] = await Onyx.multiGet([
+            const [onboardingPersonalTrackGoal, onboardingValues, conciergeChat, firstDayFreeTrial, lastDayFreeTrial] = await Onyx.multiGet([
                 ONYXKEYS.ONBOARDING_PERSONAL_TRACK_GOAL,
                 ONYXKEYS.NVP_ONBOARDING,
                 `${ONYXKEYS.COLLECTION.REPORT}${conciergeChatReportID}`,
                 ONYXKEYS.NVP_FIRST_DAY_FREE_TRIAL,
+                ONYXKEYS.NVP_LAST_DAY_FREE_TRIAL,
             ]);
             const mergedAccountConciergeReportID = !onboardingValues?.shouldRedirectToClassicAfterMerge && onboardingValues?.shouldValidate ? conciergeChatReportID : undefined;
             const shouldCreateWorkspace = !isRestrictedPolicyCreation && !onboardingPolicyID && !hasPaidGroupAdminPolicy;
@@ -101,7 +102,7 @@ function useAutoCreateTrackWorkspace() {
                       hasOwnedPaidPolicy,
                       personalTrackGoal: onboardingPurposeSelected === CONST.ONBOARDING_CHOICES.TRACK_PERSONAL && !!personalTrackGoal ? personalTrackGoal : undefined,
                       // Home's Getting started section needs the trial start, and nobody waits for the server's answer here.
-                      shouldStartFreeTrial: !firstDayFreeTrial,
+                      shouldStartFreeTrial: !firstDayFreeTrial && !lastDayFreeTrial,
                       delegateAccountID,
                   })
                 : {adminsChatReportID: onboardingAdminsChatReportID, policyID: onboardingPolicyID};

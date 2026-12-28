@@ -142,12 +142,17 @@ describe('useAutoCreateTrackWorkspace', () => {
     });
 
     it.each([
-        {title: 'starts the free trial with the new workspace when the user has none', firstDayFreeTrial: undefined, shouldStartFreeTrial: true},
-        {title: 'leaves an existing free trial alone', firstDayFreeTrial: '2026-12-01 10:00:00', shouldStartFreeTrial: false},
-    ])('$title', async ({firstDayFreeTrial, shouldStartFreeTrial}) => {
+        {title: 'starts the free trial with the new workspace when the user has none', firstDayFreeTrial: undefined, lastDayFreeTrial: undefined, shouldStartFreeTrial: true},
+        {title: 'preserves an existing trial start', firstDayFreeTrial: '2026-12-01 10:00:00', lastDayFreeTrial: undefined, shouldStartFreeTrial: false},
+        {title: 'preserves an existing trial end', firstDayFreeTrial: undefined, lastDayFreeTrial: '2026-12-31 10:00:00', shouldStartFreeTrial: false},
+        {title: 'leaves an existing free trial alone', firstDayFreeTrial: '2026-12-01 10:00:00', lastDayFreeTrial: '2026-12-31 10:00:00', shouldStartFreeTrial: false},
+    ])('$title', async ({firstDayFreeTrial, lastDayFreeTrial, shouldStartFreeTrial}) => {
         // Given a Track user with or without a free trial
         if (firstDayFreeTrial) {
             await Onyx.set(ONYXKEYS.NVP_FIRST_DAY_FREE_TRIAL, firstDayFreeTrial);
+        }
+        if (lastDayFreeTrial) {
+            await Onyx.set(ONYXKEYS.NVP_LAST_DAY_FREE_TRIAL, lastDayFreeTrial);
         }
 
         // When the Track onboarding creates the workspace

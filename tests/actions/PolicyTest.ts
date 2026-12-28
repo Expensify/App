@@ -7,6 +7,7 @@ import * as NetworkState from '@libs/NetworkState';
 import {isPolicyPayer, shouldShowUKFuelRateTaxError} from '@libs/PolicyUtils';
 // eslint-disable-next-line no-restricted-imports -- Namespace import is required to spy on ReportUtils without replacing the production module.
 import * as ReportUtils from '@libs/ReportUtils';
+import {calculateRemainingFreeTrialDays} from '@libs/SubscriptionUtils';
 
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
@@ -36,7 +37,7 @@ import type Rule from '@src/types/onyx/Rule';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
-import {differenceInDays} from 'date-fns/differenceInDays';
+import {differenceInSeconds} from 'date-fns/differenceInSeconds';
 import {Str} from 'expensify-common';
 import Onyx from 'react-native-onyx';
 
@@ -2837,7 +2838,8 @@ describe('actions/Policy', () => {
                 expect(firstDayFreeTrial).toBeTruthy();
                 expect(lastDayFreeTrial).toBeTruthy();
                 // And the dates use the backend's UTC format and span the 30 days of the trial
-                expect(differenceInDays(new Date(`${lastDayFreeTrial}Z`), new Date(`${firstDayFreeTrial}Z`))).toBe(30);
+                expect(differenceInSeconds(new Date(`${lastDayFreeTrial}Z`), new Date(`${firstDayFreeTrial}Z`))).toBe(30 * CONST.DATE.SECONDS_PER_DAY);
+                expect(calculateRemainingFreeTrialDays(firstDayFreeTrial, lastDayFreeTrial)).toBe(30);
             });
 
             it('takes the trial dates back when CreateWorkspace fails', async () => {
