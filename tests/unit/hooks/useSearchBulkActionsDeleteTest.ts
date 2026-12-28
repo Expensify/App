@@ -183,6 +183,7 @@ jest.mock('@libs/SearchUIUtils', () => ({
     getSearchColumnTranslationKey: jest.fn(),
     // The bulk pay check reads each report's expenses from the search snapshot, so keep the real lookup
     getTransactionsByReportID: jest.requireActual<typeof SearchUIUtilsModule>('@libs/SearchUIUtils').getTransactionsByReportID,
+    isSearchReportWaitingOnBankAccount: jest.requireActual<typeof SearchUIUtilsModule>('@libs/SearchUIUtils').isSearchReportWaitingOnBankAccount,
 }));
 
 jest.mock('@hooks/useDuplicateTransactionsAndViolations', () => ({

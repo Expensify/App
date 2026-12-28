@@ -239,6 +239,7 @@ jest.mock('@libs/SearchUIUtils', () => {
         getExportCurrencyColumn,
         getTransactionsByReportID,
         isReportSearchType,
+        isSearchReportWaitingOnBankAccount,
         replaceIncludedFilterValues,
     } = jest.requireActual<typeof SearchUIUtilsModule>('@libs/SearchUIUtils');
     const actualCONSTForSearchUIUtils = jest.requireActual<{default: typeof CONSTType}>('@src/CONST').default;
@@ -259,6 +260,7 @@ jest.mock('@libs/SearchUIUtils', () => {
         replaceIncludedFilterValues,
         // The bulk pay check reads each report's expenses from the search snapshot, so keep the real lookup
         getTransactionsByReportID,
+        isSearchReportWaitingOnBankAccount,
         insertColumnBeforeTotalAmount: (columns: string[], columnId: string) => {
             if (columns.includes(columnId)) {
                 return;
