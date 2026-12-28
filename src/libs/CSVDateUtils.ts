@@ -177,7 +177,7 @@ function memoizeCSVDate<Result extends boolean | string | null>(evaluate: (date:
 }
 
 /** Each column has its own zero-date rule. */
-function createCSVCalendarDateValidator(shouldAllowZeroDate: boolean) {
+function createInvalidCSVCalendarDateChecker(shouldAllowZeroDate: boolean) {
     const isInvalidDate = memoizeCSVDate((date) => hasInvalidCSVCalendarDate(date, shouldAllowZeroDate));
     return (value?: string) => {
         const date = value?.trim();
@@ -190,5 +190,5 @@ function parseCSVDate(input: string): string | null {
     return parseCSVDateValue(input);
 }
 
-export {createCSVCalendarDateValidator, hasInvalidCSVCalendarDate, memoizeCSVDate};
+export {createInvalidCSVCalendarDateChecker, hasInvalidCSVCalendarDate, memoizeCSVDate};
 export default parseCSVDate;

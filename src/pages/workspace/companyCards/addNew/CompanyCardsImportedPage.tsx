@@ -12,7 +12,7 @@ import usePolicy from '@hooks/usePolicy';
 
 import {applyCompanyCardColumnMappings} from '@libs/actions/ImportSpreadsheet';
 import {getCSVFeedType} from '@libs/CardUtils';
-import {createCSVCalendarDateValidator} from '@libs/CSVDateUtils';
+import {createInvalidCSVCalendarDateChecker} from '@libs/CSVDateUtils';
 import {findDuplicateColumnLabel, generateColumnNames, isEmptySpreadsheetColumn} from '@libs/importSpreadsheetUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
@@ -171,7 +171,7 @@ function CompanyCardsImportedPage({route}: CompanyCardsImportedPageProps) {
                 return false;
             }
             const columnData = spreadsheet?.data?.at(columnIndex) ?? [];
-            const isInvalidDate = createCSVCalendarDateValidator(role.value === CONST.CSV_IMPORT_COLUMNS.ORIGINAL_TRANSACTION_DATE);
+            const isInvalidDate = createInvalidCSVCalendarDateChecker(role.value === CONST.CSV_IMPORT_COLUMNS.ORIGINAL_TRANSACTION_DATE);
             return columnData.some((value, index) => (!containsHeader || index > 0) && isInvalidDate(value));
         });
         if (columnWithInvalidDates) {

@@ -1,10 +1,10 @@
-import parseCSVDate, {createCSVCalendarDateValidator, hasInvalidCSVCalendarDate, memoizeCSVDate} from '@libs/CSVDateUtils';
+import parseCSVDate, {createInvalidCSVCalendarDateChecker, hasInvalidCSVCalendarDate, memoizeCSVDate} from '@libs/CSVDateUtils';
 
 describe('CSVDateUtils', () => {
     it('keeps repeated dates scoped to the column and still rejects a later impossible date', () => {
         // Given original dates allow zero placeholders while posted dates must reject them.
-        const isInvalidOriginalDate = createCSVCalendarDateValidator(true);
-        const isInvalidPostedDate = createCSVCalendarDateValidator(false);
+        const isInvalidOriginalDate = createInvalidCSVCalendarDateChecker(true);
+        const isInvalidPostedDate = createInvalidCSVCalendarDateChecker(false);
 
         // When an import repeats a date before reaching a malformed final row.
         const results = ['00/00/0000', '10/01/26', ' 10/01/26 ', '02/30/2026'].map(isInvalidOriginalDate);
