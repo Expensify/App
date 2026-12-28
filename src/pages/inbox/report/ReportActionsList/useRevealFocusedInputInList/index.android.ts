@@ -1,7 +1,8 @@
 /**
  * Scrolls the report list so that an input focused inside it, like an expense's inline amount or description, is in
- * sight once the keyboard is up. The list does not let Android do this itself (`scrollsChildToFocus={false}`), as
- * Android ignores the flip of the inverted list's rows and scrolls to the mirrored position.
+ * sight once the keyboard is up. Android scrolls a focused input the keyboard would cover into sight by itself, but the
+ * list keeps the bottom of its viewport in place when the keyboard shrinks it, which pushes an input near the top of
+ * the list out of sight above it.
  *
  * The list is scrolled once, after the keyboard has opened, and only when the input ended out of sight. Scrolling it in
  * step with the keyboard makes the input jump up and down on Android: a scroll shows at once, but the list's new size,
@@ -38,14 +39,18 @@ function useRevealFocusedInputInList() {
             const list = getListRef()?.current;
             const scroller = list?.getNativeScrollRef?.();
             const input = TextInput.State.currentlyFocusedInput();
-            const offset = list?.getAbsoluteLastScrollOffset?.();
+            const offset = list?.getState?.()?.scroll;
             // An input outside of the list, like the composer, stays where it is
             if (!list || !input || offset === undefined || !isScrollHostInstance(scroller) || !scroller.contains(input)) {
                 return;
             }
 
-            // These rects include the flip of the inverted list and its rows, so they are where the user sees them
-            const visibleArea = scroller.getBoundingClientRect();
+            // While the keyboard resizes the list, the scroll view keeps its height inside the container that clips it
+            // (BottomPinnedScrollView), so only the part of it inside that container is in sight
+            const scrollerRect = scroller.getBoundingClientRect();
+            const clipRect = scroller.parentElement?.getBoundingClientRect() ?? scrollerRect;
+            const visibleTop = Math.max(scrollerRect.top, clipRect.top);
+            const visibleArea = {top: visibleTop, height: Math.min(scrollerRect.top + scrollerRect.height, clipRect.top + clipRect.height) - visibleTop};
             const inputRect = input.getBoundingClientRect();
             // The view revealed below can be a whole group of fields when the list is tall, like in portrait. Checking that
             // view alone would scroll the list for an input in plain sight when the fields next to it are cut off.
@@ -70,10 +75,8 @@ function useRevealFocusedInputInList() {
             if (Math.round(delta) === 0) {
                 return;
             }
-            // FlashList's own scrollToOffset stops the list from keeping its position when the next actions load, which
-            // could push the field out of sight again, so this scrolls the list's native scroller instead.
-            // The list is inverted, so moving its content up on screen means a smaller offset
-            scroller.scrollTo({y: Math.max(offset - delta, 0), animated: true});
+            // The list runs from the oldest action down, so moving its content down on screen means a smaller offset
+            list.scrollToOffset({offset: Math.max(offset + delta, 0), animated: true});
         };
 
         // Wait for the keyboard and for what makes room for it (the collapsing header, the hidden composer) to settle

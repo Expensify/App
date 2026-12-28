@@ -6,7 +6,6 @@ import useReimbursementAccountStepFormSubmit from '@hooks/useReimbursementAccoun
 import type {SubPageProps} from '@hooks/useSubPage/types';
 
 import CONST from '@src/CONST';
-import type {Country} from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
 import React, {useState} from 'react';
@@ -32,7 +31,7 @@ function Address({onNext, isEditing, onMove}: NameProps) {
         city: String(reimbursementAccountDraft?.[inputKeys.city] ?? ''),
         state: String(reimbursementAccountDraft?.[inputKeys.state] ?? ''),
         zipCode: String(reimbursementAccountDraft?.[inputKeys.zipCode] ?? ''),
-        country: (reimbursementAccountDraft?.[inputKeys.country] ?? '') as Country | '',
+        country: reimbursementAccountDraft?.[inputKeys.country] ?? '',
     };
 
     const formTitle = translate('ownershipInfoStep.whatsYourAddress');
