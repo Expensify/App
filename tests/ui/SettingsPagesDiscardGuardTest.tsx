@@ -11,6 +11,7 @@ import Navigation, {navigationRef} from '@libs/Navigation/Navigation';
 import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigator';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
 
+import PersonalAddressPage from '@pages/settings/Profile/PersonalDetails/PersonalAddressPage';
 import DynamicCreateCategoryPage from '@pages/workspace/categories/DynamicCreateCategoryPage';
 import type {WithPolicyProps} from '@pages/workspace/withPolicy';
 import WorkspaceOverviewDescriptionPage from '@pages/workspace/WorkspaceOverviewDescriptionPage';
@@ -31,7 +32,9 @@ import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct'
 
 const mockSuppressDiscardPrompt = jest.fn();
 jest.mock('@hooks/useDiscardChangesConfirmation', () => jest.fn(() => ({suppressDiscardPrompt: mockSuppressDiscardPrompt})));
+jest.mock('@rnmapbox/maps', () => ({default: jest.fn(), MarkerView: jest.fn(), setAccessToken: jest.fn()}));
 
+const HOME_ADDRESS = SCREENS.SETTINGS.PREFERENCES.HOME_ADDRESS;
 const DESCRIPTION = SCREENS.WORKSPACE.DESCRIPTION;
 const CATEGORY = SCREENS.WORKSPACE.DYNAMIC_CATEGORY_CREATE;
 const POLICY_ID = '1';
@@ -42,7 +45,7 @@ function isDirty() {
     return jest.mocked(useDiscardChangesConfirmation).mock.lastCall?.[0].getHasUnsavedChanges();
 }
 
-async function renderPage(name: typeof DESCRIPTION | typeof CATEGORY) {
+async function renderPage(name: typeof HOME_ADDRESS | typeof DESCRIPTION | typeof CATEGORY) {
     render(
         <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, CurrentReportIDContextProvider]}>
             <PortalProvider>
@@ -51,6 +54,10 @@ async function renderPage(name: typeof DESCRIPTION | typeof CATEGORY) {
                     initialState={{routes: [{name, params: {policyID: POLICY_ID}}]}}
                 >
                     <Stack.Navigator>
+                        <Stack.Screen
+                            name={HOME_ADDRESS}
+                            component={PersonalAddressPage}
+                        />
                         <Stack.Screen name={DESCRIPTION}>{() => <WorkspaceOverviewDescriptionPage route={POLICY_ROUTE} />}</Stack.Screen>
                         <Stack.Screen
                             name={CATEGORY}
@@ -85,6 +92,9 @@ describe('Discard guard on single page Settings forms', () => {
         await TestHelper.signInWithTestUser();
         await act(async () => {
             await Onyx.set(ONYXKEYS.IS_LOADING_APP, false);
+            await Onyx.set(ONYXKEYS.PRIVATE_PERSONAL_DETAILS, {
+                addresses: [{street: '1 Main St\nApt 2', city: 'Austin', state: 'TX', zip: '73301', country: CONST.COUNTRY.US, current: true}],
+            });
             await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {
                 ...createRandomPolicy(1, CONST.POLICY.TYPE.TEAM),
                 id: POLICY_ID,
@@ -98,6 +108,49 @@ describe('Discard guard on single page Settings forms', () => {
         await waitForBatchedUpdatesWithAct();
         jest.clearAllMocks();
         jest.spyOn(Navigation, 'goBack').mockImplementation(() => {});
+    });
+
+    it('tracks Home address edits, reverts and saves', async () => {
+        // Given a saved home address
+        await renderPage(HOME_ADDRESS);
+        expect(isDirty()).toBe(false);
+
+        // When the user edits the second line, puts it back, and edits it again
+        await typeIn('Address line 2', 'Apt 3');
+        expect(isDirty()).toBe(true);
+        await typeIn('Address line 2', 'Apt 2');
+        expect(isDirty()).toBe(false);
+        await typeIn('Address line 2', 'Apt 3');
+        await pressSave();
+
+        // Then saving closes the page without asking
+        expect(mockSuppressDiscardPrompt).toHaveBeenCalled();
+    });
+
+    it('sees a new country as a Home address edit', async () => {
+        // Given a saved US address
+        await renderPage(HOME_ADDRESS);
+
+        // When the country picker returns another country, which also clears the state
+        act(() => Navigation.setParams({country: CONST.COUNTRY.CA}));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then leaving asks first
+        expect(isDirty()).toBe(true);
+    });
+
+    it('still sees an edit after the country is changed and put back, because the state was cleared', async () => {
+        // Given a saved US address with a state
+        await renderPage(HOME_ADDRESS);
+
+        // When the user picks another country and then the saved one again
+        act(() => Navigation.setParams({country: CONST.COUNTRY.CA}));
+        await waitForBatchedUpdatesWithAct();
+        act(() => Navigation.setParams({country: CONST.COUNTRY.US}));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then leaving still asks, since the state the user had is gone from the form
+        expect(isDirty()).toBe(true);
     });
 
     it('tracks workspace description edits, reverts and saves', async () => {
