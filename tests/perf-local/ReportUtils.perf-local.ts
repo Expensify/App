@@ -14,14 +14,14 @@ import {
     getTransactionDetails,
     getWorkspaceChats,
     getWorkspaceIcon,
-    pushTransactionViolationsOnyxData,
     shouldReportBeInOptionList,
     temporary_getMoneyRequestOptions,
 } from '@libs/ReportUtils';
+import {pushTransactionViolationsOnyxData} from '@libs/Violations/policyViolationsOnyxData';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {PersonalDetails, Policy, Report, ReportAction, ReportTransactionsAndViolationsDerivedValue} from '@src/types/onyx';
+import type {PersonalDetails, Policy, Report, ReportAction, ReportTransactionsAndViolationsByReportID} from '@src/types/onyx';
 import type {OnyxData} from '@src/types/onyx/Request';
 
 import {randomInt} from 'crypto';
@@ -192,6 +192,7 @@ describe('ReportUtils', () => {
         await waitForBatchedUpdates();
         await measureFunction(() =>
             shouldReportBeInOptionList({
+                currentUserAccountID: CONST.DEFAULT_NUMBER_ID,
                 report,
                 chatReport,
                 currentReportId,
@@ -263,7 +264,7 @@ describe('ReportUtils', () => {
                 requiresCategory: false,
                 requiresTag: false,
             },
-            transactionsAndViolations: reports.reduce<ReportTransactionsAndViolationsDerivedValue>((acc, report, reportIndex) => {
+            transactionsAndViolations: reports.reduce<ReportTransactionsAndViolationsByReportID>((acc, report, reportIndex) => {
                 // Random number of transactions between 2 and 8
                 const numOfTransactionsInReport = randomInt(2, 8);
 
@@ -295,6 +296,62 @@ describe('ReportUtils', () => {
         };
 
         await measureFunction(() => pushTransactionViolationsOnyxData(onyxData, policyData, false, policyUpdateData));
+    });
+
+    test('[ReportUtils] pushTransactionViolationsOnyxData on 300 expenses and 10k tags when toggling a category', async () => {
+        // Given 300 expenses where only one uses the toggled category, because in a real workspace most expenses use other categories,
+        // and 10k tags, because scanning a large tag list again for every expense is what made the toggle freeze
+        const policyID = '2';
+        const reports = Object.values(getMockedReports(100)).map((report) => ({
+            ...report,
+            policyID,
+        }));
+        const largeTagList = createRandomPolicyTags('Tags', 10000);
+        const firstTagName = Object.keys(largeTagList.Tags?.tags ?? {}).at(0) ?? '';
+        const categories = {
+            Travel: {name: 'Travel', enabled: true},
+            Meals: {name: 'Meals', enabled: true},
+            Office: {name: 'Office', enabled: true},
+        };
+
+        const policyData: PolicyData = {
+            reports,
+            tags: largeTagList,
+            categories,
+            policy: {
+                ...createRandomPolicy(Number(policyID)),
+                id: policyID,
+                areCategoriesEnabled: true,
+                areTagsEnabled: true,
+                requiresCategory: true,
+                requiresTag: true,
+            },
+            transactionsAndViolations: reports.reduce<ReportTransactionsAndViolationsByReportID>((acc, report, reportIndex) => {
+                acc[report.reportID] = {transactions: {}, violations: {}};
+                for (let i = 0; i < 3; i++) {
+                    const transactionID = reportIndex * 3 + i;
+                    acc[report.reportID].transactions[transactionID] = {
+                        ...createRandomTransaction(transactionID),
+                        reportID: report.reportID,
+                        category: i === 0 && reportIndex === 0 ? 'Meals' : 'Travel',
+                        tag: i % 3 === 0 ? '' : firstTagName,
+                    };
+                }
+                return acc;
+            }, {}),
+        };
+
+        // When that category is disabled
+        // Then the measured time should not grow with the number of tags times the number of expenses, because the tag list is scanned once and
+        // expenses in other categories are skipped
+        await measureFunction(() => {
+            const onyxData: OnyxData<typeof ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS> = {
+                optimisticData: [],
+                failureData: [],
+                successData: [],
+            };
+            pushTransactionViolationsOnyxData(onyxData, policyData, false, {}, {Meals: {enabled: false}});
+        });
     });
 
     test('[ReportUtils] getIOUReportActionDisplayMessage on 1k policies', async () => {

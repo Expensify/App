@@ -13,14 +13,12 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
-import type {CardList} from '@src/types/onyx';
 import type {FileObject} from '@src/types/utils/Attachment';
-
-import type {OnyxEntry} from 'react-native-onyx';
 
 import {cardByIdSelector} from '@selectors/Card';
 import {accountIDSelector} from '@selectors/Session';
 import React from 'react';
+import Onyx from 'react-native-onyx';
 
 type ImportTransactionsSpreadsheetPageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.SETTINGS.WALLET.IMPORT_TRANSACTIONS_SPREADSHEET>;
 
@@ -28,12 +26,7 @@ function ImportTransactionsSpreadsheetPage({route}: ImportTransactionsSpreadshee
     const {cardID} = route.params ?? {};
     const existingCardID = cardID ? Number(cardID) : undefined;
     const backTo = cardID ? undefined : ROUTES.SETTINGS_WALLET_IMPORT_TRANSACTIONS;
-    const [importedSpreadsheet] = useOnyx(ONYXKEYS.IMPORTED_SPREADSHEET);
     const [savedColumnLayouts] = useOnyx(ONYXKEYS.NVP_SAVED_CSV_COLUMN_LAYOUT_LIST);
-    const [accountID = CONST.DEFAULT_NUMBER_ID] = useOnyx(ONYXKEYS.SESSION, {selector: accountIDSelector});
-    const cardSelector = (cardList: OnyxEntry<CardList>) => (cardID ? cardByIdSelector(String(cardID))(cardList) : undefined);
-    const [existingCard] = useOnyx(ONYXKEYS.CARD_LIST, {selector: cardSelector});
-    const [customCardNames] = useOnyx(ONYXKEYS.NVP_EXPENSIFY_COMPANY_CARDS_CUSTOM_NAMES);
     const {setIsClosing} = useCloseImportPage();
     const showImportSpreadsheetConfirmModal = useImportSpreadsheetConfirmModal();
 
@@ -44,8 +37,17 @@ function ImportTransactionsSpreadsheetPage({route}: ImportTransactionsSpreadshee
     const hasImportedSpreadsheet = !!previouslySavedLayout;
 
     const uploadStatement = async (file: FileObject) => {
+        const [importedSpreadsheet, session, cardList, customCardNames] = await Onyx.multiGet([
+            ONYXKEYS.IMPORTED_SPREADSHEET,
+            ONYXKEYS.SESSION,
+            ONYXKEYS.CARD_LIST,
+            ONYXKEYS.NVP_EXPENSIFY_COMPANY_CARDS_CUSTOM_NAMES,
+        ]);
+        const accountID = accountIDSelector(session) ?? CONST.DEFAULT_NUMBER_ID;
         // Re-uploading to an existing card skips the settings step, so keep the configuration the card was imported with
-        const existingCardSettings = existingCardID ? getExistingCardImportSettings(existingCard, previouslySavedLayout, customCardNames?.[String(existingCardID)]) : undefined;
+        const existingCardSettings = existingCardID
+            ? getExistingCardImportSettings(cardByIdSelector(String(existingCardID))(cardList), previouslySavedLayout, customCardNames?.[String(existingCardID)])
+            : undefined;
         const settings = {...importedSpreadsheet?.importTransactionSettings, ...existingCardSettings};
         const importFinalModal = await uploadOFXStatement(file, settings, accountID, existingCardID);
         const didShowImportFinalModal = await showImportSpreadsheetConfirmModal(importFinalModal, {shouldHandleNavigationBack: false});

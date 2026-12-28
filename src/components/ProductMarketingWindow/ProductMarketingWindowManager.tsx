@@ -26,7 +26,7 @@ import ProductMarketingWindow from './ProductMarketingWindow';
 
 const isAnonymousSessionSelector = (session: OnyxEntry<Session>) => session?.authTokenType === CONST.AUTH_TOKEN_TYPES.ANONYMOUS;
 
-// Root-stack navigators that present centered modals as screens. They never write ONYXKEYS.MODAL (only
+// Root-stack navigators that present centered modals as screens. They never write ONYXKEYS.RAM_ONLY_MODAL (only
 // react-native-modal based modals do, via BaseModal), so the window checks the topmost root route to keep
 // the "centered modal always takes precedence" guarantee for them as well.
 const CENTERED_MODAL_SCREEN_NAVIGATORS = new Set<string>([

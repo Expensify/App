@@ -1,6 +1,6 @@
 import {render} from '@testing-library/react-native';
 
-import CarouselActions from '@components/Attachments/AttachmentCarousel/CarouselActions';
+import CarouselActions from '@components/Attachments/AttachmentCarousel/CarouselActions.web';
 
 import CONST from '@src/CONST';
 

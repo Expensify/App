@@ -57,6 +57,14 @@ describe('getFABMenuIconTile', () => {
             },
         ],
         [
+            IDS.CREATE_BILL,
+            {
+                tileColor: colors.ice700,
+                iconColor: colors.ice200,
+                iconName: 'InvoiceGeneric',
+            },
+        ],
+        [
             IDS.TRAVEL,
             {
                 tileColor: colors.tangerine700,

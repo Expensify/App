@@ -4,11 +4,9 @@ import {getWorkspacesTabStateFromSessionStorage} from '@libs/Navigation/helpers/
 import navigateToWorkspacesPage from '@libs/Navigation/helpers/navigateToWorkspacesPage';
 import {getTabState} from '@libs/Navigation/helpers/tabNavigatorUtils';
 import navigationRef from '@libs/Navigation/navigationRef';
-import type {DomainSplitNavigatorParamList, WorkspaceSplitNavigatorParamList} from '@libs/Navigation/types';
 
 import NAVIGATORS from '@src/NAVIGATORS';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type SCREENS from '@src/SCREENS';
 
 import {authTokenTypeSelector} from '@selectors/Session';
 import Onyx from 'react-native-onyx';
@@ -53,11 +51,11 @@ function useRestoreWorkspacesTabOnNavigate() {
         })();
 
         // If the last route was a specific workspace or domain, extract its ID from params
-        const params = lastWorkspacesTabNavigatorRoute?.state?.routes?.at(0)?.params as
-            | WorkspaceSplitNavigatorParamList[typeof SCREENS.WORKSPACE.INITIAL]
-            | DomainSplitNavigatorParamList[typeof SCREENS.DOMAIN.INITIAL];
-        const paramsPolicyID = params && 'policyID' in params ? params.policyID : undefined;
-        const paramsDomainAccountID = params && 'domainAccountID' in params ? params.domainAccountID : undefined;
+        const params = lastWorkspacesTabNavigatorRoute?.state?.routes?.at(0)?.params;
+        const paramsPolicyID = params && 'policyID' in params && typeof params.policyID === 'string' ? params.policyID : undefined;
+        // A domainAccountID parsed from the URL is a string, while one passed in navigation params is a number
+        const paramsDomainAccountID =
+            params && 'domainAccountID' in params && (typeof params.domainAccountID === 'string' || typeof params.domainAccountID === 'number') ? params.domainAccountID : undefined;
 
         // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- the tab bar never renders inside a Search scope, so no snapshot redirect applies here
         const [allPolicies, allDomains, session] = await Onyx.multiGet([ONYXKEYS.COLLECTION.POLICY, ONYXKEYS.COLLECTION.DOMAIN, ONYXKEYS.SESSION]);

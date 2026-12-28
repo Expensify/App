@@ -1,0 +1,30 @@
+diff --git a/node_modules/react-native-nitro-fetch/lib/typescript/src/index.web.d.ts b/node_modules/react-native-nitro-fetch/lib/typescript/src/index.web.d.ts
+index a419e4e..ac57bb0 100644
+--- a/node_modules/react-native-nitro-fetch/lib/typescript/src/index.web.d.ts
++++ b/node_modules/react-native-nitro-fetch/lib/typescript/src/index.web.d.ts
+@@ -11,23 +11,8 @@ export { profileFetch } from './HermesProfiler';
+ export type { ProfileResult } from './HermesProfiler';
+ export type { NitroFormDataPart } from './NitroFetch.nitro';
+ export type { NitroRequest as NitroRequest, NitroResponse as NitroResponse, } from './NitroFetch.nitro';
+-export type TokenRefreshConfig = {
+-    url: string;
+-    method?: 'GET' | 'POST' | 'PUT' | 'PATCH';
+-    headers?: Record<string, string>;
+-    body?: string;
+-    responseType?: 'json' | 'text';
+-    mappings?: {
+-        jsonPath: string;
+-        header: string;
+-        valueTemplate?: string;
+-    }[];
+-    compositeHeaders?: {
+-        header: string;
+-        template: string;
+-        paths: Record<string, string>;
+-    }[];
+-};
++import type { TokenRefreshConfig } from './tokenRefresh';
++export type { TokenRefreshConfig };
+ export declare function fetch(input: RequestInfo | URL, init?: RequestInit & {
+     /**
+      * Accepted for parity with the native build and ignored on web — the

@@ -3,9 +3,10 @@ import type {Route} from '@src/ROUTES';
 import type {Policy, Report} from '@src/types/onyx';
 import type {PaymentMethodType} from '@src/types/onyx/OriginalMessage';
 import type AnchorAlignment from '@src/types/utils/AnchorAlignment';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
 import type {ComponentRef, ForwardedRef, RefObject} from 'react';
-import type {GestureResponderEvent, View} from 'react-native';
+import type {View} from 'react-native';
 import type {OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
@@ -23,9 +24,10 @@ type AnchorPosition = {
 type PaymentMethod = ValueOf<typeof CONST.PAYMENT_METHODS>;
 
 type ContinueActionParams = {
-    event?: GestureResponderEvent | KeyboardEvent;
+    event?: PressEvent;
     iouPaymentType?: PaymentMethodType;
-    paymentMethod?: PaymentMethod;
+    /** The picked pay menu option: a payment method, an IOU payment type or a workspace policy ID */
+    paymentMethod?: string;
     policy?: Policy;
     goBackRoute?: Route;
     personalBankAccountOnSuccessFallbackRoute?: Route;
@@ -60,7 +62,9 @@ type KYCWallProps = {
     anchorAlignment?: AnchorAlignment;
 
     shouldIncludeDebitCard?: boolean;
-    onSelectPaymentMethod?: (paymentMethod: PaymentMethod) => void;
+
+    /** Receives the picked pay menu option: a payment method, an IOU payment type or a workspace policy ID */
+    onSelectPaymentMethod?: (paymentMethod: string) => void;
 
     /** Returns the route to continue into after adding a personal bank account */
     getPersonalBankAccountOnSuccessFallbackRoute?: (paymentMethod: PaymentMethod) => Route | undefined;

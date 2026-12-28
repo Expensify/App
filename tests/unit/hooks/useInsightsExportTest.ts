@@ -2,9 +2,12 @@ import {act, render, renderHook, screen} from '@testing-library/react-native';
 
 import {ChartCaptureContext, useReportChartCaptureLoading} from '@components/Charts/context/ChartCaptureContext';
 
+import Growl from '@libs/Growl';
 import Log from '@libs/Log';
 
-import exportInsightsDashboard from '@pages/Insights/exportInsightsDashboard';
+import copyInsightsChartImage from '@pages/Insights/copyInsightsChartImage/index.native';
+import exportInsightsDashboard from '@pages/Insights/exportInsightsDashboard/index.native';
+import type {InsightsChartImageSource} from '@pages/Insights/exportInsightsDashboard/types';
 import type {InsightsFilters} from '@pages/Insights/insightsFilters';
 import useInsightsExport from '@pages/Insights/useInsightsExport';
 
@@ -24,8 +27,10 @@ jest.mock('@hooks/useConfirmModal', () => {
 
 jest.mock('@hooks/useLocalize', () => () => ({translate: (key: string) => key}));
 jest.mock('@hooks/useTheme', () => () => ({appBG: '#ffffff'}));
+jest.mock('@libs/Growl', () => ({success: jest.fn(), error: jest.fn()}));
 jest.mock('@libs/Log', () => ({warn: jest.fn()}));
-jest.mock('@pages/Insights/exportInsightsDashboard', () => jest.fn());
+jest.mock('@pages/Insights/copyInsightsChartImage/index.native', () => ({__esModule: true, default: jest.fn(), canCopyInsightsChartImage: () => true}));
+jest.mock('@pages/Insights/exportInsightsDashboard/index.native', () => jest.fn());
 jest.mock('@pages/Insights/getInsightsExportFileName', () => () => 'Insights.png');
 
 const filters: InsightsFilters = {date: {preset: CONST.SEARCH.DATE_PRESETS.YEAR_TO_DATE}, policyIDs: [], groupBy: CONST.SEARCH.GROUP_BY.MONTH, groupCurrency: 'USD'};
@@ -54,6 +59,7 @@ describe('useInsightsExport', () => {
             return 0;
         });
         jest.mocked(exportInsightsDashboard).mockResolvedValue(undefined);
+        jest.mocked(copyInsightsChartImage).mockResolvedValue(undefined);
     });
 
     afterEach(() => jest.restoreAllMocks());
@@ -149,5 +155,72 @@ describe('useInsightsExport', () => {
         });
         await act(async () => result.current.exportDashboard());
         expect(exportInsightsDashboard).toHaveBeenCalledTimes(2);
+    });
+
+    it('confirms the image was copied after the clipboard write succeeds', async () => {
+        // Given a browser that supports writing an image to the clipboard
+        const {result} = renderHook(() => useInsightsExport(CONST.INSIGHTS.DASHBOARD.SPEND, filters));
+        const {promise: chartReady} = Promise.withResolvers<InsightsChartImageSource>();
+
+        // When copying the chart succeeds
+        await act(async () => result.current.copyChartImage?.(() => chartReady));
+
+        // Then the user sees a success message and can start another capture
+        expect(copyInsightsChartImage).toHaveBeenCalledWith(chartReady);
+        expect(Growl.success).toHaveBeenCalledWith({bodyText: 'insightsPage.chartImageCopied'});
+        expect(Growl.error).not.toHaveBeenCalled();
+        expect(result.current.captureContext.isCapturing).toBe(false);
+    });
+
+    it('shows an image copy error and releases capture mode if the clipboard write fails', async () => {
+        // Given a browser that refuses the clipboard write
+        const {result} = renderHook(() => useInsightsExport(CONST.INSIGHTS.DASHBOARD.SPEND, filters));
+        const {promise: chartReady} = Promise.withResolvers<InsightsChartImageSource>();
+        jest.mocked(copyInsightsChartImage).mockRejectedValueOnce(new Error('Clipboard write denied'));
+
+        // When the user tries to copy a card
+        await act(async () => result.current.copyChartImage?.(() => chartReady));
+
+        // Then the user sees the copy error and can retry
+        expect(Growl.error).toHaveBeenCalledWith({bodyText: 'insightsPage.copyChartImageError'});
+        expect(Growl.success).not.toHaveBeenCalled();
+        expect(result.current.captureContext.isCapturing).toBe(false);
+    });
+
+    it.each([
+        ['copy', 'export'],
+        ['export', 'copy'],
+    ] as const)('blocks %s from overlapping with %s', async (first, second) => {
+        // Given a capture that has started but has not finished
+        const {result} = renderHook(() => useInsightsExport(CONST.INSIGHTS.DASHBOARD.SPEND, filters));
+        const {promise: chartReady} = Promise.withResolvers<InsightsChartImageSource>();
+        const prepareChart = jest.fn(() => chartReady);
+        const operations = {
+            copy: {start: () => result.current.copyChartImage?.(prepareChart), capture: jest.mocked(copyInsightsChartImage)},
+            export: {start: () => result.current.exportDashboard(), capture: jest.mocked(exportInsightsDashboard)},
+        };
+        const capture = Promise.withResolvers<void>();
+        operations[first].capture.mockReturnValueOnce(capture.promise);
+        let firstCapture: Promise<void> | undefined;
+        await act(async () => {
+            firstCapture = operations[first].start();
+        });
+        expect(operations[first].capture).toHaveBeenCalledTimes(1);
+
+        // When the other action is picked
+        await act(async () => operations[second].start());
+
+        // Then it cannot start until the first capture finishes
+        expect(operations[second].capture).not.toHaveBeenCalled();
+        if (second === 'copy') {
+            expect(prepareChart).not.toHaveBeenCalled();
+        }
+        expect(result.current.captureContext.isCapturing).toBe(true);
+        await act(async () => {
+            capture.resolve();
+            await firstCapture;
+        });
+        await act(async () => operations[second].start());
+        expect(operations[second].capture).toHaveBeenCalledTimes(1);
     });
 });

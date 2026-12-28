@@ -1,11 +1,13 @@
 import AddressSearch from '@components/AddressSearch';
 import CountryPicker from '@components/CountryPicker';
 import isCountryCode from '@components/DynamicForm/utils/isCountryCode';
+import FormFields from '@components/Form/FormFields';
+import FormHeader from '@components/Form/FormHeader';
 import FormProvider from '@components/Form/FormProvider';
+import FormPushRow from '@components/Form/FormPushRow';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
 import StatePicker from '@components/StatePicker';
-import Text from '@components/Text';
 import TextInput from '@components/TextInput';
 
 import useLocalize from '@hooks/useLocalize';
@@ -15,6 +17,8 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import {getCountryZipRegexDetails, isRequiredFulfilled} from '@libs/ValidationUtils';
 
 import type {CustomSubPageProps} from '@pages/MissingPersonalDetails/types';
+
+import formSpacingStyles from '@styles/formSpacingStyles';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -142,103 +146,104 @@ function AddressStep({isEditing, onNext, personalDetailsValues}: CustomSubPagePr
             submitButtonText={translate(isEditing ? 'common.confirm' : 'common.next')}
             onSubmit={handleSubmit}
             validate={validate}
-            style={[styles.flexGrow1, styles.mt3]}
-            submitButtonStyles={[styles.ph5, styles.mb0]}
+            style={styles.flexGrow1}
+            submitButtonStyles={[styles.ph5, styles.mb0, formSpacingStyles.submitButton]}
             enabledWhenOffline
         >
             <View style={styles.ph5}>
-                <Text style={[styles.textHeadlineLineHeightXXL, styles.mb3]}>{translate('privatePersonalDetails.enterAddress')}</Text>
-                <View>
-                    <InputWrapper
-                        InputComponent={AddressSearch}
-                        inputID={INPUT_IDS.ADDRESS_LINE_1}
-                        label={translate('common.addressLine', 1)}
-                        onValueChange={(data: unknown, key: unknown) => {
-                            handleAddressChange(data, key);
-                        }}
-                        defaultValue={personalDetailsValues[INPUT_IDS.ADDRESS_LINE_1]}
-                        renamedInputKeys={{
-                            street: INPUT_IDS.ADDRESS_LINE_1,
-                            street2: INPUT_IDS.ADDRESS_LINE_2,
-                            city: INPUT_IDS.CITY,
-                            state: INPUT_IDS.STATE,
-                            zipCode: INPUT_IDS.ZIP_POST_CODE,
-                            country: INPUT_IDS.COUNTRY,
-                        }}
-                        maxInputLength={CONST.FORM_CHARACTER_LIMIT}
-                        autoComplete="address-line1"
-                        forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
-                    />
-                </View>
-                <InputWrapper
-                    InputComponent={TextInput}
-                    inputID={INPUT_IDS.ADDRESS_LINE_2}
-                    label={translate('common.addressLine', 2)}
-                    aria-label={translate('common.addressLine', 2)}
-                    role={CONST.ROLE.PRESENTATION}
-                    defaultValue={personalDetailsValues[INPUT_IDS.ADDRESS_LINE_2]}
-                    spellCheck={false}
-                    containerStyles={styles.mt5}
-                    autoComplete="address-line2"
-                />
-                <View style={[styles.mt2, styles.mhn5]}>
-                    <InputWrapper
-                        InputComponent={CountryPicker}
-                        inputID={INPUT_IDS.COUNTRY}
-                        value={currentCountry}
-                        onValueChange={handleAddressChange}
-                        forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
-                    />
-                </View>
-                {isUSAForm ? (
-                    <View style={[styles.mt2, styles.mhn5]}>
+                <FormHeader>
+                    <FormHeader.Title>{translate('privatePersonalDetails.enterAddress')}</FormHeader.Title>
+                </FormHeader>
+                <FormFields>
+                    {/* AddressSearch renders several sibling views, so it needs one wrapper or FormFields would put its gap between them */}
+                    <View>
                         <InputWrapper
-                            InputComponent={StatePicker}
-                            inputID={INPUT_IDS.STATE}
-                            value={state}
-                            onValueChange={handleAddressChange}
+                            InputComponent={AddressSearch}
+                            inputID={INPUT_IDS.ADDRESS_LINE_1}
+                            label={translate('common.addressLine', 1)}
+                            onValueChange={(data: unknown, key: unknown) => {
+                                handleAddressChange(data, key);
+                            }}
+                            defaultValue={personalDetailsValues[INPUT_IDS.ADDRESS_LINE_1]}
+                            renamedInputKeys={{
+                                street: INPUT_IDS.ADDRESS_LINE_1,
+                                street2: INPUT_IDS.ADDRESS_LINE_2,
+                                city: INPUT_IDS.CITY,
+                                state: INPUT_IDS.STATE,
+                                zipCode: INPUT_IDS.ZIP_POST_CODE,
+                                country: INPUT_IDS.COUNTRY,
+                            }}
+                            maxInputLength={CONST.FORM_CHARACTER_LIMIT}
+                            autoComplete="address-line1"
                             forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
                         />
                     </View>
-                ) : (
                     <InputWrapper
                         InputComponent={TextInput}
-                        inputID={INPUT_IDS.STATE}
-                        label={translate('common.stateOrProvince')}
-                        aria-label={translate('common.stateOrProvince')}
+                        inputID={INPUT_IDS.ADDRESS_LINE_2}
+                        label={translate('common.addressLine', 2)}
+                        aria-label={translate('common.addressLine', 2)}
                         role={CONST.ROLE.PRESENTATION}
-                        value={state}
+                        defaultValue={personalDetailsValues[INPUT_IDS.ADDRESS_LINE_2]}
+                        spellCheck={false}
+                        autoComplete="address-line2"
+                    />
+                    <FormPushRow>
+                        <InputWrapper
+                            InputComponent={CountryPicker}
+                            inputID={INPUT_IDS.COUNTRY}
+                            value={currentCountry}
+                            onValueChange={handleAddressChange}
+                            forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
+                        />
+                    </FormPushRow>
+                    {isUSAForm ? (
+                        <FormPushRow>
+                            <InputWrapper
+                                InputComponent={StatePicker}
+                                inputID={INPUT_IDS.STATE}
+                                value={state}
+                                onValueChange={handleAddressChange}
+                                forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
+                            />
+                        </FormPushRow>
+                    ) : (
+                        <InputWrapper
+                            InputComponent={TextInput}
+                            inputID={INPUT_IDS.STATE}
+                            label={translate('common.stateOrProvince')}
+                            aria-label={translate('common.stateOrProvince')}
+                            role={CONST.ROLE.PRESENTATION}
+                            value={state}
+                            spellCheck={false}
+                            onValueChange={handleAddressChange}
+                            forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
+                        />
+                    )}
+                    <InputWrapper
+                        InputComponent={TextInput}
+                        inputID={INPUT_IDS.CITY}
+                        label={translate('common.city')}
+                        aria-label={translate('common.city')}
+                        role={CONST.ROLE.PRESENTATION}
+                        defaultValue={city}
                         spellCheck={false}
                         onValueChange={handleAddressChange}
-                        containerStyles={styles.mt2}
                         forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
                     />
-                )}
-                <InputWrapper
-                    InputComponent={TextInput}
-                    inputID={INPUT_IDS.CITY}
-                    label={translate('common.city')}
-                    aria-label={translate('common.city')}
-                    role={CONST.ROLE.PRESENTATION}
-                    defaultValue={city}
-                    spellCheck={false}
-                    onValueChange={handleAddressChange}
-                    containerStyles={isUSAForm ? styles.mt2 : styles.mt5}
-                    forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
-                />
-                <InputWrapper
-                    InputComponent={TextInput}
-                    inputID={INPUT_IDS.ZIP_POST_CODE}
-                    label={translate('common.zipPostCode')}
-                    aria-label={translate('common.zipPostCode')}
-                    role={CONST.ROLE.PRESENTATION}
-                    autoCapitalize="characters"
-                    defaultValue={zipcode}
-                    hint={zipFormat}
-                    onValueChange={handleAddressChange}
-                    containerStyles={styles.mt5}
-                    autoComplete="postal-code"
-                />
+                    <InputWrapper
+                        InputComponent={TextInput}
+                        inputID={INPUT_IDS.ZIP_POST_CODE}
+                        label={translate('common.zipPostCode')}
+                        aria-label={translate('common.zipPostCode')}
+                        role={CONST.ROLE.PRESENTATION}
+                        autoCapitalize="characters"
+                        defaultValue={zipcode}
+                        hint={zipFormat}
+                        onValueChange={handleAddressChange}
+                        autoComplete="postal-code"
+                    />
+                </FormFields>
             </View>
         </FormProvider>
     );

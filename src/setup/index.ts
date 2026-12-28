@@ -5,6 +5,7 @@ import registerMiddlewares from '@libs/Middleware/register';
 import {startMainQueue} from '@libs/Network';
 import ReceiptStorage from '@libs/ReceiptStorage';
 import registerReportActionsPagination from '@libs/registerReportActionsPagination';
+import {endSpan, getSpan, startSpan} from '@libs/telemetry/activeSpans';
 
 import {setDeviceID} from '@userActions/Device';
 import {restoreHomeTodoReview} from '@userActions/HomeTodoReview';
@@ -33,6 +34,21 @@ export default function () {
 
     toSortedPolyfill.shim();
 
+    startSpan(CONST.TELEMETRY.SPAN_BOOTSPLASH.ONYX_READY, {
+        name: CONST.TELEMETRY.SPAN_BOOTSPLASH.ONYX_READY,
+        op: CONST.TELEMETRY.SPAN_BOOTSPLASH.ONYX_READY,
+        parentSpan: getSpan(CONST.TELEMETRY.SPAN_APP_STARTUP),
+    });
+
+    // connectWithoutView: Onyx exposes no public init promise. Any key works, because the first callback only arrives once init has loaded the database.
+    const onyxReadyConnection = Onyx.connectWithoutView({
+        key: ONYXKEYS.LAST_MEASURED_DATABASE_SIZE,
+        callback: () => {
+            onyxReadyConnection.unsubscribe();
+            endSpan(CONST.TELEMETRY.SPAN_BOOTSPLASH.ONYX_READY);
+        },
+    });
+
     /*
      * Initialize the Onyx store when the app loads for the first time.
      *
@@ -52,7 +68,6 @@ export default function () {
         evictableKeys: [
             ONYXKEYS.COLLECTION.REPORT_ACTIONS,
             ONYXKEYS.COLLECTION.SNAPSHOT,
-            ONYXKEYS.COLLECTION.INSIGHTS_EXPLANATION,
             ONYXKEYS.COLLECTION.REPORT_ACTIONS_DRAFTS,
             ONYXKEYS.COLLECTION.REPORT_ACTIONS_PAGES,
             ONYXKEYS.COLLECTION.REPORT_ACTIONS_REACTIONS,
@@ -62,8 +77,9 @@ export default function () {
             [ONYXKEYS.SESSION]: {loading: false},
             [ONYXKEYS.ACCOUNT]: CONST.DEFAULT_ACCOUNT_DATA,
             [ONYXKEYS.RAM_ONLY_IS_SIDEBAR_LOADED]: false,
-            [ONYXKEYS.MODAL]: {
+            [ONYXKEYS.RAM_ONLY_MODAL]: {
                 isVisible: false,
+                isModalComponentVisible: false,
                 willAlertModalBecomeVisible: false,
             },
             [ONYXKEYS.RAM_ONLY_IS_PRODUCT_MARKETING_WINDOW_COVERED]: false,
@@ -75,7 +91,7 @@ export default function () {
             [ONYXKEYS.RECENT_SEARCHES]: {},
         },
         skippableCollectionMemberIDs: CONST.SKIPPABLE_COLLECTION_MEMBER_IDS,
-        snapshotMergeKeys: ['pendingAction', 'pendingFields', 'receipt'],
+        snapshotMergeKeys: CONST.SNAPSHOT_MERGE_KEYS,
         ramOnlyKeys: [
             ONYXKEYS.RAM_ONLY_EXPENSE_ADDED_GROWL_TRANSACTION_IDS,
             ONYXKEYS.RAM_ONLY_ARE_TRANSLATIONS_LOADING,
@@ -83,6 +99,7 @@ export default function () {
             ONYXKEYS.RAM_ONLY_IS_SIDEBAR_LOADED,
             ONYXKEYS.RAM_ONLY_PENDING_TRANSACTION_DELETE_URL,
             ONYXKEYS.RAM_ONLY_IS_PRODUCT_MARKETING_WINDOW_COVERED,
+            ONYXKEYS.RAM_ONLY_MODAL,
             ONYXKEYS.RAM_ONLY_IS_REPORT_ATTRIBUTES_COMPUTE_DEFERRED,
             ONYXKEYS.RAM_ONLY_TRIAL_REMINDER_FIRST_SESSION_ACCOUNT_IDS,
             ONYXKEYS.DERIVED.RAM_ONLY_SORTED_REPORT_ACTIONS,
@@ -123,11 +140,13 @@ export default function () {
             ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_TAGS_LOADING_STATE,
             ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_VENDORS_LOADING_STATE,
             ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_CONNECTIONS_LOADING_STATE,
+            ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_MEMBERS_LOADING_STATE,
             ONYXKEYS.COLLECTION.RAM_ONLY_FULL_POLICY_SNAPSHOT,
             ONYXKEYS.RAM_ONLY_PLAID_LINK_TOKEN,
             ONYXKEYS.RAM_ONLY_MERGE_HR_LINK_TOKEN,
             ONYXKEYS.RAM_ONLY_WISE_BANK_ACCOUNT_FIELDS,
             ONYXKEYS.RAM_ONLY_WISE_KYC_REVIEW_EMBEDDED_LINK,
+            ONYXKEYS.RAM_ONLY_WISE_PAYMENT_INSTRUMENT_EMBEDDED_LINK,
             ONYXKEYS.COLLECTION.RAM_ONLY_ISSUE_NEW_EXPENSIFY_CARD,
             ONYXKEYS.RAM_ONLY_DOMAIN_MEMBERS_SELECTED_FOR_MOVE,
             ONYXKEYS.RAM_ONLY_WORKSPACE_MEMBERS_SELECTED_FOR_BULK_EDIT,
@@ -155,6 +174,7 @@ export default function () {
             ONYXKEYS.RAM_ONLY_PENDING_TRANSACTION_DELETE_URL,
             ONYXKEYS.COLLECTION.RAM_ONLY_ISSUE_NEW_EXPENSIFY_CARD,
             ONYXKEYS.RAM_ONLY_IS_PRODUCT_MARKETING_WINDOW_COVERED,
+            ONYXKEYS.RAM_ONLY_MODAL,
             ONYXKEYS.RAM_ONLY_HOME_TODO_REVIEW,
             ONYXKEYS.RAM_ONLY_EXPENSE_ADDED_GROWL_TRANSACTION_IDS,
             ONYXKEYS.RAM_ONLY_ENABLE_GLOBAL_REIMBURSEMENTS_MODAL,

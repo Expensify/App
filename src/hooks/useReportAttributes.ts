@@ -47,13 +47,8 @@ function useReportStatus(reportID: string | undefined) {
     });
 }
 
-/** Returns one report's name. The component re-renders only when that name changes. */
-function useDerivedReportNameByReportID(reportID: string | undefined) {
-    return useReportAttributesSelector((attributes) => reportNameSelector(attributes, reportID));
-}
-
 /** Returns a `{reportID: reportName}` map for the given reportIDs, re-rendering only when one of those names changes. */
-function useDerivedReportNamesByReportIDs(reportIDs: Array<string | undefined>) {
+function useReportNames(reportIDs: Array<string | undefined>) {
     return useReportAttributesSelector((attributes) => {
         const reportNames: Record<string, string | undefined> = {};
         for (const reportID of reportIDs) {
@@ -63,6 +58,12 @@ function useDerivedReportNamesByReportIDs(reportIDs: Array<string | undefined>) 
         }
         return reportNames;
     });
+}
+
+/** Returns one report's name. The component re-renders only when that name changes. */
+function useReportName(reportID: string | undefined) {
+    const reportNames = useReportNames([reportID]);
+    return reportID ? reportNames[reportID] : undefined;
 }
 
 /**
@@ -79,12 +80,4 @@ function useDerivedIsEmptyReport(reportID: string | undefined) {
 }
 
 export default useReportAttributes;
-export {
-    useReportAttributesSelector,
-    useReportAttributesByID,
-    useReportStatus,
-    useDerivedReportNameByReportID,
-    useDerivedReportNamesByReportIDs,
-    useReportNameEntries,
-    useDerivedIsEmptyReport,
-};
+export {useReportAttributesSelector, useReportAttributesByID, useReportStatus, useReportNames, useReportName, useReportNameEntries, useDerivedIsEmptyReport};

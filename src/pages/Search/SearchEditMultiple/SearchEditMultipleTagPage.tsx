@@ -1,4 +1,5 @@
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
+import getStringParam from '@components/Navigation/NavigationTabBar/getStringParam';
 import ScreenWrapper from '@components/ScreenWrapper';
 import TagPicker from '@components/TagPicker';
 
@@ -41,7 +42,7 @@ function SearchEditMultipleTagPage({backPath}: SearchEditMultipleTagPageProps) {
     const policy = policyID ? policies?.[`${ONYXKEYS.COLLECTION.POLICY}${policyID}`] : undefined;
     const [policyTags] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${policyID}`);
 
-    const tagListIndex = Number((route.params as {tagListIndex?: string})?.tagListIndex ?? 0);
+    const tagListIndex = Number(getStringParam(route.params, 'tagListIndex') ?? 0);
     // Expenses still being created on the confirmation page only exist as drafts
     const selectedTransactions = selectedTransactionIDs.map(
         (transactionID) => allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`] ?? allDraftTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${transactionID}`],

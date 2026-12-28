@@ -10,6 +10,7 @@ import type {InsightsFilterControlsProps} from './insightsControls';
 
 import InsightsCaptureControlsView from './InsightsCaptureControlsView';
 import InsightsCompareControl from './InsightsCompareControl';
+import INSIGHTS_CONTROL_ANCHOR_ALIGNMENT from './insightsControls';
 import InsightsDateControl from './InsightsDateControl';
 import InsightsExportButton from './InsightsExportButton';
 import InsightsGroupCurrencyControl from './InsightsGroupCurrencyControl';
@@ -45,23 +46,27 @@ function InsightsPageControls({
             <InsightsDateControl
                 value={filters.date}
                 onChange={(date) => onChange({date})}
+                popoverAnchorAlignment={INSIGHTS_CONTROL_ANCHOR_ALIGNMENT}
             />
             <InsightsCompareControl
                 value={filters.compare}
                 defaultValue={defaultFilters.compare}
                 onChange={(compare) => onChange({compare})}
+                popoverAnchorAlignment={INSIGHTS_CONTROL_ANCHOR_ALIGNMENT}
             />
             {shouldShowWorkspaceControl && (
                 <InsightsWorkspaceControl
                     value={filters.policyIDs}
                     onChange={(policyIDs) => onChange({policyIDs})}
                     isPolicyAvailable={isPolicyAvailable}
+                    popoverAnchorAlignment={INSIGHTS_CONTROL_ANCHOR_ALIGNMENT}
                 />
             )}
             <InsightsGroupCurrencyControl
                 value={filters.groupCurrency}
                 defaultValue={defaultFilters.groupCurrency}
                 onChange={(groupCurrency) => onChange({groupCurrency})}
+                popoverAnchorAlignment={INSIGHTS_CONTROL_ANCHOR_ALIGNMENT}
             />
         </>
     );

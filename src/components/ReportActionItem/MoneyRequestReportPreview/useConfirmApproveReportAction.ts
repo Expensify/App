@@ -42,7 +42,7 @@ function useConfirmApproveReportAction(actionButtonData: ReturnType<typeof useRe
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE, {selector: (allRules) => filterRulesForPolicy(allRules, actionButtonData.iouReport?.policyID)});
     const [allTransactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
 
-    const {iouReport, policy, ownerLogin, userBillingGracePeriodEnds, amountOwed, ownerBillingGracePeriodEnd, delegateEmail, delegateAccountID} = actionButtonData;
+    const {iouReport, policy, ownerLogin, userBillingGracePeriodEnds, amountOwed, ownerBillingGracePeriodEnd, delegateAccountID} = actionButtonData;
     const confirmApproveReportViolations = useConfirmApproveReportViolations({report: iouReport, policy});
 
     return (full = true) => {
@@ -69,7 +69,6 @@ function useConfirmApproveReportAction(actionButtonData: ReturnType<typeof useRe
                     ownerLogin,
                     full,
                     onApproved: startApprovedAnimation,
-                    delegateEmail,
                     delegateAccountID,
                     isTrackIntentUser,
                     allTransactionViolations,

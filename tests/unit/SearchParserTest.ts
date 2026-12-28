@@ -859,6 +859,56 @@ const tests = [
         },
     },
     {
+        query: 'type:expense-report export-failed>=2026-11-08',
+        expected: {
+            type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT,
+            sortBy: CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE,
+            sortOrder: CONST.SEARCH.SORT_ORDER.DESC,
+            view: 'table',
+            filters: {
+                operator: CONST.SEARCH.SYNTAX_OPERATORS.GREATER_THAN_OR_EQUAL_TO,
+                left: CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED,
+                right: '2026-11-08',
+            },
+        },
+    },
+    {
+        query: 'type:expense-report -exportFailed:never',
+        expected: {
+            type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT,
+            sortBy: CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE,
+            sortOrder: CONST.SEARCH.SORT_ORDER.DESC,
+            view: 'table',
+            filters: {
+                operator: CONST.SEARCH.SYNTAX_OPERATORS.NOT_EQUAL_TO,
+                left: CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED,
+                right: CONST.SEARCH.DATE_PRESETS.NEVER,
+            },
+        },
+    },
+    {
+        query: 'type:expense-report policyID:ABC123 export-failed>=2026-11-08',
+        expected: {
+            type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT,
+            sortBy: CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE,
+            sortOrder: CONST.SEARCH.SORT_ORDER.DESC,
+            view: 'table',
+            filters: {
+                operator: CONST.SEARCH.SYNTAX_OPERATORS.AND,
+                left: {
+                    operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO,
+                    left: CONST.SEARCH.SYNTAX_FILTER_KEYS.POLICY_ID,
+                    right: 'ABC123',
+                },
+                right: {
+                    operator: CONST.SEARCH.SYNTAX_OPERATORS.GREATER_THAN_OR_EQUAL_TO,
+                    left: CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED,
+                    right: '2026-11-08',
+                },
+            },
+        },
+    },
+    {
         query: 'type:expense group-by:from',
         expected: {
             type: CONST.SEARCH.DATA_TYPES.EXPENSE,
@@ -2239,6 +2289,21 @@ describe('search parser - keyword values', () => {
         const result: unknown = parse(`type:expense ${query}`);
 
         // Then only expense type and status read the value as the keyword, so every other key keeps the exact name
+        expect(result).toMatchObject(expected);
+    });
+});
+
+describe('search parser - sortBy list', () => {
+    test.each([
+        {query: 'type:expense-report sortBy:total,date', expected: {sortBy: 'date', sortOrder: 'desc'}},
+        {query: 'type:expense-report sortBy:reportField-a,-b', expected: {sortBy: 'date', sortOrder: 'desc'}},
+        {query: 'type:expense groupBy:merchant sortBy:total,date', expected: {sortBy: 'groupMerchant', sortOrder: 'asc'}},
+    ])('keeps the default sort for $query', ({query, expected}) => {
+        // Given a sortBy typed as a list, as an unquoted report field name with a comma reads
+        // When the query is parsed
+        const result: unknown = parse(query);
+
+        // Then the search keeps its default sort, since a sort needs one column
         expect(result).toMatchObject(expected);
     });
 });

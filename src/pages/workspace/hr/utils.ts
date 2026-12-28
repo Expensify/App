@@ -20,6 +20,7 @@ import ROUTES from '@src/ROUTES';
 import type {ConnectionName, GustoConnectionConfig, MergeHRConnectionConfig, PolicyConnectionSyncProgress, ZenefitsConnectionConfig} from '@src/types/onyx/Policy';
 import type Policy from '@src/types/onyx/Policy';
 import type IconAsset from '@src/types/utils/IconAsset';
+import ObjectUtils from '@src/types/utils/ObjectUtils';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
@@ -255,10 +256,11 @@ function getHRCards({
     const mergeConnectionName = CONST.POLICY.CONNECTIONS.NAME.MERGE_HR;
     const disconnectedState = {isConnected: false, isSyncInProgress: false, isInitialSyncInProgress: false, hasError: false, needsReconnect: false} as const;
 
-    for (const [slug, providerEntry] of Object.entries(MERGE_HR_PROVIDERS) as Array<[MergeHRProviderSlug, (typeof MERGE_HR_PROVIDERS)[MergeHRProviderSlug]]>) {
+    for (const [slug, providerEntry] of ObjectUtils.typedEntries(MERGE_HR_PROVIDERS)) {
         const state = getHRCardState({policy, connectionName: mergeConnectionName, connectionSyncProgress, getLocalDateFromDatetime, mergeSlug: slug});
         const mergeConfig = state.isConnected ? policy?.connections?.merge_hris?.config : undefined;
-        const needsSetup = state.isConnected && !state.needsReconnect && isMergeHRCompleteSetupNeeded(policy);
+        const isCopyPending = state.isConnected && !!mergeConfig?.pendingFields?.integration;
+        const needsSetup = state.isConnected && !state.needsReconnect && !isCopyPending && isMergeHRCompleteSetupNeeded(policy);
         const hasStaleGroups = state.isConnected && !state.needsReconnect && !needsSetup && hasStaleMergeHRGroups(policy);
         const groupsRoute = ROUTES.WORKSPACE_HR_MERGE_GROUPS.getRoute(policyID);
 
@@ -308,13 +310,14 @@ function getHRCards({
             key: `merge_${slug}`,
             category: CONST.POLICY.CONNECTIONS.CATEGORY.HR,
             connectionName: mergeConnectionName,
+            mergeSlug: slug,
             displayName: providerEntry.displayName,
             icon: providerEntry.iconUrl,
             setupLink: getMergeSetupLink(policyID, slug, CONST.MERGE.CATEGORY.HRIS),
-            ...(state.isConnected ? state : disconnectedState),
+            ...(state.isConnected ? {...state, isSyncInProgress: state.isSyncInProgress || isCopyPending} : disconnectedState),
             completeSetupRoute: needsSetup ? groupsRoute : undefined,
             staleGroupsRoute: hasStaleGroups ? groupsRoute : undefined,
-            configRows,
+            configRows: isCopyPending ? [] : configRows,
         });
     }
 

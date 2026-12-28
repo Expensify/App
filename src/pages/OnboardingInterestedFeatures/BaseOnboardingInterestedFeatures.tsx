@@ -18,6 +18,7 @@ import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {
+    setOnboardingAccountingDraft,
     setOnboardingAccountingEnabled,
     setOnboardingAdminsChatReportID,
     setOnboardingInterestedFeaturesMap,
@@ -32,7 +33,6 @@ import {isGroupPolicy, isPolicyAdmin} from '@libs/PolicyUtils';
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
-import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 
@@ -175,12 +175,12 @@ function BaseOnboardingInterestedFeatures({shouldUseNativeStyles}: BaseOnboardin
         setOnboardingInterestedFeaturesMap(featuresMap);
 
         if (isAccountingEnabled) {
-            setOnboardingUserReportedIntegration(null);
             Navigation.navigate(ROUTES.ONBOARDING_ACCOUNTING.getRoute());
             return;
         }
 
         setOnboardingUserReportedIntegration(null);
+        setOnboardingAccountingDraft(null);
         await completeOnboardingFlow({featuresMap});
     };
 
@@ -267,7 +267,7 @@ function BaseOnboardingInterestedFeatures({shouldUseNativeStyles}: BaseOnboardin
             key={section.titleTranslationKey}
             containerStyles={[styles.p0, styles.mh0, styles.bgTransparent, styles.noBorderRadius]}
             childrenStyles={[styles.flexRow, styles.flexWrap, styles.gap3]}
-            renderTitle={() => <Text style={[styles.mutedNormalTextLabel, styles.mb3]}>{translate(section.titleTranslationKey as TranslationPaths)}</Text>}
+            renderTitle={() => <Text style={[styles.mutedNormalTextLabel, styles.mb3]}>{translate(section.titleTranslationKey)}</Text>}
             subtitleMuted
         >
             {section.items.map(renderItem)}
@@ -290,7 +290,8 @@ function BaseOnboardingInterestedFeatures({shouldUseNativeStyles}: BaseOnboardin
                 </Text>
             </View>
 
-            <ScrollView style={[onboardingIsMediumOrLargerScreenWidth ? styles.mh8 : styles.mh5]}>{sections.map(renderSection)}</ScrollView>
+            {/* Padding rather than margin, so the scroll view reaches the screen edge and keeps its indicator there, clear of the back button in a foldable iPhone's vertical bar */}
+            <ScrollView style={[onboardingIsMediumOrLargerScreenWidth ? styles.ph8 : styles.ph5]}>{sections.map(renderSection)}</ScrollView>
 
             <FixedFooter style={[styles.pt3, styles.ph5]}>
                 <Button
