@@ -17,7 +17,7 @@ import type {PayViaABAResult} from '@userActions/IOU/PayMoneyRequest';
 
 import CONST from '@src/CONST';
 
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 
 import type {ModalProps} from './Modal/Global/ModalContext';
 
@@ -34,6 +34,7 @@ function PayViaABADownloadModal({abaFileRequest, getDownloadFailedMessage, close
     const [payViaABAResult, setPayViaABAResult] = useState<PayViaABAResult>();
     const abaFile = payViaABAResult?.abaFile;
     const [downloadFailedMessage, setDownloadFailedMessage] = useState<string>();
+    const isSavingRef = useRef(false);
 
     useEffect(() => {
         abaFileRequest
@@ -68,9 +69,11 @@ function PayViaABADownloadModal({abaFileRequest, getDownloadFailedMessage, close
             shouldTreatModalAsCovering
             shouldPreventDismissWhileGenerating
             onDownload={() => {
-                if (!abaFile) {
+                // Overlapping saves share one cache file, so one could delete it while the other still needs it
+                if (!abaFile || isSavingRef.current) {
                     return;
                 }
+                isSavingRef.current = true;
 
                 // Re-requesting the file again would pay the reports again, so this saves the copy from the first request
                 saveTextFile({...abaFile, shouldShare: false})
@@ -82,6 +85,9 @@ function PayViaABADownloadModal({abaFileRequest, getDownloadFailedMessage, close
                             return;
                         }
                         showGeneralErrorAlert(translate);
+                    })
+                    .finally(() => {
+                        isSavingRef.current = false;
                     });
             }}
         />
