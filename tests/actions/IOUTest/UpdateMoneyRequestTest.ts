@@ -273,6 +273,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
 
             // When updating a money request category
             updateMoneyRequestCategory({
+                parentReportNameValuePairs: undefined,
                 translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 rules: undefined,
@@ -348,6 +349,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
 
             // When setting a category that is in the policy
             updateMoneyRequestCategory({
+                parentReportNameValuePairs: undefined,
                 translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 transactionID,
@@ -417,6 +419,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
             ) => {
                 const transaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`);
                 updateMoneyRequestCategory({
+                    parentReportNameValuePairs: undefined,
                     translate: translateLocal,
                     isVendorMatchingBetaEnabled: false,
                     rules: undefined,
@@ -622,6 +625,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
             mockFetch.pause();
 
             updateMoneyRequestAmountAndCurrency({
+                parentReportNameValuePairs: undefined,
                 translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 rules: undefined,
@@ -699,6 +703,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
             mockFetch.pause();
 
             updateMoneyRequestAmountAndCurrency({
+                parentReportNameValuePairs: undefined,
                 translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 rules: undefined,
@@ -945,6 +950,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
             await waitForBatchedUpdates();
 
             updateMoneyRequestAmountAndCurrency({
+                parentReportNameValuePairs: undefined,
                 translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 rules: undefined,
@@ -1176,6 +1182,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
 
             // When updating the expense tag
             updateMoneyRequestTag({
+                parentReportNameValuePairs: undefined,
                 translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 rules: undefined,
@@ -1246,6 +1253,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
 
             // When unsetting the tag
             updateMoneyRequestTag({
+                parentReportNameValuePairs: undefined,
                 translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 rules: undefined,
@@ -1294,6 +1302,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
 
             // When editing the tag
             updateMoneyRequestTag({
+                parentReportNameValuePairs: undefined,
                 translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 transactionID,
@@ -1390,6 +1399,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
 
             // When editing the description
             updateMoneyRequestDescription({
+                parentReportNameValuePairs: undefined,
                 translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 transactionID,
@@ -1583,6 +1593,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
 
             // When updating the date
             updateMoneyRequestDate({
+                parentReportNameValuePairs: undefined,
                 translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 rules: undefined,
@@ -2685,6 +2696,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
 
             // When updating the merchant
             updateMoneyRequestMerchant({
+                parentReportNameValuePairs: undefined,
                 translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 rules: undefined,
@@ -2748,6 +2760,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
 
             // When updating merchant for the track-expense
             updateMoneyRequestMerchant({
+                parentReportNameValuePairs: undefined,
                 translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 rules: undefined,
@@ -2786,6 +2799,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
 
             // When editing the merchant
             updateMoneyRequestMerchant({
+                parentReportNameValuePairs: undefined,
                 translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 transactionID,
@@ -2899,6 +2913,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
 
                 // When updating the merchant with the given isOffline value
                 updateMoneyRequestMerchant({
+                    parentReportNameValuePairs: undefined,
                     translate: translateLocal,
                     isVendorMatchingBetaEnabled: false,
                     rules: undefined,
@@ -3279,6 +3294,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
             await waitForBatchedUpdates();
 
             updateMoneyRequestDate({
+                parentReportNameValuePairs: undefined,
                 translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 rules: undefined,
@@ -3414,6 +3430,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
             await waitForBatchedUpdates();
 
             updateMoneyRequestDate({
+                parentReportNameValuePairs: undefined,
                 translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 rules: undefined,
@@ -3518,6 +3535,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
             await waitForBatchedUpdates();
 
             updateMoneyRequestDate({
+                parentReportNameValuePairs: undefined,
                 translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 rules: undefined,
@@ -3643,6 +3661,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
             await waitForBatchedUpdates();
 
             updateMoneyRequestDate({
+                parentReportNameValuePairs: undefined,
                 translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 rules: undefined,
@@ -3770,6 +3789,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
             await waitForBatchedUpdates();
 
             updateMoneyRequestDate({
+                parentReportNameValuePairs: undefined,
                 translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 rules: undefined,
@@ -3861,6 +3881,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
                 {
                     translate,
                     isVendorMatchingBetaEnabled: false,
+                    parentReportNameValuePairs: undefined,
                     hash: undefined,
                     transactionID,
                     transaction: fakeTransaction,
@@ -3963,6 +3984,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transactionID}`, [inactiveVendorViolation]);
 
             updateMoneyRequestDescription({
+                parentReportNameValuePairs: undefined,
                 translate: translateLocal,
                 isVendorMatchingBetaEnabled: true,
                 transactionID,
@@ -4053,6 +4075,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transactionID}`, [inactiveVendorViolation]);
 
             updateMoneyRequestDescription({
+                parentReportNameValuePairs: undefined,
                 translate: translateLocal,
                 isVendorMatchingBetaEnabled: true,
                 transactionID,
@@ -4115,6 +4138,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
 
         function editAmount(transaction: OnyxEntry<Transaction>) {
             updateMoneyRequestAmountAndCurrency({
+                parentReportNameValuePairs: undefined,
                 translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 rules: undefined,
@@ -4147,6 +4171,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
 
         function editDescription(transaction: OnyxEntry<Transaction>, comment: string) {
             updateMoneyRequestDescription({
+                parentReportNameValuePairs: undefined,
                 translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 transactionID,

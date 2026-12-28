@@ -15,13 +15,13 @@ import type {
     ReplaceTwoFactorDeviceParams,
     RequestNewValidateCodeParams,
     RequestUnlinkValidationLinkParams,
-    ResendValidateCodeParams,
     ResetSMSDeliveryFailureStatusParams,
     SignInUserWithLinkParams,
     SignUpUserParams,
     UnlinkLoginParams,
     ValidateTwoFactorAuthParams,
 } from '@libs/API/parameters';
+import type {ResendValidateCodeReasonParams} from '@libs/API/parameters/ResendValidateCodeParams';
 import type SignInUserParams from '@libs/API/parameters/SignInUserParams';
 import {READ_COMMANDS, SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import type {Server} from '@libs/ApiUtils';
@@ -735,7 +735,7 @@ function getLinkRouteIfAuthenticated(route: Route | undefined, session: OnyxEntr
 /**
  * Request a new validateCode for user to sign in via passwordless flow
  */
-function resendValidateCode(reasonParams: ResendValidateCodeParams, login: string | undefined) {
+function resendValidateCode(reasonParams: ResendValidateCodeReasonParams, login: string | undefined) {
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.ACCOUNT>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
@@ -757,7 +757,7 @@ function resendValidateCode(reasonParams: ResendValidateCodeParams, login: strin
     ];
 
     Device.getDeviceInfoWithID().then((deviceInfo) => {
-        const params: RequestNewValidateCodeParams = {email: login, deviceInfo, ...reasonParams};
+        const params: RequestNewValidateCodeParams = {...reasonParams, email: login, deviceInfo};
         API.write(WRITE_COMMANDS.REQUEST_NEW_VALIDATE_CODE, params, {optimisticData, finallyData});
     });
 }

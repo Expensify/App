@@ -42,6 +42,7 @@ jest.mock('@react-navigation/native', () => {
     return {
         ...actualNav,
         useIsFocused: () => true,
+        useFocusEffect: jest.fn(),
         usePreventRemove: jest.fn(),
     };
 });

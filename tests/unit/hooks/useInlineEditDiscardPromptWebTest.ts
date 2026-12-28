@@ -1,8 +1,7 @@
 import {renderHook} from '@testing-library/react-native';
 
-import type UseInlineEditDiscardPrompt from '@components/ReportActionItem/MoneyRequestViewFields/useInlineEditDiscardPrompt/types';
-
 import useDiscardChangesConfirmation from '@hooks/useDiscardChangesConfirmation';
+import type UseInlineEditDiscardPrompt from '@hooks/useInlineEditDiscardPrompt/types';
 
 jest.mock('@hooks/useDiscardChangesConfirmation', () => ({
     __esModule: true,
@@ -10,9 +9,7 @@ jest.mock('@hooks/useDiscardChangesConfirmation', () => ({
 }));
 
 // Jest resolves the native file by default, so the web one is loaded by its full name.
-const useInlineEditDiscardPrompt = jest.requireActual<{default: UseInlineEditDiscardPrompt}>(
-    '@components/ReportActionItem/MoneyRequestViewFields/useInlineEditDiscardPrompt/index.ts',
-).default;
+const useInlineEditDiscardPrompt = jest.requireActual<{default: UseInlineEditDiscardPrompt}>('@hooks/useInlineEditDiscardPrompt/index.ts').default;
 
 describe('useInlineEditDiscardPrompt on web', () => {
     it('asks nothing and lets every blur save, even with an unsaved edit', () => {

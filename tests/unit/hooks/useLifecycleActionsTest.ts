@@ -102,8 +102,8 @@ describe('useLifecycleActions', () => {
             useLifecycleActions({
                 reportID: REPORT_ID,
                 startApprovedAnimation,
-                startAnimation: jest.fn(),
-                startSubmittingAnimation: jest.fn(),
+                startPaidAnimation: jest.fn(),
+                startSubmittedAnimation: jest.fn(),
                 onHoldMenuOpen: jest.fn(),
             }),
         );
@@ -116,7 +116,8 @@ describe('useLifecycleActions', () => {
         expect(approveMoneyRequest).toHaveBeenCalledTimes(1);
 
         const onApproved = jest.mocked(approveMoneyRequest).mock.calls.at(0)?.at(0)?.onApproved;
-        onApproved?.();
+        expect(startApprovedAnimation).not.toHaveBeenCalled();
+        onApproved?.({reportActionID: 'attempt', requiresServerValidation: false});
         return startApprovedAnimation;
     }
 
@@ -125,8 +126,8 @@ describe('useLifecycleActions', () => {
         // When the user approves it from the More menu
         const startApprovedAnimation = await approveReport(CONST.REPORT.TYPE.EXPENSE);
 
-        // Then the header plays the approved animation, which AnimatedSettlementButton ends
-        expect(startApprovedAnimation).toHaveBeenCalled();
+        // Then feedback starts exactly once after workflow guards pass
+        expect(startApprovedAnimation).toHaveBeenCalledTimes(1);
     });
 
     it.each([
@@ -152,8 +153,8 @@ describe('useLifecycleActions', () => {
             useLifecycleActions({
                 reportID: REPORT_ID,
                 startApprovedAnimation: jest.fn(),
-                startAnimation: jest.fn(),
-                startSubmittingAnimation: jest.fn(),
+                startPaidAnimation: jest.fn(),
+                startSubmittedAnimation: jest.fn(),
                 onHoldMenuOpen: jest.fn(),
             }),
         );
@@ -169,14 +170,14 @@ describe('useLifecycleActions', () => {
         expect(getRecordedDelegateAccountID()).toBe(STORED_DELEGATE_ACCOUNT_ID);
     });
 
-    it('does not start the approved animation for a bill', async () => {
+    it('starts header-owned approval feedback for a bill without Pay support', async () => {
         // Given a bill waiting on the current user's approval
         // When the user approves it from the More menu
         const startApprovedAnimation = await approveReport(CONST.REPORT.TYPE.BILL);
 
-        // Then no animation starts, because bills don't show Pay and nothing would end the animation
+        // Then the header owns dismissal even though there is no Pay button
         expect(jest.mocked(approveMoneyRequest)).toHaveBeenCalled();
-        expect(startApprovedAnimation).not.toHaveBeenCalled();
+        expect(startApprovedAnimation).toHaveBeenCalledTimes(1);
     });
 
     it.each([
@@ -196,8 +197,8 @@ describe('useLifecycleActions', () => {
             useLifecycleActions({
                 reportID: REPORT_ID,
                 startApprovedAnimation: jest.fn(),
-                startAnimation: jest.fn(),
-                startSubmittingAnimation: jest.fn(),
+                startPaidAnimation: jest.fn(),
+                startSubmittedAnimation: jest.fn(),
                 onHoldMenuOpen: jest.fn(),
             }),
         );
@@ -243,8 +244,8 @@ describe('useLifecycleActions', () => {
             useLifecycleActions({
                 reportID: REPORT_ID,
                 startApprovedAnimation: jest.fn(),
-                startAnimation: jest.fn(),
-                startSubmittingAnimation: jest.fn(),
+                startPaidAnimation: jest.fn(),
+                startSubmittedAnimation: jest.fn(),
                 onHoldMenuOpen: jest.fn(),
             }),
         );
@@ -295,8 +296,8 @@ describe('useLifecycleActions', () => {
             useLifecycleActions({
                 reportID: REPORT_ID,
                 startApprovedAnimation: jest.fn(),
-                startAnimation: jest.fn(),
-                startSubmittingAnimation: jest.fn(),
+                startPaidAnimation: jest.fn(),
+                startSubmittedAnimation: jest.fn(),
                 onHoldMenuOpen: jest.fn(),
             }),
         );
@@ -328,8 +329,8 @@ describe('useLifecycleActions', () => {
             useLifecycleActions({
                 reportID: REPORT_ID,
                 startApprovedAnimation: jest.fn(),
-                startAnimation: jest.fn(),
-                startSubmittingAnimation: jest.fn(),
+                startPaidAnimation: jest.fn(),
+                startSubmittedAnimation: jest.fn(),
                 onHoldMenuOpen: jest.fn(),
             }),
         );
@@ -366,8 +367,8 @@ describe('useLifecycleActions', () => {
             useLifecycleActions({
                 reportID: REPORT_ID,
                 startApprovedAnimation: jest.fn(),
-                startAnimation: jest.fn(),
-                startSubmittingAnimation: jest.fn(),
+                startPaidAnimation: jest.fn(),
+                startSubmittedAnimation: jest.fn(),
                 onHoldMenuOpen: jest.fn(),
             }),
         );

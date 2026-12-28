@@ -13,6 +13,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import Navigation from '@libs/Navigation/Navigation';
 import {isPolicyAdmin as isPolicyAdminUtil} from '@libs/PolicyUtils';
+import {isThread as isThreadUtil} from '@libs/ReportTypeAndStatus';
 import {
     getIcons,
     getParticipantsList,
@@ -20,7 +21,6 @@ import {
     isChatThread as isChatThreadUtil,
     isGroupChat as isGroupChatUtil,
     isPolicyExpenseChat as isPolicyExpenseChatUtil,
-    isThread as isThreadUtil,
     isUserCreatedPolicyRoom as isUserCreatedPolicyRoomUtil,
 } from '@libs/ReportUtils';
 import {getAccountIDFromAvatarID} from '@libs/UserAvatarUtils';
