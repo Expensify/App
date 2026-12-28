@@ -45,6 +45,7 @@ describe('no-modal-boolean-props', () => {
 
             // The caller opens and closes the modal with it.
             'type FooProps = {isVisible: boolean};',
+            'type FooProps = {isVisible?: boolean | undefined};',
             // The value can be turned off.
             'type FooProps = {iconFill?: string | false};',
             // Functions and data that contain a boolean.
@@ -53,6 +54,7 @@ describe('no-modal-boolean-props', () => {
             'type FooProps = {items: Array<{isSelected: boolean}>; option: {isLoading: boolean}};',
             'type FooProps = {title: string} & WithResult<{isLoading: boolean}>;',
             'type FooProps = PropsWithChildren<{option: {isLoading: boolean}}>;',
+            'type FooProps = Partial<{option: {isLoading: boolean}}>;',
             'type ItemsProps = Record<string, {isSelected: boolean}>;',
             // Types that are not props.
             'type OnToggle = (state: {isOpen: boolean}) => void;',
@@ -64,11 +66,19 @@ describe('no-modal-boolean-props', () => {
             // Then the prop is reported, because it doubles the variants of the modal
             {code: 'type FooProps = {shouldShowIcon: boolean};', errors},
             {code: 'type FooProps = {shouldShowIcon?: boolean | undefined};', errors},
+            {code: 'type FooProps = {shouldShowIcon: boolean | null};', errors},
             {code: 'type FooProps = {shouldShowIcon?: true};', errors},
+            {code: 'type FooProps = {shouldShowIcon?: false};', errors},
+            {code: 'type FooProps = {shouldShowIcon?: true | null | undefined};', errors},
+            {code: "type FooProps = {'shouldShowIcon': boolean};", errors},
             {code: 'type FooProps = ViewProps & {shouldShowIcon?: boolean};', errors},
             {code: 'type FooProps = {title: string} | {shouldShowIcon: boolean};', errors},
             {code: 'type FooProps = PropsWithChildren<{shouldShowIcon: boolean}>;', errors},
             {code: 'type FooProps = ViewProps & React.PropsWithChildren<{title: string} & {shouldShowIcon?: boolean}>;', errors},
+            {code: 'type FooProps = ViewProps & Partial<{shouldShowIcon: boolean}>;', errors},
+            {code: 'type FooProps = Readonly<PropsWithChildren<{shouldShowIcon: boolean}>>;', errors},
+            {code: 'type FooProps = Required<{shouldShowIcon?: boolean}>;', errors},
+            {code: "type FooProps = Omit<ViewProps & {shouldShowIcon: boolean}, 'style'>;", errors},
         ],
     });
 });

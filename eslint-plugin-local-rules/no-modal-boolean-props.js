@@ -3,7 +3,8 @@ const name = 'no-modal-boolean-props';
 const meta = {
     type: 'problem',
     docs: {
-        description: 'Disallow boolean props on modals. Each one doubles the variants a modal has to support, and composition covers the same needs.',
+        description:
+            'Disallow new boolean props in the `*Props` types of modals, except `isVisible`. Each one doubles the variants a modal has to support, and composition covers the same needs.',
         recommended: 'error',
     },
     schema: [],
@@ -19,6 +20,9 @@ const ALLOWED_PROPS = new Set(['isVisible']);
 // `A & {...}` and `A | {...}` still describe the props themselves.
 const PROPS_TYPE_PARTS = new Set(['TSTypeLiteral', 'TSIntersectionType', 'TSUnionType']);
 
+// The props inside these types are still props of the component.
+const PROPS_WRAPPERS = new Set(['PropsWithChildren', 'Partial', 'Readonly', 'Required', 'Omit']);
+
 function isBooleanLiteral(type) {
     return type.type === 'TSLiteralType' && typeof type.literal.value === 'boolean';
 }
@@ -32,18 +36,18 @@ function isBooleanType(type) {
     return type.type === 'TSBooleanKeyword' || isBooleanLiteral(type);
 }
 
-/** Whether the node is `PropsWithChildren<...>`, or the type arguments inside it. */
-function isPropsWithChildren(node) {
+/** Whether the node is a wrapper like `Partial<...>`, or the type arguments inside it. */
+function isPropsWrapper(node) {
     const typeReference = node.type === 'TSTypeParameterInstantiation' ? node.parent : node;
     // `React.PropsWithChildren` has the name on its right side.
     const typeName = typeReference.typeName?.right ?? typeReference.typeName;
-    return typeName?.name === 'PropsWithChildren';
+    return PROPS_WRAPPERS.has(typeName?.name);
 }
 
 /** Whether the property is declared directly in a `*Props` type, and not in an object or a function inside one. */
 function isProp(property) {
     let node = property.parent;
-    while (PROPS_TYPE_PARTS.has(node.type) || isPropsWithChildren(node)) {
+    while (PROPS_TYPE_PARTS.has(node.type) || isPropsWrapper(node)) {
         node = node.parent;
     }
     return node.type === 'TSTypeAliasDeclaration' && node.id.name.endsWith('Props');
