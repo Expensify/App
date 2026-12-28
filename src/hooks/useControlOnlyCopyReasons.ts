@@ -2,6 +2,7 @@ import type {Part} from '@libs/actions/Policy/CopyPolicySettings';
 import {buildCopyPolicySettingsCategories, buildCopyPolicySettingsTagLists} from '@libs/buildCopyPolicySettingsSource';
 import type {ControlOnlyCopyReason} from '@libs/CopyPolicySettingsControlRules';
 import {getCollectTarget, getControlOnlyCopyReasons} from '@libs/CopyPolicySettingsControlRules';
+import {isCollectPolicy} from '@libs/PolicyUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -10,17 +11,20 @@ import type {Policy} from '@src/types/onyx';
 import useOnyxState from './useOnyxState';
 import {usePersonalDetail} from './usePersonalDetails';
 
-/** The Control-only settings the source workspace uses within the selected parts. Categories and tags come from the data the copy flow loads for the source. */
-function useControlOnlyCopyReasons(sourcePolicy: Policy | undefined, parts: readonly Part[], targetPolicies: ReadonlyArray<Policy | undefined>): ControlOnlyCopyReason[] {
+/** The Control-only settings the source uses within the selected parts, for the Collect targets among the given target workspaces. Categories and tags come from the data the copy flow loads for the source. */
+function useControlOnlyCopyReasons(sourcePolicy: Policy | undefined, parts: readonly Part[], targetPolicyIDs: readonly string[] | undefined): ControlOnlyCopyReason[] {
     const sourceCurrency = sourcePolicy?.outputCurrency || CONST.CURRENCY.USD;
     const isCurrencyCopied = parts.includes('currency');
     const [ruleBotEmail] = usePersonalDetail(sourcePolicy?.ruleBotAccountID, (personalDetail) => personalDetail?.login);
-    const collectTargets = targetPolicies.flatMap((policy) => (policy && policy.type !== CONST.POLICY.TYPE.CORPORATE ? [getCollectTarget(policy, sourceCurrency, isCurrencyCopied)] : []));
     return useOnyxState((state) => {
         // Only a Control source is checked, so a Collect source skips reading and copying its categories and tags.
         if (sourcePolicy?.type !== CONST.POLICY.TYPE.CORPORATE) {
             return [];
         }
+        const collectTargets = (targetPolicyIDs ?? []).flatMap((policyID) => {
+            const targetPolicy = state[`${ONYXKEYS.COLLECTION.POLICY}${policyID}`];
+            return isCollectPolicy(targetPolicy) && targetPolicy ? [getCollectTarget(targetPolicy, sourceCurrency, isCurrencyCopied)] : [];
+        });
         return getControlOnlyCopyReasons(
             {
                 policy: sourcePolicy,

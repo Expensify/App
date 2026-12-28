@@ -10,8 +10,8 @@ import type {Policy, PolicyCategories, PolicyTagLists} from '@src/types/onyx';
 
 import createRandomPolicy from '../utils/collections/policies';
 
-const usdTarget = {policyID: 'usd-target', currency: CONST.CURRENCY.USD, ownerEmail: 'target-owner@test.com', isSubmit: false};
-const gbpTarget = {policyID: 'gbp-target', currency: 'GBP', ownerEmail: 'target-owner@test.com', isSubmit: false};
+const usdTarget = {policyID: 'usd-target', currency: CONST.CURRENCY.USD, ownerEmail: 'target-owner@test.com'};
+const gbpTarget = {policyID: 'gbp-target', currency: 'GBP', ownerEmail: 'target-owner@test.com'};
 
 const ALL_PARTS: Part[] = ['members', 'workflows', 'rules', 'categories', 'tags', 'taxes', 'accounting'];
 
@@ -162,10 +162,6 @@ describe('getControlOnlyCopyReasons', () => {
         [
             'renamed tax codes while tax tracking is off',
             makeSource({tax: {trackingEnabled: false}, taxRates: {taxes: {NEW: {name: 'Rate', value: '5%', code: 'NEW', previousTaxCodes: ['OLD']}}}}),
-        ],
-        [
-            'a custom role copied to a Submit workspace, which turns every role into Editor',
-            {...makeSource({employeeList: {'a@test.com': {role: CONST.POLICY.ROLE.AUDITOR}}}), collectTargets: [{...usdTarget, isSubmit: true}]},
         ],
         [
             'a tax whose scalar previous code is its own code',

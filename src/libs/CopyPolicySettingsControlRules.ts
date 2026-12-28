@@ -37,9 +37,6 @@ type CollectTarget = {
 
     /** The copy drops the source RuleBot or swaps in the target's, so its role reaches only a target that uses the same RuleBot. */
     ruleBotAccountID?: number;
-
-    /** A Submit workspace turns every member role into Editor, so no custom role reaches it. */
-    isSubmit: boolean;
 };
 
 type ControlRuleSource = {
@@ -52,16 +49,26 @@ type ControlRuleSource = {
     ruleBotEmail?: string;
 };
 
-type ControlCopyRule = {
+type ControlCopyRuleBase = {
     part: Part;
     reason: string;
     labelKey: TranslationPaths;
     isFeatureEnabled: (policy: Policy) => boolean;
-    isUsed: (source: ControlRuleSource) => boolean;
-
-    /** Set when the setting reaches some targets and not others. It returns the targets the setting reaches, in one pass over the source. */
-    getReachedTargets?: (source: ControlRuleSource) => readonly CollectTarget[];
 };
+
+/** A setting the source either uses or doesn't, for every Collect target alike. */
+type SourceWideRule = ControlCopyRuleBase & {
+    isUsed: (source: ControlRuleSource) => boolean;
+    getReachedTargets?: never;
+};
+
+/** A setting that reaches some Collect targets and not others. It returns the targets it reaches, in one pass over the source. */
+type PerTargetRule = ControlCopyRuleBase & {
+    getReachedTargets: (source: ControlRuleSource) => readonly CollectTarget[];
+    isUsed?: never;
+};
+
+type ControlCopyRule = SourceWideRule | PerTargetRule;
 
 const CORPORATE_ONLY_ROLES = new Set<string>([
     CONST.POLICY.ROLE.AUDITOR,
@@ -210,7 +217,6 @@ function getCollectTarget(target: Policy, sourceCurrency: string, isCurrencyCopi
         currency: isCurrencyCopied && !hasLinkedWithdrawalAccount(target) ? sourceCurrency : targetCurrency,
         ownerEmail: target.owner ?? '',
         ruleBotAccountID: target.ruleBotAccountID,
-        isSubmit: target.type === CONST.POLICY.TYPE.SUBMIT,
     };
 }
 
@@ -225,18 +231,11 @@ function getCustomRoleTargets({policy, collectTargets, ruleBotEmail}: ControlRul
     const sourceRuleBotEmail = ruleBotEmail?.toLowerCase();
     const memberEmails = new Set(customRoleEmails.filter((email) => email !== sourceRuleBotEmail));
     const isRuleBotHoldingRole = sourceRuleBotEmail !== undefined && customRoleEmails.includes(sourceRuleBotEmail);
-    return collectTargets.filter(({ownerEmail, ruleBotAccountID, isSubmit}) => {
-        if (isSubmit) {
-            return false;
-        }
+    return collectTargets.filter(({ownerEmail, ruleBotAccountID}) => {
         const owner = ownerEmail.toLowerCase();
         const memberRolesReachingTarget = memberEmails.size - (memberEmails.has(owner) ? 1 : 0);
         return memberRolesReachingTarget > 0 || (isRuleBotHoldingRole && ruleBotAccountID === policy.ruleBotAccountID && sourceRuleBotEmail !== owner);
     });
-}
-
-function hasCustomRoles(source: ControlRuleSource): boolean {
-    return getCustomRoleTargets(source).length > 0;
 }
 
 function hasAdvancedApproval({policy}: ControlRuleSource): boolean {
@@ -258,10 +257,6 @@ function getAutoPayTargets({policy, collectTargets}: ControlRuleSource): readonl
     }
     const sourceCurrency = policy.outputCurrency || CONST.CURRENCY.USD;
     return collectTargets.filter(({currency}) => currency === sourceCurrency);
-}
-
-function hasAutoPay(source: ControlRuleSource): boolean {
-    return getAutoPayTargets(source).length > 0;
 }
 
 function hasCategoryCodes({policy, categories}: ControlRuleSource): boolean {
@@ -337,7 +332,6 @@ const CONTROL_COPY_RULES: readonly ControlCopyRule[] = [
         reason: 'members.customRoles',
         labelKey: 'workspace.copyPolicySettings.upgrade.controlOnlySettings.customRoles',
         isFeatureEnabled: isAlwaysEnabled,
-        isUsed: hasCustomRoles,
         getReachedTargets: getCustomRoleTargets,
     },
     {
@@ -359,7 +353,6 @@ const CONTROL_COPY_RULES: readonly ControlCopyRule[] = [
         reason: 'workflows.autoPay',
         labelKey: 'workspace.copyPolicySettings.upgrade.controlOnlySettings.autoPay',
         isFeatureEnabled: isAlwaysEnabled,
-        isUsed: hasAutoPay,
         getReachedTargets: getAutoPayTargets,
     },
     {
@@ -400,18 +393,22 @@ const CONTROL_COPY_RULES: readonly ControlCopyRule[] = [
     },
 ];
 
+function getReachedPolicyIDs(rule: ControlCopyRule, source: ControlRuleSource): string[] {
+    if (rule.getReachedTargets) {
+        return rule.getReachedTargets(source).map(({policyID}) => policyID);
+    }
+    return rule.isUsed(source) ? source.collectTargets.map(({policyID}) => policyID) : [];
+}
+
 /** The Control-only settings the source uses for the selected parts. Empty when the source can be copied to a Collect workspace as is. */
 function getControlOnlyCopyReasons(source: ControlRuleSource | undefined, parts: readonly Part[]): ControlOnlyCopyReason[] {
     if (source?.policy.type !== CONST.POLICY.TYPE.CORPORATE) {
         return [];
     }
     return CONTROL_COPY_RULES.filter((rule) => parts.includes(rule.part) && rule.isFeatureEnabled(source.policy)).flatMap((rule) => {
-        const {part, reason, labelKey, getReachedTargets, isUsed} = rule;
-        if (getReachedTargets) {
-            const policyIDs = getReachedTargets(source).map(({policyID}) => policyID);
-            return policyIDs.length > 0 ? [{part, reason, labelKey, policyIDs}] : [];
-        }
-        return isUsed(source) ? [{part, reason, labelKey, policyIDs: source.collectTargets.map(({policyID}) => policyID)}] : [];
+        const {part, reason, labelKey} = rule;
+        const policyIDs = getReachedPolicyIDs(rule, source);
+        return policyIDs.length > 0 ? [{part, reason, labelKey, policyIDs}] : [];
     });
 }
 
