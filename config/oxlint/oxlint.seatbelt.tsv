@@ -41,9 +41,9 @@
 "../../src/components/Charts/hooks/useChartLabelMeasurements.ts"	"rulesdir/no-raw-typography"	1
 "../../src/components/ColumnsSettingsList.tsx"	"no-restricted-imports"	1
 "../../src/components/Composer/implementation/index.web.tsx"	"react-hooks/set-state-in-effect"	2
-"../../src/components/ConfirmContent.tsx"	"rulesdir/no-modal-boolean-props"	14
+"../../src/components/ConfirmContent.tsx"	"rulesdir/no-modal-boolean-props"	11
 "../../src/components/ConfirmModal.tsx"	"@typescript-eslint/no-deprecated/ConfirmModal"	1
-"../../src/components/ConfirmModal.tsx"	"rulesdir/no-modal-boolean-props"	18
+"../../src/components/ConfirmModal.tsx"	"rulesdir/no-modal-boolean-props"	15
 "../../src/components/ConnectionLayout.tsx"	"no-restricted-imports"	1
 "../../src/components/ConnectToMergeFlow/index.ios.tsx"	"no-restricted-imports"	1
 "../../src/components/ConnectToMergeFlow/index.native.tsx"	"no-restricted-imports"	1
@@ -115,8 +115,8 @@
 "../../src/components/Modal/Global/WiseQuoteConfirmModalWrapper.tsx"	"rulesdir/no-modal-boolean-props"	1
 "../../src/components/Modal/ModalVerticalBar/types.ts"	"rulesdir/no-modal-boolean-props"	1
 "../../src/components/Modal/ReanimatedModal/Container/index.web.tsx"	"react-hooks/refs"	1
-"../../src/components/Modal/ReanimatedModal/types.ts"	"rulesdir/no-modal-boolean-props"	13
-"../../src/components/Modal/types.ts"	"rulesdir/no-modal-boolean-props"	20
+"../../src/components/Modal/ReanimatedModal/types.ts"	"rulesdir/no-modal-boolean-props"	7
+"../../src/components/Modal/types.ts"	"rulesdir/no-modal-boolean-props"	14
 "../../src/components/MoneyReportHeader.tsx"	"no-restricted-imports"	1
 "../../src/components/MoneyReportHeaderActions/MoneyReportHeaderSelectionDropdown.tsx"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../src/components/MoneyRequestAmountInput.tsx"	"@typescript-eslint/no-deprecated/CONST.TEXT_INPUT_SYMBOL_POSITION.PREFIX"	1
