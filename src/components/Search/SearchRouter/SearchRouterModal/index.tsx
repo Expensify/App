@@ -51,7 +51,6 @@ function SearchRouterModal() {
             // The popover is centered by spanning the anchor box across the whole window, so it stays centered on the
             // viewport whatever is behind it — the Side Panel included, which it renders above.
             popoverAnchorPosition={shouldUseNarrowLayout ? {right: 6, top: 6} : {left: 0, right: 0, top: getSearchRouterPopoverLayout(windowHeight).topOffset}}
-            fullscreen
             swipeDirection={shouldUseNarrowLayout ? CONST.SWIPE_DIRECTION.RIGHT : undefined}
             onClose={closeSearchRouter}
             onModalHide={handleModalHide}
