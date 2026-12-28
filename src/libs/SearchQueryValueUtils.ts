@@ -1,4 +1,4 @@
-/** Writes values into search query syntax, escaped and quoted so the search parser reads them back unchanged. */
+/** Writes values into search query syntax, escaped and quoted so the search parser reads them back unchanged, and builds the search box text from a parsed query. */
 import type {SearchQueryJSON} from '@components/Search/types';
 
 import CONST from '@src/CONST';
