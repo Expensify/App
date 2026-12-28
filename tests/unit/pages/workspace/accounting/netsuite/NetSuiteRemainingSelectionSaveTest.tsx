@@ -1,6 +1,6 @@
 import {render, screen} from '@testing-library/react-native';
 
-import {actions, getScreen, open, select, save, verifyPages} from './SelectionSaveTestUtils';
+import {actions, getScreen, open, select, save, verifyPages} from '../../../../../utils/NetSuiteSelectionSaveTestUtils';
 
 describe('NetSuite remaining settings Save', () => {
     beforeEach(() => jest.clearAllMocks());
