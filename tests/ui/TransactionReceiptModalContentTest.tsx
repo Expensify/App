@@ -66,7 +66,8 @@ jest.mock('@hooks/useAllTransactions', () => ({__esModule: true, default: jest.f
 jest.mock('@hooks/useOnyx', () => ({__esModule: true, default: jest.requireActual<{useOnyx: typeof useOnyx}>('react-native-onyx').useOnyx}));
 jest.mock('@hooks/usePolicy', () => ({__esModule: true, default: () => undefined}));
 jest.mock('@hooks/useRestartOnOdometerImagesFailure', () => ({__esModule: true, default: jest.fn()}));
-jest.mock('@hooks/useConfirmModal', () => ({__esModule: true, default: () => ({showConfirmModal: jest.fn()})}));
+const mockShowConfirmModal = jest.fn();
+jest.mock('@hooks/useConfirmModal', () => ({__esModule: true, default: () => ({showConfirmModal: (options: unknown): unknown => mockShowConfirmModal(options)})}));
 jest.mock('@hooks/useNetwork', () => ({__esModule: true, default: () => ({isOffline: false})}));
 jest.mock('@hooks/useLocalize', () => ({__esModule: true, default: () => ({translate: (key: string) => key})}));
 jest.mock('@hooks/useLazyAsset', () => ({useMemoizedLazyExpensifyIcons: () => ({})}));
@@ -206,14 +207,15 @@ describe('TransactionReceiptModalContent', () => {
         expect(jest.mocked(replaceReceipt).mock.calls.at(0)?.[0].file?.size).toBe(maxSize);
         await waitFor(() => expect(screen.queryByText('common.save')).toBeNull());
         expect(screen.getByText('receipt.crop')).toBeOnTheScreen();
+        expect(mockShowConfirmModal).not.toHaveBeenCalled();
     });
 
     it.each([
-        {edit: 'rotate', size: 0},
-        {edit: 'crop', size: 0},
-        {edit: 'rotate', size: CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE + 1},
-        {edit: 'crop', size: CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE + 1},
-    ])('preserves the previous receipt and resets $edit state for rejected size $size', async ({edit, size}) => {
+        {edit: 'rotate', size: 0, reason: 'missingSize'},
+        {edit: 'crop', size: 0, reason: 'missingSize'},
+        {edit: 'rotate', size: CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE + 1, reason: 'exceedsMaxSize'},
+        {edit: 'crop', size: CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE + 1, reason: 'exceedsMaxSize'},
+    ])('preserves the previous receipt and resets $edit state for rejected size $size', async ({edit, size, reason}) => {
         // Given an edit cannot prove that its output fits, even after bounded retries
         const logAlertSpy = jest.spyOn(Log, 'alert');
         jest.mocked(cropOrRotateImage).mockResolvedValue({uri: manipulatedUri, width: 4000, height: 3000, size, name: receiptName, type: CONST.IMAGE_FILE_FORMAT.JPEG});
@@ -228,13 +230,21 @@ describe('TransactionReceiptModalContent', () => {
             fireEvent.press(screen.getByText('common.rotate'));
         }
 
-        // Then no adoption or replacement occurs and the busy/editor state is cleared
-        await waitFor(() => expect(logAlertSpy).toHaveBeenCalledWith(`[Receipt] ${edit}Failed`, expect.anything()));
+        // Then no adoption or replacement occurs and the log says why, so size failures can be told apart from native ones
+        await waitFor(() => expect(logAlertSpy).toHaveBeenCalledWith(`[Receipt] ${edit}Failed`, expect.objectContaining({reason})));
+        // Then the user is told once that the edit failed, since the receipt looks the same as before
+        expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
+        expect(mockShowConfirmModal).toHaveBeenCalledWith(expect.objectContaining({prompt: 'attachmentPicker.errorWhileConvertingImage', shouldShowCancelButton: false}));
         expect(ReceiptStorage.adopt).not.toHaveBeenCalled();
         expect(replaceReceipt).not.toHaveBeenCalled();
         expect(receiptTransaction.receipt?.source).toBe(originalUri);
-        expect(screen.queryByText('common.save')).toBeNull();
-        expect(screen.getByRole('button', {name: 'common.rotate'})).not.toBeDisabled();
+        if (edit === 'crop') {
+            // Then the editor stays open and usable, so the failed crop doesn't look saved and can be tried again
+            await waitFor(() => expect(screen.getByRole('button', {name: 'common.save'})).not.toBeDisabled());
+            expect(screen.getByText('common.cancel')).not.toBeDisabled();
+        } else {
+            expect(screen.getByRole('button', {name: 'common.rotate'})).not.toBeDisabled();
+        }
         expect(discardImage).toHaveBeenCalled();
         logAlertSpy.mockRestore();
     });

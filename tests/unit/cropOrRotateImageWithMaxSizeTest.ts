@@ -76,7 +76,7 @@ describe('cropOrRotateImageWithMaxSize', () => {
         const result = cropOrRotateImageWithMaxSize(inputUri, rotate, options, maxSize);
 
         // Then it fails before adoption rather than treating an unknown size as zero
-        await expect(result).rejects.toThrow('Cannot determine edited receipt size');
+        await expect(result).rejects.toMatchObject({message: 'Cannot determine edited receipt size', reason: 'missingSize'});
         expect(discardImage).toHaveBeenCalledWith(image.uri);
         expect(cropOrRotateImage).toHaveBeenCalledTimes(1);
     });
@@ -89,7 +89,7 @@ describe('cropOrRotateImageWithMaxSize', () => {
         const result = cropOrRotateImageWithMaxSize(inputUri, crop, options, maxSize);
 
         // Then the caller cannot adopt an oversized file and each temporary output is released
-        await expect(result).rejects.toThrow('Edited receipt exceeds upload limit');
+        await expect(result).rejects.toMatchObject({message: 'Edited receipt exceeds upload limit', reason: 'exceedsMaxSize'});
         expect(cropOrRotateImage).toHaveBeenCalledTimes(5);
         expect(discardImage).toHaveBeenCalledTimes(5);
     });
@@ -102,7 +102,7 @@ describe('cropOrRotateImageWithMaxSize', () => {
         const result = cropOrRotateImageWithMaxSize(inputUri, rotate, options, maxSize);
 
         // Then it rejects without deleting the previous receipt or retrying an impossible edit
-        await expect(result).rejects.toThrow('Edited receipt exceeds upload limit');
+        await expect(result).rejects.toMatchObject({message: 'Edited receipt exceeds upload limit', reason: 'exceedsMaxSize'});
         expect(discardImage).not.toHaveBeenCalled();
         expect(cropOrRotateImage).toHaveBeenCalledTimes(1);
     });
@@ -117,7 +117,7 @@ describe('cropOrRotateImageWithMaxSize', () => {
         const result = cropOrRotateImageWithMaxSize(inputUri, rotate, options, maxSize);
 
         // Then the unedited original is not returned as the edit, the rejected output is released and the input is kept
-        await expect(result).rejects.toThrow('Edited receipt could not be resized');
+        await expect(result).rejects.toMatchObject({message: 'Edited receipt could not be resized', reason: 'resizeFailed'});
         expect(cropOrRotateImage).toHaveBeenCalledTimes(2);
         expect(discardImage).toHaveBeenCalledTimes(1);
         expect(discardImage).toHaveBeenCalledWith('blob:first');
@@ -150,7 +150,7 @@ describe('cropOrRotateImageWithMaxSize', () => {
         const result = cropOrRotateImageWithMaxSize(inputUri, rotate, options, maxSize);
 
         // Then it stops instead of retrying with an invalid width, and the rejected candidate is released
-        await expect(result).rejects.toThrow('Cannot determine edited receipt dimensions');
+        await expect(result).rejects.toMatchObject({message: 'Cannot determine edited receipt dimensions', reason: 'missingSize'});
         expect(cropOrRotateImage).toHaveBeenCalledTimes(1);
         expect(discardImage).toHaveBeenCalledWith('blob:edited');
     });

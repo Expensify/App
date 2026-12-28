@@ -33,7 +33,8 @@ import {showOriginalReceipt} from '@libs/actions/ReceiptTranslation';
 import {openReport} from '@libs/actions/Report';
 import {isDelegateSession, isExpiredSession} from '@libs/actions/Session';
 import cropOrRotateImageWithMaxSize from '@libs/cropOrRotateImage/cropOrRotateImageWithMaxSize';
-import type {CustomRNImageManipulatorResult} from '@libs/cropOrRotateImage/types';
+import ImageEditError from '@libs/cropOrRotateImage/ImageEditError';
+import type {Action, CustomRNImageManipulatorResult} from '@libs/cropOrRotateImage/types';
 import fetchImage from '@libs/fetchImage';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import getPlatform from '@libs/getPlatform';
@@ -47,6 +48,7 @@ import {getReceiptPages, getThumbnailAndImageURIs} from '@libs/ReceiptUtils';
 import {resolveTransactionThreadReport, isTrackExpenseAction} from '@libs/ReportActionsUtils';
 import {canEditFieldOfMoneyRequest, isMoneyRequestReport, isTrackExpenseReport} from '@libs/ReportUtils';
 import {createReceiptImageLoadReporter} from '@libs/telemetry/ReceiptImageLoadLog';
+import type {ReceiptImageEditStep} from '@libs/telemetry/ReceiptObservability';
 import {logReceiptAdoptFailed, logReceiptImageEditFailed} from '@libs/telemetry/ReceiptObservability';
 import {
     getRequestType,
@@ -509,41 +511,40 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
             });
     };
 
+    /** Applies the edit and replaces the receipt. Resolves to false when the edit failed and the previous receipt was kept. */
+    const editReceiptImage = async (step: ReceiptImageEditStep, imageUri: string, editAction: Action): Promise<boolean> => {
+        const releaseImage = currentImage?.retain();
+        let isEdited = false;
+        try {
+            const editedImage = await cropOrRotateImageWithMaxSize(imageUri, [editAction], {compress: 1, name: fileName, type: fileType}, CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE);
+            // The edit is still applied so the flow behaves as before, but the receipt the user sees is unchanged
+            if ('isOriginalFallback' in editedImage && editedImage.isOriginalFallback) {
+                logReceiptImageEditFailed({step, reason: 'originalFallback'});
+            }
+            await applyDurableReceipt(editedImage.uri, editedImage.name ?? displayedReceiptFilename, editedImage, true);
+            isEdited = true;
+        } catch (error: unknown) {
+            logReceiptImageEditFailed({step, error, reason: error instanceof ImageEditError ? error.reason : undefined});
+            showConfirmModal({
+                title: translate('attachmentPicker.attachmentError'),
+                prompt: translate('attachmentPicker.errorWhileConvertingImage'),
+                confirmText: translate('common.close'),
+                shouldShowCancelButton: false,
+            });
+        }
+        // React Compiler does not support `finally`, so the cleanup runs after the try/catch instead.
+        releaseImage?.();
+        return isEdited;
+    };
+
     const rotateReceipt = async () => {
         if (!transaction?.transactionID || typeof sourceUri !== 'string' || !sourceUri || !isImage) {
             return;
         }
 
-        const releaseImage = currentImage?.retain();
         setIsRotating(true);
-        try {
-            const rotatedImage = await cropOrRotateImageWithMaxSize(
-                sourceUri,
-                [{rotate: -90}],
-                {
-                    compress: 1,
-                    name: fileName,
-                    type: fileType,
-                },
-                CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE,
-            );
-            const imageUriResult = rotatedImage && 'uri' in rotatedImage && rotatedImage.uri ? rotatedImage.uri : undefined;
-            if (!rotatedImage || !imageUriResult) {
-                logReceiptImageEditFailed({step: 'rotate'});
-            } else {
-                // The edit is still applied so the flow behaves as before, but the receipt the user sees is unchanged
-                if ('isOriginalFallback' in rotatedImage && rotatedImage.isOriginalFallback) {
-                    logReceiptImageEditFailed({step: 'rotate', reason: 'originalFallback'});
-                }
-
-                await applyDurableReceipt(imageUriResult, rotatedImage.name ?? displayedReceiptFilename, rotatedImage, true);
-            }
-        } catch (error: unknown) {
-            logReceiptImageEditFailed({step: 'rotate', error});
-        }
-        // React Compiler does not support `finally`, so the cleanup runs after the try/catch instead.
+        await editReceiptImage('rotate', sourceUri, {rotate: -90});
         setIsRotating(false);
-        releaseImage?.();
     };
 
     const shouldShowRotateAndCropReceiptButton =
@@ -574,47 +575,20 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
             return;
         }
 
-        const releaseImage = currentImage?.retain();
         setIsCropSaving(true);
-        try {
-            const croppedImage = await cropOrRotateImageWithMaxSize(
-                sourceUri,
-                [
-                    {
-                        crop: {
-                            originX: Math.max(0, Math.floor(cropRect.x)),
-                            originY: Math.max(0, Math.floor(cropRect.y)),
-                            width: Math.max(1, Math.floor(cropRect.width)),
-                            height: Math.max(1, Math.floor(cropRect.height)),
-                        },
-                    },
-                ],
-                {
-                    compress: 1,
-                    name: fileName,
-                    type: fileType,
-                },
-                CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE,
-            );
-            const imageUriResult = croppedImage && 'uri' in croppedImage && croppedImage.uri ? croppedImage.uri : undefined;
-            if (!croppedImage || !imageUriResult) {
-                logReceiptImageEditFailed({step: 'crop'});
-            } else {
-                // The edit is still applied so the flow behaves as before, but the receipt the user sees is unchanged
-                if ('isOriginalFallback' in croppedImage && croppedImage.isOriginalFallback) {
-                    logReceiptImageEditFailed({step: 'crop', reason: 'originalFallback'});
-                }
-
-                await applyDurableReceipt(imageUriResult, croppedImage.name ?? displayedReceiptFilename, croppedImage, true);
-                exitCropMode();
-            }
-        } catch (error: unknown) {
-            exitCropMode();
-            logReceiptImageEditFailed({step: 'crop', error});
-        }
-        // React Compiler does not support `finally`, so the cleanup runs after the try/catch instead.
+        const isCropped = await editReceiptImage('crop', sourceUri, {
+            crop: {
+                originX: Math.max(0, Math.floor(cropRect.x)),
+                originY: Math.max(0, Math.floor(cropRect.y)),
+                width: Math.max(1, Math.floor(cropRect.width)),
+                height: Math.max(1, Math.floor(cropRect.height)),
+            },
+        });
         setIsCropSaving(false);
-        releaseImage?.();
+        // A failed crop leaves the editor open, so it doesn't look saved and the selection isn't lost
+        if (isCropped) {
+            exitCropMode();
+        }
     };
 
     const getThreeDotsMenuItems: ThreeDotsMenuItemFactory = ({file, source: innerSource, isLocalSource}) => {
