@@ -120,8 +120,8 @@ To add a GL code or payroll code to a category:
 1. In the navigation tabs (on the left on web, at the bottom on mobile), select **Workspaces > [workspace name]**.
 2. Select **Categories**.
 3. Select a category to open it's detail panel.
-4. Input a number in the **GL Code** or **Payroll Code** field.
-5. Select **Save**.
+4. Enter a code in the **GL code** or **Payroll code** field.
+5. Select outside the field to save the change automatically.
 
 ![In the Workspace > Categories setting, the right-hand panel is open and the GL and Payroll code setting is highlighted.]({{site.url}}/assets/images/NewExpensify_ManageCategories_2.png){:width="100%"}
 
@@ -178,11 +178,10 @@ The **Description hint** setting appears on a category once **Rules** is enabled
 1. In the navigation tabs (on the left on web, at the bottom on mobile), select **Workspaces > [workspace name]**.
 2. Select **Categories**.
 3. Select a category to open its settings panel.
-4. Select **Description hint**.
-5. Enter the hint in the **Hint** field. Keep it short.
-6. Select **Save**.
+4. Enter the hint in the **Description hint** field. Keep it short.
+5. Select outside the field to save the change automatically.
 
-To remove the hint, clear the **Hint** field and select **Save**.
+To remove the hint, clear the **Description hint** field and select outside the field to save the change automatically.
 
 ---
 
