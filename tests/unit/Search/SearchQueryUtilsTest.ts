@@ -7071,6 +7071,21 @@ describe('SearchQueryUtils', () => {
             });
         });
 
+        it('keeps two report clauses that both have to match when the search box is submitted', () => {
+            // Given an expense search with a `report-id:` clause and a bare reference, which become two clauses that both have to match
+            const currentQueryJSON = buildSearchQueryJSON('type:expense report-id:R00321AGdhZN R00XfZH8CO33');
+
+            // When the search box is submitted empty, the text it shows
+            const result = currentQueryJSON ? buildSearchQueryJSON(getKeywordQueryWithCurrentSearchContext('', currentQueryJSON)) : undefined;
+
+            // Then both clauses stay, since the box would write them back as one clause matching either report, which changes the results
+            expect(currentQueryJSON && getSearchBoxReportReferences(currentQueryJSON)).toEqual([]);
+            expect(result?.flatFilters.filter((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.REPORT_ID)).toEqual([
+                {key: CONST.SEARCH.SYNTAX_FILTER_KEYS.REPORT_ID, filters: [{operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, value: 'R00321AGdhZN'}]},
+                {key: CONST.SEARCH.SYNTAX_FILTER_KEYS.REPORT_ID, filters: [{operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, value: 'R00XfZH8CO33'}]},
+            ]);
+        });
+
         it('searches a short report reference typed into the expense search box as a report filter', () => {
             // Given an expense search and a short report reference typed into the search box
             const currentQueryJSON = buildSearchQueryJSON('type:expense status:outstanding');

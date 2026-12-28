@@ -48,15 +48,20 @@ function isKeywordReadAsReportID(keyword: string, searchType: SearchQueryJSON['t
 /**
  * Returns the short report references the search box turned into a report filter. The box shows them and replaces them
  * when it is submitted, so editing or clearing the box changes the report filter too. The box writes back only a
- * report filter it could have made: positive short references with no keywords, since a reference typed next to
- * unquoted words stays a keyword. Any other report filter is left to the filter pills.
+ * report filter it could have made: one clause of positive short references with no keywords, since a reference typed
+ * next to unquoted words stays a keyword. Any other report filter is left to the filter pills.
  */
 function getSearchBoxReportReferences(queryJSON: Pick<SearchQueryJSON, 'type' | 'flatFilters'>): string[] {
     if (queryJSON.flatFilters.some((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.KEYWORD)) {
         return [];
     }
-    // Each reportID clause of a query is its own group, such as a `-reportID:` exclusion next to the references
-    const reportIDFilters = queryJSON.flatFilters.filter((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.REPORT_ID).flatMap((filter) => filter.filters);
+    // Each reportID clause of a query is its own group, and every clause has to match. The box writes its references
+    // back as one clause that matches any of them, so another clause, such as a `-reportID:` exclusion, stays a pill.
+    const reportIDGroups = queryJSON.flatFilters.filter((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.REPORT_ID);
+    if (reportIDGroups.length !== 1) {
+        return [];
+    }
+    const reportIDFilters = reportIDGroups.at(0)?.filters ?? [];
     const isOwnedBySearchBox = reportIDFilters.every(({operator, value}) => operator === CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO && isKeywordReadAsReportID(value.toString(), queryJSON.type));
     return isOwnedBySearchBox ? reportIDFilters.map(({value}) => value.toString()) : [];
 }
