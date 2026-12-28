@@ -3262,7 +3262,17 @@ describe('ReportActionItem', () => {
             expect(screen.getByText(/You haven't created any events/)).toBeOnTheScreen();
         });
 
-        it('IOU PAY with isWaitingOnBankAccount returns null', async () => {
+        it('IOU PAY on a report waiting on a bank account returns null', async () => {
+            // Given a report whose payment waits for the payee to add a bank account
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}testReport`, {
+                    // eslint-disable-next-line @typescript-eslint/naming-convention -- Auth stores this NVP under the key expensify_waitingOnEmployeeBankAccount
+                    expensify_waitingOnEmployeeBankAccount: {reimbursementID: '1'},
+                });
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // When its pay action renders
             const action = createReportAction(CONST.REPORT.ACTIONS.TYPE.IOU, {
                 type: CONST.IOU.REPORT_ACTION_TYPE.PAY,
                 paymentType: CONST.IOU.PAYMENT_TYPE.EXPENSIFY,
@@ -3274,7 +3284,7 @@ describe('ReportActionItem', () => {
                             <ReportActionItem
                                 reportsParentHierarchy={undefined}
                                 chatReport={undefined}
-                                report={{reportID: 'testReport', isWaitingOnBankAccount: true}}
+                                report={{reportID: 'testReport'}}
                                 transactionThreadReport={undefined}
                                 parentReportAction={undefined}
                                 action={action}
@@ -3288,7 +3298,7 @@ describe('ReportActionItem', () => {
             );
             await waitForBatchedUpdatesWithAct();
 
-            // Should return null - actor name should not appear
+            // Then the action renders nothing, so the actor name does not appear
             expect(screen.queryByText(actorEmail)).not.toBeOnTheScreen();
         });
     });

@@ -118,6 +118,16 @@ function selectFromPersonalDetails(selector: unknown, personalDetails: OnyxTypes
     // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
     return (selector as (personalDetailsList: OnyxTypes.PersonalDetailsList) => NonNullable<unknown> | undefined)(personalDetails);
 }
+
+// Returns what useOnyx yields for a report's name value pairs, running the selector a component passed when there is one
+function selectFromNameValuePairs(selector: unknown, reportNameValuePairs: OnyxTypes.ReportNameValuePairs) {
+    if (!selector) {
+        return reportNameValuePairs;
+    }
+    // jest erases the generic type info, so the selector needs a narrowing assertion back to its real signature.
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
+    return (selector as (nameValuePairs: OnyxTypes.ReportNameValuePairs) => NonNullable<unknown> | undefined)(reportNameValuePairs);
+}
 const mockUseResponsiveLayout = useResponsiveLayout as jest.MockedFunction<typeof useResponsiveLayout>;
 const mockUseTransactionsAndViolationsForReport = useTransactionsAndViolationsForReport as jest.MockedFunction<typeof useTransactionsAndViolationsForReport>;
 const mockUsePaginatedReportActions = usePaginatedReportActions as jest.MockedFunction<typeof usePaginatedReportActions>;
@@ -298,6 +308,13 @@ const mockReportActions: OnyxTypes.ReportAction[] = [
     },
 ];
 
+// The name value pairs of mockReport. Tests set them to simulate a report state stored there, such as a payment waiting on a bank account.
+let mockReportNameValuePairs: OnyxTypes.ReportNameValuePairs | undefined;
+const waitingOnBankAccountNameValuePairs: OnyxTypes.ReportNameValuePairs = {
+    // eslint-disable-next-line @typescript-eslint/naming-convention -- Auth stores this NVP under the key expensify_waitingOnEmployeeBankAccount
+    expensify_waitingOnEmployeeBankAccount: {reimbursementID: '1'},
+};
+
 const renderReportActionsList = (props: {reportID?: string} = {}) => {
     const reportID = props.reportID ?? mockReport.reportID;
     return render(<ReportActionsList reportID={reportID} />);
@@ -322,6 +339,9 @@ const getMockOnyxValue: Parameters<typeof mockUseOnyx.mockImplementation>[0] = (
     }
     if (key === `${ONYXKEYS.COLLECTION.REPORT}${mockReport.reportID}`) {
         return [mockReport, {status: 'loaded'}];
+    }
+    if (mockReportNameValuePairs && key === `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${mockReport.reportID}`) {
+        return [selectFromNameValuePairs(options?.selector, mockReportNameValuePairs), {status: 'loaded'}];
     }
     if (key.includes('report')) {
         return [undefined, {status: 'loaded'}];
@@ -581,8 +601,7 @@ describe('ReportActionsList (body)', () => {
                 }
                 if (key === `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${mockReport.reportID}`) {
                     const reopenedAsReportID = ticketState === 'replaced' ? 'replacement-ticket' : undefined;
-                    // The visibility hook selects only `reopenedAsReportID`, while the list reads the whole entry.
-                    return [options?.selector ? reopenedAsReportID : {reopenedAsReportID}, {status: 'loaded'}];
+                    return [selectFromNameValuePairs(options?.selector, {reopenedAsReportID}), {status: 'loaded'}];
                 }
                 return getMockOnyxValue(key, options);
             });
@@ -671,7 +690,7 @@ describe('ReportActionsList (body)', () => {
 
         afterEach(() => {
             mockReport.type = undefined;
-            mockReport.isWaitingOnBankAccount = undefined;
+            mockReportNameValuePairs = undefined;
         });
 
         it.each([false, true])('counts only visible payment updates when waiting for a bank account is %s', (isWaitingOnBankAccount) => {
@@ -690,7 +709,7 @@ describe('ReportActionsList (body)', () => {
                 created: '2023-01-01 00:00:00.000',
             };
             mockReport.type = CONST.REPORT.TYPE.EXPENSE;
-            mockReport.isWaitingOnBankAccount = isWaitingOnBankAccount;
+            mockReportNameValuePairs = isWaitingOnBankAccount ? waitingOnBankAccountNameValuePairs : undefined;
             mockUseNetwork.mockReturnValue({isOffline: false});
             mockUsePaginatedReportActions.mockReturnValue({
                 ...defaultPaginatedReportActionsResult,
@@ -726,7 +745,7 @@ describe('ReportActionsList (body)', () => {
             };
             const created: OnyxTypes.ReportAction = {...getSystemAction(2), actionName: CONST.REPORT.ACTIONS.TYPE.CREATED, reportActionID: 'created'};
             mockReport.type = CONST.REPORT.TYPE.EXPENSE;
-            mockReport.isWaitingOnBankAccount = true;
+            mockReportNameValuePairs = waitingOnBankAccountNameValuePairs;
             mockUseNetwork.mockReturnValue({isOffline: false});
             mockUsePaginatedReportActions.mockReturnValue({...defaultPaginatedReportActionsResult, reportActions: [getSystemAction(0), payment, created]});
 
