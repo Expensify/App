@@ -18,6 +18,7 @@ import type {Policy} from '@src/types/onyx';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
+import {Str} from 'expensify-common';
 import React, {useEffect, useRef} from 'react';
 import {View} from 'react-native';
 
@@ -73,7 +74,7 @@ function useRemoveMembersConfirmation(
             }),
             searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES,
         });
-        const memberName = getDisplayNameForParticipant({accountID: blockedAccountIDs.at(0), formatPhoneNumber, hiddenTranslation: translate('common.hidden')});
+        const memberName = Str.htmlEncode(getDisplayNameForParticipant({accountID: blockedAccountIDs.at(0), formatPhoneNumber, hiddenTranslation: translate('common.hidden')}));
 
         const openBlockingExpenses = () => {
             closeModal();
