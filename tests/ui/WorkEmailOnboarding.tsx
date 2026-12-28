@@ -44,6 +44,7 @@ import type {Report, ReportAction, Response as OnyxResponse} from '@src/types/on
 
 import {PortalProvider} from '@gorhom/portal';
 import {NavigationContainer} from '@react-navigation/native';
+import {CONST as COMMON_CONST} from 'expensify-common';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
@@ -1544,8 +1545,8 @@ describe('OnboardingWorkEmailValidation Page', () => {
         fireEvent.press(screen.getByText(TestHelper.translateLocal('validateCodeForm.securityCodeNotReceived')));
         await waitForBatchedUpdatesWithAct();
 
-        // Then the stored credentials login still reaches resendValidateCode with no reason code, so a new code goes to that login
-        expect(resendValidateCode).toHaveBeenCalledWith({reasonCode: null}, credentialsLogin);
+        // Then the stored credentials login reaches resendValidateCode with the merge_account reason code, so a new merge code goes to that login
+        expect(resendValidateCode).toHaveBeenCalledWith({reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.MERGE_ACCOUNT}, credentialsLogin);
 
         resendValidateCode.mockRestore();
         unmount();

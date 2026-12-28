@@ -2,6 +2,7 @@
  * Workspace domain names, admin email domains, and the workspace a card or card feed belongs to.
  * Extracted from PolicyUtils/index.ts to keep that file smaller.
  */
+import {getEmailDomain} from '@libs/LoginUtils';
 import {isPublicDomain} from '@libs/ValidationUtils';
 
 import CONST from '@src/CONST';
@@ -13,6 +14,7 @@ import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 import {Str} from 'expensify-common';
 
 import {isExpensifyTeam} from './expensifyTeam';
+import {isSubmitPolicy} from './policyType';
 
 function getDomainNameForPolicy(policyID?: string): string {
     if (!policyID) {
@@ -110,4 +112,21 @@ const getDescriptionForPolicyDomainCard = (domainName: string, policies: OnyxCol
     return domainName;
 };
 
-export {getDomainNameForPolicy, getAdminsPrivateEmailDomains, getMostFrequentEmailDomain, getPolicyIDFromDomainName, getPolicyForAssignedCard, getDescriptionForPolicyDomainCard};
+/**
+ * Returns true when the workspace's "Pre-approve join requests" setting is shown to admins. It stays hidden until the
+ * saved value is loaded, so an unknown value is never presented as disabled. Submit workspaces are excluded because the
+ * backend rejects turning auto-join off for them.
+ */
+function isPreApproveJoinRequestsAvailable(policy: OnyxEntry<Policy>, isFromPublicDomain: boolean | undefined): boolean {
+    return !!getEmailDomain(policy?.owner ?? '') && !isFromPublicDomain && !isSubmitPolicy(policy) && policy?.automaticJoiningEnabled !== undefined;
+}
+
+export {
+    getDomainNameForPolicy,
+    getAdminsPrivateEmailDomains,
+    getMostFrequentEmailDomain,
+    getPolicyIDFromDomainName,
+    getPolicyForAssignedCard,
+    getDescriptionForPolicyDomainCard,
+    isPreApproveJoinRequestsAvailable,
+};

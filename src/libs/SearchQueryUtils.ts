@@ -852,9 +852,14 @@ function getQueryJSONWithoutTripGroupBy(queryJSON: SearchQueryJSON | undefined, 
  * The query the Spend footer's selections produce, built from the query the footer is showing. Only `footerTotal`
  * changes what the backend returns. The other two ride along so the selection is restored with the search.
  */
-/** The count a footer with no selection shows: reports on the Reports search, expenses everywhere else. */
+/** Returns whether the search lists reports, one row per report. Bills use the expense report table. */
+function isReportSearchType(type?: SearchDataTypes): boolean {
+    return type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT || type === CONST.SEARCH.DATA_TYPES.BILL;
+}
+
+/** The count a footer with no selection shows: reports on expense-report and bill searches, expenses everywhere else. */
 function getDefaultFooterCount(type: SearchDataTypes | undefined): SearchFooterCount {
-    return type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT ? CONST.SEARCH.FOOTER_COUNT.REPORTS : CONST.SEARCH.FOOTER_COUNT.EXPENSES;
+    return isReportSearchType(type) ? CONST.SEARCH.FOOTER_COUNT.REPORTS : CONST.SEARCH.FOOTER_COUNT.EXPENSES;
 }
 
 function getQueryWithFooterSelection(
@@ -1240,6 +1245,12 @@ function getQueryHashes(query: SearchQueryJSON) {
     return {primaryHash, recentSearchHash, similarSearchHash};
 }
 
+/** Wide, flat expense sorts share a mounted list; scoped Insights snapshots keep their negative hashes. */
+function getWideSearchResultsKey(query: SearchQueryJSON): number {
+    const shouldReuseList = query.type === CONST.SEARCH.DATA_TYPES.EXPENSE && !query.groupBy && query.hash >= 0;
+    return shouldReuseList ? getQueryHashes({...query, sortBy: CONST.SEARCH.TABLE_COLUMNS.DATE, sortOrder: CONST.SEARCH.SORT_ORDER.DESC}).primaryHash : query.hash;
+}
+
 /**
  * Returns whether a given string is a date preset (e.g. Last month)
  */
@@ -1408,17 +1419,17 @@ function getSearchQueryError(
     queryJSON: Readonly<SearchQueryJSON>,
     search?: Pick<SearchResultsInfo, 'hash' | 'responseJsonCode' | 'errorTranslationKey'>,
     shouldReturnTripRooms = false,
+    isBillPayBetaEnabled = true,
 ): TranslationPaths | undefined {
     if (search?.hash === queryJSON.hash && search.responseJsonCode === CONST.JSON_CODE.INVALID_SEARCH_QUERY) {
         return search.errorTranslationKey ?? 'errorPage.wrongTypeSubtitle';
     }
 
-    // The parser can return an array for `type:expense,invoice`, but Auth requires one search type.
-    if (typeof queryJSON.type !== 'string') {
+    // The parser can return an array for `type:expense,invoice`, but Auth requires one search type. Bill searches are invalid without the newDotBillPay beta.
+    const type = typeof queryJSON.type === 'string' ? queryJSON.type.toLowerCase() : undefined;
+    if (!type || (type === CONST.SEARCH.DATA_TYPES.BILL && !isBillPayBetaEnabled)) {
         return 'errorPage.wrongTypeSubtitle';
     }
-
-    const type = queryJSON.type.toLowerCase();
     // Auth only groups expense, invoice and trip searches. Insights-only group-bys are skipped because the Search
     // action drops them from the request, so Auth never sees them.
     if (queryJSON.groupBy && isGroupBySupportedBySearch(queryJSON.groupBy) && !SEARCH_TYPES_SUPPORTING_GROUP_BY.has(type)) {
@@ -3855,6 +3866,7 @@ export {
     getRangeQueryValue,
     getQueryHashWithoutFilters,
     getQueryHashes,
+    getWideSearchResultsKey,
     getDefaultFooterCount,
     getFooterSelectionFromQuery,
     getQueryWithFooterSelection,
@@ -3868,6 +3880,7 @@ export {
     getDateFilterRange,
     isSearchBeforeViolationsSnapshotStarted,
     isFilterSupported,
+    isReportSearchType,
     buildSearchQueryJSON,
     getSearchQueryError,
     buildSearchQueryString,
