@@ -6,13 +6,13 @@ import {useRef} from 'react';
 
 /**
  * Debounces a function to save a draft for a report comment or report action draft.
- * @param saveDraft - The function to save the draft. It will be called with the arguments passed to the triggerSaveDraft function.
- * @param wait - The number of milliseconds to delay.
- * @param shouldExecuteOnUnmount - Whether to execute the save draft function on unmount.
- * @returns An object containing the debounced save draft function, the trigger save draft function, and the is save pending ref.
- * @property {Function} debouncedSaveDraft - The debounced save draft function.
- * @property {Function} triggerSaveDraft - The trigger save draft function.
- * @property {Ref<boolean>} isSavePending - The ref to check whether the save is pending.
+ * @param saveDraftFn - The function that saves the draft. It is called with the arguments of the last saveDraft call.
+ * @param wait - The number of milliseconds to delay the save.
+ * @param shouldExecuteOnUnmount - Whether a pending save still runs when the component unmounts. When false, it is dropped.
+ * @returns An object with:
+ * - saveDraft: marks a save as pending and calls the debounced save with its arguments.
+ * - isSavePending: a ref that tells the delayed callback whether to save the draft.
+ * - cancelSaveDraft: clears the pending flag, so the delayed call does nothing.
  */
 function useDebouncedSaveDraft<SaveDraftArgs extends unknown[]>(saveDraftFn: (...args: SaveDraftArgs) => void, wait = CONST.TIMING.DRAFT_SAVE_DEBOUNCE_TIME, shouldExecuteOnUnmount = false) {
     const isSavePending = useRef(false);
