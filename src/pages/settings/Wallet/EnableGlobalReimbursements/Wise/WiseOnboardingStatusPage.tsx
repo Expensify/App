@@ -90,9 +90,7 @@ function WiseOnboardingStatusPage({route, navigation}: WiseOnboardingStatusPageP
         }
         let unsubscribeFocus: (() => void) | undefined;
         const unsubscribeBlur = navigation.addListener('blur', () => {
-            if (unsubscribeFocus) {
-                return;
-            }
+            unsubscribeBlur();
             unsubscribeFocus = navigation.addListener('focus', () => setIsContinuingToDirectDebit(false));
         });
         return () => {
