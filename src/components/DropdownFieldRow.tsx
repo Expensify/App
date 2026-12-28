@@ -21,6 +21,8 @@ import React from 'react';
 import {View} from 'react-native';
 import Animated from 'react-native-reanimated';
 
+import type {FormHelpMessageSize} from './FormHelpMessage';
+
 import FormHelpMessage from './FormHelpMessage';
 import Icon from './Icon';
 import MenuItem from './MenuItem';
@@ -65,6 +67,9 @@ type DropdownFieldRowProps = WithRequiredSentryLabel & {
      * Forms that check a field as the user leaves it set this, since the message is the only way to learn what is wrong.
      */
     shouldReadErrorWithLabel?: boolean;
+
+    /** Size of the dot before `errorText`. `compact` is the small dot of expense rows, for a screen that lists several errors close together */
+    errorSize?: FormHelpMessageSize;
 
     /** Explanatory message rendered below the row, e.g. the commuter mileage a distance row has already deducted */
     hintText?: string;
@@ -146,6 +151,7 @@ function DropdownFieldRow({
     shouldKeepRightLabelWhenFilled = false,
     errorText = '',
     shouldReadErrorWithLabel = false,
+    errorSize,
     hintText = '',
     onPress,
     rowRef,
@@ -217,6 +223,7 @@ function DropdownFieldRow({
             {!!errorText && (
                 <FormHelpMessage
                     message={errorText}
+                    size={errorSize}
                     style={formSpacingStyles.fieldMessage}
                 />
             )}

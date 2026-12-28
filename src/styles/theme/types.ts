@@ -71,6 +71,8 @@ type ThemeColors = {
     androidTabBarActiveIndicatorBG: Color;
     /** A CSS box-shadow, not a color. */
     androidTabBarShadow: NonNullable<ViewStyle['boxShadow']>;
+    /** A CSS box-shadow, not a color: what a card in a stack casts on the card behind it. */
+    stackedCardShadow: NonNullable<ViewStyle['boxShadow']>;
     heading: Color;
     textLight: Color;
     textDark: Color;

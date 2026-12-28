@@ -20,13 +20,18 @@ const hasExpenseCarouselSelector = (transactionIDs: string[] | undefined) => (tr
 
 /**
  * Whether the composer should stay unfocused when the screen opens or a modal closes. The left and right arrow keys move
- * between expenses only in the RHP expense view with more than one expense, so only there the composer isn't auto-focused.
- * A report with a single expense is shown as that expense's view.
+ * between expenses only in the RHP expense view with more than one expense, so there the composer isn't auto-focused.
+ * A report with a single expense is shown as that expense's view. The violation fixer's cards end with a composer that
+ * is optional, so it isn't auto-focused on any platform.
  */
 function useShouldSkipComposerAutoFocus(report: OnyxEntry<Report>): boolean {
     // Read off the context because `useRoute` throws outside a screen.
     const routeName = useContext(NavigationRouteContext)?.name;
     const [hasExpenseCarousel = false] = useOnyx(ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS, {selector: hasExpenseCarouselSelector});
+
+    if (routeName === SCREENS.RIGHT_MODAL.VIOLATION_FIXER) {
+        return true;
+    }
 
     const isExpenseView = isReportTransactionThread(report) || isOneTransactionReport(report);
     return isWeb && routeName !== SCREENS.REPORT && hasExpenseCarousel && isExpenseView;

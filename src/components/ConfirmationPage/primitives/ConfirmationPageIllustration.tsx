@@ -23,9 +23,12 @@ type ConfirmationPageIllustrationProps = {
 
     /** The frame a Lottie illustration jumps to once it loads, to skip a slow opening. Native players start from the first frame. */
     initialFrame?: number;
+
+    /** Whether a Lottie illustration plays again once it ends. One that ends on its finished picture plays once. */
+    shouldLoop?: boolean;
 };
 
-function ConfirmationPageIllustration({illustration = LottieAnimations.Fireworks, illustrationStyle, initialFrame}: ConfirmationPageIllustrationProps) {
+function ConfirmationPageIllustration({illustration = LottieAnimations.Fireworks, illustrationStyle, initialFrame, shouldLoop = true}: ConfirmationPageIllustrationProps) {
     const styles = useThemeStyles();
     const animationRef = useRef<LottieViewRef | null>(null);
     const isReduceMotionEnabled = Accessibility.useReducedMotion();
@@ -59,7 +62,7 @@ function ConfirmationPageIllustration({illustration = LottieAnimations.Fireworks
                 autoPlay
                 // iOS never reports a loaded .lottie file and native players ignore a start frame, so this only skips ahead on web
                 onAnimationLoaded={initialFrame === undefined || isReduceMotionEnabled ? undefined : () => animationRef.current?.play(initialFrame)}
-                loop
+                loop={shouldLoop}
                 style={[styles.confirmationAnimation, illustrationStyle]}
                 webStyle={{
                     width: webIllustrationWidth,

@@ -16,6 +16,7 @@ import type {BlurEvent, TextInputKeyPressEvent, View} from 'react-native';
 import {createContext, useContext} from 'react';
 
 import type {ComposerWithSuggestionsRef} from './ComposerWithSuggestions';
+import type {AIPlaceholderKey} from './useComposerPlaceholder';
 import type useDebouncedCommentMaxLengthValidation from './useDebouncedCommentMaxLengthValidation';
 
 /** The parts of a key press the suggestion lists read. On web the composer builds it from React's key event, which the React Native event type does not describe. */
@@ -49,6 +50,10 @@ type ComposerText = string;
 // Warm — changes on interaction
 type ComposerState = {
     reportID: string;
+
+    /** The AI prompt the input shows on a report that shows one, picked by the screen that draws the composer */
+    aiPlaceholderKey?: AIPlaceholderKey;
+
     isFocused: boolean;
     isMenuVisible: boolean;
     isFullComposerAvailable: boolean;

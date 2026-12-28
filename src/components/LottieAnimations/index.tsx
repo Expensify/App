@@ -96,6 +96,11 @@ const DotLottieAnimations = {
         w: 120,
         h: 120,
     },
+    ThumbsUpStars: {
+        file: require<LottieViewProps['source']>('@assets/animations/ThumbsUpStars.lottie'),
+        w: 68,
+        h: 68,
+    },
     ConciergeThinkingScanGradient: {
         file: require<LottieViewProps['source']>('@assets/animations/ConciergeThinkingScanGradient.lottie'),
         w: 550,

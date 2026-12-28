@@ -49,6 +49,7 @@ const APP_ONLY_FIRST_SEGMENTS = [
     'multifactor-authentication',
     'reject',
     'insights',
+    'review-expenses',
     'pay',
     'share',
     'manual',

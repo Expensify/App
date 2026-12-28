@@ -69,6 +69,18 @@ describe('useShouldSkipComposerAutoFocus', () => {
         expect(result.current).toBe(false);
     });
 
+    it("skips auto-focus on the violation fixer's cards, whatever the expense list holds", async () => {
+        // Given the expense list has no other expense to move to, which keeps auto-focus everywhere else
+        await Onyx.set(ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS, ['t1']);
+        await waitForBatchedUpdates();
+
+        // When a card's comments render on the violation fixer
+        const {result} = renderOnScreen(SCREENS.RIGHT_MODAL.VIOLATION_FIXER, chatReport);
+
+        // Then the composer stays unfocused, since a comment on the card is optional
+        expect(result.current).toBe(true);
+    });
+
     it('keeps auto-focus for a regular chat', () => {
         // Given a regular chat opened in the RHP
         const {result} = renderOnScreen(SCREENS.RIGHT_MODAL.SEARCH_REPORT, chatReport);

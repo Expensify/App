@@ -44,6 +44,16 @@ jest.mock('@hooks/useResponsiveLayout', () => ({
     default: () => ({shouldUseNarrowLayout: mockShouldUseNarrowLayout}),
 }));
 
+// The row opens the violation fixer only with its beta, and the old review carousel without it.
+let mockIsViolationFixerBetaEnabled = false;
+jest.mock('@hooks/usePermissions', () => {
+    const {BETAS} = jest.requireActual<{default: {BETAS: {VIOLATIONS_FIXER: string}}}>('@src/CONST').default;
+    return {
+        __esModule: true,
+        default: () => ({isBetaEnabled: (beta: string) => beta === BETAS.VIOLATIONS_FIXER && mockIsViolationFixerBetaEnabled}),
+    };
+});
+
 const ACCOUNT_ID = 1;
 
 /**
@@ -77,6 +87,7 @@ describe('useReviewFlaggedExpenses', () => {
     beforeEach(async () => {
         mockIsFocused = true;
         mockShouldUseNarrowLayout = false;
+        mockIsViolationFixerBetaEnabled = false;
         await act(async () => {
             await Onyx.set(ONYXKEYS.SESSION, {accountID: ACCOUNT_ID, email: 'test@example.com'});
         });
@@ -266,6 +277,29 @@ describe('useReviewFlaggedExpenses', () => {
 
         expect(mockSetActiveTransactionIDs).not.toHaveBeenCalled();
         expect(mockNavigate).toHaveBeenCalledTimes(1);
+    });
+
+    it('opens the violation fixer instead of the carousel with the violation fixer beta', async () => {
+        // Given two flagged expenses and a user on the violation fixer beta
+        mockIsViolationFixerBetaEnabled = true;
+        await act(async () => {
+            await seedFlaggedExpenses({transactionID: 't1', reportID: 'r1'}, {transactionID: 't2', reportID: 'r2'});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        const {result} = renderHook(() => useReviewFlaggedExpenses());
+        await waitForBatchedUpdatesWithAct();
+
+        // When the user reviews them
+        act(() => {
+            result.current.reviewExpenses();
+        });
+
+        // Then the fixer opens; it reads the queue itself, so the route carries no IDs and no carousel is seeded
+        expect(mockNavigate).toHaveBeenCalledTimes(1);
+        expect(mockNavigate).toHaveBeenCalledWith(ROUTES.VIOLATION_FIXER);
+        expect(mockNavigateToTransactionThread).not.toHaveBeenCalled();
+        expect(mockSetActiveTransactionIDs).not.toHaveBeenCalled();
     });
 
     it('updates the count live while the Home tab stays focused', async () => {

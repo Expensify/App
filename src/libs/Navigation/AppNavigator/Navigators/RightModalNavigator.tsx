@@ -102,6 +102,7 @@ function MergeATSApprovalWithDraftContext(props: Record<string, unknown>) {
 
 const loadRHPReportScreen = () => require<ReactComponentModule>('../../../../pages/inbox/RHPReportScreen').default;
 const loadSearchMoneyRequestReportPage = () => require<ReactComponentModule>('../../../../pages/Search/SearchMoneyRequestReportPage').default;
+const loadViolationFixerPage = () => require<ReactComponentModule>('../../../../pages/ViolationFixer/ViolationFixerPage').default;
 const loadSearchSavePage = () => require<ReactComponentModule>('../../../../pages/Search/SearchSavePage').default;
 
 type RightModalDialogFrameProps = {
@@ -591,6 +592,14 @@ function RightModalNavigator({navigation, route}: RightModalNavigatorProps) {
                                 <Stack.Screen
                                     name={SCREENS.RIGHT_MODAL.AGENT_REPORT}
                                     getComponent={loadRHPReportScreen}
+                                    options={(props) => {
+                                        const options = modalStackScreenOptions(props);
+                                        return {...options, animation: isSmallScreenWidth ? Animations.SLIDE_FROM_RIGHT : Animations.NONE};
+                                    }}
+                                />
+                                <Stack.Screen
+                                    name={SCREENS.RIGHT_MODAL.VIOLATION_FIXER}
+                                    getComponent={loadViolationFixerPage}
                                     options={(props) => {
                                         const options = modalStackScreenOptions(props);
                                         return {...options, animation: isSmallScreenWidth ? Animations.SLIDE_FROM_RIGHT : Animations.NONE};

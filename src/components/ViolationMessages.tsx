@@ -1,11 +1,6 @@
-import {useCurrencyListActions} from '@hooks/useCurrencyList';
-import useLocalize from '@hooks/useLocalize';
-import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
+import useViolationTranslations from '@hooks/useViolationTranslations';
 
-import ViolationsUtils, {filterReceiptViolations} from '@libs/Violations/ViolationsUtils';
-
-import ONYXKEYS from '@src/ONYXKEYS';
 import type {PolicyVendors, TransactionViolation} from '@src/types/onyx';
 import type {Unit} from '@src/types/onyx/Policy';
 
@@ -46,38 +41,20 @@ export default function ViolationMessages({
     transactionCurrency,
 }: ViolationMessagesProps) {
     const styles = useThemeStyles();
-    const {translate, dateFnsLocale} = useLocalize();
-    const {convertToDisplayString} = useCurrencyListActions();
-    const [cardList] = useOnyx(ONYXKEYS.CARD_LIST);
-
-    const filteredViolations = filterReceiptViolations(violations);
-
-    const violationMessages = filteredViolations.map((violation) => {
-        const cardID = violation.data?.cardID;
-        const card = cardID ? cardList?.[cardID] : undefined;
-        return [
-            violation.name,
-            ViolationsUtils.getViolationTranslation({
-                dateFnsLocale,
-                violation,
-                translate,
-                convertToDisplayString,
-                canEdit,
-                companyCardPageURL,
-                connectionLink,
-                card,
-                isMarkAsCash,
-                routeDistanceMeters,
-                distanceUnit,
-                policyVendors,
-                transactionCurrency,
-            }),
-        ];
+    const violationMessages = useViolationTranslations(violations, {
+        canEdit,
+        companyCardPageURL,
+        connectionLink,
+        isMarkAsCash,
+        routeDistanceMeters,
+        distanceUnit,
+        policyVendors,
+        transactionCurrency,
     });
 
     return (
         <View style={[styles.mtn1, isLast ? styles.mb2 : styles.mb1, containerStyle, styles.gap1]}>
-            {violationMessages.map(([name, message]) => (
+            {violationMessages.map(({name, message}) => (
                 <Text
                     key={`violationMessages.${name}`}
                     style={[styles.ph5, styles.textLabelError, textStyle]}
