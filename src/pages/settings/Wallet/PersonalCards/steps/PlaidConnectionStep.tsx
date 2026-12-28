@@ -2,6 +2,7 @@ import ActivityIndicator from '@components/ActivityIndicator';
 import FullPageOfflineBlockingView from '@components/BlockingViews/FullPageOfflineBlockingView';
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import PlaidLink from '@components/PlaidLink';
+import type {PlaidLinkError} from '@components/PlaidLink/types';
 import ScreenWrapper from '@components/ScreenWrapper';
 import Text from '@components/Text';
 
@@ -38,7 +39,7 @@ type PlaidLinkContentProps = {
     plaidDataErrorMessage: string;
     plaidData?: PlaidData;
     onSuccess: (args: {publicToken: string; metadata: PlaidLinkOnSuccessMetadata | LinkSuccessMetadata}) => void;
-    onError: (error: ErrorEvent | null) => void;
+    onError: (error: PlaidLinkError | null) => void;
     onEvent: (eventName: string) => void;
     onExit: () => void;
     receivedRedirectURI?: string;
@@ -144,7 +145,7 @@ function PlaidConnectionStep({feed, onExit}: {feed?: CompanyCardFeedWithDomainID
         }
         setAddNewPersonalCardStepAndData({step: isUSCountry ? CONST.PERSONAL_CARDS.STEP.SELECT_BANK : CONST.PERSONAL_CARDS.STEP.SELECT_COUNTRY});
     };
-    const handlePlaidLinkError = (error: ErrorEvent | null) => {
+    const handlePlaidLinkError = (error: PlaidLinkError | null) => {
         Log.hmmm('[PlaidLink] Error: ', error?.message);
     };
 

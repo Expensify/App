@@ -6,9 +6,9 @@ import {replay as replayMainQueue} from '@libs/Network/MainQueue';
 import {getAuthToken, getAuthTokenType, isAuthenticating as isAuthenticatingNetworkStore, setIsAuthenticating} from '@libs/Network/NetworkStore';
 import type {RequestError} from '@libs/Network/SequentialQueue';
 import {getIsOffline} from '@libs/NetworkState';
-import reauthenticateLibs from '@libs/Reauthentication';
+import reauthenticateLibs, {UnableToRetryAuthenticateError} from '@libs/Reauthentication';
 import type {ReauthenticationResult} from '@libs/Reauthentication';
-import {getSentAuthState, processWithMiddleware} from '@libs/Request';
+import {getSentRequestState, processWithMiddleware} from '@libs/Request';
 import RequestThrottle from '@libs/RequestThrottle';
 import trackAuthenticationError from '@libs/telemetry/trackAuthenticationError';
 
@@ -27,6 +27,14 @@ let isAuthenticating: Promise<ReauthenticationResult> | null = null;
 
 const reauthThrottle = new RequestThrottle('Re-authentication');
 
+// Counted so that Authenticate failing while the app stays online (for example an app-level 503) ends in a sign-out
+// instead of an endless loop of re-authentications. Any other re-authentication result resets it.
+let consecutiveNetworkGiveUps = 0;
+
+// The token the counted give-ups happened under. Another tab or a new sign-in can replace the token without going
+// through this flow, and the new session must not inherit give-ups counted against the old one.
+let networkGiveUpsAuthToken: string | null = null;
+
 // A 407 right after a fresh token means the request itself is broken, so it gets one inline replay. A queue rollback copies the request, so each attempt gets its own.
 const requestsReplayedAfterReauth = new WeakSet<WeakKey>();
 
@@ -37,27 +45,58 @@ function reauthenticate(commandName?: string): Promise<ReauthenticationResult> {
 
     // Every retry compares against the token this flow started with, so a session switch during a retry's backoff is not taken as the new baseline.
     const authTokenAtFlowStart = getAuthToken() ?? null;
-    isAuthenticating = retryReauthenticate(authTokenAtFlowStart, commandName).finally(() => {
-        // Reset the isAuthenticating state to allow new reauthentication flows to start fresh
-        isAuthenticating = null;
-        reauthThrottle.clear();
-    });
+    isAuthenticating = retryReauthenticate(authTokenAtFlowStart, commandName)
+        .then((result) => {
+            // Only a network give-up rejects, so any result here ends a run of give-ups, including a sign-out or a restored copilot session.
+            consecutiveNetworkGiveUps = 0;
+            return result;
+        })
+        .finally(() => {
+            // Reset the isAuthenticating state to allow new reauthentication flows to start fresh
+            isAuthenticating = null;
+            reauthThrottle.clear();
+        });
 
     return isAuthenticating;
 }
 
 function retryReauthenticate(authTokenAtFlowStart: string | null, commandName?: string): Promise<ReauthenticationResult> {
     return reauthenticateLibs(commandName, authTokenAtFlowStart).catch((error: RequestError) => {
-        return reauthThrottle
-            .sleep(error, 'Authenticate')
-            .then(() => retryReauthenticate(authTokenAtFlowStart, commandName))
-            .catch(() => {
+        // The second callback runs only when this attempt is out of retries. Don't turn it into a catch(): the network branch below
+        // rethrows, so a catch() would also run this handler for every earlier attempt, and an earlier attempt's error could sign the user out.
+        return reauthThrottle.sleep(error, 'Authenticate').then(
+            () => retryReauthenticate(authTokenAtFlowStart, commandName),
+            () => {
                 // The session switched to another token while this flow was retrying, so its failure does not apply to the current session.
                 const currentAuthToken = getAuthToken();
                 if (currentAuthToken !== authTokenAtFlowStart) {
                     setIsAuthenticating(false);
                     Log.hmmm('[Reauthenticate] Session changed while retrying re-authentication. Keeping the current session.', {command: commandName});
                     return {wasSuccessful: !!currentAuthToken};
+                }
+
+                // The server never checked the stored credentials, so the session may still be valid. Signing out here would also delete the
+                // writes that haven't been sent yet. Rejecting lets the waiting requests handle it like any other network failure, and the next
+                // expired request starts a new re-authentication. Once the give-ups reach the limit in a row, it falls through to the sign-out below.
+                if (error instanceof UnableToRetryAuthenticateError) {
+                    if (authTokenAtFlowStart !== networkGiveUpsAuthToken) {
+                        networkGiveUpsAuthToken = authTokenAtFlowStart;
+                        consecutiveNetworkGiveUps = 0;
+                    }
+                    consecutiveNetworkGiveUps++;
+                    if (consecutiveNetworkGiveUps < CONST.NETWORK.MAX_CONSECUTIVE_REAUTH_NETWORK_GIVE_UPS) {
+                        trackAuthenticationError(error, {
+                            errorType: 'network_retries_exhausted',
+                            functionName: 'reauthenticate',
+                            command: commandName,
+                        });
+                        setIsAuthenticating(false);
+                        Log.hmmm('[Reauthenticate] Keeping the session because re-authentication failed on the network after multiple attempts', {
+                            command: commandName,
+                            consecutiveNetworkGiveUps,
+                        });
+                        throw error;
+                    }
                 }
 
                 trackAuthenticationError(error, {
@@ -69,7 +108,8 @@ function retryReauthenticate(authTokenAtFlowStart: string | null, commandName?: 
                 Log.hmmm('[Reauthenticate] Redirecting to Sign In because we failed to reauthenticate after multiple attempts', {error});
                 redirectToSignIn(CONST.SIGN_OUT_REASON.REAUTH_FAILED, 'passwordForm.error.fallback');
                 return {wasSuccessful: false};
-            });
+            },
+        );
     });
 }
 
@@ -80,6 +120,9 @@ function resetReauthentication(): void {
 
     // Clears any pending reauth timeouts set by reauthThrottle.sleep()
     reauthThrottle.clear();
+
+    consecutiveNetworkGiveUps = 0;
+    networkGiveUpsAuthToken = null;
 }
 
 function isExpiredSessionError(error: unknown): error is HttpsError {
@@ -105,21 +148,21 @@ function shouldResolveAuthenticateHTTPError(error: unknown, request: {command: s
  * connecting as a copilot) must not run under the current account's token.
  */
 function getSessionChangeSinceSent<TKey extends OnyxKey>(request: Request<TKey> | PaginatedRequest<TKey>): SessionChange {
-    const sentAuthState = getSentAuthState(request);
+    const sentRequestState = getSentRequestState(request);
 
     // A request that carries its own authToken is always sent with it, and one sent without a token is waiting for a session.
-    if (!sentAuthState?.authToken || request.data?.authToken) {
+    if (!sentRequestState?.authToken || request.data?.authToken) {
         return 'unchanged';
     }
 
     const currentAuthToken = getAuthToken();
-    if (sentAuthState.authToken === currentAuthToken) {
+    if (sentRequestState.authToken === currentAuthToken) {
         return 'unchanged';
     }
 
     // Connecting as a copilot and returning to the original account both change the token type. The session's accountID is not compared:
     // the ConnectAsDelegate response updates it before the copilot token is saved, while requests still use the original account's token.
-    if (sentAuthState.authTokenType !== getAuthTokenType()) {
+    if (sentRequestState.authTokenType !== getAuthTokenType()) {
         return 'accountChanged';
     }
 

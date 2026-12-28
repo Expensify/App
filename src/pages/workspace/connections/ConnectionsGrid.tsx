@@ -36,11 +36,12 @@ function ConnectionsGrid({listings, policyID}: ConnectionsGridProps) {
         <View style={styles.connectionsGrid}>
             {listings.map((listing) => {
                 // An integration offers its waitlist until the user can connect it, as Odoo's beta users already can
-                if (isWaitlistIntegration(listing.key) && !listing.onConnect) {
+                const waitlistIntegration = listing.waitlistIntegration ?? (isWaitlistIntegration(listing.key) ? listing.key : undefined);
+                if (waitlistIntegration && !listing.onConnect) {
                     return (
                         <IntegrationWaitlistCard
                             key={listing.key}
-                            integration={listing.key}
+                            integration={waitlistIntegration}
                             policyID={policyID}
                         />
                     );

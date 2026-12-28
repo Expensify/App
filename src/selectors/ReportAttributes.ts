@@ -18,6 +18,4 @@ const reportNamesByIDsSelector = (attributes: OnyxEntry<ReportAttributesDerivedV
     return reportNames;
 };
 
-const selectNoReportAttributes = (): ReportAttributesDerivedValue | undefined => undefined;
-
-export {reportNameSelector, reportIsEmptySelector, reportNamesByIDsSelector, selectNoReportAttributes};
+export {reportNameSelector, reportIsEmptySelector, reportNamesByIDsSelector};

@@ -22,7 +22,6 @@ import type CurrencyDropdownAdapter from '@components/FormDropdownField/Currency
 import type DropdownChoiceAdapter from '@components/FormDropdownField/DropdownChoiceAdapter';
 import type MultiChoiceDropdownAdapter from '@components/FormDropdownField/MultiChoiceDropdownAdapter';
 import type MenuItemFieldInput from '@components/MenuItemFieldInput';
-import type NumberWithSymbolForm from '@components/NumberWithSymbolForm';
 import type PercentageForm from '@components/PercentageForm';
 import type Picker from '@components/Picker';
 import type PushRowWithModal from '@components/PushRowWithModal';
@@ -83,7 +82,6 @@ type ValidInputs =
     | typeof CurrencyPicker
     | typeof AmountFormInline
     | typeof AmountFormKeypad
-    | typeof NumberWithSymbolForm
     | typeof PercentageForm
     | typeof BusinessTypePicker
     | typeof DimensionTypeSelector
@@ -209,6 +207,9 @@ type FormProps<TFormID extends OnyxFormKey = OnyxFormKey> = ForwardedFSClassProp
         scrollContextEnabled?: boolean;
 
         shouldUseScrollView?: boolean;
+
+        /** Bounds web form content to its viewport so an expanding editor cannot enlarge its own height limit. Native keeps intrinsic scrolling for keyboard-reduced layouts. */
+        shouldConstrainWebContentHeight?: boolean;
 
         /** When set, FormWrapper attaches its scroll view to this ref instead of its own, so the caller can scroll it, e.g. with useKeyboardDrivenScroll */
         scrollViewRef?: AnimatedRef<ComponentRef<typeof ScrollView>>;

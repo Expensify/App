@@ -582,7 +582,7 @@ describe('TransactionInlineEdit', () => {
                 expect(permissions).toEqual(allFalsePermissions);
             });
 
-            it('should disable all editing when the expense report is archived', () => {
+            it('should disable all editing when the expense report and its policy are archived', () => {
                 // Given a workspace admin viewing an expense on an expense report, with and without an archived report NVP
                 const reportedTransaction: Transaction = {
                     ...baseTransaction,
@@ -593,7 +593,7 @@ describe('TransactionInlineEdit', () => {
                     transaction: reportedTransaction,
                     // An empty message array reads as a deleted action, which would lock the expense before the archived check
                     parentReportAction: {...baseParentReportAction, reportID: '100', message: [{type: CONST.REPORT.MESSAGE.TYPE.TEXT, text: ''}]},
-                    policy: {...basePolicy, role: CONST.POLICY.ROLE.ADMIN},
+                    policy: {...basePolicy, role: CONST.POLICY.ROLE.ADMIN, archivedDate: '2026-04-22 10:00:00'},
                 };
                 const reportNameValuePairs: OnyxCollection<ReportNameValuePairs> = {
                     [`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}100`]: {private_isArchived: 'true'},
@@ -602,10 +602,12 @@ describe('TransactionInlineEdit', () => {
                 // When resolving the permissions with and without the archived NVP
                 const editable = getTransactionEditPermissions(adminParams);
                 const archived = getTransactionEditPermissions({...adminParams, reportNameValuePairs});
+                const archivedWithActivePolicy = getTransactionEditPermissions({...adminParams, policy: {...basePolicy, role: CONST.POLICY.ROLE.ADMIN}, reportNameValuePairs});
 
                 // Then only the archived NVP locks the expense
                 expect(editable.canEditDescription).toBe(true);
                 expect(archived).toEqual(allFalsePermissions);
+                expect(archivedWithActivePolicy.canEditDescription).toBe(true);
             });
         });
 
@@ -794,6 +796,7 @@ describe('TransactionInlineEdit', () => {
             return {
                 translate,
                 isVendorMatchingBetaEnabled: false,
+                parentReportNameValuePairs: undefined,
                 hash: 123456,
                 isOffline: false,
                 transactionID: TRANSACTION_ID,
@@ -848,6 +851,40 @@ describe('TransactionInlineEdit', () => {
                 expect(markInFlightSearchRequestsStale).toHaveBeenCalledWith(hash);
                 expect(jest.mocked(markInFlightSearchRequestsStale).mock.invocationCallOrder.at(0)).toBeLessThan(jest.mocked(getDelegate()).mock.invocationCallOrder.at(0) ?? 0);
             });
+        });
+
+        it.each([
+            ['date', (params: TransactionInlineEditParams) => editTransactionDateInline(params, '2026-01-15', undefined), () => updateMoneyRequestDate],
+            ['merchant', (params: TransactionInlineEditParams) => editTransactionMerchantInline(translate, params, 'Cafe'), () => updateMoneyRequestMerchant],
+            ['description', (params: TransactionInlineEditParams) => editTransactionDescriptionInline(translate, params, 'Lunch'), () => updateMoneyRequestDescription],
+            ['category', (params: TransactionInlineEditParams) => editTransactionCategoryInline(params, 'Benefits'), () => updateMoneyRequestCategory],
+            ['amount', (params: TransactionInlineEditParams) => editTransactionAmountInline(translate, params, 500), () => updateMoneyRequestAmountAndCurrency],
+            ['tag', (params: TransactionInlineEditParams) => editTransactionTagInline(params, 'Project1'), () => updateMoneyRequestTag],
+        ])("forwards the parent report's RNVP when editing %s", (_field, edit, getDelegate) => {
+            // Given the parent report's RNVP, which marks its title as a formula, read by the caller for this row
+            const parentReportNameValuePairs: ReportNameValuePairs = {
+                // eslint-disable-next-line @typescript-eslint/naming-convention
+                expensify_text_title: {
+                    fieldID: CONST.REPORT_FIELD_TITLE_FIELD_ID,
+                    name: 'Title',
+                    type: CONST.REPORT_FIELD_TYPES.FORMULA,
+                    defaultValue: '{report:startdate} - {report:total}',
+                    deletable: false,
+                    target: CONST.POLICY.DEFAULT_FIELD_LIST_TARGET,
+                    values: [],
+                    keys: [],
+                    externalIDs: [],
+                    disabledOptions: [],
+                    orderWeight: 1,
+                    isTax: false,
+                },
+            };
+
+            // When the field is edited inline
+            edit({...buildParams(), parentReportNameValuePairs});
+
+            // Then the write gets that RNVP entry, which it needs to recalculate the formula title without reading the whole collection
+            expect(getDelegate()).toHaveBeenCalledWith(expect.objectContaining({parentReportNameValuePairs}));
         });
 
         it('clears the merchant instead of discarding the edit', () => {

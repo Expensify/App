@@ -1,8 +1,10 @@
+import useOneOnOneChatReportID from '@hooks/useOneOnOneChatReportID';
 import useOnyx from '@hooks/useOnyx';
 import usePreMountDestination from '@hooks/usePreMountDestination';
 
 import {clearPreMountedDraftReport, clearPreMountedDraftReportMarker, preMountDraftReport} from '@libs/actions/Report/PreMountedDraftReport';
 import {getReusableP2PReportID} from '@libs/IOUUtils';
+import isReportTopmostSplitNavigator from '@libs/Navigation/helpers/isReportTopmostSplitNavigator';
 import Navigation from '@libs/Navigation/Navigation';
 import {findSelfDMReportID, getParticipantsChatKey, isMoneyRequestReport, isPolicyExpenseChat} from '@libs/ReportUtils';
 import {getPendingSubmitFollowUpAction} from '@libs/telemetry/submitFollowUpAction';
@@ -13,7 +15,7 @@ import CONST from '@src/CONST';
 import type {IOUType} from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
-import type {OneOnOneChatReportIDsDerivedValue, Report} from '@src/types/onyx';
+import type {Report} from '@src/types/onyx';
 import type {Participant} from '@src/types/onyx/IOU';
 import type Transaction from '@src/types/onyx/Transaction';
 
@@ -21,6 +23,8 @@ import type {RefObject} from 'react';
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
 import {useEffect, useRef} from 'react';
+
+import usePrefetchSubmitSearchDestination from './usePrefetchSubmitSearchDestination';
 
 type UseSubmitDestinationPreMountParams = {
     transaction: OnyxEntry<Transaction>;
@@ -64,6 +68,10 @@ function useSubmitDestinationPreMount({
     // excluded too. Pre-inserting the Search route would leave a stale entry in the navigation stack.
     const canPreInsertSearch = iouType !== CONST.IOU.TYPE.PAY && iouType !== CONST.IOU.TYPE.SPLIT && iouType !== CONST.IOU.TYPE.TRACK && !isSelfDMDestination;
 
+    // A create started inside a report stays there after submit, except a LOOKING_AROUND self-DM create, which goes to Search
+    const isLookingAroundSelfDMCreate = isFromGlobalCreate && isLookingAroundUser && isSelfDMDestination && iouType !== CONST.IOU.TYPE.PAY && iouType !== CONST.IOU.TYPE.SPLIT;
+    usePrefetchSubmitSearchDestination(iouType, isLookingAroundSelfDMCreate || (canPreInsertSearch && isFromGlobalCreate && !isReportTopmostSplitNavigator()));
+
     const preMountedDraftReportIDRef = useRef<string | undefined>(undefined);
 
     /**
@@ -105,9 +113,7 @@ function useSubmitDestinationPreMount({
     const p2pRecipientAccountID = firstParticipant?.accountID ?? CONST.DEFAULT_NUMBER_ID;
 
     // Read reports reactively: if the chat lands mid-flow the optimistic ID must drop out, or we'd reveal an uncreated report.
-    const existingP2PChatSelector = (chatReportIDs: OnyxEntry<OneOnOneChatReportIDsDerivedValue>) =>
-        isP2PDestination ? chatReportIDs?.reportIDs?.[getParticipantsChatKey([p2pRecipientAccountID, currentUserAccountID])] : undefined;
-    const [existingP2PDestinationReportID] = useOnyx(ONYXKEYS.DERIVED.ONE_ON_ONE_CHAT_REPORT_IDS, {selector: existingP2PChatSelector});
+    const existingP2PDestinationReportID = useOneOnOneChatReportID(isP2PDestination ? getParticipantsChatKey([p2pRecipientAccountID, currentUserAccountID]) : undefined);
     const optimisticP2PDestinationReportID = !existingP2PDestinationReportID && reusableP2PReportID ? reusableP2PReportID : undefined;
 
     // Trust `report` when it already belongs to this participant (their chat, or an IOU report under it), so a

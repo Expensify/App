@@ -7,6 +7,7 @@ import useWiseQuoteCarousel from '@components/WisePaymentSummary/hooks/useWiseQu
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
+import useWideConfirmModalStyle from '@hooks/useWideConfirmModalStyle';
 
 import {isWiseQuoteExpired, isPaidWithoutWiseQuote} from '@libs/WiseQuoteUtils';
 
@@ -50,6 +51,7 @@ type QuoteState = {
 /** Pay all stays disabled until every quote is loaded or answered as not needed, since Wise requires the admin to see each one */
 function WiseQuoteCarouselModalWrapper({closeModal, resolveModal, reports, quotedReportIDs, onConfirm, onQuoteExpired}: WiseQuoteCarouselModalWrapperProps) {
     const {translate} = useLocalize();
+    const wideConfirmModalStyle = useWideConfirmModalStyle();
     const styles = useThemeStyles();
     const selectQuoteStates = (onyxReports: OnyxCollection<Report>) =>
         Object.fromEntries(
@@ -113,6 +115,8 @@ function WiseQuoteCarouselModalWrapper({closeModal, resolveModal, reports, quote
             isConfirmDisabled={!hasEveryQuote}
             shouldDisableConfirmButtonWhenOffline
             shouldHandleNavigationBack
+            shouldEnablePromptScroll
+            innerContainerStyle={wideConfirmModalStyle}
         />
     );
 }

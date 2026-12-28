@@ -10,9 +10,12 @@ type HeaderTitleProps = {
     subtitle?: string;
     subtitleLink?: string;
     titleStyles?: StyleProp<TextStyle>;
+
+    /** Opt in to truncation measurements and tooltips; disabled by default */
+    shouldShowTooltip?: boolean;
 };
 
-function HeaderTitle({title, subtitle, titleStyles, subtitleLink}: HeaderTitleProps) {
+function HeaderTitle({title, subtitle, titleStyles, subtitleLink, shouldShowTooltip = false}: HeaderTitleProps) {
     const {shouldSkipFocusAfterTransition} = useHeaderContext();
     const styles = useThemeStyles();
 
@@ -24,6 +27,7 @@ function HeaderTitle({title, subtitle, titleStyles, subtitleLink}: HeaderTitlePr
         >
             {!!title && (
                 <HeaderTitleComponent.Text
+                    shouldShowTooltip={shouldShowTooltip}
                     numberOfLines={1}
                     style={[titleStyles]}
                 >

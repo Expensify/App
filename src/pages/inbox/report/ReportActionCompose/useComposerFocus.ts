@@ -1,5 +1,7 @@
 import willBlurTextInputOnTapOutsideFunc from '@libs/willBlurTextInputOnTapOutside';
 
+import type {WebElement} from '@src/types/utils/PlatformTypes';
+
 import type {ComponentRef, RefObject} from 'react';
 import type {BlurEvent, View} from 'react-native';
 
@@ -13,7 +15,7 @@ const willBlurTextInputOnTapOutside = willBlurTextInputOnTapOutsideFunc();
 type UseComposerFocusParams = {
     composerRef: RefObject<ComposerWithSuggestionsRef | null>;
     suggestionsRef: RefObject<SuggestionsRef | null>;
-    actionButtonRef: RefObject<ComponentRef<typeof View> | HTMLDivElement | null>;
+    actionButtonRef: RefObject<ComponentRef<typeof View> | WebElement<HTMLDivElement> | null>;
     initialFocused: boolean;
 };
 
@@ -39,12 +41,11 @@ function useComposerFocus({composerRef, suggestionsRef, actionButtonRef, initial
     };
 
     const onBlur = (event: BlurEvent) => {
-        const webEvent = event as unknown as FocusEvent;
         setIsFocused(false);
         if (suggestionsRef.current) {
             suggestionsRef.current.resetSuggestions();
         }
-        if (webEvent.relatedTarget && webEvent.relatedTarget === actionButtonRef.current) {
+        if ('relatedTarget' in event && event.relatedTarget && event.relatedTarget === actionButtonRef.current) {
             isKeyboardVisibleWhenShowingModalRef.current = true;
         }
     };

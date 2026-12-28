@@ -46,7 +46,7 @@ You can download the receipts attached to your selected expenses in a single ZIP
 
 ## How to export the columns currently displayed using Current view
 
-Use **Current view** to download a CSV that matches the columns currently shown on the **Expenses** page, instead of a fixed export template.
+Use **Current view** to download a CSV that matches the columns currently shown on the **Expenses** page, instead of a fixed export template. On web in a wide browser window, enable **Feed** using **Display > Edit columns** to show each expense's card feed and include it in the CSV.
 
 1. In the navigation tabs (on the left on web, on the bottom on mobile), go to **Spend** > **Expenses**.
 2. Select **Display**, then select **Edit columns** to choose which columns appear on the page.

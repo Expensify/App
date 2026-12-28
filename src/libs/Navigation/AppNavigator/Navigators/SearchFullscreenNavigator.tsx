@@ -30,6 +30,7 @@ import {useNavigationState} from '@react-navigation/native';
 import React, {useEffect, useState, useSyncExternalStore} from 'react';
 
 const loadSearchPage = () => require<ReactComponentModule>('@pages/Search/SearchPage').default;
+const loadSavedSearchesEmptyPage = () => require<ReactComponentModule>('@pages/Search/SavedSearchesEmptyPage').default;
 
 const Stack = createSearchFullscreenNavigator<SearchFullscreenNavigatorParamList>();
 
@@ -100,6 +101,11 @@ function SearchFullscreenNavigator({route}: PlatformStackScreenProps<TabNavigato
                                     name={SCREENS.SEARCH.ROOT}
                                     getComponent={loadSearchPage}
                                     initialParams={{q: SearchQueryUtils.buildSearchQueryString()}}
+                                    options={{animation: Animations.NONE}}
+                                />
+                                <Stack.Screen
+                                    name={SCREENS.SEARCH.SAVED_EMPTY}
+                                    getComponent={loadSavedSearchesEmptyPage}
                                     options={{animation: Animations.NONE}}
                                 />
                             </Stack.Navigator>

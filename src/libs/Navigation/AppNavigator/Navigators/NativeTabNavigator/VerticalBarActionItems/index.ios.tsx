@@ -53,7 +53,7 @@ function VerticalBarCreateButton({buttonRef, onPress}: VerticalBarCreateButtonPr
  * a navigation bar out in the vertical bar, next to the status items and the tab bar. The floating buttons would cover
  * the content instead, so this component moves them there while the tab bar is a column.
  */
-function VerticalBarActionItems({createButtonRef, onCreateButtonPress}: VerticalBarActionItemsProps) {
+function VerticalBarActionItems({createButtonRef, onCreateButtonPress, isOnTopAndSettled}: VerticalBarActionItemsProps) {
     // This renders inside the tab navigator, so it gets the navigation of the root stack screen that holds the tabs.
     // The bar items go on that screen's native bar, the one UIKit moves into the vertical bar.
     const navigation = useNavigation<NativeStackNavigationProp<ParamListBase>>();
@@ -75,7 +75,11 @@ function VerticalBarActionItems({createButtonRef, onCreateButtonPress}: Vertical
 
     useLayoutEffect(() => {
         // The items are the floating buttons themselves, so they look and react to a press as they do over the content.
-        // The buttons bring their own glass, so UIKit adds none behind them.
+        // The buttons bring their own glass. When a screen over the tabs opens or closes, UIKit morphs the bar's items
+        // with their glass only if one of them has glass UIKit draws. Otherwise it fades them, and the buttons' own glass
+        // shows only once the fade ends, over bare icons. So UIKit draws its glass behind the create button while the
+        // tabs are covered or moving. Once the tabs settle on top, UIKit's glass is hidden again. Otherwise it would darken
+        // the button's edge and bulge when a press on the open create menu lands over the button.
         const createItem: NativeStackHeaderItem = {
             type: 'custom',
             element: (
@@ -84,7 +88,7 @@ function VerticalBarActionItems({createButtonRef, onCreateButtonPress}: Vertical
                     onPress={() => pressCreateButton()}
                 />
             ),
-            hidesSharedBackground: true,
+            hidesSharedBackground: isOnTopAndSettled,
         };
         const scanItem: NativeStackHeaderItem = {
             type: 'custom',
@@ -100,7 +104,7 @@ function VerticalBarActionItems({createButtonRef, onCreateButtonPress}: Vertical
         setVerticalBarActionItems(navigation, shouldShowScanItem ? [scanItem, createItem] : [createItem]);
         // This unmounts when the tab bar stops being a column or hides, and the floating buttons take over then.
         return () => setVerticalBarActionItems(navigation, undefined);
-    }, [navigation, createButtonRef, styles.verticalBarItem, styles.verticalBarItemButton, shouldShowScanItem]);
+    }, [navigation, createButtonRef, styles.verticalBarItem, styles.verticalBarItemButton, shouldShowScanItem, isOnTopAndSettled]);
 
     return null;
 }

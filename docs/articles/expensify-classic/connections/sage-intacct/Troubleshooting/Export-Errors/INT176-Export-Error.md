@@ -35,13 +35,13 @@ This is a session or connection issue, not a tag validation or employee record e
 
 This error requires additional investigation.
 
-Reach out to **Concierge** for support and include:
+Select **Support > Talk to a human** to request an integration-log investigation and include:
 
 - The full error message.
 - The report name or report ID.
 - The time the export was attempted.
 
-Concierge will review the integration logs and help restore the connection so you can successfully export your report.
+The support team can review the integration logs and advise on next steps for the connection.
 
 ---
 
@@ -53,4 +53,4 @@ No. This error is related to session initialization and typically requires addit
 
 ## Does This Mean My Sage Intacct Integration Is Disconnected?
 
-Not necessarily. It indicates a session issue. Concierge will confirm whether the connection needs to be refreshed or reconfigured.
+Not necessarily. It indicates a session issue. Select **Talk to a human** to request a review of whether the connection needs to be refreshed or reconfigured.

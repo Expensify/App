@@ -10,6 +10,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type IconAsset from '@src/types/utils/IconAsset';
 
+import type {ReactNode} from 'react';
 import type {StyleProp, ViewStyle} from 'react-native';
 
 import React from 'react';
@@ -24,17 +25,35 @@ type CardPreviewProps = {
 
     /** Styles for overlay container (absolute positioning, size, etc.). */
     overlayContainerStyle?: StyleProp<ViewStyle>;
+
+    /** Content printed on the card face, e.g. CardPreview.CardHolder */
+    children?: ReactNode;
 };
 
-function CardPreview({overlayImage, overlayContainerStyle}: CardPreviewProps) {
+/** Cardholder name printed on the card face */
+function CardHolder() {
     const styles = useThemeStyles();
-    const lazyIllustrations = useMemoizedLazyIllustrations(['ExpensifyCardImage']);
-
     const [privatePersonalDetails] = useOnyx(ONYXKEYS.PRIVATE_PERSONAL_DETAILS);
     const [session] = useOnyx(ONYXKEYS.SESSION);
 
     const {legalFirstName, legalLastName} = privatePersonalDetails ?? {};
     const cardHolder = legalFirstName && legalLastName ? `${legalFirstName} ${legalLastName}` : (session?.email ?? '');
+
+    return (
+        <Text
+            style={[styles.walletCardHolder, {color: getCardFeedTextColor(CONST.EXPENSIFY_CARD.BANK)}]}
+            numberOfLines={1}
+            ellipsizeMode="tail"
+            fsClass={CONST.FULLSTORY.CLASS.MASK}
+        >
+            {cardHolder}
+        </Text>
+    );
+}
+
+function CardPreview({overlayImage, overlayContainerStyle, children}: CardPreviewProps) {
+    const styles = useThemeStyles();
+    const lazyIllustrations = useMemoizedLazyIllustrations(['ExpensifyCardImage']);
 
     return (
         <View
@@ -55,14 +74,7 @@ function CardPreview({overlayImage, overlayContainerStyle}: CardPreviewProps) {
                     height={variables.cardPreviewHeight}
                     width={variables.cardPreviewWidth}
                 />
-                <Text
-                    style={[styles.walletCardHolder, {color: getCardFeedTextColor(CONST.EXPENSIFY_CARD.BANK)}]}
-                    numberOfLines={1}
-                    ellipsizeMode="tail"
-                    fsClass={CONST.FULLSTORY.CLASS.MASK}
-                >
-                    {cardHolder}
-                </Text>
+                {children}
             </View>
             {!!overlayImage && (
                 <View
@@ -80,5 +92,7 @@ function CardPreview({overlayImage, overlayContainerStyle}: CardPreviewProps) {
         </View>
     );
 }
+
+CardPreview.CardHolder = CardHolder;
 
 export default CardPreview;

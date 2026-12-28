@@ -16,7 +16,7 @@ Click the **Report Suspicious Activity** button if:
 - You’re a Workspace Admin and suspect an employee’s account is at risk.
 - You notice unusual activity, such as new payment methods, security setting changes, or frequent failed login attempts.
 
-Locking the account restricts access to sensitive features and alerts Concierge to review the account.
+Locking the account restricts access to sensitive features. Select **Account > Help > Talk to a human** to request a security review. If you cannot sign in, email support@expensify.com.
 
 ---
 
@@ -73,14 +73,14 @@ To lock your own account or an employee’s account:
 
 # How to Unlock an Account
 
-Unlocking a locked account requires assistance from Expensify Support. Once you click **Report Suspicious Activity**, Concierge will begin reviewing the account and contact you with the next steps. You may be asked to:
+Unlocking a locked account requires assistance from Expensify Support. From a safe device, select **Account > Help > Talk to a human** to request a security review and account-unlock assistance. If you cannot sign in, email support@expensify.com. You may be asked to:
 
 - Verify identity
 - Reset login credentials
 - Review recent activity
 - Confirm that no unauthorized changes remain
 
-Once security checks are completed, the Expensify team will unlock the account.
+Unlocking is subject to the required security checks; restored access is not guaranteed.
 
 ---
 
@@ -88,5 +88,4 @@ Once security checks are completed, the Expensify team will unlock the account.
 
 ## Why can’t I unlock my account myself?
 
-For your security, only Expensify Support can unlock an account. This prevents malicious users from reversing a lock if they’ve gained access. To get help, reach out to Concierge support via chat. We’ll respond as quickly as possible.
-
+For your security, only Expensify Support can unlock an account. This prevents malicious users from reversing a lock if they’ve gained access. Select **Account > Help > Talk to a human** for help. If you cannot sign in, email support@expensify.com.

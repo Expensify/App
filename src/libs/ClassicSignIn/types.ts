@@ -30,4 +30,16 @@ type PreventClassicSignInDuring = (navigation: Promise<unknown>) => void;
  */
 type ForgetClassicSignOut = () => void;
 
-export type {CanOpenClassicSignIn, ForgetClassicSignOut, OpenClassicSignIn, OpenClassicSignOutAfter, PreventClassicSignInDuring};
+/**
+ * Tells the module that this page has had a signed-in session, so the page it loaded with is no longer a link the user opened to sign in
+ * and isn't opened again after the next sign-in.
+ */
+type NoteSignedInSession = () => void;
+
+/**
+ * Returns the page this tab loaded with before it left for the Expensify Classic sign-in page, so the sign-in that brought the user back can open it.
+ * Returns it only once, and only within an hour of leaving. Returns undefined on any host other than the one that serves both products.
+ */
+type TakeClassicSignInDestination = () => string | undefined;
+
+export type {CanOpenClassicSignIn, ForgetClassicSignOut, NoteSignedInSession, OpenClassicSignIn, OpenClassicSignOutAfter, PreventClassicSignInDuring, TakeClassicSignInDestination};

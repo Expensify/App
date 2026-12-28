@@ -3,7 +3,7 @@ import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView
 import DisplayNames from '@components/DisplayNames';
 import FormAlertWithSubmitButton from '@components/FormAlertWithSubmitButton';
 import FormHelpMessage from '@components/FormHelpMessage';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import Header from '@components/Header';
 import MenuItem from '@components/MenuItem';
 import {useMenuItemConfig, useMenuItemInteraction} from '@components/MenuItem/MenuItemContext';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
@@ -22,7 +22,7 @@ import useOnyx from '@hooks/useOnyx';
 import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
 import usePolicy from '@hooks/usePolicy';
 import usePressLoading from '@hooks/usePressLoading';
-import {useDerivedReportNameByReportID} from '@hooks/useReportAttributes';
+import {useReportName} from '@hooks/useReportAttributes';
 import useSafeAreaPaddings from '@hooks/useSafeAreaPaddings';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -47,6 +47,7 @@ import type {ComponentRef} from 'react';
 import {authTokenTypeSelector} from '@selectors/Session';
 import React, {useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 /**
  * The leading avatar of the participant field below. A component of its own so that it renders inside
@@ -77,10 +78,8 @@ function DynamicNewTaskPage() {
     const [pendingDeleteMemberAccountIDs] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_METADATA}${task?.shareDestination}`, {selector: pendingDeleteMemberAccountIDsSelector});
     const policy = usePolicy(parentReport?.policyID);
     const [personalDetails] = useAllPersonalDetails();
-    const [quickAction] = useOnyx(ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE);
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
-    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
-    const derivedSharedDestinationReportName = useDerivedReportNameByReportID(parentReport?.reportID);
+    const derivedSharedDestinationReportName = useReportName(parentReport?.reportID);
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const delegateAccountID = useDelegateAccountID();
     const taskCreatorAndAssigneeDetails = getPersonalDetailsListByIDs([currentUserPersonalDetails.accountID, task?.assigneeAccountID], personalDetails);
@@ -97,7 +96,6 @@ function DynamicNewTaskPage() {
               policy,
               conciergeReportID,
               translate,
-              rules,
               derivedSharedDestinationReportName,
               pendingDeleteMemberAccountIDs,
           )
@@ -131,7 +129,7 @@ function DynamicNewTaskPage() {
 
     // On submit, we want to call the createTask function and wait to validate
     // the response
-    const onSubmit = () => {
+    const confirmTask = async () => {
         if (!task?.title && !task?.shareDestination) {
             setError({message: translate('newTaskPage.confirmError'), taskKey});
             return;
@@ -153,6 +151,7 @@ function DynamicNewTaskPage() {
             return;
         }
 
+        const quickAction = await Onyx.get(ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE);
         const taskParams = {
             parentReport,
             title: task.title,
@@ -186,15 +185,17 @@ function DynamicNewTaskPage() {
                 onBackButtonPress={() => dismissModalAndClearOutTaskInfo()}
                 shouldShowLink={false}
             >
-                <HeaderWithBackButton
-                    title={translate('newTaskPage.confirmTask')}
-                    shouldShowBackButton
-                    onBackButtonPress={() => {
-                        Navigation.goBack(detailsBackPath);
-                    }}
+                <Header
                     /** Skip focus of the first interactive element in the header to make sure that Enter key confirms the task instead of navigating back. */
                     shouldSkipFocusAfterTransition
-                />
+                >
+                    <Header.BackButton
+                        onPress={() => {
+                            Navigation.goBack(detailsBackPath);
+                        }}
+                    />
+                    <Header.Title title={translate('newTaskPage.confirmTask')} />
+                </Header>
                 {!!hasDestinationError && (
                     <FormHelpMessage
                         style={[styles.ph4, styles.mb4]}
@@ -299,7 +300,7 @@ function DynamicNewTaskPage() {
                             message={errorMessage}
                             shouldShowLoadingImmediatelyOnPress={false}
                             isLoading={isLoading}
-                            onSubmit={onSubmit}
+                            onSubmit={confirmTask}
                             enabledWhenOffline
                             buttonRef={confirmButtonRef}
                             buttonText={translate('newTaskPage.confirmTask')}

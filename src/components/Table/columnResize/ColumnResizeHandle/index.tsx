@@ -1,4 +1,5 @@
 import Hoverable from '@components/Hoverable';
+import ResizeHandleBase from '@components/ResizeHandle/ResizeHandleBase';
 import {useColumnResizeController} from '@components/Table/columnResize/ColumnResizeContext';
 import {
     RESIZE_GRIP_HOVER_VARIABLE,
@@ -18,7 +19,7 @@ import CONST from '@src/CONST';
 import React from 'react';
 
 // DOM `div` styles, which the React Native style system can't type because of the custom property expressions.
-// Both bars sit at the handle's left, which is flush against the column's edge.
+// Both bars sit at the handle's left, which is flush against the column's edge, unless `edgeOffset` moves them into the gap.
 const BAR_STYLE: React.CSSProperties = {
     position: 'absolute',
     left: 0,
@@ -47,7 +48,7 @@ const INDICATOR_STYLE: React.CSSProperties = {
     pointerEvents: 'none',
 };
 
-// Centred on the grip, so it reaches into the column as far as into the gap after it.
+// Centred on the column's edge, so it reaches into the column as far as into the gap after it. It stays there when `edgeOffset` moves the grip into the gap, so it doesn't reach over the next column.
 // A child of the handle, so its presses, hovers and pointer capture are the handle's.
 const HIT_AREA_STYLE: React.CSSProperties = {
     position: 'absolute',
@@ -57,27 +58,28 @@ const HIT_AREA_STYLE: React.CSSProperties = {
     width: CONST.TABLES.COLUMN_RESIZE.HIT_AREA_WIDTH,
 };
 
-/**
- * Drag the strip over a column's right edge. Carries the grip and the indicator line, so they move with the column through drags and scrolls.
- * A plain `div` because it relies on DOM pointer capture.
- */
-function ColumnResizeHandle({columnKey, columnLabel}: ColumnResizeHandleProps) {
+/** Drag the strip over a column's right edge. Carries the grip and the indicator line, so they move with the column through drags and scrolls. */
+function ColumnResizeHandle({columnKey, columnLabel, edgeOffset = 0}: ColumnResizeHandleProps) {
     const theme = useTheme();
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const columnResize = useColumnResizeController();
-    const handleProps = columnResize?.getHandleProps(columnKey);
+    const handleParts = columnResize?.getHandleParts(columnKey);
 
-    if (!handleProps) {
+    if (!handleParts) {
         return null;
     }
+
+    const {handleProps, inputProps} = handleParts;
 
     return (
         <Hoverable>
             {(isHovered) => (
-                <div
+                <ResizeHandleBase
                     {...handleProps}
-                    aria-label={translate('common.resizeColumn', {columnName: columnLabel})}
+                    sentryLabel={CONST.SENTRY_LABEL.TABLE.COLUMN_RESIZE_HANDLE}
+                    label={translate('common.resizeColumn', {columnName: columnLabel})}
+                    inputProps={inputProps}
                 >
                     <div
                         aria-hidden
@@ -86,14 +88,14 @@ function ColumnResizeHandle({columnKey, columnLabel}: ColumnResizeHandleProps) {
                     <div
                         aria-hidden
                         // Takes the line's color while the handle itself is hovered, hinting that dragging grows it into the line.
-                        style={{...GRIP_STYLE, backgroundColor: isHovered ? theme.iconMenu : theme.icon}}
+                        style={{...GRIP_STYLE, left: edgeOffset, backgroundColor: isHovered ? theme.iconMenu : theme.icon}}
                     />
                     <div
                         aria-hidden
                         {...{[RESIZE_INDICATOR_DATA_ATTRIBUTE]: true}}
-                        style={{...INDICATOR_STYLE, ...styles.resizeIndicator}}
+                        style={{...INDICATOR_STYLE, left: edgeOffset, ...styles.resizeIndicator}}
                     />
-                </div>
+                </ResizeHandleBase>
             )}
         </Hoverable>
     );

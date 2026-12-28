@@ -1,5 +1,5 @@
 /**
- * Starters for the expense-creation flows: the add-expense dropdown options, the draft-transaction/participant-selector flow, and the draft-workspace confirmation flow.
+ * Starters for the expense-creation flows: the add-expense dropdown options, the draft-transaction/participant-selector flow, the draft-workspace confirmation flow, and the per diem workspace flow.
  */
 import type {DropdownOption} from '@components/ButtonWithDropdownMenu/types';
 import type {LocalizedTranslate} from '@components/LocaleContextProvider';
@@ -11,7 +11,7 @@ import Log from '@libs/Log';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import isReportTopmostSplitNavigator from '@libs/Navigation/helpers/isReportTopmostSplitNavigator';
 import Navigation from '@libs/Navigation/Navigation';
-import {shouldShowPolicy} from '@libs/PolicyUtils';
+import {canCreateReportOnPolicy} from '@libs/PolicyUtils';
 import {getOriginalMessage, isMoneyRequestAction} from '@libs/ReportActionsUtils';
 import {getPolicyExpenseChat, getReportOrDraftReport, getTransactionCommentObject, getTransactionDetails} from '@libs/ReportUtils';
 import type {BillingRestrictionPolicy} from '@libs/SubscriptionUtils';
@@ -20,13 +20,15 @@ import {isInvalidMerchantValue} from '@libs/ValidationUtils';
 
 import {createDraftWorkspace, createWorkspace, generatePolicyID} from '@userActions/Policy/Policy';
 import {openUnreportedExpense} from '@userActions/Report';
+import {setTransactionReport} from '@userActions/Transaction';
 import {removeDraftTransactionsByIDs} from '@userActions/TransactionEdit';
 
 import CONST from '@src/CONST';
-import type {IOUAction, IOURequestType} from '@src/CONST';
+import type {IOUAction, IOURequestType, IOUType} from '@src/CONST';
 import type {Route} from '@src/ROUTES';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
-import type {BillingGraceEndPeriod, IntroSelected, Policy, Transaction} from '@src/types/onyx';
+import type {BillingGraceEndPeriod, IntroSelected, Policy, Report, Transaction} from '@src/types/onyx';
+import type {CustomUnit} from '@src/types/onyx/Policy';
 import type {ReportActions} from '@src/types/onyx/ReportAction';
 import type IconAsset from '@src/types/utils/IconAsset';
 import type {SentryLabel} from '@src/types/utils/SentryLabel';
@@ -34,7 +36,17 @@ import type {SentryLabel} from '@src/types/utils/SentryLabel';
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
-import {createDraftTransaction, setMoneyRequestParticipants, setMoneyRequestParticipantsFromReport, setMoneyRequestReportID, startDistanceRequest, startMoneyRequest} from './MoneyRequest';
+import {
+    createDraftTransaction,
+    setCustomUnitID,
+    setMoneyRequestCategory,
+    setMoneyRequestParticipants,
+    setMoneyRequestParticipantsFromReport,
+    setMoneyRequestReportID,
+    startDistanceRequest,
+    startMoneyRequest,
+} from './MoneyRequest';
+import {resetPerDiemCustomUnit} from './PerDiem';
 
 let isCreatingSubmitWorkspace = false;
 
@@ -346,7 +358,9 @@ function createDraftTransactionAndNavigateToParticipantSelector({
             return;
         }
 
-        if (activePolicy && shouldShowPolicy(activePolicy, false, currentUserEmail)) {
+        // Read before the eligibility check: once it fails, its type guard narrows activePolicy to undefined, so the name is lost
+        const activePolicyName = activePolicy?.name;
+        if (canCreateReportOnPolicy(activePolicy, currentUserEmail)) {
             const policyExpenseReportID = getPolicyExpenseChat(currentUserAccountID, activePolicy.id)?.reportID;
             setMoneyRequestParticipants(transactionID, [
                 {
@@ -355,7 +369,7 @@ function createDraftTransactionAndNavigateToParticipantSelector({
                     isPolicyExpenseChat: true,
                     reportID: policyExpenseReportID,
                     policyID: activePolicy.id,
-                    searchText: activePolicy?.name,
+                    searchText: activePolicy.name,
                 },
             ]);
             if (policyExpenseReportID) {
@@ -395,7 +409,7 @@ function createDraftTransactionAndNavigateToParticipantSelector({
                 isPolicyExpenseChat: true,
                 reportID: policyExpenseReportID,
                 policyID: firstPolicy?.id,
-                searchText: activePolicy?.name,
+                searchText: activePolicyName,
             },
         ]);
         if (policyExpenseReportID) {
@@ -419,8 +433,8 @@ function createDraftTransactionAndNavigateToParticipantSelector({
     }
 
     // "Submit to my employer" routes the expense into a workspace the user can submit to, based on how many they belong to.
-    // Per issue #92704 the count spans every paid workspace the user is a member of (Collect/Control/Submit), so we reuse the
-    // shared shouldShowPolicy-based count (filteredPoliciesCount/firstPolicy) that also backs the workspaces-only picker.
+    // Per issue #92704 the count spans every group workspace the user can submit to (Collect/Control/Submit), so we reuse the
+    // shared canCreateReportOnPolicy-based count (filteredPoliciesCount/firstPolicy) that also backs the workspaces-only picker.
     if (actionName === CONST.IOU.ACTION.SUBMIT && submitDestination === CONST.IOU.SUBMIT_DESTINATION.EMPLOYER) {
         if (filteredPoliciesCount === 0) {
             if (isRestrictedPolicyCreation) {
@@ -545,4 +559,68 @@ function createDraftTransactionAndNavigateToParticipantSelector({
     return createDraftWorkspaceAndNavigateToConfirmationScreen(introSelected, transactionID, actionName, '', currentUserAccountID, currentUserEmail, currentUserLocalCurrency);
 }
 
-export {createDraftTransactionAndNavigateToParticipantSelector, createWorkspaceAndNavigateToConfirmation, getAddExpenseDropdownOptions};
+type StartPerDiemExpenseOnWorkspaceParams = {
+    action: IOUAction;
+
+    /** The type the expense is created as. A tracked expense sits on the self DM instead of the workspace chat. */
+    iouType: IOUType;
+
+    transactionID: string;
+
+    /** The reportID saved on the draft, which is the unreported ID for a tracked expense */
+    transactionReportID: string | undefined;
+
+    /** The workspace chat, or the self DM for a tracked expense */
+    targetReport: Report;
+
+    policyID: string;
+    perDiemUnit: CustomUnit;
+
+    /** Whether the draft already uses this workspace's rates, so its destination and subrates still apply */
+    isSameWorkspace: boolean;
+
+    currentUserAccountID: number;
+};
+
+/**
+ * Saves the picked workspace on a per diem draft before opening the confirmation page, which starts the flow over when a
+ * draft from global create has no participants.
+ */
+async function startPerDiemExpenseOnWorkspace({
+    action,
+    iouType,
+    transactionID,
+    transactionReportID,
+    targetReport,
+    policyID,
+    perDiemUnit,
+    isSameWorkspace,
+    currentUserAccountID,
+}: StartPerDiemExpenseOnWorkspaceParams) {
+    setTransactionReport(transactionID, {reportID: transactionReportID}, true);
+    const participantsWrite =
+        iouType === CONST.IOU.TYPE.TRACK
+            ? setMoneyRequestParticipantsFromReport(transactionID, targetReport, currentUserAccountID, false)
+            : setMoneyRequestParticipants(transactionID, [
+                  {
+                      selected: true,
+                      accountID: 0,
+                      isPolicyExpenseChat: true,
+                      reportID: targetReport.reportID,
+                      policyID,
+                  },
+              ]);
+    if (isSameWorkspace) {
+        setCustomUnitID(transactionID, perDiemUnit.customUnitID, policyID);
+    } else {
+        // The destination and subrates belong to the previous workspace.
+        resetPerDiemCustomUnit(transactionID, perDiemUnit.customUnitID, policyID);
+    }
+    setMoneyRequestCategory(transactionID, perDiemUnit.defaultCategory ?? '', undefined);
+
+    // Every write above merges into the same draft in one batch, so waiting for this one covers them all.
+    await participantsWrite;
+    Navigation.navigate(ROUTES.MONEY_REQUEST_STEP_CONFIRMATION.getRoute(action, iouType, transactionID, targetReport.reportID));
+}
+
+export {createDraftTransactionAndNavigateToParticipantSelector, createWorkspaceAndNavigateToConfirmation, getAddExpenseDropdownOptions, startPerDiemExpenseOnWorkspace};

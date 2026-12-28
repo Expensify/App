@@ -189,4 +189,21 @@ describe('forwardLogsToSentry', () => {
             hasErrors: false,
         });
     });
+
+    it.each(['raw-string', ['item'], 42, true])('forwards an empty parameter map for truthy non-object parameters (%p)', (parameters) => {
+        // Given a forwarded log line whose parsed parameters field is a truthy non-object supported by Logger
+        const packet = JSON.stringify([{message: '[info] [MFA] verifying code', parameters}]);
+
+        // When the packet is mirrored to Sentry
+        forwardLogsToSentry(packet);
+
+        // Then Sentry receives an empty metadata object matching the filtered result for non-object values
+        expect(Sentry.logger.info).toHaveBeenCalledWith('[info] [MFA] verifying code', {});
+        expect(Sentry.addBreadcrumb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                message: '[info] [MFA] verifying code',
+                data: {},
+            }),
+        );
+    });
 });

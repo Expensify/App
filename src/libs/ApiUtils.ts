@@ -9,6 +9,7 @@ import type {ValueOf} from 'type-fest';
 import Onyx from 'react-native-onyx';
 
 import proxyConfig from '../../config/proxyConfig';
+import {SIDE_EFFECT_REQUEST_COMMANDS} from './API/types';
 import getEnvironment from './Environment/getEnvironment';
 
 type Server = ValueOf<typeof CONST.SERVER>;
@@ -57,7 +58,7 @@ function resolveActiveServer(value: Server | undefined, environment: ValueOf<typ
     const isQAConfigured = !!CONFIG.EXPENSIFY.QA_API_ROOT;
 
     // The environment is baked into the bundle, and there is no meaningful way
-    // to point qa.new.exops.io at production
+    // to point a QA build at production
     if (environment === CONST.ENVIRONMENT.QA && isQAConfigured) {
         return {activeServer: CONST.SERVER.QA, isPinnedByEnvironment: true, isStagingIgnored: false, isQASelectable: true};
     }
@@ -132,6 +133,10 @@ function getApiRoot<TKey extends OnyxKey = never>(request?: Partial<Pick<Request
  * @param - the name of the API command
  */
 function getCommandURL<TKey extends OnyxKey>(request: Request<TKey>): string {
+    if (request.command === SIDE_EFFECT_REQUEST_COMMANDS.SIGN_IN_WITH_SAML_CODE) {
+        // Redeem where the code was issued, even when the app's other requests use staging.
+        return new URL(`/api/${request.command}?`, CONFIG.EXPENSIFY.SAML_URL).toString();
+    }
     // If request.command already contains ? then we don't need to append it
     return `${getApiRoot(request)}api/${request.command}${request.command.includes('?') ? '' : '?'}`;
 }
@@ -146,4 +151,4 @@ function doServersShareDatabase(server1: Server, server2: Server): boolean {
 }
 
 export type {ActiveServerState, Server};
-export {doServersShareDatabase, getApiRoot, getCommandURL, isQAServerActive, isUsingNonProductionAPI, resolveActiveServer};
+export {doServersShareDatabase, getApiRoot, getCommandURL, getCurrentActiveServerState, isQAServerActive, isUsingNonProductionAPI, resolveActiveServer};
