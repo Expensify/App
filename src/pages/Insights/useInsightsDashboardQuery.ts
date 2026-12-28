@@ -2,7 +2,7 @@
  * Builds the Insights dashboard's query, and the charts and Handled by stages it is built from, in a hook of its own, so
  * React Compiler memoizes them.
  */
-import type {InsightsExclusions, InsightsDashboardID, InsightsGraphKey} from '@src/types/onyx';
+import type {InsightsExclusions, InsightsDashboardID, InsightsGraphKey, InsightsSortOrders} from '@src/types/onyx';
 
 import type {InsightsChartSpec, InsightsViolationStages} from './dashboardSpecs';
 import type {InsightsFilters} from './insightsFilters';
@@ -36,6 +36,9 @@ type InsightsDashboardQueryParams = {
 
     /** The day the chart queries end on, as yyyy-MM-dd */
     lastDay: string;
+
+    /** The sort order the user picked on each chart, left out where it is the chart's own order */
+    sortOrders?: InsightsSortOrders;
 };
 
 type InsightsDashboardQueryResult = {
@@ -63,6 +66,7 @@ function useInsightsDashboardQuery({
     pickedHandledByStages,
     handledByStageOptions,
     lastDay,
+    sortOrders,
 }: InsightsDashboardQueryParams): InsightsDashboardQueryResult {
     // This hook calls no other hooks, so React Compiler only compiles it when asked to
     'use memo';
@@ -70,7 +74,7 @@ function useInsightsDashboardQuery({
     const {supportingCharts} = INSIGHTS_DASHBOARD_SPECS[dashboardID];
     const eligibleCharts = supportingCharts.filter(({graphKey}) => visibleGraphKeys.includes(graphKey));
     const handledByStages = resolveHandledByStages(supportingCharts, pickedHandledByStages, handledByStageOptions);
-    const query = shouldBuildQuery ? buildInsightsJsonQuery(dashboardID, filters, eligibleCharts, violationStages, exclusions, handledByStages, lastDay) : undefined;
+    const query = shouldBuildQuery ? buildInsightsJsonQuery(dashboardID, filters, eligibleCharts, violationStages, exclusions, handledByStages, lastDay, sortOrders) : undefined;
     return {eligibleCharts, handledByStages, query, snapshotHashesKey: query?.snapshotHashes.join(',')};
 }
 

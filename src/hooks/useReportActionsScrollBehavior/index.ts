@@ -9,7 +9,8 @@ import useReportScrollManager from '@hooks/useReportScrollManager';
 import type {PlatformStackRouteProp} from '@libs/Navigation/PlatformStackNavigation/types';
 import REPORT_LINK_ROUTE_PARAMS from '@libs/Navigation/reportLinkRouteParams';
 import {isCreatedAction, isReportPreviewAction} from '@libs/ReportActionsUtils';
-import {getReportLastVisibleActionCreated, isThread} from '@libs/ReportUtils';
+import {isThread} from '@libs/ReportTypeAndStatus';
+import {getReportLastVisibleActionCreated} from '@libs/ReportUtils';
 
 import type {ReportsSplitNavigatorParamList} from '@navigation/types';
 
