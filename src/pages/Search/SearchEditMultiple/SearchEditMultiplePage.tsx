@@ -13,8 +13,9 @@ import usePersonalPolicy from '@hooks/usePersonalPolicy';
 import type {StartWithLoading} from '@hooks/usePressLoading';
 
 import {updateMultipleMoneyRequests} from '@libs/actions/IOU/BulkEdit';
-import {queueBulkEditExpenses} from '@libs/actions/Search';
+import {queueBulkEditExpenses, queueBulkEditSelectedExpenses} from '@libs/actions/Search';
 import Navigation from '@libs/Navigation/Navigation';
+import {getIsOffline} from '@libs/NetworkState';
 import {isReportApproved, isSettled} from '@libs/ReportUtils';
 import {getAllMatchingExpenseActionQuery, getSearchBulkEditExpenseOwnerAccountID, getSearchBulkEditPolicyID} from '@libs/SearchUIUtils';
 
@@ -46,6 +47,8 @@ const SELECT_ALL_FIELDS = [
     CONST.EDIT_REQUEST_FIELD.REIMBURSABLE,
     CONST.EDIT_REQUEST_FIELD.BILLABLE,
 ];
+
+const BULK_EDIT_CHANGES = new Set<string>(['merchant', 'comment', 'category', 'reimbursable', 'billable'] satisfies Array<keyof TransactionChanges>);
 
 function SearchEditMultiplePage() {
     const {translate} = useLocalize();
@@ -98,6 +101,15 @@ function SearchEditMultiplePage() {
 
     const [isSaving, setIsSaving] = useState(false);
 
+    const clearSelectionAndDismiss = () => {
+        // Bulk edit can start from report (ID-based selection) or search (map-based selection),
+        // so clear both stores to keep deselection behavior consistent.
+        clearSelectedTransactions(true);
+        clearSelectedTransactions();
+
+        Navigation.dismissToPreviousRHP();
+    };
+
     const commit = (changes: TransactionChanges, startWithLoading?: StartWithLoading) => {
         setIsSaving(true);
 
@@ -133,12 +145,7 @@ function SearchEditMultiplePage() {
                 getCurrencySymbol,
                 rules,
             });
-            // Bulk edit can start from report (ID-based selection) or search (map-based selection),
-            // so clear both stores to keep deselection behavior consistent.
-            clearSelectedTransactions(true);
-            clearSelectedTransactions();
-
-            Navigation.dismissToPreviousRHP();
+            clearSelectionAndDismiss();
         };
 
         if (!startWithLoading) {
@@ -184,6 +191,14 @@ function SearchEditMultiplePage() {
             if (action !== ModalActions.CONFIRM) {
                 return;
             }
+        }
+
+        // The job can't set the other fields or record who acted for the owner, so those edits go one by one.
+        const canQueueBulkEdit = selectedTransactionIDs.length > 1 && !getIsOffline() && !delegateAccountID && Object.keys(changes).every((field) => BULK_EDIT_CHANGES.has(field));
+        if (canQueueBulkEdit) {
+            queueBulkEditSelectedExpenses(selectedTransactionIDs, changes);
+            clearSelectionAndDismiss();
+            return;
         }
 
         commit(changes, startWithLoading);
