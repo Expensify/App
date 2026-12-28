@@ -16,6 +16,7 @@ import UserPill from '@components/UserPill';
 
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import useHasApprovalWorkflowRules from '@hooks/useHasApprovalWorkflowRules';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
@@ -58,6 +59,7 @@ type WorkspaceWorkflowsApprovalsApprovalLimitPageProps = WithPolicyAndFullscreen
     PlatformStackScreenProps<WorkspaceSplitNavigatorParamList, typeof SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_APPROVAL_LIMIT>;
 
 function WorkspaceWorkflowsApprovalsApprovalLimitPage({policy, isLoadingReportData = true, route}: WorkspaceWorkflowsApprovalsApprovalLimitPageProps) {
+    const hasApprovalWorkflowRules = useHasApprovalWorkflowRules(route.params.policyID);
     const styles = useThemeStyles();
     const icons = useMemoizedLazyExpensifyIcons(['Trashcan']);
     const {translate, formatPhoneNumber} = useLocalize();
@@ -113,7 +115,7 @@ function WorkspaceWorkflowsApprovalsApprovalLimitPage({policy, isLoadingReportDa
         (isEmptyObject(policy) && !isLoadingReportData) ||
         !canWriteApprovals ||
         isPendingDeletePolicy(policy) ||
-        isApprovalWorkflowLockedByIntegration(policy) ||
+        isApprovalWorkflowLockedByIntegration(policy, hasApprovalWorkflowRules) ||
         shouldHideDynamicExternalWorkflowPeople(policy);
 
     const approverDisplayName = Str.isSMSLogin(currentApprover?.displayName ?? '') ? formatPhoneNumber(currentApprover?.displayName ?? '') : (currentApprover?.displayName ?? '');

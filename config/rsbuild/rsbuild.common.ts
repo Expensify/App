@@ -209,7 +209,7 @@ const getSharedConfiguration = ({file = '.env', isDevServer = false}: Environmen
                 // RN 0.87+ moved the asset registry into core (react-native/asset-registry, a Flow file) and no longer
                 // depends on @react-native/assets-registry. expo-asset/expo-image import the new path, react-native-svg
                 // still imports the old package. On web both should resolve to react-native-web's registry.
-                // Drop the @react-native/assets-registry alias (and the package in package.json and knip.json) once
+                // Drop the @react-native/assets-registry alias (and the package in package.json and knip.config.ts) once
                 // react-native-svg stops importing it on web: https://github.com/software-mansion/react-native-svg/issues/3087
                 'react-native/asset-registry': 'react-native-web/dist/modules/AssetRegistry',
                 '@react-native/assets-registry/registry': 'react-native-web/dist/modules/AssetRegistry',
@@ -219,6 +219,9 @@ const getSharedConfiguration = ({file = '.env', isDevServer = false}: Environmen
                 // @sentry/react-native references Expo Router internally. We do not install it, so web/Storybook
                 // bundles should treat it as unavailable instead of failing resolution.
                 'expo-router/build/global-state/router-store': false,
+                // expensify-common's Str imports jQuery only to HTML-encode/decode, and falls back to html-entities when it's
+                // undefined. See shims/jquery.ts.
+                jquery$: path.resolve(dirname, './shims/jquery.ts'),
                 // Use legacy build of pdfjs-dist to support older browsers
                 'pdfjs-dist$': path.resolve(dirname, '../../node_modules/pdfjs-dist/legacy/build/pdf.mjs'),
                 '@assets': path.resolve(dirname, '../../assets'),
@@ -572,10 +575,13 @@ const getCommonConfiguration = async ({file = '.env', platform = 'web', isDevSer
                         fileWhitelist: [/(.+)\.prefetch(.*)\.js$/],
                         htmlPlugin: HtmlPlugin,
                     }),
+                    // Only the woff2 UI fonts. The .ttf files emitted here (NotoSans-Symbols, NotoSansSC-Months) are chart fonts that
+                    // Skia loads with fetch(), and a fetch() can't reuse a `preload as=font` response, so preloading them downloaded
+                    // ~230 KB at high priority on every cold start and again when a chart rendered.
                     new RspackPreloadPlugin({
                         rel: 'preload',
                         as: 'font',
-                        fileWhitelist: [/^(?!.*seguiemj).*\.(woff2|ttf)$/],
+                        fileWhitelist: [/^(?!.*seguiemj).*\.woff2$/],
                         htmlPlugin: HtmlPlugin,
                     }),
                     new RspackPreloadPlugin({
@@ -602,7 +608,8 @@ const getCommonConfiguration = async ({file = '.env', platform = 'web', isDevSer
                     // Upload source maps to Sentry. @sentry/webpack-plugin is dynamically imported so dev
                     // config evaluation does not load webpack's deprecated compat exports under Bun.
                     ...(sentryWebpackPlugin
-                        ? ([
+                        ? [
+                              // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- @sentry/webpack-plugin types its plugin as `any` (one type for webpack 4 and 5); rspack runs it as a webpack 5 plugin
                               sentryWebpackPlugin({
                                   authToken: process.env.SENTRY_AUTH_TOKEN,
                                   org: 'expensify',
@@ -627,8 +634,8 @@ const getCommonConfiguration = async ({file = '.env', platform = 'web', isDevSer
                                   applicationKey: SENTRY_APPLICATION_KEY,
                                   debug: false,
                                   telemetry: false,
-                              }),
-                          ] as RspackPluginInstance[])
+                              }) as RspackPluginInstance,
+                          ]
                         : []),
                     // This allows us to interactively inspect JS bundle contents, loader/plugin timings, and duplicate packages
                     ...(process.env.ANALYZE_BUNDLE === 'true' ? [new RsdoctorRspackPlugin()] : []),

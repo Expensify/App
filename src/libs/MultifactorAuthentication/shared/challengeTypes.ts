@@ -1,3 +1,4 @@
+import type CONST from '@src/CONST';
 import type {Base64URLString} from '@src/utils/Base64URL';
 
 /**
@@ -28,7 +29,8 @@ type RegistrationChallenge = {
         displayName: string;
     };
     pubKeyCredParams: Array<{
-        type: PublicKeyCredentialType;
+        /** Same as the DOM `PublicKeyCredentialType`, which native doesn't have. */
+        type: typeof CONST.PASSKEY_CREDENTIAL_TYPE;
         alg: number;
     }>;
     timeout: number;
@@ -52,7 +54,8 @@ type AuthenticationChallenge = {
         id: string;
         transports?: string[];
     }>;
-    userVerification: UserVerificationRequirement;
+    /** Same as the DOM `UserVerificationRequirement`, which native doesn't have. */
+    userVerification: 'discouraged' | 'preferred' | 'required';
     timeout: number;
     expires?: string;
 };

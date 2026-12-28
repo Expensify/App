@@ -6,8 +6,10 @@ import useDelegateAccountID from '@hooks/useDelegateAccountID';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useParentReportAction from '@hooks/useParentReportAction';
+import usePermissions from '@hooks/usePermissions';
 import {usePersonalDetail} from '@hooks/usePersonalDetails';
 import useReportTransactions from '@hooks/useReportTransactions';
+import useReportTransactionViolations from '@hooks/useReportTransactionViolations';
 import useSubmitterWorkspaceChatActions from '@hooks/useSubmitterWorkspaceChatActions';
 
 import {openPersonalBankAccountSetupView, setPersonalBankAccountContinueKYCOnSuccess} from '@libs/actions/BankAccounts';
@@ -17,6 +19,7 @@ import {moveIOUReportToPolicy, moveIOUReportToPolicyAndInviteSubmitter} from '@l
 import {doesPolicyHavePartiallySetupBankAccount, isBankAccountPartiallySetup} from '@libs/BankAccountUtils';
 import getClickedTargetLocation from '@libs/getClickedTargetLocation';
 import Log from '@libs/Log';
+import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import setNavigationActionToMicrotaskQueue from '@libs/Navigation/helpers/setNavigationActionToMicrotaskQueue';
 import Navigation from '@libs/Navigation/Navigation';
 import {hasExpensifyPaymentMethod} from '@libs/PaymentUtils';
@@ -29,7 +32,7 @@ import {setKYCWallSource} from '@userActions/Wallet';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import ROUTES from '@src/ROUTES';
+import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type {Route} from '@src/ROUTES';
 import {doesPersonalDetailExist, loginSelector} from '@src/selectors/PersonalDetails';
 import {lastWorkspaceNumberSelector, ownerPoliciesSelector} from '@src/selectors/Policy';
@@ -41,8 +44,10 @@ import type {ComponentRef} from 'react';
 import type {EventSubscription, View} from 'react-native';
 
 import {hasSeenTourSelector} from '@selectors/Onboarding';
+import {moneyRequestActionsSelector} from '@selectors/ReportAction';
 import React, {useCallback, useEffect, useImperativeHandle, useRef, useState} from 'react';
 import {Dimensions} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 import type {AnchorPosition, ContinueActionParams, DomRect, KYCWallProps, PaymentMethod} from './types';
 
@@ -88,7 +93,9 @@ function KYCWall({
     const [doesSubmitterPersonalDetailExist] = usePersonalDetail(ownerAccountID, doesPersonalDetailExist);
 
     const {translate} = useLocalize();
-    const {getCurrencyDecimals} = useCurrencyListActions();
+    const {getCurrencyDecimals, getCurrencySymbol} = useCurrencyListActions();
+    const {isBetaEnabled} = usePermissions();
+    const isVendorMatchingBetaEnabled = isBetaEnabled(CONST.BETAS.VENDOR_MATCHING);
     const currentUserDetails = useCurrentUserPersonalDetails();
     const delegateAccountID = useDelegateAccountID();
     const currentUserAccountID = currentUserDetails.accountID;
@@ -96,6 +103,8 @@ function KYCWall({
     const localCurrency = currentUserDetails.localCurrencyCode ?? CONST.CURRENCY.USD;
     const reportPreviewAction = useParentReportAction(iouReport);
     const reportTransactions = useReportTransactions(iouReport?.reportID);
+    const [reportTransactionViolations] = useReportTransactionViolations(reportTransactions);
+    const [iouReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${iouReport?.reportID}`, {selector: moneyRequestActionsSelector});
     const submitterWorkspaceChatActions = useSubmitterWorkspaceChatActions(isIOUReport(iouReport) ? ownerAccountID : undefined);
     const anchorRef = useRef<ComponentRef<typeof View>>(null);
     const transferBalanceButtonRef = useRef<unknown>(null);
@@ -150,7 +159,7 @@ function KYCWall({
     }, [getAnchorPosition]);
 
     const selectPaymentMethod = useCallback(
-        (paymentMethod?: string, policy?: Policy, personalBankAccountOnSuccessFallbackRoute?: Route) => {
+        async (paymentMethod?: string, policy?: Policy, personalBankAccountOnSuccessFallbackRoute?: Route) => {
             const canLinkExistingBusinessBankAccount = getEligibleExistingBusinessBankAccounts(bankAccountList, policy?.outputCurrency, true).length > 0;
 
             if (paymentMethod) {
@@ -170,6 +179,20 @@ function KYCWall({
                 if (iouReport && isIOUReport(iouReport)) {
                     const adminPolicy = policies?.[`${ONYXKEYS.COLLECTION.POLICY}${policy?.id}`];
                     if (adminPolicy) {
+                        // The workspace is only known once it's chosen, so its categories and tags are read here for the expense violations.
+                        const [policyCategories, policyTagList] = await Onyx.multiGet([
+                            `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${adminPolicy.id}`,
+                            `${ONYXKEYS.COLLECTION.POLICY_TAGS}${adminPolicy.id}`,
+                        ]);
+                        const expenseData = {
+                            policyCategories,
+                            policyTagList,
+                            transactionViolations: reportTransactionViolations,
+                            reportActions: iouReportActions,
+                            getCurrencySymbol,
+                            getCurrencyDecimals,
+                            isVendorMatchingBetaEnabled,
+                        };
                         const inviteResult = moveIOUReportToPolicyAndInviteSubmitter(
                             iouReport,
                             adminPolicy,
@@ -178,8 +201,8 @@ function KYCWall({
                             currentUserAccountID,
                             employeeLogin,
                             doesSubmitterPersonalDetailExist ?? false,
-                            getCurrencyDecimals,
                             rules,
+                            expenseData,
                             reportTransactions,
                         );
                         if (inviteResult?.policyExpenseChatReportID) {
@@ -190,19 +213,29 @@ function KYCWall({
                                 }
                                 Navigation.navigate(ROUTES.BANK_ACCOUNT_WITH_STEP_TO_OPEN.getRoute({policyID: adminPolicy.id}));
                             });
-                        } else {
-                            const moveResult = moveIOUReportToPolicy(iouReport, adminPolicy, reportPreviewAction, getCurrencyDecimals, rules, true, reportTransactions);
-                            savePreferredPaymentMethod(iouReport.policyID, adminPolicy.id, CONST.LAST_PAYMENT_METHOD.IOU, lastPaymentMethod?.[adminPolicy.id]);
+                            return;
+                        }
+                        const moveResult = moveIOUReportToPolicy(
+                            iouReport,
+                            adminPolicy,
+                            reportPreviewAction,
+                            currentUserAccountID,
+                            employeeLogin,
+                            rules,
+                            expenseData,
+                            true,
+                            reportTransactions,
+                        );
+                        savePreferredPaymentMethod(iouReport.policyID, adminPolicy.id, CONST.LAST_PAYMENT_METHOD.IOU, lastPaymentMethod?.[adminPolicy.id]);
 
-                            if (moveResult?.policyExpenseChatReportID && !moveResult.useTemporaryOptimisticExpenseChatReportID) {
-                                setNavigationActionToMicrotaskQueue(() => {
-                                    Navigation.navigate(ROUTES.REPORT_WITH_ID.getRoute(moveResult.policyExpenseChatReportID));
-                                    if (adminPolicy?.achAccount?.bankAccountID) {
-                                        return;
-                                    }
-                                    Navigation.navigate(ROUTES.BANK_ACCOUNT_WITH_STEP_TO_OPEN.getRoute({policyID: adminPolicy.id}));
-                                });
-                            }
+                        if (moveResult?.policyExpenseChatReportID && !moveResult.useTemporaryOptimisticExpenseChatReportID) {
+                            setNavigationActionToMicrotaskQueue(() => {
+                                Navigation.navigate(ROUTES.REPORT_WITH_ID.getRoute(moveResult.policyExpenseChatReportID));
+                                if (adminPolicy?.achAccount?.bankAccountID) {
+                                    return;
+                                }
+                                Navigation.navigate(ROUTES.BANK_ACCOUNT_WITH_STEP_TO_OPEN.getRoute({policyID: adminPolicy.id}));
+                            });
                         }
                         return;
                     }
@@ -246,9 +279,23 @@ function KYCWall({
                     return;
                 }
 
+                const expenseReportPolicy = policies?.[`${ONYXKEYS.COLLECTION.POLICY}${iouReport?.policyID}`] ?? policy;
+
+                // An account that failed validation can only be recovered on the Fix page, so it isn't resumed in the regular setup.
+                const paymentPolicy = isExpenseReportReportUtils(iouReport) ? expenseReportPolicy : policy;
+                const paymentPolicyBankAccount = getAccessiblePolicyBankAccount(paymentPolicy, bankAccountList);
+                const paymentPolicyBankAccountID = paymentPolicy?.achAccount?.bankAccountID;
+                if (paymentPolicyBankAccountID && paymentPolicyBankAccount?.accountData?.state === CONST.BANK_ACCOUNT.STATE.VALIDATION_FAILED) {
+                    Log.info('[KYC Wallet] Redirecting to fix bank account: policy bank account failed validation', false, {
+                        policyID: paymentPolicy?.id,
+                        achBankAccountID: paymentPolicyBankAccountID,
+                    });
+                    Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.FIX_BANK_ACCOUNT.getRoute(paymentPolicyBankAccountID.toString())));
+                    return;
+                }
+
                 // Adding a funding source for a report must preserve an existing workspace bank account. Use the
                 // wallet setup without a policyID, rather than linking a new or existing account to the workspace.
-                const expenseReportPolicy = policies?.[`${ONYXKEYS.COLLECTION.POLICY}${iouReport?.policyID}`] ?? policy;
                 if (isExpenseReportReportUtils(iouReport) && expenseReportPolicy?.achAccount?.bankAccountID) {
                     const workspaceBankAccount = getAccessiblePolicyBankAccount(expenseReportPolicy, bankAccountList);
                     if (workspaceBankAccount && isBankAccountPartiallySetup(workspaceBankAccount.accountData?.state)) {
@@ -261,6 +308,7 @@ function KYCWall({
                         (bankAccount) =>
                             bankAccount.accountData?.type === CONST.BANK_ACCOUNT.TYPE.BUSINESS &&
                             isBankAccountPartiallySetup(bankAccount.accountData?.state) &&
+                            bankAccount.accountData?.state !== CONST.BANK_ACCOUNT.STATE.VALIDATION_FAILED &&
                             !bankAccount.accountData?.policyIDs?.length &&
                             bankAccount.bankCurrency === currency,
                     );
@@ -328,6 +376,10 @@ function KYCWall({
             conciergeChat,
             localCurrency,
             getCurrencyDecimals,
+            getCurrencySymbol,
+            isVendorMatchingBetaEnabled,
+            reportTransactionViolations,
+            iouReportActions,
             delegateAccountID,
             rules,
         ],

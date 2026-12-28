@@ -1,0 +1,64 @@
+diff --git a/node_modules/@callstack/repack/dist/commands/start.js b/node_modules/@callstack/repack/dist/commands/start.js
+index 8bc1901..c0dc8d5 100644
+--- a/node_modules/@callstack/repack/dist/commands/start.js
++++ b/node_modules/@callstack/repack/dist/commands/start.js
+@@ -101,7 +101,8 @@ async function start(_, cliConfig, args, forcedBundler) {
+   } = await import('@callstack/repack-dev-server');
+   const {
+     start: serverStart,
+-    stop
++    stop,
++    instance
+   } = await createServer({
+     options: {
+       ...devServerOptions,
+@@ -111,7 +112,8 @@ async function start(_, cliConfig, args, forcedBundler) {
+     },
+     delegate: ctx => {
+       if (args.interactive) {
+-        (0, _index3.setupInteractions)({
++        // Native commands need the terminal for prompts and cancellation until the app is launched.
++        const setupInteractions = () => (0, _index3.setupInteractions)({
+           onReload() {
+             ctx.broadcastToMessageClients({
+               method: 'reload'
+@@ -139,6 +141,11 @@ async function start(_, cliConfig, args, forcedBundler) {
+         }, {
+           logger: ctx.log
+         });
++        if (args.deferInteractions) {
++          args.deferInteractions(setupInteractions);
++        } else {
++          setupInteractions();
++        }
+       }
+       if (args.reversePort) {
+         void (0, _index3.runAdbReverse)({
+@@ -223,8 +230,27 @@ async function start(_, cliConfig, args, forcedBundler) {
+       };
+     }
+   });
++  if (bundler === 'rspack') {
++    // A second Rock command can activate the same compiler without requesting or transferring a bundle.
++    instance.post('/api/rock/warmup/:platform', (request, reply) => {
++      const loopback = ['127.0.0.1', '::1', '::ffff:127.0.0.1'];
++      if (!loopback.includes(request.ip)) {
++        return reply.forbidden();
++      }
++      const { platform } = request.params;
++      if (!compiler.platforms.includes(platform)) {
++        return reply.notFound(`Unrecognized platform: ${platform}`);
++      }
++      compiler.activatePlatform(platform);
++      return reply.code(204).send();
++    });
++  }
+   await serverStart();
+   compiler.start();
++  if (bundler === 'rspack' && args.warmupPlatform) {
++    // Client requests activate this same watcher and read its assets by platform and filename.
++    compiler.activatePlatform(args.warmupPlatform);
++  }
+   return {
+     stop: async () => {
+       reporter.stop();

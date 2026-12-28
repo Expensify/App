@@ -1,6 +1,7 @@
 import {cleanup, fireEvent, render, screen, within} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
+import {CurrentUserPersonalDetailsProvider} from '@components/CurrentUserPersonalDetailsProvider';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import FlatNavSpendSections from '@components/Navigation/FlatNavigationBar/FlatNavSpendSections';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
@@ -122,7 +123,7 @@ type BarProps = {
 
 function Sections({isSearchSelected = true, isVisuallyCollapsed = false}: BarProps) {
     return (
-        <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
+        <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, CurrentUserPersonalDetailsProvider]}>
             <FlatNavSpendSections
                 isSearchSelected={isSearchSelected}
                 isVisuallyCollapsed={isVisuallyCollapsed}
@@ -489,7 +490,7 @@ describe('FlatNavSpendSections', () => {
 
             // Then a screen reader hears that the selected tab opened a list below it, and not that it opens a popup
             expect(getRow(REPORTS()).props.accessibilityState).toMatchObject({selected: true, expanded: true});
-            expect(getRow(REPORTS()).props.accessibilityHasPopup).toBeUndefined();
+            expect(getRow(REPORTS()).props['aria-haspopup']).toBeUndefined();
             expect(getRow(EXPENSES()).props.accessibilityState).toMatchObject({selected: false, expanded: undefined});
         });
 
@@ -666,10 +667,10 @@ describe('FlatNavSpendSections', () => {
             // When the Accounting row is pressed
             fireEvent.press(getRow(ACCOUNTING()));
 
-            // Then Accounting opens on Statements again instead of its first search, and the row links there too
+            // Then Accounting opens on Statements again and the link can resolve its Feed once Search data loads
             expect(jest.mocked(navigateToFlatNavItem).mock.calls.at(0)?.at(0)).toMatchObject({key: SEARCH_KEYS.STATEMENTS});
             expect(getRow(ACCOUNTING()).props.href).toBe(
-                `/${ROUTES.SEARCH_ROOT.getRoute({query: suggestedSearches[SEARCH_KEYS.STATEMENTS].searchQuery, searchKey: SEARCH_KEYS.STATEMENTS})}`,
+                `/${ROUTES.SEARCH_ROOT.getRoute({query: suggestedSearches[SEARCH_KEYS.STATEMENTS].searchQuery, searchKey: SEARCH_KEYS.STATEMENTS, resolveCardFeed: 'true'})}`,
             );
         });
 
@@ -700,6 +701,59 @@ describe('FlatNavSpendSections', () => {
 
             // Then My reports opens again, since the row of a section that is not on screen returns to where the user left it
             expect(jest.mocked(navigateToFlatNavItem).mock.calls.at(0)?.at(0)).toMatchObject({key: SEARCH_KEYS.MY_REPORTS});
+        });
+
+        describe('while the role of the user is not confirmed', () => {
+            beforeEach(async () => {
+                // Given policies that lack their members, so Expenses leaves out My expenses and Reports leaves out My reports,
+                // and OpenSearchPage has not returned yet to confirm the user really lost the role
+                jest.mocked(useSearchTypeMenuSectionsForNavigation).mockReturnValue([
+                    {
+                        translationPath: 'search.tabs.expenseReports',
+                        menuItems: ALL_KEYS.filter((key) => key !== SEARCH_KEYS.MY_REPORTS).map((key) => suggestedSearches[key]),
+                    },
+                    {translationPath: 'search.savedSearchesMenuItemTitle', menuItems: []},
+                ]);
+                await Onyx.set(ONYXKEYS.SESSION, {accountID: 1});
+                await Onyx.set(ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA, null);
+                await Onyx.set(ONYXKEYS.FLAT_NAV_LAST_SEARCH_KEY_BY_SECTION, {
+                    [FLAT_NAV.SECTION.EXPENSES]: SEARCH_KEYS.MY_EXPENSES,
+                    [FLAT_NAV.SECTION.REPORTS]: SEARCH_KEYS.MY_REPORTS,
+                });
+            });
+
+            it.each([
+                ['Expenses', EXPENSES, SEARCH_KEYS.MY_EXPENSES],
+                ['Reports', REPORTS, SEARCH_KEYS.MY_REPORTS],
+            ] as const)('should reopen the remembered search from the %s row when coming from another section', async (_, getSectionLabel, rememberedSearchKey) => {
+                // Given the user left the section on its search for submitters who also approve and is now on Awaiting export
+                mockCurrentSearchKey = SEARCH_KEYS.EXPORT;
+                await renderSections();
+
+                // When the row is pressed
+                fireEvent.press(getRow(getSectionLabel()));
+
+                // Then the remembered search opens, so a stale role doesn't replace it with the row's own search for good
+                expect(navigateToFlatNavItem).toHaveBeenCalledTimes(1);
+                expect(jest.mocked(navigateToFlatNavItem).mock.calls.at(0)?.at(0)).toMatchObject({key: rememberedSearchKey});
+            });
+
+            it.each([
+                ['Expenses', EXPENSES, SEARCH_KEYS.MY_EXPENSES, SEARCH_KEYS.EXPENSES],
+                ['Reports', REPORTS, SEARCH_KEYS.MY_REPORTS, SEARCH_KEYS.REPORTS],
+            ] as const)('should open the %s row search while the remembered search is on screen', async (_, getSectionLabel, rememberedSearchKey, rowSearchKey) => {
+                // Given the user is on the remembered search
+                mockCurrentSearchKey = rememberedSearchKey;
+                await renderSections();
+
+                // When the row is pressed
+                fireEvent.press(getRow(getSectionLabel()));
+
+                // Then the row opens its own search, since the row is the only way back to it and keeping the remembered
+                // search would trap the user
+                expect(navigateToFlatNavItem).toHaveBeenCalledTimes(1);
+                expect(jest.mocked(navigateToFlatNavItem).mock.calls.at(0)?.at(0)).toMatchObject({key: rowSearchKey});
+            });
         });
 
         it('should do nothing when the Reports row is pressed on all reports', async () => {

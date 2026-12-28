@@ -9,7 +9,7 @@ import useOnyx from '@hooks/useOnyx';
 
 import hasRenderableChildren from '@libs/hasRenderableChildren';
 
-import {callIfAuthenticated} from '@userActions/Session';
+import {callIfAuthenticated, getLinkRouteIfAuthenticated} from '@userActions/Session';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 
@@ -37,13 +37,14 @@ type MenuItemFieldHTMLProps = DistributedOmit<MenuItemRootProps, 'accessibilityL
  * Field preset with its value given as HTML: a field name plus its rendered value. With no `value` the name takes over the row.
  * `children` land in the trailing cell, next to the chevron.
  */
-function MenuItemFieldHTML({name, value, characterLimit, children, onPress, isDisabled = false, sentryLabel, testID, forwardedFSClass}: MenuItemFieldHTMLProps) {
+function MenuItemFieldHTML({name, value, characterLimit, children, onPress, linkRoute, isDisabled = false, sentryLabel, testID, forwardedFSClass}: MenuItemFieldHTMLProps) {
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
     // Built in one object so TypeScript keeps sentryLabel tied to onPress, which MenuItemRoot requires together.
     const pressProps = onPress ? {onPress: callIfAuthenticated(onPress, session), sentryLabel} : {sentryLabel};
     return (
         <MenuItemRoot
             {...pressProps}
+            linkRoute={getLinkRouteIfAuthenticated(linkRoute, session)}
             isDisabled={isDisabled}
             testID={testID}
         >

@@ -34,7 +34,7 @@ function SageIntacctMappingsTypePage({route}: SageIntacctMappingsTypePageProps) 
     const {config} = policy?.connections?.intacct ?? {};
     const {mappings, pendingFields, export: exportConfig} = config ?? {};
 
-    const mappingOptions: SelectorType[] = [];
+    const mappingOptions: Array<SelectorType<SageIntacctMappingValue>> = [];
     if (
         !([CONST.SAGE_INTACCT_CONFIG.MAPPINGS.CUSTOMERS, CONST.SAGE_INTACCT_CONFIG.MAPPINGS.PROJECTS] as string[]).includes(mappingName) &&
         exportConfig?.reimbursable !== CONST.SAGE_INTACCT_REIMBURSABLE_EXPENSE_TYPE.VENDOR_BILL
@@ -63,10 +63,10 @@ function SageIntacctMappingsTypePage({route}: SageIntacctMappingsTypePageProps) 
             isSelected: mappings?.[mappingName] === CONST.SAGE_INTACCT_MAPPING_VALUE.REPORT_FIELD,
         },
     );
-    const selectionOptions: SelectorType[] = mappingOptions;
+    const selectionOptions: Array<SelectorType<SageIntacctMappingValue>> = mappingOptions;
 
-    const updateMapping = ({value}: SelectorType) => {
-        updateSageIntacctMappingValue(policyID, mappingName, value as SageIntacctMappingValue, mappings?.[mappingName]);
+    const updateMapping = ({value}: SelectorType<SageIntacctMappingValue>) => {
+        updateSageIntacctMappingValue(policyID, mappingName, value, mappings?.[mappingName]);
         Navigation.goBack(ROUTES.POLICY_ACCOUNTING_SAGE_INTACCT_TOGGLE_MAPPINGS.getRoute(policyID, mappingName));
     };
 

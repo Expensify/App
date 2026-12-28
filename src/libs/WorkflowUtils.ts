@@ -29,9 +29,10 @@ import {Str} from 'expensify-common';
 
 import type {ApprovalWorkflowRulesDiff} from './RuleUtils';
 
-import {isBankAccountPartiallySetup} from './BankAccountUtils';
+import {canUseMismatchedCurrencyBankAccount, isBankAccountPartiallySetup} from './BankAccountUtils';
 import {getConnectedHRProvider, getHRAdvancedModeFinalApprover, getHRFinalApprover, isAnyHRConnected, isHRAdvancedMode, isAnyHRReadOnlyWorkflowMode} from './merge/HRUtils';
 import {getConnectedATSProvider, isAnyRecruitingReadOnlyWorkflowMode} from './merge/RecruitingUtils';
+import {doesNetSuiteSetApprovers} from './NetSuiteUtils';
 import {rand64} from './NumberUtils';
 import {
     canMemberWrite,
@@ -77,8 +78,18 @@ function getApprovalsUpgradeRoute(policy: OnyxEntry<Policy>, controlPlanBackTo: 
     return ROUTES.WORKSPACE_UPGRADE.getRoute(policy?.id, CONST.UPGRADE_FEATURE_INTRO_MAPPING.approvals.alias, controlPlanBackTo);
 }
 
-function getApprovalWorkflowSource(policy: OnyxEntry<Policy>, policyID: string | undefined): ApprovalWorkflowSource | undefined {
-    if (isAnyHRConnected(policy)) {
+/**
+ * Returns whether NetSuite routes the policy's reports. A sync that finds approval workflow rules leaves its approvers
+ * out, so the rules keep routing the reports even when NetSuite is set to set the approvers.
+ */
+function doesNetSuiteOwnApprovalWorkflow(policy: OnyxEntry<Policy>, hasPolicyApprovalWorkflowRules: boolean): boolean {
+    return doesNetSuiteSetApprovers(policy) && !hasPolicyApprovalWorkflowRules;
+}
+
+function getApprovalWorkflowSource(policy: OnyxEntry<Policy>, policyID: string | undefined, hasPolicyApprovalWorkflowRules: boolean): ApprovalWorkflowSource | undefined {
+    // An HR provider in custom mode leaves the approvers to the workspace, so NetSuite setting them is what locks the
+    // workflows then, and admins need to change NetSuite's settings to edit them
+    if (isAnyHRConnected(policy) && (isAnyHRReadOnlyWorkflowMode(policy) || !doesNetSuiteOwnApprovalWorkflow(policy, hasPolicyApprovalWorkflowRules))) {
         return {
             providerName: getConnectedHRProvider(policy)?.displayName ?? '',
             settingsRoute: ROUTES.WORKSPACE_CONNECTIONS.getRoute(policyID, undefined, undefined, undefined, undefined, CONST.TAB.CONNECTIONS.PEOPLE),
@@ -90,11 +101,17 @@ function getApprovalWorkflowSource(policy: OnyxEntry<Policy>, policyID: string |
             settingsRoute: ROUTES.WORKSPACE_CONNECTIONS.getRoute(policyID, undefined, undefined, undefined, undefined, CONST.TAB.CONNECTIONS.RECRUITING),
         };
     }
+    if (doesNetSuiteOwnApprovalWorkflow(policy, hasPolicyApprovalWorkflowRules)) {
+        return {
+            providerName: CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.netsuite,
+            settingsRoute: ROUTES.POLICY_ACCOUNTING_NETSUITE_ADVANCED.getRoute(policyID),
+        };
+    }
     return undefined;
 }
 
-function isApprovalWorkflowLockedByIntegration(policy: OnyxEntry<Policy>): boolean {
-    return isAnyHRReadOnlyWorkflowMode(policy) || isAnyRecruitingReadOnlyWorkflowMode(policy);
+function isApprovalWorkflowLockedByIntegration(policy: OnyxEntry<Policy>, hasPolicyApprovalWorkflowRules: boolean): boolean {
+    return isAnyHRReadOnlyWorkflowMode(policy) || isAnyRecruitingReadOnlyWorkflowMode(policy) || doesNetSuiteOwnApprovalWorkflow(policy, hasPolicyApprovalWorkflowRules);
 }
 
 type GetApproversParams = {
@@ -1352,6 +1369,7 @@ function getEligibleExistingBusinessBankAccounts(
     policyCurrency: string | undefined,
     shouldIncludePartiallySetup?: boolean,
     excludeBankAccountID?: number,
+    isMismatchedReimbursementCurrencyBetaEnabled = false,
 ) {
     if (!bankAccountList || policyCurrency === undefined) {
         return [];
@@ -1359,7 +1377,7 @@ function getEligibleExistingBusinessBankAccounts(
 
     return Object.values(bankAccountList).filter((account) => {
         return (
-            account.bankCurrency === policyCurrency &&
+            (account.bankCurrency === policyCurrency || canUseMismatchedCurrencyBankAccount(account, isMismatchedReimbursementCurrencyBetaEnabled)) &&
             (account.accountData?.state === CONST.BANK_ACCOUNT.STATE.OPEN || (shouldIncludePartiallySetup && isBankAccountPartiallySetup(account.accountData?.state))) &&
             account.accountData?.type === CONST.BANK_ACCOUNT.TYPE.BUSINESS &&
             account.methodID !== excludeBankAccountID
@@ -1633,21 +1651,29 @@ function getApprovalForkDescription({forkApprover, currency, translate, formatPh
 /**
  * Returns business bank accounts that are:
  * - It has the same currency as the policy (`bankCurrency === policy.outputCurrency`),
+ *   or it is an OPEN non-US Corpay account when the mismatched reimbursement currency beta is on,
  * - Its state is `OPEN`
  * - Its type is `BUSINESS`,
  * - It's linked to the policy's ACH account.
  *
  * @param bankAccountList - list of bank accounts
  * @param policy - given policy
+ * @param isMismatchedReimbursementCurrencyBetaEnabled - when true, the currency can differ from the policy currency for an OPEN non-US Corpay account
  */
-function getOpenConnectedToPolicyBusinessBankAccounts(bankAccountList: BankAccountList | undefined, policy: OnyxEntry<Policy> | undefined) {
+function getOpenConnectedToPolicyBusinessBankAccounts(
+    bankAccountList: BankAccountList | undefined,
+    policy: OnyxEntry<Policy> | undefined,
+    isMismatchedReimbursementCurrencyBetaEnabled = false,
+) {
     if (!bankAccountList || policy === undefined) {
         return [];
     }
 
+    // This filter does not check `isCompanyPaidFXEnabled` (unlike `getBusinessBankAccountOptions`).
+    // A follow-up PR turns on company-paid FX when the account is linked to the workspace.
     return Object.values(bankAccountList).filter((account) => {
         return (
-            account.bankCurrency === policy?.outputCurrency &&
+            (account.bankCurrency === policy?.outputCurrency || canUseMismatchedCurrencyBankAccount(account, isMismatchedReimbursementCurrencyBetaEnabled)) &&
             account.accountData?.state === CONST.BANK_ACCOUNT.STATE.OPEN &&
             account.accountData?.type === CONST.BANK_ACCOUNT.TYPE.BUSINESS &&
             account?.accountData?.bankAccountID === policy?.achAccount?.bankAccountID
@@ -2874,6 +2900,9 @@ type HasApprovalWorkflowWithNonMemberApproverParams = {
     /** The policy's approval-workflow rules keyed by ruleID, which route the workflows under the `MULTIPLE_APPROVERS` beta */
     rules?: Record<string, ApprovalWorkflowRule>;
 
+    /** Whether approval workflow rules route the policy's reports, whatever the beta, which keeps NetSuite from owning its workflows */
+    hasPolicyApprovalWorkflowRules?: boolean;
+
     /** Whether the `MULTIPLE_APPROVERS` beta is enabled, which builds the workflows from rules */
     isMultipleApproversBetaEnabled: boolean;
 
@@ -2890,6 +2919,7 @@ function hasApprovalWorkflowWithNonMemberApprover({
     policy,
     currentUserLogin,
     rules,
+    hasPolicyApprovalWorkflowRules = false,
     isMultipleApproversBetaEnabled,
     hasLoadedMembers,
 }: HasApprovalWorkflowWithNonMemberApproverParams): boolean {
@@ -2899,7 +2929,7 @@ function hasApprovalWorkflowWithNonMemberApprover({
     if (
         !hasLoadedMembers ||
         !areApprovalsEnabled ||
-        isApprovalWorkflowLockedByIntegration(policy) ||
+        isApprovalWorkflowLockedByIntegration(policy, hasPolicyApprovalWorkflowRules) ||
         shouldHideDynamicExternalWorkflowPeople(policy) ||
         !canMemberWrite(policy, currentUserLogin ?? '', CONST.POLICY.POLICY_FEATURE.WORKFLOWS_APPROVALS)
     ) {

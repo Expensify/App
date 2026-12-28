@@ -42,6 +42,9 @@ type GrowlNotificationContentProps = {
     /** Position where the growl is anchored */
     position?: GrowlPosition;
 
+    /** Overrides the default icon of the growl type */
+    icon?: IconAsset;
+
     /** Heading shown above the body text, used by the celebration growl */
     title?: string;
 
@@ -65,7 +68,7 @@ type GrowlIconTypes = Record<
     }
 >;
 
-function GrowlNotificationContent({bodyText, type, duration, action, position, title, nonce, shouldDismiss, shouldShowSpinner, onDismissed}: GrowlNotificationContentProps) {
+function GrowlNotificationContent({bodyText, type, duration, action, position, icon, title, nonce, shouldDismiss, shouldShowSpinner, onDismissed}: GrowlNotificationContentProps) {
     // Normalized: 0 = fully offscreen for the current anchor, 1 = fully visible. The container
     // multiplies this against the live `inactiveY`, so the offscreen position stays correct
     // even when the responsive layout flips after the growl is dismissed.
@@ -213,7 +216,7 @@ function GrowlNotificationContent({bodyText, type, duration, action, position, t
                                         />
                                     ) : (
                                         <Icon
-                                            src={types[type].icon}
+                                            src={icon ?? types[type].icon}
                                             fill={types[type].iconColor}
                                         />
                                     )}

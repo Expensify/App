@@ -11,14 +11,15 @@ import type useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDet
 import {changeMoneyRequestHoldStatus} from '@libs/actions/IOU/Hold';
 import addEncryptedAuthTokenToURL from '@libs/addEncryptedAuthTokenToURL';
 import {getAddAgentRuleMessage, getDeleteAgentRuleMessage, getUpdateAgentRuleMessage} from '@libs/AgentRuleChangeLogUtils';
+import {isBillPayHistoryAction} from '@libs/BillPayReportActionUtils';
 import {isMobileSafari} from '@libs/Browser';
 import Clipboard from '@libs/Clipboard';
 import formatClipboardContent from '@libs/Clipboard/formatClipboardContent';
 import EmailUtils from '@libs/EmailUtils';
 import {getEnvironmentURL} from '@libs/Environment/Environment';
-import downloadAttachmentFile from '@libs/fileDownload/downloadAttachmentFile';
 import {getDownloadFileName} from '@libs/fileDownload/FileUtils';
 import getAttachmentDetails from '@libs/fileDownload/getAttachmentDetails';
+import getBillPayHistoryText, {getBillPayHistoryParticipant} from '@libs/getBillPayHistoryText';
 import getPlatform from '@libs/getPlatform';
 import {getForReportAction} from '@libs/ModifiedExpenseMessage';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
@@ -26,11 +27,12 @@ import Navigation from '@libs/Navigation/Navigation';
 import Parser from '@libs/Parser';
 import {getLoginByAccountID, getParticipantsPersonalDetails, getPersonalDetailsByID, getPersonalDetailsListByIDs} from '@libs/PersonalDetailsUtils';
 import {getPolicyReimburserAccountID} from '@libs/PolicyPaymentUtils';
-import {getCleanedTagName, isPolicyAdmin} from '@libs/PolicyUtils';
+import {canOpenWorkspaceConnections, getCleanedTagName, isPolicyAdmin} from '@libs/PolicyUtils';
 import ReportActionComposeFocusManager from '@libs/ReportActionComposeFocusManager';
 import stripFollowupListFromHtml from '@libs/ReportActionFollowupUtils/stripFollowupListFromHtml';
 import {
-    getActionableCard3DSTransactionApprovalMessage,
+    getActionableCardTransactionApprovalMessage,
+    isActionableCardTransactionApprovalAction,
     getAgentPromptUpdatedMessage,
     getActionableCardFraudAlertMessage,
     getActionableMentionWhisperMessage,
@@ -39,6 +41,7 @@ import {
     getAddedCardFeedMessage,
     getAddedConnectionMessage,
     getAddedOfficeLocationMessage,
+    getAddedVendorMessage,
     getApprovalLimitUpdateMessage,
     getAssignedCompanyCardMessage,
     getAutoCategorizeNewExpensesMessage,
@@ -218,7 +221,6 @@ import {
     isChatThread,
     isExpenseOrBillReport,
     isResolvedSupportTicket,
-    isSelfDM,
     isSupportTicket,
     shouldDisableThread,
     shouldDisplayThreadReplies as shouldDisplayThreadRepliesReportUtils,
@@ -228,7 +230,7 @@ import {getAddExpensifyCardRuleMessage, getRemoveExpensifyCardRuleMessage, getUp
 import {getTaskCreatedMessage, getTaskReportActionMessage} from '@libs/TaskUtils';
 import {isExpenseSplit, isPerDiemRequest} from '@libs/TransactionUtils';
 
-import {setDownload} from '@userActions/Download';
+import {startAttachmentDownload} from '@userActions/Download';
 import toggleEmojiReaction from '@userActions/EmojiReactions';
 import {openOldDotLink} from '@userActions/Link';
 import {
@@ -251,7 +253,6 @@ import type {
     BankAccountList,
     CardList,
     Card,
-    Download as DownloadOnyx,
     IntroSelected,
     OnyxInputOrEntry,
     PersonalDetailsList,
@@ -267,6 +268,7 @@ import type {
     Transaction,
     TransactionViolations,
 } from '@src/types/onyx';
+import type {WebElement} from '@src/types/utils/PlatformTypes';
 import type {WithRequiredSentryLabel} from '@src/types/utils/SentryLabel';
 import KeyboardUtils from '@src/utils/keyboard';
 
@@ -400,7 +402,7 @@ type ContextMenuActionPayload = {
     transitionActionSheetState: (params: {type: string; payload?: Record<string, unknown>}) => void;
     openContextMenu: () => void;
     interceptAnonymousUser: (callback: () => void, isAnonymousAction?: boolean) => void;
-    anchor?: RefObject<HTMLDivElement | ComponentRef<typeof View> | ComponentRef<typeof RNText> | null>;
+    anchor?: RefObject<WebElement<HTMLDivElement> | ComponentRef<typeof View> | ComponentRef<typeof RNText> | null>;
     checkIfContextMenuActive?: () => void;
     openOverflowMenu: (event: GestureResponderEvent | MouseEvent, anchorRef: RefObject<ComponentRef<typeof View> | null>) => void;
     event?: GestureResponderEvent | MouseEvent | KeyboardEvent;
@@ -410,6 +412,9 @@ type ContextMenuActionPayload = {
     moneyRequestPolicy?: OnyxEntry<Policy>;
     card?: Card;
     originalReport: OnyxEntry<ReportType>;
+
+    /** Whether the action's report is an invoice linked to a bill, so its creation and submission show as Bill Pay history */
+    isInvoiceLinkedToBill?: boolean;
     isHarvestReport?: boolean;
     isTryNewDotNVPDismissed?: boolean;
     isTrackIntentUser?: boolean;
@@ -520,7 +525,7 @@ type ContextMenuAction = (ContextMenuActionWithContent | ContextMenuActionWithIc
     isAnonymousAction: boolean;
     shouldShow: ShouldShow;
     shouldPreventDefaultFocusOnPress?: boolean;
-    shouldDisable?: (download: OnyxEntry<DownloadOnyx>) => boolean;
+    shouldDisable?: (isDownloading: boolean) => boolean;
 };
 
 // A list of all the context actions in this menu.
@@ -1227,6 +1232,8 @@ const ContextMenuActions: ContextMenuAction[] = [
                 reportParentAction,
                 card,
                 originalReport,
+                originalReportActions,
+                isInvoiceLinkedToBill,
                 isHarvestReport,
                 isTryNewDotNVPDismissed,
                 isTrackIntentUser,
@@ -1267,6 +1274,15 @@ const ContextMenuActions: ContextMenuAction[] = [
                     // When the user has highlighted part of a message, always copy exactly what's selected,
                     // regardless of the report action type (including system messages like "marked as paid").
                     setClipboardMessageWithCleanedMentions(selection, reportIDToName, accountIDToName);
+                } else if (isBillPayHistoryAction(reportAction, originalReport, !!isInvoiceLinkedToBill)) {
+                    // Match BillPayHistoryContent, which reads the report and actions that own the action
+                    const billPayText = getBillPayHistoryText(
+                        getBillPayHistoryParticipant(originalReport, reportAction, originalReportActions),
+                        personalDetails,
+                        translate,
+                        formatPhoneNumber,
+                    );
+                    setClipboardText(billPayText);
                 } else if (isReportPreviewAction) {
                     const iouReportID = getIOUReportIDFromReportActionPreview(reportAction);
                     const displayMessage = getReportPreviewMessageForCopy({
@@ -1563,7 +1579,7 @@ const ContextMenuActions: ContextMenuAction[] = [
                     setClipboardText(translate('violations.resolvedDuplicates'));
                 } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.EXPORTED_TO_INTEGRATION)) {
                     const integrationName = getOriginalMessage(reportAction)?.label;
-                    setClipboardMessage(getExportIntegrationMessageHTML(translate, reportAction, integrationName));
+                    setClipboardMessage(getExportIntegrationMessageHTML(translate, reportAction, integrationName, false, originalReport));
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.ROOM_CHANGE_LOG.UPDATE_ROOM_DESCRIPTION) {
                     setClipboardMessage(getUpdateRoomDescriptionMessage(translate, reportAction), reportIDToName);
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.ROOM_CHANGE_LOG.UPDATE_ROOM_AVATAR) {
@@ -1579,9 +1595,11 @@ const ContextMenuActions: ContextMenuAction[] = [
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.REOPENED) {
                     setClipboardMessage(translate('iou.reopened'));
                 } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.INTEGRATION_SYNC_FAILED)) {
-                    setClipboardMessage(getIntegrationSyncFailedMessage(translate, reportAction, report?.policyID, isTryNewDotNVPDismissed));
+                    const accessibleConnectionsPolicyID = canOpenWorkspaceConnections(policy, currentUserPersonalDetails?.login) ? policy?.id : undefined;
+                    setClipboardMessage(getIntegrationSyncFailedMessage(translate, reportAction, accessibleConnectionsPolicyID, isTryNewDotNVPDismissed));
                 } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.EXPORT_FAILED)) {
-                    setClipboardMessage(getExportFailedMessage(translate, reportAction, report?.policyID));
+                    const accessibleConnectionsPolicyID = canOpenWorkspaceConnections(policy, currentUserPersonalDetails?.login) ? policy?.id : undefined;
+                    setClipboardMessage(getExportFailedMessage(translate, reportAction, accessibleConnectionsPolicyID));
                 } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.COMPANY_CARD_CONNECTION_BROKEN)) {
                     setClipboardMessage(getCompanyCardConnectionBrokenMessage(translate, reportAction));
                 } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.COMPANY_CARD_CONNECTION_BROKEN_30_DAYS)) {
@@ -1682,6 +1700,8 @@ const ContextMenuActions: ContextMenuAction[] = [
                     setClipboardMessage(getUpdatedMemberTravelAccessMessage(translate, reportAction));
                 } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_OFFICE_LOCATION)) {
                     setClipboardMessage(getAddedOfficeLocationMessage(translate, reportAction));
+                } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_VENDOR)) {
+                    setClipboardMessage(getAddedVendorMessage(translate, reportAction));
                 } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_OFFICE_LOCATION)) {
                     setClipboardMessage(getUpdatedOfficeLocationMessage(translate, reportAction));
                 } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.DELETE_OFFICE_LOCATION)) {
@@ -1719,8 +1739,10 @@ const ContextMenuActions: ContextMenuAction[] = [
                     setClipboardMessage(getMovedActionMessage(translate, reportAction, originalReport));
                 } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_CARD_FRAUD_ALERT)) {
                     setClipboardMessage(getActionableCardFraudAlertMessage(translate, dateFnsLocale, reportAction, getLocalDateFromDatetime, convertToDisplayString));
-                } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_CARD_3DS_TRANSACTION_APPROVAL)) {
-                    setClipboardMessage(getActionableCard3DSTransactionApprovalMessage(translate, reportAction, convertToDisplayString, convertToDisplayStringWithoutCurrency));
+                } else if (isActionableCardTransactionApprovalAction(reportAction)) {
+                    setClipboardText(
+                        Str.htmlDecode(getActionableCardTransactionApprovalMessage(translate, reportAction, convertToDisplayString, convertToDisplayStringWithoutCurrency) ?? ''),
+                    );
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.CHANGE_POLICY) {
                     const displayMessage = getPolicyChangeMessage(translate, reportAction);
                     setClipboardText(displayMessage);
@@ -1876,14 +1898,10 @@ const ContextMenuActions: ContextMenuAction[] = [
             const html = getActionHtml(reportAction);
             const {originalFileName, sourceURL} = getAttachmentDetails(html, reportAction?.reportActionID);
             const sourceURLWithAuth = addEncryptedAuthTokenToURL(sourceURL ?? '', encryptedAuthToken);
-            const sourceID = (sourceURL?.match(CONST.REGEX.ATTACHMENT.ATTACHMENT_SOURCE_ID) ?? [])[1];
-            setDownload(sourceID, true);
             const anchorRegex = CONST.REGEX_LINK_IN_ANCHOR;
             const isAnchorTag = anchorRegex.test(html);
             const startDownload = () =>
-                downloadAttachmentFile(translate, sourceURLWithAuth, getDownloadFileName(originalFileName ?? '', sourceURL ?? ''), undefined, isAnchorTag && isMobileSafari()).then(() =>
-                    setDownload(sourceID, false),
-                );
+                startAttachmentDownload(translate, sourceURLWithAuth, getDownloadFileName(originalFileName ?? '', sourceURL ?? ''), undefined, isAnchorTag && isMobileSafari());
             // The mini menu (web) has no popover to close
             if (!closePopover) {
                 startDownload();
@@ -1901,7 +1919,7 @@ const ContextMenuActions: ContextMenuAction[] = [
             hideContextMenu(true, ReportActionComposeFocusManager.focus);
         },
         getDescription: () => {},
-        shouldDisable: (download) => download?.isDownloading ?? false,
+        shouldDisable: (isDownloading) => isDownloading,
         sentryLabel: CONST.SENTRY_LABEL.CONTEXT_MENU.DOWNLOAD,
     },
     {
@@ -1987,10 +2005,10 @@ const ContextMenuActions: ContextMenuAction[] = [
                 reportID = actionToDelete?.childReportID;
             }
 
-            // Hide Delete for per-diem expense split children in selfDM — users must edit the
+            // Hide Delete for per-diem expense split children in every chat — users must edit the
             // splits instead (matches the secondary "More" menu behavior).
-            const chatReport = getReportOrDraftReport({reportID: reportIDParam});
-            if (isSelfDM(chatReport) && iouTransaction) {
+            // An admin's Delete on a member's report preview still shows, because it deletes the report and leaves its expenses unreported.
+            if (isMoneyRequestAction(actionToDelete) && iouTransaction) {
                 const originalTransaction = transactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${iouTransaction.comment?.originalTransactionID}`];
                 if (isExpenseSplit(iouTransaction, originalTransaction) && isPerDiemRequest(originalTransaction ?? iouTransaction)) {
                     return false;
@@ -2041,9 +2059,12 @@ const ContextMenuActions: ContextMenuAction[] = [
         icon: 'ThreeDots',
         shouldShow: ({isMini}) => isMini,
         onPress: (closePopover, {openOverflowMenu, event, openContextMenu, anchorRef}) => {
-            // Keyboard presses reach this action too. openOverflowMenu's type leaves them out, but the popover handles them: it finds no pointer position and anchors to the menu button.
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
-            openOverflowMenu(event as GestureResponderEvent | MouseEvent, anchorRef ?? {current: null});
+            // The mini menu is web-only, and its button turns Enter and Space into a click.
+            // A missing or raw key event, which this button never sends, keeps the menu closed.
+            if (!event || 'key' in event) {
+                return;
+            }
+            openOverflowMenu(event, anchorRef ?? {current: null});
             openContextMenu();
         },
         getDescription: () => {},

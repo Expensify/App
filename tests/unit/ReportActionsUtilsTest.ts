@@ -952,6 +952,28 @@ describe('ReportActionsUtils', () => {
     });
 
     describe('getSortedReportActionsForDisplay', () => {
+        it('lists a whisper only for the account it is whispered to', () => {
+            const WHISPER_TARGET_ACCOUNT_ID = 959;
+            const whisper: ReportAction = {
+                created: '2022-11-09 22:27:01.825',
+                reportActionID: '9590',
+                reportID: '1',
+                actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+                message: [{html: 'whisper', type: 'COMMENT', text: 'whisper', whisperedTo: [WHISPER_TARGET_ACCOUNT_ID]}],
+            };
+
+            // Given a report whose only action is a comment whispered to one account
+            // When the visible actions are sorted for display for a given account
+            const getListedIDsFor = (accountID: number) =>
+                ReportActionsUtils.getSortedReportActionsForDisplay([whisper], true, false, undefined, undefined, accountID).map((action) => action.reportActionID);
+
+            // Then the whisper's target gets the whisper
+            expect(getListedIDsFor(WHISPER_TARGET_ACCOUNT_ID)).toEqual([whisper.reportActionID]);
+
+            // Then anyone else does not, because the whisper is targeted to someone else
+            expect(getListedIDsFor(WHISPER_TARGET_ACCOUNT_ID + 1)).toEqual([]);
+        });
+
         it('should filter out non-whitelisted actions', () => {
             const input: ReportAction[] = [
                 {
@@ -1748,6 +1770,23 @@ describe('ReportActionsUtils', () => {
             ]);
         });
 
+        it('says an export that created no record found the existing one', () => {
+            // Given a NetSuite export whose expense report already existed, so NetSuite kept the earlier record
+            const reimbursableUrl = 'https://system.netsuite.com/app/accounting/transactions/exprept.nl?id=5512';
+            const action = buildExportedToIntegrationAction(CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.netsuite, [], [reimbursableUrl]);
+            Object.assign(action, {originalMessage: {...ReportActionsUtils.getOriginalMessage(action), didReuseExistingRecords: true}});
+
+            // When the export message is formatted
+            const fragments = ReportActionsUtils.getExportIntegrationActionFragments(translateLocal, action);
+
+            // Then it links the existing record and does not say a record was created
+            expect(fragments).toEqual([
+                {text: `exported to ${CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.netsuite}`, url: ''},
+                {text: 'and found the existing record for', url: ''},
+                {text: 'out-of-pocket expenses.', url: reimbursableUrl},
+            ]);
+        });
+
         it('keeps URL-based company card export records linked', () => {
             const fragments = ReportActionsUtils.getExportIntegrationActionFragments(
                 translateLocal,
@@ -1804,6 +1843,21 @@ describe('ReportActionsUtils', () => {
             ]);
         });
 
+        it('links several COUNT card transactions to their COUNT list instead of QuickBooks Online', () => {
+            // Given a COUNT export that created a record for each of two company card expenses
+            const action = buildExportedToIntegrationAction(CONST.EXPORT_LABELS.COUNT, ['https://app.getcount.com/transactions/txn-1', 'https://app.getcount.com/transactions/txn-2']);
+
+            // When the export confirmation is formatted
+            const fragments = ReportActionsUtils.getExportIntegrationActionFragments(translateLocal, action);
+
+            // Then the company card link opens the COUNT list the records are in, instead of falling back to QuickBooks Online
+            expect(fragments).toEqual([
+                {text: `exported to ${CONST.EXPORT_LABELS.COUNT}`, url: ''},
+                {text: 'and successfully created a record for', url: ''},
+                {text: 'company card expenses', url: 'https://app.getcount.com/transactions'},
+            ]);
+        });
+
         it('does not link Business Central export record IDs', () => {
             // Given an export with one out-of-pocket record and multiple company card records stored as IDs
             const action = buildExportedToIntegrationAction(CONST.EXPORT_LABELS.BUSINESS_CENTRAL, ['card-record-1', 'card-record-2'], ['reimbursable-record-1']);
@@ -1843,6 +1897,54 @@ describe('ReportActionsUtils', () => {
             expect(html).toBe(
                 `exported to ${CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.netsuite} and successfully created a record for <a href="https://system.netsuite.com/1">out-of-pocket expenses</a>`,
             );
+        });
+
+        it('renders View bill link for a bill report exported with a reimbursable URL', () => {
+            // Given a bill report exported to QuickBooks Online with a single bill URL
+            const billReport = {reportID: '123', type: CONST.REPORT.TYPE.BILL} as Report;
+            const billUrl = 'https://app.qbo.intuit.com/app/bill?txnId=42';
+            const action = buildExportedToIntegrationAction(CONST.EXPORT_LABELS.QBO, [], [billUrl]);
+
+            // When formatting fragments, HTML, and last message text for the bill report
+            const fragments = ReportActionsUtils.getExportIntegrationActionFragments(translateLocal, action, undefined, false, billReport);
+            const html = ReportActionsUtils.getExportIntegrationMessageHTML(translateLocal, action, undefined, false, billReport);
+            const lastMessageText = ReportActionsUtils.getExportIntegrationLastMessageText(translateLocal, action, undefined, billReport);
+
+            // Then the message ends the export phrase with a period and links directly with View bill
+            expect(fragments).toEqual([
+                {text: `exported to ${CONST.EXPORT_LABELS.QBO}.`, url: ''},
+                {text: 'View bill', url: billUrl},
+            ]);
+            expect(html).toBe(`exported to ${CONST.EXPORT_LABELS.QBO}. <a href="${billUrl}">View bill</a>`);
+            expect(lastMessageText).toBe(` exported to ${CONST.EXPORT_LABELS.QBO}. View bill`);
+        });
+
+        it('renders View bill link after accounting settings for an automatic bill export with reasoning', () => {
+            // Given an automatic export action on a bill report with a single accounting URL
+            const billReport = {reportID: '123', type: CONST.REPORT.TYPE.BILL} as Report;
+            const billUrl = 'https://app.qbo.intuit.com/app/bill?txnId=42';
+            const action = buildExportedToIntegrationAction(CONST.EXPORT_LABELS.QBO, [], [billUrl]);
+            Object.assign(action, {originalMessage: {...ReportActionsUtils.getOriginalMessage(action), automaticAction: true}});
+
+            // When building HTML with shouldOmitTrailingPeriod set for ReportActionItemMessageWithExplain
+            const html = ReportActionsUtils.getExportIntegrationMessageHTML(translateLocal, action, undefined, true, billReport);
+
+            // Then accounting settings ends the first sentence and View bill links without a trailing period
+            expect(html).toBe(
+                `exported to ${CONST.EXPORT_LABELS.QBO} via <a href="${CONST.HELP_DOC_LINKS[CONST.EXPORT_LABELS.QBO]}">accounting settings.</a> <a href="${billUrl}">View bill</a>`,
+            );
+        });
+
+        it('omits View bill when a bill report export stores an ID instead of a URL', () => {
+            // Given a bill report exported to an integration that stores a record ID rather than an https URL
+            const billReport = {reportID: '123', type: CONST.REPORT.TYPE.BILL} as Report;
+            const action = buildExportedToIntegrationAction(CONST.EXPORT_LABELS.SAGE_INTACCT, [], ['SI-BILL-123']);
+
+            // When formatting fragments for the bill report
+            const fragments = ReportActionsUtils.getExportIntegrationActionFragments(translateLocal, action, undefined, false, billReport);
+
+            // Then neither out-of-pocket expenses nor an unlinked View bill label is rendered
+            expect(fragments).toEqual([{text: `exported to ${CONST.EXPORT_LABELS.SAGE_INTACCT}`, url: ''}]);
         });
     });
 
@@ -9740,6 +9842,31 @@ describe('ReportActionsUtils', () => {
     describe('getIntegrationSyncFailedMessage', () => {
         const testPolicyID = 'test-policy-123';
 
+        it.each([false, true])('only includes settings links when Connections is accessible (Classic: %s)', (shouldShowOldDotLink) => {
+            // Given a sync failure with an error and repeated attempts
+            const getConnectionsRoute = jest.spyOn(ROUTES.WORKSPACE_CONNECTIONS, 'getRoute');
+            const action = createMock<ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.INTEGRATION_SYNC_FAILED>>({
+                actionName: CONST.REPORT.ACTIONS.TYPE.INTEGRATION_SYNC_FAILED,
+                originalMessage: {label: 'QuickBooks Online', source: 'AUTOSYNC', errorMessage: 'Invalid &lt;token&gt; &amp; credentials', recurrenceCount: 3},
+            });
+
+            // When formatting for viewers with and without access to Connections
+            const accessibleMessage = getIntegrationSyncFailedMessage(translateLocal, action, testPolicyID, shouldShowOldDotLink);
+            getConnectionsRoute.mockClear();
+            const inaccessibleMessage = getIntegrationSyncFailedMessage(translateLocal, action, undefined, shouldShowOldDotLink);
+
+            // Then authorized admins keep their preferred destination and everyone else receives readable text
+            expect(getConnectionsRoute).not.toHaveBeenCalled();
+            getConnectionsRoute.mockRestore();
+            expect(accessibleMessage).toContain('<a href=');
+            expect(accessibleMessage).toContain(
+                shouldShowOldDotLink ? '#connections' : ROUTES.WORKSPACE_CONNECTIONS.getRoute(testPolicyID, undefined, undefined, undefined, undefined, CONST.TAB.CONNECTIONS.ACCOUNTING),
+            );
+            expect(inaccessibleMessage).toBe(
+                'there was a problem syncing with QuickBooks Online ("Invalid &lt;token&gt; &amp; credentials"). Please fix the issue in workspace settings. (Repeated 3 times.)',
+            );
+        });
+
         it('should render message without recurrence text when recurrenceCount is absent', () => {
             const action = {
                 actionName: CONST.REPORT.ACTIONS.TYPE.INTEGRATION_SYNC_FAILED,
@@ -11146,6 +11273,54 @@ describe('ReportActionsUtils', () => {
 
             // Then the fragment, whose HTML holds text the message was already converted to, names the room instead of showing #Hidden
             expect(fragment.html).toBe('<muted-text>removed the description (previously #announce)</muted-text>');
+        });
+    });
+
+    describe('canReportActionTriggerUnreadMarker', () => {
+        const CURRENT_USER_ACCOUNT_ID = 1;
+        const OTHER_USER_ACCOUNT_ID = 2;
+
+        function buildReportPreview(actionableForAccountIDs?: number[]) {
+            return createMock<ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW>>({
+                reportActionID: '1',
+                actionName: CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW,
+                created: '2025-01-01 00:00:00.000',
+                message: [{type: 'COMMENT', html: 'preview', text: 'preview'}],
+                originalMessage: {linkedReportID: '2', actionableForAccountIDs},
+            });
+        }
+
+        it('does not let an ordinary submission preview trigger the marker', () => {
+            // Given a report preview with no actionable recipients, as an ordinary submission produces
+            const reportAction = buildReportPreview();
+
+            // When checking whether it can trigger the in-chat unread marker for the current user
+            const result = ReportActionsUtils.canReportActionTriggerUnreadMarker(reportAction, CURRENT_USER_ACCOUNT_ID);
+
+            // Then it cannot, matching the backend keeping the chat read
+            expect(result).toBe(false);
+        });
+
+        it('lets a preview actionable for the current user trigger the marker', () => {
+            // Given a report preview actionable for the current user
+            const reportAction = buildReportPreview([CURRENT_USER_ACCOUNT_ID]);
+
+            // When checking whether it can trigger the in-chat unread marker for the current user
+            const result = ReportActionsUtils.canReportActionTriggerUnreadMarker(reportAction, CURRENT_USER_ACCOUNT_ID);
+
+            // Then it can
+            expect(result).toBe(true);
+        });
+
+        it('does not let a preview actionable only for another user trigger the marker', () => {
+            // Given a report preview actionable only for a different user
+            const reportAction = buildReportPreview([OTHER_USER_ACCOUNT_ID]);
+
+            // When checking whether it can trigger the in-chat unread marker for the current user
+            const result = ReportActionsUtils.canReportActionTriggerUnreadMarker(reportAction, CURRENT_USER_ACCOUNT_ID);
+
+            // Then it cannot
+            expect(result).toBe(false);
         });
     });
 });

@@ -9,12 +9,19 @@ import INPUT_IDS from '@src/types/form/ReimbursementAccountForm';
 import type * as OnyxTypes from '@src/types/onyx';
 import type AccountData from '@src/types/onyx/AccountData';
 import type {PaymentMethodType} from '@src/types/onyx/OriginalMessage';
+import type PaymentMethod from '@src/types/onyx/PaymentMethod';
+import type {ACHAccount} from '@src/types/onyx/Policy';
 import type {ACHData} from '@src/types/onyx/ReimbursementAccount';
 
 import type {OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
 import {Str} from 'expensify-common';
+
+import {isCorpayCurrency} from './BankAccountFields';
+import {hasOwnKey} from './ObjectUtils';
+
+const DIRECT_BANK_ACCOUNT_CURRENCIES = new Set<string>([CONST.CURRENCY.USD, CONST.CURRENCY.AUD, CONST.CURRENCY.CAD]);
 
 /** Responses of the additional KYB verification checks, hinting at which documents the user still needs to upload */
 type KYBVerificationResponses = NonNullable<ACHData['verifications']>['externalApiResponses'];
@@ -27,6 +34,7 @@ type BankAccountConnectionStatus = {
     actionKey?: TranslationPaths;
     requiresUnlockHandler?: boolean;
     requiresPlaidHandler?: boolean;
+    requiresFixHandler?: boolean;
     tooltipKey?: TranslationPaths;
     brickRoadIndicator?: ValueOf<typeof CONST.BRICK_ROAD_INDICATOR_STATUS>;
 };
@@ -68,15 +76,21 @@ function getABABankDetailsErrors(bsbNumber: string, accountNumber: string, trans
  */
 function getBankAccountSearchLabel(bankAccount: OnyxEntry<OnyxTypes.BankAccount>): string {
     // BE returns bankName with the first letter uppercase (e.g. "Chase") but CONST.BANK_NAMES_USER_FRIENDLY keys are lowercase, so lowercase before the lookup.
-    const bankName = bankAccount?.accountData?.additionalData?.bankName?.toLowerCase() as keyof typeof CONST.BANK_NAMES_USER_FRIENDLY | undefined;
+    const bankName = bankAccount?.accountData?.additionalData?.bankName?.toLowerCase();
+    const bankNames = CONST.BANK_NAMES_USER_FRIENDLY;
     const accountNumber = bankAccount?.accountData?.accountNumber ?? '';
-    const formattedBankName = (bankName ? CONST.BANK_NAMES_USER_FRIENDLY[bankName] : undefined) ?? CONST.BANK_NAMES_USER_FRIENDLY[CONST.BANK_NAMES.GENERIC_BANK];
+    const formattedBankName = bankName && hasOwnKey(bankNames, bankName) ? bankNames[bankName] : bankNames[CONST.BANK_NAMES.GENERIC_BANK];
     const maskedNumber = accountNumber ? `xx${getLastFourDigits(accountNumber)}` : '';
     return maskedNumber ? `${formattedBankName} ${maskedNumber}` : formattedBankName;
 }
 
 function isBankAccountPartiallySetup(state: string | undefined) {
-    return state === CONST.BANK_ACCOUNT.STATE.SETUP || state === CONST.BANK_ACCOUNT.STATE.VERIFYING || state === CONST.BANK_ACCOUNT.STATE.PENDING;
+    return (
+        state === CONST.BANK_ACCOUNT.STATE.SETUP ||
+        state === CONST.BANK_ACCOUNT.STATE.VERIFYING ||
+        state === CONST.BANK_ACCOUNT.STATE.PENDING ||
+        state === CONST.BANK_ACCOUNT.STATE.VALIDATION_FAILED
+    );
 }
 
 function getBankAccountState(accountData: AccountData | undefined): string | undefined {
@@ -137,6 +151,20 @@ function canLinkPlaid(bankAccount: {isExpensifyCardSettlementAccount?: boolean; 
     }
 
     return false;
+}
+
+function hasInsufficientFundsError(accountData: AccountData | undefined): boolean {
+    if (!accountData?.additionalData?.lastNocCode) {
+        return false;
+    }
+    return CONST.BANK_ACCOUNT.NOC_CODE.INSUFFICIENT_FUNDS.includes(accountData.additionalData.lastNocCode);
+}
+
+function hasDebitBlockedError(accountData: AccountData | undefined): boolean {
+    if (!accountData?.additionalData?.lastNocCode) {
+        return false;
+    }
+    return CONST.BANK_ACCOUNT.NOC_CODE.DEBIT_BLOCKED.includes(accountData.additionalData.lastNocCode);
 }
 
 function getIncompleteBankAccountStatus(): BankAccountConnectionStatus {
@@ -223,6 +251,35 @@ function getBankAccountConnectionStatus(accountData: AccountData | undefined, cu
                 tone: 'danger',
                 brickRoadIndicator: CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR,
             };
+        case CONST.BANK_ACCOUNT.STATE.VALIDATION_FAILED: {
+            if (hasInsufficientFundsError(accountData)) {
+                return {
+                    labelKey: 'walletPage.bankAccountStatus.pending',
+                    messageKey: 'walletPage.bankAccountStatus.insufficientFunds',
+                    actionKey: 'common.actionBadge.fix',
+                    requiresFixHandler: true,
+                    tone: 'danger',
+                    brickRoadIndicator: CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR,
+                };
+            }
+            if (hasDebitBlockedError(accountData)) {
+                return {
+                    labelKey: 'walletPage.bankAccountStatus.pending',
+                    messageKey: 'walletPage.bankAccountStatus.debitBlocked',
+                    actionKey: 'common.actionBadge.fix',
+                    requiresFixHandler: true,
+                    tone: 'danger',
+                    brickRoadIndicator: CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR,
+                };
+            }
+            return {
+                labelKey: 'walletPage.bankAccountStatus.pending',
+                messageKey: 'walletPage.bankAccountStatus.validationFailedFallback',
+                requiresFixHandler: true,
+                tone: 'danger',
+                brickRoadIndicator: CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR,
+            };
+        }
         default:
             return undefined;
     }
@@ -265,6 +322,77 @@ function shouldSetUpGlobalReimbursementsBeforePaying(bankAccount: OnyxEntry<Onyx
  */
 function isGlobalReimbursementsEnabled(bankAccount: OnyxEntry<OnyxTypes.BankAccount>): boolean {
     return bankAccount?.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE && bankAccount?.accountData?.additionalData?.isGlobalReimbursementEnabled === true;
+}
+
+function isCorpayNonUSBankAccount(bankAccount: OnyxEntry<OnyxTypes.BankAccount | PaymentMethod>): boolean {
+    if (!bankAccount || !('bankCountry' in bankAccount) || !('accountData' in bankAccount)) {
+        return false;
+    }
+    return bankAccount.accountData?.additionalData?.globalReimbursementProvider === CONST.GLOBAL_REIMBURSEMENT_PROVIDER.CORPAY && bankAccount.bankCountry !== CONST.COUNTRY.US;
+}
+
+/**
+ * Whether this bank account can pay a workspace whose currency is different from the account currency.
+ * Only an OPEN non-US Corpay account qualifies, and only when the mismatched reimbursement currency beta is on.
+ */
+function canUseMismatchedCurrencyBankAccount(bankAccount: OnyxEntry<OnyxTypes.BankAccount | PaymentMethod>, isMismatchedReimbursementCurrencyBetaEnabled: boolean): boolean {
+    if (!isMismatchedReimbursementCurrencyBetaEnabled || !bankAccount || !('bankCountry' in bankAccount)) {
+        return false;
+    }
+    return isCorpayNonUSBankAccount(bankAccount) && bankAccount.accountData?.state === CONST.BANK_ACCOUNT.STATE.OPEN;
+}
+
+/**
+ * Returns the currency of the bank account linked to the workspace.
+ * Uses `achAccount.bankCurrency` first, then the linked account in `bankAccountList`. Returns undefined when neither has a currency.
+ */
+function getPolicyBankAccountCurrency(achAccount: OnyxEntry<ACHAccount>, bankAccountList: OnyxEntry<OnyxTypes.BankAccountList>): string | undefined {
+    if (achAccount?.bankCurrency) {
+        return achAccount.bankCurrency;
+    }
+    if (!achAccount?.bankAccountID) {
+        return undefined;
+    }
+    return bankAccountList?.[achAccount.bankAccountID]?.bankCurrency ?? undefined;
+}
+
+/**
+ * Whether the bank account linked to the workspace can pay a workspace in a different currency.
+ * `achAccount` has no provider or country, so when the user has a copy of the linked account in `bankAccountList`, the copy must also be a non-US Corpay account.
+ * Without a copy, only the state and `bankCurrency` of `achAccount` can be checked.
+ */
+function canUseMismatchedCurrencyPolicyBankAccount(
+    achAccount: OnyxEntry<ACHAccount>,
+    isMismatchedReimbursementCurrencyBetaEnabled: boolean,
+    shouldAllowLockedAccount = false,
+    bankAccountList?: OnyxEntry<OnyxTypes.BankAccountList>,
+): boolean {
+    const isStateAllowed = achAccount?.state === CONST.BANK_ACCOUNT.STATE.OPEN || (shouldAllowLockedAccount && achAccount?.state === CONST.BANK_ACCOUNT.STATE.LOCKED);
+    if (!isMismatchedReimbursementCurrencyBetaEnabled || !getPolicyBankAccountCurrency(achAccount, bankAccountList) || !isStateAllowed) {
+        return false;
+    }
+    const linkedBankAccount = achAccount.bankAccountID ? bankAccountList?.[achAccount.bankAccountID] : undefined;
+    const bankCurrency = getPolicyBankAccountCurrency(achAccount, bankAccountList) ?? '';
+    if (linkedBankAccount) {
+        return isCorpayNonUSBankAccount(linkedBankAccount) && !DIRECT_BANK_ACCOUNT_CURRENCIES.has(bankCurrency);
+    }
+    return isCorpayCurrency(bankCurrency) && !DIRECT_BANK_ACCOUNT_CURRENCIES.has(bankCurrency);
+}
+
+/**
+ * Whether the bank account linked to the workspace can pay a workspace in `currency` although the account is in a different currency.
+ * Returns false when the account currency is the same as `currency`, because no mismatch exists.
+ */
+function isPolicyBankAccountCurrencyMismatched(
+    achAccount: OnyxEntry<ACHAccount>,
+    currency: string | undefined,
+    isMismatchedReimbursementCurrencyBetaEnabled: boolean,
+    bankAccountList: OnyxEntry<OnyxTypes.BankAccountList>,
+): boolean {
+    return (
+        canUseMismatchedCurrencyPolicyBankAccount(achAccount, isMismatchedReimbursementCurrencyBetaEnabled, false, bankAccountList) &&
+        getPolicyBankAccountCurrency(achAccount, bankAccountList) !== currency
+    );
 }
 
 type WiseQuotePaymentParams = {
@@ -482,6 +610,10 @@ function hasBrokenPlaidConnectionBankAccount(bankAccountList: OnyxEntry<OnyxType
     return Object.values(bankAccountList ?? {}).some((bankAccount) => hasBrokenPlaidConnection(bankAccount?.accountData));
 }
 
+function hasValidationFailedBankAccount(bankAccountList: OnyxEntry<OnyxTypes.BankAccountList>): boolean {
+    return Object.values(bankAccountList ?? {}).some((bankAccount) => bankAccount?.accountData?.state === CONST.BANK_ACCOUNT.STATE.VALIDATION_FAILED);
+}
+
 const PERSONAL_INFO_STEP = {
     NAME: 1,
     ADDRESS: 2,
@@ -641,6 +773,7 @@ export {
     isWiseOnboardingMoreInfoNeeded,
     isWiseDirectDebitRequired,
     getDisplayedWiseOnboardingStatus,
+    isWiseOnboardingStatusWaitingOnAdmin,
     isWiseEnabledOrOnboarding,
     getDefaultCompanyWebsite,
     getBankAccountState,
@@ -648,6 +781,8 @@ export {
     isConnectedViaPlaid,
     hasBrokenPlaidConnection,
     canLinkPlaid,
+    hasInsufficientFundsError,
+    hasDebitBlockedError,
     getBankAccountConnectionStatus,
     getRequiredKYBDocuments,
     getLastFourDigits,
@@ -655,6 +790,7 @@ export {
     getABABankDetailsErrors,
     hasPartiallySetupBankAccount,
     hasBrokenPlaidConnectionBankAccount,
+    hasValidationFailedBankAccount,
     hasPersonalBankAccountMissingInfo,
     isBankAccountPartiallySetup,
     isUserAddressVerificationRequired,
@@ -663,6 +799,10 @@ export {
     isPersonalBankAccountMissingInfo,
     getCompletedStepsForBankAccount,
     showUnlockAlreadyRequestedModal,
+    canUseMismatchedCurrencyBankAccount,
+    canUseMismatchedCurrencyPolicyBankAccount,
+    getPolicyBankAccountCurrency,
+    isPolicyBankAccountCurrencyMismatched,
     PERSONAL_INFO_STEP,
 };
 export type {BankAccountConnectionStatus, KYBVerificationResponses};

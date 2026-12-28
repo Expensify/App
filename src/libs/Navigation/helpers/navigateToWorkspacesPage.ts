@@ -49,7 +49,7 @@ const navigateToWorkspacesPage = ({currentUserLogin, shouldUseNarrowLayout, poli
     // Check if user is already on a workspace or domain inside WORKSPACE_NAVIGATOR (within TabNavigator)
     const isWorkspaceOrDomainOnTop =
         lastWorkspacesTabNavigatorRoute?.name === NAVIGATORS.WORKSPACE_SPLIT_NAVIGATOR || lastWorkspacesTabNavigatorRoute?.name === NAVIGATORS.DOMAIN_SPLIT_NAVIGATOR;
-    const activeTabName = getActiveTabName(lastTabNavigatorRoute as Parameters<typeof getActiveTabName>[0]);
+    const activeTabName = getActiveTabName(lastTabNavigatorRoute);
     if (activeTabName === NAVIGATORS.WORKSPACE_NAVIGATOR && isWorkspaceOrDomainOnTop) {
         // Already inside a workspace or domain: go back to the list.
         Navigation.goBack(ROUTES.WORKSPACES_LIST.route);
@@ -61,7 +61,7 @@ const navigateToWorkspacesPage = ({currentUserLogin, shouldUseNarrowLayout, poli
     // TAB_NAVIGATOR on top of the existing one, which is wasteful. On cold start the slot has no
     // nested state yet; jumping focuses it and WorkspaceRouter.getInitialState reads the last-visited
     // sub-page from sessionStorage so the user still lands on it.
-    const existingTabNavStateKey = (lastTabNavigatorRoute.state as NavigationState | undefined)?.key;
+    const existingTabNavStateKey = lastTabNavigatorRoute.state?.key;
 
     interceptAnonymousUser(() => {
         // Cold start: no nested state yet. Jump to the Workspaces tab and let WorkspaceRouter.getInitialState

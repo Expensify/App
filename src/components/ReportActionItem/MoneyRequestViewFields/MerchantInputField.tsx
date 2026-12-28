@@ -3,7 +3,10 @@
  * through the same write the merchant page uses.
  */
 import TextInput from '@components/TextInput';
+import isTextInputRef from '@components/TextInput/BaseTextInput/isTextInputRef';
+import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 
+import useInlineEditDiscardPrompt from '@hooks/useInlineEditDiscardPrompt';
 import useLocalize from '@hooks/useLocalize';
 import useMirroredInputValue from '@hooks/useMirroredInputValue';
 import type {MoneyRequestUpdateParams} from '@hooks/useMoneyRequestUpdateParams';
@@ -12,7 +15,6 @@ import useUpdateTransactionMerchant from '@hooks/useUpdateTransactionMerchant';
 
 import {isMerchantRequired} from '@libs/MoneyRequestUtils';
 import {getTransactionDetails} from '@libs/ReportUtils';
-import StringUtils from '@libs/StringUtils';
 import {getInlineMerchantErrorMessage, isInvalidMerchantValue} from '@libs/ValidationUtils';
 
 import CONST from '@src/CONST';
@@ -21,9 +23,10 @@ import type * as OnyxTypes from '@src/types/onyx';
 import type {ReactNode} from 'react';
 import type {OnyxEntry} from 'react-native-onyx';
 
-import React, {useState} from 'react';
+import React, {useRef, useState} from 'react';
 import {View} from 'react-native';
 
+import getTextToSave from './getTextToSave';
 import useCenterFocusedField from './useCenterFocusedField';
 
 type MerchantInputFieldProps = {
@@ -44,22 +47,39 @@ function MerchantInputField({transaction, updateParams, errorText = '', children
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const {updateMerchant} = useUpdateTransactionMerchant({transaction, updateParams});
-    const {fieldRef, centerField} = useCenterFocusedField();
+    const {fieldRef, centerField, prepareCentering} = useCenterFocusedField();
 
     const merchant = getTransactionDetails(transaction)?.merchant;
     const savedMerchant = isInvalidMerchantValue(merchant) ? '' : (merchant ?? '');
     const [inputError, setInputError] = useState('');
-    const {inputValue, setInputValue, startEditing, finishEditing} = useMirroredInputValue(savedMerchant, () => setInputError(''));
+    const {inputValue, setInputValue, isEdited, startEditing, finishEditing, discardEditing} = useMirroredInputValue(savedMerchant, () => setInputError(''));
+    const inputRef = useRef<BaseTextInputRef>(null);
+
+    const {shouldKeepEditOnBlur} = useInlineEditDiscardPrompt({
+        hasUnsavedEdit: isEdited && getTextToSave(inputValue) !== savedMerchant,
+        discardEdit: () => {
+            discardEditing();
+            setInputError('');
+        },
+        focusInput: () => {
+            if (!isTextInputRef(inputRef.current)) {
+                return;
+            }
+            inputRef.current.focus();
+        },
+    });
 
     const saveMerchant = () => {
+        if (shouldKeepEditOnBlur()) {
+            return;
+        }
         const typedMerchant = finishEditing();
         // Leaving the input untouched is not an edit, so it neither validates nor saves.
         if (typedMerchant === undefined) {
             setInputError('');
             return;
         }
-        // The merchant page saves the value after its form strips invisible characters, and then trims it.
-        const newMerchant = StringUtils.removeInvisibleCharacters(typedMerchant).trim();
+        const newMerchant = getTextToSave(typedMerchant);
         const merchantError = getInlineMerchantErrorMessage(translate, newMerchant, isMerchantRequired(updateParams.transactionThreadReport, transaction));
         if (merchantError) {
             setInputError(merchantError);
@@ -76,14 +96,16 @@ function MerchantInputField({transaction, updateParams, errorText = '', children
     return (
         <View
             ref={fieldRef}
+            onTouchStart={prepareCentering}
             style={[styles.mh4, styles.mv2]}
         >
             <TextInput
+                ref={inputRef}
                 value={inputValue}
                 onChangeText={setInputValue}
-                onFocus={() => {
+                onFocus={(event) => {
                     startEditing();
-                    centerField();
+                    centerField(event);
                 }}
                 onBlur={saveMerchant}
                 label={translate('common.merchant')}

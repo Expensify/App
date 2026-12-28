@@ -190,7 +190,7 @@ jest.mock('@libs/actions/IOU/MoneyRequest', () => ({
     setDraftHasUserEdits: jest.fn(),
     clearMoneyRequestAmount: jest.fn(),
 }));
-jest.mock('@userActions/IOU/Split', () => ({setDraftSplitTransaction: jest.fn()}));
+jest.mock('@userActions/IOU/Split', () => ({setDraftSplitTransaction: jest.fn(), updateSplitSharesForNewTotal: jest.fn()}));
 
 const amountFieldProps: React.ComponentProps<typeof AmountField> = {
     amount: 0,
@@ -627,6 +627,7 @@ describe('AmountField while the receipt is scanning', () => {
     ])('shows the amount error a blocked save revealed on the %s of a split edited while its receipt is scanning', (_layout, shouldUseDropdownRows) => {
         // Given a split being edited whose receipt is still scanning, so its amount is a read-only row, and whose save was blocked by its $0 amount
         const fieldViewRefs = {
+            destination: createRef<ComponentRef<typeof View>>(),
             amount: createRef<ComponentRef<typeof View>>(),
             merchant: createRef<ComponentRef<typeof View>>(),
             description: createRef<ComponentRef<typeof View>>(),

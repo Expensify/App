@@ -24,6 +24,9 @@ type FlatNavSidebarRowProps = {
 
     /** Background of a hovered row that is not selected, the one the flat navigation bar's hovered row uses */
     hoveredStyle?: ViewStyle;
+
+    /** Background of a pressed row that is not selected: the hover one, as the flat navigation bar's rows keep it while pressed */
+    pressedStyle?: ViewStyle;
 };
 
 /**
@@ -40,6 +43,7 @@ function getFlatNavSidebarRowProps(isSelected: boolean, shouldUseFlatNavigationB
         hoveredTitleStyle: isSelected ? undefined : styles.themeTextColor,
         selectedStyle: isSelected ? styles.hoveredComponentBG : undefined,
         hoveredStyle: styles.highlightBG,
+        pressedStyle: styles.highlightBG,
     };
 }
 

@@ -81,9 +81,9 @@ function compute_version_components {
 function update_android_version {
     local target="$1"
 
-    echo "Updating Android build.gradle with versionName=$target, versionCode=$ANDROID_VERSION_CODE"
-    sed -i '' "s/versionName \"[0-9.-]*\"/versionName \"$target\"/" android/app/build.gradle
-    sed -i '' "s/versionCode [0-9]*/versionCode $ANDROID_VERSION_CODE/" android/app/build.gradle
+    echo "Updating Android build.gradle.kts with versionName=$target, versionCode=$ANDROID_VERSION_CODE"
+    sed -i '' "s/versionName = \"[0-9.-]*\"/versionName = \"$target\"/" android/app/build.gradle.kts
+    sed -i '' "s/versionCode = [0-9]*/versionCode = $ANDROID_VERSION_CODE/" android/app/build.gradle.kts
 }
 
 function update_ios_versions {
@@ -174,7 +174,7 @@ function sync_full_version {
 
     # Listed out rather than `git add -A`: setupNode leaves an untracked normalized-package-lock.json
     # in the working tree.
-    git add package.json package-lock.json android/app/build.gradle ios/*/Info.plist
+    git add package.json package-lock.json android/app/build.gradle.kts ios/*/Info.plist
     git commit -m "Update version to $target (sync recovery)"
 
     # Stages the submodule's checked-out HEAD, the commit `check` moved it to with --remote. That can

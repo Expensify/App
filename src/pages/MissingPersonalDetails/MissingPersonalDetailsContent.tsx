@@ -1,5 +1,5 @@
 import FullScreenLoadingIndicator from '@components/FullscreenLoadingIndicator';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import InteractiveStepSubPageHeader from '@components/InteractiveStepSubPageHeader';
 import {useMultifactorAuthentication} from '@components/MultifactorAuthentication/Context';
 import ScreenWrapper from '@components/ScreenWrapper';
@@ -30,6 +30,7 @@ import type {OnyxEntry} from 'react-native-onyx';
 
 import React from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 import type {CustomSubPageProps} from './types';
 
@@ -76,7 +77,6 @@ function MissingPersonalDetailsContent({privatePersonalDetails, draftValues, hea
     const [targetCard] = useOnyx(ONYXKEYS.CARD_LIST, {selector: targetCardSelector});
     const isVirtualCard = !!targetCard?.nameValuePairs?.isVirtual;
     const shouldCollectPIN = !!cardID && isUkEuExpensifyCard(targetCard) && !isVirtualCard;
-    const [countryCode = CONST.DEFAULT_COUNTRY_CODE] = useOnyx(ONYXKEYS.COUNTRY_CODE);
     const {PIN, isConfirmStep} = usePINState();
     const {setIsConfirmStep} = usePINActions();
 
@@ -90,7 +90,7 @@ function MissingPersonalDetailsContent({privatePersonalDetails, draftValues, hea
     const initialPage = getInitialSubPage(values, shouldCollectPIN, PIN);
     const startFrom = findPageIndex<CustomSubPageProps>(formPages, initialPage);
 
-    const handleFinishStep = () => {
+    const finishStep = async () => {
         if (shouldCollectPIN) {
             if (isOffline || !cardID) {
                 return;
@@ -103,6 +103,7 @@ function MissingPersonalDetailsContent({privatePersonalDetails, draftValues, hea
                 return;
             }
 
+            const countryCode = (await Onyx.get(ONYXKEYS.COUNTRY_CODE)) ?? CONST.DEFAULT_COUNTRY_CODE;
             const personalDetailsParams = buildSetPersonalDetailsAndShipExpensifyCardsParams(values, countryCode);
             executeScenario(CONST.MULTIFACTOR_AUTHENTICATION.SCENARIO.SET_PIN_ORDER_CARD, {
                 ...personalDetailsParams,
@@ -113,6 +114,7 @@ function MissingPersonalDetailsContent({privatePersonalDetails, draftValues, hea
             if (isOffline || !cardID) {
                 return;
             }
+            const countryCode = (await Onyx.get(ONYXKEYS.COUNTRY_CODE)) ?? CONST.DEFAULT_COUNTRY_CODE;
             const personalDetailsParams = buildSetPersonalDetailsAndShipExpensifyCardsParams(values, countryCode);
             executeScenario(CONST.MULTIFACTOR_AUTHENTICATION.SCENARIO.SET_PERSONAL_DETAILS_AND_REVEAL_CARD_DETAILS, {
                 ...personalDetailsParams,
@@ -127,7 +129,7 @@ function MissingPersonalDetailsContent({privatePersonalDetails, draftValues, hea
     const {CurrentPage, isEditing, currentPageName, pageIndex, prevPage, nextPage, moveTo, isRedirecting} = useSubPage<CustomSubPageProps>({
         pages: formPages,
         startFrom,
-        onFinished: handleFinishStep,
+        onFinished: finishStep,
         buildRoute: (pageName, action) => createDynamicRoute(DYNAMIC_ROUTES.MISSING_PERSONAL_DETAILS.getRoute(cardID, pageName, action), basePath),
         shouldReplaceRoute: true,
     });
@@ -165,7 +167,7 @@ function MissingPersonalDetailsContent({privatePersonalDetails, draftValues, hea
             shouldEnableMaxHeight
             testID="MissingPersonalDetailsContent"
         >
-            <HeaderWithBackButton
+            <HeaderWithBackButtonAndTitle
                 title={headerTitle ?? translate(isVirtualCard ? 'workspace.expensifyCard.addPersonalDetails' : 'workspace.expensifyCard.addShippingDetails')}
                 onBackButtonPress={handleBackButtonPress}
             />

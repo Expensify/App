@@ -44,7 +44,7 @@ jest.mock('@pages/Insights/states/InsightsEmptyState', () => () => null);
 jest.mock('@pages/Insights/states/InsightsUpsellState', () => ({upgradeablePolicyIDs}: {upgradeablePolicyIDs: string[]}) => (
     <MockText>{`Upgrade ${upgradeablePolicyIDs.join(',')}`}</MockText>
 ));
-jest.mock('@pages/Insights/useInsightsExport', () => () => ({}));
+jest.mock('@pages/Insights/useInsightsExport', () => () => ({captureContext: {isCapturing: false}}));
 
 const POLICY_ID = '1';
 const POLICY_KEY = `${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}` as const;
