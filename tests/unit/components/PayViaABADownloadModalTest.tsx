@@ -3,7 +3,10 @@ import {act, fireEvent, render, screen} from '@testing-library/react-native';
 import PayViaABADownloadModal from '@components/PayViaABADownloadModal';
 
 import HttpsError from '@libs/Errors/HttpsError';
+import MissingStoragePermissionError from '@libs/Errors/MissingStoragePermissionError';
+import {showGeneralErrorAlert, showPermissionErrorAlert} from '@libs/fileDownload/FileUtils';
 import saveTextFile from '@libs/saveTextFile';
+import showFileSavedAlert from '@libs/saveTextFile/showFileSavedAlert';
 
 import type {ABAFile, PayViaABAResult} from '@userActions/IOU/PayMoneyRequest';
 
@@ -15,6 +18,12 @@ jest.mock('@components/ActivityIndicator', () => jest.fn(() => null));
 jest.mock('@components/Modal', () => jest.fn(({children}: {children: React.ReactNode}) => children));
 jest.mock('@hooks/useLocalize', () => jest.fn(() => ({translate: (key: string) => key})));
 jest.mock('@libs/saveTextFile', () => jest.fn(() => Promise.resolve()));
+jest.mock('@libs/saveTextFile/showFileSavedAlert', () => jest.fn());
+jest.mock('@libs/fileDownload/FileUtils', () => ({
+    ...jest.requireActual<Record<string, unknown>>('@libs/fileDownload/FileUtils'),
+    showGeneralErrorAlert: jest.fn(),
+    showPermissionErrorAlert: jest.fn(),
+}));
 
 const abaFile: ABAFile = {fileName: 'ABA_Report_123.aba', content: 'ABA file'};
 const payViaABAResult: PayViaABAResult = {abaFile, skippedReportIDs: {}};
@@ -57,6 +66,36 @@ describe('PayViaABADownloadModal', () => {
 
         // Then it's saved again from the file already in hand, since asking for it again would pay the reports again
         expect(saveTextFile).toHaveBeenCalledTimes(2);
+    });
+
+    it('confirms the ABA file was saved', async () => {
+        // Given an ABA file that is still being generated
+        const {promise, resolve} = Promise.withResolvers<PayViaABAResult>();
+        renderModal(promise);
+
+        // When it arrives and is saved
+        await act(async () => resolve(payViaABAResult));
+
+        // Then the user is told it was saved, since Android gives no feedback of its own
+        expect(showFileSavedAlert).toHaveBeenCalledTimes(1);
+        expect(showGeneralErrorAlert).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ['asks the user to allow access to storage when the app has no permission to save the ABA file', new MissingStoragePermissionError('No permission'), showPermissionErrorAlert],
+        ['tells the user when the ABA file could not be saved for any other reason', new Error('Disk full'), showGeneralErrorAlert],
+    ])('%s', async (_, error, expectedAlert) => {
+        // Given an ABA file that is still being generated, and a save that will fail
+        jest.mocked(saveTextFile).mockRejectedValueOnce(error);
+        const {promise, resolve} = Promise.withResolvers<PayViaABAResult>();
+        renderModal(promise);
+
+        // When the file arrives and the save fails
+        await act(async () => resolve(payViaABAResult));
+
+        // Then the user sees the alert for that failure instead of nothing happening
+        expect(expectedAlert).toHaveBeenCalledTimes(1);
+        expect(showFileSavedAlert).not.toHaveBeenCalled();
     });
 
     it('tells the user when some submitters have no AUD bank account, so their reports were left out of the file', async () => {
