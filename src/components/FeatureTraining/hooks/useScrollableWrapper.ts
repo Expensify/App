@@ -73,10 +73,6 @@ function useScrollableWrapper({shouldUseScrollView: shouldUseScrollViewProp = fa
             onContentSizeChange,
             fsClass: CONST.FULLSTORY.CLASS.UNMASK,
         },
-        setContainerHeight,
-        setContentHeight,
-        shouldUseScrollView,
-        isInLandscapeMode,
     };
 }
 
