@@ -3084,6 +3084,9 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                     return;
                 }
 
+                // allReports is a render snapshot, so each unhold starts from the totals the previous unhold on the same
+                // report returned. Otherwise every unhold adds to the original totals and the last one overwrites the others.
+                const updatedReports = new Map<string, Report>();
                 for (const transactionID of selectedTransactionsKeys) {
                     const childReportID = selectedTransactions[transactionID].reportAction?.childReportID;
                     if (!childReportID) {
@@ -3092,11 +3095,12 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                     }
                     const transactionViolations = allTransactionViolations?.[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transactionID}`];
                     const transaction = allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`] ?? selectedTransactions[transactionID].transaction;
-                    unholdRequest({
+                    const transactionReportKey = `${ONYXKEYS.COLLECTION.REPORT}${transaction?.reportID}`;
+                    const updatedReport = unholdRequest({
                         transactionID,
                         reportID: childReportID,
                         transaction,
-                        transactionReport: allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${transaction?.reportID}`],
+                        transactionReport: updatedReports.get(transactionReportKey) ?? allReports?.[transactionReportKey],
                         report: allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${childReportID}`],
                         policy: policies?.[`${ONYXKEYS.COLLECTION.POLICY}${selectedTransactions[transactionID].policyID}`],
                         isOffline,
@@ -3107,6 +3111,9 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                         delegateAccountID,
                         rules,
                     });
+                    if (updatedReport) {
+                        updatedReports.set(transactionReportKey, updatedReport);
+                    }
                 }
                 clearSelectedTransactions();
             },

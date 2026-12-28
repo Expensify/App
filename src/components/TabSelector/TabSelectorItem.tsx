@@ -35,6 +35,7 @@ function TabSelectorItem({
     tabKey,
     tabRef,
     icon,
+    inactiveIconColor,
     title = '',
     onPress = () => {},
     onLongPress,
@@ -109,6 +110,7 @@ function TabSelectorItem({
         >
             <TabIcon
                 icon={icon}
+                inactiveIconColor={inactiveIconColor}
                 activeOpacity={styles.tabOpacity(isDisabled, isHovered, isActive, activeOpacity, inactiveOpacity).opacity}
                 inactiveOpacity={styles.tabOpacity(isDisabled, isHovered, isActive, inactiveOpacity, activeOpacity).opacity}
             />
@@ -119,6 +121,7 @@ function TabSelectorItem({
                     activeOpacity={styles.tabOpacity(isDisabled, isHovered, isActive, activeOpacity, inactiveOpacity).opacity}
                     inactiveOpacity={styles.tabOpacity(isDisabled, isHovered, isActive, inactiveOpacity, activeOpacity).opacity}
                     hasIcon={!!icon}
+                    shouldShrink={equalWidth}
                 />
             )}
             {shouldShowRedDotIndicator && (

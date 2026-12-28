@@ -40,6 +40,8 @@ import {
     buildOptimisticApprovedReportAction,
     buildOptimisticCancelPaymentReportAction,
     buildOptimisticCardAssignedReportAction,
+    buildOptimisticChangeApproverReportAction,
+    buildOptimisticChangedTaskAssigneeReportAction,
     buildOptimisticChangeFieldAction,
     buildOptimisticChatReport,
     buildOptimisticClosedReportAction,
@@ -2242,7 +2244,6 @@ describe('ReportUtils', () => {
             };
 
             await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, personalDetailsWithHidden);
-            await Onyx.set(ONYXKEYS.RAM_ONLY_ARE_TRANSLATIONS_LOADING, false);
             await waitForBatchedUpdates();
 
             const participants = getDisplayNamesWithTooltips(personalDetailsWithHidden, false, localeCompare, formatPhoneNumber, translateLocal);
@@ -2283,7 +2284,6 @@ describe('ReportUtils', () => {
             };
 
             await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, personalDetailsWithHidden);
-            await Onyx.set(ONYXKEYS.RAM_ONLY_ARE_TRANSLATIONS_LOADING, false);
             await waitForBatchedUpdates();
 
             const result = getUserDetailTooltipText(hiddenAccountID, formatPhoneNumber, translateLocal);
@@ -25389,7 +25389,7 @@ describe('ReportUtils', () => {
                 chatReportID: policyExpenseChat.reportID,
             });
 
-            const displayName = getDisplayNameForParticipant({formatPhoneNumber, accountID: iouReport.ownerAccountID});
+            const displayName = getDisplayNameForParticipant({formatPhoneNumber, accountID: iouReport.ownerAccountID, hiddenTranslation: translateLocal('common.hidden')});
             expect(displayName).toBe(fakePersonalDetails?.[1]?.displayName);
         });
         it('should return the known displayName for an optimistic personal detail that already has one (e.g. an agent pending creation)', async () => {
@@ -25404,7 +25404,7 @@ describe('ReportUtils', () => {
 
             waitForBatchedUpdates();
 
-            const displayName = getDisplayNameForParticipant({formatPhoneNumber, accountID: optimisticAccountID});
+            const displayName = getDisplayNameForParticipant({formatPhoneNumber, accountID: optimisticAccountID, hiddenTranslation: translateLocal('common.hidden')});
             expect(displayName).toBe("Bob's Agent");
         });
 
@@ -25421,7 +25421,6 @@ describe('ReportUtils', () => {
             };
 
             await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, personalDetailsWithHidden);
-            await Onyx.set(ONYXKEYS.RAM_ONLY_ARE_TRANSLATIONS_LOADING, false);
             await waitForBatchedUpdates();
 
             const result = getDisplayNameForParticipant({
@@ -25447,7 +25446,6 @@ describe('ReportUtils', () => {
             };
 
             await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, personalDetailsWithHidden);
-            await Onyx.set(ONYXKEYS.RAM_ONLY_ARE_TRANSLATIONS_LOADING, false);
             await waitForBatchedUpdates();
 
             const result = getDisplayNameForParticipant({
@@ -25602,7 +25600,7 @@ describe('ReportUtils', () => {
             });
             await waitForBatchedUpdates();
 
-            const displayName = getDisplayNameForParticipant({formatPhoneNumber, accountID: importedContactAccountID});
+            const displayName = getDisplayNameForParticipant({formatPhoneNumber, accountID: importedContactAccountID, hiddenTranslation: translateLocal('common.hidden')});
             expect(displayName).toBe('John Doe');
 
             await Onyx.clear();
@@ -25624,7 +25622,12 @@ describe('ReportUtils', () => {
             });
             await waitForBatchedUpdates();
 
-            const displayName = getDisplayNameForParticipant({formatPhoneNumber, accountID: importedContactAccountID, shouldUseShortForm: true});
+            const displayName = getDisplayNameForParticipant({
+                formatPhoneNumber,
+                accountID: importedContactAccountID,
+                shouldUseShortForm: true,
+                hiddenTranslation: translateLocal('common.hidden'),
+            });
             expect(displayName).toBe('John');
 
             await Onyx.clear();
@@ -25644,7 +25647,7 @@ describe('ReportUtils', () => {
             });
             await waitForBatchedUpdates();
 
-            const displayName = getDisplayNameForParticipant({formatPhoneNumber, accountID: newUserAccountID});
+            const displayName = getDisplayNameForParticipant({formatPhoneNumber, accountID: newUserAccountID, hiddenTranslation: translateLocal('common.hidden')});
             expect(displayName).toBe('newuser@example.com');
 
             await Onyx.clear();
@@ -25663,7 +25666,7 @@ describe('ReportUtils', () => {
             });
             await waitForBatchedUpdates();
 
-            const displayName = getDisplayNameForParticipant({formatPhoneNumber, accountID: newUserAccountID});
+            const displayName = getDisplayNameForParticipant({formatPhoneNumber, accountID: newUserAccountID, hiddenTranslation: translateLocal('common.hidden')});
             expect(displayName).toBe('newuser2@example.com');
 
             await Onyx.clear();
@@ -33713,6 +33716,63 @@ describe('ReportUtils', () => {
             const action = buildOptimisticCardAssignedReportAction(10, currentUserAccountID);
 
             expect(action.reportActionID).toBeTruthy();
+        });
+    });
+
+    describe('optimistic actions that name a participant in their stored text', () => {
+        const namelessAccountID = 6639201;
+        const namelessPreviousApproverID = 6639202;
+        const namedAccountID = 6639203;
+
+        beforeEach(async () => {
+            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+                [namelessAccountID]: {accountID: namelessAccountID, login: '', displayName: ''},
+                [namelessPreviousApproverID]: {accountID: namelessPreviousApproverID, login: '', displayName: ''},
+                [namedAccountID]: {accountID: namedAccountID, login: 'named@expensify.com', displayName: 'Named Person'},
+            });
+            // Spanish is loaded because the text used to follow the viewer's locale, which an English run can't reveal
+            await IntlStore.load(CONST.LOCALES.ES);
+            await waitForBatchedUpdates();
+        });
+
+        it('should name a nameless task assignee with the English "Hidden" copy', () => {
+            // Given an assignee with no name or login, and a viewer who uses the app in Spanish
+
+            // When the optimistic action for the new assignee is built
+            const action = buildOptimisticChangedTaskAssigneeReportAction(namelessAccountID, currentUserAccountID, undefined, formatPhoneNumber);
+
+            // Then the text is fully English, because every viewer reads the same stored text
+            expect(action.message).toEqual([expect.objectContaining({text: `assigned to ${translate(CONST.LOCALES.EN, 'common.hidden')}`})]);
+        });
+
+        it('should name the task assignee by their display name when they have one', () => {
+            // Given an assignee with a display name
+
+            // When the optimistic action for the new assignee is built
+            const action = buildOptimisticChangedTaskAssigneeReportAction(namedAccountID, currentUserAccountID, undefined, formatPhoneNumber);
+
+            // Then the name is used, because "Hidden" is only a fallback for people we know nothing about
+            expect(action.message).toEqual([expect.objectContaining({text: 'assigned to Named Person'})]);
+        });
+
+        it('should name a nameless new approver with the English "Hidden" copy', () => {
+            // Given a new approver with no name or login, and a viewer who uses the app in Spanish
+
+            // When the optimistic action for adding that approver is built
+            const action = buildOptimisticChangeApproverReportAction(namelessAccountID, currentUserAccountID, formatPhoneNumber);
+
+            // Then the text is fully English, because every viewer reads the same stored text
+            expect(action.message).toEqual([expect.objectContaining({text: `changed the approver to ${translate(CONST.LOCALES.EN, 'common.hidden')}`})]);
+        });
+
+        it('should name a nameless skipped approver with the English "Hidden" copy on a reassignment', () => {
+            // Given a named new approver who replaces an approver with no name or login
+
+            // When the optimistic action for the reassignment is built
+            const action = buildOptimisticChangeApproverReportAction(namedAccountID, currentUserAccountID, formatPhoneNumber, true, namelessPreviousApproverID);
+
+            // Then the skipped approver falls back to English too, because their name is resolved separately from the new approver's
+            expect(action.message).toEqual([expect.objectContaining({text: `changed the approver to Named Person, skipped ${translate(CONST.LOCALES.EN, 'common.hidden')}`})]);
         });
     });
 
