@@ -1,4 +1,5 @@
 import ActivityIndicator from '@components/ActivityIndicator';
+import Button from '@components/Button';
 import ButtonWithDropdownMenu from '@components/ButtonWithDropdownMenu';
 import type {DropdownOption} from '@components/ButtonWithDropdownMenu/types';
 import FocusTrapExtraContainersContext from '@components/FocusTrap/FocusTrapExtraContainersContext';
@@ -9,6 +10,7 @@ import type {WorkspaceVendorTableRowData} from '@components/Tables/WorkspaceVend
 import WorkspaceVendorsTable from '@components/Tables/WorkspaceVendorsTable';
 
 import useCleanupSelectedOptions from '@hooks/useCleanupSelectedOptions';
+import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useFilteredSelection from '@hooks/useFilteredSelection';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
@@ -25,11 +27,11 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import useWorkspaceDocumentTitle from '@hooks/useWorkspaceDocumentTitle';
 
 import {turnOffMobileSelectionMode} from '@libs/actions/MobileSelectionMode';
-import {clearVendorErrors, openPolicyVendorsPage, setPolicyVendorsEnabled} from '@libs/actions/Policy/Vendor';
+import {clearVendorErrors, isOptimisticVendorID, openPolicyVendorsPage, setPolicyVendorsEnabled} from '@libs/actions/Policy/Vendor';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {WorkspaceSplitNavigatorParamList} from '@libs/Navigation/types';
-import {getActiveVendorMatchingIntegration, getDefaultVendorID, hasVendorFeature, isDefaultVendor as isDefaultVendorUtil, sortVendors} from '@libs/PolicyUtils';
+import {canCreatePolicyVendor, getActiveVendorMatchingIntegration, getDefaultVendorID, hasVendorFeature, isDefaultVendor as isDefaultVendorUtil, sortVendors} from '@libs/PolicyUtils';
 
 import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
 import type {WithPolicyConnectionsProps} from '@pages/workspace/withPolicyConnections';
@@ -148,13 +150,16 @@ function WorkspaceVendorsPage({policy, route}: WorkspaceVendorsPageProps) {
     const {translate, localeCompare} = useLocalize();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const {isBetaEnabled} = usePermissions();
+    const currentUserPersonalDetails = useCurrentUserPersonalDetails();
+    const icons = useMemoizedLazyExpensifyIcons(['Plus']);
     const shouldDisplayButtonsInSeparateLine = useShouldDisplayButtonsInSeparateLine();
     const isMobileSelectionModeEnabled = useMobileSelectionMode();
     const {canWrite: canWriteVendors, showReadOnlyModal} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.VENDORS);
+    const canCreateVendor = canWriteVendors && canCreatePolicyVendor(policy, currentUserPersonalDetails.email);
 
     const [policyVendors] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_VENDORS}${policyID}`);
     const policyData = usePolicyData(policyID);
-    const [selectedVendorKeys, setSelectedVendorKeys] = useFilteredSelection(policyVendors, (vendor) => !!vendor);
+    const [selectedVendorKeys, setSelectedVendorKeys] = useFilteredSelection(policyVendors, (vendor) => !!vendor && !isOptimisticVendorID(vendor.externalID));
     const parentFocusTrapContainers = useContext(FocusTrapExtraContainersContext);
     const [tooltipElement, setTooltipElement] = useState<HTMLElement | null>(null);
 
@@ -195,6 +200,9 @@ function WorkspaceVendorsPage({policy, route}: WorkspaceVendorsPageProps) {
     });
 
     const handleVendorToggle = (enabled: boolean, vendorID: string) => {
+        if (isOptimisticVendorID(vendorID)) {
+            return;
+        }
         if (!canWriteVendors) {
             showReadOnlyModal();
             return;
@@ -222,18 +230,26 @@ function WorkspaceVendorsPage({policy, route}: WorkspaceVendorsPageProps) {
     const vendorRows: WorkspaceVendorTableRowData[] = sortedVendors.map((vendor) => {
         const isDefaultVendor = isDefaultVendorUtil(vendor.vendorKey, vendor.externalID, defaultVendorID ? `${defaultVendorID}` : undefined);
         const isDefaultVendorLocked = vendor.enabled && isDefaultVendor;
-        const isLocked = isDefaultVendorLocked || !canWriteVendors;
+        const isOptimisticVendor = isOptimisticVendorID(vendor.vendorKey);
+        const isLocked = isDefaultVendorLocked || !canWriteVendors || isOptimisticVendor;
 
         return {
             keyForList: vendor.vendorKey,
             name: vendor.name,
             enabled: vendor.enabled,
+            disabled: isOptimisticVendor,
             isLocked,
             isDefaultVendorLocked: isDefaultVendorLocked && canWriteVendors,
             origin: vendor.origin,
             errors: vendor.errors ?? undefined,
             pendingAction: vendor.pendingAction,
-            action: () => Navigation.navigate(ROUTES.WORKSPACE_VENDOR_DETAILS.getRoute(policyID, vendor.vendorKey)),
+            action: () => {
+                // Pending optimistic vendors do not have a confirmed external ID yet, so avoid opening a details URL that disappears on sync.
+                if (isOptimisticVendor) {
+                    return;
+                }
+                Navigation.navigate(ROUTES.WORKSPACE_VENDOR_DETAILS.getRoute(policyID, vendor.vendorKey));
+            },
             onToggleEnabled: (enabled: boolean) => handleVendorToggle(enabled, vendor.vendorKey),
             dismissError: () => clearVendorErrors(policyID, vendor.vendorKey),
         };
@@ -258,6 +274,18 @@ function WorkspaceVendorsPage({policy, route}: WorkspaceVendorsPageProps) {
     const canShowBulkActions = canWriteVendors && selectionModeHeader;
     const vendorBulkActionOptions = useVendorBulkActionOptions({policyID, selectedVendorKeys, policyVendors, defaultVendorID, onClearSelection: clearTableSelection});
     const isLoading = !isOffline && policyVendors === undefined;
+
+    const addVendorButton = canCreateVendor ? (
+        <Button
+            variant={CONST.BUTTON_VARIANT.SUCCESS}
+            onPress={() => Navigation.navigate(ROUTES.WORKSPACE_VENDOR_CREATE.getRoute(policyID))}
+            style={shouldDisplayButtonsInSeparateLine ? [styles.flexGrow1, styles.mb3] : undefined}
+            sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.VENDORS.ADD_VENDOR_BUTTON}
+        >
+            <Button.Icon src={icons.Plus} />
+            <Button.Text>{translate('workspace.vendors.addVendor')}</Button.Text>
+        </Button>
+    ) : null;
 
     return (
         <AccessOrNotFoundWrapper
@@ -293,6 +321,7 @@ function WorkspaceVendorsPage({policy, route}: WorkspaceVendorsPageProps) {
                                 selectedVendorsCount={selectedVendorKeys.length}
                             />
                         )}
+                        {!shouldDisplayButtonsInSeparateLine && !canShowBulkActions && addVendorButton}
                     </HeaderCentralPane>
                     {shouldDisplayButtonsInSeparateLine && canShowBulkActions && (
                         <View style={[styles.pl5, styles.pr5]}>
@@ -302,6 +331,7 @@ function WorkspaceVendorsPage({policy, route}: WorkspaceVendorsPageProps) {
                             />
                         </View>
                     )}
+                    {shouldDisplayButtonsInSeparateLine && !canShowBulkActions && !!addVendorButton && <View style={[styles.pl5, styles.pr5]}>{addVendorButton}</View>}
 
                     {isLoading && (
                         <ActivityIndicator

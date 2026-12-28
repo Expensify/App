@@ -357,4 +357,21 @@ describe('useTrialPaymentReminder', () => {
         // Then the reminder stays hidden, because only workspace owners pay for the subscription
         expect(result.current.isEligibleToShow).toBe(false);
     });
+
+    it('stays hidden once the owner archives their only paid workspace', async () => {
+        // Given an existing trial user whose reminder shows for their paid workspace
+        const ownedPolicy = await setUpTrialUser(ACCOUNT_ID, 2 * DAY_MS + MINUTE_MS, {hasCompletedGuidedSetupFlow: true});
+        const {result} = renderHook(() => useTrialPaymentReminder());
+        await waitForBatchedUpdatesWithAct();
+        expect(result.current.isEligibleToShow).toBe(true);
+
+        // When they archive that workspace, which keeps it in Onyx with an archivedDate
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${ownedPolicy.id}`, {archivedDate: '2026-12-14 00:06:54'});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the reminder no longer shows, since they have no workspace left to pay for
+        expect(result.current.isEligibleToShow).toBe(false);
+    });
 });

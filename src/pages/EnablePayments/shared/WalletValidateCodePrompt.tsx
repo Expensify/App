@@ -12,6 +12,7 @@ import {clearWalletAdditionalDetailsErrors} from '@userActions/Wallet';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
+import {CONST as COMMON_CONST} from 'expensify-common';
 import React from 'react';
 
 type WalletValidateCodePromptProps = {
@@ -36,7 +37,8 @@ function WalletValidateCodePrompt({onConfirm, onClose}: WalletValidateCodePrompt
             isLoading={formData?.isLoading}
             title={translate('delegate.makeSureItIsYou')}
             descriptionPrimary={translate('contacts.enterSecurityCode', primaryLogin ?? '')}
-            sendValidateCode={() => requestValidateCodeAction()}
+            sendValidateCode={() => requestValidateCodeAction({email: primaryLogin, reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.UPDATE_PERSONAL_DETAILS})}
+            validateCodeReasonCode={COMMON_CONST.VALIDATE_CODE_REASONS.UPDATE_PERSONAL_DETAILS}
             validateError={getLatestErrorMessageField(walletAdditionalDetails)}
             clearError={() => clearWalletAdditionalDetailsErrors(walletAdditionalDetails?.errorCode)}
             onClose={onClose}

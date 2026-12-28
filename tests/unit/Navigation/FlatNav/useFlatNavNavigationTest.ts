@@ -7,10 +7,11 @@ import useOnyx from '@hooks/useOnyx';
 import FLAT_NAV from '@libs/Navigation/FlatNav/FLAT_NAV';
 import type {FlatNavCannedSearchItem, FlatNavSection} from '@libs/Navigation/FlatNav/types';
 import useFlatNavNavigation from '@libs/Navigation/FlatNav/useFlatNavNavigation';
-import {getFlatNavItemRoute, navigateToFlatNavItem} from '@libs/SearchNavigationUtils';
+import {getFlatNavItemRoute, navigateToFlatNavItem, navigateToFlatNavRoute} from '@libs/SearchNavigationUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import ROUTES from '@src/ROUTES';
 import type {FlatNavLastSearchKeyBySection} from '@src/types/onyx';
 
 import createMock from '../../../utils/createMock';
@@ -21,6 +22,7 @@ jest.mock('@components/Search/SearchContext', () => ({
 jest.mock('@hooks/useOnyx', () => jest.fn());
 jest.mock('@libs/SearchNavigationUtils', () => ({
     navigateToFlatNavItem: jest.fn(),
+    navigateToFlatNavRoute: jest.fn(),
     getFlatNavItemRoute: jest.fn((item: {key: string}) => `search/${item.key}`),
 }));
 
@@ -51,6 +53,14 @@ const reportsSection: FlatNavSection = {
 };
 
 const emptySection: FlatNavSection = {id: FLAT_NAV.SECTION.EXPENSES, translationPath: 'search.tabs.expenses', iconName: 'Receipt', items: []};
+
+const emptySavedSection: FlatNavSection = {
+    id: FLAT_NAV.SECTION.SAVED,
+    translationPath: 'search.savedSearchesMenuItemTitle',
+    iconName: 'Bookmark',
+    items: [],
+    emptyStateRoute: ROUTES.SEARCH_SAVED,
+};
 
 describe('useFlatNavNavigation', () => {
     beforeEach(() => {
@@ -117,5 +127,43 @@ describe('useFlatNavNavigation', () => {
         // When its row asks for the item it opens
         // Then there is none, so the row neither opens nor links anything
         expect(result.current.getSectionItemToOpen(emptySection)).toBeUndefined();
+    });
+
+    it('should open and link the section empty state when the section has no item to open', () => {
+        // Given a Saved section with no saved search to open, which opens its empty state
+        const {result} = renderHook(() => useFlatNavNavigation());
+
+        // When its row asks for its route and is pressed
+        const route = result.current.getSectionRoute(emptySavedSection);
+        result.current.navigateToSection(emptySavedSection);
+
+        // Then both point at the empty state, opened on a clean Search state, so Saved explains how to save a search
+        expect(route).toBe(ROUTES.SEARCH_SAVED);
+        expect(navigateToFlatNavRoute).toHaveBeenCalledWith(ROUTES.SEARCH_SAVED, mockClearSelectedTransactions);
+    });
+
+    it('should open the item to open of a section that has one', () => {
+        // Given the user last had Needs approval open in Reports
+        mockLastItemKeys = {[FLAT_NAV.SECTION.REPORTS]: CONST.SEARCH.SEARCH_KEYS.APPROVE};
+        const {result} = renderHook(() => useFlatNavNavigation());
+
+        // When the Reports row is pressed
+        result.current.navigateToSection(reportsSection);
+
+        // Then Needs approval opens, the same search the row links to
+        expect(navigateToFlatNavItem).toHaveBeenCalledWith(needsApproval, undefined, mockClearSelectedTransactions);
+        expect(navigateToFlatNavRoute).not.toHaveBeenCalled();
+    });
+
+    it('should do nothing for a section with neither an item nor an empty state', () => {
+        // Given an empty section without an empty state
+        const {result} = renderHook(() => useFlatNavNavigation());
+
+        // When its row is pressed
+        result.current.navigateToSection(emptySection);
+
+        // Then nothing opens, because the section has nowhere to land
+        expect(result.current.getSectionRoute(emptySection)).toBeUndefined();
+        expect(navigateToFlatNavRoute).not.toHaveBeenCalled();
     });
 });

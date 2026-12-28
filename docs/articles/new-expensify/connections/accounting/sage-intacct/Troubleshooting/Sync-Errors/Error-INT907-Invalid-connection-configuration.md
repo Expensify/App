@@ -1,6 +1,6 @@
 ---
 title: Error INT907 - Invalid connection configuration
-description: Resolve the error "Invalid connection configuration" by reviewing your Sage Intacct connection in the workspace, or contacting Concierge if the error continues.
+description: Resolve the error "Invalid connection configuration" by reviewing your Sage Intacct connection in the workspace, or requesting human support if the error continues.
 keywords: INT907, invalid connection configuration Sage Intacct, Sage Intacct integration error, Sage Intacct connection issue, sync configuration failure, Workspace Admin
 internalScope: Audience is Workspace Admins managing the Sage Intacct integration. Covers resolving the INT907 error related to invalid or broken connection configuration. Does not cover export data validation or report-level errors.
 ---
@@ -53,17 +53,17 @@ After updating the configuration, click **Sync Now** to test the connection.
 
 ---
 
-## Contact Concierge if the Error Persists
+## Request human support if the error persists
 
 If the connection continues to show as invalid:
 
-Contact **Concierge** and include:
+Select **Account > Help > Talk to a human** and include:
 
 - The full error message.
 - The Workspace name.
 - The date and time the error occurred.
 
-Concierge can review the integration configuration and logs to help restore the connection.
+The support team can review the integration configuration and logs to advise on next steps.
 
 ---
 

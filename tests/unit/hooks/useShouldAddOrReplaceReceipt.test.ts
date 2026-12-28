@@ -316,6 +316,7 @@ describe('useShouldAddOrReplaceReceipt', () => {
             parentReportActionID: iouAction.reportActionID,
         });
         await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${REPORT_ID}`, {private_isArchived: '2025-01-05 12:00:00'});
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {archivedDate: '2025-01-05 12:00:00'});
 
         // When a file is dropped in the thread
         const {result} = renderHook(() => useShouldAddOrReplaceReceipt(threadID), {wrapper: OnyxListItemProvider});

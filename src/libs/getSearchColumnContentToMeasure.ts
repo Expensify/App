@@ -21,7 +21,7 @@ import type {OnyxCollection} from 'react-native-onyx';
 
 import type {MeasurableFont} from './measureTextWidth/types';
 
-import {getCompanyCardDescription} from './CardUtils';
+import {formatSearchFeedLabel, getCompanyCardDescription} from './CardUtils';
 import {getCategoryGLCode, getDecodedLeafCategoryName, isCategoryMissing} from './CategoryUtils';
 import getBase62ReportID from './getBase62ReportID';
 import measureMicroStrongTextWidth from './measureTextWidth/measureMicroStrongTextWidth';
@@ -89,10 +89,6 @@ const EDITABLE_SEARCH_COLUMNS = new Set<SearchColumnType>([
     CONST.SEARCH.TABLE_COLUMNS.TAG,
     CONST.SEARCH.TABLE_COLUMNS.TAG_GL_CODE,
     CONST.SEARCH.TABLE_COLUMNS.DATE,
-    CONST.SEARCH.TABLE_COLUMNS.SUBMITTED,
-    CONST.SEARCH.TABLE_COLUMNS.APPROVED,
-    CONST.SEARCH.TABLE_COLUMNS.POSTED,
-    CONST.SEARCH.TABLE_COLUMNS.EXPORTED,
 ]);
 
 /**
@@ -136,6 +132,7 @@ const DYNAMICALLY_SIZED_SEARCH_COLUMNS = new Set<SearchColumnType>([
     CONST.SEARCH.TABLE_COLUMNS.TAX_RATE,
     CONST.SEARCH.TABLE_COLUMNS.EXCHANGE_RATE,
     CONST.SEARCH.TABLE_COLUMNS.CARD,
+    CONST.SEARCH.TABLE_COLUMNS.FEED,
     CONST.SEARCH.TABLE_COLUMNS.CATEGORY_GL_CODE,
     CONST.SEARCH.TABLE_COLUMNS.TAG_GL_CODE,
     CONST.SEARCH.TABLE_COLUMNS.TRIP_NAME,
@@ -183,6 +180,7 @@ const SEARCH_COLUMN_HEADER_TRANSLATION_KEYS: Partial<Record<SearchColumnType, Tr
     [CONST.SEARCH.TABLE_COLUMNS.TAX_RATE]: 'iou.taxRate',
     [CONST.SEARCH.TABLE_COLUMNS.EXCHANGE_RATE]: 'common.exchangeRate',
     [CONST.SEARCH.TABLE_COLUMNS.CARD]: 'common.card',
+    [CONST.SEARCH.TABLE_COLUMNS.FEED]: CONST.SEARCH.FEED_COLUMN_TRANSLATION_KEY,
     [CONST.SEARCH.TABLE_COLUMNS.CATEGORY_GL_CODE]: 'common.categoryGLCode',
     [CONST.SEARCH.TABLE_COLUMNS.TAG_GL_CODE]: 'common.tagGLCode',
     [CONST.SEARCH.TABLE_COLUMNS.TRIP_NAME]: 'search.trip.tripName',
@@ -290,6 +288,8 @@ function getTransactionColumnContentToMeasure(
             return [{text: getTagGLCode(context.policyTags?.[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${getTransactionPolicyID(item, context.fallbackPolicyID)}`], item.tag)}];
         case CONST.SEARCH.TABLE_COLUMNS.CARD:
             return [{text: getCompanyCardDescription(translate, item.cardName, item.cardID, context.nonPersonalAndWorkspaceCards, item.feedCountry)}];
+        case CONST.SEARCH.TABLE_COLUMNS.FEED:
+            return [{text: formatSearchFeedLabel(translate, item.feedLabel, item.feedName)}];
         default:
             return [];
     }

@@ -20,7 +20,8 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import {transactionDraftReceiptCountSelector, transactionDraftReceiptSelector} from '@src/selectors/TransactionDraft';
 
-import React from 'react';
+import {NavigationContext} from '@react-navigation/native';
+import React, {useContext} from 'react';
 
 function AddReceiptPageButton() {
     const styles = useThemeStyles();
@@ -28,6 +29,7 @@ function AddReceiptPageButton() {
     const icons = useMemoizedLazyExpensifyIcons(['Plus']);
     const {isBetaEnabled} = usePermissions();
     const {action, transactionID} = useConfirmationFields();
+    const navigation = useContext(NavigationContext);
     const [receipt] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${transactionID}`, {selector: transactionDraftReceiptSelector});
     const [draftReceiptCount = 0] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_DRAFT, {selector: transactionDraftReceiptCountSelector});
 
@@ -40,7 +42,14 @@ function AddReceiptPageButton() {
         <Button
             size={CONST.BUTTON_SIZE.SMALL}
             style={styles.receiptAddPageButton}
-            onPress={() => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.MONEY_REQUEST_ADD_RECEIPT_PAGE.getRoute(transactionID)))}
+            onPress={() => {
+                // Tapping the receipt opens its preview, and this button can still be pressed while the preview slides in.
+                // A press then would build the route on the preview and land on "Not Here", so skip it once the screen loses focus.
+                if (navigation && !navigation.isFocused()) {
+                    return;
+                }
+                Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.MONEY_REQUEST_ADD_RECEIPT_PAGE.getRoute(transactionID)));
+            }}
             sentryLabel={CONST.SENTRY_LABEL.REQUEST_CONFIRMATION_LIST.ADD_RECEIPT_PAGE}
         >
             <Button.Icon src={icons.Plus} />

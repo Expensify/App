@@ -27,6 +27,8 @@ Automatic updates are available for Control workspaces with a default currency o
 
 Once enabled, **Distance rates** will appear in the workspace menu. 
 
+**Note:** **Distance rates** is already enabled on workspaces that Expensify creates when you choose **Track expenses for my business** or **Organize my personal spending** during onboarding.
+
 ---
 
 ## How to add distance rates
@@ -350,7 +352,7 @@ Yes. When **Distance rates** is enabled, the workspace must always have at least
 
 ## Why isn't Auto-update government rate turned on for my workspace?
 
-**Auto-update government rate** is turned on by default only for new workspaces with a default currency of USD, CAD, GBP, AUD, NOK, SEK, or ZAR. Existing workspaces and workspaces with other currencies are opted out by default, so you'll need to turn it on manually. It's also only available for workspaces with a default currency of USD, CAD, GBP, AUD, EUR, NOK, SEK, ZAR, CHF, DKK, or PLN.
+**Auto-update government rate** is only available on Control workspaces, and it's turned on by default only for new ones with a default currency of USD, CAD, GBP, AUD, NOK, SEK, ZAR, CHF, DKK, or PLN. For existing workspaces and EUR workspaces, turn it on manually. EUR workspaces also need to select a country first, because several countries use EUR.
 
 ## Why did the lightning bolt icon disappear from one of my distance rates?
 

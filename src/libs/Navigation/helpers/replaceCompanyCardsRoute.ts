@@ -13,6 +13,8 @@ import stripDynamicRouteSuffixFromPath from './dynamicRoutesUtils/stripDynamicRo
  */
 const replaceCompanyCardsRoute = (route: string): Routes => {
     const strippedPath = stripDynamicRouteSuffixFromPath(route, DYNAMIC_ROUTES.WORKSPACE_COMPANY_CARD_EXPORT.path);
+    // Permanent exception: Route is a union of literal route strings, and no runtime check can prove the trimmed string is one of them.
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
     return strippedPath.replaceAll(/\/edit\/export$/g, '') as Routes;
 };
 

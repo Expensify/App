@@ -40,6 +40,8 @@ import {NavigationContainer} from '@react-navigation/native';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
+import type * as MockReanimatedModalModule from '../utils/mockReanimatedModal';
+
 import createMock from '../utils/createMock';
 import getOnyxValue from '../utils/getOnyxValue';
 import * as LHNTestUtils from '../utils/LHNTestUtils';
@@ -48,6 +50,11 @@ import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct'
 
 jest.mock('@src/components/ConfirmedRoute.tsx');
 jest.mock('@hooks/useNetwork', () => jest.fn(() => ({isOffline: false})));
+// The menu runs its action after the modal hides, which the real modal never does in Jest
+jest.mock('@components/Modal/ReanimatedModal', () => {
+    const {default: MockReanimatedModal} = jest.requireActual<typeof MockReanimatedModalModule>('../utils/mockReanimatedModal');
+    return MockReanimatedModal;
+});
 
 const hasPendingOpacity = (style: unknown): boolean => {
     const entries: unknown[] = Array.isArray(style) ? style : [style];
@@ -824,17 +831,13 @@ describe('WorkspaceMembers', () => {
                 // Given the auditor isn't an approver on employeeList, but was made the approver of a submitted report through "Change approver"
                 const reportID = '999';
                 await act(async () => {
-                    await Onyx.set(ONYXKEYS.DERIVED.OUTSTANDING_REPORTS_BY_POLICY_ID, {
-                        [policy.id]: {
-                            [`${ONYXKEYS.COLLECTION.REPORT}${reportID}`]: {
-                                reportID,
-                                policyID: policy.id,
-                                type: CONST.REPORT.TYPE.EXPENSE,
-                                managerID: auditorAccountID,
-                                stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
-                                statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
-                            },
-                        },
+                    await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {
+                        reportID,
+                        policyID: policy.id,
+                        type: CONST.REPORT.TYPE.EXPENSE,
+                        managerID: auditorAccountID,
+                        stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                        statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
                     });
                     await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`, isArchived ? {private_isArchived: '2025-01-01 00:00:00'} : {});
                 });

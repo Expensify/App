@@ -200,6 +200,9 @@ const spendIcons = {
     MoneyHourglass: mockIcon,
     CreditCardHourglass: mockIcon,
     Bank: mockIcon,
+    ReceiptSlash: mockIcon,
+    QuestionMark: mockIcon,
+    Flag: mockIcon,
     User: mockIcon,
     Folder: mockIcon,
     Document: mockIcon,
@@ -211,6 +214,7 @@ const spendIcons = {
     UserEye: mockIcon,
     Plane: mockIcon,
     Invoice: mockIcon,
+    Paycheck: mockIcon,
 };
 const workspaceIcons = {
     Building: mockIcon,

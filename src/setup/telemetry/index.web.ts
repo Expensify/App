@@ -1,4 +1,3 @@
-import Log from '@libs/Log';
 import {startSpan} from '@libs/telemetry/activeSpans';
 
 import CONST from '@src/CONST';
@@ -21,17 +20,9 @@ export default function (): void {
         // Use typeof guard — bare identifier throws ReferenceError if ModuleInitTimingPlugin didn't run (e.g. Storybook, stale cache)
         const initTimes = typeof __moduleInitTimes !== 'undefined' ? (__moduleInitTimes as Record<string, number>) : undefined;
 
-        // Fetch the moduleId → path map emitted at build time as a separate asset.
-        // This avoids embedding the map in the runtime chunk (no startup cost).
-        fetch('/module-names.json')
-            .then((res) => res.json() as Promise<Record<string, string>>)
-            .then((moduleNames) => {
-                reportModuleInitTimes(initTimes, moduleNames, 1);
-            })
-            .catch((error: unknown) => {
-                // Map unavailable (e.g. Storybook, local dev without asset) — fall back to numeric IDs.
-                Log.warn('[Telemetry] Failed to fetch module-names.json, falling back to numeric IDs', {error});
-                reportModuleInitTimes(initTimes, undefined, 1);
-            });
+        // Report numeric module IDs. Resolving them needed /module-names.json (~250 KB), which every session downloaded
+        // just to name the modules of a breadcrumb that is only read when an error is reported. The map is still emitted
+        // with each build, so the IDs can be resolved against the matching release.
+        reportModuleInitTimes(initTimes, undefined, 1);
     });
 }

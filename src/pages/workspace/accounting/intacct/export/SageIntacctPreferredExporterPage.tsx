@@ -11,7 +11,7 @@ import {getLatestErrorField} from '@libs/ErrorUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import type {PlatformStackRouteProp} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
-import {getAdminEmployees, isExpensifyTeam, settingsPendingAction} from '@libs/PolicyUtils';
+import {getAccountingWriterEmployees, isExpensifyTeam, settingsPendingAction} from '@libs/PolicyUtils';
 
 import Navigation from '@navigation/Navigation';
 
@@ -39,7 +39,7 @@ function SageIntacctPreferredExporterPage({policy}: WithPolicyProps) {
     const policyOwner = policy?.owner ?? '';
     const {config} = policy?.connections?.intacct ?? {};
     const {export: exportConfiguration, pendingFields} = policy?.connections?.intacct?.config ?? {};
-    const exporters = getAdminEmployees(policy);
+    const exporters = getAccountingWriterEmployees(policy);
     const {login: currentUserLogin} = useCurrentUserPersonalDetails();
 
     const policyID = policy?.id;

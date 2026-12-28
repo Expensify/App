@@ -13,6 +13,7 @@ import OnboardingGuard from '@libs/Navigation/guards/OnboardingGuard';
 import Navigation from '@libs/Navigation/Navigation';
 import Pusher from '@libs/Pusher';
 import {didUserLogInDuringSession, isLoggingInAsNewUser} from '@libs/SessionUtils';
+import {cancelSpan} from '@libs/telemetry/activeSpans';
 
 import {openApp, openAppOnceOnline, reconnectApp} from '@userActions/App';
 import {signOutAndRedirectToSignIn} from '@userActions/Session';
@@ -25,7 +26,6 @@ import IntlStore from '@src/languages/IntlStore';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
-import type {ReportAttributesDerivedValue} from '@src/types/onyx';
 
 import type {NavigationState} from '@react-navigation/native';
 
@@ -33,7 +33,6 @@ import React from 'react';
 import {View} from 'react-native';
 import Onyx from 'react-native-onyx';
 
-import createMock from '../utils/createMock';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 import wrapOnyxWithWaitForBatchedUpdates from '../utils/wrapOnyxWithWaitForBatchedUpdates';
@@ -107,6 +106,7 @@ jest.mock('@userActions/Download', () => ({
 
 jest.mock('@userActions/Report', () => ({
     openReport: jest.fn(),
+    clearExpiredOpenReportResults: jest.fn(),
 }));
 
 jest.mock('@userActions/Session', () => ({
@@ -123,6 +123,7 @@ jest.mock('@libs/telemetry/activeSpans', () => ({
     startSpan: jest.fn(),
     endSpan: jest.fn(),
     getSpan: jest.fn(),
+    cancelSpan: jest.fn(),
 }));
 
 jest.mock('@components/InitialURLContextProvider', () => ({
@@ -236,10 +237,15 @@ describe('AuthScreensInitHandler', () => {
     });
 
     it('getter passed to subscribeToUserEvents returns report attributes when available', async () => {
-        const mockReports = createMock<ReportAttributesDerivedValue['reports']>({testReport: {reportName: 'Test Report'}});
-
+        // A policy room is named after its stored reportName
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}testReport`, {
+            reportID: 'testReport',
+            reportName: 'Test Report',
+            type: CONST.REPORT.TYPE.CHAT,
+            chatType: CONST.REPORT.CHAT_TYPE.POLICY_ROOM,
+        });
         await Onyx.merge(ONYXKEYS.SESSION, {accountID: TEST_ACCOUNT_ID, email: 'test@test.com'});
-        await Onyx.merge(ONYXKEYS.DERIVED.REPORT_ATTRIBUTES, {reports: mockReports});
+        await Onyx.set(ONYXKEYS.RAM_ONLY_ARE_TRANSLATIONS_LOADING, false);
         await waitForBatchedUpdates();
 
         renderAuthScreensInitHandler();
@@ -253,12 +259,12 @@ describe('AuthScreensInitHandler', () => {
         if (!getter) {
             throw new Error('Expected report attributes getter to be provided');
         }
-        expect(getter()).toEqual(mockReports);
+        expect(getter()?.testReport?.reportName).toBe('Test Report');
     });
 
-    it('getter passed to subscribeToUserEvents returns undefined when report attributes not yet loaded', async () => {
+    it('getter passed to subscribeToUserEvents returns no attributes when no reports are loaded yet', async () => {
         await Onyx.merge(ONYXKEYS.SESSION, {accountID: TEST_ACCOUNT_ID, email: 'test@test.com'});
-        // Intentionally do not set ONYXKEYS.DERIVED.REPORT_ATTRIBUTES
+        // Intentionally do not load any report
         await waitForBatchedUpdates();
 
         renderAuthScreensInitHandler();
@@ -272,7 +278,7 @@ describe('AuthScreensInitHandler', () => {
         if (!getter) {
             throw new Error('Expected report attributes getter to be provided');
         }
-        expect(getter()).toBeUndefined();
+        expect(getter()).toEqual({});
     });
 
     it.each([
@@ -363,6 +369,35 @@ describe('AuthScreensInitHandler', () => {
         await waitForBatchedUpdatesWithAct();
 
         expect(openApp).toHaveBeenCalled();
+    });
+
+    it('cancels the startup network span when the user signed in during this session', async () => {
+        // Given a user who signed in after the app launched
+        mockedDidUserLogInDuringSession.mockReturnValue(true);
+        await Onyx.merge(ONYXKEYS.SESSION, {accountID: TEST_ACCOUNT_ID, email: 'test@test.com'});
+        await waitForBatchedUpdates();
+
+        // When the signed-in screens initialize and send OpenApp
+        renderAuthScreensInitHandler();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the startup network span is canceled, because OpenApp would otherwise end it with the time the user spent signing in
+        expect(cancelSpan).toHaveBeenCalledWith(CONST.TELEMETRY.SPAN_APP_STARTUP_NETWORK_REQUEST);
+        expect(openApp).toHaveBeenCalled();
+    });
+
+    it('keeps the startup network span when a signed-in user reopens the app', async () => {
+        // Given a user who was already signed in when the app launched
+        await Onyx.merge(ONYXKEYS.SESSION, {accountID: TEST_ACCOUNT_ID, email: 'test@test.com'});
+        await waitForBatchedUpdates();
+
+        // When the signed-in screens initialize and send ReconnectApp
+        renderAuthScreensInitHandler();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the span is left for ReconnectApp to end, because this launch measures real startup time
+        expect(reconnectApp).toHaveBeenCalled();
+        expect(cancelSpan).not.toHaveBeenCalledWith(CONST.TELEMETRY.SPAN_APP_STARTUP_NETWORK_REQUEST);
     });
 
     it('calls openAppOnceOnline on reopen when the account has not finished onboarding and has no workspace yet', async () => {
