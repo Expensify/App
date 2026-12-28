@@ -293,7 +293,7 @@ describe('SearchMoneyRequestReportPage (legacy transaction self-heal)', () => {
 
         // When the workspace changes in Onyx while the same expense screen remains mounted
         const originalUseOnyx = mockUseOnyx.getMockImplementation();
-        mockUseOnyx.mockImplementation((key: string) =>
+        mockUseOnyx.mockImplementation((key) =>
             key === `${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`
                 ? [{...report, policyID: 'destination-policy'}, {status: 'loaded'}]
                 : (originalUseOnyx?.(key) ?? [undefined, {status: 'loaded'}]),
