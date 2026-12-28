@@ -13,6 +13,7 @@ import type {ValueOf} from 'type-fest';
 
 import {getStableReportSelector} from '@selectors/Report';
 
+import {isBillReport} from './BillUtils';
 import {getCategoryGLCode, hasAnyCategoryGLCode} from './CategoryUtils';
 import {getLatestErrorField, getLatestErrorMessageField, isReceiptError} from './ErrorUtils';
 import {hasPendingSubmitWriteForReport} from './pendingSubmitWrite';
@@ -21,6 +22,7 @@ import {getIOUActionsByTransactionID, getOriginalMessage, isDeletedAction, isDel
 import {
     getMoneyRequestSpendBreakdown,
     getNonHeldAndFullAmount,
+    getReimbursableTotal,
     hasHeldExpenses as hasHeldExpensesReportUtils,
     hasOnlyHeldExpenses as hasOnlyHeldExpensesReportUtils,
     hasOnlyNonReimbursableTransactions,
@@ -47,6 +49,9 @@ type ReportRowErrors<TTransaction extends Transaction> = {
 
     /** The transaction the row renders, whose errors keep only what the error under the row doesn't already say */
     rowTransaction: TTransaction;
+
+    /** Whether the error under the row is only the scan warning, so dismissing it must clear just that field */
+    isDismissingScanErrorOnly: boolean;
 };
 
 /** Splits a report row's errors between the dismissible error under the row and the red text inside it, so neither repeats the other */
@@ -61,7 +66,17 @@ function getReportRowErrors<TTransaction extends Transaction>(transaction: TTran
 
     // A reject error is terminal for this row, so it replaces any other message rather than stacking with it.
     const latestMessageErrors = rejectErrorKey ? undefined : getLatestErrorMessageField({errors: messageErrors});
-    const transactionErrors: Errors | TranslationKeyErrors = latestMessageErrors ?? rejectError;
+
+    // The server reports a SmartScan it could not start against the expense it just moved. It ranks below the
+    // other messages because the expense itself moved fine and only its receipt was not scanned.
+    const scanErrors = rejectErrorKey ? {} : getLatestErrorField(transaction, 'scan');
+    const fallbackErrors: Errors | TranslationKeyErrors = rejectErrorKey ? rejectError : scanErrors;
+    const hasLatestMessageErrors = Object.keys(latestMessageErrors ?? {}).length > 0;
+    const transactionErrors: Errors | TranslationKeyErrors = hasLatestMessageErrors ? (latestMessageErrors ?? {}) : fallbackErrors;
+
+    // When the row shows only the scan warning, dismissing it must clear just that field. A failed receipt replacement
+    // keeps both the warning and its own Try again / Save, and clearing every error would drop that recovery UI.
+    const isDismissingScanErrorOnly = !hasLatestMessageErrors && !rejectErrorKey && Object.keys(scanErrors).length > 0;
     const coveredErrorMessages = new Set(
         [...messageErrorEntries.map((entry) => entry[1]), ...Object.values(latestMessageErrors ?? {})]
             .filter((error): error is string => typeof error === 'string')
@@ -84,7 +99,23 @@ function getReportRowErrors<TTransaction extends Transaction>(transaction: TTran
     const hasTransactionErrors = Object.keys(transactionErrors).length > 0;
     const rowTransaction = hasTransactionErrors && !rejectErrorKey ? {...transaction, errors: receiptErrors} : transaction;
 
-    return {transactionErrors, rowTransaction};
+    return {transactionErrors, rowTransaction, isDismissingScanErrorOnly};
+}
+
+/**
+ * Whether a transaction's only error is a receipt scan that never started. The expense itself moved, so this message is
+ * informational: it must not dim the row or be tracked as an expense-creation failure the way a real error is.
+ */
+function isTransactionShowingScanErrorOnly(transaction: OnyxEntry<Transaction>): boolean {
+    if (isEmptyObject(transaction?.errorFields?.scan ?? {})) {
+        return false;
+    }
+    return (
+        isEmptyObject(transaction?.errors ?? {}) &&
+        isEmptyObject(transaction?.errorFields?.route ?? {}) &&
+        isEmptyObject(transaction?.errorFields?.waypoints ?? {}) &&
+        isEmptyObject(transaction?.errorFields?.reject ?? {})
+    );
 }
 
 /** Whether a row can be selected. A click, Select All and a shift+click range all use this, so they agree on which rows are selectable. */
@@ -299,6 +330,11 @@ const getTotalAmountForIOUReportPreviewButton = (
     transactions: Transaction[],
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'],
 ) => {
+    // Bills are paid in full including held expenses, so use the bill's reimbursable total directly.
+    if (reportPreviewAction === CONST.REPORT.REPORT_PREVIEW_ACTIONS.PAY && isBillReport(report)) {
+        return convertToDisplayString(Math.abs(getReimbursableTotal(report)), report?.currency);
+    }
+
     // Determine whether the non-held amount is appropriate to display for the PAY button.
     const {nonHeldAmount, hasValidNonHeldAmount} = getNonHeldAndFullAmount(report, reportPreviewAction === CONST.REPORT.REPORT_PREVIEW_ACTIONS.PAY, transactions, convertToDisplayString);
     const hasOnlyHeldExpenses = hasOnlyHeldExpensesReportUtils(transactions);
@@ -414,6 +450,7 @@ export {
     shouldWaitForTransactions,
     isBillableEnabledOnPolicy,
     getReportRowErrors,
+    isTransactionShowingScanErrorOnly,
     isSelectableReportTransaction,
     isEveryReportTransactionSelected,
     getSelectedReportTransactionCountUpTo,

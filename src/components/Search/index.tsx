@@ -40,6 +40,7 @@ import {
     setActiveTransactionIDs,
     shouldRefreshActiveTransactionIDs,
 } from '@libs/actions/TransactionThreadNavigation';
+import {shouldHideBillSearch} from '@libs/BillUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import Log from '@libs/Log';
 import isSearchTopmostFullScreenRoute from '@libs/Navigation/helpers/isSearchTopmostFullScreenRoute';
@@ -164,6 +165,9 @@ type SearchProps = {
     isMobileSelectionModeEnabled: boolean;
     onContentReady?: () => void;
 
+    /** Registers the mounted Search instance with the wide page until it is removed. */
+    registerSearchMount?: (query: SearchQueryJSON) => () => void;
+
     /** Callback from the parent (SearchPageNarrow) to end submit-expense navigation spans.
      *  Consolidates span-ending logic in one place. Accepts `wasListEmpty` for telemetry attributes. */
     onDestinationVisible?: (wasListEmpty: boolean, source: 'focus' | 'layout') => void;
@@ -180,9 +184,12 @@ function Search({
     isMobileSelectionModeEnabled,
     onSortPressedCallback,
     onContentReady,
+    registerSearchMount,
     onDestinationVisible,
 }: SearchProps) {
     const {type, sortBy, sortOrder, hash, similarSearchHash, groupBy, view} = shownQueryJSON;
+
+    useLayoutEffect(() => registerSearchMount?.(shownQueryJSON), [registerSearchMount, shownQueryJSON]);
 
     const {isOffline} = useNetwork();
     const prevIsOffline = usePrevious(isOffline);
@@ -199,6 +206,10 @@ function Search({
     const {markReportRHPWidth} = useWideRHPActions();
     const {currentSearchHash, currentSearchKey, shouldResetSearchQuery, suggestedSearches} = useSearchQueryContext();
     const {lastSearchType, shouldUseLiveData} = useSearchResultsContext();
+    // Cached rows can stay visible during a sort, but their cursor and carousel still belong to the previous snapshot.
+    const snapshotHash = searchResults?.search?.hash;
+    const isShowingPreviousSnapshot = !shouldUseLiveData && snapshotHash !== undefined && snapshotHash !== hash;
+    const displayedResultsHash = shouldUseLiveData ? hash : (snapshotHash ?? hash);
 
     const {setShouldResetSearchQuery} = useSearchQueryActions();
     const {setShouldShowFiltersBarLoading} = useSearchResultsActions();
@@ -207,6 +218,12 @@ function Search({
     // Wide layout floats the bulk action bar over the end of the list, so the list has to leave room for it.
     const shouldReserveBulkActionBarSpace = useShouldShowBulkActionBar(shownQueryJSON);
     const [offset, setOffset] = useState(0);
+    const [pagingHash, setPagingHash] = useState(hash);
+    // Sorting can keep the table mounted. Start the new query at page one before its request effect runs.
+    if (pagingHash !== hash) {
+        setPagingHash(hash);
+        setOffset(0);
+    }
     // a page left running by a previous mount is still in flight, so wait for it rather than revealing or skipping its rows
     const isLivePageRunningAtMount = () => shouldUseLiveData && isSearchPending(searchResults) && (searchResults?.search?.offset ?? 0) > 0;
     // live paging owns its in-flight flag, keyed to the offset it asked for so other searches on this hash don't read as ours
@@ -232,7 +249,12 @@ function Search({
 
     const isExpenseReportType = isReportSearchType(type);
     const shouldReturnTripRooms = useShouldReturnTripRooms(type);
-    const {isBetaEnabled} = usePermissions();
+    const {isBetaEnabled, isBetaEnabledOrUnknown} = usePermissions();
+    const isBillPayBetaEnabledOrUnknown = isBetaEnabledOrUnknown(CONST.BETAS.NEW_DOT_BILL_PAY);
+    // While betas are still loading (undefined), keep the error hidden so the skeleton stays visible,
+    // but still block Auth requests until the newDotBillPay beta is confirmed enabled.
+    const isBillSearchHidden = shouldHideBillSearch(type, isBillPayBetaEnabledOrUnknown !== false);
+    const isBillSearchBlocked = shouldHideBillSearch(type, isBillPayBetaEnabledOrUnknown === true);
     const shouldShowColumnMenu = isBetaEnabled(CONST.BETAS.PINNABLE_TABLE_COLUMNS);
     const canEditColumns = canEditSearchColumns(type, shouldReturnTripRooms);
 
@@ -454,8 +476,8 @@ function Search({
     // that component state would have lost. `null` means the code for these errors has not been stored yet.
     const responseStatusCode = searchResults?.search?.responseJsonCode ?? null;
     const hasUnresolvedErrors = hasErrors && responseStatusCode === null;
-    const isWaitingForInitialData = !shouldUseLiveData && !isOffline && (!isDataLoaded || isSearchLoadingWithNoResults || hasUnresolvedErrors);
-    const shouldShowLoadingState = isDeferringHeavyWork || isWaitingForInitialData;
+    const isWaitingForInitialData = !isBillSearchHidden && !shouldUseLiveData && !isOffline && (!isDataLoaded || isSearchLoadingWithNoResults || hasUnresolvedErrors);
+    const shouldShowLoadingState = !isBillSearchHidden && (isDeferringHeavyWork || isWaitingForInitialData);
     const shouldShowRowSkeleton = (!skeletonWasDisplayed || shouldShowLoadingState) && showPendingExpensePlaceholder && !hasErrors;
 
     const isLoadingMorePage = shouldUseLiveData ? isLivePageInFlight : !!searchResults?.search?.isLoading;
@@ -490,7 +512,8 @@ function Search({
 
     useEffect(() => {
         // A preloaded tab sends no request while hidden, including from the migrated-modal and reconnect branches below.
-        if (isLoadingApp || isInPreloadedTab) {
+        // Bill searches wait for the newDotBillPay beta to be confirmed enabled before requesting Auth.
+        if (isLoadingApp || isInPreloadedTab || isBillSearchBlocked) {
             return;
         }
 
@@ -566,10 +589,10 @@ function Search({
 
         // We don't need to run the effect on change of isFocused, and searchRequestQuery stands in for shownQueryJSON.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [handleSearch, hasErrors, isDataLoaded, isOffline, offset, searchRequestQuery, shouldCalculateTotals, validGroupBy, searchRequestOffset, isLoadingApp]);
+    }, [handleSearch, hasErrors, isBillSearchBlocked, isDataLoaded, isOffline, offset, searchRequestQuery, shouldCalculateTotals, validGroupBy, searchRequestOffset, isLoadingApp]);
 
     useEffect(() => {
-        if (isLoadingApp || !shouldRetrySearchWithTotalsOrGroupedRef.current || searchResults?.search?.isLoading || (!shouldCalculateTotals && !validGroupBy)) {
+        if (isLoadingApp || isBillSearchBlocked || !shouldRetrySearchWithTotalsOrGroupedRef.current || searchResults?.search?.isLoading || (!shouldCalculateTotals && !validGroupBy)) {
             return;
         }
 
@@ -602,6 +625,7 @@ function Search({
         validGroupBy,
         searchRequestOffset,
         isLoadingApp,
+        isBillSearchBlocked,
     ]);
 
     useEffect(() => {
@@ -715,7 +739,7 @@ function Search({
     const seedCarouselForOpenedExpense = useCallback(() => {
         const siblingTransactionIDs = carouselSiblingTransactionIDsRef.current;
         if (siblingTransactionIDs.length > 1) {
-            setActiveTransactionIDs(siblingTransactionIDs, {source: carouselSource, snapshotHash: hash});
+            setActiveTransactionIDs(siblingTransactionIDs, {source: carouselSource, snapshotHash: displayedResultsHash});
             // Mark the seed so the release effect below knows this instance owns a carousel. Without it an instance
             // that only ever seeded from a row press skipped its own cleanup and stranded `search:<hash>` behind.
             hasSeededCarouselRef.current = true;
@@ -723,7 +747,7 @@ function Search({
         }
         clearActiveTransactionIDsForSource(carouselSource);
         hasSeededCarouselRef.current = false;
-    }, [carouselSource, hash]);
+    }, [carouselSource, displayedResultsHash]);
 
     const selectRow = useCallback(
         async (item: SearchListItem, shouldSetOptimisticPreviewData?: boolean, event?: ModifiedMouseEvent, rowPersonalDetails?: PersonalDetailsList) => {
@@ -968,7 +992,7 @@ function Search({
     // deleted from the list has to leave the carousel too). The active IDs are a dependency, not just a guard, so
     // that it re-runs and stands down when another screen takes ownership - see TransactionThreadNavigation.ts.
     useEffect(() => {
-        if (shouldShowLoadingState) {
+        if (shouldShowLoadingState || isShowingPreviousSnapshot) {
             return;
         }
         // The release below clears the carousel on the way out, which flips the active IDs and re-runs this effect.
@@ -976,13 +1000,13 @@ function Search({
         if (!isSearchTopmostFullScreenRoute()) {
             return;
         }
-        if (!shouldRefreshActiveTransactionIDs(carouselSource, carouselSiblingTransactionIDs)) {
+        if (!shouldRefreshActiveTransactionIDs(carouselSource, carouselSiblingTransactionIDs, hash)) {
             return;
         }
         setActiveTransactionIDs(carouselSiblingTransactionIDs, {source: carouselSource, snapshotHash: hash});
         hasSeededCarouselRef.current = true;
         // eslint-disable-next-line react-hooks/exhaustive-deps -- carouselSiblingsKey is an order-sensitive proxy for the array, which is rebuilt on every search data change
-    }, [carouselSiblingsKey, activeCarouselTransactionIDs, carouselSource, hash, shouldShowLoadingState, isFocused]);
+    }, [carouselSiblingsKey, activeCarouselTransactionIDs, carouselSource, hash, shouldShowLoadingState, isShowingPreviousSnapshot, isFocused]);
 
     // The effect above seeds the carousel with no row press, so this list has to release it when the user leaves
     // for another tab - otherwise the Spend page's expenses page on inside any one-transaction report opened later.
@@ -1007,18 +1031,8 @@ function Search({
         };
     }, [carouselSource, isFocused]);
 
-    // An unmounting instance always gives up ownership, even while Search is still the topmost full-screen route.
-    // This page is keyed by the query hash, so sorting, filtering or switching Spend tabs unmounts this instance
-    // and mounts a new one under `search:<newHash>`. The blur-time release above stands down in that moment
-    // (Search is still topmost), which left `search:<oldHash>` owning the carousel with no mounted screen able to
-    // refresh or release it, so the replacement list could never seed and the stale one kept driving the arrows.
-    //
-    // It hands ownership over rather than clearing: the expense open in the RHP keeps its arrows while the new
-    // results load, instead of losing them for the duration - and for good, when the new results no longer hold
-    // that expense. The header already drops the arrows on its own once the open expense isn't in the list.
-    //
-    // `carouselSource` is constant for an instance's lifetime (the hash is its React key), so this runs on
-    // unmount only.
+    // Release the previous query on unmount or when a mounted table changes sort order. Disowning lets the
+    // next query seed the carousel while the expense open in the RHP keeps its arrows until the results update.
     useEffect(() => {
         return () => {
             if (!hasSeededCarouselRef.current) {
@@ -1099,6 +1113,9 @@ function Search({
     // and onEndReached only fires on the edge, so a page we cannot fetch yet is remembered here rather than
     // dropped. Stays set until that page actually shows up in the snapshot.
     const wantedOffsetRef = useRef<number | undefined>(undefined);
+    useLayoutEffect(() => {
+        wantedOffsetRef.current = undefined;
+    }, [hash]);
 
     // rebuilds report ends too, only a scroll moves the visible rows; not onScroll, it's a worklet on native
     const hasScrolledSinceLastEndRef = useRef(true);
@@ -1107,6 +1124,9 @@ function Search({
     };
 
     const fetchMoreResults = useCallback(() => {
+        if (isShowingPreviousSnapshot) {
+            return;
+        }
         // A first-page response replaces the snapshot rather than appending to it, so deriving the next page
         // from `offset` instead of the snapshot's own cursor drifts the moment one lands mid-pagination.
         // Live rows don't come from the snapshot, so live paging follows the pages that answered instead.
@@ -1185,6 +1205,7 @@ function Search({
     }, [
         isFocused,
         isOffline,
+        isShowingPreviousSnapshot,
         shouldUseLiveData,
         answeredLiveOffset,
         isSnapshotPending,
@@ -1207,6 +1228,9 @@ function Search({
     // Ask again for a page that never arrived, either because a search was still running when the list hit
     // its end or because a first-page response replaced it. Both leave the request with nothing to retry it.
     useEffect(() => {
+        if (isShowingPreviousSnapshot) {
+            return;
+        }
         const serverOffset = shouldUseLiveData ? answeredLiveOffset : (searchResults?.search?.offset ?? 0);
         // A first-page response that lands after the page it displaces drags the cursor back below the page we
         // hold, after that page's arrival already cleared the intent. The list has not moved, so arm it again.
@@ -1227,7 +1251,17 @@ function Search({
         }
 
         fetchMoreResults();
-    }, [answeredLiveOffset, didLastLivePageFail, fetchMoreResults, isLoadingMorePage, offset, searchResults?.search?.hasMoreResults, searchResults?.search?.offset, shouldUseLiveData]);
+    }, [
+        answeredLiveOffset,
+        didLastLivePageFail,
+        fetchMoreResults,
+        isLoadingMorePage,
+        isShowingPreviousSnapshot,
+        offset,
+        searchResults?.search?.hasMoreResults,
+        searchResults?.search?.offset,
+        shouldUseLiveData,
+    ]);
 
     const onLayoutBase = useCallback(() => {
         hasHadFirstLayout.current = true;
@@ -1254,8 +1288,8 @@ function Search({
     const onLayout = useCallback(() => {
         onLayoutBase();
         onContentReady?.();
-        markSearchResultsReady(hash);
-    }, [onLayoutBase, onContentReady, markSearchResultsReady, hash]);
+        markSearchResultsReady();
+    }, [onLayoutBase, onContentReady, markSearchResultsReady]);
 
     // Results that still wait for their first data have nothing in common with the previous search, so the skeleton
     // replaces the previous results instead of leaving them on screen for the whole request.
@@ -1264,8 +1298,8 @@ function Search({
         if (!isShowingLoadingSkeleton) {
             return;
         }
-        markSearchResultsReady(hash);
-    }, [isShowingLoadingSkeleton, markSearchResultsReady, hash]);
+        markSearchResultsReady();
+    }, [isShowingLoadingSkeleton, markSearchResultsReady]);
 
     // Must be a ref, not state: cancelNavigationSpans is called during render
     // (inside conditional returns), so using setState would trigger infinite re-renders.
@@ -1296,7 +1330,7 @@ function Search({
         // different component" warning. setIsSearchReady is idempotent, so
         // firing this on every bail-out render is safe.
         onContentReady?.();
-        markSearchResultsReady(hash);
+        markSearchResultsReady();
         if (!hasPendingSearchWrite()) {
             return;
         }
@@ -1308,7 +1342,7 @@ function Search({
         hasHadFirstLayout.current = true;
         // The chart has no onContentReady (that would also dismiss the submit overlay), so it tells a preloaded tab directly.
         markPreloadedTabContentReady();
-        markSearchResultsReady(hash);
+        markSearchResultsReady();
         if (isInPreloadedTab) {
             return;
         }
@@ -1317,7 +1351,7 @@ function Search({
         });
         endNavigateToReportsFirstPaint(CONST.TELEMETRY.NAVIGATE_TO_REPORTS_START_TYPE.WARM_FIRST);
         endNavigateToReportsContentLoad();
-    }, [isInPreloadedTab, markPreloadedTabContentReady, markSearchResultsReady, hash]);
+    }, [isInPreloadedTab, markPreloadedTabContentReady, markSearchResultsReady]);
 
     // Tracks whether the pending-expense tracking was re-armed on re-focus
     // (subsequent expense creation while Search stays mounted). Used by the
@@ -1497,27 +1531,9 @@ function Search({
         );
     }
 
-    // A rejected query keeps its snapshot, but the error is hidden offline and there are no results, so the page
-    // would fall through to the empty view and look like the search matched nothing.
-    const isInvalidQueryWhileOffline = isOffline && responseStatusCode === CONST.JSON_CODE.INVALID_SEARCH_QUERY;
-    if (searchResults === undefined || isInvalidQueryWhileOffline) {
-        if (searchResults === undefined) {
-            Log.alert('[Search] Undefined search type');
-        }
-        cancelNavigationSpans();
-        return <FullPageOfflineBlockingView>{null}</FullPageOfflineBlockingView>;
-    }
-
-    if (hasUnresolvedErrors) {
-        return (
-            <SearchRowSkeleton
-                shouldAnimate
-                containerStyle={listContainerStyle}
-            />
-        );
-    }
-
-    if (hasErrors) {
+    // Hidden bill searches never request a snapshot, so this branch runs before the undefined snapshot guard
+    // while unresolved errors still fall through to the skeleton below.
+    if (isBillSearchHidden || (hasErrors && !hasUnresolvedErrors)) {
         cancelNavigationSpans();
         const retrySearch = () => {
             // A response replaces the snapshot's results rather than appending to them, so retrying at
@@ -1537,10 +1553,10 @@ function Search({
         // doubt and the refresh copy fits. Any code the server did return marks a real failure and keeps the error copy,
         // and an invalid query gets no button because re-sending it cannot succeed.
         let failureKind: ValueOf<typeof CONST.SEARCH.FAILURE_KIND> = CONST.SEARCH.FAILURE_KIND.FAILED;
-        if (responseStatusCode === CONST.JSON_CODE.NO_RESPONSE) {
-            failureKind = CONST.SEARCH.FAILURE_KIND.STALE;
-        } else if (responseStatusCode === CONST.JSON_CODE.INVALID_SEARCH_QUERY) {
+        if (isBillSearchHidden || responseStatusCode === CONST.JSON_CODE.INVALID_SEARCH_QUERY) {
             failureKind = CONST.SEARCH.FAILURE_KIND.INVALID_QUERY;
+        } else if (responseStatusCode === CONST.JSON_CODE.NO_RESPONSE) {
+            failureKind = CONST.SEARCH.FAILURE_KIND.STALE;
         }
         const errorTitle = translate('errorPage.title', {isBreakLine: shouldUseNarrowLayout});
         const errorViewByKind = {
@@ -1555,7 +1571,7 @@ function Search({
             },
             [CONST.SEARCH.FAILURE_KIND.INVALID_QUERY]: {
                 title: errorTitle,
-                subtitle: translate(searchResults.search.errorTranslationKey ?? 'errorPage.wrongTypeSubtitle'),
+                subtitle: translate((isBillSearchHidden ? undefined : searchResults?.search?.errorTranslationKey) ?? 'errorPage.wrongTypeSubtitle'),
             },
             [CONST.SEARCH.FAILURE_KIND.FAILED]: {
                 title: errorTitle,
@@ -1573,6 +1589,26 @@ function Search({
                     {...errorViewByKind[failureKind]}
                 />
             </View>
+        );
+    }
+
+    // A rejected query keeps its snapshot, but the error is hidden offline and there are no results, so the page
+    // would fall through to the empty view and look like the search matched nothing.
+    const isInvalidQueryWhileOffline = isOffline && responseStatusCode === CONST.JSON_CODE.INVALID_SEARCH_QUERY;
+    if (searchResults === undefined || isInvalidQueryWhileOffline) {
+        if (searchResults === undefined) {
+            Log.alert('[Search] Undefined search type');
+        }
+        cancelNavigationSpans();
+        return <FullPageOfflineBlockingView>{null}</FullPageOfflineBlockingView>;
+    }
+
+    if (hasUnresolvedErrors) {
+        return (
+            <SearchRowSkeleton
+                shouldAnimate
+                containerStyle={listContainerStyle}
+            />
         );
     }
     // Guard: don't render the empty view while the data is transiently empty.
@@ -1750,6 +1786,7 @@ function Search({
         searchListContent = (
             <ExpenseFlatSearchView
                 {...commonViewProps}
+                resultsHash={displayedResultsHash}
                 isAttendeesEnabledForMovingPolicy={isAttendeesEnabledForMovingPolicy}
                 nonPersonalAndWorkspaceCards={nonPersonalAndWorkspaceCards}
                 policyCategories={policyCategories}

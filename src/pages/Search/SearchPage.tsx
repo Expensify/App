@@ -25,10 +25,12 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import {searchInServer} from '@libs/actions/Report';
 import {clearFooterConversion, search} from '@libs/actions/Search';
+import {shouldHideBillSearch} from '@libs/BillUtils';
 import {isStaleWideTabPreMountRouteKey} from '@libs/Navigation/helpers/wideTabPreMountRouteKey';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SearchFullscreenNavigatorParamList} from '@libs/Navigation/types';
 import {isQueryARefinement} from '@libs/SearchQueryRefinement';
+import {getWideSearchResultsKey} from '@libs/SearchQueryUtils';
 import {isSearchDataLoaded} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
@@ -36,7 +38,7 @@ import NAVIGATORS from '@src/NAVIGATORS';
 import type SCREENS from '@src/SCREENS';
 import type {SearchResults} from '@src/types/onyx';
 
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import Animated from 'react-native-reanimated';
 
 import SearchPageNarrow from './SearchPageNarrow';
@@ -60,10 +62,21 @@ function SearchPage({route}: SearchPageProps) {
 
     const [lastNonEmptySearchResults, setLastNonEmptySearchResults] = useState<SearchResults | undefined>(undefined);
 
+    // The result layers can overlap during a swap, so track the Search instances that actually mounted.
+    const mountedSearchKeys = useRef(new Set<number>());
+    const registerSearchMount = (query: SearchQueryJSON) => {
+        const key = getWideSearchResultsKey(query);
+        mountedSearchKeys.current.add(key);
+        return () => {
+            mountedSearchKeys.current.delete(key);
+        };
+    };
+    const isSearchMountedForQuery = (query: SearchQueryJSON) => !shouldUseNarrowLayout && mountedSearchKeys.current.has(getWideSearchResultsKey(query));
+
     // Until Spend is first shown, it neither requests a search nor saves its default query over the latest search that the
     // Spend tab reopens.
     const hasSpendBeenShown = useHasTabBeenShown(NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR);
-    useSearchPageSetup(hasSpendBeenShown ? currentSearchQueryJSON : undefined);
+    useSearchPageSetup(hasSpendBeenShown ? currentSearchQueryJSON : undefined, isSearchMountedForQuery);
     // Gated like the setup: a preloaded Spend tab can hold a default query, not the search the session started on.
     useDiscardExpenseTableEditOnLeave(hasSpendBeenShown ? currentSearchQueryJSON?.recentSearchHash : undefined);
     const {isBetaEnabled, isBetaEnabledOrUnknown} = usePermissions();
@@ -170,10 +183,18 @@ function SearchPage({route}: SearchPageProps) {
 
     const hasStaleHoldTimedOut = staleHoldTimedOutHash !== undefined && staleHoldTimedOutHash === currentQueryHash;
 
+    const isBillPayBetaEnabled = isBetaEnabled(CONST.BETAS.NEW_DOT_BILL_PAY);
+    const isBillSearchHidden = shouldHideBillSearch(currentSearchQueryJSON?.type, isBetaEnabledOrUnknown(CONST.BETAS.NEW_DOT_BILL_PAY) !== false);
+
     // Only a filter refinement is worth holding for. A sidebar item or saved search is a different search, so its
     // results area starts from the skeleton rather than showing rows that belong to the query the user just left.
     const shouldHoldLastResolvedSearch =
-        !shouldUseLiveData && !isSearchResolvedForCurrentQuery && !!lastResolvedSearch && !hasStaleHoldTimedOut && isQueryARefinement(currentSearchQueryJSON?.inputQuery);
+        !isBillSearchHidden &&
+        !shouldUseLiveData &&
+        !isSearchResolvedForCurrentQuery &&
+        !!lastResolvedSearch &&
+        !hasStaleHoldTimedOut &&
+        isQueryARefinement(currentSearchQueryJSON?.inputQuery);
     const pageQueryJSON = currentSearchQueryJSON ?? pendingCardSearchQueryJSON;
     const contentQueryJSON = shouldHoldLastResolvedSearch ? lastResolvedSearch.queryJSON : pageQueryJSON;
     const contentSearchResults = shouldHoldLastResolvedSearch ? lastResolvedSearch.searchResults : searchResults;
@@ -182,7 +203,7 @@ function SearchPage({route}: SearchPageProps) {
     const handleSearchAction = (value: SearchParams | string) => {
         if (typeof value === 'string') {
             searchInServer(value);
-        } else {
+        } else if (!shouldHideBillSearch(value.queryJSON.type, isBillPayBetaEnabled)) {
             search({...value, shouldReturnTripRooms: isTravelApprovalEnabled});
         }
     };
@@ -237,6 +258,7 @@ function SearchPage({route}: SearchPageProps) {
                             route={route}
                             searchOverlayContent={searchOverlayContent}
                             onSearchContentReady={onContentReady}
+                            registerSearchMount={registerSearchMount}
                         />
                     )}
                 </Animated.View>

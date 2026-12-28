@@ -26,7 +26,14 @@ import canUseTouchScreen from '@libs/DeviceCapabilities/canUseTouchScreen';
 import {isTranslationKeyError} from '@libs/ErrorUtils';
 import getTransactionMissingFieldError from '@libs/getTransactionMissingFieldError';
 import getTransactionRowAccessibilityLabel from '@libs/getTransactionRowAccessibilityLabel';
-import {getReportRowCards, getReportRowErrors, getReportRowPolicyCategories, getVisibleReportRowViolations, isSelectableReportTransaction} from '@libs/MoneyRequestReportUtils';
+import {
+    getReportRowCards,
+    getReportRowErrors,
+    getReportRowPolicyCategories,
+    getVisibleReportRowViolations,
+    isSelectableReportTransaction,
+    isTransactionShowingScanErrorOnly,
+} from '@libs/MoneyRequestReportUtils';
 import type {ReportRowErrors} from '@libs/MoneyRequestReportUtils';
 import {hasFlexColumn} from '@libs/SearchUIUtils';
 import {COPYABLE_ROW_DATA_SET} from '@libs/SelectionScraper';
@@ -34,7 +41,7 @@ import {getTransactionPendingAction} from '@libs/TransactionUtils';
 
 import variables from '@styles/variables';
 
-import {clearError} from '@userActions/Transaction';
+import {clearError, clearScanError} from '@userActions/Transaction';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -200,14 +207,22 @@ function MoneyRequestReportTransactionItemBody({
 
     // Same check Select All and shift+click ranges use, so this checkbox is disabled exactly for the rows they skip.
     const isSelectable = isSelectableReportTransaction(transaction);
-    const {transactionErrors, rowTransaction} = rowErrors;
+    const {transactionErrors, rowTransaction, isDismissingScanErrorOnly} = rowErrors;
     const hasTransactionErrors = Object.keys(transactionErrors).length > 0;
+
+    // The expense finished moving even when its scan did not start, so a skipped scan must not dim the row the
+    // way a pending action does.
+    const isShowingScanErrorOnly = isTransactionShowingScanErrorOnly(transaction);
 
     // The last row keeps its bottom border but hides it, so the row height stays the same when a row is added below it.
     // FlashList ignores size changes of 1px or less, so a border that appears later would be covered by the next row.
     const lastRowBorderStyle = isLastItem && styles.borderTransparent;
 
     const dismissTransactionError = () => {
+        if (isDismissingScanErrorOnly) {
+            clearScanError(transaction.transactionID);
+            return;
+        }
         clearError(transaction.transactionID);
     };
 
@@ -355,7 +370,7 @@ function MoneyRequestReportTransactionItemBody({
                             checkboxSentryLabel={CONST.SENTRY_LABEL.REPORT.MONEY_REQUEST_REPORT_TRANSACTION_ITEM_CHECKBOX}
                             columns={columns}
                             isDisabled={!isSelectable}
-                            style={[transactionRowStyle, hasTransactionErrors && styles.offlineFeedbackPending]}
+                            style={[transactionRowStyle, hasTransactionErrors && !isShowingScanErrorOnly && styles.offlineFeedbackPending]}
                             onButtonPress={() => {
                                 handleOnPress(transaction.transactionID);
                             }}
