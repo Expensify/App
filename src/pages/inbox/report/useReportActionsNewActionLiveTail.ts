@@ -79,7 +79,7 @@ function useReportActionsNewActionLiveTail({
     // or while its response waits for the queue to drain or for missed updates. The result is recorded once the response is stored.
     const [newestPageResultID, setNewestPageResultID] = useState<string>();
     const [newestPageResult] = useOnyx(`${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}${getNonEmptyStringOnyxID(newestPageResultID)}`);
-    const liveTailJumpRef = useRef<{stage: LiveTailJumpStage}>({stage: 'idle'});
+    const liveTailJumpRef = useRef<{stage: LiveTailJumpStage; shouldShowCachedMessagesOnFailure?: boolean}>({stage: 'idle'});
     const [isScrollToBottomEnabled, setIsScrollToBottomEnabled] = useState(false);
 
     const openReportAtLiveTail = async (openReportResultID?: string) => {
@@ -106,16 +106,24 @@ function useReportActionsNewActionLiveTail({
         });
     };
 
-    const startLiveTailJump = () => {
+    const startLiveTailJump = (shouldShowCachedMessagesOnFailure = false) => {
         // A cancelled or replaced request never records a result, so request the page again when nothing is pending anymore.
         const canRequestNewestPage = liveTailJumpRef.current.stage === 'idle' || (liveTailJumpRef.current.stage === 'open_report' && !isReportLoadPending);
         if (!canRequestNewestPage) {
             return;
         }
         const resultID = rand64();
-        liveTailJumpRef.current = {stage: 'open_report'};
+        liveTailJumpRef.current = {stage: 'open_report', shouldShowCachedMessagesOnFailure};
         setNewestPageResultID(resultID);
         openReportAtLiveTail(resultID);
+    };
+
+    // The linked page cannot be loaded again while there is no connection, so this leaves the link without pruning that page from the cache.
+    const showCachedNewestMessages = () => {
+        liveTailJumpRef.current = {stage: 'idle'};
+        setTreatAsNoPaginationAnchor(false);
+        navigation.setParams({reportActionID: ''});
+        setIsScrollToBottomEnabled(true);
     };
 
     const requestLiveTailJump = () => {
@@ -127,15 +135,12 @@ function useReportActionsNewActionLiveTail({
             return;
         }
         if (getIsOffline()) {
-            // Offline the linked page cannot be loaded again, so leave the link without pruning that page from the cache.
-            liveTailJumpRef.current = {stage: 'idle'};
-            setTreatAsNoPaginationAnchor(false);
-            navigation.setParams({reportActionID: ''});
-            setIsScrollToBottomEnabled(true);
+            showCachedNewestMessages();
             return;
         }
         // Scrolling now would only reach the end of the linked page, so the list stays there until the newest page has arrived.
-        startLiveTailJump();
+        // The reader asked for the newest messages, so a failed request shows the cached ones, as offline.
+        startLiveTailJump(true);
     };
 
     const scrollToBottomForCurrentUserAction = useEffectEvent((isFromCurrentUser: boolean, action?: OnyxTypes.ReportAction) => {
@@ -222,13 +227,20 @@ function useReportActionsNewActionLiveTail({
         navigation.setParams({reportActionID: ''});
     });
 
+    // An effect event so `navigation` stays out of the caller's dependency list.
+    const showCachedNewestMessagesAfterFailedJump = useEffectEvent(showCachedNewestMessages);
+
     useEffect(() => {
         if (liveTailJumpRef.current.stage !== 'open_report' || !newestPageResult) {
             return;
         }
 
-        // The newest page never arrived, so stay on the linked message and let the next send request it again.
         if (newestPageResult.hasFailed) {
+            if (liveTailJumpRef.current.shouldShowCachedMessagesOnFailure) {
+                showCachedNewestMessagesAfterFailedJump();
+                return;
+            }
+            // The newest page never arrived, so stay on the linked message and let the next send request it again.
             liveTailJumpRef.current = {stage: 'idle'};
             return;
         }

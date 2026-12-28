@@ -251,27 +251,27 @@ describe('useReportActionsNewActionLiveTail', () => {
         expect(reportScrollManager.scrollToBottom).toHaveBeenCalledTimes(1);
     });
 
-    it('lets the "Latest messages" pill leave an old message link after a request that failed', async () => {
-        // Given a pill press at an old message whose request failed, so the newest page never arrived
+    it('shows the cached newest messages when the request of the "Latest messages" pill fails', async () => {
+        // Given a chat opened at an old message, whose page is cached apart from the newest page
         const params = buildParams({linkedReportActionID: '2'});
-        const {result, rerender} = renderHook((props: HookParams) => useReportActionsNewActionLiveTail(props), {initialProps: params});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS_PAGES}${params.reportID}`, [
+            [CONST.PAGINATION_START_ID, '1'],
+            ['2', CONST.PAGINATION_END_ID],
+        ]);
+        const {result} = renderHook(() => useReportActionsNewActionLiveTail(params));
+
+        // When the reader presses the pill, its request fails and the list lays out
         act(() => result.current.requestLiveTailJump());
         await act(waitForBatchedUpdates);
         await act(() => finishOpenReport(true));
-        expect(mockNavigationSetParams).not.toHaveBeenCalled();
-
-        // When the reader presses the pill again and this time the newest page is stored
-        act(() => result.current.requestLiveTailJump());
-        await act(waitForBatchedUpdates);
-        await act(() => finishOpenReport());
-        rerender({...params, linkedReportActionID: undefined, treatAsNoPaginationAnchor: true, hasNewestReportAction: true});
-        await act(waitForBatchedUpdates);
         act(() => result.current.flushPendingScrollToBottom());
 
-        // Then a second request is sent and the chat scrolls to the newest messages, because the failed jump does not block the new one
-        expect(mockOpenReport).toHaveBeenCalledTimes(2);
+        // Then the chat leaves the link for the cached newest messages, because the reader asked for them and waiting would show nothing,
+        // and it keeps the old page, which may not load again while requests fail
         expect(mockNavigationSetParams.mock.calls).toEqual([[{reportActionID: ''}]]);
         expect(reportScrollManager.scrollToBottom).toHaveBeenCalledTimes(1);
+        expect(params.setTreatAsNoPaginationAnchor).toHaveBeenLastCalledWith(false);
+        expect(mockPruneReportActionPages).not.toHaveBeenCalled();
     });
 
     it('keeps the linked page in the side panel, where the link cannot be cleared', async () => {
