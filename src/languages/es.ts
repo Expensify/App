@@ -11070,6 +11070,9 @@ ${reportName}`,
             projectsAndCustomersCannotBeEnabled: 'No se pueden habilitar Proyectos y Clientes',
             projectsAndCustomersCannotBeEnabledDescription: 'Los proyectos y los clientes solo se pueden habilitar si la opción de exportación es «Factura de compra».',
             enableNewCategoriesDescription: 'Las nuevas cuentas de Dynamics 365 Business Central estarán disponibles como categorías.',
+            invalidTenantID:
+                'Copia el Id. de directorio (inquilino) de la página de información general del registro de tu aplicación de Microsoft Entra, o introduce el nombre de dominio de tu inquilino.',
+            invalidClientID: 'Copia el identificador de aplicación (cliente) de la página Información general del registro de tu aplicación de Microsoft Entra.',
         },
         count: {
             workspace: 'Espacio de trabajo',

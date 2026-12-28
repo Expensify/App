@@ -11193,6 +11193,8 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             projectsAndCustomersCannotBeEnabled: 'Projekte und Kunden können nicht aktiviert werden',
             projectsAndCustomersCannotBeEnabledDescription: 'Projekte und Kunden können nur aktiviert werden, wenn die Exportoption „Eingangsrechnung“ ist',
             enableNewCategoriesDescription: 'Neue Dynamics 365 Business Central-Konten werden als Kategorien verfügbar sein.',
+            invalidTenantID: 'Kopieren Sie die Verzeichnis-ID (Mandant) von der Übersichtsseite Ihrer Microsoft Entra-App-Registrierung oder geben Sie Ihren Mandantendomänennamen ein.',
+            invalidClientID: 'Kopieren Sie die Anwendungs-(Client-)ID von der Übersichtsseite Ihrer Microsoft Entra-App-Registrierung.',
         },
         count: {
             workspace: 'Workspace',

@@ -11210,6 +11210,8 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
             projectsAndCustomersCannotBeEnabled: 'Nie można włączyć projektów i klientów',
             projectsAndCustomersCannotBeEnabledDescription: 'Projekty i klienci mogą być włączone tylko wtedy, gdy opcja eksportu to „Faktura zakupu”',
             enableNewCategoriesDescription: 'Nowe konta Dynamics 365 Business Central będą dostępne jako kategorie.',
+            invalidTenantID: 'Skopiuj identyfikator dzierżawy (Directory (tenant) ID) ze strony Przegląd w rejestracji aplikacji Microsoft Entra albo wpisz nazwę domeny swojej dzierżawy.',
+            invalidClientID: 'Skopiuj identyfikator aplikacji (klienta) z strony Przegląd w rejestracji aplikacji Microsoft Entra.',
         },
         count: {
             workspace: 'Przestrzeń robocza',

@@ -11216,6 +11216,9 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
             projectsAndCustomersCannotBeEnabled: 'Les projets et les clients ne peuvent pas être activés',
             projectsAndCustomersCannotBeEnabledDescription: 'Les projets et les clients peuvent uniquement être activés si l’option d’exportation est « Facture d’achat ».',
             enableNewCategoriesDescription: 'Les nouveaux comptes Dynamics 365 Business Central seront disponibles en tant que catégories.',
+            invalidTenantID:
+                'Copiez l’ID de répertoire (locataire) depuis la page Vue d’ensemble de l’enregistrement de votre application Microsoft Entra, ou saisissez le nom de domaine de votre locataire.',
+            invalidClientID: 'Copiez l’ID d’application (client) depuis la page Aperçu de l’enregistrement de votre application Microsoft Entra.',
         },
         count: {
             workspace: 'Espace de travail',

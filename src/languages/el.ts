@@ -11344,6 +11344,9 @@ ${reportName}`,
             projectsAndCustomersCannotBeEnabled: 'Δεν είναι δυνατή η ενεργοποίηση έργων και πελατών',
             projectsAndCustomersCannotBeEnabledDescription: 'Τα έργα και οι πελάτες μπορούν να ενεργοποιηθούν μόνο αν η επιλογή εξαγωγής είναι «Τιμολόγιο αγοράς»',
             enableNewCategoriesDescription: 'Οι νέοι λογαριασμοί Dynamics 365 Business Central θα είναι διαθέσιμοι ως κατηγορίες.',
+            invalidTenantID:
+                'Αντιγράψτε το αναγνωριστικό καταλόγου (μισθωτή) από τη σελίδα επισκόπησης της εγγραφής της εφαρμογής σας στο Microsoft Entra ή εισαγάγετε το όνομα τομέα του μισθωτή σας.',
+            invalidClientID: 'Αντιγράψτε το αναγνωριστικό εφαρμογής (client) ID από τη σελίδα επισκόπησης της εγγραφής της εφαρμογής σας στο Microsoft Entra.',
         },
         count: {
             workspace: 'Χώρος εργασίας',

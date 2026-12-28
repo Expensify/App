@@ -11114,6 +11114,8 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
             projectsAndCustomersCannotBeEnabled: 'Não é possível ativar Projetos e Clientes',
             projectsAndCustomersCannotBeEnabledDescription: 'Projetos e clientes só podem ser habilitados se a opção de exportação for “Fatura de compra”',
             enableNewCategoriesDescription: 'Novas contas do Dynamics 365 Business Central estarão disponíveis como categorias.',
+            invalidTenantID: 'Copie o ID do diretório (locatário) na página Visão geral do registro do seu aplicativo Microsoft Entra ou digite o nome de domínio do seu locatário.',
+            invalidClientID: 'Copie o ID do aplicativo (cliente) na página Visão geral do registro do seu aplicativo Microsoft Entra.',
         },
         count: {
             workspace: 'Espaço de trabalho',

@@ -11095,6 +11095,8 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
             projectsAndCustomersCannotBeEnabled: 'Projecten en klanten kunnen niet worden ingeschakeld',
             projectsAndCustomersCannotBeEnabledDescription: 'Projecten en klanten kunnen alleen worden ingeschakeld als de exportoptie is ingesteld op “Inkoopfactuur”',
             enableNewCategoriesDescription: 'Nieuwe Dynamics 365 Business Central-accounts zijn beschikbaar als categorieën.',
+            invalidTenantID: 'Kopieer de Directory (tenant) ID van de overzichtspagina van je Microsoft Entra-appregistratie, of voer je tenantdomeinnaam in.',
+            invalidClientID: 'Kopieer de Application (client) ID van de overzichtspagina van je Microsoft Entra-appregistratie.',
         },
         count: {
             workspace: 'Werkruimte',
