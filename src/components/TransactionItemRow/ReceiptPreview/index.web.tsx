@@ -158,7 +158,6 @@ function ReceiptPreview({source, placeholderSource, fallbackSource, hovered, isE
             {shouldShowImage ? (
                 <View style={[styles.w100]}>
                     {shouldShowPlaceholder && (
-                        // eslint-disable-next-line react-native-a11y/has-valid-accessibility-ignores-invert-colors -- Custom Image wrapper does not support this prop.
                         <Image
                             source={placeholderObject}
                             style={[styles.pAbsolute, styles.w100, styles.h100]}
@@ -167,6 +166,7 @@ function ReceiptPreview({source, placeholderSource, fallbackSource, hovered, isE
                             // A shape read on an earlier hover is kept, so a later failure doesn't switch a long receipt to the thumbnail.
                             onError={() => setPlaceholderLoadResult((currentResult) => (currentResult?.source === placeholderSource ? currentResult : {source: placeholderSource}))}
                             isAuthTokenRequired
+                            accessibilityIgnoresInvertColors
                         />
                     )}
                     {isLoading && (
@@ -177,7 +177,6 @@ function ReceiptPreview({source, placeholderSource, fallbackSource, hovered, isE
 
                     <View style={[styles.w100, {aspectRatio: imageAspectRatio ?? 1}]}>
                         {!isWaitingForPlaceholder && (
-                            // eslint-disable-next-line react-native-a11y/has-valid-accessibility-ignores-invert-colors -- Custom Image wrapper does not support this prop.
                             <Image
                                 // A new image for the fallback, because the failed one would download the photo twice.
                                 key={imageSource === source ? 'source' : 'fallback'}
@@ -192,6 +191,7 @@ function ReceiptPreview({source, placeholderSource, fallbackSource, hovered, isE
                                 onError={handleError}
                                 onLoad={handleLoad}
                                 isAuthTokenRequired
+                                accessibilityIgnoresInvertColors
                             />
                         )}
                     </View>

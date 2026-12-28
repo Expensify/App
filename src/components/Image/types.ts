@@ -44,6 +44,9 @@ type BaseImageProps = {
     /** Identity of the picture for the native view. Defaults to a key derived from the source, which clears the view every
      *  time the same picture changes URI (a fresh attachment goes picker path, cache copy, remote URL). Ignored on web. */
     recyclingKey?: string;
+
+    /** Whether the image keeps its colors when the device's Smart Invert setting inverts the screen. iOS only. */
+    accessibilityIgnoresInvertColors?: boolean;
 };
 
 type ImageOwnProps = BaseImageProps & {
