@@ -1035,11 +1035,11 @@ describe('actions/Report', () => {
                 // When the user visits the report
                 currentTime = DateUtils.getDBTime();
                 Report.openReport({
-                    hasCompletedGuidedSetupFlow: undefined,
                     conciergeChat: undefined,
                     hasReportActions: true,
                     reportID: REPORT_ID,
                     introSelected: TEST_INTRO_SELECTED,
+                    hasCompletedGuidedSetupFlow: undefined,
                     personalDetails: undefined,
                     currentUserAccountID: USER_1_ACCOUNT_ID,
                 });
@@ -2119,11 +2119,11 @@ describe('actions/Report', () => {
 
         for (let i = 0; i < 5; i++) {
             Report.openReport({
-                hasCompletedGuidedSetupFlow: undefined,
                 conciergeChat: undefined,
                 hasReportActions: true,
                 reportID: REPORT_ID,
                 introSelected: TEST_INTRO_SELECTED,
+                hasCompletedGuidedSetupFlow: undefined,
                 participants: [{login: 'test@user.com', accountIDForOptimisticData: generateAccountID('test@user.com')}],
                 newReportObject: {
                     reportID: REPORT_ID,
@@ -2199,11 +2199,11 @@ describe('actions/Report', () => {
         await waitForBatchedUpdates();
 
         Report.openReport({
-            hasCompletedGuidedSetupFlow: undefined,
             conciergeChat: undefined,
             hasReportActions: true,
             reportID: REPORT_ID,
             introSelected: undefined,
+            hasCompletedGuidedSetupFlow: undefined,
             personalDetails: undefined,
             currentUserAccountID: 1,
         });
@@ -2223,11 +2223,11 @@ describe('actions/Report', () => {
         await waitForBatchedUpdates();
 
         Report.openReport({
-            hasCompletedGuidedSetupFlow: undefined,
             conciergeChat: undefined,
             hasReportActions: true,
             reportID: REPORT_ID,
             introSelected: undefined,
+            hasCompletedGuidedSetupFlow: undefined,
             newReportObject: {
                 reportID: REPORT_ID,
             },
@@ -2260,11 +2260,11 @@ describe('actions/Report', () => {
 
         // When a new report is created and the owner is only known by the personal details passed to openReport
         Report.openReport({
-            hasCompletedGuidedSetupFlow: undefined,
             conciergeChat: undefined,
             hasReportActions: true,
             reportID: REPORT_ID,
             introSelected: undefined,
+            hasCompletedGuidedSetupFlow: undefined,
             newReportObject: {
                 reportID: REPORT_ID,
                 ownerAccountID: OWNER_ACCOUNT_ID,
@@ -2297,11 +2297,11 @@ describe('actions/Report', () => {
 
         // When a new report is created and the personal details passed to openReport don't contain that participant
         Report.openReport({
-            hasCompletedGuidedSetupFlow: undefined,
             conciergeChat: undefined,
             hasReportActions: true,
             reportID: REPORT_ID,
             introSelected: undefined,
+            hasCompletedGuidedSetupFlow: undefined,
             participants: [{login: PARTICIPANT_LOGIN, accountIDForOptimisticData: PARTICIPANT_ACCOUNT_ID}],
             newReportObject: {
                 reportID: REPORT_ID,
@@ -2389,11 +2389,11 @@ describe('actions/Report', () => {
         const personalDetails = await getOnyxValue(ONYXKEYS.PERSONAL_DETAILS_LIST);
 
         Report.openReport({
-            hasCompletedGuidedSetupFlow: undefined,
             conciergeChat: undefined,
             hasReportActions: true,
             reportID: CHILD_REPORT_ID,
             introSelected: undefined,
+            hasCompletedGuidedSetupFlow: undefined,
             transaction: transaction ?? undefined,
             parentReportID: SELF_DM_ID,
             personalDetails,
@@ -2450,11 +2450,11 @@ describe('actions/Report', () => {
                 reportID = `${i}`;
             }
             Report.openReport({
-                hasCompletedGuidedSetupFlow: undefined,
                 conciergeChat: undefined,
                 hasReportActions: true,
                 reportID,
                 introSelected: TEST_INTRO_SELECTED,
+                hasCompletedGuidedSetupFlow: undefined,
                 participants: [{login: 'test@user.com', accountIDForOptimisticData: generateAccountID('test@user.com')}],
                 newReportObject: {
                     reportID: REPORT_ID,
@@ -3763,11 +3763,11 @@ describe('actions/Report', () => {
         const reportAction = TestHelper.buildTestReportComment(created, TEST_USER_ACCOUNT_ID, reportActionID);
 
         Report.openReport({
-            hasCompletedGuidedSetupFlow: undefined,
             conciergeChat: undefined,
             hasReportActions: true,
             reportID: REPORT_ID,
             introSelected: TEST_INTRO_SELECTED,
+            hasCompletedGuidedSetupFlow: undefined,
             participants: [{login: 'test@user.com', accountIDForOptimisticData: generateAccountID('test@user.com')}],
             newReportObject: {
                 parentReportID: REPORT_ID,
@@ -9678,11 +9678,11 @@ describe('actions/Report', () => {
             await waitForBatchedUpdates();
 
             Report.openReport({
-                hasCompletedGuidedSetupFlow: undefined,
                 conciergeChat: undefined,
                 hasReportActions: true,
                 reportID: REPORT_ID,
                 introSelected: TEST_INTRO_SELECTED,
+                hasCompletedGuidedSetupFlow: undefined,
                 personalDetails: undefined,
                 currentUserAccountID: 1,
             });
@@ -9697,11 +9697,11 @@ describe('actions/Report', () => {
             const REPORT_ID = '2';
 
             Report.openReport({
-                hasCompletedGuidedSetupFlow: undefined,
                 conciergeChat: undefined,
                 hasReportActions: true,
                 reportID: REPORT_ID,
                 introSelected: TEST_INTRO_SELECTED,
+                hasCompletedGuidedSetupFlow: undefined,
                 personalDetails: undefined,
                 currentUserAccountID: 1,
             });
@@ -9716,11 +9716,11 @@ describe('actions/Report', () => {
             const REPORT_ID = '3';
 
             Report.openReport({
-                hasCompletedGuidedSetupFlow: undefined,
                 conciergeChat: undefined,
                 hasReportActions: true,
                 reportID: REPORT_ID,
                 introSelected: undefined,
+                hasCompletedGuidedSetupFlow: undefined,
                 personalDetails: undefined,
                 currentUserAccountID: 1,
             });
@@ -9748,10 +9748,10 @@ describe('actions/Report', () => {
             await givenAManualUnreadMark(REPORT_ID);
 
             Report.openReport({
-                hasCompletedGuidedSetupFlow: undefined,
                 conciergeChat: undefined,
                 reportID: REPORT_ID,
                 introSelected: undefined,
+                hasCompletedGuidedSetupFlow: undefined,
                 hasReportActions: true,
                 currentUserAccountID: 1,
                 hasOnceLoadedReportActions: false,
@@ -9767,10 +9767,10 @@ describe('actions/Report', () => {
             await givenAManualUnreadMark(REPORT_ID);
 
             Report.openReport({
-                hasCompletedGuidedSetupFlow: undefined,
                 conciergeChat: undefined,
                 reportID: REPORT_ID,
                 introSelected: undefined,
+                hasCompletedGuidedSetupFlow: undefined,
                 hasReportActions: true,
                 currentUserAccountID: 1,
                 hasOnceLoadedReportActions: true,
@@ -9786,10 +9786,10 @@ describe('actions/Report', () => {
             await givenAManualUnreadMark(REPORT_ID);
 
             Report.openReport({
-                hasCompletedGuidedSetupFlow: undefined,
                 conciergeChat: undefined,
                 reportID: REPORT_ID,
                 introSelected: undefined,
+                hasCompletedGuidedSetupFlow: undefined,
                 hasReportActions: true,
                 currentUserAccountID: 1,
             });
@@ -9812,10 +9812,10 @@ describe('actions/Report', () => {
 
         function openReportFor(reportID: string, shouldKeepManualUnreadMarker: boolean) {
             Report.openReport({
-                hasCompletedGuidedSetupFlow: undefined,
                 conciergeChat: undefined,
                 reportID,
                 introSelected: undefined,
+                hasCompletedGuidedSetupFlow: undefined,
                 hasReportActions: true,
                 currentUserAccountID: 1,
                 hasOnceLoadedReportActions: true,
@@ -9875,9 +9875,9 @@ describe('actions/Report', () => {
 
             // When creating a report without supplied owner details, the action must not consult a hidden fallback.
             Report.openReport({
-                hasCompletedGuidedSetupFlow: undefined,
                 reportID,
                 introSelected: undefined,
+                hasCompletedGuidedSetupFlow: undefined,
                 conciergeChat: undefined,
                 hasReportActions: false,
                 currentUserAccountID: 1,
@@ -9902,9 +9902,9 @@ describe('actions/Report', () => {
 
             // When creating a report with no supplied profile for that participant.
             Report.openReport({
-                hasCompletedGuidedSetupFlow: undefined,
                 reportID,
                 introSelected: undefined,
+                hasCompletedGuidedSetupFlow: undefined,
                 conciergeChat: undefined,
                 hasReportActions: false,
                 currentUserAccountID: 1,
@@ -9934,9 +9934,9 @@ describe('actions/Report', () => {
 
             // When a new report is opened offline, all optimistic state must be available immediately.
             Report.openReport({
-                hasCompletedGuidedSetupFlow: undefined,
                 reportID,
                 introSelected: undefined,
+                hasCompletedGuidedSetupFlow: undefined,
                 conciergeChat: undefined,
                 hasReportActions: false,
                 currentUserAccountID: owner.accountID,
@@ -9985,10 +9985,10 @@ describe('actions/Report', () => {
             const REPORT_ID = 'dm1';
 
             Report.openReport({
-                hasCompletedGuidedSetupFlow: undefined,
                 conciergeChat: undefined,
                 reportID: REPORT_ID,
                 introSelected: undefined,
+                hasCompletedGuidedSetupFlow: undefined,
                 hasReportActions: true,
                 personalDetails: undefined,
                 currentUserAccountID: 1,
@@ -10018,10 +10018,10 @@ describe('actions/Report', () => {
             };
 
             Report.openReport({
-                hasCompletedGuidedSetupFlow: undefined,
                 conciergeChat: undefined,
                 reportID: REPORT_ID,
                 introSelected: undefined,
+                hasCompletedGuidedSetupFlow: undefined,
                 hasReportActions: true,
                 currentUserAccountID: 1,
                 participants: ReportUtils.getOneOnOneChatParticipants(dmReport, optimisticPersonalDetails, 1),

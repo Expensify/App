@@ -841,7 +841,7 @@ describe('MoneyRequestReportPreview', () => {
                 expect(openReportSpy).toHaveBeenCalledWith(expect.objectContaining({reportID: mockIOUReport.reportID, hasCompletedGuidedSetupFlow: false}));
             });
 
-            it('passes no completion state when the onboarding NVP has no flag', async () => {
+            it('passes a completed guided setup when the onboarding NVP has no flag, so no duplicate onboarding tasks are sent', async () => {
                 // Given an onboarding NVP without the completion flag
                 const openReportSpy = jest.spyOn(ReportActions, 'openReport').mockImplementation(() => {});
                 jest.spyOn(ReportActionUtils, 'getIOUActionForReportID').mockReturnValue(undefined);
@@ -851,8 +851,8 @@ describe('MoneyRequestReportPreview', () => {
                 await renderAndPopulateCarousel();
                 await pressSecondTransaction();
 
-                // Then openReport gets the stored flag as-is, so a missing flag is not turned into a completed setup
-                expect(openReportSpy).toHaveBeenCalledWith(expect.objectContaining({reportID: mockIOUReport.reportID, hasCompletedGuidedSetupFlow: undefined}));
+                // Then openReport is told the setup is complete, the same as every other caller, so the guided setup is skipped
+                expect(openReportSpy).toHaveBeenCalledWith(expect.objectContaining({reportID: mockIOUReport.reportID, hasCompletedGuidedSetupFlow: true}));
             });
 
             it('creates a missing thread with a completed guided setup, so opening the expense adds no onboarding data', async () => {
@@ -867,6 +867,20 @@ describe('MoneyRequestReportPreview', () => {
 
                 // Then the thread is created with the completion state read at press time, so Concierge gets no duplicate onboarding tasks
                 expect(createThreadSpy).toHaveBeenCalledWith(expect.objectContaining({hasCompletedGuidedSetupFlow: true}));
+            });
+
+            it('creates a missing thread with the tour state, so a user who saw the tour gets the view tour task marked done', async () => {
+                // Given a user who viewed the tour but hasn't finished the guided setup, and an expense that has no thread yet
+                const createThreadSpy = jest.spyOn(ReportActions, 'createTransactionThreadReport').mockReturnValue(undefined);
+                jest.spyOn(ReportActionUtils, 'getIOUActionForReportID').mockImplementation(buildActionWithoutThread);
+                await setOnboarding({hasCompletedGuidedSetupFlow: false, selfTourViewed: true});
+
+                // When they press the expense
+                await renderAndPopulateCarousel();
+                await pressSecondTransaction();
+
+                // Then the thread is created with the tour state read at press time, instead of falling back to a module-level Onyx read
+                expect(createThreadSpy).toHaveBeenCalledWith(expect.objectContaining({isSelfTourViewed: true, hasCompletedGuidedSetupFlow: false}));
             });
 
             it('creates the thread with the guided setup state carried from the press when the press waits for the report actions to load', async () => {

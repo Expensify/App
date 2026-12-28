@@ -762,7 +762,7 @@ describe('MoneyRequestReportTransactionsNavigation', () => {
             expect(openReport).toHaveBeenCalledWith(expect.objectContaining({reportID: 'rPrev', hasCompletedGuidedSetupFlow: true}));
         });
 
-        it('passes no completion state when the onboarding NVP has no flag, so openReport treats the flow as not completed', () => {
+        it('passes a completed guided setup when the onboarding NVP has no flag, so no duplicate onboarding tasks are sent', () => {
             // Given an onboarding NVP without the completion flag
             mockState.onboarding = {};
             renderNavigation();
@@ -770,8 +770,8 @@ describe('MoneyRequestReportTransactionsNavigation', () => {
             // When they move to the next expense, whose parent report actions still need to be fetched
             press('next-button');
 
-            // Then openReport gets the stored flag as-is rather than a `true` that would skip the guided setup, so the guided setup is still sent
-            expect(openReport).toHaveBeenCalledWith(expect.objectContaining({reportID: 'rNext', hasCompletedGuidedSetupFlow: undefined}));
+            // Then openReport is told the setup is complete, the same as every other caller, so the guided setup is skipped
+            expect(openReport).toHaveBeenCalledWith(expect.objectContaining({reportID: 'rNext', hasCompletedGuidedSetupFlow: true}));
         });
 
         it('does not fetch the parent report while offline', () => {
