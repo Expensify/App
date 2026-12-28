@@ -1,0 +1,86 @@
+diff --git a/node_modules/react-native-web/dist/exports/Modal/ModalAnimation.js b/node_modules/react-native-web/dist/exports/Modal/ModalAnimation.js
+index ee7b0fe..d4c1b94 100644
+--- a/node_modules/react-native-web/dist/exports/Modal/ModalAnimation.js
++++ b/node_modules/react-native-web/dist/exports/Modal/ModalAnimation.js
+@@ -13,17 +13,17 @@ import stylesheet from "../StyleSheet/index.js";
+ */
+ const ANIMATION_DURATION = 250;
+ const prefersReducedMotionQuery = canUseDOM && typeof window.matchMedia === "function" ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
+-function getAnimationStyle(animationType, visible) {
++function getAnimationStyle(animationType, visible, zIndex) {
+ 	if (animationType === "slide") {
+ 		return visible ? animatedSlideInStyles : animatedSlideOutStyles;
+ 	}
+ 	if (animationType === "fade") {
+ 		return visible ? animatedFadeInStyles : animatedFadeOutStyles;
+ 	}
+-	return visible ? styles.container : styles.hidden;
++	return visible ? [styles.container, { zIndex }] : styles.hidden;
+ }
+ function ModalAnimation(props) {
+-	const { children, onDismiss, onShow, visible } = props;
++	const { children, onDismiss, onShow, visible, zIndex } = props;
+ 	const [isRendering, setIsRendering] = useState(false);
+ 	const wasVisible = useRef(false);
+ 	const wasRendering = useRef(false);
+@@ -61,7 +61,7 @@ function ModalAnimation(props) {
+ 		animationEndCallback
+ 	]);
+ 	return isRendering || visible ? createElement$1("div", {
+-		style: isRendering ? getAnimationStyle(animationType, visible) : styles.hidden,
++		style: isRendering ? getAnimationStyle(animationType, visible, zIndex) : styles.hidden,
+ 		onAnimationEnd: animationEndCallback,
+ 		children
+ 	}) : null;
+@@ -72,8 +72,7 @@ const styles = stylesheet.create({
+ 		top: 0,
+ 		right: 0,
+ 		bottom: 0,
+-		left: 0,
+-		zIndex: 9999
++		left: 0
+ 	},
+ 	animatedIn: {
+ 		animationDuration: `${ANIMATION_DURATION}ms`,
+diff --git a/node_modules/react-native-web/dist/exports/Modal/index.js b/node_modules/react-native-web/dist/exports/Modal/index.js
+index 7189804..58afeeb 100644
+--- a/node_modules/react-native-web/dist/exports/Modal/index.js
++++ b/node_modules/react-native-web/dist/exports/Modal/index.js
+@@ -3,7 +3,6 @@
+ import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
+ import ModalAnimation from "./ModalAnimation.js";
+ import ModalContent from "./ModalContent.js";
+-import ModalFocusTrap from "./ModalFocusTrap.js";
+ import ModalPortal from "./ModalPortal.js";
+ import { jsx } from "react/jsx-runtime";
+ 
+@@ -42,6 +41,7 @@ function addActiveModal(listener, showId) {
+ }
+ const Modal = (props) => {
+ 	const { animationType, children, onDismiss, onRequestClose, onShow, transparent, visible = true, ...rest } = props;
++	const zIndex = props.style?.zIndex ?? 9999;
+ 	const showId = useMemo(() => visible ? uniqueShowIdentifier++ : -1, [visible]);
+ 	const [isActive, setIsActive] = useState(false);
+ 	const onDismissCallback = useCallback(() => {
+@@ -63,15 +63,13 @@ const Modal = (props) => {
+ 		onDismiss: onDismissCallback,
+ 		onShow,
+ 		visible,
+-		children: /* @__PURE__ */ jsx(ModalFocusTrap, {
++		zIndex,
++		children: /* @__PURE__ */ jsx(ModalContent, {
++			...rest,
+ 			active: isActive,
+-			children: /* @__PURE__ */ jsx(ModalContent, {
+-				...rest,
+-				active: isActive,
+-				onRequestClose,
+-				transparent,
+-				children
+-			})
++			onRequestClose,
++			transparent,
++			children
+ 		})
+ 	}) });
+ };

@@ -19,6 +19,8 @@ import type {Report, Transaction} from '@src/types/onyx';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
+import type * as MockReanimatedModalModule from '../utils/mockReanimatedModal';
+
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 jest.mock('@libs/Navigation/Navigation', () => ({
@@ -26,7 +28,14 @@ jest.mock('@libs/Navigation/Navigation', () => ({
     getActiveRoute: jest.fn(() => ''),
     getActiveRouteWithoutParams: jest.fn(() => ''),
     isNavigationReady: jest.fn(() => Promise.resolve()),
+    isTopmostRouteModalScreen: jest.fn(() => false),
 }));
+
+// The menu runs its action after the modal hides, which the real modal never does in Jest
+jest.mock('@components/Modal/ReanimatedModal', () => {
+    const {default: MockReanimatedModal} = jest.requireActual<typeof MockReanimatedModalModule>('../utils/mockReanimatedModal');
+    return MockReanimatedModal;
+});
 
 jest.mock('@hooks/useResponsiveLayout', () => jest.fn());
 
@@ -62,7 +71,8 @@ jest.mock('@hooks/useThemeStyles', () =>
             new Proxy(
                 {},
                 {
-                    get: () => jest.fn(() => ({})),
+                    // borderTransparent is a real style so the separator tests can tell a hidden separator from a visible one
+                    get: (_target, key) => (key === 'borderTransparent' ? {borderColor: 'transparent'} : jest.fn(() => ({}))),
                 },
             ),
     ),
@@ -296,6 +306,36 @@ describe('RecentlyAddedSection', () => {
             expect(screen.getByText('Velocity Systems')).toBeOnTheScreen();
             expect(screen.getByText('Nitro Fuel Supply Co.')).toBeOnTheScreen();
             expect(screen.queryByTestId('recentlyAddedEmptyState')).not.toBeOnTheScreen();
+        });
+
+        it('hides the separators around a hovered row and brings them back on hover out', async () => {
+            // Given three rows, so the middle row has a separator above and below it
+            const row3: RecentlyAddedItem = {
+                transactionID: 't3',
+                reportID: 'thread3',
+                snapshotTransaction: buildTransaction('t3', 'thread3', 'Summit Office Goods', 12345, '2026-03-24'),
+            };
+            mockUseRecentlyAddedData.mockReturnValue({transactions: [ROW_1, ROW_2, row3], isAwaitingFirstResult: false});
+            renderRecentlyAddedSection();
+            await waitForBatchedUpdatesWithAct();
+            expect(screen.getByTestId('recentlyAddedRowSeparator-t1')).not.toHaveStyle({borderColor: 'transparent'});
+            expect(screen.getByTestId('recentlyAddedRowSeparator-t2')).not.toHaveStyle({borderColor: 'transparent'});
+
+            // When the pointer enters the middle row
+            fireEvent(screen.getByTestId('recentlyAddedRow-t2'), 'hoverIn');
+            await waitForBatchedUpdatesWithAct();
+
+            // Then both separators touching it disappear, so the rounded hover background doesn't sit between two lines
+            expect(screen.getByTestId('recentlyAddedRowSeparator-t1')).toHaveStyle({borderColor: 'transparent'});
+            expect(screen.getByTestId('recentlyAddedRowSeparator-t2')).toHaveStyle({borderColor: 'transparent'});
+
+            // When the pointer leaves the row
+            fireEvent(screen.getByTestId('recentlyAddedRow-t2'), 'hoverOut');
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the separators come back
+            expect(screen.getByTestId('recentlyAddedRowSeparator-t1')).not.toHaveStyle({borderColor: 'transparent'});
+            expect(screen.getByTestId('recentlyAddedRowSeparator-t2')).not.toHaveStyle({borderColor: 'transparent'});
         });
 
         it('hides a failed-scan placeholder amount and shows its failure status', async () => {

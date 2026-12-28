@@ -13562,6 +13562,8 @@ describe('OptionsListUtils', () => {
     });
     describe('getValidOptions() with recentAttendees', () => {
         const recentAttendees = Array.from({length: 8}, (_, index) => ({
+            reportID: '',
+            keyForList: `john${index}@example.com`,
             login: `john${index}@example.com`,
             text: `John ${index}`,
             accountID: 1000 + index,

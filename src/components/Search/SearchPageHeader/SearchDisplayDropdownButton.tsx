@@ -1,3 +1,4 @@
+import DisplaySettingsChangedIndicator from '@components/DisplaySettingsChangedIndicator';
 import Icon from '@components/Icon';
 import {PressableWithFeedback} from '@components/Pressable';
 import {ListFilterHeightContextProvider} from '@components/Search/FilterComponents/ListFilterHeightContext';
@@ -10,7 +11,6 @@ import type {SearchQueryJSON} from '@components/Search/types';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
-import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -43,7 +43,6 @@ function SearchDisplayDropdownButton({queryJSON, searchResults, onSort}: SearchD
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['Eye']);
     const theme = useTheme();
     const styles = useThemeStyles();
-    const StyleUtils = useStyleUtils();
     const {currentDefaultSearchQueryJSON} = useSearchQueryContext();
 
     if (queryJSON.type === CONST.SEARCH.DATA_TYPES.CHAT) {
@@ -86,22 +85,7 @@ function SearchDisplayDropdownButton({queryJSON, searchResults, onSort}: SearchD
                                 fill={theme.icon}
                                 size={iconSize}
                             />
-                            {changedDisplayOptionsCount > 0 && (
-                                <View
-                                    testID="SearchDisplayChangedIndicator"
-                                    style={[
-                                        styles.statusIndicator,
-                                        styles.searchDisplayIndicator,
-                                        isMediumScreenWidth && styles.searchDisplayIndicatorSmall,
-                                        !shouldUseNarrowLayout && StyleUtils.getBackgroundColorStyle(theme.buttonDefaultBG),
-                                    ]}
-                                >
-                                    <View
-                                        testID="SearchDisplayChangedIndicatorDot"
-                                        style={[styles.searchDisplayIndicatorDot, isMediumScreenWidth && styles.searchDisplayIndicatorDotSmall]}
-                                    />
-                                </View>
-                            )}
+                            {changedDisplayOptionsCount > 0 && <DisplaySettingsChangedIndicator isCompact={!shouldUseNarrowLayout} />}
                         </View>
                     </PressableWithFeedback>
                 )}

@@ -85,6 +85,13 @@ jest.mock('@pages/inbox/report/useReportActionsNewActionLiveTail', () => ({
     }),
 }));
 
+// --- useIsKeyboardOpenForOtherInput ---
+let mockIsKeyboardOpenForOtherInput = false;
+jest.mock('@pages/inbox/report/useIsKeyboardOpenForOtherInput', () => ({
+    __esModule: true,
+    default: () => mockIsKeyboardOpenForOtherInput,
+}));
+
 // --- useScrollToEndOnNewMessageReceived ---
 jest.mock('@hooks/useScrollToEndOnNewMessageReceived', () => ({
     __esModule: true,
@@ -152,7 +159,6 @@ const mockInvoiceType = CONST.REPORT.TYPE.INVOICE;
 jest.mock('@libs/ReportUtils', () => ({
     __esModule: true,
     isMoneyRequestReport: () => mockIsMoneyRequestReport,
-    isThread: (report?: Report) => !!(report?.parentReportID && report?.parentReportActionID),
     getReportLastVisibleActionCreated: () => mockLastVisibleActionCreated,
     isInvoiceReport: (report?: Report) => report?.type === mockInvoiceType,
 }));
@@ -253,6 +259,7 @@ describe('useReportActionsScrollBehavior', () => {
         mockIsActionBadgeAboveViewport = false;
         mockIsActionBadgeBelowViewport = false;
         mockShouldDisablePillTracking = undefined;
+        mockIsKeyboardOpenForOtherInput = false;
         mockHasMessages = undefined;
         mockIsTransactionThread = false;
         mockIsSentMoneyReportAction = false;
@@ -582,7 +589,32 @@ describe('useReportActionsScrollBehavior', () => {
                 result.current.onLoad();
             });
 
-            // The threshold must drop to 0 (not undefined) so FlashList keeps clearing its internal pending-autoscroll flag.
+            // The threshold drops to 0 rather than going away, so a list that sits at its very top still stays there
+            expect(result.current.maintainVisibleContentPosition?.autoscrollToBottomThreshold).toBe(0);
+        });
+
+        it('removes the threshold while the keyboard is open for an input other than the composer', async () => {
+            // Given a report that opened at its top and has released its mount autoscroll, so the threshold is 0
+            mockIsTransactionThread = true;
+            await setReportLoadingState({isLoadingInitialReportActions: false, hasOnceLoadedReportActions: true});
+            const {result, rerender} = await renderScroll();
+            act(() => {
+                result.current.onLoad();
+            });
+            expect(result.current.maintainVisibleContentPosition?.autoscrollToBottomThreshold).toBe(0);
+
+            // When the keyboard opens for an input in the list, like an expense's inline amount
+            mockIsKeyboardOpenForOtherInput = true;
+            rerender(buildParams());
+
+            // Then the list has no threshold, because scrolling back to the top would fight the keyboard moving the content up
+            expect(result.current.maintainVisibleContentPosition?.autoscrollToBottomThreshold).toBeUndefined();
+
+            // When the keyboard has closed
+            mockIsKeyboardOpenForOtherInput = false;
+            rerender(buildParams());
+
+            // Then the threshold is back, so the list stays at its top again
             expect(result.current.maintainVisibleContentPosition?.autoscrollToBottomThreshold).toBe(0);
         });
 

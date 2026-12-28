@@ -1,7 +1,10 @@
-import type React from 'react';
 import type {Freeze as FreezeComponent} from 'react-freeze';
 
-const Freeze: typeof FreezeComponent = (props) => props.children as React.JSX.Element;
+import React from 'react';
+
+function Freeze({children}: Parameters<typeof FreezeComponent>[0]) {
+    return React.createElement(React.Fragment, null, children);
+}
 
 export {
     // eslint-disable-next-line import/prefer-default-export
