@@ -5,8 +5,9 @@
 import useLocalize from '@hooks/useLocalize';
 
 import HttpsError from '@libs/Errors/HttpsError';
+import MissingStoragePermissionError from '@libs/Errors/MissingStoragePermissionError';
 import {getErrorMessage} from '@libs/ErrorUtils';
-import {showGeneralErrorAlert} from '@libs/fileDownload/FileUtils';
+import {showGeneralErrorAlert, showPermissionErrorAlert} from '@libs/fileDownload/FileUtils';
 import Log from '@libs/Log';
 import {getSkippedABAReportsMessages} from '@libs/PaymentUtils';
 import saveTextFile from '@libs/saveTextFile';
@@ -76,6 +77,10 @@ function PayViaABADownloadModal({abaFileRequest, getDownloadFailedMessage, close
                     .then(() => showFileSavedAlert(translate))
                     .catch((error: unknown) => {
                         Log.warn('[PayViaABADownloadModal] Failed to save the ABA file', {error: getErrorMessage(error)});
+                        if (error instanceof MissingStoragePermissionError) {
+                            showPermissionErrorAlert(translate);
+                            return;
+                        }
                         showGeneralErrorAlert(translate);
                     });
             }}
