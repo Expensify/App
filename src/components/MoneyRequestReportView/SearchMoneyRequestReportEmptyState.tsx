@@ -1,7 +1,6 @@
 import EmptyStateComponent from '@components/EmptyStateComponent';
 
 import useBlockDistanceRequest from '@hooks/useBlockDistanceRequest';
-import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import {useMemoizedLazyExpensifyIcons, useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
@@ -25,24 +24,19 @@ import type * as OnyxTypes from '@src/types/onyx';
 
 import type {LayoutChangeEvent} from 'react-native';
 
+import {accountIDSelector} from '@selectors/Session';
 import React, {useEffect} from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 const minModalHeight = 380;
 
 function SearchMoneyRequestReportEmptyState({report, policy, onLayout}: {report: OnyxTypes.Report; policy?: OnyxTypes.Policy; onLayout?: (event: LayoutChangeEvent) => void}) {
-    const {accountID} = useCurrentUserPersonalDetails();
-    const [userBillingGracePeriodEnds] = useOnyx(ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END);
-    const [ownerBillingGracePeriodEnd] = useOnyx(ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END);
-    const [amountOwed] = useOnyx(ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED);
     const [reportNameValuePairs] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${report.reportID}`);
     const {translate} = useLocalize();
     const styles = useThemeStyles();
     const illustrations = useMemoizedLazyIllustrations(['FolderWithPapersAndWatch']);
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['Location', 'Plus']);
-    const [lastDistanceExpenseType] = useOnyx(ONYXKEYS.NVP_LAST_DISTANCE_EXPENSE_TYPE);
-    const distanceExpenseType = getDistanceExpenseTypeForPolicy(policy, lastDistanceExpenseType);
-    const [draftTransactionIDs] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_DRAFT, {selector: validTransactionDraftIDsSelector});
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     const reportId = report.reportID;
     const isReportArchived = isArchivedReport(reportNameValuePairs);
@@ -53,6 +47,25 @@ function SearchMoneyRequestReportEmptyState({report, policy, onLayout}: {report:
         isDistanceRequest: true,
     });
     const isReportTeachersUnite = isTeachersUniteReport(report);
+
+    // Navigation has to wait until the add expense menu finishes closing, so this awaits menuHidden before it opens the
+    // restricted action page or lets the caller go on. Returns true when it opened that page.
+    const navigateToRestrictedActionIfNeeded = async (menuHidden?: Promise<void>) => {
+        const [session, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed] = await Onyx.multiGet([
+            ONYXKEYS.SESSION,
+            ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END,
+            ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END,
+            ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED,
+        ]);
+        const accountID = accountIDSelector(session) ?? CONST.DEFAULT_NUMBER_ID;
+        await menuHidden;
+        if (!policy || !shouldRestrictUserBillableActions(policy, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed, accountID)) {
+            return false;
+        }
+        Navigation.navigate(ROUTES.RESTRICTED_ACTION.getRoute(policy.id));
+        return true;
+    };
+
     const addExpenseDropdownOptions = [
         // Teachers Unite doesn't support reimbursement, so "Create expense" and "Track distance" are hidden for those reports.
         ...(isReportTeachersUnite
@@ -63,14 +76,15 @@ function SearchMoneyRequestReportEmptyState({report, policy, onLayout}: {report:
                       text: translate('iou.createExpense'),
                       sentryLabel: CONST.SENTRY_LABEL.REPORT.EMPTY_STATE.CREATE_EXPENSE,
                       icon: expensifyIcons.Plus,
-                      onSelected: () => {
+                      shouldPassMenuHidden: true,
+                      onSelected: async (menuHidden?: Promise<void>) => {
                           if (!reportId) {
                               return;
                           }
-                          if (policy && shouldRestrictUserBillableActions(policy, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed, accountID)) {
-                              Navigation.navigate(ROUTES.RESTRICTED_ACTION.getRoute(policy.id));
+                          if (await navigateToRestrictedActionIfNeeded(menuHidden)) {
                               return;
                           }
+                          const draftTransactionIDs = validTransactionDraftIDsSelector(await Onyx.get(ONYXKEYS.COLLECTION.TRANSACTION_DRAFT));
                           startMoneyRequest(CONST.IOU.TYPE.SUBMIT, reportId, draftTransactionIDs);
                       },
                   },
@@ -79,17 +93,20 @@ function SearchMoneyRequestReportEmptyState({report, policy, onLayout}: {report:
                       text: translate('iou.trackDistance'),
                       sentryLabel: CONST.SENTRY_LABEL.REPORT.EMPTY_STATE.TRACK_DISTANCE,
                       icon: expensifyIcons.Location,
-                      onSelected: () => {
+                      shouldPassMenuHidden: true,
+                      onSelected: async (menuHidden?: Promise<void>) => {
                           if (!reportId) {
                               return;
                           }
-                          if (policy && shouldRestrictUserBillableActions(policy, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed, accountID)) {
-                              Navigation.navigate(ROUTES.RESTRICTED_ACTION.getRoute(policy.id));
+                          if (await navigateToRestrictedActionIfNeeded(menuHidden)) {
                               return;
                           }
                           if (blockDistanceRequestIfNeeded()) {
                               return;
                           }
+                          const [draftTransactions, lastDistanceExpenseType] = await Onyx.multiGet([ONYXKEYS.COLLECTION.TRANSACTION_DRAFT, ONYXKEYS.NVP_LAST_DISTANCE_EXPENSE_TYPE]);
+                          const draftTransactionIDs = validTransactionDraftIDsSelector(draftTransactions);
+                          const distanceExpenseType = getDistanceExpenseTypeForPolicy(policy, lastDistanceExpenseType);
                           startDistanceRequest(CONST.IOU.TYPE.SUBMIT, reportId, draftTransactionIDs, distanceExpenseType);
                       },
                   },
@@ -99,9 +116,9 @@ function SearchMoneyRequestReportEmptyState({report, policy, onLayout}: {report:
             text: translate('iou.addExistingExpense'),
             sentryLabel: CONST.SENTRY_LABEL.REPORT.EMPTY_STATE.ADD_EXISTING_EXPENSE,
             icon: icons.ReceiptPlus,
-            onSelected: () => {
-                if (policy && shouldRestrictUserBillableActions(policy, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed, accountID)) {
-                    Navigation.navigate(ROUTES.RESTRICTED_ACTION.getRoute(policy.id));
+            shouldPassMenuHidden: true,
+            onSelected: async (menuHidden?: Promise<void>) => {
+                if (await navigateToRestrictedActionIfNeeded(menuHidden)) {
                     return;
                 }
                 openUnreportedExpense(reportId);

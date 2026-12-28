@@ -13,6 +13,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {AnchorPosition} from '@src/styles';
 import type {Report} from '@src/types/onyx';
 import type AnchorAlignment from '@src/types/utils/AnchorAlignment';
+import type {WebElement} from '@src/types/utils/PlatformTypes';
 
 import type {ComponentRef, RefObject} from 'react';
 import type {View} from 'react-native';
@@ -22,7 +23,7 @@ import {hasSeenTourSelector} from '@selectors/Onboarding';
 import React, {useEffect, useState} from 'react';
 
 import type {PaymentMethod} from './KYCWall/types';
-import type BaseModalProps from './Modal/types';
+import type PopoverProps from './Popover/types';
 
 import PopoverMenu from './PopoverMenu';
 
@@ -40,7 +41,7 @@ type AddPaymentMethodMenuProps = {
     anchorAlignment?: AnchorAlignment;
 
     /** Popover anchor ref */
-    anchorRef: RefObject<ComponentRef<typeof View> | HTMLDivElement | null>;
+    anchorRef: RefObject<ComponentRef<typeof View> | WebElement<HTMLDivElement> | null>;
 
     shouldShowPersonalBankAccountOption?: boolean;
 };
@@ -60,7 +61,7 @@ function AddPaymentMethodMenu({
 }: AddPaymentMethodMenuProps) {
     const icons = useMemoizedLazyExpensifyIcons(['Building', 'Bank']);
     const {translate} = useLocalize();
-    const [restoreFocusType, setRestoreFocusType] = useState<BaseModalProps['restoreFocusType']>();
+    const [restoreFocusType, setRestoreFocusType] = useState<PopoverProps['restoreFocusType']>();
     const [session] = useOnyx(ONYXKEYS.SESSION);
     const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
     const [isSelfTourViewed = false] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {selector: hasSeenTourSelector});

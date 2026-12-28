@@ -26,6 +26,7 @@ import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 import type {Route} from '@src/ROUTES';
+import type {PressEvent, WebElement} from '@src/types/utils/PlatformTypes';
 import type {WithSentryLabelWhenPressable} from '@src/types/utils/SentryLabel';
 import type WithTestID from '@src/types/utils/TestID';
 
@@ -40,7 +41,7 @@ type MenuItemRootProps = PropsWithChildren &
     WithTestID &
     ForwardedFSClassProps & {
         /** Function to fire when the row is pressed */
-        onPress?: (event: GestureResponderEvent | KeyboardEvent) => void | Promise<void>;
+        onPress?: (event: PressEvent) => void | Promise<void>;
 
         /** Renders the row as a link to this route on web, so it can be opened in a new tab */
         linkRoute?: Route;
@@ -145,7 +146,7 @@ function MenuItemRoot({
 
     useRemoveNonInteractiveClickHandler(pressableRef, isInteractive);
 
-    const onPressAction = (event: GestureResponderEvent | KeyboardEvent | undefined) => {
+    const onPressAction = (event: PressEvent | undefined) => {
         if (isDisabled || !isInteractive) {
             return;
         }
@@ -236,7 +237,7 @@ function MenuItemRoot({
                                 ] as StyleProp<ViewStyle>
                             }
                             disabled={isDisabled}
-                            ref={mergeRefs<HTMLDivElement | ComponentRef<typeof View> | ComponentRef<typeof Text> | undefined>(pressableRef, ref)}
+                            ref={mergeRefs<WebElement<HTMLDivElement> | ComponentRef<typeof View> | ComponentRef<typeof Text> | undefined>(pressableRef, ref)}
                             role={isInteractive ? rowRole : undefined}
                             onFocus={onFocus}
                             onBlur={onBlur}

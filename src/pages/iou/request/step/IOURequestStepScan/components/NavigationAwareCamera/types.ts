@@ -7,7 +7,7 @@ type WebcamScreenshotProps = 'forceScreenshotSourceSize' | 'imageSmoothing' | 's
 
 type NavigationAwareCameraProps = Omit<WebcamProps, WebcamScreenshotProps> &
     Partial<Pick<WebcamProps, WebcamScreenshotProps>> & {
-        ref?: ForwardedRef<Webcam | CameraRef>;
+        ref?: ForwardedRef<Webcam>;
     };
 
 type NavigationAwareCameraNativeProps = Omit<CameraViewProps, 'isActive' | 'ref'> & {

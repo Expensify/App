@@ -13,8 +13,7 @@ import {callIfAuthenticated} from '@userActions/Session';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
-
-import type {GestureResponderEvent} from 'react-native';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
 import {authTokenTypeSelector} from '@selectors/Session';
 import React, {useEffect} from 'react';
@@ -35,7 +34,7 @@ type TaxValuePickerProps = {
     /** Callback to call when the input changes. */
     onInputChange?: (value: string | undefined) => void;
 
-    onPress?: (event: GestureResponderEvent | KeyboardEvent) => void;
+    onPress?: (event: PressEvent) => void;
 };
 
 function TaxValuePicker({policyID, value, errorText, rightLabel, onInputChange, onPress}: TaxValuePickerProps) {
@@ -50,7 +49,7 @@ function TaxValuePicker({policyID, value, errorText, rightLabel, onInputChange, 
         onInputChange?.(value);
     }, [previousValue, value, onInputChange]);
 
-    const handlePress = (event: GestureResponderEvent | KeyboardEvent) => {
+    const handlePress = (event: PressEvent) => {
         onPress?.(event);
         Navigation.navigate(ROUTES.WORKSPACE_TAX_CREATE_VALUE.getRoute(policyID));
     };

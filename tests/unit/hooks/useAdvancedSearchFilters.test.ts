@@ -172,6 +172,52 @@ describe('useAdvancedSearchFilters', () => {
     });
 
     describe('category filter visibility', () => {
+        it('hides category filter when the user has no workspaces', async () => {
+            // Given an account with no policies in Onyx
+            await waitForBatchedUpdates();
+
+            // When the advanced expense filters are built
+            const {result} = renderHook(() => useAdvancedSearchFilters(undefined), {wrapper});
+            await waitForBatchedUpdates();
+
+            // Then Category is not offered without a workspace
+            expect(result.current.flat()).not.toContain(CONST.SEARCH.SYNTAX_FILTER_KEYS.CATEGORY);
+        });
+
+        it.each<{name: string; overrides: Partial<Policy>}>([
+            {name: 'personal', overrides: {type: CONST.POLICY.TYPE.PERSONAL}},
+            {name: 'pending join', overrides: {isJoinRequestPending: true}},
+            {name: 'pending delete', overrides: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}},
+        ])('hides category filter when the only workspace is $name', async ({overrides}) => {
+            // Given an account whose only policy is not an accessible group workspace
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}1`, buildPolicy(1, overrides));
+            await waitForBatchedUpdates();
+
+            // When the advanced expense filters are built after the policy has loaded
+            const {result} = renderHook(() => useAdvancedSearchFilters(undefined), {wrapper});
+            await waitForBatchedUpdates();
+
+            // Then the inaccessible workspace does not expose Category
+            expect(result.current.flat()).not.toContain(CONST.SEARCH.SYNTAX_FILTER_KEYS.CATEGORY);
+        });
+
+        it.each<{name: string; overrides: Partial<Policy>}>([
+            {name: 'enabled categories without a loaded catalog', overrides: {areCategoriesEnabled: true}},
+            {name: 'an archived workspace', overrides: {archivedDate: '2026-01-01'}},
+            {name: 'a Submit workspace', overrides: {type: CONST.POLICY.TYPE.SUBMIT}},
+        ])('shows category filter for $name', async ({overrides}) => {
+            // Given a group workspace, even if its categories are unavailable or historical
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}1`, buildPolicy(1, overrides));
+            await waitForBatchedUpdates();
+
+            // When the advanced expense filters are built
+            const {result} = renderHook(() => useAdvancedSearchFilters(undefined), {wrapper});
+            await waitForBatchedUpdates();
+
+            // Then Category remains available, including the No category option
+            expect(result.current.flat()).toContain(CONST.SEARCH.SYNTAX_FILTER_KEYS.CATEGORY);
+        });
+
         it('shows category filter when no categories are configured', async () => {
             const policy = buildPolicy(1, {areCategoriesEnabled: false});
             await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}1`, policy);
@@ -719,6 +765,18 @@ describe('useAdvancedSearchFilters', () => {
     });
 
     describe('section order', () => {
+        it('shows invoice filters for bills', async () => {
+            // Given bills use the invoice filter set
+            const {result: invoiceFilters} = renderHook(() => useAdvancedSearchFilters(CONST.SEARCH.DATA_TYPES.INVOICE), {wrapper});
+            const {result: billFilters} = renderHook(() => useAdvancedSearchFilters(CONST.SEARCH.DATA_TYPES.BILL), {wrapper});
+
+            // When the invoice and bill filters are listed
+            // Then bills show the same filters as invoices
+            await waitFor(() => {
+                expect(billFilters.current).toEqual(invoiceFilters.current);
+            });
+        });
+
         it('groups expense filters into sections and keeps Keyword with the core filters', async () => {
             // Given no cards, so the card transactions section has nothing to show
             // When the expense filters are listed

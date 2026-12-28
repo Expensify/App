@@ -53,7 +53,7 @@ function setMoneyRequestOdometerImage(transaction: OnyxEntry<Transaction>, image
         typeof file === 'string'
             ? file
             : {
-                  uri: file.uri ?? (typeof URL !== 'undefined' ? URL.createObjectURL(file as Blob) : undefined),
+                  uri: file.uri ?? (typeof URL !== 'undefined' && file instanceof Blob ? URL.createObjectURL(file) : undefined),
                   name: file.name,
                   type: file.type,
                   size: file.size,

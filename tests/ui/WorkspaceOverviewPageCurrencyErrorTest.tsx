@@ -129,10 +129,12 @@ describe('WorkspaceOverviewPage currency error', () => {
         renderPage();
         await waitForBatchedUpdatesWithAct();
 
-        // When the composed name row is pressed.
-        fireEvent.press(screen.getByRole('button', {name: `Workspace name, ${name}`}), {nativeEvent: {}});
+        // When the composed name row is pressed. It is a link, so the press also prevents the browser's own navigation.
+        const nameRow = screen.getByRole('link', {name: `Workspace name, ${name}`});
+        fireEvent.press(nameRow, {nativeEvent: {}, preventDefault: jest.fn()});
 
-        // Then the name retains heading semantics and the original rename destination.
+        // Then the name retains heading semantics and the original rename destination, which the row also links to so it opens in a new tab.
+        expect(nameRow.props.href).toBe(`/${ROUTES.WORKSPACE_OVERVIEW_NAME.getRoute(POLICY_ID)}`);
         expect(screen.getByText(name)).toHaveProp('accessibilityRole', CONST.ROLE.HEADER);
         expect(screen.getByText(name)).toHaveProp('numberOfLines', 0);
         expect(navigate).toHaveBeenCalledWith(ROUTES.WORKSPACE_OVERVIEW_NAME.getRoute(POLICY_ID));

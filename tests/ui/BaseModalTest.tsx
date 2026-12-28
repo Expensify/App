@@ -4,6 +4,8 @@ import BaseModal from '@components/Modal/BaseModal';
 import ModalContext from '@components/Modal/ModalContext';
 import * as ReanimatedModalModule from '@components/Modal/ReanimatedModal';
 import type ReanimatedModalProps from '@components/Modal/ReanimatedModal/types';
+import type PressableProps from '@components/Pressable/GenericPressable/types';
+import * as PressableWithoutFeedbackModule from '@components/Pressable/PressableWithoutFeedback';
 import * as RHPResizeHandleModule from '@components/RHPResizeHandle';
 
 import * as useResizableSingleRHPModule from '@hooks/useResizableSingleRHP';
@@ -11,16 +13,24 @@ import * as useResponsiveLayoutModule from '@hooks/useResponsiveLayout';
 import * as useSingleRHPWidthModule from '@hooks/useSingleRHPWidth';
 
 import ComposerFocusManager from '@libs/ComposerFocusManager';
+import * as HadTabNavigation from '@libs/hadTabNavigation';
 import * as isInLandscapeModeModule from '@libs/isInLandscapeMode';
+import Navigation from '@libs/Navigation/Navigation';
+import * as SuppressFocusRingModule from '@libs/suppressFocusRing';
 
 import * as ModalActions from '@userActions/Modal';
 
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
 
 import React from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
+import getOnyxValue from '../utils/getOnyxValue';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
+
+jest.mock('@libs/suppressFocusRing', () => jest.requireActual<typeof SuppressFocusRingModule>('../../src/libs/suppressFocusRing/index.web.ts'));
 
 function stubReanimatedModal(renderModal: (props: ReanimatedModalProps) => React.ReactNode = () => null) {
     const modalProps: ReanimatedModalProps[] = [];
@@ -69,6 +79,50 @@ describe('BaseModal', () => {
         }
         // dismiss button never mounted -> ref.current is null -> the getter resolves to false (no crash)
         expect(initialFocus()).toBe(false);
+    });
+
+    it.each([false, true])('suppresses only non-Tab initial focus when Tab navigation=%s', (hadTabNavigation) => {
+        // Given a narrow bottom-docked sheet whose Dismiss ref points at a real web control
+        const dismissButton = document.createElement('div');
+        dismissButton.tabIndex = 0;
+        document.body.appendChild(dismissButton);
+        function MockDismissButton({ref}: PressableProps) {
+            React.useImperativeHandle(ref, () => dismissButton);
+            return <View />;
+        }
+        jest.spyOn(PressableWithoutFeedbackModule, 'default').mockImplementation(MockDismissButton);
+        jest.spyOn(HadTabNavigation, 'default').mockReturnValue(hadTabNavigation);
+        const useResponsiveLayout = useResponsiveLayoutModule.default;
+        jest.spyOn(useResponsiveLayoutModule, 'default').mockImplementation(() => ({...useResponsiveLayout(), isSmallScreenWidth: true}));
+        const modalProps = stubReanimatedModal((props) => props.children);
+        const onClose = jest.fn();
+        const renderModal = (isVisible: boolean) => (
+            <BaseModal
+                isVisible={isVisible}
+                type={CONST.MODAL.MODAL_TYPE.BOTTOM_DOCKED}
+                onClose={onClose}
+            >
+                {null}
+            </BaseModal>
+        );
+        render(renderModal(true));
+        const getInitialFocus = () => {
+            const initialFocus = modalProps.at(-1)?.initialFocus;
+            if (typeof initialFocus !== 'function') {
+                throw new Error('Expected a bottom-docked initial-focus getter');
+            }
+            return initialFocus();
+        };
+
+        // When focus-trap evaluates the getter repeatedly before applying initial focus
+        expect(getInitialFocus()).toBe(dismissButton);
+        expect(getInitialFocus()).toBe(dismissButton);
+        dismissButton.focus();
+
+        // Then Dismiss stays first, without hiding a keyboard user's indicator
+        expect(SuppressFocusRingModule.isFocusRingSuppressed(dismissButton)).toBe(!hadTabNavigation);
+
+        dismissButton.remove();
     });
 
     it.each([
@@ -374,5 +428,42 @@ describe('BaseModal', () => {
 
         // Then onModalHide is not called, otherwise owners would release state they never acquired
         expect(onModalHide).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ['closes', false],
+        ['is unmounted while still visible', true],
+    ])('reports only the RHP as visible when the last modal over a focused RHP %s', async (_description, shouldUnmountWhileVisible) => {
+        // Given a popover shown over a focused RHP screen
+        await Onyx.clear();
+        jest.spyOn(Navigation, 'isTopmostRouteModalScreen').mockReturnValue(true);
+        const modalProps = stubReanimatedModal();
+        const onClose = jest.fn();
+        const renderModal = (isVisible: boolean) => (
+            <BaseModal
+                isVisible={isVisible}
+                type={CONST.MODAL.MODAL_TYPE.POPOVER}
+                onClose={onClose}
+            >
+                {null}
+            </BaseModal>
+        );
+        ModalActions.setModalScreenVisibility(true);
+        const {rerender, unmount} = render(renderModal(true));
+        modalProps.at(-1)?.onModalShow?.();
+        await waitForBatchedUpdates();
+        expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_MODAL)).toEqual(expect.objectContaining({isVisible: true, isModalComponentVisible: true}));
+
+        // When the popover goes away and the RHP screen stays focused
+        if (shouldUnmountWhileVisible) {
+            unmount();
+        } else {
+            rerender(renderModal(false));
+            modalProps.at(-1)?.onModalHide?.();
+        }
+        await waitForBatchedUpdates();
+
+        // Then the RHP still counts as a visible modal, but no modal component does, otherwise background tabs would never freeze again
+        expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_MODAL)).toEqual(expect.objectContaining({isVisible: true, isModalComponentVisible: false}));
     });
 });

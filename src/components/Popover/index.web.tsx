@@ -28,8 +28,6 @@ function Popover(props: PopoverProps) {
     const {
         isVisible,
         onClose,
-        fullscreen,
-        onLayout,
         animationOutTiming,
         animationInTiming = CONST.MENU_ANIMATION_DURATION,
         disableAnimation = true,
@@ -113,33 +111,11 @@ function Popover(props: PopoverProps) {
         onClose?.();
     };
 
-    if (!fullscreen && !shouldUseNarrowLayout) {
-        return createPortal(
-            <Modal
-                {...props}
-                onClose={onCloseWithPopoverContext}
-                type={CONST.MODAL.MODAL_TYPE.POPOVER}
-                popoverAnchorPosition={anchorPosition}
-                animationInTiming={disableAnimation ? DISABLED_ANIMATION_DURATION : animationInTiming}
-                animationOutTiming={disableAnimation ? DISABLED_ANIMATION_DURATION : animationOutTiming}
-                onLayout={onLayout}
-                animationIn={animationIn}
-                animationOut={animationOut}
-                enableEdgeToEdgeBottomSafeAreaPadding={enableEdgeToEdgeBottomSafeAreaPadding}
-                // The anchor is the launcher fallback for triggers that blur themselves before opening.
-                launcherRef={props.anchorRef}
-            />,
-            document.body,
-        );
-    }
-
     if (withoutOverlay && !shouldUseNarrowLayout) {
         return createPortal(
             <PopoverWithoutOverlay
                 {...props}
                 withoutOverlayRef={withoutOverlayRef}
-                animationIn={animationIn}
-                animationOut={animationOut}
             />,
             document.body,
         );
@@ -152,10 +128,8 @@ function Popover(props: PopoverProps) {
             shouldHandleNavigationBack={props.shouldHandleNavigationBack}
             type={isSmallScreenWidth ? CONST.MODAL.MODAL_TYPE.BOTTOM_DOCKED : CONST.MODAL.MODAL_TYPE.POPOVER}
             popoverAnchorPosition={isSmallScreenWidth ? undefined : anchorPosition}
-            fullscreen={shouldUseNarrowLayout ? true : fullscreen}
             animationInTiming={disableAnimation && !shouldUseNarrowLayout ? DISABLED_ANIMATION_DURATION : animationInTiming}
             animationOutTiming={disableAnimation && !shouldUseNarrowLayout ? DISABLED_ANIMATION_DURATION : animationOutTiming}
-            onLayout={onLayout}
             animationIn={animationIn}
             animationOut={animationOut}
             enableEdgeToEdgeBottomSafeAreaPadding={enableEdgeToEdgeBottomSafeAreaPadding}
