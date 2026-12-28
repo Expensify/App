@@ -137,11 +137,12 @@ import type {TransactionChanges} from '@src/types/onyx/Transaction';
 import type Nullable from '@src/types/utils/Nullable';
 
 import type {NullishDeep, OnyxCollection, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
-import type {ValueOf} from 'type-fest';
+import type {TupleToUnion, ValueOf} from 'type-fest';
 
 import {isCardStatementReportSelector} from '@selectors/ReportNameValuePairs';
 import {SafeString} from 'expensify-common';
 import isEmpty from 'lodash/isEmpty';
+import pick from 'lodash/pick';
 import Onyx from 'react-native-onyx';
 
 import type {RejectMoneyRequestData} from './IOU/RejectMoneyRequest';
@@ -2913,11 +2914,12 @@ function queueBulkDeleteExpenses(jsonQuery: string, excludedTransactionIDList: s
     write(WRITE_COMMANDS.QUEUE_BULK_DELETE_EXPENSES, {jsonQuery, bulkActionID, excludedTransactionIDList: excludedTransactionIDList.join(',')}, onyxData);
 }
 
-/** The fields an edit of every expense matching a Select all search can set */
-type BulkEditExpensesChanges = Pick<TransactionChanges, 'merchant' | 'comment' | 'category' | 'reimbursable' | 'billable'>;
+/** The changes one request can make to several expenses */
+type BulkEditExpensesChanges = Pick<TransactionChanges, TupleToUnion<typeof CONST.BULK_ACTION.EDIT_EXPENSES_FIELDS>>;
 
-function getBulkEditChangesParam({merchant, comment, category, reimbursable, billable}: BulkEditExpensesChanges) {
-    return JSON.stringify({merchant, comment: comment === undefined ? undefined : getParsedComment(comment), category, reimbursable, billable});
+function getBulkEditChangesParam(changes: BulkEditExpensesChanges) {
+    const comment = changes.comment === undefined ? undefined : getParsedComment(changes.comment);
+    return JSON.stringify({...pick(changes, CONST.BULK_ACTION.EDIT_EXPENSES_FIELDS), comment});
 }
 
 /** Queues an edit of the given fields on every expense matching a Select all search that the user can edit. */

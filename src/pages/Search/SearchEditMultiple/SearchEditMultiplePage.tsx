@@ -48,7 +48,7 @@ const SELECT_ALL_FIELDS = [
     CONST.EDIT_REQUEST_FIELD.BILLABLE,
 ];
 
-const BULK_EDIT_CHANGES = new Set<string>(['merchant', 'comment', 'category', 'reimbursable', 'billable'] satisfies Array<keyof TransactionChanges>);
+const BULK_EDIT_FIELDS = new Set<string>(CONST.BULK_ACTION.EDIT_EXPENSES_FIELDS);
 
 function SearchEditMultiplePage() {
     const {translate} = useLocalize();
@@ -194,7 +194,7 @@ function SearchEditMultiplePage() {
         }
 
         // The job can't set the other fields or record who acted for the owner, so those edits go one by one.
-        const canQueueBulkEdit = selectedTransactionIDs.length > 1 && !getIsOffline() && !delegateAccountID && Object.keys(changes).every((field) => BULK_EDIT_CHANGES.has(field));
+        const canQueueBulkEdit = selectedTransactionIDs.length > 1 && !getIsOffline() && !delegateAccountID && Object.keys(changes).every((field) => BULK_EDIT_FIELDS.has(field));
         if (canQueueBulkEdit) {
             queueBulkEditSelectedExpenses(selectedTransactionIDs, changes);
             clearSelectionAndDismiss();
