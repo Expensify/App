@@ -6,7 +6,6 @@
 import isTextInputRef from '@components/TextInput/BaseTextInput/isTextInputRef';
 import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 
-import useInlineEditDiscardPrompt from '@hooks/useInlineEditDiscardPrompt';
 import useMirroredInputValue from '@hooks/useMirroredInputValue';
 
 import {convertToFrontendAmountAsString} from '@libs/CurrencyUtils';
@@ -15,6 +14,8 @@ import {getBackendAmountFromInput} from '@libs/MoneyRequestUtils';
 import type {RefObject} from 'react';
 
 import {useRef, useState} from 'react';
+
+import useInlineEditDiscardPrompt from './useInlineEditDiscardPrompt';
 
 type UseSavedAmountInputParams = {
     /** Saved amount, signed and in the smallest currency unit */
