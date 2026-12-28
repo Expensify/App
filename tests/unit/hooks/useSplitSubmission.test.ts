@@ -155,6 +155,35 @@ describe('useSplitSubmission', () => {
             );
         });
 
+        it("splits from global create with the draft of the selected workspace, not of the route report's workspace", async () => {
+            // Given two workspace drafts, and a split from global create whose selected workspace chat differs from the route report
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_DRAFTS}selected-policy`, {id: 'selected-policy', name: 'Selected workspace'});
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_DRAFTS}route-policy`, {id: 'route-policy', name: 'Route workspace'});
+            const params = {
+                ...buildSplitParams({isFromGlobalCreate: true}),
+                report: {...buildChatReport(), policyID: 'route-policy'},
+                selectedParticipants: [{accountID: 0, reportID: 'selected-workspace-chat', policyID: 'selected-policy', isPolicyExpenseChat: true, selected: true}],
+            };
+
+            // When it is submitted
+            await submit(params, true);
+
+            // Then the split uses the draft of the selected workspace, because the split lands in that workspace's chat
+            expect(mockSplitBillAndOpenReportAction).toHaveBeenCalledWith(expect.objectContaining({policyDraft: expect.objectContaining({id: 'selected-policy'})}));
+        });
+
+        it("splits in an existing chat with the draft of the chat's workspace when the participant has no workspace", async () => {
+            // Given a workspace draft, and a split started from that workspace's chat with a participant that has no workspace
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_DRAFTS}route-policy`, {id: 'route-policy', name: 'Route workspace'});
+            const params = {...buildSplitParams(), report: {...buildChatReport(), policyID: 'route-policy'}};
+
+            // When it is submitted
+            await submit(params, true);
+
+            // Then the split uses the draft of the chat's workspace
+            expect(mockSplitBillAction).toHaveBeenCalledWith(expect.objectContaining({policyDraft: expect.objectContaining({id: 'route-policy'})}));
+        });
+
         it('dismisses to the existing chat when one already resolves, leaving the optimistic ID undefined', async () => {
             // Given a split from global create to a group that already has a chat
             mockResolveOptimisticSplitChatReportID.mockReturnValue({optimisticSplitChatReportID: undefined, chatReportID: 'existing-group-chat'});
