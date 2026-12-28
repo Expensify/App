@@ -123,6 +123,7 @@ function getSecondaryActions(report: Report, reportPolicy: Policy = policy, viol
         originalTransaction: undefined,
         violations,
         bankAccountList: {},
+        isWaitingOnBankAccount: false,
         policy: reportPolicy,
         reportActions: [createIOUAction(report)],
         policies: {[`${ONYXKEYS.COLLECTION.POLICY}${reportPolicy.id}`]: reportPolicy},
@@ -231,7 +232,7 @@ describe('Bill Pay', () => {
         // When the header, the settlement check and an older report preview look for Pay
         // Then the header and the settlement check offer Pay, but the preview doesn't, because only BillPaymentButton pays a bill
         expect(getPrimaryAction(approvedBill)).toBe(CONST.REPORT.PRIMARY_ACTIONS.PAY);
-        expect(canIOUBePaid(approvedBill, undefined, policy, {}, email, accountID, transactions, false, false)).toBe(true);
+        expect(canIOUBePaid(approvedBill, undefined, policy, {}, email, accountID, transactions, false, false, false)).toBe(true);
         expect(
             getReportPreviewAction({
                 isReportArchived: false,
@@ -241,6 +242,7 @@ describe('Bill Pay', () => {
                 policy,
                 transactions,
                 bankAccountList: {},
+                isWaitingOnBankAccount: false,
                 reportMetadata: undefined,
                 ownerLogin: email,
                 rules: undefined,
@@ -283,14 +285,14 @@ describe('Bill Pay', () => {
         // When it moves through approval and payment
         // Then the payer can pay it only after final approval, and not after it's paid or while a payment waits for a bank account. It also
         // can't pay a bill with nothing reimbursable on it, because the payment sends only the reimbursable total
-        expect(canPayBill(bill, policy, email)).toBe(false);
-        expect(canPayBill(approvedBill, policy, email)).toBe(true);
-        expect(canPayBill({...approvedBill, statusNum: CONST.REPORT.STATUS_NUM.CLOSED}, policy, email)).toBe(true);
-        expect(canPayBill({...approvedBill, statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED}, policy, email)).toBe(false);
-        expect(canPayBill({...approvedBill, isWaitingOnBankAccount: true}, policy, email)).toBe(false);
-        expect(canPayBill({...approvedBill, total: 0}, policy, email)).toBe(false);
-        expect(canPayBill({...approvedBill, reimbursableTotal: 0}, policy, email)).toBe(false);
-        expect(canPayBill(approvedExpenseReport, policy, email)).toBe(false);
+        expect(canPayBill(bill, policy, email, false)).toBe(false);
+        expect(canPayBill(approvedBill, policy, email, false)).toBe(true);
+        expect(canPayBill({...approvedBill, statusNum: CONST.REPORT.STATUS_NUM.CLOSED}, policy, email, false)).toBe(true);
+        expect(canPayBill({...approvedBill, statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED}, policy, email, false)).toBe(false);
+        expect(canPayBill(approvedBill, policy, email, true)).toBe(false);
+        expect(canPayBill({...approvedBill, total: 0}, policy, email, false)).toBe(false);
+        expect(canPayBill({...approvedBill, reimbursableTotal: 0}, policy, email, false)).toBe(false);
+        expect(canPayBill(approvedExpenseReport, policy, email, false)).toBe(false);
     });
 
     it('lets the payer pay a bill again after its payment is canceled on a policy with approvals turned off', () => {
@@ -299,8 +301,8 @@ describe('Bill Pay', () => {
 
         // When the payer checks whether they can pay it
         // Then they can when approvals are turned off, but not when the policy requires approval
-        expect(canPayBill(canceledBill, {...policy, approvalMode: CONST.POLICY.APPROVAL_MODE.OPTIONAL}, email)).toBe(true);
-        expect(canPayBill(canceledBill, policy, email)).toBe(false);
+        expect(canPayBill(canceledBill, {...policy, approvalMode: CONST.POLICY.APPROVAL_MODE.OPTIONAL}, email, false)).toBe(true);
+        expect(canPayBill(canceledBill, policy, email, false)).toBe(false);
     });
 
     it('lets the payer pay a submitted bill and hides Approve when approvals are turned off on the policy', () => {
@@ -328,16 +330,17 @@ describe('Bill Pay', () => {
             policy: optionalApprovalPolicy,
             transactions,
             bankAccountList: {},
+            isWaitingOnBankAccount: false,
             reportMetadata: undefined,
             ownerLogin: email,
             rules: undefined,
         });
 
         // Then the payer can pay the submitted bill directly, while open bills and members without payment permissions cannot pay
-        expect(canPayBill(bill, optionalApprovalPolicy, email)).toBe(true);
-        expect(canIOUBePaid(bill, undefined, optionalApprovalPolicy, {}, email, accountID, transactions, false, false)).toBe(true);
-        expect(canPayBill(openBill, optionalApprovalPolicy, email)).toBe(false);
-        expect(canPayBill(bill, nonPayerManagerPolicy, email)).toBe(false);
+        expect(canPayBill(bill, optionalApprovalPolicy, email, false)).toBe(true);
+        expect(canIOUBePaid(bill, undefined, optionalApprovalPolicy, {}, email, accountID, transactions, false, false, false)).toBe(true);
+        expect(canPayBill(openBill, optionalApprovalPolicy, email, false)).toBe(false);
+        expect(canPayBill(bill, nonPayerManagerPolicy, email, false)).toBe(false);
 
         // And Approve is hidden everywhere while Pay is the primary action for the payer
         expect(canApproveBill(bill, optionalApprovalPolicy, undefined, accountID, transactions)).toBe(false);
@@ -374,14 +377,15 @@ describe('Bill Pay', () => {
                 policy: approvalPolicy,
                 transactions,
                 bankAccountList: {},
+                isWaitingOnBankAccount: false,
                 reportMetadata: undefined,
                 ownerLogin: email,
                 rules: undefined,
             });
 
             // Then the bill awaits approval and cannot be paid yet
-            expect(canPayBill(bill, approvalPolicy, email)).toBe(false);
-            expect(canIOUBePaid(bill, undefined, approvalPolicy, {}, email, accountID, transactions, false, false)).toBe(false);
+            expect(canPayBill(bill, approvalPolicy, email, false)).toBe(false);
+            expect(canIOUBePaid(bill, undefined, approvalPolicy, {}, email, accountID, transactions, false, false, false)).toBe(false);
             expect(canApproveBill(bill, approvalPolicy, undefined, accountID, transactions)).toBe(true);
             expect(getPrimaryAction(bill, approvalPolicy)).toBe(CONST.REPORT.PRIMARY_ACTIONS.APPROVE);
             expect(getSecondaryActions(bill, approvalPolicy, violations)).not.toContain(CONST.REPORT.SECONDARY_ACTIONS.APPROVE);
@@ -397,13 +401,13 @@ describe('Bill Pay', () => {
 
         // When each user checks whether they can pay the bill
         // Then the reimburser, a policy admin and a payments admin can pay it, as Auth's PayMoneyRequest allows
-        expect(canPayBill(approvedBill, memberPolicy, 'reimburser@example.com')).toBe(true);
-        expect(canPayBill(approvedBill, {...memberPolicy, role: CONST.POLICY.ROLE.ADMIN}, 'admin@example.com')).toBe(true);
-        expect(canPayBill(approvedBill, {...memberPolicy, role: CONST.POLICY.ROLE.PAYMENTS_ADMIN}, 'payments@example.com')).toBe(true);
+        expect(canPayBill(approvedBill, memberPolicy, 'reimburser@example.com', false)).toBe(true);
+        expect(canPayBill(approvedBill, {...memberPolicy, role: CONST.POLICY.ROLE.ADMIN}, 'admin@example.com', false)).toBe(true);
+        expect(canPayBill(approvedBill, {...memberPolicy, role: CONST.POLICY.ROLE.PAYMENTS_ADMIN}, 'payments@example.com', false)).toBe(true);
 
         // And the bill owner and other members of the policy can't, because Auth rejects their payment
-        expect(canPayBill(approvedBill, memberPolicy, email)).toBe(false);
-        expect(canPayBill(approvedBill, memberPolicy, 'member@example.com')).toBe(false);
+        expect(canPayBill(approvedBill, memberPolicy, email, false)).toBe(false);
+        expect(canPayBill(approvedBill, memberPolicy, 'member@example.com', false)).toBe(false);
     });
 
     it('follows the payer saved on the bank account when the payer moves from one member to another', () => {
@@ -417,8 +421,8 @@ describe('Bill Pay', () => {
 
         // When each member checks whether they can pay the bill
         // Then only the new payer can
-        expect(canPayBill(approvedBill, movedPayerPolicy, 'new.payer@example.com')).toBe(true);
-        expect(canPayBill(approvedBill, movedPayerPolicy, 'old.payer@example.com')).toBe(false);
+        expect(canPayBill(approvedBill, movedPayerPolicy, 'new.payer@example.com', false)).toBe(true);
+        expect(canPayBill(approvedBill, movedPayerPolicy, 'old.payer@example.com', false)).toBe(false);
     });
 
     it.each([CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_NO, CONST.POLICY.DEPRECATED_REIMBURSEMENT_CHOICES.REIMBURSEMENT_NO])(
@@ -429,7 +433,7 @@ describe('Bill Pay', () => {
 
             // When the payer checks whether they can pay the bill
             // Then they can't
-            expect(canPayBill(approvedBill, disabledPolicy, email)).toBe(false);
+            expect(canPayBill(approvedBill, disabledPolicy, email, false)).toBe(false);
         },
     );
 
@@ -437,7 +441,7 @@ describe('Bill Pay', () => {
         // Given an approved bill on a policy that is being deleted
         // When the payer checks whether they can pay the bill
         // Then they can't, because payments can't go out from a deleted policy
-        expect(canPayBill(approvedBill, {...policy, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}, email)).toBe(false);
+        expect(canPayBill(approvedBill, {...policy, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}, email, false)).toBe(false);
     });
 
     it('keeps Unapprove on an approved bill', () => {
@@ -526,6 +530,7 @@ describe('Bill Pay', () => {
             originalTransaction: undefined,
             violations: {},
             bankAccountList: {},
+            isWaitingOnBankAccount: false,
             policy: memberPolicy,
             reportActions: [createIOUAction(paidBill)],
             policies: {[`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`]: memberPolicy},
@@ -543,7 +548,6 @@ describe('Bill Pay', () => {
         const waitingBill: Report = {
             ...approvedBill,
             ownerAccountID: accountID,
-            isWaitingOnBankAccount: true,
         };
         const memberPolicy: Policy = {...policy, role: CONST.POLICY.ROLE.USER, reimburser: 'reimburser@example.com'};
         const getMemberActions = (report: Report) =>
@@ -558,6 +562,7 @@ describe('Bill Pay', () => {
                 originalTransaction: undefined,
                 violations: {},
                 bankAccountList: {},
+                isWaitingOnBankAccount: true,
                 policy: memberPolicy,
                 reportActions: [createIOUAction(report)],
                 policies: {[`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`]: memberPolicy},
@@ -588,6 +593,7 @@ describe('Bill Pay', () => {
                 originalTransaction: undefined,
                 violations: {},
                 bankAccountList: {},
+                isWaitingOnBankAccount: false,
                 policy: currentPolicy,
                 reportActions: [createIOUAction(paidBill)],
                 policies: {[`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`]: currentPolicy},
