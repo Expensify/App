@@ -52,7 +52,7 @@ Expensify connects to Ashby with an API key. Create the key before you connect, 
 ## How to connect Ashby to Expensify
 
 1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Workspaces > [workspace name] > Recruiting**.
-2. Next to **Ashby**, select **Connect**. If **Existing connections** opens, select a listed workspace to reuse its connection, then continue to step 5 to choose this workspace's import settings. To connect separately, select **Create new connection**.
+2. Next to **Ashby**, select **Connect**. If **Existing connections** opens, select the workspace whose connection you want to reuse, then skip to step 5. To set up a new connection instead, select **Create new connection**.
 3. If you create a new connection, follow these prompts in the connection window:
    - Confirm you're an Ashby admin. Only admins can create the API key.
    - Confirm your API key has read access.

@@ -26,7 +26,7 @@ To connect BambooHR, you must:
 - Be an administrator in BambooHR.
 - Ensure every employee in BambooHR has a work email address.
 
-You can reuse a BambooHR connection across multiple workspaces and choose which groups to sync with each workspace during **Complete setup**.
+If you're an admin of a workspace that's already connected to BambooHR, you can reuse that connection for another workspace. You choose which groups to sync with each workspace during **Complete setup**.
 
 To prepare access in BambooHR before you connect, follow the [OAuth setup guide](https://expensify.integrations.guide/articles/6597267) or the [API key setup guide](https://expensify.integrations.guide/articles/5431279).
 
@@ -38,7 +38,7 @@ To prepare access in BambooHR before you connect, follow the [OAuth setup guide]
 2. Click the workspace you want to connect to BambooHR.
 3. Select **Connections**.
 4. Select **BambooHR**.
-5. If **Existing connections** opens, select a listed workspace to reuse its connection, then continue to the next step. To connect separately, select **Create new connection**. When the connection window opens, sign in with your BambooHR administrator account and authorize Expensify to access your BambooHR account.
+5. If **Existing connections** opens, select the workspace whose connection you want to reuse, then skip to step 8. To set up a new connection instead, select **Create new connection**. When the connection window opens, sign in with your BambooHR administrator account and authorize Expensify to access your BambooHR account.
 6. Wait for the initial connection to complete.
 7. After the connection is established, BambooHR displays a green status indicator.
 8. Select **Configure** next to BambooHR, then select **Complete setup**.
@@ -125,7 +125,7 @@ Disconnecting BambooHR stops future employee syncs and unlocks the **Approvals**
 
 ## Can I sync employees to different Expensify workspaces?
 
-Yes. Reuse an existing BambooHR connection when connecting another workspace, then select **Complete setup** and choose which groups to sync with that workspace.
+Yes. Reuse an existing BambooHR connection when connecting another workspace, then select **Complete setup** and choose which groups to sync with that workspace. Set the approval mode and final approver separately for each workspace.
 
 ## Why were some employees skipped during sync?
 

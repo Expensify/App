@@ -30,7 +30,7 @@ To connect an HR integration, you must:
 - Be an administrator in your HR system.
 - Ensure every employee in your HR system has a work email address.
 
-You can reuse an HR provider's connection across multiple workspaces and choose which groups to sync with each workspace during **Complete setup**.
+If you're an admin of a workspace that's already connected to an HR provider, you can reuse that connection for another workspace. You choose which groups to sync with each workspace during **Complete setup**. This doesn't apply to Gusto or TriNet.
 
 ---
 
@@ -97,7 +97,7 @@ Most HR providers need only an administrator sign-in or API credentials. These p
 3. Select **Connections**.
 4. In the **Find connections** search field, type the name of your HR provider to narrow down the list.
 5. Select your provider.
-6. If **Existing connections** opens, select a listed workspace to reuse its connection, then continue to the next step. To connect separately, select **Create new connection**. When the connection window opens, follow your provider's prompts to sign in as an administrator, enter API credentials, or upload a file, then authorize Expensify to access your account.
+6. If **Existing connections** opens, select the workspace whose connection you want to reuse, then skip to step 8. To set up a new connection instead, select **Create new connection**. When the connection window opens, follow your provider's prompts to sign in as an administrator, enter API credentials, or upload a file, then authorize Expensify to access your account.
 7. Wait for the initial connection to complete. The provider then displays **Complete setup** on the **Connections** page.
 8. Select **Configure** next to the provider, then select **Complete setup**.
 9. Choose which data to sync with this workspace, then click **Save**.
