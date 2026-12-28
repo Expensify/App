@@ -40,12 +40,8 @@ function PopoverWithMeasuredContentBase({
     },
     children,
     withoutOverlay = false,
-    fullscreen = true,
     shouldSetModalVisibility = true,
-    statusBarTranslucent = true,
-    navigationBarTranslucent = true,
     avoidKeyboard = false,
-    hideModalContentWhileAnimating = false,
     anchorDimensions = {
         height: 0,
         width: 0,
@@ -193,16 +189,10 @@ function PopoverWithMeasuredContentBase({
     return (
         <Popover
             shouldHandleNavigationBack={shouldHandleNavigationBack}
-            popoverDimensions={{height: popoverHeight, width: popoverWidth}}
-            anchorAlignment={anchorAlignment}
             isVisible={isVisible}
             withoutOverlay={withoutOverlay}
-            fullscreen={fullscreen}
             shouldSetModalVisibility={shouldSetModalVisibility}
-            statusBarTranslucent={statusBarTranslucent}
-            navigationBarTranslucent={navigationBarTranslucent}
             avoidKeyboard={avoidKeyboard}
-            hideModalContentWhileAnimating={hideModalContentWhileAnimating}
             modalId={modalId}
             shouldEnableNewFocusManagement={shouldEnableNewFocusManagement}
             {...props}

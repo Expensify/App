@@ -175,7 +175,6 @@ function FABPopoverMenu({
                 onClose={handleClose}
                 isVisible={isVisible}
                 onModalHide={onModalHide}
-                fromSidebarMediumScreen={!shouldUseNarrowLayout}
                 animationIn="fadeIn"
                 animationOut="fadeOut"
                 animationInTiming={CONST.MODAL.ANIMATION_TIMING.FAB_IN}
