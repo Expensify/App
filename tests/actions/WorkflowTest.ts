@@ -2258,6 +2258,43 @@ describe('actions/Workflow', () => {
             await waitForBatchedUpdates();
         });
 
+        it('adds the imported members to the oldest workflow with the approvers the spreadsheet lists, keeping its name', async () => {
+            mockFetch.pause();
+
+            // Given two workflows approved by employee4 with different names, the one read last being the oldest
+            const policy = buildPolicy([ownerEmail, employee1Email, employee2Email, employee3Email, employee4Email]);
+            await createForwardApproveRules(policyID, [employee1Email], employee4Email, 'aNewer');
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.RULE}aNewer1`, {approvalWorkflowName: 'Meals', created: '2026-12-02 00:00:00'});
+            await createForwardApproveRules(policyID, [employee2Email], employee4Email, 'older');
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.RULE}older1`, {approvalWorkflowName: 'Travel', created: '2026-12-01 00:00:00'});
+
+            // And one the admin just created, which the backend hasn't dated yet
+            await createForwardApproveRules(policyID, [ownerEmail], employee4Email, 'aNewest');
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.RULE}aNewest1`, {approvalWorkflowName: 'Sales'});
+            await setUpPolicy(policy);
+
+            // When a spreadsheet lists employee4 as the approver of employee3
+            importApprovalWorkflowRules({
+                policy,
+                rules: await getRulesCollection(),
+                members: [{email: employee3Email, approvers: [{email: employee4Email}]}],
+                addedMemberEmails: [],
+            });
+            await waitForBatchedUpdates();
+
+            // Then employee3 joins the oldest one, rather than an unnamed workflow of their own
+            const rules = await getActivePolicyRules(policyID);
+            const employee3SubmitRules = rules.filter(
+                (rule) => extractSubmitterEmails(rule).includes(employee3Email) && Object.values(rule.triggers).includes(CONST.RULES.TRIGGERS.REPORT_SUBMIT),
+            );
+            expect(employee3SubmitRules).toHaveLength(1);
+            expect(employee3SubmitRules.at(0)?.approvalWorkflowName).toBe('Travel');
+            expect(employee3SubmitRules.flatMap(extractSubmitterEmails)).toEqual([employee2Email, employee3Email]);
+
+            await mockFetch.resume();
+            await waitForBatchedUpdates();
+        });
+
         it('keeps the added members the backend lists in the default workflow there unless the spreadsheet gives them approvers', async () => {
             mockFetch.pause();
 

@@ -35,6 +35,11 @@ type StateValue = {
 };
 type States = Record<keyof typeof COMMON_CONST.STATES, StateValue>;
 type AllCountries = Record<Country, string>;
+/** An approval workflow's quoted name, ready to be placed next to the words "approval workflow". Empty when the workflow has no name. */
+function formatWorkflowName(workflowName?: string): string {
+    return workflowName ? ` „${workflowName}”` : '';
+}
+
 const translations: TranslationDeepObject<typeof en> = {
     billPay: {
         billCreated: ({sender}) => `utworzono ten rachunek w imieniu ${sender}`,
@@ -11607,18 +11612,31 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
         removedAutoPayApprovedReportsLimit: 'usunął próg automatycznego opłacania zatwierdzonych raportów',
         changedDefaultApprover: ({newApprover, previousApprover}: {newApprover: string; previousApprover?: string}) =>
             previousApprover ? `zmienił(a) domyślnego zatwierdzającego na ${newApprover} (wcześniej ${previousApprover})` : `zmieniono domyślnego akceptującego na ${newApprover}`,
+        changedApprovalWorkflowName: ({workflowName, previousWorkflowName, members}: {workflowName: string; previousWorkflowName?: string; members?: string}) => {
+            // Only the default workflow comes without members
+            if (!members) {
+                return previousWorkflowName
+                    ? `zmienił(a) nazwę domyślnego procesu zatwierdzania na „${workflowName}” (wcześniej „${previousWorkflowName}”)`
+                    : `nazwał(a) domyślny proces zatwierdzania „${workflowName}”`;
+            }
+            return previousWorkflowName
+                ? `zmienił(a) nazwę procesu zatwierdzania dla ${members} na „${workflowName}” (wcześniej „${previousWorkflowName}”)`
+                : `nadał(a) nazwę „${workflowName}” procesowi zatwierdzania dla ${members}`;
+        },
         changedSubmitsToApprover: ({
             members,
             approver,
             previousApprover,
             wasDefaultApprover,
+            workflowName,
         }: {
             members: string;
             approver: string;
             previousApprover?: string;
             wasDefaultApprover?: boolean;
+            workflowName?: string;
         }) => {
-            let text = `zmienił(a) proces zatwierdzania dla ${members}, aby przesyłać raporty do ${approver}`;
+            let text = `zmienił(a) proces zatwierdzania${formatWorkflowName(workflowName)} dla ${members}, aby przesyłać raporty do ${approver}`;
             if (wasDefaultApprover && previousApprover) {
                 text += `(wcześniej domyślny zatwierdzający ${previousApprover})`;
             } else if (wasDefaultApprover) {
@@ -11633,15 +11651,17 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
             approver,
             previousApprover,
             wasDefaultApprover,
+            workflowName,
         }: {
             members: string;
             approver?: string;
             previousApprover?: string;
             wasDefaultApprover?: boolean;
+            workflowName?: string;
         }) => {
             let text = approver
-                ? `zmienił(a) proces akceptacji dla ${members}, aby wysyłali raporty do domyślnego akceptującego ${approver}`
-                : `zmienił(a) proces zatwierdzania dla ${members}, aby wysyłali raporty do domyślnego zatwierdzającego`;
+                ? `zmienił(a) proces akceptacji${formatWorkflowName(workflowName)} dla ${members}, aby wysyłali raporty do domyślnego akceptującego ${approver}`
+                : `zmienił(a) proces zatwierdzania${formatWorkflowName(workflowName)} dla ${members}, aby wysyłali raporty do domyślnego zatwierdzającego`;
             if (wasDefaultApprover && previousApprover) {
                 text += `(wcześniej domyślny zatwierdzający ${previousApprover})`;
             } else if (wasDefaultApprover) {
@@ -11651,14 +11671,14 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
             }
             return text;
         },
-        changedForwardsTo: ({approver, forwardsTo, previousForwardsTo}: {approver: string; forwardsTo: string; previousForwardsTo?: string}) =>
+        changedForwardsTo: ({approver, forwardsTo, previousForwardsTo, workflowName}: {approver: string; forwardsTo: string; previousForwardsTo?: string; workflowName?: string}) =>
             previousForwardsTo
-                ? `zmienił(a) obieg akceptacji dla ${approver}, aby przekazywać zatwierdzone raporty do ${forwardsTo} (wcześniej przekazywane do ${previousForwardsTo})`
-                : `zmienił(a) proces zatwierdzania dla ${approver}, aby przekazywać zatwierdzone raporty do ${forwardsTo} (wcześniej raporty ostatecznie zatwierdzone)`,
-        removedForwardsTo: ({approver, previousForwardsTo}: {approver: string; previousForwardsTo?: string}) =>
+                ? `zmienił(a) obieg akceptacji${formatWorkflowName(workflowName)} dla ${approver}, aby przekazywać zatwierdzone raporty do ${forwardsTo} (wcześniej przekazywane do ${previousForwardsTo})`
+                : `zmienił(a) proces zatwierdzania${formatWorkflowName(workflowName)} dla ${approver}, aby przekazywać zatwierdzone raporty do ${forwardsTo} (wcześniej raporty ostatecznie zatwierdzone)`,
+        removedForwardsTo: ({approver, previousForwardsTo, workflowName}: {approver: string; previousForwardsTo?: string; workflowName?: string}) =>
             previousForwardsTo
-                ? `zmienił(a) proces zatwierdzania dla ${approver}, aby zatrzymać przekazywanie zatwierdzonych raportów (wcześniej przekazywane do ${previousForwardsTo})`
-                : `zmienił(a) proces zatwierdzania dla ${approver}, aby zatrzymać przekazywanie zatwierdzonych raportów`,
+                ? `zmienił(a) proces zatwierdzania${formatWorkflowName(workflowName)} dla ${approver}, aby zatrzymać przekazywanie zatwierdzonych raportów (wcześniej przekazywane do ${previousForwardsTo})`
+                : `zmienił(a) proces zatwierdzania${formatWorkflowName(workflowName)} dla ${approver}, aby zatrzymać przekazywanie zatwierdzonych raportów`,
         changedInvoiceCompanyName: ({newValue, oldValue}: {newValue: string; oldValue?: string}) =>
             oldValue ? `zmieniono nazwę firmy na fakturze na „${newValue}” (poprzednio „${oldValue}”)` : `ustaw nazwę firmy na fakturze na „${newValue}”`,
         changedInvoiceCompanyWebsite: ({newValue, oldValue}: {newValue: string; oldValue?: string}) =>
@@ -12009,16 +12029,18 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
             limit,
             previousApprover,
             previousLimit,
+            workflowName,
         }: {
             member: string;
             approver: string;
             limit: string;
             previousApprover?: string;
             previousLimit?: string;
+            workflowName?: string;
         }) => {
             let text = previousApprover
-                ? `zmienił(a) proces zatwierdzania dla ${member}, aby przekazywać raporty powyżej ${limit} do ${approver}`
-                : `ustaw proces zatwierdzania dla ${member}, aby przekazywać raporty powyżej ${limit} do ${approver}`;
+                ? `zmienił(a) proces zatwierdzania${formatWorkflowName(workflowName)} dla ${member}, aby przekazywać raporty powyżej ${limit} do ${approver}`
+                : `ustaw proces zatwierdzania${formatWorkflowName(workflowName)} dla ${member}, aby przekazywać raporty powyżej ${limit} do ${approver}`;
             if (previousApprover && previousLimit) {
                 text += ` (wcześniej przekazywał raporty powyżej ${previousLimit} do ${previousApprover})`;
             } else if (previousApprover) {
@@ -12026,12 +12048,12 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
             }
             return text;
         },
-        removedOverLimitForwardsTo: ({member, previousApprover, previousLimit}: {member: string; previousApprover?: string; previousLimit: string}) =>
+        removedOverLimitForwardsTo: ({member, previousApprover, previousLimit, workflowName}: {member: string; previousApprover?: string; previousLimit: string; workflowName?: string}) =>
             previousApprover
-                ? `zmienił przepływ zatwierdzania dla ${member}, aby przestać przekazywać raporty powyżej ${previousLimit} (wcześniej przekazywane do ${previousApprover})`
-                : `zmienił(a) proces akceptacji dla ${member}, żeby przestać przekazywać raporty powyżej ${previousLimit}`,
-        changedApprovalLimit: ({member, limit, previousLimit}: {member: string; limit: string; previousLimit: string}) =>
-            `zmienił obieg akceptacji dla ${member}, aby przekazywać raporty powyżej ${limit} (wcześniej ${previousLimit})`,
+                ? `zmienił przepływ zatwierdzania${formatWorkflowName(workflowName)} dla ${member}, aby przestać przekazywać raporty powyżej ${previousLimit} (wcześniej przekazywane do ${previousApprover})`
+                : `zmienił(a) proces akceptacji${formatWorkflowName(workflowName)} dla ${member}, żeby przestać przekazywać raporty powyżej ${previousLimit}`,
+        changedApprovalLimit: ({member, limit, previousLimit, workflowName}: {member: string; limit: string; previousLimit: string; workflowName?: string}) =>
+            `zmienił obieg akceptacji${formatWorkflowName(workflowName)} dla ${member}, aby przekazywać raporty powyżej ${limit} (wcześniej ${previousLimit})`,
         updatedMemberTravelAccess: ({displayName, canUseTravel}: {displayName: string; canUseTravel: boolean}) =>
             canUseTravel ? `włączył(a) rezerwację podróży dla ${displayName}` : `wyłączył(a) rezerwację podróży dla ${displayName}`,
         updatedMemberWorkArrangement: ({displayName, newArrangement, oldArrangement}: {displayName: string; newArrangement: string; oldArrangement: string}) =>

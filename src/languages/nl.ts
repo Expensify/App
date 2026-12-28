@@ -35,6 +35,11 @@ type StateValue = {
 };
 type States = Record<keyof typeof COMMON_CONST.STATES, StateValue>;
 type AllCountries = Record<Country, string>;
+/** An approval workflow's quoted name, ready to be placed next to the words "approval workflow". Empty when the workflow has no name. */
+function formatWorkflowName(workflowName?: string): string {
+    return workflowName ? ` "${workflowName}"` : '';
+}
+
 const translations: TranslationDeepObject<typeof en> = {
     billPay: {
         billCreated: ({sender}) => `heeft deze factuur aangemaakt namens ${sender}`,
@@ -11487,18 +11492,31 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
         removedAutoPayApprovedReportsLimit: 'heeft de drempel voor automatische betaling van goedgekeurde rapporten verwijderd',
         changedDefaultApprover: ({newApprover, previousApprover}: {newApprover: string; previousApprover?: string}) =>
             previousApprover ? `heeft de standaardgoedkeurder gewijzigd in ${newApprover} (voorheen ${previousApprover})` : `heeft de standaardgoedkeurder gewijzigd in ${newApprover}`,
+        changedApprovalWorkflowName: ({workflowName, previousWorkflowName, members}: {workflowName: string; previousWorkflowName?: string; members?: string}) => {
+            // Only the default workflow comes without members
+            if (!members) {
+                return previousWorkflowName
+                    ? `heeft de standaardgoedkeuringsworkflow hernoemd naar "${workflowName}" (voorheen "${previousWorkflowName}")`
+                    : `heeft de standaardgoedkeuringsworkflow "${workflowName}" genoemd`;
+            }
+            return previousWorkflowName
+                ? `heeft de goedkeuringsworkflow voor ${members} hernoemd naar "${workflowName}" (voorheen "${previousWorkflowName}")`
+                : `heeft de naam "${workflowName}" gegeven aan de goedkeuringsworkflow voor ${members}`;
+        },
         changedSubmitsToApprover: ({
             members,
             approver,
             previousApprover,
             wasDefaultApprover,
+            workflowName,
         }: {
             members: string;
             approver: string;
             previousApprover?: string;
             wasDefaultApprover?: boolean;
+            workflowName?: string;
         }) => {
-            let text = `heeft de goedkeuringsworkflow voor ${members} gewijzigd zodat zij rapporten indienen bij ${approver}`;
+            let text = `heeft de goedkeuringsworkflow${formatWorkflowName(workflowName)} voor ${members} gewijzigd zodat zij rapporten indienen bij ${approver}`;
             if (wasDefaultApprover && previousApprover) {
                 text += `(voorheen standaardgoedkeurder ${previousApprover})`;
             } else if (wasDefaultApprover) {
@@ -11513,15 +11531,17 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
             approver,
             previousApprover,
             wasDefaultApprover,
+            workflowName,
         }: {
             members: string;
             approver?: string;
             previousApprover?: string;
             wasDefaultApprover?: boolean;
+            workflowName?: string;
         }) => {
             let text = approver
-                ? `heeft de goedkeuringsworkflow voor ${members} gewijzigd zodat rapporten worden ingediend bij de standaardgoedkeurder ${approver}`
-                : `heeft de goedkeuringsworkflow voor ${members} gewijzigd zodat rapporten bij de standaardgoedkeurder worden ingediend`;
+                ? `heeft de goedkeuringsworkflow${formatWorkflowName(workflowName)} voor ${members} gewijzigd zodat rapporten worden ingediend bij de standaardgoedkeurder ${approver}`
+                : `heeft de goedkeuringsworkflow${formatWorkflowName(workflowName)} voor ${members} gewijzigd zodat rapporten bij de standaardgoedkeurder worden ingediend`;
             if (wasDefaultApprover && previousApprover) {
                 text += `(voorheen standaardgoedkeurder ${previousApprover})`;
             } else if (wasDefaultApprover) {
@@ -11531,14 +11551,14 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
             }
             return text;
         },
-        changedForwardsTo: ({approver, forwardsTo, previousForwardsTo}: {approver: string; forwardsTo: string; previousForwardsTo?: string}) =>
+        changedForwardsTo: ({approver, forwardsTo, previousForwardsTo, workflowName}: {approver: string; forwardsTo: string; previousForwardsTo?: string; workflowName?: string}) =>
             previousForwardsTo
-                ? `heeft de goedkeuringsworkflow voor ${approver} gewijzigd om goedgekeurde rapporten door te sturen naar ${forwardsTo} (werd voorheen doorgestuurd naar ${previousForwardsTo})`
-                : `heeft de goedkeuringsworkflow voor ${approver} gewijzigd om goedgekeurde rapporten door te sturen naar ${forwardsTo} (voorheen definitief goedgekeurde rapporten)`,
-        removedForwardsTo: ({approver, previousForwardsTo}: {approver: string; previousForwardsTo?: string}) =>
+                ? `heeft de goedkeuringsworkflow${formatWorkflowName(workflowName)} voor ${approver} gewijzigd om goedgekeurde rapporten door te sturen naar ${forwardsTo} (werd voorheen doorgestuurd naar ${previousForwardsTo})`
+                : `heeft de goedkeuringsworkflow${formatWorkflowName(workflowName)} voor ${approver} gewijzigd om goedgekeurde rapporten door te sturen naar ${forwardsTo} (voorheen definitief goedgekeurde rapporten)`,
+        removedForwardsTo: ({approver, previousForwardsTo, workflowName}: {approver: string; previousForwardsTo?: string; workflowName?: string}) =>
             previousForwardsTo
-                ? `heeft de goedkeuringsworkflow voor ${approver} gewijzigd zodat goedgekeurde rapporten niet meer worden doorgestuurd (voorheen doorgestuurd naar ${previousForwardsTo})`
-                : `heeft de goedkeuringsworkflow voor ${approver} gewijzigd zodat goedgekeurde rapporten niet meer worden doorgestuurd`,
+                ? `heeft de goedkeuringsworkflow${formatWorkflowName(workflowName)} voor ${approver} gewijzigd zodat goedgekeurde rapporten niet meer worden doorgestuurd (voorheen doorgestuurd naar ${previousForwardsTo})`
+                : `heeft de goedkeuringsworkflow${formatWorkflowName(workflowName)} voor ${approver} gewijzigd zodat goedgekeurde rapporten niet meer worden doorgestuurd`,
         changedInvoiceCompanyName: ({newValue, oldValue}: {newValue: string; oldValue?: string}) =>
             oldValue ? `heeft de naam van het factuurbedrijf gewijzigd naar ‘${newValue}’ (voorheen ‘${oldValue}’)` : `stel de bedrijfsnaam op de factuur in op ‘${newValue}’`,
         changedInvoiceCompanyWebsite: ({newValue, oldValue}: {newValue: string; oldValue?: string}) =>
@@ -11891,16 +11911,18 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
             limit,
             previousApprover,
             previousLimit,
+            workflowName,
         }: {
             member: string;
             approver: string;
             limit: string;
             previousApprover?: string;
             previousLimit?: string;
+            workflowName?: string;
         }) => {
             let text = previousApprover
-                ? `heeft de fiatteringsworkflow voor ${member} gewijzigd zodat rapporten boven ${limit} worden doorgestuurd naar ${approver}`
-                : `stel de goedkeuringsworkflow voor ${member} in om rapporten boven ${limit} door te sturen naar ${approver}`;
+                ? `heeft de fiatteringsworkflow${formatWorkflowName(workflowName)} voor ${member} gewijzigd zodat rapporten boven ${limit} worden doorgestuurd naar ${approver}`
+                : `stel de goedkeuringsworkflow${formatWorkflowName(workflowName)} voor ${member} in om rapporten boven ${limit} door te sturen naar ${approver}`;
             if (previousApprover && previousLimit) {
                 text += ` (voorheen doorgestuurde rapporten boven ${previousLimit} naar ${previousApprover})`;
             } else if (previousApprover) {
@@ -11908,12 +11930,12 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
             }
             return text;
         },
-        removedOverLimitForwardsTo: ({member, previousApprover, previousLimit}: {member: string; previousApprover?: string; previousLimit: string}) =>
+        removedOverLimitForwardsTo: ({member, previousApprover, previousLimit, workflowName}: {member: string; previousApprover?: string; previousLimit: string; workflowName?: string}) =>
             previousApprover
-                ? `heeft de goedkeuringsworkflow voor ${member} gewijzigd zodat rapporten boven ${previousLimit} niet meer worden doorgestuurd (werd eerder doorgestuurd naar ${previousApprover})`
-                : `heeft de goedkeuringsworkflow voor ${member} gewijzigd zodat rapporten boven ${previousLimit} niet meer worden doorgestuurd`,
-        changedApprovalLimit: ({member, limit, previousLimit}: {member: string; limit: string; previousLimit: string}) =>
-            `heeft de goedkeuringsworkflow voor ${member} gewijzigd om rapporten boven ${limit} door te sturen (voorheen ${previousLimit})`,
+                ? `heeft de goedkeuringsworkflow${formatWorkflowName(workflowName)} voor ${member} gewijzigd zodat rapporten boven ${previousLimit} niet meer worden doorgestuurd (werd eerder doorgestuurd naar ${previousApprover})`
+                : `heeft de goedkeuringsworkflow${formatWorkflowName(workflowName)} voor ${member} gewijzigd zodat rapporten boven ${previousLimit} niet meer worden doorgestuurd`,
+        changedApprovalLimit: ({member, limit, previousLimit, workflowName}: {member: string; limit: string; previousLimit: string; workflowName?: string}) =>
+            `heeft de goedkeuringsworkflow${formatWorkflowName(workflowName)} voor ${member} gewijzigd om rapporten boven ${limit} door te sturen (voorheen ${previousLimit})`,
         updatedMemberTravelAccess: ({displayName, canUseTravel}: {displayName: string; canUseTravel: boolean}) =>
             canUseTravel ? `heeft reisboekingen ingeschakeld voor ${displayName}` : `heeft reisreserveringen uitgezet voor ${displayName}`,
         updatedMemberWorkArrangement: ({displayName, newArrangement, oldArrangement}: {displayName: string; newArrangement: string; oldArrangement: string}) =>

@@ -1764,7 +1764,14 @@ function buildApprovalWorkflowRules(approvalWorkflow: ApprovalWorkflow): Approva
     }
 
     const fromComparison = buildSubmitterFilter(memberEmails);
-    const rules: ApprovalWorkflowRule[] = [{triggers: buildSubmitTriggers(), filters: fromComparison, actions: buildForwardActions(firstApproverEmail)}];
+    const rules: ApprovalWorkflowRule[] = [
+        {
+            triggers: buildSubmitTriggers(),
+            filters: fromComparison,
+            actions: buildForwardActions(firstApproverEmail),
+            ...(approvalWorkflow.name ? {approvalWorkflowName: approvalWorkflow.name} : {}),
+        },
+    ];
     for (const [approverIndex, nextHops] of getApproversNextHops(approvers).entries()) {
         const email = approvers.at(approverIndex)?.email;
         if (!email || !nextHops) {
@@ -1893,6 +1900,7 @@ function getRuleShape(rule: ApprovalWorkflowRule): string {
             filters: stripFromValues(rule.filters),
             actions: rule.actions,
             isDefaultApprovalWorkflow: !!rule.isDefaultApprovalWorkflow,
+            approvalWorkflowName: rule.approvalWorkflowName ?? '',
         }),
     );
 }
@@ -1946,21 +1954,31 @@ type BuildApprovalWorkflowRulesForSaveContext = {
  * standing up a duplicate of it we hand back the default-workflow shape and let the reconcilers fold the
  * members into the existing default rules. When the default workflow has no rules at all, that means writing
  * nothing: the members already reach the default approver through `employeeList`.
+ *
+ * A name sets a workflow apart, so a named workflow stays on its own rules even when it routes like the default one.
  */
 function buildApprovalWorkflowRulesForSave(
     approvalWorkflow: ApprovalWorkflow,
     {existingRules, employees, defaultApprover}: BuildApprovalWorkflowRulesForSaveContext,
 ): ApprovalWorkflowRule[] {
+    if (!approvalWorkflow.isDefault && approvalWorkflow.name) {
+        return buildApprovalWorkflowRules(approvalWorkflow);
+    }
+
     const hasRuleBasedDefault = hasRuleBasedDefaultWorkflow(existingRules);
-    const rulesAsDefault = buildApprovalWorkflowRules({...approvalWorkflow, isDefault: true});
+    const existingDefaultRules = Object.values(getDefaultWorkflowRules(existingRules, defaultApprover));
+
+    // Members joining the default workflow, and saves that don't know its name, keep the name it has
+    const defaultWorkflowName = approvalWorkflow.name ?? getWorkflowName(existingDefaultRules);
+    const rulesAsDefault = buildApprovalWorkflowRules({...approvalWorkflow, isDefault: true, name: defaultWorkflowName});
 
     // Compare against the default workflow's own rules, or - before it has any - against the shapes the
     // `employeeList` chain would produce. A rule's shape ignores its `from` list, so the members these are built
     // against don't affect the comparison.
     const employeeListDefaultApprovers = hasRuleBasedDefault ? [] : calculateApprovers({employees, firstEmail: defaultApprover, personalDetailsByEmail: {}, shouldFindForks: true});
     const defaultWorkflowRules = hasRuleBasedDefault
-        ? Object.values(getDefaultWorkflowRules(existingRules, defaultApprover))
-        : buildApprovalWorkflowRules({members: approvalWorkflow.members, approvers: employeeListDefaultApprovers, isDefault: true});
+        ? existingDefaultRules
+        : buildApprovalWorkflowRules({members: approvalWorkflow.members, approvers: employeeListDefaultApprovers, isDefault: true, name: defaultWorkflowName});
     const defaultWorkflowRuleShapes = new Set(defaultWorkflowRules.map(getRuleShape));
 
     // An `employeeList` chain with forks sends some reports where its rules wouldn't, so a workflow saved as rules never
@@ -2077,7 +2095,12 @@ function reconcileApprovalWorkflowRulesForEdit(newRules: ApprovalWorkflowRule[],
             continue;
         }
 
-        diff[rand64()] = newRule;
+        // Renaming a workflow keeps its submit rule's ID, so the rule is updated rather than replaced by another one
+        const unnamedRuleShape = getRuleShape({...newRule, approvalWorkflowName: undefined});
+        const renamedEntry = isSubmitRule(newRule)
+            ? existingEntries.find(([id, existing]) => diff[id] === null && getRuleShape({...existing, approvalWorkflowName: undefined}) === unnamedRuleShape)
+            : undefined;
+        diff[renamedEntry?.[0] ?? rand64()] = newRule;
     }
 
     return diff;
@@ -2150,6 +2173,11 @@ function applyApprovalWorkflowRulesDiff(existingRules: Record<string, ApprovalWo
 /** True when the rule fires on report submission. */
 function isSubmitRule(rule: ApprovalWorkflowRule): boolean {
     return fromIndexMap(rule.triggers).includes(CONST.RULES.TRIGGERS.REPORT_SUBMIT);
+}
+
+/** The name of the workflow the rules belong to, which only its submit rule has. */
+function getWorkflowName(rules: ApprovalWorkflowRule[]): string | undefined {
+    return rules.find((rule) => isSubmitRule(rule) && !!rule.approvalWorkflowName)?.approvalWorkflowName;
 }
 
 /** True when the rule approves (finalizes) the report. */
@@ -2341,6 +2369,12 @@ function getApproverChainKey(chain: Approver[]): string {
             isCircularReference: !!approver.isCircularReference,
         })),
     );
+}
+
+/** Identity of a workflow: its approver chain, plus its name when it has one, since workflows with the same approvers can have different names. */
+function getWorkflowKey(chain: Approver[], name: string | undefined): string {
+    const chainKey = getApproverChainKey(chain);
+    return name ? `${chainKey}|${name}` : chainKey;
 }
 
 /**
@@ -2579,7 +2613,7 @@ function getDefaultFlaggedSubmittersOutsideWorkflow(
 /**
  * Save as normal workflows the members the Workflows page shows outside the default workflow although rules flagged as the
  * default one list them. Rules can flag several chains as the default, and the page only shows one of them as the default
- * workflow. Each member keeps the chain their rules route them through, rewritten into rules that aren't flagged.
+ * workflow. Each member keeps the name of their workflow and the chain their rules route them through, rewritten into rules that aren't flagged.
  */
 function buildApprovalWorkflowRulesDiffToUnflagMembers(
     memberEmails: string[],
@@ -2587,18 +2621,20 @@ function buildApprovalWorkflowRulesDiffToUnflagMembers(
     employees: PolicyEmployeeList,
 ): ApprovalWorkflowRulesDiff {
     const rulesBySubmitter = groupApprovalWorkflowRulesBySubmitter(existingRules);
-    const workflowsByChain = new Map<string, ApprovalWorkflow>();
+    const workflowsByKey = new Map<string, ApprovalWorkflow>();
     for (const email of memberEmails) {
-        const approvers = buildApproverChainFromRules({submitter: email, rules: rulesBySubmitter.get(email) ?? {}, employees, personalDetailsByEmail: {}});
-        const chainKey = getApproverChainKey(approvers);
-        const workflow = workflowsByChain.get(chainKey) ?? {members: [], approvers, isDefault: false};
+        const submitterRules = rulesBySubmitter.get(email) ?? {};
+        const approvers = buildApproverChainFromRules({submitter: email, rules: submitterRules, employees, personalDetailsByEmail: {}});
+        const name = getWorkflowName(Object.values(submitterRules));
+        const workflowKey = getWorkflowKey(approvers, name);
+        const workflow = workflowsByKey.get(workflowKey) ?? {members: [], approvers, isDefault: false, name};
         workflow.members.push(...buildMembersFromEmails([email]));
-        workflowsByChain.set(chainKey, workflow);
+        workflowsByKey.set(workflowKey, workflow);
     }
 
     let rules = existingRules;
     const diffs: ApprovalWorkflowRulesDiff[] = [];
-    for (const workflow of workflowsByChain.values()) {
+    for (const workflow of workflowsByKey.values()) {
         const workflowMemberEmails = getWorkflowMemberEmails(workflow.members);
         const removeDiff = reconcileApprovalWorkflowRulesForRemove(workflowMemberEmails, {existingRules: rules});
         rules = applyApprovalWorkflowRulesDiff(rules, removeDiff);
@@ -2653,7 +2689,7 @@ function getRulesSubmitterToFirstApprover(rules: Record<string, ApprovalWorkflow
 
 /**
  * Map every submitter found in the rules to a stable key for the workflow they belong to, derived from their
- * full approver chain. Unlike `getRulesSubmitterToFirstApprover`, this distinguishes workflows that
+ * full approver chain and name. Unlike `getRulesSubmitterToFirstApprover`, this distinguishes workflows that
  * share a first approver but diverge later, so callers can detect a genuine cross-workflow move rather than
  * treating "same first approver" as "same workflow".
  */
@@ -2663,10 +2699,36 @@ function getRulesSubmitterToWorkflowKey(rules: Record<string, ApprovalWorkflowRu
         // The key ignores display/avatar fields, so personal details aren't needed here.
         const chain = buildApproverChainFromRules({submitter, rules: submitterRules, employees, personalDetailsByEmail: {}});
         if (chain.length > 0) {
-            result[submitter] = getApproverChainKey(chain);
+            result[submitter] = getWorkflowKey(chain, getWorkflowName(Object.values(submitterRules)));
         }
     }
     return result;
+}
+
+/**
+ * Map the approver chain of every custom workflow saved as rules, see `getApproverChainKey`, to the name of that workflow. When
+ * several workflows have the same approvers, the oldest one wins, so members joining a workflow by its approvers alone always
+ * join the same one.
+ */
+function getWorkflowNameByApproverChain(rulesCollection: OnyxCollection<Rule>, policyID: string, employees: PolicyEmployeeList): Map<string, string | undefined> {
+    const oldestWorkflowByChain = new Map<string, {name: string | undefined; created: string | undefined}>();
+    for (const [submitter, submitterRules] of groupApprovalWorkflowRulesBySubmitter(getApprovalWorkflowRulesForPolicy(rulesCollection, policyID))) {
+        const submitEntry = Object.entries(submitterRules).find(([, rule]) => isSubmitRule(rule));
+        if (!submitEntry || hasRuleBasedDefaultWorkflow(submitterRules)) {
+            continue;
+        }
+
+        const [submitRuleID, submitRule] = submitEntry;
+        const chainKey = getApproverChainKey(buildApproverChainFromRules({submitter, rules: submitterRules, employees, personalDetailsByEmail: {}}));
+        const created = rulesCollection?.[`${ONYXKEYS.COLLECTION.RULE}${submitRuleID}`]?.created;
+        const oldestWorkflow = oldestWorkflowByChain.get(chainKey);
+
+        // Only the backend sets when a rule was created, so a rule without it was just added
+        if (!oldestWorkflow || (!!created && (!oldestWorkflow.created || created < oldestWorkflow.created))) {
+            oldestWorkflowByChain.set(chainKey, {name: submitRule.approvalWorkflowName, created});
+        }
+    }
+    return new Map(Array.from(oldestWorkflowByChain, ([chainKey, {name}]) => [chainKey, name]));
 }
 
 /** The submitters and approver chain of one workflow, accumulated while grouping employees by workflow key. */
@@ -2674,6 +2736,7 @@ type WorkflowGroup = {
     chain: Approver[];
     members: Member[];
     isDefault: boolean;
+    name: string | undefined;
 
     /** Whether rules route these members, rather than `employeeList`. */
     hasRuleBasedChain: boolean;
@@ -2772,8 +2835,8 @@ function convertApprovalWorkflowRulesToWorkflows({
         const hasRuleBasedChain = rulesBySubmitter.has(email);
         const isDefaultWorkflowChain = hasRuleBasedChain ? hasRuleBasedDefaultWorkflow(submitterRules) : firstApproverEmail === defaultApprover;
 
-        const chainKey = getApproverChainKey(chain);
-        const workflowKey = `${hasRuleBasedChain ? 'r' : 'l'}${isDefaultWorkflowChain ? 'd' : ''}|${chainKey}`;
+        const name = getWorkflowName(Object.values(submitterRules));
+        const workflowKey = `${hasRuleBasedChain ? 'r' : 'l'}${isDefaultWorkflowChain ? 'd' : ''}|${getWorkflowKey(chain, name)}`;
         const existingGroup = groupedByWorkflowKey.get(workflowKey);
 
         if (existingGroup) {
@@ -2788,6 +2851,7 @@ function convertApprovalWorkflowRulesToWorkflows({
             chain,
             members: [member],
             isDefault: isDefaultWorkflowChain,
+            name,
             hasRuleBasedChain,
             pendingAction,
         });
@@ -2818,17 +2882,19 @@ function convertApprovalWorkflowRulesToWorkflows({
     const workflowGroups = Array.from(groupedByWorkflowKey.values());
 
     if (!workflowGroups.some((group) => group.isDefault)) {
-        const groupStartingAtDefaultApprover = workflowGroups.find((group) => group.chain.at(0)?.email === defaultApprover);
+        // Naming a custom workflow sets it apart from the default one, even when both start at the default approver
+        const groupStartingAtDefaultApprover = workflowGroups.find((group) => !group.name && group.chain.at(0)?.email === defaultApprover);
         if (groupStartingAtDefaultApprover) {
             groupStartingAtDefaultApprover.isDefault = true;
         }
     }
 
     const sortedApprovalWorkflows: ApprovalWorkflow[] = workflowGroups
-        .map(({chain, members, isDefault, pendingAction}) => ({
+        .map(({chain, members, isDefault, name, pendingAction}) => ({
             members,
             approvers: chain,
             isDefault,
+            ...(name ? {name} : {}),
             pendingAction,
         }))
         .sort((a, b) => {
@@ -3050,6 +3116,8 @@ export {
     getApproverPendingActionByMemberEmail,
     getRulesSubmitterToFirstApprover,
     getRulesSubmitterToWorkflowKey,
+    getWorkflowKey,
+    getWorkflowNameByApproverChain,
     groupApprovalWorkflowRulesBySubmitter,
     getWorkflowMemberEmails,
     getMembersApprovalWorkflowRuleEntries,

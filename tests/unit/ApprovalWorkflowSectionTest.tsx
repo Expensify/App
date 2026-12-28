@@ -71,6 +71,17 @@ describe('ApprovalWorkflowSection', () => {
         jest.clearAllMocks();
     });
 
+    it('shows the name of a workflow that has one', () => {
+        // Given a workflow an admin named
+        const approvalWorkflow = {...baseWorkflow, name: 'Travel'};
+
+        // When its card renders
+        renderSection({approvalWorkflow});
+
+        // Then the card shows the name
+        expect(screen.getByText('Travel')).toBeOnTheScreen();
+    });
+
     it('preserves legacy row sizing and the gap between the default workflow title and its members', () => {
         // Given a default workflow whose members are described as Everyone.
         const approvalWorkflow = {...baseWorkflow, isDefault: true};

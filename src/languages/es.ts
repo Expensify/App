@@ -20,6 +20,11 @@ import type en from './en';
 import type {CompanyCardBalanceParams} from './params';
 import type {AllConnectionName, ReportNextStepMessageParams, PolicyConnectionSyncStage} from './TranslationTypes';
 import type {TranslationDeepObject} from './types';
+/** An approval workflow's quoted name, ready to be placed next to the words "approval workflow". Empty when the workflow has no name. */
+function formatWorkflowName(workflowName?: string): string {
+    return workflowName ? ` "${workflowName}"` : '';
+}
+
 const translations: TranslationDeepObject<typeof en> = {
     billPay: {
         billCreated: ({sender}) => `creó esta factura en nombre de ${sender}`,
@@ -11714,18 +11719,31 @@ ${reportName}`,
             `cambió la categoría de gasto predeterminada para "${mccGroupName}" a "${newCategory}" (previamente "${oldCategory}")`,
         changedDefaultApprover: ({newApprover, previousApprover}: {newApprover: string; previousApprover?: string}) =>
             previousApprover ? `cambió el aprobador predeterminado a ${newApprover} (anteriormente ${previousApprover})` : `cambió el aprobador predeterminado a ${newApprover}`,
+        changedApprovalWorkflowName: ({workflowName, previousWorkflowName, members}: {workflowName: string; previousWorkflowName?: string; members?: string}) => {
+            // Only the default workflow comes without members
+            if (!members) {
+                return previousWorkflowName
+                    ? `cambió el nombre del flujo de aprobación predeterminado a "${workflowName}" (anteriormente "${previousWorkflowName}")`
+                    : `asignó el nombre "${workflowName}" al flujo de aprobación predeterminado`;
+            }
+            return previousWorkflowName
+                ? `cambió el nombre del flujo de aprobación para ${members} a "${workflowName}" (anteriormente "${previousWorkflowName}")`
+                : `asignó el nombre "${workflowName}" al flujo de aprobación para ${members}`;
+        },
         changedSubmitsToApprover: ({
             members,
             approver,
             previousApprover,
             wasDefaultApprover,
+            workflowName,
         }: {
             members: string;
             approver: string;
             previousApprover?: string;
             wasDefaultApprover?: boolean;
+            workflowName?: string;
         }) => {
-            let text = `cambió el flujo de aprobación para ${members} para enviar informes a ${approver}`;
+            let text = `cambió el flujo de aprobación${formatWorkflowName(workflowName)} para ${members} para enviar informes a ${approver}`;
             if (wasDefaultApprover && previousApprover) {
                 text += ` (aprobador predeterminado anterior: ${previousApprover})`;
             } else if (wasDefaultApprover) {
@@ -11740,15 +11758,17 @@ ${reportName}`,
             approver,
             previousApprover,
             wasDefaultApprover,
+            workflowName,
         }: {
             members: string;
             approver?: string;
             previousApprover?: string;
             wasDefaultApprover?: boolean;
+            workflowName?: string;
         }) => {
             let text = approver
-                ? `cambió el flujo de aprobación para ${members} para enviar informes al aprobador predeterminado ${approver}`
-                : `cambió el flujo de aprobación para ${members} para enviar informes al aprobador predeterminado`;
+                ? `cambió el flujo de aprobación${formatWorkflowName(workflowName)} para ${members} para enviar informes al aprobador predeterminado ${approver}`
+                : `cambió el flujo de aprobación${formatWorkflowName(workflowName)} para ${members} para enviar informes al aprobador predeterminado`;
             if (wasDefaultApprover && previousApprover) {
                 text += ` (aprobador predeterminado anterior: ${previousApprover})`;
             } else if (wasDefaultApprover) {
@@ -11758,14 +11778,14 @@ ${reportName}`,
             }
             return text;
         },
-        changedForwardsTo: ({approver, forwardsTo, previousForwardsTo}: {approver: string; forwardsTo: string; previousForwardsTo?: string}) =>
+        changedForwardsTo: ({approver, forwardsTo, previousForwardsTo, workflowName}: {approver: string; forwardsTo: string; previousForwardsTo?: string; workflowName?: string}) =>
             previousForwardsTo
-                ? `cambió el flujo de aprobación para ${approver} para reenviar informes aprobados a ${forwardsTo} (anteriormente reenviados a ${previousForwardsTo})`
-                : `cambió el flujo de aprobación para ${approver} para reenviar informes aprobados a ${forwardsTo} (anteriormente informes aprobados finales)`,
-        removedForwardsTo: ({approver, previousForwardsTo}: {approver: string; previousForwardsTo?: string}) =>
+                ? `cambió el flujo de aprobación${formatWorkflowName(workflowName)} para ${approver} para reenviar informes aprobados a ${forwardsTo} (anteriormente reenviados a ${previousForwardsTo})`
+                : `cambió el flujo de aprobación${formatWorkflowName(workflowName)} para ${approver} para reenviar informes aprobados a ${forwardsTo} (anteriormente informes aprobados finales)`,
+        removedForwardsTo: ({approver, previousForwardsTo, workflowName}: {approver: string; previousForwardsTo?: string; workflowName?: string}) =>
             previousForwardsTo
-                ? `cambió el flujo de aprobación para ${approver} para dejar de reenviar informes aprobados (anteriormente reenviados a ${previousForwardsTo})`
-                : `cambió el flujo de aprobación para ${approver} para dejar de reenviar informes aprobados`,
+                ? `cambió el flujo de aprobación${formatWorkflowName(workflowName)} para ${approver} para dejar de reenviar informes aprobados (anteriormente reenviados a ${previousForwardsTo})`
+                : `cambió el flujo de aprobación${formatWorkflowName(workflowName)} para ${approver} para dejar de reenviar informes aprobados`,
         updateCustomTaxName: (oldName, newName) => `cambió el nombre del impuesto personalizado a "${newName}" (antes "${oldName}")`,
         updateCurrencyDefaultTax: (oldName, newName) => `cambió la tasa impositiva predeterminada de la moneda del espacio de trabajo a "${newName}" (anteriormente "${oldName}")`,
         updateForeignCurrencyDefaultTax: (oldName, newName) => `cambió la tasa impositiva predeterminada de la moneda extranjera a "${newName}" (anteriormente "${oldName}")`,
@@ -11868,16 +11888,18 @@ ${reportName}`,
             limit,
             previousApprover,
             previousLimit,
+            workflowName,
         }: {
             member: string;
             approver: string;
             limit: string;
             previousApprover?: string;
             previousLimit?: string;
+            workflowName?: string;
         }) => {
             let text = previousApprover
-                ? `cambió el flujo de aprobación para ${member} para reenviar los informes superiores a ${limit} a ${approver}`
-                : `establecer el flujo de aprobación para ${member} para reenviar los informes superiores a ${limit} a ${approver}`;
+                ? `cambió el flujo de aprobación${formatWorkflowName(workflowName)} para ${member} para reenviar los informes superiores a ${limit} a ${approver}`
+                : `establecer el flujo de aprobación${formatWorkflowName(workflowName)} para ${member} para reenviar los informes superiores a ${limit} a ${approver}`;
             if (previousApprover && previousLimit) {
                 text += ` (previamente envió informes superiores a ${previousLimit} a ${previousApprover})`;
             } else if (previousApprover) {
@@ -11885,12 +11907,12 @@ ${reportName}`,
             }
             return text;
         },
-        removedOverLimitForwardsTo: ({member, previousApprover, previousLimit}: {member: string; previousApprover?: string; previousLimit: string}) =>
+        removedOverLimitForwardsTo: ({member, previousApprover, previousLimit, workflowName}: {member: string; previousApprover?: string; previousLimit: string; workflowName?: string}) =>
             previousApprover
-                ? `cambió el flujo de aprobación para ${member} para dejar de reenviar informes superiores a ${previousLimit} (anteriormente se reenviaban a ${previousApprover})`
-                : `cambió el flujo de aprobación para ${member} para dejar de reenviar informes por encima de ${previousLimit}`,
-        changedApprovalLimit: ({member, limit, previousLimit}: {member: string; limit: string; previousLimit: string}) =>
-            `cambió el flujo de aprobación para ${member} para reenviar los informes superiores a ${limit} (previamente ${previousLimit})`,
+                ? `cambió el flujo de aprobación${formatWorkflowName(workflowName)} para ${member} para dejar de reenviar informes superiores a ${previousLimit} (anteriormente se reenviaban a ${previousApprover})`
+                : `cambió el flujo de aprobación${formatWorkflowName(workflowName)} para ${member} para dejar de reenviar informes por encima de ${previousLimit}`,
+        changedApprovalLimit: ({member, limit, previousLimit, workflowName}: {member: string; limit: string; previousLimit: string; workflowName?: string}) =>
+            `cambió el flujo de aprobación${formatWorkflowName(workflowName)} para ${member} para reenviar los informes superiores a ${limit} (previamente ${previousLimit})`,
         updatedMemberTravelAccess: ({displayName, canUseTravel}: {displayName: string; canUseTravel: boolean}) =>
             canUseTravel ? `activó la reserva de viajes para ${displayName}` : `desactivó la reserva de viajes para ${displayName}`,
         updatedMemberWorkArrangement: ({displayName, newArrangement, oldArrangement}: {displayName: string; newArrangement: string; oldArrangement: string}) =>

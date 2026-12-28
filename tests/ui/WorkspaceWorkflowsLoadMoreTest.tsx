@@ -12,6 +12,7 @@ import * as useResponsiveLayoutModule from '@hooks/useResponsiveLayout';
 import type ResponsiveLayoutResult from '@hooks/useResponsiveLayout/types';
 
 import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigator';
+import {buildApprovalWorkflowRules} from '@libs/WorkflowUtils';
 
 import type {WorkspaceSplitNavigatorParamList} from '@navigation/types';
 
@@ -305,6 +306,39 @@ describe('WorkspaceWorkflowsPageRevamp - Approvals Load more', () => {
             expect(countWorkflowCards()).toBe(10);
         });
         expect(screen.queryByRole(CONST.ROLE.BUTTON, {name: /load .* more/i})).not.toBeOnTheScreen();
+    });
+
+    it('finds a workflow by its name', async () => {
+        // Given more workflows than the initial batch, all saved as rules, one of them named
+        const {employeeList, personalDetails} = buildWorkflowData(10);
+        const rules = Array.from({length: 10}, (value, index) =>
+            buildApprovalWorkflowRules({
+                name: index === 8 ? 'Travel' : undefined,
+                members: [{email: `member${index + 1}@example.com`, displayName: ''}],
+                approvers: [{email: `approver${index + 1}@example.com`, displayName: ''}],
+                isDefault: false,
+            }),
+        );
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.MULTIPLE_APPROVERS]);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, buildPolicy(employeeList));
+            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, personalDetails);
+            for (const [index, workflowRules] of rules.entries()) {
+                for (const [ruleIndex, rule] of workflowRules.entries()) {
+                    await Onyx.set(`${ONYXKEYS.COLLECTION.RULE}${index}-${ruleIndex}`, {...rule, scope: CONST.RULES.SCOPE.POLICY, scopeID: POLICY_ID});
+                }
+            }
+        });
+        renderPage();
+        await waitForBatchedUpdatesWithAct();
+
+        // When the admin searches for the name in lowercase
+        fireEvent.changeText(screen.getByLabelText(TestHelper.translateLocal('workflowsPage.findWorkflow')), 'travel');
+
+        // Then only the workflow with that name shows
+        await waitFor(() => expect(countWorkflowCards()).toBe(1));
+        expect(screen.getByText('Travel')).toBeOnTheScreen();
+        expect(screen.getByText('Member 9 User')).toBeOnTheScreen();
     });
 
     it('keeps the initial batch until the search applies', async () => {

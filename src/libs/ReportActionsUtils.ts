@@ -274,6 +274,7 @@ const SYSTEM_POLICY_CHANGE_LOG_ACTION_TYPES = new Set<ReportActionName>([
     CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_ACH_ACCOUNT,
     CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_ADDRESS,
     CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_AGENT_RULE,
+    CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_APPROVAL_WORKFLOW_NAME,
     CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_APPROVER_RULE,
     CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_AUDIT_RATE,
     CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_AUTO_HARVESTING,
@@ -5139,6 +5140,7 @@ type SubmitsToMessageParams = {
     previousApprover?: string;
     isDefaultApprover: boolean;
     wasDefaultApprover?: boolean;
+    workflowName?: string;
 };
 
 function buildSubmitsToMessage(translate: LocalizedTranslate, {isDefaultApprover, ...params}: SubmitsToMessageParams): string {
@@ -5154,13 +5156,14 @@ type ForwardsToMessageParams = {
     /** Formatted email of the new forwardsTo approver, empty when it was removed */
     forwardsTo: string;
     previousForwardsTo?: string;
+    workflowName?: string;
 };
 
-function buildForwardsToMessage(translate: LocalizedTranslate, {approver, forwardsTo, previousForwardsTo}: ForwardsToMessageParams): string {
+function buildForwardsToMessage(translate: LocalizedTranslate, {approver, forwardsTo, previousForwardsTo, workflowName}: ForwardsToMessageParams): string {
     if (!forwardsTo) {
-        return translate('workspaceActions.removedForwardsTo', {approver, previousForwardsTo});
+        return translate('workspaceActions.removedForwardsTo', {approver, previousForwardsTo, workflowName});
     }
-    return translate('workspaceActions.changedForwardsTo', {approver, forwardsTo, previousForwardsTo});
+    return translate('workspaceActions.changedForwardsTo', {approver, forwardsTo, previousForwardsTo, workflowName});
 }
 
 type ApprovalLimitMessageParams = {
@@ -5168,14 +5171,16 @@ type ApprovalLimitMessageParams = {
     limit: number;
     previousLimit: number;
     currency: string;
+    workflowName?: string;
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'];
 };
 
-function buildApprovalLimitMessage(translate: LocalizedTranslate, {member, limit, previousLimit, currency, convertToDisplayString}: ApprovalLimitMessageParams): string {
+function buildApprovalLimitMessage(translate: LocalizedTranslate, {member, limit, previousLimit, currency, workflowName, convertToDisplayString}: ApprovalLimitMessageParams): string {
     return translate('workspaceActions.changedApprovalLimit', {
         member,
         limit: convertToDisplayString(limit, currency),
         previousLimit: convertToDisplayString(previousLimit, currency),
+        workflowName,
     });
 }
 
@@ -5188,17 +5193,18 @@ type OverLimitForwardsToMessageParams = {
     limit?: number;
     previousLimit?: number;
     currency: string;
+    workflowName?: string;
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'];
 };
 
 function buildOverLimitForwardsToMessage(
     translate: LocalizedTranslate,
-    {member, approver, previousApprover, limit, previousLimit, currency, convertToDisplayString}: OverLimitForwardsToMessageParams,
+    {member, approver, previousApprover, limit, previousLimit, currency, workflowName, convertToDisplayString}: OverLimitForwardsToMessageParams,
 ): string {
     const formattedPreviousLimit = convertToDisplayString(previousLimit ?? 0, currency);
 
     if (!approver) {
-        return translate('workspaceActions.removedOverLimitForwardsTo', {member, previousApprover, previousLimit: formattedPreviousLimit});
+        return translate('workspaceActions.removedOverLimitForwardsTo', {member, previousApprover, previousLimit: formattedPreviousLimit, workflowName});
     }
 
     // Only mention the previous limit when it changed together with the approver
@@ -5209,6 +5215,7 @@ function buildOverLimitForwardsToMessage(
         limit: convertToDisplayString(limit ?? 0, currency),
         previousApprover,
         previousLimit: didLimitChange ? formattedPreviousLimit : undefined,
+        workflowName,
     });
 }
 
@@ -5225,6 +5232,7 @@ function getSubmitsToUpdateMessage(translate: LocalizedTranslate, action: Report
         previousApprover: originalMessage.previousApprover ? formatPhoneNumber(originalMessage.previousApprover.email) : undefined,
         isDefaultApprover: originalMessage.isDefaultApprover ?? false,
         wasDefaultApprover: originalMessage.wasDefaultApprover ?? false,
+        workflowName: originalMessage.workflowName,
     });
 }
 
@@ -5239,6 +5247,7 @@ function getForwardsToUpdateMessage(translate: LocalizedTranslate, action: Repor
         approver: formatMemberListWithAnd(originalMessage.approvers ?? []),
         forwardsTo: originalMessage.forwardsTo ? formatPhoneNumber(originalMessage.forwardsTo.email) : '',
         previousForwardsTo: originalMessage.previousForwardsTo ? formatPhoneNumber(originalMessage.previousForwardsTo.email) : undefined,
+        workflowName: originalMessage.workflowName,
     });
 }
 
@@ -5260,6 +5269,7 @@ function getOverLimitForwardsToUpdateMessage(
         limit: originalMessage.limit,
         previousLimit: originalMessage.previousLimit,
         currency: originalMessage.currency ?? CONST.CURRENCY.USD,
+        workflowName: originalMessage.workflowName,
         convertToDisplayString,
     });
 }
@@ -5285,7 +5295,22 @@ function getApprovalLimitUpdateMessage(
         limit: originalMessage.limit,
         previousLimit: originalMessage.previousLimit,
         currency: originalMessage.currency ?? CONST.CURRENCY.USD,
+        workflowName: originalMessage.workflowName,
         convertToDisplayString,
+    });
+}
+
+function getApprovalWorkflowNameUpdateMessage(translate: LocalizedTranslate, action: ReportAction): string {
+    const originalMessage = isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_APPROVAL_WORKFLOW_NAME) ? getOriginalMessage(action) : undefined;
+
+    if (!originalMessage?.workflowName) {
+        return getReportActionText(action);
+    }
+
+    return translate('workspaceActions.changedApprovalWorkflowName', {
+        workflowName: originalMessage.workflowName,
+        previousWorkflowName: originalMessage.previousWorkflowName,
+        members: originalMessage.isDefaultWorkflow ? undefined : formatMemberListWithAnd(originalMessage.members ?? []),
     });
 }
 
@@ -7006,6 +7031,7 @@ export {
     getForwardsToUpdateMessage,
     getOverLimitForwardsToUpdateMessage,
     getApprovalLimitUpdateMessage,
+    getApprovalWorkflowNameUpdateMessage,
     getInvoiceCompanyNameUpdateMessage,
     getInvoiceCompanyWebsiteUpdateMessage,
     getReimburserUpdateMessage,

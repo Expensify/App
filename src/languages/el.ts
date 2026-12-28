@@ -31,6 +31,11 @@ type StateValue = {
 };
 type States = Record<keyof typeof COMMON_CONST.STATES, StateValue>;
 type AllCountries = Record<Country, string>;
+/** An approval workflow's quoted name, ready to be placed next to the words "approval workflow". Empty when the workflow has no name. */
+function formatWorkflowName(workflowName?: string): string {
+    return workflowName ? ` «${workflowName}»` : '';
+}
+
 const translations: TranslationDeepObject<typeof en> = {
     billPay: {
         billCreated: ({sender}) => `δημιούργησε αυτόν τον λογαριασμό εκ μέρους του ${sender}`,
@@ -12008,18 +12013,31 @@ ${reportName}`,
             `άλλαξε την προεπιλεγμένη κατηγορία δαπανών για το «${mccGroupName}» σε «${newCategory}» (προηγουμένως «${oldCategory}»)`,
         changedDefaultApprover: ({newApprover, previousApprover}: {newApprover: string; previousApprover?: string}) =>
             previousApprover ? `αλλάχθηκε ο προεπιλεγμένος εγκρίνων σε ${newApprover} (προηγουμένως ${previousApprover})` : `άλλαξε τον προεπιλεγμένο εγκρίνοντα σε ${newApprover}`,
+        changedApprovalWorkflowName: ({workflowName, previousWorkflowName, members}: {workflowName: string; previousWorkflowName?: string; members?: string}) => {
+            // Only the default workflow comes without members
+            if (!members) {
+                return previousWorkflowName
+                    ? `μετονόμασε την προεπιλεγμένη ροή έγκρισης σε «${workflowName}» (προηγουμένως «${previousWorkflowName}»)`
+                    : `ονόμασε την προεπιλεγμένη ροή έγκρισης «${workflowName}»`;
+            }
+            return previousWorkflowName
+                ? `μετονόμασε τη ροή έγκρισης για ${members} σε «${workflowName}» (προηγουμένως «${previousWorkflowName}»)`
+                : `έδωσε το όνομα «${workflowName}» στη ροή έγκρισης για ${members}`;
+        },
         changedSubmitsToApprover: ({
             members,
             approver,
             previousApprover,
             wasDefaultApprover,
+            workflowName,
         }: {
             members: string;
             approver: string;
             previousApprover?: string;
             wasDefaultApprover?: boolean;
+            workflowName?: string;
         }) => {
-            let text = `άλλαξε τη ροή έγκρισης για ${members} ώστε να υποβάλλουν αναφορές σε ${approver}`;
+            let text = `άλλαξε τη ροή έγκρισης${formatWorkflowName(workflowName)} για ${members} ώστε να υποβάλλουν αναφορές σε ${approver}`;
             if (wasDefaultApprover && previousApprover) {
                 text += `(προηγουμένως προεπιλεγμένος εγκρίνων ${previousApprover})`;
             } else if (wasDefaultApprover) {
@@ -12034,15 +12052,17 @@ ${reportName}`,
             approver,
             previousApprover,
             wasDefaultApprover,
+            workflowName,
         }: {
             members: string;
             approver?: string;
             previousApprover?: string;
             wasDefaultApprover?: boolean;
+            workflowName?: string;
         }) => {
             let text = approver
-                ? `άλλαξε τη ροή έγκρισης για ${members} ώστε να υποβάλλουν αναφορές στον προεπιλεγμένο εγκρίνωντα ${approver}`
-                : `άλλαξε τη ροή έγκρισης για ${members} ώστε να υποβάλλουν αναφορές στον προεπιλεγμένο εγκρίνων`;
+                ? `άλλαξε τη ροή έγκρισης${formatWorkflowName(workflowName)} για ${members} ώστε να υποβάλλουν αναφορές στον προεπιλεγμένο εγκρίνωντα ${approver}`
+                : `άλλαξε τη ροή έγκρισης${formatWorkflowName(workflowName)} για ${members} ώστε να υποβάλλουν αναφορές στον προεπιλεγμένο εγκρίνων`;
             if (wasDefaultApprover && previousApprover) {
                 text += `(προηγουμένως προεπιλεγμένος εγκρίνων ${previousApprover})`;
             } else if (wasDefaultApprover) {
@@ -12052,14 +12072,14 @@ ${reportName}`,
             }
             return text;
         },
-        changedForwardsTo: ({approver, forwardsTo, previousForwardsTo}: {approver: string; forwardsTo: string; previousForwardsTo?: string}) =>
+        changedForwardsTo: ({approver, forwardsTo, previousForwardsTo, workflowName}: {approver: string; forwardsTo: string; previousForwardsTo?: string; workflowName?: string}) =>
             previousForwardsTo
-                ? `άλλαξε τη ροή έγκρισης για τον/την ${approver} ώστε οι εγκεκριμένες αναφορές να προωθούνται στον/στην ${forwardsTo} (προηγουμένως προωθούνταν στον/στην ${previousForwardsTo})`
-                : `άλλαξε τη ροή έγκρισης για τον/την ${approver} ώστε να προωθεί τις εγκεκριμένες αναφορές στον/στην ${forwardsTo} (προηγουμένως τις οριστικά εγκεκριμένες αναφορές)`,
-        removedForwardsTo: ({approver, previousForwardsTo}: {approver: string; previousForwardsTo?: string}) =>
+                ? `άλλαξε τη ροή έγκρισης${formatWorkflowName(workflowName)} για τον/την ${approver} ώστε οι εγκεκριμένες αναφορές να προωθούνται στον/στην ${forwardsTo} (προηγουμένως προωθούνταν στον/στην ${previousForwardsTo})`
+                : `άλλαξε τη ροή έγκρισης${formatWorkflowName(workflowName)} για τον/την ${approver} ώστε να προωθεί τις εγκεκριμένες αναφορές στον/στην ${forwardsTo} (προηγουμένως τις οριστικά εγκεκριμένες αναφορές)`,
+        removedForwardsTo: ({approver, previousForwardsTo, workflowName}: {approver: string; previousForwardsTo?: string; workflowName?: string}) =>
             previousForwardsTo
-                ? `άλλαξε τη ροή έγκρισης για τον/την ${approver} ώστε να σταματήσει η προώθηση εγκεκριμένων αναφορών (προηγουμένως προωθούνταν στον/στην ${previousForwardsTo})`
-                : `άλλαξε τη ροή έγκρισης για τον/την ${approver} ώστε να σταματήσει την προώθηση εγκεκριμένων αναφορών`,
+                ? `άλλαξε τη ροή έγκρισης${formatWorkflowName(workflowName)} για τον/την ${approver} ώστε να σταματήσει η προώθηση εγκεκριμένων αναφορών (προηγουμένως προωθούνταν στον/στην ${previousForwardsTo})`
+                : `άλλαξε τη ροή έγκρισης${formatWorkflowName(workflowName)} για τον/την ${approver} ώστε να σταματήσει την προώθηση εγκεκριμένων αναφορών`,
         changedInvoiceCompanyName: ({newValue, oldValue}: {newValue: string; oldValue?: string}) =>
             oldValue ? `άλλαξε την επωνυμία της εταιρείας του τιμολογίου σε «${newValue}» (προηγουμένως «${oldValue}»)` : `ορίστε το όνομα εταιρείας του τιμολογίου σε «${newValue}»`,
         changedInvoiceCompanyWebsite: ({newValue, oldValue}: {newValue: string; oldValue?: string}) =>
@@ -12162,16 +12182,18 @@ ${reportName}`,
             limit,
             previousApprover,
             previousLimit,
+            workflowName,
         }: {
             member: string;
             approver: string;
             limit: string;
             previousApprover?: string;
             previousLimit?: string;
+            workflowName?: string;
         }) => {
             let text = previousApprover
-                ? `άλλαξε τη ροή έγκρισης για τον/την ${member} ώστε να προωθεί αναφορές πάνω από ${limit} στον/στην ${approver}`
-                : `ορίστε τη ροή έγκρισης για τον/την ${member} ώστε να προωθεί αναφορές άνω των ${limit} στον/στην ${approver}`;
+                ? `άλλαξε τη ροή έγκρισης${formatWorkflowName(workflowName)} για τον/την ${member} ώστε να προωθεί αναφορές πάνω από ${limit} στον/στην ${approver}`
+                : `ορίστε τη ροή έγκρισης${formatWorkflowName(workflowName)} για τον/την ${member} ώστε να προωθεί αναφορές άνω των ${limit} στον/στην ${approver}`;
             if (previousApprover && previousLimit) {
                 text += ` (μεταφέρθηκε παλαιότερα αναφορά άνω των ${previousLimit} στον/στη ${previousApprover})`;
             } else if (previousApprover) {
@@ -12179,12 +12201,12 @@ ${reportName}`,
             }
             return text;
         },
-        removedOverLimitForwardsTo: ({member, previousApprover, previousLimit}: {member: string; previousApprover?: string; previousLimit: string}) =>
+        removedOverLimitForwardsTo: ({member, previousApprover, previousLimit, workflowName}: {member: string; previousApprover?: string; previousLimit: string; workflowName?: string}) =>
             previousApprover
-                ? `άλλαξε τη ροή έγκρισης για τον/την ${member} ώστε να σταματά την προώθηση αναφορών πάνω από ${previousLimit} (προηγουμένως προωθούνταν στον/στην ${previousApprover})`
-                : `άλλαξε τη ροή έγκρισης για τον/την ${member} ώστε να σταματήσει η προώθηση αναφορών πάνω από ${previousLimit}`,
-        changedApprovalLimit: ({member, limit, previousLimit}: {member: string; limit: string; previousLimit: string}) =>
-            `άλλαξε τη ροή έγκρισης για τον/την ${member} ώστε να προωθεί αναφορές πάνω από ${limit} (προηγουμένως ${previousLimit})`,
+                ? `άλλαξε τη ροή έγκρισης${formatWorkflowName(workflowName)} για τον/την ${member} ώστε να σταματά την προώθηση αναφορών πάνω από ${previousLimit} (προηγουμένως προωθούνταν στον/στην ${previousApprover})`
+                : `άλλαξε τη ροή έγκρισης${formatWorkflowName(workflowName)} για τον/την ${member} ώστε να σταματήσει η προώθηση αναφορών πάνω από ${previousLimit}`,
+        changedApprovalLimit: ({member, limit, previousLimit, workflowName}: {member: string; limit: string; previousLimit: string; workflowName?: string}) =>
+            `άλλαξε τη ροή έγκρισης${formatWorkflowName(workflowName)} για τον/την ${member} ώστε να προωθεί αναφορές πάνω από ${limit} (προηγουμένως ${previousLimit})`,
         updatedMemberTravelAccess: ({displayName, canUseTravel}: {displayName: string; canUseTravel: boolean}) =>
             canUseTravel ? `ενεργοποίησε την κράτηση ταξιδιών για τον/την ${displayName}` : `απενεργοποίησε την κράτηση ταξιδιών για τον/την ${displayName}`,
         updatedMemberWorkArrangement: ({displayName, newArrangement, oldArrangement}: {displayName: string; newArrangement: string; oldArrangement: string}) =>

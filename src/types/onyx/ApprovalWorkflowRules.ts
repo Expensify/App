@@ -50,6 +50,9 @@ type ApprovalWorkflowRule = {
 
     /** Whether this rule belongs to the policy's default workflow. */
     isDefaultApprovalWorkflow?: boolean;
+
+    /** The name an admin gave the workflow. Only the rule that fires on `ReportSubmit` has it, since workflows can share the other rules. */
+    approvalWorkflowName?: string;
 };
 
 export type {ApprovalWorkflowAction, ApprovalWorkflowActions, ApprovalWorkflowRule, ApprovalWorkflowTriggers};

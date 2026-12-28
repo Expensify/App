@@ -35,6 +35,11 @@ type StateValue = {
 };
 type States = Record<keyof typeof COMMON_CONST.STATES, StateValue>;
 type AllCountries = Record<Country, string>;
+/** An approval workflow's quoted name, ready to be placed next to the words "approval workflow". Empty when the workflow has no name. */
+function formatWorkflowName(workflowName?: string): string {
+    return workflowName ? ` « ${workflowName} »` : '';
+}
+
 const translations: TranslationDeepObject<typeof en> = {
     billPay: {
         billCreated: ({sender}) => `a créé cette facture au nom de ${sender}`,
@@ -11611,18 +11616,31 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
         removedAutoPayApprovedReportsLimit: 'a supprimé le seuil de notes de frais approuvées pour le paiement automatique',
         changedDefaultApprover: ({newApprover, previousApprover}: {newApprover: string; previousApprover?: string}) =>
             previousApprover ? `a modifié l’approbateur par défaut en ${newApprover} (précédemment ${previousApprover})` : `a modifié l’approbateur par défaut en ${newApprover}`,
+        changedApprovalWorkflowName: ({workflowName, previousWorkflowName, members}: {workflowName: string; previousWorkflowName?: string; members?: string}) => {
+            // Only the default workflow comes without members
+            if (!members) {
+                return previousWorkflowName
+                    ? `a renommé le workflow d’approbation par défaut en « ${workflowName} » (auparavant « ${previousWorkflowName} »)`
+                    : `a nommé le workflow d’approbation par défaut « ${workflowName} »`;
+            }
+            return previousWorkflowName
+                ? `a renommé le workflow d’approbation pour ${members} en « ${workflowName} » (auparavant « ${previousWorkflowName} »)`
+                : `a donné le nom « ${workflowName} » au workflow d’approbation pour ${members}`;
+        },
         changedSubmitsToApprover: ({
             members,
             approver,
             previousApprover,
             wasDefaultApprover,
+            workflowName,
         }: {
             members: string;
             approver: string;
             previousApprover?: string;
             wasDefaultApprover?: boolean;
+            workflowName?: string;
         }) => {
-            let text = `a modifié le workflow d’approbation pour ${members} afin de soumettre les notes de frais à ${approver}`;
+            let text = `a modifié le workflow d’approbation${formatWorkflowName(workflowName)} pour ${members} afin de soumettre les notes de frais à ${approver}`;
             if (wasDefaultApprover && previousApprover) {
                 text += `(précédent approbateur par défaut ${previousApprover})`;
             } else if (wasDefaultApprover) {
@@ -11637,15 +11655,17 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
             approver,
             previousApprover,
             wasDefaultApprover,
+            workflowName,
         }: {
             members: string;
             approver?: string;
             previousApprover?: string;
             wasDefaultApprover?: boolean;
+            workflowName?: string;
         }) => {
             let text = approver
-                ? `a modifié le flux d’approbation pour ${members} afin qu’ils soumettent leurs notes de frais à l’approbateur par défaut ${approver}`
-                : `a modifié le flux d’approbation pour ${members} afin qu’ils soumettent leurs notes de frais à l’approbateur par défaut`;
+                ? `a modifié le flux d’approbation${formatWorkflowName(workflowName)} pour ${members} afin qu’ils soumettent leurs notes de frais à l’approbateur par défaut ${approver}`
+                : `a modifié le flux d’approbation${formatWorkflowName(workflowName)} pour ${members} afin qu’ils soumettent leurs notes de frais à l’approbateur par défaut`;
             if (wasDefaultApprover && previousApprover) {
                 text += `(précédent approbateur par défaut ${previousApprover})`;
             } else if (wasDefaultApprover) {
@@ -11655,14 +11675,14 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
             }
             return text;
         },
-        changedForwardsTo: ({approver, forwardsTo, previousForwardsTo}: {approver: string; forwardsTo: string; previousForwardsTo?: string}) =>
+        changedForwardsTo: ({approver, forwardsTo, previousForwardsTo, workflowName}: {approver: string; forwardsTo: string; previousForwardsTo?: string; workflowName?: string}) =>
             previousForwardsTo
-                ? `a modifié le circuit d’approbation pour ${approver} afin d’acheminer les notes de frais approuvées vers ${forwardsTo} (auparavant acheminées vers ${previousForwardsTo})`
-                : `a modifié le workflow d’approbation pour ${approver} afin de transférer les notes de frais approuvées à ${forwardsTo} (auparavant, seules les notes de frais approuvées définitivement étaient transférées)`,
-        removedForwardsTo: ({approver, previousForwardsTo}: {approver: string; previousForwardsTo?: string}) =>
+                ? `a modifié le circuit d’approbation${formatWorkflowName(workflowName)} pour ${approver} afin d’acheminer les notes de frais approuvées vers ${forwardsTo} (auparavant acheminées vers ${previousForwardsTo})`
+                : `a modifié le workflow d’approbation${formatWorkflowName(workflowName)} pour ${approver} afin de transférer les notes de frais approuvées à ${forwardsTo} (auparavant, seules les notes de frais approuvées définitivement étaient transférées)`,
+        removedForwardsTo: ({approver, previousForwardsTo, workflowName}: {approver: string; previousForwardsTo?: string; workflowName?: string}) =>
             previousForwardsTo
-                ? `a modifié le processus d’approbation pour ${approver} afin d’arrêter de transférer les notes de frais approuvées (auparavant transférées à ${previousForwardsTo})`
-                : `a modifié le circuit d’approbation pour ${approver} afin d’arrêter de transmettre les notes de frais approuvées`,
+                ? `a modifié le processus d’approbation${formatWorkflowName(workflowName)} pour ${approver} afin d’arrêter de transférer les notes de frais approuvées (auparavant transférées à ${previousForwardsTo})`
+                : `a modifié le circuit d’approbation${formatWorkflowName(workflowName)} pour ${approver} afin d’arrêter de transmettre les notes de frais approuvées`,
         changedInvoiceCompanyName: ({newValue, oldValue}: {newValue: string; oldValue?: string}) =>
             oldValue ? `a modifié le nom de l’entreprise de facturation en « ${newValue} » (auparavant « ${oldValue} »)` : `définir le nom de l’entreprise de la facture sur « ${newValue} »`,
         changedInvoiceCompanyWebsite: ({newValue, oldValue}: {newValue: string; oldValue?: string}) =>
@@ -12018,16 +12038,18 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
             limit,
             previousApprover,
             previousLimit,
+            workflowName,
         }: {
             member: string;
             approver: string;
             limit: string;
             previousApprover?: string;
             previousLimit?: string;
+            workflowName?: string;
         }) => {
             let text = previousApprover
-                ? `a modifié le processus d'approbation pour ${member} afin de transférer les notes de frais supérieures à ${limit} à ${approver}`
-                : `définir le workflow d’approbation de ${member} pour transférer les notes de frais supérieures à ${limit} à ${approver}`;
+                ? `a modifié le processus d'approbation${formatWorkflowName(workflowName)} pour ${member} afin de transférer les notes de frais supérieures à ${limit} à ${approver}`
+                : `définir le workflow d’approbation${formatWorkflowName(workflowName)} de ${member} pour transférer les notes de frais supérieures à ${limit} à ${approver}`;
             if (previousApprover && previousLimit) {
                 text += ` (anciennement notes de frais transmises de plus de ${previousLimit} à ${previousApprover})`;
             } else if (previousApprover) {
@@ -12035,12 +12057,12 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
             }
             return text;
         },
-        removedOverLimitForwardsTo: ({member, previousApprover, previousLimit}: {member: string; previousApprover?: string; previousLimit: string}) =>
+        removedOverLimitForwardsTo: ({member, previousApprover, previousLimit, workflowName}: {member: string; previousApprover?: string; previousLimit: string; workflowName?: string}) =>
             previousApprover
-                ? `a modifié le flux d’approbation pour ${member} afin d’arrêter de transférer les notes de frais au-delà de ${previousLimit} (auparavant transférées à ${previousApprover})`
-                : `a modifié le flux d'approbation pour ${member} afin d'arrêter de transférer les notes de frais au-delà de ${previousLimit}`,
-        changedApprovalLimit: ({member, limit, previousLimit}: {member: string; limit: string; previousLimit: string}) =>
-            `a modifié le circuit d’approbation pour ${member} afin de transférer les notes de frais supérieures à ${limit} (auparavant ${previousLimit})`,
+                ? `a modifié le flux d’approbation${formatWorkflowName(workflowName)} pour ${member} afin d’arrêter de transférer les notes de frais au-delà de ${previousLimit} (auparavant transférées à ${previousApprover})`
+                : `a modifié le flux d'approbation${formatWorkflowName(workflowName)} pour ${member} afin d'arrêter de transférer les notes de frais au-delà de ${previousLimit}`,
+        changedApprovalLimit: ({member, limit, previousLimit, workflowName}: {member: string; limit: string; previousLimit: string; workflowName?: string}) =>
+            `a modifié le circuit d’approbation${formatWorkflowName(workflowName)} pour ${member} afin de transférer les notes de frais supérieures à ${limit} (auparavant ${previousLimit})`,
         updatedMemberTravelAccess: ({displayName, canUseTravel}: {displayName: string; canUseTravel: boolean}) =>
             canUseTravel ? `a activé la réservation de voyages pour ${displayName}` : `a désactivé la réservation de voyage pour ${displayName}`,
         updatedMemberWorkArrangement: ({displayName, newArrangement, oldArrangement}: {displayName: string; newArrangement: string; oldArrangement: string}) =>

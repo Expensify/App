@@ -43,6 +43,11 @@ type States = Record<keyof typeof COMMON_CONST.STATES, StateValue>;
 
 type AllCountries = Record<Country, string>;
 
+/** An approval workflow's quoted name, ready to be placed next to the words "approval workflow". Empty when the workflow has no name. */
+function formatWorkflowName(workflowName?: string): string {
+    return workflowName ? ` "${workflowName}"` : '';
+}
+
 const translations = {
     billPay: {
         billCreated: ({sender}: {sender: string}) => `created this bill on behalf of ${sender}`,
@@ -12254,18 +12259,31 @@ const translations = {
             `changed the default spend category for "${mccGroupName}" to "${newCategory}" (previously "${oldCategory}")`,
         changedDefaultApprover: ({newApprover, previousApprover}: {newApprover: string; previousApprover?: string}) =>
             previousApprover ? `changed the default approver to ${newApprover} (previously ${previousApprover})` : `changed the default approver to ${newApprover}`,
+        changedApprovalWorkflowName: ({workflowName, previousWorkflowName, members}: {workflowName: string; previousWorkflowName?: string; members?: string}) => {
+            // Only the default workflow comes without members
+            if (!members) {
+                return previousWorkflowName
+                    ? `renamed the default approval workflow to "${workflowName}" (previously "${previousWorkflowName}")`
+                    : `named the default approval workflow "${workflowName}"`;
+            }
+            return previousWorkflowName
+                ? `renamed the approval workflow for ${members} to "${workflowName}" (previously "${previousWorkflowName}")`
+                : `named the approval workflow for ${members} "${workflowName}"`;
+        },
         changedSubmitsToApprover: ({
             members,
             approver,
             previousApprover,
             wasDefaultApprover,
+            workflowName,
         }: {
             members: string;
             approver: string;
             previousApprover?: string;
             wasDefaultApprover?: boolean;
+            workflowName?: string;
         }) => {
-            let text = `changed the approval workflow for ${members} to submit reports to ${approver}`;
+            let text = `changed the${formatWorkflowName(workflowName)} approval workflow for ${members} to submit reports to ${approver}`;
             if (wasDefaultApprover && previousApprover) {
                 text += ` (previously default approver ${previousApprover})`;
             } else if (wasDefaultApprover) {
@@ -12280,15 +12298,17 @@ const translations = {
             approver,
             previousApprover,
             wasDefaultApprover,
+            workflowName,
         }: {
             members: string;
             approver?: string;
             previousApprover?: string;
             wasDefaultApprover?: boolean;
+            workflowName?: string;
         }) => {
             let text = approver
-                ? `changed the approval workflow for ${members} to submit reports to the default approver ${approver}`
-                : `changed the approval workflow for ${members} to submit reports to the default approver`;
+                ? `changed the${formatWorkflowName(workflowName)} approval workflow for ${members} to submit reports to the default approver ${approver}`
+                : `changed the${formatWorkflowName(workflowName)} approval workflow for ${members} to submit reports to the default approver`;
             if (wasDefaultApprover && previousApprover) {
                 text += ` (previously default approver ${previousApprover})`;
             } else if (wasDefaultApprover) {
@@ -12298,30 +12318,32 @@ const translations = {
             }
             return text;
         },
-        changedForwardsTo: ({approver, forwardsTo, previousForwardsTo}: {approver: string; forwardsTo: string; previousForwardsTo?: string}) =>
+        changedForwardsTo: ({approver, forwardsTo, previousForwardsTo, workflowName}: {approver: string; forwardsTo: string; previousForwardsTo?: string; workflowName?: string}) =>
             previousForwardsTo
-                ? `changed the approval workflow for ${approver} to forward approved reports to ${forwardsTo} (previously forwarded to ${previousForwardsTo})`
-                : `changed the approval workflow for ${approver} to forward approved reports to ${forwardsTo} (previously final approved reports)`,
-        removedForwardsTo: ({approver, previousForwardsTo}: {approver: string; previousForwardsTo?: string}) =>
+                ? `changed the${formatWorkflowName(workflowName)} approval workflow for ${approver} to forward approved reports to ${forwardsTo} (previously forwarded to ${previousForwardsTo})`
+                : `changed the${formatWorkflowName(workflowName)} approval workflow for ${approver} to forward approved reports to ${forwardsTo} (previously final approved reports)`,
+        removedForwardsTo: ({approver, previousForwardsTo, workflowName}: {approver: string; previousForwardsTo?: string; workflowName?: string}) =>
             previousForwardsTo
-                ? `changed the approval workflow for ${approver} to stop forwarding approved reports (previously forwarded to ${previousForwardsTo})`
-                : `changed the approval workflow for ${approver} to stop forwarding approved reports`,
+                ? `changed the${formatWorkflowName(workflowName)} approval workflow for ${approver} to stop forwarding approved reports (previously forwarded to ${previousForwardsTo})`
+                : `changed the${formatWorkflowName(workflowName)} approval workflow for ${approver} to stop forwarding approved reports`,
         changedOverLimitForwardsTo: ({
             member,
             approver,
             limit,
             previousApprover,
             previousLimit,
+            workflowName,
         }: {
             member: string;
             approver: string;
             limit: string;
             previousApprover?: string;
             previousLimit?: string;
+            workflowName?: string;
         }) => {
             let text = previousApprover
-                ? `changed the approval workflow for ${member} to forward reports over ${limit} to ${approver}`
-                : `set the approval workflow for ${member} to forward reports over ${limit} to ${approver}`;
+                ? `changed the${formatWorkflowName(workflowName)} approval workflow for ${member} to forward reports over ${limit} to ${approver}`
+                : `set the${formatWorkflowName(workflowName)} approval workflow for ${member} to forward reports over ${limit} to ${approver}`;
             if (previousApprover && previousLimit) {
                 text += ` (previously forwarded reports over ${previousLimit} to ${previousApprover})`;
             } else if (previousApprover) {
@@ -12329,12 +12351,12 @@ const translations = {
             }
             return text;
         },
-        removedOverLimitForwardsTo: ({member, previousApprover, previousLimit}: {member: string; previousApprover?: string; previousLimit: string}) =>
+        removedOverLimitForwardsTo: ({member, previousApprover, previousLimit, workflowName}: {member: string; previousApprover?: string; previousLimit: string; workflowName?: string}) =>
             previousApprover
-                ? `changed the approval workflow for ${member} to stop forwarding reports over ${previousLimit} (previously forwarded to ${previousApprover})`
-                : `changed the approval workflow for ${member} to stop forwarding reports over ${previousLimit}`,
-        changedApprovalLimit: ({member, limit, previousLimit}: {member: string; limit: string; previousLimit: string}) =>
-            `changed the approval workflow for ${member} to forward reports over ${limit} (previously ${previousLimit})`,
+                ? `changed the${formatWorkflowName(workflowName)} approval workflow for ${member} to stop forwarding reports over ${previousLimit} (previously forwarded to ${previousApprover})`
+                : `changed the${formatWorkflowName(workflowName)} approval workflow for ${member} to stop forwarding reports over ${previousLimit}`,
+        changedApprovalLimit: ({member, limit, previousLimit, workflowName}: {member: string; limit: string; previousLimit: string; workflowName?: string}) =>
+            `changed the${formatWorkflowName(workflowName)} approval workflow for ${member} to forward reports over ${limit} (previously ${previousLimit})`,
         changedInvoiceCompanyName: ({newValue, oldValue}: {newValue: string; oldValue?: string}) =>
             oldValue ? `changed the invoice company name to "${newValue}" (previously "${oldValue}")` : `set the invoice company name to "${newValue}"`,
         changedInvoiceCompanyWebsite: ({newValue, oldValue}: {newValue: string; oldValue?: string}) =>

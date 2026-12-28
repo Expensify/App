@@ -275,6 +275,10 @@ function WorkflowsApprovalsTab({policyID}: WorkflowsApprovalsTabProps) {
             }
         };
 
+        if (workflow.name) {
+            searchableTexts.push(workflow.name);
+        }
+
         if (workflow.isDefault) {
             searchableTexts.push(everyoneText);
         } else {
