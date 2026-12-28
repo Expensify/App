@@ -24,6 +24,7 @@ import SCREENS from '@src/SCREENS';
 import type {Policy, Report, Transaction} from '@src/types/onyx';
 
 import type {NavigationProp, ParamListBase} from '@react-navigation/native';
+import type {OnyxEntry} from 'react-native-onyx';
 
 import {NavigationContext} from '@react-navigation/native';
 import React from 'react';
@@ -368,6 +369,39 @@ describe('IOURequestStepPerDiemWorkspace', () => {
         // Then the draft is tracked on that self DM
         expect(setTransactionReport).toHaveBeenCalledWith(TRANSACTION_ID, {reportID: CONST.REPORT.UNREPORTED_REPORT_ID}, true);
         expect(setMoneyRequestParticipantsFromReport).toHaveBeenCalledWith(TRANSACTION_ID, expect.objectContaining({reportID: SELF_DM_REPORT_ID}), ACCOUNT_ID, false);
+    });
+
+    it('saves the participants of a new draft on the self DM before opening confirmation', async () => {
+        // Given a new draft from global create without auto reporting, which has no participants yet
+        const draft: Transaction = {...createEmptyDraft(), isFromGlobalCreate: true};
+        const draftKey = `${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${TRANSACTION_ID}` as const;
+        await act(async () => {
+            await Onyx.set(draftKey, draft);
+            await Onyx.set(ONYXKEYS.SELF_DM_REPORT_ID, SELF_DM_REPORT_ID);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${SELF_DM_REPORT_ID}`, {
+                reportID: SELF_DM_REPORT_ID,
+                chatType: CONST.REPORT.CHAT_TYPE.SELF_DM,
+                type: CONST.REPORT.TYPE.CHAT,
+            });
+        });
+        const {setMoneyRequestParticipantsFromReport: saveParticipants} = jest.requireActual<{
+            setMoneyRequestParticipantsFromReport: typeof setMoneyRequestParticipantsFromReport;
+        }>('@userActions/IOU/MoneyRequest');
+        jest.mocked(setMoneyRequestParticipantsFromReport).mockImplementationOnce(saveParticipants);
+        let draftWhenConfirmationOpens: Promise<OnyxEntry<Transaction>> | undefined;
+        jest.mocked(Navigation.navigate).mockImplementationOnce(() => {
+            draftWhenConfirmationOpens = Onyx.get(draftKey);
+        });
+        const selectWorkspace = await renderPage(draft);
+
+        // When the user picks a workspace
+        await selectWorkspace(createPerDiemPolicy(POLICY_A_ID, UNIT_A_ID));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the draft already has the self DM as its participant when the confirmation page opens, since that page
+        // starts the flow over when there are none
+        expect(Navigation.navigate).toHaveBeenCalledTimes(1);
+        expect((await draftWhenConfirmationOpens)?.participants).toEqual([expect.objectContaining({reportID: SELF_DM_REPORT_ID, isSelfDM: true})]);
     });
 
     it('does not open confirmation for a draft from global create while no self DM is known', async () => {

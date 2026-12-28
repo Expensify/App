@@ -1,6 +1,6 @@
 import ActivityIndicator from '@components/ActivityIndicator';
 import FormAlertWithSubmitButton from '@components/FormAlertWithSubmitButton';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import {useSearchQueryContext, useSearchSelectionActions, useSearchSelectionContext} from '@components/Search/SearchContext';
 import SelectionList from '@components/SelectionList';
@@ -138,7 +138,7 @@ function DynamicNewReportWorkspaceSelectionPage({route}: NewReportWorkspaceSelec
         const [allPolicyTags, introSelected, rules, cardList, activePolicyID] = shouldMoveExpenses
             ? await Onyx.multiGet([ONYXKEYS.COLLECTION.POLICY_TAGS, ONYXKEYS.NVP_INTRO_SELECTED, ONYXKEYS.COLLECTION.RULE, ONYXKEYS.CARD_LIST, ONYXKEYS.NVP_ACTIVE_POLICY_ID])
             : [];
-        const optimisticReport = createNewReport(policyID, shouldDismissEmptyReportsConfirmation);
+        const optimisticReport = createNewReport(policyID, {shouldDismissEmptyReportsConfirmation});
 
         if (shouldMoveExpenses) {
             const isTrackIntentUser = isTrackIntentUserSelector(introSelected);
@@ -307,7 +307,7 @@ function DynamicNewReportWorkspaceSelectionPage({route}: NewReportWorkspaceSelec
         >
             {({didScreenTransitionEnd}) => (
                 <>
-                    <HeaderWithBackButton
+                    <HeaderWithBackButtonAndTitle
                         title={translate('report.newReport.createReport')}
                         onBackButtonPress={() => Navigation.goBack(backPath)}
                     />

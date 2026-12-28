@@ -24,8 +24,8 @@ function renderAutoCapture(initialProps: Partial<HookProps> = {}) {
     const rendered = renderHook(
         ({canAutoCapture, canFocus, msSinceFocusTap}: HookProps) => {
             const {gate, updateGate} = useAutoCaptureGate();
-            const isPending = useAutoCapture({gate, cameraRef, canAutoCapture, canFocus, getMsSinceFocusTap: () => msSinceFocusTap, waitForFocusTap, onAutoCapture});
-            return {isPending, updateGate};
+            const {isPending, isStretchUsed} = useAutoCapture({gate, cameraRef, canAutoCapture, canFocus, getMsSinceFocusTap: () => msSinceFocusTap, waitForFocusTap, onAutoCapture});
+            return {isPending, isStretchUsed, updateGate};
         },
         {initialProps: {canAutoCapture: true, canFocus: true, msSinceFocusTap: Infinity, ...initialProps}},
     );
@@ -99,6 +99,35 @@ describe('useAutoCapture', () => {
         // Then no second photo is taken until the receipt moves or leaves
         expect(onAutoCapture).toHaveBeenCalledTimes(1);
         expect(result.current.isPending).toBe(false);
+    });
+
+    it('marks a stretch that fired as used until the receipt moves', async () => {
+        // Given an auto-capture that fired while the camera stayed on the receipt
+        const {reportGate, passArmDelay, result} = renderAutoCapture();
+        await passArmDelay();
+        await reportGate(AUTO_CAPTURE_PHASE.PENDING);
+        await reportGate(AUTO_CAPTURE_PHASE.READY);
+        const isUsedAfterFiring = result.current.isStretchUsed;
+
+        // When the receipt moves, which ends the stretch
+        await reportGate(AUTO_CAPTURE_PHASE.IDLE);
+
+        // Then the stretch counts as used only while the receipt stays put, so the camera screen stops asking the user to hold
+        // steady for a photo that can't come, and asks again once a new stretch can fire
+        expect(isUsedAfterFiring).toBe(true);
+        expect(result.current.isStretchUsed).toBe(false);
+    });
+
+    it('does not mark a stretch as used before it fires', async () => {
+        // Given an armed auto-capture
+        const {reportGate, passArmDelay, result} = renderAutoCapture();
+        await passArmDelay();
+
+        // When the receipt settles but has not held still long enough
+        await reportGate(AUTO_CAPTURE_PHASE.PENDING);
+
+        // Then the stretch can still fire, so the hold-steady hint stays
+        expect(result.current.isStretchUsed).toBe(false);
     });
 
     it('fires again for a new steady stretch', async () => {
