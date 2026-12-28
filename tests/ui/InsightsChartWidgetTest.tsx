@@ -95,7 +95,6 @@ function renderWidget({
     asOfDate,
     isWorkspaceControlShown = true,
     isAwaitingData,
-    isBuildPending,
     snapshot,
     eligiblePolicyIDs,
     onCopyChartImage,
@@ -116,7 +115,6 @@ function renderWidget({
     asOfDate?: string;
     isWorkspaceControlShown?: boolean;
     isAwaitingData?: boolean;
-    isBuildPending?: boolean;
     snapshot?: SearchResults;
     eligiblePolicyIDs?: string[];
     onCopyChartImage?: CopyInsightsChart;
@@ -142,7 +140,6 @@ function renderWidget({
                     average={undefined}
                     isAverageLoaded={undefined}
                     isAwaitingData={isAwaitingData}
-                    isBuildPending={isBuildPending}
                     isHeadline={isHeadline}
                     headlineSummary={headlineSummary}
                     eligiblePolicyIDs={eligiblePolicyIDs}
@@ -705,7 +702,7 @@ describe('Insights chart whose build is pending', () => {
         jest.mocked(useInsightsChartData).mockReturnValue({data: [], state: INSIGHTS_CHART_STATE.LOADING, comparison: undefined});
 
         // When its card renders before the deferred build
-        renderWidget({chart: {...CHART, view}, isBuildPending: true, snapshot: LOADED_SNAPSHOT});
+        renderWidget({chart: {...CHART, view}, snapshot: LOADED_SNAPSHOT, children: <InsightsChartWidget.PendingPlot />});
         await waitForBatchedUpdatesWithAct();
 
         // Then no rows are grouped and no chart is mounted, because either would hold up the tab press
@@ -729,8 +726,8 @@ describe('Insights chart whose build is pending', () => {
             dashboardID: CONST.INSIGHTS.DASHBOARD.EFFICIENCY,
             chart,
             stages: chart.stages,
-            isBuildPending: true,
             snapshot: LOADED_SNAPSHOT,
+            children: <InsightsChartWidget.PendingPlot />,
             filters: {...FILTERS, compare: CONST.SEARCH.COMPARE.PREVIOUS_PERIOD},
         });
         await waitForBatchedUpdatesWithAct();
@@ -749,7 +746,7 @@ describe('Insights chart whose build is pending', () => {
         jest.mocked(useInsightsChartData).mockReturnValue({data: [], state: INSIGHTS_CHART_STATE.LOADING, comparison: undefined});
 
         // When its card renders before the deferred build
-        renderWidget({isHeadline: true, headlineSummary: {current: {total: 12300, expenseCount: 3}}, isBuildPending: true, snapshot: LOADED_SNAPSHOT});
+        renderWidget({isHeadline: true, headlineSummary: {current: {total: 12300, expenseCount: 3}}, snapshot: LOADED_SNAPSHOT, children: <InsightsChartWidget.PendingPlot />});
         await waitForBatchedUpdatesWithAct();
 
         // Then the total already shows, because it is the first thing the user looks for and takes no time to build
@@ -762,23 +759,13 @@ describe('Insights chart whose build is pending', () => {
         jest.mocked(useInsightsChartData).mockReturnValue({data: [], state: INSIGHTS_CHART_STATE.LOADING, comparison: undefined});
 
         // When its card renders before the deferred build
-        renderWidget({isBuildPending: true, snapshot: LOADED_SNAPSHOT, children: <Text>Chart note</Text>});
+        renderWidget({
+            snapshot: LOADED_SNAPSHOT,
+            children: [<Text key="note">Chart note</Text>, <InsightsChartWidget.PendingPlot key="plot" />],
+        });
         await waitForBatchedUpdatesWithAct();
 
         // Then the note already shows, because adding it with the chart would push the cards below down
         expect(screen.getByText('Chart note')).toBeOnTheScreen();
-    });
-
-    it('shows the empty state right away', async () => {
-        // Given a chart whose snapshot holds no expenses, so there is nothing slow to build
-        jest.mocked(useInsightsChartData).mockReturnValue({data: [], state: INSIGHTS_CHART_STATE.EMPTY, comparison: undefined});
-
-        // When its card renders before the deferred build
-        renderWidget({isBuildPending: true, snapshot: createMock<SearchResults>({data: {}})});
-        await waitForBatchedUpdatesWithAct();
-
-        // Then the user sees the empty state instead of a blank plot that never fills
-        expect(screen.getByTestId(`insightsChartEmptyState-${CHART.graphKey}`)).toBeOnTheScreen();
-        expect(screen.queryByTestId('InsightsPendingPlot', {includeHiddenElements: true})).toBeNull();
     });
 });

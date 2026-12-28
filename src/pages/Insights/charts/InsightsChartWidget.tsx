@@ -1,9 +1,7 @@
 import AlwaysPaintedView from '@components/AlwaysPaintedView';
-import StackedBarChartLegend from '@components/Charts/BarChart/StackedBarChartLegend';
 import {ChartCaptureContext, useReportChartCaptureLoading} from '@components/Charts/context/ChartCaptureContext';
 import type {ChartAverage} from '@components/Search/buildChartSeries';
 import type {ChartStackStage} from '@components/Search/buildStackedSeries';
-import {getStackSeriesKey, STACK_INDEX} from '@components/Search/buildStackedSeries';
 import {buildViewOnSpendQuery} from '@components/Search/chartDrillDown';
 import ChartEmptyState from '@components/Search/ChartEmptyState';
 import ChartErrorState from '@components/Search/ChartErrorState';
@@ -46,7 +44,6 @@ import {getInsightsGroupByOptions, getQueryGroupBy, getShownGroupBy, isRunningTo
 import type {InsightsHandledByStage} from '@pages/Insights/insightsHandledByStage';
 import {applyInsightsFilters, scopeInsightsDrillDownQuery} from '@pages/Insights/insightsQueries';
 import {doesRangeStartBeforeTracking, getTrackedFrom} from '@pages/Insights/insightsTrackedFrom';
-import {hasSnapshotExpenses} from '@pages/Insights/resolveDashboardState';
 import useInsightsChartData from '@pages/Insights/useInsightsChartData';
 import useInsightsExclusions from '@pages/Insights/useInsightsExclusions';
 
@@ -65,11 +62,10 @@ import {View} from 'react-native';
 import Animated, {FadeIn} from 'react-native-reanimated';
 
 import InsightsAllExcludedState from './InsightsAllExcludedState';
-import InsightsBlankPlot from './InsightsBlankPlot';
 import InsightsChartMenu from './InsightsChartMenu';
+import InsightsChartPlotContext from './InsightsChartPlotContext';
 import InsightsChartSummary, {InsightsChartSummarySkeleton} from './InsightsChartSummary';
 import InsightsDataTable, {SKELETON_ROW_COUNT} from './InsightsDataTable';
-import InsightsDataTableSkeleton from './InsightsDataTableSkeleton';
 import InsightsExclusionsNote from './InsightsExclusionsNote';
 import InsightsFullyAutomatedState from './InsightsFullyAutomatedState';
 import InsightsHandledByTable from './InsightsHandledByTable';
@@ -122,9 +118,6 @@ type InsightsChartWidgetProps = {
     /** Whether the latest response says rules or an AI agent handled every report of the chart's stage, which an empty member ranking shows in place of its empty state */
     isFullyAutomated?: boolean;
 
-    /** Whether the dashboard still defers building its charts, so a chart with data shows its card with a blank plot */
-    isBuildPending?: boolean;
-
     /** Page-level filters every chart on the dashboard is narrowed by */
     filters: InsightsFilters;
 
@@ -161,7 +154,10 @@ type InsightsChartWidgetProps = {
     /** Must start the clipboard write during the menu click so Safari allows it. */
     onCopyChartImage?: CopyInsightsChart;
 
-    /** Controls children stay in the header; other children appear below the plot after loading, including empty charts. */
+    /**
+     * Controls children stay in the header, and a PendingPlot child takes the place of the chart, which isn't built until the child is gone.
+     * Other children appear below the plot after loading, including empty charts.
+     */
     children?: React.ReactNode;
 };
 
@@ -199,7 +195,6 @@ function InsightsChartCard({
     stages,
     isAwaitingData,
     isFullyAutomated,
-    isBuildPending = false,
     filters,
     insightsScope,
     countDimension,
@@ -231,9 +226,12 @@ function InsightsChartCard({
     const {getCurrencyDecimals} = useCurrencyListActions();
     const controls: React.ReactNode[] = [];
     const notes: React.ReactNode[] = [];
+    let pendingPlot: React.ReactNode = null;
     for (const child of React.Children.toArray(children)) {
         if (React.isValidElement(child) && child.type === InsightsChartControls) {
             controls.push(child);
+        } else if (React.isValidElement(child) && child.type === InsightsPendingPlot) {
+            pendingPlot = child;
         } else {
             notes.push(child);
         }
@@ -244,8 +242,7 @@ function InsightsChartCard({
     const excludedItemKeys = rankedItems ? savedExcludedItemKeys : getEmptyArray<string>();
     const efficiencyAverage = getEfficiencyHeadlineAverage(getEfficiencyHeadlineStages(headlineSummary?.current, stages));
     const chartAverage = efficiencyAverage === undefined ? average : {...average, [CONST.SEARCH.CHART_METRIC.DURATION]: efficiencyAverage};
-    // Only a chart with data takes long to build, so the others show their loading, empty or error state right away
-    const isPlotPending = isBuildPending && hasSnapshotExpenses(snapshot);
+    const isPlotPending = !!pendingPlot;
     const {
         data,
         state: resolvedState,
@@ -305,14 +302,6 @@ function InsightsChartCard({
           }))
         : [];
     const stackStages: NonEmptyTuple<ChartStackStage> | undefined = firstStackStage ? [firstStackStage, ...otherStackStages] : undefined;
-    // The legend can wrap to several lines, so the pending plot lays out the same labels to keep the card's height
-    const pendingLegendStacks = stackStages && [
-        stackStages,
-        ...(filters.compare === CONST.SEARCH.COMPARE.PREVIOUS_PERIOD
-            ? [stackStages.map((stage) => ({...stage, key: getStackSeriesKey(STACK_INDEX.COMPARISON, stage.key), stackLabel: translate('insightsPage.compare.previousPeriod')}))]
-            : []),
-    ];
-
     const groupByOptions = getInsightsGroupByOptions(filters.date);
     // Only line charts plot a running total
     const canRunningTotal = view === CONST.SEARCH.VIEW.LINE && isRunningTotalAvailable(filters.date);
@@ -586,24 +575,9 @@ function InsightsChartCard({
                     />
                 )}
                 {isPlotPending && (
-                    <InsightsPendingPlot>
-                        {isTableView ? (
-                            table
-                        ) : (
-                            <View style={cardPaddingBottom}>
-                                {!!pendingLegendStacks && (
-                                    <View style={cardPaddingHorizontal}>
-                                        <StackedBarChartLegend stacks={pendingLegendStacks} />
-                                    </View>
-                                )}
-                                <InsightsBlankPlot
-                                    view={view}
-                                    shouldShowGroupLabels={isTimeGrouped}
-                                />
-                                {shouldShowTable && <InsightsDataTableSkeleton fixedNumItems={skeletonRowCount} />}
-                            </View>
-                        )}
-                    </InsightsPendingPlot>
+                    <InsightsChartPlotContext.Provider value={{view, groupBy, compare: filters.compare, table, stackStages, shouldShowTable, skeletonRowCount}}>
+                        {pendingPlot}
+                    </InsightsChartPlotContext.Provider>
                 )}
                 {!isPlotPending &&
                     (state === INSIGHTS_CHART_STATE.LOADING || state === INSIGHTS_CHART_STATE.READY) &&
@@ -708,7 +682,6 @@ function InsightsChartWidget({onCopyChartImage, ...chartProps}: InsightsChartWid
                             <ThemeStylesProvider>
                                 <InsightsChartCard
                                     {...chartProps}
-                                    isBuildPending={false}
                                     onImageReady={resolveChartImage}
                                 />
                             </ThemeStylesProvider>
@@ -721,5 +694,7 @@ function InsightsChartWidget({onCopyChartImage, ...chartProps}: InsightsChartWid
 }
 
 InsightsChartWidget.Controls = InsightsChartControls;
+InsightsChartWidget.PendingPlot = InsightsPendingPlot;
 
+export type {InsightsChartWidgetProps};
 export default InsightsChartWidget;
