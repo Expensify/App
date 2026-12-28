@@ -1,3 +1,4 @@
+/** The red "missing amount" or "missing merchant" text an expense row shows until a scan fills those in */
 import type {LocaleContextProps} from '@components/LocaleContextProvider';
 
 import type {Report, Transaction} from '@src/types/onyx';
@@ -7,7 +8,6 @@ import type {OnyxEntry} from 'react-native-onyx';
 import {isSettled} from './ReportUtils';
 import {hasMissingSmartscanFields, isAmountMissing, isMerchantMissing} from './TransactionUtils';
 
-/** The red "missing amount" or "missing merchant" text an expense row shows until a scan fills those in */
 function getTransactionMissingFieldError(transaction: Transaction, report: OnyxEntry<Report>, translate: LocaleContextProps['translate']): string {
     if (isSettled(report) || !hasMissingSmartscanFields(transaction, report)) {
         return '';

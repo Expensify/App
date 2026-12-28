@@ -111,9 +111,9 @@ describe('MoneyRequestReportTransactionItem - reject errors', () => {
         await waitForBatchedUpdatesWithAct();
     });
 
-    async function renderTransactionItem(transaction: Transaction, handleOnPress = jest.fn(), handleLongPress = jest.fn()) {
+    async function renderTransactionItem(transaction: Transaction, handleOnPress = jest.fn(), handleLongPress = jest.fn(), reportToRender: Report = report) {
         await act(async () => {
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, reportToRender);
             await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`, transaction);
         });
         await waitForBatchedUpdatesWithAct();
@@ -125,8 +125,8 @@ describe('MoneyRequestReportTransactionItem - reject errors', () => {
                         <MoneyRequestReportTransactionItem
                             transactionID={transaction.transactionID}
                             reportOwnerLogin={undefined}
-                            policyID={report.policyID}
-                            report={report}
+                            policyID={reportToRender.policyID}
+                            report={reportToRender}
                             policy={undefined}
                             isSelectionModeEnabled={false}
                             toggleTransaction={jest.fn()}
@@ -331,6 +331,15 @@ describe('MoneyRequestReportTransactionItem - reject errors', () => {
             expect(screen.getByLabelText(new RegExp(`${escapeRegExp(`${translateLocal('iou.missingMerchant')}.`)}$`))).toBe(screen.getByHintText('View details'));
         });
 
+        it('reads the reject error shown under the row', async () => {
+            // Given: An expense the server refused to reject, whose error shows under the row inside the same pressable
+            // When: Its row renders in the report
+            await renderTransactionItem(buildTransactionWithRejectError());
+
+            // Then: The row's name ends with that error, because the name hides what is inside the row from screen readers
+            expect(screen.getByLabelText(new RegExp(`${escapeRegExp(translateLocal('iou.rejectReport.couldNotRejectExpense'))}$`))).toBe(screen.getByHintText('View details'));
+        });
+
         it('reads an error on the expense thread, like a failed edit', async () => {
             // Given: An expense whose last edit failed, which leaves the error on its thread and shows it under the row
             await addExpenseThread({
@@ -367,6 +376,22 @@ describe('MoneyRequestReportTransactionItem - reject errors', () => {
             const row = screen.getByHintText('View details');
             expect(row).toHaveProp('accessibilityLabel', expect.stringContaining(approverText));
             expect(row).not.toHaveProp('accessibilityLabel', expect.stringContaining(submitterText));
+        });
+
+        it('leaves the violation text out once the report is paid, like the row does', async () => {
+            // Given: A paid report whose expense still carries a violation, which the row stops showing once the report is paid
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${TRANSACTION_ID}`, [
+                    {name: CONST.VIOLATIONS.SMARTSCAN_FAILED, type: CONST.VIOLATION_TYPES.WARNING, showInReview: true},
+                ]);
+            });
+
+            // When: Its row renders in the report
+            await renderTransactionItem(buildTransaction(), jest.fn(), jest.fn(), {...report, stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED});
+
+            // Then: The row's name doesn't read the violation either, so it matches what the row shows
+            expect(screen.getByHintText('View details')).not.toHaveProp('accessibilityLabel', expect.stringContaining(translateLocal('violations.smartscanFailed', {canEdit: true})));
+            expect(screen.getByHintText('View details')).not.toHaveProp('accessibilityLabel', expect.stringContaining(translateLocal('violations.smartscanFailed', {canEdit: false})));
         });
     });
 });

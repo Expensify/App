@@ -4,6 +4,8 @@ import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 
 import CONST from '@src/CONST';
 import type {CardList, OriginalMessageIOU, Policy, PolicyCategories, Report, ReportAction, ReportLoadingState, Transaction, TransactionViolations} from '@src/types/onyx';
+import type {Errors, TranslationKeyErrors} from '@src/types/onyx/OnyxCommon';
+import type {ReceiptError, ReceiptErrors} from '@src/types/onyx/Transaction';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
@@ -12,7 +14,7 @@ import type {ValueOf} from 'type-fest';
 import {getStableReportSelector} from '@selectors/Report';
 
 import {getCategoryGLCode, hasAnyCategoryGLCode} from './CategoryUtils';
-import {getLatestErrorField} from './ErrorUtils';
+import {getLatestErrorField, getLatestErrorMessageField, isReceiptError} from './ErrorUtils';
 import {hasPendingSubmitWriteForReport} from './pendingSubmitWrite';
 import {isPaidGroupPolicy} from './PolicyUtils';
 import {getIOUActionsByTransactionID, getOriginalMessage, isDeletedAction, isDeletedParentAction, isMoneyRequestAction, isSentMoneyReportAction} from './ReportActionsUtils';
@@ -37,6 +39,52 @@ import {getSupersededPendingCardTransactionIDs, getVisibleTransactionViolations,
  */
 function getTransactionRejectErrorKey(transaction: OnyxEntry<Transaction>): string | undefined {
     return Object.keys(getLatestErrorField(transaction, 'reject')).at(0);
+}
+
+type ReportRowErrors<TTransaction extends Transaction> = {
+    /** The error shown under the row, which the user can dismiss */
+    transactionErrors: Errors | TranslationKeyErrors;
+
+    /** The transaction the row renders, whose errors keep only what the error under the row doesn't already say */
+    rowTransaction: TTransaction;
+};
+
+/** Splits a report row's errors between the dismissible error under the row and the red text inside it, so neither repeats the other */
+function getReportRowErrors<TTransaction extends Transaction>(transaction: TTransaction): ReportRowErrors<TTransaction> {
+    // `Transaction.errors` also carries receipt errors, which are objects rendered by their own save/delete UI, so
+    // keep only the plain message errors here.
+    const messageErrorEntries = Object.entries(transaction.errors ?? {}).filter((entry): entry is [string, string | null] => typeof entry[1] === 'string' || entry[1] === null);
+    const messageErrors: Errors = Object.fromEntries(messageErrorEntries);
+
+    const rejectErrorKey = getTransactionRejectErrorKey(transaction);
+    const rejectError: TranslationKeyErrors = rejectErrorKey ? {[rejectErrorKey]: {translationKey: 'iou.rejectReport.couldNotRejectExpense'}} : {};
+
+    // A reject error is terminal for this row, so it replaces any other message rather than stacking with it.
+    const latestMessageErrors = rejectErrorKey ? undefined : getLatestErrorMessageField({errors: messageErrors});
+    const transactionErrors: Errors | TranslationKeyErrors = latestMessageErrors ?? rejectError;
+    const coveredErrorMessages = new Set(
+        [...messageErrorEntries.map((entry) => entry[1]), ...Object.values(latestMessageErrors ?? {})]
+            .filter((error): error is string => typeof error === 'string')
+            .map((error) => error.trim())
+            .filter(Boolean),
+    );
+
+    // The error row below owns transaction.errors messages, so the row's own red line keeps only receipt errors
+    // whose message isn't already represented in messageErrors.
+    const receiptErrors: ReceiptErrors = Object.fromEntries(
+        Object.entries(transaction.errors ?? {}).filter((entry): entry is [string, ReceiptError] => {
+            const errorValue: unknown = entry[1];
+            if (!isReceiptError(errorValue)) {
+                return false;
+            }
+            const receiptMessage = errorValue.message?.trim();
+            return !receiptMessage || !coveredErrorMessages.has(receiptMessage);
+        }),
+    );
+    const hasTransactionErrors = Object.keys(transactionErrors).length > 0;
+    const rowTransaction = hasTransactionErrors && !rejectErrorKey ? {...transaction, errors: receiptErrors} : transaction;
+
+    return {transactionErrors, rowTransaction};
 }
 
 /** Whether a row can be selected. A click, Select All and a shift+click range all use this, so they agree on which rows are selectable. */
@@ -348,6 +396,7 @@ function getReportRowCards(cards: OnyxEntry<CardList>, cardID: number | undefine
     return card && cardID ? {[cardID]: card} : EMPTY_CARDS;
 }
 
+export type {ReportRowErrors};
 export {
     EMPTY_VIOLATIONS,
     getReportRowCards,
@@ -365,6 +414,7 @@ export {
     shouldWaitForTransactions,
     isBillableEnabledOnPolicy,
     getTransactionRejectErrorKey,
+    getReportRowErrors,
     isSelectableReportTransaction,
     isEveryReportTransactionSelected,
     getSelectedReportTransactionCountUpTo,

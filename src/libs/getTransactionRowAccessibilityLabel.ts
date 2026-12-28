@@ -1,3 +1,7 @@
+/**
+ * Names an expense row for screen readers from the values the narrow row shows: merchant or description, amount, date, category,
+ * expense type and the red error text. The wide row uses the same name, so a row reads the same at every width.
+ */
 import type {LocaleContextProps} from '@components/LocaleContextProvider';
 import type {TransactionWithOptionalSearchFields} from '@components/TransactionItemRow/types';
 
@@ -22,7 +26,6 @@ type TransactionRowAccessibilityLabelDeps = {
     errorHTML?: string;
 };
 
-/** Joins the merchant or description, amount, date, category, expense type and red error text the narrow row shows, skipping the ones it doesn't show */
 function getTransactionRowAccessibilityLabel(
     transaction: TransactionWithOptionalSearchFields,
     report: OnyxEntry<Report>,

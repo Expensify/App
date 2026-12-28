@@ -8,13 +8,14 @@ import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useTransactionRBRMessages from '@hooks/useTransactionRBRMessages';
 
+import hasTransactionRowErrorText from '@libs/hasTransactionRowErrorText';
+
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report, TransactionViolation} from '@src/types/onyx';
 import type Transaction from '@src/types/onyx/Transaction';
-import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {StyleProp, ViewStyle} from 'react-native';
 
@@ -45,7 +46,7 @@ function TransactionItemRowRBRInner({transaction, violations, report, containerS
     const styles = useThemeStyles();
     const theme = useTheme();
     const icons = useMemoizedLazyExpensifyIcons(['DotIndicator']);
-    const RBRMessages = useTransactionRBRMessages(transaction, violations, report, missingFieldError);
+    const RBRMessages = useTransactionRBRMessages({transaction, violations, report, missingFieldError});
     const hasHTMLTags = CONST.HTML_TAG_REGEX.test(RBRMessages);
 
     return (
@@ -80,11 +81,9 @@ function TransactionItemRowRBRInner({transaction, violations, report, containerS
 function TransactionItemRowRBR({transaction, violations, report, containerStyles, missingFieldError, transactionThreadReportID, shouldUseNarrowLayout}: TransactionItemRowRBRProps) {
     const [transactionThreadActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${transactionThreadReportID}`);
 
-    const hasThreadErrors = transactionThreadActions ? Object.values(transactionThreadActions).some((action) => !isEmptyObject(action.errors)) : false;
-
     // When transactionThreadReportID is not provided (e.g. MoneyRequestReportView), we can't reliably detect thread errors,
     // so we skip the early-return and always mount the inner component to avoid suppressing RBR messages.
-    if (transactionThreadReportID !== undefined && !violations?.length && !missingFieldError && isEmptyObject(transaction.errors) && !hasThreadErrors) {
+    if (transactionThreadReportID !== undefined && !hasTransactionRowErrorText(transaction, violations, missingFieldError, transactionThreadActions)) {
         return null;
     }
 

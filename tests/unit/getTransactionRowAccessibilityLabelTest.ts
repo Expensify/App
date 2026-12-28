@@ -92,6 +92,7 @@ describe('getTransactionRowAccessibilityLabel', () => {
         expect(label).not.toContain(CONST.SEARCH.CATEGORY_EMPTY_VALUE);
         expect(label).toBe(`Audit Cafe, ${convertToDisplayString(1234, 'PLN')}, ${date}, ${translateLocal('iou.cash')}`);
     });
+
     it('ends with the red text the row shows, read as plain text, since the row name replaces what is inside it', () => {
         // Given a cash expense whose row shows red error text, which can carry HTML like a link
         const transaction = buildTransaction({category: ''});
