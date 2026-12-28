@@ -2288,6 +2288,8 @@ const CONST = {
         // The backend rejects moving an expense into a report that already holds this many transactions, so the App
         // blocks the move up front with a warning instead of letting it fail silently.
         MAX_TRANSACTIONS: 500,
+        // The server accepts up to 50 source reports per merge, plus the report that is kept.
+        MAX_REPORTS_TO_MERGE: 51,
         UNREPORTED_REPORT_ID: '0',
         TRASH_REPORT_ID: '-1',
         SPLIT_REPORT_ID: '-2',
