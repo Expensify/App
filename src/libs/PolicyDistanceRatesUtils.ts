@@ -6,7 +6,7 @@ import type {Country, GovernmentRateCountry, IOURequestType} from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {CurrencyList, GovernmentMileageRate, Policy} from '@src/types/onyx';
-import type {CustomUnit, Rate, RateAttributes, Unit} from '@src/types/onyx/Policy';
+import type {CustomUnit, GovernmentRateSnapshot, Rate, RateAttributes, Unit} from '@src/types/onyx/Policy';
 import type {OnyxData} from '@src/types/onyx/Request';
 
 import type {Locale as DateFnsLocale} from 'date-fns';
@@ -395,32 +395,74 @@ function getAutoUpdateGovernmentRateCountry(policy: Policy | null | undefined): 
     return getGovernmentRateCountryForCurrency(policy.outputCurrency);
 }
 
-/** The country of the government rate copied for the policy's currency. Copied rates stay in the list after auto-update is turned off. */
-function getCopiedGovernmentRateCountry(policy: OnyxEntry<Policy>): GovernmentRateCountry | undefined {
+/** The snapshots of the government rates copied for the policy's currency. Copied rates stay in the list after auto-update is turned off. */
+function getCopiedGovernmentRates(policy: OnyxEntry<Policy>): Array<{country: GovernmentRateCountry; snapshot: GovernmentRateSnapshot}> {
     const currency = policy?.outputCurrency;
     const countries: ReadonlyArray<GovernmentRateCountry | undefined> = isSharedGovernmentRateCurrency(currency)
         ? CONST.CUSTOM_UNITS.GOVERNMENT_RATE_SUPPORTED_EUR_COUNTRIES
         : [getGovernmentRateCountryForCurrency(currency)];
-    for (const rate of Object.values(getDistanceRateCustomUnit(policy)?.rates ?? {})) {
-        const sourceRateCountry = rate.attributes?.governmentRate?.sourceRateID?.split('_').at(0);
-        const country = rate.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE ? undefined : countries.find((countryCode) => countryCode === sourceRateCountry);
-        if (country) {
-            return country;
+    return Object.values(getDistanceRateCustomUnit(policy)?.rates ?? {}).flatMap((rate) => {
+        const snapshot = rate.attributes?.governmentRate;
+        const sourceRateCountry = snapshot?.sourceRateID?.split('_').at(0);
+        const country = countries.find((countryCode) => countryCode === sourceRateCountry);
+        if (!snapshot || !country || rate.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE) {
+            return [];
         }
-    }
-    return undefined;
+        return [{country, snapshot}];
+    });
 }
 
-/** Whether the policy has a government rate copied for its currency. */
-function hasGovernmentRateForCurrency(policy: OnyxEntry<Policy>): boolean {
-    return !!getCopiedGovernmentRateCountry(policy);
+/** The country of the government rate copied for the policy's currency. */
+function getCopiedGovernmentRateCountry(policy: OnyxEntry<Policy>): GovernmentRateCountry | undefined {
+    return getCopiedGovernmentRates(policy).at(0)?.country;
+}
+
+/**
+ * Builds a check for whether a government rate's period is over. The server adds the end date only to rates the admin left
+ * unmodified, so a rate without one is over once a later rate from its series in seriesRates has started.
+ */
+function buildGovernmentRateEndedCheck(seriesRates: Array<GovernmentRateSnapshot | undefined>, today: string): (rate: GovernmentRateSnapshot) => boolean {
+    const latestStartedDateBySeries = new Map<string, string>();
+    for (const rate of seriesRates) {
+        if (!rate?.sourceRateID || !rate.startDate || rate.startDate > today) {
+            continue;
+        }
+        const series = getGovernmentRateSeries(rate.sourceRateID);
+        const latestStartedDate = latestStartedDateBySeries.get(series);
+        if (!latestStartedDate || rate.startDate > latestStartedDate) {
+            latestStartedDateBySeries.set(series, rate.startDate);
+        }
+    }
+
+    // ISO 8601 dates sort chronologically as plain strings
+    return (rate) => {
+        if (rate.endDate) {
+            return rate.endDate < today;
+        }
+        const latestStartedDate = rate.sourceRateID ? latestStartedDateBySeries.get(getGovernmentRateSeries(rate.sourceRateID)) : undefined;
+        return !!latestStartedDate && latestStartedDate > (rate.startDate ?? '');
+    };
+}
+
+/**
+ * Whether the policy has a government rate for its currency that is in effect or starts later. The published government
+ * rates show when an edited rate, which has no end date, was replaced after its successor was deleted from the policy.
+ */
+function hasGovernmentRateForCurrency(
+    policy: OnyxEntry<Policy>,
+    governmentMileageRates: OnyxEntry<GovernmentMileageRate[]> = [],
+    // The server dates government rates in UTC
+    today = formatInTimeZone(new Date(), 'UTC', CONST.DATE.FNS_FORMAT_STRING),
+): boolean {
+    const copiedRates = getCopiedGovernmentRates(policy);
+    const hasRateEnded = buildGovernmentRateEndedCheck([...copiedRates.map((rate) => rate.snapshot), ...governmentMileageRates], today);
+    return copiedRates.some((rate) => !hasRateEnded(rate.snapshot));
 }
 
 /**
  * Whether the server turns auto-update off when these rates are deleted. Auto-update keeps the government rates that are
  * in effect or start later, so deleting one of those for the auto-update country turns it off. Past rates don't count. The
- * governmentRate snapshot dates each rate, since the admin can edit the rate's own dates. A rate without an end date is in
- * effect until a later rate from its series starts.
+ * governmentRate snapshot dates each rate, since the admin can edit the rate's own dates.
  */
 function shouldDeletingRatesTurnOffAutoUpdate(
     policy: OnyxEntry<Policy>,
@@ -434,34 +476,16 @@ function shouldDeletingRatesTurnOffAutoUpdate(
         return false;
     }
 
-    const latestStartedDateBySeries = new Map<string, string>();
-    for (const rate of Object.values(customUnit?.rates ?? {})) {
-        const snapshot = rate.attributes?.governmentRate;
-        if (!snapshot?.sourceRateID || !snapshot.startDate || snapshot.startDate > today) {
-            continue;
-        }
-        const series = getGovernmentRateSeries(snapshot.sourceRateID);
-        const latestStartedDate = latestStartedDateBySeries.get(series);
-        if (!latestStartedDate || snapshot.startDate > latestStartedDate) {
-            latestStartedDateBySeries.set(series, snapshot.startDate);
-        }
-    }
-
+    const hasRateEnded = buildGovernmentRateEndedCheck(
+        Object.values(customUnit?.rates ?? {}).map((rate) => rate.attributes?.governmentRate),
+        today,
+    );
     return rateIDsToDelete.some((rateID) => {
         const governmentRate = customUnit?.rates?.[rateID]?.attributes?.governmentRate;
         if (!governmentRate?.sourceRateID || getGovernmentRateCountryCode(governmentRate.sourceRateID) !== autoUpdateCountry) {
             return false;
         }
-
-        // ISO 8601 dates sort chronologically as plain strings
-        if (governmentRate.endDate) {
-            return governmentRate.endDate >= today;
-        }
-
-        // The server adds the end date only to rates the admin left unmodified, so a rate without one has also ended once a
-        // later rate from its series started
-        const latestStartedDate = latestStartedDateBySeries.get(getGovernmentRateSeries(governmentRate.sourceRateID)) ?? '';
-        return latestStartedDate <= (governmentRate.startDate ?? '');
+        return !hasRateEnded(governmentRate);
     });
 }
 

@@ -422,6 +422,22 @@ describe('PolicyDistanceRatesUtils', () => {
             expect(hasGovernmentRateForCurrency(customRatePolicy)).toBe(false);
             expect(hasGovernmentRateForCurrency(deletedRatePolicy)).toBe(false);
         });
+
+        it('ignores a copied rate whose period is over, so a new one can be added', () => {
+            // Given a US workspace left with last period's rate after the admin deleted the current one
+            const getPolicy = (governmentRate: GovernmentRateSnapshot) => buildPolicy(CONST.CURRENCY.USD, {attributes: {governmentRate}});
+            const endedRatePolicy = getPolicy({sourceRateID: 'US_2026-01-01', startDate: '2026-01-01', endDate: '2026-06-30'});
+            const editedRatePolicy = getPolicy({sourceRateID: 'US_2026-01-01', startDate: '2026-01-01'});
+            const publishedRates: GovernmentMileageRate[] = [{sourceRateID: 'US_2026-07-01', currency: CONST.CURRENCY.USD, name: '7/1/26 United States', rate: 76, startDate: '2026-07-01'}];
+
+            // When we check for a government rate
+            // Then the ended rate doesn't count, and the published rates show that the edited one was replaced
+            expect(hasGovernmentRateForCurrency(endedRatePolicy, publishedRates, '2026-12-28')).toBe(false);
+            expect(hasGovernmentRateForCurrency(editedRatePolicy, publishedRates, '2026-12-28')).toBe(false);
+
+            // And the edited rate still counts before its successor starts
+            expect(hasGovernmentRateForCurrency(editedRatePolicy, publishedRates, '2026-06-30')).toBe(true);
+        });
     });
 
     describe('shouldDeletingRatesTurnOffAutoUpdate', () => {

@@ -116,8 +116,8 @@ function CreateDistanceRatePage({
     const policyData = usePolicyData(policyID);
     const formRef = useRef<FormRef>(null);
 
-    // A workspace has at most one government rate. The server turns auto-update off on some currency changes but keeps the copied rates.
-    const hasGovernmentRate = !!policy?.shouldAutoUpdateGovernmentDistanceRates || hasGovernmentRateForCurrency(policy);
+    // A workspace has at most one current or upcoming government rate. The server turns auto-update off on some currency changes but keeps the copied rates.
+    const hasGovernmentRate = !!policy?.shouldAutoUpdateGovernmentDistanceRates || hasGovernmentRateForCurrency(policy, governmentMileageRates);
     const isEuroWorkspace = isSharedGovernmentRateCurrency(currency);
 
     const [pickedKind, setPickedKind] = useState<DistanceRateKind>();
