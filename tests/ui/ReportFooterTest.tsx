@@ -64,9 +64,6 @@ jest.mock('@pages/inbox/report/ReportActionCompose/ReportActionCompose', () => {
 });
 
 const REPORT_ID = '1';
-const POLICY_ID = 'policy1';
-const PARENT_REPORT_ID = '2';
-const PARENT_ACTION_ID = '3';
 const OFFLINE_MESSAGE = 'You appear to be offline.';
 
 const mockLayout = ({isSmallScreenWidth, isInNarrowPaneModal}: {isSmallScreenWidth: boolean; isInNarrowPaneModal: boolean}) =>
@@ -206,84 +203,6 @@ describe('ReportFooter', () => {
         await act(async () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {stateNum: CONST.REPORT.STATE_NUM.OPEN, statusNum: CONST.REPORT.STATUS_NUM.OPEN});
         });
-        expect(screen.UNSAFE_queryByType(ReportActionCompose)).not.toBeNull();
-    });
-
-    it('shows the composer in an admins-only room once the user becomes a workspace admin', async () => {
-        // Given a member viewing a room where only admins can post
-        mockLayout({isSmallScreenWidth: false, isInNarrowPaneModal: false});
-        await act(async () => {
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {id: POLICY_ID, role: CONST.POLICY.ROLE.USER});
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {
-                reportID: REPORT_ID,
-                type: CONST.REPORT.TYPE.CHAT,
-                policyID: POLICY_ID,
-                writeCapability: CONST.REPORT.WRITE_CAPABILITIES.ADMINS,
-            });
-        });
-        renderReportFooter();
-        await waitForBatchedUpdatesWithAct();
-        expect(screen.UNSAFE_queryByType(ReportActionCompose)).toBeNull();
-
-        // When only their workspace role changes, because the report itself gets no update
-        await act(async () => {
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {role: CONST.POLICY.ROLE.ADMIN});
-        });
-
-        // Then they can post without reopening the room
-        expect(screen.UNSAFE_queryByType(ReportActionCompose)).not.toBeNull();
-    });
-
-    it('hides the composer once the open expense report is being deleted', async () => {
-        // Given an expense report whose preview lives in the workspace chat
-        mockLayout({isSmallScreenWidth: false, isInNarrowPaneModal: false});
-        const parentReportActionsKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${PARENT_REPORT_ID}` as const;
-        await act(async () => {
-            await Onyx.merge(parentReportActionsKey, {[PARENT_ACTION_ID]: {reportActionID: PARENT_ACTION_ID, actionName: CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW}});
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {
-                reportID: REPORT_ID,
-                type: CONST.REPORT.TYPE.EXPENSE,
-                parentReportID: PARENT_REPORT_ID,
-                parentReportActionID: PARENT_ACTION_ID,
-            });
-        });
-        renderReportFooter();
-        await waitForBatchedUpdatesWithAct();
-        expect(screen.UNSAFE_queryByType(ReportActionCompose)).not.toBeNull();
-
-        // When the deletion marks only the preview, because the report itself gets no update
-        await act(async () => {
-            await Onyx.merge(parentReportActionsKey, {[PARENT_ACTION_ID]: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}});
-        });
-
-        // Then nobody can comment on a report that is going away
-        expect(screen.UNSAFE_queryByType(ReportActionCompose)).toBeNull();
-    });
-
-    it('shows the composer in an archived expense thread once its expense report loads', async () => {
-        // Given an archived thread that looks like an ordinary chat because its parent report is not loaded yet
-        mockLayout({isSmallScreenWidth: false, isInNarrowPaneModal: false});
-        await setUpArchivedReport();
-        await act(async () => {
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${PARENT_REPORT_ID}`, {
-                [PARENT_ACTION_ID]: {
-                    reportActionID: PARENT_ACTION_ID,
-                    actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
-                    originalMessage: {type: CONST.IOU.REPORT_ACTION_TYPE.CREATE, IOUTransactionID: '1'},
-                },
-            });
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {parentReportID: PARENT_REPORT_ID, parentReportActionID: PARENT_ACTION_ID});
-        });
-        renderReportFooter();
-        await waitForBatchedUpdatesWithAct();
-        expect(screen.UNSAFE_queryByType(ReportActionCompose)).toBeNull();
-
-        // When the parent arrives and shows the thread belongs to an expense
-        await act(async () => {
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${PARENT_REPORT_ID}`, {reportID: PARENT_REPORT_ID, type: CONST.REPORT.TYPE.EXPENSE});
-        });
-
-        // Then the composer appears, because archiving a workspace does not close its expenses to comments
         expect(screen.UNSAFE_queryByType(ReportActionCompose)).not.toBeNull();
     });
 

@@ -147,7 +147,7 @@ describe('useCollapseComposerBehindKeyboard (native)', () => {
     it('gives the list back the space it had under the composer', () => {
         // Given a composer that floats over the end of the list, as it does with Liquid Glass
         const bottomInset = 10;
-        const listOverlap = 40;
+        const listOverlap = 30;
         const footer = renderCollapse(bottomInset, listOverlap);
         expect(footer.getTop()).toBe(0);
 

@@ -1,7 +1,7 @@
-import {act, render} from '@testing-library/react-native';
+import {act, render, screen} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
-import type {KeyboardAvoidingViewProps} from '@components/KeyboardAvoidingView/types';
+import KeyboardAvoidingView from '@components/KeyboardAvoidingView';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import ScreenWrapper from '@components/ScreenWrapper';
 import type {RHPWidth} from '@components/WideRHPContextProvider';
@@ -36,16 +36,6 @@ jest.mock('@components/WideRHPContextProvider', () => ({
     ...jest.requireActual<Record<string, unknown>>('@components/WideRHPContextProvider'),
     getRHPRouteWidth: () => mockRHPWidth,
     getDisplayedRHPRouteWidth: () => mockDisplayedRHPWidth,
-}));
-
-let mockIsKeyboardOffsetBySafeArea: boolean | undefined;
-
-jest.mock('@components/KeyboardAvoidingView', () => ({
-    __esModule: true,
-    default: ({children, shouldOffsetBottomSafeAreaPadding}: KeyboardAvoidingViewProps) => {
-        mockIsKeyboardOffsetBySafeArea = shouldOffsetBottomSafeAreaPadding;
-        return children;
-    },
 }));
 
 type SplitParamList = {
@@ -83,19 +73,11 @@ function Sidebar() {
 
 function Page() {
     return (
-        <ScreenWrapper testID="Page">
-            <Content screenName="Page" />
-        </ScreenWrapper>
-    );
-}
-
-function EdgeToEdgeScreen() {
-    return (
         <ScreenWrapper
-            testID="EdgeToEdge"
+            testID="Page"
             enableEdgeToEdgeBottomSafeAreaPadding
         >
-            <Content screenName="EdgeToEdge" />
+            <Content screenName="Page" />
         </ScreenWrapper>
     );
 }
@@ -250,45 +232,19 @@ describe('ScreenWrapper visibility', () => {
         // Then the leaving page cannot be seen
         expect(contentVisibility.Page).toBe(false);
     });
-});
-
-describe('ScreenWrapper keyboard offset', () => {
-    beforeAll(() => {
-        Onyx.init({keys: ONYXKEYS});
-    });
-
-    beforeEach(() => {
-        mockIsSmallScreenWidth = true;
-    });
-
-    afterEach(async () => {
-        await Onyx.clear();
-    });
 
     it('keeps the imported state banner above the keyboard on an edge-to-edge screen', async () => {
         // Given an edge-to-edge screen, whose content usually reaches behind the keyboard by the height of its own bottom padding
-        render(
-            <ComposeProviders components={[OnyxListItemProvider]}>
-                <NavigationContainer>
-                    <RootStack.Navigator>
-                        <RootStack.Screen
-                            name="Other"
-                            component={EdgeToEdgeScreen}
-                        />
-                    </RootStack.Navigator>
-                </NavigationContainer>
-            </ComposeProviders>,
-        );
-        await waitForBatchedUpdatesWithAct();
-        expect(mockIsKeyboardOffsetBySafeArea).toBe(true);
+        mockIsSmallScreenWidth = true;
+        await renderSidebarWithPageOpen();
+        expect(screen.UNSAFE_getAllByType(KeyboardAvoidingView).at(-1)?.props.shouldOffsetBottomSafeAreaPadding).toBe(true);
 
         // When the imported state banner shows at the bottom of the screen, where it has no such padding
         await act(async () => {
             await Onyx.set(ONYXKEYS.IS_USING_IMPORTED_STATE, true);
         });
-        await waitForBatchedUpdatesWithAct();
 
         // Then the content stops above the keyboard, so the keyboard does not cover the banner
-        expect(mockIsKeyboardOffsetBySafeArea).toBe(false);
+        expect(screen.UNSAFE_getAllByType(KeyboardAvoidingView).at(-1)?.props.shouldOffsetBottomSafeAreaPadding).toBe(false);
     });
 });

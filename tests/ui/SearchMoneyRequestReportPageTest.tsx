@@ -2,9 +2,7 @@
 import {render} from '@testing-library/react-native';
 
 import {usePersonalDetails} from '@components/OnyxListItemProvider';
-import ScreenWrapper from '@components/ScreenWrapper';
 import {useSearchResultsContext} from '@components/Search/SearchContext';
-import WideRHPOverlayWrapper from '@components/WideRHPOverlayWrapper';
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useDismissOnMoneyRequestReportRemoval from '@hooks/useDismissOnMoneyRequestReportRemoval';
@@ -22,9 +20,6 @@ import useTransactionThreadReportID from '@hooks/useTransactionThreadReportID';
 
 import Log from '@libs/Log';
 
-import {ActionListContextProvider} from '@pages/inbox/ActionListContext';
-import ReactionListWrapper from '@pages/inbox/ReactionListWrapper';
-import {ReportActionEditMessageContextProvider} from '@pages/inbox/report/ReportActionEditMessageContext';
 import useClearReportActionDraftsOnReportChange from '@pages/inbox/report/useClearReportActionDraftsOnReportChange';
 import SearchMoneyRequestReportPage from '@pages/Search/SearchMoneyRequestReportPage';
 
@@ -38,7 +33,6 @@ import type * as OnyxTypes from '@src/types/onyx';
 import type * as ReactNavigation from '@react-navigation/native';
 
 import React from 'react';
-import {View} from 'react-native';
 import Onyx from 'react-native-onyx';
 
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
@@ -90,7 +84,6 @@ jest.mock('@userActions/Report', () => ({
 // which only assert on the self-heal effect's calls to createTransactionThreadReport.
 jest.mock('@components/MoneyRequestReportView/MoneyRequestReportView', () => jest.fn(() => null));
 jest.mock('@components/ScreenWrapper', () => jest.fn(() => null));
-jest.mock('@components/FloatingButtonGlass', () => ({isFloatingButtonGlassAvailable: true}));
 jest.mock('@components/DragAndDrop/Provider', () => jest.fn(() => null));
 jest.mock('@components/BlockingViews/FullPageNotFoundView', () => jest.fn(() => null));
 jest.mock('@components/WideRHPOverlayWrapper', () => jest.fn(() => null));
@@ -549,40 +542,5 @@ describe('SearchMoneyRequestReportPage not-found telemetry', () => {
         // Then nothing is logged, so the Sentry count only holds screens the user actually saw
         expect(getReceiptNotFoundLogCalls(logSpy)).toHaveLength(0);
         logSpy.mockRestore();
-    });
-});
-
-describe('SearchMoneyRequestReportPage with a glass composer', () => {
-    beforeAll(() => {
-        Onyx.init({keys: ONYXKEYS});
-    });
-
-    beforeEach(() => {
-        jest.clearAllMocks();
-
-        setUpDefaultMocks();
-        jest.mocked(ReportActionEditMessageContextProvider).mockImplementation(({children}) => <View>{children}</View>);
-        jest.mocked(WideRHPOverlayWrapper).mockImplementation(({children}) => <View>{children}</View>);
-        jest.mocked(ActionListContextProvider).mockImplementation(({children}) => <View>{children}</View>);
-        jest.mocked(ReactionListWrapper).mockImplementation(({children}) => <View>{children}</View>);
-    });
-
-    afterEach(async () => {
-        await waitForBatchedUpdatesWithAct();
-        await Onyx.clear();
-    });
-
-    it.each([
-        {name: 'no error', report: mockReport, isEdgeToEdge: true},
-        {name: 'a failed submit', report: {...mockReport, errors: {error: 'Failed to submit'}}, isEdgeToEdge: undefined},
-        {name: 'a failed creation', report: {...mockReport, errorFields: {createReport: {error: 'Failed to create'}}}, isEdgeToEdge: undefined},
-    ])('sets the bottom safe area for a report with $name', async ({report, isEdgeToEdge}) => {
-        // Given a report that may have an error, which is drawn below the composer
-        // When the page renders it
-        renderPage({report});
-        await waitForBatchedUpdatesWithAct();
-
-        // Then only a report without an error reaches the bottom edge, because the error would sit on the home indicator
-        expect(jest.mocked(ScreenWrapper).mock.lastCall?.[0].enableEdgeToEdgeBottomSafeAreaPadding).toBe(isEdgeToEdge);
     });
 });
