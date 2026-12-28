@@ -2,8 +2,6 @@ import {act, render} from '@testing-library/react-native';
 
 import SelectionScreen from '@components/SelectionScreen';
 
-import useConfirmModal from '@hooks/useConfirmModal';
-
 import * as actions from '@libs/actions/connections/NetSuiteCommands';
 import Navigation from '@libs/Navigation/Navigation';
 
@@ -169,4 +167,4 @@ function verifyPages(cases: ReadonlyArray<readonly [string, unknown]>) {
         expect(getScreen().confirmButtonOptions?.isDisabled).toBe(true);
     });
 }
-export {actions, Navigation, useConfirmModal, getScreen, open, select, save, verifyPages};
+export {actions, getScreen, open, select, save, verifyPages};
