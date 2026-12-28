@@ -11,7 +11,7 @@ import {setHasRadio} from '@libs/NetworkState';
 import ComposeProviders from '@src/components/ComposeProviders';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Report, ReportAction} from '@src/types/onyx';
+import type {PersonalDetailsList, Report, ReportAction} from '@src/types/onyx';
 import type {ReportCollectionDataSet} from '@src/types/onyx/Report';
 import type {ReportActionsCollectionDataSet} from '@src/types/onyx/ReportAction';
 
@@ -95,7 +95,12 @@ jest.mock('@react-navigation/native', () => {
 
 jest.mock('@src/components/ConfirmedRoute.tsx');
 
+// The native list waits for its placeholder's layout before mounting, and Jest never lays out, so mount the list itself
+jest.mock('@components/Search/DeferredSearchAutocompleteList', () => jest.requireActual<{default: unknown}>('@components/Search/SearchAutocompleteList'));
+
 const CURRENT_USER_ACCOUNT_ID = 1;
+const CURRENT_USER_EMAIL = 'user1@test.com';
+const PERSONAL_DETAILS_COUNT = 100;
 const LARGE_REPORT_COUNT = 3000;
 const ACTIONS_PER_REPORT = 10;
 const EXPENSE_REPORT_EVERY = 10;
@@ -164,10 +169,24 @@ function buildData(reportCount: number, label = '') {
 
 const largeData = buildData(LARGE_REPORT_COUNT);
 
+/** Fixed values, not random ones, so every run measures the same data */
+function buildPersonalDetails(): PersonalDetailsList {
+    const personalDetails: PersonalDetailsList = {};
+    for (let accountID = 1; accountID <= PERSONAL_DETAILS_COUNT; accountID++) {
+        personalDetails[accountID] = {accountID, displayName: `User ${accountID}`, login: `user${accountID}@test.com`};
+    }
+    return personalDetails;
+}
+
+const personalDetails = buildPersonalDetails();
+
 async function seed() {
     await Onyx.multiSet({
         ...largeData.reports,
         ...largeData.reportActions,
+        // The router builds its option list only once personal details are loaded
+        [ONYXKEYS.PERSONAL_DETAILS_LIST]: personalDetails,
+        [ONYXKEYS.SESSION]: {accountID: CURRENT_USER_ACCOUNT_ID, email: CURRENT_USER_EMAIL},
         [ONYXKEYS.BETAS]: Object.values(CONST.BETAS),
         [ONYXKEYS.RAM_ONLY_IS_SEARCHING_FOR_REPORTS]: true,
     });
@@ -232,6 +251,12 @@ function SortedActionsConsumers() {
     );
 }
 
+/** The router shell renders first, so wait for chat rows whose previews come from the sorted last actions */
+async function waitForReportOptions() {
+    await screen.findByTestId('SearchRouter');
+    await screen.findAllByText(/Comment \d+$/);
+}
+
 function SearchRouterWrapper() {
     return (
         <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
@@ -266,7 +291,7 @@ describe('Sorted report actions consumers', () => {
     test('[SortedReportActions] should mount the Search router over a large report collection', async () => {
         // Given 3000 reports with 10 actions each already in Onyx
         const scenario = async () => {
-            await screen.findByTestId('SearchRouter');
+            await waitForReportOptions();
         };
 
         // When the router mounts
@@ -282,7 +307,7 @@ describe('Sorted report actions consumers', () => {
             await Onyx.multiSet(buildData(LARGE_REPORT_COUNT, `fresh${run}`).reportActions);
             await waitForBatchedUpdates();
             const {unmount} = render(<SearchRouterWrapper />);
-            await screen.findByTestId('SearchRouter');
+            await waitForReportOptions();
             unmount();
             run++;
         };
@@ -295,7 +320,7 @@ describe('Sorted report actions consumers', () => {
         // Given the router mounted over 3000 reports
         let run = 0;
         const scenario = async () => {
-            await screen.findByTestId('SearchRouter');
+            await waitForReportOptions();
 
             // When report fields that don't affect sorted actions change
             await writeReportReadTimes(`router${run}`);
@@ -309,7 +334,7 @@ describe('Sorted report actions consumers', () => {
     test('[SortedReportActions] should re-render the Search router on network writes', async () => {
         // Given the router mounted over 3000 reports
         const scenario = async () => {
-            await screen.findByTestId('SearchRouter');
+            await waitForReportOptions();
 
             // When NETWORK changes without changing the offline state
             await writeNetworkTimeSkews();
@@ -365,7 +390,7 @@ describe('Sorted report actions consumers', () => {
     test('[SortedReportActions] should process mixed updates with the Search router mounted', async () => {
         // Given the router mounted over 3000 reports
         render(<SearchRouterWrapper />);
-        await screen.findByTestId('SearchRouter');
+        await waitForReportOptions();
 
         // When updates touch report actions, the report and NETWORK at once
         let run = 0;
@@ -381,7 +406,7 @@ describe('Sorted report actions consumers', () => {
     test('[SortedReportActions] should process report and network writes with the Search router mounted', async () => {
         // Given the router mounted over 3000 reports
         render(<SearchRouterWrapper />);
-        await screen.findByTestId('SearchRouter');
+        await waitForReportOptions();
 
         // When report fields and NETWORK change without changing any sorted actions
         let run = 0;
