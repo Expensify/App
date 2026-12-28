@@ -2,7 +2,7 @@ import {act, renderHook} from '@testing-library/react-native';
 
 import useMergeReportsSuggestion from '@hooks/useMergeReportsSuggestion';
 
-import type {canMergeReports, isReportPendingDelete} from '@libs/ReportUtils';
+import type {canMergeReports, isReportPendingDelete, isReportWaitingOnBankAccount} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -70,6 +70,7 @@ jest.mock('@libs/ReportUtils', () => ({
     doReportsHaveMatchingReportFieldValues: () => true,
     isReportExportedOrPending: () => false,
     isReportPendingDelete: (report: Parameters<typeof isReportPendingDelete>[0]) => report?.pendingAction === mockPendingDelete || report?.pendingFields?.preview === mockPendingDelete,
+    isReportWaitingOnBankAccount: (reportNameValuePairs: Parameters<typeof isReportWaitingOnBankAccount>[0]) => !!reportNameValuePairs?.expensify_waitingOnEmployeeBankAccount,
 }));
 
 jest.mock('@libs/actions/Report', () => ({
