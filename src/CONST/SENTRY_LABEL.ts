@@ -2205,6 +2205,7 @@ const SENTRY_LABEL = {
             IMPORT_OPTION_MULTI_LEVEL: 'WorkspaceTags-ImportOptionMultiLevel',
             IMPORT_OPTION_SINGLE_LEVEL: 'WorkspaceTags-ImportOptionSingleLevel',
             SETTINGS_APPROVER: 'WorkspaceTags-SettingsApprover',
+            SETTINGS_APPROVER_BACK: 'WorkspaceTags-SettingsApproverBack',
             SETTINGS_DELETE: 'WorkspaceTags-SettingsDelete',
             SETTINGS_GL_CODE: 'WorkspaceTags-SettingsGLCode',
             SETTINGS_NAME: 'WorkspaceTags-SettingsName',
