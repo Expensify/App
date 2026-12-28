@@ -190,6 +190,8 @@ function ScreenWrapper({
     const {initialURL} = useInitialURLState();
     const [isSingleNewDotEntry = false] = useOnyx(ONYXKEYS.HYBRID_APP, {selector: isSingleNewDotEntrySelector});
     const [tryNewDot] = useOnyx(ONYXKEYS.NVP_TRY_NEW_DOT);
+    const [isUsingImportedState] = useOnyx(ONYXKEYS.IS_USING_IMPORTED_STATE);
+    const isShowingImportedStateIndicator = isUsingImportedState && (displaySmallScreenOfflineIndicator || displayWideScreenOfflineIndicator);
     const shouldBlockSingleEntryOldAppExit = shouldHideOldAppRedirect(tryNewDot, false, CONFIG.IS_HYBRID_APP);
     const [initialActiveRouteWithoutParams, setInitialActiveRouteWithoutParams] = useState('');
     useEffect(() => {
@@ -297,7 +299,7 @@ function ScreenWrapper({
                 style={[styles.flex1, style]}
                 bottomContent={bottomContent}
                 didScreenTransitionEnd={didScreenTransitionEnd}
-                shouldKeyboardOffsetBottomSafeAreaPadding={shouldKeyboardOffsetBottomSafeAreaPadding || shouldOffsetMobileOfflineIndicator}
+                shouldKeyboardOffsetBottomSafeAreaPadding={!isShowingImportedStateIndicator && (shouldKeyboardOffsetBottomSafeAreaPadding || shouldOffsetMobileOfflineIndicator)}
                 enableEdgeToEdgeBottomSafeAreaPadding={enableEdgeToEdgeBottomSafeAreaPaddingProp}
                 includePaddingTop={includePaddingTop && !isHeaderInTopInset}
                 includeSafeAreaPaddingBottom={includeSafeAreaPaddingBottom}
