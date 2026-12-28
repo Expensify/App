@@ -1,6 +1,7 @@
 import {translate} from '@libs/Localize';
 import {navigationRef} from '@libs/Navigation/Navigation';
-import {buildSearchQueryJSON, isFilterSupported} from '@libs/SearchQueryUtils';
+import {isSearchQuerySavable} from '@libs/SearchDisplayUtils';
+import {buildSearchQueryJSON, getSearchQueryError, isFilterSupported} from '@libs/SearchQueryUtils';
 import {getSuggestedSearches} from '@libs/SearchSuggestionUtils';
 import {getDisplayValue, getSections, isTransactionReportGroupListItemType} from '@libs/SearchUIUtils';
 
@@ -68,7 +69,7 @@ function buildBillSearchData(reports: Report[], extraPersonalDetails: SearchResu
     return data;
 }
 
-function getBillRows(data: SearchResults['data']) {
+function getBillRows(data: SearchResults['data'], isBillPayBetaEnabled = true) {
     const [sections] = getSections({
         type: CONST.SEARCH.DATA_TYPES.BILL,
         data,
@@ -83,13 +84,14 @@ function getBillRows(data: SearchResults['data']) {
         conciergeReportID: undefined,
         dateFnsLocale: undefined,
         reportAttributes: undefined,
+        isBillPayBetaEnabled,
     });
     return sections.filter(isTransactionReportGroupListItemType);
 }
 
 describe('Bill Search', () => {
     beforeAll(async () => {
-        Onyx.init({keys: ONYXKEYS});
+        Onyx.init({keys: ONYXKEYS, snapshotMergeKeys: CONST.SNAPSHOT_MERGE_KEYS});
         await IntlStore.load(CONST.LOCALES.EN);
 
         // The row actions read the current route, and these tests render no navigation container.
@@ -117,7 +119,7 @@ describe('Bill Search', () => {
         expect(rows).toEqual([expect.objectContaining({reportID: bill.reportID, action: expectedAction})]);
     });
 
-    it('shows the vendor and the current approver emails and leaves out the linked invoice', () => {
+    it('formats the vendor and current approver from personal details and leaves out the linked invoice', () => {
         // Given an approved bill waiting on another approver, and the invoice that Auth links to it for the receiver
         const approverAccountID = 789;
         const approvedBill: Report = {...bill, stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.APPROVED, managerID: approverAccountID};
@@ -129,9 +131,50 @@ describe('Bill Search', () => {
         // When a type:bill search builds its rows
         const rows = getBillRows(data);
 
-        // Then From shows the vendor's email and avatar, To shows the approver's email, and the hidden invoice gets no row
+        // Then From and To use the vendor and approver display names from personal details, and the hidden invoice gets no row
+        expect(rows).toHaveLength(1);
+        expect(rows.at(0)).toMatchObject({reportID: bill.reportID, formattedFrom: 'Vendor', formattedTo: 'Approver', from: {accountID: vendorAccountID}});
+    });
+
+    it('falls back to the vendor email when personal details have no display name', () => {
+        // Given a bill whose vendor and approver only have email addresses in personal details
+        const approverAccountID = 789;
+        const approvedBill: Report = {...bill, stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.APPROVED, managerID: approverAccountID};
+        const data = buildBillSearchData([approvedBill], {
+            [vendorAccountID]: {accountID: vendorAccountID, login: vendorEmail},
+            [approverAccountID]: {accountID: approverAccountID, login: 'approver@receiver.com'},
+        });
+
+        // When a type:bill search builds its rows
+        const rows = getBillRows(data);
+
+        // Then From and To fall back to the login emails
         expect(rows).toHaveLength(1);
         expect(rows.at(0)).toMatchObject({reportID: bill.reportID, formattedFrom: vendorEmail, formattedTo: 'approver@receiver.com', from: {accountID: vendorAccountID}});
+    });
+
+    it('hides bill rows when the newDotBillPay beta is off', () => {
+        // Given a bill report in search results for a user without the newDotBillPay beta
+        const data = buildBillSearchData([bill]);
+
+        // When a type:bill search builds its rows without the beta
+        const rows = getBillRows(data, false);
+
+        // Then no bill rows are built, because bills stay hidden from users without the beta
+        expect(rows).toHaveLength(0);
+    });
+
+    it('treats type:bill as invalid and cannot be saved when the newDotBillPay beta is off', () => {
+        // Given a parsed type:bill query
+        const queryJSON = buildSearchQueryJSON('type:bill');
+        expect(queryJSON).toBeDefined();
+
+        // When validation and save checks run with and without the newDotBillPay beta
+        // Then type:bill is rejected without the beta and accepted with it
+        expect(queryJSON ? getSearchQueryError(queryJSON, undefined, false, false) : undefined).toBe('errorPage.wrongTypeSubtitle');
+        expect(queryJSON ? getSearchQueryError(queryJSON, undefined, false, true) : undefined).toBeUndefined();
+        expect(isSearchQuerySavable(queryJSON, undefined, undefined, false, false)).toBe(false);
+        expect(isSearchQuerySavable(queryJSON, undefined, undefined, false, true)).toBe(true);
     });
 
     it('shows Bill as the applied Type filter', () => {
@@ -192,5 +235,47 @@ describe('Bill Search', () => {
         expect(searches[CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE].searchQuery).toContain(`to:${accountID}`);
         expect(searches[CONST.SEARCH.SEARCH_KEYS.BILLS_PAY].searchQuery).toContain(`payer:${accountID}`);
         expect(new Set([bills?.hash, approval?.hash, payment?.hash]).size).toBe(3);
+    });
+
+    it('accepts report syntax filters such as status, action, and footer-count on bill searches', () => {
+        // Given a bill search query that uses report syntax filters supported by Auth
+        const queryJSON = buildSearchQueryJSON('type:bill status:approved action:pay footer-count:expenses');
+        if (!queryJSON) {
+            throw new Error('Expected the bill search query to parse');
+        }
+
+        // When the client validates the query syntax
+        const error = getSearchQueryError(queryJSON);
+
+        // Then the query passes validation without reporting unsupported filters
+        expect(error).toBeUndefined();
+    });
+
+    it('hides the Pay action after a queued payment sets isWaitingOnBankAccount when prior clearing sent false', async () => {
+        // Given a cached bill Search snapshot where Search returned isWaitingOnBankAccount and a prior canceled payment cleared it with false
+        const approvedBill: Report = {...bill, stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.APPROVED, isWaitingOnBankAccount: false};
+        const snapshotKey = `${ONYXKEYS.COLLECTION.SNAPSHOT}999` as const;
+        await Onyx.set(snapshotKey, {search: {type: CONST.SEARCH.DATA_TYPES.BILL}, data: buildBillSearchData([approvedBill])});
+        await Onyx.update([{onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT}${approvedBill.reportID}`, value: {isWaitingOnBankAccount: false}}]);
+
+        // When PayMoneyRequest queues the payment because the vendor has no bank account and returns isWaitingOnBankAccount: true
+        await Onyx.update([
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.REPORT}${approvedBill.reportID}`,
+                value: {
+                    isWaitingOnBankAccount: true,
+                    stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+                    statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
+                },
+            },
+        ]);
+        await waitForBatchedUpdates();
+
+        // Then the cached snapshot keeps the key and receives isWaitingOnBankAccount: true, so the bill row drops Pay for View
+        const snapshot = await Onyx.get(snapshotKey);
+        expect(snapshot?.data[`${ONYXKEYS.COLLECTION.REPORT}${approvedBill.reportID}`]?.isWaitingOnBankAccount).toBe(true);
+        const rows = getBillRows(snapshot?.data ?? {});
+        expect(rows).toEqual([expect.objectContaining({reportID: approvedBill.reportID, action: CONST.SEARCH.ACTION_TYPES.VIEW})]);
     });
 });

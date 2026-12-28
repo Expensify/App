@@ -154,6 +154,7 @@ import {
 } from './ReportActionsUtils';
 import {buildReportIDToNameMap, getMentionedReportIDsInReportActions} from './ReportIDToNameMapUtils';
 import {buildReportNameFromParticipantNames, getGroupChatName, getInvoiceReportName, getInvoicesChatName, getMoneyRequestReportName, getPolicyExpenseChatName} from './ReportNameUtils';
+import {isThread} from './ReportTypeAndStatus';
 import {
     formatReportLastMessageText,
     getDisplayNameForParticipant,
@@ -183,7 +184,6 @@ import {
     isSelfDM,
     isSupportTicket,
     isTaskReport,
-    isThread,
     isTripRoom,
     isUserCreatedPolicyRoom,
     parseMovedTransactionReportIDs,
@@ -317,7 +317,7 @@ function computeReportNameBasedOnReportAction({
     }
     if (isActionOfType(parentReportAction, CONST.REPORT.ACTIONS.TYPE.EXPORTED_TO_INTEGRATION)) {
         const integrationName = getOriginalMessage(parentReportAction)?.label;
-        return getExportIntegrationLastMessageText(translate, parentReportAction, integrationName);
+        return getExportIntegrationLastMessageText(translate, parentReportAction, integrationName, parentReport);
     }
     if (parentReportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.UNHOLD) {
         return translate('iou.unheldExpense');

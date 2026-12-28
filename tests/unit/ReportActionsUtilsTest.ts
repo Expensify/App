@@ -1770,6 +1770,23 @@ describe('ReportActionsUtils', () => {
             ]);
         });
 
+        it('says an export that created no record found the existing one', () => {
+            // Given a NetSuite export whose expense report already existed, so NetSuite kept the earlier record
+            const reimbursableUrl = 'https://system.netsuite.com/app/accounting/transactions/exprept.nl?id=5512';
+            const action = buildExportedToIntegrationAction(CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.netsuite, [], [reimbursableUrl]);
+            Object.assign(action, {originalMessage: {...ReportActionsUtils.getOriginalMessage(action), didReuseExistingRecords: true}});
+
+            // When the export message is formatted
+            const fragments = ReportActionsUtils.getExportIntegrationActionFragments(translateLocal, action);
+
+            // Then it links the existing record and does not say a record was created
+            expect(fragments).toEqual([
+                {text: `exported to ${CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.netsuite}`, url: ''},
+                {text: 'and found the existing record for', url: ''},
+                {text: 'out-of-pocket expenses.', url: reimbursableUrl},
+            ]);
+        });
+
         it('keeps URL-based company card export records linked', () => {
             const fragments = ReportActionsUtils.getExportIntegrationActionFragments(
                 translateLocal,
@@ -1880,6 +1897,54 @@ describe('ReportActionsUtils', () => {
             expect(html).toBe(
                 `exported to ${CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.netsuite} and successfully created a record for <a href="https://system.netsuite.com/1">out-of-pocket expenses</a>`,
             );
+        });
+
+        it('renders View bill link for a bill report exported with a reimbursable URL', () => {
+            // Given a bill report exported to QuickBooks Online with a single bill URL
+            const billReport = {reportID: '123', type: CONST.REPORT.TYPE.BILL} as Report;
+            const billUrl = 'https://app.qbo.intuit.com/app/bill?txnId=42';
+            const action = buildExportedToIntegrationAction(CONST.EXPORT_LABELS.QBO, [], [billUrl]);
+
+            // When formatting fragments, HTML, and last message text for the bill report
+            const fragments = ReportActionsUtils.getExportIntegrationActionFragments(translateLocal, action, undefined, false, billReport);
+            const html = ReportActionsUtils.getExportIntegrationMessageHTML(translateLocal, action, undefined, false, billReport);
+            const lastMessageText = ReportActionsUtils.getExportIntegrationLastMessageText(translateLocal, action, undefined, billReport);
+
+            // Then the message ends the export phrase with a period and links directly with View bill
+            expect(fragments).toEqual([
+                {text: `exported to ${CONST.EXPORT_LABELS.QBO}.`, url: ''},
+                {text: 'View bill', url: billUrl},
+            ]);
+            expect(html).toBe(`exported to ${CONST.EXPORT_LABELS.QBO}. <a href="${billUrl}">View bill</a>`);
+            expect(lastMessageText).toBe(` exported to ${CONST.EXPORT_LABELS.QBO}. View bill`);
+        });
+
+        it('renders View bill link after accounting settings for an automatic bill export with reasoning', () => {
+            // Given an automatic export action on a bill report with a single accounting URL
+            const billReport = {reportID: '123', type: CONST.REPORT.TYPE.BILL} as Report;
+            const billUrl = 'https://app.qbo.intuit.com/app/bill?txnId=42';
+            const action = buildExportedToIntegrationAction(CONST.EXPORT_LABELS.QBO, [], [billUrl]);
+            Object.assign(action, {originalMessage: {...ReportActionsUtils.getOriginalMessage(action), automaticAction: true}});
+
+            // When building HTML with shouldOmitTrailingPeriod set for ReportActionItemMessageWithExplain
+            const html = ReportActionsUtils.getExportIntegrationMessageHTML(translateLocal, action, undefined, true, billReport);
+
+            // Then accounting settings ends the first sentence and View bill links without a trailing period
+            expect(html).toBe(
+                `exported to ${CONST.EXPORT_LABELS.QBO} via <a href="${CONST.HELP_DOC_LINKS[CONST.EXPORT_LABELS.QBO]}">accounting settings.</a> <a href="${billUrl}">View bill</a>`,
+            );
+        });
+
+        it('omits View bill when a bill report export stores an ID instead of a URL', () => {
+            // Given a bill report exported to an integration that stores a record ID rather than an https URL
+            const billReport = {reportID: '123', type: CONST.REPORT.TYPE.BILL} as Report;
+            const action = buildExportedToIntegrationAction(CONST.EXPORT_LABELS.SAGE_INTACCT, [], ['SI-BILL-123']);
+
+            // When formatting fragments for the bill report
+            const fragments = ReportActionsUtils.getExportIntegrationActionFragments(translateLocal, action, undefined, false, billReport);
+
+            // Then neither out-of-pocket expenses nor an unlinked View bill label is rendered
+            expect(fragments).toEqual([{text: `exported to ${CONST.EXPORT_LABELS.SAGE_INTACCT}`, url: ''}]);
         });
     });
 

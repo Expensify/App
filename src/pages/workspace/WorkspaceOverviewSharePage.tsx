@@ -24,7 +24,7 @@ import {clearPolicyErrorField, setPolicyAutomaticJoiningEnabled} from '@libs/act
 import Clipboard from '@libs/Clipboard';
 import {getEmailDomain} from '@libs/LoginUtils';
 import Parser from '@libs/Parser';
-import {isSubmitPolicy} from '@libs/PolicyUtils';
+import {isPreApproveJoinRequestsAvailable} from '@libs/PolicyUtils';
 import {getDefaultWorkspaceAvatar, getRoom} from '@libs/ReportUtils';
 import shouldAllowDownloadQRCode from '@libs/shouldAllowDownloadQRCode';
 import addTrailingForwardSlash from '@libs/UrlUtils';
@@ -74,10 +74,8 @@ function WorkspaceOverviewSharePage({policy}: WithPolicyProps) {
 
     const adminsRoomLink = adminRoomReportID ? `${urlWithTrailingSlash}${ROUTES.REPORT_WITH_ID.getRoute(adminRoomReportID)}` : '';
 
-    // Keep the toggle hidden until the saved value is loaded so an unknown value is never presented as disabled.
-    // Submit workspaces are hidden because the backend rejects turning auto-join off for them.
     const ownerDomain = getEmailDomain(policy?.owner ?? '');
-    const shouldShowPreApproveJoinRequests = !!ownerDomain && !isFromPublicDomain && !isSubmitPolicy(policy) && policy?.automaticJoiningEnabled !== undefined;
+    const shouldShowPreApproveJoinRequests = isPreApproveJoinRequestsAvailable(policy, isFromPublicDomain);
     const preApproveJoinRequestsTitle = translate('workspace.common.shareNote.preApproveJoinRequests', ownerDomain);
 
     return (

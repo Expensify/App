@@ -1,17 +1,19 @@
 import {setTransactionReport} from '@libs/actions/Transaction';
 import DistanceRequestUtils from '@libs/DistanceRequestUtils';
 import {isParticipantP2P} from '@libs/IOUUtils';
-import {getDistanceRateCustomUnit, getPerDiemCustomUnit} from '@libs/PolicyUtils';
+import {getPerDiemCustomUnit} from '@libs/PolicyUtils';
 import {generateReportID, getReportOrDraftReport} from '@libs/ReportUtils';
 import {isPerDiemRequest} from '@libs/TransactionUtils';
 
 import {
+    moveMoneyRequestDraftToSelfDM,
+    resetMoneyRequestCategoryAndTagForWorkspace,
     setCustomUnitRateID,
     setMoneyRequestCategory,
     setDraftHasUserEdits,
+    setMoneyRequestDistanceRateForWorkspace,
     setMoneyRequestCurrency,
     setMoneyRequestParticipants,
-    setMoneyRequestParticipantsFromReport,
     setMoneyRequestTag,
 } from '@userActions/IOU/MoneyRequest';
 import {resetPerDiemCustomUnit} from '@userActions/IOU/PerDiem';
@@ -101,29 +103,14 @@ function useConfirmationParticipantSelection({
         // of them, like useParticipantSubmission does.
         if (shouldKeepOnSelfDM) {
             for (const transactionToUpdate of transactions) {
-                setMoneyRequestParticipantsFromReport(transactionToUpdate.transactionID, selfDMReport, currentUserPersonalDetails.accountID);
-                setTransactionReport(transactionToUpdate.transactionID, {reportID: CONST.REPORT.UNREPORTED_REPORT_ID}, true);
-
-                // A workspace rate doesn't exist on the self DM and would leave the Rate field "Pending...", so use the
-                // self DM's own rate.
-                if (isDistanceRequest) {
-                    const selfDMRateID = DistanceRequestUtils.getCustomUnitRateID({
-                        reportID: selfDMReport?.reportID,
-                        isPolicyExpenseChat: false,
-                        isTrackDistanceExpense: true,
-                        policy: policyForMovingExpenses,
-                        lastSelectedDistanceRates,
-                        expenseDate: transactionToUpdate.created,
-                    });
-                    setCustomUnitRateID(
-                        transactionToUpdate.transactionID,
-                        selfDMRateID,
-                        transactionToUpdate,
-                        policyForMovingExpenses,
-                        false,
-                        policyForMovingExpenses?.outputCurrency ?? personalPolicy?.outputCurrency,
-                    );
-                }
+                moveMoneyRequestDraftToSelfDM({
+                    transaction: transactionToUpdate,
+                    selfDMReport,
+                    currentUserAccountID: currentUserPersonalDetails.accountID,
+                    policyForMovingExpenses,
+                    lastSelectedDistanceRates,
+                    personalPolicyOutputCurrency: personalPolicy?.outputCurrency,
+                });
             }
 
             if (iouType !== CONST.IOU.TYPE.TRACK) {
@@ -165,36 +152,27 @@ function useConfirmationParticipantSelection({
                 } else {
                     const workspacePolicy = selectedPolicy;
                     if (isDistanceRequest) {
-                        const currentRateID = transactionToUpdate.comment?.customUnit?.customUnitRateID;
-                        const isCurrentRateFromWorkspace = !!currentRateID && !!DistanceRequestUtils.getMileageRates(workspacePolicy)[currentRateID];
-                        if (!isCurrentRateFromWorkspace) {
-                            const workspaceRateID = DistanceRequestUtils.getCustomUnitRateID({
-                                reportID: participantReportID,
-                                isPolicyExpenseChat: true,
-                                policy: workspacePolicy,
-                                lastSelectedDistanceRates,
-                                expenseDate: transactionToUpdate.created,
-                            });
-                            setCustomUnitRateID(transactionIDToUpdate, workspaceRateID, transactionToUpdate, workspacePolicy, false, workspacePolicy?.outputCurrency);
-                        }
+                        setMoneyRequestDistanceRateForWorkspace({
+                            transaction: transactionToUpdate,
+                            policy: workspacePolicy,
+                            reportID: participantReportID,
+                            lastSelectedDistanceRates,
+                        });
                     }
 
-                    // The previous workspace's category and tag don't apply in the new one, so reset them. No policy is
-                    // passed, so the category's tax is cleared too.
+                    // The previous workspace's category and tag don't apply in the new one, so reset them.
                     if (firstParticipant.policyID && firstParticipant.policyID !== policyID) {
                         // Per diem rates belong to a workspace, so the form starts over on the new workspace's per diem unit.
                         const perDiemUnit = isPerDiemRequest(transactionToUpdate) ? getPerDiemCustomUnit(workspacePolicy) : undefined;
                         if (perDiemUnit) {
                             resetPerDiemCustomUnit(transactionIDToUpdate, perDiemUnit.customUnitID, workspacePolicy?.id);
                         }
-                        let defaultCategory = '';
-                        if (isDistanceRequest) {
-                            defaultCategory = getDistanceRateCustomUnit(workspacePolicy)?.defaultCategory ?? '';
-                        } else if (perDiemUnit) {
-                            defaultCategory = perDiemUnit.defaultCategory ?? '';
-                        }
-                        setMoneyRequestCategory(transactionIDToUpdate, defaultCategory, undefined);
-                        setMoneyRequestTag(transactionIDToUpdate, '');
+                        resetMoneyRequestCategoryAndTagForWorkspace({
+                            transactionID: transactionIDToUpdate,
+                            policy: workspacePolicy,
+                            isDistanceRequest,
+                            isPerDiemRequest: !!perDiemUnit,
+                        });
                     }
                 }
             }
