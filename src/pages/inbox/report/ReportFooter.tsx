@@ -157,7 +157,9 @@ function ReportFooter() {
                 aria-hidden={isComposerCollapsed}
             >
                 {merchantRuleBanner}
-                {isConciergeHistoryExpanded && !isComposerFullSize && <Text style={[styles.textLabelSupporting, styles.mb5]}>{translate('common.concierge.askNewQuestion')}</Text>}
+                {isConciergeHistoryExpanded && !isComposerFullSize && (
+                    <Text style={[styles.textLabelSupporting, styles.pb5, styles.appBG]}>{translate('common.concierge.askNewQuestion')}</Text>
+                )}
                 {shouldShowEnableNotificationsBanner && <EnableNotificationsBanner />}
                 {/* Keep the wrapper stable so toggling the banner does not invalidate attachment preview callbacks by remounting the composer. */}
                 <View style={[shouldShowEnableNotificationsBanner && composerOverlapStyle, isComposerFullSize && styles.flex1]}>{composer}</View>

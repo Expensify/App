@@ -4,6 +4,7 @@ import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails'
 import useOnyx from '@hooks/useOnyx';
 import {usePersonalDetail} from '@hooks/usePersonalDetails';
 import useReportRecipientLocalTime from '@hooks/useReportRecipientLocalTime';
+import useThemeStyles from '@hooks/useThemeStyles';
 
 import {getReportOfflinePendingActionAndErrors, getReportRecipientAccountIDs} from '@libs/ReportUtils';
 
@@ -18,6 +19,7 @@ import React from 'react';
 import {useComposerState} from './ComposerContext';
 
 function ComposerLocalTime() {
+    const styles = useThemeStyles();
     const {reportID} = useComposerState();
     const [isComposerFullSize = false] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_IS_COMPOSER_FULL_SIZE}${reportID}`);
     const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
@@ -34,7 +36,10 @@ function ComposerLocalTime() {
     const {reportPendingAction: pendingAction} = getReportOfflinePendingActionAndErrors(report);
 
     return (
-        <OfflineWithFeedback pendingAction={pendingAction}>
+        <OfflineWithFeedback
+            pendingAction={pendingAction}
+            style={styles.appBG}
+        >
             <ParticipantLocalTime participant={reportRecipient} />
         </OfflineWithFeedback>
     );
