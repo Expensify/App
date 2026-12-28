@@ -1,3 +1,7 @@
+/**
+ * One source of the current user's reviewable account-merge approvals, shared by the Home row and the domain navigation
+ * indicators so neither fetches another request list and both count the same requests.
+ */
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {accountMergeRequestPendingActionsByDomainSelector, getPendingAccountMergeApprovals, isAdminSelector} from '@src/selectors/Domain';
@@ -14,10 +18,7 @@ type PendingAccountMergeApprovals = {
     domainAccountIDs: number[];
 };
 
-/**
- * Shared merge-approval count for the Home row and domain indicators.
- * Drops cached requests on domains the user no longer administers.
- */
+/** Drops cached requests on domains the user no longer administers, so indicators clear once access is lost. */
 function usePendingAccountMergeApprovals(): PendingAccountMergeApprovals {
     const {isBetaEnabled} = usePermissions();
     const canUseMergeDomainAccounts = isBetaEnabled(CONST.BETAS.MERGE_DOMAIN_ACCOUNTS);
