@@ -201,7 +201,27 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
     const filteredMembers = useWorkspaceMembers(policy, isRemovingMembers);
 
     const policyMemberEmailsToAccountIDs = getMemberAccountIDsForWorkspace(policy?.employeeList, employeePersonalDetails, true);
-    const confirmRemoveMembers = useRemoveMembersConfirmation(policy, policyMemberEmailsToAccountIDs);
+    const currentUserLogin = currentUserPersonalDetails.login;
+
+    const saveApprovalWorkflowsForRemovedMembers = (removedEmails: string[]) => {
+        // Fall back to the employeeList email and policy owner, so submitters are still reassigned when personal
+        // details aren't loaded. Skipping it would leave them submitting to someone no longer on the workspace.
+        const ownerEmail = ownerDetails?.login ?? policy?.owner;
+        if (!ownerEmail) {
+            return;
+        }
+        saveApprovalWorkflowsOnApproversRemoval({
+            policy,
+            approvalWorkflows,
+            removedMemberEmails: removedEmails,
+            ownerEmail,
+            ownerDetails,
+            rules: rulesCollection,
+            shouldUseApprovalWorkflowRules,
+            currentUserLogin,
+        });
+    };
+    const confirmRemoveMembers = useRemoveMembersConfirmation(policy, policyMemberEmailsToAccountIDs, {onMembersRemoved: saveApprovalWorkflowsForRemovedMembers});
     const prevPolicyMemberEmailsToAccountIDs = usePrevious(policyMemberEmailsToAccountIDs);
     const invitedEmails = Object.keys(invitedEmailsToAccountIDsDraft ?? {});
 
@@ -255,7 +275,6 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
     const shouldDisplayButtonsInSeparateLine = useShouldDisplayButtonsInSeparateLine();
 
     const isOfflineAndNoMemberDataAvailable = isEmptyObject(policy?.employeeList) && isOffline;
-    const currentUserLogin = currentUserPersonalDetails.login;
     const canEditWorkspaceSettings = canEditWorkspaceSettingsUtil(policy, currentUserLogin);
     const canWriteMembers = canMemberWrite(policy, currentUserLogin ?? '', CONST.POLICY.POLICY_FEATURE.MEMBERS);
     const canLeave = canLeaveWorkspace(policy, currentUserPersonalDetails.accountID, preferredPolicy);
@@ -333,22 +352,6 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
      * Please see https://github.com/Expensify/App/blob/main/README.md#Security for more details
      */
     const removeUsers = () => {
-        // Fall back to the employeeList email and policy owner, so submitters are still reassigned when personal
-        // details aren't loaded. Skipping it would leave them submitting to someone no longer on the workspace.
-        const ownerEmail = ownerDetails?.login ?? policy?.owner;
-        if (ownerEmail) {
-            saveApprovalWorkflowsOnApproversRemoval({
-                policy,
-                approvalWorkflows,
-                removedMemberEmails: selectedEmployees,
-                ownerEmail,
-                ownerDetails,
-                rules: rulesCollection,
-                shouldUseApprovalWorkflowRules,
-                currentUserLogin,
-            });
-        }
-
         setSelectedEmployees([]);
         removeMembers(policy, selectedEmployees, policyMemberEmailsToAccountIDs);
     };
