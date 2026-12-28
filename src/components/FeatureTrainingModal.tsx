@@ -135,8 +135,9 @@ function FeatureTrainingModal({
                 ...(portraitMaxHeight !== undefined && StyleUtils.getMaximumHeight(portraitMaxHeight)),
             }}
             onModalHide={handleModalHide}
-            shouldDisableBottomSafeAreaPadding={shouldUseScrollView}
             shouldWrapModalChildrenInScrollViewIfBottomDockedInLandscapeMode={!shouldUseScrollView}
+            // The bottom safe area padding is applied to the content by `useScrollableWrapper` instead.
+            enableEdgeToEdgeBottomSafeAreaPadding
         >
             <FeatureTraining
                 shouldUseScrollView={shouldUseScrollViewProp}
@@ -149,6 +150,7 @@ function FeatureTrainingModal({
                 }}
                 onClose={closeModal}
                 width={width}
+                enableEdgeToEdgeBottomSafeAreaPadding={!shouldUseCenteredModal}
             >
                 {children}
             </FeatureTraining>

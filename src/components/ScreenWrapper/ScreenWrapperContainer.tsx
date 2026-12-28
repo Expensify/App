@@ -48,6 +48,12 @@ type ScreenWrapperContainerProps = ForwardedFSClassProps &
 
         keyboardVerticalOffset?: number;
 
+        /**
+         * Whether the KeyboardAvoidingView should measure its position on the screen instead of in its parent.
+         * Needed when something outside of the screen wrapper moves it down, e.g. a modal that adds the top safe area padding itself.
+         */
+        shouldMeasureKeyboardAvoidingViewOnScreen?: boolean;
+
         /** Whether KeyboardAvoidingView should be enabled. Use false for screens where this functionality is not necessary */
         shouldEnableKeyboardAvoidingView?: boolean;
 
@@ -98,6 +104,7 @@ function ScreenWrapperContainer({
     bottomContentStyle: bottomContentStyleProp,
     keyboardAvoidingViewBehavior = 'padding',
     keyboardVerticalOffset,
+    shouldMeasureKeyboardAvoidingViewOnScreen = false,
     shouldEnableKeyboardAvoidingView = true,
     shouldEnableMaxHeight = false,
     shouldEnableMinHeight = false,
@@ -235,6 +242,7 @@ function ScreenWrapperContainer({
                     // should be offset by the bottom safe area padding when the keyboard is open.
                     shouldOffsetBottomSafeAreaPadding={shouldKeyboardOffsetBottomSafeAreaPadding}
                     keyboardVerticalOffset={keyboardVerticalOffset}
+                    automaticOffset={shouldMeasureKeyboardAvoidingViewOnScreen}
                 >
                     <PickerAvoidingView
                         style={isAvoidingViewportScroll ? [styles.h100, {marginTop: 1}] : styles.flex1}

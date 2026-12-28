@@ -103,11 +103,13 @@ function PushRowModal({
             onModalHide={handleClose}
             shouldUseCustomBackdrop
             shouldHandleNavigationBack
+            enableEdgeToEdgeBottomSafeAreaPadding
             forwardedFSClass={forwardedFSClass}
         >
             <ScreenWrapper
                 includePaddingTop={false}
-                includeSafeAreaPaddingBottom={false}
+                enableEdgeToEdgeBottomSafeAreaPadding
+                shouldMeasureKeyboardAvoidingViewOnScreen
                 testID="PushRowModal"
                 forwardedFSClass={forwardedFSClass}
             >
@@ -128,6 +130,7 @@ function PushRowModal({
                     disableMaintainingScrollPosition
                     shouldShowTooltips={false}
                     showScrollIndicator
+                    addBottomSafeAreaPadding
                 />
             </ScreenWrapper>
         </Modal>

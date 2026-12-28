@@ -104,6 +104,7 @@ function BaseConnectToQuickbooksOnlineFlow({policyID, isIntuitEnterpriseSuite, i
             anchorPosition={connectionOptionsPopoverPosition}
             anchorAlignment={anchorAlignment}
             anchorRef={connectionButtonRef}
+            enableEdgeToEdgeBottomSafeAreaPadding
         />
     );
 }

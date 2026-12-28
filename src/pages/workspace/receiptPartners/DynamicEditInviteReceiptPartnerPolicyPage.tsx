@@ -240,7 +240,10 @@ function DynamicEditInviteReceiptPartnerPolicyPage({route}: DynamicEditInviteRec
             policyFeature={CONST.POLICY.POLICY_FEATURE.ACCOUNTING}
             policyFeatureAccess={CONST.POLICY.POLICY_FEATURE_ACCESS.WRITE}
         >
-            <ScreenWrapper testID="DynamicEditInviteReceiptPartnerPolicyPage">
+            <ScreenWrapper
+                testID="DynamicEditInviteReceiptPartnerPolicyPage"
+                enableEdgeToEdgeBottomSafeAreaPadding
+            >
                 <HeaderWithBackButtonAndTitle
                     title={translate('workspace.receiptPartners.uber.manageInvites')}
                     onBackButtonPress={() => {

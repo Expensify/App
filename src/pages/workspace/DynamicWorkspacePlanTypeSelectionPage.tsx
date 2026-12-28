@@ -63,7 +63,10 @@ function DynamicWorkspacePlanTypeSelectionPage() {
     };
 
     return (
-        <ScreenWrapper testID="DynamicWorkspacePlanTypeSelectionPage">
+        <ScreenWrapper
+            testID="DynamicWorkspacePlanTypeSelectionPage"
+            enableEdgeToEdgeBottomSafeAreaPadding
+        >
             <HeaderWithBackButtonAndTitle
                 title={translate('workspace.common.planType')}
                 onBackButtonPress={goBack}
