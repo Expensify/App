@@ -9,6 +9,7 @@ import {decodeURIComponentSafely} from '@libs/Url';
 
 import CONST from '@src/CONST';
 import type {FileObject, ImagePickerResponse} from '@src/types/utils/Attachment';
+import type {WebDragEvent} from '@src/types/utils/PlatformTypes';
 
 import type {ValueOf} from 'type-fest';
 
@@ -561,6 +562,11 @@ function getFileResolution(targetFile: FileObject | undefined): Promise<{width: 
         return Promise.resolve({width: targetFile.width ?? 0, height: targetFile.height ?? 0});
     }
 
+    // PDFs, videos and other non-image files can't be decoded as an image, so don't try
+    if (!Str.isImage(targetFile.name ?? '') && !targetFile.type?.startsWith('image/')) {
+        return Promise.resolve(null);
+    }
+
     // Otherwise, attempt to get the image resolution
     return getImageResolution(targetFile)
         .then(({width, height}) => ({width, height}))
@@ -937,7 +943,7 @@ function getFileWithUri(file: File) {
     return newFile;
 }
 
-function getFilesFromClipboardEvent(event: DragEvent) {
+function getFilesFromClipboardEvent(event: WebDragEvent) {
     const files = event.dataTransfer?.files;
     if (!files || files?.length === 0) {
         return [];

@@ -8,6 +8,7 @@ import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import {isLinkedToBillSelector} from '@src/selectors/ReportNameValuePairs';
 import type {PersonalDetailsList, Policy, PolicyTagLists, Report, ReportAction, ReportActions, ReportAttributesDerivedValue, ReportNameValuePairs, Rule, Transaction} from '@src/types/onyx';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
@@ -18,7 +19,9 @@ import {format} from 'date-fns';
 import {Str} from 'expensify-common';
 
 import {getAddAgentRuleMessage, getDeleteAgentRuleMessage, getUpdateAgentRuleMessage} from './AgentRuleChangeLogUtils';
+import {isBillPayHistoryAction} from './BillPayReportActionUtils';
 import {isBillReport} from './BillUtils';
+import getBillPayHistoryText, {getBillPayHistoryParticipant} from './getBillPayHistoryText';
 import {getForReportAction, getMovedReportID} from './ModifiedExpenseMessage';
 import createDynamicRoute from './Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import {getCurrentUserEmail} from './Network/NetworkStore';
@@ -31,6 +34,7 @@ import {
     getActionableCardFraudAlertResolutionMessage,
     getAddedCardFeedMessage,
     getAddedOfficeLocationMessage,
+    getAddedVendorMessage,
     getAgentPromptUpdatedMessage,
     getApprovalLimitUpdateMessage,
     getAssignedCompanyCardMessage,
@@ -150,6 +154,7 @@ import {
 } from './ReportActionsUtils';
 import {buildReportIDToNameMap, getMentionedReportIDsInReportActions} from './ReportIDToNameMapUtils';
 import {buildReportNameFromParticipantNames, getGroupChatName, getInvoiceReportName, getInvoicesChatName, getMoneyRequestReportName, getPolicyExpenseChatName} from './ReportNameUtils';
+import {isThread} from './ReportTypeAndStatus';
 import {
     formatReportLastMessageText,
     getDisplayNameForParticipant,
@@ -179,7 +184,6 @@ import {
     isSelfDM,
     isSupportTicket,
     isTaskReport,
-    isThread,
     isTripRoom,
     isUserCreatedPolicyRoom,
     parseMovedTransactionReportIDs,
@@ -313,7 +317,7 @@ function computeReportNameBasedOnReportAction({
     }
     if (isActionOfType(parentReportAction, CONST.REPORT.ACTIONS.TYPE.EXPORTED_TO_INTEGRATION)) {
         const integrationName = getOriginalMessage(parentReportAction)?.label;
-        return getExportIntegrationLastMessageText(translate, parentReportAction, integrationName);
+        return getExportIntegrationLastMessageText(translate, parentReportAction, integrationName, parentReport);
     }
     if (parentReportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.UNHOLD) {
         return translate('iou.unheldExpense');
@@ -415,6 +419,9 @@ function computeReportNameBasedOnReportAction({
     }
     if (parentReportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_OFFICE_LOCATION) {
         return getAddedOfficeLocationMessage(translate, parentReportAction);
+    }
+    if (parentReportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_VENDOR) {
+        return getAddedVendorMessage(translate, parentReportAction);
     }
     if (parentReportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_OFFICE_LOCATION) {
         return getUpdatedOfficeLocationMessage(translate, parentReportAction);
@@ -975,6 +982,15 @@ function computeReportName({
     const reportPolicy = policies?.[`${ONYXKEYS.COLLECTION.POLICY}${report.policyID}`];
     const parentReport = reports?.[`${ONYXKEYS.COLLECTION.REPORT}${report?.parentReportID}`];
     const parentReportAction = isThread(report) ? reportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report?.parentReportID}`]?.[report.parentReportActionID] : undefined;
+
+    if (
+        parentReport &&
+        parentReportAction &&
+        isBillPayHistoryAction(parentReportAction, parentReport, isLinkedToBillSelector(allReportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${parentReport.reportID}`]))
+    ) {
+        const participant = getBillPayHistoryParticipant(parentReport, parentReportAction, reportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${parentReport.reportID}`]);
+        return getBillPayHistoryText(participant, personalDetailsList, translate, formatPhoneNumber);
+    }
 
     const parentReportActionBasedName = computeReportNameBasedOnReportAction({
         translate,

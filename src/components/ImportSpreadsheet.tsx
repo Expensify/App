@@ -1,7 +1,6 @@
 import useConfirmModal from '@hooks/useConfirmModal';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
-import useOnyx from '@hooks/useOnyx';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -11,6 +10,7 @@ import {canUseTouchScreen} from '@libs/DeviceCapabilities';
 import {splitExtensionFromFileName} from '@libs/fileDownload/FileUtils';
 import Log from '@libs/Log';
 import Navigation from '@libs/Navigation/Navigation';
+import revokeBlobURL from '@libs/revokeBlobURL';
 
 import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
@@ -24,6 +24,7 @@ import {format, isValid} from 'date-fns';
 import React, {useRef, useState} from 'react';
 import {PanResponder, PixelRatio, Platform, View} from 'react-native';
 import RNFetchBlob from 'react-native-blob-util';
+import Onyx from 'react-native-onyx';
 
 import Button from './Button';
 import DragAndDropConsumer from './DragAndDrop/Consumer';
@@ -79,7 +80,6 @@ function ImportSpreadsheet({
     onStatementPicked,
     getSpreadsheetDataError,
 }: ImportSpreadsheetProps) {
-    const [importedSpreadsheet] = useOnyx(ONYXKEYS.IMPORTED_SPREADSHEET);
     const icons = useMemoizedLazyExpensifyIcons(['SpreadsheetComputer']);
     const styles = useThemeStyles();
     const {translate} = useLocalize();
@@ -136,6 +136,8 @@ function ImportSpreadsheet({
 
     const readFile = (file: FileObject) => {
         if (!validateFile(file) || typeof file.name !== 'string') {
+            // The picker made this blob URL only for this read, so a rejected file doesn't need it
+            revokeBlobURL(file.uri);
             return;
         }
 
@@ -165,6 +167,10 @@ function ImportSpreadsheet({
         }
         const shouldReadAsText = CONST.TEXT_SPREADSHEET_EXTENSIONS.some((extension) => extension === fileExtension);
 
+        // Imports only need the parsed rows, so the file's blob URL is released once it has been read. A stored multi-level tag
+        // spreadsheet is the exception: its file is uploaded later, so setSpreadsheetData takes over releasing it.
+        let isFileKeptForUpload = false;
+
         setIsReadingFile(true);
 
         import('xlsx')
@@ -187,7 +193,7 @@ function ImportSpreadsheet({
                         .then((arrayBuffer) => XLSX.read(new Uint8Array(arrayBuffer), {type: 'buffer', raw: true, cellDates: true, sheets: 0}));
                 };
                 readWorkbook()
-                    .then((workbook) => {
+                    .then(async (workbook) => {
                         const worksheet = workbook.Sheets[workbook.SheetNames[0]];
                         // Use raw: true to preserve original string values from CSV (especially dates)
                         const data = XLSX.utils.sheet_to_json<unknown[]>(worksheet, {header: 1, blankrows: false, raw: true});
@@ -213,6 +219,7 @@ function ImportSpreadsheet({
                             showUploadFileError('spreadsheet.importFailedTitle', dataError);
                             return;
                         }
+                        const importedSpreadsheet = await Onyx.get(ONYXKEYS.IMPORTED_SPREADSHEET);
                         return setSpreadsheetData(
                             formattedSpreadsheetData,
                             fileURI,
@@ -223,6 +230,7 @@ function ImportSpreadsheet({
                             isAppendingToExistingLists,
                             shouldExpandToFitData,
                         ).then(() => {
+                            isFileKeptForUpload = !!isImportingMultiLevelTags;
                             Navigation.navigate(goTo, {forceReplace: shouldForceReplaceNavigation});
                         });
                     })
@@ -231,12 +239,17 @@ function ImportSpreadsheet({
                     })
                     .finally(() => {
                         setIsReadingFile(false);
+                        if (isFileKeptForUpload) {
+                            return;
+                        }
+                        revokeBlobURL(fileURI);
                     });
             })
             .catch((error) => {
                 console.error('Failed to load XLSX library:', error);
                 showUploadFileError('spreadsheet.importFailedTitle', 'spreadsheet.importSpreadsheetLibraryError');
                 setIsReadingFile(false);
+                revokeBlobURL(fileURI);
             });
     };
 
