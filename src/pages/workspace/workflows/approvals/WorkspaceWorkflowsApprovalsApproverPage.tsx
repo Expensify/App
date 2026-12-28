@@ -270,7 +270,13 @@ function WorkspaceWorkflowsApprovalsApproverPage({policy, isLoadingReportData = 
         const workflowWithChooser = {...approvalWorkflow, memberWorkflow: context ? {...context, chooserApprover: fromChooser ? approver : undefined} : undefined};
         // Compare the chosen persisted destination, not the edited draft, so returning to it preserves pending edits.
         const isSameDestination = destination
-            ? !hasMemberApprovalWorkflowChanges({...approvalWorkflow, members: destination.members, approvers: destination.approvers, isDefault: destination.isDefault})
+            ? !hasMemberApprovalWorkflowChanges({
+                  ...approvalWorkflow,
+                  name: destination.name,
+                  members: destination.members,
+                  approvers: destination.approvers,
+                  isDefault: destination.isDefault,
+              })
             : !context?.destination;
         if (context?.isConfirmed && approver.email === currentApprover?.email && isSameDestination) {
             setApprovalWorkflow(workflowWithChooser);

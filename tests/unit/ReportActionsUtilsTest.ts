@@ -40,6 +40,7 @@ import {
     getAutoPayFeeDisclosureMessage,
     getAutoReimbursementMessage,
     getApprovalLimitUpdateMessage,
+    getApprovalWorkflowNameUpdateMessage,
     getCardIssuedMessage,
     getCategoryTaxRateMessage,
     getCombinedReportActions,
@@ -6230,6 +6231,28 @@ describe('ReportActionsUtils', () => {
             expect(result).toBe('changed the approval workflow for member@example.com to forward reports over $200.00 (previously $100.00)');
         });
 
+        it('should name the workflow when it has a name', () => {
+            // Given a limit change in a workflow an admin named
+            const action = {
+                actionName: CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_APPROVAL_LIMIT,
+                reportActionID: '1',
+                created: '',
+                originalMessage: {
+                    member: {email: 'member@example.com', name: 'Member', accountID: 100},
+                    limit: 20000,
+                    previousLimit: 10000,
+                    currency: 'USD',
+                    workflowName: 'Travel',
+                },
+            } as ReportAction;
+
+            // When its message is built
+            const result = getApprovalLimitUpdateMessage(translateLocal, action, convertToDisplayString);
+
+            // Then it says which workflow changed
+            expect(result).toBe('changed the "Travel" approval workflow for member@example.com to forward reports over $200.00 (previously $100.00)');
+        });
+
         it('should fall back to the report action text when limit or previousLimit is missing', () => {
             const action = {
                 actionName: CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_APPROVAL_LIMIT,
@@ -6243,6 +6266,42 @@ describe('ReportActionsUtils', () => {
             } as ReportAction;
             const result = getApprovalLimitUpdateMessage(translateLocal, action, convertToDisplayString);
             expect(result).toBe('fallback text');
+        });
+    });
+
+    describe('getApprovalWorkflowNameUpdateMessage', () => {
+        const members = [
+            {email: 'eric@example.com', name: 'Eric', accountID: 100},
+            {email: 'tess@example.com', name: 'Tess', accountID: 101},
+        ];
+
+        it.each([
+            ['the first name', {members, workflowName: 'Travel'}, 'named the approval workflow for eric@example.com and tess@example.com "Travel"'],
+            [
+                'a rename',
+                {members, workflowName: 'Sales travel', previousWorkflowName: 'Travel'},
+                'renamed the approval workflow for eric@example.com and tess@example.com to "Sales travel" (previously "Travel")',
+            ],
+            ['the first name of the default workflow', {members, workflowName: 'Company', isDefaultWorkflow: true}, 'named the default approval workflow "Company"'],
+            [
+                'a rename of the default workflow',
+                {members, workflowName: 'Everyone else', previousWorkflowName: 'Company', isDefaultWorkflow: true},
+                'renamed the default approval workflow to "Everyone else" (previously "Company")',
+            ],
+        ])('should describe %s', (testCase, originalMessage, expectedMessage) => {
+            // Given a change log entry for the name of a workflow
+            const action = {
+                actionName: CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_APPROVAL_WORKFLOW_NAME,
+                reportActionID: '1',
+                created: '',
+                originalMessage,
+            } as ReportAction;
+
+            // When its message is built
+            const result = getApprovalWorkflowNameUpdateMessage(translateLocal, action);
+
+            // Then it tells the new name, the previous one when there was one, and whose workflow it is
+            expect(result).toBe(expectedMessage);
         });
     });
 

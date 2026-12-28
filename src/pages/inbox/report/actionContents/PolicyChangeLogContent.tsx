@@ -17,6 +17,7 @@ import {
     getAddedOfficeLocationMessage,
     getAddedVendorMessage,
     getApprovalLimitUpdateMessage,
+    getApprovalWorkflowNameUpdateMessage,
     getAssignedCompanyCardMessage,
     getAutoCategorizeNewExpensesMessage,
     getAutoPayApprovedReportsEnabledMessage,
@@ -201,6 +202,7 @@ const POLICY_CHANGE_LOG_RESOLVERS: Record<string, ResolverFn> = {
         getOverLimitForwardsToUpdateMessage(translate, action, convertToDisplayString),
     [CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_APPROVAL_LIMIT]: (translate, action, policy, convertToDisplayString) =>
         getApprovalLimitUpdateMessage(translate, action, convertToDisplayString),
+    [CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_APPROVAL_WORKFLOW_NAME]: (translate, action) => getApprovalWorkflowNameUpdateMessage(translate, action),
     [CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_AUTO_PAY_APPROVED_REPORTS_ENABLED]: (translate, action) => getAutoPayApprovedReportsEnabledMessage(translate, action),
     [CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_AUTO_REIMBURSEMENT]: (translate, action, policy, convertToDisplayString) =>
         getAutoReimbursementMessage(translate, action, convertToDisplayString),

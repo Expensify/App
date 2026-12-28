@@ -143,6 +143,11 @@ type ApprovalWorkflow = OnyxValueWithOfflineFeedback<{
     isDefault: boolean;
 
     /**
+     * Name an admin gave the workflow. Undefined for a workflow that was never named, and for one that isn't saved as rules
+     */
+    name?: string;
+
+    /**
      * Errors of a failed save of the approval workflow rules that route its members
      */
     errors?: Errors;
@@ -183,6 +188,11 @@ type ApprovalWorkflowOnyx = Omit<ApprovalWorkflow, 'approvers'> & {
      * List of original approvers in the workflow
      */
     originalApprovers: Approver[];
+
+    /**
+     * Name the workflow had before this edit
+     */
+    originalName?: string;
 
     /**
      * List of original members in the workflow, used to work out which members were removed by an edit

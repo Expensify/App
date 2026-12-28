@@ -42,6 +42,7 @@ import {View} from 'react-native';
 
 import ApprovalWorkflowEditor from './ApprovalWorkflowEditor';
 import useApprovalWorkflowEditorMode from './useApprovalWorkflowEditorMode';
+import useApprovalWorkflowName from './useApprovalWorkflowName';
 import useInitializeApprovalCreationDraft from './useInitializeApprovalCreationDraft';
 import useRedirectNonControlWorkspaceToApprovalsUpgrade from './useRedirectNonControlWorkspaceToApprovalsUpgrade';
 
@@ -65,6 +66,7 @@ function WorkspaceWorkflowsApprovalsCreatePage({policy, isLoadingReportData = tr
     const {isLoading, startWithLoading} = usePressLoading();
     const isControlWorkspace = isControlPolicy(policy);
     const {mode, setMode, getApproversToSave, confirmConditionsRemoval} = useApprovalWorkflowEditorMode(policy);
+    const {suggestedName, nameToSave} = useApprovalWorkflowName({approvalWorkflow, approversToSave: getApproversToSave(approvalWorkflow?.approvers ?? []), policy});
     // Entry points such as a member's profile open the page with members already picked, so only changes after that count
     const [initialApprovalWorkflow] = useState(approvalWorkflow);
     const {suppressDiscardPrompt} = useDiscardChangesConfirmation({
@@ -89,7 +91,7 @@ function WorkspaceWorkflowsApprovalsCreatePage({policy, isLoadingReportData = tr
 
         // A workflow with everyone in it leaves every other workflow empty, so it becomes the default one
         const isDefault = includesEveryWorkspaceMember(getWorkflowMemberEmails(approvalWorkflow.members), policy?.employeeList, shouldFilterExpensifyTeam(policy?.owner, currentUserLogin));
-        const workflowToCreate = {...approvalWorkflow, isDefault, approvers: getApproversToSave(approvalWorkflow.approvers)};
+        const workflowToCreate = {...approvalWorkflow, isDefault, name: nameToSave, approvers: getApproversToSave(approvalWorkflow.approvers)};
         if (!validateApprovalWorkflow(workflowToCreate)) {
             return;
         }
@@ -143,6 +145,7 @@ function WorkspaceWorkflowsApprovalsCreatePage({policy, isLoadingReportData = tr
                                 policyID={route.params.policyID}
                                 mode={mode}
                                 onModeChange={setMode}
+                                suggestedName={suggestedName}
                                 ref={formRef}
                             />
                             <FixedFooter addBottomSafeAreaPadding>

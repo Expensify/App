@@ -143,6 +143,7 @@ const policy = createMock<Policy>({id: policyID, type: CONST.POLICY.TYPE.CORPORA
 function renderEditor(mode: ApprovalWorkflowEditorMode = CONST.APPROVAL_WORKFLOW.EDITOR_MODE.SIMPLE) {
     return render(
         <ApprovalWorkflowEditor
+            suggestedName={undefined}
             approvalWorkflow={mockWorkflow}
             policy={policy}
             policyID={policyID}
@@ -325,6 +326,7 @@ describe('Approval workflow editor', () => {
         mockWorkflow = {...mockWorkflow, memberWorkflow: {...mockWorkflow.memberWorkflow, isConfirmed: true}};
         view.rerender(
             <ApprovalWorkflowEditor
+                suggestedName={undefined}
                 approvalWorkflow={mockWorkflow}
                 policy={policy}
                 policyID={policyID}
@@ -484,6 +486,7 @@ describe('Approval workflow editor', () => {
         // When the editor switches to Simple, which hides the conditions
         view.rerender(
             <ApprovalWorkflowEditor
+                suggestedName={undefined}
                 approvalWorkflow={mockWorkflow}
                 policy={policy}
                 policyID={policyID}
@@ -537,6 +540,7 @@ describe('Approval workflow editor', () => {
         mockWorkflow.originalApprovers = [{email: 'new-first@example.com', displayName: 'New First'}];
         render(
             <ApprovalWorkflowEditor
+                suggestedName={undefined}
                 approvalWorkflow={mockWorkflow}
                 policy={{...policy, type: CONST.POLICY.TYPE.TEAM}}
                 policyID={policyID}

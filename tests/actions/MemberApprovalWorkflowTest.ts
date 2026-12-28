@@ -352,6 +352,26 @@ describe('Members approval workflow', () => {
         expect(write).toHaveBeenCalledWith(WRITE_COMMANDS.UPDATE_WORKSPACE_APPROVAL, expect.anything(), expect.anything());
     });
 
+    it('saves a new name when nothing else about the destination changed', async () => {
+        // Given a member who is already in the workflow saved as rules that they are moved to
+        const memberDestination = {...destination, members: [...destination.members, member]};
+        const rules: OnyxCollection<Rule> = {};
+        for (const [index, rule] of buildApprovalWorkflowRules(memberDestination).entries()) {
+            rules[`${ONYXKEYS.COLLECTION.RULE}${index}`] = {...rule, scope: CONST.RULES.SCOPE.POLICY, scopeID: policyID};
+        }
+        selectMemberApprovalWorkflowDestination(buildPreview(), destinationApprover, memberDestination);
+        await waitForBatchedUpdates();
+
+        // When the admin only gives it a name
+        const approvalWorkflow = {...(await getDraft()), name: 'Travel'};
+        saveMemberApprovalWorkflow({approvalWorkflow, policy: buildPolicy(), rules, shouldUseApprovalWorkflowRules: true});
+
+        // Then the name is saved
+        const parameters = jest.mocked(write).mock.lastCall?.[1];
+        expect(jest.mocked(write).mock.lastCall?.[0]).toBe(WRITE_COMMANDS.SET_APPROVAL_WORKFLOW);
+        expect(JSON.stringify(parameters)).toContain('Travel');
+    });
+
     it('rolls back routing that was absent before a failed save', async () => {
         // Given a member without routing and an approver without an onward step
         const policy = buildPolicy();

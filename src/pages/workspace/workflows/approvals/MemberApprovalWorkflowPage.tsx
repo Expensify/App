@@ -38,6 +38,7 @@ import React, {useRef} from 'react';
 
 import ApprovalWorkflowEditor from './ApprovalWorkflowEditor';
 import useApprovalWorkflowEditorMode from './useApprovalWorkflowEditorMode';
+import useApprovalWorkflowName from './useApprovalWorkflowName';
 
 type MemberApprovalWorkflowPageProps = WithPolicyAndFullscreenLoadingProps & PlatformStackScreenProps<WorkspaceSplitNavigatorParamList, typeof SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_EDIT>;
 
@@ -51,8 +52,9 @@ function MemberApprovalWorkflowPage({policy, route}: MemberApprovalWorkflowPageP
     const {isLoading, startWithLoading} = usePressLoading();
     const formRef = useRef<ComponentRef<typeof ScrollView>>(null);
     const {mode, setMode, getApproversToSave, confirmConditionsRemoval} = useApprovalWorkflowEditorMode(policy);
+    const {suggestedName, nameToSave} = useApprovalWorkflowName({approvalWorkflow, approversToSave: getApproversToSave(approvalWorkflow?.approvers ?? []), policy});
     const context = approvalWorkflow?.memberWorkflow;
-    const hasChanges = !!approvalWorkflow && hasMemberApprovalWorkflowChanges(approvalWorkflow);
+    const hasChanges = !!approvalWorkflow && hasMemberApprovalWorkflowChanges({...approvalWorkflow, name: nameToSave});
     const requiresUpgrade = !!context && (context.isConfirmed || hasChanges) && !isControlPolicy(policy) && (!context.destination || !context.destination.isDefault);
     const hasUnsafeLegacyDestination = !shouldUseApprovalWorkflowRules && !!approvalWorkflow && hasUnsafeLegacyMemberWorkflowChanges(approvalWorkflow, policy);
     const isPermissionDenied =
@@ -73,7 +75,7 @@ function MemberApprovalWorkflowPage({policy, route}: MemberApprovalWorkflowPageP
         if (shouldShowNotFoundView || hasUnsafeLegacyDestination || (!hasChanges && !requiresUpgrade) || !approvalWorkflow || !context) {
             return;
         }
-        const workflowToSave = {...approvalWorkflow, approvers: getApproversToSave(approvalWorkflow.approvers)};
+        const workflowToSave = {...approvalWorkflow, name: nameToSave, approvers: getApproversToSave(approvalWorkflow.approvers)};
         if (!validateApprovalWorkflow(workflowToSave)) {
             return;
         }
@@ -139,6 +141,7 @@ function MemberApprovalWorkflowPage({policy, route}: MemberApprovalWorkflowPageP
                                 policyID={route.params.policyID}
                                 mode={mode}
                                 onModeChange={setMode}
+                                suggestedName={suggestedName}
                                 ref={formRef}
                             />
                             <FixedFooter addBottomSafeAreaPadding>

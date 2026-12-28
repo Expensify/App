@@ -35,6 +35,11 @@ type StateValue = {
 };
 type States = Record<keyof typeof COMMON_CONST.STATES, StateValue>;
 type AllCountries = Record<Country, string>;
+/** An approval workflow's quoted name, ready to be placed next to the words "approval workflow". Empty when the workflow has no name. */
+function formatWorkflowName(workflowName?: string): string {
+    return workflowName ? `“${workflowName}”` : '';
+}
+
 const translations: TranslationDeepObject<typeof en> = {
     billPay: {
         billCreated: ({sender}) => `代表 ${sender} 创建了此账单`,
@@ -10990,18 +10995,27 @@ ${reportName}`,
         removedAutoPayApprovedReportsLimit: '已移除自动支付的已批准报销单阈值',
         changedDefaultApprover: ({newApprover, previousApprover}: {newApprover: string; previousApprover?: string}) =>
             previousApprover ? `将默认审批人更改为 ${newApprover}（之前为 ${previousApprover}）` : `将默认审批人更改为 ${newApprover}`,
+        changedApprovalWorkflowName: ({workflowName, previousWorkflowName, members}: {workflowName: string; previousWorkflowName?: string; members?: string}) => {
+            // Only the default workflow comes without members
+            if (!members) {
+                return previousWorkflowName ? `已将默认审批流程重命名为“${workflowName}”（之前为“${previousWorkflowName}”）` : `已将默认审批流程命名为“${workflowName}”`;
+            }
+            return previousWorkflowName ? `已将 ${members} 的审批流程重命名为“${workflowName}”（之前为“${previousWorkflowName}”）` : `已将 ${members} 的审批流程命名为“${workflowName}”`;
+        },
         changedSubmitsToApprover: ({
             members,
             approver,
             previousApprover,
             wasDefaultApprover,
+            workflowName,
         }: {
             members: string;
             approver: string;
             previousApprover?: string;
             wasDefaultApprover?: boolean;
+            workflowName?: string;
         }) => {
-            let text = `已将 ${members} 的审批流程更改为向 ${approver} 提交报销报告`;
+            let text = `已将 ${members} 的审批流程${formatWorkflowName(workflowName)}更改为向 ${approver} 提交报销报告`;
             if (wasDefaultApprover && previousApprover) {
                 text += `（先前的默认审批人 ${previousApprover}）`;
             } else if (wasDefaultApprover) {
@@ -11016,13 +11030,17 @@ ${reportName}`,
             approver,
             previousApprover,
             wasDefaultApprover,
+            workflowName,
         }: {
             members: string;
             approver?: string;
             previousApprover?: string;
             wasDefaultApprover?: boolean;
+            workflowName?: string;
         }) => {
-            let text = approver ? `将 ${members} 的审批流程更改为向默认审批人 ${approver} 提交报销报告` : `已将 ${members} 的审批流程更改为向默认审批人提交报销报告`;
+            let text = approver
+                ? `将 ${members} 的审批流程${formatWorkflowName(workflowName)}更改为向默认审批人 ${approver} 提交报销报告`
+                : `已将 ${members} 的审批流程${formatWorkflowName(workflowName)}更改为向默认审批人提交报销报告`;
             if (wasDefaultApprover && previousApprover) {
                 text += `（先前的默认审批人 ${previousApprover}）`;
             } else if (wasDefaultApprover) {
@@ -11032,12 +11050,14 @@ ${reportName}`,
             }
             return text;
         },
-        changedForwardsTo: ({approver, forwardsTo, previousForwardsTo}: {approver: string; forwardsTo: string; previousForwardsTo?: string}) =>
+        changedForwardsTo: ({approver, forwardsTo, previousForwardsTo, workflowName}: {approver: string; forwardsTo: string; previousForwardsTo?: string; workflowName?: string}) =>
             previousForwardsTo
-                ? `已将${approver}的审批流程更改为在批准报销报告后转发给${forwardsTo}（此前转发给${previousForwardsTo}）`
-                : `已更改 ${approver} 的审批流程，将已批准报表转交给 ${forwardsTo}（之前仅最终批准的报表会被转交）`,
-        removedForwardsTo: ({approver, previousForwardsTo}: {approver: string; previousForwardsTo?: string}) =>
-            previousForwardsTo ? `将 ${approver} 的审批流程更改为停止转发已批准的报表（之前转发给 ${previousForwardsTo}）` : `已将 ${approver} 的审批流程更改为不再转发已批准的报表`,
+                ? `已将${approver}的审批流程${formatWorkflowName(workflowName)}更改为在批准报销报告后转发给${forwardsTo}（此前转发给${previousForwardsTo}）`
+                : `已更改 ${approver} 的审批流程${formatWorkflowName(workflowName)}，将已批准报表转交给 ${forwardsTo}（之前仅最终批准的报表会被转交）`,
+        removedForwardsTo: ({approver, previousForwardsTo, workflowName}: {approver: string; previousForwardsTo?: string; workflowName?: string}) =>
+            previousForwardsTo
+                ? `将 ${approver} 的审批流程${formatWorkflowName(workflowName)}更改为停止转发已批准的报表（之前转发给 ${previousForwardsTo}）`
+                : `已将 ${approver} 的审批流程${formatWorkflowName(workflowName)}更改为不再转发已批准的报表`,
         changedInvoiceCompanyName: ({newValue, oldValue}: {newValue: string; oldValue?: string}) =>
             oldValue ? `将发票公司名称更改为“${newValue}”（原为“${oldValue}”）` : `将发票公司名称设置为“${newValue}”`,
         changedInvoiceCompanyWebsite: ({newValue, oldValue}: {newValue: string; oldValue?: string}) =>
@@ -11376,16 +11396,18 @@ ${reportName}`,
             limit,
             previousApprover,
             previousLimit,
+            workflowName,
         }: {
             member: string;
             approver: string;
             limit: string;
             previousApprover?: string;
             previousLimit?: string;
+            workflowName?: string;
         }) => {
             let text = previousApprover
-                ? `已将 ${member} 的审批流程更改为：把超过 ${limit} 的报销单转交给 ${approver}`
-                : `将 ${member} 的审批流程设置为：将超过 ${limit} 的报表转交给 ${approver}`;
+                ? `已将 ${member} 的审批流程${formatWorkflowName(workflowName)}更改为：把超过 ${limit} 的报销单转交给 ${approver}`
+                : `将 ${member} 的审批流程${formatWorkflowName(workflowName)}设置为：将超过 ${limit} 的报表转交给 ${approver}`;
             if (previousApprover && previousLimit) {
                 text += `（之前已将报销单超过 ${previousLimit} 的部分转交给 ${previousApprover}）`;
             } else if (previousApprover) {
@@ -11393,12 +11415,12 @@ ${reportName}`,
             }
             return text;
         },
-        removedOverLimitForwardsTo: ({member, previousApprover, previousLimit}: {member: string; previousApprover?: string; previousLimit: string}) =>
+        removedOverLimitForwardsTo: ({member, previousApprover, previousLimit, workflowName}: {member: string; previousApprover?: string; previousLimit: string; workflowName?: string}) =>
             previousApprover
-                ? `将 ${member} 的审批流程更改为在超过 ${previousLimit} 时停止转交报销单（之前会转交给 ${previousApprover}）`
-                : `已更改 ${member} 的审批流程，停止转发超过 ${previousLimit} 的报销报告`,
-        changedApprovalLimit: ({member, limit, previousLimit}: {member: string; limit: string; previousLimit: string}) =>
-            `已将 ${member} 的审批流程更改为：转交超过 ${limit} 的报销单（之前为 ${previousLimit}）`,
+                ? `将 ${member} 的审批流程${formatWorkflowName(workflowName)}更改为在超过 ${previousLimit} 时停止转交报销单（之前会转交给 ${previousApprover}）`
+                : `已更改 ${member} 的审批流程${formatWorkflowName(workflowName)}，停止转发超过 ${previousLimit} 的报销报告`,
+        changedApprovalLimit: ({member, limit, previousLimit, workflowName}: {member: string; limit: string; previousLimit: string; workflowName?: string}) =>
+            `已将 ${member} 的审批流程${formatWorkflowName(workflowName)}更改为：转交超过 ${limit} 的报销单（之前为 ${previousLimit}）`,
         updatedMemberTravelAccess: ({displayName, canUseTravel}: {displayName: string; canUseTravel: boolean}) =>
             canUseTravel ? `已为 ${displayName} 启用差旅预订` : `已为 ${displayName} 关闭差旅预订`,
         updatedMemberWorkArrangement: ({displayName, newArrangement, oldArrangement}: {displayName: string; newArrangement: string; oldArrangement: string}) =>
@@ -13941,6 +13963,9 @@ ${reportName}`,
     workflowsApprovalPanel: {
         newWorkflow: '新工作流',
         editWorkflow: '编辑工作流',
+        workflowName: '工作流名称',
+        suggestedNameReportsOver: ({amount}: {amount: string}) => `超过 ${amount} 的报表`,
+        suggestedNameApproves: ({approver}: {approver: string}) => `${approver} 审批`,
         whoIsThisFor: '这是给谁用的？',
         workflowAppliesTo: '工作流适用于',
         searchMembers: '搜索成员',

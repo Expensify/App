@@ -21,6 +21,7 @@ import {
     getMembersApprovalWorkflowRuleEntries,
     getNonMemberApproverError,
     getWorkflowMemberEmails,
+    getWorkflowNameByApproverChain,
     hasApprovalWorkflowForks,
     hasRuleBasedDefaultWorkflow,
     hasMemberApprovalWorkflowChanges,
@@ -29,6 +30,7 @@ import {
     INITIAL_APPROVAL_WORKFLOW,
     isEmptyApprovalStep,
     isOverLimitAmountBelowPreviousApprover,
+    isWorkflowNameTooLong,
     mergeApprovalWorkflowRulesDiffs,
     mergeWorkflowMembersWithAvailableMembers,
     reconcileApprovalWorkflowRulesForCreate,
@@ -907,9 +909,10 @@ function importApprovalWorkflowRules({policy, rules, members, addedMemberEmails,
     }
 
     const shouldFilterOutExpensifyTeam = shouldFilterExpensifyTeam(policy.owner, currentUserLogin);
+    const workflowNameByApproverChain = getWorkflowNameByApproverChain(rules, policy.id, employees);
     const rulesDiffs: ApprovalWorkflowRulesDiff[] = [];
     let defaultWorkflow: ApprovalWorkflow | undefined;
-    for (const workflow of workflowsByApprovers.values()) {
+    for (const [approversKey, workflow] of workflowsByApprovers) {
         // A workflow with everyone in it leaves every other workflow empty, so it becomes the default one
         const isDefault = includesEveryWorkspaceMember(getWorkflowMemberEmails(workflow.members), employees);
         if (isDefault) {
@@ -928,7 +931,16 @@ function importApprovalWorkflowRules({policy, rules, members, addedMemberEmails,
         // A submitter can only belong to one workflow, so first drop these members from every workflow's rules
         const removeDiff = reconcileApprovalWorkflowRulesForRemove(memberEmails, {existingRules: rulesAfterImport});
         rulesAfterImport = applyApprovalWorkflowRulesDiff(rulesAfterImport, removeDiff);
-        const newRules = buildApprovalWorkflowRulesForSave(workflowToSave, {existingRules: rulesAfterImport, employees, defaultApprover});
+        const saveContext = {existingRules: rulesAfterImport, employees, defaultApprover};
+        let newRules = buildApprovalWorkflowRulesForSave(workflowToSave, saveContext);
+
+        // The spreadsheet has no workflow names, so members sent to the approvers of a named workflow join that workflow. The
+        // default workflow comes first, and saving it under a name would stand up a separate workflow.
+        const workflowName = workflowNameByApproverChain.get(approversKey);
+        const isCustomWorkflow = newRules.length > 0 && !newRules.some((rule) => rule.isDefaultApprovalWorkflow);
+        if (workflowName && isCustomWorkflow) {
+            newRules = buildApprovalWorkflowRulesForSave({...workflowToSave, name: workflowName}, saveContext);
+        }
         const createDiff = reconcileApprovalWorkflowRulesForCreate(newRules, memberEmails, {existingRules: rulesAfterImport});
         rulesAfterImport = applyApprovalWorkflowRulesDiff(rulesAfterImport, createDiff);
         rulesDiffs.push(removeDiff, createDiff);
@@ -938,6 +950,11 @@ function importApprovalWorkflowRules({policy, rules, members, addedMemberEmails,
     if (defaultWorkflow) {
         updatePolicyDefaultApprover(defaultWorkflow, policy);
     }
+}
+
+/** Set the name of the approval workflow that is currently edited, as the admin typed it */
+function setApprovalWorkflowName(name: string) {
+    Onyx.merge(ONYXKEYS.APPROVAL_WORKFLOW, {name, errors: {name: null}});
 }
 
 /** Set the members of the approval workflow that is currently edited */
@@ -1156,6 +1173,7 @@ function selectApprovalWorkflowForEdit({
         errors: null,
         originalApprovers: workflow.approvers,
         originalMembers: workflow.members,
+        originalName: workflow.name,
         defaultApprovalWorkflow,
         memberEmail,
         isFastEdit,
@@ -1181,6 +1199,8 @@ function selectMemberApprovalWorkflowDestination(currentWorkflow: ApprovalWorkfl
         members,
         approvers: destination?.approvers ?? [approver],
         isDefault: destination?.isDefault ?? false,
+        name: destination?.name,
+        originalName: destination?.name,
         originalMembers: destination?.members ?? [],
         originalApprovers: destination?.approvers ?? [approver],
         errors: null,
@@ -1303,6 +1323,10 @@ function validateApprovalWorkflow(approvalWorkflow: ApprovalWorkflowOnyx): appro
         errors['approver-0'] = 'common.error.fieldRequired';
     }
 
+    if (isWorkflowNameTooLong(approvalWorkflow.name ?? '')) {
+        errors.name = 'common.error.characterLimitExceedCounter';
+    }
+
     Onyx.merge(ONYXKEYS.APPROVAL_WORKFLOW, {errors});
     return isEmptyObject(errors);
 }
@@ -1322,6 +1346,7 @@ export {
     updateApprovalWorkflowRules,
     removeApprovalWorkflow,
     setApprovalWorkflowMembers,
+    setApprovalWorkflowName,
     setApprovalWorkflowPendingInviteMembers,
     setApprovalWorkflowApprover,
     setApprovalWorkflow,

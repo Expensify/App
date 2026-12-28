@@ -188,12 +188,13 @@ function ApprovalWorkflowSection({
 
     // The approver rows aren't exposed to screen readers, so the Edit button reads the error out instead
     const editButtonAccessibilityLabel = nonMemberApproverError ? `${editWorkflowText}, ${nonMemberApproverError}` : editWorkflowText;
-    const accessibilityLabel = translate('workflowsPage.accessibilityLabel', {
+    const workflowLabel = translate('workflowsPage.accessibilityLabel', {
         members,
         approvers: approvalWorkflow?.approvers
             .map((approver) => (Str.isSMSLogin(approver?.displayName ?? '') ? formatPhoneNumber(approver?.displayName ?? '') : (approver?.displayName ?? '')))
             .join(', '),
     });
+    const accessibilityLabel = approvalWorkflow.name ? `${approvalWorkflow.name}, ${workflowLabel}` : workflowLabel;
 
     return (
         <View
@@ -201,6 +202,7 @@ function ApprovalWorkflowSection({
             style={[styles.border, shouldUseNarrowLayout ? styles.p3 : styles.p4, styles.mt6, styles.mbn3]}
         >
             <View style={[styles.flex1]}>
+                {!!approvalWorkflow.name && <Text style={[styles.textStrong, styles.breakWord, styles.mb4]}>{approvalWorkflow.name}</Text>}
                 {approvalWorkflow.isDefault && (
                     <View style={[styles.flexRow, styles.mb4, styles.alignItemsCenter, styles.pb1, styles.pt1]}>
                         <Icon

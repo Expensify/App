@@ -35,6 +35,11 @@ type StateValue = {
 };
 type States = Record<keyof typeof COMMON_CONST.STATES, StateValue>;
 type AllCountries = Record<Country, string>;
+/** An approval workflow's quoted name, ready to be placed next to the words "approval workflow". Empty when the workflow has no name. */
+function formatWorkflowName(workflowName?: string): string {
+    return workflowName ? ` „${workflowName}“` : '';
+}
+
 const translations: TranslationDeepObject<typeof en> = {
     billPay: {
         billCreated: ({sender}) => `hat diese Rechnung im Namen von ${sender} erstellt`,
@@ -11539,18 +11544,31 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             previousApprover
                 ? `hat die standardmäßige genehmigende Person in ${newApprover} geändert (zuvor ${previousApprover})`
                 : `hat die* Standardgenehmiger*in auf ${newApprover} geändert`,
+        changedApprovalWorkflowName: ({workflowName, previousWorkflowName, members}: {workflowName: string; previousWorkflowName?: string; members?: string}) => {
+            // Only the default workflow comes without members
+            if (!members) {
+                return previousWorkflowName
+                    ? `hat den standardmäßigen Genehmigungsworkflow in „${workflowName}“ umbenannt (zuvor „${previousWorkflowName}“)`
+                    : `hat den standardmäßigen Genehmigungsworkflow „${workflowName}“ genannt`;
+            }
+            return previousWorkflowName
+                ? `hat den Genehmigungsworkflow für ${members} in „${workflowName}“ umbenannt (zuvor „${previousWorkflowName}“)`
+                : `hat dem Genehmigungsworkflow für ${members} den Namen „${workflowName}“ gegeben`;
+        },
         changedSubmitsToApprover: ({
             members,
             approver,
             previousApprover,
             wasDefaultApprover,
+            workflowName,
         }: {
             members: string;
             approver: string;
             previousApprover?: string;
             wasDefaultApprover?: boolean;
+            workflowName?: string;
         }) => {
-            let text = `den Genehmigungsworkflow für ${members} geändert, damit Berichte an ${approver} eingereicht werden`;
+            let text = `den Genehmigungsworkflow${formatWorkflowName(workflowName)} für ${members} geändert, damit Berichte an ${approver} eingereicht werden`;
             if (wasDefaultApprover && previousApprover) {
                 text += `(bisherige*r Standardgenehmigende*r ${previousApprover})`;
             } else if (wasDefaultApprover) {
@@ -11565,15 +11583,17 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             approver,
             previousApprover,
             wasDefaultApprover,
+            workflowName,
         }: {
             members: string;
             approver?: string;
             previousApprover?: string;
             wasDefaultApprover?: boolean;
+            workflowName?: string;
         }) => {
             let text = approver
-                ? `hat den Genehmigungsworkflow für ${members} geändert, damit Berichte an den Standardgenehmigenden ${approver} eingereicht werden`
-                : `hat den Genehmigungs-Workflow für ${members} geändert, damit diese Berichte an die Standardgenehmiger:in einreichen`;
+                ? `hat den Genehmigungsworkflow${formatWorkflowName(workflowName)} für ${members} geändert, damit Berichte an den Standardgenehmigenden ${approver} eingereicht werden`
+                : `hat den Genehmigungs-Workflow${formatWorkflowName(workflowName)} für ${members} geändert, damit diese Berichte an die Standardgenehmiger:in einreichen`;
             if (wasDefaultApprover && previousApprover) {
                 text += `(bisherige*r Standardgenehmigende*r ${previousApprover})`;
             } else if (wasDefaultApprover) {
@@ -11583,14 +11603,14 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             }
             return text;
         },
-        changedForwardsTo: ({approver, forwardsTo, previousForwardsTo}: {approver: string; forwardsTo: string; previousForwardsTo?: string}) =>
+        changedForwardsTo: ({approver, forwardsTo, previousForwardsTo, workflowName}: {approver: string; forwardsTo: string; previousForwardsTo?: string; workflowName?: string}) =>
             previousForwardsTo
-                ? `hat den Genehmigungsworkflow für ${approver} geändert, um genehmigte Berichte an ${forwardsTo} weiterzuleiten (zuvor weitergeleitet an ${previousForwardsTo})`
-                : `hat den Genehmigungsworkflow für ${approver} geändert, sodass genehmigte Berichte an ${forwardsTo} weitergeleitet werden (zuvor endgültig genehmigte Berichte)`,
-        removedForwardsTo: ({approver, previousForwardsTo}: {approver: string; previousForwardsTo?: string}) =>
+                ? `hat den Genehmigungsworkflow${formatWorkflowName(workflowName)} für ${approver} geändert, um genehmigte Berichte an ${forwardsTo} weiterzuleiten (zuvor weitergeleitet an ${previousForwardsTo})`
+                : `hat den Genehmigungsworkflow${formatWorkflowName(workflowName)} für ${approver} geändert, sodass genehmigte Berichte an ${forwardsTo} weitergeleitet werden (zuvor endgültig genehmigte Berichte)`,
+        removedForwardsTo: ({approver, previousForwardsTo, workflowName}: {approver: string; previousForwardsTo?: string; workflowName?: string}) =>
             previousForwardsTo
-                ? `den Genehmigungsworkflow für ${approver} geändert, um das Weiterleiten genehmigter Berichte zu stoppen (zuvor weitergeleitet an ${previousForwardsTo})`
-                : `den Genehmigungsworkflow für ${approver} geändert, damit genehmigte Berichte nicht mehr weitergeleitet werden`,
+                ? `den Genehmigungsworkflow${formatWorkflowName(workflowName)} für ${approver} geändert, um das Weiterleiten genehmigter Berichte zu stoppen (zuvor weitergeleitet an ${previousForwardsTo})`
+                : `den Genehmigungsworkflow${formatWorkflowName(workflowName)} für ${approver} geändert, damit genehmigte Berichte nicht mehr weitergeleitet werden`,
         changedInvoiceCompanyName: ({newValue, oldValue}: {newValue: string; oldValue?: string}) =>
             oldValue ? `hat den Firmennamen der Rechnung in „${newValue}“ geändert (zuvor „${oldValue}“)` : `setze den Rechnungsfirmennamen auf „${newValue}“`,
         changedInvoiceCompanyWebsite: ({newValue, oldValue}: {newValue: string; oldValue?: string}) =>
@@ -11940,16 +11960,18 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             limit,
             previousApprover,
             previousLimit,
+            workflowName,
         }: {
             member: string;
             approver: string;
             limit: string;
             previousApprover?: string;
             previousLimit?: string;
+            workflowName?: string;
         }) => {
             let text = previousApprover
-                ? `hat den Genehmigungsworkflow für ${member} geändert, um Berichte über ${limit} an ${approver} weiterzuleiten`
-                : `Legen Sie den Genehmigungsworkflow für ${member} so fest, dass Berichte über ${limit} an ${approver} weitergeleitet werden`;
+                ? `hat den Genehmigungsworkflow${formatWorkflowName(workflowName)} für ${member} geändert, um Berichte über ${limit} an ${approver} weiterzuleiten`
+                : `Legen Sie den Genehmigungsworkflow${formatWorkflowName(workflowName)} für ${member} so fest, dass Berichte über ${limit} an ${approver} weitergeleitet werden`;
             if (previousApprover && previousLimit) {
                 text += ` (zuvor weitergeleitete Berichte über ${previousLimit} an ${previousApprover})`;
             } else if (previousApprover) {
@@ -11957,12 +11979,12 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             }
             return text;
         },
-        removedOverLimitForwardsTo: ({member, previousApprover, previousLimit}: {member: string; previousApprover?: string; previousLimit: string}) =>
+        removedOverLimitForwardsTo: ({member, previousApprover, previousLimit, workflowName}: {member: string; previousApprover?: string; previousLimit: string; workflowName?: string}) =>
             previousApprover
-                ? `hat den Genehmigungsworkflow für ${member} geändert, um das Weiterleiten von Berichten über ${previousLimit} zu stoppen (zuvor weitergeleitet an ${previousApprover})`
-                : `hat den Genehmigungs-Workflow für ${member} so geändert, dass Berichte über ${previousLimit} nicht mehr weitergeleitet werden`,
-        changedApprovalLimit: ({member, limit, previousLimit}: {member: string; limit: string; previousLimit: string}) =>
-            `hat den Genehmigungsworkflow für ${member} geändert, um Berichte über ${limit} weiterzuleiten (zuvor ${previousLimit})`,
+                ? `hat den Genehmigungsworkflow${formatWorkflowName(workflowName)} für ${member} geändert, um das Weiterleiten von Berichten über ${previousLimit} zu stoppen (zuvor weitergeleitet an ${previousApprover})`
+                : `hat den Genehmigungs-Workflow${formatWorkflowName(workflowName)} für ${member} so geändert, dass Berichte über ${previousLimit} nicht mehr weitergeleitet werden`,
+        changedApprovalLimit: ({member, limit, previousLimit, workflowName}: {member: string; limit: string; previousLimit: string; workflowName?: string}) =>
+            `hat den Genehmigungsworkflow${formatWorkflowName(workflowName)} für ${member} geändert, um Berichte über ${limit} weiterzuleiten (zuvor ${previousLimit})`,
         updatedMemberTravelAccess: ({displayName, canUseTravel}: {displayName: string; canUseTravel: boolean}) =>
             canUseTravel ? `hat Reisebuchung für ${displayName} aktiviert` : `hat Reisebuchung für ${displayName} deaktiviert`,
         updatedMemberWorkArrangement: ({displayName, newArrangement, oldArrangement}: {displayName: string; newArrangement: string; oldArrangement: string}) =>
@@ -14602,6 +14624,9 @@ Hier ist ein *Testbeleg*, um dir zu zeigen, wie es funktioniert:`,
     workflowsApprovalPanel: {
         newWorkflow: 'Neuer Workflow',
         editWorkflow: 'Workflow bearbeiten',
+        workflowName: 'Workflow-Name',
+        suggestedNameReportsOver: ({amount}: {amount: string}) => `Berichte über ${amount}`,
+        suggestedNameApproves: ({approver}: {approver: string}) => `${approver} genehmigt`,
         whoIsThisFor: 'Für wen ist das?',
         workflowAppliesTo: 'Workflow gilt für',
         searchMembers: 'Mitglieder suchen',

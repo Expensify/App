@@ -35,6 +35,11 @@ type StateValue = {
 };
 type States = Record<keyof typeof COMMON_CONST.STATES, StateValue>;
 type AllCountries = Record<Country, string>;
+/** An approval workflow's quoted name, ready to be placed next to the words "approval workflow". Empty when the workflow has no name. */
+function formatWorkflowName(workflowName?: string): string {
+    return workflowName ? `「${workflowName}」` : '';
+}
+
 const translations: TranslationDeepObject<typeof en> = {
     billPay: {
         billCreated: ({sender}) => `${sender} に代わってこの請求書を作成しました`,
@@ -11286,18 +11291,31 @@ ${reportName}`,
         removedAutoPayApprovedReportsLimit: '自動支払い承認レポートのしきい値を削除しました',
         changedDefaultApprover: ({newApprover, previousApprover}: {newApprover: string; previousApprover?: string}) =>
             previousApprover ? `デフォルトの承認者を${newApprover}に変更しました（以前は${previousApprover}）` : `デフォルト承認者を${newApprover}に変更しました`,
+        changedApprovalWorkflowName: ({workflowName, previousWorkflowName, members}: {workflowName: string; previousWorkflowName?: string; members?: string}) => {
+            // Only the default workflow comes without members
+            if (!members) {
+                return previousWorkflowName
+                    ? `デフォルトの承認ワークフローの名前を「${workflowName}」に変更しました（以前は「${previousWorkflowName}」）`
+                    : `デフォルトの承認ワークフローに「${workflowName}」という名前を付けました`;
+            }
+            return previousWorkflowName
+                ? `${members} の承認ワークフローの名前を「${workflowName}」に変更しました（以前は「${previousWorkflowName}」）`
+                : `${members} の承認ワークフローに「${workflowName}」という名前を付けました`;
+        },
         changedSubmitsToApprover: ({
             members,
             approver,
             previousApprover,
             wasDefaultApprover,
+            workflowName,
         }: {
             members: string;
             approver: string;
             previousApprover?: string;
             wasDefaultApprover?: boolean;
+            workflowName?: string;
         }) => {
-            let text = `${members} の承認ワークフローを変更し、レポートを ${approver} に提出するようにしました`;
+            let text = `${members} の承認ワークフロー${formatWorkflowName(workflowName)}を変更し、レポートを ${approver} に提出するようにしました`;
             if (wasDefaultApprover && previousApprover) {
                 text += `（以前のデフォルト承認者 ${previousApprover}）`;
             } else if (wasDefaultApprover) {
@@ -11312,15 +11330,17 @@ ${reportName}`,
             approver,
             previousApprover,
             wasDefaultApprover,
+            workflowName,
         }: {
             members: string;
             approver?: string;
             previousApprover?: string;
             wasDefaultApprover?: boolean;
+            workflowName?: string;
         }) => {
             let text = approver
-                ? `${members} の承認ワークフローを変更し、レポートをデフォルト承認者 ${approver} に提出するようにしました`
-                : `${members} の承認ワークフローを変更し、レポートをデフォルトの承認者に提出するようにしました`;
+                ? `${members} の承認ワークフロー${formatWorkflowName(workflowName)}を変更し、レポートをデフォルト承認者 ${approver} に提出するようにしました`
+                : `${members} の承認ワークフロー${formatWorkflowName(workflowName)}を変更し、レポートをデフォルトの承認者に提出するようにしました`;
             if (wasDefaultApprover && previousApprover) {
                 text += `（以前のデフォルト承認者 ${previousApprover}）`;
             } else if (wasDefaultApprover) {
@@ -11330,14 +11350,14 @@ ${reportName}`,
             }
             return text;
         },
-        changedForwardsTo: ({approver, forwardsTo, previousForwardsTo}: {approver: string; forwardsTo: string; previousForwardsTo?: string}) =>
+        changedForwardsTo: ({approver, forwardsTo, previousForwardsTo, workflowName}: {approver: string; forwardsTo: string; previousForwardsTo?: string; workflowName?: string}) =>
             previousForwardsTo
-                ? `${approver} の承認ワークフローを変更し、承認済みレポートを ${forwardsTo} に転送するようにしました（以前は ${previousForwardsTo} に転送）`
-                : `${approver} の承認ワークフローを変更し、承認済みレポートを（以前は最終承認済みレポートを）${forwardsTo} に転送するようにしました`,
-        removedForwardsTo: ({approver, previousForwardsTo}: {approver: string; previousForwardsTo?: string}) =>
+                ? `${approver} の承認ワークフロー${formatWorkflowName(workflowName)}を変更し、承認済みレポートを ${forwardsTo} に転送するようにしました（以前は ${previousForwardsTo} に転送）`
+                : `${approver} の承認ワークフロー${formatWorkflowName(workflowName)}を変更し、承認済みレポートを（以前は最終承認済みレポートを）${forwardsTo} に転送するようにしました`,
+        removedForwardsTo: ({approver, previousForwardsTo, workflowName}: {approver: string; previousForwardsTo?: string; workflowName?: string}) =>
             previousForwardsTo
-                ? `${approver} の承認ワークフローを、承認済みレポートを転送しないように変更しました（以前は ${previousForwardsTo} に転送）`
-                : `${approver} の承認ワークフローを変更し、承認済みレポートを転送しないようにしました`,
+                ? `${approver} の承認ワークフロー${formatWorkflowName(workflowName)}を、承認済みレポートを転送しないように変更しました（以前は ${previousForwardsTo} に転送）`
+                : `${approver} の承認ワークフロー${formatWorkflowName(workflowName)}を変更し、承認済みレポートを転送しないようにしました`,
         changedInvoiceCompanyName: ({newValue, oldValue}: {newValue: string; oldValue?: string}) =>
             oldValue ? `請求書の会社名を「${newValue}」に変更しました（以前は「${oldValue}」）` : `請求書の会社名を「${newValue}」に設定する`,
         changedInvoiceCompanyWebsite: ({newValue, oldValue}: {newValue: string; oldValue?: string}) =>
@@ -11685,16 +11705,18 @@ ${reportName}`,
             limit,
             previousApprover,
             previousLimit,
+            workflowName,
         }: {
             member: string;
             approver: string;
             limit: string;
             previousApprover?: string;
             previousLimit?: string;
+            workflowName?: string;
         }) => {
             let text = previousApprover
-                ? `${member} の承認ワークフローを変更し、${limit} を超えるレポートを ${approver} に回付するようにしました`
-                : `${member} に対する承認ワークフローを設定し、${limit} を超えるレポートを ${approver} に回覧します`;
+                ? `${member} の承認ワークフロー${formatWorkflowName(workflowName)}を変更し、${limit} を超えるレポートを ${approver} に回付するようにしました`
+                : `${member} に対する承認ワークフロー${formatWorkflowName(workflowName)}を設定し、${limit} を超えるレポートを ${approver} に回覧します`;
             if (previousApprover && previousLimit) {
                 text += `（以前は ${previousLimit} を超えるレポートを ${previousApprover} に転送していました）`;
             } else if (previousApprover) {
@@ -11702,12 +11724,12 @@ ${reportName}`,
             }
             return text;
         },
-        removedOverLimitForwardsTo: ({member, previousApprover, previousLimit}: {member: string; previousApprover?: string; previousLimit: string}) =>
+        removedOverLimitForwardsTo: ({member, previousApprover, previousLimit, workflowName}: {member: string; previousApprover?: string; previousLimit: string; workflowName?: string}) =>
             previousApprover
-                ? `${member} さんの承認ワークフローを変更し、${previousLimit} を超えるレポートを転送しないようにしました（以前は ${previousApprover} さんに転送していました）`
-                : `${member} さんの承認ワークフローを変更し、${previousLimit} を超えるレポートを転送しないようにしました`,
-        changedApprovalLimit: ({member, limit, previousLimit}: {member: string; limit: string; previousLimit: string}) =>
-            `${member} さんの承認ワークフローを、${limit} を超えるレポートを転送するように変更しました（以前は ${previousLimit}）。`,
+                ? `${member} さんの承認ワークフロー${formatWorkflowName(workflowName)}を変更し、${previousLimit} を超えるレポートを転送しないようにしました（以前は ${previousApprover} さんに転送していました）`
+                : `${member} さんの承認ワークフロー${formatWorkflowName(workflowName)}を変更し、${previousLimit} を超えるレポートを転送しないようにしました`,
+        changedApprovalLimit: ({member, limit, previousLimit, workflowName}: {member: string; limit: string; previousLimit: string; workflowName?: string}) =>
+            `${member} さんの承認ワークフロー${formatWorkflowName(workflowName)}を、${limit} を超えるレポートを転送するように変更しました（以前は ${previousLimit}）。`,
         updatedMemberTravelAccess: ({displayName, canUseTravel}: {displayName: string; canUseTravel: boolean}) =>
             canUseTravel ? `${displayName} さん向けの出張予約を有効にしました` : `${displayName} さんの出張予約をオフにしました`,
         updatedMemberWorkArrangement: ({displayName, newArrangement, oldArrangement}: {displayName: string; newArrangement: string; oldArrangement: string}) =>
@@ -14310,6 +14332,9 @@ ${reportName}`,
     workflowsApprovalPanel: {
         newWorkflow: '新しいワークフロー',
         editWorkflow: 'ワークフローを編集',
+        workflowName: 'ワークフロー名',
+        suggestedNameReportsOver: ({amount}: {amount: string}) => `${amount}を超えるレポート`,
+        suggestedNameApproves: ({approver}: {approver: string}) => `${approver}が承認`,
         whoIsThisFor: 'これは誰向けですか？',
         workflowAppliesTo: 'ワークフローの適用先',
         searchMembers: 'メンバーを検索',

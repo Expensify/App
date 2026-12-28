@@ -152,6 +152,7 @@ function getApprovalWorkflowRulesForPolicy(rulesCollection: OnyxCollection<Rule>
             filters: rule.filters,
             actions: toIndexMap(fromIndexMap(rule.actions)),
             ...(rule.isDefaultApprovalWorkflow ? {isDefaultApprovalWorkflow: true} : {}),
+            ...(rule.approvalWorkflowName ? {approvalWorkflowName: rule.approvalWorkflowName} : {}),
         };
     }
 

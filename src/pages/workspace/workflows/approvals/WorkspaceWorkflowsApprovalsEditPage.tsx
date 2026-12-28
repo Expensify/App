@@ -69,6 +69,7 @@ import {View} from 'react-native';
 import ApprovalWorkflowEditor from './ApprovalWorkflowEditor';
 import MemberApprovalWorkflowPage from './MemberApprovalWorkflowPage';
 import useApprovalWorkflowEditorMode from './useApprovalWorkflowEditorMode';
+import useApprovalWorkflowName from './useApprovalWorkflowName';
 
 type WorkspaceWorkflowsApprovalsEditPageProps = WithPolicyAndFullscreenLoadingProps &
     PlatformStackScreenProps<WorkspaceSplitNavigatorParamList, typeof SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_EDIT>;
@@ -97,6 +98,7 @@ function WorkspaceWorkflowsApprovalsEditPageContent({policy, isLoadingReportData
     const isDeleting = useRef(false);
     const {isLoading, startWithLoading} = usePressLoading();
     const {mode, setMode, getApproversToSave, confirmConditionsRemoval} = useApprovalWorkflowEditorMode(policy);
+    const {suggestedName, nameToSave} = useApprovalWorkflowName({approvalWorkflow, approversToSave: getApproversToSave(approvalWorkflow?.approvers ?? []), policy});
     const {suppressDiscardPrompt} = useDiscardChangesConfirmation({
         getHasUnsavedChanges: () => !!approvalWorkflow && !!initialApprovalWorkflow && hasApprovalWorkflowChanged(approvalWorkflow, initialApprovalWorkflow),
         shouldPromptWhenUnfocused: true,
@@ -143,7 +145,7 @@ function WorkspaceWorkflowsApprovalsEditPageContent({policy, isLoadingReportData
         const isDefault =
             approvalWorkflow.isDefault ||
             includesEveryWorkspaceMember(getWorkflowMemberEmails(approvalWorkflow.members), policy?.employeeList, shouldFilterExpensifyTeam(policy?.owner, currentUserLogin));
-        const workflowToSave = {...approvalWorkflow, isDefault, approvers: getApproversToSave(approvalWorkflow.approvers)};
+        const workflowToSave = {...approvalWorkflow, isDefault, name: nameToSave, approvers: getApproversToSave(approvalWorkflow.approvers)};
         if (!validateApprovalWorkflow(workflowToSave)) {
             return;
         }
@@ -171,7 +173,7 @@ function WorkspaceWorkflowsApprovalsEditPageContent({policy, isLoadingReportData
             // We need to remove members and approvers that are no longer in the updated workflow
             const memberEmails = new Set(approvalWorkflow.members.map((member) => member.email));
             const membersToRemove = initialApprovalWorkflow.members.filter((initialMember) => !memberEmails.has(initialMember.email));
-            const approversToRemove = initialApprovalWorkflow.approvers.filter((initialApprover) => !workflowToSave.approvers.some((approver) => approver.email === initialApprover.email));
+            const approversToRemove = initialApprovalWorkflow.approvers.filter((initialApprover) => !workflowToSave.approvers.some((approver) => approver?.email === initialApprover.email));
             Navigation.goBack(undefined, {
                 afterTransition: () => {
                     updateApprovalWorkflow(workflowToSave, membersToRemove, approversToRemove, policy);
@@ -315,6 +317,7 @@ function WorkspaceWorkflowsApprovalsEditPageContent({policy, isLoadingReportData
                                 policyID={route.params.policyID}
                                 mode={mode}
                                 onModeChange={setMode}
+                                suggestedName={suggestedName}
                                 ref={formRef}
                             />
                             <FixedFooter addBottomSafeAreaPadding>

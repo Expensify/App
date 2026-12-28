@@ -14,7 +14,7 @@ import useShouldUseApprovalWorkflowRules from '@hooks/useShouldUseApprovalWorkfl
 import {getDefaultApprover} from '@libs/PolicyUtils';
 import {shouldFilterExpensifyTeam} from '@libs/PolicyUtils/expensifyTeam';
 import {getApprovalWorkflowRulesForPolicy} from '@libs/RuleUtils';
-import {getApproverChainKey, getRulesSubmitterToFirstApprover, getRulesSubmitterToWorkflowKey, includesEveryWorkspaceMember} from '@libs/WorkflowUtils';
+import {getRulesSubmitterToFirstApprover, getRulesSubmitterToWorkflowKey, getWorkflowKey, includesEveryWorkspaceMember} from '@libs/WorkflowUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -71,7 +71,7 @@ function useConfirmApprovalWorkflowMembersChange(policy: OnyxEntry<Policy>) {
     // workflow being edited. Comparing whole chains rather than just first approvers lets us warn before
     // moving a member out of a workflow that merely shares its first approver with this one.
     const submitterToWorkflowKey = shouldUseApprovalWorkflowRules ? new Map(Object.entries(getRulesSubmitterToWorkflowKey(policyRules, policy?.employeeList ?? {}))) : undefined;
-    const currentWorkflowKey = getApproverChainKey(approvalWorkflow?.originalApprovers ?? []);
+    const currentWorkflowKey = getWorkflowKey(approvalWorkflow?.originalApprovers ?? [], approvalWorkflow?.originalName);
 
     /** Resolves to whether the members can change from `selectedMembers` to `nextMembers`, asking the admin first when the change moves people */
     const confirmMembersChange = async (selectedMembers: ApprovalWorkflowMemberOption[], nextMembers: ApprovalWorkflowMemberOption[]): Promise<boolean> => {

@@ -15,6 +15,9 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 import type {Policy} from '@src/types/onyx';
+import type Rule from '@src/types/onyx/Rule';
+
+import type {OnyxCollection} from 'react-native-onyx';
 
 import {NavigationContainer} from '@react-navigation/native';
 import {createStackNavigator} from '@react-navigation/stack';
@@ -22,7 +25,7 @@ import React from 'react';
 import Onyx from 'react-native-onyx';
 
 import getOnyxValue from '../utils/getOnyxValue';
-import {buildPersonalDetails, translateLocal} from '../utils/TestHelper';
+import {buildPersonalDetails, getOnyxData, translateLocal} from '../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 const POLICY_ID = 'workflow-approvals-create-test-policy';
@@ -300,6 +303,92 @@ describe('WorkspaceWorkflowsApprovalsCreatePage', () => {
         const approvalWorkflows = await getApprovalWorkflows();
         expect(approvalWorkflows).toHaveLength(2);
         expect(approvalWorkflows.find((workflow) => workflow.isDefault)?.approvers.map((approver) => approver.email)).toEqual([ALICE_EMAIL]);
+    });
+
+    describe('workflow name', () => {
+        const getNameInput = () => screen.getByLabelText(translateLocal('workflowsApprovalPanel.workflowName'));
+        const saveWorkflow = () => fireEvent.press(screen.getByText(translateLocal('workflowsApprovalPanel.saveWorkflow')));
+        const getSavedNames = async () => {
+            let rules: OnyxCollection<Rule> = {};
+            await getOnyxData({
+                key: ONYXKEYS.COLLECTION.RULE,
+                callback: (collection) => {
+                    rules = collection;
+                },
+            });
+            return Object.values(rules ?? {}).flatMap((rule) => (rule && 'approvalWorkflowName' in rule ? [rule.approvalWorkflowName] : []));
+        };
+
+        beforeEach(async () => {
+            await act(async () => {
+                await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.MULTIPLE_APPROVERS]);
+            });
+        });
+
+        it('saves the suggestion, which follows the approvers, when the admin clears the field', async () => {
+            // Given a new workflow approved by Bob, named after him
+            await renderCreatePageWithMembers([CAROL_EMAIL]);
+            expect(getNameInput().props.value).toBe('bob approves');
+
+            // When Carol becomes the approver, and the admin clears the suggested name and saves
+            await act(async () => {
+                await Onyx.merge(ONYXKEYS.APPROVAL_WORKFLOW, {approvers: [{email: CAROL_EMAIL, displayName: 'carol'}]});
+            });
+            expect(getNameInput().props.value).toBe('carol approves');
+            fireEvent.changeText(getNameInput(), '');
+            await waitForBatchedUpdatesWithAct();
+            expect(getNameInput().props.value).toBe('');
+            saveWorkflow();
+
+            // Then the workflow gets the suggested name, since a workflow is never saved without one
+            await waitFor(async () => expect(await getSavedNames()).toEqual(['carol approves']));
+        });
+
+        it('keeps the name the admin typed when the approvers change, and saves it without the spaces around it', async () => {
+            // Given a new workflow whose name the admin typed
+            await renderCreatePageWithMembers([CAROL_EMAIL]);
+            fireEvent.changeText(getNameInput(), '  Travel ');
+            await waitForBatchedUpdatesWithAct();
+
+            // When the approver changes and the admin saves
+            await act(async () => {
+                await Onyx.merge(ONYXKEYS.APPROVAL_WORKFLOW, {approvers: [{email: CAROL_EMAIL, displayName: 'carol'}]});
+            });
+            expect(getNameInput().props.value).toBe('  Travel ');
+            saveWorkflow();
+
+            // Then the typed name is saved, trimmed
+            await waitFor(async () => expect(await getSavedNames()).toEqual(['Travel']));
+        });
+
+        it('blocks saving a name over 100 characters', async () => {
+            // Given a new workflow with a name of 101 characters
+            await renderCreatePageWithMembers([CAROL_EMAIL]);
+            fireEvent.changeText(getNameInput(), 'a'.repeat(101));
+            await waitForBatchedUpdatesWithAct();
+            expect(screen.getByText(translateLocal('common.error.characterLimitExceedCounter', 101, 100))).toBeTruthy();
+
+            // When the admin saves
+            saveWorkflow();
+            await waitForBatchedUpdatesWithAct();
+
+            // Then nothing is saved
+            expect(await getSavedNames()).toEqual([]);
+            expect(Navigation.dismissModal).not.toHaveBeenCalled();
+        });
+
+        it('has no name field when workflows route by employee settings', async () => {
+            // Given a workspace without Multiple Approvers, whose workflows have nowhere to keep a name
+            await act(async () => {
+                await Onyx.set(ONYXKEYS.BETAS, []);
+            });
+
+            // When the panel opens
+            await renderCreatePageWithMembers([CAROL_EMAIL]);
+
+            // Then it doesn't ask for a name
+            expect(screen.queryByLabelText(translateLocal('workflowsApprovalPanel.workflowName'))).toBeNull();
+        });
     });
 
     it('moves a member out of their current workflow when the new workflow takes them, with Multiple Approvers on', async () => {

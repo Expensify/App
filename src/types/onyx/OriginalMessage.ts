@@ -871,6 +871,15 @@ type OriginalMessagePolicyChangeLog = {
     /** The members whose submits-to approver changed */
     members?: PolicyChangeLogMember[];
 
+    /** The name of the workflow that changed, after the change. Undefined when it has none. */
+    workflowName?: string;
+
+    /** The name of the workflow before it was renamed */
+    previousWorkflowName?: string;
+
+    /** Whether the workflow that was named is the workspace's default one */
+    isDefaultWorkflow?: boolean;
+
     /** Whether the members now submit to the workspace default approver */
     isDefaultApprover?: boolean;
 

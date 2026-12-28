@@ -11,7 +11,7 @@ import usePersonalDetailSearchSelector from '@hooks/usePersonalDetailSearchSelec
 import {setApprovalWorkflowPendingInviteMembers} from '@libs/actions/Workflow';
 import Navigation from '@libs/Navigation/Navigation';
 import type {OptionData} from '@libs/PersonalDetailOptionsListUtils/types';
-import {INITIAL_APPROVAL_WORKFLOW} from '@libs/WorkflowUtils';
+import {buildApprovalWorkflowRules, INITIAL_APPROVAL_WORKFLOW} from '@libs/WorkflowUtils';
 
 import DynamicWorkspaceWorkflowsApprovalsExpensesFromPage from '@pages/workspace/workflows/approvals/DynamicWorkspaceWorkflowsApprovalsExpensesFromPage';
 
@@ -598,6 +598,26 @@ describe('DynamicWorkspaceWorkflowsApprovalsExpensesFromPage', () => {
             {login: BOB_EMAIL, isSelected: true},
             {login: ADMIN_EMAIL, isSelected: false},
         ]);
+    });
+
+    it('warns before moving a member out of a workflow that only differs by its name', async () => {
+        // Given Bob in the "Meals" workflow, which has the same approver as the edited "Travel" workflow
+        const approvers = [{email: CAROL_EMAIL, displayName: CAROL_EMAIL}];
+        const mealsRules = buildApprovalWorkflowRules({name: 'Meals', members: [{email: BOB_EMAIL, displayName: BOB_EMAIL}], approvers, isDefault: false});
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.MULTIPLE_APPROVERS]);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {employeeList: {[DAVE_EMAIL]: {email: DAVE_EMAIL}}});
+            for (const [index, rule] of mealsRules.entries()) {
+                await Onyx.set(`${ONYXKEYS.COLLECTION.RULE}meals${index}`, {...rule, scope: CONST.RULES.SCOPE.POLICY, scopeID: POLICY_ID});
+            }
+        });
+        await renderPage(CONST.APPROVAL_WORKFLOW.ACTION.EDIT, [ADMIN_EMAIL], {name: 'Travel', approvers, originalApprovers: approvers});
+
+        // When the admin adds Bob to the "Travel" workflow
+        await selectMember(BOB_EMAIL);
+
+        // Then they are warned that Bob is already in another workflow
+        expect(getShowConfirmModalOption('title')).toBe(translateLocal('workflowsExpensesFromPage.memberAlreadyInWorkflowTitle'));
     });
 
     it('adds only the search results that are not listed yet, after the workspace members', async () => {

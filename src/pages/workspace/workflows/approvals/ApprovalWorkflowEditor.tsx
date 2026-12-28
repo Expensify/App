@@ -15,7 +15,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import Navigation from '@libs/Navigation/Navigation';
 import {isControlPolicy} from '@libs/PolicyUtils';
-import {canApprovalStepHaveCondition, getNonMemberApproverError, isEmptyApprovalStep} from '@libs/WorkflowUtils';
+import {canApprovalStepHaveCondition, getNonMemberApproverError, getWorkflowKey, isEmptyApprovalStep} from '@libs/WorkflowUtils';
 
 import {callIfAuthenticated} from '@userActions/Session';
 import {addApprovalWorkflowStep, clearApprovalWorkflowConditionErrors} from '@userActions/Workflow';
@@ -40,6 +40,7 @@ import React from 'react';
 import {View} from 'react-native';
 
 import ApprovalWorkflowMembersField from './ApprovalWorkflowMembersField';
+import ApprovalWorkflowNameField from './ApprovalWorkflowNameField';
 import ApprovalWorkflowStepCard from './ApprovalWorkflowStepCard';
 
 type ApprovalWorkflowEditorMode = ValueOf<typeof CONST.APPROVAL_WORKFLOW.EDITOR_MODE>;
@@ -57,10 +58,13 @@ type ApprovalWorkflowEditorProps = {
 
     onModeChange: (mode: ApprovalWorkflowEditorMode) => void;
 
+    /** Undefined when the workflow can't have a name */
+    suggestedName: string | undefined;
+
     ref: ForwardedRef<ComponentRef<typeof ScrollViewRN>>;
 };
 
-function ApprovalWorkflowEditor({approvalWorkflow, policy, policyID, mode, onModeChange, ref}: ApprovalWorkflowEditorProps) {
+function ApprovalWorkflowEditor({approvalWorkflow, policy, policyID, mode, onModeChange, suggestedName, ref}: ApprovalWorkflowEditorProps) {
     const icons = useMemoizedLazyExpensifyIcons(['Gear', 'Plus', 'Workflows']);
     const styles = useThemeStyles();
     const {translate, formatPhoneNumber} = useLocalize();
@@ -176,6 +180,16 @@ function ApprovalWorkflowEditor({approvalWorkflow, policy, policyID, mode, onMod
         >
             <View style={[styles.mh5, styles.pb5]}>
                 {isNewMemberWorkflow && <Text style={[styles.textHeadlineH1, styles.mv3]}>{translate('workflowsEditApprovalsPage.memberNewWorkflowHeader')}</Text>}
+                {suggestedName !== undefined && (
+                    <View style={[styles.mt2, styles.mb4]}>
+                        <ApprovalWorkflowNameField
+                            // Choosing another destination for a member loads another workflow, whose name replaces what was typed
+                            key={getWorkflowKey(approvalWorkflow.originalApprovers, approvalWorkflow.originalName)}
+                            name={approvalWorkflow.name}
+                            suggestedName={suggestedName}
+                        />
+                    </View>
+                )}
                 <Text
                     variant="textStrong"
                     style={[styles.mt2, styles.mb3]}

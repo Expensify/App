@@ -35,6 +35,11 @@ type StateValue = {
 };
 type States = Record<keyof typeof COMMON_CONST.STATES, StateValue>;
 type AllCountries = Record<Country, string>;
+/** An approval workflow's quoted name, ready to be placed next to the words "approval workflow". Empty when the workflow has no name. */
+function formatWorkflowName(workflowName?: string): string {
+    return workflowName ? ` "${workflowName}"` : '';
+}
+
 const translations: TranslationDeepObject<typeof en> = {
     billPay: {
         billCreated: ({sender}) => `criou esta conta em nome de ${sender}`,
@@ -11454,18 +11459,31 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
         removedAutoPayApprovedReportsLimit: 'removeu o limite de relatórios aprovados para pagamento automático',
         changedDefaultApprover: ({newApprover, previousApprover}: {newApprover: string; previousApprover?: string}) =>
             previousApprover ? `alterou o aprovador padrão para ${newApprover} (antes ${previousApprover})` : `alterou o aprovador padrão para ${newApprover}`,
+        changedApprovalWorkflowName: ({workflowName, previousWorkflowName, members}: {workflowName: string; previousWorkflowName?: string; members?: string}) => {
+            // Only the default workflow comes without members
+            if (!members) {
+                return previousWorkflowName
+                    ? `renomeou o fluxo de aprovação padrão para "${workflowName}" (anteriormente "${previousWorkflowName}")`
+                    : `deu o nome "${workflowName}" ao fluxo de aprovação padrão`;
+            }
+            return previousWorkflowName
+                ? `renomeou o fluxo de aprovação de ${members} para "${workflowName}" (anteriormente "${previousWorkflowName}")`
+                : `deu o nome "${workflowName}" ao fluxo de aprovação de ${members}`;
+        },
         changedSubmitsToApprover: ({
             members,
             approver,
             previousApprover,
             wasDefaultApprover,
+            workflowName,
         }: {
             members: string;
             approver: string;
             previousApprover?: string;
             wasDefaultApprover?: boolean;
+            workflowName?: string;
         }) => {
-            let text = `alterou o fluxo de aprovação para que ${members} enviem relatórios para ${approver}`;
+            let text = `alterou o fluxo de aprovação${formatWorkflowName(workflowName)} para que ${members} enviem relatórios para ${approver}`;
             if (wasDefaultApprover && previousApprover) {
                 text += `(anteriormente aprovador padrão ${previousApprover})`;
             } else if (wasDefaultApprover) {
@@ -11480,15 +11498,17 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
             approver,
             previousApprover,
             wasDefaultApprover,
+            workflowName,
         }: {
             members: string;
             approver?: string;
             previousApprover?: string;
             wasDefaultApprover?: boolean;
+            workflowName?: string;
         }) => {
             let text = approver
-                ? `alterou o fluxo de aprovação para que ${members} enviem relatórios ao aprovador padrão ${approver}`
-                : `alterou o fluxo de aprovação para ${members} enviarem relatórios ao aprovador padrão`;
+                ? `alterou o fluxo de aprovação${formatWorkflowName(workflowName)} para que ${members} enviem relatórios ao aprovador padrão ${approver}`
+                : `alterou o fluxo de aprovação${formatWorkflowName(workflowName)} para ${members} enviarem relatórios ao aprovador padrão`;
             if (wasDefaultApprover && previousApprover) {
                 text += `(anteriormente aprovador padrão ${previousApprover})`;
             } else if (wasDefaultApprover) {
@@ -11498,14 +11518,14 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
             }
             return text;
         },
-        changedForwardsTo: ({approver, forwardsTo, previousForwardsTo}: {approver: string; forwardsTo: string; previousForwardsTo?: string}) =>
+        changedForwardsTo: ({approver, forwardsTo, previousForwardsTo, workflowName}: {approver: string; forwardsTo: string; previousForwardsTo?: string; workflowName?: string}) =>
             previousForwardsTo
-                ? `alterou o fluxo de aprovação de ${approver} para encaminhar relatórios aprovados para ${forwardsTo} (anteriormente encaminhados para ${previousForwardsTo})`
-                : `alterou o fluxo de aprovação de ${approver} para encaminhar relatórios aprovados para ${forwardsTo} (antes, apenas relatórios com aprovação final)`,
-        removedForwardsTo: ({approver, previousForwardsTo}: {approver: string; previousForwardsTo?: string}) =>
+                ? `alterou o fluxo de aprovação${formatWorkflowName(workflowName)} de ${approver} para encaminhar relatórios aprovados para ${forwardsTo} (anteriormente encaminhados para ${previousForwardsTo})`
+                : `alterou o fluxo de aprovação${formatWorkflowName(workflowName)} de ${approver} para encaminhar relatórios aprovados para ${forwardsTo} (antes, apenas relatórios com aprovação final)`,
+        removedForwardsTo: ({approver, previousForwardsTo, workflowName}: {approver: string; previousForwardsTo?: string; workflowName?: string}) =>
             previousForwardsTo
-                ? `alterou o fluxo de aprovação de ${approver} para parar de encaminhar relatórios aprovados (antes eram encaminhados para ${previousForwardsTo})`
-                : `alterou o fluxo de aprovação de ${approver} para parar de encaminhar relatórios aprovados`,
+                ? `alterou o fluxo de aprovação${formatWorkflowName(workflowName)} de ${approver} para parar de encaminhar relatórios aprovados (antes eram encaminhados para ${previousForwardsTo})`
+                : `alterou o fluxo de aprovação${formatWorkflowName(workflowName)} de ${approver} para parar de encaminhar relatórios aprovados`,
         changedInvoiceCompanyName: ({newValue, oldValue}: {newValue: string; oldValue?: string}) =>
             oldValue ? `alterou o nome da empresa da fatura para "${newValue}" (antes "${oldValue}")` : `definir o nome da empresa na fatura como "${newValue}"`,
         changedInvoiceCompanyWebsite: ({newValue, oldValue}: {newValue: string; oldValue?: string}) =>
@@ -11855,16 +11875,18 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
             limit,
             previousApprover,
             previousLimit,
+            workflowName,
         }: {
             member: string;
             approver: string;
             limit: string;
             previousApprover?: string;
             previousLimit?: string;
+            workflowName?: string;
         }) => {
             let text = previousApprover
-                ? `alterou o fluxo de aprovação de ${member} para encaminhar relatórios acima de ${limit} para ${approver}`
-                : `definir o fluxo de aprovação para ${member} para encaminhar relatórios acima de ${limit} para ${approver}`;
+                ? `alterou o fluxo de aprovação${formatWorkflowName(workflowName)} de ${member} para encaminhar relatórios acima de ${limit} para ${approver}`
+                : `definir o fluxo de aprovação${formatWorkflowName(workflowName)} para ${member} para encaminhar relatórios acima de ${limit} para ${approver}`;
             if (previousApprover && previousLimit) {
                 text += ` (anteriormente encaminhou relatórios acima de ${previousLimit} para ${previousApprover})`;
             } else if (previousApprover) {
@@ -11872,12 +11894,12 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
             }
             return text;
         },
-        removedOverLimitForwardsTo: ({member, previousApprover, previousLimit}: {member: string; previousApprover?: string; previousLimit: string}) =>
+        removedOverLimitForwardsTo: ({member, previousApprover, previousLimit, workflowName}: {member: string; previousApprover?: string; previousLimit: string; workflowName?: string}) =>
             previousApprover
-                ? `alterou o fluxo de aprovação para ${member} para parar de encaminhar relatórios acima de ${previousLimit} (antes encaminhados para ${previousApprover})`
-                : `alterou o fluxo de aprovação de ${member} para parar de encaminhar relatórios acima de ${previousLimit}`,
-        changedApprovalLimit: ({member, limit, previousLimit}: {member: string; limit: string; previousLimit: string}) =>
-            `alterou o fluxo de aprovação de ${member} para encaminhar relatórios acima de ${limit} (antes ${previousLimit})`,
+                ? `alterou o fluxo de aprovação${formatWorkflowName(workflowName)} para ${member} para parar de encaminhar relatórios acima de ${previousLimit} (antes encaminhados para ${previousApprover})`
+                : `alterou o fluxo de aprovação${formatWorkflowName(workflowName)} de ${member} para parar de encaminhar relatórios acima de ${previousLimit}`,
+        changedApprovalLimit: ({member, limit, previousLimit, workflowName}: {member: string; limit: string; previousLimit: string; workflowName?: string}) =>
+            `alterou o fluxo de aprovação${formatWorkflowName(workflowName)} de ${member} para encaminhar relatórios acima de ${limit} (antes ${previousLimit})`,
         updatedMemberTravelAccess: ({displayName, canUseTravel}: {displayName: string; canUseTravel: boolean}) =>
             canUseTravel ? `ativou a reserva de viagens para ${displayName}` : `desativou a reserva de viagens para ${displayName}`,
         updatedMemberWorkArrangement: ({displayName, newArrangement, oldArrangement}: {displayName: string; newArrangement: string; oldArrangement: string}) =>
@@ -14502,6 +14524,9 @@ Aqui está um *comprovante de teste* para mostrar como funciona:`,
     workflowsApprovalPanel: {
         newWorkflow: 'Novo fluxo de trabalho',
         editWorkflow: 'Editar fluxo de trabalho',
+        workflowName: 'Nome do fluxo de trabalho',
+        suggestedNameReportsOver: ({amount}: {amount: string}) => `Relatórios acima de ${amount}`,
+        suggestedNameApproves: ({approver}: {approver: string}) => `${approver} aprova`,
         whoIsThisFor: 'Para quem é isto?',
         workflowAppliesTo: 'Fluxo de trabalho se aplica a',
         searchMembers: 'Buscar membros',
