@@ -259,8 +259,16 @@ describe('FlatNavUtils', () => {
         });
 
         it('should list Rejected and Held under Expenses', () => {
-            // Given a Spend menu that shows Rejected and Held next to the expense and report searches
-            const typeMenuSections = createTypeMenuSections([SEARCH_KEYS.EXPENSES, SEARCH_KEYS.MY_EXPENSES, SEARCH_KEYS.REJECTED, SEARCH_KEYS.HELD, SEARCH_KEYS.REPORTS, SEARCH_KEYS.SUBMIT]);
+            // Given a Spend menu with Rejected and Held for a user who both submits and approves reports
+            const typeMenuSections = createTypeMenuSections([
+                SEARCH_KEYS.EXPENSES,
+                SEARCH_KEYS.MY_EXPENSES,
+                SEARCH_KEYS.REJECTED,
+                SEARCH_KEYS.HELD,
+                SEARCH_KEYS.REPORTS,
+                SEARCH_KEYS.MY_REPORTS,
+                SEARCH_KEYS.SUBMIT,
+            ]);
 
             // When we build the sections
             const sections = buildFlatNavSections({typeMenuSections, savedSearchItems: [], todoCounts: createTodoCounts()});
