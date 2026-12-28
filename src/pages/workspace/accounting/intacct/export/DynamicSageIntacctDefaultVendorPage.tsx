@@ -83,10 +83,6 @@ function DynamicSageIntacctDefaultVendorPage() {
     );
 
     const updateDefaultVendor = ({value}: SelectorType) => {
-        const isAlreadySelected = value === defaultVendor || (!value && !defaultVendor);
-        if (isAlreadySelected) {
-            return false;
-        }
         updateSageIntacctDefaultVendor(policyID, settingName, value, defaultVendor);
         goBack();
     };
