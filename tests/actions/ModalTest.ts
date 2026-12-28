@@ -26,7 +26,7 @@ describe('actions/Modal', () => {
         await waitForBatchedUpdates();
 
         // Then both flags are set, so that a screen going to the background knows it may have to close the modal
-        expect(await getOnyxValue(ONYXKEYS.MODAL)).toEqual(
+        expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_MODAL)).toEqual(
             expect.objectContaining({
                 isVisible: true,
                 isModalComponentVisible: true,
@@ -43,7 +43,7 @@ describe('actions/Modal', () => {
         await waitForBatchedUpdates();
 
         // Then the modal is visible for the rest of the app, but no modal component is, because the RHP is a route that no other screen has to close
-        const modal = await getOnyxValue(ONYXKEYS.MODAL);
+        const modal = await getOnyxValue(ONYXKEYS.RAM_ONLY_MODAL);
         expect(modal).toEqual(
             expect.objectContaining({
                 isVisible: true,
@@ -64,7 +64,7 @@ describe('actions/Modal', () => {
         await waitForBatchedUpdates();
 
         // Then the popover is still reported, because only the modal components decide when the last of them is gone
-        expect(await getOnyxValue(ONYXKEYS.MODAL)).toEqual(
+        expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_MODAL)).toEqual(
             expect.objectContaining({
                 isVisible: false,
                 isModalComponentVisible: true,
@@ -83,7 +83,7 @@ describe('actions/Modal', () => {
         await waitForBatchedUpdates();
 
         // Then the RHP still counts as a visible modal, but the flag doesn't stay set and stop background tabs from freezing
-        expect(await getOnyxValue(ONYXKEYS.MODAL)).toEqual(
+        expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_MODAL)).toEqual(
             expect.objectContaining({
                 isVisible: true,
                 isModalComponentVisible: false,

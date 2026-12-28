@@ -452,7 +452,7 @@ describe('BaseModal', () => {
         const {rerender, unmount} = render(renderModal(true));
         modalProps.at(-1)?.onModalShow?.();
         await waitForBatchedUpdates();
-        expect(await getOnyxValue(ONYXKEYS.MODAL)).toEqual(expect.objectContaining({isVisible: true, isModalComponentVisible: true}));
+        expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_MODAL)).toEqual(expect.objectContaining({isVisible: true, isModalComponentVisible: true}));
 
         // When the popover goes away and the RHP screen stays focused
         if (shouldUnmountWhileVisible) {
@@ -464,6 +464,6 @@ describe('BaseModal', () => {
         await waitForBatchedUpdates();
 
         // Then the RHP still counts as a visible modal, but no modal component does, otherwise background tabs would never freeze again
-        expect(await getOnyxValue(ONYXKEYS.MODAL)).toEqual(expect.objectContaining({isVisible: true, isModalComponentVisible: false}));
+        expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_MODAL)).toEqual(expect.objectContaining({isVisible: true, isModalComponentVisible: false}));
     });
 });

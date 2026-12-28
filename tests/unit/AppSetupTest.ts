@@ -40,10 +40,10 @@ describe('app setup', () => {
         expect(paginationRegistrationOrder).toBeLessThan(platformSetupOrder);
     });
 
-    it('resets the modal visibility flags left in storage by another tab or an interrupted session', async () => {
-        // Given a stored modal state with an open popover, which a new tab reads although it has no modal of its own
+    it('ignores stored modal visibility flags on startup', async () => {
+        // Given stale stored modal state, which must not be restored into the tab-local modal state
         await waitForBatchedUpdates();
-        await StorageMock.setItem(ONYXKEYS.MODAL, {
+        await StorageMock.setItem(ONYXKEYS.RAM_ONLY_MODAL, {
             isVisible: true,
             isModalComponentVisible: true,
             willAlertModalBecomeVisible: true,
@@ -55,7 +55,7 @@ describe('app setup', () => {
         await waitForBatchedUpdates();
 
         // Then no modal is reported as visible, because a flag that stays set would stop background tabs from freezing
-        expect(await getOnyxValue(ONYXKEYS.MODAL)).toEqual(
+        expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_MODAL)).toEqual(
             expect.objectContaining({
                 isVisible: false,
                 isModalComponentVisible: false,
