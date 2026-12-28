@@ -74,6 +74,7 @@ The **More (⋮)** menu is limited to:
 - **Download report** (PDF)
 - **Print**
 - **Change workspace**
+- **Report history**
 - **View details**
 
 Actions that create, split, or change the status of a report are hidden, and **Pay** is disabled. **Duplicate report** and **Duplicate expense** create the copy in your current default workspace. To take any other action, move the report to an active workspace with **More (⋮) > Change workspace**. [Learn more about archived workspaces](/articles/new-expensify/workspaces/Archive-a-Workspace).
