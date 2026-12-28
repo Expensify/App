@@ -275,7 +275,7 @@ function DynamicReviewPage() {
         violations: allTransactionViolations?.[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${id}`] ?? [],
     }));
 
-    // Only the first choice counts, because keeping all removes the duplicates that keeping the selected one would review.
+    // Only the first choice counts, because after keeping all there are no duplicates left to review.
     // Each button is disabled while the other one works, and the ref covers a press that arrives before that has rendered.
     const {isLoading: isKeepingAll, startWithLoading: startKeepingAll} = usePressLoading();
     const {isLoading: isKeepingSelected, startWithLoading: startKeepingSelected} = usePressLoading();

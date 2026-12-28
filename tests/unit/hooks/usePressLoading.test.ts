@@ -137,10 +137,10 @@ describe('usePressLoading', () => {
 
     it('still runs the work when no frame is drawn, once', async () => {
         // Given a tab that is hidden right after the press, where browsers stop drawing frames
-        let drawFrame: FrameRequestCallback = () => {};
+        const heldFrames: FrameRequestCallback[] = [];
         const requestFrameSpy = jest.spyOn(global, 'requestAnimationFrame').mockImplementation((callback) => {
-            drawFrame = callback;
-            return 1;
+            heldFrames.push(callback);
+            return heldFrames.length;
         });
         const work = jest.fn();
         const {result} = renderHook(() => usePressLoading());
@@ -156,10 +156,12 @@ describe('usePressLoading', () => {
         // Then the work has run, because the user could close the tab and lose what they just submitted
         expect(work).toHaveBeenCalledTimes(1);
 
-        // When the user comes back and the frame is drawn after all
+        // When the user comes back and every held frame is drawn after all, the one the press waited for included
         requestFrameSpy.mockRestore();
         await act(async () => {
-            drawFrame(0);
+            for (const drawFrame of heldFrames) {
+                drawFrame(0);
+            }
             jest.advanceTimersByTime(1000);
         });
 
@@ -425,6 +427,9 @@ describe('usePressLoading', () => {
             blur();
             emitFocus();
         });
+
+        // Then the spinner stays, because the first press is still going to run
+        expect(result.current.isLoading).toBe(true);
 
         // When the user presses again
         act(() => {

@@ -5,7 +5,8 @@ import {useContext, useEffect, useRef, useState} from 'react';
 
 /**
  * How long the work waits for a frame that may never come, because browsers draw nothing while the tab is hidden.
- * A slow phone can need a few hundred milliseconds to draw the spinner, and a shorter wait would start the work before that.
+ * A slow phone can need a few hundred milliseconds to draw the spinner (the wait reached 366 ms with the CPU slowed down 10 times),
+ * and a shorter wait would start the work before that.
  */
 const MAX_FRAME_WAIT_MS = 1000;
 
@@ -29,6 +30,8 @@ type UsePressLoadingReturn = {
     startWithLoading: StartWithLoading;
 };
 
+type Press = {isWaitingForFrame: boolean};
+
 /** Resolves once the next frame is drawn, or after `MAX_FRAME_WAIT_MS` when the browser draws none. */
 function waitForNextPaint(): Promise<void> {
     return new Promise((resolve) => {
@@ -43,8 +46,7 @@ function waitForNextPaint(): Promise<void> {
 function usePressLoading({isLoading = false, resetOnFocus = true}: UsePressLoadingOptions = {}): UsePressLoadingReturn {
     const [isPressed, setIsPressed] = useState(false);
     // The press in flight, set synchronously so a second press before React commits isPressed is ignored
-    const activePressRef = useRef<symbol | null>(null);
-    const isWaitingForFrameRef = useRef(false);
+    const activePressRef = useRef<Press | null>(null);
     const navigationContext = useContext(NavigationContext);
 
     // Hands the loading state over from the pressed flag to the external isLoading once it turns true
@@ -52,7 +54,7 @@ function usePressLoading({isLoading = false, resetOnFocus = true}: UsePressLoadi
         setIsPressed(false);
     }
 
-    const release = (press: symbol, shouldClear: boolean) => {
+    const release = (press: Press, shouldClear: boolean) => {
         if (activePressRef.current !== press) {
             return;
         }
@@ -67,12 +69,11 @@ function usePressLoading({isLoading = false, resetOnFocus = true}: UsePressLoadi
         if (activePressRef.current) {
             return;
         }
-        const press = Symbol('press');
+        const press: Press = {isWaitingForFrame: true};
         activePressRef.current = press;
-        isWaitingForFrameRef.current = true;
         setIsPressed(true);
         await waitForNextPaint();
-        isWaitingForFrameRef.current = false;
+        press.isWaitingForFrame = false;
         try {
             await runAfterPaint();
         } catch (error) {
@@ -89,7 +90,7 @@ function usePressLoading({isLoading = false, resetOnFocus = true}: UsePressLoadi
         }
         return navigationContext.addListener('focus', () => {
             // The work of this press is still going to run, so a second press would run it twice
-            if (isWaitingForFrameRef.current) {
+            if (activePressRef.current?.isWaitingForFrame) {
                 return;
             }
             activePressRef.current = null;
