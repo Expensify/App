@@ -2,6 +2,7 @@ import Icon from '@components/Icon';
 import PressableWithFeedback from '@components/Pressable/PressableWithFeedback';
 import ListItemComposed from '@components/SelectionList/ListItemComposed';
 import Text from '@components/Text';
+import isTextInputRef from '@components/TextInput/BaseTextInput/isTextInputRef';
 import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 
 import useAutoFocusInput from '@hooks/useAutoFocusInput';
@@ -75,7 +76,7 @@ function SplitListItem<TItem extends SplitListItemType>({item, isFocused, showTo
         if (!item.isSelected || !item.isEditable) {
             return;
         }
-        (autoFocusCallbackRef as unknown as (ref: BaseTextInputRef | null) => void)(ref);
+        autoFocusCallbackRef(isTextInputRef(ref) ? ref : null);
     };
 
     const isPercentageMode = item.mode === CONST.TAB.SPLIT.PERCENTAGE;
