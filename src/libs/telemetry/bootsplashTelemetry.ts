@@ -26,7 +26,6 @@ type BootsplashGateStatus = {
     isNavigationReady: boolean;
     preferredLocale: Locale | undefined;
     shouldInit: boolean;
-    shouldHideSplash: boolean;
     isAuthenticated: boolean;
     updateRequired: boolean | undefined;
     lastVisitedPath: string | undefined;
@@ -38,7 +37,7 @@ function startBootsplashMonitor(gateStatusRef: React.RefObject<BootsplashGateSta
         const appState = AppState.currentState;
         Log.info('[BootSplash] splash screen status', false, {appState, splashScreenState: currentGateStatus?.splashScreenState});
 
-        if (currentGateStatus?.splashScreenState !== CONST.BOOT_SPLASH_STATE.VISIBLE && currentGateStatus?.splashScreenState !== undefined) {
+        if (currentGateStatus?.splashScreenState === CONST.BOOT_SPLASH_STATE.HIDDEN) {
             clearInterval(intervalId);
             return;
         }

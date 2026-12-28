@@ -1769,6 +1769,9 @@ type OriginalMessageDEWFailed = {
     /** The error message */
     message: string;
 
+    /** The original submit or approve attempt, when the caller supplied an action ID. */
+    attemptReportActionID?: string;
+
     automaticAction?: boolean;
 
     /** Was the report submitted via harvesting (delayed submit) */

@@ -318,6 +318,7 @@ function pushTransactionViolationsOnyxData(
     // which a category/tag/rules toggle changes. Only let the recompute touch it when the update concerns
     // tax tracking, otherwise an unrelated toggle would flash a spurious "tax no longer valid" violation.
     const isTaxTrackingUpdate = policyUpdate.tax !== undefined;
+    const enabledTagsByListName = ViolationsUtils.getEnabledTagsByListName(optimisticTagLists, hasDependentTagsValue);
 
     // Fast path for a pure single-level tag enable/disable. Toggling one tag can only change the tag
     // violations of transactions that currently hold that tag (plus any transaction whose tag was just
@@ -335,9 +336,8 @@ function pushTransactionViolationsOnyxData(
     if (isPolicyUpdateEmpty && isCategoriesUpdateEmpty && !isTagListsUpdateEmpty && isVendorsUpdateEmpty && !hasDependentTagsValue && tagListNames.length === 1) {
         const tagListName = tagListNames.at(0) ?? '';
         const originalTags = policyData.tags?.[tagListName]?.tags ?? {};
-        const updatedTags = optimisticTagLists?.[tagListName]?.tags ?? {};
-        const hadEnabledTagsBefore = Object.values(originalTags).some((tag) => !!tag.enabled);
-        const hasEnabledTagsAfter = Object.values(updatedTags).some((tag) => !!tag.enabled);
+        const hadEnabledTagsBefore = ViolationsUtils.hasEnabledTags(originalTags);
+        const hasEnabledTagsAfter = enabledTagsByListName.get(tagListName) ?? false;
         if (hadEnabledTagsBefore === hasEnabledTagsAfter) {
             affectedTagNames = new Set(Object.keys(tagListsUpdate[tagListName]?.tags ?? {}));
         }
@@ -347,6 +347,10 @@ function pushTransactionViolationsOnyxData(
     const isVendorOnlyUpdate = isPolicyUpdateEmpty && isCategoriesUpdateEmpty && isTagListsUpdateEmpty && !isVendorsUpdateEmpty;
     const affectedVendorIDs = isVendorOnlyUpdate ? new Set(Object.keys(vendorsUpdate)) : undefined;
 
+    // Fast path: a category-only update cannot change the violations of transactions that use another category.
+    const isCategoryOnlyUpdate = isPolicyUpdateEmpty && !isCategoriesUpdateEmpty && isTagListsUpdateEmpty && isVendorsUpdateEmpty;
+    const affectedCategoryNames = isCategoryOnlyUpdate ? new Set(Object.keys(categoriesUpdate)) : undefined;
+
     for (const {
         transactionsAndViolations: {transactions, violations},
     } of nonInvoiceReportItems) {
@@ -354,6 +358,10 @@ function pushTransactionViolationsOnyxData(
             // Fast path: a single-tag toggle only affects transactions holding the toggled tag(s) or one
             // whose tag was just auto-selected. Skip the recompute for every other transaction.
             if (affectedTagNames && !transactionAutoSelections.has(transaction.transactionID) && !(transaction.tag && affectedTagNames.has(transaction.tag))) {
+                continue;
+            }
+
+            if (affectedCategoryNames && !transactionAutoSelections.has(transaction.transactionID) && !(transaction.category && affectedCategoryNames.has(transaction.category))) {
                 continue;
             }
 
@@ -380,6 +388,7 @@ function pushTransactionViolationsOnyxData(
                 ownerLogin: undefined,
                 isVendorMatchingBetaEnabled,
                 policyVendors: optimisticVendors,
+                enabledTagsByListName,
             });
 
             // Keep the pre-toggle taxOutOfPolicy state when the update isn't about tax tracking.

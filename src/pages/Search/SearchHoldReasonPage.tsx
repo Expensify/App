@@ -30,6 +30,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 import INPUT_IDS from '@src/types/form/MoneyRequestHoldReasonForm';
+import type {Report} from '@src/types/onyx';
 
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import {reportsByIDsSelector} from '@selectors/Report';
@@ -127,19 +128,23 @@ function SearchHoldReasonPage({route}: SearchHoldReasonPageProps) {
             clearSelectedTransactions(true);
         } else {
             const transactionIDs = Object.keys(selectedTransactions);
+            // relevantReports is a render snapshot, so each hold starts from the totals the previous hold on the same
+            // report returned. Otherwise every hold subtracts from the original totals and the last one overwrites the others.
+            const updatedReports = new Map<string, Report>();
             for (const transactionID of transactionIDs) {
                 const transactionThreadReportID = selectedTransactions[transactionID].reportAction?.childReportID;
                 const transactionViolations = selectedTransactionViolations?.[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transactionID}`];
                 const transaction = transactionsByID.get(transactionID) ?? selectedTransactions[transactionID].transaction;
                 const transactionReportActions = currentSearchResults?.data?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${transaction?.reportID}`];
+                const transactionReportKey = `${ONYXKEYS.COLLECTION.REPORT}${transaction?.reportID}`;
 
-                putOnHold({
+                const updatedReport = putOnHold({
                     transactionID,
                     transaction,
                     comment,
                     initialReportID: transactionThreadReportID,
                     initialReport: relevantReports?.[`${ONYXKEYS.COLLECTION.REPORT}${transactionThreadReportID}`],
-                    transactionReport: relevantReports?.[`${ONYXKEYS.COLLECTION.REPORT}${transaction?.reportID}`],
+                    transactionReport: updatedReports.get(transactionReportKey) ?? relevantReports?.[transactionReportKey],
                     transactionReportActions,
                     isOffline,
                     currentUserLogin: currentUserLogin ?? '',
@@ -150,6 +155,9 @@ function SearchHoldReasonPage({route}: SearchHoldReasonPageProps) {
                     rules,
                     ancestors,
                 });
+                if (updatedReport) {
+                    updatedReports.set(transactionReportKey, updatedReport);
+                }
             }
             clearSelectedTransactions();
         }
