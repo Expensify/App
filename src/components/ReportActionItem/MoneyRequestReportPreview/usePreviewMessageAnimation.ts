@@ -36,8 +36,8 @@ type UsePreviewMessageAnimationParams = {
     isApproved: boolean;
     iouSettled: boolean;
 
-    /** The previewed IOU report */
-    iouReport: OnyxEntry<Report>;
+    /** Whether a payment of the previewed IOU report waits for the payee to add a bank account */
+    isWaitingOnBankAccount: boolean;
 
     hasNonReimbursableTransactions: boolean;
 
@@ -78,7 +78,7 @@ function usePreviewMessageAnimation({
     isInvoiceRoom,
     isApproved,
     iouSettled,
-    iouReport,
+    isWaitingOnBankAccount,
     hasNonReimbursableTransactions,
     totalDisplaySpend,
     chatReport,
@@ -126,7 +126,7 @@ function usePreviewMessageAnimation({
             previewMessage = translate('iou.managerApproved', payerOrApproverName);
         } else {
             let paymentVerb: TranslationPaths = 'iou.payerOwes';
-            if (iouSettled || iouReport?.isWaitingOnBankAccount) {
+            if (iouSettled || isWaitingOnBankAccount) {
                 paymentVerb = 'iou.payerPaid';
             } else if (hasNonReimbursableTransactions) {
                 paymentVerb = 'iou.payerSpent';

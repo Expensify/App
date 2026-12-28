@@ -1,5 +1,6 @@
 import useOnyx from '@hooks/useOnyx';
 import usePaymentAnimations from '@hooks/usePaymentAnimations';
+import useReportIsWaitingOnBankAccount from '@hooks/useReportIsWaitingOnBankAccount';
 import useReportTransactionViolations from '@hooks/useReportTransactionViolations';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 
@@ -143,6 +144,7 @@ function MoneyRequestReportPreviewProvider({
     const managerID = iouReport?.managerID ?? action.childManagerAccountID ?? CONST.DEFAULT_NUMBER_ID;
     const {totalDisplaySpend} = getMoneyRequestSpendBreakdown(iouReport);
 
+    const isWaitingOnBankAccount = useReportIsWaitingOnBankAccount(iouReportID);
     const iouSettled = isSettled(iouReportID) || action?.childStatusNum === CONST.REPORT.STATUS_NUM.REIMBURSED;
     const isApproved = isReportApproved({
         report: iouReport,
@@ -171,7 +173,7 @@ function MoneyRequestReportPreviewProvider({
         isInvoiceRoom,
         isApproved,
         iouSettled,
-        iouReport,
+        isWaitingOnBankAccount,
         hasNonReimbursableTransactions,
         totalDisplaySpend,
         chatReport,
@@ -211,6 +213,7 @@ function MoneyRequestReportPreviewProvider({
         invoiceReceiverPolicy,
         transactions,
         transactionViolations,
+        isWaitingOnBankAccount,
         isPaidAnimationRunning,
         isApprovedAnimationRunning,
         isSubmittingAnimationRunning,
