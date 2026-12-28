@@ -1,5 +1,6 @@
 import {act, renderHook, waitFor} from '@testing-library/react-native';
 
+import {ModalActions} from '@components/Modal/Global/ModalContext';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import type {SearchQueryJSON, SelectedReports, SelectedTransactions} from '@components/Search/types';
 
@@ -556,9 +557,9 @@ describe('useSearchBulkActions - delete unreported expenses', () => {
 
     async function deleteTwoReports(type: SearchQueryJSON['type']) {
         mockSelectedTransactions = Object.fromEntries(REPORT_IDS.map((reportID) => [reportID, makeSelectedTransaction({reportID})]));
-        mockSelectedReports = type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT ? REPORT_IDS.map((reportID) => createMock<SelectedReports>({reportID, allActions: []})) : [];
+        mockSelectedReports = type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT ? REPORT_IDS.map((reportID) => createMock<SelectedReports>({reportID})) : [];
         mockShouldShowDeleteOption = true;
-        mockShowConfirmModal.mockResolvedValue({action: 'CONFIRM'});
+        mockShowConfirmModal.mockResolvedValue({action: ModalActions.CONFIRM});
 
         const {result} = renderHookWithProvider(() => useSearchBulkActions({queryJSON: {...baseQueryJSON, type}}));
         await waitFor(() => {

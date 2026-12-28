@@ -19,7 +19,7 @@ import Onyx from 'react-native-onyx';
 
 import {createExpenseReport, createSelfDM} from '../../utils/collections/reports';
 import getOnyxValue from '../../utils/getOnyxValue';
-import {expectAPICommandToHaveBeenCalled, expectAPICommandToHaveBeenCalledWith, getCurrencyDecimalsLocal, getGlobalFetchMock} from '../../utils/TestHelper';
+import {expectAPICommandToHaveBeenCalled, expectAPICommandToHaveBeenCalledWith, getCurrencyDecimalsLocal, getFetchMockCalls, getGlobalFetchMock} from '../../utils/TestHelper';
 import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
 
 jest.mock('@libs/Navigation/Navigation', () => ({
@@ -318,7 +318,7 @@ describe('useDeleteTransactions', () => {
         const buildTransaction = (transactionID: string, originalTransactionID?: string): Transaction => ({
             transactionID,
             amount: -10000,
-            currency: 'USD',
+            currency: CONST.CURRENCY.USD,
             merchant: 'Test Merchant',
             comment: {comment: 'Test comment', originalTransactionID},
             created: DateUtils.getDBTime(),
@@ -328,7 +328,7 @@ describe('useDeleteTransactions', () => {
             ...buildOptimisticIOUReportAction({
                 type: CONST.IOU.REPORT_ACTION_TYPE.CREATE,
                 amount: 10000,
-                currency: 'USD',
+                currency: CONST.CURRENCY.USD,
                 comment: '',
                 participants: [{accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL}],
                 transactionID: 't1',
@@ -354,13 +354,18 @@ describe('useDeleteTransactions', () => {
             return deleteResult;
         }
 
+        function getBulkDeletedTransactionIDs() {
+            const body = getFetchMockCalls(WRITE_COMMANDS.QUEUE_BULK_DELETE_EXPENSES).at(0)?.[1]?.body;
+            return body instanceof FormData ? body.get('transactionIDList') : undefined;
+        }
+
         it('deletes them in one request', async () => {
             // Given two expenses, when they are deleted together
             const deleteResult = await deleteExpenses([buildTransaction('t1'), buildTransaction('t2')]);
 
             // Then one request covers both, and the caller still learns which expense chats are gone
             expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.QUEUE_BULK_DELETE_EXPENSES, 1);
-            expectAPICommandToHaveBeenCalledWith(WRITE_COMMANDS.QUEUE_BULK_DELETE_EXPENSES, 0, {transactionIDList: 't1,t2'});
+            expect(getBulkDeletedTransactionIDs()).toBe('t1,t2');
             expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.DELETE_MONEY_REQUEST, 0);
             expect(deleteResult).toEqual({action: 'deleted', deletedTransactionThreadReportIDs: ['thread1']});
         });
@@ -370,7 +375,7 @@ describe('useDeleteTransactions', () => {
             await deleteExpenses([buildTransaction('t1'), buildTransaction('t2'), buildTransaction('split', 'original')]);
 
             // Then the split is deleted on its own
-            expectAPICommandToHaveBeenCalledWith(WRITE_COMMANDS.QUEUE_BULK_DELETE_EXPENSES, 0, {transactionIDList: 't1,t2'});
+            expect(getBulkDeletedTransactionIDs()).toBe('t1,t2');
             expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.DELETE_MONEY_REQUEST, 1);
             expectAPICommandToHaveBeenCalledWith(WRITE_COMMANDS.DELETE_MONEY_REQUEST, 0, {transactionID: 'split'});
         });
