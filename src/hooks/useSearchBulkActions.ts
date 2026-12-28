@@ -53,6 +53,7 @@ import {
     queueBulkDeleteReports,
     queueBulkMarkAsExported,
     queueBulkPayReports,
+    queueBulkPaySelectedReports,
     queueBulkExpenseAction,
     queueBulkSubmitReports,
     queueExportSearchItemsToCSV,
@@ -93,7 +94,9 @@ import {
     getAllPolicyExpenseChatReportActions,
     getIntegrationIcon,
     INTEGRATION_ICON_NAMES,
+    getReimbursableTotal,
     getReportOrDraftReport,
+    hasHeldExpenses,
     hasViolations as hasViolationsReportUtils,
     isAllowedToApproveExpenseReport,
     isArchivedReport,
@@ -341,6 +344,35 @@ type ShouldShowBulkDuplicateParams = {
     typeExpenseReport: boolean;
     searchData: SearchResults['data'] | undefined;
 };
+
+/**
+ * Returns the amount shown for each report when one request can pay them all, keyed by reportID. The backend's bulk pay takes only expense reports with
+ * nothing on hold, paid the same way, through the bank account the user picked or each report's workspace bank account.
+ */
+function getAmountsForBulkPay(payments: PayMoneyRequestFunctionParams[], pickedBankAccountID: number | undefined): Record<string, number> | undefined {
+    const paymentType = payments.at(0)?.paymentType;
+    const amountsByReportID: Record<string, number> = {};
+    for (const payment of payments) {
+        const {iouReport, policy, methodID} = payment;
+        const isSupportedPayment =
+            payment.paymentType === CONST.IOU.PAYMENT_TYPE.ELSEWHERE ||
+            (payment.paymentType === CONST.IOU.PAYMENT_TYPE.VBBA && (pickedBankAccountID !== undefined || methodID === policy?.achAccount?.bankAccountID));
+        if (
+            !iouReport?.reportID ||
+            !isExpenseReportUtil(iouReport) ||
+            !isSupportedPayment ||
+            payment.paymentType !== paymentType ||
+            !!payment.paymentPolicyID ||
+            hasHeldExpenses(payment.iouReportTransactions)
+        ) {
+            return undefined;
+        }
+        amountsByReportID[iouReport.reportID] = Math.abs(getReimbursableTotal(iouReport));
+    }
+
+    // A single report is paid right away, without the status modal of a bulk action
+    return Object.keys(amountsByReportID).length > 1 ? amountsByReportID : undefined;
+}
 
 function areIncludedSubmitPolicyTransactions(selectedTransactions: SelectedTransactions, selectedReports: SelectedReports[], allPolicies: OnyxCollection<Policy>): boolean {
     return selectedReports.length > 0
@@ -1960,7 +1992,15 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
 
             // One report with an expense in another currency than the bank account is enough to show every report with its quote before paying
             const shouldConfirmWiseQuotes = expensePayments.some((params) => shouldConfirmWiseQuoteBeforePaying(params));
-            if (!shouldConfirmWiseQuotes) {
+            // The bulk action's status modal can't finish offline or list the reports another modal explains, and the job can't record which copilot paid
+            const canUseBulkAction = !getIsOffline() && !delegateAccountID && !shouldConfirmWiseQuotes && !bankAccountFollowedForGlobalReimbursements;
+            const isPayingEveryReport = reportNamesNeedingGlobalReimbursements.size === 0 && bankPaySkippedReportsByID.size === 0;
+            const amountsByReportID = canUseBulkAction && isPayingEveryReport ? getAmountsForBulkPay(expensePayments, expenseReportBankAccountID) : undefined;
+            if (amountsByReportID) {
+                const isBankPayment = expensePayments.at(0)?.paymentType === CONST.IOU.PAYMENT_TYPE.VBBA;
+                queueBulkPaySelectedReports(amountsByReportID, isBankPayment ? {paymentType: CONST.IOU.PAYMENT_TYPE.VBBA, bankAccountID: expenseReportBankAccountID} : undefined);
+                paidReportCount += expensePayments.length;
+            } else if (!shouldConfirmWiseQuotes) {
                 payExpenseReports();
                 paidReportCount += expensePayments.length;
             }
