@@ -70,7 +70,9 @@ class MockedPusher {
     }
 
     trigger({channelName, eventName, data}: PusherEvent) {
-        this.channels.get(channelName)?.onEvent({channelName, eventName, data: data as Record<string, unknown>});
+        // PusherEvent types `data` as `any`; the mock passes it on unchanged
+        const eventData: unknown = data;
+        this.channels.get(channelName)?.onEvent({channelName, eventName, data: eventData});
         return Promise.resolve();
     }
 

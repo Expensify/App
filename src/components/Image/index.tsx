@@ -1,6 +1,7 @@
 import LoadingIndicator from '@components/LoadingIndicator';
 import {useSession} from '@components/OnyxListItemProvider';
 
+import useCachedAuthImage from '@hooks/useCachedAuthImage';
 import useNetwork from '@hooks/useNetwork';
 
 import {isExpiredSession} from '@libs/actions/Session';
@@ -124,7 +125,7 @@ function Image({
      * Check if the image source is a URL - if so the `encryptedAuthToken` is appended
      * to the source.
      */
-    const source = useMemo(() => {
+    const sessionSource = useMemo(() => {
         const resolvedImageSource = getImageSource({
             propsSource,
             session,
@@ -142,12 +143,18 @@ function Image({
         // by forcing a recalculation of the source (which value could indeed change) through the modification of the variable validSessionAge
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [propsSource, isAuthTokenRequired, validSessionAge, isOffline]);
+
+    // An image already in the cache doesn't need a valid session, so show it while the new one is on its way
+    const propsUri = typeof propsSource === 'object' && propsSource !== null && 'uri' in propsSource && typeof propsSource.uri === 'string' ? propsSource.uri : undefined;
+    const {cachedUri, isChecking} = useCachedAuthImage(propsUri, isAuthTokenRequired && sessionSource === undefined);
+    const source = cachedUri ? propsSource : sessionSource;
+
     useEffect(() => {
-        if (!isAuthTokenRequired || source !== undefined) {
+        if (!isAuthTokenRequired || source !== undefined || isChecking) {
             return;
         }
         forwardedProps?.waitForSession?.();
-    }, [source, isAuthTokenRequired, forwardedProps]);
+    }, [source, isAuthTokenRequired, isChecking, forwardedProps]);
 
     /**
      * If the image fails to load and the object position is top, we should hide the image by setting the opacity to 0.
@@ -172,6 +179,7 @@ function Image({
             onLoad={handleLoad}
             style={[style, aspectRatioStyle, shouldOpacityBeZero && {opacity: 0}]}
             source={source}
+            cachedUri={cachedUri}
         />
     );
 }

@@ -9,12 +9,14 @@ import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
 import type * as ReportActionsModule from '@libs/actions/Report';
 import {moveIOUReportToPolicyAndInviteSubmitter} from '@libs/actions/Report';
+import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
+import Navigation from '@libs/Navigation/Navigation';
 
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
 import ONYXKEYS from '@src/ONYXKEYS';
-import ROUTES from '@src/ROUTES';
-import type {Policy, Report, ReportActions} from '@src/types/onyx';
+import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
+import type {BankAccountList, Policy, Report, ReportActions} from '@src/types/onyx';
 
 import React from 'react';
 import Onyx from 'react-native-onyx';
@@ -152,5 +154,52 @@ describe('KYCWall', () => {
 
         // Then the move should get no workspace chat actions, because only the submitter's own workspace chat can receive the report
         expect(mockedMoveIOUReportToPolicyAndInviteSubmitter.mock.calls.at(0)?.at(2)).toEqual({});
+    });
+
+    it('opens the Fix page when the expense report workspace account failed validation', async () => {
+        // Given an expense report whose workspace account failed validation with a return code
+        const bankAccountID = 500;
+        const expenseReport: Report = {...iouReport, reportID: '101', type: CONST.REPORT.TYPE.EXPENSE, policyID: POLICY_ID};
+        const workspace: Policy = {
+            ...adminPolicy,
+            achAccount: {bankAccountID, accountNumber: 'XXXX1111', routingNumber: '123456789', addressName: 'Workspace', bankName: 'Bank', reimburser: ''},
+        };
+        const bankAccountList: BankAccountList = {
+            [bankAccountID]: {
+                methodID: bankAccountID,
+                bankCurrency: CONST.CURRENCY.USD,
+                bankCountry: CONST.COUNTRY.US,
+                accountData: {bankAccountID, type: CONST.BANK_ACCOUNT.TYPE.BUSINESS, state: CONST.BANK_ACCOUNT.STATE.VALIDATION_FAILED, additionalData: {lastNocCode: 'R03'}},
+            },
+        };
+        await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, workspace);
+        await Onyx.set(ONYXKEYS.BANK_ACCOUNT_LIST, bankAccountList);
+        let continueAction: ((params?: ContinueActionParams) => void) | undefined;
+        render(
+            <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, CurrentUserPersonalDetailsProvider]}>
+                <KYCWall
+                    ref={React.createRef<KYCWallRef>()}
+                    iouReport={expenseReport}
+                    chatReportID={expenseReport.chatReportID}
+                    enablePaymentsRoute={ROUTES.ENABLE_PAYMENTS}
+                    onSuccessfulKYC={jest.fn()}
+                >
+                    {(triggerKYCFlow) => {
+                        continueAction = triggerKYCFlow;
+                    }}
+                </KYCWall>
+            </ComposeProviders>,
+        );
+        await waitForBatchedUpdatesWithAct();
+
+        // When the admin picks the business bank account to pay
+        act(() => {
+            continueAction?.({paymentMethod: CONST.PAYMENT_METHODS.BUSINESS_BANK_ACCOUNT, policy: workspace});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then only the Fix page opens, because the regular setup can't recover an account that failed validation
+        expect(Navigation.navigate).toHaveBeenCalledTimes(1);
+        expect(Navigation.navigate).toHaveBeenCalledWith(createDynamicRoute(DYNAMIC_ROUTES.FIX_BANK_ACCOUNT.getRoute(String(bankAccountID))));
     });
 });

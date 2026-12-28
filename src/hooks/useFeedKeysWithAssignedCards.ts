@@ -9,13 +9,23 @@ import useOnyx from './useOnyx';
 
 type FeedKeysWithAssignedCards = Record<string, true>;
 
-function useFeedKeysWithAssignedCards(): FeedKeysWithAssignedCards | undefined {
+function useFeedKeysWithAssignedCards(activeCardCountsByFeed?: Record<string, number>): FeedKeysWithAssignedCards | undefined {
     const feedKeysWithCardsSelector = (allWorkspaceCards: OnyxCollection<WorkspaceCardsList>) => buildFeedKeysWithAssignedCards(allWorkspaceCards);
     const [feedKeysWithCards] = useOnyx(ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST, {
         selector: feedKeysWithCardsSelector,
     });
 
-    return feedKeysWithCards;
+    if (!activeCardCountsByFeed) {
+        return feedKeysWithCards;
+    }
+
+    const feedKeysWithActiveCards = {...feedKeysWithCards};
+    for (const [feedID, count] of Object.entries(activeCardCountsByFeed)) {
+        if (count > 0) {
+            feedKeysWithActiveCards[feedID] = true;
+        }
+    }
+    return feedKeysWithActiveCards;
 }
 
 export default useFeedKeysWithAssignedCards;
