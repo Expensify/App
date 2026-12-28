@@ -772,9 +772,19 @@ function abandonReviewDuplicateTransactions() {
 function clearError(transactionID: string) {
     Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {
         errors: null,
-        errorFields: {route: null, waypoints: null, routes: null, reject: null},
+        errorFields: {route: null, waypoints: null, routes: null, reject: null, scan: null},
         // Dropping a reject error also drops the pin that kept the expense listed on the report it was rejected from
         rejectFailedFromReportID: null,
+    });
+}
+
+/**
+ * Dismiss only the skipped-scan warning, leaving any other error in place. A failed receipt replacement keeps both a
+ * SmartScan warning and its own Try again / Save, so dismissing the warning must not drop the replacement's recovery UI.
+ */
+function clearScanError(transactionID: string) {
+    Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {
+        errorFields: {scan: null},
     });
 }
 
@@ -888,8 +898,9 @@ function generateTransactionID(): string {
     return NumberUtils.generateHexadecimalValue(16);
 }
 
+/** Resolves once the transaction is saved to storage. Subscribers already have the new value by then. */
 function setTransactionReport(transactionID: string, transaction: Partial<Transaction>, isDraft: boolean) {
-    Onyx.merge(`${isDraft ? ONYXKEYS.COLLECTION.TRANSACTION_DRAFT : ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, transaction);
+    return Onyx.merge(`${isDraft ? ONYXKEYS.COLLECTION.TRANSACTION_DRAFT : ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, transaction);
 }
 
 type ChangeTransactionsReportProps = {
@@ -2522,6 +2533,7 @@ export {
     getRoute,
     updateWaypoints,
     clearError,
+    clearScanError,
     clearErrorWithOriginalTransactionError,
     markAsCash,
     dismissDuplicateTransactionViolation,
