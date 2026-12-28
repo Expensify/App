@@ -204,10 +204,6 @@ const hasDisplayableAssignedCardsSelector = (cardList: OnyxEntry<CardList>): boo
 /** Whether the workspace's US travel program has Consolidated Travel Billing on, so pages subscribe to that flag instead of the whole card settings */
 const isTravelBillingEnabledSelector = (cardSettings: OnyxEntry<ExpensifyCardSettings>): boolean => getIsTravelBillingEnabled(getCardSettings(cardSettings, CONST.TRAVEL.PROGRAM_TRAVEL_US));
 
-const selectNoCardList = (): CardList | undefined => undefined;
-
-const selectNoWorkspaceCardsLists = (): OnyxCollection<WorkspaceCardsList> => undefined;
-
 export {
     filterCardsHiddenFromSearch,
     filterOutPersonalCards,
@@ -221,8 +217,6 @@ export {
     nonPersonalAndWorkspaceCardListSelector,
     hasDisplayableAssignedCardsSelector,
     personalAndWorkspaceCardListSelector,
-    selectNoCardList,
-    selectNoWorkspaceCardsLists,
     isTravelBillingEnabledSelector,
     selectFromMergedCardList,
     isSameMergedCardList,
