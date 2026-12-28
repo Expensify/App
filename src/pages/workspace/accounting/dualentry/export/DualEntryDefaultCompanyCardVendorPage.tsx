@@ -74,10 +74,6 @@ function DualEntryDefaultCompanyCardVendorPage({policy}: WithPolicyConnectionsPr
     );
 
     const selectDefaultVendor = (item: VendorListItem) => {
-        const isAlreadySelected = item.value === defaultCompanyCardVendorID || (!item.value && !defaultCompanyCardVendorID);
-        if (isAlreadySelected) {
-            return;
-        }
         if (policyID) {
             updateDualEntryDefaultVendor(policyID, item.value, defaultCompanyCardVendorID);
         }
