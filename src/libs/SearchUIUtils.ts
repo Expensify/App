@@ -131,7 +131,7 @@ import {startMoneyRequest} from './actions/IOU/MoneyRequest';
 import {createTransactionThreadReport} from './actions/Report';
 import {getReportActionsFromSearchSnapshot, getReportFromSearchSnapshot, setOptimisticDataForTransactionThreadPreview} from './actions/Search';
 import {convertAttendeesToArray} from './AttendeeUtils';
-import {isBillReport} from './BillUtils';
+import {isBillReport, shouldHideBillReport} from './BillUtils';
 import {getCardFeedsForDisplay} from './CardFeedUtils';
 import {formatSearchFeedLabel, getCardDescriptionForSearchTable, getFeedNameForDisplay, isPersonalCard, isTravelCardTransaction} from './CardUtils';
 import {getCategoryGLCode, getDecodedCategoryName} from './CategoryUtils';
@@ -358,6 +358,8 @@ type GetReportSectionsParams = {
     queryJSON?: SearchQueryJSON;
     onyxPersonalDetailsList?: OnyxTypes.PersonalDetailsList;
     accountIDToName?: Record<string, string>;
+    /** Defaults to false, so bills stay hidden unless the caller has the newDotBillPay beta */
+    isBillPayBetaEnabled?: boolean;
 };
 
 type GetTransactionSectionsParams = {
@@ -782,6 +784,8 @@ type GetSectionsParams = {
     reportAttributes: OnyxTypes.ReportAttributesDerivedValue['reports'] | undefined;
     /** Whether a trip search returns trip rooms, which it only does with the TravelApproval beta */
     shouldReturnTripRooms?: boolean;
+    /** Defaults to false, so bills stay hidden unless the caller has the newDotBillPay beta */
+    isBillPayBetaEnabled?: boolean;
     accountIDToName?: Record<string, string>;
 };
 
@@ -1014,6 +1018,7 @@ function getSuggestedSearchesVisibility(
             [CONST.SEARCH.SEARCH_KEYS.RECONCILIATION]: shouldShowExpensifyCardSuggestion || shouldShowReimbursementsSuggestion,
             // createTypeMenuSections adds these only next to another Accounting search, so they have no rule of their own
             [CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT]: true,
+            [CONST.SEARCH.SEARCH_KEYS.MISSING_CODING]: true,
             [CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY]: true,
             [CONST.SEARCH.SEARCH_KEYS.TOP_SPENDERS]: shouldShowTopSpendersSuggestion && !isTrackIntentWithWorkflowsDisabled,
             [CONST.SEARCH.SEARCH_KEYS.TOP_CATEGORIES]: shouldShowTopCategoriesSuggestion,
@@ -3201,6 +3206,7 @@ function getReportSections({
     onyxPersonalDetailsList,
     convertToDisplayString,
     accountIDToName,
+    isBillPayBetaEnabled = false,
 }: GetReportSectionsParams): [TransactionGroupListItemType[], number, boolean] {
     const {
         transactionKeys,
@@ -3240,6 +3246,7 @@ function getReportSections({
         if (
             isReportEntry(key) &&
             !data[key].isHiddenForBillReceiver &&
+            !shouldHideBillReport(data[key].type, isBillPayBetaEnabled) &&
             (data[key].type === CONST.REPORT.TYPE.IOU ||
                 data[key].type === CONST.REPORT.TYPE.EXPENSE ||
                 data[key].type === CONST.REPORT.TYPE.INVOICE ||
@@ -4496,6 +4503,7 @@ function getSections({
     optimisticTransactionID,
     reportAttributes,
     shouldReturnTripRooms = false,
+    isBillPayBetaEnabled = false,
     accountIDToName,
 }: GetSectionsParams): GetSectionsResult {
     if (type === CONST.SEARCH.DATA_TYPES.CHAT) {
@@ -4528,6 +4536,7 @@ function getSections({
             onyxPersonalDetailsList,
             convertToDisplayString,
             accountIDToName,
+            isBillPayBetaEnabled,
         });
     }
 
@@ -5614,6 +5623,7 @@ const SEARCH_TYPE_MENU_TAB_SENTRY_LABELS: Record<Exclude<SearchKey, SavedSearchK
     [CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CARD]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.UNAPPROVED_CARD,
     [CONST.SEARCH.SEARCH_KEYS.RECONCILIATION]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.RECONCILIATION,
     [CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.MISSING_RECEIPT,
+    [CONST.SEARCH.SEARCH_KEYS.MISSING_CODING]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.MISSING_CODING,
     [CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.OUT_OF_POLICY,
     [CONST.SEARCH.SEARCH_KEYS.TOP_SPENDERS]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.TOP_SPENDERS,
     [CONST.SEARCH.SEARCH_KEYS.TOP_CATEGORIES]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.TOP_CATEGORIES,
@@ -5652,6 +5662,7 @@ const SEARCH_TYPE_MENU_ITEM_SENTRY_LABELS: Record<Exclude<SearchKey, SavedSearch
     [CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CARD]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.UNAPPROVED_CARD,
     [CONST.SEARCH.SEARCH_KEYS.RECONCILIATION]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.RECONCILIATION,
     [CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.MISSING_RECEIPT,
+    [CONST.SEARCH.SEARCH_KEYS.MISSING_CODING]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.MISSING_CODING,
     [CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.OUT_OF_POLICY,
     [CONST.SEARCH.SEARCH_KEYS.TOP_SPENDERS]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.TOP_SPENDERS,
     [CONST.SEARCH.SEARCH_KEYS.TOP_CATEGORIES]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.TOP_CATEGORIES,
@@ -6058,6 +6069,16 @@ function createTypeMenuSections(params: TypeMenuSectionsParams): SearchTypeMenuS
                     emptyState: {
                         title: 'search.searchResults.emptyMissingReceiptResults.title',
                         subtitle: 'search.searchResults.emptyMissingReceiptResults.subtitle',
+                        shouldMatchFilterValues: true,
+                    },
+                });
+            }
+            if (suggestedSearchesVisibility[CONST.SEARCH.SEARCH_KEYS.MISSING_CODING]) {
+                accountingSection.menuItems.push({
+                    ...suggestedSearches[CONST.SEARCH.SEARCH_KEYS.MISSING_CODING],
+                    emptyState: {
+                        title: 'search.searchResults.emptyMissingCodingResults.title',
+                        subtitle: 'search.searchResults.emptyMissingCodingResults.subtitle',
                         shouldMatchFilterValues: true,
                     },
                 });

@@ -33,7 +33,6 @@ type PromiseMapValue = {
     resolve: () => void;
 };
 
-let focusedInput: InputElement = null;
 let uniqueModalId = 1;
 const focusMap = new Map<ModalId, FocusMapValue>();
 const activeModals: ModalId[] = [];
@@ -53,37 +52,12 @@ function getActiveInput(): InputElement {
 }
 
 /**
- * On web platform, if the modal is displayed by a click, the blur event is fired before the modal appears,
- * so we need to cache the focused input in the pointerdown handler, which is fired before the blur event.
- */
-function saveFocusedInput() {
-    focusedInput = getActiveInput();
-}
-
-/**
- * If a click does not display the modal, we also should clear the cached value to avoid potential issues.
- */
-function clearFocusedInput() {
-    if (!focusedInput) {
-        return;
-    }
-
-    // For the PopoverWithMeasuredContent component, Modal is only mounted after onLayout event is triggered,
-    // this event is placed within a setTimeout in react-native-web,
-    // so we can safely clear the cached value only after this event.
-    setTimeout(() => (focusedInput = null), CONST.ANIMATION_IN_TIMING);
-}
-
-/**
  * When a TextInput is unmounted, we also should release the reference here to avoid potential issues.
  *
  */
 function releaseInput(input: InputElement) {
     if (!input) {
         return;
-    }
-    if (input === focusedInput) {
-        focusedInput = null;
     }
     for (const [key, value] of focusMap.entries()) {
         if (value.input !== input) {
@@ -105,11 +79,7 @@ function getId() {
  * Save the focus state when opening the modal.
  */
 function saveFocusState(id: ModalId, isInUploadingContext = false, shouldClearFocusWithType = false) {
-    const activeInput = getActiveInput();
-
-    // For popoverWithoutOverlay, react calls autofocus before useEffect.
-    const input = focusedInput ?? activeInput;
-    focusedInput = null;
+    const input = getActiveInput();
     if (activeModals.indexOf(id) >= 0) {
         return;
     }
@@ -244,8 +214,6 @@ export default {
     blurActiveInput,
     getActiveInput,
     getId,
-    saveFocusedInput,
-    clearFocusedInput,
     releaseInput,
     saveFocusState,
     restoreFocusState,
