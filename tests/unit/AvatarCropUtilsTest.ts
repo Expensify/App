@@ -67,6 +67,42 @@ describe('AvatarCropUtils', () => {
                 }),
             ).resolves.toBe('blob:http://localhost/abc');
         });
+
+        it('releases the picked blob URL once the data URL replaces it on web', async () => {
+            // Given a picked avatar on web, whose blob URL nothing reads after it is turned into a data URL
+            mockedGetPlatform.mockReturnValue(CONST.PLATFORM.WEB);
+            mockedConvertToBase64.mockResolvedValue('data:image/png;base64,AAAA');
+            const revokeObjectURLSpy = jest.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+
+            try {
+                // When it is serialized for the crop screen
+                const dataURL = await serializeAvatarCropImage({uri: 'blob:http://localhost/abc', name: 'a.png', type: 'image/png'});
+
+                // Then the data URL is stored and the blob URL is released, so the picked file isn't kept in memory until the tab closes
+                expect(dataURL).toBe('data:image/png;base64,AAAA');
+                expect(revokeObjectURLSpy).toHaveBeenCalledWith('blob:http://localhost/abc');
+            } finally {
+                revokeObjectURLSpy.mockRestore();
+            }
+        });
+
+        it('keeps the blob URL when the base64 conversion fails on web', async () => {
+            // Given a picked avatar on web that can't be turned into a data URL
+            mockedGetPlatform.mockReturnValue(CONST.PLATFORM.WEB);
+            mockedConvertToBase64.mockRejectedValue(new Error('boom'));
+            const revokeObjectURLSpy = jest.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+
+            try {
+                // When it is serialized
+                const uri = await serializeAvatarCropImage({uri: 'blob:http://localhost/abc', name: 'a.png', type: 'image/png'});
+
+                // Then the blob URL is stored instead, so it must stay alive for the crop screen to show the image
+                expect(uri).toBe('blob:http://localhost/abc');
+                expect(revokeObjectURLSpy).not.toHaveBeenCalled();
+            } finally {
+                revokeObjectURLSpy.mockRestore();
+            }
+        });
     });
 
     describe('buildAvatarCropResult', () => {

@@ -150,6 +150,17 @@ function isCategoryVisibleToMember(policyCategory: PolicyCategory | undefined, a
 }
 
 /**
+ * The categories among `categoryNames` whose member visibility can be changed. The server rejects a change on a disabled
+ * category. A pending enabled change means unchecking every member just disabled it, so it still counts while that saves.
+ */
+function getCategoryNamesWithEditableVisibility(policyCategories: PolicyCategories | undefined, categoryNames: string[]): string[] {
+    return categoryNames.filter((name) => {
+        const category = policyCategories?.[name];
+        return !!category && (category.enabled || !!category.pendingFields?.enabled);
+    });
+}
+
+/**
  * A workspace default category, such as the distance or per diem one, only applies to members who can use it, so this
  * returns an empty category for a member it's hidden from. The default is kept while the category isn't loaded, since
  * its visibility isn't known yet.
@@ -403,6 +414,7 @@ export {
     getDisabledCategoryKey,
     canCreateCategoryFromSearch,
     isCategoryVisibleToMember,
+    getCategoryNamesWithEditableVisibility,
     getMemberDefaultCategory,
 };
 export type {CategoryVisibleToPatches};
