@@ -9,6 +9,7 @@ import {getObjectKeys} from '@libs/ObjectUtils';
 import {getAllReportErrors} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
+import IntlStore from '@src/languages/IntlStore';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Policy, Report, ReportAction, ReportActions, Transaction} from '@src/types/onyx';
 import type {ReportCollectionDataSet} from '@src/types/onyx/Report';
@@ -24,6 +25,7 @@ import createRandomReportAction from '../utils/collections/reportActions';
 import {createRandomReport} from '../utils/collections/reports';
 import createRandomTransaction from '../utils/collections/transaction';
 import createMock from '../utils/createMock';
+import {translateLocal} from '../utils/TestHelper';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 const MOCK_REPORT: Report = {
@@ -906,6 +908,32 @@ describe('DebugUtils', () => {
             );
         });
     });
+    describe('getValidationErrorMessage', () => {
+        beforeAll(() => IntlStore.load(CONST.LOCALES.EN));
+
+        it.each([
+            ['a missing required property', () => DebugUtils.validateTransactionViolationJSON('{}'), 'Missing type'],
+            [
+                'a property of the wrong kind',
+                () => DebugUtils.validateReportActionJSON(DebugUtils.onyxDataToString({...MOCK_REPORT_ACTION, isLoading: 2})),
+                'Invalid property: isLoading - Expected: true | false | undefined',
+            ],
+        ])('shows the translated text for %s in the JSON of a Create page', (_, validate, expectedMessage) => {
+            // Given the error a Create page JSON validator throws, which names the property in its cause
+            let error: unknown;
+            try {
+                validate();
+            } catch (e) {
+                error = e;
+            }
+
+            // When it is turned into the message shown under the JSON
+            const message = DebugUtils.getValidationErrorMessage(error, translateLocal);
+
+            // Then the property and the expected type are filled into the translated text, not shown as a translation key
+            expect(message).toBe(expectedMessage);
+        });
+    });
     describe('getReasonForShowingRowInLHN', () => {
         const baseReport: Report = {
             reportID: '1',
@@ -924,6 +952,7 @@ describe('DebugUtils', () => {
         });
         it('returns null when report is not defined', () => {
             const reason = DebugUtils.getReasonForShowingRowInLHN({
+                currentUserAccountID: CONST.DEFAULT_NUMBER_ID,
                 report: undefined,
                 chatReport: chatReportR14932,
                 doesReportHaveViolations: false,
@@ -940,6 +969,7 @@ describe('DebugUtils', () => {
         it('returns correct reason when report has a valid draft comment', async () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_DRAFT_COMMENT}1`, 'Hello world!');
             const reason = DebugUtils.getReasonForShowingRowInLHN({
+                currentUserAccountID: CONST.DEFAULT_NUMBER_ID,
                 report: baseReport,
                 chatReport: chatReportR14932,
                 doesReportHaveViolations: false,
@@ -955,6 +985,7 @@ describe('DebugUtils', () => {
         });
         it('returns correct reason when report has GBR', () => {
             const reason = DebugUtils.getReasonForShowingRowInLHN({
+                currentUserAccountID: CONST.DEFAULT_NUMBER_ID,
                 report: {
                     ...baseReport,
                     lastMentionedTime: '2024-08-10 18:70:44.171',
@@ -974,6 +1005,7 @@ describe('DebugUtils', () => {
         });
         it('returns correct reason when report is pinned', () => {
             const reason = DebugUtils.getReasonForShowingRowInLHN({
+                currentUserAccountID: CONST.DEFAULT_NUMBER_ID,
                 report: {
                     ...baseReport,
                     isPinned: true,
@@ -992,6 +1024,7 @@ describe('DebugUtils', () => {
         });
         it('returns correct reason when report has add workspace room errors', () => {
             const reason = DebugUtils.getReasonForShowingRowInLHN({
+                currentUserAccountID: CONST.DEFAULT_NUMBER_ID,
                 report: {
                     ...baseReport,
                     errorFields: {
@@ -1017,6 +1050,7 @@ describe('DebugUtils', () => {
                 accountID: 1234,
             });
             const reason = DebugUtils.getReasonForShowingRowInLHN({
+                currentUserAccountID: 1234,
                 report: {
                     ...baseReport,
                     participants: {
@@ -1049,6 +1083,7 @@ describe('DebugUtils', () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${baseReport.reportID}`, reportNameValuePairs);
             const {result: isReportArchived} = renderHook(() => useReportIsArchived(baseReport?.reportID));
             const reason = DebugUtils.getReasonForShowingRowInLHN({
+                currentUserAccountID: CONST.DEFAULT_NUMBER_ID,
                 report: {
                     ...baseReport,
                 },
@@ -1067,6 +1102,7 @@ describe('DebugUtils', () => {
         });
         it('returns correct reason when report is self DM', () => {
             const reason = DebugUtils.getReasonForShowingRowInLHN({
+                currentUserAccountID: CONST.DEFAULT_NUMBER_ID,
                 report: {
                     ...baseReport,
                     chatType: CONST.REPORT.CHAT_TYPE.SELF_DM,
@@ -1085,6 +1121,7 @@ describe('DebugUtils', () => {
         });
         it('returns correct reason when report is temporarily focused', () => {
             const reason = DebugUtils.getReasonForShowingRowInLHN({
+                currentUserAccountID: CONST.DEFAULT_NUMBER_ID,
                 report: baseReport,
                 chatReport: chatReportR14932,
                 doesReportHaveViolations: false,
@@ -1148,6 +1185,7 @@ describe('DebugUtils', () => {
                 },
             });
             const reason = DebugUtils.getReasonForShowingRowInLHN({
+                currentUserAccountID: 12345,
                 report: MOCK_TRANSACTION_REPORT,
                 chatReport: chatReportR14932,
                 hasRBR: true,
@@ -1212,6 +1250,7 @@ describe('DebugUtils', () => {
                 },
             });
             const reason = DebugUtils.getReasonForShowingRowInLHN({
+                currentUserAccountID: 12345,
                 report: MOCK_EXPENSE_REPORT,
                 chatReport: chatReportR14932,
                 hasRBR: true,
@@ -1228,6 +1267,7 @@ describe('DebugUtils', () => {
         });
         it('returns correct reason when report has errors', () => {
             const reason = DebugUtils.getReasonForShowingRowInLHN({
+                currentUserAccountID: CONST.DEFAULT_NUMBER_ID,
                 report: baseReport,
                 chatReport: chatReportR14932,
                 hasRBR: true,

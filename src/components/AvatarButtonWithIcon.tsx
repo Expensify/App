@@ -8,6 +8,7 @@ import variables from '@styles/variables';
 import CONST from '@src/CONST';
 import type * as OnyxCommon from '@src/types/onyx/OnyxCommon';
 import type IconAsset from '@src/types/utils/IconAsset';
+import type {WebElement} from '@src/types/utils/PlatformTypes';
 import type {WithRequiredSentryLabel} from '@src/types/utils/SentryLabel';
 
 import type {ComponentRef, RefObject} from 'react';
@@ -30,7 +31,7 @@ type AvatarButtonWithIconProps = WithRequiredSentryLabel & {
     avatarStyle?: StyleProp<ViewStyle & ImageStyle>;
 
     onPress: () => void;
-    anchorRef?: RefObject<ComponentRef<typeof View> | HTMLDivElement | null>;
+    anchorRef?: RefObject<ComponentRef<typeof View> | WebElement<HTMLDivElement> | null>;
     avatar: React.ReactNode;
 
     /** Size of the displayed avatar. Keeps the button footprint even when `avatar` is empty. */

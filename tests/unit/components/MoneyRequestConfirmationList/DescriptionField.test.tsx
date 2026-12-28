@@ -1,9 +1,11 @@
-import {render, screen, waitFor} from '@testing-library/react-native';
+import {fireEvent, render, screen, waitFor} from '@testing-library/react-native';
 
 import HTMLEngineProvider from '@components/HTMLEngineProvider';
+import type {OnActiveFieldChange} from '@components/MoneyRequestConfirmationFields/context';
 import ConfirmationFieldsProvider from '@components/MoneyRequestConfirmationFields/Provider';
 import DescriptionField from '@components/MoneyRequestConfirmationList/sections/DescriptionField';
 import ExpenseFormLayoutContext, {dropdownRowsExpenseFormLayout} from '@components/MoneyRequestConfirmationList/sections/ExpenseFormLayoutContext';
+import isTextInputRef from '@components/TextInput/BaseTextInput/isTextInputRef';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -138,5 +140,35 @@ describe('DescriptionField', () => {
 
         // Then the prompt keeps it from taking the focus iOS restores after a cancelled back swipe, a confirmed expense can't change, and normal entry stays editable
         expect(descriptionInput).toHaveProp('readOnly', isReadOnly);
+    });
+});
+
+describe('DescriptionField active field', () => {
+    it('reports the description input when the user focuses it, so cancelling the discard prompt can put the cursor back there', () => {
+        // Given the editable description input of a new expense
+        const onActiveFieldChange = jest.fn<void, Parameters<OnActiveFieldChange>>();
+        render(
+            <HTMLEngineProvider>
+                <ConfirmationFieldsProvider
+                    transactionID={TRANSACTION_ID}
+                    reportID={REPORT_ID}
+                    action={CONST.IOU.ACTION.CREATE}
+                    iouType={CONST.IOU.TYPE.SUBMIT}
+                    onActiveFieldChange={onActiveFieldChange}
+                >
+                    <DescriptionField
+                        isDescriptionRequired={false}
+                        policy={undefined}
+                    />
+                </ConfirmationFieldsProvider>
+            </HTMLEngineProvider>,
+        );
+
+        // When the user focuses it
+        fireEvent(screen.getByLabelText('common.description'), 'focus');
+
+        // Then the screen gets the ref of the mounted input
+        expect(onActiveFieldChange).toHaveBeenCalledTimes(1);
+        expect(isTextInputRef(onActiveFieldChange.mock.lastCall?.at(0)?.current ?? null)).toBe(true);
     });
 });

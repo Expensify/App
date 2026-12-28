@@ -27,6 +27,7 @@ import {getApproverTitles, getNonMemberApproverError} from '@libs/WorkflowUtils'
 import {callIfAuthenticated} from '@userActions/Session';
 
 import CONST from '@src/CONST';
+import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type {ApprovalWorkflowOnyx, Policy} from '@src/types/onyx';
@@ -63,6 +64,13 @@ function ApprovalWorkflowEditor({approvalWorkflow, removeApprovalWorkflow, polic
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
     const approverCount = approvalWorkflow.approvers.length;
     const currency = policy?.outputCurrency ?? CONST.CURRENCY.USD;
+    const isNewMemberWorkflow = !!approvalWorkflow.memberWorkflow?.isConfirmed && !approvalWorkflow.memberWorkflow.destination;
+    let memberDescriptionKey: TranslationPaths = 'workflowsEditApprovalsPage.memberChangeDescription';
+    if (isNewMemberWorkflow) {
+        memberDescriptionKey = 'workflowsEditApprovalsPage.memberNewWorkflowDescription';
+    } else if (approvalWorkflow.memberWorkflow?.isConfirmed) {
+        memberDescriptionKey = 'workflowsEditApprovalsPage.memberJoinWorkflowDescription';
+    }
 
     const approverDescriptions = getApproverTitles({
         approvers: approvalWorkflow.approvers,
@@ -100,9 +108,10 @@ function ApprovalWorkflowEditor({approvalWorkflow, removeApprovalWorkflow, polic
         return previousMember?.pendingFields?.forwardsTo;
     };
 
-    const sortedMembers = approvalWorkflow.isDefault ? [] : sortAlphabetically(approvalWorkflow.members, 'displayName', localeCompare);
+    const shouldShowEveryone = approvalWorkflow.isDefault && (!approvalWorkflow.memberWorkflow || approvalWorkflow.memberWorkflow.isConfirmed);
+    const sortedMembers = shouldShowEveryone ? [] : sortAlphabetically(approvalWorkflow.members, 'displayName', localeCompare);
 
-    const members = approvalWorkflow.isDefault
+    const members = shouldShowEveryone
         ? translate('workspace.common.everyone')
         : sortedMembers.map((m) => (Str.isSMSLogin(m.displayName) ? formatPhoneNumber(m.displayName) : m.displayName)).join(', ');
 
@@ -191,22 +200,24 @@ function ApprovalWorkflowEditor({approvalWorkflow, removeApprovalWorkflow, polic
             addBottomSafeAreaPadding
         >
             <View style={[styles.mh5]}>
-                {approvalWorkflow.action === CONST.APPROVAL_WORKFLOW.ACTION.CREATE && (
-                    <Text style={[styles.textHeadlineH1, styles.mv3]}>{translate('workflowsCreateApprovalsPage.header')}</Text>
+                {(isNewMemberWorkflow || approvalWorkflow.action === CONST.APPROVAL_WORKFLOW.ACTION.CREATE) && (
+                    <Text style={[styles.textHeadlineH1, styles.mv3]}>
+                        {translate(isNewMemberWorkflow ? 'workflowsEditApprovalsPage.memberNewWorkflowHeader' : 'workflowsCreateApprovalsPage.header')}
+                    </Text>
                 )}
 
                 <MenuItemSectionRoot
                     accessibilityLabel={[members || translate('workflowsExpensesFromPage.title'), approvalWorkflow?.errors?.members ? translate(approvalWorkflow.errors.members) : undefined]
                         .filter(Boolean)
                         .join('. ')}
-                    onPress={!approvalWorkflow.isDefault ? callIfAuthenticated(handleExpensesFromPress, session) : undefined}
+                    onPress={!approvalWorkflow.isDefault && !approvalWorkflow.memberWorkflow ? callIfAuthenticated(handleExpensesFromPress, session) : undefined}
                     sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVAL_EDITOR_MEMBERS}
                 >
                     <MenuItem.Row>
                         <MenuItemField.Content name={translate('workflowsExpensesFromPage.title')}>
-                            {approvalWorkflow.isDefault ? <MenuItem.FieldValue numberOfLines={4}>{members}</MenuItem.FieldValue> : <UserPills users={memberPills} />}
+                            {shouldShowEveryone ? <MenuItem.FieldValue numberOfLines={4}>{members}</MenuItem.FieldValue> : <UserPills users={memberPills} />}
                         </MenuItemField.Content>
-                        {!approvalWorkflow.isDefault && (
+                        {!approvalWorkflow.isDefault && !approvalWorkflow.memberWorkflow && (
                             <MenuItem.Trailing>
                                 <MenuItem.Chevron />
                             </MenuItem.Trailing>
@@ -221,6 +232,16 @@ function ApprovalWorkflowEditor({approvalWorkflow, removeApprovalWorkflow, polic
                         />
                     )}
                 </MenuItemSectionRoot>
+
+                {!!approvalWorkflow.memberWorkflow && (
+                    <Text style={[styles.textSupporting, styles.mb3]}>
+                        {translate(memberDescriptionKey, {
+                            member: Str.isSMSLogin(approvalWorkflow.memberWorkflow.member.displayName)
+                                ? formatPhoneNumber(approvalWorkflow.memberWorkflow.member.displayName)
+                                : approvalWorkflow.memberWorkflow.member.displayName,
+                        })}
+                    </Text>
+                )}
 
                 {approvalWorkflow.approvers.map((approver, approverIndex) => {
                     const errorText = approverErrorMessage(approver, approverIndex);

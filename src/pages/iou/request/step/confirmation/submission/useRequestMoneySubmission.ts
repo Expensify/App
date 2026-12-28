@@ -39,7 +39,6 @@ import type DeepValueOf from '@src/types/utils/DeepValueOf';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
-import {delegateEmailSelector} from '@selectors/Account';
 import {hasSeenTourSelector} from '@selectors/Onboarding';
 
 import type {CreateTransactionParams, SubmissionHandle} from './types';
@@ -130,7 +129,6 @@ function useRequestMoneySubmission({
     const [conciergeChat] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
 
     const {policyRecentlyUsedCategories, policyRecentlyUsedTags, policyRecentlyUsedCurrencies} = useSubmissionRecentlyUsedData(policy?.id);
-    const [delegateEmail] = useOnyx(ONYXKEYS.ACCOUNT, {selector: delegateEmailSelector});
 
     const isIouReport = isMoneyRequestReportReportUtils(report);
     const policyTagsForRequestMoney = useMoneyRequestPolicyTags({
@@ -216,7 +214,7 @@ function useRequestMoneySubmission({
                     currentUserPersonalDetails.accountID,
                     hasOutstandingChildTask,
                     parentReportAction,
-                    delegateEmail,
+                    delegateAccountID,
                     false,
                 );
             }

@@ -1,20 +1,24 @@
+import DisplaySettingsChangedIndicator from '@components/DisplaySettingsChangedIndicator';
 import Icon from '@components/Icon';
 import {PressableWithFeedback} from '@components/Pressable';
 import {ListFilterHeightContextProvider} from '@components/Search/FilterComponents/ListFilterHeightContext';
 import DropdownButton from '@components/Search/FilterDropdowns/DropdownButton';
 import FilterPopupButton from '@components/Search/FilterDropdowns/FilterPopupButton';
 import type {PopoverComponentProps} from '@components/Search/FilterDropdowns/FilterPopupButton';
+import getSearchHeaderIconSize from '@components/Search/SearchPageHeader/getSearchHeaderIconSize';
 import {useTableContext} from '@components/Table/TableContext';
 import type {TableColumn} from '@components/Table/types';
 
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
+import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import CONST from '@src/CONST';
 
 import React from 'react';
+import {View} from 'react-native';
 
 import TableDisplaySettingsPopoverComponent from './TableDisplaySettingsPopoverComponent';
 
@@ -46,7 +50,9 @@ export default function TableDisplaySettingsTrigger() {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const icons = useMemoizedLazyExpensifyIcons(['Eye']);
-    const {columns, shouldUseNarrowTableLayout} = useTableContext();
+    const {shouldUseNarrowLayout: shouldUseNarrowFilterBarLayout, isMediumScreenWidth} = useResponsiveLayout();
+    const {columns, shouldUseNarrowTableLayout, isSortingChanged} = useTableContext();
+    const changedSettingsCount = isSortingChanged ? 1 : 0;
 
     if (!shouldShowTableDisplaySettingsTrigger({columns})) {
         return null;
@@ -60,18 +66,21 @@ export default function TableDisplaySettingsTrigger() {
                 renderButton={({ref, onPress}) => (
                     <PressableWithFeedback
                         ref={ref}
-                        accessibilityLabel={translate('search.display.label')}
+                        accessibilityLabel={translate('search.display.labelWithCount', {count: changedSettingsCount})}
                         role={CONST.ROLE.BUTTON}
                         sentryLabel={CONST.SENTRY_LABEL.TABLE.SETTINGS}
                         hoverStyle={styles.buttonHoveredBG}
-                        style={[styles.justifyContentCenter, styles.alignItemsCenter, styles.componentSizeNormal, styles.borderRadiusCircle]}
+                        style={styles.searchActionsBar(shouldUseNarrowFilterBarLayout)}
                         onPress={onPress}
                     >
-                        <Icon
-                            size={CONST.ICON_SIZE.SMALL}
-                            src={icons.Eye}
-                            fill={theme.icon}
-                        />
+                        <View>
+                            <Icon
+                                size={getSearchHeaderIconSize(isMediumScreenWidth, shouldUseNarrowFilterBarLayout)}
+                                src={icons.Eye}
+                                fill={theme.icon}
+                            />
+                            {changedSettingsCount > 0 && <DisplaySettingsChangedIndicator isCompact={!shouldUseNarrowFilterBarLayout} />}
+                        </View>
                     </PressableWithFeedback>
                 )}
             />
@@ -80,10 +89,9 @@ export default function TableDisplaySettingsTrigger() {
 
     return (
         <DropdownButton
-            label={translate('search.display.label')}
+            label={translate('search.display.labelWithCount', {count: changedSettingsCount})}
             sentryLabel={CONST.SENTRY_LABEL.TABLE.SETTINGS}
             value={null}
-            wrapperStyle={styles.mt0Half}
             PopoverComponent={renderTableDisplaySettingsPopover}
             popoverAnchorAlignment={DISPLAY_POPOVER_ANCHOR_ALIGNMENT}
         />

@@ -17,6 +17,7 @@ import {isSafari} from '@libs/Browser';
 import {canUseTouchScreen as canUseTouchScreenLib} from '@libs/DeviceCapabilities';
 
 import CONST from '@src/CONST';
+import type {WebElement, WebWheelEvent} from '@src/types/utils/PlatformTypes';
 
 import type {MutedChangeEventPayload, PlayingChangeEventPayload, StatusChangeEventPayload, VideoPlayer} from 'expo-video';
 import type {ComponentRef} from 'react';
@@ -145,9 +146,9 @@ function BaseVideoPlayer(props: BaseVideoPlayerProps) {
     }, [isLoading, isVideoOffline, isOffline]);
 
     const videoViewRef = useRef<VideoView | null>(null);
-    const videoPlayerElementParentRef = useRef<ComponentRef<typeof View> | HTMLDivElement | null>(null);
+    const videoPlayerElementParentRef = useRef<ComponentRef<typeof View> | WebElement<HTMLDivElement> | null>(null);
     const videoPlayerElementRef = useRef<ComponentRef<typeof View> | HTMLVideoElement | null>(null);
-    const sharedVideoPlayerParentRef = useRef<ComponentRef<typeof View> | HTMLDivElement | null>(null);
+    const sharedVideoPlayerParentRef = useRef<ComponentRef<typeof View> | WebElement<HTMLDivElement> | null>(null);
     const isReadyForDisplayRef = useRef(false);
     const savedCurrentTimeRef = useRef(0);
     const shouldUseSharedVideoElementRef = useRef(shouldUseSharedVideoElement);
@@ -272,7 +273,7 @@ function BaseVideoPlayer(props: BaseVideoPlayerProps) {
         debouncedHideControl();
     }, [canUseTouchScreen, controlStatusState, debouncedHideControl, isPlaying, isPopoverVisible]);
 
-    const stopWheelPropagation = useCallback((ev: WheelEvent) => ev.stopPropagation(), []);
+    const stopWheelPropagation = useCallback((ev: WebWheelEvent) => ev.stopPropagation(), []);
 
     const toggleControl = useCallback(() => {
         if (controlStatusState === CONST.VIDEO_PLAYER.CONTROLS_STATUS.SHOW) {

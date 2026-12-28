@@ -2,7 +2,7 @@ import {
     exitOnboardingAfterAccountMerge,
     navigateAfterOnboarding,
     navigateAfterOnboardingWithMicrotaskQueue,
-    navigateToSubmitWorkspaceAfterOnboardingWithMicrotaskQueue,
+    navigateToConciergeAfterSubmitOnboardingWithMicrotaskQueue,
     setDeepLinkToOpenAfterOnboarding,
 } from '@libs/navigateAfterOnboarding';
 import dismissOnboardingModalBeforeExit from '@libs/Navigation/helpers/OnboardingNavigationUtils';
@@ -65,7 +65,6 @@ jest.mock('@libs/ReportUtils', () => ({
     parseReportRouteParams: jest.fn(() => ({})),
     isConciergeChatReport: jest.requireActual<typeof ReportUtils>('@libs/ReportUtils').isConciergeChatReport,
     isArchivedReport: jest.requireActual<typeof ReportUtils>('@libs/ReportUtils').isArchivedReport,
-    isThread: jest.requireActual<typeof ReportUtils>('@libs/ReportUtils').isThread,
     getAllPolicyReports: jest.requireActual<typeof ReportUtils>('@libs/ReportUtils').getAllPolicyReports,
     isValidReport: jest.requireActual<typeof ReportUtils>('@libs/ReportUtils').isValidReport,
     generateReportAttributes: jest.requireActual<typeof ReportUtils>('@libs/ReportUtils').generateReportAttributes,
@@ -497,10 +496,10 @@ describe('navigateAfterOnboarding', () => {
             deferPendingNativeShareUntilOnboardingExit();
 
             // When that exit runs
-            exitOnboarding(() => navigateToSubmitWorkspaceAfterOnboardingWithMicrotaskQueue(undefined));
+            exitOnboarding(() => navigateToConciergeAfterSubmitOnboardingWithMicrotaskQueue(undefined));
 
             // Then the share flow is pushed after the landing navigation
-            expect(navigate).toHaveBeenNthCalledWith(1, ROUTES.HOME);
+            expect(navigate).toHaveBeenNthCalledWith(1, ROUTES.CONCIERGE);
             expect(navigate).toHaveBeenNthCalledWith(2, ROUTES.SHARE_ROOT, {waitForTransition: true});
         });
 

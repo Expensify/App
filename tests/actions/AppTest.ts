@@ -342,18 +342,6 @@ describe('actions/App', () => {
         expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_HAS_FRESH_APP_DATA)).toBe(true);
     });
 
-    test('marks app data as received when another tab processes the refresh', async () => {
-        // Given this tab has not received app data yet
-        expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_HAS_FRESH_APP_DATA)).toBeFalsy();
-
-        // When the leader tab's OpenApp or ReconnectApp succeeds and the synced refresh ID changes here
-        await Onyx.merge(ONYXKEYS.APP_DATA_REFRESH_ID, 'refreshedByLeaderTab');
-        await waitForBatchedUpdates();
-
-        // Then this tab knows fresh app data has arrived, even though it never received the response itself
-        expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_HAS_FRESH_APP_DATA)).toBe(true);
-    });
-
     test('does not mark app data as received after GetMissingOnyxMessages', async () => {
         // Given this page load is still waiting for its OpenApp or ReconnectApp
         expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_HAS_FRESH_APP_DATA)).toBeFalsy();
@@ -363,19 +351,6 @@ describe('actions/App', () => {
         await waitForBatchedUpdates();
 
         // Then the flag stays false, because a partial sync does not refresh the cached onboarding status
-        expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_HAS_FRESH_APP_DATA)).toBeFalsy();
-    });
-
-    test('does not mark app data as received when Onyx is cleared on sign-out', async () => {
-        // Given a refresh ID from an earlier load
-        await Onyx.merge(ONYXKEYS.APP_DATA_REFRESH_ID, 'earlierLoad');
-        await waitForBatchedUpdates();
-
-        // When the user signs out and Onyx is cleared
-        await Onyx.clear();
-        await waitForBatchedUpdates();
-
-        // Then the next account does not start with the flag already set
         expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_HAS_FRESH_APP_DATA)).toBeFalsy();
     });
 

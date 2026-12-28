@@ -18,7 +18,7 @@ import type {ImageProps as ExpoImageProps} from 'expo-image';
 import React from 'react';
 
 // Jest resolves the bare module name to the .native file, so the web file is loaded by its full name
-const BaseImageWeb = jest.requireActual<{default: typeof BaseImageNative}>('@components/Image/BaseImage.tsx').default;
+const BaseImageWeb = jest.requireActual<{default: typeof BaseImageNative}>('@components/Image/BaseImage.web.tsx').default;
 
 const mockExpoImage = jest.fn<null, [props: ExpoImageProps]>(() => null);
 

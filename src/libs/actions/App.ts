@@ -96,25 +96,6 @@ Onyx.connectWithoutView({
     },
 });
 
-// Only the leader tab processes OpenApp and ReconnectApp, and RAM-only keys do not sync across tabs, so every tab sets its own flag when
-// the synced refresh ID changes after it loaded. It never renders, so Onyx.connectWithoutView is appropriate.
-let hasReadInitialAppDataRefreshID = false;
-let initialAppDataRefreshID: string | undefined;
-Onyx.connectWithoutView({
-    key: ONYXKEYS.APP_DATA_REFRESH_ID,
-    callback: (refreshID) => {
-        if (!hasReadInitialAppDataRefreshID) {
-            hasReadInitialAppDataRefreshID = true;
-            initialAppDataRefreshID = refreshID;
-            return;
-        }
-        if (!refreshID || refreshID === initialAppDataRefreshID) {
-            return;
-        }
-        Onyx.merge(ONYXKEYS.RAM_ONLY_HAS_FRESH_APP_DATA, true);
-    },
-});
-
 // allReports and allPolicies are used in the "ForOpenOrReconnect" functions and are not directly associated with the View,
 // so retrieving them using Onyx.connectWithoutView is correct.
 let allReports: OnyxCollection<OnyxTypes.Report>;
@@ -177,8 +158,8 @@ const KEYS_TO_PRESERVE: OnyxKey[] = [
     ONYXKEYS.STASHED_CREDENTIALS,
     ONYXKEYS.NVP_LAST_DISMISSED_MARKETING_WINDOW,
     // Signing out must not erase the record of when we prompted for an app review. nvp_appReview is
-    // server-owned and its lastPrompt is not refreshed on every response, so if this record went away
-    // the next sign-in would re-show the prompt the user already answered - every time, forever.
+    // server-owned and its lastPrompt is only saved once the server accepts an answer, so if this record
+    // went away before then, the next sign-in would re-show the prompt the user already answered.
     // The record carries the accountID it belongs to, so a different user signing in here ignores it.
     ONYXKEYS.APP_REVIEW_LAST_PROMPT,
     // Clear cache and restart doesn't end the session, so a new user must not see the trial reminder after it
@@ -480,6 +461,7 @@ function openApp(
             // The imported state stands in for the OpenApp response, so onboarding can be decided from it
             [ONYXKEYS.LAST_OPEN_APP_SUCCESS_ID]: rand64(),
             [ONYXKEYS.APP_DATA_REFRESH_ID]: appDataRefreshID,
+            [ONYXKEYS.RAM_ONLY_HAS_FRESH_APP_DATA]: true,
         });
         return Promise.resolve();
     }

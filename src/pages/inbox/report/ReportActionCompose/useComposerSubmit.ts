@@ -24,6 +24,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
 import {useRoute} from '@react-navigation/native';
+import Onyx from 'react-native-onyx';
 
 import {useComposerActions, useComposerEditActions, useComposerEditState, useComposerMeta, useComposerSendState} from './ComposerContext';
 import useComposerReportData from './useComposerReportData';
@@ -35,9 +36,6 @@ function useComposerSubmit(reportID: string) {
     const sidePanelContext = useSidePanelContext(reportID);
     const {openSidePanel} = useSidePanelActions();
     const route = useRoute();
-    const [quickAction] = useOnyx(ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE);
-    const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
-    const [isComposerFullSize = false] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_IS_COMPOSER_FULL_SIZE}${reportID}`);
     const delegateAccountID = useDelegateAccountID();
 
     const {composerRef, attachmentFileRef, textRef} = useComposerMeta();
@@ -59,7 +57,7 @@ function useComposerSubmit(reportID: string) {
     /**
      * Add or edit a comment in the composer
      */
-    const validateAndSubmitDraft = (draftMessage: string) => {
+    const validateAndSubmitDraft = async (draftMessage: string) => {
         const draftMessageTrimmed = draftMessage.trim();
 
         const isSubmittingEdit = isEditingInComposer || didResetComposerHeightWhileEditing;
@@ -71,6 +69,8 @@ function useComposerSubmit(reportID: string) {
         if (!draftMessageTrimmed && !attachmentFileRef.current) {
             return;
         }
+
+        const [quickAction, conciergeReportID] = await Onyx.multiGet([ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE, ONYXKEYS.CONCIERGE_REPORT_ID]);
 
         // A new user message supersedes any Concierge processing indicator from a prior turn (e.g. a persisted
         // "...is working on your chat" while a human is handling it). Clear it optimistically so it disappears
@@ -148,11 +148,12 @@ function useComposerSubmit(reportID: string) {
         });
     };
 
-    const submitDraftAndClearComposer = () => {
+    const submitDraftAndClearComposer = async () => {
         if (isSendDisabled || debouncedCommentMaxLengthValidation?.flush() === false) {
             return;
         }
 
+        const isComposerFullSize = await Onyx.get(`${ONYXKEYS.COLLECTION.REPORT_IS_COMPOSER_FULL_SIZE}${reportID}`);
         if (isComposerFullSize) {
             setIsComposerFullSize(reportID, false);
         }
