@@ -376,8 +376,10 @@ function useDeleteTransactions({report, reportActions, policy}: UseDeleteTransac
             });
         }
 
-        // The job can't record who acted for the owner, so a copilot's deletes go one by one
+        // The job can't record who acted for the owner, and only the deletes of one expense can wait for a write barrier
         const canQueueBulkDelete = !getIsOffline() && !delegateAccountID && !writeBarrier;
+
+        // The backend leaves splits out of a bulk delete, because deleting one can change the expense it was split from
         const bulkDeleteTransactions = canQueueBulkDelete ? nonSplitTransactions.filter(({transaction}) => !!transaction && !transaction.comment?.originalTransactionID) : [];
         const bulkDeleteTransactionIDs = new Set(bulkDeleteTransactions.length > 1 ? bulkDeleteTransactions.map(({transactionID}) => transactionID) : []);
         if (bulkDeleteTransactionIDs.size > 0) {
