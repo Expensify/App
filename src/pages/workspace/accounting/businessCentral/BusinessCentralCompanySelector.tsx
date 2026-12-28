@@ -4,6 +4,7 @@ import SelectionScreen from '@components/SelectionScreen';
 import type {SelectorType} from '@components/SelectionScreen';
 import Text from '@components/Text';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useSelectionListSearch from '@hooks/useSelectionListSearch';
@@ -51,7 +52,7 @@ function BusinessCentralCompanySelector({policy}: WithPolicyConnectionsProps) {
 
     const updateCompany = ({keyForList, value}: SelectorType) => {
         if (!keyForList || keyForList === currentCompanyID) {
-            return;
+            return false;
         }
 
         updateBusinessCentralCompany(policyID, value, currentCompanyID);
@@ -75,16 +76,19 @@ function BusinessCentralCompanySelector({policy}: WithPolicyConnectionsProps) {
         </View>
     );
 
+    const draft = useAccountingSelectionDraft(filteredData, updateCompany, data);
+
     return (
         <SelectionScreen
             policyID={policyID}
             accessVariants={[CONST.POLICY.ACCESS_VARIANTS.ADMIN, CONST.POLICY.ACCESS_VARIANTS.CONTROL]}
             featureName={CONST.POLICY.MORE_FEATURES.ARE_CONNECTIONS_ENABLED}
             displayName="BusinessCentralCompanySelector"
-            data={filteredData}
+            data={draft.data}
             textInputOptions={textInputOptions}
             connectionName={CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL}
-            onSelectRow={updateCompany}
+            onSelectRow={draft.selectRow}
+            confirmButtonOptions={draft.confirmButtonOptions}
             initiallyFocusedOptionKey={businessCentralConfig?.companyID}
             headerContent={listHeaderComponent}
             onBackButtonPress={() => Navigation.goBack()}
