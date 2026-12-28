@@ -31,6 +31,7 @@ import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {getTotalAmountForIOUReportPreviewButton} from '@libs/MoneyRequestReportUtils';
 import {getIsOffline} from '@libs/NetworkState';
 import {isTrackOnboardingChoice} from '@libs/OnboardingUtils';
+import {selectPartiallySetupBankAccount} from '@libs/PaymentUtils';
 import {canIOUBePaid as canIOUBePaidAction, hasHeldExpensesFromTransactions as hasHeldExpensesReportUtils, hasUpdatedTotal, isInvoiceReport as isInvoiceReportUtil} from '@libs/ReportUtils';
 
 import {payInvoice} from '@userActions/IOU/PayMoneyRequest';
@@ -151,6 +152,11 @@ function SettlementPayPrimaryAction({reportID, chatReportID, isDisabled}: PayPri
             showDelegateNoAccessModal();
             return;
         }
+
+        if (type === CONST.IOU.PAYMENT_TYPE.VBBA && selectPartiallySetupBankAccount({accountData: methodID ? bankAccountList?.[methodID]?.accountData : undefined, methodID, policy})) {
+            return;
+        }
+
         if (isAnyTransactionOnHold) {
             openHoldMenu({
                 requestType: CONST.IOU.REPORT_ACTION_TYPE.PAY,

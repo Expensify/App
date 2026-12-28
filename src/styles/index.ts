@@ -3317,12 +3317,6 @@ const staticStyles = (theme: ThemeColors) =>
 
         modalAnimatedContainer: {width: '100%'},
 
-        modalContainerBox: {
-            zIndex: 2,
-            opacity: 1,
-            backgroundColor: 'transparent',
-        },
-
         modalBackdrop: {
             position: 'absolute',
             top: 0,
@@ -5898,11 +5892,6 @@ const staticStyles = (theme: ThemeColors) =>
             backgroundColor: theme.appBG,
         },
 
-        draggableTopBar: {
-            height: 30,
-            width: '100%',
-        },
-
         menuItemError: {
             marginTop: 4,
             marginBottom: 0,
@@ -7240,7 +7229,7 @@ const staticStyles = (theme: ThemeColors) =>
             height: 180,
         },
         paymentMethodErrorRow: {
-            paddingHorizontal: variables.iconSizeMenuItem + variables.iconSizeNormal / 2,
+            paddingHorizontal: variables.iconSizeMenuItem,
         },
         transactionReceiptButton: {
             minWidth: variables.transactionReceiptButtonWidth,
