@@ -16,6 +16,7 @@ import usePayChatReportActions from '@hooks/usePayChatReportActions';
 import usePayViaABA from '@hooks/usePayViaABA';
 import usePayWithWiseQuote from '@hooks/usePayWithWiseQuote';
 import usePermissions from '@hooks/usePermissions';
+import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
 import usePolicy from '@hooks/usePolicy';
 
 import {generateDefaultWorkspaceName} from '@libs/actions/Policy/Policy';
@@ -23,6 +24,7 @@ import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import getHoldMenuAmounts from '@libs/HoldMenuUtils';
 import {getTotalAmountForIOUReportPreviewButton} from '@libs/MoneyRequestReportUtils';
 import {isTrackOnboardingChoice} from '@libs/OnboardingUtils';
+import {selectPartiallySetupBankAccount} from '@libs/PaymentUtils';
 import {hasDynamicExternalWorkflow} from '@libs/PolicyUtils';
 import {getReportOrDraftReport, hasHeldExpensesFromTransactions as hasHeldExpensesReportUtils, hasUpdatedTotal, isInvoiceReport as isInvoiceReportUtils} from '@libs/ReportUtils';
 
@@ -59,6 +61,7 @@ function PayActionButton({isSecondary = false}: PayActionButtonProps) {
     const {showDelegateNoAccessModal} = useDelegateNoAccessActions();
     const lastWorkspaceNumber = useLastWorkspaceNumber();
     const {getCurrencyDecimals, convertToDisplayString} = useCurrencyListActions();
+    const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
 
     const {iouReportID, chatReportID, chatReport, transactions} = useReportPreviewData();
     const {isPaidAnimationRunning, isApprovedAnimationRunning} = useReportPreviewAnimationState();
@@ -110,7 +113,17 @@ function PayActionButton({isSecondary = false}: PayActionButtonProps) {
         }
         if (isDelegateAccessRestricted) {
             showDelegateNoAccessModal();
-        } else if (hasHeldExpensesReportUtils(transactions)) {
+            return;
+        }
+
+        if (type === CONST.IOU.PAYMENT_TYPE.VBBA && methodID) {
+            const bankAccountList = await Onyx.get(ONYXKEYS.BANK_ACCOUNT_LIST);
+            if (selectPartiallySetupBankAccount({accountData: bankAccountList?.[methodID]?.accountData, methodID, policy})) {
+                return;
+            }
+        }
+
+        if (hasHeldExpensesReportUtils(transactions)) {
             openHoldMenu(type, methodID, paymentMethod);
         } else if (chatReport && iouReport) {
             const [conciergeReportID, introSelected, onboarding, rules, bankAccountList] = await Onyx.multiGet([
@@ -182,6 +195,7 @@ function PayActionButton({isSecondary = false}: PayActionButtonProps) {
                     conciergeChat,
                     rules,
                     isChatIOUReportArchived: isChatReportArchived,
+                    personalDetailsByLogins: getPersonalDetailsByLogin(),
                 });
             }
         }
