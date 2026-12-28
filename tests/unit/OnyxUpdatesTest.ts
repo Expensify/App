@@ -1,5 +1,6 @@
 import {READ_COMMANDS, SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import {Pagination} from '@libs/Middleware/Pagination';
+import SaveResponseInOnyx from '@libs/Middleware/SaveResponseInOnyx';
 import Pusher from '@libs/Pusher';
 import PusherUtils from '@libs/PusherUtils';
 import registerReportActionsPagination from '@libs/registerReportActionsPagination';
@@ -504,6 +505,166 @@ describe('OnyxUpdatesTest', () => {
             expect(await getOnyxValue(actionsKey)).toBeUndefined();
             expect(await getOnyxValue(pagesKey)).toBeUndefined();
             expect(await getOnyxValue(loadingKey)).toStrictEqual({isLoadingNewerReportActions: false});
+        });
+    });
+
+    describe('responseStoredData', () => {
+        const resultKey = `${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}1` as const;
+        const reportActionsKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}1` as const;
+        const reportActionID = '1';
+        const reportActions = {[reportActionID]: {reportActionID}};
+        const successResult = {id: '1', created: 1};
+        const failureResult = {id: '1', created: 1, hasFailed: true};
+        const openReportRequest = {
+            command: WRITE_COMMANDS.OPEN_REPORT,
+            data: {apiRequestType: CONST.API_REQUEST_TYPE.WRITE},
+            finallyData: [{onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}1` as const, value: {isLoadingInitialReportActions: false}}],
+            failureData: [{onyxMethod: Onyx.METHOD.SET, key: resultKey, value: failureResult}],
+            responseStoredData: [{onyxMethod: Onyx.METHOD.SET, key: resultKey, value: successResult}],
+        };
+        const openReportResponse = (lastUpdateID: number, jsonCode: number = CONST.JSON_CODE.SUCCESS): OnyxUpdatesFromServer<OnyxKey> => ({
+            type: CONST.ONYX_UPDATE_TYPES.HTTPS,
+            previousUpdateID: lastUpdateID - 1,
+            lastUpdateID,
+            request: openReportRequest,
+            response: {jsonCode, onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key: reportActionsKey, value: reportActions}]},
+        });
+
+        it('writes the result in a write of its own, only after the write of the response data resolves', async () => {
+            // Given the client applied update 99, and storage writes that resolve only when the test lets them
+            await Onyx.merge(ONYXKEYS.ONYX_UPDATES_LAST_UPDATE_ID_APPLIED_TO_CLIENT, 99);
+            await waitForBatchedUpdates();
+            const originalUpdate = Onyx.update.bind(Onyx);
+            const heldWrite = Promise.withResolvers<void>();
+            const updateSpy = jest.spyOn(Onyx, 'update').mockImplementationOnce((data) => originalUpdate(data).then(() => heldWrite.promise));
+
+            // When an OpenReport response for update 100 comes back, and the flush that writes its data has started but not resolved
+            await SaveResponseInOnyx(
+                Promise.resolve({jsonCode: CONST.JSON_CODE.SUCCESS, previousUpdateID: 99, lastUpdateID: 100, onyxData: openReportResponse(100).response?.onyxData}),
+                openReportRequest,
+                true,
+            );
+            const flush = flushQueue();
+            await waitForBatchedUpdates();
+
+            // Then the result is not written yet, because one write reaches other tabs in several batches, and a tab waiting
+            // for the linked message would see the result before the message and stop waiting
+            expect(await getOnyxValue(reportActionsKey)).toEqual(reportActions);
+            expect(await getOnyxValue(resultKey)).toBeUndefined();
+
+            // When the flush's write resolves
+            heldWrite.resolve();
+            await flush;
+            await waitForBatchedUpdates();
+
+            // Then the result is written by a separate Onyx.update, which starts after the data is stored
+            expect(await getOnyxValue(resultKey)).toStrictEqual(successResult);
+            const writtenKeys = updateSpy.mock.calls.map(([updates]) => updates.map((update) => update.key));
+            expect(writtenKeys.at(0)).toContain(reportActionsKey);
+            expect(writtenKeys.at(0)).not.toContain(resultKey);
+            expect(writtenKeys).toContainEqual([resultKey]);
+            updateSpy.mockRestore();
+        });
+
+        it('records a failed result when writing the result fails', async () => {
+            // Given the client applied update 99, and a storage write for the result that fails
+            await Onyx.merge(ONYXKEYS.ONYX_UPDATES_LAST_UPDATE_ID_APPLIED_TO_CLIENT, 99);
+            await waitForBatchedUpdates();
+            const originalUpdate = Onyx.update.bind(Onyx);
+            const updateSpy = jest
+                .spyOn(Onyx, 'update')
+                .mockImplementationOnce((data) => originalUpdate(data))
+                .mockRejectedValueOnce(new Error('storage write failed'));
+
+            // When an OpenReport response for update 100 is applied and the queue drains
+            await OnyxUpdates.apply(openReportResponse(100));
+            await flushQueue();
+            await waitForBatchedUpdates();
+            updateSpy.mockRestore();
+
+            // Then the result says the request failed, so a tab waiting for it stops instead of waiting until the result expires
+            expect(await getOnyxValue(resultKey)).toStrictEqual(failureResult);
+        });
+
+        it('writes only the failure result for a response that failed', async () => {
+            // Given the client applied update 99
+            await Onyx.merge(ONYXKEYS.ONYX_UPDATES_LAST_UPDATE_ID_APPLIED_TO_CLIENT, 99);
+            await waitForBatchedUpdates();
+
+            // When an OpenReport response with an error is applied and the queue drains
+            await OnyxUpdates.apply(openReportResponse(100, CONST.JSON_CODE.EXP_ERROR));
+            await flushQueue();
+            await waitForBatchedUpdates();
+
+            // Then the result says the request failed, because its failureData ran and the success values are written only for a success
+            expect(await getOnyxValue(resultKey)).toStrictEqual(failureResult);
+        });
+
+        it('keeps the result with a response deferred for missing updates, and writes it when the response is replayed', async () => {
+            // Given a client at update 90 that defers an OpenReport response for update 100 while it fetches the missing ones
+            await Onyx.merge(ONYXKEYS.ONYX_UPDATES_LAST_UPDATE_ID_APPLIED_TO_CLIENT, 90);
+            await waitForBatchedUpdates();
+            OnyxUpdates.saveUpdateInformation(openReportResponse(100));
+            await waitForBatchedUpdates();
+            const deferredUpdate = await getOnyxValue(ONYXKEYS.ONYX_UPDATES_FROM_SERVER);
+
+            // Then nothing is written before the replay, because the response's data isn't stored yet
+            expect(deferredUpdate?.request?.responseStoredData).toEqual(openReportRequest.responseStoredData);
+            expect(await getOnyxValue(resultKey)).toBeUndefined();
+
+            // When the missing updates are applied and the stored response is replayed
+            await Onyx.merge(ONYXKEYS.ONYX_UPDATES_LAST_UPDATE_ID_APPLIED_TO_CLIENT, 99);
+            await waitForBatchedUpdates();
+            if (deferredUpdate) {
+                await OnyxUpdates.apply(deferredUpdate);
+            }
+            await flushQueue();
+            await waitForBatchedUpdates();
+
+            // Then the result is written after the replayed data, so the stored request needs nothing else
+            expect(await getOnyxValue(reportActionsKey)).toEqual(reportActions);
+            expect(await getOnyxValue(resultKey)).toStrictEqual(successResult);
+        });
+
+        it('writes the result after the data of a response that is not queued', async () => {
+            // Given a READ request that records a result once its response is stored
+            const readRequest = {...openReportRequest, command: READ_COMMANDS.GET_NEWER_ACTIONS, data: {apiRequestType: CONST.API_REQUEST_TYPE.READ}};
+
+            // When its successful response is applied directly
+            await OnyxUpdates.apply({...openReportResponse(0), lastUpdateID: 0, previousUpdateID: 0, request: readRequest});
+
+            // Then both the data and the result are stored by the time the apply resolves
+            expect(await getOnyxValue(reportActionsKey)).toEqual(reportActions);
+            expect(await getOnyxValue(resultKey)).toStrictEqual(successResult);
+        });
+
+        it('records a failed result when the client already covers the response, because its page is skipped with its data', async () => {
+            // Given the client already applied update 100, for example from a catch-up during gap recovery
+            await Onyx.merge(ONYXKEYS.ONYX_UPDATES_LAST_UPDATE_ID_APPLIED_TO_CLIENT, 100);
+            await waitForBatchedUpdates();
+
+            // When an OpenReport response for update 100 is applied and the queue drains
+            await OnyxUpdates.apply(openReportResponse(100));
+            await flushQueue();
+
+            // Then the result says the request failed, because the page in the skipped data never reached Onyx, and the waiting caller stops at once
+            expect(await getOnyxValue(resultKey)).toStrictEqual(failureResult);
+        });
+
+        it('records a failed result when the flush that carries the response fails', async () => {
+            // Given the client applied update 99
+            await Onyx.merge(ONYXKEYS.ONYX_UPDATES_LAST_UPDATE_ID_APPLIED_TO_CLIENT, 99);
+            await waitForBatchedUpdates();
+
+            // When an OpenReport response for update 100 is staged, and the flush that writes it fails
+            await OnyxUpdates.apply(openReportResponse(100));
+            const updateSpy = jest.spyOn(Onyx, 'update').mockRejectedValueOnce(new Error('storage write failed'));
+            await expect(flushQueue()).rejects.toThrow('storage write failed');
+            updateSpy.mockRestore();
+            await waitForBatchedUpdates();
+
+            // Then the result says the request failed, because the page in the failed flush never reached Onyx, and the waiting caller stops at once
+            expect(await getOnyxValue(resultKey)).toStrictEqual(failureResult);
         });
     });
 

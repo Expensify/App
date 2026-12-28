@@ -24,6 +24,7 @@ import {
     isLabelledTiff,
     resizeImageIfNeeded,
     splitExtensionFromFileName,
+    validateImageForCorruption,
 } from '@libs/fileDownload/FileUtils';
 import getImageManipulator from '@libs/fileDownload/getImageManipulator';
 import getImageResolution from '@libs/fileDownload/getImageResolution';
@@ -45,6 +46,33 @@ jest.mock('@libs/getPlatform', () => jest.fn());
 const createFileNameFromLength = ({length, extension}: {length: number; extension?: string | undefined}): string => `${'a'.repeat(length)}${extension ? `.${extension}` : ''}`;
 
 describe('FileUtils', () => {
+    it.each([
+        {width: 600, height: 1200},
+        {width: undefined, height: undefined},
+    ])('reuses existing dimension properties without decoding the carousel file: %j', async ({width, height}) => {
+        // Given a carousel file descriptor, which is not an upload File
+        const file = {name: 'photo.png', width, height};
+        jest.mocked(getImageResolution).mockClear().mockRejectedValue(new Error('Invalid file type'));
+
+        // When its resolution is requested
+        const resolution = await getFileResolution(file);
+
+        // Then existing properties are reused without sending the descriptor to the platform decoder
+        expect(resolution).toEqual({width: width ?? 0, height: height ?? 0});
+        expect(getImageResolution).not.toHaveBeenCalled();
+    });
+
+    it('returns the dimensions from corruption validation so callers can reuse the decode', async () => {
+        // Given a valid non-square image
+        jest.mocked(ImageSize.getSize).mockResolvedValueOnce({width: 1200, height: 600});
+
+        // When checking its decoded bytes
+        const dimensions = await validateImageForCorruption({uri: 'blob:image', name: 'photo.png'});
+
+        // Then the measured aspect ratio is available without loading the image again
+        expect(dimensions).toEqual({width: 1200, height: 600});
+    });
+
     describe('splitExtensionFromFileName', () => {
         it('should return correct file name and extension', () => {
             const file = splitExtensionFromFileName('image.jpg');
