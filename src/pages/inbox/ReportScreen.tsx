@@ -21,6 +21,7 @@ import {isMoneyRequestReport} from '@libs/ReportUtils';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
+import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {ViewStyle} from 'react-native';
 
@@ -121,7 +122,7 @@ function ReportScreen({route, navigation, shouldDeferReportActions = false}: Rep
                         <ScreenWrapper
                             navigation={navigation}
                             style={screenWrapperStyle}
-                            enableEdgeToEdgeBottomSafeAreaPadding={isFloatingButtonGlassAvailable || undefined}
+                            enableEdgeToEdgeBottomSafeAreaPadding={(isFloatingButtonGlassAvailable && isEmptyObject(reportErrors)) || undefined}
                             shouldEnableKeyboardAvoidingView={isTopMostReportId || isInNarrowPaneModal}
                             testID={`report-screen-${reportIDFromRoute}`}
                         >

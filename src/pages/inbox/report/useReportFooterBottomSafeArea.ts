@@ -1,16 +1,16 @@
 import {isFloatingButtonGlassAvailable} from '@components/FloatingButtonGlass';
+import ScreenWrapperStatusContext from '@components/ScreenWrapper/ScreenWrapperStatusContext';
 
 import useBottomSafeSafeAreaPaddingStyle from '@hooks/useBottomSafeSafeAreaPaddingStyle';
-import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useSafeAreaPaddings from '@hooks/useSafeAreaPaddings';
+
+import {useContext} from 'react';
 
 function useReportFooterBottomSafeArea() {
     const {paddingBottom} = useSafeAreaPaddings();
-    // eslint-disable-next-line rulesdir/prefer-shouldUseNarrowLayout-instead-of-isSmallScreenWidth
-    const {isSmallScreenWidth} = useResponsiveLayout();
+    const isBottomPaddingAppliedByScreen = useContext(ScreenWrapperStatusContext)?.isSafeAreaBottomPaddingApplied ?? false;
     const bottomSafeAreaPaddingStyle = useBottomSafeSafeAreaPaddingStyle({
-        addBottomSafeAreaPadding: isFloatingButtonGlassAvailable,
-        addOfflineIndicatorBottomSafeAreaPadding: isFloatingButtonGlassAvailable && isSmallScreenWidth,
+        addBottomSafeAreaPadding: isFloatingButtonGlassAvailable && !isBottomPaddingAppliedByScreen,
     });
 
     return {bottomSafeAreaPadding: isFloatingButtonGlassAvailable ? paddingBottom : 0, bottomSafeAreaPaddingStyle};
