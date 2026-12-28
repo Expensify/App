@@ -9151,7 +9151,7 @@ Il piano Control parte da 9 $ al mese per ogni membro attivo.`,
                 other: 'Sei sicuro di voler eliminare queste tariffe?',
             }),
             areYouSureDeleteGovernmentRate: () => ({
-                one: 'Eliminando questa tariffa disattiverai l’aggiornamento automatico delle tariffe governative. Sei sicuro?',
+                one: 'Eliminando questa tariffa, l’aggiornamento automatico delle tariffe governative verrà disattivato. Sei sicuro?',
                 other: 'Eliminando queste tariffe disattiverai l’aggiornamento automatico delle tariffe governative. Sei sicuro?',
             }),
             errors: {

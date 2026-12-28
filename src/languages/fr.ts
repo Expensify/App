@@ -9237,7 +9237,7 @@ Le forfait Control commence à 9 $ par Membre actif et par mois.`,
                 other: 'Êtes-vous sûr de vouloir supprimer ces taux ?',
             }),
             areYouSureDeleteGovernmentRate: () => ({
-                one: 'La suppression de ce taux désactivera la mise à jour automatique des taux gouvernementaux. Êtes-vous sûr ?',
+                one: 'La suppression de ce taux désactivera la mise à jour automatique des taux gouvernementaux. Voulez-vous continuer ?',
                 other: 'La suppression de ces taux désactivera la mise à jour automatique des taux gouvernementaux. Êtes-vous sûr ?',
             }),
             errors: {
