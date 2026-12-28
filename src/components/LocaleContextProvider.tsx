@@ -13,7 +13,6 @@ import {setLocale} from '@userActions/App';
 import CONST from '@src/CONST';
 import {isSupportedLocale} from '@src/CONST/LOCALES';
 import IntlStore from '@src/languages/IntlStore';
-import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type Locale from '@src/types/onyx/Locale';
 import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
@@ -28,6 +27,19 @@ import LocaleContext from './LocaleContext';
 type LocaleContextProviderProps = {
     children: React.ReactNode;
 };
+
+const ORDINAL_TRANSLATION_KEYS = [
+    'workflowsPage.frequencies.ordinals.1',
+    'workflowsPage.frequencies.ordinals.2',
+    'workflowsPage.frequencies.ordinals.3',
+    'workflowsPage.frequencies.ordinals.4',
+    'workflowsPage.frequencies.ordinals.5',
+    'workflowsPage.frequencies.ordinals.6',
+    'workflowsPage.frequencies.ordinals.7',
+    'workflowsPage.frequencies.ordinals.8',
+    'workflowsPage.frequencies.ordinals.9',
+    'workflowsPage.frequencies.ordinals.10',
+] as const;
 
 function LocaleContextProvider({children}: LocaleContextProviderProps) {
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
@@ -94,8 +106,9 @@ function LocaleContextProvider({children}: LocaleContextProviderProps) {
     const toLocaleOrdinal: LocaleContextProps['toLocaleOrdinal'] = (number) => toLocaleOrdinalLocaleDigitUtils(currentLocale, number);
 
     const toLocaleOrdinalWithWords: LocaleContextProps['toLocaleOrdinalWithWords'] = (number) => {
-        if (number >= 1 && number <= 10) {
-            return translate(`workflowsPage.frequencies.ordinals.${number}` as TranslationPaths);
+        const ordinalKey = Number.isInteger(number) && number >= 1 ? ORDINAL_TRANSLATION_KEYS.at(number - 1) : undefined;
+        if (ordinalKey) {
+            return translate(ordinalKey);
         }
         return toLocaleOrdinalLocaleDigitUtils(currentLocale, number);
     };

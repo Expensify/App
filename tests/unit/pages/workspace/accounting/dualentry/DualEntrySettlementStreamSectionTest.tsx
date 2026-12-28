@@ -5,13 +5,13 @@ import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import {updateDualEntrySettlementStreamEnabled} from '@libs/actions/connections/DualEntry';
 import Navigation from '@libs/Navigation/Navigation';
 
-import DualEntrySettlementStreamSection from '@pages/workspace/accounting/dualentry/advanced/DualEntrySettlementStreamSection';
+import SettlementStreamSection from '@pages/workspace/accounting/common/SettlementStreamSection';
 import ToggleSettingOptionRow from '@pages/workspace/workflows/ToggleSettingsOptionRow';
 
 import CONST from '@src/CONST';
 import ROUTES from '@src/ROUTES';
 import type {ExpensifyCardSettings, Policy} from '@src/types/onyx';
-import type {DualEntryAccount, DualEntrySettlementStream, DualEntrySettlementStreamCurrency} from '@src/types/onyx/Policy';
+import type {DualEntryAccount, SettlementStream, SettlementStreamCurrency} from '@src/types/onyx/Policy';
 
 import type {ReactNode} from 'react';
 import type {GestureResponderEvent} from 'react-native';
@@ -77,13 +77,13 @@ jest.mock('@expensify/react-native-hybrid-app', () => ({
     default: {isHybridApp: jest.fn(() => false)},
 }));
 
-function setPolicy(stream?: DualEntrySettlementStream, areExpensifyCardsEnabled = true, accounts: Array<Partial<DualEntryAccount>> = [GBP_BANK_ACCOUNT, GBP_CARD_ACCOUNT]) {
+function setPolicy(stream?: SettlementStream, areExpensifyCardsEnabled = true, accounts: Array<Partial<DualEntryAccount>> = [GBP_BANK_ACCOUNT, GBP_CARD_ACCOUNT]) {
     mockPolicy = createMock<Policy>({
         id: POLICY_ID,
         areExpensifyCardsEnabled,
         connections: {
             dualEntry: {
-                config: {sync: {settlementStreams: stream ? {[CONST.DUALENTRY_SETTLEMENT_STREAM.GBP]: stream} : {}}},
+                config: {sync: {settlementStreams: stream ? {[CONST.ACCOUNTING_SETTLEMENT_STREAM.GBP]: stream} : {}}},
                 data: {accounts},
             },
         },
@@ -94,9 +94,10 @@ function setUkEuCardProgramCurrency(currency: string) {
     mockCardSettings = {feed: createMock<ExpensifyCardSettings>({[CONST.COUNTRY.GB]: {paymentBankAccountID: 123, currency}})};
 }
 
-function renderSection(currency: DualEntrySettlementStreamCurrency = CONST.CURRENCY.GBP) {
+function renderSection(currency: SettlementStreamCurrency = CONST.CURRENCY.GBP) {
     render(
-        <DualEntrySettlementStreamSection
+        <SettlementStreamSection
+            connectionName={CONST.POLICY.CONNECTIONS.NAME.DUALENTRY}
             policyID={POLICY_ID}
             currency={currency}
         />,
@@ -115,7 +116,7 @@ function getSwitchProps() {
     return switchProps;
 }
 
-describe('DualEntrySettlementStreamSection', () => {
+describe('SettlementStreamSection', () => {
     beforeEach(() => {
         jest.clearAllMocks();
         mockCardSettings = {};
@@ -206,7 +207,7 @@ describe('DualEntrySettlementStreamSection', () => {
         getSwitchProps().onToggle(true);
 
         // Then the GBP stream is turned on under its backend key, with the old value for rollback
-        expect(updateDualEntrySettlementStreamEnabled).toHaveBeenCalledWith(POLICY_ID, CONST.DUALENTRY_SETTLEMENT_STREAM.GBP, true, false);
+        expect(updateDualEntrySettlementStreamEnabled).toHaveBeenCalledWith(POLICY_ID, CONST.ACCOUNTING_SETTLEMENT_STREAM.GBP, true, false);
     });
 
     it('stays visible while the stream is on so it can be turned off after Expensify Cards are disabled or the program currency changes', () => {
@@ -220,7 +221,7 @@ describe('DualEntrySettlementStreamSection', () => {
         getSwitchProps().onToggle(false);
 
         // Then the stream can still be turned off, otherwise it would keep syncing with no way to stop it
-        expect(updateDualEntrySettlementStreamEnabled).toHaveBeenCalledWith(POLICY_ID, CONST.DUALENTRY_SETTLEMENT_STREAM.GBP, false, true);
+        expect(updateDualEntrySettlementStreamEnabled).toHaveBeenCalledWith(POLICY_ID, CONST.ACCOUNTING_SETTLEMENT_STREAM.GBP, false, true);
     });
 
     it('opens the picker for the account row that was pressed', () => {
@@ -236,11 +237,11 @@ describe('DualEntrySettlementStreamSection', () => {
         // Then each opens the picker for its own currency and setting, so the two rows can't write to each other's account
         expect(Navigation.navigate).toHaveBeenNthCalledWith(
             1,
-            ROUTES.POLICY_ACCOUNTING_DUALENTRY_SETTLEMENT_STREAM_ACCOUNT.getRoute(POLICY_ID, CONST.CURRENCY.GBP, CONST.DUALENTRY_SETTLEMENT_STREAM_SETTING.BANK_ACCOUNT_ID),
+            ROUTES.POLICY_ACCOUNTING_DUALENTRY_SETTLEMENT_STREAM_ACCOUNT.getRoute(POLICY_ID, CONST.CURRENCY.GBP, CONST.ACCOUNTING_SETTLEMENT_STREAM_SETTING.BANK_ACCOUNT_ID),
         );
         expect(Navigation.navigate).toHaveBeenNthCalledWith(
             2,
-            ROUTES.POLICY_ACCOUNTING_DUALENTRY_SETTLEMENT_STREAM_ACCOUNT.getRoute(POLICY_ID, CONST.CURRENCY.GBP, CONST.DUALENTRY_SETTLEMENT_STREAM_SETTING.CARD_ACCOUNT_ID),
+            ROUTES.POLICY_ACCOUNTING_DUALENTRY_SETTLEMENT_STREAM_ACCOUNT.getRoute(POLICY_ID, CONST.CURRENCY.GBP, CONST.ACCOUNTING_SETTLEMENT_STREAM_SETTING.CARD_ACCOUNT_ID),
         );
     });
 });

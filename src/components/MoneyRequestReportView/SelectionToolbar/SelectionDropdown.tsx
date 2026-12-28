@@ -14,7 +14,6 @@ import type {Policy, Report} from '@src/types/onyx';
 import type {PaymentMethodType} from '@src/types/onyx/OriginalMessage';
 
 import type {OnyxEntry} from 'react-native-onyx';
-import type {ValueOf} from 'type-fest';
 
 import React from 'react';
 import {View} from 'react-native';
@@ -22,7 +21,6 @@ import {View} from 'react-native';
 type SelectionDropdownProps = {
     chatReport: OnyxEntry<Report>;
     report: OnyxEntry<Report>;
-    primaryAction: ValueOf<typeof CONST.REPORT.PRIMARY_ACTIONS> | '';
     selectedTransactionsOptions: Array<DropdownOption<string>>;
     selectedTransactionIDs: string[];
     hasPayInSelectionMode: boolean;
@@ -45,7 +43,6 @@ function SelectionDropdown({
     onSelectionModePaymentSelect,
     selectionModeKYCSuccess,
     onWorkspacePolicySelect,
-    primaryAction,
     selectedTransactionsOptions,
     selectedTransactionIDs,
     kycWallRef,
@@ -64,7 +61,6 @@ function SelectionDropdown({
                     onPaymentSelect={onSelectionModePaymentSelect}
                     onWorkspacePolicySelect={onWorkspacePolicySelect}
                     onSuccessfulKYC={selectionModeKYCSuccess}
-                    primaryAction={primaryAction}
                     applicableSecondaryActions={selectedTransactionsOptions}
                     customText={translate('workspace.common.selected', {count: selectedTransactionIDs.length})}
                     shouldShowSuccessStyle
