@@ -87,9 +87,11 @@ describe('KYCWall', () => {
         await Onyx.clear();
     });
 
-    it('should pass the submitter workspace chat actions when moving an IOU report to a workspace', async () => {
-        // Given an IOU report payer without a payment method who administers a workspace
+    it('should pass the submitter workspace chat actions and the workflow context when moving an IOU report to a workspace', async () => {
+        // Given an IOU report payer without a payment method who administers a workspace, is on the ASAP submit beta and tracks expenses
         await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, adminPolicy);
+        await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.ASAP_SUBMIT]);
+        await Onyx.set(ONYXKEYS.NVP_INTRO_SELECTED, {choice: CONST.ONBOARDING_CHOICES.TRACK_BUSINESS});
         let continueAction: ((params?: ContinueActionParams) => void) | undefined;
         render(
             <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, CurrentUserPersonalDetailsProvider]}>
@@ -121,6 +123,9 @@ describe('KYCWall', () => {
 
         // Then the move should get those actions, because the wall subscribes to the submitter's workspace chats so the report joins the existing chat
         expect(mockedMoveIOUReportToPolicyAndInviteSubmitter.mock.calls.at(0)?.at(2)).toEqual({[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${WORKSPACE_CHAT_ID}`]: workspaceChatActions});
+
+        // And the beta and onboarding choice, because the moved report's next step depends on them
+        expect(mockedMoveIOUReportToPolicyAndInviteSubmitter.mock.calls.at(0)?.at(8)).toEqual(expect.objectContaining({isASAPSubmitBetaEnabled: true, isTrackIntentUser: true}));
     });
 
     it('should not pass workspace chats of other members when moving an IOU report to a workspace', async () => {

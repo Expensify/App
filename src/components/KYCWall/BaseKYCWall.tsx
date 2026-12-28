@@ -43,7 +43,7 @@ import viewRef from '@src/types/utils/viewRef';
 import type {ComponentRef} from 'react';
 import type {EventSubscription, View} from 'react-native';
 
-import {hasSeenTourSelector} from '@selectors/Onboarding';
+import {hasSeenTourSelector, isTrackIntentUserSelector} from '@selectors/Onboarding';
 import {moneyRequestActionsSelector} from '@selectors/ReportAction';
 import React, {useCallback, useEffect, useImperativeHandle, useRef, useState} from 'react';
 import {Dimensions} from 'react-native';
@@ -84,6 +84,7 @@ function KYCWall({
     const [chatReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${chatReportID}`);
     const [policies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
     const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
+    const isTrackIntentUser = isTrackIntentUserSelector(introSelected);
     const [isSelfTourViewed] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {selector: hasSeenTourSelector});
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
@@ -96,6 +97,7 @@ function KYCWall({
     const {getCurrencyDecimals, getCurrencySymbol} = useCurrencyListActions();
     const {isBetaEnabled} = usePermissions();
     const isVendorMatchingBetaEnabled = isBetaEnabled(CONST.BETAS.VENDOR_MATCHING);
+    const isASAPSubmitBetaEnabled = isBetaEnabled(CONST.BETAS.ASAP_SUBMIT);
     const currentUserDetails = useCurrentUserPersonalDetails();
     const delegateAccountID = useDelegateAccountID();
     const currentUserAccountID = currentUserDetails.accountID;
@@ -192,6 +194,8 @@ function KYCWall({
                             getCurrencySymbol,
                             getCurrencyDecimals,
                             isVendorMatchingBetaEnabled,
+                            isASAPSubmitBetaEnabled,
+                            isTrackIntentUser,
                         };
                         const inviteResult = moveIOUReportToPolicyAndInviteSubmitter(
                             iouReport,
@@ -378,6 +382,8 @@ function KYCWall({
             getCurrencyDecimals,
             getCurrencySymbol,
             isVendorMatchingBetaEnabled,
+            isASAPSubmitBetaEnabled,
+            isTrackIntentUser,
             reportTransactionViolations,
             iouReportActions,
             delegateAccountID,
