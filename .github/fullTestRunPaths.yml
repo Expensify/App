@@ -12,6 +12,8 @@ any:
   - 'config/babel/**'
   # Jest config and setup, loaded through jest.config.js
   - 'jest.config.js'
+  # The shared routes, which jest.config.js sets as a global
+  - 'config/rsbuild/devSharedRoutes.json'
   - 'jest/**'
   - '**/__mocks__/**'
   - 'src/polyfills/**'

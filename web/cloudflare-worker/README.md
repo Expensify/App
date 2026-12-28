@@ -20,7 +20,17 @@ With any other value, or none, the Worker is in emergency mode, which is how bot
 
 A request that routing fails on is handled the same way while routing stays on, except that `/service-worker.js` is answered with `503`. The browser then keeps its installed service worker, so one failed request doesn't remove it.
 
-App-only pages are found from the first path segments of New Expensify's routes. The web build reads them from the app's linking config and publishes them as `routeFirstSegments.json` in `dist/`; the Worker reads that file from its own build once per isolate and turns it into patterns with [`src/libs/NavigationPaths.ts`](../../src/libs/NavigationPaths.ts). A new route therefore needs nothing here. If the file is missing, empty or malformed, every page goes to the server behind the host while the build's files are handled as usual, and the next request reads the file again. In local development the file is written when the dev server starts, so a route added while it runs is not in the list until the server restarts.
+App-only and shared pages are found from two lists of first path segments, which the web build publishes in `dist/`:
+
+- `routeFirstSegments.json`: the first path segments of New Expensify's routes, which the build reads from the app's linking config.
+- `sharedRoutes.json`: the ones among them that are also paths of Expensify Classic, in three lists. Expensify Classic generates them from its files and from the route segments a deploy sends it:
+    - `shared`: Classic has a page of that name and New Expensify has a route at exactly that path. The exact path is a shared page and the paths under it are app-only.
+    - `classicPages`: Classic has a page of that name and New Expensify only has routes under it. The exact path goes to Classic and the paths under it are app-only.
+    - `classicPrefixes`: Classic has a directory of that name, or its web server serves the name, so every path that starts with it goes to Classic. A New Expensify route under such a name can't open on the shared host and needs another first segment.
+
+  A staging or production deploy asks Expensify Classic's repository for it and names the file in the `SHARED_ROUTES_PATH` environment variable; when that fails, the deploy uses the list its environment already serves ([`.github/scripts/getSharedRoutes.sh`](../../.github/scripts/getSharedRoutes.sh)). Every other build, and a deploy that gets no usable list either way, uses the copy in [`config/rsbuild/devSharedRoutes.json`](../../config/rsbuild/devSharedRoutes.json) and, in a deploy, warns.
+
+The Worker reads both files from its own build once per isolate and turns them into patterns with [`src/libs/NavigationPaths.ts`](../../src/libs/NavigationPaths.ts), the same code the service worker and the app use. `NavigationPaths.ts` also describes the few routes whose paths have other shapes than the three lists can describe. A new route, or a new shared route, therefore needs nothing here. If the Worker can't get a usable list from either file, every page goes to the server behind the host while the build's files are handled as usual, and the next request reads the files again. In local development the files are written when the dev server starts, so a route added while it runs is not in the list until the server restarts.
 
 `SHARED_HOST_ROUTING` is not in `wrangler.jsonc`. It is a variable set on the Worker in the Cloudflare dashboard (Settings, Variables and Secrets), so changing it takes effect right away, without a deploy, and the dashboard shows its current value. The deploy workflow passes `--keep-vars`, which keeps the variable. A deploy by hand without that flag removes it and puts the Worker back in emergency mode.
 

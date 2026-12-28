@@ -70,16 +70,42 @@ function getRoutePatterns(): string[] {
 }
 
 /**
+ * Returns every pattern a New Expensify URL can match: the linking config's routes, the dynamic routes that open from the root and the old links
+ * New Expensify redirects.
+ */
+function getURLPatterns(): string[] {
+    return [...getRoutePatterns(), ...getRootDynamicRoutePaths(), ...Object.keys(oldRoutes)];
+}
+
+/**
  * Returns the first path segments of the linking config's routes, the dynamic routes that open from the root, the old links New Expensify
  * redirects and every money request action.
  */
 function getRouteFirstSegments(): ReadonlySet<string> {
     const segments = new Set<string>();
-    for (const pattern of [...getRoutePatterns(), ...getRootDynamicRoutePaths(), ...Object.keys(oldRoutes)]) {
+    for (const pattern of getURLPatterns()) {
         addFirstSegment(segments, pattern);
     }
     return segments;
 }
 
+/**
+ * Returns the first path segments that are also a whole route path, such as `settings`, and not the ones that only start longer routes,
+ * such as `policy`. A deploy sends them to Expensify Classic's repository, which needs them to tell a page both products serve from
+ * a Classic page that New Expensify only has routes under.
+ */
+function getTopLevelRoutes(): ReadonlySet<string> {
+    const topLevelRoutes = new Set<string>();
+    for (const pattern of getURLPatterns()) {
+        const [, ...laterSegments] = pattern.split('/').filter(Boolean);
+
+        // A URL can leave out optional parameters, so the first segment alone matches the pattern
+        if (laterSegments.every((segment) => segment.endsWith('?'))) {
+            addFirstSegment(topLevelRoutes, pattern);
+        }
+    }
+    return topLevelRoutes;
+}
+
 export default getRouteFirstSegments;
-export {getRoutePatterns, getRootDynamicRoutePaths};
+export {getRoutePatterns, getRootDynamicRoutePaths, getTopLevelRoutes};

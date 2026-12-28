@@ -59,6 +59,8 @@ module.exports = {
         __SHARED_PRODUCT_HOST__: 'expensify.com.dev',
         // Build-time define from config/rsbuild/rsbuild.common.ts: the first path segments of New Expensify's routes, for the service worker.
         __ROUTE_FIRST_SEGMENTS__: ['r', 'workspaces'],
+        // Build-time define from config/rsbuild/rsbuild.common.ts: the routes that are also paths of Expensify Classic, as in development builds.
+        __SHARED_ROUTES__: require('./config/rsbuild/devSharedRoutes.json'),
     },
     fakeTimers: {
         enableGlobally: true,

@@ -9,9 +9,17 @@ import {fileURLToPath, pathToFileURL} from 'url';
 
 const dirname = path.dirname(fileURLToPath(import.meta.url));
 
+type RouteSegments = {
+    /** The first path segments of New Expensify's routes */
+    routeFirstSegments: string[];
+
+    /** The ones among them that are also a whole route path */
+    topLevelRoutes: string[];
+};
+
 // Importing the linking config starts timers that keep Node running, so the script exits once the segments are printed
 const PRINT_SEGMENTS_SCRIPT =
-    'const {default: getRouteFirstSegments} = await import(process.argv[1]); process.stdout.write(JSON.stringify([...getRouteFirstSegments()]), () => process.exit(0));';
+    'const {default: getRouteFirstSegments, getTopLevelRoutes} = await import(process.argv[1]); process.stdout.write(JSON.stringify({routeFirstSegments: [...getRouteFirstSegments()], topLevelRoutes: [...getTopLevelRoutes()]}), () => process.exit(0));';
 
 // The name of the bundle's entry, which the build also gives to the file it writes
 const BUNDLE_NAME = 'routeFirstSegments';
@@ -41,11 +49,24 @@ function parseSegments(output: string): unknown {
     }
 }
 
+function isStringArray(value: unknown): value is string[] {
+    return Array.isArray(value) && value.every((item) => typeof item === 'string');
+}
+
+function isRouteSegments(value: unknown): value is RouteSegments {
+    if (typeof value !== 'object' || value === null || !('routeFirstSegments' in value) || !('topLevelRoutes' in value)) {
+        return false;
+    }
+    const {routeFirstSegments, topLevelRoutes} = value;
+    return isStringArray(routeFirstSegments) && routeFirstSegments.length > 0 && isStringArray(topLevelRoutes);
+}
+
 /**
- * Reads the first path segments of New Expensify's routes from the linking config. The config only resolves with the web build's module
- * aliases and loaders, so `src/libs/getRouteFirstSegments.ts` is bundled with them for Node and run in a separate process.
+ * Reads the first path segments of New Expensify's routes from the linking config, and which of them are a whole route path. The config only
+ * resolves with the web build's module aliases and loaders, so `src/libs/getRouteFirstSegments.ts` is bundled with them for Node and run
+ * in a separate process.
  */
-async function getRouteFirstSegmentsFromBuild(shared: RsbuildConfig): Promise<string[]> {
+async function getRouteSegmentsFromBuild(shared: RsbuildConfig): Promise<RouteSegments> {
     const outputDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'route-first-segments-'));
     try {
         const rsbuild = await createRsbuild({
@@ -63,8 +84,8 @@ async function getRouteFirstSegmentsFromBuild(shared: RsbuildConfig): Promise<st
         await rsbuild.build();
         const output = runPrintSegmentsScript(pathToFileURL(path.join(outputDirectory, `${BUNDLE_NAME}.mjs`)).href);
         const segments = parseSegments(output);
-        if (!Array.isArray(segments) || segments.length === 0 || !segments.every((segment): segment is string => typeof segment === 'string')) {
-            throw new Error(`Expected the route segments as a non-empty JSON array of strings, got: ${output}`);
+        if (!isRouteSegments(segments)) {
+            throw new Error(`Expected the route segments as a JSON object with a non-empty routeFirstSegments array and a topLevelRoutes array of strings, got: ${output}`);
         }
         return segments;
     } finally {
@@ -72,4 +93,12 @@ async function getRouteFirstSegmentsFromBuild(shared: RsbuildConfig): Promise<st
     }
 }
 
+/**
+ * Reads the first path segments of New Expensify's routes from the linking config.
+ */
+async function getRouteFirstSegmentsFromBuild(shared: RsbuildConfig): Promise<string[]> {
+    return (await getRouteSegmentsFromBuild(shared)).routeFirstSegments;
+}
+
 export default getRouteFirstSegmentsFromBuild;
+export {getRouteSegmentsFromBuild};

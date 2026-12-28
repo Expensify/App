@@ -23,6 +23,7 @@ type Server = ReturnType<typeof createWorkerHarness>['server'];
 const NAVIGATION_HEADERS = {'MF-Sec-Fetch-Mode': 'navigate'};
 const HASHED_BUNDLE_PATH = '/main-0123456789abcdef.bundle.js';
 const ROUTE_FIRST_SEGMENTS_FILE = 'routeFirstSegments.json';
+const SHARED_ROUTES_FILE = 'sharedRoutes.json';
 const FIXTURE_PATH = path.resolve(import.meta.dirname, '../../../tests/unit/navigationPaths.fixture.json');
 const RSBUILD_CONFIG_PATH = path.resolve(import.meta.dirname, '../../../config/rsbuild/rsbuild.common.ts');
 
@@ -742,17 +743,21 @@ describe('shared host in emergency mode', () => {
     }
 });
 
-describe('shared host without a usable list of route segments', () => {
-    for (const [description, options] of Object.entries({
-        missing: {omittedFiles: [ROUTE_FIRST_SEGMENTS_FILE]},
-        empty: {files: {[ROUTE_FIRST_SEGMENTS_FILE]: '[]'}},
-        'with a value that is not a path segment': {files: {[ROUTE_FIRST_SEGMENTS_FILE]: JSON.stringify(['r', '.*'])}},
+describe('shared host without usable lists of route segments', () => {
+    for (const [description, options] of Object.entries<{omittedFiles?: string[]; files?: Record<string, string>}>({
+        'without the route segments': {omittedFiles: [ROUTE_FIRST_SEGMENTS_FILE]},
+        'with no route segments': {files: {[ROUTE_FIRST_SEGMENTS_FILE]: '[]'}},
+        'with a route segment that is not a path segment': {files: {[ROUTE_FIRST_SEGMENTS_FILE]: JSON.stringify(['r', '.*'])}},
+        'without the shared routes': {omittedFiles: [SHARED_ROUTES_FILE]},
+        'with shared routes that are a list': {files: {[SHARED_ROUTES_FILE]: JSON.stringify(['inbox'])}},
+        'with no shared routes': {files: {[SHARED_ROUTES_FILE]: JSON.stringify({shared: [], classicPages: [], classicPrefixes: []})}},
+        'with a shared route that is not a path segment': {files: {[SHARED_ROUTES_FILE]: JSON.stringify({shared: ['inbox', '.*'], classicPages: [], classicPrefixes: []})}},
     })) {
         describe(description, () => {
             const worker = useWorker('shared-production', {...options, vars: ROUTING_ENABLED});
 
             test('sends every page to the server behind the host and still serves the build files', async () => {
-                // Given a build whose list of route segments can't be used
+                // Given a build whose route segments or shared routes can't be used
                 for (const pathAndQuery of ['/r/123', '/inbox', '/settings/profile']) {
                     // When a New Expensify user opens a New Expensify page or a shared page
                     const echo = await readClassicEcho(await worker.fetch(pathAndQuery, {headers: {...NAVIGATION_HEADERS, Cookie: 'experience=new'}}));
@@ -767,21 +772,39 @@ describe('shared host without a usable list of route segments', () => {
         });
     }
 
-    describe('in emergency mode', () => {
-        const worker = useWorker('shared-production', {omittedFiles: [ROUTE_FIRST_SEGMENTS_FILE]});
+    for (const file of [ROUTE_FIRST_SEGMENTS_FILE, SHARED_ROUTES_FILE]) {
+        describe(`in emergency mode without ${file}`, () => {
+            const worker = useWorker('shared-production', {omittedFiles: [file]});
 
-        test('still removes the installed service worker, and reloads every page', async () => {
-            // Given emergency mode and a build without the list, so the Worker can't tell the products' pages apart
-            // When the replacement worker activates
-            const calls = await activateServiceWorker(await (await worker.fetch('/service-worker.js')).text());
+            test('still removes the installed service worker, and reloads every page', async () => {
+                // Given emergency mode and a build without the list, so the Worker can't tell the products' pages apart
+                // When the replacement worker activates
+                const calls = await activateServiceWorker(await (await worker.fetch('/service-worker.js')).text());
 
-            // Then it unregisters and reloads every open page
-            assert.deepEqual(
-                calls.filter((call) => call === 'unregister' || call.startsWith('navigate')),
-                ['unregister', ...OPEN_PAGES.map((url) => `navigate ${RELOADED_PAGES.get(url)}`)],
-            );
+                // Then it unregisters and reloads every open page
+                assert.deepEqual(
+                    calls.filter((call) => call === 'unregister' || call.startsWith('navigate')),
+                    ['unregister', ...OPEN_PAGES.map((url) => `navigate ${RELOADED_PAGES.get(url)}`)],
+                );
+            });
         });
-    });
+
+        describe(`with ${file} only in a previous build`, () => {
+            const worker = useWorker('shared-production', {omittedFiles: [file], vars: ROUTING_ENABLED});
+
+            test('uses only the current build to route pages', async () => {
+                // Given a missing list that a previous build can serve
+                const contents = JSON.stringify(file === SHARED_ROUTES_FILE ? {shared: ['search'], classicPages: [], classicPrefixes: []} : ['r', 'search']);
+                await worker.addPreviousBuildFiles([{path: file, contents, contentType: 'application/json'}]);
+
+                // When a browser without a cookie opens a page
+                const response = await worker.fetch('/r/123', {headers: NAVIGATION_HEADERS});
+
+                // Then the server behind the host handles it, even though a previous build has the list
+                assert.equal((await readClassicEcho(response)).url, '/r/123');
+            });
+        });
+    }
 
     describe('with routing on and a service worker script it cannot route', () => {
         const worker = useWorker('shared-production', {omittedFiles: [ROUTE_FIRST_SEGMENTS_FILE, 'service-worker.js', 'service-worker.js.br'], vars: ROUTING_ENABLED});
@@ -796,22 +819,6 @@ describe('shared host without a usable list of route segments', () => {
             assert.equal(response.headers.get('Cache-Control'), 'no-store');
             assert.equal(response.headers.get('X-Classic'), null);
             assert.equal(await response.text(), '');
-        });
-    });
-
-    describe('with the list only in a previous build', () => {
-        const worker = useWorker('shared-production', {omittedFiles: [ROUTE_FIRST_SEGMENTS_FILE], vars: ROUTING_ENABLED});
-
-        test('uses only the current build to route pages', async () => {
-            // Given a missing list that a previous build can serve
-            const contents = JSON.stringify(['r', 'search']);
-            await worker.addPreviousBuildFiles([{path: ROUTE_FIRST_SEGMENTS_FILE, contents, contentType: 'application/json'}]);
-
-            // When a browser without a cookie opens a page
-            const response = await worker.fetch('/r/123', {headers: NAVIGATION_HEADERS});
-
-            // Then the server behind the host handles it, even though a previous build has the list
-            assert.equal((await readClassicEcho(response)).url, '/r/123');
         });
     });
 
