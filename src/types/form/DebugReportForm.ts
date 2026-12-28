@@ -15,7 +15,6 @@ const INPUT_IDS = {
     IS_CANCELLED_IOU: 'isCancelledIOU',
     IS_OWN_POLICY_EXPENSE_CHAT: 'isOwnPolicyExpenseChat',
     IS_PINNED: 'isPinned',
-    IS_WAITING_ON_BANK_ACCOUNT: 'isWaitingOnBankAccount',
     LAST_ACTION_TYPE: 'lastActionType',
     LAST_ACTOR_ACCOUNT_ID: 'lastActorAccountID',
     LAST_MESSAGE_HTML: 'lastMessageHtml',
@@ -66,7 +65,6 @@ type DebugReportForm = Form<
         [INPUT_IDS.IS_CANCELLED_IOU]: boolean;
         [INPUT_IDS.IS_OWN_POLICY_EXPENSE_CHAT]: boolean;
         [INPUT_IDS.IS_PINNED]: boolean;
-        [INPUT_IDS.IS_WAITING_ON_BANK_ACCOUNT]: boolean;
         [INPUT_IDS.LAST_ACTION_TYPE]: DeepValueOf<typeof CONST.REPORT.ACTIONS.TYPE>;
         [INPUT_IDS.LAST_ACTOR_ACCOUNT_ID]: string;
         [INPUT_IDS.LAST_MESSAGE_HTML]: string;
