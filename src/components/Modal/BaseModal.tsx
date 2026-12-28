@@ -157,8 +157,10 @@ function BaseModal({
         shouldCallHideModalOnUnmount.current = false;
         willAlertModalBecomeVisible(false);
         if (areAllModalsHidden()) {
-            if (shouldSetModalVisibility && !Navigation.isTopmostRouteModalScreen()) {
-                setModalVisibility(false);
+            if (shouldSetModalVisibility) {
+                // The RHP under this modal is still open
+                const isRHPOpen = Navigation.isTopmostRouteModalScreen();
+                setModalVisibility(isRHPOpen, isRHPOpen ? CONST.MODAL.MODAL_TYPE.RIGHT_DOCKED : null);
             }
         }
         if (callHideCallback) {
