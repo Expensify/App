@@ -4,7 +4,7 @@ import {ModalActions} from '@components/Modal/Global/ModalContext';
 import type {SearchQueryJSON, SelectedTransactionInfo} from '@components/Search/types';
 
 import {updateMultipleMoneyRequests} from '@libs/actions/IOU/BulkEdit';
-import {queueBulkEditExpenses} from '@libs/actions/Search';
+import {queueBulkEditExpenses, queueBulkEditSelectedExpenses} from '@libs/actions/Search';
 
 import type {EditMultipleExpensesFormProps} from '@pages/Search/SearchEditMultiple/EditMultipleExpensesForm';
 import SearchEditMultiplePage from '@pages/Search/SearchEditMultiple/SearchEditMultiplePage';
@@ -33,6 +33,8 @@ const mockClearSelectedTransactions = jest.fn();
 const mockShowConfirmModal = jest.fn();
 let mockFormProps: EditMultipleExpensesFormProps | undefined;
 let mockExcludedTransactions: Record<string, Partial<SelectedTransactionInfo>> = {};
+let mockIsNetworkOffline = false;
+let mockDelegateAccountID: number | undefined;
 
 jest.mock('@pages/Search/SearchEditMultiple/EditMultipleExpensesForm', () => {
     function MockEditMultipleExpensesForm(props: EditMultipleExpensesFormProps) {
@@ -47,9 +49,15 @@ jest.mock('@components/Search/SearchContext', () => ({
     useSearchSelectionActions: () => ({clearSelectedTransactions: mockClearSelectedTransactions}),
     useSearchSelectionContext: () => ({excludedTransactions: mockExcludedTransactions}),
 }));
+jest.mock('@libs/NetworkState', () => ({
+    ...jest.requireActual<Record<string, unknown>>('@libs/NetworkState'),
+    getIsOffline: () => mockIsNetworkOffline,
+}));
+jest.mock('@hooks/useDelegateAccountID', () => () => mockDelegateAccountID);
 jest.mock('@hooks/useConfirmModal', () => () => ({showConfirmModal: mockShowConfirmModal}));
 jest.mock('@libs/actions/Search', () => ({
     queueBulkEditExpenses: jest.fn(),
+    queueBulkEditSelectedExpenses: jest.fn(),
 }));
 jest.mock('@libs/actions/IOU/BulkEdit', () => ({
     updateMultipleMoneyRequests: jest.fn(),
@@ -60,10 +68,10 @@ jest.mock('@libs/Navigation/Navigation', () => ({
     isNavigationReady: jest.fn(() => Promise.resolve()),
 }));
 
-async function renderPage(areAllMatchingItemsSelected: boolean) {
+async function renderPage(areAllMatchingItemsSelected: boolean, selectedTransactionIDs = ['tx1']) {
     await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_BULK_EDIT_TRANSACTION_ID}`, {
         transactionID: CONST.IOU.OPTIMISTIC_BULK_EDIT_TRANSACTION_ID,
-        selectedTransactionIDs: ['tx1'],
+        selectedTransactionIDs,
         areAllMatchingItemsSelected,
     });
     render(<SearchEditMultiplePage />);
@@ -84,6 +92,8 @@ describe('SearchEditMultiplePage', () => {
     beforeEach(async () => {
         jest.clearAllMocks();
         mockFormProps = undefined;
+        mockIsNetworkOffline = false;
+        mockDelegateAccountID = undefined;
         mockExcludedTransactions = {tx2: {reportID: 'report1'}};
         mockShowConfirmModal.mockResolvedValue({action: ModalActions.CONFIRM});
         await Onyx.clear();
@@ -143,5 +153,37 @@ describe('SearchEditMultiplePage', () => {
         expect(mockFormProps?.fields).toBeUndefined();
         expect(updateMultipleMoneyRequests).toHaveBeenCalled();
         expect(queueBulkEditExpenses).not.toHaveBeenCalled();
+    });
+
+    it('edits several selected expenses in one request', async () => {
+        // Given the edit page opened from two selected expenses
+        await renderPage(false, ['tx1', 'tx2']);
+
+        // When the user saves a category and a description
+        await save({category: 'Travel', comment: 'Client visit'});
+
+        // Then one request covers both expenses, and the selection is cleared
+        expect(queueBulkEditSelectedExpenses).toHaveBeenCalledTimes(1);
+        expect(queueBulkEditSelectedExpenses).toHaveBeenCalledWith(['tx1', 'tx2'], {category: 'Travel', comment: 'Client visit'});
+        expect(updateMultipleMoneyRequests).not.toHaveBeenCalled();
+        expect(mockClearSelectedTransactions).toHaveBeenCalled();
+    });
+
+    it.each([
+        {reason: 'the backend job cannot set one of the fields', changes: {category: 'Travel', created: '2026-01-01'}, offline: false, delegateAccountID: undefined},
+        {reason: 'the user is offline', changes: {category: 'Travel'}, offline: true, delegateAccountID: undefined},
+        {reason: 'a copilot edits them', changes: {category: 'Travel'}, offline: false, delegateAccountID: 2},
+    ])('edits each selected expense on its own when $reason', async ({changes, offline, delegateAccountID}) => {
+        // Given the edit page opened from two selected expenses
+        mockIsNetworkOffline = offline;
+        mockDelegateAccountID = delegateAccountID;
+        await renderPage(false, ['tx1', 'tx2']);
+
+        // When the user saves
+        await save(changes);
+
+        // Then each expense gets its own edit
+        expect(updateMultipleMoneyRequests).toHaveBeenCalledWith(expect.objectContaining({transactionIDs: ['tx1', 'tx2'], changes}));
+        expect(queueBulkEditSelectedExpenses).not.toHaveBeenCalled();
     });
 });
