@@ -51,23 +51,21 @@ const convertHeicImage: HeicConverterFunction = (file, {onSuccess = () => {}, on
             }
 
             // Strategy 2: Try heic-to library
-            return heicConverter
-                .heicTo({blob, type: CONST.IMAGE_FILE_FORMAT.JPEG})
-                .then((convertedBlob) => {
-                    const jpegFile = Object.assign(new File([convertedBlob], fileName.replaceAll(/\.(heic|heif)$/gi, '.jpg'), {type: CONST.IMAGE_FILE_FORMAT.JPEG}), {
-                        uri: URL.createObjectURL(convertedBlob),
-                    });
-                    onSuccess(jpegFile as FileObject);
-                })
-                .catch(() => {
-                    // Strategy 3: Canvas fallback, with the photo made smaller
-                    return canvasFallback(fileFromBlob, fileName)
-                        .then(onSuccess)
-                        .catch((err) => {
-                            console.error('Canvas fallback failed:', err);
-                            onError(err, file);
-                        });
+            try {
+                const convertedBlob = await heicConverter.heicTo({blob, type: CONST.IMAGE_FILE_FORMAT.JPEG});
+                const jpegFile = Object.assign(new File([convertedBlob], fileName.replaceAll(/\.(heic|heif)$/gi, '.jpg'), {type: CONST.IMAGE_FILE_FORMAT.JPEG}), {
+                    uri: URL.createObjectURL(convertedBlob),
                 });
+                onSuccess(jpegFile as FileObject);
+            } catch {
+                // Strategy 3: Canvas fallback, with the photo made smaller
+                try {
+                    onSuccess(await canvasFallback(fileFromBlob, fileName));
+                } catch (err) {
+                    console.error('Canvas fallback failed:', err);
+                    onError(err, file);
+                }
+            }
         })
         .catch((err) => {
             console.error('Error processing the file:', err);
