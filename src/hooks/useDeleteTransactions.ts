@@ -134,8 +134,10 @@ function useDeleteTransactions({report, reportActions, policy}: UseDeleteTransac
 
         const originalTransaction = allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.comment?.originalTransactionID}`];
         const isSelfDMSplit = isSelfDM(report) || (!!selfDMReportID && transaction.reportID === CONST.REPORT.UNREPORTED_REPORT_ID);
-        const hasMultipleSplits = getChildTransactions(allTransactions, originalTransaction?.transactionID).length > 1;
-        if (!shouldRedirectDeleteToSplitExpenseEdit(transaction, originalTransaction, isSelfDMSplit) || (!hasMultipleSplits && isPerDiemRequestTransactionUtils(originalTransaction))) {
+        if (!shouldRedirectDeleteToSplitExpenseEdit(transaction, originalTransaction, isSelfDMSplit)) {
+            return undefined;
+        }
+        if (isPerDiemRequestTransactionUtils(originalTransaction) && getChildTransactions(allTransactions, originalTransaction?.transactionID).length <= 1) {
             return undefined;
         }
 

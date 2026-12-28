@@ -117,6 +117,7 @@ import {fastMerge} from 'expensify-common';
 import Onyx from 'react-native-onyx';
 
 import type {BuildOnyxDataForMoneyRequestKeys, RequestMoneyInformation} from './MoneyRequestBuilder';
+import type {NewTransactionFlagScope} from './PendingNewTransactions';
 import type {ReplaceReceiptRetryParams} from './Receipt';
 import type {StartSplitBilActionParams} from './Split';
 import type BasePolicyParams from './types/BasePolicyParams';
@@ -1148,7 +1149,7 @@ function getTrackExpenseInformation(params: GetTrackExpenseInformationParams): T
                 reportTransactions,
                 getCurrencyDecimals,
                 rules,
-                personalDetailsByLogins,
+                personalDetailsByLogins: personalDetailsByLogins ?? {},
                 shouldDeferAutoSubmit,
             });
         } else {
@@ -1401,6 +1402,9 @@ const getConvertTrackedExpenseInformation = (
 
 type GetConvertTrackedExpenseWorkspaceFailureDataParams = {
     iouReportID: string;
+
+    /** The IOU report before the conversion, or undefined when the conversion creates it */
+    previousIOUReport: OnyxEntry<OnyxTypes.Report>;
     iouCreatedReportActionID: string | undefined;
     iouReportActionID: string;
     chatReportID: string;
@@ -1414,6 +1418,7 @@ type GetConvertTrackedExpenseWorkspaceFailureDataParams = {
 
 function getConvertTrackedExpenseWorkspaceFailureData({
     iouReportID,
+    previousIOUReport,
     iouCreatedReportActionID,
     iouReportActionID,
     chatReportID,
@@ -1425,7 +1430,6 @@ function getConvertTrackedExpenseWorkspaceFailureData({
     modifiedExpenseReportActionID,
 }: GetConvertTrackedExpenseWorkspaceFailureDataParams): Array<OnyxUpdate<BuildOnyxDataForMoneyRequestKeys>> {
     const additionalFailureData: Array<OnyxUpdate<BuildOnyxDataForMoneyRequestKeys>> = [];
-    const previousIOUReport = getAllReports()?.[`${ONYXKEYS.COLLECTION.REPORT}${iouReportID}`];
     const shouldClearOptimisticIOUReport = !previousIOUReport || previousIOUReport.pendingFields?.createChat === CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD;
 
     if (shouldClearOptimisticIOUReport) {
@@ -1552,6 +1556,9 @@ type ConvertTrackedExpenseToRequestParams = {
     };
     iouParams: {
         reportID: string;
+
+        /** The IOU report before the conversion, or undefined when the conversion creates it */
+        previousReport: OnyxEntry<OnyxTypes.Report>;
         createdReportActionID: string | undefined;
         reportActionID: string;
     };
@@ -1715,6 +1722,7 @@ function buildConvertTrackedExpenseToRequestWrite(convertTrackedExpenseParams: C
     if (workspaceParams) {
         const additionalFailureData = getConvertTrackedExpenseWorkspaceFailureData({
             iouReportID: iouParams.reportID,
+            previousIOUReport: iouParams.previousReport,
             iouCreatedReportActionID: iouParams.createdReportActionID,
             iouReportActionID: iouParams.reportActionID,
             chatReportID: chatParams.reportID,
@@ -1823,6 +1831,7 @@ function planRequestMoney(requestMoneyInformation: RequestMoneyInformation): Req
         conciergeChat,
         personalDetails,
         shouldDeferAutoSubmit,
+        newTransactionFlagScope,
         delegateAccountID,
         isTrackIntentUser,
         formatPhoneNumber,
@@ -1910,6 +1919,7 @@ function planRequestMoney(requestMoneyInformation: RequestMoneyInformation): Req
         payerAccountID,
         payerEmail,
         iouReport,
+        previousIOUReport,
         chatReport,
         transaction,
         iouAction,
@@ -1921,6 +1931,7 @@ function planRequestMoney(requestMoneyInformation: RequestMoneyInformation): Req
         onyxData,
     } = getMoneyRequestInformation({
         shouldFlagNewTransactionForReportTable: true,
+        newTransactionFlagScope,
         isVendorMatchingBetaEnabled,
         parentChatReport: isMovingTransactionFromTrackExpense ? undefined : currentChatReport,
         existingIOUReport,
@@ -2030,6 +2041,7 @@ function planRequestMoney(requestMoneyInformation: RequestMoneyInformation): Req
                 },
                 iouParams: {
                     reportID: iouReport.reportID,
+                    previousReport: previousIOUReport,
                     createdReportActionID: createdIOUReportActionID,
                     reportActionID: iouAction.reportActionID,
                 },
@@ -2244,6 +2256,7 @@ function convertBulkTrackedExpensesToIOU({
         return;
     }
 
+    const newTransactionFlagScope: NewTransactionFlagScope = new Map();
     for (const transaction of transactions) {
         const transactionID = transaction.transactionID;
         if (!transaction) {
@@ -2307,6 +2320,7 @@ function convertBulkTrackedExpensesToIOU({
             payerAccountID: moneyRequestPayerAccountID,
             payerEmail: moneyRequestPayerEmail,
             iouReport: moneyRequestIOUReport,
+            previousIOUReport: previousMoneyRequestIOUReport,
             chatReport: moneyRequestChatReport,
             transaction: moneyRequestTransaction,
             iouAction,
@@ -2317,6 +2331,7 @@ function convertBulkTrackedExpensesToIOU({
             onyxData,
         } = getMoneyRequestInformation({
             shouldFlagNewTransactionForReportTable: true,
+            newTransactionFlagScope,
             isVendorMatchingBetaEnabled,
             parentChatReport: chatReport,
             participantParams,
@@ -2382,6 +2397,7 @@ function convertBulkTrackedExpensesToIOU({
             },
             iouParams: {
                 reportID: moneyRequestIOUReport.reportID,
+                previousReport: previousMoneyRequestIOUReport,
                 createdReportActionID: createdIOUReportActionID,
                 reportActionID: iouAction.reportActionID,
             },
@@ -2543,7 +2559,7 @@ function buildShareTrackedExpenseWrite(trackedExpenseParams: TrackedExpenseParam
         onyxData.failureData?.push(...addAccountantToWorkspaceFailureData);
     }
 
-    const chatReport = getAllReports()?.[`${ONYXKEYS.COLLECTION.REPORT}${chatReportID}`];
+    const chatReport = reportInformation?.chatReport;
     const chatReportParticipants = chatReport?.participants;
     if (chatReport && !chatReportParticipants?.[accountantAccountID]) {
         const {
@@ -2900,6 +2916,8 @@ function planTrackExpense(params: CreateTrackExpenseParams): TrackExpensePlan | 
                 transactionThreadReportID,
                 reportPreviewReportActionID: reportPreviewAction?.reportActionID,
                 chatReportID: chatReport?.reportID,
+                // Only sharing reads the chat, to invite the accountant
+                chatReport: undefined,
                 isLinkedTrackedExpenseReportArchived: transactionData.isLinkedTrackedExpenseReportArchived,
             };
             const trackedExpenseParams: TrackedExpenseParams = {
@@ -2964,6 +2982,8 @@ function planTrackExpense(params: CreateTrackExpenseParams): TrackExpensePlan | 
                 transactionThreadReportID,
                 reportPreviewReportActionID: reportPreviewAction?.reportActionID,
                 chatReportID: chatReport?.reportID,
+                // A draft chat isn't in the report collection yet, so there is no participant list to check the accountant against
+                chatReport: isDraftChatReport ? undefined : chatReport,
                 isLinkedTrackedExpenseReportArchived: transactionData.isLinkedTrackedExpenseReportArchived,
             };
             const trackedExpenseParams: TrackedExpenseParams = {

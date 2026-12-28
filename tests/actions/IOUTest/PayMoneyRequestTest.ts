@@ -265,6 +265,7 @@ describe('actions/IOU/PayMoneyRequest', () => {
                     const iouReportTransactions = await getReportTransactionsFromOnyx(iouReport.reportID);
                     payMoneyRequest({
                         isChatIOUReportArchived: false,
+                        personalDetailsByLogins: {},
                         bankAccountList: undefined,
                         isWiseReimbursementsBetaEnabled: false,
                         isASAPSubmitBetaEnabled: false,
@@ -496,6 +497,7 @@ describe('actions/IOU/PayMoneyRequest', () => {
                     const iouReportTransactions = await getReportTransactionsFromOnyx(expenseReport.reportID);
                     payMoneyRequest({
                         isChatIOUReportArchived: false,
+                        personalDetailsByLogins: {},
                         bankAccountList: undefined,
                         isWiseReimbursementsBetaEnabled: false,
                         isASAPSubmitBetaEnabled: false,
@@ -683,6 +685,7 @@ describe('actions/IOU/PayMoneyRequest', () => {
                     const iouReportTransactions = await getReportTransactionsFromOnyx(expenseReport.reportID);
                     payMoneyRequest({
                         isChatIOUReportArchived: false,
+                        personalDetailsByLogins: {},
                         bankAccountList: undefined,
                         isWiseReimbursementsBetaEnabled: false,
                         isASAPSubmitBetaEnabled: false,
@@ -745,6 +748,7 @@ describe('actions/IOU/PayMoneyRequest', () => {
             const chatReportPolicy = chatReportPolicyFromChat(chatReport);
             payMoneyRequest({
                 isChatIOUReportArchived: false,
+                personalDetailsByLogins: {},
                 bankAccountList: undefined,
                 isWiseReimbursementsBetaEnabled: false,
                 isASAPSubmitBetaEnabled: false,
@@ -850,6 +854,7 @@ describe('actions/IOU/PayMoneyRequest', () => {
             mockFetch?.fail?.();
             payMoneyRequest({
                 isChatIOUReportArchived: false,
+                personalDetailsByLogins: {},
                 bankAccountList: undefined,
                 isWiseReimbursementsBetaEnabled: false,
                 isASAPSubmitBetaEnabled: false,
@@ -899,6 +904,7 @@ describe('actions/IOU/PayMoneyRequest', () => {
 
                 payMoneyRequest({
                     isChatIOUReportArchived: false,
+                    personalDetailsByLogins: {},
                     bankAccountList: undefined,
                     isWiseReimbursementsBetaEnabled: false,
                     isASAPSubmitBetaEnabled: false,
@@ -957,6 +963,7 @@ describe('actions/IOU/PayMoneyRequest', () => {
                 // When paying with the account provided by the caller.
                 payMoneyRequest({
                     isChatIOUReportArchived: false,
+                    personalDetailsByLogins: {},
                     bankAccountList: {[bankAccountID]: {bankCurrency: CONST.CURRENCY.USD, bankCountry: CONST.COUNTRY.US, accountData: {accountNumber: 'XXXX9876'}}},
                     isWiseReimbursementsBetaEnabled: false,
                     methodID: bankAccountID,
@@ -1033,6 +1040,7 @@ describe('actions/IOU/PayMoneyRequest', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 rules: undefined,
                 isChatIOUReportArchived: false,
+                personalDetailsByLogins: {},
             };
         }
 
@@ -1151,6 +1159,7 @@ describe('actions/IOU/PayMoneyRequest', () => {
                     };
                     payMoneyRequest({
                         isChatIOUReportArchived: false,
+                        personalDetailsByLogins: {},
                         bankAccountList: undefined,
                         isWiseReimbursementsBetaEnabled: false,
                         isASAPSubmitBetaEnabled: false,
@@ -1262,6 +1271,7 @@ describe('actions/IOU/PayMoneyRequest', () => {
             // When only part of the report is paid, which moves the rest to a new report
             payMoneyRequest({
                 isChatIOUReportArchived: false,
+                personalDetailsByLogins: {[adminEmail]: {accountID: adminAccountID, login: adminEmail, displayName: 'Admin User'}},
                 bankAccountList: undefined,
                 isWiseReimbursementsBetaEnabled: false,
                 isASAPSubmitBetaEnabled: false,
@@ -1300,6 +1310,8 @@ describe('actions/IOU/PayMoneyRequest', () => {
                 type: CONST.POLICY.TYPE.CORPORATE,
                 approvalMode: CONST.POLICY.APPROVAL_MODE.OPTIONAL,
                 role: CONST.POLICY.ROLE.ADMIN,
+                // Rory approves the report, so the new report the scan-failed expense moves to gets Rory as its manager
+                approver: RORY_EMAIL,
             };
             const chatReport = {
                 reportID: '456',
@@ -1377,6 +1389,7 @@ describe('actions/IOU/PayMoneyRequest', () => {
             const pay = (expenseReport: Report, iouReportTransactions: Transaction[]) =>
                 payMoneyRequest({
                     isChatIOUReportArchived: false,
+                    personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
                     bankAccountList: undefined,
                     isWiseReimbursementsBetaEnabled: false,
                     paymentType: CONST.IOU.PAYMENT_TYPE.ELSEWHERE,
@@ -1479,6 +1492,7 @@ describe('actions/IOU/PayMoneyRequest', () => {
             const chatReportPolicyTrueTour = chatReportPolicyFromChat(chatReport);
             payMoneyRequest({
                 isChatIOUReportArchived: false,
+                personalDetailsByLogins: {},
                 bankAccountList: undefined,
                 isWiseReimbursementsBetaEnabled: false,
                 isASAPSubmitBetaEnabled: false,
@@ -1538,6 +1552,7 @@ describe('actions/IOU/PayMoneyRequest', () => {
             const chatReportPolicyFalseTour = chatReportPolicyFromChat(chatReport);
             payMoneyRequest({
                 isChatIOUReportArchived: false,
+                personalDetailsByLogins: {},
                 bankAccountList: undefined,
                 isWiseReimbursementsBetaEnabled: false,
                 isASAPSubmitBetaEnabled: false,
@@ -1728,6 +1743,7 @@ describe('actions/IOU/PayMoneyRequest', () => {
 
             payMoneyRequest({
                 isChatIOUReportArchived: false,
+                personalDetailsByLogins: {},
                 bankAccountList: undefined,
                 isWiseReimbursementsBetaEnabled: false,
                 isASAPSubmitBetaEnabled: false,
@@ -1806,6 +1822,7 @@ describe('actions/IOU/PayMoneyRequest', () => {
 
             payMoneyRequest({
                 isChatIOUReportArchived: false,
+                personalDetailsByLogins: {},
                 bankAccountList: undefined,
                 isWiseReimbursementsBetaEnabled: false,
                 isASAPSubmitBetaEnabled: false,
@@ -1874,6 +1891,7 @@ describe('actions/IOU/PayMoneyRequest', () => {
 
             payMoneyRequest({
                 isChatIOUReportArchived: false,
+                personalDetailsByLogins: {},
                 bankAccountList: undefined,
                 isWiseReimbursementsBetaEnabled: false,
                 isASAPSubmitBetaEnabled: false,
@@ -1921,6 +1939,7 @@ describe('actions/IOU/PayMoneyRequest', () => {
             const chatReportPolicyAmountZero = chatReportPolicyFromChat(chatReport);
             payMoneyRequest({
                 isChatIOUReportArchived: false,
+                personalDetailsByLogins: {},
                 bankAccountList: undefined,
                 isWiseReimbursementsBetaEnabled: false,
                 isASAPSubmitBetaEnabled: false,
@@ -2445,6 +2464,7 @@ describe('actions/IOU/PayMoneyRequest', () => {
                     const iouReportTransactions = await getReportTransactionsFromOnyx(expenseReport.reportID);
                     payMoneyRequest({
                         isChatIOUReportArchived: false,
+                        personalDetailsByLogins: {},
                         bankAccountList: undefined,
                         isWiseReimbursementsBetaEnabled: false,
                         isASAPSubmitBetaEnabled: false,
@@ -3507,6 +3527,7 @@ describe('actions/IOU/PayMoneyRequest', () => {
                 const iouReportTransactions = await getReportTransactionsFromOnyx(expenseReport.reportID);
                 payMoneyRequest({
                     isChatIOUReportArchived: false,
+                    personalDetailsByLogins: {},
                     bankAccountList: undefined,
                     isWiseReimbursementsBetaEnabled: false,
                     isASAPSubmitBetaEnabled: false,
@@ -3806,6 +3827,7 @@ describe('actions/IOU/PayMoneyRequest', () => {
 
             payMoneyRequest({
                 isChatIOUReportArchived: false,
+                personalDetailsByLogins: {},
                 bankAccountList,
                 isWiseReimbursementsBetaEnabled,
                 isASAPSubmitBetaEnabled: false,
@@ -4098,7 +4120,7 @@ describe('actions/IOU/PayMoneyRequest', () => {
             expect(result).toEqual({abaFile: {fileName: 'ABA_Report_123.aba', content: 'ABA file'}, skippedReportIDs: {}});
         });
 
-        it('sends a JWT authToken in the Authorization header', async () => {
+        it('sends a JWT authToken in the Authorization header only', async () => {
             // Given a session whose authToken is a JWT
             const jwtAuthToken = 'eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiIxIn0.c2Vzc2lvbg';
             await Onyx.merge(ONYXKEYS.SESSION, {authToken: jwtAuthToken});
@@ -4107,7 +4129,8 @@ describe('actions/IOU/PayMoneyRequest', () => {
             // When a report is paid via ABA, which fetches the file outside the API queue
             await payViaABA({...payViaABAParams, reportIDs: ['123']});
 
-            // Then the request carries the JWT in the header too, so Cloudflare can validate it at the edge
+            // Then the JWT travels in the header, where Cloudflare can validate it at the edge, and not in the body
+            expect(appendSpy).not.toHaveBeenCalledWith('authToken', expect.anything());
             expect(getPayViaABACalls()).toHaveLength(1);
             const [, payViaABARequest] = getPayViaABACalls().at(0) ?? [];
             expect(payViaABARequest?.headers).toEqual({Authorization: `Bearer ${jwtAuthToken}`});
