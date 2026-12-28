@@ -6,12 +6,18 @@ import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import ScreenWrapper from '@components/ScreenWrapper';
 
+import * as canUseTouchScreenModule from '@libs/DeviceCapabilities/canUseTouchScreen';
+import * as getIsNarrowLayoutModule from '@libs/getIsNarrowLayout';
+import * as getTopmostFullScreenRouteModule from '@libs/Navigation/helpers/getTopmostFullScreenRoute';
 import Navigation from '@libs/Navigation/Navigation';
 
 import NewChatPage from '@pages/NewChatPage';
 
 import CONST from '@src/CONST';
+import NAVIGATORS from '@src/NAVIGATORS';
 import ONYXKEYS from '@src/ONYXKEYS';
+import ROUTES from '@src/ROUTES';
+import SCREENS from '@src/SCREENS';
 
 import * as NativeNavigation from '@react-navigation/native';
 import React from 'react';
@@ -21,7 +27,7 @@ import Onyx from 'react-native-onyx';
 
 import type {NativeNavigationMock} from '../../__mocks__/@react-navigation/native';
 
-import {fakePersonalDetails} from '../utils/LHNTestUtils';
+import {fakePersonalDetails, getFakeReport} from '../utils/LHNTestUtils';
 import {translateLocal} from '../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
@@ -177,6 +183,49 @@ describe('NewChatPage', () => {
 
         // The selected non-existing user has no row in recents/contacts, so it must remain visible in the top section.
         expect(screen.getAllByText(invitedEmail).length).toBeGreaterThan(0);
+    });
+
+    it.each([
+        {narrow: true, touch: false, leaf: SCREENS.INBOX, immediate: true},
+        {narrow: false, touch: false, leaf: SCREENS.INBOX, immediate: false},
+        {narrow: true, touch: true, leaf: SCREENS.INBOX, immediate: false},
+        {narrow: true, touch: false, leaf: SCREENS.REPORT, immediate: false},
+    ])('opens a recent DM with immediate=$immediate for narrow=$narrow, touch=$touch over $leaf', async ({narrow, touch, leaf, immediate}) => {
+        // Given a cached conversation, only the narrow non-touch Inbox list can start both transitions together.
+        const narrowSpy = jest.spyOn(getIsNarrowLayoutModule, 'default').mockReturnValue(narrow);
+        const touchSpy = jest.spyOn(canUseTouchScreenModule, 'default').mockReturnValue(touch);
+        const routeSpy = jest.spyOn(getTopmostFullScreenRouteModule, 'default').mockReturnValue({name: NAVIGATORS.REPORTS_SPLIT_NAVIGATOR, state: {routes: [{name: leaf}]}});
+        const dismiss = jest.spyOn(Navigation, 'dismissModal').mockImplementation(() => {});
+        const navigate = jest.spyOn(Navigation, 'navigate').mockImplementation(() => {});
+        try {
+            const report = getFakeReport([1, 2]);
+            await act(async () => {
+                await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, fakePersonalDetails);
+                await Onyx.merge(ONYXKEYS.SESSION, {accountID: 1, email: 'email1@test.com'});
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`, report);
+            });
+            render(<NewChatPage />, {wrapper});
+            await waitForBatchedUpdatesWithAct();
+            act(() => {
+                triggerTransitionEnd();
+            });
+
+            // When selecting the contact, hold the dismiss callback to distinguish immediate from deferred navigation.
+            fireEvent.press(await screen.findByText('Email Two'));
+
+            // Then open exactly once, preserving the wait when another screen or a touch keyboard could be in the way.
+            expect(dismiss).toHaveBeenCalledTimes(1);
+            expect(navigate).toHaveBeenCalledTimes(immediate ? 1 : 0);
+            await dismiss.mock.calls.at(0)?.at(0)?.afterTransition?.();
+            expect(navigate).toHaveBeenCalledTimes(1);
+            expect(navigate).toHaveBeenCalledWith(ROUTES.REPORT_WITH_ID.getRoute(report.reportID));
+        } finally {
+            narrowSpy.mockRestore();
+            touchSpy.mockRestore();
+            routeSpy.mockRestore();
+            navigate.mockRestore();
+            dismiss.mockRestore();
+        }
     });
 
     it('should not auto-scroll when selecting multiple users in sequence', async () => {

@@ -24,7 +24,10 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import {navigateToAndOpenReport, searchInServer, setGroupDraft} from '@libs/actions/Report';
 import {canUseTouchScreen} from '@libs/DeviceCapabilities';
+import getIsNarrowLayout from '@libs/getIsNarrowLayout';
 import Log from '@libs/Log';
+import getFocusedLeafScreenName from '@libs/Navigation/helpers/getFocusedLeafScreenName';
+import getTopmostFullScreenRoute from '@libs/Navigation/helpers/getTopmostFullScreenRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import {getHeaderMessage} from '@libs/OptionsListUtils';
 import {doesPersonalDetailMatchSearchTerm} from '@libs/OptionsListUtils/searchMatchUtils';
@@ -38,6 +41,7 @@ import variables from '@styles/variables';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
+import SCREENS from '@src/SCREENS';
 import type {SelectedParticipant} from '@src/types/onyx/NewGroupChatDraft';
 import getEmptyArray from '@src/types/utils/getEmptyArray';
 import KeyboardUtils from '@src/utils/keyboard';
@@ -270,6 +274,20 @@ function NewChatPage({ref}: NewChatPageProps) {
         // Picking a destination hands composer focus to the main pane. A chat that is already open there mounts no composer to
         // release the Side Panel's claim, so without this the Side Panel wins the refocus that follows the dismiss.
         ReportActionComposeFocusManager.sidePanelComposerRef.current = null;
+
+        // From the Inbox list, open the conversation while the picker closes.
+        // Keep the existing stack over an open chat and let touch keyboards dismiss normally.
+        if (
+            option?.reportID &&
+            !latestSelectedOptions.length &&
+            !canUseTouchScreen() &&
+            getIsNarrowLayout() &&
+            getFocusedLeafScreenName(getTopmostFullScreenRoute()?.state) === SCREENS.INBOX
+        ) {
+            Navigation.dismissModal();
+            Navigation.navigate(ROUTES.REPORT_WITH_ID.getRoute(option.reportID));
+            return;
+        }
 
         if (option?.isSelfDM) {
             // Keep the self DM inert while a group selection is pending.
