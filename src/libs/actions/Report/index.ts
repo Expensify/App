@@ -9393,6 +9393,7 @@ function buildDistanceRatePolicyChangeData({
     const transactionIDToReportActionAndThreadData: Record<string, DistanceRateThreadData> = {};
     const iouActionsByTransactionID = ReportActionsUtils.getIOUActionsByTransactionID(reportActions, true);
     const policyHasDependentTags = hasDependentTags(policy, policyTagList);
+    const enabledTagsByListName = isDestinationGroupPolicy && transactions.length > 0 ? ViolationsUtils.getEnabledTagsByListName(policyTagList, policyHasDependentTags) : undefined;
     let hasFallbackDistanceRate = false;
     let hasRepricedTransaction = false;
     const updatedTransactions = transactions.map((transaction) => {
@@ -9458,6 +9459,7 @@ function buildDistanceRatePolicyChangeData({
                     policyTagList: policyTagList ?? {},
                     policyCategories: policyCategories ?? {},
                     hasDependentTags: policyHasDependentTags,
+                    enabledTagsByListName,
                     isInvoiceTransaction: false,
                     shouldRemoveRejectedExpenseViolation: true,
                     ownerLogin,

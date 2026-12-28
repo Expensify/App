@@ -131,7 +131,7 @@ import {startMoneyRequest} from './actions/IOU/MoneyRequest';
 import {createTransactionThreadReport} from './actions/Report';
 import {getReportActionsFromSearchSnapshot, getReportFromSearchSnapshot, setOptimisticDataForTransactionThreadPreview} from './actions/Search';
 import {convertAttendeesToArray} from './AttendeeUtils';
-import {isBillReport} from './BillUtils';
+import {isBillReport, shouldHideBillReport} from './BillUtils';
 import {getCardFeedsForDisplay} from './CardFeedUtils';
 import {formatSearchFeedLabel, getCardDescriptionForSearchTable, getFeedNameForDisplay, isPersonalCard, isTravelCardTransaction} from './CardUtils';
 import {getCategoryGLCode, getDecodedCategoryName} from './CategoryUtils';
@@ -358,6 +358,8 @@ type GetReportSectionsParams = {
     queryJSON?: SearchQueryJSON;
     onyxPersonalDetailsList?: OnyxTypes.PersonalDetailsList;
     accountIDToName?: Record<string, string>;
+    /** Defaults to false, so bills stay hidden unless the caller has the newDotBillPay beta */
+    isBillPayBetaEnabled?: boolean;
 };
 
 type GetTransactionSectionsParams = {
@@ -782,6 +784,8 @@ type GetSectionsParams = {
     reportAttributes: OnyxTypes.ReportAttributesDerivedValue['reports'] | undefined;
     /** Whether a trip search returns trip rooms, which it only does with the TravelApproval beta */
     shouldReturnTripRooms?: boolean;
+    /** Defaults to false, so bills stay hidden unless the caller has the newDotBillPay beta */
+    isBillPayBetaEnabled?: boolean;
     accountIDToName?: Record<string, string>;
 };
 
@@ -1001,7 +1005,7 @@ function getSuggestedSearchesVisibility(
             [CONST.SEARCH.SEARCH_KEYS.BILLS]: hasBills,
             [CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]: hasBills && shouldShowBillsApproveSuggestion,
             [CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]: hasBills && shouldShowBillsPaySuggestion,
-            [CONST.SEARCH.SEARCH_KEYS.MY_REPORTS]: true,
+            [CONST.SEARCH.SEARCH_KEYS.MY_REPORTS]: isSubmitter && isApprover,
             [CONST.SEARCH.SEARCH_KEYS.SUBMIT]: shouldShowSubmitSuggestion,
             [CONST.SEARCH.SEARCH_KEYS.PAY]: shouldShowPaySuggestion,
             [CONST.SEARCH.SEARCH_KEYS.APPROVE]: shouldShowApproveSuggestion,
@@ -3201,6 +3205,7 @@ function getReportSections({
     onyxPersonalDetailsList,
     convertToDisplayString,
     accountIDToName,
+    isBillPayBetaEnabled = false,
 }: GetReportSectionsParams): [TransactionGroupListItemType[], number, boolean] {
     const {
         transactionKeys,
@@ -3240,6 +3245,7 @@ function getReportSections({
         if (
             isReportEntry(key) &&
             !data[key].isHiddenForBillReceiver &&
+            !shouldHideBillReport(data[key].type, isBillPayBetaEnabled) &&
             (data[key].type === CONST.REPORT.TYPE.IOU ||
                 data[key].type === CONST.REPORT.TYPE.EXPENSE ||
                 data[key].type === CONST.REPORT.TYPE.INVOICE ||
@@ -4496,6 +4502,7 @@ function getSections({
     optimisticTransactionID,
     reportAttributes,
     shouldReturnTripRooms = false,
+    isBillPayBetaEnabled = false,
     accountIDToName,
 }: GetSectionsParams): GetSectionsResult {
     if (type === CONST.SEARCH.DATA_TYPES.CHAT) {
@@ -4528,6 +4535,7 @@ function getSections({
             onyxPersonalDetailsList,
             convertToDisplayString,
             accountIDToName,
+            isBillPayBetaEnabled,
         });
     }
 
@@ -5890,7 +5898,10 @@ function createTypeMenuSections(params: TypeMenuSectionsParams): SearchTypeMenuS
             expenseReportsSection.menuItems.push(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES]);
         }
         if (suggestedSearchesVisibility[CONST.SEARCH.SEARCH_KEYS.REPORTS]) {
-            expenseReportsSection.menuItems.push(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.REPORTS], suggestedSearches[CONST.SEARCH.SEARCH_KEYS.MY_REPORTS]);
+            expenseReportsSection.menuItems.push(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.REPORTS]);
+        }
+        if (suggestedSearchesVisibility[CONST.SEARCH.SEARCH_KEYS.MY_REPORTS]) {
+            expenseReportsSection.menuItems.push(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.MY_REPORTS]);
         }
 
         if (!isTrackIntentWithWorkflowsDisabled) {

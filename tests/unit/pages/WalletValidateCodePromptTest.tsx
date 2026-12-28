@@ -45,6 +45,7 @@ describe('WalletValidateCodePrompt', () => {
 
         // Then it requests a code for updating personal details and passes the same reason to ValidateCodeActionContent
         expect(requestValidateCodeAction).toHaveBeenCalledWith({
+            email: 'user@expensify.com',
             reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.UPDATE_PERSONAL_DETAILS,
         });
         expect(validateCodeContentProps?.validateCodeReasonCode).toBe(COMMON_CONST.VALIDATE_CODE_REASONS.UPDATE_PERSONAL_DETAILS);
