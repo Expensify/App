@@ -17,6 +17,7 @@ import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useReportTransactionsCollection from '@hooks/useReportTransactionsCollection';
+import useRootNavigationState from '@hooks/useRootNavigationState';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useTransactionsByID from '@hooks/useTransactionsByID';
 import useTransactionThreadReportIDs from '@hooks/useTransactionThreadReportIDs';
@@ -82,9 +83,10 @@ function DynamicConfirmationPage() {
     );
     const {superWideRHPRouteKeys} = useWideRHPState();
     const isSuperWideRHPDisplayed = superWideRHPRouteKeys.length > 0;
-    // The report the review was started from, which is the parent of the reviewed expense's thread in the route
-    const sourceReportID = report?.parentReportID;
-    const sourceReportTransactions = useReportTransactionsCollection(sourceReportID);
+    // The report in the super wide RHP under the review. Not the parent of the thread in the route: the review can open
+    // another duplicate's thread and keep that one, which may belong to a different report.
+    const superWideRHPReportID = useRootNavigationState((state) => (state ? Navigation.getTopmostSuperWideRHPReportID(state) : undefined));
+    const superWideRHPReportTransactions = useReportTransactionsCollection(superWideRHPReportID);
 
     const [duplicates] = useTransactionsByID(reviewDuplicates?.duplicates);
     const transactionsMergeParams = useMemo(
@@ -135,15 +137,14 @@ function DynamicConfirmationPage() {
             allReportsList: allReports,
             allReportNameValuePairsList: allReportNameValuePairs,
         });
-        // Discarding the last expense of the report the review was started from deletes that report, so going back to it
-        // in the super wide RHP would show the "Not here" page.
+        // Discarding the last expense of the report in the super wide RHP deletes that report, so going back to it would
+        // show the "Not here" page.
         const isDeletedReportInSuperWideRHP =
-            !!sourceReportID &&
-            Navigation.getTopmostSuperWideRHPReportID() === sourceReportID &&
+            !!superWideRHPReportID &&
             !doesReportKeepExpensesAfterMerge(
-                Object.values(sourceReportTransactions),
+                Object.values(superWideRHPReportTransactions),
                 new Set(transactionIDList),
-                allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${sourceReportID}`]?.transactionCount ?? 0,
+                allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${superWideRHPReportID}`]?.transactionCount ?? 0,
             );
         if (isSuperWideRHPDisplayed && !isDeletedReportInSuperWideRHP) {
             Navigation.dismissToSuperWideRHP();
@@ -179,8 +180,8 @@ function DynamicConfirmationPage() {
         currentUserAccountID,
         currentUserLogin,
         isSuperWideRHPDisplayed,
-        sourceReportID,
-        sourceReportTransactions,
+        superWideRHPReportID,
+        superWideRHPReportTransactions,
         transactionIDList,
         allTransactionViolations,
         allReportActions,

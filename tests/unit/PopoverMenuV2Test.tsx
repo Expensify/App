@@ -653,7 +653,7 @@ describe('PopoverMenu V2', () => {
             expect(onOpenChange).toHaveBeenLastCalledWith(true);
         });
 
-        it('publishes accessibilityHasPopup, accessibilityState.expanded, nativeID and accessibilityControls through PressResponderContext', () => {
+        it('publishes ariaHasPopup, accessibilityState.expanded, nativeID and ariaControls through PressResponderContext', () => {
             const captured: Array<ReturnType<typeof usePressResponderPropsImport>> = [];
             function CapturePressResponderSlot() {
                 captured.push(usePressResponderPropsImport({}));
@@ -670,9 +670,9 @@ describe('PopoverMenu V2', () => {
                 </NavigationContext.Provider>,
             );
             const slotBefore = captured.at(-1);
-            expect(slotBefore?.accessibilityHasPopup).toBe('menu');
+            expect(slotBefore?.ariaHasPopup).toBe('menu');
             expect(slotBefore?.accessibilityState).toMatchObject({expanded: false});
-            expect(slotBefore?.accessibilityControls).toBeUndefined();
+            expect(slotBefore?.ariaControls).toBeUndefined();
             expect(typeof slotBefore?.nativeID).toBe('string');
         });
     });

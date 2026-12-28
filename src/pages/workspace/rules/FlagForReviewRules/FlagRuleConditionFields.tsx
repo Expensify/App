@@ -13,8 +13,8 @@ import {getTaxRateDisplayName, hasUsableTaxRates} from '@libs/CategoryTaxRulesUt
 import {convertToBackendAmount} from '@libs/CurrencyUtils';
 import {getMerchantTypeLabel} from '@libs/ExpenseDefaultRuleUtils';
 import {getFlagTagDisplayName} from '@libs/FlagForReviewRulesUtils';
-import {getCardConditionName, getDateComparisonText, getHasConditionText, getSubmitterConditionName} from '@libs/MerchantTypeRulesUtils';
 import Navigation from '@libs/Navigation/Navigation';
+import {getCardConditionName, getDateComparisonText, getHasConditionText, getSubmitterConditionName} from '@libs/RuleConditionTextUtils';
 import {parseAmountFilterValue} from '@libs/SearchAmountFilterUtils';
 
 import {callIfAuthenticated} from '@userActions/Session';

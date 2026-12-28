@@ -5,11 +5,11 @@ import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
 import usePolicy from '@hooks/usePolicy';
 import useWorkspaceMembers from '@hooks/useWorkspaceMembers';
 
-import {getSubmitterConditionName} from '@libs/MerchantTypeRulesUtils';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
 import {temporaryGetDisplayNameOrDefault} from '@libs/PersonalDetailsUtils';
 import {canRoleCreateExpenses} from '@libs/PolicyUtils';
+import {getSubmitterConditionName} from '@libs/RuleConditionTextUtils';
 
 import CONST from '@src/CONST';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';

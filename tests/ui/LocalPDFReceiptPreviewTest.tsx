@@ -27,7 +27,7 @@ jest.mock('@components/PDFThumbnail', () => ({
 jest.mock('@components/LoadingIndicator', () => ({__esModule: true, default: () => null}));
 
 // Jest resolves the native variant by default; this test covers the web one, which renders react-pdf.
-const LocalPDFReceiptPreview = jest.requireActual<typeof LocalPDFReceiptPreviewModule>('@components/ReportActionItem/LocalPDFReceiptPreview/index.tsx').default;
+const LocalPDFReceiptPreview = jest.requireActual<typeof LocalPDFReceiptPreviewModule>('@components/ReportActionItem/LocalPDFReceiptPreview/index.web.tsx').default;
 
 const PDF_URI = 'blob:https://dev.new.expensify.com/receipt.pdf';
 const LETTER_PAGE_VIEWPORT = {width: 612, height: 792};

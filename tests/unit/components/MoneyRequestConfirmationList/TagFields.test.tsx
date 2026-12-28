@@ -1,4 +1,4 @@
-import {render, waitFor} from '@testing-library/react-native';
+import {render, screen, waitFor} from '@testing-library/react-native';
 
 import type {DropdownFieldRenderProps} from '@components/DropdownField';
 import ConfirmationFieldsProvider from '@components/MoneyRequestConfirmationFields/Provider';
@@ -25,6 +25,7 @@ jest.mock('@hooks/useThemeStyles', () => () => ({}));
 jest.mock('@libs/Navigation/Navigation', () => ({navigate: jest.fn()}));
 // The new-row flash needs a screen's transition context, which the row is rendered without here.
 jest.mock('@components/MoneyRequestConfirmationList/sections/useFieldRowHighlightStyle', () => () => ({}));
+jest.mock('@hooks/useScreenWrapperTransitionStatus', () => () => ({didScreenTransitionEnd: true}));
 
 // Records what the row decided and renders its list straight away, so each test can read both without pressing anything.
 let mockShouldOpenInDropdown: boolean | undefined;
@@ -73,9 +74,20 @@ type RenderParams = {
     isReadOnly?: boolean;
     didConfirm?: boolean;
     hasDependentTags?: boolean;
+    shouldUseDropdownRows?: boolean;
+    isTagRequired?: boolean;
 };
 
-const renderTagRow = ({tagIndex = 0, tags = independentTags, action = CONST.IOU.ACTION.CREATE, isReadOnly = false, didConfirm = false, hasDependentTags = false}: RenderParams = {}) => {
+const renderTagRow = ({
+    tagIndex = 0,
+    tags = independentTags,
+    action = CONST.IOU.ACTION.CREATE,
+    isReadOnly = false,
+    didConfirm = false,
+    hasDependentTags = false,
+    shouldUseDropdownRows = true,
+    isTagRequired = false,
+}: RenderParams = {}) => {
     const policyTagList = Object.values(tags).at(tagIndex);
     if (!policyTagList) {
         throw new Error('Missing tag list for the test');
@@ -87,13 +99,13 @@ const renderTagRow = ({tagIndex = 0, tags = independentTags, action = CONST.IOU.
             action={action}
             iouType={CONST.IOU.TYPE.SUBMIT}
         >
-            <ExpenseFormLayoutContext.Provider value={dropdownRowsExpenseFormLayout}>
+            <ExpenseFormLayoutContext.Provider value={shouldUseDropdownRows ? dropdownRowsExpenseFormLayout : {shouldUseDropdownRows: false}}>
                 <TagFields
                     tagIndex={tagIndex}
                     policy={policy}
                     hasDependentTags={hasDependentTags}
                     policyTagList={policyTagList}
-                    isTagRequired={false}
+                    isTagRequired={isTagRequired}
                     previousShouldShow
                     didConfirm={didConfirm}
                     isReadOnly={isReadOnly}
@@ -126,6 +138,28 @@ describe('TagFields', () => {
         await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${policy.id}`, tags);
         await waitForBatchedUpdates();
     };
+
+    it.each([
+        {tag: '', isTagRequired: true, shouldShowRequired: true},
+        {tag: 'Engineering', isTagRequired: true, shouldShowRequired: false},
+        {tag: '', isTagRequired: false, shouldShowRequired: false},
+    ])('shows Required only for an empty required push row: %j', async ({tag, isTagRequired, shouldShowRequired}) => {
+        // Given an expense whose tag is empty or already selected, and a required or optional tag field
+        await givenPolicyTags(independentTags);
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${TRANSACTION_ID}`, {tag});
+        await waitForBatchedUpdates();
+
+        // When the non-dropdown confirmation row renders
+        renderTagRow({shouldUseDropdownRows: false, isTagRequired});
+        expect(await screen.findByText(tag || 'Department')).toBeOnTheScreen();
+
+        // Then Required prompts only for a missing value, never alongside a selected tag
+        if (shouldShowRequired) {
+            expect(screen.getByText('common.required')).toBeOnTheScreen();
+        } else {
+            expect(screen.queryByText('common.required')).toBeNull();
+        }
+    });
 
     it('opens the tag list in place while creating an expense', async () => {
         // Given a workspace with independent tag lists

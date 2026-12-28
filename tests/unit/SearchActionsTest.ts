@@ -1,7 +1,7 @@
 import type {LocalizedTranslate} from '@components/LocaleContextProvider';
 import type {SelectedReports, SelectedTransactions} from '@components/Search/types';
 
-import {rejectExpenseReport} from '@libs/actions/IOU/RejectMoneyRequest';
+import {prepareRejectMoneyRequestData, rejectExpenseReport, rejectMoneyRequest} from '@libs/actions/IOU/RejectMoneyRequest';
 import {
     deleteSavedSearch,
     exportSearchItemsToCSV,
@@ -9,6 +9,7 @@ import {
     getExportTemplates,
     getFooterConvertedAmounts,
     getPayOption,
+    getSearchApproveOnyxData,
     openSearch,
     openSearchTagFiltersPage,
     openSearchUserFiltersPage,
@@ -35,8 +36,7 @@ import {buildSearchQueryJSON, normalizeDatePresetsInQuery} from '@libs/SearchQue
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
-import type {ExportTemplate, Policy, Report, SearchTagFilterItem, SearchUserFiltersState} from '@src/types/onyx';
-import type {ReportTransactionsAndViolationsDerivedValue} from '@src/types/onyx/DerivedValues';
+import type {ExportTemplate, Policy, Report, ReportTransactionsAndViolationsByReportID, SearchTagFilterItem, SearchUserFiltersState, Transaction} from '@src/types/onyx';
 import type {AnyOnyxUpdate} from '@src/types/onyx/Request';
 import type Response from '@src/types/onyx/Response';
 import type {SearchResultDataType} from '@src/types/onyx/SearchResults';
@@ -119,6 +119,26 @@ function getQueryJSON(query = '') {
 
 describe('SearchActions', () => {
     beforeEach(() => jest.clearAllMocks());
+
+    describe('getSearchApproveOnyxData', () => {
+        it('removes an approved bill from the Needs approval snapshot', () => {
+            // Given a bill being approved from the Needs approval search
+            const reportID = '123';
+            const searchHash = 456;
+
+            // When approval creates its Search updates
+            const onyxData = getSearchApproveOnyxData(searchHash, reportID, CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE);
+
+            // Then success removes the bill from that snapshot
+            expect(onyxData.successData).toContainEqual(
+                expect.objectContaining({
+                    onyxMethod: Onyx.METHOD.MERGE,
+                    key: `${ONYXKEYS.COLLECTION.SNAPSHOT}${searchHash}`,
+                    value: {data: {[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`]: null}},
+                }),
+            );
+        });
+    });
 
     describe('saveSearch', () => {
         const savedSearchID = '123456789';
@@ -211,6 +231,7 @@ describe('SearchActions', () => {
                             key: ONYXKEYS.TABLE_COLUMN_WIDTHS,
                             value: {
                                 [`search:expense:${savedSearchIDToSearchKey(savedSearchID)}`]: null,
+                                [`search:bill:${savedSearchIDToSearchKey(savedSearchID)}`]: null,
                                 [`search:expense-report:${savedSearchIDToSearchKey(savedSearchID)}`]: null,
                                 [`search:invoice:${savedSearchIDToSearchKey(savedSearchID)}`]: null,
                                 [`search:task:${savedSearchIDToSearchKey(savedSearchID)}`]: null,
@@ -467,7 +488,7 @@ describe('SearchActions', () => {
         it('includes the report in reportIDList when all of its transactions are selected', () => {
             const appendSpy = jest.spyOn(FormData.prototype, 'append');
             const transaction = {...createRandomTransaction(1), transactionID: 'tx1', reportID: 'report1'};
-            const allReportsTransactionsAndViolations: ReportTransactionsAndViolationsDerivedValue = {
+            const allReportsTransactionsAndViolations: ReportTransactionsAndViolationsByReportID = {
                 report1: {transactions: {[transaction.transactionID]: transaction}, violations: {}},
             };
 
@@ -493,7 +514,7 @@ describe('SearchActions', () => {
             const appendSpy = jest.spyOn(FormData.prototype, 'append');
             const includedTransaction = {...createRandomTransaction(1), transactionID: 'tx1', reportID: 'report1'};
             const excludedTransaction = {...createRandomTransaction(2), transactionID: 'tx2', reportID: 'report1'};
-            const allReportsTransactionsAndViolations: ReportTransactionsAndViolationsDerivedValue = {
+            const allReportsTransactionsAndViolations: ReportTransactionsAndViolationsByReportID = {
                 report1: {
                     transactions: {[includedTransaction.transactionID]: includedTransaction, [excludedTransaction.transactionID]: excludedTransaction},
                     violations: {},
@@ -526,7 +547,7 @@ describe('SearchActions', () => {
         const chatReportID = 'chat1';
         const baseReport: Report = {...createRandomReport(1), reportID, chatReportID, transactionCount: 2};
 
-        function reject(allReportsTransactionsAndViolations: ReportTransactionsAndViolationsDerivedValue | undefined) {
+        function reject(allReportsTransactionsAndViolations: ReportTransactionsAndViolationsByReportID | undefined, allTransactions: OnyxCollection<Transaction> = {}) {
             return rejectMoneyRequestsOnSearch({
                 hash: 123,
                 selectedTransactions: {tx1: {reportID}},
@@ -540,6 +561,7 @@ describe('SearchActions', () => {
                 delegateAccountID: undefined,
                 getCurrencyDecimals: jest.fn(() => 2),
                 allReportsTransactionsAndViolations,
+                allTransactions,
                 rules: undefined,
             });
         }
@@ -553,7 +575,7 @@ describe('SearchActions', () => {
                 reportID,
                 pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
             };
-            const allReportsTransactionsAndViolations: ReportTransactionsAndViolationsDerivedValue = {
+            const allReportsTransactionsAndViolations: ReportTransactionsAndViolationsByReportID = {
                 [reportID]: {transactions: {[pendingDeleteTransaction.transactionID]: pendingDeleteTransaction}, violations: {}},
             };
 
@@ -566,6 +588,95 @@ describe('SearchActions', () => {
             const urlToNavigateBack = reject(undefined);
 
             expect(urlToNavigateBack).toBeUndefined();
+        });
+
+        it('passes the selected transaction from the transaction collection to the reject', () => {
+            // Given a report holding the selected transaction and one more, so only part of the report is selected
+            const tx1 = {...createRandomTransaction(1), transactionID: 'tx1', reportID};
+            const tx2 = {...createRandomTransaction(2), transactionID: 'tx2', reportID};
+            const allTransactions = {[`${ONYXKEYS.COLLECTION.TRANSACTION}${tx1.transactionID}`]: tx1, [`${ONYXKEYS.COLLECTION.TRANSACTION}${tx2.transactionID}`]: tx2};
+            const allReportsTransactionsAndViolations: ReportTransactionsAndViolationsByReportID = {[reportID]: {transactions: allTransactions, violations: {}}};
+
+            // When the selected transaction is rejected from Search
+            reject(allReportsTransactionsAndViolations, allTransactions);
+
+            // Then the reject gets that transaction, since a wrong lookup key would pass undefined and the reject would silently do nothing
+            expect(jest.mocked(rejectMoneyRequest)).toHaveBeenCalledWith(expect.objectContaining({transactionID: 'tx1', transaction: tx1}));
+        });
+
+        it('still rejects an expense that moved here after a failed reject left it filed under its old report', () => {
+            // Given an expense now on this report whose earlier failed reject keeps it filed under its old report in the index,
+            // and a second expense so only part of this report is selected
+            const tx1 = {...createRandomTransaction(1), transactionID: 'tx1', reportID, rejectFailedFromReportID: 'oldReport'};
+            const tx2 = {...createRandomTransaction(2), transactionID: 'tx2', reportID};
+            const allTransactions = {[`${ONYXKEYS.COLLECTION.TRANSACTION}${tx1.transactionID}`]: tx1, [`${ONYXKEYS.COLLECTION.TRANSACTION}${tx2.transactionID}`]: tx2};
+            const allReportsTransactionsAndViolations: ReportTransactionsAndViolationsByReportID = {
+                oldReport: {transactions: {[`${ONYXKEYS.COLLECTION.TRANSACTION}${tx1.transactionID}`]: tx1}, violations: {}},
+                [reportID]: {transactions: {[`${ONYXKEYS.COLLECTION.TRANSACTION}${tx2.transactionID}`]: tx2}, violations: {}},
+            };
+
+            // When the expense is rejected from Search under its current report
+            reject(allReportsTransactionsAndViolations, allTransactions);
+
+            // Then the reject still gets the expense, because the report index alone would miss it and skip the reject
+            expect(jest.mocked(rejectMoneyRequest)).toHaveBeenCalledWith(expect.objectContaining({transactionID: 'tx1', transaction: tx1}));
+        });
+
+        it('still sends an expense that moved here after a failed reject in the bulk reject', () => {
+            // Given a policy with scheduled submission, so rejecting every expense on the report goes through the bulk reject
+            const policy: Policy = {...createRandomPolicy(1), autoReporting: true, autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.WEEKLY};
+            const report: Report = {...baseReport, policyID: policy.id, transactionCount: 1};
+
+            // And the report's only expense, whose earlier failed reject keeps it filed under its old report in the index
+            const tx1 = {...createRandomTransaction(1), transactionID: 'tx1', reportID, rejectFailedFromReportID: 'oldReport'};
+            const allTransactions = {[`${ONYXKEYS.COLLECTION.TRANSACTION}${tx1.transactionID}`]: tx1};
+            const allReportsTransactionsAndViolations: ReportTransactionsAndViolationsByReportID = {
+                oldReport: {transactions: allTransactions, violations: {}},
+            };
+
+            // And the per-expense reject data, which like the real one is only built when it gets a transaction on this report
+            jest.mocked(prepareRejectMoneyRequestData).mockImplementation(({transactionID, transaction}) =>
+                transaction?.reportID === reportID
+                    ? {
+                          optimisticData: [],
+                          successData: [],
+                          failureData: [],
+                          parameters: {transactionID, reportID, comment: 'rejecting', rejectedActionReportActionID: 'rejectedAction1', rejectedCommentReportActionID: 'rejectedComment1'},
+                          urlToNavigateBack: undefined,
+                      }
+                    : undefined,
+            );
+
+            // When every expense on the report is rejected from Search
+            rejectMoneyRequestsOnSearch({
+                hash: 123,
+                selectedTransactions: {tx1: {reportID}},
+                comment: 'rejecting',
+                allPolicies: {[`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`]: policy},
+                allReports: {[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`]: report},
+                allReportNameValuePairs: {},
+                currentUserAccountIDParam: 1,
+                currentUserLogin: 'test@example.com',
+                isASAPSubmitBetaEnabled: false,
+                delegateAccountID: undefined,
+                getCurrencyDecimals: jest.fn(() => 2),
+                allReportsTransactionsAndViolations,
+                allTransactions,
+                rules: undefined,
+            });
+
+            // Then the bulk reject still sends the expense, because the report index alone would miss it and drop its ID
+            expect(jest.mocked(rejectMoneyRequest)).not.toHaveBeenCalled();
+            expect(mockWrite).toHaveBeenCalledWith(
+                WRITE_COMMANDS.REJECT_MONEY_REQUEST_IN_BULK,
+                expect.objectContaining({
+                    reportID,
+                    transactionIDToRejectReportAction: JSON.stringify({
+                        tx1: {rejectedActionReportActionID: 'rejectedAction1', rejectedCommentReportActionID: 'rejectedComment1'},
+                    }),
+                }),
+                expect.anything(),
+            );
         });
     });
 
@@ -1036,28 +1147,27 @@ describe('SearchActions', () => {
             // When it asks for that data without a stale error to clear
             openSearch({includePartiallySetupBankAccounts: false, includeLockedBankAccounts: false});
 
-            // Then only a success marks the data fresh, and only in memory, so a failed request leaves nothing behind
-            // that could hide a loading state or stop the next focus from asking again
+            // Then only a success marks data fresh; a failure lets card tabs use cached data without preventing a retry
             expect(mockRead).toHaveBeenCalledWith(
                 READ_COMMANDS.OPEN_SEARCH_PAGE,
                 {includePartiallySetupBankAccounts: false, includeLockedBankAccounts: false},
                 {
                     successData: [{onyxMethod: Onyx.METHOD.SET, key: ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA, value: true}],
-                    failureData: [{onyxMethod: Onyx.METHOD.SET, key: ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA, value: null}],
+                    failureData: [{onyxMethod: Onyx.METHOD.SET, key: ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA, value: false}],
                 },
             );
         });
 
-        it('clears the fresh flag when a later refresh fails', () => {
+        it('marks Search data stale when a later refresh fails', () => {
             // Given data that already loaded once, so the fresh flag is set
             // When a refresh, such as the one after reconnecting, asks for the data again
             openSearch();
 
-            // Then a failure of that refresh clears the flag, so the next focus retries instead of keeping the old data
+            // Then the failure marks the data stale so the next focus retries
             expect(mockRead).toHaveBeenCalledWith(
                 READ_COMMANDS.OPEN_SEARCH_PAGE,
                 expect.anything(),
-                expect.objectContaining({failureData: [{onyxMethod: Onyx.METHOD.SET, key: ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA, value: null}]}),
+                expect.objectContaining({failureData: [{onyxMethod: Onyx.METHOD.SET, key: ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA, value: false}]}),
             );
         });
 

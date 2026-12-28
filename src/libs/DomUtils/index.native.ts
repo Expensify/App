@@ -1,4 +1,5 @@
 import type GetActiveElement from './types';
+import type {DomUtils} from './types';
 
 const getActiveElement: GetActiveElement = () => null;
 
@@ -14,9 +15,11 @@ const requestAnimationFrame = (callback: () => void) => {
     callback();
 };
 
-export default {
+const domUtils: DomUtils<null> = {
     addCSS,
     getAutofilledInputStyle,
     getActiveElement,
     requestAnimationFrame,
 };
+
+export default domUtils;

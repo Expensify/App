@@ -10,7 +10,7 @@ import type {View} from 'react-native';
 
 import React from 'react';
 
-jest.mock('@components/TextWithTooltip', () => jest.requireActual<{default: typeof TextWithTooltip}>('@components/TextWithTooltip/index.tsx'));
+jest.mock('@components/TextWithTooltip', () => jest.requireActual<{default: typeof TextWithTooltip}>('@components/TextWithTooltip/index.web.tsx'));
 
 jest.mock('@components/Tooltip', () => {
     const mockReact = jest.requireActual<typeof React>('react');

@@ -8,6 +8,8 @@ import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {hasOwnKey, isRecord} from '@libs/ObjectUtils';
+
 import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
 import type {OnyxFormKey} from '@src/ONYXKEYS';
@@ -59,8 +61,8 @@ const booleanValues = Object.values(CONST.SEARCH.BOOLEAN);
 
 function RuleBooleanBase({fieldID, titleKey, formID, onSelect, onBack, hash, useStringValues = false, unsetTranslationKey = 'common.dontChange', selectedValue}: RuleBooleanBaseProps) {
     const {translate} = useLocalize();
-    const [storedValue] = useOnyx(formID, {
-        selector: (form) => (selectedValue === undefined ? (form as Record<string, boolean | string | undefined>)?.[fieldID] : undefined),
+    const [storedValue] = useOnyx<OnyxFormKey, unknown>(formID, {
+        selector: (form) => (selectedValue === undefined && isRecord(form) && hasOwnKey(form, fieldID) ? form[fieldID] : undefined),
     });
     const styles = useThemeStyles();
 

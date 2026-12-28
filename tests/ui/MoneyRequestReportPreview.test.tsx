@@ -1533,9 +1533,9 @@ describe('MoneyRequestReportPreview', () => {
 
         it('keeps opening a sent-money report in the table view', async () => {
             // Given a user who views single-expense reports in the table view, and a sent-money report, which keeps
-            // showing its expense in that view
+            // showing its expense in that view while it is an IOU report
             mockResponsiveLayoutOverride = wideResponsiveLayout;
-            setReportPreviewData({transactions: [mockTransaction]});
+            setReportPreviewData({iouReport: {...mockIOUReport, type: CONST.REPORT.TYPE.IOU}, transactions: [mockTransaction]});
             jest.spyOn(ReportActionUtils, 'getIOUActionForReportID').mockImplementation(buildActionWithThread);
             await setSingleExpenseTableView({
                 payAction: {

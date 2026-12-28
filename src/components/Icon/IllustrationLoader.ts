@@ -5,7 +5,7 @@ import type {IllustrationName} from './chunks/illustrations.chunk';
 type IllustrationsChunk = {
     getIllustration: (illustrationName: IllustrationName) => IconAsset | undefined;
     AVAILABLE_ILLUSTRATIONS: IllustrationName[];
-} & Record<string, IconAsset>;
+};
 
 let illustrationsChunk: IllustrationsChunk | null = null;
 let chunkLoadingPromise: Promise<IllustrationsChunk> | null = null;
@@ -28,9 +28,8 @@ function loadIllustrationsChunk(): Promise<IllustrationsChunk> {
         './chunks/illustrations.chunk'
     )
         .then((chunk) => {
-            const typedChunk = chunk as unknown as IllustrationsChunk;
-            illustrationsChunk = typedChunk;
-            return typedChunk;
+            illustrationsChunk = chunk;
+            return chunk;
         })
         .catch((error) => {
             chunkLoadingPromise = null; // Reset on error to allow retry

@@ -49,6 +49,7 @@ function NetSuiteTravelBillingPayableAccountSelectPage({policy}: WithPolicyConne
             policyID={policyID}
             displayName="NetSuiteTravelBillingPayableAccountSelectPage"
             data={filteredData}
+            allData={data}
             textInputOptions={textInputOptions}
             shouldShowListEmptyContent={!textInputOptions.value}
             initiallyFocusedOptionKey={data.find((option) => option.isSelected)?.keyForList}

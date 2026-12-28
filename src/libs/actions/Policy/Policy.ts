@@ -124,6 +124,7 @@ import * as ReportUtils from '@libs/ReportUtils';
 import {isApprovalWorkflowRule} from '@libs/RuleUtils';
 import {getNegatedAmountTransaction} from '@libs/TransactionUtils';
 import type {AvatarSource} from '@libs/UserAvatarUtils';
+import {pushTransactionViolationsOnyxData} from '@libs/Violations/policyViolationsOnyxData';
 
 import type {Feature} from '@pages/OnboardingInterestedFeatures/types';
 
@@ -348,6 +349,7 @@ type SetWorkspaceReimbursementActionParams = {
     addressName?: string;
     bankName?: string;
     state?: string;
+    bankCurrency?: string;
     lastPaymentMethod?: LastPaymentMethodType | string;
     shouldUpdateLastPaymentMethod?: boolean;
     currentReimbursementChoice: Policy['reimbursementChoice'];
@@ -1609,6 +1611,7 @@ function setWorkspaceReimbursement({
     addressName,
     bankName,
     state,
+    bankCurrency,
     lastPaymentMethod,
     shouldUpdateLastPaymentMethod,
     currentReimbursementChoice,
@@ -1621,8 +1624,17 @@ function setWorkspaceReimbursement({
     const isForABA = bankAccountID !== undefined && !!bankAccountList?.[bankAccountID]?.accountData?.additionalData?.isForABA;
     const shouldClearBankAccountID = reimbursementChoice === CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_NO;
 
+    // The caller omits bankCurrency on the Payments toggle and upgrade flows, so reuse the stored currency only when the
+    // same account is being saved again. For a different account, merge null to clear the old currency instead of keeping it.
+    let optimisticBankCurrency: string | null | undefined = bankCurrency;
+    if (optimisticBankCurrency === undefined && currentAchAccount?.bankCurrency) {
+        optimisticBankCurrency = currentAchAccount.bankAccountID === bankAccountID ? currentAchAccount.bankCurrency : null;
+    }
+
     // Expensify can't pay from an ABA account, so the server saves it under reimbursement.countries instead of as the achAccount
-    const optimisticAchAccount = isForABA ? undefined : {reimburser: reimburserEmail, bankAccountID, accountNumber, addressName, bankName, state};
+    const optimisticAchAccount = isForABA
+        ? undefined
+        : {reimburser: reimburserEmail, bankAccountID, accountNumber, addressName, bankName, state, ...(optimisticBankCurrency !== undefined && {bankCurrency: optimisticBankCurrency})};
 
     const oldBankAccountID = Object.keys(bankAccountList ?? {}).find((accountID) => {
         const account = bankAccountList?.[accountID];
@@ -1725,6 +1737,7 @@ function setWorkspaceReimbursement({
                           addressName: currentAchAccount?.addressName ?? null,
                           bankName: currentAchAccount?.bankName ?? null,
                           state: currentAchAccount?.state ?? null,
+                          ...(optimisticBankCurrency !== undefined && {bankCurrency: currentAchAccount?.bankCurrency ?? null}),
                       },
                 errorFields: {reimbursementChoice: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage')},
                 pendingFields: {reimbursementChoice: null},
@@ -5857,7 +5870,7 @@ function enablePolicyTaxes(
         if (shouldAddDefaultTaxRatesData) {
             taxPolicyUpdate.taxRates = defaultTaxRates;
         }
-        ReportUtils.pushTransactionViolationsOnyxData(onyxData, policyData, isVendorMatchingBetaEnabled, taxPolicyUpdate);
+        pushTransactionViolationsOnyxData(onyxData, policyData, isVendorMatchingBetaEnabled, taxPolicyUpdate);
     }
 
     const parameters: EnablePolicyTaxesParams = {policyID, enabled};
@@ -6040,7 +6053,7 @@ function enablePolicyRules(policy: OnyxEntry<Policy>, enabled: boolean, isVendor
     };
     if (policyData) {
         // Recomputing with requiresCategory off clears "Missing category" violations on expenses already loaded
-        ReportUtils.pushTransactionViolationsOnyxData(onyxData, policyData, isVendorMatchingBetaEnabled, {
+        pushTransactionViolationsOnyxData(onyxData, policyData, isVendorMatchingBetaEnabled, {
             areRulesEnabled: enabled,
             preventSelfApproval: false,
             ...(!enabled ? DISABLED_MAX_EXPENSE_VALUES : {}),

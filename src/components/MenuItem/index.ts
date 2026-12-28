@@ -29,6 +29,7 @@
  */
 import MenuItemContent from './layout/MenuItemContent';
 import MenuItemGroup from './layout/MenuItemGroup';
+import MenuItemHighlight from './layout/MenuItemHighlight';
 import MenuItemLeading from './layout/MenuItemLeading';
 import MenuItemRoot from './layout/MenuItemRoot';
 import MenuItemRow from './layout/MenuItemRow';
@@ -60,6 +61,7 @@ import LegacyMenuItem from './MenuItem';
 const MenuItem = Object.assign(LegacyMenuItem, {
     Root: MenuItemRoot,
     Group: MenuItemGroup,
+    Highlight: MenuItemHighlight,
     Row: MenuItemRow,
     Leading: MenuItemLeading,
     Content: MenuItemContent,

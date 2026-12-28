@@ -1,4 +1,4 @@
-import type {ExpenseDefaultConditionNames} from '@libs/MerchantTypeRulesUtils';
+import type {ExpenseDefaultConditionNames} from '@libs/RuleConditionTextUtils';
 
 import type {Policy} from '@src/types/onyx';
 

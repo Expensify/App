@@ -46,8 +46,8 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
       launchOptions: launchOptions(mergedWith: connectionOptions)
     )
 
-    // Covers the gap between the launch storyboard going away and the JS `SplashScreenHider`
-    // mounting. Both use the `BootSplash` storyboard, so the handoff is seamless.
+    // Takes over from the launch storyboard and stays until JS hides it. Both use the `BootSplash`
+    // storyboard, so the handoff is seamless.
     RCTBootSplash.initWithStoryboard("BootSplash", rootView: window)
 
     // A cold-launch URL / user activity arrives in `connectionOptions`, not through the app

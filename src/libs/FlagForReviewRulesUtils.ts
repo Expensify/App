@@ -19,14 +19,14 @@ import type {FlagForReviewRules} from '@selectors/Rule';
 import {Str} from 'expensify-common';
 
 import type {EditableConditions} from './ExpenseDefaultRuleUtils';
-import type {ExpenseDefaultConditionNames} from './MerchantTypeRulesUtils';
+import type {ExpenseDefaultConditionNames} from './RuleConditionTextUtils';
 
 import {getDecodedCategoryName} from './CategoryUtils';
 import {convertToBackendAmount, convertToFrontendAmountAsString} from './CurrencyUtils';
 import {buildExpenseConditionComparisons, getConditionFromLeaf, HAS_OPTIONS} from './ExpenseDefaultRuleUtils';
-import {getOtherConditionText} from './MerchantTypeRulesUtils';
 import {hasExplicitAmountLimit as hasExplicitFlagAmount} from './PolicyRulesUtils';
 import {getCleanedTagName} from './PolicyUtils';
+import {getOtherConditionText} from './RuleConditionTextUtils';
 import {fromIndexMap, isRuleFilterComparison, isRuleFilterNode, toIndexMap} from './RuleUtils';
 import {formatAmountFilterValue, parseAmountFilterValue} from './SearchAmountFilterUtils';
 
@@ -420,7 +420,8 @@ function getFlagForReviewTableData({
     for (const [ruleID, {categoryName, merchant, limit, dailyBudget, matchingConditions, enforcement, pendingAction, hasErrors}] of entries) {
         const category = getFlagRuleCategory(policyCategories, categoryName, ruleID, renamesByRuleID);
         const isPendingDelete = pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
-        if (category?.enabled === false || (!isOffline && isPendingDelete)) {
+        // An uncached category might be disabled, so wait for it before showing its flag offline.
+        if (category?.enabled === false || (isOffline && categoryName && !category) || (!isOffline && isPendingDelete)) {
             continue;
         }
 

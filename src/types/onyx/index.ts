@@ -62,19 +62,7 @@ import type {CurrencyList} from './Currency';
 import type CustomStatusDraft from './CustomStatusDraft';
 import type DatabaseSizeMeasurement from './DatabaseSizeMeasurement';
 import type DeferredAttachmentEdits from './DeferredAttachmentEdits';
-import type {
-    CardFeedErrorsDerivedValue,
-    SpendDataSignatureDerivedValue,
-    LoginToAccountIDMapDerivedValue,
-    OneOnOneChatReportIDsDerivedValue,
-    OutstandingReportsByPolicyIDDerivedValue,
-    ApprovalRulesByPolicyIDDerivedValue,
-    PersonalAndWorkspaceCardListDerivedValue,
-    ReportAttributesDerivedValue,
-    ReportTransactionsAndViolationsDerivedValue,
-    SortedReportActionsDerivedValue,
-    VisibleReportActionsDerivedValue,
-} from './DerivedValues';
+import type {SpendDataSignatureDerivedValue, ApprovalRulesByPolicyIDDerivedValue, ReportAttributesDerivedValue, SortedReportActionsDerivedValue} from './DerivedValues';
 import type DeviceBiometrics from './DeviceBiometrics';
 import type DismissedProductTraining from './DismissedProductTraining';
 import type DismissedReferralBanners from './DismissedReferralBanners';
@@ -113,6 +101,7 @@ import type {
 import type EarlyRenewalOfferEligibility from './EarlyRenewalOfferEligibility';
 import type EnableGlobalReimbursementsModal from './EnableGlobalReimbursementsModal';
 import type ExpenseRule from './ExpenseRule';
+import type ExpenseTableEdit from './ExpenseTableEdit';
 import type ExpensifyCardBankAccountMetadata from './ExpensifyCardBankAccountMetadata';
 import type ExpensifyCardLoadingState from './ExpensifyCardLoadingState';
 import type ExpensifyCardSettings from './ExpensifyCardSettings';
@@ -145,9 +134,19 @@ import type {
     InsightsGraphKey,
     InsightsResponseTagLevels,
     InsightsSearchKey,
+    InsightsSortOrders,
+    InsightsSortOrderSearchKey,
+    InsightsViolationStageSearchKey,
 } from './InsightsDashboard';
 import type InsightsDetails from './InsightsDetails';
-import type {InsightsBiggestChangesGroupBy, InsightsDetailsBiggestChange, InsightsDetailsHistoryPeriod, InsightsDetailsSummary} from './InsightsDetails';
+import type {
+    InsightsBiggestChangesGroupBy,
+    InsightsBreakdownGroupBy,
+    InsightsDetailsBiggestChange,
+    InsightsDetailsBreakdown,
+    InsightsDetailsHistoryPeriod,
+    InsightsDetailsSummary,
+} from './InsightsDetails';
 import type IntroSelected from './IntroSelected';
 import type InvitedEmailsToAccountIDs from './InvitedEmailsToAccountIDs';
 import type JoinablePolicies from './JoinablePolicies';
@@ -219,7 +218,7 @@ import type {RecentSearchItem} from './RecentSearch';
 import type RecentWaypoint from './RecentWaypoint';
 import type ReimbursementAccount from './ReimbursementAccount';
 import type Report from './Report';
-import type {ReportActions} from './ReportAction';
+import type {ReportActions, VisibleReportActions} from './ReportAction';
 import type ReportAction from './ReportAction';
 import type ReportActionReactions from './ReportActionReactions';
 import type ReportActionsDrafts from './ReportActionsDrafts';
@@ -267,6 +266,7 @@ import type SupportalPermissionDenied from './SupportalPermissionDenied';
 import type TableColumnWidths from './TableColumnWidths';
 import type Task from './Task';
 import type Transaction from './Transaction';
+import type {ReportTransactionsAndViolations, ReportTransactionsAndViolationsByReportID} from './Transaction';
 import type TransactionPending3DSReview from './TransactionPending3DSReview';
 import type TransactionPendingFraudReview from './TransactionPendingFraudReview';
 import type TransactionsPending3DSReview from './TransactionsPending3DSReview';
@@ -368,8 +368,10 @@ export type {
     InsightsDashboard,
     InsightsDashboardID,
     InsightsBiggestChangesGroupBy,
+    InsightsBreakdownGroupBy,
     InsightsDetails,
     InsightsDetailsBiggestChange,
+    InsightsDetailsBreakdown,
     InsightsDetailsHistoryPeriod,
     InsightsDetailsSummary,
     InsightsExclusions,
@@ -378,6 +380,9 @@ export type {
     InsightsGraphKey,
     InsightsResponseTagLevels,
     InsightsSearchKey,
+    InsightsSortOrders,
+    InsightsSortOrderSearchKey,
+    InsightsViolationStageSearchKey,
     IntroSelected,
     IssueNewCard,
     AddNewCompanyCardFeed,
@@ -473,6 +478,8 @@ export type {
     TaxRates,
     TaxRatesWithDefault,
     Transaction,
+    ReportTransactionsAndViolations,
+    ReportTransactionsAndViolationsByReportID,
     MerchantRuleSuggestion,
     MerchantRuleSuggestionConfirmation,
     MergeTransaction,
@@ -482,6 +489,7 @@ export type {
     WorkspaceTravelSettings,
     WorkspaceMembersSelectedForBulkEdit,
     WorkspaceCategoriesSelectedForBulkEdit,
+    ExpenseTableEdit,
     UserLocation,
     UserMetadata,
     UserWallet,
@@ -590,16 +598,10 @@ export type {
     LastPaymentMethodType,
     ReportAttributesDerivedValue,
     LastSearchParams,
-    ReportTransactionsAndViolationsDerivedValue,
-    OutstandingReportsByPolicyIDDerivedValue,
     ApprovalRulesByPolicyIDDerivedValue,
-    VisibleReportActionsDerivedValue,
+    VisibleReportActions,
     SortedReportActionsDerivedValue,
-    PersonalAndWorkspaceCardListDerivedValue,
-    CardFeedErrorsDerivedValue,
-    LoginToAccountIDMapDerivedValue,
     SpendDataSignatureDerivedValue,
-    OneOnOneChatReportIDsDerivedValue,
     ScheduleCallDraft,
     ValidateUserAndGetAccessiblePolicies,
     VacationDelegate,

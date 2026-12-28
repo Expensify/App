@@ -1,4 +1,4 @@
-/** Rule tag pickers must retain usable sibling options when an empty level omits its tags map. */
+/** Rule tag pickers keep saved values editable independently of workspace choices. */
 import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
@@ -27,13 +27,14 @@ import Onyx from 'react-native-onyx';
 
 import createRandomPolicy from '../utils/collections/policies';
 import createMock from '../utils/createMock';
+import {getOnyxData} from '../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 const POLICY_ID = 'ruleTagPickerPolicy';
 const Stack = createPlatformStackNavigator<SettingsNavigatorParamList>();
 const pickerScreens = [SCREENS.SETTINGS.RULES.EDIT_TAG, SCREENS.WORKSPACE.RULES_MERCHANT_TAG, SCREENS.WORKSPACE.RULES_TAG_TO_MATCH] as const;
 
-function renderTagPicker(initialRouteName: TupleToUnion<typeof pickerScreens>, flagCondition?: 'flag') {
+function renderPicker(initialRouteName: TupleToUnion<typeof pickerScreens>, {index = 0, flagCondition}: {index?: number; flagCondition?: 'flag'} = {}) {
     return render(
         <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
             <PortalProvider>
@@ -42,12 +43,12 @@ function renderTagPicker(initialRouteName: TupleToUnion<typeof pickerScreens>, f
                         <Stack.Screen
                             name={SCREENS.SETTINGS.RULES.EDIT_TAG}
                             component={PersonalAddTagPage}
-                            initialParams={{index: 0}}
+                            initialParams={{index}}
                         />
                         <Stack.Screen
                             name={SCREENS.WORKSPACE.RULES_MERCHANT_TAG}
                             component={WorkspaceAddTagPage}
-                            initialParams={{policyID: POLICY_ID, ruleID: 'new', orderWeight: 0}}
+                            initialParams={{policyID: POLICY_ID, ruleID: 'new', orderWeight: index}}
                         />
                         <Stack.Screen
                             name={SCREENS.WORKSPACE.RULES_TAG_TO_MATCH}
@@ -59,6 +60,26 @@ function renderTagPicker(initialRouteName: TupleToUnion<typeof pickerScreens>, f
             </PortalProvider>
         </ComposeProviders>,
     );
+}
+
+async function getSavedForm(initialRouteName: TupleToUnion<typeof pickerScreens>) {
+    let savedForm: {tag?: string; category?: string} | undefined;
+    if (initialRouteName === SCREENS.SETTINGS.RULES.EDIT_TAG) {
+        await getOnyxData({
+            key: ONYXKEYS.FORMS.EXPENSE_RULE_FORM,
+            callback: (value) => {
+                savedForm = value;
+            },
+        });
+    } else {
+        await getOnyxData({
+            key: ONYXKEYS.FORMS.MERCHANT_RULE_FORM,
+            callback: (value) => {
+                savedForm = value;
+            },
+        });
+    }
+    return savedForm;
 }
 
 describe('Rule tag pickers', () => {
@@ -91,7 +112,7 @@ describe('Rule tag pickers', () => {
     it.each(pickerScreens)('offers healthy sibling tags with missing tags on %s', async (initialRouteName) => {
         // Given a policy containing an enabled sibling and a list without a nested map.
         // When opening either rule tag picker or the matching-tag condition picker.
-        const {unmount} = renderTagPicker(initialRouteName);
+        const {unmount} = renderPicker(initialRouteName);
         await waitForBatchedUpdatesWithAct();
 
         // Then the missing map does not prevent selection of the healthy level's enabled tag.
@@ -118,13 +139,71 @@ describe('Rule tag pickers', () => {
         });
 
         // When the admin opens the budget's tag picker.
-        const {unmount} = renderTagPicker(SCREENS.WORKSPACE.RULES_TAG_TO_MATCH, 'flag');
+        const {unmount} = renderPicker(SCREENS.WORKSPACE.RULES_TAG_TO_MATCH, {flagCondition: 'flag'});
         await waitForBatchedUpdatesWithAct();
 
         // Then saving stays disabled until the admin explicitly chooses a tag or Any.
         expect(screen.getByRole('button', {name: 'Save'})).toBeDisabled();
         fireEvent.press(screen.getByText('Any'));
         expect(screen.getByRole('button', {name: 'Save'})).not.toBeDisabled();
+        unmount();
+    });
+
+    it.each([SCREENS.SETTINGS.RULES.EDIT_TAG, SCREENS.WORKSPACE.RULES_MERCHANT_TAG] as const)('shows and clears a saved tag at a missing level on %s', async (initialRouteName) => {
+        // Given a saved multilevel tag whose second list is absent from the current workspace.
+        const formKey = initialRouteName === SCREENS.SETTINGS.RULES.EDIT_TAG ? ONYXKEYS.FORMS.EXPENSE_RULE_FORM : ONYXKEYS.FORMS.MERCHANT_RULE_FORM;
+        await act(async () => {
+            await Onyx.set(formKey, {tag: 'Sales:Client\\:West', category: 'Coffee'});
+        });
+
+        // When opening the missing level, its saved value is still shown as the selected option.
+        const {unmount} = renderPicker(initialRouteName, {index: 1});
+        await waitForBatchedUpdatesWithAct();
+        expect(screen.getByText('Client:West')).toBeOnTheScreen();
+
+        // Then None clears only that level, preserving the other tag and rule updates.
+        fireEvent.press(screen.getByText('None'));
+        await waitForBatchedUpdatesWithAct();
+        const form = await getSavedForm(initialRouteName);
+        expect(form).toEqual(expect.objectContaining({tag: 'Sales', category: 'Coffee'}));
+        unmount();
+    });
+
+    it.each([SCREENS.SETTINGS.RULES.EDIT_TAG, SCREENS.WORKSPACE.RULES_MERCHANT_TAG] as const)('clears lower saved levels with no workspace lists on %s', async (initialRouteName) => {
+        // Given a saved multilevel tag and no tag lists, so whether its levels depend on each other is unknown.
+        const formKey = initialRouteName === SCREENS.SETTINGS.RULES.EDIT_TAG ? ONYXKEYS.FORMS.EXPENSE_RULE_FORM : ONYXKEYS.FORMS.MERCHANT_RULE_FORM;
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${POLICY_ID}`, {});
+            await Onyx.set(formKey, {tag: 'Sales:Client', category: 'Coffee'});
+        });
+
+        // When opening the first level and clearing its saved value.
+        const {unmount} = renderPicker(initialRouteName);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the levels below are cleared too, so a dependent child isn't left without its parent.
+        fireEvent.press(screen.getByText('Sales'));
+        await waitForBatchedUpdatesWithAct();
+        const form = await getSavedForm(initialRouteName);
+        expect(form).toEqual(expect.objectContaining({tag: '', category: 'Coffee'}));
+        unmount();
+    });
+
+    it('does not select a saved tag that is being deleted on the workspace picker', async () => {
+        // Given a workspace rule whose saved tag is being deleted from a list that still exists.
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${POLICY_ID}`, {
+                Department: {tags: {Sales: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}}},
+            });
+            await Onyx.set(ONYXKEYS.FORMS.MERCHANT_RULE_FORM, {tag: 'Sales'});
+        });
+
+        // When opening the picker for that level.
+        const {unmount} = renderPicker(SCREENS.WORKSPACE.RULES_MERCHANT_TAG);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the deleted tag is neither offered nor selected, matching how the Rules table hides it.
+        expect(screen.queryByText('Sales')).not.toBeOnTheScreen();
         unmount();
     });
 });

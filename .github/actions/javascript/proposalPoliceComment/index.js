@@ -53918,8 +53918,8 @@ function sanitizeJSONStringValues(inputString) {
       }
       if (obj && typeof obj === "object") {
         const result = {};
-        for (const key of Object.keys(obj)) {
-          result[key] = sanitizeValues(obj[key]);
+        for (const [key, value] of Object.entries(obj)) {
+          result[key] = sanitizeValues(value);
         }
         return result;
       }

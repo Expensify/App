@@ -3677,6 +3677,21 @@ describe('TransactionUtils', () => {
             expect(result?.displayName).toBe(currentUserPersonalDetails.displayName);
             expect(result?.avatarUrl).toBe('');
         });
+
+        it('should return an empty avatarUrl when avatar is not a string and avatarThumbnail is missing', () => {
+            // Given personal details whose avatar is an SVG component rather than a URL string
+            const avatar = () => null;
+
+            // When building the report owner attendee without an avatarThumbnail
+            const result = TransactionUtils.getReportOwnerAsAttendee({accountID: SECOND_USER_ID, login: OTHER_USER_EMAIL, avatar});
+
+            // Then avatarUrl falls back to an empty string instead of storing the non-string component
+            expect(result).toEqual({
+                email: OTHER_USER_EMAIL,
+                displayName: OTHER_USER_EMAIL,
+                avatarUrl: '',
+            });
+        });
     });
 
     describe('getReportOwnerAccountIDAsAttendee', () => {
@@ -4711,6 +4726,26 @@ describe('TransactionUtils', () => {
 
             expect(result).toBe(false);
         });
+    });
+
+    it('formats the matched tax rate for a renamed code and preserves the recorded value on request', () => {
+        // Given a renamed workspace default and an expense that still has the old code and value
+        const policy = createMock<Policy>({
+            outputCurrency: 'USD',
+            taxRates: {
+                defaultExternalID: 'sales',
+                taxes: {sales: {name: 'Sales Tax (10%)', value: '10%', previousTaxCode: 'old-sales'}},
+            },
+        });
+        const expense = generateTransaction({currency: 'USD', taxCode: 'old-sales', taxValue: '8%'});
+
+        // When displaying the tax with and without the original-value fallback
+        const displayName = TransactionUtils.getTaxName(translateLocal, policy, expense);
+        const recordedValue = TransactionUtils.getTaxName(translateLocal, policy, expense, true);
+
+        // Then the label includes the default suffix and the fallback retains the value saved on the expense
+        expect(displayName).toBe(`Sales Tax (10%) ${CONST.DOT_SEPARATOR} Default`);
+        expect(recordedValue).toBe('8%');
     });
 
     describe('getTaxRateTitle', () => {

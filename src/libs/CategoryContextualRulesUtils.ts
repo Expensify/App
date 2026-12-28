@@ -17,7 +17,7 @@ import type {OnyxCollection} from 'react-native-onyx';
 
 import {getCategoryFlagLimitsForPolicy} from '@selectors/Rule';
 
-import type {ExpenseDefaultConditionNames} from './MerchantTypeRulesUtils';
+import type {ExpenseDefaultConditionNames} from './RuleConditionTextUtils';
 
 import {getRuleDeletionPendingAction} from './CategoryTaxRulesUtils';
 import {getCategoryExpenseDefaultRules, getExpenseDefaultTaxID, isEditableExpenseDefaultRule} from './ExpenseDefaultRuleUtils';

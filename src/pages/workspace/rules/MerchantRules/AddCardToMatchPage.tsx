@@ -3,9 +3,9 @@ import useLocalize from '@hooks/useLocalize';
 import usePolicyCards from '@hooks/usePolicyCards';
 
 import {hasCardAndAmountConflict} from '@libs/ExpenseDefaultRuleUtils';
-import {getCardConditionName} from '@libs/MerchantTypeRulesUtils';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
+import {getCardConditionName} from '@libs/RuleConditionTextUtils';
 
 import CONST from '@src/CONST';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
