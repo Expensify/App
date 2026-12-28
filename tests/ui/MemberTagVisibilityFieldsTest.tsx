@@ -118,7 +118,7 @@ describe('MemberTagVisibilityFields', () => {
         await renderRows();
 
         // When they press the Project row
-        fireEvent.press(screen.getByText('Project visibility'), {nativeEvent: {}});
+        fireEvent.press(screen.getByText('Project visibility'), {nativeEvent: {}, preventDefault: jest.fn()});
 
         // Then the Project picker opens, found by its orderWeight
         expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.WORKSPACE_MEMBER_DETAILS_TAG_VISIBILITY.getRoute(POLICY_ID, CAROL_ACCOUNT_ID, 1));

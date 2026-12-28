@@ -1,6 +1,7 @@
 import type {LocalizedTranslate} from '@components/LocaleContextProvider';
 
 import {getOneTransactionThreadReportID} from '@libs/ReportActionsUtils';
+import {isThread} from '@libs/ReportTypeAndStatus';
 import {
     getIcons,
     isAdminRoom,
@@ -20,7 +21,6 @@ import {
     isPolicyExpenseChat,
     isSelfDM,
     isTaskReport,
-    isThread,
     isUserCreatedPolicyRoom,
     isWorkspaceTaskReport,
     isWorkspaceThread,

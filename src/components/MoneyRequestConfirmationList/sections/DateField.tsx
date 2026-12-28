@@ -56,7 +56,7 @@ type DateFieldProps = {
 
 function DateField({shouldDisplayFieldError, didConfirm, isReadOnly, fieldError, transactionID, action, iouType, reportID, reportActionID}: DateFieldProps) {
     const {getCurrencyDecimals, getCurrencySymbol} = useCurrencyListActions();
-    const {isEditingSplitBill, canEnterScanFieldsManually, fieldViewRefs, setDateValidationErrorTransactionID, onActiveFieldChange} = useConfirmationFields();
+    const {isEditingSplitBill, canEnterScanFieldsManually, fieldViewRefs, onActiveFieldChange} = useConfirmationFields();
     const {shouldUseDropdownRows} = useExpenseFormLayout();
     const styles = useThemeStyles();
     const {translate} = useLocalize();
@@ -85,11 +85,7 @@ function DateField({shouldDisplayFieldError, didConfirm, isReadOnly, fieldError,
     // Opening the calendar blurs the input, so the open picker stands in for focus here. The hint goes once the user
     // takes the field over, by opening the picker or by entering any of the three fields.
     const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
-
-    // A date the field cannot read is never handed over, so nothing about the transaction says the user has started
-    // filling this one in. The field reporting an error of its own is the only sign those digits are on screen.
-    const [hasUnusableDateEntry, setHasUnusableDateEntry] = useState(false);
-    const shouldShowAutomaticHint = shouldShowEmptyDate && !isDatePickerOpen && !hasUnusableDateEntry && !hasAnyManuallyEnteredScanField(dateState);
+    const shouldShowAutomaticHint = shouldShowEmptyDate && !isDatePickerOpen && !hasAnyManuallyEnteredScanField(dateState);
 
     const updateDatePickerVisibility = (isVisible: boolean) => {
         setIsDatePickerOpen(isVisible);
@@ -161,14 +157,10 @@ function DateField({shouldDisplayFieldError, didConfirm, isReadOnly, fieldError,
                     onInputChange={handleDateChange}
                     disabled={didConfirm}
                     errorText={inlineDateErrorText || dateErrorText}
-                    onValidationErrorChange={(error) => {
-                        setHasUnusableDateEntry(!!error);
-                        setDateValidationErrorTransactionID?.(error ? transactionID : undefined);
-                    }}
                     shouldDeferShowUntilPositioned
                     // The hint only renders while the date is empty, and `TextInput` drops its right-hand-side
                     // component whenever the clear button can appear, which it can't without a value to clear.
-                    shouldHideClearButton={shouldShowEmptyDate && !hasUnusableDateEntry}
+                    shouldHideClearButton={shouldShowEmptyDate}
                     clearButtonSentryLabel={CONST.SENTRY_LABEL.REQUEST_CONFIRMATION_LIST.DATE_FIELD_CLEAR_BUTTON}
                     rightHandSideComponent={shouldShowAutomaticHint ? <AutomaticFieldHint /> : undefined}
                     // The calendar icon and the hint share the right-hand side, so the field shows one or the other.

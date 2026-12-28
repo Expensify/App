@@ -44,7 +44,7 @@ jest.mock('@hooks/useReportIsArchived', () => ({
 }));
 
 jest.mock('@components/PaymentAnimationsContext', () => ({
-    usePaymentAnimationsContext: () => ({isPaidAnimationRunning: false, isApprovedAnimationRunning: false, isSubmittingAnimationRunning: false}),
+    usePaymentAnimationsContext: () => ({isPaidAnimationRunning: true, isApprovedAnimationRunning: true, isSubmittingAnimationRunning: true}),
 }));
 
 jest.mock('@components/MoneyReportTransactionThreadContext', () => ({
@@ -66,6 +66,18 @@ describe('useReportPrimaryAction - offline pending-delete transactions', () => {
     beforeEach(() => {
         jest.clearAllMocks();
         mockIsOffline = false;
+    });
+
+    it('returns the genuine action even while feedback is active, including no next action', () => {
+        // Given feedback is active, but action eligibility finds no available next action
+        mockGetReportPrimaryAction.mockReturnValue('');
+
+        // When the header resolves its primary action
+        const {result} = renderHook(() => useReportPrimaryAction(REPORT_ID));
+
+        // Then temporary feedback cannot synthesize Pay or Submit
+        expect(result.current).toBe('');
+        expect(mockGetReportPrimaryAction).toHaveBeenCalled();
     });
 
     it('drops pending-delete transactions from the held-state calculation while online', () => {

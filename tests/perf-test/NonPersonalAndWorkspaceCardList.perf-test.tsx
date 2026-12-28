@@ -65,6 +65,8 @@ jest.mock('@react-navigation/native', () => {
             navigate: jest.fn(),
             addListener: jest.fn(() => jest.fn()),
         }),
+        // The expense view renders outside a NavigationContainer here, and its inline fields ask to block navigation while they hold an edit.
+        usePreventRemove: jest.fn(),
         createNavigationContainerRef: jest.fn(),
     };
 });

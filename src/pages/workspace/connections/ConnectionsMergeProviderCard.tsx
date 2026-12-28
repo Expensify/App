@@ -20,7 +20,7 @@ import MergeProviderMenu from '@pages/workspace/merge/MergeProviderMenu';
 import type {MergeProviderCardDescriptor} from '@pages/workspace/merge/types';
 import useMergeProviderCardDetails from '@pages/workspace/merge/useMergeProviderCardDetails';
 
-import {callIfAuthenticated} from '@userActions/Session';
+import {callIfAuthenticated, getLinkRouteIfAuthenticated} from '@userActions/Session';
 
 import CONST from '@src/CONST';
 import type Policy from '@src/types/onyx/Policy';
@@ -119,6 +119,7 @@ function ConnectionsMergeProviderCard({card, policy, handleConnect, onDisconnect
                         <MenuItem.Root
                             sentryLabel={row.sentryLabel}
                             onPress={canWriteMoreFeatures ? callIfAuthenticated(() => Navigation.navigate(row.route), session) : undefined}
+                            linkRoute={getLinkRouteIfAuthenticated(row.route, session)}
                         >
                             <MenuItem.Row>
                                 {!!row.icon && (

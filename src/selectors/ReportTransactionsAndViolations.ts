@@ -135,16 +135,19 @@ function getReportTransactionsAndViolationsIndex(
     if (!transactions) {
         return undefined;
     }
+    const cachedIndex = getCachedIndex(transactions, violations ?? undefined);
+    if (cachedIndex) {
+        // Onyx reuses its empty collection objects, so a sign out can land here and must still reset the diff base.
+        if (cachedIndex === EMPTY_INDEX) {
+            lastBuild = {transactions, violations: violations ?? undefined, index: EMPTY_INDEX};
+        }
+        return cachedIndex;
+    }
+
     // No transactions means Onyx was cleared (sign out) or the account has none, so the next build starts from scratch.
-    // Checked before the cache because Onyx reuses its empty collection objects.
     if (isEmptyObject(transactions)) {
         cacheIndex({transactions, violations: violations ?? undefined, index: EMPTY_INDEX});
         return EMPTY_INDEX;
-    }
-
-    const cachedIndex = getCachedIndex(transactions, violations ?? undefined);
-    if (cachedIndex) {
-        return cachedIndex;
     }
 
     const previousBuild = lastBuild;

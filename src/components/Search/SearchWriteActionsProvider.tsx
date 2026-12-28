@@ -57,6 +57,8 @@ import {
     getSelectableRows,
     getSelectedRowKeysByGroupKey,
     getUncheckedRowsOfGroupEntries,
+    getUncheckedRowWithGroupCount,
+    hasUncheckedRowLeftGroup,
     isGroupSelected,
     isRowChecked,
     mapEmptyReportToSelectedEntry,
@@ -284,9 +286,14 @@ function useReconcileSelectionWithData({
             }
             const getUncheckedRowsStillInGroup = (groupKey: string) => {
                 const uncheckedRows = selectedTransactions[groupKey]?.uncheckedRows;
-                const rowsStillInGroup = Object.entries(uncheckedRows ?? {}).filter(
-                    ([rowKey]) => loadedUncheckedRowGroupKeys.get(rowKey)?.some((rowGroupKey) => rowGroupKey === groupKey) ?? true,
-                );
+                const groupCount = resolveGroupCount(groupsByKey.get(groupKey), searchResultsData, groupKey);
+                // An unchecked expense with no loaded row can't show whether it's still in the group, unless it was deleted or merged and the group's count fell below its count at the uncheck
+                const rowsStillInGroup = Object.entries(uncheckedRows ?? {})
+                    .filter(
+                        ([rowKey, row]) =>
+                            loadedUncheckedRowGroupKeys.get(rowKey)?.some((rowGroupKey) => rowGroupKey === groupKey) ?? !hasUncheckedRowLeftGroup(row, transactions, groupCount),
+                    )
+                    .map(([rowKey, row]) => [rowKey, getUncheckedRowWithGroupCount(row, groupCount)] as const);
                 return rowsStillInGroup.length > 0 ? Object.fromEntries(rowsStillInGroup) : undefined;
             };
             const buildBaseEntry = (transactionItem: TransactionListItemType) => {
@@ -564,7 +571,8 @@ function useReconcileSelectionWithData({
                         ...mapEmptyReportToSelectedEntry(transactionGroup)[1],
                         isSelected: previousGroupEntry?.isSelected,
                         claimedGroupCount: getLowerCount(previousGroupEntry?.claimedGroupCount, groupByCount),
-                        uncheckedRows: uncheckedRowsOfGroup,
+                        // Written only when the entry had the list, so an entry without one compares equal to the one it replaces
+                        ...(previousGroupEntry?.uncheckedRows ? {uncheckedRows: uncheckedRowsOfGroup} : {}),
                     };
                 }
             }
