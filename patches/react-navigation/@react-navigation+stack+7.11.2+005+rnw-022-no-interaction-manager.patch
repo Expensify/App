@@ -1,0 +1,21 @@
+diff --git a/node_modules/@react-navigation/stack/lib/module/views/InteractionManager.js b/node_modules/@react-navigation/stack/lib/module/views/InteractionManager.js
+index 2eb59cc..83b4571 100644
+--- a/node_modules/@react-navigation/stack/lib/module/views/InteractionManager.js
++++ b/node_modules/@react-navigation/stack/lib/module/views/InteractionManager.js
+@@ -1,13 +1,5 @@
+ "use strict";
+ 
+-/* eslint-disable no-restricted-imports */
+-import * as ReactNative from 'react-native';
+-let InteractionManager;
+-try {
+-  InteractionManager = ReactNative.InteractionManager;
+-} catch (e) {
+-  // On newer React Native versions, accessing InteractionManager throws an error
+-  // https://github.com/react/react-native/pull/57026
+-}
++// react-native-web 0.22 removed InteractionManager, and Card only calls it with optional chaining
++const InteractionManager = undefined;
+ export { InteractionManager };
+-//# sourceMappingURL=InteractionManager.js.map
+\ No newline at end of file

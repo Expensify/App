@@ -116,7 +116,7 @@ const ONYXKEYS = {
     MARKETING_ATTRIBUTION: 'marketingAttribution',
 
     /** Keeps track if there is modal currently visible or not */
-    MODAL: 'modal',
+    RAM_ONLY_MODAL: 'modal',
 
     /** Keeps track if OpenApp failure modal is opened */
     IS_OPEN_APP_FAILURE_MODAL_OPEN: 'isOpenAppFailureModalOpen',
@@ -325,10 +325,6 @@ const ONYXKEYS = {
     /** Whether the "For You" section has ever shown an actionable to-do (keeps the section visible once seen) */
     NVP_HAS_SEEN_FOR_YOU_TODO: 'nvp_hasSeenForYouTodo',
 
-    /** Keep the suggested searches visible after the user's first rejected or held expense. */
-    NVP_HAS_SEEN_REJECTED_SUGGESTED_SEARCH: 'nvp_hasSeenRejectedSuggestedSearch',
-    NVP_HAS_SEEN_HELD_SUGGESTED_SEARCH: 'nvp_hasSeenHeldSuggestedSearch',
-
     /** The insight the user last selected in the Home page insights card (defaults to Spend over time) */
     NVP_HOME_SELECTED_INSIGHT: 'nvp_homeSelectedInsight',
 
@@ -490,6 +486,9 @@ const ONYXKEYS = {
     /** Whether the latest OpenSearchPage request succeeded, since the app started or Onyx was cleared */
     RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA: 'hasFreshSearchPageData',
 
+    /** Active card counts from Search, keyed by Feed filter value */
+    SEARCH_ACTIVE_CARD_COUNTS_BY_FEED: 'searchActiveCardCountsByFeed',
+
     /** Whether a successful OpenApp or ReconnectApp has been applied since the app started or Onyx was cleared, in this tab or in the leader tab that processed it */
     RAM_ONLY_HAS_FRESH_APP_DATA: 'hasFreshAppData',
 
@@ -604,8 +603,6 @@ const ONYXKEYS = {
 
     /** Changes each time OpenApp or ReconnectApp succeeds. Persisted so tabs that did not process the response see it too */
     APP_DATA_REFRESH_ID: 'appDataRefreshID',
-
-    IS_TEST_TOOLS_MODAL_OPEN: 'isTestToolsModalOpen',
 
     /** Stores information about active wallet transfer amount, selectedAccountID, status, etc */
     WALLET_TRANSFER: 'walletTransfer',
@@ -744,6 +741,11 @@ const ONYXKEYS = {
     LEGACY_REPORT_TRANSACTIONS_AND_VIOLATIONS: 'reportTransactionsAndViolations',
     /** @deprecated The report attributes are computed through useOnyxState now. Only read by the RemoveReportAttributesDerivedValue migration. */
     LEGACY_REPORT_ATTRIBUTES: 'reportAttributes',
+    /** @deprecated The 1:1 chat reportID is looked up through useOnyxState now. Only read by the RemoveOneOnOneChatReportIDsDerivedValue migration. */
+    LEGACY_ONE_ON_ONE_CHAT_REPORT_IDS: 'oneOnOneChatReportIDs',
+
+    /** @deprecated The visible report actions are computed through useOnyxState now. Only read by the RemoveVisibleReportActionsDerivedValue migration. */
+    LEGACY_VISIBLE_REPORT_ACTIONS: 'visibleReportActions',
 
     /** @deprecated The personal and workspace card list is computed through useOnyxState now. Only read by the RemovePersonalAndWorkspaceCardListDerivedValue migration. */
     LEGACY_PERSONAL_AND_WORKSPACE_CARD_LIST: 'personalAndWorkspaceCardList',
@@ -1661,9 +1663,7 @@ const ONYXKEYS = {
         ABA_DEPOSIT_ACCOUNT_FORM_DRAFT: 'abaDepositAccountFormDraft',
     },
     DERIVED: {
-        VISIBLE_REPORT_ACTIONS: 'visibleReportActions',
         RAM_ONLY_SORTED_REPORT_ACTIONS: 'sortedReportActions',
-        ONE_ON_ONE_CHAT_REPORT_IDS: 'oneOnOneChatReportIDs',
         HAS_SENT_INVOICE_REPORT: 'hasSentInvoiceReport',
         RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID: 'approvalRulesByPolicyID',
     },
@@ -1982,7 +1982,7 @@ type OnyxValuesMapping = {
     [ONYXKEYS.CREDENTIALS]: OnyxTypes.Credentials;
     [ONYXKEYS.STASHED_CREDENTIALS]: OnyxTypes.Credentials;
     [ONYXKEYS.MARKETING_ATTRIBUTION]: OnyxTypes.StoredMarketingAttribution;
-    [ONYXKEYS.MODAL]: OnyxTypes.Modal;
+    [ONYXKEYS.RAM_ONLY_MODAL]: OnyxTypes.Modal;
     [ONYXKEYS.IS_OPEN_APP_FAILURE_MODAL_OPEN]: boolean;
     [ONYXKEYS.IS_GPS_IN_PROGRESS_MODAL_OPEN]: boolean;
     [ONYXKEYS.GPS_DRAFT_DETAILS]: OnyxTypes.GpsDraftDetails;
@@ -2078,6 +2078,7 @@ type OnyxValuesMapping = {
     [ONYXKEYS.RAM_ONLY_WALLET_ONFIDO]: OnyxTypes.WalletOnfido;
     [ONYXKEYS.RAM_ONLY_HAS_FRESH_WALLET_DATA]: boolean;
     [ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA]: boolean;
+    [ONYXKEYS.SEARCH_ACTIVE_CARD_COUNTS_BY_FEED]: Record<string, number>;
     [ONYXKEYS.RAM_ONLY_HAS_FRESH_APP_DATA]: boolean;
     [ONYXKEYS.WALLET_ADDITIONAL_DETAILS]: OnyxTypes.WalletAdditionalDetails;
     [ONYXKEYS.WALLET_TERMS]: OnyxTypes.WalletTerms;
@@ -2115,7 +2116,6 @@ type OnyxValuesMapping = {
     [ONYXKEYS.RAM_ONLY_IS_LOADING_SEARCH_FILTERS_CATEGORY_DATA]: boolean;
     [ONYXKEYS.IS_LOADING_SUBSCRIPTION_DATA]: boolean;
     [ONYXKEYS.IS_PENDING_UPDATE_PERSONAL_KARMA]: boolean;
-    [ONYXKEYS.IS_TEST_TOOLS_MODAL_OPEN]: boolean;
     [ONYXKEYS.IS_LOADING_APP]: boolean;
     [ONYXKEYS.IS_SWITCHING_TO_DELEGATOR]: boolean;
     [ONYXKEYS.ARE_AGENTS_LOADED]: boolean;
@@ -2126,8 +2126,6 @@ type OnyxValuesMapping = {
     [ONYXKEYS.LAST_OPEN_APP_SUCCESS_ID]: string;
     [ONYXKEYS.APP_DATA_REFRESH_ID]: string;
     [ONYXKEYS.NVP_HAS_SEEN_FOR_YOU_TODO]: boolean;
-    [ONYXKEYS.NVP_HAS_SEEN_REJECTED_SUGGESTED_SEARCH]: boolean;
-    [ONYXKEYS.NVP_HAS_SEEN_HELD_SUGGESTED_SEARCH]: boolean;
     [ONYXKEYS.NVP_HOME_SELECTED_INSIGHT]:
         | typeof CONST.SEARCH.SEARCH_KEYS.SPEND_OVER_TIME
         | typeof CONST.SEARCH.SEARCH_KEYS.TOP_SPENDERS
@@ -2191,6 +2189,10 @@ type OnyxValuesMapping = {
     [ONYXKEYS.LEGACY_REPORT_TRANSACTIONS_AND_VIOLATIONS]: OnyxTypes.ReportTransactionsAndViolationsByReportID;
     // eslint-disable-next-line @typescript-eslint/no-deprecated -- the key stays typed until the migration has removed it everywhere
     [ONYXKEYS.LEGACY_REPORT_ATTRIBUTES]: OnyxTypes.ReportAttributesDerivedValue;
+    // eslint-disable-next-line @typescript-eslint/no-deprecated -- the key stays typed until the migration has removed it everywhere
+    [ONYXKEYS.LEGACY_ONE_ON_ONE_CHAT_REPORT_IDS]: {reportIDs: Record<string, string>; accountID?: number};
+    // eslint-disable-next-line @typescript-eslint/no-deprecated -- the key stays typed until the migration has removed it everywhere
+    [ONYXKEYS.LEGACY_VISIBLE_REPORT_ACTIONS]: OnyxTypes.VisibleReportActions;
     // eslint-disable-next-line @typescript-eslint/no-deprecated -- the key stays typed until the migration has removed it everywhere
     [ONYXKEYS.LEGACY_PERSONAL_AND_WORKSPACE_CARD_LIST]: OnyxTypes.CardList;
     // eslint-disable-next-line @typescript-eslint/no-deprecated -- the key stays typed until the migration has removed it everywhere
@@ -2323,9 +2325,7 @@ type OnyxValuesMapping = {
 
 type OnyxDerivedValuesMapping = {
     [ONYXKEYS.DERIVED.RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID]: OnyxTypes.ApprovalRulesByPolicyIDDerivedValue;
-    [ONYXKEYS.DERIVED.VISIBLE_REPORT_ACTIONS]: OnyxTypes.VisibleReportActionsDerivedValue;
     [ONYXKEYS.DERIVED.RAM_ONLY_SORTED_REPORT_ACTIONS]: OnyxTypes.SortedReportActionsDerivedValue;
-    [ONYXKEYS.DERIVED.ONE_ON_ONE_CHAT_REPORT_IDS]: OnyxTypes.OneOnOneChatReportIDsDerivedValue;
     [ONYXKEYS.DERIVED.HAS_SENT_INVOICE_REPORT]: boolean;
 };
 

@@ -157,7 +157,6 @@ const mockInvoiceType = CONST.REPORT.TYPE.INVOICE;
 jest.mock('@libs/ReportUtils', () => ({
     __esModule: true,
     isMoneyRequestReport: () => mockIsMoneyRequestReport,
-    isThread: (report?: Report) => !!(report?.parentReportID && report?.parentReportActionID),
     getReportLastVisibleActionCreated: () => mockLastVisibleActionCreated,
     isInvoiceReport: (report?: Report) => report?.type === mockInvoiceType,
 }));

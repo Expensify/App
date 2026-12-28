@@ -21,7 +21,7 @@ import type {
     ReportAttributesDerivedValue,
     Transaction,
     TransactionViolation,
-    VisibleReportActionsDerivedValue,
+    VisibleReportActions,
 } from '@src/types/onyx';
 import type {Icon, PendingAction} from '@src/types/onyx/OnyxCommon';
 
@@ -110,7 +110,7 @@ type LazyHydrationContext = {
     policiesCollection: OnyxCollection<Policy>;
     reportAttributesDerived: ReportAttributesDerivedValue['reports'] | undefined;
     policyTags: OnyxCollection<PolicyTagLists>;
-    visibleReportActionsData: VisibleReportActionsDerivedValue;
+    visibleReportActionsData: VisibleReportActions;
     privateIsArchivedMap: PrivateIsArchivedMap;
     conciergeReportID: string | undefined;
     currentUserAccountID: number;
@@ -288,7 +288,7 @@ type GetOptionsConfig = {
     includeCurrentUser?: boolean;
     includeRecentReports?: boolean;
     includeSelectedOptions?: boolean;
-    recentAttendees?: Option[];
+    recentAttendees?: SearchOptionData[];
     excludeHidden?: boolean;
     searchString?: string;
     searchInputValue?: string;
@@ -297,7 +297,7 @@ type GetOptionsConfig = {
     includeUserToInvite?: boolean;
     shouldAcceptName?: boolean;
     countryCode?: number;
-    visibleReportActionsData?: VisibleReportActionsDerivedValue;
+    visibleReportActionsData?: VisibleReportActions;
     reportAttributesDerived?: ReportAttributesDerivedValue['reports'];
     sortedActions?: Record<string, ReportAction[]>;
     transactionThreadIDs?: Record<string, string | undefined>;

@@ -15,12 +15,13 @@ const INPUT_IDS = {
 } as const;
 
 type SpendRuleCategory = ValueOf<typeof CONST.SPEND_RULES.CATEGORIES>;
-const SPEND_RULE_CATEGORIES = Object.values(CONST.SPEND_RULES.CATEGORIES) as SpendRuleCategory[];
+const SPEND_RULE_CATEGORIES: SpendRuleCategory[] = Object.values(CONST.SPEND_RULES.CATEGORIES);
+const SPEND_RULE_CATEGORY_SET = new Set<string>(SPEND_RULE_CATEGORIES);
 
 type InputID = ValueOf<typeof INPUT_IDS>;
 
 function isSpendRuleCategory(category: unknown): category is SpendRuleCategory {
-    return typeof category === 'string' && SPEND_RULE_CATEGORIES.includes(category as SpendRuleCategory);
+    return typeof category === 'string' && SPEND_RULE_CATEGORY_SET.has(category);
 }
 
 type SpendRuleForm = Form<

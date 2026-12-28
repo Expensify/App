@@ -22,9 +22,8 @@ import {isRHPVisibleSelector} from '@selectors/Modal';
 import React, {useEffect} from 'react';
 // eslint-disable-next-line no-restricted-imports
 import {Animated, View} from 'react-native';
-// @ts-expect-error This is a workaround to display SidePanel on top of everything,
-// Modal from react-native can't be used here, as it would block interactions with the rest of the app
-import ModalPortal from 'react-native-web/dist/exports/Modal/ModalPortal';
+// Workaround to show SidePanel on top of everything, a react-native Modal would block interactions with the rest of the app
+import ModalPortal from 'react-native-web/dist/exports/Modal/ModalPortal.js';
 
 import type SidePanelModalProps from './types';
 
@@ -34,7 +33,7 @@ function SidePanelModal({children, sidePanelTranslateX, closeSidePanel, shouldHi
     const {paddingTop, paddingBottom, paddingLeft, paddingRight} = useSafeAreaPaddings();
     const {sidePanelWidth} = useSidePanelState();
 
-    const [isRHPVisible = false] = useOnyx(ONYXKEYS.MODAL, {selector: isRHPVisibleSelector});
+    const [isRHPVisible = false] = useOnyx(ONYXKEYS.RAM_ONLY_MODAL, {selector: isRHPVisibleSelector});
     const uniqueModalId = ComposerFocusManager.getId();
 
     const {wideRHPRouteKeys, isWideRHPFocused, superWideRHPRouteKeys, isSuperWideRHPFocused} = useWideRHPState();
