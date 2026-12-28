@@ -8606,7 +8606,7 @@ describe('SearchUIUtils', () => {
             });
 
             it('should show a submitted and closed bill under the Done filter', () => {
-                // Given a bill that closed after its payment was canceled.
+                // Given a bill that closed after its payment was canceled, for a user with the newDotBillPay beta.
                 const data = makeReportFilterTestData({
                     stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
                     statusNum: CONST.REPORT.STATUS_NUM.CLOSED,
@@ -8617,6 +8617,7 @@ describe('SearchUIUtils', () => {
                 const [sections] = callGetReportSections(data, {
                     queryJSON: makeBillQueryJSON([CONST.SEARCH.STATUS.EXPENSE.DONE]),
                     type: CONST.SEARCH.DATA_TYPES.BILL,
+                    isBillPayBetaEnabled: true,
                 });
 
                 // Then the bill remains visible in the results.
@@ -11296,8 +11297,9 @@ describe('SearchUIUtils', () => {
                 session: undefined,
             }).flatMap((section) => section.menuItems);
 
-            // Then My reports is listed too, since this menu is built for the flat nav and omitFlatNavOnlyMenuItems drops it for users without the FlatNav beta
-            expect(menuItems).toHaveLength(3);
+            // Then My reports is not listed, since like My expenses it is shown only to a user who both submits and approves, which needs a workspace
+            expect(menuItems).toHaveLength(2);
+            expect(menuItems.map((item) => item.key)).not.toContain(CONST.SEARCH.SEARCH_KEYS.MY_REPORTS);
             expect(menuItems).toStrictEqual(
                 expect.arrayContaining([
                     expect.objectContaining({
@@ -11307,11 +11309,6 @@ describe('SearchUIUtils', () => {
                     }),
                     expect.objectContaining({
                         translationPath: 'search.tabs.reports',
-                        type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT,
-                        icon: 'Document',
-                    }),
-                    expect.objectContaining({
-                        translationPath: 'search.tabs.myReports',
                         type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT,
                         icon: 'Document',
                     }),
@@ -11400,7 +11397,7 @@ describe('SearchUIUtils', () => {
             expect(menuItemKeys).toContain(CONST.SEARCH.SEARCH_KEYS.EXPORT);
         });
 
-        it.each([adminAccountID, adminAccountID + 1])('shows Rejected and Held only for the current user %s after they become relevant', (currentAccountID) => {
+        it.each([adminAccountID, adminAccountID + 1])('shows Rejected and Held only for the current user %s while they have matching expenses', (currentAccountID) => {
             // Given a user with no policies, so no policy-based signal affects these suggestions
             const params = {
                 currentUserEmail: adminEmail,
@@ -11416,14 +11413,14 @@ describe('SearchUIUtils', () => {
                 session: undefined,
             };
 
-            // When the user has never had a relevant expense
+            // When the user has no rejected or held expense
             const hiddenKeys = SearchUIUtils.createTypeMenuSections(params).flatMap((section) => section.menuItems.map((item) => item.key));
 
             // Then both suggestions are hidden
             expect(hiddenKeys).not.toContain(CONST.SEARCH.SEARCH_KEYS.REJECTED);
             expect(hiddenKeys).not.toContain(CONST.SEARCH.SEARCH_KEYS.HELD);
 
-            // When current expenses or previously persisted flags make the suggestions relevant
+            // When the user has a rejected and a held expense
             const sections = SearchUIUtils.createTypeMenuSections({...params, shouldShowRejectedSuggestion: true, shouldShowHeldSuggestion: true});
             const expenseReports = sections.find((section) => section.translationPath === 'search.tabs.expenseReports');
             const rejected = expenseReports?.menuItems.find((item) => item.key === CONST.SEARCH.SEARCH_KEYS.REJECTED);
@@ -11441,6 +11438,10 @@ describe('SearchUIUtils', () => {
             expect(held?.searchQuery).toContain('held:yes');
             expect(held?.searchQuery).toContain(`from:${currentAccountID}`);
             expect(held?.searchQueryJSON?.flatFilters).toContainEqual({key: 'from', filters: [{operator: 'eq', value: currentAccountID.toString()}]});
+
+            // Then both close the section, after the report to-dos, where users of this menu already look for them
+            const keys = expenseReports?.menuItems.map((item) => item.key) ?? [];
+            expect(keys.slice(-2)).toEqual([CONST.SEARCH.SEARCH_KEYS.REJECTED, CONST.SEARCH.SEARCH_KEYS.HELD]);
         });
 
         it('should keep Submit visible without CTA buttons for group workspaces that are not CTA-eligible', () => {
@@ -12917,7 +12918,7 @@ describe('SearchUIUtils', () => {
             });
         });
 
-        describe('Missing receipt and Out of policy searches', () => {
+        describe('Missing receipt, Missing coding and Out of policy searches', () => {
             const createSections = (role: ValueOf<typeof CONST.POLICY.ROLE>) =>
                 SearchUIUtils.createTypeMenuSections({
                     currentUserEmail: adminEmail,
@@ -12943,7 +12944,7 @@ describe('SearchUIUtils', () => {
             const getAccountingKeys = (sections: SearchUIUtils.SearchTypeMenuSection[]) =>
                 sections.find((section) => section.translationPath === 'search.tabs.accounting')?.menuItems.map((item) => item.key) ?? [];
 
-            it('should list Missing receipt and Out of policy last in Accounting for a user who sees another Accounting search', () => {
+            it('should list Missing receipt, Missing coding and Out of policy last in Accounting for a user who sees another Accounting search', () => {
                 // Given an admin of a workspace with the Expensify Card, who sees Bank reconciliation
                 const sections = createSections(CONST.POLICY.ROLE.ADMIN);
 
@@ -12952,7 +12953,7 @@ describe('SearchUIUtils', () => {
 
                 // Then they follow the Month end close searches in subtab order, because they add no visibility rule of their own
                 expect(accountingKeys).toContain(CONST.SEARCH.SEARCH_KEYS.RECONCILIATION);
-                expect(accountingKeys.slice(-2)).toEqual([CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT, CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY]);
+                expect(accountingKeys.slice(-3)).toEqual([CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT, CONST.SEARCH.SEARCH_KEYS.MISSING_CODING, CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY]);
             });
 
             it('should not show Missing receipt to a user who sees no other Accounting search', () => {
@@ -12962,8 +12963,9 @@ describe('SearchUIUtils', () => {
                 // When looking for Missing receipt in the Spend menu
                 const menuKeys = sections.flatMap((section) => section.menuItems.map((item) => item.key));
 
-                // Then it is hidden along with the rest of Accounting, so the search gives no new access, and so is Out of policy
+                // Then it is hidden along with the rest of Accounting, so the search gives no new access, and so are Missing coding and Out of policy
                 expect(menuKeys).not.toContain(CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT);
+                expect(menuKeys).not.toContain(CONST.SEARCH.SEARCH_KEYS.MISSING_CODING);
                 expect(menuKeys).not.toContain(CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY);
             });
 
@@ -12974,8 +12976,9 @@ describe('SearchUIUtils', () => {
                 // When the menu drops the items behind the accountingWorkflows beta, as it does when the beta is off
                 const accountingKeys = getAccountingKeys(SearchUIUtils.omitAccountingWorkflowsMenuItems(sections));
 
-                // Then Missing receipt and Out of policy are gone and the other Accounting searches stay
+                // Then Missing receipt, Missing coding and Out of policy are gone and the other Accounting searches stay
                 expect(accountingKeys).not.toContain(CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT);
+                expect(accountingKeys).not.toContain(CONST.SEARCH.SEARCH_KEYS.MISSING_CODING);
                 expect(accountingKeys).not.toContain(CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY);
                 expect(accountingKeys).toContain(CONST.SEARCH.SEARCH_KEYS.RECONCILIATION);
             });
@@ -12988,6 +12991,17 @@ describe('SearchUIUtils', () => {
                 // Then it matches the spec, newest card expenses without a receipt first, with the spec's columns
                 expect(searchQuery).toBe(
                     'sortBy:date sortOrder:desc type:expense columns:receipt,date,status,merchant,card,from,amount,action expenseType:card -has:receipt status:drafts,outstanding',
+                );
+            });
+
+            it('should build the Missing coding query from the existing filters and columns', () => {
+                // Given the Missing coding suggested search
+                const {searchQuery} = SearchUIUtils.getSuggestedSearches(adminAccountID)[CONST.SEARCH.SEARCH_KEYS.MISSING_CODING];
+
+                // When it is read as a query
+                // Then it matches the spec, newest unreported, draft and outstanding expenses without a category first, with the spec's columns
+                expect(searchQuery).toBe(
+                    'sortBy:date sortOrder:desc type:expense columns:receipt,date,status,merchant,category,card,from,amount,action status:unreported,drafts,outstanding category:none',
                 );
             });
 
@@ -13004,7 +13018,7 @@ describe('SearchUIUtils', () => {
         });
 
         describe('Invoices section', () => {
-            const createSections = ({role, areInvoicesEnabled}: {role: ValueOf<typeof CONST.POLICY.ROLE>; areInvoicesEnabled: boolean}) =>
+            const createSections = ({role, areInvoicesEnabled, hasDualRole = false}: {role: ValueOf<typeof CONST.POLICY.ROLE>; areInvoicesEnabled: boolean; hasDualRole?: boolean}) =>
                 SearchUIUtils.createTypeMenuSections({
                     currentUserEmail: adminEmail,
                     currentUserAccountID: adminAccountID,
@@ -13015,6 +13029,7 @@ describe('SearchUIUtils', () => {
                             ...createRandomPolicy(1, CONST.POLICY.TYPE.CORPORATE),
                             role,
                             areInvoicesEnabled,
+                            ...(hasDualRole ? {approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC, approver: adminEmail} : {}),
                             pendingAction: null,
                             archivedDate: undefined,
                         },
@@ -13062,17 +13077,17 @@ describe('SearchUIUtils', () => {
             });
 
             it('should list My reports right after Reports and drop it for users without the FlatNav beta', () => {
-                // Given a member who cannot send invoices, so My reports is the only search added for the flat nav
-                const sections = createSections({role: CONST.POLICY.ROLE.USER, areInvoicesEnabled: false});
+                // Given a member who cannot send invoices and who both submits and approves, so My expenses and My reports are the searches added for the flat nav
+                const sections = createSections({role: CONST.POLICY.ROLE.USER, areInvoicesEnabled: false, hasDualRole: true});
                 const getMenuKeys = (menuSections: SearchUIUtils.SearchTypeMenuSection[]) => menuSections.flatMap((section) => section.menuItems.map((item) => item.key));
                 const menuKeys = getMenuKeys(sections);
 
                 // When the menu drops the items added for the flat nav, as it does when the FlatNav beta is off
                 const menuKeysWithoutBeta = getMenuKeys(SearchUIUtils.omitFlatNavOnlyMenuItems(sections));
 
-                // Then My reports sits next to the search it narrows, and without the beta the menu is the same list without it, so the classic Spend menu is unchanged
+                // Then My reports sits next to the search it narrows, and without the beta the menu is the same list without My expenses and My reports, so the classic Spend menu is unchanged
                 expect(menuKeys.indexOf(CONST.SEARCH.SEARCH_KEYS.MY_REPORTS)).toBe(menuKeys.indexOf(CONST.SEARCH.SEARCH_KEYS.REPORTS) + 1);
-                expect(menuKeysWithoutBeta).toEqual(menuKeys.filter((key) => key !== CONST.SEARCH.SEARCH_KEYS.MY_REPORTS));
+                expect(menuKeysWithoutBeta).toEqual(menuKeys.filter((key) => key !== CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES && key !== CONST.SEARCH.SEARCH_KEYS.MY_REPORTS));
             });
 
             it('should remove the Invoices section for users without the FlatNav beta', () => {
@@ -13156,7 +13171,7 @@ describe('SearchUIUtils', () => {
             const valuesWithoutBills = getTypeValues({role: CONST.POLICY.ROLE.USER, areInvoicesEnabled: false, hasSentInvoiceReport: false, hasBills: false});
 
             // Then the bill type is offered with the Bill label only when the user has bills
-            expect(optionsWithBills).toContainEqual({text: translateLocal('billPay.bill'), value: CONST.SEARCH.DATA_TYPES.BILL});
+            expect(optionsWithBills).toContainEqual({text: translateLocal('workspace.common.bill'), value: CONST.SEARCH.DATA_TYPES.BILL});
             expect(valuesWithoutBills).not.toContain(CONST.SEARCH.DATA_TYPES.BILL);
         });
     });
@@ -13196,13 +13211,16 @@ describe('SearchUIUtils', () => {
             expect(menuKeys.at(expensesIndex + 1)).toBe(CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES);
         });
 
-        it('should not list My expenses for a user who only submits', () => {
+        it('should not list My expenses or My reports for a user who only submits', () => {
             // Given a user in a workspace without an approval flow, so nobody approves
             const sections = createSections(CONST.POLICY.APPROVAL_MODE.OPTIONAL);
 
             // When we read the keys of the Spend menu
-            // Then My expenses is not there, which is who the saved search was never seeded for either
-            expect(getMenuKeys(sections)).not.toContain(CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES);
+            const menuKeys = getMenuKeys(sections);
+
+            // Then neither is there, as My reports follows the My expenses rule, and the saved search was never seeded for these users either
+            expect(menuKeys).not.toContain(CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES);
+            expect(menuKeys).not.toContain(CONST.SEARCH.SEARCH_KEYS.MY_REPORTS);
         });
 
         it('should remove My expenses from the menu of a user without the flatNav beta and keep the rest', () => {
@@ -13218,7 +13236,7 @@ describe('SearchUIUtils', () => {
         });
 
         it('should leave the menu as it is when there is no flatNav only item to remove', () => {
-            // Given the menu of a user who only submits, already without My reports, the flatNav only item every user has
+            // Given the menu of a user who only submits, which has no flatNav only item
             const sections = SearchUIUtils.omitFlatNavOnlyMenuItems(createSections(CONST.POLICY.APPROVAL_MODE.OPTIONAL));
 
             // When the flatNav only items are removed
@@ -13264,7 +13282,7 @@ describe('SearchUIUtils', () => {
         });
     });
 
-    describe('My expenses visibility parity with isSubmitterAndApprover', () => {
+    describe('My expenses and My reports visibility parity with isSubmitterAndApprover', () => {
         const email = 'user@test.com';
         const otherEmail = 'other@test.com';
         const teamPolicy = (id: string, overrides: Partial<OnyxTypes.Policy> = {}): OnyxTypes.Policy => ({
@@ -13346,6 +13364,17 @@ describe('SearchUIUtils', () => {
 
             // Then both agree, otherwise the cleanup would delete the saved search of a user who does not see the fixed item or leave a duplicate
             expect(visibility[CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES]).toBe(expected);
+        });
+
+        it.each(cases)('should show My reports exactly when isSubmitterAndApprover is true for %s', (_name, policies, currentUserEmail) => {
+            // Given policies for a user, as the native Reports tab sees them when it reopens a remembered My reports
+            const expected = isSubmitterAndApprover(policies, currentUserEmail);
+
+            // When the suggested searches visibility is computed
+            const {visibility} = SearchUIUtils.getSuggestedSearchesVisibility(currentUserEmail, {}, policies, undefined);
+
+            // Then both agree, since My reports follows the My expenses rule and the Reports tab checks it with isSubmitterAndApprover
+            expect(visibility[CONST.SEARCH.SEARCH_KEYS.MY_REPORTS]).toBe(expected);
         });
     });
 
@@ -14754,42 +14783,19 @@ describe('SearchUIUtils', () => {
         });
     });
 
-    describe('Test getSuggestedSearches Card accruals feed', () => {
-        const companyFeedID = 'fund1_oauth.chase.com';
-        const activeExpensifyCardFeedID = 'fund1_Expensify Card';
+    describe('Accounting card searches', () => {
+        test.each(['fund1_oauth.chase.com', 'fund1_Expensify Card', undefined])('uses the same default feed for both card searches: %s', (feedID) => {
+            // Given a resolved feed or no available feed
+            const expected = feedID ? [feedID] : [];
 
-        const getCardAccrualsFeedValues = (activeCardFeedID?: string, defaultFeedID?: string): unknown[] => {
-            const suggestedSearches = SearchUIUtils.getSuggestedSearches(adminAccountID, defaultFeedID, undefined, activeCardFeedID);
-            const cardAccruals = suggestedSearches[CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CARD];
-            const feedFilter = cardAccruals.searchQueryJSON?.flatFilters?.find((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.FEED);
-            return (feedFilter?.filters ?? []).map((f) => f.value).filter(Boolean);
-        };
+            // When building both canned searches
+            const searches = SearchUIUtils.getSuggestedSearches(adminAccountID, feedID);
 
-        test('Should default Card accruals to the Expensify Card when the active workspace has one, even alongside a company feed', () => {
-            // Reported case: workspace has both an Expensify Card and a company/bank feed.
-            expect(getCardAccrualsFeedValues(activeExpensifyCardFeedID, companyFeedID)).toEqual([activeExpensifyCardFeedID]);
-        });
-
-        test('Should keep the company feed for Card accruals when the active workspace has no Expensify Card', () => {
-            // Also guards the multi-workspace regression: the resolver (useCardFeedsForDisplay) only passes an
-            // Expensify Card feed scoped to the active workspace, so an unrelated workspace's card is undefined here.
-            expect(getCardAccrualsFeedValues(undefined, companyFeedID)).toEqual([companyFeedID]);
-        });
-
-        test('Should not select any card feed for Card accruals when there are neither Expensify Card nor company feeds', () => {
-            const values = getCardAccrualsFeedValues(undefined, undefined);
-            expect(values).not.toContain(activeExpensifyCardFeedID);
-            expect(values).not.toContain(companyFeedID);
-        });
-
-        test('Should produce the same Card accruals hash for both call sites when they pass the same active Expensify Card feed', () => {
-            // SearchQueryProvider and the type menu must agree so the Card accruals tab highlights as active. The two
-            // real call sites differ in the `defaultFeedID` and `shouldShowExpensifyCard` args, so mirror that here to
-            // prove Card accruals is driven purely by `activeExpensifyCardFeedID` and doesn't split on those inputs.
-            const otherCompanyFeedID = 'fund2_oauth.chase.com';
-            const fromProvider = SearchUIUtils.getSuggestedSearches(adminAccountID, companyFeedID, undefined, activeExpensifyCardFeedID);
-            const fromMenu = SearchUIUtils.getSuggestedSearches(adminAccountID, otherCompanyFeedID, true, activeExpensifyCardFeedID);
-            expect(fromMenu[CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CARD].similarSearchHash).toBe(fromProvider[CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CARD].similarSearchHash);
+            // Then both searches start on the same feed
+            for (const searchKey of [CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CARD, CONST.SEARCH.SEARCH_KEYS.STATEMENTS]) {
+                const filter = searches[searchKey].searchQueryJSON?.flatFilters.find(({key}) => key === CONST.SEARCH.SYNTAX_FILTER_KEYS.FEED);
+                expect(filter?.filters.map(({value}) => value) ?? []).toEqual(expected);
+            }
         });
     });
 
@@ -17655,6 +17661,56 @@ describe('SearchUIUtils', () => {
 
                 // Then delete stays available while the report is still awaiting first-level approval
                 expect(canDelete).toBe(true);
+            });
+
+            describe('with two selected expenses from the same report', () => {
+                const otherTransaction: OnyxTypes.Transaction = {...transaction, transactionID: '66419007'};
+                const otherIOUAction: OnyxTypes.ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU> = {
+                    ...iouAction,
+                    reportActionID: '66419008',
+                    originalMessage: {IOUTransactionID: otherTransaction.transactionID, amount: 5000, currency: CONST.CURRENCY.USD, type: CONST.IOU.REPORT_ACTION_TYPE.CREATE},
+                };
+                const bothSelected = createMock<Record<string, SelectedTransactionInfo>>({
+                    ...selectedTransactions,
+                    [otherTransaction.transactionID]: {transaction: otherTransaction, reportAction: otherIOUAction, reportID: TEST_REPORT_ID, isSelected: true},
+                });
+
+                it('reads the report actions once for both expenses', () => {
+                    // Given live report actions that count how often they are copied, because one copy per selected expense freezes the page on large selections
+                    let copyCount = 0;
+                    const countedActions = new Proxy<OnyxTypes.ReportActions>(
+                        {[submittedAction.reportActionID]: submittedAction, [iouAction.reportActionID]: iouAction, [otherIOUAction.reportActionID]: otherIOUAction},
+                        {
+                            ownKeys: (target) => {
+                                copyCount++;
+                                return Reflect.ownKeys(target);
+                            },
+                        },
+                    );
+
+                    // When both expenses are checked for the delete option
+                    const canDelete = SearchUIUtils.shouldShowDeleteOption(bothSelected, currentSearchResults, TEST_ACCOUNT_ID, undefined, personalDetailsList, undefined, {
+                        [REPORT_ACTIONS_KEY]: countedActions,
+                    });
+
+                    // Then the second expense reuses the copy made for the first one, and the result stays the same
+                    expect(canDelete).toBe(true);
+                    expect(copyCount).toBe(1);
+                });
+
+                it('uses the own action of each row when the report actions lack it or hold another version', () => {
+                    // Given an IOU report, where only the creator of an expense can delete it, and live actions that lack the first IOU action and name another creator for the second
+                    const iouReportResults = createMock<OnyxTypes.SearchResults['data']>({...currentSearchResults, [REPORT_KEY]: {...expenseReport, type: CONST.REPORT.TYPE.IOU}});
+                    const liveActions: OnyxCollection<OnyxTypes.ReportActions> = {
+                        [REPORT_ACTIONS_KEY]: {[otherIOUAction.reportActionID]: {...otherIOUAction, actorAccountID: TEST_APPROVER_ACCOUNT_ID}},
+                    };
+
+                    // When both expenses are checked for the delete option
+                    const canDelete = SearchUIUtils.shouldShowDeleteOption(bothSelected, iouReportResults, TEST_ACCOUNT_ID, undefined, personalDetailsList, undefined, liveActions);
+
+                    // Then delete stays available, because sharing the report's actions must not replace what each row knows about its own expense
+                    expect(canDelete).toBe(true);
+                });
             });
 
             it('hides the report-level delete option when the live report actions show the report was forwarded since its last submit', () => {

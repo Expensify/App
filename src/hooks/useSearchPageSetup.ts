@@ -3,6 +3,7 @@ import type {SearchQueryJSON} from '@components/Search/types';
 
 import {saveLastSearchParams} from '@libs/actions/ReportNavigation';
 import {clearPageRequestedSearch, isFirstPageSearchInFlight, markPageRequestedSearch, openSearch, search} from '@libs/actions/Search';
+import {shouldHideBillSearch} from '@libs/BillUtils';
 import isSearchTopmostFullScreenRoute from '@libs/Navigation/helpers/isSearchTopmostFullScreenRoute';
 import navigationRef from '@libs/Navigation/navigationRef';
 import {hasPendingSearchWrite} from '@libs/pendingSearchWrite';
@@ -19,13 +20,14 @@ import {useEffect, useRef} from 'react';
 import useIsInPreloadedTab from './useIsInPreloadedTab';
 import useNetwork from './useNetwork';
 import useOnyx from './useOnyx';
+import usePermissions from './usePermissions';
 import usePrevious from './usePrevious';
 import useSearchShouldCalculateTotals from './useSearchShouldCalculateTotals';
 import useShouldReturnTripRooms from './useShouldReturnTripRooms';
 import useShowSearchSnapshots from './useShowSearchSnapshots';
 
 // Gates the save below to real hash changes so snapshot-loading re-fires don't wipe fields
-// (hasMoreResults, previousLengthOfResults) maintained by report-browsing callers.
+// (hasMoreResults) maintained by report-browsing callers.
 let lastSavedSearchHash: number | undefined;
 
 // A response that lands while the user is away can be old by the time they return, so the mount must refresh then.
@@ -40,7 +42,7 @@ function dropPageRequestOnBlur() {
  * - Fires openSearch() on focus until its data has loaded in this session, and to clear a stale failure left on the snapshot
  * - Re-fires openSearch() when coming back online
  */
-function useSearchPageSetup(queryJSON: Readonly<SearchQueryJSON> | undefined) {
+function useSearchPageSetup(queryJSON: Readonly<SearchQueryJSON> | undefined, isSearchMountedForQuery?: (query: SearchQueryJSON) => boolean) {
     const [isLoadingApp] = useOnyx(ONYXKEYS.IS_LOADING_APP);
     const {isOffline} = useNetwork();
     const prevIsOffline = usePrevious(isOffline);
@@ -48,6 +50,9 @@ function useSearchPageSetup(queryJSON: Readonly<SearchQueryJSON> | undefined) {
     const {shouldUseLiveData, currentSearchResults} = useSearchResultsContext();
     const {currentSearchKey, currentDefaultSearchQueryJSON} = useSearchQueryContext();
     const {areAllMatchingItemsSelected} = useSearchSelectionContext();
+    const {isBetaEnabledOrUnknown} = usePermissions();
+    const isBillPayBetaEnabledOrUnknown = isBetaEnabledOrUnknown(CONST.BETAS.NEW_DOT_BILL_PAY);
+    const isBillSearchBlocked = shouldHideBillSearch(queryJSON?.type, isBillPayBetaEnabledOrUnknown === true);
     const isInPreloadedTab = useIsInPreloadedTab();
     // Set while the tab is preloaded and kept until its first-open request goes out, which can take more than one render.
     const isFirstOpenOfPreloadedTabRef = useRef(false);
@@ -112,7 +117,8 @@ function useSearchPageSetup(queryJSON: Readonly<SearchQueryJSON> | undefined) {
     useEffect(() => {
         // A preloaded tab builds from cached results only. The request, saved params and recent search wait until it is opened.
         // Account switches clear snapshots before replacing the retained page's query.
-        if (isLoadingApp || !queryJSON || hash === undefined || isOffline || isInPreloadedTab) {
+        // Bill searches stay out of Auth until the user's newDotBillPay beta is confirmed enabled.
+        if (isLoadingApp || !queryJSON || hash === undefined || isOffline || isInPreloadedTab || isBillSearchBlocked) {
             return;
         }
 
@@ -138,7 +144,7 @@ function useSearchPageSetup(queryJSON: Readonly<SearchQueryJSON> | undefined) {
         // Must run even on cached snapshots, else SearchTabButton's Onyx fallback restores
         // a stale query after a tab switch (e.g. filter reappears after Reset).
         if (lastSavedSearchHash !== hash) {
-            saveLastSearchParams({queryJSON, offset: 0, searchKey: currentSearchKey, hasMoreResults: false, allowPostSearchRecount: false});
+            saveLastSearchParams({queryJSON, offset: 0, searchKey: currentSearchKey, hasMoreResults: false});
             lastSavedSearchHash = hash;
         }
 
@@ -168,9 +174,9 @@ function useSearchPageSetup(queryJSON: Readonly<SearchQueryJSON> | undefined) {
             return;
         }
         requestedHashesRef.current.add(hash);
-        // Claim this query's first page so Search does not request it again when it mounts behind the skeleton.
-        // With data loaded Search is already mounted, so a token set here would never be read and would skip the next revisit.
-        if (!isSnapshotDataLoaded) {
+        // Claim a request for the upcoming mount. A wide expense table can already be mounted for an unloaded sort,
+        // and a claim left by that reused list would skip a later refresh.
+        if (!isSnapshotDataLoaded && !isSearchMountedForQuery?.(queryJSON)) {
             markPageRequestedSearch(hash, shouldCalculateTotals);
         }
         search({
@@ -197,6 +203,8 @@ function useSearchPageSetup(queryJSON: Readonly<SearchQueryJSON> | undefined) {
         shouldReturnTripRooms,
         isInPreloadedTab,
         isLoadingApp,
+        isBillSearchBlocked,
+        isSearchMountedForQuery,
     ]);
 
     useFocusEffect(dropPageRequestOnBlur);

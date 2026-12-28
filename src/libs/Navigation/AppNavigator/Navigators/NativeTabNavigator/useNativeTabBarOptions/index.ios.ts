@@ -1,3 +1,6 @@
+import getTabAccessibilityLabel from '@components/Navigation/NavigationTabBar/getTabAccessibilityLabel';
+
+import useLocalize from '@hooks/useLocalize';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -174,6 +177,7 @@ const IPAD_TAB_ICON_LAYOUT: TabIconLayout = {
 function useNativeTabBarOptions({isTabBarVertical, dotColors, tabLabels}: NativeTabBarOptionsParams) {
     const theme = useTheme();
     const styles = useThemeStyles();
+    const {translate} = useLocalize();
     const {windowWidth} = useWindowDimensions();
     const {isInLandscapeMode} = useResponsiveLayout();
     // Only the iOS 26 bar ignores the title colors, so only it gets the labels drawn into the icons. The classic bar of
@@ -236,8 +240,8 @@ function useNativeTabBarOptions({isTabBarVertical, dotColors, tabLabels}: Native
                     : undefined,
             };
         }),
-        // On iOS 26 the label is drawn into the icon, so VoiceOver reads it from here.
-        tabBarAccessibilityLabel: tabLabels[name],
+        // On iOS 26 the label is drawn into the icon, and the status dot is on every version, so VoiceOver reads both from here.
+        tabBarAccessibilityLabel: getTabAccessibilityLabel(tabLabels[name], !!dotColors[name], translate),
     });
 
     return {screenOptions, getTabOptions};

@@ -17,6 +17,10 @@ function getSpan() {
     return undefined;
 }
 
+function getSpanStartTime() {
+    return undefined;
+}
+
 function getSpanByPrefix() {}
 
 function getUniqueSpanByPrefix() {}
@@ -33,4 +37,17 @@ function cancelAllSpans() {}
 
 function cancelSpansByPrefix() {}
 
-export {startSpan, endSpan, endSpanWithAttributes, getSpan, getSpanByPrefix, getUniqueSpanByPrefix, getSpanID, cancelSpan, cancelSpanByInstance, cancelAllSpans, cancelSpansByPrefix};
+export {
+    startSpan,
+    endSpan,
+    endSpanWithAttributes,
+    getSpan,
+    getSpanStartTime,
+    getSpanByPrefix,
+    getUniqueSpanByPrefix,
+    getSpanID,
+    cancelSpan,
+    cancelSpanByInstance,
+    cancelAllSpans,
+    cancelSpansByPrefix,
+};
