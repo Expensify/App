@@ -2881,10 +2881,22 @@ function queueBulkDeleteReports(jsonQuery: string) {
     write(WRITE_COMMANDS.QUEUE_BULK_DELETE_REPORTS, {jsonQuery, bulkActionID}, onyxData);
 }
 
+/** Queues a delete for the reports the user ticked. */
+function queueBulkDeleteSelectedReports(reportIDs: string[]) {
+    const {bulkActionID, onyxData} = buildBulkActionOnyxData(CONST.SEARCH.BULK_ACTION_TYPES.DELETE);
+    write(WRITE_COMMANDS.QUEUE_BULK_DELETE_REPORTS, {reportIDList: reportIDs.join(','), bulkActionID}, onyxData);
+}
+
 /** Queues a delete for every expense matching the search query that the user can delete. */
 function queueBulkDeleteExpenses(jsonQuery: string, excludedTransactionIDList: string[]) {
     const {bulkActionID, onyxData} = buildBulkActionOnyxData(CONST.BULK_ACTION.DELETE_EXPENSES);
     write(WRITE_COMMANDS.QUEUE_BULK_DELETE_EXPENSES, {jsonQuery, bulkActionID, excludedTransactionIDList: excludedTransactionIDList.join(',')}, onyxData);
+}
+
+/** Queues a delete for the expenses the user ticked. */
+function queueBulkDeleteSelectedExpenses(transactionIDs: string[]) {
+    const {bulkActionID, onyxData} = buildBulkActionOnyxData(CONST.BULK_ACTION.DELETE_EXPENSES);
+    write(WRITE_COMMANDS.QUEUE_BULK_DELETE_EXPENSES, {transactionIDList: transactionIDs.join(','), bulkActionID}, onyxData);
 }
 
 /**
@@ -3363,7 +3375,9 @@ export {
     queueBulkSubmitReports,
     queueBulkChangeReportPolicy,
     queueBulkDeleteReports,
+    queueBulkDeleteSelectedReports,
     queueBulkDeleteExpenses,
+    queueBulkDeleteSelectedExpenses,
     queueBulkMarkAsExported,
     updateAdvancedFilters,
     setSearchContext,
