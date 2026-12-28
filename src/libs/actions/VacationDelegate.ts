@@ -3,7 +3,7 @@ import type {PersonalDetailsByLogin} from '@components/PersonalDetailsByLoginPro
 
 import * as API from '@libs/API';
 import type {SetVacationDelegateParams} from '@libs/API/parameters';
-import {SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
+import {WRITE_COMMANDS} from '@libs/API/types';
 import * as ErrorUtils from '@libs/ErrorUtils';
 import {getPersonalDetailsOnyxDataForOptimisticUsers} from '@libs/PersonalDetailsUtils';
 import {addSMSDomainIfPhoneNumber} from '@libs/PhoneNumber';
@@ -37,9 +37,9 @@ type SetVacationDelegateOptions = {
     shouldOverridePolicyDiffWarning?: boolean;
 };
 
-async function setVacationDelegate({creator, delegate, clearAfter, currentDelegate, currentClearAfter, shouldOverridePolicyDiffWarning = false}: SetVacationDelegateOptions) {
-    // Without the override, the response can still be a 305 that leads to the missing workspaces step, so the pick is only applied once the
-    // backend saved it. Applying it optimistically would flash the new delegate on Profile, take it away on the 305, and show it again after that step.
+function setVacationDelegate({creator, delegate, clearAfter, currentDelegate, currentClearAfter, shouldOverridePolicyDiffWarning = false}: SetVacationDelegateOptions) {
+    // Without the override, the response can carry a policy diff that leads to the missing workspaces step, so the pick is parked in
+    // pendingDelegate. The backend sets the whole NVP once it saves the delegate, which replaces the parked pick with the saved one.
     const pickedDelegate = {creator, delegate, clearAfter: clearAfter ?? null};
 
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.NVP_PRIVATE_VACATION_DELEGATE>> = [
@@ -47,15 +47,14 @@ async function setVacationDelegate({creator, delegate, clearAfter, currentDelega
             onyxMethod: Onyx.METHOD.MERGE,
             key: ONYXKEYS.NVP_PRIVATE_VACATION_DELEGATE,
             value: {
-                ...(shouldOverridePolicyDiffWarning ? pickedDelegate : {}),
+                ...(shouldOverridePolicyDiffWarning
+                    ? {...pickedDelegate, pendingDelegate: null, pendingClearAfter: null}
+                    : {pendingDelegate: delegate, pendingClearAfter: clearAfter ?? null}),
                 errors: null,
-                // Set on both paths: the 305 ships an errors payload in its onyxData, and getVacationDelegateErrors only hides it while this is set
                 pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
                 previousDelegate: currentDelegate ?? null,
                 previousClearAfter: currentClearAfter ?? null,
                 policyDiff: null,
-                pendingDelegate: null,
-                pendingClearAfter: null,
             },
         },
     ];
@@ -65,14 +64,8 @@ async function setVacationDelegate({creator, delegate, clearAfter, currentDelega
             onyxMethod: Onyx.METHOD.MERGE,
             key: ONYXKEYS.NVP_PRIVATE_VACATION_DELEGATE,
             value: {
-                ...(shouldOverridePolicyDiffWarning ? {} : pickedDelegate),
                 errors: null,
                 pendingAction: null,
-                previousDelegate: null,
-                previousClearAfter: null,
-                policyDiff: null,
-                pendingDelegate: null,
-                pendingClearAfter: null,
             },
         },
     ];
@@ -93,46 +86,10 @@ async function setVacationDelegate({creator, delegate, clearAfter, currentDelega
         vacationDelegateEmail: delegate,
         clearAfter,
         overridePolicyDiffWarning: shouldOverridePolicyDiffWarning,
+        returnPolicyDiffAsOnyxData: true,
     };
 
-    // Once the policy diff warning has been overridden there is nothing left to read from the response, so use a persisted write.
-    // That keeps this request in the sequential queue behind any workspace invitations sent alongside it, so going offline
-    // can no longer drop the delegate while the invites are replayed on reconnect.
-    if (shouldOverridePolicyDiffWarning) {
-        API.write(WRITE_COMMANDS.SET_VACATION_DELEGATE, parameters, {optimisticData, successData, failureData});
-        return;
-    }
-
-    // A SetVacationDelegate write from the invite step, and the workspace invitations queued with it, can still be in flight.
-    // Its success data clears policyDiff and previousDelegate on this same NVP, so letting it settle first keeps it from
-    // overwriting the optimistic delegate and the policy diff this request is about to capture.
-    // eslint-disable-next-line rulesdir/no-multiple-api-calls
-    await API.waitForWrites(SIDE_EFFECT_REQUEST_COMMANDS.SET_VACATION_DELEGATE);
-
-    // We need to read the API response for capturing a policy diff warning. This is the other half of the branch above, not a chained call.
-    // No failureData: the API layer treats the 305 policy diff warning as a failure, so attaching it would light up a red brick road on the
-    // profile page for what is really just the next step of this flow. The branches below apply it by hand for the failures that are real.
-    // eslint-disable-next-line rulesdir/no-api-side-effects-method, rulesdir/no-multiple-api-calls
-    const response = await API.makeRequestWithSideEffects(SIDE_EFFECT_REQUEST_COMMANDS.SET_VACATION_DELEGATE, parameters, {optimisticData, successData});
-
-    if (response?.jsonCode === CONST.JSON_CODE.POLICY_DIFF_WARNING && response.data?.policyDiff) {
-        // The backend has not saved the pick, so put the saved delegate back and park the pick next to the policy diff for the
-        // missing workspaces step. This NVP is persisted, so a pick left in `delegate` would read as saved if that step were
-        // abandoned by killing the app, and the next attempt to remove it would fail because the backend never stored it.
-        Onyx.merge(ONYXKEYS.NVP_PRIVATE_VACATION_DELEGATE, {
-            errors: null,
-            delegate: currentDelegate ?? null,
-            clearAfter: currentClearAfter ?? null,
-            pendingDelegate: delegate,
-            pendingClearAfter: clearAfter ?? null,
-            policyDiff: response.data.policyDiff,
-            pendingAction: null,
-        });
-    } else if (response?.jsonCode !== CONST.JSON_CODE.SUCCESS) {
-        Onyx.update(failureData);
-    }
-
-    return response;
+    API.write(WRITE_COMMANDS.SET_VACATION_DELEGATE, parameters, {optimisticData, successData, failureData});
 }
 
 function deleteVacationDelegate(vacationDelegate?: VacationDelegate) {

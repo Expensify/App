@@ -1,6 +1,6 @@
 import type * as OnyxCommon from './OnyxCommon';
 
-/** Workspaces the vacation delegate is missing from, captured from a SetVacationDelegate 305 response */
+/** Workspaces the vacation delegate is missing from, sent as Onyx data by SetVacationDelegate */
 type VacationDelegatePolicyDiff = {
     /** Policy IDs the current user administers, but the delegate is not a member of */
     adminPolicies: string[];
@@ -29,11 +29,11 @@ type BaseVacationDelegate = {
     /** Previous clearAfter for rollback on failure */
     previousClearAfter?: string;
 
-    /** Workspaces the delegate is missing from, captured from the 305 response. Client-only. */
+    /** Workspaces the delegate is missing from, sent by SetVacationDelegate instead of saving the delegate */
     policyDiff?: VacationDelegatePolicyDiff;
 
     /**
-     * Delegate picked but not yet saved, because the 305 response left them waiting on the missing workspaces step.
+     * Delegate picked but not yet saved, while SetVacationDelegate runs or the missing workspaces step waits for it.
      * Kept apart from `delegate` so an abandoned step never makes an unsaved pick read as saved. Client-only.
      */
     pendingDelegate?: string;

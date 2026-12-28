@@ -82,6 +82,9 @@ type VacationDelegateFormProps = {
 
     /** Whether the save request is still running, which shows the spinner on the Save button */
     isLoading?: boolean;
+
+    /** Whether a new delegate can be saved offline */
+    isNewDelegateEnabledWhenOffline?: boolean;
 };
 
 function VacationDelegateForm({
@@ -96,6 +99,7 @@ function VacationDelegateForm({
     pendingAction,
     onCloseError,
     isLoading = false,
+    isNewDelegateEnabledWhenOffline = true,
 }: VacationDelegateFormProps) {
     const styles = useThemeStyles();
     const {translate, dateFnsLocale, getLocalDateFromDatetime} = useLocalize();
@@ -160,7 +164,7 @@ function VacationDelegateForm({
             // The press spinner only resets when the screen regains focus, which the error modal never takes away, so it would stay on
             // after a failed save. The page drives the spinner through isLoading instead.
             shouldShowLoadingImmediatelyOnPress={false}
-            enabledWhenOffline
+            enabledWhenOffline={isNewDelegateEnabledWhenOffline || delegate === savedDelegate}
             shouldHideFixErrorsAlert
         >
             {!!description && <Text style={[styles.mh5, styles.mb4]}>{description}</Text>}

@@ -125,7 +125,7 @@ Only WRITE commands are pushed to the SequentialQueue (see `processRequest` in `
 
 The registry encodes this in the type system rather than relying on a comment: each group's command `Set` is built from an array literal marked `satisfies WriteCommand[]`, so a READ command in a group is a compile error. Keep it that way.
 
-"WRITE" means the API function, not whether the command changes server data. `SIDE_EFFECT_REQUEST_COMMANDS` in `src/libs/API/types.ts` holds mutating commands such as `LockAccount`, `SetVacationDelegate`, and `CompleteGuidedSetup`. They go through `API.makeRequestWithSideEffects` because the caller needs the response, so they never reach the queue and cannot back a queue-derived skeleton. Use the terminal-state pattern for them.
+"WRITE" means the API function, not whether the command changes server data. `SIDE_EFFECT_REQUEST_COMMANDS` in `src/libs/API/types.ts` holds mutating commands such as `LockAccount` and `CompleteGuidedSetup`. They go through `API.makeRequestWithSideEffects` because the caller needs the response, so they never reach the queue and cannot back a queue-derived skeleton. Use the terminal-state pattern for them.
 
 ## The READ-command exception: Search
 

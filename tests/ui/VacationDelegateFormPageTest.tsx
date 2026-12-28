@@ -5,19 +5,22 @@ import {CurrentUserPersonalDetailsProvider} from '@components/CurrentUserPersona
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
-import {SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
+import {WRITE_COMMANDS} from '@libs/API/types';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
 
 import VacationDelegateFormPage from '@pages/settings/Profile/CustomStatus/VacationDelegateFormPage';
 
 import CONST from '@src/CONST';
+import OnyxUpdateManager from '@src/libs/actions/OnyxUpdateManager';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
+import type Response from '@src/types/onyx/Response';
 
 import type * as ReactNavigation from '@react-navigation/native';
 // eslint-disable-next-line no-restricted-imports -- React Native Pressable/Text are required only to type the actual Jest module export; this does not import them at runtime.
 import type {Pressable as ReactNativePressable, Text as ReactNativeText} from 'react-native';
+import type {OnyxKey} from 'react-native-onyx';
 
 import {createNavigationContainerRef, NavigationContainer} from '@react-navigation/native';
 import {createStackNavigator} from '@react-navigation/stack';
@@ -35,6 +38,8 @@ const DELEGATE_B_EMAIL = 'delegateB@example.com';
 const ORIGINAL_DELEGATE_EMAIL = 'original@example.com';
 const CLEAR_AFTER = '2026-10-02 06:59:59';
 const ORIGINAL_CLEAR_AFTER = '2026-09-30 06:59:59';
+const POLICY_DIFF = {adminPolicies: ['1'], nonAdminPolicies: [] as string[]};
+const SERVER_ERROR_KEY = 1788970253939928;
 
 jest.mock('@libs/Navigation/Navigation', () => ({
     navigate: jest.fn(),
@@ -125,15 +130,64 @@ function renderPageWithStack() {
     );
 }
 
-describe('VacationDelegateFormPage', () => {
-    let apiSideEffectSpy: jest.SpyInstance;
+/**
+ * Sends the page's writes through the real request pipeline, so the response's onyxData and the success or failure data land the way they do
+ * in the app. The mock starts paused: a response that lands in the same batch as the optimistic write would skip the pending render a network
+ * round trip always shows, so each test answers the request with pressAndWaitForResponse or mockFetch.resume() itself.
+ */
+function mockSetVacationDelegateResponse(respond: () => Response<OnyxKey>) {
+    const mockFetch = TestHelper.createGlobalFetchMock();
+    global.fetch = mockFetch;
+    mockFetch.mockAPICommand(WRITE_COMMANDS.SET_VACATION_DELEGATE, respond);
+    mockFetch.pause();
+    return mockFetch;
+}
 
+/** Taps a row, lets the optimistic state render, then answers the request */
+async function pressAndWaitForResponse(testID: string, mockFetch: TestHelper.MockFetch) {
+    fireEvent.press(screen.getByTestId(testID));
+    await waitForBatchedUpdatesWithAct();
+    await act(async () => {
+        await mockFetch.resume();
+        await waitForBatchedUpdatesWithAct();
+    });
+}
+
+/** The response BE sends once it saved the delegate: the whole NVP set to what it stored */
+function getSavedDelegateResponse(delegate: string): Response<OnyxKey> {
+    return {
+        jsonCode: CONST.JSON_CODE.SUCCESS,
+        onyxData: [{onyxMethod: Onyx.METHOD.SET, key: ONYXKEYS.NVP_PRIVATE_VACATION_DELEGATE, value: {creator: CREATOR_EMAIL, delegate}}],
+    };
+}
+
+/** The response BE sends when the picked delegate is missing from some of the vacationer's workspaces */
+function getPolicyDiffResponse(): Response<OnyxKey> {
+    return {
+        jsonCode: CONST.JSON_CODE.SUCCESS,
+        onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.NVP_PRIVATE_VACATION_DELEGATE, value: {policyDiff: POLICY_DIFF}}],
+    };
+}
+
+/** The response BE sends for a failure it has a message for: the message lands in the NVP's errors next to the error code */
+function getExpErrorResponse(message: string): Response<OnyxKey> {
+    return {
+        jsonCode: CONST.JSON_CODE.EXP_ERROR,
+        message,
+        onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.NVP_PRIVATE_VACATION_DELEGATE, value: {errors: {[SERVER_ERROR_KEY]: message}}}],
+    };
+}
+
+OnyxUpdateManager();
+describe('VacationDelegateFormPage', () => {
     beforeAll(() => {
         Onyx.init({keys: ONYXKEYS});
     });
 
     beforeEach(async () => {
         mockShowConfirmModal.mockReset().mockResolvedValue({action: 'CLOSE'});
+        jest.mocked(Navigation.goBack).mockClear();
+        jest.mocked(Navigation.navigate).mockClear();
         await act(async () => {
             await Onyx.set(ONYXKEYS.NVP_PREFERRED_LOCALE, CONST.LOCALES.EN);
         });
@@ -149,31 +203,30 @@ describe('VacationDelegateFormPage', () => {
         await waitForBatchedUpdatesWithAct();
     });
 
-    it('calls setVacationDelegate once for a single selection', async () => {
-        // Given a signed-in creator (see beforeEach) and a side-effect request mocked to succeed, so only what the
-        // page sends and does next is under test
-        apiSideEffectSpy = jest.spyOn(require('@libs/API'), 'makeRequestWithSideEffects').mockImplementation(() => Promise.resolve({jsonCode: CONST.JSON_CODE.SUCCESS}));
+    it('saves the delegate and goes back to the profile page once the backend confirms it', async () => {
+        // Given a signed-in creator (see beforeEach) and a backend that saves whichever delegate is sent
+        const mockFetch = mockSetVacationDelegateResponse(() => getSavedDelegateResponse(DELEGATE_A_EMAIL));
 
         renderPage();
         await waitForBatchedUpdatesWithAct();
 
-        // When a delegate row is tapped
-        fireEvent.press(screen.getByTestId('select-delegate-a'));
-        await waitForBatchedUpdatesWithAct();
+        // When a delegate row is tapped and the backend answers
+        await pressAndWaitForResponse('select-delegate-a', mockFetch);
 
-        // Then setVacationDelegate is sent exactly once with the mapped params, and the page navigates back to the profile page
-        expect(apiSideEffectSpy).toHaveBeenCalledTimes(1);
-        expect(apiSideEffectSpy).toHaveBeenCalledWith(
-            SIDE_EFFECT_REQUEST_COMMANDS.SET_VACATION_DELEGATE,
-            expect.objectContaining({creator: CREATOR_EMAIL, vacationDelegateEmail: DELEGATE_A_EMAIL}),
-            expect.anything(),
-        );
+        // Then SetVacationDelegate is sent exactly once, the saved delegate is in place with nothing of the pick left behind,
+        // and the page goes back to the profile page
+        expect(TestHelper.getFetchMockCalls(WRITE_COMMANDS.SET_VACATION_DELEGATE)).toHaveLength(1);
+        const vacationDelegate = await getOnyxValue(ONYXKEYS.NVP_PRIVATE_VACATION_DELEGATE);
+        expect(vacationDelegate?.delegate).toBe(DELEGATE_A_EMAIL);
+        expect(vacationDelegate?.pendingDelegate).toBeUndefined();
+        expect(vacationDelegate?.pendingAction).toBeFalsy();
+        expect(screen.getByTestId('save-loading')).toHaveTextContent('false');
         expect(Navigation.goBack).toHaveBeenCalledWith(ROUTES.SETTINGS_PROFILE.route);
     });
 
     it('sends the clear after datetime and keeps the confirmed one for rollback', async () => {
-        // Given a saved delegate that already clears on a date, and a request that never resolves so the optimistic write stays in place
-        apiSideEffectSpy = jest.spyOn(require('@libs/API'), 'makeRequestWithSideEffects').mockImplementation(() => new Promise(() => {}));
+        // Given a saved delegate that already clears on a date, and a queued write mocked so only what the page sends is under test
+        const apiWriteSpy = jest.spyOn(require('@libs/API'), 'write').mockImplementation(() => Promise.resolve());
         await act(async () => {
             await Onyx.set(ONYXKEYS.NVP_PRIVATE_VACATION_DELEGATE, {creator: CREATOR_EMAIL, delegate: ORIGINAL_DELEGATE_EMAIL, clearAfter: ORIGINAL_CLEAR_AFTER});
         });
@@ -185,21 +238,22 @@ describe('VacationDelegateFormPage', () => {
         fireEvent.press(screen.getByTestId('select-delegate-b-with-date'));
         await waitForBatchedUpdatesWithAct();
 
-        // Then the backend gets the datetime to clear the delegate at, the confirmed datetime is kept so a failure can restore it,
-        // and the pick is only applied once the backend saved it, since the response can still be a 305
-        expect(apiSideEffectSpy).toHaveBeenLastCalledWith(
-            SIDE_EFFECT_REQUEST_COMMANDS.SET_VACATION_DELEGATE,
-            expect.objectContaining({vacationDelegateEmail: DELEGATE_B_EMAIL, clearAfter: CLEAR_AFTER}),
+        // Then the backend gets the datetime to clear the delegate at, the confirmed delegate and datetime are kept so a failure can
+        // restore them, and the pick waits in pendingDelegate until the backend saves it, since the response can still be a policy diff
+        expect(apiWriteSpy).toHaveBeenLastCalledWith(
+            WRITE_COMMANDS.SET_VACATION_DELEGATE,
+            expect.objectContaining({creator: CREATOR_EMAIL, vacationDelegateEmail: DELEGATE_B_EMAIL, clearAfter: CLEAR_AFTER}),
             expect.objectContaining({
                 optimisticData: [
                     expect.objectContaining({
                         value: expect.objectContaining({
                             previousDelegate: ORIGINAL_DELEGATE_EMAIL,
                             previousClearAfter: ORIGINAL_CLEAR_AFTER,
+                            pendingDelegate: DELEGATE_B_EMAIL,
+                            pendingClearAfter: CLEAR_AFTER,
                         }),
                     }),
                 ],
-                successData: [expect.objectContaining({value: expect.objectContaining({delegate: DELEGATE_B_EMAIL, clearAfter: CLEAR_AFTER})})],
             }),
         );
     });
@@ -207,7 +261,6 @@ describe('VacationDelegateFormPage', () => {
     it('removes the saved delegate and goes back to the profile page', async () => {
         // Given a saved delegate
         const apiWriteSpy = jest.spyOn(require('@libs/API'), 'write').mockImplementation(() => Promise.resolve());
-        jest.mocked(Navigation.goBack).mockClear();
         await act(async () => {
             await Onyx.set(ONYXKEYS.NVP_PRIVATE_VACATION_DELEGATE, {creator: CREATOR_EMAIL, delegate: ORIGINAL_DELEGATE_EMAIL});
         });
@@ -242,7 +295,6 @@ describe('VacationDelegateFormPage', () => {
 
     it('pops only the form and drops the unsaved pick when the header back button is pressed', async () => {
         // Given a member picked on the picker but not saved yet
-        jest.mocked(Navigation.goBack).mockClear();
         await act(async () => {
             await Onyx.set(ONYXKEYS.FORMS.VACATION_DELEGATE_FORM_DRAFT, {delegate: DELEGATE_A_EMAIL});
         });
@@ -261,22 +313,45 @@ describe('VacationDelegateFormPage', () => {
         expect(draft?.delegate).toBeFalsy();
     });
 
+    it('opens the missing workspaces step when the response carries a policy diff, and keeps the saved delegate', async () => {
+        // Given a saved delegate and a backend that answers the pick with the workspaces the delegate is missing from
+        const mockFetch = mockSetVacationDelegateResponse(getPolicyDiffResponse);
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.NVP_PRIVATE_VACATION_DELEGATE, {creator: CREATOR_EMAIL, delegate: ORIGINAL_DELEGATE_EMAIL});
+        });
+
+        renderPage();
+        await waitForBatchedUpdatesWithAct();
+
+        // When a delegate row is tapped and the backend answers with the policy diff
+        await pressAndWaitForResponse('select-delegate-a', mockFetch);
+
+        // Then the page moves on to the missing workspaces step with the pick parked next to the policy diff, the saved delegate stays
+        // in place, and no error is shown, since the policy diff is a confirmation step rather than a failure
+        expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.SETTINGS_VACATION_DELEGATE_MISSING_WORKSPACES);
+        expect(Navigation.goBack).not.toHaveBeenCalled();
+        expect(mockShowConfirmModal).not.toHaveBeenCalled();
+        expect(screen.getByTestId('save-loading')).toHaveTextContent('false');
+
+        const vacationDelegate = await getOnyxValue(ONYXKEYS.NVP_PRIVATE_VACATION_DELEGATE);
+        expect(vacationDelegate?.delegate).toBe(ORIGINAL_DELEGATE_EMAIL);
+        expect(vacationDelegate?.pendingDelegate).toBe(DELEGATE_A_EMAIL);
+        expect(vacationDelegate?.policyDiff).toEqual(POLICY_DIFF);
+        expect(vacationDelegate?.pendingAction).toBeFalsy();
+        expect(vacationDelegate?.errors).toBeFalsy();
+    });
+
     it('surfaces the EXP_ERROR response message in the error modal and restores the previous delegate on dismissal', async () => {
         // Given a response carrying a server-provided EXP_ERROR message, since a regression once dropped this message
         // for the generic copy and this page owns the guarantee that it reaches the user
         const EXP_ERROR_MESSAGE = 'This delegate has already been assigned as your submitsTo approver.';
-        apiSideEffectSpy = jest
-            .spyOn(require('@libs/API'), 'makeRequestWithSideEffects')
-            .mockImplementation(() => Promise.resolve({jsonCode: CONST.JSON_CODE.EXP_ERROR, message: EXP_ERROR_MESSAGE}));
-        // jest.mock's factory functions (unlike jest.spyOn) are not reset by jest.restoreAllMocks() in afterEach, so call counts otherwise leak across tests in this file.
-        jest.mocked(Navigation.goBack).mockClear();
+        const mockFetch = mockSetVacationDelegateResponse(() => getExpErrorResponse(EXP_ERROR_MESSAGE));
 
         renderPage();
         await waitForBatchedUpdatesWithAct();
 
         // When a delegate row is tapped and the request fails
-        fireEvent.press(screen.getByTestId('select-delegate-a'));
-        await waitForBatchedUpdatesWithAct();
+        await pressAndWaitForResponse('select-delegate-a', mockFetch);
 
         // Then the server's own message reaches the error modal, the page does not navigate away, and no delegate or error is left behind
         expect(mockShowConfirmModal).toHaveBeenCalledWith(expect.objectContaining({prompt: EXP_ERROR_MESSAGE}));
@@ -288,15 +363,14 @@ describe('VacationDelegateFormPage', () => {
     });
 
     it('falls back to the generic error copy when the response carries no EXP_ERROR message', async () => {
-        // Given a failure response with no server-provided message, e.g. a non-EXP_ERROR failure or a transport rejection
-        apiSideEffectSpy = jest.spyOn(require('@libs/API'), 'makeRequestWithSideEffects').mockImplementation(() => Promise.resolve({jsonCode: CONST.JSON_CODE.BAD_REQUEST}));
+        // Given a failure response with no server-provided message
+        const mockFetch = mockSetVacationDelegateResponse(() => ({jsonCode: CONST.JSON_CODE.BAD_REQUEST}));
 
         renderPage();
         await waitForBatchedUpdatesWithAct();
 
         // When a delegate row is tapped and the request fails
-        fireEvent.press(screen.getByTestId('select-delegate-a'));
-        await waitForBatchedUpdatesWithAct();
+        await pressAndWaitForResponse('select-delegate-a', mockFetch);
 
         // Then the generic translation is used instead of a blank or missing prompt
         expect(mockShowConfirmModal).toHaveBeenCalledWith(expect.objectContaining({prompt: TestHelper.translateLocal('statusPage.vacationDelegateError')}));
@@ -304,7 +378,7 @@ describe('VacationDelegateFormPage', () => {
 
     it('keeps Save loading until the error modal is dismissed, then lets it submit again', async () => {
         // Given a request that fails, and an error modal held open until the test dismisses it
-        apiSideEffectSpy = jest.spyOn(require('@libs/API'), 'makeRequestWithSideEffects').mockImplementation(() => Promise.resolve({jsonCode: CONST.JSON_CODE.BAD_REQUEST}));
+        const mockFetch = mockSetVacationDelegateResponse(() => ({jsonCode: CONST.JSON_CODE.BAD_REQUEST}));
         let dismissModal: () => void = () => {};
         mockShowConfirmModal.mockImplementation(
             () =>
@@ -317,8 +391,7 @@ describe('VacationDelegateFormPage', () => {
         await waitForBatchedUpdatesWithAct();
 
         // When the save fails and the error modal shows
-        fireEvent.press(screen.getByTestId('select-delegate-a'));
-        await waitForBatchedUpdatesWithAct();
+        await pressAndWaitForResponse('select-delegate-a', mockFetch);
 
         // Then Save keeps spinning while the modal is open, so the modal is the only place the error shows
         expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
@@ -334,15 +407,12 @@ describe('VacationDelegateFormPage', () => {
         expect(screen.getByTestId('save-loading')).toHaveTextContent('false');
         fireEvent.press(screen.getByTestId('select-delegate-a'));
         await waitForBatchedUpdatesWithAct();
-        expect(apiSideEffectSpy).toHaveBeenCalledTimes(2);
+        expect(TestHelper.getFetchMockCalls(WRITE_COMMANDS.SET_VACATION_DELEGATE)).toHaveLength(2);
     });
 
     it('queues the save when only the clear after date of the saved delegate changes', async () => {
         // Given a saved delegate, and a queued write mocked so only what the page sends is under test
         const apiWriteSpy = jest.spyOn(require('@libs/API'), 'write').mockImplementation(() => Promise.resolve());
-        apiSideEffectSpy = jest.spyOn(require('@libs/API'), 'makeRequestWithSideEffects').mockImplementation(() => Promise.resolve({jsonCode: CONST.JSON_CODE.SUCCESS}));
-        // jest.mock's factory functions (unlike jest.spyOn) are not reset by jest.restoreAllMocks() in afterEach, so call counts otherwise leak across tests in this file.
-        jest.mocked(Navigation.goBack).mockClear();
         await act(async () => {
             await Onyx.set(ONYXKEYS.NVP_PRIVATE_VACATION_DELEGATE, {creator: CREATOR_EMAIL, delegate: DELEGATE_B_EMAIL});
         });
@@ -354,20 +424,20 @@ describe('VacationDelegateFormPage', () => {
         fireEvent.press(screen.getByTestId('select-delegate-b-with-date'));
         await waitForBatchedUpdatesWithAct();
 
-        // Then it goes through the queued write with the policy diff warning overridden, since the delegate was already accepted,
-        // so the change stays optimistic offline instead of failing a one-off request, and the page goes back to Profile
+        // Then the write goes out with the policy diff warning overridden, since the delegate was already accepted and there is no
+        // policy diff to wait for, and the page goes straight back to Profile
+        expect(apiWriteSpy).toHaveBeenCalledTimes(1);
         expect(apiWriteSpy).toHaveBeenCalledWith(
             WRITE_COMMANDS.SET_VACATION_DELEGATE,
             expect.objectContaining({vacationDelegateEmail: DELEGATE_B_EMAIL, clearAfter: CLEAR_AFTER, overridePolicyDiffWarning: true}),
             expect.anything(),
         );
-        expect(apiSideEffectSpy).not.toHaveBeenCalled();
         expect(Navigation.goBack).toHaveBeenCalledWith(ROUTES.SETTINGS_PROFILE.route);
     });
 
     it('ignores a second row selection while the first request is still pending', async () => {
-        // Given a request that never resolves, so the first pick stays "in flight" for the duration of the test
-        apiSideEffectSpy = jest.spyOn(require('@libs/API'), 'makeRequestWithSideEffects').mockImplementation(() => new Promise(() => {}));
+        // Given a queued write mocked so it never applies its Onyx data, which keeps the first pick "in flight" for the duration of the test
+        const apiWriteSpy = jest.spyOn(require('@libs/API'), 'write').mockImplementation(() => Promise.resolve());
 
         renderPage();
         await waitForBatchedUpdatesWithAct();
@@ -378,47 +448,47 @@ describe('VacationDelegateFormPage', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then only the first pick is sent, so a fast double tap cannot fire two overlapping requests
-        expect(apiSideEffectSpy).toHaveBeenCalledTimes(1);
-        expect(apiSideEffectSpy).toHaveBeenCalledWith(
-            SIDE_EFFECT_REQUEST_COMMANDS.SET_VACATION_DELEGATE,
-            expect.objectContaining({vacationDelegateEmail: DELEGATE_A_EMAIL}),
-            expect.anything(),
-        );
+        expect(apiWriteSpy).toHaveBeenCalledTimes(1);
+        expect(apiWriteSpy).toHaveBeenCalledWith(WRITE_COMMANDS.SET_VACATION_DELEGATE, expect.objectContaining({vacationDelegateEmail: DELEGATE_A_EMAIL}), expect.anything());
     });
 
-    it('rolls back the optimistic delegate instead of leaving a stuck pending row when the request rejects', async () => {
-        // Given a request that rejects outright, simulating a transport failure (e.g. connection dropped after the tap)
-        // rather than a resolved response with a jsonCode
-        apiSideEffectSpy = jest.spyOn(require('@libs/API'), 'makeRequestWithSideEffects').mockImplementation(() => Promise.reject(new Error('Failed to fetch')));
-        // jest.mock's factory functions (unlike jest.spyOn) are not reset by jest.restoreAllMocks() in afterEach, so call counts otherwise leak across tests in this file.
-        jest.mocked(Navigation.goBack).mockClear();
+    it('keeps Save loading while the request is unanswered, then goes back to the profile page once the backend saves the delegate', async () => {
+        // Given a request held open, as when the connection drops right after the tap and the queued write waits for it to come back
+        const mockFetch = mockSetVacationDelegateResponse(() => getSavedDelegateResponse(DELEGATE_A_EMAIL));
 
         renderPage();
         await waitForBatchedUpdatesWithAct();
 
-        // When a delegate row is tapped and the request rejects
+        // When a delegate row is tapped
         fireEvent.press(screen.getByTestId('select-delegate-a'));
         await waitForBatchedUpdatesWithAct();
 
-        // Then the optimistic delegate and any error are rolled back instead of left stuck, and the page does not navigate away
+        // Then the pick waits as pending without showing up as the delegate, Save keeps spinning and the page stays put, since the write is
+        // still queued rather than failed
         expect(Navigation.goBack).not.toHaveBeenCalled();
-        const vacationDelegate = await getOnyxValue(ONYXKEYS.NVP_PRIVATE_VACATION_DELEGATE);
-        expect(vacationDelegate?.pendingAction).toBeFalsy();
-        expect(vacationDelegate?.delegate).toBeFalsy();
-        expect(vacationDelegate?.errors).toBeFalsy();
+        expect(mockShowConfirmModal).not.toHaveBeenCalled();
+        expect(screen.getByTestId('save-loading')).toHaveTextContent('true');
+        const pendingVacationDelegate = await getOnyxValue(ONYXKEYS.NVP_PRIVATE_VACATION_DELEGATE);
+        expect(pendingVacationDelegate?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
+        expect(pendingVacationDelegate?.pendingDelegate).toBe(DELEGATE_A_EMAIL);
+        expect(pendingVacationDelegate?.delegate).toBeFalsy();
 
-        // When the same row is tapped again after the failed request has settled
-        fireEvent.press(screen.getByTestId('select-delegate-a'));
-        await waitForBatchedUpdatesWithAct();
+        // When the request is answered
+        await act(async () => {
+            await mockFetch.resume();
+            await waitForBatchedUpdatesWithAct();
+        });
 
-        // Then the new tap is not ignored as "still pending", since the earlier request already settled
-        expect(apiSideEffectSpy).toHaveBeenCalledTimes(2);
+        // Then the delegate is saved and the page goes back to the profile page
+        expect((await getOnyxValue(ONYXKEYS.NVP_PRIVATE_VACATION_DELEGATE))?.delegate).toBe(DELEGATE_A_EMAIL);
+        expect(screen.getByTestId('save-loading')).toHaveTextContent('false');
+        expect(Navigation.goBack).toHaveBeenCalledWith(ROUTES.SETTINGS_PROFILE.route);
     });
 
     it('rolls back to the last confirmed delegate, not to an unconfirmed one, when a previous change is still unresolved', async () => {
-        // Given a request that never resolves, so the optimistic write for the second selection stays in place for the
-        // assertion, and an NVP already left in the state a failed change the user has not dismissed leaves behind: delegateA shown but never saved
-        apiSideEffectSpy = jest.spyOn(require('@libs/API'), 'makeRequestWithSideEffects').mockImplementation(() => new Promise(() => {}));
+        // Given a queued write mocked so only what the page sends is under test, and an NVP already left in the state a failed change
+        // the user has not dismissed leaves behind: delegateA shown but never saved
+        const apiWriteSpy = jest.spyOn(require('@libs/API'), 'write').mockImplementation(() => Promise.resolve());
         await act(async () => {
             await Onyx.set(ONYXKEYS.NVP_PRIVATE_VACATION_DELEGATE, {
                 creator: CREATOR_EMAIL,
@@ -436,27 +506,19 @@ describe('VacationDelegateFormPage', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then the rollback target is the original confirmed delegate, not the unconfirmed delegateA; the API call is
-        // mocked out, so the optimistic and success data it was handed are where that target and the pick are visible
-        expect(apiSideEffectSpy).toHaveBeenLastCalledWith(
-            SIDE_EFFECT_REQUEST_COMMANDS.SET_VACATION_DELEGATE,
+        // mocked out, so the optimistic data it was handed is where that target and the parked pick are visible
+        expect(apiWriteSpy).toHaveBeenLastCalledWith(
+            WRITE_COMMANDS.SET_VACATION_DELEGATE,
             expect.objectContaining({vacationDelegateEmail: DELEGATE_B_EMAIL}),
             expect.objectContaining({
-                optimisticData: [expect.objectContaining({value: expect.objectContaining({previousDelegate: ORIGINAL_DELEGATE_EMAIL})})],
-                successData: [expect.objectContaining({value: expect.objectContaining({delegate: DELEGATE_B_EMAIL})})],
+                optimisticData: [expect.objectContaining({value: expect.objectContaining({previousDelegate: ORIGINAL_DELEGATE_EMAIL, pendingDelegate: DELEGATE_B_EMAIL})})],
             }),
         );
     });
 
-    it('rolls back the optimistic delegate instead of leaving an unconfirmed policy diff behind when the screen loses focus before the response resolves', async () => {
-        // Given a request whose resolution is held open, so the screen can navigate away before it settles
-        let resolveSideEffect: (response: {jsonCode: number; data?: {policyDiff: unknown}}) => void = () => {};
-        apiSideEffectSpy = jest.spyOn(require('@libs/API'), 'makeRequestWithSideEffects').mockImplementation(
-            () =>
-                new Promise((resolve) => {
-                    resolveSideEffect = resolve;
-                }),
-        );
-        jest.mocked(Navigation.navigate).mockClear();
+    it('rolls back the parked pick instead of leaving an unconfirmed policy diff behind when the screen loses focus before the response resolves', async () => {
+        // Given a request held open, so the screen can navigate away before it is answered
+        const mockFetch = mockSetVacationDelegateResponse(getPolicyDiffResponse);
 
         renderPageWithStack();
         await waitForBatchedUpdatesWithAct();
@@ -470,19 +532,51 @@ describe('VacationDelegateFormPage', () => {
             await waitForBatchedUpdatesWithAct();
         });
 
-        // When the request then resolves with a 305 policy diff warning
+        // When the request is then answered with a policy diff
         await act(async () => {
-            resolveSideEffect({jsonCode: CONST.JSON_CODE.POLICY_DIFF_WARNING, data: {policyDiff: {adminPolicies: [], nonAdminPolicies: []}}});
+            await mockFetch.resume();
             await waitForBatchedUpdatesWithAct();
         });
 
-        // Then the missing-workspaces step is not pushed onto whatever the user navigated to instead, since there's no longer a
-        // screen to carry them into it, and the optimistic delegate/policy diff are rolled back rather than left unconfirmed
+        // Then the missing workspaces step is not pushed onto whatever the user navigated to instead, since there's no longer a
+        // screen to carry them into it, and the parked pick and the policy diff are rolled back rather than left unconfirmed
         expect(Navigation.navigate).not.toHaveBeenCalledWith(ROUTES.SETTINGS_VACATION_DELEGATE_MISSING_WORKSPACES);
 
         const vacationDelegate = await getOnyxValue(ONYXKEYS.NVP_PRIVATE_VACATION_DELEGATE);
         expect(vacationDelegate?.delegate).toBeFalsy();
+        expect(vacationDelegate?.pendingDelegate).toBeFalsy();
         expect(vacationDelegate?.policyDiff).toBeFalsy();
+        expect(vacationDelegate?.pendingAction).toBeFalsy();
+        expect(vacationDelegate?.errors).toBeFalsy();
+    });
+
+    it('leaves the policy diff parked next to the saved delegate when the page is gone before the response arrives', async () => {
+        // Given a saved delegate and a request held open, so the page can be closed before it is answered
+        const mockFetch = mockSetVacationDelegateResponse(getPolicyDiffResponse);
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.NVP_PRIVATE_VACATION_DELEGATE, {creator: CREATOR_EMAIL, delegate: ORIGINAL_DELEGATE_EMAIL});
+        });
+
+        const {unmount} = renderPage();
+        await waitForBatchedUpdatesWithAct();
+
+        fireEvent.press(screen.getByTestId('select-delegate-a'));
+        await waitForBatchedUpdatesWithAct();
+
+        // When the page is unmounted, as when the RHP is closed, and the request is then answered with a policy diff
+        unmount();
+        await act(async () => {
+            await mockFetch.resume();
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        // Then nothing opens the missing workspaces step, the saved delegate stays in place, and the parked pick and the policy diff
+        // stay on the NVP with no pending state. Nothing renders them, and the next pick or removal clears them.
+        expect(Navigation.navigate).not.toHaveBeenCalledWith(ROUTES.SETTINGS_VACATION_DELEGATE_MISSING_WORKSPACES);
+        const vacationDelegate = await getOnyxValue(ONYXKEYS.NVP_PRIVATE_VACATION_DELEGATE);
+        expect(vacationDelegate?.delegate).toBe(ORIGINAL_DELEGATE_EMAIL);
+        expect(vacationDelegate?.pendingDelegate).toBe(DELEGATE_A_EMAIL);
+        expect(vacationDelegate?.policyDiff).toEqual(POLICY_DIFF);
         expect(vacationDelegate?.pendingAction).toBeFalsy();
         expect(vacationDelegate?.errors).toBeFalsy();
     });

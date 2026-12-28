@@ -5,7 +5,6 @@ import type {OnyxKey, OnyxUpdate} from 'react-native-onyx';
 import type Rule from './Rule';
 import type TransactionsPending3DSReview from './TransactionsPending3DSReview';
 import type TransactionsPendingFraudReview from './TransactionsPendingFraudReview';
-import type {VacationDelegatePolicyDiff} from './VacationDelegate';
 
 /** Model of commands data */
 type Data = {
@@ -14,9 +13,6 @@ type Data = {
 
     /** Collection of auth write requests */
     authWriteCommands: string[];
-
-    /** Workspaces the vacation delegate is missing from, returned with jsonCode 305 by SetVacationDelegate */
-    policyDiff?: VacationDelegatePolicyDiff;
 };
 
 /** Identifies the user message covered by a temporary Concierge processing decision. */
