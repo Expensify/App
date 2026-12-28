@@ -40,12 +40,7 @@ const requestsToApplyWithoutAdvancingLastUpdateID = new Set<string>([
 ]);
 
 const SaveResponseInOnyx: Middleware = <TKey extends OnyxKey>(requestResponse: Promise<Response<TKey> | void>, request: OnyxRequest<TKey>) =>
-    requestResponse.then((responseFromServer = {}) => {
-        // Added before the response is applied or stored for gap recovery, so these updates share its data's fate in every path below
-        const response =
-            responseFromServer && request.onyxDataWithResponse && responseFromServer.jsonCode === CONST.JSON_CODE.SUCCESS
-                ? {...responseFromServer, onyxData: [...(responseFromServer.onyxData ?? []), ...request.onyxDataWithResponse]}
-                : responseFromServer;
+    requestResponse.then((response = {}) => {
         const onyxUpdates = response?.onyxData ?? [];
 
         // Sometimes we call requests that are successful but they don't have any response or any success/failure/finally data to set. Let's return early since

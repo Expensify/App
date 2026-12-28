@@ -552,7 +552,7 @@ describe('OnyxUpdateManager', () => {
             request: {
                 ...baseUpdate.request,
                 command: WRITE_COMMANDS.OPEN_REPORT,
-                onyxDataWithResponse: [{onyxMethod: Onyx.METHOD.SET, key: resultKey, value: {id: '1'}}],
+                responseStoredData: [{onyxMethod: Onyx.METHOD.SET, key: resultKey, value: {id: '1'}}],
                 failureData: [
                     {onyxMethod: Onyx.METHOD.SET, key: resultKey, value: {id: '1', hasFailed: true}},
                     {onyxMethod: Onyx.METHOD.MERGE, key: reportKey, value: {reportName: 'Rolled back'}},

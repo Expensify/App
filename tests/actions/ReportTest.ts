@@ -2203,7 +2203,7 @@ describe('actions/Report', () => {
         const resultKeys = (updates: Array<{key: unknown}> | undefined) =>
             updates?.filter((update) => typeof update.key === 'string' && update.key.startsWith(ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT)).map((update) => update.key);
         const expectedKeys = [`${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}123`, `${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}456`];
-        expect(resultKeys(requests.at(0)?.onyxDataWithResponse)?.sort()).toEqual(expectedKeys);
+        expect(resultKeys(requests.at(0)?.responseStoredData)?.sort()).toEqual(expectedKeys);
         expect(resultKeys(requests.at(0)?.failureData)?.sort()).toEqual(expectedKeys);
 
         PersistedRequests.clear();
@@ -2246,13 +2246,13 @@ describe('actions/Report', () => {
         // Then the linked one records one result for success and failure under a key of its own, flagged on failure, and the plain one records none
         expect(linkedRequest).toBeDefined();
         expect(plainRequest).toBeDefined();
-        const successResult = linkedRequest?.onyxDataWithResponse?.find((update) => isResultKey(update.key));
+        const successResult = linkedRequest?.responseStoredData?.find((update) => isResultKey(update.key));
         const failureResult = linkedRequest?.failureData?.find((update) => isResultKey(update.key));
         expect(successResult?.value).toEqual({id: expect.any(String), created: expect.any(Number)});
         expect(successResult?.key).toBe(`${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}${linkedRequest ? Report.getExpectedOpenReportResultID(linkedRequest) : undefined}`);
         expect(failureResult?.key).toBe(successResult?.key);
         expect(failureResult?.value).toEqual({...successResult?.value, hasFailed: true});
-        expect(plainRequest?.onyxDataWithResponse).toBeUndefined();
+        expect(plainRequest?.responseStoredData).toBeUndefined();
         expect(plainRequest?.failureData?.some((update) => isResultKey(update.key)) ?? false).toBe(false);
 
         PersistedRequests.clear();

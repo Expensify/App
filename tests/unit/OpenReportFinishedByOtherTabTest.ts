@@ -41,7 +41,7 @@ function buildOpenReportRequest(requestIndex: number, reportActionID?: string, r
         key: getResultKey(resultID),
         value: {id: resultID, created: CREATED, hasFailed: true},
     };
-    return {command: 'OpenReport', data: {reportID: REPORT_ID, reportActionID}, requestIndex, onyxDataWithResponse: [successResult], failureData: [failureResult]};
+    return {command: 'OpenReport', data: {reportID: REPORT_ID, reportActionID}, requestIndex, responseStoredData: [successResult], failureData: [failureResult]};
 }
 
 /** Simulates the leader tab sending a request and clearing it from the ongoing request when it is done */
@@ -205,7 +205,7 @@ describe('OpenReport finished in another tab', () => {
 
         // When the second request fails, then the first one's success lands with its response, both before this tab sees the second request clear
         await Onyx.update(secondRequest.failureData ?? []);
-        await Onyx.update(firstRequest.onyxDataWithResponse ?? []);
+        await Onyx.update(firstRequest.responseStoredData ?? []);
         await Onyx.set(ONYXKEYS.PERSISTED_ONGOING_REQUESTS, null);
         await waitForBatchedUpdates();
 
@@ -321,7 +321,7 @@ describe('getExpectedOpenReportResultID', () => {
         const request: AnyRequest = {
             command: 'OpenReport',
             data: {reportID: REPORT_ID},
-            onyxDataWithResponse: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.HAS_LOADED_APP, value: true}],
+            responseStoredData: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.HAS_LOADED_APP, value: true}],
         };
 
         // When reading the expected result ID
@@ -336,7 +336,7 @@ describe('getExpectedOpenReportResultID', () => {
         const requestWithInvalidID: AnyRequest = {
             command: 'OpenReport',
             data: {reportID: REPORT_ID},
-            onyxDataWithResponse: [{onyxMethod: Onyx.METHOD.SET, key: getResultKey('1'), value: {id: 1}}],
+            responseStoredData: [{onyxMethod: Onyx.METHOD.SET, key: getResultKey('1'), value: {id: 1}}],
         };
         const requestWithoutFlushData = buildOpenReportRequest(1, LINKED_REPORT_ACTION_ID);
 

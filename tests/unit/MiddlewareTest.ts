@@ -7,7 +7,6 @@ import SaveResponseInOnyx from '@libs/Middleware/SaveResponseInOnyx';
 import CONST from '@src/CONST';
 import * as App from '@src/libs/actions/App';
 import * as PersistedRequests from '@src/libs/actions/PersistedRequests';
-import {flushQueue} from '@src/libs/actions/QueuedOnyxUpdates';
 import type MoveIOUReportToExistingPolicyParams from '@src/libs/API/parameters/MoveIOUReportToExistingPolicyParams';
 import HttpUtils from '@src/libs/HttpUtils';
 // This import is needed to initialize the Onyx connections that call replaceOptimisticReportWithActualReport
@@ -124,51 +123,6 @@ describe('Middleware', () => {
             expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_IS_AUTHENTICATING_WITH_SHORT_LIVED_TOKEN)).toBe(false);
             expect(await getOnyxValue(ONYXKEYS.ONYX_UPDATES_FROM_SERVER)).toBeUndefined();
             expect(await getOnyxValue(ONYXKEYS.ONYX_UPDATES_LAST_UPDATE_ID_APPLIED_TO_CLIENT)).toBe(clientLastUpdateID);
-        });
-
-        describe('onyxDataWithResponse', () => {
-            const resultKey = `${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}1` as const;
-            const openReportRequest = {
-                command: WRITE_COMMANDS.OPEN_REPORT,
-                data: {apiRequestType: CONST.API_REQUEST_TYPE.WRITE},
-                onyxDataWithResponse: [{onyxMethod: Onyx.METHOD.SET, key: resultKey, value: {id: '1'}}],
-                failureData: [{onyxMethod: Onyx.METHOD.SET, key: resultKey, value: {id: '1', hasFailed: true}}],
-            };
-
-            test.each([
-                ['a success without onyxData', {jsonCode: CONST.JSON_CODE.SUCCESS}, {id: '1'}],
-                ['a failure', {jsonCode: CONST.JSON_CODE.EXP_ERROR}, {id: '1', hasFailed: true}],
-            ])('writes the updates with the response only on success, for %s', async (_case, response, expectedResult) => {
-                // Given a request that records its result with the response, like an OpenReport that another tab waits for
-                Request.addMiddleware(SaveResponseInOnyx);
-                jest.spyOn(HttpUtils, 'xhr').mockResolvedValueOnce(response);
-
-                // When the response comes back and the queue drains
-                await Request.processWithMiddleware(openReportRequest);
-                await flushQueue();
-                await waitForBatchedUpdates();
-
-                // Then the success result lands even without server data, so a tab waiting for a deleted message stops, and a failure keeps only the failure result
-                expect(await getOnyxValue(resultKey)).toEqual(expectedResult);
-            });
-
-            test('keeps the updates with a response that waits for missing updates, so its replay writes them', async () => {
-                // Given a client that is missing updates 101 to 110
-                await Onyx.merge(ONYXKEYS.ONYX_UPDATES_LAST_UPDATE_ID_APPLIED_TO_CLIENT, 100);
-                await waitForBatchedUpdates();
-                Request.addMiddleware(SaveResponseInOnyx);
-                jest.spyOn(HttpUtils, 'xhr').mockResolvedValueOnce({jsonCode: CONST.JSON_CODE.SUCCESS, previousUpdateID: 110, lastUpdateID: 111, onyxData: []});
-
-                // When the response comes back, so it is stored until gap recovery replays it
-                const result = await Request.processWithMiddleware(openReportRequest);
-                await waitForBatchedUpdates();
-                const deferredUpdate = await getOnyxValue(ONYXKEYS.ONYX_UPDATES_FROM_SERVER);
-
-                // Then the stored response carries the result in its own data, and nothing is written before the replay
-                expect(result?.shouldPauseQueue).toBe(true);
-                expect(deferredUpdate?.response?.onyxData).toEqual(openReportRequest.onyxDataWithResponse);
-                expect(await getOnyxValue(resultKey)).toBeUndefined();
-            });
         });
 
         describe('when the server no longer knows the client lastUpdateID', () => {

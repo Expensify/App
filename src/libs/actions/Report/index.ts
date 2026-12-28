@@ -672,10 +672,10 @@ Onyx.connectWithoutView({
 // Far longer than a waiting tab needs, since `created` is when the request was made and it can sit in the offline queue before it runs
 const OPEN_REPORT_RESULT_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
-/** The result IDs the leader will record for this OpenReport, read from the updates it writes with the response */
+/** The result IDs the leader will record for this OpenReport, read from the updates it writes once the response is stored */
 function getExpectedOpenReportResultIDs(request: AnyRequest): string[] {
     const resultIDs: string[] = [];
-    for (const update of request.onyxDataWithResponse ?? []) {
+    for (const update of request.responseStoredData ?? []) {
         const value: unknown = update.value;
         if (typeof update.key === 'string' && update.key.startsWith(ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT) && isRecord(value) && typeof value.id === 'string') {
             resultIDs.push(value.id);
@@ -2177,14 +2177,14 @@ function openReport(params: OpenReportActionParams) {
         openReportResultIDs.push(rand64());
     }
 
-    // Lets a tab that isn't the leader stop waiting for a message that never comes. On success it lands in the same write as the response's data.
-    let onyxDataWithResponse: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT>> | undefined;
+    // Lets a tab that isn't the leader stop waiting for a message that never comes. On success it lands after the response's data is stored.
+    let responseStoredData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT>> | undefined;
     if (openReportResultIDs.length > 0) {
         const created = Date.now();
-        onyxDataWithResponse = [];
+        responseStoredData = [];
         for (const openReportResultID of openReportResultIDs) {
             const openReportResultKey = `${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}${openReportResultID}` as const;
-            onyxDataWithResponse.push({onyxMethod: Onyx.METHOD.SET, key: openReportResultKey, value: {id: openReportResultID, created}});
+            responseStoredData.push({onyxMethod: Onyx.METHOD.SET, key: openReportResultKey, value: {id: openReportResultID, created}});
             failureData.push({onyxMethod: Onyx.METHOD.SET, key: openReportResultKey, value: {id: openReportResultID, created, hasFailed: true}});
         }
     }
@@ -2534,10 +2534,10 @@ function openReport(params: OpenReportActionParams) {
             value: false,
         });
 
-        API.paginate(CONST.API_REQUEST_TYPE.WRITE, WRITE_COMMANDS.OPEN_REPORT, parameters, {optimisticData, successData, failureData, finallyData, onyxDataWithResponse}, paginationConfig);
+        API.paginate(CONST.API_REQUEST_TYPE.WRITE, WRITE_COMMANDS.OPEN_REPORT, parameters, {optimisticData, successData, failureData, finallyData, responseStoredData}, paginationConfig);
     } else {
         // eslint-disable-next-line rulesdir/no-multiple-api-calls
-        API.paginate(CONST.API_REQUEST_TYPE.WRITE, WRITE_COMMANDS.OPEN_REPORT, parameters, {optimisticData, successData, failureData, finallyData, onyxDataWithResponse}, paginationConfig, {
+        API.paginate(CONST.API_REQUEST_TYPE.WRITE, WRITE_COMMANDS.OPEN_REPORT, parameters, {optimisticData, successData, failureData, finallyData, responseStoredData}, paginationConfig, {
             checkAndFixConflictingRequest: (persistedRequests) => resolveOpenReportDuplicationConflictAction(persistedRequests, parameters),
         });
     }
