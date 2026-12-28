@@ -1,3 +1,4 @@
+/** Draws the chat composer and the Home Concierge prompt in Liquid Glass where iOS supports it, and in the solid compose box everywhere else. */
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 

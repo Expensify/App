@@ -1,3 +1,4 @@
+/** Bottom inset the report footer adds itself when the screen runs edge to edge behind the glass composer. It adds nothing when the screen already pads the bottom. */
 import {isFloatingButtonGlassAvailable} from '@components/FloatingButtonGlass';
 import ScreenWrapperStatusContext from '@components/ScreenWrapper/ScreenWrapperStatusContext';
 

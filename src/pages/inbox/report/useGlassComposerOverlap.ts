@@ -1,3 +1,4 @@
+/** Height of the message list covered by the Liquid Glass composer, so the list can scroll behind it. 0 when no glass composer floats over the list. */
 import {isFloatingButtonGlassAvailable} from '@components/FloatingButtonGlass';
 
 import useConciergeAskState from '@hooks/useConciergeAskState';
