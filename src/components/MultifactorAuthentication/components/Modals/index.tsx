@@ -14,4 +14,18 @@ const AuthorizeTransactionCancelConfirmModal = createCancelConfirmModal('Authori
     cancelButtonText: 'common.cancel',
 });
 
-export {DefaultCancelConfirmModal, AuthorizeTransactionCancelConfirmModal};
+const FreezeCardCancelConfirmModal = createCancelConfirmModal('FreezeCardCancelConfirmModal', {
+    title: 'cardPage.freezeCard',
+    description: 'multifactorAuthentication.fraudReview.ifYouCloseWeWillFreezeCard',
+    confirmButtonText: 'cardPage.freezeCard',
+    cancelButtonText: 'common.cancel',
+});
+
+const TerminateCardCancelConfirmModal = createCancelConfirmModal('TerminateCardCancelConfirmModal', {
+    title: 'multifactorAuthentication.reviewTransaction.reviewTransaction',
+    description: 'multifactorAuthentication.fraudReview.ifYouDoNotReviewWeWillTerminateCard',
+    confirmButtonText: 'multifactorAuthentication.fraudReview.terminateCard',
+    cancelButtonText: 'multifactorAuthentication.reviewTransaction.reviewTransaction',
+});
+
+export {DefaultCancelConfirmModal, AuthorizeTransactionCancelConfirmModal, FreezeCardCancelConfirmModal, TerminateCardCancelConfirmModal};

@@ -710,6 +710,39 @@ describe('WorkspaceMembers', () => {
     });
 
     describe('Removing members who are approvers and non-approvers', () => {
+        it('should warn about replacing a member who only approves through a workflow rule', async () => {
+            // Given the auditor only approves through a workflow rule, with no legacy routing or outstanding reports
+            await act(async () => {
+                await Onyx.set(`${ONYXKEYS.COLLECTION.RULE}1`, {
+                    scope: CONST.RULES.SCOPE.POLICY,
+                    scopeID: policy.id,
+                    triggers: Object.fromEntries([['1', CONST.RULES.TRIGGERS.REPORT_SUBMIT]]),
+                    filters: {operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, left: CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM, right: userEmail},
+                    actions: Object.fromEntries([['1', {name: CONST.RULES.ACTIONS.FORWARD_TO, approver: auditorEmail}]]),
+                });
+            });
+            const showConfirmModal = jest.fn(() => Promise.resolve({action: ModalActions.CLOSE}));
+            const confirmModalSpy = jest.spyOn(useConfirmModalModule, 'default').mockReturnValue(createMock<ReturnType<typeof useConfirmModalModule.default>>({showConfirmModal}));
+            const {unmount} = renderPage(SCREENS.WORKSPACE.MEMBERS, {policyID: policy.id});
+            await waitForBatchedUpdatesWithAct();
+
+            // When the admin asks to remove that workflow approver
+            await screen.findByText(ADMIN_OPTION);
+            selectCheckboxByMemberName('Auditor');
+            await openBulkActions();
+            const removeMenuItem = screen.getByText(TestHelper.translateLocal('workspace.people.removeMembersTitle', {count: 1}));
+            fireEvent.press(removeMenuItem, {nativeEvent: {}, type: 'press', target: removeMenuItem, currentTarget: removeMenuItem});
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the prompt warns that the workspace owner will replace them, rather than showing the generic removal prompt
+            expect(showConfirmModal).toHaveBeenCalledWith(
+                expect.objectContaining({prompt: TestHelper.translateLocal('workspace.people.removeMembersWarningPrompt', 'Auditor User', 'Owner User')}),
+            );
+
+            unmount();
+            confirmModalSpy.mockRestore();
+        });
+
         it('should call workflow actions once when removing multiple members including an approver', async () => {
             const {unmount} = renderPage(SCREENS.WORKSPACE.MEMBERS, {policyID: policy.id});
             await waitForBatchedUpdatesWithAct();
@@ -791,17 +824,13 @@ describe('WorkspaceMembers', () => {
                 // Given the auditor isn't an approver on employeeList, but was made the approver of a submitted report through "Change approver"
                 const reportID = '999';
                 await act(async () => {
-                    await Onyx.set(ONYXKEYS.DERIVED.OUTSTANDING_REPORTS_BY_POLICY_ID, {
-                        [policy.id]: {
-                            [`${ONYXKEYS.COLLECTION.REPORT}${reportID}`]: {
-                                reportID,
-                                policyID: policy.id,
-                                type: CONST.REPORT.TYPE.EXPENSE,
-                                managerID: auditorAccountID,
-                                stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
-                                statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
-                            },
-                        },
+                    await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {
+                        reportID,
+                        policyID: policy.id,
+                        type: CONST.REPORT.TYPE.EXPENSE,
+                        managerID: auditorAccountID,
+                        stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                        statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
                     });
                     await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`, isArchived ? {private_isArchived: '2025-01-01 00:00:00'} : {});
                 });

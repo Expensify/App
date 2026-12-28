@@ -434,6 +434,59 @@ describe('useAutocompleteSuggestions', () => {
         expect(result.current.at(0)?.filterKey).toBe(CONST.SEARCH.SEARCH_USER_FRIENDLY_KEYS.TYPE);
     });
 
+    it('suggests bill as a type only when the newDotBillPay beta is enabled', () => {
+        // Given a user typing type:b in the search input
+        parseForAutocomplete.mockReturnValue({
+            autocomplete: {key: CONST.SEARCH.SYNTAX_ROOT_KEYS.TYPE, value: 'b'},
+            ranges: [],
+        });
+
+        // When autocomplete suggestions are built without and with the newDotBillPay beta
+        const {result: withoutBeta} = renderHook(() => useAutocompleteSuggestions({...defaultParams, isBillPayBetaEnabled: false, autocompleteQueryValue: 'type:b'}));
+        const {result: withBeta} = renderHook(() => useAutocompleteSuggestions({...defaultParams, isBillPayBetaEnabled: true, autocompleteQueryValue: 'type:b'}));
+
+        // Then bill is suggested only when the beta is enabled
+        expect(withoutBeta.current.map((item) => item.text)).not.toContain(CONST.SEARCH.DATA_TYPES.BILL);
+        expect(withBeta.current.map((item) => item.text)).toContain(CONST.SEARCH.DATA_TYPES.BILL);
+    });
+
+    it('suggests travel types by name and searches on their stored values', () => {
+        // Given someone typing a travel type the way it reads in the filter list
+        parseForAutocomplete.mockReturnValue({
+            autocomplete: {key: CONST.SEARCH.SYNTAX_FILTER_KEYS.TRAVEL_TYPE, value: 'car'},
+            ranges: [],
+        });
+
+        // When the suggestions are built
+        const {result} = renderHook(() => useAutocompleteSuggestions({...defaultParams, autocompleteQueryValue: 'travel-type:car'}));
+
+        // Then the car rental suggestion shows its name but fills in the stored value the backend matches on
+        expect(result.current).toEqual([
+            {
+                filterKey: CONST.SEARCH.SEARCH_USER_FRIENDLY_KEYS.TRAVEL_TYPE,
+                text: 'search.filters.travelType.car',
+                autocompleteID: CONST.SEARCH.TRAVEL_TYPE.CAR,
+                mapKey: CONST.SEARCH.SYNTAX_FILTER_KEYS.TRAVEL_TYPE,
+            },
+        ]);
+    });
+
+    it('leaves out travel platforms that are already in the query', () => {
+        // Given a query that already filters on Expensify Travel
+        parseForAutocomplete.mockReturnValue({
+            autocomplete: {key: CONST.SEARCH.SYNTAX_FILTER_KEYS.TRAVEL_PLATFORM, value: ''},
+            ranges: [{key: CONST.SEARCH.SYNTAX_FILTER_KEYS.TRAVEL_PLATFORM, value: CONST.SEARCH.TRAVEL_PLATFORM.EXPENSIFY_TRAVEL, start: 16, length: 15}],
+        });
+
+        // When the platform suggestions are built for the next value
+        const {result} = renderHook(() => useAutocompleteSuggestions({...defaultParams, autocompleteQueryValue: 'travel-platform:expensifyTravel,'}));
+
+        // Then every other platform is offered in the filter list's order, without repeating Expensify Travel
+        expect(result.current.map((item) => item.autocompleteID)).toEqual(
+            Object.values(CONST.SEARCH.TRAVEL_PLATFORM).filter((travelPlatform) => travelPlatform !== CONST.SEARCH.TRAVEL_PLATFORM.EXPENSIFY_TRAVEL),
+        );
+    });
+
     it('excludes already autocompleted keys from results', () => {
         parseForAutocomplete.mockReturnValue({
             autocomplete: {key: CONST.SEARCH.SYNTAX_FILTER_KEYS.TAG, value: ''},
@@ -621,6 +674,53 @@ describe('useAutocompleteSuggestions', () => {
         expect(getUserFriendlyKey).toHaveBeenCalledWith(CONST.SEARCH.SYNTAX_FILTER_KEYS.ANY_APPROVAL);
     });
 
+    it('suggests date presets after exportFailed:', () => {
+        // Given the user has typed the exportFailed filter key with no value yet
+        parseForAutocomplete.mockReturnValue({
+            autocomplete: {key: CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED, value: ''},
+            ranges: [],
+        });
+
+        // When the autocomplete suggestions are computed for that query
+        const {result} = renderHook(() => useAutocompleteSuggestions({...defaultParams, autocompleteQueryValue: 'exportFailed:'}));
+
+        // Then the date presets are suggested for the exportFailed key, because it is a date filter like the other date keys
+        expect(result.current.length).toBeGreaterThan(0);
+        expect(result.current.at(0)?.filterKey).toBe(CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED);
+        expect(result.current.map((item) => item.text)).toEqual(['today', 'yesterday', 'lastWeek', 'lastMonth'].sort());
+        expect(getUserFriendlyKey).toHaveBeenCalledWith(CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED);
+    });
+
+    it('suggests date presets after exportFailed: on an explicit expense-report type', () => {
+        // Given a query with type:expense-report, which supports the exportFailed filter
+        parseForAutocomplete.mockReturnValue({
+            autocomplete: {key: CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED, value: ''},
+            ranges: [{key: CONST.SEARCH.SYNTAX_ROOT_KEYS.TYPE, value: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, start: 0, length: 19}],
+        });
+
+        // When the user starts typing an exportFailed value
+        const {result} = renderHook(() => useAutocompleteSuggestions({...defaultParams, autocompleteQueryValue: 'type:expense-report exportFailed:'}));
+
+        // Then the date presets are still suggested, because the expense-report type supports exportFailed
+        expect(result.current.length).toBeGreaterThan(0);
+        expect(result.current.at(0)?.filterKey).toBe(CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED);
+    });
+
+    it('suggests date presets after exportFailed: on an explicit expense type', () => {
+        // Given a query with type:expense, which supports the exportFailed filter
+        parseForAutocomplete.mockReturnValue({
+            autocomplete: {key: CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED, value: ''},
+            ranges: [{key: CONST.SEARCH.SYNTAX_ROOT_KEYS.TYPE, value: CONST.SEARCH.DATA_TYPES.EXPENSE, start: 0, length: 12}],
+        });
+
+        // When the user starts typing an exportFailed value
+        const {result} = renderHook(() => useAutocompleteSuggestions({...defaultParams, autocompleteQueryValue: 'type:expense exportFailed:'}));
+
+        // Then the date presets are still suggested, because the expense type supports exportFailed
+        expect(result.current.length).toBeGreaterThan(0);
+        expect(result.current.at(0)?.filterKey).toBe(CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED);
+    });
+
     it('returns boolean suggestions for reimbursable key', () => {
         parseForAutocomplete.mockReturnValue({
             autocomplete: {key: CONST.SEARCH.SYNTAX_FILTER_KEYS.REIMBURSABLE, value: ''},
@@ -751,6 +851,34 @@ describe('useAutocompleteSuggestions', () => {
         // Then no chat suggestions are shown, because the query that runs is an expense search
         expect(result.current).toEqual([]);
         expect(mockedGetSearchOptions).not.toHaveBeenCalled();
+    });
+
+    it('hides category suggestions when the query type does not support categories', () => {
+        // Given a chat search query where the user starts typing a category filter
+        parseForAutocomplete.mockReturnValue({
+            autocomplete: {key: CONST.SEARCH.SYNTAX_FILTER_KEYS.CATEGORY, value: ''},
+            ranges: [{key: CONST.SEARCH.SYNTAX_ROOT_KEYS.TYPE, value: CONST.SEARCH.DATA_TYPES.CHAT, start: 0, length: 9}],
+        });
+
+        // When autocomplete suggestions are computed
+        const {result} = renderHook(() => useAutocompleteSuggestions({...defaultParams, autocompleteQueryValue: 'type:chat category:'}));
+
+        // Then no category suggestions are returned
+        expect(result.current).toEqual([]);
+    });
+
+    it('hides expense-type suggestions when the query type is expense-report', () => {
+        // Given an expense-report search query where the user starts typing an expense-type filter
+        parseForAutocomplete.mockReturnValue({
+            autocomplete: {key: CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPENSE_TYPE, value: ''},
+            ranges: [{key: CONST.SEARCH.SYNTAX_ROOT_KEYS.TYPE, value: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, start: 0, length: 19}],
+        });
+
+        // When autocomplete suggestions are computed
+        const {result} = renderHook(() => useAutocompleteSuggestions({...defaultParams, autocompleteQueryValue: 'type:expense-report expense-type:'}));
+
+        // Then no expense-type suggestions are returned
+        expect(result.current).toEqual([]);
     });
 
     it('returns empty array for unknown autocomplete key', () => {

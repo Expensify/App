@@ -3,8 +3,8 @@
  * or start a new connection instead.
  */
 import Header from '@components/Header';
+import MenuItem from '@components/MenuItem';
 import MenuItemNavigation from '@components/MenuItem/presets/MenuItemNavigation';
-import MenuItemList from '@components/MenuItemList';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
 import Text from '@components/Text';
@@ -12,46 +12,51 @@ import Text from '@components/Text';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useReusablePoliciesConnectedTo from '@hooks/useReusablePoliciesConnectedTo';
+import useSingleExecution from '@hooks/useSingleExecution';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {copyExistingPolicyConnection} from '@libs/actions/connections';
+import {getDigitsSetupLink} from '@libs/actions/connections/Digits';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
 import {getDefaultWorkspaceAvatar} from '@libs/ReportUtils';
 
+import CopyExistingConnectionRow from '@pages/workspace/accounting/CopyExistingConnectionRow';
+import useStartAccountingOAuth from '@pages/workspace/accounting/useStartAccountingOAuth';
+
 import CONST from '@src/CONST';
+import ROUTES from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 
 import React from 'react';
-
-import useStartDigitsOAuth from './useStartDigitsOAuth';
 
 type DigitsExistingConnectionsPageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.ACCOUNTING.DIGITS_EXISTING_CONNECTIONS>;
 
 function DigitsExistingConnectionsPage({route}: DigitsExistingConnectionsPageProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
-    const startDigitsOAuth = useStartDigitsOAuth();
+    const {singleExecution} = useSingleExecution();
+    const startDigitsOAuth = useStartAccountingOAuth({getSetupLink: getDigitsSetupLink, getOAuthRoute: ROUTES.POLICY_ACCOUNTING_DIGITS_OAUTH.getRoute});
     const icons = useMemoizedLazyExpensifyIcons(['LinkCopy']);
     const policyID: string = route.params.policyID;
     const {reusablePoliciesConnectedTo: reusablePoliciesConnectedToDigits} = useReusablePoliciesConnectedTo(CONST.POLICY.CONNECTIONS.NAME.DIGITS, policyID);
 
-    const menuItems = reusablePoliciesConnectedToDigits.map((policy) => ({
-        title: policy.name,
-        key: policy.id,
-        avatarID: policy.id,
-        icon: policy.avatarURL ? policy.avatarURL : getDefaultWorkspaceAvatar(policy.name),
-        iconType: CONST.ICON_TYPE_WORKSPACE,
-        shouldShowRightIcon: true,
-        // Each Digits sign-in covers one company, so the company tells the admin which connection they're copying
-        description: policy.connections?.digits?.data?.company?.name ?? translate('workspace.accounting.digits'),
-        sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.COPY_EXISTING_CONNECTION,
-        onPress: () => {
-            copyExistingPolicyConnection(policy.id, policyID, CONST.POLICY.CONNECTIONS.NAME.DIGITS);
-            Navigation.dismissModal();
-        },
-    }));
+    const connectionRows = reusablePoliciesConnectedToDigits.map((policy) => (
+        <CopyExistingConnectionRow
+            key={policy.id}
+            policy={policy}
+            source={policy.avatarURL || getDefaultWorkspaceAvatar(policy.name)}
+            // Each Digits sign-in covers one company, which identifies the connection being copied.
+            description={policy.connections?.digits?.data?.company?.name ?? translate('workspace.accounting.digits')}
+            onPress={singleExecution(() => {
+                copyExistingPolicyConnection(policy.id, policyID, CONST.POLICY.CONNECTIONS.NAME.DIGITS);
+                Navigation.dismissModal();
+            })}
+        >
+            <MenuItem.Chevron />
+        </CopyExistingConnectionRow>
+    ));
 
     return (
         <ScreenWrapper
@@ -72,10 +77,7 @@ function DigitsExistingConnectionsPage({route}: DigitsExistingConnectionsPagePro
                     sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.CREATE_NEW_CONNECTION}
                 />
                 <Text style={[styles.sectionTitle, styles.pl5, styles.pr5, styles.pb2, styles.mt3]}>{translate('workspace.common.existingConnections')}</Text>
-                <MenuItemList
-                    menuItems={menuItems}
-                    shouldUseSingleExecution
-                />
+                {connectionRows}
             </ScrollView>
         </ScreenWrapper>
     );

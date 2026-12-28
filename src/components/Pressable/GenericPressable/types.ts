@@ -4,11 +4,12 @@ import type {Shortcut} from '@libs/KeyboardShortcut';
 
 import type CONST from '@src/CONST';
 import type {Route} from '@src/ROUTES';
+import type {PressEvent, WebElement} from '@src/types/utils/PlatformTypes';
 import type {WithSentryLabelWhenPressable} from '@src/types/utils/SentryLabel';
 
 import type {ComponentRef, ForwardedRef} from 'react';
 // eslint-disable-next-line no-restricted-imports
-import type {GestureResponderEvent, PressableStateCallbackType, PressableProps as RNPressableProps, Text as RNText, StyleProp, View, ViewProps, ViewStyle} from 'react-native';
+import type {PressableStateCallbackType, PressableProps as RNPressableProps, Text as RNText, StyleProp, View, ViewProps, ViewStyle} from 'react-native';
 import type {ValueOf} from 'type-fest';
 
 type StylePropWithFunction = StyleProp<ViewStyle> | ((state: PressableStateCallbackType) => StyleProp<ViewStyle>);
@@ -54,7 +55,7 @@ type PressableProps = RNPressableProps &
     RequiredAccessibilityLabel &
     ForwardedFSClassProps &
     WithSentryLabelWhenPressable<PressHandlerProp> & {
-        onPress?: (event?: GestureResponderEvent | KeyboardEvent) => void | Promise<void>;
+        onPress?: (event?: PressEvent) => void | Promise<void>;
 
         /**
          * Specifies keyboard shortcut to trigger onPressHandler
@@ -181,7 +182,7 @@ type PressableProps = RNPressableProps &
         ref?: PressableRef;
     };
 
-type PressableRef = ForwardedRef<HTMLDivElement | ComponentRef<typeof View> | ComponentRef<typeof RNText> | undefined>;
+type PressableRef = ForwardedRef<WebElement<HTMLDivElement> | ComponentRef<typeof View> | ComponentRef<typeof RNText> | undefined>;
 
 export default PressableProps;
 export type {PressableRef};

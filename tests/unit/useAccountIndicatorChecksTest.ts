@@ -3,10 +3,12 @@ import {act, renderHook} from '@testing-library/react-native';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
 import useAccountIndicatorChecks from '@hooks/useAccountIndicatorChecks';
+import * as CurrentUserPersonalDetailsModule from '@hooks/useCurrentUserPersonalDetails';
 
 import CONST from '@src/CONST';
 import initOnyxDerivedValues from '@src/libs/actions/OnyxDerived';
 import ONYXKEYS from '@src/ONYXKEYS';
+import type {CurrentUserPersonalDetails} from '@src/types/onyx/PersonalDetails';
 
 import type {OnyxMultiSetInput} from 'react-native-onyx';
 
@@ -16,6 +18,9 @@ import createMock from '../utils/createMock';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 const userID = 'johndoe12@expensify.com';
+const CURRENT_USER_ACCOUNT_ID = 100;
+const WORKSPACE_OWNER_ACCOUNT_ID = 200;
+const AGENT_ACCOUNT_ID = 300;
 
 const cardFeed = {
     feedName: CONST.COMPANY_CARD.FEED_BANK_NAME.CHASE,
@@ -28,6 +33,24 @@ describe('useAccountIndicatorChecks', () => {
             keys: ONYXKEYS,
         });
         initOnyxDerivedValues();
+    });
+
+    it('shows missing-name INFO on Account and clears it after saving only a first name', async () => {
+        // Given loaded current-user details with no first name and no competing account indicators.
+        await act(async () => Onyx.clear());
+        const personalDetails = jest.spyOn(CurrentUserPersonalDetailsModule, 'default').mockReturnValue(createMock<CurrentUserPersonalDetails>({firstName: '', lastName: ''}));
+        const {result, rerender, unmount} = renderHook(() => useAccountIndicatorChecks());
+        await waitForBatchedUpdatesWithAct();
+        expect(result.current.infoStatus).toBe(CONST.INDICATOR_STATUS.HAS_MISSING_DISPLAY_NAME_INFO);
+
+        // When the user saves a valid first name without the optional last name.
+        personalDetails.mockReturnValue(createMock<CurrentUserPersonalDetails>({firstName: 'Ada', lastName: ''}));
+        rerender({});
+
+        // Then Account no longer directs the user to a name form that is already valid.
+        expect(result.current.infoStatus).not.toBe(CONST.INDICATOR_STATUS.HAS_MISSING_DISPLAY_NAME_INFO);
+        unmount();
+        personalDetails.mockRestore();
     });
 
     describe('account error statuses', () => {
@@ -311,7 +334,7 @@ describe('useAccountIndicatorChecks', () => {
                             card1: {
                                 cardID: 1,
                                 // No fundID => personal card. The broken connection is also stored as a card error, which is
-                                // what would normally light the Account button via hasPaymentMethodError.
+                                // what would normally light the Account button via useHasPaymentMethodError.
                                 lastScrapeResult: 403,
                                 lastScrape: '2020-01-01 00:00:00', // Broken well beyond the grace period
                                 errors: {connectionError: 'Your card connection is broken.'},
@@ -544,7 +567,11 @@ describe('useAccountIndicatorChecks', () => {
             expect(result.current.accountStatus).toBe(CONST.INDICATOR_STATUS.HAS_PAYMENT_METHOD_ERROR);
         });
 
-        it('returns HAS_AGENT_ERRORS when wallet has errors', async () => {
+        it('flags agent errors only for the signed-in owner', async () => {
+            const agentKey = `${ONYXKEYS.COLLECTION.AGENT}${AGENT_ACCOUNT_ID}` as const;
+            const agentError = {prompt: 'Test prompt', errors: {error: 'Something went wrong'}};
+
+            // Given a failed action on an agent that the signed-in account does not own
             await act(async () => {
                 await Onyx.multiSet(
                     createMock<OnyxMultiSetInput>({
@@ -556,19 +583,29 @@ describe('useAccountIndicatorChecks', () => {
                         [ONYXKEYS.PRIVATE_PERSONAL_DETAILS]: {},
                         [ONYXKEYS.NVP_PRIVATE_BILLING_DISPUTE_PENDING]: 0,
                         [ONYXKEYS.CARD_LIST]: {},
-                        [`${ONYXKEYS.COLLECTION.AGENT}1` as const]: {
-                            errors: {error: 'Something went wrong'},
-                        },
-                        [ONYXKEYS.SESSION]: {email: userID},
+                        [agentKey]: {...agentError, ownerAccountID: WORKSPACE_OWNER_ACCOUNT_ID},
+                        [ONYXKEYS.SESSION]: {email: userID, accountID: CURRENT_USER_ACCOUNT_ID},
                     }),
                 );
                 await waitForBatchedUpdatesWithAct();
             });
 
+            // When Account checks for errors
             const {result} = renderHook(() => useAccountIndicatorChecks());
             await waitForBatchedUpdatesWithAct();
 
+            // Then a company agent error does not flag Account, even if the owner is unknown.
+            expect(result.current.accountStatus).toBeUndefined();
+            await act(async () => Onyx.set(agentKey, agentError));
+            expect(result.current.accountStatus).toBeUndefined();
+
+            // Given an error on a personal agent
+            // When Account receives the error
+            await act(async () => Onyx.set(agentKey, {...agentError, ownerAccountID: CURRENT_USER_ACCOUNT_ID}));
+
+            // Then the owner sees the Account indicator.
             expect(result.current.accountStatus).toBe(CONST.INDICATOR_STATUS.HAS_AGENT_ERRORS);
+            await act(async () => Onyx.set(agentKey, null));
         });
     });
 
@@ -882,6 +919,69 @@ describe('useAccountIndicatorChecks', () => {
 
             expect(result.current.accountStatus).toBe(CONST.INDICATOR_STATUS.HAS_USER_WALLET_ERRORS);
             expect(result.current.infoStatus).toBe(CONST.INDICATOR_STATUS.HAS_LOGIN_LIST_INFO);
+        });
+    });
+
+    describe('policy updates', () => {
+        const policyID = '1';
+        const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${policyID}` as const;
+
+        beforeEach(async () => {
+            // A workspace the user is only a member of, whose card feed has a broken connection
+            await act(async () => {
+                await Onyx.clear();
+                await Onyx.multiSet(
+                    createMock<OnyxMultiSetInput>({
+                        [ONYXKEYS.SESSION]: {email: userID},
+                        [policyKey]: {id: policyID, name: 'Workspace', role: CONST.POLICY.ROLE.USER, policyAccountID: cardFeed.policyAccountID},
+                        [ONYXKEYS.CARD_LIST]: {
+                            card1: {
+                                bank: cardFeed.feedName,
+                                fundID: String(cardFeed.policyAccountID),
+                                lastScrapeResult: 403,
+                            },
+                        },
+                    }),
+                );
+                await waitForBatchedUpdatesWithAct();
+            });
+        });
+
+        it('does not render again when a policy field none of the checks read changes', async () => {
+            // Given the Account button shows the employee's card feed error
+            const renders = {count: 0};
+            const {result} = renderHook(() => {
+                renders.count++;
+                return useAccountIndicatorChecks();
+            });
+            await waitForBatchedUpdatesWithAct();
+            expect(result.current.accountStatus).toBe(CONST.INDICATOR_STATUS.HAS_EMPLOYEE_CARD_FEED_ERRORS);
+            const rendersBeforeUpdate = renders.count;
+
+            // When the workspace is renamed, as any unrelated policy update does
+            await act(async () => {
+                await Onyx.merge(policyKey, {name: 'Renamed workspace'});
+                await waitForBatchedUpdatesWithAct();
+            });
+
+            // Then the hook doesn't render, so the tab bar that reads it doesn't either
+            expect(renders.count).toBe(rendersBeforeUpdate);
+        });
+
+        it('stops showing the employee card feed error when the user becomes an admin of the workspace', async () => {
+            // Given the Account button shows the employee's card feed error
+            const {result} = renderHook(() => useAccountIndicatorChecks());
+            await waitForBatchedUpdatesWithAct();
+            expect(result.current.accountStatus).toBe(CONST.INDICATOR_STATUS.HAS_EMPLOYEE_CARD_FEED_ERRORS);
+
+            // When the user becomes an admin, who sees the error on the Workspaces tab instead
+            await act(async () => {
+                await Onyx.merge(policyKey, {role: CONST.POLICY.ROLE.ADMIN});
+                await waitForBatchedUpdatesWithAct();
+            });
+
+            // Then the Account button no longer shows it
+            expect(result.current.accountStatus).toBeUndefined();
         });
     });
 });

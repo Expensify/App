@@ -1,9 +1,13 @@
-import {fireEvent, render, screen, waitFor} from '@testing-library/react-native';
+import {act, fireEvent, render, renderHook, screen, waitFor, within} from '@testing-library/react-native';
 
-import AttachmentPicker from '@components/AttachmentPicker';
+import AttachmentPicker from '@components/AttachmentPicker/index.native';
 import Button from '@components/Button';
+import Icon from '@components/Icon';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
+import Popover from '@components/Popover';
+
+import useTheme from '@hooks/useTheme';
 
 import processPickedAssetsSequentially from '@libs/fileDownload/processPickedAssets';
 
@@ -19,6 +23,15 @@ import {Alert} from 'react-native';
 import Onyx from 'react-native-onyx';
 
 import {translateLocal} from '../../utils/TestHelper';
+
+jest.mock(
+    '@components/Popover',
+    () =>
+        ({isVisible, children}: React.PropsWithChildren<{isVisible: boolean}>) =>
+            isVisible ? children : null,
+);
+let mockFocusedIndex = -1;
+jest.mock('@hooks/useArrowKeyFocusManager', () => () => [mockFocusedIndex, jest.fn()]);
 
 // Jest resolves the bare specifier to the web no-op, so mock the shape and let each test opt into the native move.
 jest.mock('@libs/ReceiptStorage', () => ({
@@ -45,6 +58,14 @@ jest.mock('react-native-blob-util', () => ({
     __esModule: true,
     default: {fs: {stat: jest.fn(() => Promise.resolve({size: CONVERTED_FILE_SIZE}))}},
 }));
+
+jest.mock('@react-native-documents/picker', () =>
+    jest.requireActual<{
+        keepLocalCopy: jest.Mock<Promise<KeepLocalCopyResponse>, Parameters<typeof keepLocalCopy>>;
+        pick: jest.Mock<Promise<DocumentPickerResponse[]>>;
+        types: Record<string, string>;
+    }>('../../../__mocks__/@react-native-documents/picker'),
+);
 
 const mockPick = jest.mocked(pick);
 const mockKeepLocalCopy = jest.mocked(keepLocalCopy);
@@ -80,7 +101,7 @@ function pickDocuments(documents: NonEmptyArray<PickedDocument>) {
     mockKeepLocalCopy.mockResolvedValue([toSuccessfulLocalCopy(first), ...rest.map(toSuccessfulLocalCopy)]);
 }
 
-function renderPicker() {
+function renderPicker(shouldSkipAttachmentTypeModal = true) {
     const onPicked = jest.fn<void, [FileObject[]]>();
     const onCanceled = jest.fn();
     const onClosed = jest.fn();
@@ -88,13 +109,13 @@ function renderPicker() {
     render(
         <OnyxListItemProvider>
             <LocaleContextProvider>
-                <AttachmentPicker shouldSkipAttachmentTypeModal>
+                <AttachmentPicker shouldSkipAttachmentTypeModal={shouldSkipAttachmentTypeModal}>
                     {({openPicker}) => (
                         <Button
                             onPress={() => openPicker({onPicked, onCanceled, onClosed})}
                             sentryLabel={CONST.SENTRY_LABEL.TEST.LABEL}
                         >
-                            <Button.Text>Choose file</Button.Text>
+                            <Button.Text>Open picker</Button.Text>
                         </Button>
                     )}
                 </AttachmentPicker>
@@ -121,12 +142,53 @@ describe('AttachmentPicker document picker DNG transcoding', () => {
 
     beforeEach(() => {
         jest.clearAllMocks();
+        mockFocusedIndex = -1;
         alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
         mockProcessPickedAssetsSequentially.mockResolvedValue([CONVERTED_ASSET]);
     });
 
     afterEach(() => {
         alertSpy.mockRestore();
+        jest.useRealTimers();
+    });
+
+    it('opens the document picker through the composed Choose file menu row after dismissal', async () => {
+        // Given an attachment picker that shows its normal menu before selecting a document.
+        jest.useFakeTimers();
+        pickDocuments([PDF_DOCUMENT]);
+        const {onPicked, onClosed} = renderPicker(false);
+        fireEvent.press(screen.getByRole('button', {name: 'Open picker'}), {nativeEvent: {}});
+
+        // When Choose file is activated and the popover finishes its hide animation.
+        fireEvent.press(screen.getByRole('button', {name: translateLocal('attachmentPicker.chooseDocument')}), {nativeEvent: {}});
+        expect(mockPick).not.toHaveBeenCalled();
+        fireEvent(screen.UNSAFE_getByType(Popover), 'modalHide');
+        await act(async () => {
+            jest.advanceTimersByTime(200);
+        });
+
+        // Then the existing native document selection flow still delivers the picked file.
+        await waitFor(() => expect(onClosed).toHaveBeenCalled());
+        expect(mockPick).toHaveBeenCalledTimes(1);
+        expect(onPicked).toHaveBeenCalledWith([expect.objectContaining({name: PDF_DOCUMENT.name})]);
+    });
+
+    it('highlights the keyboard-focused option and its icon', () => {
+        // Given keyboard navigation has focused the first attachment option without pointer hover.
+        mockFocusedIndex = 0;
+        const {result} = renderHook(() => useTheme());
+        renderPicker(false);
+
+        // When the options menu opens with that focus state.
+        fireEvent.press(screen.getByRole('button', {name: 'Open picker'}), {nativeEvent: {}});
+        const row = screen.getByRole('button', {name: translateLocal('attachmentPicker.takePhoto')});
+
+        // Then the focused row and its icon both show the active state, as a hovered row does, so a keyboard user can see which option Enter picks.
+        expect(row).toHaveStyle({backgroundColor: result.current.border});
+        expect(within(row).UNSAFE_getByType(Icon).props.fill).toBe(result.current.iconMenu);
+        const unfocusedRow = screen.getByRole('button', {name: translateLocal('attachmentPicker.chooseDocument')});
+        expect(unfocusedRow).not.toHaveStyle({backgroundColor: result.current.border});
+        expect(within(unfocusedRow).UNSAFE_getByType(Icon).props.fill).toBe(result.current.icon);
     });
 
     it('passes a selection with no DNG through without attempting a transcode', async () => {
@@ -270,5 +332,21 @@ describe('AttachmentPicker document picker DNG transcoding', () => {
         const [files] = onPicked.mock.calls.at(0) ?? [];
         expect(files).toHaveLength(1);
         expect(files?.at(0)).toMatchObject({name: PDF_DOCUMENT.name});
+    });
+
+    it('cancels without copying when the document picker resolves an empty list', async () => {
+        // Given an Android document provider that returns a successful result with no file URIs
+        const mockDocumentPicker = jest.requireMock<{pick: jest.Mock<Promise<DocumentPickerResponse[]>>}>('@react-native-documents/picker');
+        mockDocumentPicker.pick.mockResolvedValueOnce([]);
+
+        // When the picker resolves
+        const {onPicked, onCanceled} = await openDocumentPicker();
+
+        // Then keepLocalCopy is skipped, no files are delivered, and onCanceled fires without alerting
+        expect(mockKeepLocalCopy).not.toHaveBeenCalled();
+        expect(mockProcessPickedAssetsSequentially).not.toHaveBeenCalled();
+        expect(onPicked).not.toHaveBeenCalled();
+        expect(onCanceled).toHaveBeenCalledTimes(1);
+        expect(alertSpy).not.toHaveBeenCalled();
     });
 });

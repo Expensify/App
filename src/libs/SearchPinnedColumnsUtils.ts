@@ -81,14 +81,21 @@ function getQueryWithPinnedColumns(queryJSON: SearchQueryJSON, pinnedColumns: Pi
     };
 }
 
+/** Pins on the columns the table shows, each side in pin order. */
+function getShownPinnedColumns(columns: SearchColumnType[], pinnedColumns: PinnedColumns): PinnedColumns {
+    const shownColumns = new Set(columns);
+    return {
+        left: pinnedColumns.left.filter((column) => shownColumns.has(column)),
+        right: pinnedColumns.right.filter((column) => shownColumns.has(column)),
+    };
+}
+
 /**
  * Orders the shown columns around their pins: the left pins, the unpinned columns, then the right pins. The header, the rows and the
  * column widths all read this one order, so a pinned column moves everywhere at once. Pins on columns the table doesn't show are ignored.
  */
 function getPinnedColumnOrder(columns: SearchColumnType[], pinnedColumns: PinnedColumns): SearchColumnType[] {
-    const shownColumns = new Set(columns);
-    const leftPinned = pinnedColumns.left.filter((column) => shownColumns.has(column));
-    const rightPinned = pinnedColumns.right.filter((column) => shownColumns.has(column));
+    const {left: leftPinned, right: rightPinned} = getShownPinnedColumns(columns, pinnedColumns);
 
     if (leftPinned.length === 0 && rightPinned.length === 0) {
         return columns;
@@ -103,5 +110,5 @@ function getPinnedColumnOrder(columns: SearchColumnType[], pinnedColumns: Pinned
     return [...leftPinned, ...unpinned, ...rightPinned, ...(trailingColumn ? [trailingColumn] : [])];
 }
 
-export {NO_PINNED_COLUMNS, getPinnedColumns, getPinnedSide, setColumnPin, getPinsOnSavedColumns, getQueryWithPinnedColumns, getPinnedColumnOrder};
+export {NO_PINNED_COLUMNS, getPinnedColumns, getPinnedSide, setColumnPin, getPinsOnSavedColumns, getQueryWithPinnedColumns, getPinnedColumnOrder, getShownPinnedColumns};
 export type {PinnedColumnSide, PinnedColumns};

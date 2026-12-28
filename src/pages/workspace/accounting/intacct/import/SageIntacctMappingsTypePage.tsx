@@ -34,7 +34,7 @@ function SageIntacctMappingsTypePage({route}: SageIntacctMappingsTypePageProps) 
     const {config} = policy?.connections?.intacct ?? {};
     const {mappings, pendingFields, export: exportConfig} = config ?? {};
 
-    const mappingOptions: SelectorType[] = [];
+    const mappingOptions: Array<SelectorType<SageIntacctMappingValue>> = [];
     if (
         !([CONST.SAGE_INTACCT_CONFIG.MAPPINGS.CUSTOMERS, CONST.SAGE_INTACCT_CONFIG.MAPPINGS.PROJECTS] as string[]).includes(mappingName) &&
         exportConfig?.reimbursable !== CONST.SAGE_INTACCT_REIMBURSABLE_EXPENSE_TYPE.VENDOR_BILL
@@ -48,27 +48,25 @@ function SageIntacctMappingsTypePage({route}: SageIntacctMappingsTypePageProps) 
         });
     }
     mappingOptions.push(
-        ...[
-            {
-                value: CONST.SAGE_INTACCT_MAPPING_VALUE.TAG,
-                text: translate('workspace.common.tags'),
-                alternateText: translate('workspace.common.lineItemLevel'),
-                keyForList: CONST.SAGE_INTACCT_MAPPING_VALUE.TAG,
-                isSelected: mappings?.[mappingName] === CONST.SAGE_INTACCT_MAPPING_VALUE.TAG,
-            },
-            {
-                value: CONST.SAGE_INTACCT_MAPPING_VALUE.REPORT_FIELD,
-                text: translate('workspace.common.reportFields'),
-                alternateText: translate('workspace.common.reportLevel'),
-                keyForList: CONST.SAGE_INTACCT_MAPPING_VALUE.REPORT_FIELD,
-                isSelected: mappings?.[mappingName] === CONST.SAGE_INTACCT_MAPPING_VALUE.REPORT_FIELD,
-            },
-        ],
+        {
+            value: CONST.SAGE_INTACCT_MAPPING_VALUE.TAG,
+            text: translate('workspace.common.tags'),
+            alternateText: translate('workspace.common.lineItemLevel'),
+            keyForList: CONST.SAGE_INTACCT_MAPPING_VALUE.TAG,
+            isSelected: mappings?.[mappingName] === CONST.SAGE_INTACCT_MAPPING_VALUE.TAG,
+        },
+        {
+            value: CONST.SAGE_INTACCT_MAPPING_VALUE.REPORT_FIELD,
+            text: translate('workspace.common.reportFields'),
+            alternateText: translate('workspace.common.reportLevel'),
+            keyForList: CONST.SAGE_INTACCT_MAPPING_VALUE.REPORT_FIELD,
+            isSelected: mappings?.[mappingName] === CONST.SAGE_INTACCT_MAPPING_VALUE.REPORT_FIELD,
+        },
     );
-    const selectionOptions: SelectorType[] = mappingOptions;
+    const selectionOptions: Array<SelectorType<SageIntacctMappingValue>> = mappingOptions;
 
-    const updateMapping = ({value}: SelectorType) => {
-        updateSageIntacctMappingValue(policyID, mappingName, value as SageIntacctMappingValue, mappings?.[mappingName]);
+    const updateMapping = ({value}: SelectorType<SageIntacctMappingValue>) => {
+        updateSageIntacctMappingValue(policyID, mappingName, value, mappings?.[mappingName]);
         Navigation.goBack(ROUTES.POLICY_ACCOUNTING_SAGE_INTACCT_TOGGLE_MAPPINGS.getRoute(policyID, mappingName));
     };
 

@@ -32,6 +32,7 @@ import lodashMapValues from 'lodash/mapValues';
 import lodashSortBy from 'lodash/sortBy';
 import React, {useCallback, useEffect, useImperativeHandle, useRef, useState} from 'react';
 
+import type {SuggestionHotkeyEvent} from './ComposerContext';
 import type {SuggestionProps} from './Suggestions';
 
 type SuggestionValues = {
@@ -75,6 +76,7 @@ function SuggestionMention({
     updateComment,
     isAutoSuggestionPickerLarge,
     measureParentContainerAndReportCursor,
+    parentContainerSize,
     isComposerFocused,
     isGroupPolicyReport,
     policyID,
@@ -334,7 +336,7 @@ function SuggestionMention({
      * Listens for keyboard shortcuts and applies the action
      */
     const triggerHotkeyActions = useCallback(
-        (event: KeyboardEvent) => {
+        (event: SuggestionHotkeyEvent) => {
             const suggestionsExist = suggestionValues.suggestedMentions.length > 0;
 
             if (((!event.shiftKey && event.key === CONST.KEYBOARD_SHORTCUTS.ENTER.shortcutKey) || event.key === CONST.KEYBOARD_SHORTCUTS.TAB.shortcutKey) && suggestionsExist) {
@@ -635,6 +637,7 @@ function SuggestionMention({
             onSelect={insertSelectedMention}
             isMentionPickerLarge={!!isAutoSuggestionPickerLarge}
             measureParentContainerAndReportCursor={measureParentContainerAndReportCursor}
+            parentContainerSize={parentContainerSize}
             resetSuggestions={resetSuggestions}
         />
     );

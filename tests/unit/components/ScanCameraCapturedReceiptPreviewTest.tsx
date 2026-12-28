@@ -1,6 +1,9 @@
 import {act, render, screen} from '@testing-library/react-native';
 
 import Camera from '@pages/iou/request/step/IOURequestStepScan/components/Camera/index.native';
+import ReceiptPageCaptureContext from '@pages/iou/request/step/IOURequestStepScan/components/ReceiptPageCaptureContext';
+
+import CONST from '@src/CONST';
 
 import type {View as ReactNativeView} from 'react-native';
 
@@ -55,15 +58,44 @@ jest.mock('@pages/iou/request/step/IOURequestStepScan/captureReceipt', () => ({
 
 jest.mock('@pages/iou/request/step/IOURequestStepScan/components/ScannerControlsBar', () => ({
     __esModule: true,
-    default: ({capturePhoto}: {capturePhoto: () => void}) => {
+    default: ({capturePhoto, isShutterDisabled}: {capturePhoto: () => void; isShutterDisabled?: boolean}) => {
         mockCapturePhoto = capturePhoto;
-        return null;
+        const {View} = jest.requireActual<{View: typeof ReactNativeView}>('react-native');
+        return (
+            <View
+                testID="scanner-controls"
+                accessibilityState={{disabled: !!isShutterDisabled}}
+            />
+        );
     },
 }));
 
+let mockIsReceiptEnhancementBetaEnabled = false;
+jest.mock('@hooks/usePermissions', () => ({
+    __esModule: true,
+    default: () => ({isBetaEnabled: () => mockIsReceiptEnhancementBetaEnabled}),
+}));
+jest.mock('@pages/iou/request/step/IOURequestStepScan/documentDetection/isDocumentDetectionSupported', () => ({__esModule: true, default: () => true}));
+jest.mock('@pages/iou/request/step/IOURequestStepScan/documentDetection/DocumentDetection', () => ({
+    __esModule: true,
+    default: ({children}: {children: (detection: null) => React.ReactNode}) => children(null),
+}));
+jest.mock('@pages/iou/request/step/IOURequestStepScan/documentDetection/enhanceCapture', () => ({__esModule: true, default: jest.fn(), enhanceUpgradePhoto: jest.fn()}));
+jest.mock('@pages/iou/request/step/IOURequestStepScan/documentDetection/ReceiptProcessingToast', () => () => {
+    const {View} = jest.requireActual<{View: typeof ReactNativeView}>('react-native');
+    return <View testID="receipt-processing-toast" />;
+});
+
 jest.mock('@pages/iou/request/step/IOURequestStepScan/components/CameraViewport', () => () => null);
 jest.mock('@pages/iou/request/step/IOURequestStepScan/components/CameraPermissionPrompt', () => () => null);
-jest.mock('@pages/iou/request/step/IOURequestStepScan/components/ReceiptPreviews', () => () => null);
+let mockIsStripArrowBlocked: boolean | undefined;
+jest.mock('@pages/iou/request/step/IOURequestStepScan/components/ReceiptPreviews', () => ({
+    __esModule: true,
+    default: ({isCapturingPhoto}: {isCapturingPhoto?: boolean}) => {
+        mockIsStripArrowBlocked = isCapturingPhoto;
+        return null;
+    },
+}));
 
 type MockPreviewProps = {source: string; onFinish: () => void};
 let mockPreviewProps: MockPreviewProps | undefined;
@@ -161,6 +193,50 @@ describe('Scan camera captured-receipt preview', () => {
         mockCapturePhoto = undefined;
         mockPreviewProps = undefined;
         mockAdopt = () => Promise.resolve('receipt.jpg');
+        mockIsReceiptEnhancementBetaEnabled = false;
+    });
+
+    it('keeps the scan controls on screen while an enhanced receipt is processed', async () => {
+        // Given the camera in receipt enhancement mode, as for a later page of a receipt taken with enhancement on
+        mockIsReceiptEnhancementBetaEnabled = true;
+        render(
+            <ReceiptPageCaptureContext.Provider
+                value={{
+                    pages: [{source: 'file:///receipts/first.jpg', filename: 'first.jpg', type: CONST.IMAGE_FILE_FORMAT.JPEG}],
+                    cameraMode: CONST.RECEIPT.CAMERA_MODE.ENHANCEMENT,
+                    isFull: false,
+                }}
+            >
+                <Camera
+                    onCapture={mockOnCapture}
+                    onPicked={jest.fn()}
+                />
+            </ReceiptPageCaptureContext.Provider>,
+        );
+
+        // When the shutter is pressed and the enhancement has not finished yet
+        act(() => {
+            mockCapturePhoto?.();
+        });
+
+        // Then the controls stay visible, so the bar never shows blank space, but the shutter can't take a second photo
+        expect(screen.getByTestId('receipt-processing-toast')).toBeTruthy();
+        const controls = screen.getByTestId('scanner-controls');
+        expect(controls).toBeDisabled();
+        let controlsWrapper = controls.parent;
+        while (controlsWrapper && typeof controlsWrapper.type !== 'string') {
+            controlsWrapper = controlsWrapper.parent;
+        }
+        expect(controlsWrapper).not.toHaveStyle({opacity: 0});
+
+        // When the capture fails
+        await act(async () => {
+            mockResolveCapture(Promise.reject(new Error('capture failed')));
+        });
+
+        // Then the shutter works again
+        expect(screen.queryByTestId('receipt-processing-toast')).toBeNull();
+        expect(screen.getByTestId('scanner-controls')).toBeEnabled();
     });
 
     it('shows a cropped receipt before handing it to the confirmation page', async () => {
@@ -170,18 +246,19 @@ describe('Scan camera captured-receipt preview', () => {
         // When the receipt is captured
         await captureReceipt(true);
 
-        // Then the cropped receipt is shown in place of the camera, and the confirmation page waits for it
+        // Then the cropped receipt is shown in place of the camera, the confirmation page waits for it, and the shutter stays disabled
         expect(mockPreviewProps?.source).toBe('file:///receipts/receipt.jpg');
         expect(mockOnCapture).not.toHaveBeenCalled();
+        expect(screen.getByTestId('scanner-controls')).toBeDisabled();
 
         // When the preview has been on screen long enough
         act(() => {
             mockPreviewProps?.onFinish();
         });
 
-        // Then the receipt goes on to the confirmation page, once
+        // Then the receipt goes on to the confirmation page, once, with the camera mode it was taken in
         expect(mockOnCapture).toHaveBeenCalledTimes(1);
-        expect(mockOnCapture).toHaveBeenCalledWith(expect.objectContaining({name: 'receipt.jpg'}), 'file:///receipts/receipt.jpg');
+        expect(mockOnCapture).toHaveBeenCalledWith(expect.objectContaining({name: 'receipt.jpg'}), 'file:///receipts/receipt.jpg', CONST.RECEIPT.CAMERA_MODE.MANUAL);
         act(() => {
             mockPreviewProps?.onFinish();
         });
@@ -253,5 +330,44 @@ describe('Scan camera captured-receipt preview', () => {
             mockPreviewProps?.onFinish();
         });
         expect(mockOnCapture).toHaveBeenCalledTimes(1);
+    });
+
+    it('holds the page strip arrow until a page photo is saved', async () => {
+        // Given the camera opened from Add page for a receipt with one page
+        mockIsStripArrowBlocked = undefined;
+        render(
+            <ReceiptPageCaptureContext.Provider
+                value={{
+                    pages: [{source: 'file:///receipts/first.jpg', filename: 'first.jpg', type: CONST.IMAGE_FILE_FORMAT.JPEG}],
+                    cameraMode: CONST.RECEIPT.CAMERA_MODE.MANUAL,
+                    isFull: false,
+                }}
+            >
+                <Camera
+                    onCapture={mockOnCapture}
+                    onPicked={jest.fn()}
+                    onMultiScanSubmit={jest.fn()}
+                />
+            </ReceiptPageCaptureContext.Provider>,
+        );
+        expect(mockIsStripArrowBlocked).toBe(false);
+
+        // When the user takes a page and the photo is still being saved
+        act(() => {
+            mockCapturePhoto?.();
+        });
+
+        // Then the arrow waits, so saving the pages can't leave this photo behind
+        expect(mockIsStripArrowBlocked).toBe(true);
+        expect(mockOnCapture).not.toHaveBeenCalled();
+
+        // When the photo is saved
+        await act(async () => {
+            mockResolveCapture({path: '/tmp/photo.jpg', width: 700, height: 1260, isTransformed: false});
+        });
+
+        // Then the page is added and the arrow works again
+        expect(mockOnCapture).toHaveBeenCalledTimes(1);
+        expect(mockIsStripArrowBlocked).toBe(false);
     });
 });

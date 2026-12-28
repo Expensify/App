@@ -8,10 +8,10 @@ import parseOffset from '@components/HTMLEngineProvider/HTMLRenderers/VictoryCha
 import parseStyles from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/utils/parseStyles';
 import scalePixels from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/utils/scalePixels';
 
-import type {TNode} from 'react-native-render-html';
+import type {TNode} from '@native-html/render';
 
 import React from 'react';
-import {BarGroup} from 'victory-native';
+import {BarGroup, HorizontalBarGroup} from 'victory-native';
 
 type VictoryChartBarGroupProps = {
     tnode: TNode;
@@ -20,14 +20,15 @@ type VictoryChartBarGroupProps = {
 
 function VictoryChartBarGroup({tnode, isHorizontal}: VictoryChartBarGroupProps) {
     const {points, chartBounds, pixelScale} = useVictoryChartRenderArgs();
-    const barChildren = tnode.children.filter((child) => child.tagName === 'victorybar');
+    const barChildren = tnode.children.filter((child) => child.tagName === 'victorybar').reverse();
     const firstBarChild = barChildren.at(0);
 
     if (!firstBarChild) {
         return null;
     }
 
-    const roundedCorners = parseCornerRadius(firstBarChild?.attributes?.cornerradius ?? '', pixelScale);
+    const BarGroupComponent = isHorizontal ? HorizontalBarGroup : BarGroup;
+    const roundedCorners = parseCornerRadius(firstBarChild?.attributes?.cornerradius ?? '', isHorizontal ?? false, pixelScale);
     const rawBarWidth = parseAttributeAsNumber(firstBarChild.attributes.barwidth);
     const barWidth = scalePixels(rawBarWidth, pixelScale);
     const betweenGroupPadding = barWidth
@@ -35,26 +36,25 @@ function VictoryChartBarGroup({tnode, isHorizontal}: VictoryChartBarGroupProps) 
         : undefined;
 
     return (
-        <BarGroup
+        <BarGroupComponent
             chartBounds={chartBounds}
             betweenGroupPadding={betweenGroupPadding}
             withinGroupPadding={BAR_INNER_PADDING}
             roundedCorners={roundedCorners}
             barWidth={barWidth}
-            isHorizontal={isHorizontal}
         >
             {barChildren.map((child) => {
                 const yKey = getYKey(child);
                 const {nodeStyles} = parseStyles(child);
                 return (
-                    <BarGroup.Bar
+                    <BarGroupComponent.Bar
                         key={`${child.tagName ?? 'node'}-${yKey}`}
                         color={nodeStyles.fill ?? VictoryTheme.colors.default}
                         points={points[yKey]}
                     />
                 );
             })}
-        </BarGroup>
+        </BarGroupComponent>
     );
 }
 

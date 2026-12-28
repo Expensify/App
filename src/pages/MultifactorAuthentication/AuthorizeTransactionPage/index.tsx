@@ -1,6 +1,6 @@
 import ActivityIndicator from '@components/ActivityIndicator';
 import FullPageOfflineBlockingView from '@components/BlockingViews/FullPageOfflineBlockingView';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import {AuthorizeTransactionCancelConfirmModal} from '@components/MultifactorAuthentication/components/Modals';
 import ScenarioConfigs from '@components/MultifactorAuthentication/config/scenarios';
 import {DeniedTransactionServerFailureScreen, DeniedTransactionSuccessScreen} from '@components/MultifactorAuthentication/config/scenarios/AuthorizeTransaction';
@@ -116,12 +116,11 @@ function MultifactorAuthenticationScenarioAuthorizeTransactionPage({route}: Mult
         }
         return (
             <ScreenWrapper testID={MultifactorAuthenticationScenarioAuthorizeTransactionPage.displayName}>
-                <HeaderWithBackButton
+                <HeaderWithBackButtonAndTitle
                     title={translate('multifactorAuthentication.reviewTransaction.reviewTransaction')}
                     onBackButtonPress={() => {
                         Navigation.closeRHPFlow();
                     }}
-                    shouldShowBackButton
                 />
                 <View style={[styles.flex1, styles.fullScreenLoading]}>
                     <ActivityIndicator size={CONST.ACTIVITY_INDICATOR_SIZE.LARGE} />
@@ -132,19 +131,34 @@ function MultifactorAuthenticationScenarioAuthorizeTransactionPage({route}: Mult
 
     return (
         <ScreenWrapper testID={MultifactorAuthenticationScenarioAuthorizeTransactionPage.displayName}>
-            <HeaderWithBackButton
+            <HeaderWithBackButtonAndTitle
                 title={translate('multifactorAuthentication.reviewTransaction.reviewTransaction')}
                 onBackButtonPress={showConfirmModal}
-                shouldShowBackButton
             />
             <FullPageOfflineBlockingView>
                 <View style={[styles.flex1, styles.flexColumn, styles.justifyContentBetween]}>
-                    <MultifactorAuthenticationAuthorizeTransactionContent transaction={transaction} />
+                    <MultifactorAuthenticationAuthorizeTransactionContent
+                        transaction={transaction}
+                        title={translate('multifactorAuthentication.reviewTransaction.pleaseReview')}
+                        description={translate('multifactorAuthentication.reviewTransaction.requiresYourReview')}
+                    />
                     <MultifactorAuthenticationAuthorizeTransactionActions
                         isLoading={isDenyingTransaction}
-                        onAuthorize={onApproveTransaction}
-                        onDeny={onDenyTransaction}
-                    />
+                        style={[styles.flexRow, styles.gap2]}
+                    >
+                        <MultifactorAuthenticationAuthorizeTransactionActions.DenyButton
+                            text={translate('multifactorAuthentication.reviewTransaction.deny')}
+                            onPress={onDenyTransaction}
+                            sentryLabel={CONST.SENTRY_LABEL.MULTIFACTOR_AUTHENTICATION.AUTHORIZE_TRANSACTION_DENY}
+                            style={styles.flex1}
+                        />
+                        <MultifactorAuthenticationAuthorizeTransactionActions.AuthorizeButton
+                            text={translate('multifactorAuthentication.reviewTransaction.approve')}
+                            onPress={onApproveTransaction}
+                            sentryLabel={CONST.SENTRY_LABEL.MULTIFACTOR_AUTHENTICATION.AUTHORIZE_TRANSACTION_APPROVE}
+                            style={styles.flex1}
+                        />
+                    </MultifactorAuthenticationAuthorizeTransactionActions>
                     <AuthorizeTransactionCancelConfirmModal
                         isVisible={isConfirmModalVisible}
                         onConfirm={confirmBackOut}

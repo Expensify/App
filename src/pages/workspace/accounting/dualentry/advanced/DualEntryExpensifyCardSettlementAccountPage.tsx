@@ -9,8 +9,8 @@ import useLocalize from '@hooks/useLocalize';
 import useSelectionListSearch from '@hooks/useSelectionListSearch';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {hasUSExpensifyCardProgram} from '@libs/AccountingSettlementStreamUtils';
 import {clearDualEntryErrorField, updateDualEntrySettlementsAccount} from '@libs/actions/connections/DualEntry';
-import {isExpensifyCardFullySetUp} from '@libs/CardUtils';
 import {getLatestErrorField} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import {settingsPendingAction} from '@libs/PolicyUtils';
@@ -42,9 +42,9 @@ function DualEntryExpensifyCardSettlementAccountPage({policy}: WithPolicyConnect
     const backPath = policyID ? ROUTES.POLICY_ACCOUNTING_DUALENTRY_ADVANCED.getRoute(policyID) : undefined;
 
     const allCardSettings = useExpensifyCardFeeds(policyID);
-    const isExpensifyCardsEnabled = Object.values(allCardSettings ?? {})?.some((cardSetting) => isExpensifyCardFullySetUp(policy, cardSetting));
+    const hasUSCardProgram = hasUSExpensifyCardProgram(policy?.areExpensifyCardsEnabled, allCardSettings);
     const syncExpensifyCardSettlements = dualentryConfig?.sync?.syncExpensifyCardSettlements ?? true;
-    const shouldBeBlocked = !isExpensifyCardsEnabled || !syncExpensifyCardSettlements;
+    const shouldBeBlocked = !hasUSCardProgram || !syncExpensifyCardSettlements;
 
     const data: AccountListItem[] =
         dualentryData?.accounts

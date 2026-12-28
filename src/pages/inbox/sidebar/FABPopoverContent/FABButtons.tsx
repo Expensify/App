@@ -1,13 +1,15 @@
 import FloatingActionButton from '@components/FloatingActionButton';
 import FloatingReceiptButton from '@components/FloatingReceiptButton';
 
+import useIsCompactLeftNavigationTabBar from '@hooks/useIsCompactLeftNavigationTabBar';
 import useLocalize from '@hooks/useLocalize';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 
 import CONST from '@src/CONST';
+import type {WebElement} from '@src/types/utils/PlatformTypes';
 
-import type {RefObject} from 'react';
-import type {StyleProp, ViewStyle} from 'react-native';
+import type {ComponentRef, RefObject} from 'react';
+import type {StyleProp, View, ViewStyle} from 'react-native';
 
 import React from 'react';
 
@@ -15,7 +17,7 @@ import useScanActions from './useScanActions';
 
 type FABButtonsProps = {
     isActive: boolean;
-    fabRef: RefObject<HTMLDivElement | null>;
+    fabRef: RefObject<ComponentRef<typeof View> | WebElement<HTMLDivElement> | null>;
     onPress: () => void;
 
     /** Styles for the round create button, for a place that draws it at another size */
@@ -25,11 +27,12 @@ type FABButtonsProps = {
 function FABButtons({isActive, fabRef, onPress, fabStyle}: FABButtonsProps) {
     const {translate} = useLocalize();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
+    const isCompactLHB = useIsCompactLeftNavigationTabBar();
     const {startScan, startQuickScan} = useScanActions();
 
     return (
         <>
-            {!shouldUseNarrowLayout && (
+            {!shouldUseNarrowLayout && !isCompactLHB && (
                 <FloatingReceiptButton
                     accessibilityLabel={translate('sidebarScreen.fabScanReceiptExplained')}
                     role={CONST.ROLE.BUTTON}

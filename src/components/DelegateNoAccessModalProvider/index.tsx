@@ -49,6 +49,7 @@ function DelegateNoAccessModalProvider({children}: PropsWithChildren) {
         );
 
         showConfirmModal({
+            settleOnSessionChange: true,
             id: 'delegate-no-access-modal',
             title: translate('delegate.notAllowed'),
             prompt: delegateNoAccessPrompt,

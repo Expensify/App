@@ -1,4 +1,4 @@
-import {render, screen, within} from '@testing-library/react-native';
+import {fireEvent, render, screen, within} from '@testing-library/react-native';
 
 import ConfirmContent from '@components/ConfirmContent';
 import type ImageSVGProps from '@components/ImageSVG/types';
@@ -7,6 +7,7 @@ import ModalContext from '@components/Modal/ModalContext';
 import CONST from '@src/CONST';
 
 import React from 'react';
+import {StyleSheet, View} from 'react-native';
 
 type ButtonProps = {
     variant?: string;
@@ -43,7 +44,7 @@ jest.mock('@components/ScrollView', () => {
     const ReactLib = jest.requireActual<typeof React>('react');
     return {
         __esModule: true,
-        default: ({children}: {children?: React.ReactNode}) => ReactLib.createElement('mock-scroll-view', {testID: 'prompt-scroll-view'}, children),
+        default: ({children, ...props}: {children?: React.ReactNode}) => ReactLib.createElement('mock-scroll-view', {...props, testID: 'prompt-scroll-view'}, children),
     };
 });
 
@@ -53,6 +54,9 @@ jest.mock('@hooks/useLocalize', () =>
     })),
 );
 
+const WINDOW_HEIGHT = 800;
+jest.mock('@hooks/useWindowDimensions', () => jest.fn(() => ({windowHeight: 800, windowWidth: 400})));
+
 jest.mock('@hooks/useTheme', () =>
     jest.fn(() => ({
         icon: '#000',
@@ -61,7 +65,7 @@ jest.mock('@hooks/useTheme', () =>
 
 jest.mock('@hooks/useThemeStyles', () =>
     jest.fn(() => ({
-        m5: {},
+        m5: {margin: 20},
         mt3: {},
         mt4: {},
         mb3: {},
@@ -187,6 +191,32 @@ describe('ConfirmContent', () => {
             // give it to the outer one, leaving either the buttons or the end of the list unreachable
             expect(screen.queryByTestId('prompt-scroll-view')).toBeNull();
             expect(screen.getByText(prompt)).toBeOnTheScreen();
+        });
+
+        it('gives the prompt the window height left around the title and the buttons', () => {
+            // Given a scrollable prompt in a modal whose title and buttons take 200 of its height, inside a 20 margin
+            render(
+                <ModalContext.Provider value={{isContentWrappedInScrollView: false, default: false}}>
+                    <ConfirmContent
+                        title="Test"
+                        onConfirm={jest.fn()}
+                        isVisible
+                        prompt={prompt}
+                        shouldEnablePromptScroll
+                    />
+                </ModalContext.Provider>,
+            );
+            const content = screen.UNSAFE_getAllByType(View).find((view) => !!view.props.onLayout);
+            if (!content) {
+                throw new Error('The modal content does not report its layout');
+            }
+
+            // When the modal lays out taller than the window
+            fireEvent(screen.getByTestId('prompt-scroll-view'), 'layout', {nativeEvent: {layout: {height: 900}}});
+            fireEvent(content, 'layout', {nativeEvent: {layout: {height: 1100}}});
+
+            // Then the prompt is capped to what the window has left, so the title and the buttons stay on screen
+            expect(StyleSheet.flatten(screen.getByTestId('prompt-scroll-view').props.style)).toMatchObject({maxHeight: WINDOW_HEIGHT - 240});
         });
     });
 

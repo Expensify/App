@@ -50,7 +50,7 @@ namespace margelo::nitro::utils {
 
   public:
     // Properties
-    
+    bool getIsEnhanceAndSaveSupported() override;
 
   public:
     // Methods
@@ -58,8 +58,12 @@ namespace margelo::nitro::utils {
     std::optional<DetectedDocument> detectYuv(const YuvFrame& frame) override;
     double open() override;
     void release(double owner) override;
-    std::shared_ptr<Promise<std::optional<DetectedDocument>>> detectInImage(const std::shared_ptr<margelo::nitro::image::HybridImageSpec>& image) override;
+    std::shared_ptr<Promise<std::optional<DetectedDocument>>> detectInImage(const std::shared_ptr<margelo::nitro::image::HybridImageSpec>& image, const std::optional<std::vector<DocumentCorner>>& outline) override;
     std::shared_ptr<Promise<std::shared_ptr<margelo::nitro::image::HybridImageSpec>>> warpImage(const std::shared_ptr<margelo::nitro::image::HybridImageSpec>& image, const std::vector<DocumentCorner>& quad, double maxLongSide) override;
+    std::shared_ptr<Promise<std::shared_ptr<margelo::nitro::image::HybridImageSpec>>> evenLighting(const std::shared_ptr<margelo::nitro::image::HybridImageSpec>& image) override;
+    std::shared_ptr<Promise<std::shared_ptr<margelo::nitro::image::HybridImageSpec>>> enhanceTones(const std::shared_ptr<margelo::nitro::image::HybridImageSpec>& image) override;
+    std::shared_ptr<Promise<CleanedReceipt>> cleanUpReceipt(const std::shared_ptr<margelo::nitro::image::HybridImageSpec>& image, double timeBudgetMs) override;
+    std::shared_ptr<Promise<std::optional<SavedReceipt>>> enhanceAndSaveReceipt(const std::shared_ptr<margelo::nitro::image::HybridImageSpec>& image, double minConfidence, double maxLongSide, const std::string& path, double quality, const std::optional<std::vector<DocumentCorner>>& outline, double timeLimitMs) override;
 
   private:
     jni::global_ref<JHybridDocumentDetectorModuleSpec::JavaPart> _javaPart;

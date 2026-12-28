@@ -82,7 +82,7 @@ function HomePageScreen() {
 const ReportsSplitNavigatorScreen = withSuspense(LazyReportsSplitNavigator, CONST.TELEMETRY.SPAN_NAVIGATE_TO_INBOX_TAB);
 const SettingsSplitNavigatorScreen = withSuspense(LazySettingsSplitNavigator);
 const WorkspaceNavigatorScreen = withSuspense(LazyWorkspaceNavigator);
-const InsightsPageScreen = withSuspense(LazyInsightsPage);
+const InsightsPageScreen = withSuspense(LazyInsightsPage, CONST.TELEMETRY.SPAN_NAVIGATE_TO_INSIGHTS_TAB);
 
 const renderTabBar = ({state}: BottomTabBarProps) => <TabNavigatorBar state={state} />;
 

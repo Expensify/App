@@ -55,7 +55,7 @@ import usePerDiemRows from './usePerDiemRows';
 type WorkspacePerDiemPageProps = PlatformStackScreenProps<WorkspaceSplitNavigatorParamList, typeof SCREENS.WORKSPACE.PER_DIEM>;
 
 function WorkspacePerDiemPage({route}: WorkspacePerDiemPageProps) {
-    const {shouldUseNarrowLayout, isInLandscapeMode} = useResponsiveLayout();
+    const {shouldUseNarrowLayout} = useResponsiveLayout();
     const styles = useThemeStyles();
     const {pageGutter} = useLayoutSpacing();
     const {translate} = useLocalize();
@@ -220,7 +220,7 @@ function WorkspacePerDiemPage({route}: WorkspacePerDiemPageProps) {
                     customText={translate('common.more')}
                     options={secondaryActions}
                     isSplitButton={false}
-                    wrapperStyle={isInLandscapeMode ? undefined : styles.flexGrow1}
+                    wrapperStyle={shouldDisplayButtonsInSeparateLine ? styles.flexGrow1 : undefined}
                     sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.PER_DIEM.MORE_DROPDOWN}
                 />
             </View>

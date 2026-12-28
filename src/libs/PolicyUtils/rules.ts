@@ -5,6 +5,7 @@
 import addEncryptedAuthTokenToURL from '@libs/addEncryptedAuthTokenToURL';
 import {getApiRoot} from '@libs/ApiUtils';
 import {hasAnyCategoryRules} from '@libs/CategoryUtils';
+import {getObjectKeys} from '@libs/ObjectUtils';
 
 import CONST from '@src/CONST';
 import type {Policy, PolicyCategories} from '@src/types/onyx';
@@ -22,6 +23,19 @@ function hasCustomCategories(policyCategories: OnyxEntry<PolicyCategories>): boo
     const defaultCategoryNames = new Set<string>(Object.values(CONST.POLICY.DEFAULT_CATEGORIES));
 
     return Object.values(policyCategories).some((category) => category && category.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE && !defaultCategoryNames.has(category.name));
+}
+
+/**
+ * Checks if the user has set up the policy categories, either by adding a custom category or by disabling one.
+ * Workspaces are created with every default category enabled, so a disabled category means someone turned it off.
+ */
+function hasSetUpCategories(policyCategories: OnyxEntry<PolicyCategories>): boolean {
+    if (hasCustomCategories(policyCategories)) {
+        return true;
+    }
+
+    // Deleting a category optimistically disables it, so a category pending deletion must not count as one the user disabled.
+    return Object.values(policyCategories ?? {}).some((category) => category && category.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE && category.enabled === false);
 }
 
 /**
@@ -86,9 +100,9 @@ function hasConfiguredRules(policy: OnyxEntry<Policy>, policyCategories: PolicyC
     const {prohibitedExpenses} = policy;
     if (
         !!prohibitedExpenses &&
-        Object.entries(CONST.POLICY.DEFAULT_PROHIBITED_EXPENSES).some(([key, defaultValue]) => {
-            const value = prohibitedExpenses[key as keyof typeof CONST.POLICY.DEFAULT_PROHIBITED_EXPENSES];
-            return value !== undefined && value !== defaultValue;
+        getObjectKeys(CONST.POLICY.DEFAULT_PROHIBITED_EXPENSES).some((key) => {
+            const value = prohibitedExpenses[key];
+            return value !== undefined && value !== CONST.POLICY.DEFAULT_PROHIBITED_EXPENSES[key];
         })
     ) {
         return true;
@@ -136,4 +150,4 @@ function getRulesDocumentSourceURL(rulesDocumentURL: string | undefined, policyI
     );
 }
 
-export {hasCustomCategories, isMaxExpenseAmountSet, hasConfiguredRules, getTagApproverRule, getRulesDocumentSourceURL};
+export {hasCustomCategories, hasSetUpCategories, isMaxExpenseAmountSet, hasConfiguredRules, getTagApproverRule, getRulesDocumentSourceURL};

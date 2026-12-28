@@ -1,3 +1,4 @@
+import useBeforeRemove from '@hooks/useBeforeRemove';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
@@ -8,6 +9,7 @@ import {getValidatedImageSource} from '@libs/AvatarUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import Navigation from '@libs/Navigation/Navigation';
 import {canUserPerformWriteAction, isReportNotFound} from '@libs/ReportUtils';
+import revokeBlobURL from '@libs/revokeBlobURL';
 
 import type {AttachmentModalBaseContentProps} from '@pages/media/AttachmentModalScreen/AttachmentModalBaseContent/types';
 import AttachmentModalContainer from '@pages/media/AttachmentModalScreen/AttachmentModalContainer';
@@ -76,7 +78,11 @@ function ReportAddAttachmentModalContent({route, navigation}: AttachmentModalScr
 
     const hasReportActions = !!reportActions;
 
-    const shouldFetchReport = isEmptyObject(reportActions?.[reportActionID ?? CONST.DEFAULT_NUMBER_ID]);
+    // A picked file has no report action to look up, so its preview doesn't need OpenReport when the chat is already in Onyx.
+    // A missing chat, or one the user can't post in, still fetches.
+    const hasPickedFile = Array.isArray(fileParam) ? fileParam.length > 0 : !!fileParam;
+    const canPreviewLocalFile = hasPickedFile && !attachmentID && canPerformWriteAction && !isEmptyObject(report);
+    const shouldFetchReport = !canPreviewLocalFile && isEmptyObject(reportActions?.[reportActionID ?? CONST.DEFAULT_NUMBER_ID]);
 
     const fetchReport = () => {
         openReport({
@@ -135,6 +141,24 @@ function ReportAddAttachmentModalContent({route, navigation}: AttachmentModalScr
             !!isLoadingApp || isEmptyReport || (reportLoadingState?.isLoadingInitialReportActions !== false && shouldFetchReport) || (Array.isArray(validFiles) && validFiles.length === 0);
     }
 
+    const isConfirmedRef = useRef(false);
+    const markAsConfirmed = () => {
+        isConfirmedRef.current = true;
+    };
+
+    // Each picked file carries a blob URL that only this preview reads until the file is sent. When the preview is dismissed
+    // without sending, nothing reads those URLs again, so release them. Sent files keep theirs, because the optimistic
+    // message and the offline queue still read them.
+    const releaseUnsentFiles = () => {
+        if (isConfirmedRef.current) {
+            return;
+        }
+        for (const file of validFiles ?? []) {
+            revokeBlobURL(file.uri);
+        }
+    };
+    useBeforeRemove(releaseUnsentFiles);
+
     const onConfirm = (f: FileObject | FileObject[]) => {
         if (Array.isArray(validFiles) && validFiles.length > 0) {
             onConfirmParam?.(validFiles);
@@ -143,7 +167,7 @@ function ReportAddAttachmentModalContent({route, navigation}: AttachmentModalScr
         }
     };
 
-    const onDownloadAttachment = useDownloadAttachment({
+    const {downloadAttachment: onDownloadAttachment, downloadingSources} = useDownloadAttachment({
         isAuthTokenRequired,
     });
 
@@ -166,7 +190,9 @@ function ReportAddAttachmentModalContent({route, navigation}: AttachmentModalScr
                   confirmLeavesScreen,
                   submitRef,
                   onConfirm,
+                  onWillConfirm: markAsConfirmed,
                   onDownloadAttachment,
+                  downloadingSources,
                   AttachmentContent: AddAttachmentModalCarouselView,
               };
 

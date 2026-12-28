@@ -52,13 +52,12 @@ function MoneyRequestReportTotalSpend({
 
     return (
         <View style={[styles.dFlex, styles.flexRow, styles.justifyContentEnd, shouldShowComments && commentContainerStyle]}>
-            <Animated.Text
-                style={[styles.textLabelSupporting]}
+            <Animated.View
                 entering={hasComments ? undefined : FadeIn}
                 exiting={isFocused ? FadeOut : undefined}
             >
-                {shouldShowComments ? translate('common.comments') : ''}
-            </Animated.Text>
+                <Text variant="labelStrong">{shouldShowComments ? translate('common.comments') : ''}</Text>
+            </Animated.View>
             {!isEmptyTransactions && (
                 <View style={[styles.dFlex, styles.flexRow, styles.alignItemsCenter, styles.pr3, textContainerStyle, shouldUseNarrowLayout && [styles.justifyContentBetween, styles.w100]]}>
                     <Text style={[styles.mr3, styles.textLabelSupporting]}>{translate('common.total')}</Text>

@@ -18,6 +18,7 @@ import type {Args, ChunkedDataEvents, EventCallbackError, EventData, PusherEvent
 import type PusherModule from './types';
 
 import TYPE from './EventType';
+import toEventData, {callWithChunkedEventData} from './toEventData';
 
 let shouldForceOffline = false;
 // We have used `connectWithoutView` here because it is not connected to any UI
@@ -40,7 +41,7 @@ let initPromise = new Promise<void>((resolve) => {
     resolveInitPromise = resolve;
 });
 
-type BoundCallback = (eventData: EventData<PusherEventName>) => void;
+type BoundCallback = (eventData: unknown) => void;
 
 const eventsBoundToChannels = new Map<string, Map<PusherEventName, Set<BoundCallback>>>();
 let channels: Record<string, ValueOf<typeof CONST.PUSHER.CHANNEL_STATUS>> = {};
@@ -87,6 +88,9 @@ function init(args: Args): Promise<void> {
                 callSocketEventCallbacks('state_change', {previous: previousState, current: currentState});
             },
             onError: (message, code) => callSocketEventCallbacks('error', {type: CONST.ERROR.WEB_SOCKET_ERROR, data: {code: Number(code) || undefined, message}}),
+            // authenticatePusher resolves to undefined when authorization fails. The library skips a falsy result at runtime,
+            // but its type does not allow undefined, and returning {} would send an empty authorization to the native module instead.
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
             onAuthorizer: (channelName: string, socketId: string) => authenticatePusher(socketId, channelName) as Promise<PusherAuthorizerResult>,
         });
         socket.connect();
@@ -109,9 +113,9 @@ function getChannel(channelName: string): PusherChannel | undefined {
  * This handles cases where the backend sometimes sends double-encoded JSON
  * Reference issue: https://github.com/Expensify/App/issues/60332
  */
-function parseEventData<EventName extends PusherEventName>(eventData: EventData<EventName>): EventData<EventName> | null {
+function parseEventData<EventName extends PusherEventName>(eventData: unknown): EventData<EventName> | null {
     if (isObject(eventData)) {
-        return eventData;
+        return toEventData<EventName>(eventData);
     }
 
     if (typeof eventData !== 'string') {
@@ -120,14 +124,14 @@ function parseEventData<EventName extends PusherEventName>(eventData: EventData<
     }
 
     try {
-        const firstParse = JSON.parse(eventData) as EventData<EventName> | string;
+        const firstParse: unknown = JSON.parse(eventData);
 
         // If result is still a string, it was double-encoded - parse again
         if (typeof firstParse === 'string') {
-            return JSON.parse(firstParse) as EventData<EventName>;
+            return toEventData<EventName>(JSON.parse(firstParse));
         }
 
-        return firstParse;
+        return toEventData<EventName>(firstParse);
     } catch (error) {
         Log.alert('[Pusher] Failed to parse event data', {
             error: error instanceof Error ? error.message : 'Unknown error',
@@ -151,13 +155,13 @@ function bindEventToChannel<EventName extends PusherEventName>(
     }
 
     const chunkedDataEvents: Record<string, ChunkedDataEvents> = {};
-    const callback = (eventData: EventData<EventName>) => {
+    const callback = (eventData: unknown) => {
         if (shouldForceOffline) {
             Log.info('[Pusher] Ignoring a Push event because shouldForceOffline = true');
             return;
         }
 
-        const data = parseEventData(eventData);
+        const data = parseEventData<EventName>(eventData);
         if (!data) {
             // Error already logged in parseEventData
             return;
@@ -191,7 +195,7 @@ function bindEventToChannel<EventName extends PusherEventName>(
         // packet.
         if (chunkedEvent.receivedFinal && chunkedEvent.chunks.length === Object.keys(chunkedEvent.chunks).length) {
             try {
-                eventCallback(JSON.parse(chunkedEvent.chunks.join('')) as EventData<EventName>);
+                callWithChunkedEventData(chunkedEvent.chunks, eventCallback);
             } catch (err) {
                 Log.alert('[Pusher] Unable to parse chunked JSON response from Pusher', {
                     error: err,
@@ -213,10 +217,9 @@ function bindEventToChannel<EventName extends PusherEventName>(
     if (!eventMap?.has(eventName)) {
         eventMap?.set(eventName, new Set());
     }
-    const boundCb = callback as BoundCallback;
-    eventMap?.get(eventName)?.add(boundCb);
+    eventMap?.get(eventName)?.add(callback);
 
-    return boundCb;
+    return callback;
 }
 
 function onChannelResubscribe(channelName: string, callback: () => void) {
@@ -285,7 +288,7 @@ function subscribe<EventName extends PusherEventName>(channelName: string, event
                                     const callbacks = eventsBoundToChannels.get(event.channelName)?.get(event.eventName);
                                     if (callbacks) {
                                         for (const cb of callbacks) {
-                                            cb(event.data as EventData<PusherEventName>);
+                                            cb(event.data);
                                         }
                                     }
                                 },

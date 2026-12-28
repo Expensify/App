@@ -1,0 +1,11 @@
+PaddleOCR PP-OCRv4 mobile text detector (DBNet, text-region detection only)
+
+File: ch_PP-OCRv4_det_infer.onnx
+SHA-256: d2a7720d45a54257208b1e13e36a8479894cb74155a5efe29462512d42f49da9
+License: Apache License, Version 2.0 (see LICENSE in this directory)
+Original project: PaddlePaddle/PaddleOCR, https://github.com/PaddlePaddle/PaddleOCR
+ONNX export: RapidOCR
+Source: https://huggingface.co/SWHL/RapidOCR
+        PP-OCRv4/ch_PP-OCRv4_det_infer.onnx
+
+Not modified by Expensify. The model is used only to find text regions; no text recognition is run.

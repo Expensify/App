@@ -47,7 +47,7 @@ const mockReportPreviewData = {iouReportID: TEST_IOU_REPORT_ID, chatReportID: TE
 const mockReportPreviewAnimationState = {isPaidAnimationRunning: false, isApprovedAnimationRunning: false, isSubmittingAnimationRunning: false};
 const mockReportPreviewActions = {
     stopAnimation: jest.fn(),
-    startAnimation: jest.fn(),
+    startPaidAnimation: jest.fn(),
     startApprovedAnimation: jest.fn(),
     onPaymentOptionsShow: jest.fn(),
     onPaymentOptionsHide: jest.fn(),
@@ -179,7 +179,12 @@ describe('PayActionButton', () => {
         mockTransactionViolations = {};
         mockLoadingState.isActionLoading = false;
         jest.mocked(useNetwork).mockReturnValue({isOffline: false});
-        jest.mocked(usePayViaABA).mockReturnValue({payReportsViaABA: mockPayReportsViaABA, isDownloadingABAFile: false});
+        jest.mocked(usePayViaABA).mockReturnValue({
+            payReportsViaABA: mockPayReportsViaABA,
+            payAllMatchingReportsViaABA: jest.fn(),
+            showDifferentWorkspacesError: jest.fn(),
+            isDownloadingABAFile: false,
+        });
         mockedHasHeldExpenses.mockReturnValue(false);
         mockedHasViolations.mockReturnValue(false);
         mockedUseOnyx.mockImplementation((key) => {
@@ -230,7 +235,12 @@ describe('PayActionButton', () => {
     it('keeps ABA download loading visible even offline', () => {
         // Given an ABA file download that has not completed
         jest.mocked(useNetwork).mockReturnValue({isOffline: true});
-        jest.mocked(usePayViaABA).mockReturnValue({payReportsViaABA: mockPayReportsViaABA, isDownloadingABAFile: true});
+        jest.mocked(usePayViaABA).mockReturnValue({
+            payReportsViaABA: mockPayReportsViaABA,
+            payAllMatchingReportsViaABA: jest.fn(),
+            showDifferentWorkspacesError: jest.fn(),
+            isDownloadingABAFile: true,
+        });
 
         // When the payable report preview renders offline
         renderPayActionButton();
@@ -274,7 +284,7 @@ describe('PayActionButton', () => {
         await waitForBatchedUpdates();
 
         // Then the report's ABA file is downloaded, which marks it as paid, instead of only marking it as "paid elsewhere" instantly, and the paid animation plays once it has
-        expect(mockPayReportsViaABA).toHaveBeenCalledWith([expect.objectContaining({reportID: TEST_IOU_REPORT_ID})], undefined, {onPaid: mockReportPreviewActions.startAnimation});
+        expect(mockPayReportsViaABA).toHaveBeenCalledWith([expect.objectContaining({reportID: TEST_IOU_REPORT_ID})], undefined, {onPaid: mockReportPreviewActions.startPaidAnimation});
         expect(mockedPayMoneyRequest).not.toHaveBeenCalled();
     });
 
@@ -320,7 +330,7 @@ describe('PayActionButton', () => {
                 paymentMethod: CONST.PAYMENT_METHODS.BUSINESS_BANK_ACCOUNT,
                 methodID: SELECTED_BANK_ACCOUNT_ID,
                 transactionCount: 0,
-                onConfirm: mockReportPreviewActions.startAnimation,
+                onConfirm: mockReportPreviewActions.startPaidAnimation,
             }),
         );
         expect(mockedPayMoneyRequest).not.toHaveBeenCalled();

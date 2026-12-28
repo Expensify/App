@@ -1,8 +1,14 @@
-import {addSplitExpenseField, evenlyDistributeSplitExpenseAmounts, removeSplitExpenseField, updateSplitExpenseAmountField} from '@libs/actions/IOU/SplitExpenseItems';
+import {
+    addSplitExpenseField,
+    evenlyDistributeSplitExpenseAmounts,
+    removeSplitExpenseField,
+    resetSplitExpensesByDateRange,
+    updateSplitExpenseAmountField,
+} from '@libs/actions/IOU/SplitExpenseItems';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Transaction} from '@src/types/onyx';
+import type {Policy, Transaction} from '@src/types/onyx';
 import type {SplitExpense} from '@src/types/onyx/IOU';
 
 import type {OnyxEntry} from 'react-native-onyx';
@@ -658,6 +664,145 @@ describe('Split Expense Auto-Adjustment', () => {
             expect(split2Tax).toBeGreaterThan(0);
             // The 10% split's tax must exceed the 5% split's tax for the same $5 amount
             expect(split2Tax).toBeGreaterThan(split1Tax);
+        });
+    });
+
+    /**
+     * Tax on a distance expense is only reclaimable on part of the mileage amount - the rate's "Tax reclaimable on"
+     * value, stored as `taxClaimablePercentage`. Every split path has to apply it, or a split's tax comes out above
+     * the parent expense's. A 25% rate on $10.00 gives $2.00 on the whole amount and exactly $1.00 on half of it.
+     */
+    describe('distance tax is computed on the reclaimable part of the amount', () => {
+        const RATE_ID = 'rate_1';
+        const TAX_CODE = 'idDefault';
+        const TAX_VALUE = '25%';
+
+        // The rate's tax is still live and still 25%, so the split inherits it rather than being resolved fresh.
+        const distancePolicy = (taxClaimablePercentage: number): Policy =>
+            createMock<Policy>({
+                id: 'policy1',
+                tax: {trackingEnabled: true},
+                taxRates: {
+                    name: 'Tax',
+                    defaultExternalID: TAX_CODE,
+                    foreignTaxDefault: TAX_CODE,
+                    defaultValue: TAX_VALUE,
+                    taxes: {[TAX_CODE]: {name: 'Tax Rate 1', value: TAX_VALUE}},
+                },
+                customUnits: {
+                    distance: {
+                        customUnitID: 'distance',
+                        name: CONST.CUSTOM_UNITS.NAME_DISTANCE,
+                        attributes: {unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES, taxEnabled: true},
+                        rates: {
+                            [RATE_ID]: {
+                                customUnitRateID: RATE_ID,
+                                name: 'Custom rate',
+                                rate: 100,
+                                enabled: true,
+                                currency: CURRENCY,
+                                attributes: {taxRateExternalID: TAX_CODE, taxClaimablePercentage},
+                            },
+                        },
+                    },
+                },
+            });
+
+        const distanceTransaction = (amount: number) =>
+            createMock<Transaction>({
+                transactionID: ORIGINAL_TRANSACTION_ID,
+                reportID: REPORT_ID,
+                amount,
+                currency: CURRENCY,
+                taxCode: TAX_CODE,
+                taxValue: TAX_VALUE,
+                iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE_MANUAL,
+                comment: {type: CONST.TRANSACTION.TYPE.CUSTOM_UNIT, customUnit: {name: CONST.CUSTOM_UNITS.NAME_DISTANCE, customUnitRateID: RATE_ID, quantity: 20}},
+            });
+
+        const distanceSplit = (transactionID: string, amount: number, quantity: number): SplitExpense => ({
+            transactionID,
+            amount,
+            created: '2024-01-01',
+            isManuallyEdited: false,
+            taxValue: TAX_VALUE,
+            customUnit: {name: CONST.CUSTOM_UNITS.NAME_DISTANCE, customUnitRateID: RATE_ID, quantity},
+        });
+
+        const readSplits = async () => {
+            const draftTransaction = await new Promise<OnyxEntry<Transaction>>((resolve) => {
+                const connection = Onyx.connect({
+                    key: `${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${ORIGINAL_TRANSACTION_ID}`,
+                    callback: (value) => {
+                        connection.unsubscribe();
+                        resolve(value);
+                    },
+                });
+            });
+            return draftTransaction?.comment?.splitExpenses ?? [];
+        };
+
+        it.each([
+            ['fully reclaimable', 1, 200],
+            ['half reclaimable', 0.5, 100],
+        ])('scales each split tax by the rate when distributing evenly (%s)', async (_label, taxClaimablePercentage, expectedTaxAmount) => {
+            // Given a $20 distance expense on a 25% tax rate, split into two uneven $5/$15 halves
+            const draft = createMockDraftTransaction([distanceSplit('split1', 500, 5), distanceSplit('split2', 1500, 15)], 2000);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${ORIGINAL_TRANSACTION_ID}`, draft);
+            await waitForBatchedUpdates();
+
+            // When the user makes the splits even, so each one is $10
+            evenlyDistributeSplitExpenseAmounts(draft, distanceTransaction(2000), distancePolicy(taxClaimablePercentage), false, undefined, getCurrencySymbolLocal, getCurrencyDecimalsLocal);
+            await waitForBatchedUpdates();
+
+            // Then each split's tax is 25% of the reclaimable part of its $10, not of the whole $10
+            const splitExpenses = await readSplits();
+            expect(splitExpenses.map((split) => split.taxAmount)).toEqual([expectedTaxAmount, expectedTaxAmount]);
+        });
+
+        it('scales the edited split tax by the rate when its amount is typed in', async () => {
+            // Given a $20 distance expense on a 25% tax rate whose rate is half reclaimable, split in two
+            const draft = createMockDraftTransaction([distanceSplit('split1', 1500, 15), distanceSplit('split2', 500, 5)], 2000);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${ORIGINAL_TRANSACTION_ID}`, draft);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${ORIGINAL_TRANSACTION_ID}`, distanceTransaction(2000));
+            await waitForBatchedUpdates();
+
+            // When the user types $10 into the first split
+            updateSplitExpenseAmountField(draft, 'split1', 1000, distancePolicy(0.5), false, undefined, getCurrencySymbolLocal, getCurrencyDecimalsLocal);
+            await waitForBatchedUpdates();
+
+            // Then its tax is 25% of half the $10, and the untouched split keeps its own tax
+            const splitExpenses = await readSplits();
+            expect(splitExpenses.find((split) => split.transactionID === 'split1')?.taxAmount).toBe(100);
+            expect(splitExpenses.find((split) => split.transactionID === 'split2')?.amount).toBe(500);
+        });
+
+        it('scales each split tax by the rate when splitting over a date range', async () => {
+            // Given a $20 distance expense on a 25% tax rate whose rate is half reclaimable
+            const transaction = distanceTransaction(2000);
+            const draft = createMockDraftTransaction([], 2000);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${ORIGINAL_TRANSACTION_ID}`, draft);
+            await waitForBatchedUpdates();
+
+            // When the user splits it across two days, so each day gets $10
+            resetSplitExpensesByDateRange({
+                transaction,
+                draftTransaction: draft,
+                transactionReport: undefined,
+                startDate: '2024-01-01',
+                endDate: '2024-01-02',
+                policy: distancePolicy(0.5),
+                isSelfDMSplit: false,
+                personalPolicyOutputCurrency: undefined,
+                getCurrencySymbol: getCurrencySymbolLocal,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+            });
+            await waitForBatchedUpdates();
+
+            // Then each day's tax is 25% of half its $10, so the two together match the parent's tax rather than doubling it
+            const splitExpenses = await readSplits();
+            expect(splitExpenses).toHaveLength(2);
+            expect(splitExpenses.map((split) => split.taxAmount)).toEqual([100, 100]);
         });
     });
 });

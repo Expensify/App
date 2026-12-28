@@ -35,7 +35,7 @@ import CHART_GROUP_BY_CONFIG from './chartGroupByConfig';
 import getInProgressBucketLabel from './getInProgressBucketLabel';
 import isPeriodAfterToday, {isEmptyPeriodAfterToday} from './isPeriodAfterToday';
 import applyRunningTotal from './runningTotal';
-import {useSearchQueryContext} from './SearchContext';
+import {useSearchQueryActions} from './SearchContext';
 
 /** What the chart hands to the details drawn below it, so they read the values the chart plotted */
 type SearchChartDetails = SearchChartModel & {
@@ -93,6 +93,9 @@ type SearchChartViewProps = {
     /** Whether line and pie charts with a single point are drawn as a bar */
     shouldShowSinglePointAsBar?: boolean;
 
+    /** Whether a duration chart writes all its values in one unit picked from the longest one: hours under a day, days otherwise. Left out, each value picks its own unit, minutes included. */
+    shouldWriteDurationsInHoursOrDays?: boolean;
+
     /** What the chart is compared against, drawn as a second series */
     comparison?: ChartComparison;
 
@@ -113,6 +116,9 @@ type SearchChartViewProps = {
 
     /** First day the data was recorded, as a yyyy-MM-dd string, so compared buckets before it plot nothing instead of 0 */
     trackedFrom?: string;
+
+    /** Names the period in the value pill of a time-grouped chart's average, like "$61k daily avg". Defaults to false, so the pill reads "$61k avg". */
+    shouldNameAveragePeriod?: boolean;
 
     /** Day the data was counted through, as a yyyy-MM-dd string, which decides where the line ends and which period is in progress. Defaults to the device's today. */
     today?: string;
@@ -137,6 +143,7 @@ function SearchChartView({
     onGroupPress,
     tooltipFooter,
     shouldShowSinglePointAsBar = false,
+    shouldWriteDurationsInHoursOrDays = false,
     comparison,
     shouldShowRunningTotal = false,
     stages,
@@ -144,13 +151,14 @@ function SearchChartView({
     chartContainerStyle,
     dateFilterKey,
     trackedFrom,
+    shouldNameAveragePeriod = false,
     today = format(new Date(), CONST.DATE.FNS_FORMAT_STRING),
 }: SearchChartViewProps) {
     const theme = useTheme();
     const {preferredLocale, translate, dateFnsLocale, numberFormat} = useLocalize();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const {getCurrencySymbol, getCurrencyDecimals, convertToDisplayString} = useCurrencyListActions();
-    const {currentSearchKey} = useSearchQueryContext();
+    const {getCurrentSearchKey} = useSearchQueryActions();
 
     const {getLabel, getShortLabel, getLineChartLabel, getFilterQuery, getDateRange, axisLabelSteps} = CHART_GROUP_BY_CONFIG[groupBy];
 
@@ -166,13 +174,6 @@ function SearchChartView({
         options?.shouldUseCompactNotation
             ? numberFormat(value, {notation: 'compact', maximumFractionDigits: MAX_COUNT_FRACTION_DIGITS}).replace('K', 'k')
             : formatChartCount(value, countDimension, translate, numberFormat);
-    const formatDuration: ChartValueFormatter = (value, options) => DateUtils.formatAverageDuration(value, translate, numberFormat, options?.shouldUseCompactNotation);
-    const valueFormatters: Partial<Record<SearchChartMetric, ChartValueFormatter>> = {
-        [CONST.SEARCH.CHART_METRIC.COUNT]: formatCount,
-        [CONST.SEARCH.CHART_METRIC.DURATION]: formatDuration,
-    };
-    const formatValue = valueFormatters[metric];
-    const yAxisTickStep = Y_AXIS_TICK_STEPS[metric];
 
     // A count says nothing about the money behind it, so a count chart names each group's spend alongside it, in that group's own currency.
     const formatTotal = isCountMetric ? convertToDisplayString : undefined;
@@ -203,6 +204,7 @@ function SearchChartView({
             isLaterPeriod,
             isEmptyLaterPeriod: (item) => emptyLaterKeys.has(item.keyForList),
             trackedFrom,
+            shouldNameAveragePeriod,
             translate,
             dateFnsLocale,
             colorScheme: theme.colorScheme,
@@ -210,6 +212,20 @@ function SearchChartView({
     };
     const {series, rows} = buildSeries();
     const points = rows.map((row) => row.point);
+
+    // The unit is picked from the longest value plotted, the compared period included, so every bar and axis tick reads in the same unit
+    const maxPlottedValue = points.flatMap((point) => Object.values(point.values)).reduce<number>((max, value) => Math.max(max, value ?? 0), 0);
+    const formatDuration: ChartValueFormatter = (value, options) =>
+        shouldWriteDurationsInHoursOrDays
+            ? DateUtils.formatDurationInHoursOrDays(value, maxPlottedValue, translate, numberFormat, options?.shouldUseCompactNotation)
+            : DateUtils.formatAverageDuration(value, translate, numberFormat, options?.shouldUseCompactNotation);
+    const valueFormatters: Partial<Record<SearchChartMetric, ChartValueFormatter>> = {
+        [CONST.SEARCH.CHART_METRIC.COUNT]: formatCount,
+        [CONST.SEARCH.CHART_METRIC.DURATION]: formatDuration,
+    };
+    const formatValue = valueFormatters[metric];
+    const isHoursOrDaysDuration = shouldWriteDurationsInHoursOrDays && metric === CONST.SEARCH.CHART_METRIC.DURATION;
+    const yAxisTickStep = isHoursOrDaysDuration ? DateUtils.getHoursOrDaysTickStep : Y_AXIS_TICK_STEPS[metric];
     const renderedView = view === CONST.SEARCH.VIEW.PIE && shouldShowSinglePointAsBar && points.length === 1 ? CONST.SEARCH.VIEW.BAR : view;
 
     // On narrow layout, a single step spanning the whole axis labels only the first and last points
@@ -236,7 +252,7 @@ function SearchChartView({
         if (!query) {
             return;
         }
-        Navigation.navigate(ROUTES.SEARCH_ROOT.getRoute({query, searchKey: currentSearchKey}));
+        Navigation.navigate(ROUTES.SEARCH_ROOT.getRoute({query, searchKey: getCurrentSearchKey()}));
     };
 
     const onItemPress = shouldDrillDownOnPress ? handleItemPress : undefined;

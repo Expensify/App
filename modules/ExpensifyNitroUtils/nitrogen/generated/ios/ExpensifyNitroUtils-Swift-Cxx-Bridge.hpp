@@ -8,6 +8,8 @@
 #pragma once
 
 // Forward declarations of C++ defined types
+// Forward declaration of `CleanedReceipt` to properly resolve imports.
+namespace margelo::nitro::utils { struct CleanedReceipt; }
 // Forward declaration of `ContactFields` to properly resolve imports.
 namespace margelo::nitro::utils { enum class ContactFields; }
 // Forward declaration of `Contact` to properly resolve imports.
@@ -28,6 +30,8 @@ namespace margelo::nitro::image { class HybridImageSpec; }
 namespace margelo::nitro::utils { class HybridShareActionHandlerSpec; }
 // Forward declaration of `HybridWindowBarsModuleSpec` to properly resolve imports.
 namespace margelo::nitro::utils { class HybridWindowBarsModuleSpec; }
+// Forward declaration of `SavedReceipt` to properly resolve imports.
+namespace margelo::nitro::utils { struct SavedReceipt; }
 // Forward declaration of `SharedFile` to properly resolve imports.
 namespace margelo::nitro::utils { struct SharedFile; }
 // Forward declaration of `StringHolder` to properly resolve imports.
@@ -50,6 +54,7 @@ namespace ExpensifyNitroUtils { class HybridShareActionHandlerSpec_cxx; }
 namespace ExpensifyNitroUtils { class HybridWindowBarsModuleSpec_cxx; }
 
 // Include C++ defined types
+#include "CleanedReceipt.hpp"
 #include "Contact.hpp"
 #include "ContactFields.hpp"
 #include "DetectedDocument.hpp"
@@ -59,6 +64,7 @@ namespace ExpensifyNitroUtils { class HybridWindowBarsModuleSpec_cxx; }
 #include "HybridDocumentDetectorModuleSpec.hpp"
 #include "HybridShareActionHandlerSpec.hpp"
 #include "HybridWindowBarsModuleSpec.hpp"
+#include "SavedReceipt.hpp"
 #include "SharedFile.hpp"
 #include "StringHolder.hpp"
 #include "TopBarRegion.hpp"
@@ -378,6 +384,89 @@ namespace margelo::nitro::utils::bridge::swift {
     return Func_void_std__shared_ptr_margelo__nitro__image__HybridImageSpec__Wrapper(std::move(value));
   }
   
+  // pragma MARK: std::shared_ptr<Promise<CleanedReceipt>>
+  /**
+   * Specialized version of `std::shared_ptr<Promise<CleanedReceipt>>`.
+   */
+  using std__shared_ptr_Promise_CleanedReceipt__ = std::shared_ptr<Promise<CleanedReceipt>>;
+  inline std::shared_ptr<Promise<CleanedReceipt>> create_std__shared_ptr_Promise_CleanedReceipt__() noexcept {
+    return Promise<CleanedReceipt>::create();
+  }
+  inline PromiseHolder<CleanedReceipt> wrap_std__shared_ptr_Promise_CleanedReceipt__(std::shared_ptr<Promise<CleanedReceipt>> promise) noexcept {
+    return PromiseHolder<CleanedReceipt>(std::move(promise));
+  }
+  
+  // pragma MARK: std::function<void(const CleanedReceipt& /* result */)>
+  /**
+   * Specialized version of `std::function<void(const CleanedReceipt&)>`.
+   */
+  using Func_void_CleanedReceipt = std::function<void(const CleanedReceipt& /* result */)>;
+  /**
+   * Wrapper class for a `std::function<void(const CleanedReceipt& / * result * /)>`, this can be used from Swift.
+   */
+  class Func_void_CleanedReceipt_Wrapper final {
+  public:
+    explicit Func_void_CleanedReceipt_Wrapper(std::function<void(const CleanedReceipt& /* result */)>&& func): _function(std::make_unique<std::function<void(const CleanedReceipt& /* result */)>>(std::move(func))) {}
+    inline void call(CleanedReceipt result) const noexcept {
+      _function->operator()(result);
+    }
+  private:
+    std::unique_ptr<std::function<void(const CleanedReceipt& /* result */)>> _function;
+  } SWIFT_NONCOPYABLE;
+  Func_void_CleanedReceipt create_Func_void_CleanedReceipt(void* NON_NULL swiftClosureWrapper) noexcept;
+  inline Func_void_CleanedReceipt_Wrapper wrap_Func_void_CleanedReceipt(Func_void_CleanedReceipt value) noexcept {
+    return Func_void_CleanedReceipt_Wrapper(std::move(value));
+  }
+  
+  // pragma MARK: std::optional<SavedReceipt>
+  /**
+   * Specialized version of `std::optional<SavedReceipt>`.
+   */
+  using std__optional_SavedReceipt_ = std::optional<SavedReceipt>;
+  inline std::optional<SavedReceipt> create_std__optional_SavedReceipt_(const SavedReceipt& value) noexcept {
+    return std::optional<SavedReceipt>(value);
+  }
+  inline bool has_value_std__optional_SavedReceipt_(const std::optional<SavedReceipt>& optional) noexcept {
+    return optional.has_value();
+  }
+  inline SavedReceipt get_std__optional_SavedReceipt_(const std::optional<SavedReceipt>& optional) noexcept {
+    return optional.value();
+  }
+  
+  // pragma MARK: std::shared_ptr<Promise<std::optional<SavedReceipt>>>
+  /**
+   * Specialized version of `std::shared_ptr<Promise<std::optional<SavedReceipt>>>`.
+   */
+  using std__shared_ptr_Promise_std__optional_SavedReceipt___ = std::shared_ptr<Promise<std::optional<SavedReceipt>>>;
+  inline std::shared_ptr<Promise<std::optional<SavedReceipt>>> create_std__shared_ptr_Promise_std__optional_SavedReceipt___() noexcept {
+    return Promise<std::optional<SavedReceipt>>::create();
+  }
+  inline PromiseHolder<std::optional<SavedReceipt>> wrap_std__shared_ptr_Promise_std__optional_SavedReceipt___(std::shared_ptr<Promise<std::optional<SavedReceipt>>> promise) noexcept {
+    return PromiseHolder<std::optional<SavedReceipt>>(std::move(promise));
+  }
+  
+  // pragma MARK: std::function<void(const std::optional<SavedReceipt>& /* result */)>
+  /**
+   * Specialized version of `std::function<void(const std::optional<SavedReceipt>&)>`.
+   */
+  using Func_void_std__optional_SavedReceipt_ = std::function<void(const std::optional<SavedReceipt>& /* result */)>;
+  /**
+   * Wrapper class for a `std::function<void(const std::optional<SavedReceipt>& / * result * /)>`, this can be used from Swift.
+   */
+  class Func_void_std__optional_SavedReceipt__Wrapper final {
+  public:
+    explicit Func_void_std__optional_SavedReceipt__Wrapper(std::function<void(const std::optional<SavedReceipt>& /* result */)>&& func): _function(std::make_unique<std::function<void(const std::optional<SavedReceipt>& /* result */)>>(std::move(func))) {}
+    inline void call(std::optional<SavedReceipt> result) const noexcept {
+      _function->operator()(result);
+    }
+  private:
+    std::unique_ptr<std::function<void(const std::optional<SavedReceipt>& /* result */)>> _function;
+  } SWIFT_NONCOPYABLE;
+  Func_void_std__optional_SavedReceipt_ create_Func_void_std__optional_SavedReceipt_(void* NON_NULL swiftClosureWrapper) noexcept;
+  inline Func_void_std__optional_SavedReceipt__Wrapper wrap_Func_void_std__optional_SavedReceipt_(Func_void_std__optional_SavedReceipt_ value) noexcept {
+    return Func_void_std__optional_SavedReceipt__Wrapper(std::move(value));
+  }
+  
   // pragma MARK: std::shared_ptr<HybridDocumentDetectorModuleSpec>
   /**
    * Specialized version of `std::shared_ptr<HybridDocumentDetectorModuleSpec>`.
@@ -433,6 +522,24 @@ namespace margelo::nitro::utils::bridge::swift {
   }
   inline Result_std__shared_ptr_Promise_std__shared_ptr_margelo__nitro__image__HybridImageSpec____ create_Result_std__shared_ptr_Promise_std__shared_ptr_margelo__nitro__image__HybridImageSpec____(const std::exception_ptr& error) noexcept {
     return Result<std::shared_ptr<Promise<std::shared_ptr<margelo::nitro::image::HybridImageSpec>>>>::withError(error);
+  }
+  
+  // pragma MARK: Result<std::shared_ptr<Promise<CleanedReceipt>>>
+  using Result_std__shared_ptr_Promise_CleanedReceipt___ = Result<std::shared_ptr<Promise<CleanedReceipt>>>;
+  inline Result_std__shared_ptr_Promise_CleanedReceipt___ create_Result_std__shared_ptr_Promise_CleanedReceipt___(const std::shared_ptr<Promise<CleanedReceipt>>& value) noexcept {
+    return Result<std::shared_ptr<Promise<CleanedReceipt>>>::withValue(value);
+  }
+  inline Result_std__shared_ptr_Promise_CleanedReceipt___ create_Result_std__shared_ptr_Promise_CleanedReceipt___(const std::exception_ptr& error) noexcept {
+    return Result<std::shared_ptr<Promise<CleanedReceipt>>>::withError(error);
+  }
+  
+  // pragma MARK: Result<std::shared_ptr<Promise<std::optional<SavedReceipt>>>>
+  using Result_std__shared_ptr_Promise_std__optional_SavedReceipt____ = Result<std::shared_ptr<Promise<std::optional<SavedReceipt>>>>;
+  inline Result_std__shared_ptr_Promise_std__optional_SavedReceipt____ create_Result_std__shared_ptr_Promise_std__optional_SavedReceipt____(const std::shared_ptr<Promise<std::optional<SavedReceipt>>>& value) noexcept {
+    return Result<std::shared_ptr<Promise<std::optional<SavedReceipt>>>>::withValue(value);
+  }
+  inline Result_std__shared_ptr_Promise_std__optional_SavedReceipt____ create_Result_std__shared_ptr_Promise_std__optional_SavedReceipt____(const std::exception_ptr& error) noexcept {
+    return Result<std::shared_ptr<Promise<std::optional<SavedReceipt>>>>::withError(error);
   }
   
   // pragma MARK: std::vector<SharedFile>

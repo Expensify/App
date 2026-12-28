@@ -1,6 +1,6 @@
 import {getLinkColumnIndex, getRowLinkURL, getTextContent, isLinkColumnAnchor} from '@components/HTMLEngineProvider/HTMLRenderers/TableRowLink';
 
-import type {TNode} from 'react-native-render-html';
+import type {TNode} from '@native-html/render';
 
 type FakeNode = {
     tagName?: string;

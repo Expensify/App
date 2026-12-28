@@ -5,12 +5,11 @@ import useSingleExpenseReportView from '@hooks/useSingleExpenseReportView';
 
 let mockStoredView: string | undefined;
 let mockBetaEnabled = false;
-let mockPreferenceStatus = 'loaded';
 let mockBetaEnabledOrUnknown: boolean | undefined = false;
 
 jest.mock('@hooks/useOnyx', () => ({
     __esModule: true,
-    default: () => [mockStoredView, {status: mockPreferenceStatus}],
+    default: () => [mockStoredView],
 }));
 
 jest.mock('@hooks/usePermissions', () => ({
@@ -23,29 +22,10 @@ describe('useSingleExpenseReportView', () => {
         mockStoredView = undefined;
         mockBetaEnabled = false;
         mockBetaEnabledOrUnknown = false;
-        mockPreferenceStatus = 'loaded';
     });
 
-    it.each([undefined, 'expense', 'table'])('waits for the saved preference to hydrate to %s', (storedView) => {
-        // Given beta access is ready before the saved preference
-        mockBetaEnabled = true;
-        mockBetaEnabledOrUnknown = true;
-        mockPreferenceStatus = 'loading';
-        const {result, rerender} = renderHook(useSingleExpenseReportView);
-        expect(result.current.isLoading).toBe(true);
-
-        // When storage finishes loading, including when no preference was saved
-        mockStoredView = storedView;
-        mockPreferenceStatus = 'loaded';
-        rerender({});
-
-        // Then redirects can use the resolved preference instead of a temporary default
-        expect(result.current.isLoading).toBe(false);
-        expect(result.current.shouldUseSingleExpenseTableView).toBe(storedView === 'table');
-    });
-
-    it('waits for beta access even after the preference has loaded', () => {
-        // Given the saved preference is ready but beta access is not
+    it('waits for beta access even when a preference is stored', () => {
+        // Given a stored preference but unknown beta access
         mockStoredView = 'table';
         mockBetaEnabledOrUnknown = undefined;
 

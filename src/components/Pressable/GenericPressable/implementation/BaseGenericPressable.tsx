@@ -16,6 +16,7 @@ import {notifyPressedTrigger, registerPressable} from '@libs/NavigationFocusRetu
 import {recordPress} from '@libs/telemetry/frameDrops/frameDropTimeline';
 
 import CONST from '@src/CONST';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 import type {ViewKeyDownEvent} from '@src/types/utils/ReactNativeCompat';
 import type WithSentryLabel from '@src/types/utils/SentryLabel';
 
@@ -140,7 +141,7 @@ function GenericPressable({
         onLongPress(event);
     };
 
-    const onPressHandler = (event?: GestureResponderEvent | KeyboardEvent) => {
+    const onPressHandler = (event?: PressEvent) => {
         if (isDisabled || !interactive) {
             return;
         }
@@ -163,7 +164,7 @@ function GenericPressable({
         onPressHandler(...args);
     };
 
-    const onKeyboardShortcutPressHandler = (event?: GestureResponderEvent | KeyboardEvent) => {
+    const onKeyboardShortcutPressHandler = (event?: PressEvent) => {
         onPressHandler(event);
     };
 
@@ -213,7 +214,10 @@ function GenericPressable({
 
         if (isRoleLink && !hasHref && event.nativeEvent.key === CONST.KEYBOARD_SHORTCUTS.ENTER.shortcutKey) {
             event.preventDefault();
-            onPressHandler(event.nativeEvent);
+
+            // On web the native event is the DOM keyboard event. React Native's own key events are not DOM events, so those press without one.
+            const keyboardEvent = typeof KeyboardEvent !== 'undefined' && event.nativeEvent instanceof KeyboardEvent ? event.nativeEvent : undefined;
+            onPressHandler(keyboardEvent);
         }
     };
 

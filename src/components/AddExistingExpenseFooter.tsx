@@ -1,3 +1,4 @@
+import {useMentionedAccountIDToNameMap} from '@hooks/useAccountIDToNameMap';
 import useChangeTransactionsReportReports from '@hooks/useChangeTransactionsReportReports';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
@@ -27,6 +28,7 @@ import type {OnyxEntry} from 'react-native-onyx';
 
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import React from 'react';
+import Onyx from 'react-native-onyx';
 
 import Button from './Button';
 import FormHelpMessage from './FormHelpMessage';
@@ -59,20 +61,15 @@ function AddExistingExpenseFooter({selectedIds, report, reportToConfirm, policy,
     const delegateAccountID = useDelegateAccountID();
     const personalPolicy = usePersonalPolicy();
     const [transactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
-    const [policyRecentlyUsedCurrencies] = useOnyx(ONYXKEYS.RECENTLY_USED_CURRENCIES);
-    const [quickAction] = useOnyx(ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE);
     const [chatReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${report?.chatReportID}`);
-    const [policyTagList] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${policy?.id}`);
-    const [chatReportPolicyTagList] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${chatReport?.policyID}`);
     const [selfDMReportID] = useOnyx(ONYXKEYS.SELF_DM_REPORT_ID);
     const [selfDMReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(selfDMReportID)}`);
     const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
-    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     const [chatReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(report?.chatReportID)}`);
-    const [cardList] = useOnyx(ONYXKEYS.CARD_LIST);
     const [policies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
 
     const [transactions] = useTransactionsByID(selectedIds);
+    const accountIDToName = useMentionedAccountIDToNameMap(transactions.map((t) => t.comment?.comment ?? '').join(' '));
     const reports = useChangeTransactionsReportReports(transactions, reportToConfirm?.reportID);
 
     const handleConfirm = () => {
@@ -82,7 +79,15 @@ function AddExistingExpenseFooter({selectedIds, report, reportToConfirm, policy,
         }
 
         Navigation.dismissToSuperWideRHP({
-            afterTransition: () => {
+            afterTransition: async () => {
+                const [policyRecentlyUsedCurrencies, quickAction, policyTagList, chatReportPolicyTagList, rules, cardList] = await Onyx.multiGet([
+                    ONYXKEYS.RECENTLY_USED_CURRENCIES,
+                    ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE,
+                    `${ONYXKEYS.COLLECTION.POLICY_TAGS}${policy?.id}`,
+                    `${ONYXKEYS.COLLECTION.POLICY_TAGS}${chatReport?.policyID}`,
+                    ONYXKEYS.COLLECTION.RULE,
+                    ONYXKEYS.CARD_LIST,
+                ]);
                 if (report && isIOUReport(report)) {
                     convertBulkTrackedExpensesToIOU({
                         isVendorMatchingBetaEnabled,
@@ -104,6 +109,8 @@ function AddExistingExpenseFooter({selectedIds, report, reportToConfirm, policy,
                         formatPhoneNumber,
                         rules,
                         chatReportActions,
+                        accountIDToName,
+                        currentUserPersonalDetails,
                     });
                 } else {
                     changeTransactionsReport({

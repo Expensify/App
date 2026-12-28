@@ -20,6 +20,9 @@ type UseConfirmationDiscardGuardParams = {
 
     /** Whether the expense is being submitted, which leaves the confirmation on purpose */
     isSubmitting: boolean;
+
+    /** Runs when the user picks Cancel and stays on the confirmation */
+    onCancel: () => void;
 };
 
 type UseConfirmationDiscardGuardResult = {
@@ -33,7 +36,13 @@ type UseConfirmationDiscardGuardResult = {
     isDiscardModalVisible: boolean;
 };
 
-function useConfirmationDiscardGuard({shouldConfirmDiscardingChanges, requestType, isAmountSet, isSubmitting}: UseConfirmationDiscardGuardParams): UseConfirmationDiscardGuardResult {
+function useConfirmationDiscardGuard({
+    shouldConfirmDiscardingChanges,
+    requestType,
+    isAmountSet,
+    isSubmitting,
+    onCancel,
+}: UseConfirmationDiscardGuardParams): UseConfirmationDiscardGuardResult {
     const [hasUnsavedAmountInput, setHasUnsavedAmountInput] = useState(false);
     const [prevRequestType, setPrevRequestType] = useState(requestType);
     if (prevRequestType !== requestType) {
@@ -45,6 +54,7 @@ function useConfirmationDiscardGuard({shouldConfirmDiscardingChanges, requestTyp
     const {suppressDiscardPrompt} = useDiscardChangesConfirmation({
         getHasUnsavedChanges: () => shouldConfirmDiscardingChanges && !isSubmitting && (isAmountSet || hasUnsavedAmountInput),
         onVisibilityChange: setIsDiscardModalVisible,
+        onCancel,
     });
 
     return {setHasUnsavedAmountInput, suppressDiscardPrompt, isDiscardModalVisible};

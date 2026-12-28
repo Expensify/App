@@ -41,6 +41,7 @@ import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import React, {useState} from 'react';
+import Onyx from 'react-native-onyx';
 
 import type {WithReportOrNotFoundProps} from './inbox/report/withReportOrNotFound';
 
@@ -60,7 +61,6 @@ function ReportReassignApproverPage({report, policy, isLoadingReportData}: Repor
     const reportTransactions = useReportTransactions(report?.reportID);
     const [transactionViolations] = useReportTransactionViolations(reportTransactions);
     const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
-    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     const hasViolations = hasViolationsReportUtils(report?.reportID, transactionViolations, currentUserDetails.accountID, currentUserDetails.login ?? '', undefined, reportTransactions);
     const {areStrictPolicyRulesEnabled} = useStrictPolicyRules();
     const canMemberReassignApprover = canReassignAsApprover({
@@ -133,7 +133,8 @@ function ReportReassignApproverPage({report, policy, isLoadingReportData}: Repor
         if (shouldShowNotFoundView || !selectedMemberEmail || !newApproverAccountID) {
             return;
         }
-        startWithLoading(() => {
+        startWithLoading(async () => {
+            const rules = await Onyx.get(ONYXKEYS.COLLECTION.RULE);
             addReportApprover({
                 report,
                 newApproverEmail: selectedMemberEmail,

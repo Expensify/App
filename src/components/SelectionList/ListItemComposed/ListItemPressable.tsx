@@ -1,7 +1,7 @@
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import PressableWithFeedback from '@components/Pressable/PressableWithFeedback';
 import type {ListItem, ListItemPressableProps} from '@components/SelectionList/ListItem/types';
-import {ListItemContext, ListItemHoverContext} from '@components/SelectionList/ListItemContext';
+import {ListItemContext, ListItemHoverContext, useListItemOptionRole} from '@components/SelectionList/ListItemContext';
 import getListItemAccessibilityProps from '@components/SelectionList/utils/getListItemAccessibilityProps';
 import isListItemSelected from '@components/SelectionList/utils/isListItemSelected';
 import isRoleHandlingOwnEnter from '@components/SelectionList/utils/isRoleHandlingOwnEnter';
@@ -14,6 +14,7 @@ import useSyncFocus from '@hooks/useSyncFocus';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {isTextFieldElement} from '@libs/FormElementUtils';
 import {COPYABLE_ROW_DATA_SET} from '@libs/SelectionScraper';
 
 import variables from '@styles/variables';
@@ -53,6 +54,7 @@ function ListItemPressable<TItem extends ListItem>({
     shouldAllowTextSelection = false,
     accessible,
     accessibilityLabel,
+    accessibilityDescribedBy,
     accessibilityRole = CONST.ROLE.BUTTON,
     shouldUseOptionRole,
     isSelected,
@@ -65,6 +67,7 @@ function ListItemPressable<TItem extends ListItem>({
         hovered,
         bind: {onMouseEnter, onMouseLeave},
     } = useHover();
+    const shouldListUseOptionRole = useListItemOptionRole();
     const {isMouseDownOnInput} = useMouseState();
     const {setMouseUp} = useMouseActions();
     const pressableRef = useRef<ComponentRef<typeof View>>(null);
@@ -86,7 +89,9 @@ function ListItemPressable<TItem extends ListItem>({
             event.nativeEvent.shiftKey ||
             event.nativeEvent.metaKey ||
             event.nativeEvent.ctrlKey ||
-            item.isInteractive === false
+            item.isInteractive === false ||
+            // Enter from a text field inside the row can bubble up here, and it belongs to the field (submit or newline)
+            isTextFieldElement(event.target)
         ) {
             return;
         }
@@ -111,7 +116,7 @@ function ListItemPressable<TItem extends ListItem>({
         item,
         isFocused,
         canSelectMultiple,
-        shouldUseOptionRole,
+        shouldUseOptionRole: shouldUseOptionRole ?? shouldListUseOptionRole,
         isSelected: isRowSelected,
     });
 
@@ -190,6 +195,7 @@ function ListItemPressable<TItem extends ListItem>({
                 role={role}
                 tabIndex={tabIndex}
                 {...accessibleAndAccessibilityLabel}
+                aria-describedby={accessibilityDescribedBy}
                 accessibilityState={accessibilityState}
                 aria-current={ariaCurrent}
                 onMouseLeave={clearHoverAndMouseDownState}

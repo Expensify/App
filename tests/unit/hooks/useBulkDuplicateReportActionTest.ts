@@ -9,11 +9,12 @@ import {bulkDuplicateReports} from '@libs/actions/IOU/Duplicate';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Policy, Report, Rule} from '@src/types/onyx';
+import type {Policy, Report, Rule, Transaction} from '@src/types/onyx';
 
 import Onyx from 'react-native-onyx';
 
 import createMock from '../../utils/createMock';
+import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
 
 jest.mock('@libs/actions/IOU/Duplicate', () => ({
     bulkDuplicateReports: jest.fn(() => Promise.resolve()),
@@ -283,6 +284,28 @@ describe('useBulkDuplicateReportAction', () => {
         );
     });
 
+    it('passes the draft saved at the optimistic transaction ID to bulkDuplicateReports', async () => {
+        // Given a selected report and a draft saved at the optimistic transaction ID
+        mockDefaultExpensePolicy = createMock<Policy>({id: 'policy1', type: CONST.POLICY.TYPE.TEAM, name: 'Test WS'});
+        const optimisticTransactionDraft = createMock<Transaction>({transactionID: CONST.IOU.OPTIMISTIC_TRANSACTION_ID, amount: 200, currency: 'USD'});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_TRANSACTION_ID}`, optimisticTransactionDraft);
+        const selectedReports = [makeSelectedReport({reportID: 'rpt1', policyID: 'policy1'})];
+        const {result} = renderHook(() => useBulkDuplicateReportAction({selectedReports, allReports: {}, allTransactions: {}, searchData: undefined}));
+        await waitFor(() => {
+            expect(result.current).toBeInstanceOf(Function);
+        });
+
+        // When the user duplicates the selected report
+        await act(async () => {
+            await result.current();
+        });
+
+        // Then bulkDuplicateReports gets that draft
+        expect(bulkDuplicateReports).toHaveBeenCalledWith(
+            expect.objectContaining({optimisticTransactionDraft: expect.objectContaining({transactionID: CONST.IOU.OPTIMISTIC_TRANSACTION_ID, amount: 200})}),
+        );
+    });
+
     it('should pass Onyx policy data (policies, categories, tags)', async () => {
         const policyID = 'policy1';
         mockDefaultExpensePolicy = createMock<Policy>({id: policyID, type: CONST.POLICY.TYPE.TEAM, name: 'Test WS'});
@@ -423,5 +446,31 @@ describe('useBulkDuplicateReportAction', () => {
         });
 
         expect(bulkDuplicateReports).toHaveBeenCalledWith(expect.objectContaining({allReports: {}}));
+    });
+
+    it('should pass a getActiveSessionAccountID that resolves to the account of the current session', async () => {
+        // Given a selected report and a session that later switches to another account
+        const policyID = 'policy1';
+        mockDefaultExpensePolicy = createMock<Policy>({id: policyID, type: CONST.POLICY.TYPE.TEAM, name: 'Test WS'});
+        const selectedReports = [makeSelectedReport({reportID: 'rpt1', policyID})];
+
+        const {result} = renderHook(() => useBulkDuplicateReportAction({selectedReports, allReports: {}, allTransactions: {}, searchData: undefined}));
+
+        await waitFor(() => {
+            expect(result.current).toBeInstanceOf(Function);
+        });
+
+        // When the duplicate action runs
+        await act(async () => {
+            await result.current();
+        });
+
+        // Then the getter resolves to the session account at the time it is called
+        const {getActiveSessionAccountID} = jest.mocked(bulkDuplicateReports).mock.calls.at(0)?.[0] ?? {};
+        await expect(getActiveSessionAccountID?.()).resolves.toBe(CURRENT_USER_ACCOUNT_ID);
+
+        await Onyx.merge(ONYXKEYS.SESSION, {accountID: CURRENT_USER_ACCOUNT_ID + 1});
+        await waitForBatchedUpdates();
+        await expect(getActiveSessionAccountID?.()).resolves.toBe(CURRENT_USER_ACCOUNT_ID + 1);
     });
 });

@@ -134,10 +134,12 @@ describe('actions/App', () => {
         await waitForBatchedUpdates();
 
         // The lastFullReconnectTime should be updated
-        expect(await getOnyxValue(ONYXKEYS.LAST_FULL_RECONNECT_TIME)).toBeTruthy();
+        const lastFullReconnectTime = await getOnyxValue(ONYXKEYS.LAST_FULL_RECONNECT_TIME);
+        expect(lastFullReconnectTime).toBeTruthy();
 
-        // And when a new server cutoff is received
-        const serverReconnectCutoff = DateUtils.getDBTime();
+        // And when a new server cutoff is received. It is set after the recorded time, not read from the clock,
+        // because the clock can still be in the same millisecond and an equal cutoff does not trigger a reconnect.
+        const serverReconnectCutoff = DateUtils.addMillisecondsFromDateTime(lastFullReconnectTime ?? '', 1);
         Onyx.set(ONYXKEYS.NVP_RECONNECT_APP_IF_FULL_RECONNECT_BEFORE, serverReconnectCutoff);
         await waitForBatchedUpdates();
 
@@ -313,6 +315,43 @@ describe('actions/App', () => {
         // Then the old caller does not run, so it cannot open a Concierge chat with the previous account's ID
         expect(isServerDataReady).toBe(false);
         await expect(onServerDataReady()).resolves.toBeUndefined();
+    });
+
+    test('marks app data as received once OpenApp succeeds', async () => {
+        // Given this page load has not received app data yet
+        expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_HAS_FRESH_APP_DATA)).toBeFalsy();
+
+        // When OpenApp succeeds
+        App.openApp();
+        await waitForBatchedUpdates();
+
+        // Then the onboarding router and guard can trust the server-owned data
+        expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_HAS_FRESH_APP_DATA)).toBe(true);
+    });
+
+    test('marks app data as received when OpenApp is skipped for imported state', async () => {
+        // Given the app runs on an imported Onyx state, so OpenApp is never sent
+        await Onyx.merge(ONYXKEYS.IS_USING_IMPORTED_STATE, true);
+        await waitForBatchedUpdates();
+
+        // When the app opens
+        App.openApp();
+        await waitForBatchedUpdates();
+
+        // Then the imported data counts as loaded, so onboarding can still open from it
+        expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_HAS_FRESH_APP_DATA)).toBe(true);
+    });
+
+    test('does not mark app data as received after GetMissingOnyxMessages', async () => {
+        // Given this page load is still waiting for its OpenApp or ReconnectApp
+        expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_HAS_FRESH_APP_DATA)).toBeFalsy();
+
+        // When a partial sync for missed updates finishes first
+        await App.getMissingOnyxUpdates(1, 2);
+        await waitForBatchedUpdates();
+
+        // Then the flag stays false, because a partial sync does not refresh the cached onboarding status
+        expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_HAS_FRESH_APP_DATA)).toBeFalsy();
     });
 
     describe('RAM_ONLY_HAS_FRESH_APP_DATA', () => {

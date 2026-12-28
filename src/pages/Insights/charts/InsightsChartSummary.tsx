@@ -113,7 +113,7 @@ function InsightsChartSummary({summary, stages, currency, shouldShowChange}: Ins
 
     const isIncrease = difference > 0;
     return (
-        <View style={[cardPaddingHorizontal, styles.mb3]}>
+        <View style={[cardPaddingHorizontal, styles.mb3, styles.gap1]}>
             <View style={shouldUseNarrowLayout ? [styles.flexColumn, styles.alignItemsStart, styles.gap1] : [styles.flexRow, styles.flexWrap, styles.alignItemsCenter, styles.gap2]}>
                 <Text variant="h1">{headline}</Text>
                 {!!change && (
@@ -157,7 +157,7 @@ function InsightsChartSummarySkeleton() {
     const styles = useThemeStyles();
     const {cardPaddingHorizontal} = useLayoutSpacing();
     return (
-        <View style={[cardPaddingHorizontal, styles.mb3]}>
+        <View style={[cardPaddingHorizontal, styles.mb3, styles.gap1]}>
             <SkeletonTextLine
                 lineHeight={lineHeightScale.h1}
                 barWidth={SKELETON_HEADLINE_WIDTH}

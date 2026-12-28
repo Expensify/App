@@ -585,16 +585,37 @@ describe('getBestMatchingPath', () => {
         expect(getMatchingNewRoute('/workspaces/p123/expensify-card/card-details/456/edit/limit')).toBe('/workspaces/p123/expensify-card/card-details/456/edit/limit');
     });
 
-    it('redirects legacy per diem destination step to the new start-based dynamic route (#83850)', () => {
-        expect(getMatchingNewRoute('/create/submit/destination/123/456')).toBe('/create/submit/start/123/456/per-diem-destination');
+    it('redirects legacy per diem destination step to the per diem tab, where the destination is now a field of the form', () => {
+        // Given the legacy URL of the destination step, which the per diem flow no longer opens on its own
+        // When it is matched against the old routes
+        // Then it lands on the per diem tab of the create page, which holds the destination field
+        expect(getMatchingNewRoute('/create/submit/destination/123/456')).toBe('/create/submit/start/123/456/per-diem');
+    });
+
+    it.each([
+        ['per-diem-destination', 'per-diem'],
+        ['per-diem-time', 'per-diem'],
+        ['per-diem-time/per-diem-subrate/0', 'per-diem'],
+        ['per-diem-destination/per-diem-time', 'per-diem'],
+        ['per-diem-destination/per-diem-time/per-diem-subrate/1', 'per-diem'],
+        ['per-diem/per-diem-time/per-diem-subrate/2', 'per-diem'],
+        ['789/per-diem/per-diem-time/per-diem-subrate/3?backTo=home', '789/per-diem?backTo=home'],
+    ])('redirects the removed per diem path %s to %s', (oldPath, newPath) => {
+        // Given a URL for a retired creation step under the start route
+        const startPath = '/create/submit/start/123/456';
+
+        // When the URL is opened after the steps moved into the form
+        const redirectedPath = getMatchingNewRoute(`${startPath}/${oldPath}`);
+
+        // Then it opens the per diem tab with any return parameters intact
+        expect(redirectedPath).toBe(`${startPath}/${newPath}`);
     });
 
     it('redirects legacy per diem destination edit step to the new confirmation-based dynamic route (#83850)', () => {
         expect(getMatchingNewRoute('/create/submit/destination/123/456/edit')).toBe('/create/submit/confirmation/123/456/per-diem-destination-edit');
     });
 
-    it('does not redirect the already-migrated per diem destination dynamic routes (#83850)', () => {
-        expect(getMatchingNewRoute('/create/submit/start/123/456/per-diem-destination')).toBe(undefined);
+    it('does not redirect the already-migrated per diem destination edit dynamic route (#83850)', () => {
         expect(getMatchingNewRoute('/create/submit/confirmation/123/456/per-diem-destination-edit')).toBe(undefined);
     });
 
@@ -624,33 +645,40 @@ describe('getBestMatchingPath', () => {
         expect(getMatchingNewRoute('/r/456/category/add-category?action=create&iouType=expense&transactionID=123&reportID=456')).toBe(undefined);
     });
 
-    it('redirects legacy per diem time step to the new destination-based dynamic route (#83850)', () => {
-        expect(getMatchingNewRoute('/create/submit/time/123/456')).toBe('/create/submit/destination/123/456/per-diem-time');
+    it('redirects legacy per diem time step to the per diem tab, where the time is now a field of the form', () => {
+        // Given the legacy URL of the time step, which the per diem flow no longer opens on its own
+        // When it is matched against the old routes
+        // Then it lands on the per diem tab of the create page, which holds the time field
+        expect(getMatchingNewRoute('/create/submit/time/123/456')).toBe('/create/submit/start/123/456/per-diem');
     });
 
     it('redirects legacy per diem time edit step to the new confirmation-based dynamic route (#83850)', () => {
         expect(getMatchingNewRoute('/create/submit/time/123/456/edit')).toBe('/create/submit/confirmation/123/456/per-diem-time-edit');
     });
 
-    it('does not redirect the already-migrated per diem time dynamic routes (#83850)', () => {
-        expect(getMatchingNewRoute('/create/submit/start/123/456/per-diem-destination/per-diem-time')).toBe(undefined);
+    it('does not redirect the already-migrated per diem time edit dynamic route (#83850)', () => {
         expect(getMatchingNewRoute('/create/submit/confirmation/123/456/per-diem-time-edit')).toBe(undefined);
     });
 
-    it('redirects legacy per diem subrate step to the new time-based dynamic route keeping the pageIndex (#83850)', () => {
-        expect(getMatchingNewRoute('/create/submit/subrate/123/456/0')).toBe('/create/submit/start/123/456/per-diem-time/per-diem-subrate/0');
+    it('redirects legacy per diem subrate step to the per diem tab, where the subrates are now fields of the form', () => {
+        // Given the legacy URL of the subrate step, which the per diem flow no longer opens on its own
+        // When it is matched against the old routes
+        // Then it lands on the per diem tab of the create page, which holds the subrate fields
+        expect(getMatchingNewRoute('/create/submit/subrate/123/456/0')).toBe('/create/submit/start/123/456/per-diem');
     });
 
-    it('redirects legacy per diem subrate step with a backToReport segment (#83850)', () => {
-        expect(getMatchingNewRoute('/create/submit/subrate/123/456/789/2')).toBe('/create/submit/start/123/456/789/per-diem-time/per-diem-subrate/2');
+    it('redirects legacy per diem subrate step with a backToReport segment to the per diem tab', () => {
+        // Given the legacy subrate URL carrying a backToReport segment
+        // When it is matched against the old routes
+        // Then the backToReport segment is kept on the per diem tab route
+        expect(getMatchingNewRoute('/create/submit/subrate/123/456/789/2')).toBe('/create/submit/start/123/456/789/per-diem');
     });
 
     it('redirects legacy per diem subrate edit step to the new confirmation-based dynamic route (#83850)', () => {
         expect(getMatchingNewRoute('/create/submit/subrate/123/456/edit/2')).toBe('/create/submit/confirmation/123/456/per-diem-subrate-edit/2');
     });
 
-    it('does not redirect the already-migrated per diem subrate dynamic routes (#83850)', () => {
-        expect(getMatchingNewRoute('/create/submit/start/123/456/per-diem-time/per-diem-subrate/0')).toBe(undefined);
+    it('does not redirect the already-migrated per diem subrate edit dynamic route (#83850)', () => {
         expect(getMatchingNewRoute('/create/submit/confirmation/123/456/per-diem-subrate-edit/2')).toBe(undefined);
     });
 
@@ -850,5 +878,57 @@ describe('getBestMatchingPath', () => {
             '/workspaces/ABC/accounting/xero/export/xero-travel-billing/xero-travel-billing-payable-account',
             '/workspaces/ABC/accounting/campfire/advanced/travel-billing-payable-account?backTo=/home',
         ]);
+    });
+
+    describe('repeated calls', () => {
+        it('returns the same redirect when the same path is matched twice in a row', () => {
+            // Given a legacy workspace members path, resolved once
+            const path = '/settings/workspaces/ABC/members';
+            const firstRedirect = getMatchingNewRoute(path);
+
+            // When the same path is resolved again
+            const secondRedirect = getMatchingNewRoute(path);
+
+            // Then both calls redirect to the workspace members page
+            expect(firstRedirect).toBe('/workspaces/ABC/members');
+            expect(secondRedirect).toBe(firstRedirect);
+        });
+
+        it('still picks the longest matching pattern after a shorter pattern matched on the previous call', () => {
+            // Given a sub-page of the removed tags Settings page, resolved first
+            const shorterMatch = getMatchingNewRoute('/workspaces/p123/tags/tags-settings/workspace-edit-tags/10');
+
+            // When a tag edit link under the same Settings page is resolved next
+            const longerMatch = getMatchingNewRoute('/workspaces/p123/tags/tags-settings/edit/10');
+
+            // Then the first goes to the tags list and the second still goes to the tag edit page
+            expect(shorterMatch).toBe('/workspaces/p123/tags');
+            expect(longerMatch).toBe('/workspaces/p123/tags/workspace-edit-tags/10');
+        });
+
+        it('keeps the query string on every call', () => {
+            // Given a legacy path that carries a query string
+            const path = '/settings/p123/tags/settings?backTo=/home';
+
+            // When it is resolved twice
+            const redirects = [getMatchingNewRoute(path), getMatchingNewRoute(path)];
+
+            // Then the query is appended to the redirect both times
+            expect(redirects).toEqual(['/settings/p123/tags?backTo=/home', '/settings/p123/tags?backTo=/home']);
+        });
+
+        it('returns undefined for a path with no matching pattern, before and after a path that matches', () => {
+            // Given a path that matches no legacy pattern
+            const unmatchedPath = '/unrelated/path';
+
+            // When it is resolved before and after a path that does match
+            const before = getMatchingNewRoute(unmatchedPath);
+            getMatchingNewRoute('/settings/workspaces/ABC/members');
+            const after = getMatchingNewRoute(unmatchedPath);
+
+            // Then it has no redirect both times
+            expect(before).toBeUndefined();
+            expect(after).toBeUndefined();
+        });
     });
 });

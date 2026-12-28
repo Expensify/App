@@ -50,6 +50,7 @@ import {View} from 'react-native';
 import type {TransactionGroupListExpandedProps, TransactionListItemType} from './types';
 
 import ExpandedTransactionItemRow from './ExpandedTransactionItemRow';
+import getGroupShowMoreState from './getGroupShowMoreState';
 
 /**
  * Non-generic implementation so OXC's React Compiler can memoize the component.
@@ -130,11 +131,14 @@ function TransactionGroupListExpandedImpl({
     const getTransactionPolicyID = (transaction: TransactionListItemType) =>
         [transaction.report?.policyID, transaction.policy?.id].find(Boolean) ?? (transaction.reportID === CONST.REPORT.UNREPORTED_REPORT_ID ? policyForMovingExpensesID : undefined);
 
-    // Currently only the transaction report groups have transactions where the empty view makes sense
-    const shouldDisplayShowMoreButton = isExpenseReportType ? transactions.length > transactionsVisibleLimit : !!transactionsSnapshotMetadata?.hasMoreResults && !isOffline;
-    const currentOffset = transactionsSnapshotMetadata?.offset ?? 0;
-    const shouldShowLoadingOnSearch = !!(!transactions?.length && transactionsSnapshotMetadata?.isLoading) || currentOffset > 0;
-    const shouldDisplayLoadingIndicator = !isExpenseReportType && !!transactionsSnapshotMetadata?.isLoading && shouldShowLoadingOnSearch;
+    const {shouldDisplayShowMoreButton, shouldDisplayLoadingIndicator} = getGroupShowMoreState({
+        ...(isExpenseReportType ? {isExpenseReportType, transactionsVisibleLimit} : {isExpenseReportType}),
+        transactionsCount: transactions.length,
+        hasMoreResults: transactionsSnapshotMetadata?.hasMoreResults,
+        isLoading: transactionsSnapshotMetadata?.isLoading,
+        offset: transactionsSnapshotMetadata?.offset,
+        isOffline: !!isOffline,
+    });
     const {markMouseDownOnCopyableText, markTouchStartOnCopyableText, shouldSuppressCopyableTextRowLongPress, shouldSuppressCopyableTextRowPress} = useCopyableTextRowPress();
     const {isLargeScreenWidth} = useResponsiveLayout();
     const StyleUtils = useStyleUtils();
@@ -292,7 +296,15 @@ function TransactionGroupListExpandedImpl({
         <View style={[styles.flexColumn, styles.flex1]}>
             {isLargeScreenWidth && !hideSearchTableHeader && !(isEmpty && shouldDisplayLoadingIndicator) && (
                 <>
-                    <View style={[styles.searchListHeaderContainerStyle, styles.groupSearchListTableContainerStyle, styles.bgTransparent, styles.pl8, styles.borderNone]}>
+                    <View
+                        style={[
+                            styles.searchListHeaderContainerStyle,
+                            styles.groupSearchListTableContainerStyle,
+                            styles.bgTransparent,
+                            styles.groupSearchListTableHeaderInset,
+                            styles.borderNone,
+                        ]}
+                    >
                         <SearchTableHeader
                             canSelectMultiple
                             type={CONST.SEARCH.DATA_TYPES.EXPENSE}
@@ -367,6 +379,7 @@ function TransactionGroupListExpandedImpl({
                                     isDisabled={isTransactionPendingDelete(transaction)}
                                     dateColumnSize={dateColumnSize}
                                     submittedColumnSize={submittedColumnSize}
+                                    shouldUseFullHeightEditableCellHoverTarget={isLargeScreenWidth}
                                     approvedColumnSize={approvedColumnSize}
                                     paidColumnSize={paidColumnSize}
                                     postedColumnSize={postedColumnSize}
@@ -380,7 +393,7 @@ function TransactionGroupListExpandedImpl({
                                     onCheckboxPress={(_transactionID, shiftKey) => onSelectionButtonPress?.(transaction as ListItem, undefined, shiftKey)}
                                     columns={currentColumns}
                                     onButtonPress={(event) => handleButtonPress(transaction, event)}
-                                    style={[styles.noBorderRadius, isLargeScreenWidth ? [styles.p3, styles.pv2, styles.tableRowHeight] : styles.p4, styles.flex1]}
+                                    style={[styles.noBorderRadius, isLargeScreenWidth ? styles.ph3 : styles.p4, styles.flex1]}
                                     isReportItemChild
                                     isInSingleTransactionReport={isInSingleTransactionReport}
                                     shouldShowBottomBorder={shouldShowBottomBorder}
@@ -396,7 +409,7 @@ function TransactionGroupListExpandedImpl({
                     </OfflineWithFeedback>
                 );
             })}
-            {shouldDisplayShowMoreButton && !shouldDisplayLoadingIndicator && (
+            {shouldDisplayShowMoreButton && (
                 <View style={[styles.w100, styles.flexRow, isLargeScreenWidth && styles.pl10]}>
                     <LinkButton
                         sentryLabel={CONST.SENTRY_LABEL.SEARCH.GROUP_SHOW_MORE_BUTTON}

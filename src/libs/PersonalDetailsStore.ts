@@ -9,6 +9,19 @@ let loginToPersonalDetails: Record<string, PersonalDetails> = {};
 let accountIDToName: Record<string, string> = {};
 let allLogins: string[] = [];
 
+// Cleanup callers must wait for the initial read before treating an absent record as already removed.
+let resolvePersonalDetailsHydration!: () => void;
+const personalDetailsHydrationPromise = new Promise<void>((resolve) => {
+    resolvePersonalDetailsHydration = resolve;
+});
+
+const personalDetailsListeners = new Set<() => void>();
+
+// A login can also belong to a closed account or an optimistic placeholder, and the live account must win over both.
+function shouldReplaceLoginMatch(existing: PersonalDetails | undefined): boolean {
+    return !existing || !!existing.isClosed || !!existing.isOptimisticPersonalDetail;
+}
+
 function buildLoginMapping(personalDetailsList: PersonalDetailsList): Record<string, PersonalDetails> {
     const mapping: Record<string, PersonalDetails> = {};
     for (const personalDetail of Object.values(personalDetailsList)) {
@@ -16,8 +29,7 @@ function buildLoginMapping(personalDetailsList: PersonalDetailsList): Record<str
             continue;
         }
         const login = personalDetail.login.toLowerCase();
-        const existing = mapping[login];
-        if (!existing || existing.isClosed || existing.isOptimisticPersonalDetail) {
+        if (shouldReplaceLoginMatch(mapping[login])) {
             mapping[login] = personalDetail;
         }
     }
@@ -37,6 +49,10 @@ Onyx.connectWithoutView({
             }
         }
         allLogins = Object.values(allPersonalDetails).map((personalDetail) => personalDetail?.login ?? '');
+        resolvePersonalDetailsHydration();
+        for (const listener of personalDetailsListeners) {
+            listener();
+        }
     },
 });
 
@@ -65,4 +81,22 @@ function getAllPersonalDetailLogins(): string[] {
     return allLogins;
 }
 
-export {getAllPersonalDetails, getPersonalDetail, getPersonalDetailByLogin, getAccountIDToNameMap, getAllPersonalDetailLogins};
+// For non-React code that must act once a personal detail arrives, since it cannot add its own connection. Returns the
+// unsubscribe function.
+function subscribeToPersonalDetails(listener: () => void): () => void {
+    personalDetailsListeners.add(listener);
+    return () => {
+        personalDetailsListeners.delete(listener);
+    };
+}
+
+export {
+    getAllPersonalDetails,
+    getPersonalDetail,
+    getPersonalDetailByLogin,
+    getAccountIDToNameMap,
+    getAllPersonalDetailLogins,
+    personalDetailsHydrationPromise,
+    shouldReplaceLoginMatch,
+    subscribeToPersonalDetails,
+};

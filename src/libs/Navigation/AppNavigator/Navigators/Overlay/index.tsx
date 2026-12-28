@@ -1,10 +1,10 @@
 import React from 'react';
 
-import type {BaseOverlayProps} from './BaseOverlay';
+import type OverlayProps from './types';
 
 import BaseOverlay from './BaseOverlay';
 
-function Overlay({...rest}: Omit<BaseOverlayProps, 'shouldUseNativeStyles'>) {
+function Overlay({...rest}: OverlayProps) {
     return <BaseOverlay {...rest} />;
 }
 

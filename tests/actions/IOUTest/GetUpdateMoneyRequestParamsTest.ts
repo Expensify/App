@@ -483,7 +483,7 @@ describe('getUpdateMoneyRequestParams — receipt page count', () => {
             created: '2024-01-01',
             merchant: '10.00 mi @ $1.00 / mi',
             iouRequestType,
-            comment: {...(waypoints ? {waypoints} : {})},
+            comment: waypoints ? {waypoints} : {},
             receipt: {source: 'https://example.com/receipt.pdf', filename: 'receipt.pdf', pageCount: 3},
         } as Transaction;
     }

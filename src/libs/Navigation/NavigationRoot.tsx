@@ -11,8 +11,8 @@ import FS from '@libs/Fullstory';
 import {buildPageViewedEvent, trackFullstoryEvent} from '@libs/Fullstory/utils';
 import Log from '@libs/Log';
 import {setupNavigationFocusReturn, teardownNavigationFocusReturn} from '@libs/NavigationFocusReturn';
+import {getRouteFromLink} from '@libs/ReportUtils';
 import {sanitizeUrlForLogging} from '@libs/sanitizeLogParams';
-import shouldOpenLastVisitedPath from '@libs/shouldOpenLastVisitedPath';
 import {getPathFromURL} from '@libs/Url';
 
 import {updateLastVisitedPath} from '@userActions/App';
@@ -25,7 +25,6 @@ import {navigationIntegration} from '@src/libs/telemetry/integrations';
 import useStartSpansOnRender from '@src/libs/telemetry/useStartSpansOnRender';
 import NAVIGATORS from '@src/NAVIGATORS';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Route} from '@src/ROUTES';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 
 import type {NavigationState} from '@react-navigation/native';
@@ -43,7 +42,7 @@ import getActiveTabName from './helpers/getActiveTabName';
 import getAdaptedStateFromPath from './helpers/getAdaptedStateFromPath';
 import getPathFromState from './helpers/getPathFromState';
 import getStateToResetAfterLogout from './helpers/getStateToResetAfterLogout';
-import isJoinWorkspaceTaskPath, {isOnboardingPath} from './helpers/isJoinWorkspaceTaskPath';
+import isJoinWorkspaceTaskPath, {isGuidedOnboardingPath, isOnboardingPath} from './helpers/isJoinWorkspaceTaskPath';
 import {isSplitNavigatorName} from './helpers/isNavigatorName';
 import {saveSettingsTabPathToSessionStorage, saveWorkspacesTabPathToSessionStorage} from './helpers/lastVisitedTabPathUtils';
 import {linkingConfig} from './linkingConfig';
@@ -54,7 +53,7 @@ type NavigationRootProps = {
     authenticated: boolean;
 
     /** Stores path of last visited page */
-    lastVisitedPath: Route;
+    lastVisitedPath: string | undefined;
 
     initialUrl: string | null;
 
@@ -125,6 +124,11 @@ function parseAndLogRoute(state: NavigationState, authenticated: boolean) {
     trackFullstoryPageView(state);
 }
 
+/** Guided setup screens that useOnboardingFlowRouter reopens on its own. Test Drive and the join-workspace task screens are not among them. */
+function isGuidedSetupPath(path: string) {
+    return isOnboardingPath(path) && !isJoinWorkspaceTaskPath(path) && !path.replace(/^\//, '').startsWith(ROUTES.TEST_DRIVE_DEMO_ROOT);
+}
+
 let lastNewDotScreenName: string | undefined;
 
 function setNewDotScreenContext() {
@@ -164,13 +168,21 @@ function NavigationRoot({authenticated, lastVisitedPath, initialUrl, onReady}: N
 
     const [initialState] = useState(() => {
         const path = initialUrl ? getPathFromURL(initialUrl) : null;
-        const shouldRedirectCompletedUser = !!path && isOnboardingPath(path) && !isJoinWorkspaceTaskPath(path);
-        // An initial state skips OnboardingGuard, so copilot and supportal sessions are kept out of onboarding here too
-        if ((isOnboardingCompleted || shouldSuppressPromotionalUI) && shouldRedirectCompletedUser) {
+        const isOnboardingURL = !!path && isOnboardingPath(path) && !isJoinWorkspaceTaskPath(path);
+        // An initial state skips OnboardingGuard, so copilot and supportal sessions are kept out of onboarding here too.
+        // A signed-in user's cached onboarding NVP can be stale, so useOnboardingFlowRouter opens guided setup once fresh app data confirms it.
+        if (((isOnboardingCompleted || shouldSuppressPromotionalUI) && isOnboardingURL) || (authenticated && !!path && isGuidedSetupPath(path))) {
             return getAdaptedStateFromPath(ROUTES.HOME);
         }
 
-        if (path?.includes(DYNAMIC_ROUTES.MIGRATED_USER_WELCOME.path) && shouldOpenLastVisitedPath(lastVisitedPath) && isOnboardingCompleted && authenticated) {
+        // React Navigation would open onboarding straight from the URL, before the server says whether the user still needs it.
+        // useOnboardingFlowRouter resumes the saved step from Home if they do.
+        // getRouteFromLink is used because the path of a native link (new-expensify://onboarding/purpose) loses its first segment.
+        if (authenticated && initialUrl && isGuidedOnboardingPath(getRouteFromLink(initialUrl))) {
+            return getAdaptedStateFromPath(ROUTES.HOME);
+        }
+
+        if (path?.includes(DYNAMIC_ROUTES.MIGRATED_USER_WELCOME.path) && !!lastVisitedPath && isOnboardingCompleted && authenticated) {
             Navigation.isNavigationReady().then(() => {
                 Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.MIGRATED_USER_WELCOME.path, lastVisitedPath));
             });
@@ -186,13 +198,14 @@ function NavigationRoot({authenticated, lastVisitedPath, initialUrl, onReady}: N
             return undefined;
         }
 
-        if (shouldOpenLastVisitedPath(lastVisitedPath) && authenticated) {
+        if (!!lastVisitedPath && authenticated && !isGuidedSetupPath(lastVisitedPath)) {
             // Only skip restoration if there's a specific deep link that's not the root
             // This allows restoration when app is killed and reopened without a deep link
             const isRootPath = !path || path === '' || path === '/';
             const isSpecificDeepLink = path && !isRootPath;
 
-            if (!isSpecificDeepLink) {
+            // useOnboardingFlowRouter resumes onboarding from ONBOARDING_LAST_VISITED_PATH once it knows the user still needs it
+            if (!isSpecificDeepLink && !isGuidedOnboardingPath(lastVisitedPath)) {
                 Log.info('Restoring last visited path on app startup', false, {lastVisitedPath, initialUrl, path});
                 return getAdaptedStateFromPath(lastVisitedPath);
             }

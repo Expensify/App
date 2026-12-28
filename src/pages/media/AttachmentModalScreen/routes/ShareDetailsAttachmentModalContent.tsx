@@ -18,13 +18,14 @@ function ShareDetailsAttachmentModalContent({route, navigation}: AttachmentModal
     const source = Number(sourceParam) || (typeof sourceParam === 'string' ? tryResolveUrlFromApiRoot(decodeURIComponentSafely(sourceParam)) : undefined);
     const originalFileName = originalFileNameParam ?? '';
 
-    const onDownloadAttachment = useDownloadAttachment({});
+    const {downloadAttachment: onDownloadAttachment, downloadingSources} = useDownloadAttachment({});
 
     const contentProps: AttachmentModalBaseContentProps = {
         source,
         originalFileName,
         headerTitle,
         onDownloadAttachment,
+        downloadingSources,
     };
 
     const modalType = useReportAttachmentModalType(source);
