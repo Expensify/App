@@ -30,6 +30,7 @@ function useLegendListActionListRef() {
                 }
                 return {startIndex: state.start, endIndex: state.end};
             },
+            getNativeScrollRef: () => legendListRef.current?.getNativeScrollRef(),
             anchorVisibleContent: (options) => {
                 legendListRef.current?.anchorVisibleContent(options);
             },
