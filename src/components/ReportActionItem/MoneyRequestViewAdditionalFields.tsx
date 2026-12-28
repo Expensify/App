@@ -1,5 +1,4 @@
 /** Shows the report's configured extra columns in both expense detail views. */
-import MenuItem from '@components/MenuItem';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import {getMoneyRequestReportTransactions} from '@components/MoneyRequestReportView/useMoneyRequestReportData';
 
@@ -29,15 +28,6 @@ type MoneyRequestViewAdditionalFieldsProps = {
     policyCategories: PolicyCategories | undefined;
     policyTags: PolicyTagLists | undefined;
     visibleAttendeeCount: number;
-
-    /** Whether the expense shows its Category field, which the Category GL code field follows */
-    shouldShowCategory: boolean;
-
-    /** Whether the expense shows its Tag field, which the Tag GL code field follows */
-    shouldShowTag: boolean;
-
-    /** Whether the expense shows its Tax fields, which the Tax code field follows */
-    shouldShowTax: boolean;
     isVendorColumnAvailable: boolean;
 };
 
@@ -67,13 +57,10 @@ function MoneyRequestViewAdditionalFields({
     policyCategories,
     policyTags,
     visibleAttendeeCount,
-    shouldShowCategory,
-    shouldShowTag,
-    shouldShowTax,
     isVendorColumnAvailable,
 }: MoneyRequestViewAdditionalFieldsProps) {
     const [savedColumns] = useOnyx(ONYXKEYS.NVP_REPORT_DETAILS_COLUMNS);
-    const {translate} = useLocalize();
+    const {translate, dateFnsLocale} = useLocalize();
     const {isOffline} = useNetwork();
     const {convertToDisplayString} = useCurrencyListActions();
 
@@ -90,14 +77,12 @@ function MoneyRequestViewAdditionalFields({
         policyCategories,
         policyTags,
         visibleAttendeeCount,
-        shouldShowCategory,
-        shouldShowTag,
-        shouldShowTax,
         translate,
         convertToDisplayString,
+        dateFnsLocale,
     });
 
-    return fields.map(({column, value, isStatus}) => (
+    return fields.map(({column, value}) => (
         <MenuItemField
             key={column}
             name={translate(getSearchColumnTranslationKey(column))}
@@ -105,9 +90,7 @@ function MoneyRequestViewAdditionalFields({
             numberOfLinesValue={0}
             isValueSelectable
             sentryLabel={sentryLabelByColumn[column]}
-        >
-            {!!value && !isStatus && <MenuItem.Copy value={value} />}
-        </MenuItemField>
+        />
     ));
 }
 
