@@ -510,7 +510,7 @@ describe('ImportedMembersPage', () => {
         fireEvent.press(screen.getByText(IMPORT_BUTTON_TEXT));
         await waitForBatchedUpdatesWithAct();
 
-        // Then each distinct nonblank amount is normalized once and the import preserves zero and blank limits
+        // Then the importer normalizes each distinct amount once and preserves zero and blank limits
         expect(normalizeAmount).toHaveBeenCalledTimes(2);
         normalizeAmount.mockRestore();
         expect(saveMembers).toHaveBeenCalledWith(
