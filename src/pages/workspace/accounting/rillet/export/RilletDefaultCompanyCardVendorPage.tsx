@@ -76,10 +76,6 @@ function RilletDefaultCompanyCardVendorPage({policy}: WithPolicyConnectionsProps
     );
 
     const selectDefaultVendor = (item: VendorListItem) => {
-        const isAlreadySelected = item.value === defaultCompanyCardVendorID || (!item.value && !defaultCompanyCardVendorID);
-        if (isAlreadySelected) {
-            return;
-        }
         if (policyID) {
             updateRilletDefaultVendor(policyID, item.value, defaultCompanyCardVendorID);
         }
