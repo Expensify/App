@@ -9,9 +9,11 @@ import DateUtils from '@libs/DateUtils';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import Log from '@libs/Log';
 import {buildOptimisticNextStep} from '@libs/NextStepUtils';
+import {getPersonalDetailByEmail} from '@libs/PersonalDetailsUtils';
 import {getReportActionHtml, getReportActionText} from '@libs/ReportActionsUtils';
 import {buildOptimisticIOUReportAction, generateReportID, getReimbursableTotal} from '@libs/ReportUtils';
 import playSound, {SOUNDS} from '@libs/Sound';
+import {generateAccountID} from '@libs/UserUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -25,7 +27,9 @@ import Onyx from 'react-native-onyx';
 
 import type AdditionalPayOnyxData from './IOU/types/AdditionalPayOnyxData';
 
+import {getAllPersonalDetails} from './IOU';
 import mergeAdditionalPayOnyxData from './IOU/mergeAdditionalPayOnyxData';
+import {getBillSearchOnyxUpdate} from './IOU/SearchUpdate';
 
 type PayBillParams = {
     /** The bill to pay */
@@ -70,30 +74,46 @@ function createBill({receiverAccountID, ...params}: CreateBillInput): string {
     const invoiceReportID = generateReportID();
     const created = DateUtils.getDBTime();
     const reportKey = `${ONYXKEYS.COLLECTION.REPORT}${reportID}` as const;
-    const onyxData: OnyxData<typeof ONYXKEYS.COLLECTION.REPORT> = {
+    const vendorDetails = getPersonalDetailByEmail(params.submitterEmail);
+    const optimisticBill: Report = {
+        reportID,
+        type: CONST.REPORT.TYPE.BILL,
+        reportName: params.merchant,
+
+        // Classic submits the bill to the technical contact, who owns and approves it.
+        ownerAccountID: receiverAccountID,
+        managerID: receiverAccountID,
+        billSenderAccountID: vendorDetails?.accountID,
+
+        // A bill stores the amount owed as a negative total, like an expense report.
+        total: -params.amount,
+        currency: params.currency,
+        stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+        statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+        created,
+        lastVisibleActionCreated: created,
+        pendingFields: {createReport: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD},
+    };
+
+    // The app may not know the vendor yet. Only the Search row gets a generated account, because the live bill would keep it if the server didn't replace it.
+    const senderAccountID = vendorDetails?.accountID ?? generateAccountID(params.submitterEmail);
+    const receiverDetails = receiverAccountID ? getAllPersonalDetails()?.[receiverAccountID] : undefined;
+    const searchOnyxData = getBillSearchOnyxUpdate({
+        bill: {...optimisticBill, billSenderAccountID: senderAccountID},
+        personalDetails: {
+            [senderAccountID]: vendorDetails ?? {accountID: senderAccountID, login: params.submitterEmail, displayName: params.submitterEmail},
+            ...(receiverDetails && {[receiverDetails.accountID]: receiverDetails}),
+        },
+    });
+
+    const onyxData: OnyxData<typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.SNAPSHOT | typeof ONYXKEYS.SEARCH_SNAPSHOT_ACCESS> = {
         optimisticData: [
             {
                 onyxMethod: Onyx.METHOD.MERGE,
                 key: reportKey,
-                value: {
-                    reportID,
-                    type: CONST.REPORT.TYPE.BILL,
-                    reportName: params.merchant,
-
-                    // Classic submits the bill to the technical contact, who owns and approves it.
-                    ownerAccountID: receiverAccountID,
-                    managerID: receiverAccountID,
-
-                    // A bill stores the amount owed as a negative total, like an expense report.
-                    total: -params.amount,
-                    currency: params.currency,
-                    stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
-                    statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
-                    created,
-                    lastVisibleActionCreated: created,
-                    pendingFields: {createReport: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD},
-                },
+                value: optimisticBill,
             },
+            ...(searchOnyxData?.optimisticData ?? []),
         ],
         successData: [
             {
@@ -111,6 +131,7 @@ function createBill({receiverAccountID, ...params}: CreateBillInput): string {
                     errorFields: {createReport: getMicroSecondOnyxErrorWithTranslationKey('billPay.createFailed')},
                 },
             },
+            ...(searchOnyxData?.failureData ?? []),
         ],
     };
 

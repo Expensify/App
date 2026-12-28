@@ -4,7 +4,11 @@ import {write} from '@libs/API';
 import {WRITE_COMMANDS} from '@libs/API/types';
 import DateUtils from '@libs/DateUtils';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
+import {translate} from '@libs/Localize';
+import {buildSearchQueryJSON} from '@libs/SearchQueryUtils';
+import {getSections} from '@libs/SearchUIUtils';
 import playSound, {SOUNDS} from '@libs/Sound';
+import {generateAccountID} from '@libs/UserUtils';
 
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
@@ -15,6 +19,7 @@ import type {OnyxEntry} from 'react-native-onyx';
 
 import Onyx from 'react-native-onyx';
 
+import getOnyxValue from '../utils/getOnyxValue';
 import {getOnyxData, getRequiredOnyxUpdate, getRequiredWriteCall} from '../utils/TestHelper';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
@@ -32,7 +37,7 @@ const ERROR_KEY = 1;
 
 describe('Bill Pay actions', () => {
     beforeAll(async () => {
-        Onyx.init({keys: ONYXKEYS});
+        Onyx.init({keys: ONYXKEYS, snapshotMergeKeys: CONST.SNAPSHOT_MERGE_KEYS});
         await IntlStore.load(CONST.LOCALES.EN);
     });
 
@@ -96,6 +101,156 @@ describe('Bill Pay actions', () => {
         expect(getRequiredOnyxUpdate(onyxData, 'failureData', reportKey, Onyx.METHOD.MERGE, true).value).toEqual({
             pendingFields: {createReport: null},
             errorFields: {createReport: getMicroSecondOnyxErrorWithTranslationKey('billPay.createFailed', ERROR_KEY)},
+        });
+    });
+
+    describe('createBill in Spend', () => {
+        const RECEIVER_ACCOUNT_ID = 99;
+        const VENDOR_ACCOUNT_ID = 55;
+        const VENDOR_EMAIL = 'vendor@vendor.com';
+        const billInput = {
+            domain: 'receiver.com',
+            submitterEmail: VENDOR_EMAIL,
+            merchant: 'Office chairs',
+            amount: 12500,
+            currency: CONST.CURRENCY.USD,
+            date: '2026-12-01',
+            receiverAccountID: RECEIVER_ACCOUNT_ID,
+        };
+
+        const getQueryJSON = (query: string) => {
+            const queryJSON = buildSearchQueryJSON(query);
+            if (!queryJSON) {
+                throw new Error(`Invalid query: ${query}`);
+            }
+            return queryJSON;
+        };
+        const getSnapshotKey = (query: string) => `${ONYXKEYS.COLLECTION.SNAPSHOT}${getQueryJSON(query).hash}` as const;
+
+        // Loads a search the way Search.ts does, so the snapshot records the query it was searched with
+        const loadSearch = async (query: string) => {
+            const {hash, type} = getQueryJSON(query);
+            await Onyx.set(getSnapshotKey(query), {search: {hash, type, inputQuery: query, offset: 0, hasMoreResults: false, hasResults: false, isLoading: false}, data: {}});
+            await waitForBatchedUpdates();
+        };
+
+        // Applies the request's updates for one phase, as the app does offline, on success or on failure
+        const applyUpdates = async (phase: 'optimisticData' | 'successData' | 'failureData') => {
+            const [, , onyxData] = jest.mocked(write).mock.calls.at(0) ?? [];
+            await Onyx.update(onyxData?.[phase] ?? []);
+            await waitForBatchedUpdates();
+        };
+
+        const getBillInSearch = async (query: string, reportID: string) => (await getOnyxValue(getSnapshotKey(query)))?.data?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`];
+
+        beforeEach(async () => {
+            await Onyx.clear();
+            await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {[RECEIVER_ACCOUNT_ID]: {accountID: RECEIVER_ACCOUNT_ID, login: 'tech@receiver.com', displayName: 'Receiver'}});
+            await waitForBatchedUpdates();
+        });
+
+        it('shows a pending row with the vendor and receiver in a Bills list that was never opened', async () => {
+            // Given a vendor the app doesn't know and no loaded Bills search
+
+            // When the user creates a bill offline
+            const reportID = createBill(billInput);
+            await applyUpdates('optimisticData');
+
+            // Then the Bills list has a snapshot that it can render
+            const queryJSON = getQueryJSON('type:bill');
+            const snapshot = await getOnyxValue(getSnapshotKey('type:bill'));
+            expect(snapshot?.search).toMatchObject({hash: queryJSON.hash, type: CONST.SEARCH.DATA_TYPES.BILL, hasResults: true, isLoading: false});
+
+            // And the bill's row is pending and shows who sent the bill and who receives it
+            const [rows] = getSections({
+                type: CONST.SEARCH.DATA_TYPES.BILL,
+                data: snapshot?.data ?? {},
+                currentAccountID: RECEIVER_ACCOUNT_ID,
+                currentUserEmail: 'tech@receiver.com',
+                queryJSON,
+                translate: (key, ...parameters) => translate(CONST.LOCALES.EN, key, ...parameters),
+                formatPhoneNumber: (phone) => phone,
+                convertToDisplayString: (amount) => String(amount),
+                bankAccountList: {},
+                approvalRulesByPolicyID: undefined,
+                conciergeReportID: undefined,
+                dateFnsLocale: undefined,
+                reportAttributes: undefined,
+                isBillPayBetaEnabled: true,
+            });
+            expect(rows).toEqual([
+                expect.objectContaining({
+                    reportID,
+                    reportName: 'Office chairs',
+                    pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
+                    formattedFrom: VENDOR_EMAIL,
+                    formattedTo: 'Receiver',
+                }),
+            ]);
+
+            // And the generated vendor account stays out of the live bill, which would keep it if the server didn't replace it
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`))?.billSenderAccountID).toBeUndefined();
+            expect((await getBillInSearch('type:bill', reportID))?.billSenderAccountID).toBe(generateAccountID(VENDOR_EMAIL));
+        });
+
+        it('uses the account of a vendor the app knows', async () => {
+            // Given a vendor in the personal details
+            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[VENDOR_ACCOUNT_ID]: {accountID: VENDOR_ACCOUNT_ID, login: VENDOR_EMAIL, displayName: 'Vendor'}});
+            await waitForBatchedUpdates();
+
+            // When the user creates a bill
+            const reportID = createBill(billInput);
+            await applyUpdates('optimisticData');
+
+            // Then both the live bill and the row in Spend point to that vendor
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`))?.billSenderAccountID).toBe(VENDOR_ACCOUNT_ID);
+            expect((await getBillInSearch('type:bill', reportID))?.billSenderAccountID).toBe(VENDOR_ACCOUNT_ID);
+        });
+
+        it.each([
+            ['type:bill status:outstanding', true],
+            ['type:bill status:paid', false],
+            ['type:bill merchant:Other', false],
+            ['type:bill policyID:ABC', false],
+            ['type:expense-report', false],
+        ])('adds the bill to a loaded "%s" search: %s', async (query, isExpected) => {
+            // Given a loaded search
+            await loadSearch(query);
+
+            // When the user creates a submitted bill
+            const reportID = createBill(billInput);
+            await applyUpdates('optimisticData');
+
+            // Then the bill is only added when the app can tell that it matches the query
+            expect(!!(await getBillInSearch(query, reportID))).toBe(isExpected);
+        });
+
+        it('clears the pending state in Spend when the request succeeds', async () => {
+            // Given a bill created offline
+            const reportID = createBill(billInput);
+            await applyUpdates('optimisticData');
+            expect((await getBillInSearch('type:bill', reportID))?.pendingFields?.createReport).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD);
+
+            // When the request succeeds
+            await applyUpdates('successData');
+
+            // Then the bill stays in Spend and is no longer pending
+            const bill = await getBillInSearch('type:bill', reportID);
+            expect(bill?.reportID).toBe(reportID);
+            expect(bill?.pendingFields?.createReport).toBeUndefined();
+        });
+
+        it('removes the bill from Spend when the request fails', async () => {
+            // Given a bill created offline
+            const reportID = createBill(billInput);
+            await applyUpdates('optimisticData');
+
+            // When the request fails
+            await applyUpdates('failureData');
+
+            // Then Spend doesn't list a bill that was never created, and the live bill keeps the error
+            expect(await getBillInSearch('type:bill', reportID)).toBeUndefined();
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`))?.errorFields?.createReport).toBeDefined();
         });
     });
 

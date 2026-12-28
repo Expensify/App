@@ -3266,7 +3266,7 @@ function getReportSections({
                     reportItem?.pendingAction ??
                     (reportItem?.pendingFields?.preview === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE
                         ? reportItem.pendingFields.preview
-                        : (reportItem?.pendingFields?.total ?? reportItem?.pendingFields?.preview));
+                        : (reportItem?.pendingFields?.total ?? reportItem?.pendingFields?.preview ?? reportItem?.pendingFields?.createReport));
                 const shouldShowBlankTo = !reportItem || isOpenExpenseReport(reportItem);
                 const reportMetadata = data[`${ONYXKEYS.COLLECTION.REPORT_METADATA}${reportItem.reportID}`] ?? {};
                 const allReportTransactions = transactionsByReportID.get(reportItem.reportID) ?? [];
