@@ -291,6 +291,27 @@ describe('useSubmitToEmployerAfterRetract', () => {
         return null;
     }
 
+    it('waits until More closes and opens the picker only once', async () => {
+        // Given More is open when the server confirms retraction
+        askForApprover.mockClear();
+        await Onyx.set(ONYXKEYS.RAM_ONLY_MODAL, {willAlertModalBecomeVisible: true, isPopover: true});
+        await Onyx.set(ONYXKEYS.RAM_ONLY_SUBMIT_TO_EMPLOYER_REPORT_ID, REPORT_ID);
+        render(<RetractedReport currentReport={{...report, stateNum: CONST.REPORT.STATE_NUM.OPEN, statusNum: CONST.REPORT.STATUS_NUM.OPEN}} />);
+        await waitForBatchedUpdatesWithAct();
+        expect(askForApprover).not.toHaveBeenCalled();
+        expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_SUBMIT_TO_EMPLOYER_REPORT_ID)).toBe(REPORT_ID);
+
+        // When More closes
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.RAM_ONLY_MODAL, {willAlertModalBecomeVisible: false});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the picker opens and no request remains for a later menu dismissal
+        expect(askForApprover).toHaveBeenCalledTimes(1);
+        expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_SUBMIT_TO_EMPLOYER_REPORT_ID)).toBeUndefined();
+    });
+
     it.each([
         {
             name: 'asks for the approver once the retracted report is open',
@@ -307,15 +328,6 @@ describe('useSubmitToEmployerAfterRetract', () => {
             requestedReportID: REPORT_ID,
             modal: {isVisible: true, type: CONST.MODAL.MODAL_TYPE.RIGHT_DOCKED},
             expectedCalls: 1,
-            expectedRequest: undefined,
-        },
-        {
-            name: 'drops the request when the user has already opened the picker',
-            stateNum: CONST.REPORT.STATE_NUM.OPEN,
-            statusNum: CONST.REPORT.STATUS_NUM.OPEN,
-            requestedReportID: REPORT_ID,
-            modal: {isVisible: true, willAlertModalBecomeVisible: true, isPopover: true, type: CONST.MODAL.MODAL_TYPE.POPOVER},
-            expectedCalls: 0,
             expectedRequest: undefined,
         },
         {
@@ -338,7 +350,7 @@ describe('useSubmitToEmployerAfterRetract', () => {
         // Given a confirmed retraction that asked for the submit-to picker
         askForApprover.mockClear();
         await act(async () => {
-            await Onyx.set(ONYXKEYS.MODAL, modal);
+            await Onyx.set(ONYXKEYS.RAM_ONLY_MODAL, modal);
             await Onyx.set(ONYXKEYS.RAM_ONLY_SUBMIT_TO_EMPLOYER_REPORT_ID, requestedReportID);
         });
 

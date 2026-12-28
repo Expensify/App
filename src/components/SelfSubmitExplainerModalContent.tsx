@@ -76,11 +76,11 @@ function SelfSubmitExplainerModalContent({onSelectOption}: SelfSubmitExplainerMo
     const theme = useTheme();
     const icons = useMemoizedLazyExpensifyIcons(['Close']);
     const illustrations = useMemoizedLazyIllustrations(['BriefcaseHandshake', 'PiggyBank', 'EnvelopeReceipt']);
-    const {handleClose} = useFeatureTrainingActions();
+    const {handleConfirm} = useFeatureTrainingActions();
 
     const selectOption = (option: SelfSubmitExplainerOption) => {
         onSelectOption(option);
-        handleClose();
+        handleConfirm();
     };
 
     return (
@@ -91,7 +91,7 @@ function SelfSubmitExplainerModalContent({onSelectOption}: SelfSubmitExplainerMo
                 </HeaderTitle>
                 <Tooltip text={translate('common.close')}>
                     <PressableWithoutFeedback
-                        onPress={handleClose}
+                        onPress={handleConfirm}
                         role={CONST.ROLE.BUTTON}
                         accessibilityLabel={translate('common.close')}
                         sentryLabel={CONST.SENTRY_LABEL.SELF_SUBMIT_EXPLAINER.CLOSE_BUTTON}
@@ -129,7 +129,7 @@ function SelfSubmitExplainerModalContent({onSelectOption}: SelfSubmitExplainerMo
             </View>
             <Button
                 size={CONST.BUTTON_SIZE.LARGE}
-                onPress={handleClose}
+                onPress={handleConfirm}
                 sentryLabel={CONST.SENTRY_LABEL.SELF_SUBMIT_EXPLAINER.GO_BACK_BUTTON}
             >
                 <Button.Text>{translate('common.goBack')}</Button.Text>

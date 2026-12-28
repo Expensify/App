@@ -75,6 +75,26 @@ describe('ProactiveAppReviewModalManager', () => {
             .then(waitForBatchedUpdates);
     });
 
+    it('waits for the active modal without blocking reviews for a report left in Search', async () => {
+        // Given the self-submit explainer is open when another submission triggers a review
+        await Onyx.set(ONYXKEYS.NVP_SELF_SUBMIT_EXPLAINER_REPORT_ID, '123');
+        await Onyx.set(ONYXKEYS.RAM_ONLY_MODAL, {isVisible: true});
+        await Onyx.merge(ONYXKEYS.NVP_APP_REVIEW, {trigger: 'submit'});
+        await waitForBatchedUpdates();
+        renderManager();
+        await waitForBatchedUpdates();
+        expect(getModalProps()?.isVisible).toBe(false);
+
+        // When the modal closes while the report ID remains saved on the account
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.RAM_ONLY_MODAL, {isVisible: false});
+            await waitForBatchedUpdates();
+        });
+
+        // Then the unrelated review trigger is still eligible
+        expect(getModalProps()?.isVisible).toBe(true);
+    });
+
     it('stays closed after a negative response when the authoritative NVP comes back without lastPrompt', async () => {
         // Given the server asked us to prompt
         await Onyx.merge(ONYXKEYS.NVP_APP_REVIEW, {trigger: 'submit'});

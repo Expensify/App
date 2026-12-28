@@ -1,4 +1,4 @@
-import {clearSubmitToEmployerReportID} from '@libs/actions/SelfSubmitExplainer';
+import {clearSubmitToEmployerReportID} from '@libs/actions/clearSubmitToEmployerReportID';
 import {isOpenReport} from '@libs/ReportUtils';
 
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -10,7 +10,7 @@ import {useIsFocused} from '@react-navigation/native';
 import {willAlertModalBecomeVisibleSelector} from '@selectors/Modal';
 import {useEffect, useEffectEvent} from 'react';
 
-import useOnyx from './useOnyx';
+import useOnyxState from './useOnyxState';
 
 /**
  * Continues "Submit to my employer" from the self-submit explainer: the choice retracts the report, and the picker can
@@ -25,26 +25,26 @@ type UseSubmitToEmployerAfterRetractParams = {
 
 function useSubmitToEmployerAfterRetract({report, onRetracted}: UseSubmitToEmployerAfterRetractParams) {
     const isFocused = useIsFocused();
-    const [retractedReportID] = useOnyx(ONYXKEYS.RAM_ONLY_SUBMIT_TO_EMPLOYER_REPORT_ID);
-    // Set by either of the header's submit-to pickers, but not by the right-hand panel that a report opened from Search is in
-    const [isModalOpenOverReport] = useOnyx(ONYXKEYS.MODAL, {selector: willAlertModalBecomeVisibleSelector});
-    const isRetracted = isFocused && !!retractedReportID && retractedReportID === report?.reportID;
+    // More must finish closing before presenting the picker. The Search side panel can stay open.
+    const isReadyForPicker = useOnyxState(
+        (state) => !!report?.reportID && state[ONYXKEYS.RAM_ONLY_SUBMIT_TO_EMPLOYER_REPORT_ID] === report.reportID && !willAlertModalBecomeVisibleSelector(state[ONYXKEYS.RAM_ONLY_MODAL]),
+    );
 
     const askForApprover = useEffectEvent(() => {
         clearSubmitToEmployerReportID();
-        // Submit already works while the retraction is pending, so the user can have opened the picker or submitted by now.
-        if (isModalOpenOverReport || !isOpenReport(report)) {
+        // The user may have resubmitted the report while More was open.
+        if (!isOpenReport(report)) {
             return;
         }
         onRetracted();
     });
 
     useEffect(() => {
-        if (!isRetracted) {
+        if (!isFocused || !isReadyForPicker) {
             return;
         }
         askForApprover();
-    }, [isRetracted]);
+    }, [isFocused, isReadyForPicker]);
 }
 
 export default useSubmitToEmployerAfterRetract;
