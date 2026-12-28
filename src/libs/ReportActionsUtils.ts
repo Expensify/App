@@ -58,7 +58,7 @@ import {getEnvironmentURL, getOldDotEnvironmentURL} from './Environment/Environm
 import getBase62ReportID from './getBase62ReportID';
 import {isReportMessageAttachment} from './isReportMessageAttachment';
 import {toLocaleOrdinal} from './LocaleDigitUtils';
-import {formatPhoneNumber} from './LocalePhoneNumber';
+import {formatPhoneNumber as legacyFormatPhoneNumber} from './LocalePhoneNumber';
 import {formatList, formatMessageElementList} from './Localize';
 import Log from './Log';
 import getReportURLForCurrentContext from './Navigation/helpers/getReportURLForCurrentContext';
@@ -2904,7 +2904,7 @@ function getMemberChangeMessageElements(
     }
 
     if (isLeaveAction) {
-        verb = getPolicyChangeLogEmployeeLeftMessage(translate, reportAction, actorDetails);
+        verb = getPolicyChangeLogEmployeeLeftMessage(translate, legacyFormatPhoneNumber, reportAction, actorDetails);
     }
 
     const originalMessage = getOriginalMessage(reportAction);
@@ -2912,7 +2912,7 @@ function getMemberChangeMessageElements(
 
     const mentionElements = targetAccountIDs.map((accountID): MemberChangeMessageUserMentionElement => {
         const personalDetail = targetAccountDetailsList?.[accountID];
-        const handleText = personalDetail ? getEffectiveDisplayName(formatPhoneNumber, personalDetail) : translate('common.hidden');
+        const handleText = personalDetail ? getEffectiveDisplayName(legacyFormatPhoneNumber, personalDetail) : translate('common.hidden');
 
         return {
             kind: 'userMention',
@@ -3477,7 +3477,7 @@ function getActionableMentionWhisperMessage(
 
     const mentionElements = targetAccountIDs.map((accountID): string => {
         const personalDetail = targetAccountDetails?.[accountID];
-        const displayName = personalDetail ? getEffectiveDisplayName(formatPhoneNumber, personalDetail) : undefined;
+        const displayName = personalDetail ? getEffectiveDisplayName(legacyFormatPhoneNumber, personalDetail) : undefined;
         const handleText = isEmpty(displayName) ? translate('common.hidden') : displayName;
         return `<mention-user accountID=${accountID}>@${handleText}</mention-user>`;
     });
@@ -4037,7 +4037,11 @@ function isPolicyChangeLogAddEmployeeMessage(reportAction: OnyxInputOrEntry<Repo
     return isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_EMPLOYEE);
 }
 
-function getPolicyChangeLogAddEmployeeMessage(translate: LocalizedTranslate, reportAction: OnyxInputOrEntry<ReportAction>): string {
+function getPolicyChangeLogAddEmployeeMessage(
+    translate: LocalizedTranslate,
+    formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
+    reportAction: OnyxInputOrEntry<ReportAction>,
+): string {
     if (!isPolicyChangeLogAddEmployeeMessage(reportAction)) {
         return '';
     }
@@ -4068,6 +4072,7 @@ type PolicyChangeLogApprovalLimitContext = {
 
 function buildPolicyChangeLogUpdateEmployeeSingleFieldMessage(
     translate: LocalizedTranslate,
+    formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
     field: string | undefined,
     oldValue: unknown,
     newValue: unknown,
@@ -4129,6 +4134,7 @@ function buildPolicyChangeLogUpdateEmployeeSingleFieldMessage(
 
 function getPolicyChangeLogUpdateEmployee(
     translate: LocalizedTranslate,
+    formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
     reportAction: OnyxInputOrEntry<ReportAction>,
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'],
     accountIDToName?: Record<string, string>,
@@ -4160,7 +4166,15 @@ function getPolicyChangeLogUpdateEmployee(
             if (!fieldChange || typeof fieldChange !== 'object') {
                 return '';
             }
-            return buildPolicyChangeLogUpdateEmployeeSingleFieldMessage(translate, fieldChange.field, fieldChange.oldValue, fieldChange.newValue, email, approvalLimitContext);
+            return buildPolicyChangeLogUpdateEmployeeSingleFieldMessage(
+                translate,
+                formatPhoneNumber,
+                fieldChange.field,
+                fieldChange.oldValue,
+                fieldChange.newValue,
+                email,
+                approvalLimitContext,
+            );
         });
 
         if (messages.every(Boolean)) {
@@ -4173,6 +4187,7 @@ function getPolicyChangeLogUpdateEmployee(
 
     const message = buildPolicyChangeLogUpdateEmployeeSingleFieldMessage(
         translate,
+        formatPhoneNumber,
         originalMessage?.field,
         originalMessage?.oldValue,
         originalMessage?.newValue,
@@ -4184,6 +4199,7 @@ function getPolicyChangeLogUpdateEmployee(
 
 function getPolicyChangeLogEmployeeLeftMessage(
     translate: LocalizedTranslate,
+    formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
     reportAction: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.LEAVE_POLICY>,
     actorDetails: OnyxEntry<PersonalDetails>,
     useName = false,
@@ -4285,7 +4301,7 @@ function getCategoryVisibilityUpdateMessage(
     const getQuotedCategoryNames = () => normalizedCategoryNames.map((name) => translate('workspaceActions.quotedCategoryName', getDecodedCategoryName(name)));
     const getMemberNames = () => {
         const hiddenTranslation = translate('common.hidden');
-        return accountIDs.map((accountID) => getDisplayNameForParticipant({accountID, personalDetailsData: personalDetails, formatPhoneNumber, hiddenTranslation}));
+        return accountIDs.map((accountID) => getDisplayNameForParticipant({accountID, personalDetailsData: personalDetails, formatPhoneNumber: legacyFormatPhoneNumber, hiddenTranslation}));
     };
 
     let members: string;
@@ -5104,7 +5120,7 @@ function getMccGroupCategoryMessage(translate: LocalizedTranslate, action: Repor
     return translate('workspaceActions.updatedMccGroupCategory', {mccGroupName, oldCategory, newCategory});
 }
 
-function formatMemberListWithAnd(members: Array<{email: string; name: string}>): string {
+function formatMemberListWithAnd(formatPhoneNumber: LocaleContextProps['formatPhoneNumber'], members: Array<{email: string; name: string}>): string {
     const emails = members.map((m) => formatPhoneNumber(m.email));
 
     if (emails.length === 1) {
@@ -5119,7 +5135,12 @@ function formatMemberListWithAnd(members: Array<{email: string; name: string}>):
     return `${allButLast.join(', ')}, and ${last}`;
 }
 
-function getDefaultApproverUpdateMessage(translate: LocalizedTranslate, action: ReportAction, accountIDToName?: Record<string, string>): string {
+function getDefaultApproverUpdateMessage(
+    translate: LocalizedTranslate,
+    formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
+    action: ReportAction,
+    accountIDToName?: Record<string, string>,
+): string {
     const originalMessage = isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_DEFAULT_APPROVER) ? getOriginalMessage(action) : undefined;
 
     if (!originalMessage) {
@@ -5212,7 +5233,12 @@ function buildOverLimitForwardsToMessage(
     });
 }
 
-function getSubmitsToUpdateMessage(translate: LocalizedTranslate, action: ReportAction, accountIDToName?: Record<string, string>): string {
+function getSubmitsToUpdateMessage(
+    translate: LocalizedTranslate,
+    formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
+    action: ReportAction,
+    accountIDToName?: Record<string, string>,
+): string {
     const originalMessage = isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_SUBMITS_TO) ? getOriginalMessage(action) : undefined;
 
     if (!originalMessage) {
@@ -5220,7 +5246,7 @@ function getSubmitsToUpdateMessage(translate: LocalizedTranslate, action: Report
     }
 
     return buildSubmitsToMessage(translate, {
-        members: formatMemberListWithAnd(originalMessage.members ?? []),
+        members: formatMemberListWithAnd(formatPhoneNumber, originalMessage.members ?? []),
         approver: originalMessage.approver ? formatPhoneNumber(originalMessage.approver.email) : '',
         previousApprover: originalMessage.previousApprover ? formatPhoneNumber(originalMessage.previousApprover.email) : undefined,
         isDefaultApprover: originalMessage.isDefaultApprover ?? false,
@@ -5228,7 +5254,12 @@ function getSubmitsToUpdateMessage(translate: LocalizedTranslate, action: Report
     });
 }
 
-function getForwardsToUpdateMessage(translate: LocalizedTranslate, action: ReportAction, accountIDToName?: Record<string, string>): string {
+function getForwardsToUpdateMessage(
+    translate: LocalizedTranslate,
+    formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
+    action: ReportAction,
+    accountIDToName?: Record<string, string>,
+): string {
     const originalMessage = isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_FORWARDS_TO) ? getOriginalMessage(action) : undefined;
 
     if (!originalMessage) {
@@ -5236,7 +5267,7 @@ function getForwardsToUpdateMessage(translate: LocalizedTranslate, action: Repor
     }
 
     return buildForwardsToMessage(translate, {
-        approver: formatMemberListWithAnd(originalMessage.approvers ?? []),
+        approver: formatMemberListWithAnd(formatPhoneNumber, originalMessage.approvers ?? []),
         forwardsTo: originalMessage.forwardsTo ? formatPhoneNumber(originalMessage.forwardsTo.email) : '',
         previousForwardsTo: originalMessage.previousForwardsTo ? formatPhoneNumber(originalMessage.previousForwardsTo.email) : undefined,
     });
@@ -5244,6 +5275,7 @@ function getForwardsToUpdateMessage(translate: LocalizedTranslate, action: Repor
 
 function getOverLimitForwardsToUpdateMessage(
     translate: LocalizedTranslate,
+    formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
     action: ReportAction,
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'],
     accountIDToName?: Record<string, string>,
@@ -5266,6 +5298,7 @@ function getOverLimitForwardsToUpdateMessage(
 
 function getApprovalLimitUpdateMessage(
     translate: LocalizedTranslate,
+    formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
     action: ReportAction,
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'],
     accountIDToName?: Record<string, string>,
@@ -5309,7 +5342,12 @@ function getInvoiceCompanyWebsiteUpdateMessage(translate: LocalizedTranslate, ac
     return getReportActionText(action, undefined, accountIDToName);
 }
 
-function getReimburserUpdateMessage(translate: LocalizedTranslate, action: ReportAction, accountIDToName?: Record<string, string>): string {
+function getReimburserUpdateMessage(
+    translate: LocalizedTranslate,
+    formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
+    action: ReportAction,
+    accountIDToName?: Record<string, string>,
+): string {
     const originalMessage = isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_REIMBURSER) ? getOriginalMessage(action) : undefined;
 
     if (originalMessage?.reimburser?.email && originalMessage?.previousReimburser?.email) {
@@ -5514,7 +5552,11 @@ function getPolicyChangeLogDefaultTitleEnforcedMessage(translate: LocalizedTrans
     return getReportActionText(action, undefined, accountIDToName);
 }
 
-function getPolicyChangeLogDeleteMemberMessage(translate: LocalizedTranslate, reportAction: OnyxInputOrEntry<ReportAction>): string {
+function getPolicyChangeLogDeleteMemberMessage(
+    translate: LocalizedTranslate,
+    formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
+    reportAction: OnyxInputOrEntry<ReportAction>,
+): string {
     if (!isPolicyChangeLogDeleteMemberMessage(reportAction)) {
         return '';
     }
@@ -5974,7 +6016,12 @@ function getPolicyWorkArrangementMessage(translate: LocalizedTranslate, reportAc
     return translate('workspaceActions.workArrangement.changed', {arrangement, previousArrangement});
 }
 
-function getUpdatedMemberWorkArrangementMessage(translate: LocalizedTranslate, reportAction: OnyxEntry<ReportAction>, accountIDToName?: Record<string, string>): string {
+function getUpdatedMemberWorkArrangementMessage(
+    translate: LocalizedTranslate,
+    formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
+    reportAction: OnyxEntry<ReportAction>,
+    accountIDToName?: Record<string, string>,
+): string {
     if (!isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_MEMBER_WORK_ARRANGEMENT)) {
         return getReportActionText(reportAction, undefined, accountIDToName);
     }
@@ -5995,7 +6042,7 @@ function getUpdatedMemberWorkArrangementMessage(translate: LocalizedTranslate, r
     return translate('workspaceActions.updatedMemberWorkArrangement', {displayName, newArrangement, oldArrangement});
 }
 
-function getUpdatedMemberTravelAccessMessage(translate: LocalizedTranslate, reportAction: OnyxEntry<ReportAction>): string {
+function getUpdatedMemberTravelAccessMessage(translate: LocalizedTranslate, formatPhoneNumber: LocaleContextProps['formatPhoneNumber'], reportAction: OnyxEntry<ReportAction>): string {
     if (!isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_MEMBER_TRAVEL_ACCESS)) {
         return getReportActionText(reportAction);
     }
@@ -6057,7 +6104,12 @@ function getDeletedOfficeLocationMessage(translate: LocalizedTranslate, reportAc
     return translate('workspaceActions.officeLocation.removed', {name: getOriginalMessage(reportAction)?.name ?? ''});
 }
 
-function getUpdatedEmployeeOfficeLocationMessage(translate: LocalizedTranslate, reportAction: OnyxEntry<ReportAction>, accountIDToName?: Record<string, string>): string {
+function getUpdatedEmployeeOfficeLocationMessage(
+    translate: LocalizedTranslate,
+    formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
+    reportAction: OnyxEntry<ReportAction>,
+    accountIDToName?: Record<string, string>,
+): string {
     if (!isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_EMPLOYEE_OFFICE_LOCATION)) {
         return getReportActionText(reportAction, undefined, accountIDToName);
     }
@@ -6383,7 +6435,7 @@ function getAutoPayFeeDisclosureMessage(
     adminDetails: OnyxEntry<PersonalDetails>,
 ): string {
     const {policyID = '', bankName = '', lastFour = ''} = getOriginalMessage(action) ?? {};
-    const adminName = temporaryGetDisplayNameOrDefault({passedPersonalDetails: adminDetails, translate, formatPhoneNumber});
+    const adminName = temporaryGetDisplayNameOrDefault({passedPersonalDetails: adminDetails, translate, formatPhoneNumber: legacyFormatPhoneNumber});
     const autoPaySettingsURL = `${environmentURL}/${ROUTES.RULES_AUTO_PAY_REPORTS_UNDER.getRoute(policyID)}`;
     return translate('report.actions.type.autoPayFeeDisclosure', Str.htmlEncode(adminName), Str.htmlEncode(bankName), lastFour, autoPaySettingsURL);
 }
