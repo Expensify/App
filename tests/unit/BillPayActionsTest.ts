@@ -117,7 +117,9 @@ describe('Bill Pay actions', () => {
                 stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
                 statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
                 transactionCount: 1,
-                pendingFields: {createReport: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD},
+                pendingFields: {
+                    createReport: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
+                },
             }),
         );
         expect(getRequiredOnyxUpdate(onyxData, 'optimisticData', reportMetadataKey, Onyx.METHOD.MERGE, true).value).toEqual({
@@ -209,7 +211,9 @@ describe('Bill Pay actions', () => {
         // And a failed request leaves an error on the bill and clears pending states, so the user knows that it was not created
         expect(getRequiredOnyxUpdate(onyxData, 'failureData', reportKey, Onyx.METHOD.MERGE, true).value).toEqual({
             pendingFields: {createReport: null},
-            errorFields: {createReport: getMicroSecondOnyxErrorWithTranslationKey('billPay.createFailed', ERROR_KEY)},
+            errorFields: {
+                createReport: getMicroSecondOnyxErrorWithTranslationKey('billPay.createFailed', ERROR_KEY),
+            },
         });
         expect(getRequiredOnyxUpdate(onyxData, 'failureData', reportActionsKey, Onyx.METHOD.MERGE, true).value).toEqual({
             [createdReportActionID]: {pendingAction: null},
@@ -223,6 +227,52 @@ describe('Bill Pay actions', () => {
         });
         expect(getRequiredOnyxUpdate(onyxData, 'failureData', threadActionsKey, Onyx.METHOD.MERGE, true).value).toEqual({
             [createdReportActionIDForThread]: {pendingAction: null},
+        });
+    });
+
+    it('sends the optional PDF attachment to Bill_Create when provided', () => {
+        // Given invoice details and a PDF file to attach to the new bill
+        const pdfFile = {
+            name: 'vendor-invoice.pdf',
+            type: CONST.RECEIPT_ALLOWED_FILE_TYPES.PDF,
+            size: 1024,
+            uri: 'file:///tmp/vendor-invoice.pdf',
+        };
+
+        // When the user creates the bill with the PDF attached
+        const reportID = createBill({
+            domain: 'receiver.com',
+            submitterEmail: 'vendor@vendor.com',
+            merchant: 'Office chairs',
+            amount: 12500,
+            currency: CONST.CURRENCY.USD,
+            date: '2026-12-01',
+            receiverAccountID: 99,
+            receiverEmail: 'receiver@receiver.com',
+            currentUserAccountID: 42,
+            getCurrencyDecimals,
+            file: pdfFile,
+        });
+
+        // Then Bill_Create receives the PDF file alongside the bill fields and optimistic report IDs
+        const [, params] = getRequiredWriteCall(jest.mocked(write).mock.calls, 0);
+        expect(jest.mocked(write).mock.calls.at(0)?.at(0)).toBe(WRITE_COMMANDS.CREATE_BILL);
+        expect(params).toEqual({
+            domain: 'receiver.com',
+            submitterEmail: 'vendor@vendor.com',
+            merchant: 'Office chairs',
+            amount: 12500,
+            currency: CONST.CURRENCY.USD,
+            date: '2026-12-01',
+            file: pdfFile,
+            reportID,
+            invoiceReportID: params.invoiceReportID,
+            createdReportActionID: params.createdReportActionID,
+            submittedReportActionID: params.submittedReportActionID,
+            transactionID: params.transactionID,
+            reportActionID: params.reportActionID,
+            transactionThreadReportID: params.transactionThreadReportID,
+            createdReportActionIDForThread: params.createdReportActionIDForThread,
         });
     });
 
@@ -416,7 +466,9 @@ describe('Bill Pay actions', () => {
         expect(onyxData?.successData).toContainEqual(
             expect.objectContaining({
                 key: `${ONYXKEYS.COLLECTION.SNAPSHOT}987`,
-                value: {data: {[`${ONYXKEYS.COLLECTION.REPORT}${bill.reportID}`]: null}},
+                value: {
+                    data: {[`${ONYXKEYS.COLLECTION.REPORT}${bill.reportID}`]: null},
+                },
             }),
         );
     });
@@ -450,7 +502,10 @@ describe('Bill Pay actions', () => {
             Onyx.METHOD.MERGE,
             true,
         ).value;
-        expect(reportRollback).toMatchObject({stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.APPROVED});
+        expect(reportRollback).toMatchObject({
+            stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+            statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
+        });
         expect(reportRollback).toHaveProperty('errorFields.reimbursed');
     });
 
@@ -506,7 +561,10 @@ describe('Bill Pay actions', () => {
 
     it('shows the paid next step and the pay message on the bill right away, and restores them if the payment fails', () => {
         // Given an approved bill that waits for its payer, with an earlier last message
-        const waitingNextStep = {messageKey: CONST.NEXT_STEP.MESSAGE_KEY.WAITING_TO_PAY, icon: CONST.NEXT_STEP.ICONS.HOURGLASS};
+        const waitingNextStep = {
+            messageKey: CONST.NEXT_STEP.MESSAGE_KEY.WAITING_TO_PAY,
+            icon: CONST.NEXT_STEP.ICONS.HOURGLASS,
+        };
         const bill: Report = {
             reportID: '654',
             type: CONST.REPORT.TYPE.BILL,
@@ -537,8 +595,12 @@ describe('Bill Pay actions', () => {
             nextStep: {messageKey: CONST.NEXT_STEP.MESSAGE_KEY.NO_FURTHER_ACTION},
             pendingFields: {nextStep: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
         });
-        expect(optimisticBill).not.toMatchObject({lastMessageText: bill.lastMessageText});
-        expect(optimisticBill).not.toMatchObject({lastVisibleActionCreated: bill.lastVisibleActionCreated});
+        expect(optimisticBill).not.toMatchObject({
+            lastMessageText: bill.lastMessageText,
+        });
+        expect(optimisticBill).not.toMatchObject({
+            lastVisibleActionCreated: bill.lastVisibleActionCreated,
+        });
 
         // And a failed payment puts back the next step and the last message the bill had before
         const billRollback = getRequiredOnyxUpdate(onyxData, 'failureData', `${ONYXKEYS.COLLECTION.REPORT}654`, Onyx.METHOD.MERGE, true).value;
@@ -582,7 +644,9 @@ describe('Bill Pay actions', () => {
         await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}111`, {
             reportID: '111',
             type: CONST.REPORT.TYPE.BILL,
-            errorFields: {reimbursed: getMicroSecondOnyxErrorWithTranslationKey('billPay.paymentFailed')},
+            errorFields: {
+                reimbursed: getMicroSecondOnyxErrorWithTranslationKey('billPay.paymentFailed'),
+            },
         });
         await waitForBatchedUpdates();
 
