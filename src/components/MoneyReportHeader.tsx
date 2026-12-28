@@ -53,21 +53,58 @@ type MoneyReportHeaderProps = {
     onBackButtonPress: () => void;
 };
 
+type MoneyReportHeaderRoute =
+    | PlatformStackRouteProp<ReportsSplitNavigatorParamList, typeof SCREENS.REPORT>
+    | PlatformStackRouteProp<RightModalNavigatorParamList, typeof SCREENS.RIGHT_MODAL.EXPENSE_REPORT>
+    | PlatformStackRouteProp<RightModalNavigatorParamList, typeof SCREENS.RIGHT_MODAL.SEARCH_MONEY_REQUEST_REPORT>
+    | PlatformStackRouteProp<RightModalNavigatorParamList, typeof SCREENS.RIGHT_MODAL.SEARCH_REPORT>;
+
+type MoneyReportHeaderContentProps = MoneyReportHeaderProps & {
+    primaryAction: ReturnType<typeof useReportPrimaryAction>;
+};
+
 function MoneyReportHeader({reportID, shouldDisplayBackButton = false, onBackButtonPress}: MoneyReportHeaderProps) {
+    useEffect(
+        () => () => {
+            // The feedback provider can remount while a modal over this header owns selection mode.
+            turnOffMobileSelectionMode();
+        },
+        [],
+    );
+
     return (
         <MoneyReportHeaderModals reportID={reportID}>
-            <PaymentAnimationsProvider>
-                <MoneyReportHeaderContent
-                    reportID={reportID}
-                    shouldDisplayBackButton={shouldDisplayBackButton}
-                    onBackButtonPress={onBackButtonPress}
-                />
-            </PaymentAnimationsProvider>
+            <MoneyReportHeaderWithFeedback
+                reportID={reportID}
+                shouldDisplayBackButton={shouldDisplayBackButton}
+                onBackButtonPress={onBackButtonPress}
+            />
         </MoneyReportHeaderModals>
     );
 }
 
-function MoneyReportHeaderContent({reportID: reportIDProp, shouldDisplayBackButton = false, onBackButtonPress}: MoneyReportHeaderProps) {
+function MoneyReportHeaderWithFeedback(props: MoneyReportHeaderProps) {
+    const {reportID} = props;
+    const route = useRoute<MoneyReportHeaderRoute>();
+    const backTo = (route.params as {backTo?: Route} | undefined)?.backTo;
+    const primaryAction = useReportPrimaryAction(reportID);
+
+    return (
+        <PaymentAnimationsProvider
+            key={reportID}
+            reportID={reportID}
+            backTo={backTo}
+            hasPrimaryAction={!!primaryAction}
+        >
+            <MoneyReportHeaderContent
+                {...props}
+                primaryAction={primaryAction}
+            />
+        </PaymentAnimationsProvider>
+    );
+}
+
+function MoneyReportHeaderContent({reportID: reportIDProp, shouldDisplayBackButton = false, onBackButtonPress, primaryAction}: MoneyReportHeaderContentProps) {
     const {clearSelectedTransactions} = useSearchSelectionActions();
     const {isSingleExpenseTableView} = useMoneyReportTransactionThread();
     const [moneyRequestReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportIDProp}`);
@@ -77,12 +114,7 @@ function MoneyReportHeaderContent({reportID: reportIDProp, shouldDisplayBackButt
     const {shouldUseNarrowLayout, isSmallScreenWidth, isMediumScreenWidth} = useResponsiveLayout();
     const shouldDisplayButtonsInSeparateLine = useShouldDisplayButtonsInSeparateLine();
     const shouldDisplayNarrowVersion = shouldUseNarrowLayout || isMediumScreenWidth;
-    const route = useRoute<
-        | PlatformStackRouteProp<ReportsSplitNavigatorParamList, typeof SCREENS.REPORT>
-        | PlatformStackRouteProp<RightModalNavigatorParamList, typeof SCREENS.RIGHT_MODAL.EXPENSE_REPORT>
-        | PlatformStackRouteProp<RightModalNavigatorParamList, typeof SCREENS.RIGHT_MODAL.SEARCH_MONEY_REQUEST_REPORT>
-        | PlatformStackRouteProp<RightModalNavigatorParamList, typeof SCREENS.RIGHT_MODAL.SEARCH_REPORT>
-    >();
+    const route = useRoute<MoneyReportHeaderRoute>();
     const {isOffline} = useNetwork();
 
     const {translate} = useLocalize();
@@ -141,18 +173,10 @@ function MoneyReportHeaderContent({reportID: reportIDProp, shouldDisplayBackButt
     const shouldDisplaySearchRouter =
         (!isReportInRHP && !shouldShowHomeTodoNavigation) || (isSmallScreenWidth && !shouldShowTransactionNavigation && !shouldShowReportNavigation && !shouldShowHomeTodoNavigation);
 
-    const primaryAction = useReportPrimaryAction(reportIDProp);
-
     const shouldShowBackButton = shouldDisplayBackButton || shouldUseNarrowLayout;
 
     const isMobileSelectionModeEnabled = useMobileSelectionMode();
     const isFocused = useIsFocused();
-
-    useEffect(() => {
-        return () => {
-            turnOffMobileSelectionMode();
-        };
-    }, []);
 
     if (isMobileSelectionModeEnabled && shouldUseNarrowLayout && isFocused) {
         // Inline expense views cannot keep a selection when only one or no transactions remain. The selection mode

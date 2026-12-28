@@ -101,7 +101,7 @@ function ReportDetailsColumnsPage() {
         Navigation.goBack();
     };
 
-    // Saving the default selection would still count as customized columns, which keep the table at medium width, so
+    // Saving the default selection would freeze it, while with nothing saved the columns follow the report's data, so
     // reset clears the saved columns instead. With nothing saved, the list resets its unsaved changes in place.
     const hasSavedColumns = getConfiguredReportDetailsColumns(reportDetailsColumns, isVendorColumnAvailable).length > 0;
     const resetColumns = () => {

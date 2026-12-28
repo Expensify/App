@@ -1,4 +1,4 @@
-/** Chart header ⋮ menu for a Compliance chart that lets the user pick whose violations it counts, above the chart's actions. */
+/** Chart header ⋮ menu for a Compliance chart that lets the user pick whose violations it counts. */
 import CompactMenuContext from '@components/CompactMenuContext';
 import Icon from '@components/Icon';
 import MenuItem from '@components/MenuItem';
@@ -24,20 +24,20 @@ import variables from '@styles/variables';
 import CONST from '@src/CONST';
 import type {InsightsGraphKey} from '@src/types/onyx';
 import type IconAsset from '@src/types/utils/IconAsset';
-import type {SentryLabel} from '@src/types/utils/SentryLabel';
+import type {WithRequiredSentryLabel} from '@src/types/utils/SentryLabel';
 
-import React, {useState} from 'react';
+import type {PropsWithChildren} from 'react';
+
+import React, {createContext, useContext, useState} from 'react';
 import {View} from 'react-native';
 
-type InsightsChartMenuAction = {
+type InsightsChartMenuActionProps = WithRequiredSentryLabel & {
     text: string;
     icon: IconAsset;
-    sentryLabel: SentryLabel;
     onSelected: () => void;
-    shouldCallAfterModalHide?: boolean;
 };
 
-type InsightsChartMenuProps = {
+type InsightsChartMenuProps = PropsWithChildren<{
     /** Chart the menu belongs to, used in the trigger's test ID */
     graphKey: InsightsGraphKey;
 
@@ -47,19 +47,69 @@ type InsightsChartMenuProps = {
     /** Stores the stage the user applies */
     onViolationStageChange: (stage: InsightsViolationStage) => void;
 
-    /** Rows listed under the stage row, such as View on Spend and Download CSV */
-    actions: InsightsChartMenuAction[];
-
     /** Screen reader name of the trigger, so it says which chart it belongs to */
     accessibilityLabel?: string;
+}>;
+
+type InsightsChartMenuContextValue = {
+    closeOverlay: () => void;
+    openStagePicker: () => void;
+    stageLabel: string;
+    selectedStageText: string | undefined;
 };
 
-function InsightsChartMenu({graphKey, violationStage, onViolationStageChange, actions, accessibilityLabel}: InsightsChartMenuProps) {
+const InsightsChartMenuContext = createContext<InsightsChartMenuContextValue | null>(null);
+
+function useInsightsChartMenu() {
+    const menu = useContext(InsightsChartMenuContext);
+    if (!menu) {
+        throw new Error('Insights chart menu rows must be rendered inside InsightsChartMenu');
+    }
+    return menu;
+}
+
+function InsightsChartMenuAction({text, icon, sentryLabel, onSelected}: InsightsChartMenuActionProps) {
+    const {closeOverlay} = useInsightsChartMenu();
+    // eslint-disable-next-line rulesdir/prefer-shouldUseNarrowLayout-instead-of-isSmallScreenWidth -- matches the icon size Search's Display popup picks for the bottom-docked sheet
+    const {isSmallScreenWidth} = useResponsiveLayout();
+
+    return (
+        <CompactMenuContext.Provider value>
+            <MenuItem.Root
+                onPress={() => {
+                    closeOverlay();
+                    onSelected();
+                }}
+                sentryLabel={sentryLabel}
+            >
+                <MenuItem.Row>
+                    <MenuItem.Leading>{isSmallScreenWidth ? <MenuItem.Icon src={icon} /> : <MenuItem.IconNarrow src={icon} />}</MenuItem.Leading>
+                    <MenuItem.Content>
+                        <MenuItem.Title>{text}</MenuItem.Title>
+                    </MenuItem.Content>
+                </MenuItem.Row>
+            </MenuItem.Root>
+        </CompactMenuContext.Provider>
+    );
+}
+
+function InsightsChartMenuStageSelector() {
+    const {openStagePicker, stageLabel, selectedStageText} = useInsightsChartMenu();
+
+    return (
+        <MenuItemField
+            name={stageLabel}
+            value={selectedStageText}
+            onPress={openStagePicker}
+            sentryLabel={CONST.SENTRY_LABEL.INSIGHTS.CHART_MENU_VIOLATION_STAGE}
+        />
+    );
+}
+
+function InsightsChartMenu({graphKey, violationStage, onViolationStageChange, accessibilityLabel, children}: InsightsChartMenuProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
     const theme = useTheme();
-    // eslint-disable-next-line rulesdir/prefer-shouldUseNarrowLayout-instead-of-isSmallScreenWidth -- matches the icon size Search's Display popup picks for the bottom-docked sheet
-    const {isSmallScreenWidth} = useResponsiveLayout();
     const icons = useMemoizedLazyExpensifyIcons(['ThreeDots']);
     // The popover keeps its content mounted between openings, so the stage list is closed again each time the menu opens
     const [isPickingStage, setIsPickingStage] = useState(false);
@@ -89,34 +139,9 @@ function InsightsChartMenu({graphKey, violationStage, onViolationStageChange, ac
         }
 
         return (
-            <View style={styles.pv4}>
-                <MenuItemField
-                    name={stageLabel}
-                    value={selectedStageItem?.text}
-                    onPress={() => setIsPickingStage(true)}
-                    sentryLabel={CONST.SENTRY_LABEL.INSIGHTS.CHART_MENU_VIOLATION_STAGE}
-                />
-                {actions.length > 0 && <View style={[styles.sectionDividerLine, styles.mh4, styles.mv2]} />}
-                <CompactMenuContext.Provider value>
-                    {actions.map((action) => (
-                        <MenuItem.Root
-                            key={action.text}
-                            onPress={() => {
-                                closeOverlay();
-                                action.onSelected();
-                            }}
-                            sentryLabel={action.sentryLabel}
-                        >
-                            <MenuItem.Row>
-                                <MenuItem.Leading>{isSmallScreenWidth ? <MenuItem.Icon src={action.icon} /> : <MenuItem.IconNarrow src={action.icon} />}</MenuItem.Leading>
-                                <MenuItem.Content>
-                                    <MenuItem.Title>{action.text}</MenuItem.Title>
-                                </MenuItem.Content>
-                            </MenuItem.Row>
-                        </MenuItem.Root>
-                    ))}
-                </CompactMenuContext.Provider>
-            </View>
+            <InsightsChartMenuContext.Provider value={{closeOverlay, openStagePicker: () => setIsPickingStage(true), stageLabel, selectedStageText: selectedStageItem?.text}}>
+                <View style={styles.pv4}>{children}</View>
+            </InsightsChartMenuContext.Provider>
         );
     };
 
@@ -154,5 +179,7 @@ function InsightsChartMenu({graphKey, violationStage, onViolationStageChange, ac
     );
 }
 
+InsightsChartMenu.Action = InsightsChartMenuAction;
+InsightsChartMenu.StageSelector = InsightsChartMenuStageSelector;
+
 export default InsightsChartMenu;
-export type {InsightsChartMenuAction};

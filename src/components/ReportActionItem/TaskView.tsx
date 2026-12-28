@@ -28,6 +28,7 @@ import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import getButtonState from '@libs/getButtonState';
+import isHTMLElement from '@libs/isHTMLElement';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import Parser from '@libs/Parser';
@@ -159,8 +160,8 @@ function TaskView({report, parentReport, action}: TaskViewProps) {
                                         if (isDisableInteractive) {
                                             return;
                                         }
-                                        if (e?.type === 'click') {
-                                            (e.currentTarget as HTMLElement).blur();
+                                        if (e?.type === 'click' && isHTMLElement(e.currentTarget)) {
+                                            e.currentTarget.blur();
                                         }
 
                                         Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.TASK_TITLE.path));

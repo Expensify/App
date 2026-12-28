@@ -18,6 +18,7 @@ import TextLink from '@components/TextLink';
 
 import type {accountingConnectionIconNames} from '@libs/accountingIntegrationIconNames';
 import accountingIntegrationIconNames from '@libs/accountingIntegrationIconNames';
+import {getSettlementStreamFeedbackKey, getSettlementStreamKey} from '@libs/AccountingSettlementStreamUtils';
 import {getAccountingIntegrationDisplayName, getQuickbooksOnlineIntegrationName, isAccountingConnectionAvailable, isIntuitEnterpriseSuiteConnection} from '@libs/AccountingUtils';
 import {isAuthenticationError} from '@libs/actions/connections';
 import {getCardsCustomExportPendingAction, areCardsCustomExportInErrorFields} from '@libs/CardFeedUtils';
@@ -686,6 +687,12 @@ function getAccountingIntegrationData(
                     CONST.CAMPFIRE_CONFIG.BILL_PAYMENT_ACCOUNT_ID,
                     CONST.CAMPFIRE_CONFIG.SYNC_EXPENSIFY_CARD_SETTLEMENTS,
                     CONST.CAMPFIRE_CONFIG.SETTLEMENTS_BANK_ACCOUNT_ID,
+                    getSettlementStreamFeedbackKey(getSettlementStreamKey(CONST.CURRENCY.GBP), CONST.ACCOUNTING_SETTLEMENT_STREAM_SETTING.ENABLED),
+                    getSettlementStreamFeedbackKey(getSettlementStreamKey(CONST.CURRENCY.GBP), CONST.ACCOUNTING_SETTLEMENT_STREAM_SETTING.BANK_ACCOUNT_ID),
+                    getSettlementStreamFeedbackKey(getSettlementStreamKey(CONST.CURRENCY.GBP), CONST.ACCOUNTING_SETTLEMENT_STREAM_SETTING.CARD_ACCOUNT_ID),
+                    getSettlementStreamFeedbackKey(getSettlementStreamKey(CONST.CURRENCY.EUR), CONST.ACCOUNTING_SETTLEMENT_STREAM_SETTING.ENABLED),
+                    getSettlementStreamFeedbackKey(getSettlementStreamKey(CONST.CURRENCY.EUR), CONST.ACCOUNTING_SETTLEMENT_STREAM_SETTING.BANK_ACCOUNT_ID),
+                    getSettlementStreamFeedbackKey(getSettlementStreamKey(CONST.CURRENCY.EUR), CONST.ACCOUNTING_SETTLEMENT_STREAM_SETTING.CARD_ACCOUNT_ID),
                     CONST.CAMPFIRE_CONFIG.SYNC_TRAVEL_BILLING_SETTLEMENTS,
                     CONST.CAMPFIRE_CONFIG.TRAVEL_BILLING_SETTLEMENTS_BANK_ACCOUNT_ID,
                     CONST.CAMPFIRE_CONFIG.TRAVEL_BILLING_PAYABLE_ACCOUNT_ID,
@@ -934,9 +941,19 @@ function getAccountingIntegrationData(
                         settingName.startsWith(CONST.COUNT_CONFIG.CARD_HAS_FEED_PREFIX),
                     ),
                 ],
-                // The Advanced page is added in a later release.
-                onAdvancedPagePress: () => null,
-                subscribedAdvancedSettings: [],
+                onAdvancedPagePress: () => Navigation.navigate(ROUTES.POLICY_ACCOUNTING_COUNT_ADVANCED.getRoute(policyID)),
+                subscribedAdvancedSettings: [
+                    CONST.COUNT_CONFIG.ACCOUNTING_METHOD,
+                    CONST.COUNT_CONFIG.AUTO_SYNC,
+                    CONST.COUNT_CONFIG.SYNC_REIMBURSED_REPORTS,
+                    CONST.COUNT_CONFIG.BILL_PAYMENT_ACCOUNT_ID,
+                    CONST.COUNT_CONFIG.BILL_PAYMENT_ACCOUNT_HAS_FEED,
+                    CONST.COUNT_CONFIG.SYNC_EXPENSIFY_CARD_SETTLEMENTS,
+                    CONST.COUNT_CONFIG.SETTLEMENTS_BANK_ACCOUNT_ID,
+                    CONST.COUNT_CONFIG.SYNC_TRAVEL_BILLING_SETTLEMENTS,
+                    CONST.COUNT_CONFIG.TRAVEL_BILLING_SETTLEMENTS_BANK_ACCOUNT_ID,
+                    CONST.COUNT_CONFIG.TRAVEL_BILLING_PAYABLE_ACCOUNT_ID,
+                ],
                 pendingFields: policy?.connections?.count?.config?.pendingFields,
                 errorFields: policy?.connections?.count?.config?.errorFields,
             };

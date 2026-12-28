@@ -553,6 +553,7 @@ type OriginalMessagePolicyChangeLog = {
 
     connectionName?: AllConnectionName;
     categoryName?: string;
+    vendorName?: string;
 
     /** Categories the members can see after a category visibility change, empty when they can see all categories */
     categoryNames?: string[];
@@ -1601,6 +1602,9 @@ type OriginalMessageExportIntegration = {
      */
     reimbursableUrls?: string[];
 
+    /** Whether every record that the URLs link to already existed in the integration, so the export created none */
+    didReuseExistingRecords?: boolean;
+
     /**
      * A list of URLs to the Travel Billing Journal Entry records.
      * The key keeps the legacy spelling because it is stored in existing report actions.
@@ -1764,6 +1768,9 @@ type OriginalMessageCommuterExclusion = {
 type OriginalMessageDEWFailed = {
     /** The error message */
     message: string;
+
+    /** The original submit or approve attempt, when the caller supplied an action ID. */
+    attemptReportActionID?: string;
 
     automaticAction?: boolean;
 
