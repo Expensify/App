@@ -4,9 +4,9 @@
  */
 import useLocalize from '@hooks/useLocalize';
 
+import buildExpenseReportsSearchQuery from '@libs/buildExpenseReportsSearchQuery';
 import Navigation from '@libs/Navigation/Navigation';
 import {getSkippedABAReportsMessages} from '@libs/PaymentUtils';
-import {buildExpenseReportsSearchQuery} from '@libs/SearchQueryUtils';
 
 import {close} from '@userActions/Modal';
 

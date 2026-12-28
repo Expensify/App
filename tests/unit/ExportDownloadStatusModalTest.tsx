@@ -2,9 +2,9 @@ import {fireEvent, render, screen} from '@testing-library/react-native';
 
 import ExportDownloadStatusModal from '@components/ExportDownloadStatusModal';
 
+import buildExpenseReportsSearchQuery from '@libs/buildExpenseReportsSearchQuery';
 import fileDownload from '@libs/fileDownload';
 import Navigation from '@libs/Navigation/Navigation';
-import {buildExpenseReportsSearchQuery} from '@libs/SearchQueryUtils';
 
 import {clearExportDownload, sendExportFileFromConcierge} from '@userActions/Export';
 import * as Modal from '@userActions/Modal';

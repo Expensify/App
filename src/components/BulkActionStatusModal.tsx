@@ -8,8 +8,9 @@ import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import {useResolvedSelfDMReport} from '@hooks/useSelfDMReport';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import buildExpenseReportsSearchQuery from '@libs/buildExpenseReportsSearchQuery';
 import Navigation from '@libs/Navigation/Navigation';
-import {buildExpenseReportsSearchQuery, buildSearchQueryJSON, buildSearchQueryString} from '@libs/SearchQueryUtils';
+import {buildSearchQueryJSON, buildSearchQueryString} from '@libs/SearchQueryUtils';
 
 import {sendBulkActionSummaryFromConcierge} from '@userActions/BulkAction';
 import {close} from '@userActions/Modal';
