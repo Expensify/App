@@ -10061,6 +10061,52 @@ describe('actions/Report', () => {
             expect(report?.lastVisibleActionCreated).toBeTruthy();
         });
 
+        it('leaves the read time out for a thread that was never loaded, so OpenReport sends none', async () => {
+            // Given a thread set before its first load with the time of its expense's action, whose read time only the server knows
+            const reportID = 'report13';
+            const expenseCreated = '2026-12-20 10:00:00.000';
+            Report.setOptimisticTransactionThread(reportID, 'parentReport34', 'parentAction56', 'policy78', expenseCreated);
+            await waitForBatchedUpdates();
+            const report = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
+            expect(report?.reportID).toBe(reportID);
+            expect(report?.lastReadTime).toBeUndefined();
+            expect(report?.lastVisibleActionCreated).toBe(expenseCreated);
+
+            // When the page opens it
+            Report.openReport({
+                conciergeChat: undefined,
+                hasReportActions: false,
+                reportID,
+                introSelected: undefined,
+                hasCompletedGuidedSetupFlow: undefined,
+                personalDetails: undefined,
+                currentUserAccountID: 1,
+            });
+            await waitForBatchedUpdates();
+
+            // Then OpenReport leaves with an empty read time, as for a thread that is not stored at all, because the server takes over the read time it is sent
+            TestHelper.expectAPICommandToHaveBeenCalledWith(WRITE_COMMANDS.OPEN_REPORT, 0, {reportID, clientLastReadTime: ''});
+        });
+
+        it('keeps a read one-expense report read when the thread of its expense is set before its first load', async () => {
+            // Given a one-expense report that was read after its expense was added
+            const expenseCreated = '2026-12-20 10:00:00.000';
+            const expenseReport: OnyxTypes.Report = {
+                reportID: 'expenseReport14',
+                type: CONST.REPORT.TYPE.EXPENSE,
+                lastReadTime: '2026-12-21 09:00:00.000',
+                lastVisibleActionCreated: expenseCreated,
+            };
+
+            // When its thread is set with the time of the expense's action
+            Report.setOptimisticTransactionThread('report14', expenseReport.reportID, 'parentAction14', 'policy78', expenseCreated);
+            await waitForBatchedUpdates();
+            const thread = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}report14`);
+
+            // Then the report still counts as read, because the thread brings no action later than the report's read time
+            expect(ReportUtils.isUnread(expenseReport, thread, false, false)).toBe(false);
+        });
+
         it('should not set anything if no reportID was provided', async () => {
             const reportID = undefined;
 

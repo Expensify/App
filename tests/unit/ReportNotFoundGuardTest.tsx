@@ -13,6 +13,7 @@ import React from 'react';
 import {View} from 'react-native';
 import Onyx from 'react-native-onyx';
 
+import {actionR14932} from '../../__mocks__/reportData/actions';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 const REPORT_ID = '1';
@@ -152,6 +153,62 @@ describe('ReportNotFoundGuard', () => {
 
         expect(isContentVisible()).toBe(true);
         expect(isNotFoundVisible()).toBe(false);
+    });
+
+    describe('an expense thread the server refuses to open', () => {
+        async function storeRefusedThread(lastReadTime?: string) {
+            // An expense report with the IOU action of the expense, and the expense's thread with the refusal on it
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}expense1`, {reportID: 'expense1', type: CONST.REPORT.TYPE.EXPENSE});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}expense1`, {a1: {...actionR14932, reportActionID: 'a1', childReportID: REPORT_ID}});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {
+                reportID: REPORT_ID,
+                type: CONST.REPORT.TYPE.CHAT,
+                parentReportID: 'expense1',
+                parentReportActionID: 'a1',
+                chatReportID: 'expense1',
+                lastReadTime,
+            });
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${REPORT_ID}`, {isLoadingInitialReportActions: true});
+            await waitForBatchedUpdates();
+        }
+
+        async function refuse() {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {errorFields: {notFound: {error: 'Not found'}}});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${REPORT_ID}`, {isLoadingInitialReportActions: false});
+            await waitForBatchedUpdates();
+        }
+
+        it('shows the expense while it loads and the not-found page once the server refuses a thread that was never loaded', async () => {
+            // Given a thread set from the stored IOU action before its first load, so it has no read time
+            await storeRefusedThread();
+            renderGuard();
+            await waitForBatchedUpdates();
+
+            // Then the expense shows while OpenReport runs
+            expect(isContentVisible()).toBe(true);
+            expect(isNotFoundVisible()).toBe(false);
+
+            // When the server refuses it
+            await refuse();
+
+            // Then the not-found page shows, as it does when the thread was not stored at all, since the thread exists only on this device
+            expect(isNotFoundVisible()).toBe(true);
+            expect(isContentVisible()).toBe(false);
+        });
+
+        it('keeps showing a thread that was loaded before', async () => {
+            // Given a thread loaded on an earlier visit, so it has its read time
+            await storeRefusedThread('2026-01-01 09:00:00.000');
+            renderGuard();
+            await waitForBatchedUpdates();
+
+            // When the server refuses it now
+            await refuse();
+
+            // Then the stored thread still shows, as before this check existed
+            expect(isContentVisible()).toBe(true);
+            expect(isNotFoundVisible()).toBe(false);
+        });
     });
 
     it('shows the not-found page for a bill when the user does not have the newDotBillPay beta', async () => {

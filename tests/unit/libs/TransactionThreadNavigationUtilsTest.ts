@@ -148,6 +148,82 @@ describe('getReportIDToOpenForExpense', () => {
         expect(mockCreateTransactionThreadReport).not.toHaveBeenCalled();
     });
 
+    describe('an expense whose thread is known but not stored', () => {
+        beforeEach(() => {
+            mockSetOptimisticTransactionThread.mockClear();
+        });
+
+        it('sets the thread without a read time when its IOU action is stored', async () => {
+            // Given an expense whose IOU action is stored with its thread ID, while the thread itself was never opened on this device
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}parent5`, {a1: buildIOUAction('a1', 'main_thread')});
+            await waitForBatchedUpdates();
+            const expense: TransactionThreadNavigationDescriptor = {
+                reportID: 'parent5',
+                transaction: buildTransaction(transactionR14932.transactionID, 'parent5'),
+                reportAction: buildIOUAction('a1', 'main_thread'),
+                report: {reportID: 'parent5', policyID: 'policy5'},
+            };
+
+            // When it is opened
+            const reportID = getReportIDToOpenForExpense(expense, CONTEXT);
+
+            // Then the thread is set so the page can show the expense, with the time of the expense's action and so without a read time, which only OpenReport knows
+            expect(reportID).toBe('main_thread');
+            expect(mockSetOptimisticTransactionThread).toHaveBeenCalledTimes(1);
+            expect(mockSetOptimisticTransactionThread).toHaveBeenCalledWith('main_thread', 'parent5', 'a1', 'policy5', actionR14932.created);
+            expect(mockCreateTransactionThreadReport).not.toHaveBeenCalled();
+        });
+
+        it('leaves a stored thread as it is', async () => {
+            // Given an expense whose thread is already stored
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}parent5`, {a1: buildIOUAction('a1', 'main_thread')});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}main_thread`, {reportID: 'main_thread', lastReadTime: '2026-01-01 09:00:00.000'});
+            await waitForBatchedUpdates();
+            const expense: TransactionThreadNavigationDescriptor = {reportID: 'parent5', transaction: buildTransaction(transactionR14932.transactionID, 'parent5')};
+
+            // When it is opened
+            const reportID = getReportIDToOpenForExpense(expense, CONTEXT);
+
+            // Then the stored thread is opened and not written again
+            expect(reportID).toBe('main_thread');
+            expect(mockSetOptimisticTransactionThread).not.toHaveBeenCalled();
+        });
+
+        it('sets nothing when only the search results hold the IOU action', () => {
+            // Given an expense whose IOU action comes only from the search results
+            const expense: TransactionThreadNavigationDescriptor = {
+                reportID: 'parent6',
+                transaction: buildTransaction('t6', 'parent6'),
+                reportAction: buildIOUAction('a6', 'snapshot_thread'),
+            };
+
+            // When it is opened
+            const reportID = getReportIDToOpenForExpense(expense, CONTEXT);
+
+            // Then it opens the thread as before, without setting it, because the thread could not be tied to a stored action
+            expect(reportID).toBe('snapshot_thread');
+            expect(mockSetOptimisticTransactionThread).not.toHaveBeenCalled();
+        });
+
+        it("opens the stored action's thread when the search results carry an empty thread ID", async () => {
+            // Given a stored IOU action with its thread, and search results whose copy of that action has an empty thread ID
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}parent7`, {a1: buildIOUAction('a1', 'main_thread')});
+            await waitForBatchedUpdates();
+            const expense: TransactionThreadNavigationDescriptor = {
+                reportID: 'parent7',
+                transaction: buildTransaction(transactionR14932.transactionID, 'parent7'),
+                reportAction: buildIOUAction('a1', ''),
+            };
+
+            // When it is opened
+            const reportID = getReportIDToOpenForExpense(expense, CONTEXT);
+
+            // Then the stored thread is opened and no second thread is created
+            expect(reportID).toBe('main_thread');
+            expect(mockCreateTransactionThreadReport).not.toHaveBeenCalled();
+        });
+    });
+
     /**
      * An unreported (tracked) expense keeps its IOU action in the self-DM, since report "0" is a placeholder rather
      * than a report. Resolving from there is the only way such an expense opens at all.

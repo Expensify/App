@@ -19,6 +19,7 @@ import React, {useContext, useMemo} from 'react';
 import Onyx from 'react-native-onyx';
 
 import createRandomPolicy from '../utils/collections/policies';
+import getOnyxValue from '../utils/getOnyxValue';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 jest.mock('@components/ReportActionItem/TransactionPreview', () => {
@@ -166,5 +167,62 @@ describe('ChatTransactionPreview', () => {
 
         // Then the suffix is appended to the chat route without a reportID query, as before the fix
         expect(navigateSpy).toHaveBeenCalledWith('r/chat1/split/split1');
+    });
+
+    describe('an expense whose thread is known but not stored', () => {
+        const actionWithThread: ReportAction = {...iouAction, childReportID: 'thread1'};
+
+        const pressCard = async () => {
+            render(
+                <ComposeProviders components={[OnyxListItemProvider]}>
+                    <ChatTransactionPreview
+                        action={actionWithThread}
+                        reportID="selfDM1"
+                        chatReport={undefined}
+                        iouReport={iouReport}
+                        shouldShowSplitPreview={false}
+                        transactionID={undefined}
+                    />
+                </ComposeProviders>,
+            );
+            await waitForBatchedUpdatesWithAct();
+            fireEvent.press(screen.getByText('Transaction preview'));
+            await waitForBatchedUpdatesWithAct();
+        };
+
+        it('sets the thread without a read time when the expense is stored', async () => {
+            // Given a card whose expense is stored, while its thread was never opened on this device
+            mockActiveRoute.mockReturnValue('r/selfDM1');
+            const navigateSpy = jest.spyOn(Navigation, 'navigate').mockImplementation(() => {});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}transaction1`, {transactionID: 'transaction1', reportID: 'iou1', amount: 100, currency: 'USD'});
+
+            // When the card is pressed
+            await pressCard();
+
+            // Then the thread is stored under the card's report before its page opens, with the time of the expense's action, and its read time is left to OpenReport
+            const threadReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}thread1`);
+            expect(threadReport).toMatchObject({
+                reportID: 'thread1',
+                parentReportID: 'selfDM1',
+                parentReportActionID: 'action1',
+                policyID: POLICY_ID,
+                lastVisibleActionCreated: actionWithThread.created,
+            });
+            expect(threadReport?.lastReadTime).toBeUndefined();
+            expect(navigateSpy).toHaveBeenCalledTimes(1);
+        });
+
+        it('sets nothing while the expense is not stored', async () => {
+            // Given a card whose expense is not stored yet, so the expense page has nothing to show
+            mockActiveRoute.mockReturnValue('r/selfDM1');
+            const navigateSpy = jest.spyOn(Navigation, 'navigate').mockImplementation(() => {});
+
+            // When the card is pressed
+            await pressCard();
+
+            // Then the thread page opens as before, waiting for OpenReport
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}thread1`)).toBeUndefined();
+            expect(navigateSpy).toHaveBeenCalledTimes(1);
+        });
     });
 });

@@ -13,6 +13,7 @@ import useLocalize from '@hooks/useLocalize';
 import useMarkAsRead from '@hooks/useMarkAsRead';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
+import usePrevious from '@hooks/usePrevious';
 import {useReportStatus} from '@hooks/useReportAttributes';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useRetireMerchantRuleSuggestionOnLeave from '@hooks/useRetireMerchantRuleSuggestionOnLeave';
@@ -69,6 +70,7 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
         hasReportLoadFinished,
         hasNewerActions,
         oldestUnreadReportAction,
+        shouldWaitForLastReadTime,
         transactionThreadReport,
         sortedReportActions,
         sortedVisibleReportActions,
@@ -103,13 +105,17 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
     const {getScrollOffset} = useActionListContext();
     const [hasScrolledOverThreshold, setHasScrolledOverThreshold] = useState(() => getScrollOffset() >= CONST.REPORT.ACTIONS.ACTION_VISIBLE_THRESHOLD);
 
+    const wasWaitingForLastReadTime = usePrevious(shouldWaitForLastReadTime);
+
     const {unreadMarkerReportActionID} = useUnreadMarker({
         reportID,
         sortedVisibleReportActions,
         sortedReportActions,
         oldestUnreadReportActionID: oldestUnreadReportAction?.reportActionID,
-        isScrolledOverThreshold: hasScrolledOverThreshold,
+        // Comments that come with the first load are unread history, not messages the user saw arrive
+        isScrolledOverThreshold: hasScrolledOverThreshold || wasWaitingForLastReadTime,
         hasOnceLoadedReportActions: !!hasOnceLoadedReportActions,
+        shouldWaitForLastReadTime,
     });
 
     const {markNewestActionAsRead, completeSkippedMarkAsRead} = useMarkAsRead({
@@ -117,7 +123,8 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
         transactionThreadReport,
         sortedVisibleReportActions,
         isScrolledToEnd: !hasScrolledOverThreshold,
-        hasNewerActions,
+        // Without its read time the thread looks unread, so a read now would mark comments the first load brings as read
+        hasNewerActions: hasNewerActions || shouldWaitForLastReadTime,
         // An RHP left under another screen is still mounted, so don't mark it read while it's out of focus
         shouldRequireScreenFocus: isInNarrowPaneModal,
         oldestUnreadReportActionID: oldestUnreadReportAction?.reportActionID,

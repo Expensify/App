@@ -11,7 +11,7 @@ import {shouldHideBillReport} from '@libs/BillUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import Log from '@libs/Log';
 import Navigation from '@libs/Navigation/Navigation';
-import {isReportTransactionThread, isValidReportIDFromPath} from '@libs/ReportUtils';
+import {isReportNotFound, isReportTransactionThread, isValidReportIDFromPath} from '@libs/ReportUtils';
 import {logReceiptNotFound} from '@libs/telemetry/ReceiptObservability';
 import {getParentReportActionDeletionStatus} from '@libs/TransactionNavigationUtils';
 
@@ -58,7 +58,9 @@ function ReportNotFoundGuard({children}: ReportNotFoundGuardProps) {
     const isOptimisticDelete = report?.statusNum === CONST.REPORT.STATUS_NUM.CLOSED;
     const isInvalidReportPath = !!routeParams?.reportID && !isValidReportIDFromPath(routeParams.reportID);
     const isLoading = isLoadingApp !== false || isLoadingReportData || (!isOffline && !!isLoadingInitialReportActions);
-    const reportExists = !!reportID || isOptimisticDelete || userLeavingStatus;
+    // An expense thread that was set before its first load has no read time. It exists only on this device when the server refuses it.
+    const isRefusedOnFirstLoad = isReportNotFound(report) && !report?.lastReadTime && isReportTransactionThread(report);
+    const reportExists = (!!reportID && !isRefusedOnFirstLoad) || isOptimisticDelete || userLeavingStatus;
     // A pre-mounted destination for a report the submit has not created yet: offline drops the actions-loading
     // term above, so the guard would otherwise flash not-found until the optimistic report row lands. Only
     // SCREENS.REPORT sets and clears this flag, so ignore it on the RHP report screen where it could never expire.

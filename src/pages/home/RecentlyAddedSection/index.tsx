@@ -135,7 +135,7 @@ function RecentlyAddedSection() {
             // The table opens super wide, so mark it now instead of growing the RHP once the report loads
             markReportRHPWidth(reportID, shouldOpenSingleExpenseReport ? 'super-wide' : 'wide');
             // The anchor is what lets the header show the carousel on a cold open: getReportIDToOpenForExpense
-            // resolves the snapshot's childReportID without materializing the thread, so the header has no
+            // stores the thread only when the expense's IOU action is on the device, so otherwise the header has no
             // transaction of its own until OpenReport round-trips, and the counter would pop in only after that.
             Navigation.navigate(ROUTES.SEARCH_REPORT.getRoute({reportID, backTo: ROUTES.HOME, anchorTransactionID: expense.transactionID}));
         });
