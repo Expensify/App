@@ -3,9 +3,8 @@ import FocusableMenuItem from '@components/FocusableMenuItem';
 import FocusTrapForModal from '@components/FocusTrap/FocusTrapForModal';
 import MenuItem from '@components/MenuItem';
 import type {MenuItemProps} from '@components/MenuItem';
-import type ReanimatedModalProps from '@components/Modal/ReanimatedModal/types';
-import type BaseModalProps from '@components/Modal/types';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
+import type PopoverProps from '@components/Popover/types';
 import PopoverWithMeasuredContent from '@components/PopoverWithMeasuredContent';
 import ScrollView from '@components/ScrollView';
 import SearchBar from '@components/SearchBar';
@@ -27,6 +26,7 @@ import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useWindowDimensions from '@hooks/useWindowDimensions';
 
+import type {AnimationProps} from '@libs/Animation/types';
 import {isSafari} from '@libs/Browser';
 import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
 import getPlatform from '@libs/getPlatform';
@@ -98,9 +98,10 @@ type PopoverMenuItem = MenuItemProps &
 
         rightIcon?: IconAsset;
 
+        /** Stable item identity for rendering, submenu paths, and preserving focus when the open menu changes. */
         key?: string;
 
-        /** Whether to ignore key and use a fallback key for React rendering instead. */
+        /** Whether to use a fallback rendering key and keep tracking focus by position. */
         shouldIgnoreKeyForRendering?: boolean;
 
         /** Whether to keep the modal open after clicking on the menu item */
@@ -123,8 +124,6 @@ type PopoverMenuItem = MenuItemProps &
         additionalData?: Record<string, unknown>;
     };
 
-type ModalAnimationProps = Pick<ReanimatedModalProps, 'animationInDelay' | 'animationIn' | 'animationInTiming' | 'animationOut' | 'animationOutTiming'>;
-
 type PopoverMenuSearchInputOptions = {
     /** Accessible label for the controlled search input */
     label: string;
@@ -142,7 +141,7 @@ type PopoverMenuSearchInputOptions = {
     style?: StyleProp<ViewStyle>;
 };
 
-type PopoverMenuProps = Partial<ModalAnimationProps> & {
+type PopoverMenuProps = AnimationProps & {
     forwardedFSClass?: ForwardedFSClassProps['forwardedFSClass'];
     /** Callback method fired when the user requests to close the modal */
     onClose: () => void;
@@ -189,9 +188,6 @@ type PopoverMenuProps = Partial<ModalAnimationProps> & {
     /** Should we announce the Modal visibility changes? */
     shouldSetModalVisibility?: boolean;
 
-    /** Whether we want to show the popover on the right side of the screen */
-    fromSidebarMediumScreen?: boolean;
-
     shouldHandleNavigationBack?: boolean;
 
     /**
@@ -208,7 +204,7 @@ type PopoverMenuProps = Partial<ModalAnimationProps> & {
     shouldReturnFocus?: boolean;
 
     /** How to re-focus after the modal is dismissed */
-    restoreFocusType?: BaseModalProps['restoreFocusType'];
+    restoreFocusType?: PopoverProps['restoreFocusType'];
 
     shouldShowRadioButton?: boolean;
 
@@ -243,9 +239,6 @@ type PopoverMenuProps = Partial<ModalAnimationProps> & {
 
     /** Whether to preserve focus on sub items after selection */
     shouldMaintainFocusAfterSubItemSelect?: boolean;
-
-    /** Used to locate the component in the tests */
-    testID?: string;
 
     /** Whether to put the header text after the back button */
     shouldPutHeaderTextAfterBackButton?: boolean;
@@ -392,7 +385,6 @@ function BasePopoverMenu({
     headerText,
     forwardedFSClass,
     searchInputOptions,
-    fromSidebarMediumScreen,
     shouldHandleNavigationBack,
     anchorAlignment = {
         horizontal: CONST.MODAL.ANCHOR_ORIGIN_HORIZONTAL.LEFT,
@@ -400,7 +392,6 @@ function BasePopoverMenu({
     },
     shouldSwitchPositionIfOverflow = false,
     animationIn = 'fadeIn',
-    animationInDelay,
     animationOut = 'fadeOut',
     animationInTiming = CONST.MENU_ANIMATION_DURATION,
     animationOutTiming,
@@ -423,7 +414,6 @@ function BasePopoverMenu({
     shouldAvoidSafariException = false,
     shouldMaintainFocusAfterSubItemSelect: shouldPreserveFocusOnSubItems = true,
     enableEdgeToEdgeBottomSafeAreaPadding,
-    testID,
     shouldPutHeaderTextAfterBackButton = false,
 }: PopoverMenuProps) {
     const styles = useThemeStyles();
@@ -734,7 +724,6 @@ function BasePopoverMenu({
         if (!currentHeaderText || (enteredSubMenuIndexes.length !== 0 && !shouldAlwaysShowHeaderText)) {
             return;
         }
-        // Measurement renders this text before the masked popover wrapper mounts.
         return (
             <Text
                 key={`${currentHeaderText}_${shouldPutHeaderTextAfterBackButton}`}
@@ -823,6 +812,12 @@ function BasePopoverMenu({
                 setHasKeyBeenPressed(false);
             } else if (!isVisible) {
                 setFocusedIndex(getSelectedItemIndex(menuItems));
+            } else {
+                const focusedItem = currentMenuItems[focusedIndex];
+                if (focusedItem?.key !== undefined && !focusedItem.shouldIgnoreKeyForRendering) {
+                    // Rows can move while the menu is open, so Enter must follow the original action.
+                    setFocusedIndex(menuItems.findIndex((item) => item.key === focusedItem.key && !item.shouldIgnoreKeyForRendering));
+                }
             }
             return;
         }
@@ -914,11 +909,9 @@ function BasePopoverMenu({
             outerStyle={isSearchEnabled && isSmallScreenWidth ? styles.w100 : undefined}
             animationIn={animationIn}
             animationOut={animationOut}
-            animationInDelay={animationInDelay}
             animationInTiming={animationInTiming}
             animationOutTiming={animationOutTiming}
             disableAnimation={disableAnimation}
-            fromSidebarMediumScreen={fromSidebarMediumScreen}
             withoutOverlay={withoutOverlay}
             shouldSetModalVisibility={shouldSetModalVisibility}
             shouldEnableNewFocusManagement={shouldUseNewFocusManagement}
@@ -927,7 +920,6 @@ function BasePopoverMenu({
             innerContainerStyle={{...styles.pv0, ...innerContainerStyle}}
             shouldUseModalPaddingStyle={shouldUseModalPaddingStyle}
             shouldHandleNavigationBack={shouldHandleNavigationBack}
-            testID={testID}
             shouldWrapModalChildrenInScrollViewIfBottomDockedInLandscapeMode={!shouldUseScrollView}
             enableEdgeToEdgeBottomSafeAreaPadding={enableEdgeToEdgeBottomSafeAreaPadding}
         >
