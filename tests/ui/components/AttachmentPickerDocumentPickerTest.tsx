@@ -1,15 +1,18 @@
 import {act, fireEvent, render, renderHook, screen, waitFor, within} from '@testing-library/react-native';
 
+import AttachmentCamera from '@components/AttachmentPicker/AttachmentCamera';
 import AttachmentPicker from '@components/AttachmentPicker/index.native';
 import Button from '@components/Button';
 import Icon from '@components/Icon';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
+import MenuItem from '@components/MenuItem';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import Popover from '@components/Popover';
 
 import useTheme from '@hooks/useTheme';
 
 import processPickedAssetsSequentially from '@libs/fileDownload/processPickedAssets';
+import getPlatform from '@libs/getPlatform';
 
 import CONST from '@src/CONST';
 import type {FileObject} from '@src/types/utils/Attachment';
@@ -20,6 +23,7 @@ import type {Asset} from 'react-native-image-picker';
 import {keepLocalCopy, pick} from '@react-native-documents/picker';
 import React from 'react';
 import {Alert} from 'react-native';
+import {launchImageLibrary} from 'react-native-image-picker';
 import Onyx from 'react-native-onyx';
 
 import {translateLocal} from '../../utils/TestHelper';
@@ -30,6 +34,10 @@ jest.mock(
         ({isVisible, children}: React.PropsWithChildren<{isVisible: boolean}>) =>
             isVisible ? children : null,
 );
+jest.mock('@libs/getPlatform', () => jest.fn(() => 'web'));
+jest.mock('react-native-image-picker', () => ({launchImageLibrary: jest.fn()}));
+jest.mock('@components/AttachmentPicker/AttachmentCamera', () => () => null);
+
 let mockFocusedIndex = -1;
 jest.mock('@hooks/useArrowKeyFocusManager', () => () => [mockFocusedIndex, jest.fn()]);
 
@@ -102,6 +110,7 @@ function pickDocuments(documents: NonEmptyArray<PickedDocument>) {
 }
 
 function renderPicker(shouldSkipAttachmentTypeModal = true) {
+    const onOpenPicker = jest.fn();
     const onPicked = jest.fn<void, [FileObject[]]>();
     const onCanceled = jest.fn();
     const onClosed = jest.fn();
@@ -109,7 +118,10 @@ function renderPicker(shouldSkipAttachmentTypeModal = true) {
     render(
         <OnyxListItemProvider>
             <LocaleContextProvider>
-                <AttachmentPicker shouldSkipAttachmentTypeModal={shouldSkipAttachmentTypeModal}>
+                <AttachmentPicker
+                    shouldSkipAttachmentTypeModal={shouldSkipAttachmentTypeModal}
+                    onOpenPicker={onOpenPicker}
+                >
                     {({openPicker}) => (
                         <Button
                             onPress={() => openPicker({onPicked, onCanceled, onClosed})}
@@ -123,7 +135,7 @@ function renderPicker(shouldSkipAttachmentTypeModal = true) {
         </OnyxListItemProvider>,
     );
 
-    return {onPicked, onCanceled, onClosed};
+    return {onPicked, onCanceled, onClosed, onOpenPicker};
 }
 
 async function openDocumentPicker() {
@@ -148,29 +160,159 @@ describe('AttachmentPicker document picker DNG transcoding', () => {
     });
 
     afterEach(() => {
+        jest.mocked(getPlatform).mockReturnValue(CONST.PLATFORM.WEB);
         alertSpy.mockRestore();
         jest.useRealTimers();
     });
 
-    it('opens the document picker through the composed Choose file menu row after dismissal', async () => {
-        // Given an attachment picker that shows its normal menu before selecting a document.
+    it.each([CONST.PLATFORM.ANDROID, CONST.PLATFORM.IOS])('opens Choose file after menu dismissal on %s', async (platform) => {
+        // Given a native picker whose document action must wait for the menu to close.
+        jest.mocked(getPlatform).mockReturnValue(platform);
         jest.useFakeTimers();
         pickDocuments([PDF_DOCUMENT]);
-        const {onPicked, onClosed} = renderPicker(false);
+        const {onPicked, onClosed, onOpenPicker} = renderPicker(false);
         fireEvent.press(screen.getByRole('button', {name: 'Open picker'}), {nativeEvent: {}});
 
         // When Choose file is activated and the popover finishes its hide animation.
         fireEvent.press(screen.getByRole('button', {name: translateLocal('attachmentPicker.chooseDocument')}), {nativeEvent: {}});
+        const popover = screen.UNSAFE_getByType(Popover);
+        expect(popover.props.isVisible).toBe(false);
+        expect(popover.props.animationOutTiming).toBeUndefined();
+        expect(onOpenPicker).toHaveBeenCalledTimes(platform === CONST.PLATFORM.ANDROID ? 0 : 1);
+        jest.advanceTimersByTime(200);
         expect(mockPick).not.toHaveBeenCalled();
-        fireEvent(screen.UNSAFE_getByType(Popover), 'modalHide');
+        fireEvent(popover, 'modalHide');
+
+        // Then Android can open the system activity on the next turn. Only iOS needs extra time to dismiss its modal.
         await act(async () => {
-            jest.advanceTimersByTime(200);
+            jest.advanceTimersByTime(0);
+        });
+        if (platform === CONST.PLATFORM.IOS) {
+            expect(mockPick).not.toHaveBeenCalled();
+            await act(async () => {
+                jest.advanceTimersByTime(200);
+            });
+        }
+        expect(onOpenPicker).toHaveBeenCalledTimes(1);
+        expect(mockPick).toHaveBeenCalledTimes(1);
+        await waitFor(() => expect(onClosed).toHaveBeenCalledTimes(1));
+        expect(onPicked).toHaveBeenCalledWith([expect.objectContaining({name: PDF_DOCUMENT.name})]);
+    });
+
+    it.each(['attachmentPicker.chooseFromGallery', 'attachmentPicker.takePhoto'] as const)('keeps the normal Android dismissal for %s', async (option) => {
+        // Given the other two sources still need the normal menu transition.
+        jest.mocked(getPlatform).mockReturnValue(CONST.PLATFORM.ANDROID);
+        jest.useFakeTimers();
+        renderPicker(false);
+        fireEvent.press(screen.getByRole('button', {name: 'Open picker'}), {nativeEvent: {}});
+
+        // When the menu closes, neither source should launch during the existing delay.
+        fireEvent.press(screen.getByRole('button', {name: translateLocal(option)}), {nativeEvent: {}});
+        const popover = screen.UNSAFE_getByType(Popover);
+        expect(popover.props.animationOutTiming).toBeUndefined();
+        fireEvent(popover, 'modalHide');
+        jest.advanceTimersByTime(199);
+        expect(launchImageLibrary).not.toHaveBeenCalled();
+        expect(screen.UNSAFE_queryByType(AttachmentCamera)).toBeNull();
+
+        // Then only the requested source opens after the full delay.
+        await act(async () => {
+            jest.advanceTimersByTime(1);
+        });
+        expect(mockPick).not.toHaveBeenCalled();
+        if (option === 'attachmentPicker.takePhoto') {
+            expect(screen.UNSAFE_getByType(AttachmentCamera).props.isVisible).toBe(true);
+            expect(launchImageLibrary).not.toHaveBeenCalled();
+        } else {
+            expect(launchImageLibrary).toHaveBeenCalledTimes(1);
+            expect(screen.UNSAFE_queryByType(AttachmentCamera)).toBeNull();
+        }
+    });
+
+    it.each([false, true])('cancels Android Choose file on Back with dismissal complete: %s', (hasHidden) => {
+        // Given a document request waiting for dismissal or the next timer turn.
+        jest.mocked(getPlatform).mockReturnValue(CONST.PLATFORM.ANDROID);
+        jest.useFakeTimers();
+        const {onCanceled, onOpenPicker} = renderPicker(false);
+        fireEvent.press(screen.getByRole('button', {name: 'Open picker'}), {nativeEvent: {}});
+        fireEvent.press(screen.getByRole('button', {name: translateLocal('attachmentPicker.chooseDocument')}), {nativeEvent: {}});
+        const popover = screen.UNSAFE_getByType(Popover);
+        if (hasHidden) {
+            fireEvent(popover, 'modalHide');
+        }
+
+        // When Back cancels the queued action, a late hide callback must be harmless.
+        fireEvent(popover, 'close');
+        fireEvent(popover, 'modalHide');
+        jest.runOnlyPendingTimers();
+
+        // Then cancellation leaves the loader hidden and the menu can reopen.
+        expect(onOpenPicker).not.toHaveBeenCalled();
+        expect(mockPick).not.toHaveBeenCalled();
+        expect(onCanceled).toHaveBeenCalledTimes(1);
+        fireEvent.press(screen.getByRole('button', {name: 'Open picker'}), {nativeEvent: {}});
+        expect(screen.getByRole('button', {name: translateLocal('attachmentPicker.chooseDocument')})).toBeTruthy();
+    });
+
+    it('launches Android documents once and allows reopening after system cancellation', async () => {
+        // Given Android will cancel the first native request.
+        jest.mocked(getPlatform).mockReturnValue(CONST.PLATFORM.ANDROID);
+        jest.useFakeTimers();
+        pickDocuments([PDF_DOCUMENT]);
+        mockPick.mockRejectedValueOnce({code: 'OPERATION_CANCELED'});
+        const {onCanceled, onPicked, onClosed, onOpenPicker} = renderPicker(false);
+        fireEvent.press(screen.getByRole('button', {name: 'Open picker'}), {nativeEvent: {}});
+        const row = screen.UNSAFE_getAllByType(MenuItem.Root).find((item) => item.props.sentryLabel === CONST.SENTRY_LABEL.ATTACHMENT_PICKER.CHOOSE_DOCUMENT);
+        const pressChooseFile: unknown = row?.props.onPress;
+        const isPressHandler = (value: unknown): value is () => void => typeof value === 'function';
+        if (!isPressHandler(pressChooseFile)) {
+            throw new Error('Choose file must have a press handler');
+        }
+
+        // When two presses and repeated dismissal callbacks arrive before the first request settles.
+        act(() => {
+            pressChooseFile();
+            pressChooseFile();
+        });
+        const popover = screen.UNSAFE_getByType(Popover);
+        fireEvent(popover, 'modalHide');
+        fireEvent(popover, 'modalHide');
+        await act(async () => {
+            jest.advanceTimersByTime(0);
         });
 
-        // Then the existing native document selection flow still delivers the picked file.
-        await waitFor(() => expect(onClosed).toHaveBeenCalled());
+        // Then cancel exactly once and allow a later selection to reach the original handler.
+        expect(onOpenPicker).toHaveBeenCalledTimes(1);
         expect(mockPick).toHaveBeenCalledTimes(1);
-        expect(onPicked).toHaveBeenCalledWith([expect.objectContaining({name: PDF_DOCUMENT.name})]);
+        expect(onCanceled).toHaveBeenCalledTimes(1);
+        expect(onClosed).toHaveBeenCalledTimes(1);
+        expect(onPicked).not.toHaveBeenCalled();
+        fireEvent.press(screen.getByRole('button', {name: 'Open picker'}), {nativeEvent: {}});
+        fireEvent.press(screen.getByRole('button', {name: translateLocal('attachmentPicker.chooseDocument')}), {nativeEvent: {}});
+        fireEvent(screen.UNSAFE_getByType(Popover), 'modalHide');
+        await act(async () => {
+            jest.advanceTimersByTime(0);
+        });
+        expect(mockPick).toHaveBeenCalledTimes(2);
+        expect(onPicked).toHaveBeenCalledTimes(1);
+        expect(onClosed).toHaveBeenCalledTimes(2);
+    });
+
+    it('cancels the pending Android document launch when the picker unmounts', () => {
+        // Given Choose file has been pressed and the menu is closing.
+        jest.mocked(getPlatform).mockReturnValue(CONST.PLATFORM.ANDROID);
+        jest.useFakeTimers();
+        renderPicker(false);
+        fireEvent.press(screen.getByRole('button', {name: 'Open picker'}), {nativeEvent: {}});
+        fireEvent.press(screen.getByRole('button', {name: translateLocal('attachmentPicker.chooseDocument')}), {nativeEvent: {}});
+
+        // When the user leaves the screen before the queued launch runs.
+        fireEvent(screen.UNSAFE_getByType(Popover), 'modalHide');
+        screen.unmount();
+        jest.runOnlyPendingTimers();
+
+        // Then the discarded screen must not open the system picker.
+        expect(mockPick).not.toHaveBeenCalled();
     });
 
     it('highlights the keyboard-focused option and its icon', () => {
