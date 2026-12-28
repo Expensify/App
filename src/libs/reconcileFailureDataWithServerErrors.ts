@@ -99,7 +99,11 @@ function reconcileMemberRemovalFailureData<TKey extends OnyxKey>(failureData: Ar
     for (const update of responseOnyxData) {
         const value: unknown = update.value;
         if (isRecord(value) && isRecord(value.employeeList)) {
-            settledEmailsByKey.set(update.key, new Set(Object.keys(value.employeeList)));
+            const settledEmails = settledEmailsByKey.get(update.key) ?? new Set<string>();
+            for (const email of Object.keys(value.employeeList)) {
+                settledEmails.add(email);
+            }
+            settledEmailsByKey.set(update.key, settledEmails);
         }
     }
 

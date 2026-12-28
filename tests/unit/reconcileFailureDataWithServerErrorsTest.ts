@@ -381,4 +381,41 @@ describe('reconcileFailureDataWithServerErrors', () => {
         // Then failureData is untouched, so the generic copy shows instead of internal text.
         expect(result).toBe(failureData);
     });
+
+    it('keeps the server state of every member settled across several updates of the same policy when a removal fails', () => {
+        // Given failureData that would roll back three members, and a response that settles two of them in separate updates of the same policy
+        const policyKey = `${ONYXKEYS.COLLECTION.POLICY}404` as const;
+        const removedEmail = 'removed@example.com';
+        const blockedEmail = 'blocked@example.com';
+        const unknownEmail = 'unknown@example.com';
+        const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: policyKey,
+                value: {
+                    employeeList: {
+                        [removedEmail]: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE},
+                        [blockedEmail]: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE},
+                        [unknownEmail]: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE},
+                    },
+                },
+            },
+        ];
+        const responseOnyxData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [
+            {onyxMethod: Onyx.METHOD.MERGE, key: policyKey, value: {employeeList: {[removedEmail]: null}}},
+            {onyxMethod: Onyx.METHOD.MERGE, key: policyKey, value: {employeeList: {[blockedEmail]: {errors: {[serverErrorKey]: serverReason}}}}},
+        ];
+
+        // When reconciling the failed removal
+        const result = reconcileFailureDataWithServerErrors(WRITE_COMMANDS.DELETE_MEMBERS_FROM_WORKSPACE, failureData, responseOnyxData);
+
+        // Then only the member missing from both updates is rolled back, so the members in either update keep the server's state
+        expect(result).toEqual([
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: policyKey,
+                value: {employeeList: {[unknownEmail]: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}}},
+            },
+        ]);
+    });
 });
