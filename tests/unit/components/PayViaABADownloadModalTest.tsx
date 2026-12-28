@@ -68,6 +68,29 @@ describe('PayViaABADownloadModal', () => {
         expect(saveTextFile).toHaveBeenCalledTimes(2);
     });
 
+    it('ignores Download while the ABA file is still being saved', async () => {
+        // Given an ABA file whose automatic save hasn't finished yet
+        const {promise: savePromise, resolve: finishSave} = Promise.withResolvers<void>();
+        jest.mocked(saveTextFile).mockReturnValueOnce(savePromise);
+        const {promise, resolve} = Promise.withResolvers<PayViaABAResult>();
+        renderModal(promise);
+        await act(async () => resolve(payViaABAResult));
+        expect(saveTextFile).toHaveBeenCalledTimes(1);
+
+        // When the user presses Download before it finishes
+        fireEvent.press(screen.getByText('common.download'));
+
+        // Then nothing else is saved, since both saves would use the same cache file and one could delete it under the other
+        expect(saveTextFile).toHaveBeenCalledTimes(1);
+
+        // When the first save finishes and the user presses Download again
+        await act(async () => finishSave());
+        fireEvent.press(screen.getByText('common.download'));
+
+        // Then the file is saved again
+        expect(saveTextFile).toHaveBeenCalledTimes(2);
+    });
+
     it('confirms the ABA file was saved', async () => {
         // Given an ABA file that is still being generated
         const {promise, resolve} = Promise.withResolvers<PayViaABAResult>();
