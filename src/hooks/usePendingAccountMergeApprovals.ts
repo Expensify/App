@@ -1,6 +1,7 @@
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {accountMergeRequestPendingActionsByDomainSelector, getPendingAccountMergeApprovals, isAdminSelector} from '@src/selectors/Domain';
+import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import useOnyxState from './useOnyxState';
 import usePermissions from './usePermissions';
@@ -28,7 +29,10 @@ function usePendingAccountMergeApprovals(): PendingAccountMergeApprovals {
 
         const isCurrentUserDomainAdmin = isAdminSelector(state[ONYXKEYS.SESSION]?.accountID);
         const reviewableRequestsByDomain = Object.fromEntries(
-            Object.entries(state[ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW] ?? {}).filter(([key]) => {
+            Object.entries(state[ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW] ?? {}).filter(([key, requests]) => {
+                if (isEmptyObject(requests)) {
+                    return false;
+                }
                 const domainAccountID = key.replace(ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW, '');
                 return isCurrentUserDomainAdmin(state[`${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`]);
             }),
