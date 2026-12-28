@@ -15,6 +15,7 @@ import * as useSingleRHPWidthModule from '@hooks/useSingleRHPWidth';
 import ComposerFocusManager from '@libs/ComposerFocusManager';
 import * as HadTabNavigation from '@libs/hadTabNavigation';
 import * as isInLandscapeModeModule from '@libs/isInLandscapeMode';
+import Navigation from '@libs/Navigation/Navigation';
 import * as SuppressFocusRingModule from '@libs/suppressFocusRing';
 
 import * as ModalActions from '@userActions/Modal';
@@ -75,6 +76,31 @@ describe('BaseModal', () => {
         }
         // dismiss button never mounted -> ref.current is null -> the getter resolves to false (no crash)
         expect(initialFocus()).toBe(false);
+    });
+
+    it.each([
+        {isRHPOpen: true, expected: [true, CONST.MODAL.MODAL_TYPE.RIGHT_DOCKED]},
+        {isRHPOpen: false, expected: [false, null]},
+    ])('leaves the modal state of the screen under it when it hides, with RHP open=$isRHPOpen', ({isRHPOpen, expected}) => {
+        // Given a confirm modal on top of the page or of the RHP
+        const modalProps = stubReanimatedModal();
+        stubModalActions();
+        jest.spyOn(Navigation, 'isTopmostRouteModalScreen').mockReturnValue(isRHPOpen);
+        render(
+            <BaseModal
+                isVisible
+                type={CONST.MODAL.MODAL_TYPE.CONFIRM}
+                onClose={jest.fn()}
+            >
+                {null}
+            </BaseModal>,
+        );
+
+        // When it finishes hiding
+        modalProps.at(-1)?.onModalHide?.();
+
+        // Then the confirm modal is no longer the visible one, otherwise a modal that waits for it never opens
+        expect(ModalActions.setModalVisibility).toHaveBeenLastCalledWith(...expected);
     });
 
     it.each([false, true])('suppresses only non-Tab initial focus when Tab navigation=%s', (hadTabNavigation) => {
