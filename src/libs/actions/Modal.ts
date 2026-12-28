@@ -26,18 +26,12 @@ function setCloseModal(onClose: () => void) {
     };
 }
 
-/**
- * Close the topmost or a specific modal based on an offset from the top
- */
-function closeTop(topModalOffset?: number) {
+function closeTop() {
     if (closeModals.length === 0) {
         return;
     }
 
-    // Add bounds to the offset to ensure it's not out of bounds and use topmost modal by default.
-    const startFromTopMostModal = topModalOffset === undefined ? -1 : Math.max(Math.min(-topModalOffset - 1, -1), -closeModals.length);
-
-    const modalCloseCallback = closeModals.splice(startFromTopMostModal, 1).at(0);
+    const modalCloseCallback = closeModals.pop();
 
     if (onModalClose) {
         modalCloseCallback?.(isNavigate);
@@ -49,7 +43,7 @@ function closeTop(topModalOffset?: number) {
 /**
  * Close modal in other parts of the app
  */
-function close(onModalCloseCallback?: () => void | Promise<void>, isNavigating = true, shouldCloseAllModals = false, topModalOffset = 0) {
+function close(onModalCloseCallback?: () => void | Promise<void>, isNavigating = true, shouldCloseAllModals = false) {
     if (closeModals.length === 0) {
         onModalCloseCallback?.();
         return;
@@ -59,7 +53,7 @@ function close(onModalCloseCallback?: () => void | Promise<void>, isNavigating =
     }
     shouldCloseAll = shouldCloseAllModals;
     isNavigate = isNavigating;
-    closeTop(topModalOffset);
+    closeTop();
 }
 
 function onModalDidClose() {
@@ -79,7 +73,7 @@ function onModalDidClose() {
  * Allows other parts of the app to know when a modal has been opened or closed
  */
 function setModalVisibility(isVisible: boolean, type: ModalType | null = null) {
-    Onyx.merge(ONYXKEYS.MODAL, {isVisible, type});
+    Onyx.merge(ONYXKEYS.RAM_ONLY_MODAL, {isVisible, type});
 }
 
 /**
@@ -101,7 +95,7 @@ function setModalCovering(modalID: number, isCovering: boolean) {
  * Allows other parts of the app to set whether modals should be dismissible using the Escape key
  */
 function setDisableDismissOnEscape(disableDismissOnEscape: boolean) {
-    Onyx.merge(ONYXKEYS.MODAL, {disableDismissOnEscape});
+    Onyx.merge(ONYXKEYS.RAM_ONLY_MODAL, {disableDismissOnEscape});
 }
 
 /**
@@ -113,7 +107,7 @@ function willAlertModalBecomeVisible(isVisible: boolean, isPopover = false) {
     // We cancel the pending and active tooltips here instead of in setModalVisibility because
     // we want to do it when a modal is going to show. If we do it when the modal is fully shown,
     // the tooltip in that modal won't show.
-    Onyx.merge(ONYXKEYS.MODAL, {willAlertModalBecomeVisible: isVisible, isPopover});
+    Onyx.merge(ONYXKEYS.RAM_ONLY_MODAL, {willAlertModalBecomeVisible: isVisible, isPopover});
 }
 
 function areAllModalsHidden() {
