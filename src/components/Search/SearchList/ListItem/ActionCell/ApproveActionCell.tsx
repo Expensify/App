@@ -8,6 +8,7 @@ import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import usePolicy from '@hooks/usePolicy';
 import useReportIsArchived from '@hooks/useReportIsArchived';
+import useReportIsWaitingOnBankAccount from '@hooks/useReportIsWaitingOnBankAccount';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {getSearchApproveOnyxData} from '@libs/actions/Search';
@@ -42,6 +43,7 @@ function ApproveActionCell({isLoading, reportID, policyID, hash, shouldDisablePo
     const snapshotReport = currentSearchResults?.data?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`] as OnyxEntry<Report>;
     const snapshotPolicy = currentSearchResults?.data?.[`${ONYXKEYS.COLLECTION.POLICY}${policyID}`] as OnyxEntry<Policy>;
     const isChatReportArchived = useReportIsArchived(chatReport?.reportID);
+    const isWaitingOnBankAccount = useReportIsWaitingOnBankAccount(reportID);
 
     // The button reads the report and transactions from the hook, so its options match what gets approved.
     const {
@@ -75,6 +77,7 @@ function ApproveActionCell({isLoading, reportID, policyID, hash, shouldDisablePo
         undefined,
         false,
         isChatReportArchived,
+        isWaitingOnBankAccount,
         invoiceReceiverPolicy,
     );
     const onlyShowPayElsewhere =
@@ -89,6 +92,7 @@ function ApproveActionCell({isLoading, reportID, policyID, hash, shouldDisablePo
             undefined,
             true,
             isChatReportArchived,
+            isWaitingOnBankAccount,
             invoiceReceiverPolicy,
         );
 

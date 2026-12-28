@@ -15,6 +15,7 @@ import usePayWithWiseQuote from '@hooks/usePayWithWiseQuote';
 import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
 import usePolicy from '@hooks/usePolicy';
 import useReportIsArchived from '@hooks/useReportIsArchived';
+import useReportIsWaitingOnBankAccount from '@hooks/useReportIsWaitingOnBankAccount';
 import useReportWithTransactionsAndViolations from '@hooks/useReportWithTransactionsAndViolations';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -80,6 +81,7 @@ function PayActionCell({isLoading, policyID, reportID, hash, amount, shouldDisab
     });
 
     const isChatReportArchived = useReportIsArchived(chatReport?.reportID);
+    const isWaitingOnBankAccount = useReportIsWaitingOnBankAccount(reportID);
     const canBePaid = canIOUBePaid(
         iouReport,
         chatReport,
@@ -90,11 +92,24 @@ function PayActionCell({isLoading, policyID, reportID, hash, amount, shouldDisab
         transactions,
         false,
         isChatReportArchived,
+        isWaitingOnBankAccount,
         invoiceReceiverPolicy,
     );
     const shouldOnlyShowElsewhere =
         !canBePaid &&
-        canIOUBePaid(iouReport, chatReport, policy, bankAccountList, currentUserLogin ?? '', currentUserAccountID, transactions, true, isChatReportArchived, invoiceReceiverPolicy);
+        canIOUBePaid(
+            iouReport,
+            chatReport,
+            policy,
+            bankAccountList,
+            currentUserLogin ?? '',
+            currentUserAccountID,
+            transactions,
+            true,
+            isChatReportArchived,
+            isWaitingOnBankAccount,
+            invoiceReceiverPolicy,
+        );
 
     const {currency} = iouReport ?? {};
 

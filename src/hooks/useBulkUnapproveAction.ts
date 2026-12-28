@@ -11,15 +11,16 @@ import Log from '@libs/Log';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
 import {hasAccountingConnections} from '@libs/PolicyUtils';
 import {isUnapproveAction} from '@libs/ReportSecondaryActionUtils';
-import {hasViolations as hasViolationsReportUtils, isExported} from '@libs/ReportUtils';
+import {hasViolations as hasViolationsReportUtils, isExported, isReportWaitingOnBankAccount} from '@libs/ReportUtils';
 import type {SearchKey} from '@libs/SearchKeyUtils';
 import {getAllMatchingReportQuery, serializeQueryJSONForBackend} from '@libs/SearchQueryUtils';
+import {isSearchReportWaitingOnBankAccount} from '@libs/SearchUIUtils';
 import showConfirmModalAfterMoreMenuDismiss from '@libs/showConfirmModalAfterMoreMenuDismiss';
 import playSound, {SOUNDS} from '@libs/Sound';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Policy, Report, ReportActions} from '@src/types/onyx';
+import type {Policy, Report, ReportActions, ReportNameValuePairs} from '@src/types/onyx';
 import type {SearchResultDataType} from '@src/types/onyx/SearchResults';
 
 import type {OnyxCollection} from 'react-native-onyx';
@@ -45,6 +46,7 @@ type UseBulkUnapproveActionParams = {
     currentSearchKey: SearchKey | undefined;
     allReports: OnyxCollection<Report>;
     allReportActions: OnyxCollection<ReportActions>;
+    allReportNameValuePairs: OnyxCollection<ReportNameValuePairs>;
     policies: OnyxCollection<Policy>;
 };
 
@@ -62,6 +64,7 @@ function useBulkUnapproveAction({
     currentSearchKey,
     allReports,
     allReportActions,
+    allReportNameValuePairs,
     policies,
 }: UseBulkUnapproveActionParams) {
     const {translate} = useLocalize();
@@ -86,7 +89,11 @@ function useBulkUnapproveAction({
             return false;
         }
         const policy = getPolicyFromSearchSnapshot(report.policyID, searchData, policies);
-        return isUnapproveAction(currentUserLogin ?? '', accountID, report, policy);
+        const reportNameValuePairsKey = `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${report.reportID}` as const;
+
+        // The selected report can come from Onyx instead of the snapshot, so also read its name value pairs from Onyx
+        const isWaitingOnBankAccount = isSearchReportWaitingOnBankAccount(searchData, report.reportID) || isReportWaitingOnBankAccount(allReportNameValuePairs?.[reportNameValuePairsKey]);
+        return isUnapproveAction(currentUserLogin ?? '', accountID, report, isWaitingOnBankAccount, policy);
     };
 
     const unapproveSelectedReports = async () => {

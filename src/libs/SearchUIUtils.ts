@@ -96,6 +96,7 @@ import type {
     SearchHandledByGroup,
     SearchMonthGroup,
     SearchQuarterGroup,
+    SearchReport,
     SearchResultDataType,
     SearchTagGroup,
     SearchTask,
@@ -233,6 +234,7 @@ import {
     isOpenReport,
     isPayOptional,
     isProcessingReport,
+    isReportWaitingOnBankAccount,
     isSettled,
     isWorkspaceEligibleForReportChange,
     shouldReportShowSubscript,
@@ -2357,6 +2359,15 @@ function getReportNameValuePairsFromKey(data: OnyxTypes.SearchResults['data'], r
 }
 
 /**
+ * Whether the payment of a report in the Search results waits for the payee to add a bank account. Search snapshots
+ * carry the flag on the report, while name value pairs copied from Onyx into the results carry it for live reports.
+ */
+function isSearchReportWaitingOnBankAccount(data: OnyxTypes.SearchResults['data'] | undefined, reportID: string | undefined): boolean {
+    const snapshotReport: SearchReport | undefined = data?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`];
+    return isReportWaitingOnBankAccount(data?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`]) || !!snapshotReport?.isWaitingOnBankAccount;
+}
+
+/**
  * Computes the avatar props (primaryAvatar, secondaryAvatar, avatarType) for a search report row.
  * Encapsulates the getIcons + shouldReportShowSubscript combination used in expense-report search results.
  *
@@ -2487,7 +2498,10 @@ function getActions(
     } else {
         allReportTransactions = transaction ? [transaction] : [];
     }
-    const isExportAvailable = !isTransaction && isExportAction(report, currentUserLogin, policy, reportActions, {reportNameValuePairs: reportNVP, reportTransactions: allReportTransactions});
+    const isWaitingOnBankAccount = isSearchReportWaitingOnBankAccount(data, report.reportID);
+    const isExportAvailable =
+        !isTransaction &&
+        isExportAction(report, currentUserLogin, policy, reportActions, {reportNameValuePairs: reportNVP, reportTransactions: allReportTransactions, isWaitingOnBankAccount});
 
     if (isSettled(report) && !isExportAvailable) {
         return [CONST.SEARCH.ACTION_TYPES.PAID];
@@ -2534,6 +2548,7 @@ function getActions(
         allReportTransactions,
         false,
         isChatReportArchived,
+        isWaitingOnBankAccount,
         invoiceReceiverPolicy,
     );
     const canOnlyBePaidElsewhere = canIOUBePaid(
@@ -2546,6 +2561,7 @@ function getActions(
         allReportTransactions,
         true,
         isChatReportArchived,
+        isWaitingOnBankAccount,
         invoiceReceiverPolicy,
     );
     const shouldOnlyShowElsewhere = !canBePaid && canOnlyBePaidElsewhere;
@@ -2994,7 +3010,10 @@ function getReportActionsSections(
                         currentUserAccountID,
                         reportActionsCollection,
                     ) ||
-                    (isMoneyRequestAction(reportAction) && !!report?.isWaitingOnBankAccount && originalMessage?.type === CONST.IOU.REPORT_ACTION_TYPE.PAY && !isSendingMoney)
+                    (isMoneyRequestAction(reportAction) &&
+                        isSearchReportWaitingOnBankAccount(data, report.reportID) &&
+                        originalMessage?.type === CONST.IOU.REPORT_ACTION_TYPE.PAY &&
+                        !isSendingMoney)
                 ) {
                     continue;
                 }
@@ -9155,6 +9174,7 @@ function isTransactionMatchWithGroupItem(transaction: OnyxTypes.Transaction, gro
 
 export {
     canGroupsShareExpenses,
+    isSearchReportWaitingOnBankAccount,
     canPolicyAdminChangeApprover,
     getAllMatchingExpenseActionQuery,
     getAllMatchingExportQueryAndExclusions,

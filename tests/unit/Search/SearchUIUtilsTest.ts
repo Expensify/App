@@ -3019,6 +3019,33 @@ describe('SearchUIUtils', () => {
             expect(action).toEqual(CONST.SEARCH.ACTION_TYPES.PAY);
         });
 
+        test('Should not return `Pay` action for an approved expense report whose payment waits on a bank account', () => {
+            // Given an approved expense report that the admin can pay, whose payment waits on the payee's bank account. Live data carries
+            // the wait in the report's name value pairs, while Search snapshots carry it on the report
+            const expenseReportKey = `report_${reportID}` as const;
+            const approvedReportData: OnyxTypes.SearchResults['data'] = {
+                ...searchResults.data,
+                [expenseReportKey]: {...searchResults.data[expenseReportKey], stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.APPROVED},
+            };
+            const waitingInNameValuePairs: OnyxTypes.SearchResults['data'] = {
+                ...approvedReportData,
+                [`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`]: {expensify_waitingOnEmployeeBankAccount: {amount: 100}},
+            };
+            const waitingOnSnapshotReport: OnyxTypes.SearchResults['data'] = {
+                ...approvedReportData,
+                [expenseReportKey]: {...approvedReportData[expenseReportKey], isWaitingOnBankAccount: true},
+            };
+
+            // When the actions are computed for the report with and without the wait
+            const getReportActions = (data: OnyxTypes.SearchResults['data']) =>
+                SearchUIUtils.getActions(data, {}, expenseReportKey, CONST.SEARCH.SEARCH_KEYS.EXPENSES, '', adminAccountID, {}, {}, undefined);
+
+            // Then Pay is offered only while no payment has started
+            expect(getReportActions(approvedReportData)).toContain(CONST.SEARCH.ACTION_TYPES.PAY);
+            expect(getReportActions(waitingInNameValuePairs)).not.toContain(CONST.SEARCH.ACTION_TYPES.PAY);
+            expect(getReportActions(waitingOnSnapshotReport)).not.toContain(CONST.SEARCH.ACTION_TYPES.PAY);
+        });
+
         test('Should return EXPORT_TO_ACCOUNTING action when report is approved and policy has verified accounting integration', () => {
             const exportReportID = 'report_export';
             const localSearchResults = createMock<OnyxTypes.SearchResults['data']>({
@@ -17320,7 +17347,6 @@ describe('SearchUIUtils', () => {
                         created: '2024-01-01 00:00:00',
                         currency: 'USD',
                         isOwnPolicyExpenseChat: false,
-                        isWaitingOnBankAccount: false,
                         managerID: TEST_ACCOUNT_ID,
                         nonReimbursableTotal: 0,
                         oldPolicyName: '',

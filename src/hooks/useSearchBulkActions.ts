@@ -129,6 +129,7 @@ import {
     insertColumnBeforeTotalAmount,
     isGroupEntry,
     isReportSearchType,
+    isSearchReportWaitingOnBankAccount,
     navigateToSearchRHP,
     shouldShowDeleteOption,
 } from '@libs/SearchUIUtils';
@@ -535,6 +536,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         currentSearchKey,
         allReports,
         allReportActions,
+        allReportNameValuePairs,
         policies,
     });
     const {showWiseQuoteCarouselModal} = useWiseQuoteConfirmModal();
@@ -716,6 +718,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             const isChatReportArchived = isArchivedReport(chatReportID ? currentSearchResults?.data?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${chatReportID}`] : undefined);
             // The snapshot can hold a row whose expenses never reached Onyx, where an empty list reads as a report that can't be paid, so prefer the snapshot and fall back to Onyx
             const reportTransactions = transactionsByReportID.get(reportID);
+            const isWaitingOnBankAccount = isSearchReportWaitingOnBankAccount(currentSearchResults?.data, reportID);
             return (
                 report &&
                 !canIOUBePaid(
@@ -728,6 +731,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                     reportTransactions,
                     false,
                     isChatReportArchived,
+                    isWaitingOnBankAccount,
                     invoiceReceiverPolicy,
                 ) &&
                 canIOUBePaid(
@@ -740,6 +744,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                     reportTransactions,
                     true,
                     isChatReportArchived,
+                    isWaitingOnBankAccount,
                     invoiceReceiverPolicy,
                 ) &&
                 // A bank payment leaves out a report with nothing owed instead of hiding the bank account for the whole selection
