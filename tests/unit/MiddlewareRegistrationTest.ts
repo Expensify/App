@@ -1,4 +1,5 @@
 import {
+    ClearStaleBulkArchives,
     DiscardAnswersFromLeftServer,
     DiscardStaleReadUpdates,
     DiscardStaleSearchSnapshot,
@@ -62,6 +63,7 @@ const EXPECTED_ORDER: RequestModule.Middleware[] = [
     FlagSearchTransactionWrites,
     ReconcileConciergeProcessingStatus,
     StampInsightsResponse,
+    ClearStaleBulkArchives,
     SaveResponseInOnyx,
     FraudMonitoring,
 ];
