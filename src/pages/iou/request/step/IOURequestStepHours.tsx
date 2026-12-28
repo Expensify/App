@@ -13,6 +13,7 @@ import useShowNotFoundPageInIOUStep from '@hooks/useShowNotFoundPageInIOUStep';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {setTransactionReport} from '@libs/actions/Transaction';
+import {canUseTouchScreen} from '@libs/DeviceCapabilities';
 import {navigateToConfirmationPage, shouldUseTransactionDraft} from '@libs/IOUUtils';
 import {getStringFieldHasUnsavedChanges} from '@libs/MoneyRequestUtils';
 import Navigation from '@libs/Navigation/Navigation';
@@ -71,7 +72,8 @@ function IOURequestStepHours({
     const styles = useThemeStyles();
     const {isExtraSmallScreenHeight} = useResponsiveLayout();
     const textInputRef = useRef<BaseTextInputRef | null>(null);
-    const focusTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+    const cancelPendingFocusRef = useRef<(() => void) | undefined>(undefined);
+    const isScreenFocusedRef = useRef(false);
     const moneyRequestTimeInputRef = useRef<AmountEditingRef>(null);
 
     const shouldShowNotFoundPage = useShowNotFoundPageInIOUStep(action, iouType, reportActionID, report, transaction);
@@ -97,21 +99,37 @@ function IOURequestStepHours({
         moneyRequestTimeInputRef.current?.updateNumber(committedCount);
     }, [selectedTab, committedCount]);
 
+    const scheduleInputFocus = () => {
+        if (!isScreenFocusedRef.current) {
+            return;
+        }
+        cancelPendingFocusRef.current?.();
+        const focusInput = () => {
+            cancelPendingFocusRef.current = undefined;
+            textInputRef.current?.focus();
+        };
+        if (canUseTouchScreen()) {
+            const timeout = setTimeout(focusInput, CONST.ANIMATED_TRANSITION);
+            cancelPendingFocusRef.current = () => clearTimeout(timeout);
+            return;
+        }
+        const frame = requestAnimationFrame(focusInput);
+        cancelPendingFocusRef.current = () => cancelAnimationFrame(frame);
+    };
+
     const {suppressDiscardPrompt} = useDiscardChangesConfirmation({
         shouldCloseRHPOnDiscard: action === CONST.IOU.ACTION.CREATE,
         getHasUnsavedChanges: () => getStringFieldHasUnsavedChanges(typedCount, committedCount, isEmbeddedInStartPage),
-        onCancel: () => {
-            focusTimeoutRef.current = setTimeout(() => textInputRef.current?.focus(), CONST.ANIMATED_TRANSITION);
-        },
+        onCancel: scheduleInputFocus,
     });
 
     useFocusEffect(() => {
-        focusTimeoutRef.current = setTimeout(() => textInputRef.current?.focus(), CONST.ANIMATED_TRANSITION);
+        isScreenFocusedRef.current = true;
+        scheduleInputFocus();
         return () => {
-            if (!focusTimeoutRef.current) {
-                return;
-            }
-            clearTimeout(focusTimeoutRef.current);
+            isScreenFocusedRef.current = false;
+            cancelPendingFocusRef.current?.();
+            cancelPendingFocusRef.current = undefined;
         };
     });
 

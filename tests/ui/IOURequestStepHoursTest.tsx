@@ -5,6 +5,10 @@ import {CurrentUserPersonalDetailsProvider} from '@components/CurrentUserPersona
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
+import useDiscardChangesConfirmation from '@hooks/useDiscardChangesConfirmation';
+
+import type * as DeviceCapabilities from '@libs/DeviceCapabilities';
+import {canUseTouchScreen} from '@libs/DeviceCapabilities';
 import Navigation from '@libs/Navigation/Navigation';
 
 import IOURequestStepHours from '@pages/iou/request/step/IOURequestStepHours';
@@ -19,6 +23,7 @@ import type {Policy} from '@src/types/onyx';
 import type * as NativeNavigation from '@react-navigation/native';
 
 import React from 'react';
+import {TextInput} from 'react-native';
 import Onyx from 'react-native-onyx';
 
 import createRandomPolicy from '../utils/collections/policies';
@@ -40,9 +45,19 @@ jest.mock('@react-navigation/native', () => ({
         addListener: jest.fn(() => jest.fn()),
     })),
     useIsFocused: jest.fn(() => true),
-    useFocusEffect: jest.fn((callback: () => void) => callback()),
+    useFocusEffect: (callback: Parameters<typeof NativeNavigation.useFocusEffect>[0]) => jest.requireActual<{useEffect: typeof React.useEffect}>('react').useEffect(callback, [callback]),
     useRoute: jest.fn(() => ({key: '', name: '', params: {}})),
     usePreventRemove: jest.fn(),
+}));
+
+jest.mock('@hooks/useDiscardChangesConfirmation', () => ({
+    __esModule: true,
+    default: jest.fn(jest.requireActual<{default: typeof useDiscardChangesConfirmation}>('@hooks/useDiscardChangesConfirmation').default),
+}));
+
+jest.mock('@libs/DeviceCapabilities', () => ({
+    ...jest.requireActual<typeof DeviceCapabilities>('@libs/DeviceCapabilities'),
+    canUseTouchScreen: jest.fn(() => true),
 }));
 
 jest.mock('@hooks/useShowNotFoundPageInIOUStep', () => () => false);
@@ -141,6 +156,89 @@ describe('IOURequestStepHours', () => {
             </OnyxListItemProvider>,
         );
     }
+
+    describe('input focus', () => {
+        beforeEach(async () => {
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${TRANSACTION_ID}`, {
+                    transactionID: TRANSACTION_ID,
+                    reportID: REPORT_ID,
+                });
+            });
+            jest.useFakeTimers();
+        });
+
+        afterEach(() => {
+            jest.useRealTimers();
+            jest.mocked(canUseTouchScreen).mockReturnValue(true);
+        });
+
+        it('focuses on the next frame and accepts the full hours value before the transition delay', () => {
+            // Given a non-touch device and an empty Hours input
+            jest.mocked(canUseTouchScreen).mockReturnValue(false);
+            const focus = jest.spyOn(TextInput.prototype, 'focus');
+
+            // When the screen opens and the first animation frame runs
+            renderComponent();
+            expect(focus).not.toHaveBeenCalled();
+            act(() => jest.advanceTimersToNextFrame());
+
+            // Then the input is already ready for the first digit and retains the full entry
+            expect(focus).toHaveBeenCalledTimes(1);
+            const input = screen.getByLabelText(/^(Hours|iou\.timeTracking\.hours)$/);
+            fireEvent.changeText(input, '1');
+            expect(screen.getByDisplayValue('1')).toBeDefined();
+            fireEvent.changeText(input, '125');
+            expect(screen.getByDisplayValue('125')).toBeDefined();
+        });
+
+        it('cancels the queued desktop focus when the screen unmounts', () => {
+            // Given a non-touch device with focus scheduled on opening
+            jest.mocked(canUseTouchScreen).mockReturnValue(false);
+            const requestFrame = jest.spyOn(globalThis, 'requestAnimationFrame');
+            const cancelFrame = jest.spyOn(globalThis, 'cancelAnimationFrame');
+            const {unmount} = renderComponent();
+            const scheduledFrame: unknown = requestFrame.mock.results.at(-1)?.value;
+
+            // When the screen unmounts before the frame runs
+            unmount();
+
+            // Then the pending focus callback is removed
+            expect(scheduledFrame).toBeDefined();
+            expect(cancelFrame).toHaveBeenCalledWith(scheduledFrame);
+        });
+
+        it('restores desktop focus on the next frame after cancelling discard', () => {
+            // Given the desktop input has received its initial focus
+            jest.mocked(canUseTouchScreen).mockReturnValue(false);
+            const focus = jest.spyOn(TextInput.prototype, 'focus');
+            renderComponent();
+            act(() => jest.advanceTimersToNextFrame());
+            focus.mockClear();
+
+            // When the discard prompt calls its cancel handler
+            act(() => jest.mocked(useDiscardChangesConfirmation).mock.lastCall?.[0].onCancel?.());
+
+            // Then focus returns on the next frame rather than after the transition delay
+            expect(focus).not.toHaveBeenCalled();
+            act(() => jest.advanceTimersToNextFrame());
+            expect(focus).toHaveBeenCalledTimes(1);
+        });
+
+        it('waits for the existing transition delay on touch devices', () => {
+            // Given a touch device
+            const focus = jest.spyOn(TextInput.prototype, 'focus');
+
+            // When the Hours screen opens
+            renderComponent();
+            act(() => jest.advanceTimersByTime(CONST.ANIMATED_TRANSITION - 1));
+
+            // Then focus is requested only after the full delay
+            expect(focus).not.toHaveBeenCalled();
+            act(() => jest.advanceTimersByTime(1));
+            expect(focus).toHaveBeenCalledTimes(1);
+        });
+    });
 
     describe('rendering', () => {
         it('should render the hours input component', async () => {
