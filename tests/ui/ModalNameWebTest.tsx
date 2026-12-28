@@ -99,6 +99,7 @@ describe('Modal name on web', () => {
     let root: ReturnType<typeof createRoot>;
 
     beforeEach(() => {
+        jest.useFakeTimers();
         container = document.createElement('div');
         document.body.appendChild(container);
         root = createRoot(container);
@@ -107,17 +108,16 @@ describe('Modal name on web', () => {
     afterEach(() => {
         act(() => root.unmount());
         container.remove();
+        jest.useRealTimers();
     });
 
-    // Focus moves a frame after the transitions, and the message is spoken 300 ms after that.
+    // Focus moves and the title is announced on timers.
     const renderAndSettle = async (element: ReactNode) => {
         await act(async () => {
             root.render(element);
         });
         await act(async () => {
-            await new Promise((resolve) => {
-                setTimeout(resolve, 400);
-            });
+            await jest.runAllTimersAsync();
         });
     };
 
