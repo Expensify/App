@@ -16,11 +16,11 @@ import CONST from '@src/CONST';
 import type {WebKeyboardEvent} from '@src/types/utils/PlatformTypes';
 
 import type {ComponentRef} from 'react';
-import type {EventSubscription, ViewStyle} from 'react-native';
+import type {EventSubscription, View, ViewStyle} from 'react-native';
 
 import noop from 'lodash/noop';
 import React, {useEffect, useRef, useState} from 'react';
-import {BackHandler, Modal, StyleSheet, View} from 'react-native';
+import {BackHandler, Modal, StyleSheet} from 'react-native';
 import {LayoutAnimationConfig} from 'react-native-reanimated';
 
 import type ReanimatedModalProps from './types';
@@ -29,16 +29,12 @@ import Backdrop from './Backdrop';
 import Container from './Container';
 
 function ReanimatedModal({
-    testID,
-    animationInDelay,
     animationInTiming = CONST.MODAL.ANIMATION_TIMING.DEFAULT_IN,
     animationOutTiming = CONST.MODAL.ANIMATION_TIMING.DEFAULT_OUT,
     animationIn = 'fadeIn',
     animationOut = 'fadeOut',
     avoidKeyboard = false,
-    coverScreen = true,
     children,
-    hasBackdrop = true,
     backdropColor = 'black',
     backdropOpacity = variables.overlayOpacity,
     customBackdrop = null,
@@ -55,7 +51,6 @@ function ReanimatedModal({
     statusBarTranslucent = false,
     onSwipeComplete,
     swipeDirection,
-    swipeThreshold,
     shouldPreventScrollOnFocus,
     shouldDeactivateFocusTrapOnOutsideInteraction,
     initialFocus,
@@ -184,7 +179,6 @@ function ReanimatedModal({
             pointerEvents="box-none"
             animationInTiming={animationInTiming}
             animationOutTiming={animationOutTiming}
-            animationInDelay={animationInDelay}
             onOpenCallBack={onOpenCallBack}
             onCloseCallBack={onCloseCallBack}
             animationIn={animationIn}
@@ -206,22 +200,10 @@ function ReanimatedModal({
             onBackdropPress={onBackdropPress}
             animationInTiming={animationInTiming}
             animationOutTiming={animationOutTiming}
-            animationInDelay={animationInDelay}
             backdropOpacity={backdropOpacity}
         />
     );
 
-    if (!coverScreen && isVisibleState) {
-        return (
-            <View
-                pointerEvents="box-none"
-                style={[styles.modalBackdrop, styles.modalContainerBox]}
-            >
-                {hasBackdrop && backdropView}
-                {containerView}
-            </View>
-        );
-    }
     const isBackdropMounted = isVisibleState || ((isTransitioning || isContainerOpen !== isVisibleState) && getPlatform() === CONST.PLATFORM.WEB);
     const modalVisibility = isVisibleState || isTransitioning || isContainerOpen !== isVisibleState;
     return (
@@ -234,7 +216,6 @@ function ReanimatedModal({
                     onBackButtonPressHandler();
                 }}
                 statusBarTranslucent={statusBarTranslucent}
-                testID={testID}
                 onDismiss={() => {
                     onDismiss?.();
                     if (getPlatform() !== CONST.PLATFORM.ANDROID) {
@@ -245,7 +226,7 @@ function ReanimatedModal({
                 {...props}
             >
                 <ModalVerticalBar isClosing={!isVisibleState}>
-                    {isBackdropMounted && hasBackdrop && backdropView}
+                    {isBackdropMounted && backdropView}
                     {avoidKeyboard ? (
                         <KeyboardAvoidingView
                             behavior="padding"
