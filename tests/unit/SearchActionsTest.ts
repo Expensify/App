@@ -1,7 +1,7 @@
 import type {LocalizedTranslate} from '@components/LocaleContextProvider';
 import type {SelectedReports, SelectedTransactions} from '@components/Search/types';
 
-import {rejectExpenseReport} from '@libs/actions/IOU/RejectMoneyRequest';
+import {prepareRejectMoneyRequestData, rejectExpenseReport, rejectMoneyRequest} from '@libs/actions/IOU/RejectMoneyRequest';
 import {
     deleteSavedSearch,
     exportSearchItemsToCSV,
@@ -36,7 +36,7 @@ import {buildSearchQueryJSON, normalizeDatePresetsInQuery} from '@libs/SearchQue
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
-import type {ExportTemplate, Policy, Report, ReportTransactionsAndViolationsByReportID, SearchTagFilterItem, SearchUserFiltersState} from '@src/types/onyx';
+import type {ExportTemplate, Policy, Report, ReportTransactionsAndViolationsByReportID, SearchTagFilterItem, SearchUserFiltersState, Transaction} from '@src/types/onyx';
 import type {AnyOnyxUpdate} from '@src/types/onyx/Request';
 import type Response from '@src/types/onyx/Response';
 import type {SearchResultDataType} from '@src/types/onyx/SearchResults';
@@ -547,7 +547,7 @@ describe('SearchActions', () => {
         const chatReportID = 'chat1';
         const baseReport: Report = {...createRandomReport(1), reportID, chatReportID, transactionCount: 2};
 
-        function reject(allReportsTransactionsAndViolations: ReportTransactionsAndViolationsByReportID | undefined) {
+        function reject(allReportsTransactionsAndViolations: ReportTransactionsAndViolationsByReportID | undefined, allTransactions: OnyxCollection<Transaction> = {}) {
             return rejectMoneyRequestsOnSearch({
                 hash: 123,
                 selectedTransactions: {tx1: {reportID}},
@@ -561,6 +561,7 @@ describe('SearchActions', () => {
                 delegateAccountID: undefined,
                 getCurrencyDecimals: jest.fn(() => 2),
                 allReportsTransactionsAndViolations,
+                allTransactions,
                 rules: undefined,
             });
         }
@@ -587,6 +588,95 @@ describe('SearchActions', () => {
             const urlToNavigateBack = reject(undefined);
 
             expect(urlToNavigateBack).toBeUndefined();
+        });
+
+        it('passes the selected transaction from the transaction collection to the reject', () => {
+            // Given a report holding the selected transaction and one more, so only part of the report is selected
+            const tx1 = {...createRandomTransaction(1), transactionID: 'tx1', reportID};
+            const tx2 = {...createRandomTransaction(2), transactionID: 'tx2', reportID};
+            const allTransactions = {[`${ONYXKEYS.COLLECTION.TRANSACTION}${tx1.transactionID}`]: tx1, [`${ONYXKEYS.COLLECTION.TRANSACTION}${tx2.transactionID}`]: tx2};
+            const allReportsTransactionsAndViolations: ReportTransactionsAndViolationsByReportID = {[reportID]: {transactions: allTransactions, violations: {}}};
+
+            // When the selected transaction is rejected from Search
+            reject(allReportsTransactionsAndViolations, allTransactions);
+
+            // Then the reject gets that transaction, since a wrong lookup key would pass undefined and the reject would silently do nothing
+            expect(jest.mocked(rejectMoneyRequest)).toHaveBeenCalledWith(expect.objectContaining({transactionID: 'tx1', transaction: tx1}));
+        });
+
+        it('still rejects an expense that moved here after a failed reject left it filed under its old report', () => {
+            // Given an expense now on this report whose earlier failed reject keeps it filed under its old report in the index,
+            // and a second expense so only part of this report is selected
+            const tx1 = {...createRandomTransaction(1), transactionID: 'tx1', reportID, rejectFailedFromReportID: 'oldReport'};
+            const tx2 = {...createRandomTransaction(2), transactionID: 'tx2', reportID};
+            const allTransactions = {[`${ONYXKEYS.COLLECTION.TRANSACTION}${tx1.transactionID}`]: tx1, [`${ONYXKEYS.COLLECTION.TRANSACTION}${tx2.transactionID}`]: tx2};
+            const allReportsTransactionsAndViolations: ReportTransactionsAndViolationsByReportID = {
+                oldReport: {transactions: {[`${ONYXKEYS.COLLECTION.TRANSACTION}${tx1.transactionID}`]: tx1}, violations: {}},
+                [reportID]: {transactions: {[`${ONYXKEYS.COLLECTION.TRANSACTION}${tx2.transactionID}`]: tx2}, violations: {}},
+            };
+
+            // When the expense is rejected from Search under its current report
+            reject(allReportsTransactionsAndViolations, allTransactions);
+
+            // Then the reject still gets the expense, because the report index alone would miss it and skip the reject
+            expect(jest.mocked(rejectMoneyRequest)).toHaveBeenCalledWith(expect.objectContaining({transactionID: 'tx1', transaction: tx1}));
+        });
+
+        it('still sends an expense that moved here after a failed reject in the bulk reject', () => {
+            // Given a policy with scheduled submission, so rejecting every expense on the report goes through the bulk reject
+            const policy: Policy = {...createRandomPolicy(1), autoReporting: true, autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.WEEKLY};
+            const report: Report = {...baseReport, policyID: policy.id, transactionCount: 1};
+
+            // And the report's only expense, whose earlier failed reject keeps it filed under its old report in the index
+            const tx1 = {...createRandomTransaction(1), transactionID: 'tx1', reportID, rejectFailedFromReportID: 'oldReport'};
+            const allTransactions = {[`${ONYXKEYS.COLLECTION.TRANSACTION}${tx1.transactionID}`]: tx1};
+            const allReportsTransactionsAndViolations: ReportTransactionsAndViolationsByReportID = {
+                oldReport: {transactions: allTransactions, violations: {}},
+            };
+
+            // And the per-expense reject data, which like the real one is only built when it gets a transaction on this report
+            jest.mocked(prepareRejectMoneyRequestData).mockImplementation(({transactionID, transaction}) =>
+                transaction?.reportID === reportID
+                    ? {
+                          optimisticData: [],
+                          successData: [],
+                          failureData: [],
+                          parameters: {transactionID, reportID, comment: 'rejecting', rejectedActionReportActionID: 'rejectedAction1', rejectedCommentReportActionID: 'rejectedComment1'},
+                          urlToNavigateBack: undefined,
+                      }
+                    : undefined,
+            );
+
+            // When every expense on the report is rejected from Search
+            rejectMoneyRequestsOnSearch({
+                hash: 123,
+                selectedTransactions: {tx1: {reportID}},
+                comment: 'rejecting',
+                allPolicies: {[`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`]: policy},
+                allReports: {[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`]: report},
+                allReportNameValuePairs: {},
+                currentUserAccountIDParam: 1,
+                currentUserLogin: 'test@example.com',
+                isASAPSubmitBetaEnabled: false,
+                delegateAccountID: undefined,
+                getCurrencyDecimals: jest.fn(() => 2),
+                allReportsTransactionsAndViolations,
+                allTransactions,
+                rules: undefined,
+            });
+
+            // Then the bulk reject still sends the expense, because the report index alone would miss it and drop its ID
+            expect(jest.mocked(rejectMoneyRequest)).not.toHaveBeenCalled();
+            expect(mockWrite).toHaveBeenCalledWith(
+                WRITE_COMMANDS.REJECT_MONEY_REQUEST_IN_BULK,
+                expect.objectContaining({
+                    reportID,
+                    transactionIDToRejectReportAction: JSON.stringify({
+                        tx1: {rejectedActionReportActionID: 'rejectedAction1', rejectedCommentReportActionID: 'rejectedComment1'},
+                    }),
+                }),
+                expect.anything(),
+            );
         });
     });
 

@@ -9,6 +9,7 @@ import TextInput from '@components/TextInput';
 import isTextInputRef from '@components/TextInput/BaseTextInput/isTextInputRef';
 import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 
+import useInlineEditDiscardPrompt from '@hooks/useInlineEditDiscardPrompt';
 import useLocalize from '@hooks/useLocalize';
 import useMirroredInputValue from '@hooks/useMirroredInputValue';
 import type {MoneyRequestUpdateParams} from '@hooks/useMoneyRequestUpdateParams';
@@ -34,7 +35,6 @@ import {View} from 'react-native';
 
 import getTextToSave from './getTextToSave';
 import useCenterFocusedField from './useCenterFocusedField';
-import useInlineEditDiscardPrompt from './useInlineEditDiscardPrompt';
 
 /** Lines of the description the field shows before it scrolls, so a long description doesn't push the rest of the expense out of view */
 const MAX_VISIBLE_LINES = 4;

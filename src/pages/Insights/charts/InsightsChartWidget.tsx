@@ -61,13 +61,12 @@ import React, {useContext, useLayoutEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 import Animated, {FadeIn} from 'react-native-reanimated';
 
-import type {InsightsChartMenuAction} from './InsightsChartMenu';
-
 import InsightsAllExcludedState from './InsightsAllExcludedState';
 import InsightsChartMenu from './InsightsChartMenu';
 import InsightsChartSummary, {InsightsChartSummarySkeleton} from './InsightsChartSummary';
 import InsightsDataTable from './InsightsDataTable';
 import InsightsExclusionsNote from './InsightsExclusionsNote';
+import InsightsFullyAutomatedState from './InsightsFullyAutomatedState';
 import InsightsHandledByTable from './InsightsHandledByTable';
 import {getEfficiencyHeadlineAverage, getEfficiencyHeadlineStages} from './insightsHeadlineValues';
 import InsightsRankingTable from './InsightsRankingTable';
@@ -113,6 +112,9 @@ type InsightsChartWidgetProps = {
 
     /** Whether new data is on its way, so an empty chart shows its loading state instead */
     isAwaitingData?: boolean;
+
+    /** Whether the latest response says rules or an AI agent handled every report of the chart's stage, which an empty member ranking shows in place of its empty state */
+    isFullyAutomated?: boolean;
 
     /** Page-level filters every chart on the dashboard is narrowed by */
     filters: InsightsFilters;
@@ -187,6 +189,7 @@ function InsightsChartCard({
     eligiblePolicyIDs,
     stages,
     isAwaitingData,
+    isFullyAutomated,
     filters,
     insightsScope,
     countDimension,
@@ -231,10 +234,32 @@ function InsightsChartCard({
     const excludedItemKeys = rankedItems ? savedExcludedItemKeys : getEmptyArray<string>();
     const efficiencyAverage = getEfficiencyHeadlineAverage(getEfficiencyHeadlineStages(headlineSummary?.current, stages));
     const chartAverage = efficiencyAverage === undefined ? average : {...average, [CONST.SEARCH.CHART_METRIC.DURATION]: efficiencyAverage};
-    const {data, state, comparison, isEveryItemExcluded} = useInsightsChartData(
-        {chart, queryJSON, snapshot, previousPeriodQueryJSON, previousPeriodSnapshot, averageQueryJSON, averageSnapshot, average: chartAverage, isAverageLoaded, stages, isAwaitingData},
+    const {
+        data,
+        state,
+        comparison,
+        isEveryItemExcluded,
+        isFullyAutomated: isShowingFullyAutomated,
+    } = useInsightsChartData(
+        {
+            chart,
+            queryJSON,
+            snapshot,
+            previousPeriodQueryJSON,
+            previousPeriodSnapshot,
+            averageQueryJSON,
+            averageSnapshot,
+            average: chartAverage,
+            isAverageLoaded,
+            stages,
+            isAwaitingData,
+            isFullyAutomated,
+        },
         filters,
     );
+    const fullyAutomatedDescriptionKey = isShowingFullyAutomated ? chart.fullyAutomatedDescriptionKey : undefined;
+    const sortOrder = chart.hasSortOrderControl ? chart.sortOrder : undefined;
+    const shownSortOrder = sortOrder && (queryJSON?.sortOrder ?? sortOrder);
     const openExcludePanel = () => Navigation.navigate(ROUTES.INSIGHTS_EXCLUDE.getRoute({dashboardID, graphKey: chart.graphKey}));
     const groupBy = chart.groupBy ?? getQueryGroupBy(filters);
     const isLoading = state === INSIGHTS_CHART_STATE.LOADING;
@@ -317,7 +342,7 @@ function InsightsChartCard({
     const explainViolationStage = violationStage ?? chart.violationStage;
     const chartMenuAccessibilityLabel = translate('insightsPage.moreForChart', translate(chart.titleKey));
     const explainButton =
-        state === INSIGHTS_CHART_STATE.READY || isLoading ? (
+        state === INSIGHTS_CHART_STATE.READY || isLoading || !!fullyAutomatedDescriptionKey ? (
             <InsightsExplainButton
                 explainPrompt={translate('insightsPage.explainChartPrompt', translate(chart.titleKey))}
                 accessibilityLabel={translate('insightsPage.explainChart', translate(chart.titleKey))}
@@ -326,6 +351,7 @@ function InsightsChartCard({
                     ...(explainViolationStage && {violationStage: explainViolationStage}),
                     ...(handledByStage && {handledByStage}),
                     ...(excludedItemKeys.length > 0 && {exclusions: {[chart.graphKey]: excludedItemKeys}}),
+                    ...(shownSortOrder && {graphKey: chart.graphKey, sortOrder: shownSortOrder}),
                 }}
             />
         ) : null;
@@ -344,28 +370,27 @@ function InsightsChartCard({
         Navigation.navigate(ROUTES.SEARCH_ROOT.getRoute({query: buildViewOnSpendQuery(queryJSONForSearch)}));
     };
 
-    const menuActions: InsightsChartMenuAction[] = [];
-    if (canOpenOnSpend) {
-        menuActions.push({
-            text: translate('insightsPage.viewOnSpend'),
-            sentryLabel: CONST.SENTRY_LABEL.INSIGHTS.CHART_MENU_VIEW_ON_SPEND,
-            icon: icons.Expand,
-            onSelected: openOnSpend,
-        });
-    }
-    if (state === INSIGHTS_CHART_STATE.READY) {
-        menuActions.push({
-            text: translate('spreadsheet.downloadCSV'),
-            sentryLabel: CONST.SENTRY_LABEL.INSIGHTS.CHART_MENU_DOWNLOAD_CSV,
-            icon: icons.Table,
-            onSelected: downloadCSV,
-        });
-    }
-
     const canUseMenuActions = !!queryJSON && (state === INSIGHTS_CHART_STATE.READY || (isLoading && canOpenOnSpend));
-    const tableSpec = chart.table;
-    const copyChartAction: InsightsChartMenuAction | undefined =
-        onCopyChart && isChartReady && !captureContext?.isCapturing
+    const viewOnSpendAction =
+        canUseMenuActions && canOpenOnSpend
+            ? {
+                  text: translate('insightsPage.viewOnSpend'),
+                  sentryLabel: CONST.SENTRY_LABEL.INSIGHTS.CHART_MENU_VIEW_ON_SPEND,
+                  icon: icons.Expand,
+                  onSelected: openOnSpend,
+              }
+            : undefined;
+    const downloadCSVAction =
+        canUseMenuActions && state === INSIGHTS_CHART_STATE.READY
+            ? {
+                  text: translate('spreadsheet.downloadCSV'),
+                  sentryLabel: CONST.SENTRY_LABEL.INSIGHTS.CHART_MENU_DOWNLOAD_CSV,
+                  icon: icons.Table,
+                  onSelected: downloadCSV,
+              }
+            : undefined;
+    const copyChartAction =
+        canUseMenuActions && onCopyChart && isChartReady && !captureContext?.isCapturing
             ? {
                   text: translate('insightsPage.copyChartImage'),
                   sentryLabel: CONST.SENTRY_LABEL.INSIGHTS.CHART_MENU_COPY_IMAGE,
@@ -385,11 +410,12 @@ function InsightsChartCard({
                   onSelected: openExcludePanel,
               }
             : undefined;
-    const shownMenuActions = [...(canUseMenuActions ? menuActions : []), ...(canUseMenuActions && copyChartAction ? [copyChartAction] : []), ...(excludeAction ? [excludeAction] : [])];
+    const shownMenuActions = [viewOnSpendAction, downloadCSVAction, copyChartAction].filter((action) => action !== undefined);
     const shownViolationStage = chart.hasViolationStageControl ? violationStage : undefined;
     const violationStageLabel = shownViolationStage ? translate(`insightsPage.violationStage.${shownViolationStage}`) : undefined;
     const handledByStageLabel = onImageReady && handledByStage ? translate(`insightsPage.handledBy.stage.${handledByStage}`) : undefined;
     const subtitleLabels = Object.entries({
+        subtitle: chart.subtitleKey ? translate(chart.subtitleKey) : undefined,
         stage: violationStageLabel ?? handledByStageLabel,
         runningTotal: onImageReady && shouldShowRunningTotal ? translate('insightsPage.runningTotal') : undefined,
     }).filter(([, label]) => label !== undefined);
@@ -401,21 +427,28 @@ function InsightsChartCard({
                 graphKey={chart.graphKey}
                 violationStage={shownViolationStage}
                 onViolationStageChange={onViolationStageChange}
-                actions={shownMenuActions}
                 accessibilityLabel={chartMenuAccessibilityLabel}
-            />
+            >
+                {excludeAction && <InsightsChartMenu.Action {...excludeAction} />}
+                <InsightsChartMenu.StageSelector />
+                {shownMenuActions.length > 0 && <View style={[styles.sectionDividerLine, styles.mh4, styles.mv2]} />}
+                {viewOnSpendAction && <InsightsChartMenu.Action {...viewOnSpendAction} />}
+                {downloadCSVAction && <InsightsChartMenu.Action {...downloadCSVAction} />}
+                {copyChartAction && <InsightsChartMenu.Action {...copyChartAction} />}
+            </InsightsChartMenu>
         );
-    } else if (shownMenuActions.length > 0) {
+    } else if (excludeAction || shownMenuActions.length > 0) {
         headerMenu = (
             <WidgetHeaderMenu
                 size={CONST.BUTTON_SIZE.SMALL}
                 testID={`insightsChartMenu-${chart.graphKey}`}
                 sentryLabel={CONST.SENTRY_LABEL.INSIGHTS.CHART_MENU}
-                menuItems={shownMenuActions.map((action) => ({shouldCallAfterModalHide: true, ...action}))}
+                menuItems={[...(excludeAction ? [excludeAction] : []), ...shownMenuActions].map((action) => ({key: action.sentryLabel, shouldCallAfterModalHide: true, ...action}))}
                 accessibilityLabel={chartMenuAccessibilityLabel}
             />
         );
     }
+    const tableSpec = chart.table;
     const exclusionsNote =
         rankedItems && excludedItemKeys.length > 0 ? (
             <InsightsExclusionsNote
@@ -471,7 +504,13 @@ function InsightsChartCard({
                         onEditExclusions={openExcludePanel}
                     />
                 )}
-                {state === INSIGHTS_CHART_STATE.EMPTY && !isEveryItemExcluded && (
+                {!!fullyAutomatedDescriptionKey && (
+                    <InsightsFullyAutomatedState
+                        testID={`insightsChartFullyAutomatedState-${chart.graphKey}`}
+                        description={translate(fullyAutomatedDescriptionKey)}
+                    />
+                )}
+                {state === INSIGHTS_CHART_STATE.EMPTY && !isEveryItemExcluded && !fullyAutomatedDescriptionKey && (
                     <ChartEmptyState
                         testID={`insightsChartEmptyState-${chart.graphKey}`}
                         title={translate(chart.emptyTitleKey)}
@@ -542,6 +581,7 @@ function InsightsChartCard({
                                     shouldNameAveragePeriod={chart.shouldNameAveragePeriod}
                                     today={today}
                                     shouldShowSinglePointAsBar
+                                    shouldWriteDurationsInHoursOrDays={chart.shouldWriteDurationsInHoursOrDays}
                                     shouldShowGroupLabels={isTimeGrouped}
                                     onGroupPress={openDetails}
                                     tooltipFooter={openDetails ? <Text style={[styles.chartTooltipText, styles.link, styles.mt2]}>{translate('insightsPage.viewDetails')}</Text> : undefined}
