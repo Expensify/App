@@ -908,6 +908,8 @@ const canvasFallback = (blob: Blob, fileName: string, shouldReduceSize = true): 
 
         const ctx = canvas.getContext('2d');
         if (!ctx) {
+            // A full-size photo can take hundreds of MB, so don't keep it in memory while the caller tries another way to convert it
+            imageBitmap.close();
             throw new Error('Could not get canvas context');
         }
 

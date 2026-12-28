@@ -402,11 +402,17 @@ describe('FileUtils', () => {
             expect(mockCanvas.height).toBe(0);
         });
 
-        it('should reject when canvas context is null', async () => {
+        it('should reject and free the decoded photo when canvas context is null', async () => {
+            // Given a photo too large for the browser to give us a canvas context, like a 48 MP photo on an iPhone
             const blob = new Blob(['test'], {type: 'image/heic'});
+            mockImageBitmap = createMock<ImageBitmap>({width: 8064, height: 6048, close: mockCloseImageBitmap});
             mockCanvas2DContext = null;
 
-            await expect(canvasFallback(blob, 'test.heic')).rejects.toThrow('Could not get canvas context');
+            // When the browser decoder is asked to keep the original size
+            await expect(canvasFallback(blob, 'test.heic', false)).rejects.toThrow('Could not get canvas context');
+
+            // Then the decoded photo is released, so it doesn't stay in memory while the other ways to convert the photo run
+            expect(mockCloseImageBitmap).toHaveBeenCalledTimes(1);
         });
 
         it('should reject when toBlob returns null', async () => {
