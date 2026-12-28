@@ -717,7 +717,7 @@ type SaveApprovalWorkflowsOnApproversRemovalParams = {
     /** The policy's workflows as the Workflows page shows them */
     approvalWorkflows: ApprovalWorkflow[];
 
-    /** Every member about to be removed from the policy. Only the ones who approve reports change the workflows. */
+    /** Every member removed from the policy. Only the ones who approve reports change the workflows. */
     removedMemberEmails: string[];
 
     /** The policy owner, who takes the place of a removed approver where a workflow would otherwise lose its last one */
@@ -734,7 +734,7 @@ type SaveApprovalWorkflowsOnApproversRemovalParams = {
 };
 
 /**
- * Take the approvers among the members about to be removed out of the policy's approval workflows. Call it before removing them.
+ * Take the approvers among the removed members out of the policy's approval workflows. Pass the policy, workflows and rules from before the removal.
  *
  * Workflows saved as rules must be saved as rules here too, since the backend ignores `employeeList` routing for them. The
  * stale rules would still name the removed approver, and once the backend puts the owner in their place, a rule forwarding
@@ -758,7 +758,12 @@ function saveApprovalWorkflowsOnApproversRemoval({
 
     // A policy without approval rules still routes reports by `employeeList`, so it keeps being saved there
     const shouldSaveAsRules = shouldUseApprovalWorkflowRules && !isEmptyObject(rulesBeforeRemoval);
-    let currentWorkflows = approvalWorkflows;
+
+    // Removed members are no longer employees, so their `employeeList` routing isn't saved. Rules keep listing them for when they rejoin.
+    const removedMemberEmailSet = new Set(removedMemberEmails);
+    let currentWorkflows = shouldSaveAsRules
+        ? approvalWorkflows
+        : approvalWorkflows.map((workflow) => ({...workflow, members: workflow.members.filter((member) => !removedMemberEmailSet.has(member.email))}));
 
     // Every removal's rules changes go out in one request. Separate requests would each roll back to the rules the one before
     // them only expected to save, so when they all fail, rules the backend never saved come back.

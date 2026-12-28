@@ -3827,6 +3827,12 @@ describe('actions/Workflow', () => {
             const updatedPolicy = await getOnyxValue(policyKey);
             expect(updatedPolicy?.approver).toBe(ownerEmail);
             expect(updatedPolicy?.employeeList?.[employee2Email]?.submitsTo).toBe(ownerEmail);
+
+            // And employee1 isn't sent, since a save after the removal would otherwise put them back in the employee list
+            const requestBody = getFetchMockCalls(WRITE_COMMANDS.UPDATE_WORKSPACE_APPROVAL).at(0)?.[1]?.body;
+            const sentEmployees = requestBody instanceof FormData ? requestBody.get('employees') : undefined;
+            expect(typeof sentEmployees === 'string' ? sentEmployees : '').toContain(employee2Email);
+            expect(typeof sentEmployees === 'string' ? sentEmployees : '').not.toContain(employee1Email);
         });
     });
 
