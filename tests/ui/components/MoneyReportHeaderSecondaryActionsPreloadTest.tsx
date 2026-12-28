@@ -66,13 +66,18 @@ describe('MoneyReportHeaderSecondaryActions in a preloaded tab', () => {
     it('mounts the menu before the tab is opened', async () => {
         // Given an Inbox tab that preloads an expense report and freezes after its first render
         render(
-            <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, PaymentAnimationsProvider]}>
-                <PreloadedTab>
-                    <MoneyReportHeaderSecondaryActions
-                        reportID={REPORT_ID}
-                        primaryAction=""
-                    />
-                </PreloadedTab>
+            <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
+                <PaymentAnimationsProvider
+                    reportID={REPORT_ID}
+                    hasPrimaryAction={false}
+                >
+                    <PreloadedTab>
+                        <MoneyReportHeaderSecondaryActions
+                            reportID={REPORT_ID}
+                            primaryAction=""
+                        />
+                    </PreloadedTab>
+                </PaymentAnimationsProvider>
             </ComposeProviders>,
         );
 
