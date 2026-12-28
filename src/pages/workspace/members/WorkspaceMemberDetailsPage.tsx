@@ -290,7 +290,6 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
     const memberWorkArrangement = getEffectiveWorkArrangement(member?.hasOfficeWorkArrangement, policy?.commuterExclusions?.isOfficeWorkArrangement);
     const memberOfficeLocation = getMemberOfficeLocation(getAssignableOfficeLocations(policy, translate, localeCompare), member?.officeID);
     const prevMember = usePrevious(member);
-    const confirmRemoveMembers = useRemoveMembersConfirmation(policy, {[memberLogin]: accountID}, {onSubmitAndRemove: Navigation.goBack});
     const canRemovalBeBlocked = !!policy?.areExpensifyCardsEnabled;
     const details: Partial<PersonalDetails> = memberPersonalDetails ?? {};
     const fallbackIcon = details.fallbackIcon ?? '';
@@ -490,26 +489,14 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
         Navigation.goBack();
     }, [canRemovalBeBlocked, member, prevMember]);
 
-    // Function to remove a member and close the modal
-    const removeMemberAndCloseModal = () => {
-        removeMembers(policy, [memberLogin], {[memberLogin]: accountID});
-        const previousEmployeesCount = Object.keys(policy?.employeeList ?? {}).length;
-        const remainingEmployeeCount = previousEmployeesCount - 1;
-        if (remainingEmployeeCount === 1 && policy?.preventSelfApproval) {
-            // We can't let the "Prevent Self Approvals" enabled if there's only one workspace user
-            setPolicyPreventSelfApproval(policyID, false, policy.preventSelfApproval);
-        }
-    };
-
-    const removeUser = () => {
+    const updateWorkspaceForRemovedMembers = (removedEmails: string[]) => {
         // Fall back to the policy owner, so submitters are still reassigned when personal details aren't loaded.
         const ownerEmail = ownerDetails?.login ?? policy?.owner;
-
-        if (memberLogin && ownerEmail) {
+        if (ownerEmail) {
             saveApprovalWorkflowsOnApproversRemoval({
                 policy,
                 approvalWorkflows,
-                removedMemberEmails: [memberLogin],
+                removedMemberEmails: removedEmails,
                 ownerEmail,
                 ownerDetails,
                 rules: rulesCollection,
@@ -518,7 +505,16 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
             });
         }
 
-        removeMemberAndCloseModal();
+        const remainingEmployeeCount = Object.keys(policy?.employeeList ?? {}).filter((email) => !removedEmails.includes(email)).length;
+        if (remainingEmployeeCount === 1 && policy?.preventSelfApproval) {
+            // We can't let the "Prevent Self Approvals" enabled if there's only one workspace user
+            setPolicyPreventSelfApproval(policyID, false, policy.preventSelfApproval);
+        }
+    };
+    const confirmRemoveMembers = useRemoveMembersConfirmation(policy, {[memberLogin]: accountID}, {onMembersRemoved: updateWorkspaceForRemovedMembers, onSubmitAndRemove: Navigation.goBack});
+
+    const removeUser = () => {
+        removeMembers(policy, [memberLogin], {[memberLogin]: accountID});
     };
 
     const askForConfirmationToRemove = () => {
