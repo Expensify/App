@@ -24,6 +24,7 @@ let mockEmail = '';
 // `undefined` stands for betas that are not loaded yet
 let mockIsFlatNavEnabled: boolean | undefined = false;
 let mockIsAccountingWorkflowsEnabled = false;
+let mockIsBillPayEnabled: boolean | undefined = false;
 let mockPolicies: OnyxCollection<Policy>;
 // The policies not read from storage yet, when the real hook returns undefined without running the selector
 let mockArePoliciesLoading = false;
@@ -77,11 +78,18 @@ jest.mock('@hooks/useOnyx', () => ({
 }));
 // One object for every render, as the real hook returns, so an unrelated render does not look like a permission change
 const mockPermissions = {
-    isBetaEnabled: (beta: string) => (!!mockIsFlatNavEnabled && beta === CONST.BETAS.FLAT_NAV) || (mockIsAccountingWorkflowsEnabled && beta === CONST.BETAS.ACCOUNTING_WORKFLOWS),
-    isBetaEnabledOrUnknown: (beta: string) =>
-        mockIsFlatNavEnabled === undefined
+    isBetaEnabled: (beta: string) =>
+        (!!mockIsFlatNavEnabled && beta === CONST.BETAS.FLAT_NAV) ||
+        (mockIsAccountingWorkflowsEnabled && beta === CONST.BETAS.ACCOUNTING_WORKFLOWS) ||
+        (!!mockIsBillPayEnabled && beta === CONST.BETAS.NEW_DOT_BILL_PAY),
+    isBetaEnabledOrUnknown: (beta: string) => {
+        if (beta === CONST.BETAS.NEW_DOT_BILL_PAY) {
+            return mockIsBillPayEnabled;
+        }
+        return mockIsFlatNavEnabled === undefined
             ? undefined
-            : (mockIsFlatNavEnabled && beta === CONST.BETAS.FLAT_NAV) || (mockIsAccountingWorkflowsEnabled && beta === CONST.BETAS.ACCOUNTING_WORKFLOWS),
+            : (mockIsFlatNavEnabled && beta === CONST.BETAS.FLAT_NAV) || (mockIsAccountingWorkflowsEnabled && beta === CONST.BETAS.ACCOUNTING_WORKFLOWS);
+    },
 };
 jest.mock('@hooks/usePermissions', () => ({
     __esModule: true,
@@ -585,5 +593,57 @@ describe('Missing receipt and Out of policy', () => {
         // Then both stay, so a link opened by then keeps its key instead of losing it for good
         expect(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT]).toBeDefined();
         expect(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY]).toBeDefined();
+    });
+});
+
+describe('Bills', () => {
+    beforeEach(() => {
+        mockEmail = '';
+        mockIsFlatNavEnabled = false;
+        mockIsAccountingWorkflowsEnabled = false;
+        mockIsBillPayEnabled = false;
+        mockArePoliciesLoading = false;
+        mockHasFreshSearchPageData = false;
+        mockPolicies = buildPolicies({});
+    });
+
+    it('offers Bills, Needs approval, and Ready to pay with the newDotBillPay beta', () => {
+        // Given a user with the newDotBillPay beta
+        mockIsBillPayEnabled = true;
+
+        // When the provider builds the suggested searches
+        const suggestedSearches = renderSuggestedSearches();
+
+        // Then all three bill searches are present so their queries resolve to their search keys
+        expect(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.BILLS]).toBeDefined();
+        expect(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]).toBeDefined();
+        expect(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]).toBeDefined();
+    });
+
+    it('omits bill searches when the newDotBillPay beta is off', () => {
+        // Given a user without the newDotBillPay beta
+        mockIsBillPayEnabled = false;
+
+        // When the provider builds the suggested searches
+        const suggestedSearches = renderSuggestedSearches();
+
+        // Then bill searches are omitted so type:bill stays keyless for users without the beta
+        expect(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.BILLS]).toBeUndefined();
+        expect(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]).toBeUndefined();
+        expect(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]).toBeUndefined();
+        expect(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.EXPENSES]).toBeDefined();
+    });
+
+    it('keeps bill searches while betas are still loading', () => {
+        // Given betas that are not loaded yet
+        mockIsBillPayEnabled = undefined;
+
+        // When the provider builds the suggested searches
+        const suggestedSearches = renderSuggestedSearches();
+
+        // Then bill searches stay so a bill search link opened before betas arrive keeps its key
+        expect(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.BILLS]).toBeDefined();
+        expect(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]).toBeDefined();
+        expect(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]).toBeDefined();
     });
 });

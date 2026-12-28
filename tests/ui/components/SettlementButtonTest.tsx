@@ -248,11 +248,6 @@ function createPersonalBankAccount(accountNumber = '5678'): BankAccountList {
     return createBankAccountList(accountNumber, CONST.BANK_ACCOUNT.TYPE.PERSONAL);
 }
 
-// Fires the layout event the popover waits for before showing its modal, which never happens on its own in tests
-function showMeasuredPopover() {
-    fireEvent(screen.getByText(translateLocal('iou.payElsewhere', '')), 'layout', {nativeEvent: {layout: {width: 100, height: 100}}});
-}
-
 const defaultProps: SettlementButtonProps = {
     onPress: jest.fn(),
     sentryLabel: CONST.SENTRY_LABEL.TEST.LABEL,
@@ -436,7 +431,6 @@ describe('SettlementButton', () => {
 
             // When the payment options are opened
             fireEvent.press(screen.getByText(translateLocal('iou.settlePayment', '$100.00')));
-            showMeasuredPopover();
             await waitForBatchedUpdatesWithAct();
 
             // Then the payment methods are still loaded, since the payment options can need them for more than paying via ABA, and the caller hears that the options opened

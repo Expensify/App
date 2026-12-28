@@ -2,7 +2,7 @@ import ActivityIndicator from '@components/ActivityIndicator';
 import Badge from '@components/Badge';
 import PressableWithoutFocus from '@components/Pressable/PressableWithoutFocus';
 import ReceiptImage from '@components/ReceiptImage';
-import LocalPDFReceiptPreview from '@components/ReportActionItem/LocalPDFReceiptPreview';
+import LocalPDFReceiptPreview, {PreparePDFViewer} from '@components/ReportActionItem/LocalPDFReceiptPreview';
 
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -204,7 +204,9 @@ function ConfirmationReceiptThumbnail({
                                 setDetectedPDF({source: resolvedReceiptImage, pageCount: pageCount ?? 0});
                                 onPDFLoadSuccess?.();
                             }}
-                        />
+                        >
+                            {shouldDisplayReceipt && <PreparePDFViewer />}
+                        </LocalPDFReceiptPreview>
                     </PressableWithoutFocus>
                 ) : (
                     <PressableWithoutFocus
