@@ -51,6 +51,7 @@ import {
     queueBulkApproveReports,
     queueBulkDeleteExpenses,
     queueBulkDeleteReports,
+    queueBulkDeleteSelectedReports,
     queueBulkMarkAsExported,
     queueBulkPayReports,
     queueBulkExpenseAction,
@@ -1423,7 +1424,11 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
 
         const validTransactions = Object.fromEntries(Object.entries(allTransactions ?? {}).filter((entry): entry is [string, Transaction] => entry[1] !== undefined));
         const searchData = searchResults?.data;
-        if (isExpenseReportType) {
+        // The job can't record who acted for the owner, so a copilot's deletes go one by one.
+        const canQueueBulkDelete = !getIsOffline() && !delegateAccountID;
+        if (isExpenseReportType && selectedReportIDs.length > 1 && canQueueBulkDelete) {
+            queueBulkDeleteSelectedReports(selectedReportIDs);
+        } else if (isExpenseReportType) {
             for (const reportID of selectedReportIDs) {
                 const report = getReportFromSearchSnapshot(reportID, searchData, allReports);
                 const reportActions = getReportActionsFromSearchSnapshot(reportID, searchData, allReportActions);
@@ -1480,8 +1485,12 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                 deleteTransactionsFromHook(transactionIDsToDelete, duplicateTransactions, duplicateTransactionViolations, hash, undefined, fullyDeletedGroupKeys);
             }
 
-            // Whole-report deletions keep their existing path.
-            for (const reportID of wholeReportIDs) {
+            const shouldQueueWholeReports = wholeReportIDs.length > 1 && canQueueBulkDelete;
+            if (shouldQueueWholeReports) {
+                queueBulkDeleteSelectedReports(wholeReportIDs);
+            }
+
+            for (const reportID of shouldQueueWholeReports ? [] : wholeReportIDs) {
                 const report = getReportFromSearchSnapshot(reportID, searchData, allReports);
                 const reportActions = getReportActionsFromSearchSnapshot(reportID, searchData, allReportActions);
                 const parentReportActions = getReportActionsFromSearchSnapshot(report?.parentReportID, searchData, allReportActions);
