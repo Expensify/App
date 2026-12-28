@@ -124,6 +124,16 @@ function getReportSortedActionsResult(
     return getReportResult(actions, report, chatReport, getReportActions, isOffline);
 }
 
+// Report count of each map this module returned, so a walk that finds no change doesn't list the previous keys to count them
+const reportCounts = new WeakMap<SortedReportActionsData, number>([[EMPTY_SORTED_REPORT_ACTIONS_DATA, 0]]);
+
+function getReportIDWithActions(allReportActions: NonNullable<OnyxCollection<ReportActions>>, key: string): string | undefined {
+    if (!allReportActions[key]) {
+        return undefined;
+    }
+    return key.replace(ONYXKEYS.COLLECTION.REPORT_ACTIONS, '') || undefined;
+}
+
 function buildSortedReportActionsData(
     allReportActions: NonNullable<OnyxCollection<ReportActions>>,
     allReports: OnyxCollection<Report>,
@@ -131,16 +141,36 @@ function buildSortedReportActionsData(
     previousData: SortedReportActionsData,
 ): SortedReportActionsData {
     const getReportActions = getReportActionsFromCollection(allReportActions);
-    const sortedActions: SortedReportActionsData['sortedActions'] = {};
-    const lastActions: SortedReportActionsData['lastActions'] = {};
-    const transactionThreadIDs: SortedReportActionsData['transactionThreadIDs'] = {};
+    const keys = Object.keys(allReportActions);
     let reportCount = 0;
-    let hasChangedReport = false;
 
-    for (const key of Object.keys(allReportActions)) {
+    // A new map starts with the reports before keyIndex, which are unchanged, so it can take their entries as they were
+    const startNewData = (keyIndex: number): SortedReportActionsData => {
+        const newData: SortedReportActionsData = {sortedActions: {}, lastActions: {}, transactionThreadIDs: {}};
+        for (let index = 0; index < keyIndex; index++) {
+            const reportID = getReportIDWithActions(allReportActions, keys[index]);
+            const sortedReportActions = reportID ? previousData.sortedActions[reportID] : undefined;
+            if (!reportID || !sortedReportActions) {
+                continue;
+            }
+            newData.sortedActions[reportID] = sortedReportActions;
+            newData.transactionThreadIDs[reportID] = previousData.transactionThreadIDs[reportID];
+            const lastAction = previousData.lastActions[reportID];
+            if (lastAction) {
+                newData.lastActions[reportID] = lastAction;
+            }
+        }
+        return newData;
+    };
+
+    // Stays undefined until a report differs from previousData, so a write that changes no report allocates no map
+    let data: SortedReportActionsData | undefined;
+    // An index loop, since entries() would allocate a pair per report
+    for (let keyIndex = 0; keyIndex < keys.length; keyIndex++) {
+        const key = keys[keyIndex];
+        const reportID = getReportIDWithActions(allReportActions, key);
         const actions = allReportActions[key];
-        const reportID = key.replace(ONYXKEYS.COLLECTION.REPORT_ACTIONS, '');
-        if (!actions || !reportID) {
+        if (!reportID || !actions) {
             continue;
         }
 
@@ -150,24 +180,34 @@ function buildSortedReportActionsData(
         reportCount++;
         // transactionThreadIDs has a key for every report with actions, so it doubles as the previous list of reports
         if (
-            !(reportID in previousData.transactionThreadIDs) ||
-            previousData.sortedActions[reportID] !== result.sortedReportActions ||
-            previousData.transactionThreadIDs[reportID] !== result.transactionThreadReportID
+            !data &&
+            (!(reportID in previousData.transactionThreadIDs) ||
+                previousData.sortedActions[reportID] !== result.sortedReportActions ||
+                previousData.transactionThreadIDs[reportID] !== result.transactionThreadReportID)
         ) {
-            hasChangedReport = true;
+            data = startNewData(keyIndex);
         }
-        sortedActions[reportID] = result.sortedReportActions;
-        transactionThreadIDs[reportID] = result.transactionThreadReportID;
+        if (!data) {
+            continue;
+        }
+        data.sortedActions[reportID] = result.sortedReportActions;
+        data.transactionThreadIDs[reportID] = result.transactionThreadReportID;
         if (result.lastAction) {
-            lastActions[reportID] = result.lastAction;
+            data.lastActions[reportID] = result.lastAction;
         }
     }
 
-    // With no changed report, an equal count means no report was added or removed either
-    if (!hasChangedReport && reportCount === Object.keys(previousData.transactionThreadIDs).length) {
-        return previousData;
+    if (!data) {
+        // With no changed report, an equal count means no report was added or removed either
+        const previousReportCount = reportCounts.get(previousData) ?? Object.keys(previousData.transactionThreadIDs).length;
+        if (reportCount === previousReportCount) {
+            return previousData;
+        }
+        // A report was removed and every other report is unchanged
+        data = startNewData(keys.length);
     }
-    return {sortedActions, lastActions, transactionThreadIDs};
+    reportCounts.set(data, reportCount);
+    return data;
 }
 
 const collectionCache = new WeakMap<NonNullable<OnyxCollection<ReportActions>>, CollectionCacheEntry>();

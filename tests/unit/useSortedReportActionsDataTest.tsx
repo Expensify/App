@@ -142,6 +142,28 @@ describe('getSortedReportActionsData', () => {
         expect(nextData.lastActions[EXPENSE_REPORT_ID]).toBe(threadComment);
     });
 
+    it('should keep the entries of earlier unchanged reports when a later report changes', () => {
+        // Given data built from a set of inputs, where the chat comes before the expense report
+        const {allReportActions, allReports} = buildInputs();
+        const data = getSortedReportActionsData(allReportActions, allReports, false);
+
+        // When only the expense report's thread gets a new comment, so the first changed report is the second one
+        const threadComment = createComment(202, '2024-01-01 14:00:00.000');
+        const nextReportActions = {
+            ...allReportActions,
+            [reportActionsKey(THREAD_REPORT_ID)]: {...allReportActions?.[reportActionsKey(THREAD_REPORT_ID)], [threadComment.reportActionID]: threadComment},
+        };
+        const nextData = getSortedReportActionsData(nextReportActions, allReports, false);
+
+        // Then the new map still has the chat, taken over as it was, next to the rebuilt expense report
+        expect(nextData).not.toBe(data);
+        expect(nextData.sortedActions[CHAT_REPORT_ID]).toBe(data.sortedActions[CHAT_REPORT_ID]);
+        expect(nextData.lastActions[CHAT_REPORT_ID]).toBe(data.lastActions[CHAT_REPORT_ID]);
+        expect(CHAT_REPORT_ID in nextData.transactionThreadIDs).toBe(true);
+        expect(nextData.lastActions[EXPENSE_REPORT_ID]).toBe(threadComment);
+        expect(Object.keys(nextData.transactionThreadIDs).sort()).toEqual(Object.keys(data.transactionThreadIDs).sort());
+    });
+
     it('should recheck the reports of a changed chat report and keep their results', () => {
         // Given data built from a set of inputs
         const {allReportActions, allReports} = buildInputs();
@@ -182,17 +204,20 @@ describe('getSortedReportActionsData', () => {
     it('should drop a report whose actions are removed', () => {
         // Given data built from a set of inputs
         const {allReportActions, allReports} = buildInputs();
-        getSortedReportActionsData(allReportActions, allReports, false);
+        const data = getSortedReportActionsData(allReportActions, allReports, false);
 
         // When the chat's actions are removed
         const nextReportActions = {...allReportActions};
         delete nextReportActions[reportActionsKey(CHAT_REPORT_ID)];
         const nextData = getSortedReportActionsData(nextReportActions, allReports, false);
 
-        // Then the chat has no entry left
+        // Then the chat has no entry left, and the reports that didn't change keep theirs as they were
         expect(nextData.sortedActions[CHAT_REPORT_ID]).toBeUndefined();
         expect(nextData.lastActions[CHAT_REPORT_ID]).toBeUndefined();
         expect(CHAT_REPORT_ID in nextData.transactionThreadIDs).toBe(false);
+        expect(nextData.sortedActions[EXPENSE_REPORT_ID]).toBe(data.sortedActions[EXPENSE_REPORT_ID]);
+        expect(nextData.transactionThreadIDs[EXPENSE_REPORT_ID]).toBe(THREAD_REPORT_ID);
+        expect(nextData.lastActions[THREAD_REPORT_ID]).toBe(data.lastActions[THREAD_REPORT_ID]);
     });
 
     it('should return the previous object when going offline does not change any transaction thread', () => {
