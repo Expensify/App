@@ -6,14 +6,13 @@ import type {SharedValue} from 'react-native-reanimated';
  * @param value
  * @returns
  */
-const createDummySharedValue = <T>(value?: T): SharedValue<T> =>
-    ({
-        value,
-        get: () => value,
-        set: () => {},
-        addListener: () => value,
-        removeListener: () => {},
-        modify: () => {},
-    }) as SharedValue<T>;
+const createDummySharedValue = <T>(value: T): SharedValue<T> => ({
+    value,
+    get: () => value,
+    set: () => {},
+    addListener: () => value,
+    removeListener: () => {},
+    modify: () => {},
+});
 
 export default createDummySharedValue;

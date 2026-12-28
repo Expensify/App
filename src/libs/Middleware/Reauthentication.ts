@@ -8,7 +8,7 @@ import type {RequestError} from '@libs/Network/SequentialQueue';
 import {getIsOffline} from '@libs/NetworkState';
 import reauthenticateLibs, {UnableToRetryAuthenticateError} from '@libs/Reauthentication';
 import type {ReauthenticationResult} from '@libs/Reauthentication';
-import {getSentAuthState, processWithMiddleware} from '@libs/Request';
+import {getSentRequestState, processWithMiddleware} from '@libs/Request';
 import RequestThrottle from '@libs/RequestThrottle';
 import trackAuthenticationError from '@libs/telemetry/trackAuthenticationError';
 
@@ -148,21 +148,21 @@ function shouldResolveAuthenticateHTTPError(error: unknown, request: {command: s
  * connecting as a copilot) must not run under the current account's token.
  */
 function getSessionChangeSinceSent<TKey extends OnyxKey>(request: Request<TKey> | PaginatedRequest<TKey>): SessionChange {
-    const sentAuthState = getSentAuthState(request);
+    const sentRequestState = getSentRequestState(request);
 
     // A request that carries its own authToken is always sent with it, and one sent without a token is waiting for a session.
-    if (!sentAuthState?.authToken || request.data?.authToken) {
+    if (!sentRequestState?.authToken || request.data?.authToken) {
         return 'unchanged';
     }
 
     const currentAuthToken = getAuthToken();
-    if (sentAuthState.authToken === currentAuthToken) {
+    if (sentRequestState.authToken === currentAuthToken) {
         return 'unchanged';
     }
 
     // Connecting as a copilot and returning to the original account both change the token type. The session's accountID is not compared:
     // the ConnectAsDelegate response updates it before the copilot token is saved, while requests still use the original account's token.
-    if (sentAuthState.authTokenType !== getAuthTokenType()) {
+    if (sentRequestState.authTokenType !== getAuthTokenType()) {
         return 'accountChanged';
     }
 
