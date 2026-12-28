@@ -61,6 +61,7 @@ type ImportedMembersPageProps = PlatformStackScreenProps<SettingsNavigatorParamL
 
 type ImportValidation = {
     errors: Record<string, string | null>;
+    validatedAmounts?: ReadonlyMap<string, string>;
     parsedApprovers?: ReturnType<typeof getImportedApprovers>;
 };
 
@@ -102,7 +103,7 @@ function useMemberRowValidation(spreadsheet: OnyxEntry<ImportedSpreadsheet>, cur
         }
 
         if (!canImportApprovers) {
-            return {errors: {}};
+            return {errors: {}, validatedAmounts};
         }
 
         const parsedApprovers = getImportedApprovers({
@@ -238,7 +239,7 @@ function ImportedMembersPage({route}: ImportedMembersPageProps) {
     const importMembers = async () => {
         setIsValidationEnabled(true);
 
-        const {errors, parsedApprovers} = validate();
+        const {errors, parsedApprovers, validatedAmounts} = validate();
         if (Object.keys(errors).length > 0) {
             return;
         }
@@ -313,7 +314,7 @@ function ImportedMembersPage({route}: ImportedMembersPageProps) {
         const membersForwardsTo = membersForwardsToColumn !== -1 ? spreadsheet?.data[membersForwardsToColumn].map((forwardsTo) => forwardsTo) : [];
         const membersCustomField1 = membersCustomField1Column !== -1 ? spreadsheet?.data[membersCustomField1Column].map((v) => v) : [];
         const membersCustomField2 = membersCustomField2Column !== -1 ? spreadsheet?.data[membersCustomField2Column].map((v) => v) : [];
-        const membersApprovalLimit = membersApprovalLimitColumn !== -1 ? spreadsheet?.data[membersApprovalLimitColumn].map((v) => v) : [];
+        const membersApprovalLimit = membersApprovalLimitColumn !== -1 ? spreadsheet?.data[membersApprovalLimitColumn] : [];
         const membersOverLimitForwardsTo = membersOverLimitForwardsToColumn !== -1 ? spreadsheet?.data[membersOverLimitForwardsToColumn].map((v) => v) : [];
         const members = membersEmails?.slice(containsHeader ? 1 : 0).map((email, index): ImportedSpreadsheetMemberData => {
             const isPolicyMember = isPolicyMemberWithoutPendingDelete(email, policy);
@@ -352,8 +353,8 @@ function ImportedMembersPage({route}: ImportedMembersPageProps) {
             }
             let approvalLimit: string | undefined;
             if (membersApprovalLimitColumn !== -1) {
-                const approvalLimitValue = membersApprovalLimit?.[containsHeader ? index + 1 : index] ?? '';
-                const normalizedApprovalLimit = normalizeImportedAmount(approvalLimitValue, currencySymbol, currency);
+                const approvalLimitValue = String(membersApprovalLimit?.[containsHeader ? index + 1 : index] ?? '').trim();
+                const normalizedApprovalLimit = validatedAmounts?.get(approvalLimitValue) ?? '';
                 approvalLimit = normalizedApprovalLimit;
                 if (normalizedApprovalLimit !== '') {
                     approvalLimit = String(convertToBackendAmount(Number.parseFloat(normalizedApprovalLimit)));

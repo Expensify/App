@@ -485,6 +485,48 @@ describe('ImportedMembersPage', () => {
         expect(setImportedSpreadsheetMemberDataSpy).not.toHaveBeenCalled();
     });
 
+    it('reuses validated approval limits when importing members without multiple approvers', async () => {
+        // Given two members with the same formatted limit, a zero limit and a blank limit
+        await seedOnyx(
+            buildSpreadsheet(
+                [CONST.CSV_IMPORT_COLUMNS.EMAIL, CONST.CSV_IMPORT_COLUMNS.REPORT_THRESHOLD],
+                [
+                    ['Email', 'first@example.com', 'second@example.com', 'third@example.com', 'fourth@example.com'],
+                    ['Approval limit', ' $1,250.50 ', '$1,250.50', '0', ''],
+                ],
+            ),
+            buildControlPolicy(),
+        );
+        const saveMembers = jest.spyOn(Member, 'importPolicyMembers').mockResolvedValueOnce({
+            titleKey: 'spreadsheet.importSuccessfulTitle',
+            promptKey: 'spreadsheet.importMembersAdded',
+            promptKeyParams: {count: 4},
+        });
+        renderImportedMembersPage();
+        await waitForBatchedUpdatesWithAct();
+        const normalizeAmount = jest.spyOn(SpreadsheetUtils, 'normalizeImportedAmount');
+
+        // When the admin imports the file without a role column
+        fireEvent.press(screen.getByText(IMPORT_BUTTON_TEXT));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then each distinct nonblank amount is normalized once and the import preserves zero and blank limits
+        expect(normalizeAmount).toHaveBeenCalledTimes(2);
+        normalizeAmount.mockRestore();
+        expect(saveMembers).toHaveBeenCalledWith(
+            expect.objectContaining({id: POLICY_ID}),
+            [
+                expect.objectContaining({approvalLimit: '125050'}),
+                expect.objectContaining({approvalLimit: '125050'}),
+                expect.objectContaining({approvalLimit: '0'}),
+                expect.objectContaining({approvalLimit: ''}),
+            ],
+            false,
+            {},
+            expect.any(String),
+        );
+    });
+
     it('blocks the import of an approval limit that is not a valid amount, naming the approval limit column', async () => {
         // Given a workspace without multiple approvers, and a row whose approval limit isn't an amount
         await seedOnyx(
