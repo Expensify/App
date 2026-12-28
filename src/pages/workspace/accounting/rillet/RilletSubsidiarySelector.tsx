@@ -4,6 +4,7 @@ import SelectionScreen from '@components/SelectionScreen';
 import type {SelectorType} from '@components/SelectionScreen';
 import Text from '@components/Text';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useSelectionListSearch from '@hooks/useSelectionListSearch';
@@ -51,7 +52,7 @@ function RilletSubsidiarySelector({policy}: WithPolicyConnectionsProps) {
 
     const updateSubsidiary = ({keyForList, value}: SelectorType) => {
         if (!keyForList || keyForList === currentSubsidiaryID) {
-            return;
+            return false;
         }
 
         updateRilletSubsidiary(policyID, value, currentSubsidiaryID);
@@ -75,16 +76,19 @@ function RilletSubsidiarySelector({policy}: WithPolicyConnectionsProps) {
         </View>
     );
 
+    const draft = useAccountingSelectionDraft(filteredData, updateSubsidiary, data);
+
     return (
         <SelectionScreen
             policyID={policyID}
             accessVariants={[CONST.POLICY.ACCESS_VARIANTS.ADMIN, CONST.POLICY.ACCESS_VARIANTS.CONTROL]}
             featureName={CONST.POLICY.MORE_FEATURES.ARE_CONNECTIONS_ENABLED}
             displayName="RilletSubsidiarySelector"
-            data={filteredData}
+            data={draft.data}
             textInputOptions={textInputOptions}
             connectionName={CONST.POLICY.CONNECTIONS.NAME.RILLET}
-            onSelectRow={updateSubsidiary}
+            onSelectRow={draft.selectRow}
+            confirmButtonOptions={draft.confirmButtonOptions}
             initiallyFocusedOptionKey={rilletConfig?.subsidiaryID}
             headerContent={listHeaderComponent}
             onBackButtonPress={() => Navigation.goBack()}
