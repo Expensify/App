@@ -130,7 +130,7 @@ describe('useRemoveMembersConfirmation', () => {
         expect(onMembersRemoved.mock.invocationCallOrder.at(0)).toBeLessThan(removeSelectedMembers.mock.invocationCallOrder.at(0) ?? 0);
     });
 
-    it('runs onMembersRemoved only for the members the server removed, then for the blocked members on Submit and remove', async () => {
+    it('runs onMembersRemoved only for the members the server removed', async () => {
         // Given the admin confirmed removing two members on a workspace with Expensify Cards
         const onMembersRemovedBeforeRemoval = jest.fn();
         const {hook} = await confirmRemoval([BLOCKED_EMAIL, REMOVED_EMAIL], {currentPolicy: POLICY, onMembersRemoved: onMembersRemovedBeforeRemoval});
@@ -142,10 +142,36 @@ describe('useRemoveMembersConfirmation', () => {
         await respondWithBlockedMember();
 
         // Then the removed member goes to the callback from before the removal, since it works out the changes from the workspace as it was.
-        // The blocked member goes to the latest callback, which has the workspace without the removed member but still with the blocked one.
+        // The blocked member isn't passed to any callback yet, because submitting their expenses can still fail.
         expect(onMembersRemovedBeforeRemoval).toHaveBeenCalledTimes(1);
         expect(onMembersRemovedBeforeRemoval).toHaveBeenCalledWith([REMOVED_EMAIL]);
-        expect(onMembersRemovedAfterRemoval).toHaveBeenCalledTimes(1);
-        expect(onMembersRemovedAfterRemoval).toHaveBeenCalledWith([BLOCKED_EMAIL]);
+        expect(onMembersRemovedAfterRemoval).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ['runs onMembersRemoved once the server removes the member', {}, [[[BLOCKED_EMAIL]]]],
+        ["doesn't run onMembersRemoved when the server couldn't remove the member", {[BLOCKED_EMAIL]: {email: BLOCKED_EMAIL}}, []],
+    ])('%s after Submit and remove', async (_, employeeListAfterSubmit: Policy['employeeList'], expectedCalls: string[][][]) => {
+        // Given the server blocked removing a member, and the admin confirmed "Submit and remove"
+        const blockedPolicy = {...POLICY, employeeList: {[BLOCKED_EMAIL]: {email: BLOCKED_EMAIL}}};
+        const onMembersRemoved = jest.fn();
+        const {hook} = await confirmRemoval([BLOCKED_EMAIL], {currentPolicy: blockedPolicy});
+        hook.rerender({currentPolicy: blockedPolicy, onMembersRemoved});
+        await respondWithBlockedMember();
+        expect(onMembersRemoved).not.toHaveBeenCalled();
+
+        // When the server responds to "Submit and remove"
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.RAM_ONLY_IS_REMOVING_WORKSPACE_MEMBERS, true);
+        });
+        await waitForBatchedUpdatesWithAct();
+        hook.rerender({currentPolicy: {...POLICY, employeeList: employeeListAfterSubmit}, onMembersRemoved});
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.RAM_ONLY_IS_REMOVING_WORKSPACE_MEMBERS, false);
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then onMembersRemoved only runs if the member is gone, so a member who stays keeps their place in the workflows
+        expect(onMembersRemoved.mock.calls).toEqual(expectedCalls);
     });
 });

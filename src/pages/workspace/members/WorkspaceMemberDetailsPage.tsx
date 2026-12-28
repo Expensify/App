@@ -511,7 +511,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
             setPolicyPreventSelfApproval(policyID, false, policy.preventSelfApproval);
         }
     };
-    const confirmRemoveMembers = useRemoveMembersConfirmation(policy, {[memberLogin]: accountID}, {onMembersRemoved: updateWorkspaceForRemovedMembers, onSubmitAndRemove: Navigation.goBack});
+    const confirmRemoveMembers = useRemoveMembersConfirmation(policy, {[memberLogin]: accountID}, {onMembersRemoved: updateWorkspaceForRemovedMembers});
 
     const removeUser = () => {
         removeMembers(policy, [memberLogin], {[memberLogin]: accountID});

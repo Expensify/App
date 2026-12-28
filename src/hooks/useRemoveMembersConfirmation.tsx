@@ -39,15 +39,9 @@ type RemoveMembersConfirmationOptions = Omit<
 type RemoveMembersConfirmationCallbacks = {
     /** Where Expensify Card expenses can block the removal, this waits for the server's response */
     onMembersRemoved?: (removedEmails: string[]) => void;
-
-    onSubmitAndRemove?: () => void;
 };
 
-function useRemoveMembersConfirmation(
-    policy: OnyxEntry<Policy>,
-    policyMemberEmailsToAccountIDs: Record<string, number>,
-    {onMembersRemoved, onSubmitAndRemove}: RemoveMembersConfirmationCallbacks = {},
-) {
+function useRemoveMembersConfirmation(policy: OnyxEntry<Policy>, policyMemberEmailsToAccountIDs: Record<string, number>, {onMembersRemoved}: RemoveMembersConfirmationCallbacks = {}) {
     const {translate, formatPhoneNumber} = useLocalize();
     const styles = useThemeStyles();
     const {environmentURL} = useEnvironment();
@@ -100,9 +94,9 @@ function useRemoveMembersConfirmation(
         if (action !== ModalActions.CONFIRM) {
             return;
         }
-        onMembersRemoved?.(blockedEmails);
+        pendingRemovalEmailsRef.current = blockedEmails;
+        pendingOnMembersRemovedRef.current = onMembersRemoved;
         removeMembers(policy, blockedEmails, policyMemberEmailsToAccountIDs, true);
-        onSubmitAndRemove?.();
     };
 
     useEffect(() => {
