@@ -11073,7 +11073,6 @@ describe('actions/Policy', () => {
                 return {transaction, distanceRateUpdatedReportActionID, threadEntry: readProperty(threadMap, transactionID)};
             }
 
-            // Each test pauses the request, so it is sent before the next test's request queues behind it.
             afterEach(async () => {
                 mockFetch.succeed();
                 await mockFetch.resume();
