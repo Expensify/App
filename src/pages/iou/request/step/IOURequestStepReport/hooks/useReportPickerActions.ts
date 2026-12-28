@@ -280,16 +280,22 @@ function useReportPickerActions({
     // None moves every receipt of a batch to the self DM, so a report picked afterwards has to take every receipt back.
     const isReturningToWorkspace = isCreateReport && isUnreported;
 
-    // None moved the expense to the self DM, which made the form a tracked expense, listed the default workspace's
-    // categories and tags, and gave a distance expense the rate the self DM uses. A report puts the expense back on a
-    // workspace, so all of that is undone here, the same as picking a workspace as the recipient does.
+    // A report puts the expense back on a workspace, so confirming must not track it there. The form's type only
+    // changes once the draft is on the report: a regular expense that is still on the self DM hides the workspace
+    // fields for a moment, and they would come back highlighted as new.
+    const makeFormRegularExpense = () => {
+        if (!isReturningToWorkspace || iouType !== CONST.IOU.TYPE.TRACK) {
+            return;
+        }
+        setFormIOUType?.(CONST.IOU.TYPE.CREATE);
+    };
+
+    // None moved the expense to the self DM, which listed the default workspace's categories and tags, and gave a
+    // distance expense the rate the self DM uses. A report puts the expense back on a workspace, so that is undone
+    // here, the same as picking a workspace as the recipient does.
     const returnDraftToWorkspace = (report: OnyxEntry<Report>) => {
         if (!isReturningToWorkspace) {
             return;
-        }
-        // Otherwise confirming would track the expense on the workspace chat.
-        if (iouType === CONST.IOU.TYPE.TRACK) {
-            setFormIOUType?.(CONST.IOU.TYPE.CREATE);
         }
 
         const workspacePolicy = allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${report?.policyID}`];
@@ -335,12 +341,12 @@ function useReportPickerActions({
 
         // Handle global create report
         if (isCreateReport && isFromGlobalCreate) {
-            handleGlobalCreateReport(item);
+            handleGlobalCreateReport(item, makeFormRegularExpense);
             return;
         }
 
         // Handle regular report selection
-        handleRegularReportSelection(item, report, isReturningToWorkspace);
+        handleRegularReportSelection(item, report, isReturningToWorkspace, makeFormRegularExpense);
     };
 
     const createReportForPolicy = (shouldDismissEmptyReportsConfirmation?: boolean) => {
@@ -362,7 +368,12 @@ function useReportPickerActions({
             managedCardTransactionID: isUnreportedManagedCardTransaction ? transactionID : undefined,
         });
         returnDraftToWorkspace(optimisticReport);
-        handleRegularReportSelection({value: optimisticReport.reportID, keyForList: optimisticReport.reportID, policyID: policyForNewReport?.id}, optimisticReport, isReturningToWorkspace);
+        handleRegularReportSelection(
+            {value: optimisticReport.reportID, keyForList: optimisticReport.reportID, policyID: policyForNewReport?.id},
+            optimisticReport,
+            isReturningToWorkspace,
+            makeFormRegularExpense,
+        );
     };
 
     const {handleCreateReport} = useConditionalCreateEmptyReportConfirmation({
