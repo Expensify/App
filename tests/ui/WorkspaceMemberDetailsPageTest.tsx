@@ -193,6 +193,56 @@ describe('WorkspaceMemberDetailsPage', () => {
         jest.clearAllMocks();
     });
 
+    describe('Going back once the member is removed', () => {
+        const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${policy.id}` as const;
+
+        it('goes back as soon as the removal starts on a workspace without Expensify Cards', async () => {
+            // Given the admin is on a member's details page on a workspace without Expensify Cards
+            const goBack = jest.spyOn(Navigation, 'goBack').mockImplementation(() => {});
+            const {unmount} = renderPage({policyID: policy.id, accountID: String(invitedAccountID)});
+            await waitForBatchedUpdatesWithAct();
+
+            // When the member is optimistically marked for removal
+            await act(async () => {
+                await Onyx.merge(policyKey, {employeeList: {[invitedEmail]: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}}});
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the page goes back, since nothing can block the removal
+            expect(goBack).toHaveBeenCalledTimes(1);
+            unmount();
+        });
+
+        it('waits for the server to remove the member on a workspace with Expensify Cards', async () => {
+            // Given the admin is on a member's details page on a workspace with Expensify Cards
+            await act(async () => {
+                await Onyx.merge(policyKey, {areExpensifyCardsEnabled: true});
+            });
+            const goBack = jest.spyOn(Navigation, 'goBack').mockImplementation(() => {});
+            const {unmount} = renderPage({policyID: policy.id, accountID: String(invitedAccountID)});
+            await waitForBatchedUpdatesWithAct();
+
+            // When the member is marked for removal
+            await act(async () => {
+                await Onyx.merge(policyKey, {employeeList: {[invitedEmail]: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}}});
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the page stays, since their Expensify Card expenses may still block the removal
+            expect(goBack).not.toHaveBeenCalled();
+
+            // When the server removes the member
+            await act(async () => {
+                await Onyx.merge(policyKey, {employeeList: {[invitedEmail]: null}});
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the page goes back
+            expect(goBack).toHaveBeenCalledTimes(1);
+            unmount();
+        });
+    });
+
     it.each([false, true])('keeps an assigned card limit of zero and disables navigation only when deleted: %s', async (isDeleted) => {
         // Given an assigned Expensify card with an explicit zero limit, optionally pending deletion
         jest.mocked(useNetwork).mockReturnValue({isOffline: isDeleted});
