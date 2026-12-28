@@ -68,6 +68,7 @@ import {
     isDM,
     isExpenseReport,
     isOpenReport,
+    isReportWaitingOnBankAccount,
     isSelfDM,
     navigateToDetailsPage,
     rejectMoneyRequestReason,
@@ -253,6 +254,7 @@ function MoneyRequestHeaderSecondaryActions({reportID, onBackButtonPress}: Money
         isChatReportArchived: isChatIOUReportArchived,
         isASAPSubmitBetaEnabled,
         rules,
+        isWaitingOnBankAccount: isReportWaitingOnBankAccount(reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${chatIOUReport?.iouReportID}`]),
     });
     const duplicateTargetPolicy = canDuplicateIntoSourceReport ? iouPolicy : defaultExpensePolicy;
     const duplicateTargetReport = canDuplicateIntoSourceReport ? iouReport : activePolicyExpenseChat;

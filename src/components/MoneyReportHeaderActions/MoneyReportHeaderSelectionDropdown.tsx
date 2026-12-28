@@ -22,6 +22,7 @@ import useOutstandingReportsByPolicyID from '@hooks/useOutstandingReportsByPolic
 import {usePersonalDetail} from '@hooks/usePersonalDetails';
 import usePolicyApprovalRules from '@hooks/usePolicyApprovalRules';
 import useReportIsArchived from '@hooks/useReportIsArchived';
+import useReportIsWaitingOnBankAccount from '@hooks/useReportIsWaitingOnBankAccount';
 import useSelectedTransactionsActions from '@hooks/useSelectedTransactionsActions';
 import useSelectionModePayment from '@hooks/useSelectionModePayment';
 import useStrictPolicyRules from '@hooks/useStrictPolicyRules';
@@ -99,6 +100,7 @@ function MoneyReportHeaderSelectionDropdown({reportID, primaryAction, isReportIn
     const {convertToDisplayString} = useCurrencyListActions();
 
     const isChatReportArchived = useReportIsArchived(chatReport?.reportID);
+    const isWaitingOnBankAccount = useReportIsWaitingOnBankAccount(moneyRequestReport?.reportID);
     const {isDelegateAccessRestricted} = useDelegateNoAccessState();
     const {showDelegateNoAccessModal} = useDelegateNoAccessActions();
 
@@ -191,6 +193,7 @@ function MoneyReportHeaderSelectionDropdown({reportID, primaryAction, isReportIn
               rules,
               policyApprovalRules,
               cardList,
+              isWaitingOnBankAccount,
           })
         : [];
 
@@ -210,11 +213,24 @@ function MoneyReportHeaderSelectionDropdown({reportID, primaryAction, isReportIn
         undefined,
         false,
         isChatReportArchived,
+        isWaitingOnBankAccount,
         invoiceReceiverPolicy,
     );
     const onlyShowPayElsewhere =
         !canIOUBePaid &&
-        canIOUBePaidAction(moneyRequestReport, chatReport, policy, bankAccountList, currentUserLogin ?? '', accountID, undefined, true, isChatReportArchived, invoiceReceiverPolicy);
+        canIOUBePaidAction(
+            moneyRequestReport,
+            chatReport,
+            policy,
+            bankAccountList,
+            currentUserLogin ?? '',
+            accountID,
+            undefined,
+            true,
+            isChatReportArchived,
+            isWaitingOnBankAccount,
+            invoiceReceiverPolicy,
+        );
     const isPayable = hasPayAction && canIOUBePaid;
 
     const totalAmount = getTotalAmountForIOUReportPreviewButton(moneyRequestReport, policy, CONST.REPORT.PRIMARY_ACTIONS.PAY, nonPendingDeleteTransactions, convertToDisplayString);

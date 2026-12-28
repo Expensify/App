@@ -19,6 +19,7 @@ import {
     hasOnlyHeldExpenses as hasOnlyHeldExpensesReportUtils,
     hasViolations as hasViolationsReportUtils,
     isExported as isExportedUtils,
+    isReportWaitingOnBankAccount,
     shouldBlockSubmitDueToDeletedWorkspace,
     shouldBlockSubmitDueToPreventSelfApproval,
     shouldBlockSubmitDueToStrictPolicyRules,
@@ -33,8 +34,11 @@ import {approveMoneyRequest, reopenReport, retractReport, submitReport, unapprov
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import type {ReportNameValuePairs} from '@src/types/onyx';
 import type {PaymentMethodType} from '@src/types/onyx/OriginalMessage';
 import type ReportActionAttempt from '@src/types/ReportActionAttempt';
+
+import type {OnyxEntry} from 'react-native-onyx';
 
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import {getArchiveReason} from '@selectors/Report';
@@ -97,6 +101,15 @@ const approveAndSubmitOnyxKeys = [
     ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END,
 ] as const;
 
+/** Only the name value pairs this hook reads, so the report's other name value pairs don't re-render it */
+function lifecycleNameValuePairsSelector(reportNameValuePairs: OnyxEntry<ReportNameValuePairs>) {
+    return {
+        isCardStatementReport: isCardStatementReportSelector(reportNameValuePairs),
+        isWaitingOnBankAccount: isReportWaitingOnBankAccount(reportNameValuePairs),
+        waitingOnEmployeeBankAccount: reportNameValuePairs?.expensify_waitingOnEmployeeBankAccount,
+    };
+}
+
 /**
  * Provides report lifecycle transition actions (submit, approve, unapprove, cancel payment, retract, reopen)
  * and their associated guards (delegate access, hold, pending RTER, strict policy rules).
@@ -113,9 +126,11 @@ function useLifecycleActions({
     const [moneyRequestReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(moneyRequestReport?.policyID)}`);
     const [chatReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(moneyRequestReport?.chatReportID)}`);
-    const [isCardStatementReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getNonEmptyStringOnyxID(reportID)}`, {
-        selector: isCardStatementReportSelector,
+    const [reportNameValuePairs] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getNonEmptyStringOnyxID(reportID)}`, {
+        selector: lifecycleNameValuePairsSelector,
     });
+    const isCardStatementReport = !!reportNameValuePairs?.isCardStatementReport;
+    const isWaitingOnBankAccount = !!reportNameValuePairs?.isWaitingOnBankAccount;
     const isChatReportArchived = useReportIsArchived(chatReport?.reportID);
     const [chatReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(moneyRequestReport?.chatReportID)}`);
     const [submitterPersonalDetails] = usePersonalDetail(moneyRequestReport?.ownerAccountID);
@@ -267,9 +282,32 @@ function useLifecycleActions({
         }, isFullApproval);
     };
 
-    const isIOUPayable = canIOUBePaid(moneyRequestReport, chatReport, policy, bankAccountList, currentUserPersonalDetails.login ?? '', accountID, undefined, false, isChatReportArchived);
+    const isIOUPayable = canIOUBePaid(
+        moneyRequestReport,
+        chatReport,
+        policy,
+        bankAccountList,
+        currentUserPersonalDetails.login ?? '',
+        accountID,
+        undefined,
+        false,
+        isChatReportArchived,
+        isWaitingOnBankAccount,
+    );
     const onlyShowPayElsewhere =
-        !isIOUPayable && canIOUBePaid(moneyRequestReport, chatReport, policy, bankAccountList, currentUserPersonalDetails.login ?? '', accountID, undefined, true, isChatReportArchived);
+        !isIOUPayable &&
+        canIOUBePaid(
+            moneyRequestReport,
+            chatReport,
+            policy,
+            bankAccountList,
+            currentUserPersonalDetails.login ?? '',
+            accountID,
+            undefined,
+            true,
+            isChatReportArchived,
+            isWaitingOnBankAccount,
+        );
     const shouldShowPayButton = isIOUPayable || onlyShowPayElsewhere;
     const hasOnlyHeldExpenses = hasOnlyHeldExpensesReportUtils(transactions);
     const shouldShowApprovalSecondaryActions = isAnyTransactionOnHold && !isDelegateAccessRestricted;
@@ -320,7 +358,7 @@ function useLifecycleActions({
         const [userBillingGracePeriodEnds, amountOwed, ownerBillingGracePeriodEnd] = await Onyx.multiGet(approveAndSubmitOnyxKeys);
         await menuHidden;
 
-        const submitBlockReason = getSubmitBlockReason(transactions, !!isCardStatementReport);
+        const submitBlockReason = getSubmitBlockReason(transactions, isCardStatementReport);
         if (submitBlockReason) {
             showSubmitBlockModal(submitBlockReason, showConfirmModal, translate, shouldShowMarkAsDoneCopy);
             return;
@@ -542,7 +580,19 @@ function useLifecycleActions({
                     return;
                 }
 
-                cancelPayment(moneyRequestReport, chatReport, policy, isASAPSubmitBetaEnabled, accountID, email ?? '', hasViolations, isTrackIntentUser, rules, getPersonalDetailsByLogin());
+                cancelPayment(
+                    moneyRequestReport,
+                    chatReport,
+                    policy,
+                    isASAPSubmitBetaEnabled,
+                    accountID,
+                    email ?? '',
+                    hasViolations,
+                    isTrackIntentUser,
+                    rules,
+                    reportNameValuePairs?.waitingOnEmployeeBankAccount,
+                    getPersonalDetailsByLogin(),
+                );
             },
         },
         [CONST.REPORT.SECONDARY_ACTIONS.RETRACT]: {
