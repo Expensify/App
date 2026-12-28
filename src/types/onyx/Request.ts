@@ -57,6 +57,12 @@ type OnyxDataBase<TOnyxUpdate> = {
     /** Onyx instructions that are executed when Onyx queue is flushed */
     queueFlushedData?: TOnyxUpdate[];
 
+    /**
+     * Onyx instructions that are written as part of the response's onyxData when the response's jsonCode === 200. They land in the
+     * same write as that data and are skipped, deferred, or lost with it, so they can record that the response's data is stored.
+     */
+    onyxDataWithResponse?: TOnyxUpdate[];
+
     /** Client-only details retained with a queued bulk-edit request for response reconciliation. */
     bulkEditActionContext?: BulkEditActionContext;
 

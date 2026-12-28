@@ -5,7 +5,7 @@ import {getCurrentRequest, registerPauseWatchdogEscalation, unpause as unpauseSe
 import {isRecord} from '@libs/ObjectUtils';
 
 import {finalReconnectAppAfterActivatingReliableUpdates, getMissingOnyxUpdates, reconnectApp, reconnectAppWithSideEffects} from '@userActions/App';
-import {getEffectiveLastUpdateID, getPersistedLastUpdateID, writeFlushDataFailures} from '@userActions/OnyxUpdates';
+import {getEffectiveLastUpdateID, getPersistedLastUpdateID, writeOnyxDataWithResponseFailures} from '@userActions/OnyxUpdates';
 import {getOngoingRequest} from '@userActions/PersistedRequests';
 import {getCurrentAccountID, getCurrentFlushPromise} from '@userActions/QueuedOnyxUpdates';
 import {isReconnectFamilyRequest, reconnectCoverageFrom} from '@userActions/RequestConflictUtils';
@@ -80,10 +80,10 @@ const resetDeferralLogicVariables = () => {
     stalledFetch = undefined;
 };
 
-// A response skipped while recovering never applies, so its request's flush data, which lands only after the response, would
-// never land either. Write that request's failure values for the same keys instead, so a tab waiting on them stops waiting.
-function settleFlushDataOfDroppedUpdates(droppedUpdates: AnyOnyxUpdatesFromServer[]) {
-    writeFlushDataFailures(droppedUpdates.map((update) => update.request));
+// A response skipped while recovering never applies, so the updates its request writes with it never land either.
+// Write that request's failure values for the same keys instead, so a tab waiting on them stops waiting.
+function settleOnyxDataWithResponseOfDroppedUpdates(droppedUpdates: AnyOnyxUpdatesFromServer[]) {
+    writeOnyxDataWithResponseFailures(droppedUpdates.map((update) => update.request));
 }
 
 function escalateIfFetchStalled(response: Awaited<ReturnType<typeof getMissingOnyxUpdates>>, lastUpdateIDFromClient: number): boolean {
@@ -103,7 +103,7 @@ function escalateIfFetchStalled(response: Awaited<ReturnType<typeof getMissingOn
         responseLastUpdateID: response.lastUpdateID,
         responsePreviousUpdateID: response.previousUpdateID,
     });
-    settleFlushDataOfDroppedUpdates(Object.values(getDeferredOnyxUpdates()));
+    settleOnyxDataWithResponseOfDroppedUpdates(Object.values(getDeferredOnyxUpdates()));
     reconnectApp(lastUpdateIDFromClient);
     return true;
 }
@@ -118,7 +118,7 @@ function isFetchAlreadyStalled(lastUpdateIDFromClient: number, incomingUpdate: A
         stalledFetch = undefined;
         return false;
     }
-    settleFlushDataOfDroppedUpdates([incomingUpdate, ...Object.values(getDeferredOnyxUpdates())]);
+    settleOnyxDataWithResponseOfDroppedUpdates([incomingUpdate, ...Object.values(getDeferredOnyxUpdates())]);
     setMissingOnyxUpdatesQueryPromise(Promise.resolve());
     return true;
 }

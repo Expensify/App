@@ -25,9 +25,6 @@ let rejectFlushPromise: ((error: unknown) => void) | undefined;
 // Settles once every flush that left the queue is written to Onyx, whether it succeeded or not. Flushes can finish in a different order than they started.
 let ongoingFlushPromise: Promise<void> | null = null;
 
-// How many flushes are still being written. It goes down before a flush's own promise settles, so the last flush to finish can tell that none are left.
-let ongoingFlushCount = 0;
-
 // We use `connectWithoutView` because it is not connected to any UI component.
 Onyx.connectWithoutView({
     key: ONYXKEYS.SESSION,
@@ -71,11 +68,6 @@ function hasQueuedUpdates(key: OnyxKey): boolean {
     return queuedOnyxUpdates.some((update) => update.key === key);
 }
 
-/** Whether updates are queued, or left the queue in a flush that is still being written to Onyx */
-function hasUnwrittenUpdates(): boolean {
-    return queuedOnyxUpdates.length > 0 || ongoingFlushCount > 0;
-}
-
 function flushQueue(): Promise<void> {
     let copyUpdates = [...queuedOnyxUpdates];
     const resolveCurrentFlush = resolveFlushPromise;
@@ -112,12 +104,8 @@ function flushQueue(): Promise<void> {
     const frameDropOperationID = copyUpdates.length > 0 ? startOperation(CONST.TELEMETRY.FRAME_DROPS.OPERATION_QUEUED_UPDATES) : undefined;
     // WRITE requests gate their lastUpdateID watermark advance on this flush (see OnyxUpdates.apply), so a
     // failure here keeps the watermark back and the next reconnect can refetch and reapply the missed updates.
-    ongoingFlushCount++;
     const currentFlush = Onyx.update(copyUpdates)
-        .finally(() => {
-            endOperation(frameDropOperationID);
-            ongoingFlushCount--;
-        })
+        .finally(() => endOperation(frameDropOperationID))
         .then(() => resolveCurrentFlush?.())
         .catch((error: unknown) => {
             Log.alert('[OnyxUpdateManagerError] Deferred WRITE Onyx update failed to apply, not advancing lastUpdateID so the client can recover on the next reconnect', {
@@ -163,4 +151,4 @@ function getCurrentAccountID() {
     return currentAccountID;
 }
 
-export {queueOnyxUpdates, flushQueue, getCurrentFlushPromise, getCurrentAccountID, getQueuedOnyxValue, hasQueuedUpdates, hasUnwrittenUpdates, isEmpty, getOngoingFlushPromise};
+export {queueOnyxUpdates, flushQueue, getCurrentFlushPromise, getCurrentAccountID, getQueuedOnyxValue, hasQueuedUpdates, isEmpty, getOngoingFlushPromise};

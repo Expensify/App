@@ -507,21 +507,23 @@ describe('OnyxUpdatesTest', () => {
         });
     });
 
-    describe('flush data', () => {
+    describe('updates written with the response', () => {
         const resultKey = `${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}1` as const;
+        const successResult = {onyxMethod: Onyx.METHOD.SET, key: resultKey, value: {id: '1', created: 1}};
         const openReportRequest = {
             command: WRITE_COMMANDS.OPEN_REPORT,
             data: {apiRequestType: CONST.API_REQUEST_TYPE.WRITE},
             finallyData: [{onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}1` as const, value: {isLoadingInitialReportActions: false}}],
             failureData: [{onyxMethod: Onyx.METHOD.SET, key: resultKey, value: {id: '1', created: 1, hasFailed: true}}],
-            queueFlushedData: [{onyxMethod: Onyx.METHOD.MERGE, key: resultKey, value: {id: '1', created: 1}}],
+            onyxDataWithResponse: [successResult],
         };
+        // SaveResponseInOnyx adds the request's onyxDataWithResponse to a successful response before applying it
         const openReportResponse = (lastUpdateID: number): OnyxUpdatesFromServer<OnyxKey> => ({
             type: CONST.ONYX_UPDATE_TYPES.HTTPS,
             previousUpdateID: lastUpdateID - 1,
             lastUpdateID,
             request: openReportRequest,
-            response: {jsonCode: CONST.JSON_CODE.SUCCESS, onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}1`, value: {}}]},
+            response: {jsonCode: CONST.JSON_CODE.SUCCESS, onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}1`, value: {}}, successResult]},
         });
 
         it('records a failed result when the client already covers the response, because its page is skipped with its data', async () => {
@@ -529,12 +531,11 @@ describe('OnyxUpdatesTest', () => {
             await Onyx.merge(ONYXKEYS.ONYX_UPDATES_LAST_UPDATE_ID_APPLIED_TO_CLIENT, 100);
             await waitForBatchedUpdates();
 
-            // When an OpenReport response for update 100 is applied, and its flush data lands after the queue drains, as SequentialQueue does
+            // When an OpenReport response for update 100 is applied and the queue drains
             await OnyxUpdates.apply(openReportResponse(100));
             await flushQueue();
-            await Onyx.update(openReportRequest.queueFlushedData);
 
-            // Then the result says the request failed, because the page that pagination added to the skipped data never reached Onyx
+            // Then the result says the request failed, because the page in the skipped data never reached Onyx, and the waiting caller stops at once
             expect(await getOnyxValue(resultKey)).toStrictEqual({id: '1', created: 1, hasFailed: true});
         });
 
@@ -550,10 +551,7 @@ describe('OnyxUpdatesTest', () => {
             updateSpy.mockRestore();
             await waitForBatchedUpdates();
 
-            // And a later successful flush publishes the stored flush data
-            await Onyx.update(openReportRequest.queueFlushedData);
-
-            // Then the result says the request failed, because the page in the failed flush never reached Onyx
+            // Then the result says the request failed, because the page in the failed flush never reached Onyx, and the waiting caller stops at once
             expect(await getOnyxValue(resultKey)).toStrictEqual({id: '1', created: 1, hasFailed: true});
         });
     });
