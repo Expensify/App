@@ -20,7 +20,7 @@ import type {SearchKey} from './SearchKeyUtils';
 import {getLoginByAccountID} from './PersonalDetailsUtils';
 import {canSubmitOwnReportOnPolicy, isGroupPolicy} from './PolicyUtils';
 import {isApproveAction, isExportAction, isPrimaryPayAction, isSubmitAction} from './ReportPrimaryActionUtils';
-import {didCurrentUserPlaceHoldOnReportExpense, hasOnlyHeldExpenses, isArchivedReport, isOpenReport, isPayOptional} from './ReportUtils';
+import {didCurrentUserPlaceHoldOnReportExpense, hasOnlyHeldExpenses, isArchivedReport, isOpenReport, isPayOptional, isReportWaitingOnBankAccount} from './ReportUtils';
 
 type CreateTodosReportsAndTransactionsParams = {
     /** Every report, keyed by report Onyx key - iterated to find the expense reports that belong in a to-do bucket */
@@ -218,12 +218,18 @@ function reportMatchesTodoBucket(
                     // A failed export only demotes Pay to a secondary action on the report page. The report is still
                     // payable, so keep it in the pay to-do to match the server's action:pay results.
                     isSecondaryAction: true,
+                    isWaitingOnBankAccount: isReportWaitingOnBankAccount(expenseReportNameValuePair),
                 }) &&
                 !isPayOptional(report, reportTransactions)
             );
         case CONST.SEARCH.SEARCH_KEYS.EXPORT: {
             const reportActions = Object.values(allReportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.reportID}`] ?? []);
-            return isExportAction(report, login, policy, reportActions, {shouldAllowAdmin: false, reportNameValuePairs: expenseReportNameValuePair, reportTransactions});
+            return isExportAction(report, login, policy, reportActions, {
+                shouldAllowAdmin: false,
+                reportNameValuePairs: expenseReportNameValuePair,
+                reportTransactions,
+                isWaitingOnBankAccount: isReportWaitingOnBankAccount(expenseReportNameValuePair),
+            });
         }
         default:
             return false;

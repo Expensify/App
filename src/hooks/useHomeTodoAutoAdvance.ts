@@ -86,7 +86,8 @@ function useHomeTodoAutoAdvance({reportID, searchKey, reportIDs}: UseHomeTodoAut
     const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
 
-    const isActionComplete = isHomeTodoActionComplete(searchKey, report, reportActions, currentUserAccountID);
+    const reportNameValuePairs = todoClassificationParams.allReportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`];
+    const isActionComplete = isHomeTodoActionComplete(searchKey, report, reportActions, currentUserAccountID, reportNameValuePairs);
     const latestTodoReportAction = getLatestHomeTodoReportAction(searchKey, reportActions);
 
     // Only a change seen on this screen counts. A report paged onto after another approver already acted on it opens

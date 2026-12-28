@@ -11,7 +11,7 @@ import createTodosReportsAndTransactions, {
 import CONST from '@src/CONST';
 import * as ReportPrimaryActionUtils from '@src/libs/ReportPrimaryActionUtils';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Policy, Report, ReportAction, Transaction} from '@src/types/onyx';
+import type {Policy, Report, ReportAction, ReportNameValuePairs, Transaction} from '@src/types/onyx';
 import type {Connections} from '@src/types/onyx/Policy';
 
 import {CONST as COMMON_CONST} from 'expensify-common';
@@ -42,7 +42,6 @@ const createMockReport = (reportID: string, overrides: Partial<Report> = {}): Re
     currency: 'USD',
     isOwnPolicyExpenseChat: false,
     isPinned: false,
-    isWaitingOnBankAccount: false,
     ...overrides,
 });
 
@@ -857,7 +856,7 @@ describe('TodosUtils export bucket', () => {
         policy: Policy,
         report = createApprovedReport(),
         allReportActions?: Record<string, Record<string, ReportAction>>,
-        allReportNameValuePairs?: Record<string, {private_isArchived?: string}>,
+        allReportNameValuePairs?: Record<string, ReportNameValuePairs>,
     ) => ({
         ...baseParams,
         allReports: toReportsCollection([report]),
@@ -871,7 +870,7 @@ describe('TodosUtils export bucket', () => {
         policy: Policy,
         report = createApprovedReport(),
         allReportActions?: Record<string, Record<string, ReportAction>>,
-        allReportNameValuePairs?: Record<string, {private_isArchived?: string}>,
+        allReportNameValuePairs?: Record<string, ReportNameValuePairs>,
     ) => createTodosReportsAndTransactions(buildParams(policy, report, allReportActions, allReportNameValuePairs)).reportsToExport.map((exportedReport) => exportedReport.reportID);
 
     describe('exporter', () => {
@@ -1046,10 +1045,11 @@ describe('TodosUtils export bucket', () => {
 
         it('excludes a report waiting on a bank account', () => {
             // Given an approved report that is waiting on a bank account
-            const waitingReport = {...createApprovedReport(), isWaitingOnBankAccount: true};
+            // eslint-disable-next-line @typescript-eslint/naming-convention -- Auth stores this NVP under the key expensify_waitingOnEmployeeBankAccount
+            const waitingNVPs = {[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${EXPORT_REPORT_ID}`]: {expensify_waitingOnEmployeeBankAccount: {paymentType: CONST.IOU.PAYMENT_TYPE.VBBA}}};
 
             // When the export to-do is built
-            const exportedReportIDs = getExportedReportIDs(createExportPolicy(), waitingReport);
+            const exportedReportIDs = getExportedReportIDs(createExportPolicy(), createApprovedReport(), undefined, waitingNVPs);
 
             // Then the report is not listed, because it is not ready to export until the bank account is set up
             expect(exportedReportIDs).toEqual([]);
