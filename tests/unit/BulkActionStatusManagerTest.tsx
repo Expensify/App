@@ -121,6 +121,22 @@ describe('BulkActionStatusManager', () => {
         expect(screen.queryByText('bulkAction.submittedTitle')).toBeNull();
     });
 
+    it('opens over a report in the RHP, and waits for a menu on top of it to close', async () => {
+        // Given a report open in the RHP, with the menu that starts the bulk action open on top of it
+        await Onyx.set(ONYXKEYS.MODAL, {isVisible: true, type: CONST.MODAL.MODAL_TYPE.RIGHT_DOCKED, willAlertModalBecomeVisible: true, isPopover: true});
+        await Onyx.set(BULK_ACTION_KEY, {state: CONST.BULK_ACTION.STATE.RUNNING, action: CONST.SEARCH.BULK_ACTION_TYPES.APPROVE});
+        render(<BulkActionStatusManager />);
+        await waitForBatchedUpdatesWithAct();
+        expect(screen.queryByText('bulkAction.approvingTitle')).toBeNull();
+
+        // When the menu closes and the report stays open
+        await Onyx.merge(ONYXKEYS.MODAL, {willAlertModalBecomeVisible: false});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the modal shows, because the user is still on the report they ran it from
+        expect(screen.getByText('bulkAction.approvingTitle')).toBeTruthy();
+    });
+
     it('opens the next bulk action after a failed Concierge request and a clear somewhere else', async () => {
         // Given a running bulk approval handed to Concierge, where the request failed and rolled the flag back
         await Onyx.set(BULK_ACTION_KEY, {state: CONST.BULK_ACTION.STATE.RUNNING, action: CONST.SEARCH.BULK_ACTION_TYPES.APPROVE});
