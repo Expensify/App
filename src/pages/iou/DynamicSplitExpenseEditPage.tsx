@@ -391,7 +391,13 @@ function DynamicSplitExpenseEditPage({route}: DynamicSplitExpenseEditPageProps) 
                         return;
                     }
 
-                    initDraftSplitExpenseDataForEdit(originalTransactionDraft, splitExpenseTransactionID, reportID, CONST.IOU.OPTIMISTIC_DISTANCE_SPLIT_TRANSACTION_ID);
+                    initDraftSplitExpenseDataForEdit(
+                        originalTransactionDraft,
+                        allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${originalTransactionDraft?.comment?.originalTransactionID}`],
+                        splitExpenseTransactionID,
+                        reportID,
+                        CONST.IOU.OPTIMISTIC_DISTANCE_SPLIT_TRANSACTION_ID,
+                    );
                     Navigation.navigate(
                         createDynamicRoute(
                             DYNAMIC_ROUTES.MONEY_REQUEST_STEP_DISTANCE.getRoute(
