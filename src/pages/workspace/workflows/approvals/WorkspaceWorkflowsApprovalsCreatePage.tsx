@@ -7,6 +7,7 @@ import ScreenWrapper from '@components/ScreenWrapper';
 
 import useApprovalWorkflows from '@hooks/useApprovalWorkflows';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import useDiscardChangesConfirmation from '@hooks/useDiscardChangesConfirmation';
 import useHasApprovalWorkflowRules from '@hooks/useHasApprovalWorkflowRules';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
@@ -19,7 +20,7 @@ import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavig
 import type {WorkspaceSplitNavigatorParamList} from '@libs/Navigation/types';
 import {canMemberWrite, goBackFromInvalidPolicy, isControlPolicy, isPendingDeletePolicy, shouldHideDynamicExternalWorkflowPeople} from '@libs/PolicyUtils';
 import {shouldFilterExpensifyTeam} from '@libs/PolicyUtils/expensifyTeam';
-import {getWorkflowMemberEmails, includesEveryWorkspaceMember, isApprovalWorkflowLockedByIntegration} from '@libs/WorkflowUtils';
+import {getWorkflowMemberEmails, hasApprovalWorkflowChanged, includesEveryWorkspaceMember, isApprovalWorkflowLockedByIntegration} from '@libs/WorkflowUtils';
 
 import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
 import withPolicyAndFullscreenLoading from '@pages/workspace/withPolicyAndFullscreenLoading';
@@ -36,11 +37,11 @@ import type {ComponentRef} from 'react';
 // eslint-disable-next-line no-restricted-imports
 import type {ScrollView} from 'react-native';
 
-import React, {useRef} from 'react';
+import React, {useRef, useState} from 'react';
 import {View} from 'react-native';
-import Onyx from 'react-native-onyx';
 
 import ApprovalWorkflowEditor from './ApprovalWorkflowEditor';
+import useApprovalWorkflowEditorMode from './useApprovalWorkflowEditorMode';
 import useInitializeApprovalCreationDraft from './useInitializeApprovalCreationDraft';
 import useRedirectNonControlWorkspaceToApprovalsUpgrade from './useRedirectNonControlWorkspaceToApprovalsUpgrade';
 
@@ -53,6 +54,7 @@ function WorkspaceWorkflowsApprovalsCreatePage({policy, isLoadingReportData = tr
     const {translate} = useLocalize();
     const shouldUseApprovalWorkflowRules = useShouldUseApprovalWorkflowRules();
     const [approvalWorkflow] = useOnyx(ONYXKEYS.APPROVAL_WORKFLOW);
+    const [rulesCollection] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     const {availableMembers, usedApproverEmails} = useApprovalWorkflows(policy);
     const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
     const addExpenseApprovalsTaskReportID = introSelected?.addExpenseApprovals;
@@ -62,6 +64,13 @@ function WorkspaceWorkflowsApprovalsCreatePage({policy, isLoadingReportData = tr
     const canWriteApprovals = canMemberWrite(policy, currentUserLogin, CONST.POLICY.POLICY_FEATURE.WORKFLOWS_APPROVALS);
     const {isLoading, startWithLoading} = usePressLoading();
     const isControlWorkspace = isControlPolicy(policy);
+    const {mode, setMode, getApproversToSave, confirmConditionsRemoval} = useApprovalWorkflowEditorMode(policy);
+    // Entry points such as a member's profile open the page with members already picked, so only changes after that count
+    const [initialApprovalWorkflow] = useState(approvalWorkflow);
+    const {suppressDiscardPrompt} = useDiscardChangesConfirmation({
+        getHasUnsavedChanges: () => !!approvalWorkflow && hasApprovalWorkflowChanged(approvalWorkflow, initialApprovalWorkflow),
+        shouldPromptWhenUnfocused: true,
+    });
 
     const shouldShowNotFoundView =
         (isEmptyObject(policy) && !isLoadingReportData) ||
@@ -73,24 +82,27 @@ function WorkspaceWorkflowsApprovalsCreatePage({policy, isLoadingReportData = tr
     useRedirectNonControlWorkspaceToApprovalsUpgrade(policy, shouldShowNotFoundView);
     useInitializeApprovalCreationDraft({policy, approvalWorkflow, availableMembers, usedApproverEmails, shouldShowNotFoundView});
 
-    const createApprovalWorkflow = () => {
+    const createApprovalWorkflow = async () => {
         if (!approvalWorkflow || !isControlWorkspace) {
             return;
         }
 
-        if (!validateApprovalWorkflow(approvalWorkflow)) {
+        // A workflow with everyone in it leaves every other workflow empty, so it becomes the default one
+        const isDefault = includesEveryWorkspaceMember(getWorkflowMemberEmails(approvalWorkflow.members), policy?.employeeList, shouldFilterExpensifyTeam(policy?.owner, currentUserLogin));
+        const workflowToCreate = {...approvalWorkflow, isDefault, approvers: getApproversToSave(approvalWorkflow.approvers)};
+        if (!validateApprovalWorkflow(workflowToCreate)) {
             return;
         }
 
-        // A workflow with everyone in it leaves every other workflow empty, so it becomes the default one
-        const workflowToCreate = {
-            ...approvalWorkflow,
-            isDefault: includesEveryWorkspaceMember(getWorkflowMemberEmails(approvalWorkflow.members), policy?.employeeList, shouldFilterExpensifyTeam(policy?.owner, currentUserLogin)),
-        };
+        // Asked only once the workflow is valid, so the admin never agrees to a save that then fails
+        const canSave = await confirmConditionsRemoval(approvalWorkflow.approvers);
+        if (!canSave) {
+            return;
+        }
 
-        startWithLoading(async () => {
+        suppressDiscardPrompt();
+        startWithLoading(() => {
             if (shouldUseApprovalWorkflowRules) {
-                const rulesCollection = await Onyx.get(ONYXKEYS.COLLECTION.RULE);
                 createApprovalWorkflowRules({approvalWorkflow: workflowToCreate, policy, addExpenseApprovalsTaskReport, rules: rulesCollection});
             } else {
                 createApprovalWorkflowAction({approvalWorkflow: workflowToCreate, policy, addExpenseApprovalsTaskReport});
@@ -98,6 +110,8 @@ function WorkspaceWorkflowsApprovalsCreatePage({policy, isLoadingReportData = tr
             Navigation.dismissModal();
         });
     };
+
+    // Every report needs someone to approve it, so a workflow whose steps all have a condition can't be saved
 
     return (
         <AccessOrNotFoundWrapper
@@ -118,7 +132,7 @@ function WorkspaceWorkflowsApprovalsCreatePage({policy, isLoadingReportData = tr
                     addBottomSafeAreaPadding
                 >
                     <HeaderWithBackButtonAndTitle
-                        title={translate('workflowsCreateApprovalsPage.title')}
+                        title={translate('workflowsApprovalPanel.newWorkflow')}
                         onBackButtonPress={() => Navigation.dismissModal()}
                     />
                     {!!approvalWorkflow && isControlWorkspace && (
@@ -127,6 +141,8 @@ function WorkspaceWorkflowsApprovalsCreatePage({policy, isLoadingReportData = tr
                                 approvalWorkflow={approvalWorkflow}
                                 policy={policy}
                                 policyID={route.params.policyID}
+                                mode={mode}
+                                onModeChange={setMode}
                                 ref={formRef}
                             />
                             <FixedFooter addBottomSafeAreaPadding>
@@ -137,7 +153,7 @@ function WorkspaceWorkflowsApprovalsCreatePage({policy, isLoadingReportData = tr
                                     onFixTheErrorsLinkPressed={() => {
                                         formRef.current?.scrollTo({y: 0, animated: true});
                                     }}
-                                    buttonText={translate('workflowsCreateApprovalsPage.submitButton')}
+                                    buttonText={translate('workflowsApprovalPanel.saveWorkflow')}
                                     enabledWhenOffline
                                     shouldShowLoadingImmediatelyOnPress={false}
                                     isLoading={isLoading}

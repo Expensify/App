@@ -250,14 +250,15 @@ function EmojiPicker({ref}: EmojiPickerProps) {
         };
     }, [isEmojiPickerVisible, shouldUseNarrowLayout, emojiPopoverAnchorOrigin, getEmojiPopoverAnchor, hideEmojiPicker]);
 
-    // Only add the bottom safe-area padding when the keyboard is hidden. When the search keyboard is shown it already
+    // A floating picker is positioned by its fixed height, so extra padding would push its search input off the top of a short window.
+    // For a docked picker, only add the bottom safe-area padding when the keyboard is hidden. When the search keyboard is shown it already
     // covers the bottom inset, so adding the padding on top of it leaves an unwanted gap above the keyboard.
     // Use isKeyboardActive (toggles on keyboardWillShow/WillHide) rather than isKeyboardShown (toggles on
     // keyboardDidShow/DidHide) so the padding changes in sync with the modal's keyboard-avoidance animation. Keying it
     // on isKeyboardShown removes/re-adds the padding only after the keyboard animation finishes, which abruptly changes
     // the picker height a beat behind the modal motion and makes the picker bounce.
     const {isKeyboardActive} = useKeyboardState();
-    const bottomSafeAreaPaddingStyle = useBottomSafeSafeAreaPaddingStyle({addBottomSafeAreaPadding: !isKeyboardActive});
+    const bottomSafeAreaPaddingStyle = useBottomSafeSafeAreaPaddingStyle({addBottomSafeAreaPadding: shouldUseNarrowLayout && !isKeyboardActive});
 
     return (
         <PopoverWithMeasuredContent

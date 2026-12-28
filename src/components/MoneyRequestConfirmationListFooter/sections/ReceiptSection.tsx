@@ -113,7 +113,7 @@ function ReceiptSection({
                 fileExtension={receiptSource.fileExtension}
                 receiptFilename={receiptFilename}
                 receiptThumbnail={receiptSource.receiptThumbnail}
-                resolvedReceiptImage={receiptSource.resolvedReceiptImage as string | undefined}
+                resolvedReceiptImage={receiptSource.resolvedReceiptImageUri}
                 effectiveReceiptSource={receiptSource.effectiveReceiptSource}
                 receiptPageCount={transaction?.receipt?.pageCount ?? 0}
                 receiptPhotoPageCount={transaction?.receipt?.pages?.length ?? 0}
