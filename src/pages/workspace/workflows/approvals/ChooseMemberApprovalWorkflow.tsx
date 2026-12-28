@@ -55,7 +55,7 @@ function MemberApprovalWorkflowRow({workflow, currency, onSelect}: MemberApprova
             : `${name} (${translate('workflowsApprovalForkPage.overAmount', {amount: convertToDisplayString(approver.overLimitAmount, currency)})})`;
     });
     const chain = approverLabels.join(' › ');
-    const label = `${members}, ${chain}`;
+    const label = [workflow.name, members, chain].filter(Boolean).join(', ');
     const selectWorkflow = () => onSelect(workflow);
 
     return (
@@ -66,7 +66,8 @@ function MemberApprovalWorkflowRow({workflow, currency, onSelect}: MemberApprova
         >
             <MenuItem.Row>
                 <MenuItem.Content>
-                    <MenuItem.Title numberOfLines={0}>{members}</MenuItem.Title>
+                    <MenuItem.Title numberOfLines={0}>{workflow.name ?? members}</MenuItem.Title>
+                    {!!workflow.name && <Text style={[styles.textLabelSupporting, styles.breakWord, styles.textLineHeightNormal]}>{members}</Text>}
                     <Text style={[styles.textLabelSupporting, styles.breakWord, styles.textLineHeightNormal]}>
                         {approverLabels.map((name, index) => (
                             <React.Fragment key={workflow.approvers.at(index)?.email}>

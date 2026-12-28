@@ -3306,6 +3306,45 @@ describe('WorkflowUtils', () => {
                 expect(rules).not.toHaveLength(0);
                 expect(rules).toEqual(buildApprovalWorkflowRules(approvalWorkflow));
             });
+
+            it('Should keep a named workflow on its own rules when it has the approvers of the default one', () => {
+                // Given a default workflow saved as rules and approved by 1@example.com
+                const existingRules = keyRules(buildApprovalWorkflowRules(buildWorkflow([10], [1], {isDefault: true})));
+                const workflow = buildWorkflow([20], [1], {name: 'Travel'});
+
+                // When a workflow with the same approver is saved with a name
+                const rules = buildApprovalWorkflowRulesForSave(workflow, {existingRules, employees: {}, defaultApprover: '1@example.com'});
+
+                // Then it doesn't become part of the default workflow, and only its submit rule has the name, so that workflows can share the others
+                expect(rules.some((rule) => rule.isDefaultApprovalWorkflow)).toBe(false);
+                expect(rules.map((rule) => rule.approvalWorkflowName)).toEqual(['Travel', undefined]);
+            });
+
+            it('Should keep the name of the default workflow when members join it through a save without a name', () => {
+                // Given a named default workflow saved as rules
+                const existingRules = keyRules(buildApprovalWorkflowRules(buildWorkflow([10], [1], {isDefault: true, name: 'Company'})));
+
+                // When an unnamed workflow with the same approver is saved
+                const rules = buildApprovalWorkflowRulesForSave(buildWorkflow([20], [1]), {existingRules, employees: {}, defaultApprover: '1@example.com'});
+
+                // Then it becomes part of the default workflow, under the name that one has
+                expect(rules).toEqual(buildApprovalWorkflowRules(buildWorkflow([20], [1], {isDefault: true, name: 'Company'})));
+            });
+
+            it('Should not save rules for a default workflow without rules when only its name changes', () => {
+                // Given a default workflow that routes reports by employee settings
+                const employees: PolicyEmployeeList = {'1@example.com': {email: '1@example.com'}, '4@example.com': {email: '4@example.com', submitsTo: '1@example.com'}};
+
+                // When it's saved with a name and the approvers it already has
+                const rules = buildApprovalWorkflowRulesForSave(buildWorkflow([4], [1], {isDefault: true, name: 'Company'}), {
+                    existingRules: {},
+                    employees,
+                    defaultApprover: '1@example.com',
+                });
+
+                // Then it stays on employee settings, since a name alone doesn't move a workflow to rules
+                expect(rules).toEqual([]);
+            });
         });
 
         describe('reconcileApprovalWorkflowRulesForCreate', () => {
@@ -3364,6 +3403,36 @@ describe('WorkflowUtils', () => {
                     .filter(([ruleID]) => !(ruleID in existingRules))
                     .map(([, rule]) => rule);
                 expect(createdRules).toEqual(newRules);
+            });
+
+            it('Should only update the submit rule, keeping its ID, when the workflow is renamed', () => {
+                // Given a named workflow
+                const existingRules = keyRules(buildApprovalWorkflowRules(buildWorkflow([10], [1], {name: 'Travel'})));
+
+                // When it's saved with another name
+                const newRules = buildApprovalWorkflowRules(buildWorkflow([10], [1], {name: 'Sales travel'}));
+                const diff = reconcileApprovalWorkflowRulesForEdit(newRules, ['10@example.com'], {existingRules});
+
+                // Then the only change is the name on the rule that already had one
+                expect(diff).toEqual({rule0: {...existingRules.rule0, approvalWorkflowName: 'Sales travel'}});
+            });
+
+            it('Should split a shared submit rule when only one of the workflows sharing it is named', () => {
+                // Given members 10 and 20 sharing the rules of an unnamed workflow
+                const existingRules = keyRules(buildApprovalWorkflowRules(buildWorkflow([10, 20], [1])));
+
+                // When member 10 is saved in a workflow with a name
+                const newRules = buildApprovalWorkflowRules(buildWorkflow([10], [1], {name: 'Travel'}));
+                const diff = reconcileApprovalWorkflowRulesForEdit(newRules, ['10@example.com'], {existingRules});
+
+                // Then member 20 stays on the unnamed submit rule, member 10 gets a named one, and both still share the approve rule
+                expect(diff.rule0).toEqual(buildApprovalWorkflowRules(buildWorkflow([20], [1])).at(0));
+                expect(diff).not.toHaveProperty('rule1');
+                expect(
+                    Object.entries(diff)
+                        .filter(([ruleID]) => ruleID !== 'rule0')
+                        .map(([, rule]) => rule),
+                ).toEqual([newRules.at(0)]);
             });
 
             it('Should leave a structurally identical rule untouched', () => {
@@ -3599,6 +3668,41 @@ describe('WorkflowUtils', () => {
                 expect(defaultWorkflow?.members).toEqual([]);
                 expect(defaultWorkflow?.approvers.at(0)?.email).toBe('1@example.com');
                 expect(hasApprovalWorkflowForks(defaultWorkflow ?? {approvers: []})).toBe(false);
+            });
+
+            it('Should show workflows with the same approvers and different names apart', () => {
+                // Given a default workflow, and two workflows approved by 2@example.com that only differ in their names
+                const rules = keyRules([
+                    ...buildApprovalWorkflowRules(buildWorkflow([4], [1], {isDefault: true})),
+                    ...buildApprovalWorkflowRules(buildWorkflow([5], [2], {name: 'Travel'})),
+                    ...buildApprovalWorkflowRules(buildWorkflow([6], [2], {name: 'Meals'})),
+                ]);
+                const employees = Object.fromEntries([4, 5, 6].map((id) => [`${id}@example.com`, {email: `${id}@example.com`, submitsTo: '1@example.com'}]));
+
+                // When the workflows are built from the rules
+                const {approvalWorkflows} = convertApprovalWorkflowRulesToWorkflows({policy: createPolicy(employees, '1@example.com'), personalDetails, localeCompare, rules});
+
+                // Then each one is a workflow of its own, with its name and its member
+                expect(approvalWorkflows.map(({name, members}) => ({name, members: members.map(({email}) => email)}))).toEqual([
+                    {name: undefined, members: ['4@example.com']},
+                    {name: 'Travel', members: ['5@example.com']},
+                    {name: 'Meals', members: ['6@example.com']},
+                ]);
+            });
+
+            it('Should not take a named workflow for the default one because it starts at the default approver', () => {
+                // Given no rules for the default workflow, and a named workflow that starts at the default approver
+                const rules = keyRules(buildApprovalWorkflowRules(buildWorkflow([5], [1], {name: 'Travel'})));
+                const employees: PolicyEmployeeList = {'5@example.com': {email: '5@example.com', submitsTo: '1@example.com'}};
+
+                // When the workflows are built from the rules
+                const {approvalWorkflows} = convertApprovalWorkflowRulesToWorkflows({policy: createPolicy(employees, '1@example.com'), personalDetails, localeCompare, rules});
+
+                // Then the named one stays a custom workflow next to the default one
+                expect(approvalWorkflows.map(({name, isDefault}) => ({name, isDefault}))).toEqual([
+                    {name: undefined, isDefault: true},
+                    {name: 'Travel', isDefault: false},
+                ]);
             });
 
             it('Should show a member who submits to a non-member under that approver, flagged', () => {

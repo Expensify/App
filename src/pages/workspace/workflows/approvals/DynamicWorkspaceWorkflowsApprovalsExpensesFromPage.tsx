@@ -31,10 +31,10 @@ import {isExpensifyTeam, shouldFilterExpensifyTeam} from '@libs/PolicyUtils/expe
 import {getApprovalWorkflowRulesForPolicy} from '@libs/RuleUtils';
 import type {AvatarSource} from '@libs/UserAvatarUtils';
 import {
-    getApproverChainKey,
     getEligibleApprovalWorkflowEmployees,
     getRulesSubmitterToFirstApprover,
     getRulesSubmitterToWorkflowKey,
+    getWorkflowKey,
     includesEveryWorkspaceMember,
     isApprovalWorkflowLockedByIntegration,
 } from '@libs/WorkflowUtils';
@@ -167,7 +167,7 @@ function DynamicWorkspaceWorkflowsApprovalsExpensesFromPage({policy, isLoadingRe
     // workflow being edited. Comparing whole chains rather than just first approvers lets us warn before
     // moving a member out of a workflow that merely shares its first approver with this one.
     const submitterToWorkflowKey = shouldUseApprovalWorkflowRules ? new Map(Object.entries(getRulesSubmitterToWorkflowKey(policyRules, policy?.employeeList ?? {}))) : undefined;
-    const currentWorkflowKey = getApproverChainKey(approvalWorkflow?.originalApprovers ?? []);
+    const currentWorkflowKey = getWorkflowKey(approvalWorkflow?.originalApprovers ?? [], approvalWorkflow?.name);
 
     const selectedMembers = ((): SelectionListApprover[] => {
         if (!workflowMembers) {

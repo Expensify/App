@@ -82,6 +82,7 @@ function buildApprovalWorkflowRulesOnyxData({
             ...rule,
             scope: CONST.RULES.SCOPE.POLICY,
             scopeID: policyID,
+            ...(previousRule?.created && {created: previousRule.created}),
             pendingAction: previousRule ? CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE : CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
             errors: null,
         };

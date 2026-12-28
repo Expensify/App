@@ -3518,6 +3518,12 @@ describe('ReportActionItem', () => {
                 assertion: /member@test\.com/,
             },
             {
+                testTitle: 'UPDATE_APPROVAL_WORKFLOW_NAME',
+                actionName: CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_APPROVAL_WORKFLOW_NAME,
+                originalMessage: {members: [{email: 'member@test.com', name: 'Member', accountID: 789}], workflowName: 'Travel'},
+                assertion: /named the approval workflow for member@test\.com "Travel"/,
+            },
+            {
                 testTitle: 'UPDATE_AUTO_REIMBURSEMENT',
                 actionName: CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_AUTO_REIMBURSEMENT,
                 originalMessage: {oldLimit: 0, newLimit: 50000, currency: 'USD'},
