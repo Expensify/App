@@ -13,9 +13,18 @@ import {canUseTouchScreen} from '@libs/DeviceCapabilities';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import Navigation from '@libs/Navigation/Navigation';
 import {getOriginalMessage, isMoneyRequestAction as isMoneyRequestActionReportActionsUtils} from '@libs/ReportActionsUtils';
-import {getTransactionDetails} from '@libs/ReportUtils';
+import {getTransactionDetails, isSettled} from '@libs/ReportUtils';
 import {getReviewNavigationRoute, getTransactionPreviewParticipantIDs} from '@libs/TransactionPreviewUtils';
-import {getExpenseTypeTranslationKey, getOriginalTransactionWithSplitInfo, getTransactionAccessibilityName, getTransactionType, isScanning} from '@libs/TransactionUtils';
+import {
+    getExpenseTypeTranslationKey,
+    getOriginalTransactionWithSplitInfo,
+    getTransactionAccessibilityName,
+    getTransactionType,
+    hasLocallyKnownDistance,
+    isFailedScanAmountPlaceholder,
+    isFetchingWaypointsFromServer,
+    isScanning,
+} from '@libs/TransactionUtils';
 import {removeSettledAndApprovedTransactions} from '@libs/TransactionUtils/duplicates';
 
 import type {PlatformStackRouteProp} from '@navigation/PlatformStackNavigation/types';
@@ -107,7 +116,13 @@ function TransactionPreview(props: TransactionPreviewProps) {
     if (onPreviewPressed) {
         const isDeleted = action?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE || transaction?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
         const typeLabel = isBillSplit ? translate('iou.split') : translate(getExpenseTypeTranslationKey(getTransactionType(transaction)));
-        let accessibilityLabel = [transaction ? getTransactionAccessibilityName(transaction, translate) : '', convertToDisplayString(requestAmount, requestCurrency), typeLabel]
+        // The card shows "Pending..." while a distance route loads and no amount after a failed scan, so the label skips the amount then too
+        const isAmountUnknown = (isFetchingWaypointsFromServer(transaction) && !hasLocallyKnownDistance(transaction)) || isFailedScanAmountPlaceholder(transaction, isSettled(report));
+        let accessibilityLabel = [
+            transaction ? getTransactionAccessibilityName(transaction, translate) : '',
+            isAmountUnknown ? '' : convertToDisplayString(requestAmount, requestCurrency),
+            typeLabel,
+        ]
             .filter(Boolean)
             .join(', ');
         // While scanning, the card shows only the scanning status in place of the merchant, amount and type
