@@ -2288,6 +2288,8 @@ const CONST = {
         // The backend rejects moving an expense into a report that already holds this many transactions, so the App
         // blocks the move up front with a warning instead of letting it fail silently.
         MAX_TRANSACTIONS: 500,
+        // The server accepts up to 50 source reports per merge, plus the report that is kept.
+        MAX_REPORTS_TO_MERGE: 51,
         UNREPORTED_REPORT_ID: '0',
         TRASH_REPORT_ID: '-1',
         SPLIT_REPORT_ID: '-2',
@@ -3438,6 +3440,9 @@ const CONST = {
         ATTRIBUTE_TONES_DURATION_MS: 'tones_duration_ms',
         ATTRIBUTE_TONES_OUTCOME: 'tones_outcome',
         ATTRIBUTE_CAPTURED_RECEIPT_PREVIEW_MS: 'captured_receipt_preview_ms',
+        ATTRIBUTE_BEFORE_RENDER_MS: 'before_render_ms',
+        ATTRIBUTE_RENDER_MS: 'render_ms',
+        ATTRIBUTE_AFTER_COMMIT_MS: 'after_commit_ms',
         ATTRIBUTE_PHOTO_WIDTH: 'photo_width',
         ATTRIBUTE_PHOTO_HEIGHT: 'photo_height',
         ATTRIBUTE_CAPTURE_DURATION_MS: 'capture_duration_ms',
@@ -8702,14 +8707,8 @@ const CONST = {
         },
     },
 
-    /**
-     * native IDs for close buttons in Overlay component
-     */
-    OVERLAY: {
-        TOP_BUTTON_NATIVE_ID: 'overLayTopButton',
-        BOTTOM_BUTTON_NATIVE_ID: 'overLayBottomButton',
-    },
-
+    /** The form does not validate a field that loses focus to this button, so that no error flashes while a pane closes. */
+    OVERLAY_BUTTON_NATIVE_ID: 'overlayButton',
     BACK_BUTTON_NATIVE_ID: 'backButton',
     EMOJI_PICKER_BUTTON_NATIVE_ID: 'emojiPickerButton',
 
@@ -10852,15 +10851,10 @@ const CONST = {
             UPDATE: 'update',
             REMOVE: 'remove',
         },
-        /** Which reports a step's approver gets */
+        /** Which reports an approver after the first one gets */
         APPROVER_CONDITION: {
             ALWAYS: 'always',
             OVER_AMOUNT: 'overAmount',
-        },
-        /** How the workflow editor shows the steps: Simple hides the report amount conditions, Advanced shows them */
-        EDITOR_MODE: {
-            SIMPLE: 'simple',
-            ADVANCED: 'advanced',
         },
     },
 
