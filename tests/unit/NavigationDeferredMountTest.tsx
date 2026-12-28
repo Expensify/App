@@ -13,22 +13,19 @@ import {View} from 'react-native';
 
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
-// The global mock never freezes, and the freeze is what kept the deferred tree from mounting.
+// The global mock never freezes, so it would hide the bug.
 jest.unmock('react-freeze');
 
 type TabProps = {
-    /** Whether the user has opened the tab */
     isOpen: boolean;
-
     shouldMountInPreloadedTab?: boolean;
 };
 
-/** Behaves like a tab on web: preloaded, it renders once in the background, freezes right after, and unfreezes when the user opens it. */
 function Tab({isOpen, shouldMountInPreloadedTab = true}: TabProps) {
     const [isFrozen, setIsFrozen] = useState(false);
 
     useLayoutEffect(() => {
-        // The freeze has to come after the first render but before the deferred tree mounts, like it does in the app.
+        // On web a preloaded tab freezes after its first render, before deferred content can mount.
         // eslint-disable-next-line react-hooks/set-state-in-effect
         setIsFrozen(!isOpen);
     }, [isOpen]);
@@ -74,13 +71,13 @@ describe('NavigationDeferredMount', () => {
     });
 
     it('mounts the tree while the tab preloads', async () => {
-        // Given a tab preloaded in the background, which freezes right after its first render
+        // Given a tab that preloads in the background and freezes after its first render
         render(<Tab isOpen={false} />);
 
-        // When all pending work settles while the user stays on another tab
+        // When pending work settles while the user stays on another tab
         await act(waitForBatchedUpdates);
 
-        // Then the tree is already mounted, so the tap that opens the tab doesn't have to pay for it
+        // Then the tree is already mounted, so the tap that opens the tab doesn't pay for it
         expect(mockHeavyTreeMounted).toHaveBeenCalledTimes(1);
     });
 
@@ -108,7 +105,7 @@ describe('NavigationDeferredMount', () => {
     });
 
     it('keeps deferring in a preloaded tab when the caller does not opt in', async () => {
-        // Given a tree like the Spend list, which a submit can add to a preloaded tab while the user is on the expense confirmation
+        // Given a tree like the Spend list, which can mount in a preloaded tab while the user confirms an expense
         render(
             <Tab
                 isOpen={false}
@@ -116,10 +113,10 @@ describe('NavigationDeferredMount', () => {
             />,
         );
 
-        // When all pending work settles, so a tree that wasn't deferred would have mounted by now
+        // When pending work settles, so a tree that wasn't deferred would have mounted by now
         await act(waitForBatchedUpdates);
 
-        // Then the tree wasn't part of the tab's first render, so it can't block what the user is doing
+        // Then the tree isn't mounted, so it can't block the page the user is on
         expect(mockHeavyTreeMounted).not.toHaveBeenCalled();
     });
 });

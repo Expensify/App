@@ -1,4 +1,3 @@
-/** The "More" menu is expensive to mount, so a preloaded Inbox tab must have it ready before the user opens the tab. */
 import {act, render} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
@@ -23,18 +22,17 @@ import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
 
 const REPORT_ID = '1001';
 
-// The global mock never freezes, and the freeze is what kept the deferred menu from mounting.
+// The global mock never freezes, so it would hide the bug.
 jest.unmock('react-freeze');
 
-// Stands in for the real menu, so the test can tell it apart from the placeholder button.
+// Mocked so the test can tell the real menu from the placeholder button.
 jest.mock('@components/MoneyReportHeaderKYCDropdown', () => jest.fn(() => null));
 
-/** Behaves like the Inbox tab on web: preloaded, it renders once in the background and freezes right after. */
 function PreloadedTab({children}: {children: ReactNode}) {
     const [isFrozen, setIsFrozen] = useState(false);
 
     useLayoutEffect(() => {
-        // The freeze has to come after the first render but before a deferred menu mounts, like it does in the app.
+        // On web a preloaded tab freezes after its first render, before deferred content can mount.
         // eslint-disable-next-line react-hooks/set-state-in-effect
         setIsFrozen(true);
     }, []);
@@ -66,7 +64,7 @@ describe('MoneyReportHeaderSecondaryActions in a preloaded tab', () => {
     });
 
     it('mounts the menu before the tab is opened', async () => {
-        // Given an Inbox tab preloaded in the background with an expense report in it, which freezes right after its first render
+        // Given an Inbox tab that preloads an expense report and freezes after its first render
         render(
             <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, PaymentAnimationsProvider]}>
                 <PreloadedTab>
@@ -78,10 +76,10 @@ describe('MoneyReportHeaderSecondaryActions in a preloaded tab', () => {
             </ComposeProviders>,
         );
 
-        // When all pending work settles while the user stays on another tab
+        // When pending work settles while the user stays on another tab
         await act(waitForBatchedUpdates);
 
-        // Then the menu is already mounted, so the tap that opens the tab doesn't have to pay for it
+        // Then the menu is already mounted, so the tap that opens the tab doesn't pay for it
         expect(MoneyReportHeaderKYCDropdown).toHaveBeenCalled();
     });
 });

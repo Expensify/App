@@ -25,10 +25,7 @@ type NavigationDeferredMountProps = {
      */
     waitForUpcomingTransition?: boolean;
 
-    /**
-     * If true, `children` mount right away in a preloaded tab the user hasn't opened yet. Set it when the tab can freeze
-     * before the deferred swap commits, because the tree would then mount during the tap that opens the tab. Default: false.
-     */
+    /** If true, `children` mount right away in a preloaded tab, which can freeze before the deferred swap commits. Default: false. */
     shouldMountInPreloadedTab?: boolean;
 };
 
