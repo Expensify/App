@@ -63,10 +63,6 @@ function DynamicNetSuiteExportExpensesVendorSelectPage({policy}: WithPolicyConne
     };
 
     const updateDefaultVendor = ({value}: SelectorType) => {
-        const isAlreadySelected = value === config?.defaultVendor || (!value && !config?.defaultVendor);
-        if (isAlreadySelected) {
-            return false;
-        }
         if (policyID) {
             updateNetSuiteDefaultVendor(policyID, value, config?.defaultVendor);
         }

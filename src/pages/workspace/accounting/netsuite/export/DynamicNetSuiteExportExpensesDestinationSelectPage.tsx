@@ -100,7 +100,7 @@ function DynamicNetSuiteExportExpensesDestinationSelectPage({policy}: WithPolicy
         if (isConfirmingOrSaved.current) {
             return;
         }
-        if (row.value === currentDestination || !policyID) {
+        if (!policyID) {
             goBack();
             return;
         }
@@ -121,6 +121,9 @@ function DynamicNetSuiteExportExpensesDestinationSelectPage({policy}: WithPolicy
         applyDestination(row.value);
     };
 
+    const pendingAction = settingsPendingAction([currentSettingName], config?.pendingFields);
+    const errors = getLatestErrorField(config, currentSettingName);
+
     const draft = useAccountingSelectionDraft(data, (row) => {
         selectDestination(row);
         // This page owns the submission guard because confirmation finishes asynchronously.
@@ -140,8 +143,8 @@ function DynamicNetSuiteExportExpensesDestinationSelectPage({policy}: WithPolicy
             featureName={CONST.POLICY.MORE_FEATURES.ARE_CONNECTIONS_ENABLED}
             onBackButtonPress={goBack}
             connectionName={CONST.POLICY.CONNECTIONS.NAME.NETSUITE}
-            pendingAction={settingsPendingAction([currentSettingName], config?.pendingFields)}
-            errors={getLatestErrorField(config, currentSettingName)}
+            pendingAction={pendingAction}
+            errors={errors}
             errorRowStyles={[styles.ph5, styles.pv3]}
             onClose={() => clearNetSuiteErrorField(policyID, currentSettingName)}
             alternateNumberOfSupportedLines={3}

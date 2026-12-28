@@ -14,7 +14,7 @@ import type {ComponentType} from 'react';
 
 import React from 'react';
 
-import createMock from '../../../../../utils/createMock';
+import createMock from './createMock';
 
 jest.mock('@components/SelectionScreen', () => jest.fn(() => null));
 jest.mock('@pages/workspace/withPolicyConnections', () => (Component: ComponentType) => Component);

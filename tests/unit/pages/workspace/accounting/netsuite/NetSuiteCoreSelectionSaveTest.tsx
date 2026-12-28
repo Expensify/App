@@ -5,7 +5,7 @@ import {ModalActions} from '@components/Modal/Global/ModalContext';
 import CONST from '@src/CONST';
 
 import createMock from '../../../../../utils/createMock';
-import {actions, Navigation, useConfirmModal, getScreen, open, select, save, verifyPages} from './SelectionSaveTestUtils';
+import {actions, Navigation, useConfirmModal, getScreen, open, select, save, verifyPages} from '../../../../../utils/NetSuiteSelectionSaveTestUtils';
 
 describe('NetSuite core settings Save', () => {
     const showConfirmModal = jest.fn();
