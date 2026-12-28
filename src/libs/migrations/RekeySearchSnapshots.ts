@@ -3,12 +3,13 @@ import type {SearchQueryJSON} from '@components/Search/types';
 
 import Log from '@libs/Log';
 import readOnceOnyxValue from '@libs/readOnceOnyxValue';
+import {isReportEntry} from '@libs/SearchKeyUtils';
 import {buildSearchQueryJSON, getQueryHashes, matchesSearchFilterClauses} from '@libs/SearchQueryUtils';
 import {isEligibleForStatus} from '@libs/SearchSuggestionUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {SearchResults} from '@src/types/onyx';
+import type {Report, SearchResults} from '@src/types/onyx';
 
 import type {OnyxUpdate} from 'react-native-onyx';
 
@@ -18,7 +19,7 @@ import Onyx from 'react-native-onyx';
 function getRecoverableLegacySnapshot(snapshot: SearchResults, query: SearchQueryJSON, oldHash: string): SearchResults | undefined {
     if (
         snapshot.search.resultsInputQuery !== undefined ||
-        query.type !== CONST.SEARCH.DATA_TYPES.EXPENSE ||
+        (query.type !== CONST.SEARCH.DATA_TYPES.EXPENSE && query.type !== CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT) ||
         snapshot.search.type !== query.type ||
         String(snapshot.search.hash) !== oldHash ||
         query.groupBy ||
@@ -48,36 +49,49 @@ function getRecoverableLegacySnapshot(snapshot: SearchResults, query: SearchQuer
     }
 
     const policyFilters = query.flatFilters.filter(({key}) => key === CONST.SEARCH.SYNTAX_FILTER_KEYS.POLICY_ID);
+    const isReportRecoverable = (report: Report | undefined, reportID: string | undefined) =>
+        !!report &&
+        !report.pendingAction &&
+        !Object.values(report.pendingFields ?? {}).some(Boolean) &&
+        report.reportID === reportID &&
+        typeof report.policyID === 'string' &&
+        typeof report.stateNum === 'number' &&
+        typeof report.statusNum === 'number' &&
+        matchesSearchFilterClauses(policyFilters, (value, operator) => operator === CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO && report.policyID === String(value)) &&
+        isEligibleForStatus(query, report, query.type === CONST.SEARCH.DATA_TYPES.EXPENSE ? reportID : undefined);
     const transactionKeys = Object.keys(snapshot.data).filter((key): key is `${typeof ONYXKEYS.COLLECTION.TRANSACTION}${string}` => key.startsWith(ONYXKEYS.COLLECTION.TRANSACTION));
+    // Reports renders every money report in the cache, so checking only one row could expose an excluded workspace.
+    const reportKeys = Object.keys(snapshot.data)
+        .filter(isReportEntry)
+        .filter((key) => snapshot.data[key]?.type !== CONST.REPORT.TYPE.CHAT);
     // Queued edits still settle at the old key, so copying pending rows would leave their new copy stale.
-    if (
-        transactionKeys.length === 0 ||
-        !transactionKeys.every((key) => {
-            const transaction = snapshot.data[key];
-            const report = transaction?.reportID ? snapshot.data[`${ONYXKEYS.COLLECTION.REPORT}${transaction.reportID}`] : undefined;
-            return (
-                transaction?.transactionID === key.slice(ONYXKEYS.COLLECTION.TRANSACTION.length) &&
-                !transaction.pendingAction &&
-                !Object.values(transaction.pendingFields ?? {}).some(Boolean) &&
-                !!report &&
-                !report.pendingAction &&
-                !Object.values(report.pendingFields ?? {}).some(Boolean) &&
-                report.reportID === transaction.reportID &&
-                typeof report.policyID === 'string' &&
-                typeof report.stateNum === 'number' &&
-                typeof report.statusNum === 'number' &&
-                matchesSearchFilterClauses(policyFilters, (value, operator) => operator === CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO && report.policyID === String(value)) &&
-                isEligibleForStatus(query, report, transaction.reportID)
-            );
-        })
-    ) {
+    const canRecoverRows =
+        query.type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT
+            ? reportKeys.length > 0 &&
+              reportKeys.every((key) => {
+                  const report = snapshot.data[key];
+                  return (report?.type === CONST.REPORT.TYPE.EXPENSE || report?.type === CONST.REPORT.TYPE.IOU) && isReportRecoverable(report, key.slice(ONYXKEYS.COLLECTION.REPORT.length));
+              }) &&
+              transactionKeys.every((key) => !snapshot.data[key]?.pendingAction && !Object.values(snapshot.data[key]?.pendingFields ?? {}).some(Boolean))
+            : transactionKeys.length > 0 &&
+              transactionKeys.every((key) => {
+                  const transaction = snapshot.data[key];
+                  const report = transaction?.reportID ? snapshot.data[`${ONYXKEYS.COLLECTION.REPORT}${transaction.reportID}`] : undefined;
+                  return (
+                      transaction?.transactionID === key.slice(ONYXKEYS.COLLECTION.TRANSACTION.length) &&
+                      !transaction.pendingAction &&
+                      !Object.values(transaction.pendingFields ?? {}).some(Boolean) &&
+                      isReportRecoverable(report, transaction.reportID)
+                  );
+              });
+    if (!canRecoverRows) {
         return;
     }
 
     // These rows match, but the old cache cannot prove completeness. Keep pagination open and omit unverified aggregates.
     return {
         ...snapshot,
-        search: {...snapshot.search, hash: query.hash, offset: 0, count: transactionKeys.length, reportCount: undefined, total: undefined, hasResults: true, hasMoreResults: true},
+        search: {...snapshot.search, hash: query.hash, offset: 0, count: undefined, reportCount: undefined, total: undefined, hasResults: true, hasMoreResults: true},
     };
 }
 

@@ -80,12 +80,97 @@ describe('RekeySearchSnapshots', () => {
             // Then usable rows are available offline, without claiming a complete server result or destroying the original.
             const recovered = await getOnyxValue(newKey);
             expect(recovered?.data).toEqual(snapshot.data);
-            expect(recovered?.search).toMatchObject({hash: query.hash, inputQuery, hasMoreResults: true, count: 1, offset: 0});
+            expect(recovered?.search).toMatchObject({hash: query.hash, inputQuery, hasMoreResults: true, offset: 0});
+            expect(recovered?.search.count).toBeUndefined();
             expect(recovered?.search.resultsInputQuery).toBeUndefined();
             expect(recovered?.search.total).toBeUndefined();
             expect(recovered?.search.reportCount).toBeUndefined();
             expect(await getOnyxValue(oldKey)).toEqual(snapshot);
             expect(await getOnyxValue(ONYXKEYS.SEARCH_SNAPSHOT_ACCESS)).toEqual({[hash]: {lastAccessed: 42, isPinned: true}, [query.hash]: {lastAccessed: 42, isPinned: false}});
+        },
+    );
+
+    it('does not certify a partial recovery as the server result count', async () => {
+        // Given 20 cached rows from a legacy search whose server total was 100.
+        const {query, hash, snapshot} = createLegacySnapshot('type:expense policyID!=1111 policyID!=2222');
+        snapshot.search.count = 100;
+        snapshot.search.hasMoreResults = true;
+        for (let index = 2; index <= 20; index++) {
+            snapshot.data[`${ONYXKEYS.COLLECTION.TRANSACTION}${index}`] = {...snapshot.data[TRANSACTION_KEY], transactionID: String(index)};
+        }
+        await Onyx.set(`${ONYXKEYS.COLLECTION.SNAPSHOT}${hash}`, snapshot);
+
+        // When the cached rows are recovered without contacting the server.
+        await RekeySearchSnapshots();
+
+        // Then Select all must still fetch the total rather than treating the recovered page as complete.
+        const recovered = await getOnyxValue(`${ONYXKEYS.COLLECTION.SNAPSHOT}${query.hash}`);
+        expect(recovered?.search.count).toBeUndefined();
+        expect(recovered?.search.hasMoreResults).toBe(true);
+        expect(Object.keys(recovered?.data ?? {}).filter((key) => key.startsWith(ONYXKEYS.COLLECTION.TRANSACTION))).toHaveLength(20);
+    });
+
+    it.each(['valid', 'excluded workspace', 'excluded status', 'pending report', 'pending expense', 'wrong report ID', 'missing status', 'chat only', 'mixed report types', 'empty'])(
+        'validates report rows before recovering a legacy Reports cache: %s',
+        async (reason) => {
+            // Given a genuine old hash with Reports rows, not transaction rows used as a proxy for report membership.
+            const {query, hash, snapshot} = createLegacySnapshot('type:expense-report policyID!=1111 policyID!=2222 status:drafts status!=paid');
+            snapshot.search.type = CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT;
+            delete snapshot.data[TRANSACTION_KEY];
+            if (reason === 'excluded workspace') {
+                snapshot.data[REPORT_KEY].policyID = '2222';
+            }
+            if (reason === 'excluded status') {
+                snapshot.data[REPORT_KEY].stateNum = CONST.REPORT.STATE_NUM.SUBMITTED;
+            }
+            if (reason === 'pending report') {
+                snapshot.data[REPORT_KEY].pendingFields = {policyID: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE};
+            }
+            if (reason === 'pending expense') {
+                snapshot.data[TRANSACTION_KEY] = {
+                    transactionID: '1',
+                    reportID: '1',
+                    amount: -1234,
+                    currency: 'USD',
+                    created: '2026-12-17',
+                    merchant: 'Pending expense',
+                    pendingFields: {amount: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+                };
+            }
+            if (reason === 'wrong report ID') {
+                snapshot.data[REPORT_KEY].reportID = 'different';
+            }
+            if (reason === 'missing status') {
+                delete snapshot.data[REPORT_KEY].stateNum;
+            }
+            if (reason === 'chat only') {
+                snapshot.data[REPORT_KEY].type = CONST.REPORT.TYPE.CHAT;
+            }
+            if (reason === 'mixed report types') {
+                snapshot.data[`${ONYXKEYS.COLLECTION.REPORT}2`] = {...snapshot.data[REPORT_KEY], reportID: '2', type: CONST.REPORT.TYPE.INVOICE, policyID: '2222'};
+            }
+            if (reason === 'empty') {
+                snapshot.data = {};
+            }
+            const oldKey = `${ONYXKEYS.COLLECTION.SNAPSHOT}${hash}` as const;
+            await Onyx.set(oldKey, snapshot);
+
+            // When startup validates the rows without a network refresh.
+            await RekeySearchSnapshots();
+            await RekeySearchSnapshots();
+
+            // Then only settled matching reports become available, without inventing counts or changing the source.
+            const recovered = await getOnyxValue(`${ONYXKEYS.COLLECTION.SNAPSHOT}${query.hash}`);
+            if (reason === 'valid') {
+                expect(recovered?.data).toEqual(snapshot.data);
+                expect(recovered?.search).toMatchObject({hash: query.hash, hasMoreResults: true});
+                expect(recovered?.search.count).toBeUndefined();
+                expect(recovered?.search.reportCount).toBeUndefined();
+                expect(recovered?.search.resultsInputQuery).toBeUndefined();
+            } else {
+                expect(recovered).toBeUndefined();
+            }
+            expect(await getOnyxValue(oldKey)).toEqual(snapshot);
         },
     );
 

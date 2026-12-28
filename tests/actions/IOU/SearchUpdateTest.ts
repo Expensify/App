@@ -1472,6 +1472,49 @@ describe('actions/IOU', () => {
             expect(snapshotUpdate?.value).toHaveProperty(['data', transactionKey, 'reportID'], CONST.REPORT.UNREPORTED_REPORT_ID);
         });
 
+        it.each([false, true])('uses the destination group rather than a legacy shared snapshot (destination exists: %s)', async (hasDestination) => {
+            // Given an old shared key whose last attempted query has stricter workspace exclusions.
+            const broad = buildSearchQueryJSON(`type:expense group-by:from from:${RORY_ACCOUNT_ID} policyID!=1111`);
+            const strict = buildSearchQueryJSON(`type:expense group-by:from from:${RORY_ACCOUNT_ID} policyID!=1111 policyID!=2222`);
+            if (!broad || !strict) {
+                throw new Error('Expected valid grouped queries');
+            }
+            const groupKey = `${CONST.SEARCH.GROUP_PREFIX}${RORY_ACCOUNT_ID}` as const;
+            const destinationKey = `${ONYXKEYS.COLLECTION.SNAPSHOT}${strict.hash}` as const;
+            await Onyx.set(
+                `${ONYXKEYS.COLLECTION.SNAPSHOT}${broad.hash}`,
+                createMock({
+                    search: {hash: broad.hash, inputQuery: strict.inputQuery},
+                    data: {[groupKey]: {accountID: RORY_ACCOUNT_ID, count: 10, total: 90000, currency: CONST.CURRENCY.USD}},
+                }),
+            );
+            if (hasDestination) {
+                // The destination deliberately has no inputQuery so the old key is visited first.
+                await Onyx.set(
+                    destinationKey,
+                    createMock({
+                        search: {hash: strict.hash},
+                        data: {[groupKey]: {accountID: RORY_ACCOUNT_ID, count: 2, total: 1000, currency: CONST.CURRENCY.USD}},
+                    }),
+                );
+            }
+            jest.mocked(getCurrentSearchQueryJSON).mockReturnValueOnce(undefined);
+            await waitForBatchedUpdates();
+
+            // When an offline move adds a matching expense to the stricter group.
+            const result = getSearchOnyxUpdate({
+                transaction: {...createRandomTransaction(1), amount: -500, reportID: '1'},
+                participant: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
+                iouReport: createMock<Report>({reportID: '1', type: CONST.REPORT.TYPE.EXPENSE, policyID: '3333'}),
+                transactionThreadReportID: undefined,
+            });
+
+            // Then excluded workspace totals never enter the destination, whether it was cached or new.
+            const update = result?.optimisticData.find((item) => item.key === destinationKey);
+            expect(update?.value).toHaveProperty(['data', groupKey, 'count'], hasDestination ? 3 : 1);
+            expect(update?.value).toHaveProperty(['data', groupKey, 'total'], hasDestination ? 1500 : 500);
+        });
+
         it('uses cached group totals and patches an active canned snapshot only once', async () => {
             // Given a loaded grouped search and an active canned search that is also cached
             const actualSearchQueryUtils = jest.requireActual<typeof SearchQueryUtils>('@src/libs/SearchQueryUtils');

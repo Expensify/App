@@ -446,7 +446,7 @@ function getSearchOnyxUpdate({
         if (!queryJSON) {
             continue;
         }
-        writeForQuery(queryJSON, snapshot);
+        writeForQuery(queryJSON, allSnapshots[`${ONYXKEYS.COLLECTION.SNAPSHOT}${queryJSON.hash}`]);
     }
     for (const [hashString, queryString] of Object.entries(defaultQueriesByHash)) {
         if (!queryString) {
