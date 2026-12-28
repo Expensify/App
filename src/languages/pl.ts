@@ -12574,6 +12574,7 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
             exportedWarning:
                 'Co najmniej jeden z wybranych raportów został już wyeksportowany do integracji księgowej. Połączenie ich może spowodować zduplikowanie danych, jeśli zostaną wyeksportowane ponownie.',
             reportFieldsMismatch: '<strong>Te raporty mają różne wartości pól raportu.</strong> Żeby je scalić, najpierw ustaw identyczne pola raportu w każdym raporcie.',
+            tooManyReports: `Możesz połączyć maksymalnie ${CONST.REPORT.MAX_REPORTS_TO_MERGE} raportów naraz. Wybierz mniej raportów.`,
             listPage: {noEligibleReportsFound: 'Nie znaleziono kwalifikujących się raportów', noEligibleReportsFoundSubtitle: 'Nie masz żadnych raportów, które można połączyć.'},
         },
         periodSoFar: ({period}: {period: string}) => `${period} do tej pory`,
