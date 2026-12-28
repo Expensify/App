@@ -82,7 +82,7 @@ function DomainInitialPage({route}: DomainInitialPageProps) {
         domainAccountID,
         domainErrors,
         hasPendingAdminRequests,
-        hasPendingMergeRequests: pendingAccountMergeDomainAccountIDs.includes(domainAccountID),
+        hasPendingMergeRequests: pendingAccountMergeDomainAccountIDs.includes(Number(domainAccountID)),
         domain,
         reviewableMergeRequestIDs: canUseMergeDomainAccounts ? reviewableMergeRequestIDs : undefined,
         icons,
