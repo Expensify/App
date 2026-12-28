@@ -82,7 +82,6 @@ describe('getReportPreviewAction', () => {
             ownerAccountID: CURRENT_USER_ACCOUNT_ID,
             stateNum: CONST.REPORT.STATE_NUM.OPEN,
             statusNum: CONST.REPORT.STATUS_NUM.OPEN,
-            isWaitingOnBankAccount: false,
         });
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
 
@@ -96,6 +95,7 @@ describe('getReportPreviewAction', () => {
                 policy,
                 transactions: [],
                 bankAccountList: {},
+                isWaitingOnBankAccount: false,
                 reportMetadata: undefined,
                 ownerLogin: CURRENT_USER_EMAIL,
                 rules: undefined,
@@ -110,7 +110,6 @@ describe('getReportPreviewAction', () => {
             ownerAccountID: CURRENT_USER_ACCOUNT_ID,
             stateNum: CONST.REPORT.STATE_NUM.OPEN,
             statusNum: CONST.REPORT.STATUS_NUM.OPEN,
-            isWaitingOnBankAccount: false,
         };
 
         const policy = createRandomPolicy(0);
@@ -141,6 +140,7 @@ describe('getReportPreviewAction', () => {
                 policy,
                 transactions: [transaction],
                 bankAccountList: {},
+                isWaitingOnBankAccount: false,
                 reportMetadata: undefined,
                 ownerLogin: CURRENT_USER_EMAIL,
                 rules: undefined,
@@ -156,7 +156,6 @@ describe('getReportPreviewAction', () => {
             ownerAccountID: CURRENT_USER_ACCOUNT_ID,
             stateNum: CONST.REPORT.STATE_NUM.OPEN,
             statusNum: CONST.REPORT.STATUS_NUM.OPEN,
-            isWaitingOnBankAccount: false,
         };
 
         const policy = createRandomPolicy(0);
@@ -188,6 +187,7 @@ describe('getReportPreviewAction', () => {
             policy,
             transactions: [transaction],
             bankAccountList: {},
+            isWaitingOnBankAccount: false,
             reportMetadata: undefined,
             ownerLogin: CURRENT_USER_EMAIL,
             rules: undefined,
@@ -207,7 +207,6 @@ describe('getReportPreviewAction', () => {
             ownerAccountID: CURRENT_USER_ACCOUNT_ID,
             stateNum: CONST.REPORT.STATE_NUM.OPEN,
             statusNum: CONST.REPORT.STATUS_NUM.OPEN,
-            isWaitingOnBankAccount: false,
         };
 
         // Self-approval: the submitter is their own approver, so getSubmitToAccountID resolves to the report owner.
@@ -242,6 +241,7 @@ describe('getReportPreviewAction', () => {
                 policy,
                 transactions: [transaction],
                 bankAccountList: {},
+                isWaitingOnBankAccount: false,
                 reportMetadata: undefined,
                 ownerLogin: CURRENT_USER_EMAIL,
                 rules: undefined,
@@ -299,6 +299,7 @@ describe('getReportPreviewAction', () => {
             policy,
             transactions: [transaction],
             bankAccountList: {},
+            isWaitingOnBankAccount: false,
             reportMetadata: undefined,
             ownerLogin,
             rules,
@@ -317,7 +318,6 @@ describe('getReportPreviewAction', () => {
             ownerAccountID: OWNER_ACCOUNT_ID,
             stateNum: CONST.REPORT.STATE_NUM.OPEN,
             statusNum: CONST.REPORT.STATUS_NUM.OPEN,
-            isWaitingOnBankAccount: false,
         };
 
         const policy = createRandomPolicy(0);
@@ -352,6 +352,7 @@ describe('getReportPreviewAction', () => {
                 policy,
                 transactions: [transaction],
                 bankAccountList: {},
+                isWaitingOnBankAccount: false,
                 reportMetadata: undefined,
                 ownerLogin: OWNER_EMAIL,
                 rules: undefined,
@@ -366,7 +367,6 @@ describe('getReportPreviewAction', () => {
             ownerAccountID: CURRENT_USER_ACCOUNT_ID,
             stateNum: CONST.REPORT.STATE_NUM.OPEN,
             statusNum: CONST.REPORT.STATUS_NUM.OPEN,
-            isWaitingOnBankAccount: false,
         };
 
         const policy = createRandomPolicy(0);
@@ -398,6 +398,7 @@ describe('getReportPreviewAction', () => {
                 policy,
                 transactions: [transaction],
                 bankAccountList: {},
+                isWaitingOnBankAccount: false,
                 reportMetadata: undefined,
                 ownerLogin: CURRENT_USER_EMAIL,
                 rules: undefined,
@@ -415,7 +416,6 @@ describe('getReportPreviewAction', () => {
             managerID: MANAGER_ACCOUNT_ID,
             stateNum: CONST.REPORT.STATE_NUM.OPEN,
             statusNum: CONST.REPORT.STATUS_NUM.OPEN,
-            isWaitingOnBankAccount: false,
         };
 
         const policy = createRandomPolicy(0);
@@ -445,6 +445,7 @@ describe('getReportPreviewAction', () => {
                 policy,
                 transactions: [transaction],
                 bankAccountList: {},
+                isWaitingOnBankAccount: false,
                 reportMetadata: undefined,
                 ownerLogin: CURRENT_USER_EMAIL,
                 rules: undefined,
@@ -462,7 +463,6 @@ describe('getReportPreviewAction', () => {
             managerID: 2,
             stateNum: CONST.REPORT.STATE_NUM.OPEN,
             statusNum: CONST.REPORT.STATUS_NUM.OPEN,
-            isWaitingOnBankAccount: false,
         };
 
         const policy = createRandomPolicy(0);
@@ -493,6 +493,7 @@ describe('getReportPreviewAction', () => {
                 policy,
                 transactions: [transaction],
                 bankAccountList: {},
+                isWaitingOnBankAccount: false,
                 reportMetadata: undefined,
                 ownerLogin: CURRENT_USER_EMAIL,
                 rules: undefined,
@@ -507,7 +508,6 @@ describe('getReportPreviewAction', () => {
             ownerAccountID: CURRENT_USER_ACCOUNT_ID,
             stateNum: CONST.REPORT.STATE_NUM.OPEN, // Report is OPEN
             statusNum: CONST.REPORT.STATUS_NUM.OPEN,
-            isWaitingOnBankAccount: false,
         };
 
         const policy = createRandomPolicy(0);
@@ -539,6 +539,7 @@ describe('getReportPreviewAction', () => {
                 policy,
                 transactions: [transaction],
                 bankAccountList: {},
+                isWaitingOnBankAccount: false,
                 reportMetadata: undefined,
                 ownerLogin: CURRENT_USER_EMAIL,
                 rules: undefined,
@@ -553,7 +554,6 @@ describe('getReportPreviewAction', () => {
             ownerAccountID: CURRENT_USER_ACCOUNT_ID,
             stateNum: CONST.REPORT.STATE_NUM.OPEN,
             statusNum: CONST.REPORT.STATUS_NUM.OPEN,
-            isWaitingOnBankAccount: false,
         };
 
         const policy = createRandomPolicy(0);
@@ -585,6 +585,7 @@ describe('getReportPreviewAction', () => {
                 policy,
                 transactions: [transaction],
                 bankAccountList: {},
+                isWaitingOnBankAccount: false,
                 reportMetadata: undefined,
                 ownerLogin: CURRENT_USER_EMAIL,
                 rules: undefined,
@@ -607,7 +608,6 @@ describe('getReportPreviewAction', () => {
             managerID: OWNER_ACCOUNT_ID,
             stateNum: CONST.REPORT.STATE_NUM.OPEN,
             statusNum: CONST.REPORT.STATUS_NUM.OPEN,
-            isWaitingOnBankAccount: false,
             policyID: '0',
             currency: 'USD',
         };
@@ -650,6 +650,7 @@ describe('getReportPreviewAction', () => {
                 policy,
                 transactions: [transaction],
                 bankAccountList: {},
+                isWaitingOnBankAccount: false,
                 reportMetadata: undefined,
                 ownerLogin: SUBMITTER_EMAIL,
                 rules: undefined,
@@ -665,7 +666,6 @@ describe('getReportPreviewAction', () => {
             ownerAccountID: CURRENT_USER_ACCOUNT_ID,
             stateNum: CONST.REPORT.STATE_NUM.OPEN,
             statusNum: CONST.REPORT.STATUS_NUM.OPEN,
-            isWaitingOnBankAccount: false,
         };
 
         const policy = createRandomPolicy(0);
@@ -705,6 +705,7 @@ describe('getReportPreviewAction', () => {
                 policy,
                 transactions: [transaction],
                 bankAccountList: {},
+                isWaitingOnBankAccount: false,
                 invoiceReceiverPolicy: undefined,
                 isPaidAnimationRunning: undefined,
                 isApprovedAnimationRunning: undefined,
@@ -726,7 +727,6 @@ describe('getReportPreviewAction', () => {
             ownerAccountID: CURRENT_USER_ACCOUNT_ID,
             stateNum: CONST.REPORT.STATE_NUM.OPEN,
             statusNum: CONST.REPORT.STATUS_NUM.OPEN,
-            isWaitingOnBankAccount: false,
         };
 
         const policy = createRandomPolicy(0);
@@ -758,6 +758,7 @@ describe('getReportPreviewAction', () => {
                 policy,
                 transactions: [transaction],
                 bankAccountList: {},
+                isWaitingOnBankAccount: false,
                 reportMetadata: undefined,
                 ownerLogin: CURRENT_USER_EMAIL,
                 rules: undefined,
@@ -862,6 +863,7 @@ describe('getReportPreviewAction', () => {
                         : [],
                 },
                 bankAccountList: {},
+                isWaitingOnBankAccount: false,
                 reportMetadata: undefined,
                 ownerLogin: 'submitter@example.com',
                 rules: undefined,
@@ -878,7 +880,6 @@ describe('getReportPreviewAction', () => {
                 stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
                 statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
                 managerID: CURRENT_USER_ACCOUNT_ID,
-                isWaitingOnBankAccount: false,
             };
 
             const policy = createRandomPolicy(0);
@@ -906,6 +907,7 @@ describe('getReportPreviewAction', () => {
                     policy,
                     transactions: [transaction],
                     bankAccountList: {},
+                    isWaitingOnBankAccount: false,
                     reportMetadata: undefined,
                     ownerLogin: CURRENT_USER_EMAIL,
                     rules: undefined,
@@ -921,7 +923,6 @@ describe('getReportPreviewAction', () => {
                 stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
                 statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
                 managerID: CURRENT_USER_ACCOUNT_ID,
-                isWaitingOnBankAccount: false,
             };
 
             const policy = createRandomPolicy(0);
@@ -947,6 +948,7 @@ describe('getReportPreviewAction', () => {
                     policy,
                     transactions: [transaction],
                     bankAccountList: {},
+                    isWaitingOnBankAccount: false,
                     reportMetadata: undefined,
                     ownerLogin: CURRENT_USER_EMAIL,
                     rules: undefined,
@@ -962,7 +964,6 @@ describe('getReportPreviewAction', () => {
                 stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
                 statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
                 managerID: CURRENT_USER_ACCOUNT_ID,
-                isWaitingOnBankAccount: false,
             };
 
             const policy = createRandomPolicy(0);
@@ -989,6 +990,7 @@ describe('getReportPreviewAction', () => {
                     policy,
                     transactions: [transaction],
                     bankAccountList: {},
+                    isWaitingOnBankAccount: false,
                     reportMetadata: undefined,
                     ownerLogin: CURRENT_USER_EMAIL,
                     rules: undefined,
@@ -1005,7 +1007,6 @@ describe('getReportPreviewAction', () => {
                 stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
                 statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
                 managerID: CURRENT_USER_ACCOUNT_ID,
-                isWaitingOnBankAccount: false,
             };
 
             const policy = createRandomPolicy(0);
@@ -1035,6 +1036,7 @@ describe('getReportPreviewAction', () => {
                     policy,
                     transactions: [transaction],
                     bankAccountList: {},
+                    isWaitingOnBankAccount: false,
                     reportMetadata: undefined,
                     ownerLogin: CURRENT_USER_EMAIL,
                     rules: undefined,
@@ -1050,7 +1052,6 @@ describe('getReportPreviewAction', () => {
                 stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
                 statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
                 managerID: CURRENT_USER_ACCOUNT_ID,
-                isWaitingOnBankAccount: false,
             };
 
             const policy = createRandomPolicy(0, CONST.POLICY.TYPE.SUBMIT);
@@ -1074,6 +1075,7 @@ describe('getReportPreviewAction', () => {
                     policy,
                     transactions: [transaction],
                     bankAccountList: {},
+                    isWaitingOnBankAccount: false,
                     reportMetadata: undefined,
                     ownerLogin: CURRENT_USER_EMAIL,
                     rules: undefined,
@@ -1090,7 +1092,6 @@ describe('getReportPreviewAction', () => {
                 stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
                 statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
                 managerID: approverAccountID,
-                isWaitingOnBankAccount: false,
             };
 
             const policy = createRandomPolicy(0, CONST.POLICY.TYPE.SUBMIT);
@@ -1114,6 +1115,7 @@ describe('getReportPreviewAction', () => {
                     policy,
                     transactions: [transaction],
                     bankAccountList: {},
+                    isWaitingOnBankAccount: false,
                     reportMetadata: undefined,
                     ownerLogin: CURRENT_USER_EMAIL,
                     rules: undefined,
@@ -1130,7 +1132,6 @@ describe('getReportPreviewAction', () => {
             stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
             statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
             managerID: CURRENT_USER_ACCOUNT_ID,
-            isWaitingOnBankAccount: false,
         };
 
         const policy = createRandomPolicy(0);
@@ -1158,6 +1159,7 @@ describe('getReportPreviewAction', () => {
                 policy,
                 transactions: [transaction],
                 bankAccountList: {},
+                isWaitingOnBankAccount: false,
                 reportMetadata: undefined,
                 ownerLogin: CURRENT_USER_EMAIL,
                 rules: undefined,
@@ -1172,7 +1174,6 @@ describe('getReportPreviewAction', () => {
             ownerAccountID: CURRENT_USER_ACCOUNT_ID,
             statusNum: CONST.REPORT.STATUS_NUM.CLOSED,
             total: -100,
-            isWaitingOnBankAccount: false,
         };
 
         const policy = createRandomPolicy(0);
@@ -1196,6 +1197,7 @@ describe('getReportPreviewAction', () => {
                 policy,
                 transactions: [transaction],
                 bankAccountList: {},
+                isWaitingOnBankAccount: false,
                 reportMetadata: undefined,
                 ownerLogin: CURRENT_USER_EMAIL,
                 rules: undefined,
@@ -1212,7 +1214,6 @@ describe('getReportPreviewAction', () => {
             statusNum: CONST.REPORT.STATUS_NUM.CLOSED,
             stateNum: CONST.REPORT.STATE_NUM.APPROVED,
             total: -100,
-            isWaitingOnBankAccount: false,
         };
 
         const policy = createRandomPolicy(0);
@@ -1245,6 +1246,7 @@ describe('getReportPreviewAction', () => {
                 policy,
                 transactions: [transaction],
                 bankAccountList: {},
+                isWaitingOnBankAccount: false,
                 reportMetadata: undefined,
                 ownerLogin: CURRENT_USER_EMAIL,
                 rules: undefined,
@@ -1281,7 +1283,6 @@ describe('getReportPreviewAction', () => {
             statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
             stateNum: CONST.REPORT.STATE_NUM.APPROVED,
             total: -100,
-            isWaitingOnBankAccount: false,
         };
 
         await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
@@ -1315,11 +1316,35 @@ describe('getReportPreviewAction', () => {
                 policy,
                 transactions: [transaction],
                 bankAccountList: {},
+                isWaitingOnBankAccount: false,
                 reportMetadata: undefined,
                 ownerLogin: CURRENT_USER_EMAIL,
                 rules: undefined,
             }),
         ).toBe(CONST.REPORT.REPORT_PREVIEW_ACTIONS.PAY);
+    });
+
+    it('canPay should not return PAY when the payment is waiting on the employee bank account', async () => {
+        // Given an approved expense preview that an admin could otherwise pay
+        const {policy, report, transaction} = await setUpNonPayerAdminScenario(CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES);
+
+        // When the preview action is computed while the payment waits on the employee's bank account
+        const action = getReportPreviewAction({
+            isReportArchived: false,
+            currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+            currentUserLogin: CURRENT_USER_EMAIL,
+            report,
+            policy,
+            transactions: [transaction],
+            bankAccountList: {},
+            isWaitingOnBankAccount: true,
+            reportMetadata: undefined,
+            ownerLogin: CURRENT_USER_EMAIL,
+            rules: undefined,
+        });
+
+        // Then Pay is not offered because the payment has already started
+        expect(action).not.toBe(CONST.REPORT.REPORT_PREVIEW_ACTIONS.PAY);
     });
 
     it('canPay should not return PAY for non-payer admin when reimbursementChoice is not configured', async () => {
@@ -1339,6 +1364,7 @@ describe('getReportPreviewAction', () => {
                 policy,
                 transactions: [transaction],
                 bankAccountList: {},
+                isWaitingOnBankAccount: false,
                 reportMetadata: undefined,
                 ownerLogin: CURRENT_USER_EMAIL,
                 rules: undefined,
@@ -1356,7 +1382,6 @@ describe('getReportPreviewAction', () => {
             stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
             statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
             total: -100,
-            isWaitingOnBankAccount: false,
         };
 
         const policy = createRandomPolicy(0, CONST.POLICY.TYPE.PERSONAL);
@@ -1390,6 +1415,7 @@ describe('getReportPreviewAction', () => {
                     policy,
                     transactions: [transaction],
                     bankAccountList: {},
+                    isWaitingOnBankAccount: false,
                     reportMetadata: undefined,
                     ownerLogin: CURRENT_USER_EMAIL,
                     rules: undefined,
@@ -1409,7 +1435,6 @@ describe('getReportPreviewAction', () => {
             statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
             stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
             total: 0,
-            isWaitingOnBankAccount: false,
         };
 
         const policy = createRandomPolicy(0);
@@ -1436,6 +1461,7 @@ describe('getReportPreviewAction', () => {
                 policy,
                 transactions: [transaction],
                 bankAccountList: {},
+                isWaitingOnBankAccount: false,
                 reportMetadata: undefined,
                 ownerLogin: CURRENT_USER_EMAIL,
                 rules: undefined,
@@ -1452,7 +1478,6 @@ describe('getReportPreviewAction', () => {
             stateNum: CONST.REPORT.STATE_NUM.APPROVED,
             total: -100,
             nonReimbursableTotal: -100,
-            isWaitingOnBankAccount: false,
         };
 
         const policy = createRandomPolicy(0);
@@ -1478,6 +1503,7 @@ describe('getReportPreviewAction', () => {
                 policy,
                 transactions: [transaction],
                 bankAccountList: {},
+                isWaitingOnBankAccount: false,
                 reportMetadata: undefined,
                 ownerLogin: CURRENT_USER_EMAIL,
                 rules: undefined,
@@ -1495,7 +1521,6 @@ describe('getReportPreviewAction', () => {
             stateNum: CONST.REPORT.STATE_NUM.APPROVED,
             total: 0,
             nonReimbursableTotal: 0,
-            isWaitingOnBankAccount: false,
         };
 
         const policy = createRandomPolicy(0);
@@ -1526,6 +1551,7 @@ describe('getReportPreviewAction', () => {
                 policy,
                 transactions: [transaction],
                 bankAccountList: {},
+                isWaitingOnBankAccount: false,
                 reportMetadata: undefined,
                 ownerLogin: CURRENT_USER_EMAIL,
                 rules: undefined,
@@ -1542,7 +1568,6 @@ describe('getReportPreviewAction', () => {
             stateNum: CONST.REPORT.STATE_NUM.APPROVED,
             total: -3000,
             nonReimbursableTotal: -3000,
-            isWaitingOnBankAccount: false,
         };
 
         const policy = createRandomPolicy(0);
@@ -1570,6 +1595,7 @@ describe('getReportPreviewAction', () => {
                 policy,
                 transactions: [transaction],
                 bankAccountList: {},
+                isWaitingOnBankAccount: false,
                 reportMetadata: undefined,
                 ownerLogin: CURRENT_USER_EMAIL,
                 rules: undefined,
@@ -1584,7 +1610,6 @@ describe('getReportPreviewAction', () => {
             ownerAccountID: CURRENT_USER_ACCOUNT_ID,
             statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
             stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
-            isWaitingOnBankAccount: false,
             total: 7,
         };
 
@@ -1613,6 +1638,7 @@ describe('getReportPreviewAction', () => {
                 transactions: [transaction],
                 invoiceReceiverPolicy,
                 bankAccountList: {},
+                isWaitingOnBankAccount: false,
                 reportMetadata: undefined,
                 ownerLogin: CURRENT_USER_EMAIL,
                 rules: undefined,
@@ -1628,7 +1654,6 @@ describe('getReportPreviewAction', () => {
             ownerAccountID: CURRENT_USER_ACCOUNT_ID,
             statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
             stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
-            isWaitingOnBankAccount: false,
             isHiddenForBillReceiver: true,
             total: 7,
         };
@@ -1653,6 +1678,7 @@ describe('getReportPreviewAction', () => {
             transactions: [transaction],
             invoiceReceiverPolicy,
             bankAccountList: {},
+            isWaitingOnBankAccount: false,
             reportMetadata: undefined,
             ownerLogin: CURRENT_USER_EMAIL,
             rules: undefined,
@@ -1681,7 +1707,6 @@ describe('getReportPreviewAction', () => {
             ownerAccountID: CURRENT_USER_ACCOUNT_ID + 1, // Different from current user
             statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
             stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
-            isWaitingOnBankAccount: false,
             total: 0,
             policyID: '1',
         };
@@ -1713,6 +1738,7 @@ describe('getReportPreviewAction', () => {
                 policy,
                 transactions: [transaction],
                 bankAccountList: {},
+                isWaitingOnBankAccount: false,
                 invoiceReceiverPolicy,
                 reportMetadata: undefined,
                 ownerLogin: CURRENT_USER_EMAIL,
@@ -1728,7 +1754,6 @@ describe('getReportPreviewAction', () => {
             ownerAccountID: CURRENT_USER_ACCOUNT_ID,
             statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
             stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
-            isWaitingOnBankAccount: false,
             total: 7,
         };
 
@@ -1760,6 +1785,7 @@ describe('getReportPreviewAction', () => {
                 policy,
                 transactions: [transaction],
                 bankAccountList: {},
+                isWaitingOnBankAccount: false,
                 invoiceReceiverPolicy,
                 reportMetadata: undefined,
                 ownerLogin: CURRENT_USER_EMAIL,
@@ -1802,6 +1828,7 @@ describe('getReportPreviewAction', () => {
                 policy,
                 transactions: [transaction],
                 bankAccountList: {},
+                isWaitingOnBankAccount: false,
                 invoiceReceiverPolicy: undefined,
                 reportMetadata: undefined,
                 ownerLogin: CURRENT_USER_EMAIL,
@@ -1816,7 +1843,6 @@ describe('getReportPreviewAction', () => {
             type: CONST.REPORT.TYPE.EXPENSE,
             ownerAccountID: CURRENT_USER_ACCOUNT_ID,
             statusNum: CONST.REPORT.STATUS_NUM.CLOSED,
-            isWaitingOnBankAccount: false,
         };
 
         const policy = createRandomPolicy(0);
@@ -1839,6 +1865,7 @@ describe('getReportPreviewAction', () => {
                 policy,
                 transactions: [transaction],
                 bankAccountList: {},
+                isWaitingOnBankAccount: false,
                 reportMetadata: undefined,
                 ownerLogin: CURRENT_USER_EMAIL,
                 rules: undefined,
@@ -1852,7 +1879,6 @@ describe('getReportPreviewAction', () => {
             type: CONST.REPORT.TYPE.EXPENSE,
             ownerAccountID: CURRENT_USER_ACCOUNT_ID,
             statusNum: CONST.REPORT.STATUS_NUM.CLOSED,
-            isWaitingOnBankAccount: false,
         };
 
         const policy = createRandomPolicy(0);
@@ -1879,6 +1905,7 @@ describe('getReportPreviewAction', () => {
                 policy,
                 transactions: [transaction],
                 bankAccountList: {},
+                isWaitingOnBankAccount: false,
                 reportMetadata: undefined,
                 isExportInProgress: true,
                 ownerLogin: CURRENT_USER_EMAIL,
@@ -1896,7 +1923,6 @@ describe('getReportPreviewAction', () => {
                 ownerAccountID: CURRENT_USER_ACCOUNT_ID,
                 stateNum: CONST.REPORT.STATE_NUM.OPEN,
                 statusNum: CONST.REPORT.STATUS_NUM.OPEN,
-                isWaitingOnBankAccount: false,
             };
 
             const policy = createRandomPolicy(0);
@@ -1918,6 +1944,7 @@ describe('getReportPreviewAction', () => {
                 policy,
                 transactions: [transaction],
                 bankAccountList: {},
+                isWaitingOnBankAccount: false,
                 invoiceReceiverPolicy: undefined,
                 isPaidAnimationRunning: false,
                 isApprovedAnimationRunning: false,
@@ -1940,7 +1967,6 @@ describe('getReportPreviewAction', () => {
                 ownerAccountID: CURRENT_USER_ACCOUNT_ID,
                 stateNum: CONST.REPORT.STATE_NUM.OPEN,
                 statusNum: CONST.REPORT.STATUS_NUM.OPEN,
-                isWaitingOnBankAccount: false,
             };
 
             const policy = createRandomPolicy(0);
@@ -1966,6 +1992,7 @@ describe('getReportPreviewAction', () => {
                 policy,
                 transactions: [transaction],
                 bankAccountList: {},
+                isWaitingOnBankAccount: false,
                 invoiceReceiverPolicy: undefined,
                 isPaidAnimationRunning: false,
                 isApprovedAnimationRunning: false,
@@ -1988,7 +2015,6 @@ describe('getReportPreviewAction', () => {
                 ownerAccountID: CURRENT_USER_ACCOUNT_ID,
                 stateNum: CONST.REPORT.STATE_NUM.OPEN,
                 statusNum: CONST.REPORT.STATUS_NUM.OPEN,
-                isWaitingOnBankAccount: false,
             };
 
             const policy = createRandomPolicy(0);
@@ -2014,6 +2040,7 @@ describe('getReportPreviewAction', () => {
                 policy,
                 transactions: [transaction],
                 bankAccountList: {},
+                isWaitingOnBankAccount: false,
                 invoiceReceiverPolicy: undefined,
                 isPaidAnimationRunning: false,
                 isApprovedAnimationRunning: false,
@@ -2039,7 +2066,6 @@ describe('getReportPreviewAction', () => {
                 stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
                 statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
                 managerID: CURRENT_USER_ACCOUNT_ID,
-                isWaitingOnBankAccount: false,
             };
 
             const policy = createRandomPolicy(0);
@@ -2067,6 +2093,7 @@ describe('getReportPreviewAction', () => {
                 policy,
                 transactions: [transaction],
                 bankAccountList: {},
+                isWaitingOnBankAccount: false,
                 reportMetadata: {
                     pendingExpenseAction: CONST.EXPENSE_PENDING_ACTION.APPROVE,
                 },
@@ -2087,7 +2114,6 @@ describe('getReportPreviewAction', () => {
                 stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
                 statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
                 managerID: CURRENT_USER_ACCOUNT_ID,
-                isWaitingOnBankAccount: false,
             };
 
             const policy = createRandomPolicy(0);
@@ -2115,6 +2141,7 @@ describe('getReportPreviewAction', () => {
                 policy,
                 transactions: [transaction],
                 bankAccountList: {},
+                isWaitingOnBankAccount: false,
                 reportMetadata: undefined,
                 ownerLogin: CURRENT_USER_EMAIL,
                 rules: undefined,
@@ -2134,7 +2161,6 @@ describe('getReportPreviewAction', () => {
             ownerAccountID: CURRENT_USER_ACCOUNT_ID,
             stateNum: CONST.REPORT.STATE_NUM.APPROVED,
             statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
-            isWaitingOnBankAccount: false,
         };
 
         const policy = createRandomPolicy(0);
@@ -2163,6 +2189,7 @@ describe('getReportPreviewAction', () => {
                 policy,
                 transactions: [transaction],
                 bankAccountList: {},
+                isWaitingOnBankAccount: false,
                 reportMetadata: undefined,
                 ownerLogin: CURRENT_USER_EMAIL,
                 rules: undefined,

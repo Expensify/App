@@ -440,7 +440,10 @@ function isApproveAction(
     return userControlsReport && shouldShowBrokenConnectionViolation;
 }
 
-function isUnapproveAction(currentUserLogin: string, currentUserAccountID: number, report: Report, policy?: Policy): boolean {
+/**
+ * @param isPaymentWaitingOnBankAccount - whether the report was paid and the payment waits for the payee to add a bank account
+ */
+function isUnapproveAction(currentUserLogin: string, currentUserAccountID: number, report: Report, isPaymentWaitingOnBankAccount: boolean, policy?: Policy): boolean {
     if (isArchivedOrPendingDeletePolicy(policy)) {
         return false;
     }
@@ -448,7 +451,7 @@ function isUnapproveAction(currentUserLogin: string, currentUserAccountID: numbe
     const isReportApprover = isPolicyApprover(policy, currentUserLogin);
     const isReportApproved = isReportApprovedUtils({report});
     const isReportSettled = isSettled(report);
-    const isPaymentProcessing = report.isWaitingOnBankAccount && report.statusNum === CONST.REPORT.STATUS_NUM.APPROVED;
+    const isPaymentProcessing = isPaymentWaitingOnBankAccount && report.statusNum === CONST.REPORT.STATUS_NUM.APPROVED;
     const isAdmin = policy?.role === CONST.POLICY.ROLE.ADMIN;
     const isManager = report.managerID === currentUserAccountID;
 
@@ -563,6 +566,7 @@ function isCancelPaymentAction(
     reportTransactions: Transaction[],
     bankAccountList: OnyxEntry<BankAccountList>,
     policy?: Policy,
+    isPaymentWaitingOnBankAccount = false,
 ): boolean {
     const isExpenseOrBillReport = isExpenseOrBillReportUtils(report);
     const isIOUReport = isIOUReportUtils(report);
@@ -576,7 +580,7 @@ function isCancelPaymentAction(
     }
 
     // Auth clears the optimistic Pay action when it queues a bill payment, so use its cancellation flag directly.
-    if (isBillReport(report) && report.isWaitingOnBankAccount) {
+    if (isBillReport(report) && isPaymentWaitingOnBankAccount) {
         return !!report.canCancelReimbursement;
     }
 
@@ -591,7 +595,7 @@ function isCancelPaymentAction(
     // wallet is held until they onboard. The sender (payer) can cancel it while it is waiting, which returns the
     // held funds.
     if (isIOUReport) {
-        if (!isPayer || !report.isWaitingOnBankAccount) {
+        if (!isPayer || !isPaymentWaitingOnBankAccount) {
             return false;
         }
 
@@ -633,12 +637,19 @@ function isCancelPaymentAction(
     return !!report.canCancelReimbursement;
 }
 
-function isReceivedPaymentAction(report: Report, currentAccountID: number, reportTransactions: Transaction[] = [], reportActions: ReportAction[] = [], policy?: Policy): boolean {
+function isReceivedPaymentAction(
+    report: Report,
+    currentAccountID: number,
+    reportTransactions: Transaction[] = [],
+    reportActions: ReportAction[] = [],
+    policy?: Policy,
+    isPaymentWaitingOnBankAccount = false,
+): boolean {
     if (!isExpenseReportUtils(report) || !isCurrentUserSubmitter(report, currentAccountID)) {
         return false;
     }
 
-    if (report.isWaitingOnBankAccount || hasHeldExpensesFromTransactions(reportTransactions)) {
+    if (isPaymentWaitingOnBankAccount || hasHeldExpensesFromTransactions(reportTransactions)) {
         return false;
     }
 
@@ -1203,6 +1214,7 @@ function getSecondaryReportActions({
     cardList,
     areStrictPolicyRulesEnabled = true,
     isSingleExpenseTableViewEnabled = false,
+    isWaitingOnBankAccount,
 }: {
     currentUserLogin: string;
     currentUserAccountID: number;
@@ -1230,6 +1242,9 @@ function getSecondaryReportActions({
     cardList: OnyxEntry<CardList>;
     areStrictPolicyRulesEnabled?: boolean;
     isSingleExpenseTableViewEnabled?: boolean;
+
+    /** Whether the report was paid and the payment waits for the payee to add a bank account. `moveExpenseReportNameValuePairs` only keeps the archived state, so it can't tell. */
+    isWaitingOnBankAccount: boolean;
 }): Array<ValueOf<typeof CONST.REPORT.SECONDARY_ACTIONS>> {
     const options: Array<ValueOf<typeof CONST.REPORT.SECONDARY_ACTIONS>> = [];
     const reportNameValuePairs = moveExpenseReportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${report.reportID}`];
@@ -1255,6 +1270,7 @@ function getSecondaryReportActions({
             reportActions,
             isSecondaryAction: true,
             canNonPayerAdminPay: true,
+            isWaitingOnBankAccount,
         })
     ) {
         options.push(CONST.REPORT.SECONDARY_ACTIONS.PAY);
@@ -1280,6 +1296,7 @@ function getSecondaryReportActions({
         ownerLogin: submitterLogin,
         rules: policyApprovalRules,
         isOffline,
+        isWaitingOnBankAccount,
     });
 
     if (
@@ -1304,15 +1321,15 @@ function getSecondaryReportActions({
         options.push(CONST.REPORT.SECONDARY_ACTIONS.APPROVE);
     }
 
-    if (isReceivedPaymentAction(report, currentUserAccountID, reportTransactions, reportActions, policy)) {
+    if (isReceivedPaymentAction(report, currentUserAccountID, reportTransactions, reportActions, policy, isWaitingOnBankAccount)) {
         options.push(CONST.REPORT.SECONDARY_ACTIONS.RECEIVED_PAYMENT);
     }
 
-    if (isUnapproveAction(currentUserLogin, currentUserAccountID, report, policy)) {
+    if (isUnapproveAction(currentUserLogin, currentUserAccountID, report, isWaitingOnBankAccount, policy)) {
         options.push(CONST.REPORT.SECONDARY_ACTIONS.UNAPPROVE);
     }
 
-    if (isCancelPaymentAction(currentUserAccountID, currentUserLogin, report, reportTransactions, bankAccountList, policy)) {
+    if (isCancelPaymentAction(currentUserAccountID, currentUserLogin, report, reportTransactions, bankAccountList, policy, isWaitingOnBankAccount)) {
         options.push(CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT);
     }
 

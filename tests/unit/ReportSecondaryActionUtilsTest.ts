@@ -151,6 +151,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: EMPLOYEE_EMAIL,
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions,
             originalTransaction: undefined,
@@ -210,6 +211,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: EMPLOYEE_EMAIL,
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [],
             originalTransaction: undefined,
@@ -254,6 +256,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: EMPLOYEE_EMAIL,
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [],
             originalTransaction: undefined,
@@ -289,6 +292,7 @@ describe('getSecondaryAction', () => {
                 submitterLogin: '',
                 managerLogin: undefined,
                 report,
+                isWaitingOnBankAccount: false,
                 chatReport,
                 reportTransactions: [],
                 originalTransaction: createMock<Transaction>({}),
@@ -320,6 +324,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [],
             originalTransaction: createMock<Transaction>({}),
@@ -349,6 +354,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [transactionWithoutReceipt, transactionWithReceipt],
             originalTransaction: createMock<Transaction>({}),
@@ -373,6 +379,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [createMock<Transaction>({})],
             originalTransaction: createMock<Transaction>({}),
@@ -397,6 +404,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [],
             originalTransaction: createMock<Transaction>({}),
@@ -422,7 +430,6 @@ describe('getSecondaryAction', () => {
             statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
             total: -10000,
             hasExportError: true,
-            isWaitingOnBankAccount: false,
         });
         const policy = createMock<Policy>({
             id: POLICY_ID,
@@ -450,6 +457,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: EMPLOYEE_EMAIL,
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [transaction],
             originalTransaction: createMock<Transaction>({}),
@@ -475,7 +483,6 @@ describe('getSecondaryAction', () => {
             stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
             statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
             total: -10000,
-            isWaitingOnBankAccount: false,
         });
         const policy = createMock<Policy>({
             id: POLICY_ID,
@@ -498,6 +505,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: EMPLOYEE_EMAIL,
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [transaction],
             originalTransaction: createMock<Transaction>({}),
@@ -531,7 +539,6 @@ describe('getSecondaryAction', () => {
             stateNum: CONST.REPORT.STATE_NUM.APPROVED,
             statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED,
             total: -10000,
-            isWaitingOnBankAccount: false,
         });
         const policy = createMock<Policy>({
             id: POLICY_ID,
@@ -561,6 +568,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: EMPLOYEE_EMAIL,
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [transaction],
             originalTransaction: createMock<Transaction>({}),
@@ -592,7 +600,6 @@ describe('getSecondaryAction', () => {
             stateNum: CONST.REPORT.STATE_NUM.APPROVED,
             statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED,
             total: -10000,
-            isWaitingOnBankAccount: false,
         });
         const policy = createMock<Policy>({
             id: POLICY_ID,
@@ -624,6 +631,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: EMPLOYEE_EMAIL,
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [transaction],
             originalTransaction: createMock<Transaction>({}),
@@ -654,7 +662,6 @@ describe('getSecondaryAction', () => {
             stateNum: CONST.REPORT.STATE_NUM.APPROVED,
             statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED,
             total: -10000,
-            isWaitingOnBankAccount: false,
         });
         const policy = createMock<Policy>({
             id: POLICY_ID,
@@ -680,6 +687,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: EMPLOYEE_EMAIL,
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [createMock<Transaction>({reportID: REPORT_ID, amount: 10000})],
             originalTransaction: createMock<Transaction>({}),
@@ -712,7 +720,6 @@ describe('getSecondaryAction', () => {
             stateNum: CONST.REPORT.STATE_NUM.APPROVED,
             statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED,
             total: -10000,
-            isWaitingOnBankAccount: false,
         });
         const policy = createMock<Policy>({
             id: POLICY_ID,
@@ -737,6 +744,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: EMPLOYEE_EMAIL,
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [createMock<Transaction>({reportID: REPORT_ID, amount: 10000})],
             originalTransaction: createMock<Transaction>({}),
@@ -783,7 +791,6 @@ describe('getSecondaryAction', () => {
             stateNum: CONST.REPORT.STATE_NUM.APPROVED,
             statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED,
             total: -10000,
-            isWaitingOnBankAccount: false,
             // Auth reports whether this viewer can cancel the bank reimbursement.
             canCancelReimbursement: true,
         });
@@ -814,6 +821,7 @@ describe('getSecondaryAction', () => {
                 submitterLogin: EMPLOYEE_EMAIL,
                 managerLogin: undefined,
                 report: viewerReport,
+                isWaitingOnBankAccount: false,
                 chatReport,
                 reportTransactions: [transaction],
                 originalTransaction: createMock<Transaction>({}),
@@ -935,6 +943,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [],
             originalTransaction: createMock<Transaction>({}),
@@ -965,6 +974,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [],
             originalTransaction: createMock<Transaction>({}),
@@ -1001,6 +1011,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: EMPLOYEE_EMAIL,
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [],
             originalTransaction: createMock<Transaction>({}),
@@ -1031,6 +1042,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: EMPLOYEE_EMAIL,
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [],
             originalTransaction: createMock<Transaction>({}),
@@ -1061,6 +1073,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [],
             originalTransaction: createMock<Transaction>({}),
@@ -1104,6 +1117,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [transaction],
             originalTransaction: createMock<Transaction>({}),
@@ -1142,6 +1156,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [],
             originalTransaction: createMock<Transaction>({}),
@@ -1187,6 +1202,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: EMPLOYEE_EMAIL,
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [],
             originalTransaction: createMock<Transaction>({}),
@@ -1235,6 +1251,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: EMPLOYEE_EMAIL,
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [],
             originalTransaction: createMock<Transaction>({}),
@@ -1310,6 +1327,7 @@ describe('getSecondaryAction', () => {
                 submitterLogin: ownerLogin,
                 managerLogin: undefined,
                 report,
+                isWaitingOnBankAccount: false,
                 chatReport,
                 reportTransactions: [],
                 originalTransaction: createMock<Transaction>({}),
@@ -1353,6 +1371,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [],
             originalTransaction: createMock<Transaction>({}),
@@ -1395,6 +1414,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [],
             originalTransaction: createMock<Transaction>({}),
@@ -1435,6 +1455,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [],
             originalTransaction: createMock<Transaction>({}),
@@ -1478,6 +1499,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [transaction],
             originalTransaction: createMock<Transaction>({}),
@@ -1525,6 +1547,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [heldTransaction, unheldTransaction],
             originalTransaction: createMock<Transaction>({}),
@@ -1572,6 +1595,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: SUBMITTER_EMAIL,
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [],
             originalTransaction: createMock<Transaction>({}),
@@ -1617,6 +1641,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: SUBMITTER_EMAIL,
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [],
             originalTransaction: createMock<Transaction>({}),
@@ -1672,6 +1697,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: SUBMITTER_EMAIL,
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [createMock<Transaction>({reportID: REPORT_ID, category: 'Travel'})],
             originalTransaction: createMock<Transaction>({}),
@@ -1716,6 +1742,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [pendingCardTransaction],
             originalTransaction: createMock<Transaction>({}),
@@ -1757,6 +1784,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [],
             originalTransaction: createMock<Transaction>({}),
@@ -1798,6 +1826,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [],
             originalTransaction: createMock<Transaction>({}),
@@ -1835,6 +1864,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [],
             originalTransaction: createMock<Transaction>({}),
@@ -1880,6 +1910,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [transaction],
             originalTransaction: createMock<Transaction>({}),
@@ -1932,6 +1963,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [transaction1, transaction2],
             originalTransaction: createMock<Transaction>({}),
@@ -1968,6 +2000,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [],
             originalTransaction: createMock<Transaction>({}),
@@ -2020,6 +2053,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [transaction],
             originalTransaction: createMock<Transaction>({}),
@@ -2059,6 +2093,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [],
             originalTransaction: createMock<Transaction>({}),
@@ -2103,6 +2138,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [transaction],
             originalTransaction: createMock<Transaction>({}),
@@ -2153,6 +2189,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [transaction],
             originalTransaction: createMock<Transaction>({}),
@@ -2198,6 +2235,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [transaction],
             originalTransaction: createMock<Transaction>({}),
@@ -2242,6 +2280,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [transaction],
             originalTransaction: createMock<Transaction>({}),
@@ -2299,6 +2338,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions,
             originalTransaction: createMock<Transaction>({}),
@@ -2344,6 +2384,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [transaction],
             originalTransaction: createMock<Transaction>({}),
@@ -2391,6 +2432,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [transaction],
             originalTransaction: createMock<Transaction>({}),
@@ -2440,6 +2482,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [transaction],
             originalTransaction: createMock<Transaction>({}),
@@ -2489,6 +2532,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: EMPLOYEE_EMAIL,
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [transaction],
             originalTransaction: createRandomTransaction(0),
@@ -2539,6 +2583,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: EMPLOYEE_EMAIL,
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [transaction],
             originalTransaction: createRandomTransaction(1),
@@ -2586,6 +2631,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [transaction],
             originalTransaction: createMock<Transaction>({}),
@@ -2631,6 +2677,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [transaction],
             originalTransaction: createMock<Transaction>({}),
@@ -2673,6 +2720,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [transaction],
             originalTransaction: createMock<Transaction>({}),
@@ -2715,6 +2763,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [transaction],
             originalTransaction: createMock<Transaction>({}),
@@ -2754,6 +2803,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [transaction],
             originalTransaction: createMock<Transaction>({}),
@@ -2800,6 +2850,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [transaction],
             originalTransaction: createMock<Transaction>({}),
@@ -2832,6 +2883,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [],
             originalTransaction: createMock<Transaction>({}),
@@ -2865,6 +2917,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [],
             originalTransaction: createMock<Transaction>({}),
@@ -2897,6 +2950,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [],
             originalTransaction: createMock<Transaction>({}),
@@ -2929,6 +2983,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [],
             originalTransaction: createMock<Transaction>({}),
@@ -2962,6 +3017,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [],
             originalTransaction: createMock<Transaction>({}),
@@ -2995,6 +3051,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [],
             originalTransaction: createMock<Transaction>({}),
@@ -3009,6 +3066,7 @@ describe('getSecondaryAction', () => {
     });
 
     it('does not include UNAPPROVE option for payment processing report', () => {
+        // Given an approved expense report whose payment is waiting on a bank account
         const report = createMock<Report>({
             reportID: REPORT_ID,
             type: CONST.REPORT.TYPE.EXPENSE,
@@ -3016,19 +3074,20 @@ describe('getSecondaryAction', () => {
             stateNum: CONST.REPORT.STATE_NUM.APPROVED,
             statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
             managerID: EMPLOYEE_ACCOUNT_ID,
-            isWaitingOnBankAccount: true,
         });
         const policy = createMock<Policy>({
             approver: EMPLOYEE_EMAIL,
             role: CONST.POLICY.ROLE.ADMIN,
         });
 
+        // When the secondary actions are computed
         const result = getSecondaryReportActions({
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: true,
             chatReport,
             reportTransactions: [],
             originalTransaction: createMock<Transaction>({}),
@@ -3039,6 +3098,8 @@ describe('getSecondaryAction', () => {
             policyApprovalRules: undefined,
             cardList: undefined,
         });
+
+        // Then UNAPPROVE is not offered
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.UNAPPROVE)).toBe(false);
     });
 
@@ -3065,6 +3126,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [],
             originalTransaction: createMock<Transaction>({}),
@@ -3102,6 +3164,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [],
             originalTransaction: createMock<Transaction>({}),
@@ -3140,6 +3203,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [],
             originalTransaction: createMock<Transaction>({}),
@@ -3176,6 +3240,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [],
             originalTransaction: createMock<Transaction>({}),
@@ -3253,6 +3318,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: hasDuplicateViolation ? [transaction] : [],
             originalTransaction: createMock<Transaction>({}),
@@ -3315,6 +3381,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [],
             originalTransaction: createMock<Transaction>({}),
@@ -3333,13 +3400,13 @@ describe('getSecondaryAction', () => {
     });
 
     it('includes CANCEL_PAYMENT option for a queued payment the backend reports as cancellable', async () => {
+        // Given a queued payment that is waiting on a bank account and can be cancelled
         const report = createMock<Report>({
             reportID: REPORT_ID,
             type: CONST.REPORT.TYPE.EXPENSE,
             ownerAccountID: EMPLOYEE_ACCOUNT_ID,
             stateNum: CONST.REPORT.STATE_NUM.BILLING,
             statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
-            isWaitingOnBankAccount: true,
             canCancelReimbursement: true,
             managerID: EMPLOYEE_ACCOUNT_ID,
         });
@@ -3366,12 +3433,14 @@ describe('getSecondaryAction', () => {
         });
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {[ACTION_ID]: reportAction});
 
+        // When the admin opens the report menu
         const result = getSecondaryReportActions({
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: true,
             chatReport,
             reportTransactions: [
                 createMock<Transaction>({
@@ -3386,6 +3455,8 @@ describe('getSecondaryAction', () => {
             policyApprovalRules: undefined,
             cardList: undefined,
         });
+
+        // Then CANCEL_PAYMENT is offered
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT)).toBe(true);
     });
 
@@ -3429,6 +3500,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [
                 createMock<Transaction>({
@@ -3485,6 +3557,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [
                 createMock<Transaction>({
@@ -3541,6 +3614,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [
                 createMock<Transaction>({
@@ -3590,6 +3664,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [],
             originalTransaction: createMock<Transaction>({}),
@@ -3604,13 +3679,13 @@ describe('getSecondaryAction', () => {
     });
 
     it('includes CANCEL_PAYMENT option for report waiting on the payer bank account', async () => {
+        // Given a report in BILLING state whose payment is waiting on the payer bank account
         const report = createMock<Report>({
             reportID: REPORT_ID,
             type: CONST.REPORT.TYPE.EXPENSE,
             ownerAccountID: EMPLOYEE_ACCOUNT_ID,
             stateNum: CONST.REPORT.STATE_NUM.BILLING,
             statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
-            isWaitingOnBankAccount: true,
             canCancelReimbursement: true,
             managerID: EMPLOYEE_ACCOUNT_ID,
         });
@@ -3636,12 +3711,14 @@ describe('getSecondaryAction', () => {
         });
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {[ACTION_ID]: reportAction});
 
+        // When the admin opens the report menu
         const result = getSecondaryReportActions({
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: true,
             chatReport,
             reportTransactions: [
                 createMock<Transaction>({
@@ -3656,6 +3733,8 @@ describe('getSecondaryAction', () => {
             policyApprovalRules: undefined,
             cardList: undefined,
         });
+
+        // Then CANCEL_PAYMENT is offered
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT)).toBe(true);
     });
 
@@ -3698,6 +3777,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [
                 createMock<Transaction>({
@@ -3752,6 +3832,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [
                 createMock<Transaction>({
@@ -3770,6 +3851,7 @@ describe('getSecondaryAction', () => {
     });
 
     it('includes CANCEL_PAYMENT option for the sender of a P2P wallet payment waiting on the receiver wallet', async () => {
+        // Given a P2P wallet payment that is waiting on the receiver wallet
         const report = createMock<Report>({
             reportID: REPORT_ID,
             type: CONST.REPORT.TYPE.IOU,
@@ -3777,7 +3859,6 @@ describe('getSecondaryAction', () => {
             managerID: SENDER_ACCOUNT_ID,
             stateNum: CONST.REPORT.STATE_NUM.APPROVED,
             statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED,
-            isWaitingOnBankAccount: true,
         });
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
 
@@ -3792,12 +3873,14 @@ describe('getSecondaryAction', () => {
         });
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {[ACTION_ID]: reportAction});
 
+        // When the sender opens the report menu
         const result = getSecondaryReportActions({
             currentUserLogin: SENDER_EMAIL,
             currentUserAccountID: SENDER_ACCOUNT_ID,
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: true,
             chatReport,
             reportTransactions: [],
             originalTransaction: createMock<Transaction>({}),
@@ -3808,10 +3891,13 @@ describe('getSecondaryAction', () => {
             policyApprovalRules: undefined,
             cardList: undefined,
         });
+
+        // Then the sender can cancel the payment
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT)).toBe(true);
     });
 
     it('excludes CANCEL_PAYMENT option for the receiver of a P2P wallet payment waiting on the receiver wallet', async () => {
+        // Given a P2P wallet payment that is waiting on the receiver wallet
         const report = createMock<Report>({
             reportID: REPORT_ID,
             type: CONST.REPORT.TYPE.IOU,
@@ -3819,7 +3905,6 @@ describe('getSecondaryAction', () => {
             managerID: SENDER_ACCOUNT_ID,
             stateNum: CONST.REPORT.STATE_NUM.APPROVED,
             statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED,
-            isWaitingOnBankAccount: true,
         });
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
 
@@ -3834,12 +3919,14 @@ describe('getSecondaryAction', () => {
         });
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {[ACTION_ID]: reportAction});
 
+        // When the receiver opens the report menu
         const result = getSecondaryReportActions({
             currentUserLogin: RECEIVER_EMAIL,
             currentUserAccountID: RECEIVER_ACCOUNT_ID,
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: true,
             chatReport,
             reportTransactions: [],
             originalTransaction: createMock<Transaction>({}),
@@ -3850,10 +3937,13 @@ describe('getSecondaryAction', () => {
             policyApprovalRules: undefined,
             cardList: undefined,
         });
+
+        // Then the receiver cannot cancel the payment
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT)).toBe(false);
     });
 
     it('excludes CANCEL_PAYMENT option for a P2P payment sent elsewhere (not via wallet)', async () => {
+        // Given a P2P payment marked as paid elsewhere while the report is waiting on a bank account
         const report = createMock<Report>({
             reportID: REPORT_ID,
             type: CONST.REPORT.TYPE.IOU,
@@ -3861,7 +3951,6 @@ describe('getSecondaryAction', () => {
             managerID: SENDER_ACCOUNT_ID,
             stateNum: CONST.REPORT.STATE_NUM.APPROVED,
             statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED,
-            isWaitingOnBankAccount: true,
         });
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
 
@@ -3876,12 +3965,14 @@ describe('getSecondaryAction', () => {
         });
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {[ACTION_ID]: reportAction});
 
+        // When the sender opens the report menu
         const result = getSecondaryReportActions({
             currentUserLogin: SENDER_EMAIL,
             currentUserAccountID: SENDER_ACCOUNT_ID,
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: true,
             chatReport,
             reportTransactions: [],
             originalTransaction: createMock<Transaction>({}),
@@ -3892,10 +3983,13 @@ describe('getSecondaryAction', () => {
             policyApprovalRules: undefined,
             cardList: undefined,
         });
+
+        // Then the payment cannot be cancelled
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT)).toBe(false);
     });
 
     it('excludes CANCEL_PAYMENT option for a P2P wallet payment no longer waiting on the receiver wallet', async () => {
+        // Given a P2P wallet payment that is no longer waiting on the receiver wallet
         const report = createMock<Report>({
             reportID: REPORT_ID,
             type: CONST.REPORT.TYPE.IOU,
@@ -3903,7 +3997,6 @@ describe('getSecondaryAction', () => {
             managerID: SENDER_ACCOUNT_ID,
             stateNum: CONST.REPORT.STATE_NUM.APPROVED,
             statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED,
-            isWaitingOnBankAccount: false,
         });
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
 
@@ -3918,12 +4011,14 @@ describe('getSecondaryAction', () => {
         });
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {[ACTION_ID]: reportAction});
 
+        // When the sender opens the report menu
         const result = getSecondaryReportActions({
             currentUserLogin: SENDER_EMAIL,
             currentUserAccountID: SENDER_ACCOUNT_ID,
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [],
             originalTransaction: createMock<Transaction>({}),
@@ -3934,6 +4029,8 @@ describe('getSecondaryAction', () => {
             policyApprovalRules: undefined,
             cardList: undefined,
         });
+
+        // Then the payment cannot be cancelled
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT)).toBe(false);
     });
 
@@ -3957,6 +4054,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: undefined,
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [],
             originalTransaction: createMock<Transaction>({}),
@@ -3991,6 +4089,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: undefined,
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [],
             originalTransaction: createMock<Transaction>({}),
@@ -4025,6 +4124,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: undefined,
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [],
             originalTransaction: createMock<Transaction>({}),
@@ -4060,6 +4160,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: undefined,
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [],
             originalTransaction: createMock<Transaction>({}),
@@ -4101,6 +4202,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: undefined,
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [],
             originalTransaction: createMock<Transaction>({}),
@@ -4140,6 +4242,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: undefined,
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [heldTransaction],
             originalTransaction: createMock<Transaction>({}),
@@ -4181,6 +4284,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: undefined,
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [],
             originalTransaction: createMock<Transaction>({}),
@@ -4216,6 +4320,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: EMPLOYEE_EMAIL,
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [],
             originalTransaction: createMock<Transaction>({}),
@@ -4251,6 +4356,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: EMPLOYEE_EMAIL,
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [],
             originalTransaction: createMock<Transaction>({}),
@@ -4266,6 +4372,7 @@ describe('getSecondaryAction', () => {
     });
 
     it('does not include RECEIVED_PAYMENT for submitter on Submit workspace report waiting on bank account', () => {
+        // Given a submitted report on a Submit workspace that is waiting on a bank account
         const report = createMock<Report>({
             reportID: REPORT_ID,
             type: CONST.REPORT.TYPE.EXPENSE,
@@ -4274,19 +4381,20 @@ describe('getSecondaryAction', () => {
             statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
             total: -100,
             nonReimbursableTotal: 0,
-            isWaitingOnBankAccount: true,
         });
         const policy = createMock<Policy>({
             type: CONST.POLICY.TYPE.SUBMIT,
             role: CONST.POLICY.ROLE.EDITOR,
         });
 
+        // When the submitter opens the report menu
         const result = getSecondaryReportActions({
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: EMPLOYEE_EMAIL,
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: true,
             chatReport,
             reportTransactions: [],
             originalTransaction: createMock<Transaction>({}),
@@ -4298,6 +4406,8 @@ describe('getSecondaryAction', () => {
             policyApprovalRules: undefined,
             cardList: undefined,
         });
+
+        // Then RECEIVED_PAYMENT is not offered
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.RECEIVED_PAYMENT)).toBe(false);
     });
 
@@ -4326,6 +4436,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: EMPLOYEE_EMAIL,
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [heldTransaction],
             originalTransaction: createMock<Transaction>({}),
@@ -4361,6 +4472,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: EMPLOYEE_EMAIL,
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [],
             originalTransaction: createMock<Transaction>({}),
@@ -4429,6 +4541,7 @@ describe('getSecondaryAction', () => {
                 submitterLogin: EMPLOYEE_EMAIL,
                 managerLogin: undefined,
                 report,
+                isWaitingOnBankAccount: false,
                 chatReport,
                 reportTransactions: [],
                 originalTransaction: createMock<Transaction>({}),
@@ -4616,6 +4729,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: EMPLOYEE_EMAIL,
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [transaction],
             originalTransaction: createMock<Transaction>({}),
@@ -4654,6 +4768,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [transaction],
             originalTransaction: createMock<Transaction>({}),
@@ -4690,6 +4805,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: EMPLOYEE_EMAIL,
             managerLogin: MANAGER_EMAIL,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [transaction],
             originalTransaction: createMock<Transaction>({}),
@@ -4729,6 +4845,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [transaction],
             originalTransaction: createMock<Transaction>({}),
@@ -4792,6 +4909,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: EMPLOYEE_EMAIL,
             managerLogin: MANAGER_EMAIL,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [transaction],
             originalTransaction: createMock<Transaction>({}),
@@ -4835,6 +4953,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: undefined,
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [transaction],
             originalTransaction: createMock<Transaction>({}),
@@ -4883,6 +5002,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [],
             originalTransaction: createMock<Transaction>({}),
@@ -4932,6 +5052,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: EMPLOYEE_EMAIL,
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [],
             originalTransaction: createMock<Transaction>({}),
@@ -4996,6 +5117,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: EMPLOYEE_EMAIL,
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [],
             originalTransaction: createMock<Transaction>({}),
@@ -5060,6 +5182,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: EMPLOYEE_EMAIL,
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [],
             originalTransaction: createMock<Transaction>({}),
@@ -5124,6 +5247,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: EMPLOYEE_EMAIL,
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [],
             originalTransaction: createMock<Transaction>({}),
@@ -5155,6 +5279,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [createMock<Transaction>({})],
             originalTransaction: createMock<Transaction>({}),
@@ -5220,6 +5345,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: undefined,
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [transaction],
             originalTransaction,
@@ -5289,6 +5415,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: EMPLOYEE_EMAIL,
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [transaction],
             originalTransaction,
@@ -5374,6 +5501,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [transaction],
             originalTransaction: createMock<Transaction>({}),
@@ -5424,6 +5552,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [transaction],
             originalTransaction: createMock<Transaction>({}),
@@ -5489,6 +5618,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [transaction1, transaction2],
             originalTransaction: createMock<Transaction>({}),
@@ -5539,6 +5669,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: APPROVER_EMAIL,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [transaction],
             originalTransaction: createMock<Transaction>({}),
@@ -5594,6 +5725,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: APPROVER_EMAIL,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [transaction1, transaction2],
             originalTransaction: createMock<Transaction>({}),
@@ -5640,6 +5772,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: MANAGER_EMAIL,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [transaction],
             originalTransaction: createMock<Transaction>({}),
@@ -5682,6 +5815,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [transaction],
             originalTransaction: createMock<Transaction>({}),
@@ -5739,6 +5873,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [transaction],
             originalTransaction: createMock<Transaction>({}),
@@ -5787,6 +5922,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [transaction],
             originalTransaction: createMock<Transaction>({}),
@@ -5822,6 +5958,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions,
             originalTransaction: createMock<Transaction>({}),
@@ -5861,6 +5998,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions,
             originalTransaction: createMock<Transaction>({}),
@@ -5910,6 +6048,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [transaction1],
             originalTransaction: createMock<Transaction>({}),
@@ -5946,6 +6085,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [],
             violations: {},
@@ -6010,6 +6150,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [transaction1, transaction2],
             originalTransaction: createMock<Transaction>({}),
@@ -6056,6 +6197,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [transaction],
             originalTransaction: createMock<Transaction>({}),
@@ -6105,6 +6247,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [transaction1],
             originalTransaction: createMock<Transaction>({}),
@@ -6146,6 +6289,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [transaction],
             originalTransaction: createMock<Transaction>({}),
@@ -6189,6 +6333,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [transaction],
             originalTransaction: createMock<Transaction>({}),
@@ -6225,6 +6370,7 @@ describe('getSecondaryAction', () => {
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [transaction],
             originalTransaction: createMock<Transaction>({}),
@@ -6910,6 +7056,7 @@ describe('getReportAccountingExportActions', () => {
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions,
             originalTransaction: createMock<Transaction>({}),
@@ -7408,6 +7555,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             submitterLogin: '',
             managerLogin: undefined,
             report,
+            isWaitingOnBankAccount: false,
             chatReport,
             reportTransactions: [],
             originalTransaction: createMock<Transaction>({}),
@@ -8159,6 +8307,7 @@ describe('getSecondaryTransactionThreadActions', () => {
                 submitterLogin: '',
                 managerLogin: undefined,
                 report,
+                isWaitingOnBankAccount: false,
                 chatReport: undefined,
                 reportTransactions: [transaction],
                 originalTransaction: createMock<Transaction>({}),
@@ -8218,6 +8367,7 @@ describe('getSecondaryTransactionThreadActions', () => {
                 submitterLogin: '',
                 managerLogin: undefined,
                 report,
+                isWaitingOnBankAccount: false,
                 chatReport: undefined,
                 reportTransactions: [transaction],
                 originalTransaction: createMock<Transaction>({}),
@@ -8252,6 +8402,7 @@ describe('getSecondaryTransactionThreadActions', () => {
                 submitterLogin: '',
                 managerLogin: undefined,
                 report,
+                isWaitingOnBankAccount: false,
                 chatReport: undefined,
                 reportTransactions: transactions,
                 originalTransaction: createMock<Transaction>({}),
