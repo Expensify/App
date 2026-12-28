@@ -15,8 +15,8 @@ function isFuelBandGovernmentRate(sourceRateID: string): boolean {
 }
 
 /** The country code a source rate ID starts with, e.g. "US" for "US_2026-01-01". UK fuel-band rates start with "GB" too. */
-function getGovernmentRateCountryCode(sourceRateID: string): string | undefined {
-    return sourceRateID.split('_').at(0);
+function getGovernmentRateCountryCode(sourceRateID: string | undefined): string | undefined {
+    return sourceRateID?.split('_').at(0);
 }
 
 export {getGovernmentRateCountryCode, getGovernmentRateSeries, isFuelBandGovernmentRate};

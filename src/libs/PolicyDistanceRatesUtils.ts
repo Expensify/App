@@ -311,7 +311,7 @@ function getGovernmentRateAmountForUnit(governmentRateAmount: number, sourceRate
         return governmentRateAmount;
     }
 
-    const snapshotCountry = sourceRateID.split('_').at(0);
+    const snapshotCountry = getGovernmentRateCountryCode(sourceRateID);
     const countryToUnit: Partial<Record<string, Unit>> = CONST.CUSTOM_UNITS.GOVERNMENT_RATE_COUNTRY_TO_UNIT;
     const snapshotUnit = snapshotCountry ? countryToUnit[snapshotCountry] : undefined;
 
@@ -403,7 +403,7 @@ function getCopiedGovernmentRates(policy: OnyxEntry<Policy>): Array<{country: Go
         : [getGovernmentRateCountryForCurrency(currency)];
     return Object.values(getDistanceRateCustomUnit(policy)?.rates ?? {}).flatMap((rate) => {
         const snapshot = rate.attributes?.governmentRate;
-        const sourceRateCountry = snapshot?.sourceRateID?.split('_').at(0);
+        const sourceRateCountry = getGovernmentRateCountryCode(snapshot?.sourceRateID);
         const country = countries.find((countryCode) => countryCode === sourceRateCountry);
         if (!snapshot || !country || rate.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE) {
             return [];
@@ -616,7 +616,7 @@ function getCurrentGovernmentMileageRate(
     let currentRate: GovernmentMileageRate | undefined;
     for (const governmentMileageRate of governmentMileageRates ?? []) {
         const {sourceRateID, startDate} = governmentMileageRate;
-        const isForCountry = governmentMileageRate.currency === currency && sourceRateID.split('_').at(0) === country && !isFuelBandGovernmentRate(sourceRateID);
+        const isForCountry = governmentMileageRate.currency === currency && getGovernmentRateCountryCode(sourceRateID) === country && !isFuelBandGovernmentRate(sourceRateID);
         if (isForCountry && startDate <= today && (!currentRate || startDate > currentRate.startDate)) {
             currentRate = governmentMileageRate;
         }
@@ -801,7 +801,7 @@ function buildOnyxDataForGovernmentRateAutoUpdate(
             }
 
             // Several countries share the EUR currency, so also match the selected country from the sourceRateID prefix
-            const rateCountry = governmentMileageRate.sourceRateID.split('_').at(0);
+            const rateCountry = getGovernmentRateCountryCode(governmentMileageRate.sourceRateID);
             if (countryCode && rateCountry !== countryCode) {
                 continue;
             }
