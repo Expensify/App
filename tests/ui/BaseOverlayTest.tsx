@@ -33,7 +33,6 @@ jest.mock('@react-navigation/native', () => ({
 }));
 
 const REQUIRED_ERROR = 'Enter a room name';
-const FORM_VALIDATION_DELAY = 300;
 
 const cardAnimation = createMock<React.ContextType<typeof CardAnimationContext>>({current: {progress: new Animated.Value(1)}});
 
@@ -66,13 +65,12 @@ function getOverlayButton() {
     return screen.getByLabelText('Close', {includeHiddenElements: true});
 }
 
-/** Waits longer than the delay after which the form validates a field that lost focus. */
-async function leaveRoomNameFor(relatedTarget: {id: unknown} | null) {
+/** The form validates a field that lost focus after a delay, so this also runs the timer. */
+function leaveRoomNameFor(relatedTarget: {id: unknown} | null) {
+    jest.useFakeTimers();
     fireEvent(screen.getByLabelText('Room name'), 'blur', {nativeEvent: {relatedTarget}});
-    await act(async () => {
-        await new Promise((resolve) => {
-            setTimeout(resolve, FORM_VALIDATION_DELAY);
-        });
+    act(() => {
+        jest.runOnlyPendingTimers();
     });
 }
 
@@ -82,6 +80,7 @@ describe('BaseOverlay', () => {
     });
 
     afterEach(async () => {
+        jest.useRealTimers();
         await act(async () => {
             await Onyx.clear();
         });
@@ -106,13 +105,13 @@ describe('BaseOverlay', () => {
         await waitForBatchedUpdatesWithAct();
 
         // When the field loses focus to the area beside the pane, because a press there moves the focus before it closes the pane
-        await leaveRoomNameFor({id: getOverlayButton().props.id});
+        leaveRoomNameFor({id: getOverlayButton().props.id});
 
         // Then no error appears, because it would flash while the pane closes
         expect(screen.queryByText(REQUIRED_ERROR)).not.toBeOnTheScreen();
 
         // When the field loses focus without a press beside the pane, because the user is then still filling in the form
-        await leaveRoomNameFor(null);
+        leaveRoomNameFor(null);
 
         // Then the error appears, which also proves that the form validates and the check above can fail
         expect(screen.getByText(REQUIRED_ERROR)).toBeOnTheScreen();

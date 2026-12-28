@@ -8702,6 +8702,7 @@ const CONST = {
         },
     },
 
+    /** The form does not validate a field that loses focus to this button, so that no error flashes while a pane closes. */
     OVERLAY_BUTTON_NATIVE_ID: 'overlayButton',
     BACK_BUTTON_NATIVE_ID: 'backButton',
     EMOJI_PICKER_BUTTON_NATIVE_ID: 'emojiPickerButton',
