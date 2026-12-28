@@ -1,6 +1,7 @@
 import {WRITE_COMMANDS} from '@libs/API/types';
 
 import {buildBulkActionOnyxData, clearBulkAction} from '@userActions/BulkAction';
+import {queueBulkDeleteSelectedExpenses, queueBulkDeleteSelectedReports} from '@userActions/Search';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -76,5 +77,19 @@ describe('BulkAction actions', () => {
         // Then the record has no payment type at all, so it looks the same as before bank payments existed
         expect(onyxData.optimisticData.at(0)?.value).not.toHaveProperty('paymentType');
         expect(onyxData.failureData.at(0)?.value).not.toHaveProperty('paymentType');
+    });
+
+    test('queueBulkDeleteSelectedReports and queueBulkDeleteSelectedExpenses send every ID in one request', async () => {
+        // Given two reports and two expenses to be deleted
+        // When they are queued
+        queueBulkDeleteSelectedReports(['1', '2']);
+        queueBulkDeleteSelectedExpenses(['3', '4']);
+        await waitForBatchedUpdates();
+
+        // Then one request lists both reports and one lists both expenses
+        const reportsBody = TestHelper.getFetchMockCalls(WRITE_COMMANDS.QUEUE_BULK_DELETE_REPORTS).at(0)?.[1]?.body;
+        expect(reportsBody instanceof FormData ? reportsBody.get('reportIDList') : undefined).toBe('1,2');
+        const expensesBody = TestHelper.getFetchMockCalls(WRITE_COMMANDS.QUEUE_BULK_DELETE_EXPENSES).at(0)?.[1]?.body;
+        expect(expensesBody instanceof FormData ? expensesBody.get('transactionIDList') : undefined).toBe('3,4');
     });
 });

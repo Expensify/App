@@ -7,6 +7,7 @@ import useSearchBulkActions from '@hooks/useSearchBulkActions';
 
 import {deleteMoneyRequest} from '@libs/actions/IOU/DeleteMoneyRequest';
 import {deleteAppReport} from '@libs/actions/Report';
+import {queueBulkDeleteSelectedReports} from '@libs/actions/Search';
 import type * as SearchActions from '@libs/actions/Search';
 import type * as SearchUIUtilsModule from '@libs/SearchUIUtils';
 
@@ -60,6 +61,7 @@ jest.mock('@libs/actions/Search', () => ({
     exportSearchItemsToCSV: jest.fn(),
     queueExportSearchItemsToCSV: jest.fn(),
     queueExportSearchWithTemplate: jest.fn(),
+    queueBulkDeleteSelectedReports: jest.fn(),
     getSearchApproveOnyxData: jest.fn(() => ({})),
     getSearchPayOnyxData: jest.fn(() => ({})),
     getLastPolicyBankAccountID: jest.fn(),
@@ -72,6 +74,12 @@ jest.mock('@libs/actions/Search', () => ({
     payMoneyRequestOnSearch: jest.fn(),
     submitMoneyRequestOnSearch: jest.fn(),
     unholdMoneyRequestOnSearch: jest.fn(),
+}));
+
+let mockIsNetworkOffline = false;
+jest.mock('@libs/NetworkState', () => ({
+    ...jest.requireActual<Record<string, unknown>>('@libs/NetworkState'),
+    getIsOffline: () => mockIsNetworkOffline,
 }));
 
 jest.mock('@libs/actions/MergeTransaction', () => ({
@@ -174,15 +182,9 @@ jest.mock('@hooks/useUndeleteTransactions', () => ({
 // the bulk-delete path can find the IOU action from the search snapshot.
 let mockShouldShowDeleteOption = false;
 jest.mock('@libs/SearchUIUtils', () => ({
+    ...jest.requireActual<typeof SearchUIUtilsModule>('@libs/SearchUIUtils'),
     shouldShowDeleteOption: () => mockShouldShowDeleteOption,
-    isGroupEntry: jest.requireActual<typeof SearchUIUtilsModule>('@libs/SearchUIUtils').isGroupEntry,
-    isReportSearchType: jest.requireActual<typeof SearchUIUtilsModule>('@libs/SearchUIUtils').isReportSearchType,
-    getSelectedGroupFilterEntry: jest.fn(),
     navigateToSearchRHP: jest.fn(),
-    getColumnsToShow: jest.fn(() => []),
-    getSearchColumnTranslationKey: jest.fn(),
-    // The bulk pay check reads each report's expenses from the search snapshot, so keep the real lookup
-    getTransactionsByReportID: jest.requireActual<typeof SearchUIUtilsModule>('@libs/SearchUIUtils').getTransactionsByReportID,
 }));
 
 jest.mock('@hooks/useDuplicateTransactionsAndViolations', () => ({
@@ -237,6 +239,8 @@ jest.mock('@components/Search/SearchContext', () => ({
 }));
 
 const CURRENT_USER_ACCOUNT_ID = 1;
+const COPILOT_ACCOUNT_ID = 2;
+const REPORT_IDS = ['report-1', 'report-2'];
 
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => ({
     __esModule: true,
@@ -331,6 +335,7 @@ describe('useSearchBulkActions - delete unreported expenses', () => {
         mockSelectedReports = [];
         mockCurrentSearchResults = undefined;
         mockShouldShowDeleteOption = false;
+        mockIsNetworkOffline = false;
 
         await Onyx.merge(ONYXKEYS.SESSION, {accountID: CURRENT_USER_ACCOUNT_ID, email: 'test@example.com'});
     });
@@ -547,5 +552,53 @@ describe('useSearchBulkActions - delete unreported expenses', () => {
                 }),
             );
         });
+    });
+
+    async function deleteTwoReports(type: SearchQueryJSON['type']) {
+        mockSelectedTransactions = Object.fromEntries(REPORT_IDS.map((reportID) => [reportID, makeSelectedTransaction({reportID})]));
+        mockSelectedReports = type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT ? REPORT_IDS.map((reportID) => createMock<SelectedReports>({reportID, allActions: []})) : [];
+        mockShouldShowDeleteOption = true;
+        mockShowConfirmModal.mockResolvedValue({action: 'CONFIRM'});
+
+        const {result} = renderHookWithProvider(() => useSearchBulkActions({queryJSON: {...baseQueryJSON, type}}));
+        await waitFor(() => {
+            expect(result.current.headerButtonsOptions.find((option) => option.value === CONST.SEARCH.BULK_ACTION_TYPES.DELETE)).toBeDefined();
+        });
+        await act(async () => {
+            result.current.headerButtonsOptions.find((option) => option.value === CONST.SEARCH.BULK_ACTION_TYPES.DELETE)?.onSelected?.();
+            await Promise.resolve();
+            await Promise.resolve();
+        });
+    }
+
+    it.each([CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, CONST.SEARCH.DATA_TYPES.EXPENSE])('deletes the ticked reports in one request on a search for %s', async (type) => {
+        // Given two ticked reports, when the user confirms the delete
+        await deleteTwoReports(type);
+
+        // Then one request covers both reports
+        expect(queueBulkDeleteSelectedReports).toHaveBeenCalledTimes(1);
+        expect(queueBulkDeleteSelectedReports).toHaveBeenCalledWith(REPORT_IDS);
+        expect(deleteAppReport).not.toHaveBeenCalled();
+    });
+
+    it.each([CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, CONST.SEARCH.DATA_TYPES.EXPENSE])('deletes each ticked report on its own when offline on a search for %s', async (type) => {
+        // Given a user who is offline, when they delete two ticked reports
+        mockIsNetworkOffline = true;
+        await deleteTwoReports(type);
+
+        // Then each report is deleted on its own, so the user sees it gone right away
+        expect(deleteAppReport).toHaveBeenCalledTimes(2);
+        expect(queueBulkDeleteSelectedReports).not.toHaveBeenCalled();
+    });
+
+    it('deletes each ticked report on its own for a copilot', async () => {
+        // Given a copilot, when they delete two ticked reports
+        await Onyx.merge(ONYXKEYS.ACCOUNT, {delegatedAccess: {delegate: 'copilot@example.com'}});
+        await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[COPILOT_ACCOUNT_ID]: {accountID: COPILOT_ACCOUNT_ID, login: 'copilot@example.com'}});
+        await deleteTwoReports(CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT);
+
+        // Then each report is deleted on its own, so its history shows the copilot
+        expect(deleteAppReport).toHaveBeenCalledTimes(2);
+        expect(queueBulkDeleteSelectedReports).not.toHaveBeenCalled();
     });
 });
