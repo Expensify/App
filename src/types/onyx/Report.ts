@@ -275,8 +275,6 @@ type Report = OnyxCommon.OnyxValueWithOfflineFeedback<
         /** Errors used by Search to show RBR */
         errors?: OnyxCommon.Errors;
 
-        isWaitingOnBankAccount?: boolean;
-
         /** Whether Auth still allows the bank reimbursement to be cancelled, returned by OpenReport */
         canCancelReimbursement?: boolean;
 

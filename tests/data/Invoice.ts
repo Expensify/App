@@ -229,7 +229,6 @@ const convertedInvoiceChat: OnyxTypes.Report = {
     isCancelledIOU: false,
     isOwnPolicyExpenseChat: false,
     isPinned: false,
-    isWaitingOnBankAccount: false,
     lastActionType: CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW,
     lastActorAccountID: 32,
     lastMessageHtml: 'paid $1.00',

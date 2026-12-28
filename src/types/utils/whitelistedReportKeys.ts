@@ -70,7 +70,6 @@ type WhitelistedReport = OnyxCommon.OnyxValueWithOfflineFeedback<
         currency: unknown;
         errorFields: unknown;
         errors: unknown;
-        isWaitingOnBankAccount: unknown;
         canCancelReimbursement: unknown;
         isWaitingForCancelledReimbursement: unknown;
         isCancelledIOU: unknown;

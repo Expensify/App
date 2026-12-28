@@ -178,7 +178,6 @@ const testReport: Report = {
     hasOutstandingChildRequest: false,
     hasOutstandingChildTask: false,
     isPinned: false,
-    isWaitingOnBankAccount: false,
     lastReadSequenceNumber: 0,
     unheldNonReimbursableTotal: 0,
     nonReimbursableTotal: 0,

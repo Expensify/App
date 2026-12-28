@@ -38,7 +38,6 @@ const reportBaseMock: Report = {
     submitted: '2024-12-21 13:05:20',
     approved: undefined,
     currency: 'USD',
-    isWaitingOnBankAccount: false,
     managerID: 100,
     nonReimbursableTotal: 0,
     ownerAccountID: 100,

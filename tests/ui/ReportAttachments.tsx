@@ -91,7 +91,6 @@ const reportAttachmentOnyx: Report = {
     isCancelledIOU: false,
     isOwnPolicyExpenseChat: false,
     isPinned: false,
-    isWaitingOnBankAccount: false,
     lastActionType: 'ADDCOMMENT',
     lastActorAccountID: TEST_USER_ACCOUNT_ID,
     lastMessageHtml:
