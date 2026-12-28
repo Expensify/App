@@ -2,6 +2,7 @@
 import type {Policy} from '@src/types/onyx';
 
 import buildDuplicateSettingSnapshot, {buildDuplicateSettingCollection} from './buildDuplicateSettingSnapshot';
+import {getReportFieldsWithoutFailedAdds} from './ReportUtils';
 
 function buildCopyPolicySettingsSource(sourcePolicy: Policy): Policy {
     const taxRates = sourcePolicy.taxRates ? buildDuplicateSettingSnapshot(sourcePolicy.taxRates) : undefined;
@@ -9,7 +10,7 @@ function buildCopyPolicySettingsSource(sourcePolicy: Policy): Policy {
     return {
         ...sourcePolicy,
         employeeList: sourcePolicy.employeeList ? buildDuplicateSettingCollection(sourcePolicy.employeeList) : undefined,
-        fieldList: sourcePolicy.fieldList ? buildDuplicateSettingCollection(sourcePolicy.fieldList) : undefined,
+        fieldList: sourcePolicy.fieldList ? buildDuplicateSettingCollection(getReportFieldsWithoutFailedAdds(sourcePolicy.fieldList)) : undefined,
         exportLayouts: sourcePolicy.exportLayouts ? buildDuplicateSettingCollection(sourcePolicy.exportLayouts) : undefined,
         mccGroup: sourcePolicy.mccGroup ? buildDuplicateSettingCollection(sourcePolicy.mccGroup) : undefined,
         officeLocations: sourcePolicy.officeLocations ? buildDuplicateSettingCollection(sourcePolicy.officeLocations) : undefined,

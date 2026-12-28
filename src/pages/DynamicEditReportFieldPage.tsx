@@ -25,6 +25,7 @@ import {getReportName} from '@libs/ReportNameUtils';
 import {
     getReportFieldFromReportNameValuePairs,
     getReportFieldKey,
+    getReportFieldsWithoutFailedAdds,
     getTitleFieldWithFallback,
     isGroupPolicyExpenseReport,
     isInvoiceReport,
@@ -59,10 +60,10 @@ function DynamicEditReportFieldPage({route}: DynamicEditReportFieldPageProps) {
     const saveReportField = useSaveReportField(report, policy);
 
     const isTitleField = route.params.fieldID === CONST.REPORT_FIELD_TITLE_FIELD_ID;
+    const policyFieldList = getReportFieldsWithoutFailedAdds(policy?.fieldList);
     const reportFieldFromNVP = getReportFieldFromReportNameValuePairs(reportNameValuePairs, fieldKey) ?? getReportFieldFromReportNameValuePairs(reportNameValuePairs, route.params.fieldID);
-    let reportField =
-        reportFieldFromNVP ?? report?.fieldList?.[fieldKey] ?? report?.fieldList?.[route.params.fieldID] ?? policy?.fieldList?.[fieldKey] ?? policy?.fieldList?.[route.params.fieldID];
-    let policyField = policy?.fieldList?.[fieldKey] ?? policy?.fieldList?.[route.params.fieldID] ?? reportField;
+    let reportField = reportFieldFromNVP ?? report?.fieldList?.[fieldKey] ?? report?.fieldList?.[route.params.fieldID] ?? policyFieldList[fieldKey] ?? policyFieldList[route.params.fieldID];
+    let policyField = policyFieldList[fieldKey] ?? policyFieldList[route.params.fieldID] ?? reportField;
 
     // If the title field is missing, use fallback so that it can still be edited and matches the OldDot behavior.
     if (isTitleField && !reportField && !policyField) {
@@ -177,7 +178,7 @@ function DynamicEditReportFieldPage({route}: DynamicEditReportFieldPageProps) {
                     fieldValue={fieldValue}
                     isRequired={!isReportFieldDeletable}
                     onSubmit={handleReportFieldChange}
-                    fieldList={policy?.fieldList}
+                    fieldList={policyFieldList}
                 />
             )}
 
@@ -207,7 +208,7 @@ function DynamicEditReportFieldPage({route}: DynamicEditReportFieldPageProps) {
                     fieldValue={fieldValue}
                     isRequired={!isReportFieldDeletable}
                     onSubmit={handleReportFieldChange}
-                    fieldList={policy?.fieldList}
+                    fieldList={policyFieldList}
                     disabled
                 />
             )}
