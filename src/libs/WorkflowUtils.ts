@@ -54,6 +54,7 @@ const INITIAL_APPROVAL_WORKFLOW: ApprovalWorkflowOnyx = {
     isDefault: false,
     action: CONST.APPROVAL_WORKFLOW.ACTION.CREATE,
     originalApprovers: [],
+    isInitialFlow: true,
 };
 
 /** The integration a policy's approval workflow comes from, when it comes from one instead of being built here. */
@@ -149,29 +150,6 @@ type GetApproversParams = {
 /** Whether the approver only gets the reports over an amount, which makes them an optional over-limit approver */
 function isOptionalOverLimitApprover(approver: Approver | undefined): boolean {
     return approver?.overLimitAmount !== undefined;
-}
-
-/**
- * Whether a step of a workflow being edited has no approver yet. A step can hold a condition before it has an approver, and an
- * agent still being created has an account ID before it has an email.
- */
-function isEmptyApprovalStep(approver: Approver | undefined): boolean {
-    return !approver?.email && !approver?.accountID;
-}
-
-/** A step with no approver yet. It only needs a placeholder approver when it has a condition to keep. */
-function buildEmptyApprovalStep(overLimitAmount: number | undefined): Approver | undefined {
-    return overLimitAmount === undefined ? undefined : {email: '', displayName: '', overLimitAmount};
-}
-
-/** Every report goes to the first approver, so only the steps after it can get just the reports over an amount */
-function canApprovalStepHaveCondition(stepIndex: number): boolean {
-    return stepIndex > 0;
-}
-
-/** Whether a step only gets the reports over an amount */
-function hasApprovalStepConditions(approvers: Array<Approver | undefined>): boolean {
-    return approvers.some(isOptionalOverLimitApprover);
 }
 
 /** Whether approval workflow rules send a report for `amount` to the approver, which skips an optional over-limit approver the report isn't over */
@@ -2365,16 +2343,6 @@ function getApproverChainKey(chain: Approver[]): string {
     );
 }
 
-/** Whether the workflow's members or steps differ from the ones it started with. A workflow that started from nothing has none of either. */
-function hasApprovalWorkflowChanged(
-    workflow: Pick<ApprovalWorkflowOnyx, 'members' | 'approvers'>,
-    initialWorkflow: Pick<ApprovalWorkflowOnyx, 'members' | 'approvers'> | undefined,
-): boolean {
-    const getMemberEmailsKey = (members: Member[]) => getWorkflowMemberEmails(members).sort().join(',');
-    const getStepsKey = (approvers: Array<Approver | undefined>) => getApproverChainKey(approvers.filter((approver): approver is Approver => !!approver));
-    return getStepsKey(workflow.approvers) !== getStepsKey(initialWorkflow?.approvers ?? []) || getMemberEmailsKey(workflow.members) !== getMemberEmailsKey(initialWorkflow?.members ?? []);
-}
-
 /**
  * True when the policy's default workflow has rules of its own, meaning at least one rule declares itself part
  * of it through `isDefaultApprovalWorkflow`.
@@ -3055,7 +3023,6 @@ export {
     getApprovalsUpgradeRoute,
     buildApproverChainFromRules,
     getApproverChainKey,
-    hasApprovalWorkflowChanged,
     buildApprovalWorkflowRules,
     buildApprovalWorkflowRulesForSave,
     calculateApprovers,
@@ -3100,10 +3067,6 @@ export {
     getEligibleExistingBusinessBankAccounts,
     getOpenConnectedToPolicyBusinessBankAccounts,
     isOptionalOverLimitApprover,
-    isEmptyApprovalStep,
-    buildEmptyApprovalStep,
-    canApprovalStepHaveCondition,
-    hasApprovalStepConditions,
     isOverLimitAmountBelowPreviousApprover,
     INITIAL_APPROVAL_WORKFLOW,
     mergeWorkflowMembersWithAvailableMembers,
