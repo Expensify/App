@@ -35,7 +35,7 @@ function getInitialStateWithLastSearchQuery(initialState: StackNavigationState<P
     };
 }
 
-function SearchFullscreenRouter(options: SearchFullscreenNavigatorRouterOptions) {
+function SearchFullscreenRouter(options: SearchFullscreenNavigatorRouterOptions): ReturnType<typeof StackRouter> {
     const stackRouter = StackRouter(options);
 
     return {

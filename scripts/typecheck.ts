@@ -90,6 +90,19 @@ async function getReferencedProjects(): Promise<string[]> {
     return references;
 }
 
+/** The projects a project references, relative to the repo root, read like the root solution's. */
+async function getProjectReferences(project: string): Promise<string[]> {
+    const result = await $`${tsrs} -p ${project} --showConfig`.cwd(projectRoot).quiet().nothrow();
+    if (result.exitCode !== 0) {
+        throw new Error(`Could not read the references of ${project}:\n${result.stdout.toString()}${result.stderr.toString()}`);
+    }
+    const config: unknown = JSON.parse(result.stdout.toString());
+    if (!isRecord(config) || config.references === undefined) {
+        return [];
+    }
+    return readReferencePaths(config).map((reference) => path.relative(projectRoot, path.resolve(projectRoot, path.dirname(project), reference)));
+}
+
 /**
  * Fail loudly when a root-level project is missing from `tsconfig.json`'s `references`.
  *
@@ -99,8 +112,8 @@ async function getReferencedProjects(): Promise<string[]> {
 function assertEveryRootProjectIsReferenced(references: string[]) {
     const referenced = new Set(references.map((reference) => path.basename(reference)));
     const unreferenced = readdirSync(projectRoot)
-        // `tsconfig.base.json` holds shared options rather than files, so it is not a project.
-        .filter((entry) => /^tsconfig\..+\.json$/.test(entry) && entry !== 'tsconfig.base.json')
+        // `tsconfig.base.json` and `tsconfig.web.base.json` hold shared options rather than files, so they are not projects.
+        .filter((entry) => /^tsconfig\..+\.json$/.test(entry) && !entry.endsWith('.base.json'))
         .filter((entry) => !referenced.has(entry));
     if (unreferenced.length > 0) {
         throw new Error(`These projects are not referenced by tsconfig.json, so nothing type-checks them: ${unreferenced.join(', ')}`);
@@ -303,9 +316,13 @@ async function checkNativeDomLibraries(): Promise<ProjectOutcome> {
     };
 }
 
-/** Type-check one project. Build mode doesn't check a project again when its build info file is current, and prints the errors recorded in that file. */
-async function typecheckProject(project: string): Promise<ProjectOutcome> {
-    const result = await $`${tsrs} --build ${project}`.cwd(projectRoot).quiet().nothrow();
+/**
+ * Type-check one project. Build mode doesn't check a project again when its build info file is current, and prints the
+ * errors recorded in that file. It also builds the projects this one references, so once this run has checked them, `-p`
+ * checks the project against their declarations without reporting their errors a second time.
+ */
+async function typecheckProject(project: string, referencesChecked = false): Promise<ProjectOutcome> {
+    const result = await $`${tsrs} ${referencesChecked ? '-p' : '--build'} ${project}`.cwd(projectRoot).quiet().nothrow();
     const output = `${result.stdout.toString()}${result.stderr.toString()}`.trim();
     if (isNativeProject(project)) {
         return checkNativeBaseline(output, result.exitCode);
@@ -326,10 +343,25 @@ const cli = new CLI({
 
 const projects = cli.positionalArgs.projects.length > 0 ? cli.positionalArgs.projects : await getReferencedProjects();
 
-// All projects are checked concurrently. Projects share source files but each writes its own build
-// info file (`tsBuildInfoFile`), so there is nothing for concurrent builds to race over.
-// `--noEmit` lives in the configs because build mode rejects it as a flag.
-const checks = projects.map(async (project) => ({name: project, outcome: await typecheckProject(project)}));
+// Projects are checked concurrently, except that a project starts only after the projects it references, so
+// the declarations it reads are built once. Each project writes its own build info file (`tsBuildInfoFile`),
+// so there is nothing else for concurrent builds to race over. `--noEmit` lives in the configs because build
+// mode rejects it as a flag.
+const projectNames = new Map(projects.map((project) => [path.normalize(project), project]));
+const references = new Map(await Promise.all(projects.map(async (project) => [project, await getProjectReferences(project)] as const)));
+const outcomes = new Map<string, Promise<ProjectOutcome>>();
+function checkAfterReferences(project: string): Promise<ProjectOutcome> {
+    let outcome = outcomes.get(project);
+    if (!outcome) {
+        const projectReferences = references.get(project) ?? [];
+        const referencedInRun = projectReferences.flatMap((reference) => projectNames.get(path.normalize(reference)) ?? []);
+        const referencesChecked = referencedInRun.length > 0 && referencedInRun.length === projectReferences.length;
+        outcome = Promise.all(referencedInRun.map(checkAfterReferences)).then(() => typecheckProject(project, referencesChecked));
+        outcomes.set(project, outcome);
+    }
+    return outcome;
+}
+const checks = projects.map(async (project) => ({name: project, outcome: await checkAfterReferences(project)}));
 if (projects.some(isNativeProject)) {
     checks.push(checkNativeDomLibraries().then((outcome) => ({name: `${NATIVE_PROJECT} (DOM lib)`, outcome})));
 }

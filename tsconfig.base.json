@@ -24,7 +24,10 @@
             "@src/*": ["./src/*"],
             "@userActions/*": ["./src/libs/actions/*"],
             "@selectors/*": ["./src/selectors/*"],
-            "tests/*": ["./tests/*"]
+            "tests/*": ["./tests/*"],
+            // react-native's `exports` hide its generated types, so declaration emit could not name the style types
+            // that spreading a `ViewStyle` produces. The alias gives them an importable path.
+            "react-native/types_generated/*": ["./node_modules/react-native/types_generated/*"]
         }
     }
 }

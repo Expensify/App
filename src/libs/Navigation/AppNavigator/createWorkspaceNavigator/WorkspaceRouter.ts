@@ -32,7 +32,7 @@ function buildWorkspaceInitialStateFromSessionStorage(): PartialState<StackNavig
     return {routes, index: routes.length - 1};
 }
 
-function WorkspaceRouter(options: WorkspaceNavigatorRouterOptions) {
+function WorkspaceRouter(options: WorkspaceNavigatorRouterOptions): ReturnType<typeof StackRouter> {
     const stackRouter = StackRouter(options);
 
     return {
