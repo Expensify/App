@@ -343,7 +343,35 @@ describe('IOURequestStepConfirmationPageTest', () => {
         });
     });
 
-    it('should not restart the money request creation flow when sending invoice from global FAB', async () => {
+    it('restarts when a confirmation URL is opened without a draft', async () => {
+        // Given no local draft, as after logging out and back in
+        // When the standalone confirmation route is opened
+        render(
+            <OnyxListItemProvider>
+                <HTMLProviderWrapper>
+                    <CurrentUserPersonalDetailsProvider>
+                        <LocaleContextProvider>
+                            <IOURequestStepConfirmationWithWritableReportOrNotFound
+                                route={{
+                                    key: 'confirmation-without-draft',
+                                    name: 'Money_Request_Step_Confirmation',
+                                    params: {action: CONST.IOU.ACTION.CREATE, iouType: CONST.IOU.TYPE.INVOICE, transactionID: TRANSACTION_ID, reportID: REPORT_ID},
+                                }}
+                                navigation={mockNavigation}
+                            />
+                        </LocaleContextProvider>
+                    </CurrentUserPersonalDetailsProvider>
+                </HTMLProviderWrapper>
+            </OnyxListItemProvider>,
+        );
+        await waitForBatchedUpdatesWithAct();
+
+        // Then recovery still starts the flow with the route's report and request type
+        expect(MoneyRequest.startMoneyRequest).toHaveBeenCalledTimes(1);
+        expect(MoneyRequest.startMoneyRequest).toHaveBeenCalledWith(CONST.IOU.TYPE.INVOICE, REPORT_ID, expect.any(Array));
+    });
+
+    it('shows invoice participants saved after confirmation opens from global FAB without restarting', async () => {
         // Given an invoice creation flow started from global FAB menu
         const routeReportID = '1';
         const participantReportID = '2';
@@ -352,13 +380,9 @@ describe('IOURequestStepConfirmationPageTest', () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${TRANSACTION_ID}`, {
                 transactionID: TRANSACTION_ID,
                 isFromGlobalCreate: true,
-                participants: [
-                    {
-                        accountID: 1,
-                        reportID: participantReportID,
-                        iouType: 'invoice',
-                    },
-                ],
+            });
+            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+                [PARTICIPANT_ACCOUNT_ID]: {accountID: PARTICIPANT_ACCOUNT_ID, displayName: 'Late participant', login: 'recipient@example.com'},
             });
         });
 
@@ -389,6 +413,17 @@ describe('IOURequestStepConfirmationPageTest', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then startMoneyRequest should not be called from IOURequestConfirmationPage.
+        expect(MoneyRequest.startMoneyRequest).not.toHaveBeenCalled();
+
+        // When the participant save finishes after the page has mounted
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${TRANSACTION_ID}`, {
+                participants: [{accountID: PARTICIPANT_ACCOUNT_ID, reportID: participantReportID, iouType: CONST.IOU.TYPE.INVOICE, selected: true}],
+            });
+        });
+
+        // Then the existing confirmation form reacts to the participant without restarting the flow
+        expect(await screen.findByText('Late participant')).toBeOnTheScreen();
         expect(MoneyRequest.startMoneyRequest).not.toHaveBeenCalled();
     });
 
