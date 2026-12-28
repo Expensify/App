@@ -2,6 +2,7 @@ import BlockingView from '@components/BlockingViews/BlockingView';
 import type {SelectorType} from '@components/SelectionScreen';
 import SelectionScreen from '@components/SelectionScreen';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
@@ -58,13 +59,16 @@ function DynamicSageIntacctNonReimbursableCreditCardAccountPage({policy}: WithPo
         />
     );
 
+    const draft = useAccountingSelectionDraft(creditCardSelectorOptions ?? [], updateCreditCardAccount);
+
     return (
         <SelectionScreen
             policyID={policyID}
             featureName={CONST.POLICY.MORE_FEATURES.ARE_CONNECTIONS_ENABLED}
             displayName="SageIntacctNonReimbursableCreditCardAccountPage"
-            data={creditCardSelectorOptions ?? []}
-            onSelectRow={updateCreditCardAccount}
+            data={draft.data}
+            onSelectRow={draft.selectRow}
+            confirmButtonOptions={draft.confirmButtonOptions}
             initiallyFocusedOptionKey={creditCardSelectorOptions.find((mode) => mode.isSelected)?.keyForList}
             onBackButtonPress={goBack}
             title="workspace.sageIntacct.creditCardAccount"
