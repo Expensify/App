@@ -9,7 +9,7 @@ import useRootNavigationState from '@hooks/useRootNavigationState';
 
 import Navigation, {getDeepestFocusedScreen} from '@libs/Navigation/Navigation';
 import type {SearchKey} from '@libs/SearchKeyUtils';
-import {BILL_SEARCH_KEYS, getSearchKeyForDataType, isExistingSearchKey, savedSearchIDToSearchKey, searchKeyToSavedSearchID} from '@libs/SearchKeyUtils';
+import {BILLS_SEARCH_KEYS, getSearchKeyForDataType, isExistingSearchKey, savedSearchIDToSearchKey, searchKeyToSavedSearchID} from '@libs/SearchKeyUtils';
 import {buildSearchQueryJSON, doesQueryMatchSearchContext, haveSameFromFilter, normalizeDatePresetsInQuery} from '@libs/SearchQueryUtils';
 import type {SearchTypeMenuItem} from '@libs/SearchUIUtils';
 import {getLastSearchQuery} from '@libs/SearchUIUtils';
@@ -68,7 +68,7 @@ function useSearchKeyResolver(suggestedSearches: Partial<Record<SearchKey, Searc
     // users who see those sections. Without them such a search stays keyless, so its last query and column widths are not stored
     // under a search the user doesn't have, and the tab bar doesn't highlight More for a section the More menu doesn't list.
     const suggestedSearchKeys = ObjectUtils.typedKeys(suggestedSearches).filter(
-        (searchKey) => (searchKey !== CONST.SEARCH.SEARCH_KEYS.INVOICES || canSendInvoices) && (!BILL_SEARCH_KEYS.has(searchKey) || hasBills),
+        (searchKey) => (searchKey !== CONST.SEARCH.SEARCH_KEYS.INVOICES || canSendInvoices) && (!BILLS_SEARCH_KEYS.has(searchKey) || hasBills),
     );
     const savedSearchIDs = Object.keys(savedSearches ?? {});
 

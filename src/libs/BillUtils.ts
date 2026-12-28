@@ -67,6 +67,11 @@ function shouldHideBillReport(reportType: string | undefined, isBillPayBetaEnabl
     return reportType === CONST.REPORT.TYPE.BILL && !isBillPayBetaEnabled;
 }
 
+/** Bill searches stay hidden from users without the newDotBillPay beta. */
+function shouldHideBillSearch(searchType: string | undefined, isBillPayBetaEnabled: boolean): boolean {
+    return searchType?.toLowerCase() === CONST.SEARCH.DATA_TYPES.BILL && !isBillPayBetaEnabled;
+}
+
 /**
  * Returns the technical contact of the user's email domain, who receives the bills that the user creates. Returns
  * undefined when the user can't create bills. As in Classic, only an admin of a Collect or Control policy on a private
@@ -109,5 +114,14 @@ function getPayableBillBankAccounts(bankAccounts: OnyxEntry<BankAccountList>): B
     );
 }
 
-export {getBillReceiverEmail, getPayableBillBankAccounts, getRejectToStartAccountID, isBillReimbursementPending, isBillReport, isStandaloneReceivedInvoice, shouldHideBillReport};
+export {
+    getBillReceiverEmail,
+    getPayableBillBankAccounts,
+    getRejectToStartAccountID,
+    isBillReimbursementPending,
+    isBillReport,
+    isStandaloneReceivedInvoice,
+    shouldHideBillReport,
+    shouldHideBillSearch,
+};
 export type {StandaloneReceivedInvoiceParams};

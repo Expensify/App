@@ -19,8 +19,6 @@ const EXPENSE_REPORT_TODO_SEARCH_KEYS: ReadonlySet<SearchKey> = new Set([
 
 const TODO_SEARCH_KEYS: ReadonlySet<SearchKey> = new Set([...EXPENSE_REPORT_TODO_SEARCH_KEYS, CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE, CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]);
 
-const BILL_SEARCH_KEYS: ReadonlySet<SearchKey> = new Set([CONST.SEARCH.SEARCH_KEYS.BILLS, CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE, CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]);
-
 /**
  * Filter keys whose positive values must stay equal to the search's defaults for a query to keep its search key.
  * My Expenses and My Reports are scoped by From; bill to-do badges count only the current user's bills, so changing
@@ -37,7 +35,14 @@ const SEARCH_KEY_STRICT_FILTER_KEYS: Partial<Record<SearchKey, ReadonlyArray<Val
 const FLAT_NAV_ONLY_SEARCH_KEYS: ReadonlySet<SearchKey> = new Set([CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES, CONST.SEARCH.SEARCH_KEYS.MY_REPORTS, CONST.SEARCH.SEARCH_KEYS.INVOICES]);
 
 /** Searches that exist only for the flatNav and accountingWorkflows betas, because they live in an Accounting subtab */
-const ACCOUNTING_WORKFLOWS_SEARCH_KEYS: ReadonlySet<SearchKey> = new Set([CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT, CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY]);
+const ACCOUNTING_WORKFLOWS_SEARCH_KEYS: ReadonlySet<SearchKey> = new Set([
+    CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT,
+    CONST.SEARCH.SEARCH_KEYS.MISSING_CODING,
+    CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY,
+]);
+
+/** Searches that exist only for the newDotBillPay beta, because bills stay hidden without it */
+const BILLS_SEARCH_KEYS: ReadonlySet<SearchKey> = new Set([CONST.SEARCH.SEARCH_KEYS.BILLS, CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE, CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]);
 
 const DATA_TYPE_TO_SEARCH_KEY: Partial<Record<SearchDataTypes, SearchKey>> = {
     [CONST.SEARCH.DATA_TYPES.EXPENSE]: CONST.SEARCH.SEARCH_KEYS.EXPENSES,
@@ -104,7 +109,7 @@ function isReportEntry(key: string): key is ReportKey {
 
 export {
     ACCOUNTING_WORKFLOWS_SEARCH_KEYS,
-    BILL_SEARCH_KEYS,
+    BILLS_SEARCH_KEYS,
     EXPENSE_REPORT_TODO_SEARCH_KEYS,
     FLAT_NAV_ONLY_SEARCH_KEYS,
     getSearchColumnResizingID,
