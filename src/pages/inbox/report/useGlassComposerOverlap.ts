@@ -6,9 +6,12 @@ import useSafeAreaPaddings from '@hooks/useSafeAreaPaddings';
 
 import variables from '@styles/variables';
 
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
 import useShouldHideComposer from './useShouldHideComposer';
+
+const GLASS_FOOTER_HEIGHT = variables.glassComposerHeight + CONST.CHAT_FOOTER_SECONDARY_ROW_HEIGHT + 2 * CONST.CHAT_FOOTER_SECONDARY_ROW_PADDING;
 
 function useGlassComposerOverlap(reportID: string | undefined) {
     const shouldHideComposer = useShouldHideComposer(reportID);
@@ -19,7 +22,8 @@ function useGlassComposerOverlap(reportID: string | undefined) {
     if (shouldHideComposer || isComposerFullSize || shouldShowConciergeWelcome) {
         return 0;
     }
-    return variables.chatFooterGlassOverlap + bottomSafeAreaPadding;
+    return GLASS_FOOTER_HEIGHT + bottomSafeAreaPadding;
 }
 
 export default isFloatingButtonGlassAvailable ? useGlassComposerOverlap : () => 0;
+export {GLASS_FOOTER_HEIGHT};

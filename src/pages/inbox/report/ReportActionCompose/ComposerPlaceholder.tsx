@@ -9,6 +9,7 @@ import useLocalize from '@hooks/useLocalize';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {GLASS_FOOTER_HEIGHT} from '@pages/inbox/report/useGlassComposerOverlap';
 import useReportFooterBottomSafeArea from '@pages/inbox/report/useReportFooterBottomSafeArea';
 
 import variables from '@styles/variables';
@@ -40,7 +41,7 @@ function ComposerPlaceholder() {
     const wrapperStyle = [
         styles.chatFooter,
         {minHeight: CONST.CHAT_FOOTER_MIN_HEIGHT},
-        isFloatingButtonGlassAvailable ? styles.chatFooterGlass(variables.chatFooterGlassOverlap + bottomSafeAreaPadding) : undefined,
+        isFloatingButtonGlassAvailable ? styles.chatFooterGlass(GLASS_FOOTER_HEIGHT + bottomSafeAreaPadding) : undefined,
         bottomSafeAreaPaddingStyle,
     ];
 
