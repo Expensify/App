@@ -26,12 +26,16 @@ const personalDetailsListCache = new WeakMap<NonNullable<OnyxCollection<Personal
 
 /** Re-keys the personal details collection by accountID, the shape every consumer indexes. An empty collection reads as not loaded, like the legacy key after a clear. */
 function toPersonalDetailsList(collection: OnyxCollection<PersonalDetails>): PersonalDetailsList | undefined {
-    if (!collection || isEmptyObject(collection)) {
+    if (!collection) {
         return undefined;
     }
+    // The empty check lists every key, so it runs only for a collection that isn't cached yet
     const cached = personalDetailsListCache.get(collection);
     if (cached) {
         return cached;
+    }
+    if (isEmptyObject(collection)) {
+        return undefined;
     }
     const personalDetailsList: PersonalDetailsList = {};
     for (const [key, personalDetail] of Object.entries(collection)) {

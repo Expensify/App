@@ -274,6 +274,13 @@ function buildPersonalDetailsUpdate(personalDetails: PersonalDetailsUpdate): Ony
  */
 function getPersonalDetailsFromOnyxUpdates(onyxData?: ReadonlyArray<{key: unknown; value?: unknown}>): Record<string, unknown> {
     const personalDetails: Record<string, unknown> = {};
+    const addPersonalDetail = (key: string, detail: unknown) => {
+        const accountID = key.startsWith(ONYXKEYS.COLLECTION.PERSONAL_DETAILS) ? key.slice(ONYXKEYS.COLLECTION.PERSONAL_DETAILS.length) : key;
+        const earlierDetail = personalDetails[accountID];
+        // One response can update a person twice, and Onyx merges both, so fields that only the first update has are kept
+        personalDetails[accountID] = isRecord(earlierDetail) && isRecord(detail) ? {...earlierDetail, ...detail} : detail;
+    };
+
     for (const update of onyxData ?? []) {
         const key = String(update.key);
         if (key === ONYXKEYS.PERSONAL_DETAILS_LIST || key === ONYXKEYS.COLLECTION.PERSONAL_DETAILS) {
@@ -281,10 +288,10 @@ function getPersonalDetailsFromOnyxUpdates(onyxData?: ReadonlyArray<{key: unknow
                 continue;
             }
             for (const [entryKey, detail] of Object.entries(update.value)) {
-                personalDetails[entryKey.startsWith(ONYXKEYS.COLLECTION.PERSONAL_DETAILS) ? entryKey.slice(ONYXKEYS.COLLECTION.PERSONAL_DETAILS.length) : entryKey] = detail;
+                addPersonalDetail(entryKey, detail);
             }
         } else if (key.startsWith(ONYXKEYS.COLLECTION.PERSONAL_DETAILS)) {
-            personalDetails[key.slice(ONYXKEYS.COLLECTION.PERSONAL_DETAILS.length)] = update.value;
+            addPersonalDetail(key, update.value);
         }
     }
     return personalDetails;

@@ -13,6 +13,7 @@ import {
     getPersonalDetailsListByIDs,
     getPersonalDetailsOnyxDataForOptimisticUsers,
     getPersonalDetailsByIDs,
+    getPersonalDetailsFromOnyxUpdates,
     temporaryGetDisplayNameOrDefault,
 } from '@libs/PersonalDetailsUtils';
 import {generateAccountID} from '@libs/UserUtils';
@@ -1050,6 +1051,47 @@ describe('PersonalDetailsUtils', () => {
         test('should return displayName when accountID is not the same as currentUserAccountID', () => {
             const result = getDisplayNameOrYou('John Doe', 123, 456, translateLocal);
             expect(result).toBe('John Doe');
+        });
+    });
+
+    describe('getPersonalDetailsFromOnyxUpdates', () => {
+        const accountID = 101;
+        const personKey = `${ONYXKEYS.COLLECTION.PERSONAL_DETAILS}${accountID}`;
+        const person = {accountID, login: 'alice@example.com', displayName: 'Alice'};
+
+        test.each([
+            {
+                format: 'legacy list',
+                updates: [
+                    {key: ONYXKEYS.PERSONAL_DETAILS_LIST, value: {[accountID]: person}},
+                    {key: ONYXKEYS.PERSONAL_DETAILS_LIST, value: {[accountID]: {displayName: 'Renamed'}}},
+                ],
+            },
+            {
+                format: 'collection',
+                updates: [
+                    {key: ONYXKEYS.COLLECTION.PERSONAL_DETAILS, value: {[personKey]: person}},
+                    {key: personKey, value: {displayName: 'Renamed'}},
+                ],
+            },
+        ])('combines two updates of the same person in the $format format', ({updates}) => {
+            // Given a response that sends a person and then only their new name
+            // When their details are read from the response
+            // Then the login from the first update is kept, because Onyx merges both and queued requests are fixed by login
+            expect(getPersonalDetailsFromOnyxUpdates(updates)).toEqual({[accountID]: {...person, displayName: 'Renamed'}});
+        });
+
+        test('respects a removal between two updates of the same person', () => {
+            // Given updates that add a person, remove them and add them back with only a name
+            const updates = [
+                {key: personKey, value: person},
+                {key: personKey, value: null},
+            ];
+
+            // When their details are read from the updates
+            // Then nothing from before the removal is kept, because Onyx removes the whole person
+            expect(getPersonalDetailsFromOnyxUpdates(updates)).toEqual({[accountID]: null});
+            expect(getPersonalDetailsFromOnyxUpdates([...updates, {key: personKey, value: {displayName: 'Renamed'}}])).toEqual({[accountID]: {displayName: 'Renamed'}});
         });
     });
 

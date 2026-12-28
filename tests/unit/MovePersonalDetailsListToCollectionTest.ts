@@ -50,6 +50,20 @@ describe('MovePersonalDetailsListToCollection', () => {
         expect(await getOnyxValue(BOB_KEY)).toEqual(BOB);
     });
 
+    it('keeps the cached fields of a person who only has a partial update in the collection', async () => {
+        // Given an Android device where a push notification changed Alice's name and time zone before the app was opened, so the collection holds only those
+        await Onyx.multiSet({
+            [ONYXKEYS.PERSONAL_DETAILS_LIST]: {[ALICE_ID]: {...ALICE, timezone: {automatic: false, selected: 'America/New_York'}}},
+            [ALICE_KEY]: {displayName: RENAMED_ALICE.displayName, timezone: {selected: 'Europe/London'}},
+        });
+
+        // When the app is opened and the migration runs
+        await runMigration();
+
+        // Then Alice has the new values and keeps every other field, nested ones too, because the old list is removed and nothing else would bring them back
+        expect(await getOnyxValue(ALICE_KEY)).toEqual({...RENAMED_ALICE, timezone: {automatic: false, selected: 'Europe/London'}});
+    });
+
     it('does not bring back a removed person on a later launch', async () => {
         // Given a migrated device where Bob was removed, and a server that has sent the old list again
         await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {[ALICE_ID]: ALICE, [BOB_ID]: BOB});

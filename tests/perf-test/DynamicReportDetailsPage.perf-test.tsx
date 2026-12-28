@@ -322,9 +322,7 @@ describe('DynamicReportDetailsPage', () => {
             // When several participants are renamed, because the page subscribes to the whole personal details list
             for (let index = 0; index < UPDATES_PER_SCENARIO; index++) {
                 const accountID = participantAccountIDs.at(index + 1) ?? 2;
-                await mergeAndFlush(ONYXKEYS.PERSONAL_DETAILS_LIST, {
-                    [accountID]: {displayName: `Renamed ${run}-${index}`},
-                });
+                await mergeAndFlush(`${ONYXKEYS.COLLECTION.PERSONAL_DETAILS}${accountID}`, {displayName: `Renamed ${run}-${index}`});
             }
             run++;
         };

@@ -1,4 +1,4 @@
-import {getAllSnapshotPersonalDetails, getSnapshotPersonalDetail} from '@libs/PersonalDetailsCollection';
+import {getAllSnapshotPersonalDetails, getSnapshotPersonalDetail, toPersonalDetailsList} from '@libs/PersonalDetailsCollection';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {SearchResults} from '@src/types/onyx';
@@ -8,6 +8,39 @@ const optimisticAccountID = 2;
 const serverPerson = {accountID: serverAccountID, login: 'server@test.com', displayName: 'Server Person', avatar: 'https://example.com/avatar.png'};
 const optimisticPerson = {accountID: optimisticAccountID, login: 'optimistic@test.com', displayName: 'Optimistic Person'};
 const serverPersonKey = `${ONYXKEYS.COLLECTION.PERSONAL_DETAILS}${serverAccountID}` as const;
+
+describe('toPersonalDetailsList', () => {
+    it('does not walk the people again when the same collection is converted twice', () => {
+        // Given a collection that counts how many times its people are listed
+        let listCount = 0;
+        const collection = new Proxy(
+            {[serverPersonKey]: serverPerson},
+            {
+                ownKeys: (target) => {
+                    listCount++;
+                    return Reflect.ownKeys(target);
+                },
+            },
+        );
+        const personalDetailsList = toPersonalDetailsList(collection);
+        const listCountAfterFirstCall = listCount;
+
+        // When another subscriber converts the same collection
+        const cachedPersonalDetailsList = toPersonalDetailsList(collection);
+
+        // Then it gets the same list without listing anyone, because every row on Search does this on each personal details write
+        expect(personalDetailsList).toEqual({[serverAccountID]: serverPerson});
+        expect(cachedPersonalDetailsList).toBe(personalDetailsList);
+        expect(listCount).toBe(listCountAfterFirstCall);
+    });
+
+    it('reads an empty collection as not loaded', () => {
+        // Given a collection with nobody in it, like after Onyx is cleared
+        // When it is converted
+        // Then there is no list, because callers treat undefined as still loading
+        expect(toPersonalDetailsList({})).toBeUndefined();
+    });
+});
 
 describe('personal details in Search snapshots', () => {
     it('finds people added optimistically to a snapshot that only has the collection', () => {
