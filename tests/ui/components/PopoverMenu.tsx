@@ -743,6 +743,71 @@ describe('PopoverMenu integration — optional search', () => {
         expect(mockKeyboardShortcuts.get(CONST.KEYBOARD_SHORTCUTS.ENTER.shortcutKey)?.isActive).toBe(true);
     });
 
+    it.each([
+        {change: 'moves to a new index', keepsFocusedAction: true},
+        {change: 'is removed', keepsFocusedAction: false},
+    ])('handles Enter when the focused action $change in an open popover', ({keepsFocusedAction}) => {
+        // Given an open chart menu with View on Spend focused by the keyboard while the chart loads
+        mockGetPlatform.mockReturnValue(CONST.PLATFORM.WEB);
+        const viewOnSpend = {text: 'View on Spend', key: CONST.SENTRY_LABEL.INSIGHTS.CHART_MENU_VIEW_ON_SPEND, sentryLabel, onSelected: jest.fn()};
+        const exclude = {text: 'Exclude', key: CONST.SENTRY_LABEL.INSIGHTS.CHART_MENU_EXCLUDE, sentryLabel, onSelected: jest.fn()};
+        const props = {isVisible: true, onClose: () => {}, anchorPosition, anchorRef};
+        const {rerender} = render(
+            <PopoverMenu
+                {...props}
+                menuItems={[viewOnSpend]}
+            />,
+        );
+        act(() => mockKeyboardShortcuts.get(CONST.KEYBOARD_SHORTCUTS.ARROW_DOWN.shortcutKey)?.callback());
+        expect(screen.getByTestId(`PopoverMenuItem-${viewOnSpend.text}`)).toHaveProp('accessibilityState', {selected: true});
+
+        // When Exclude appears first and the user presses Enter
+        rerender(
+            <PopoverMenu
+                {...props}
+                menuItems={keepsFocusedAction ? [exclude, viewOnSpend] : [exclude]}
+            />,
+        );
+        act(() => mockKeyboardShortcuts.get(CONST.KEYBOARD_SHORTCUTS.ENTER.shortcutKey)?.callback());
+
+        // Then Enter activates View on Spend only if that action is still present
+        expect(viewOnSpend.onSelected).toHaveBeenCalledTimes(keepsFocusedAction ? 1 : 0);
+        expect(exclude.onSelected).not.toHaveBeenCalled();
+    });
+
+    it('keeps positional focus for menu items that share a key', () => {
+        // Given a menu whose bank account rows share a payment method key
+        mockGetPlatform.mockReturnValue(CONST.PLATFORM.WEB);
+        const bankAccountProps = {key: CONST.PAYMENT_METHODS.BUSINESS_BANK_ACCOUNT, sentryLabel, shouldIgnoreKeyForRendering: true};
+        const firstAccount = {...bankAccountProps, text: 'Bank account 1', onSelected: jest.fn()};
+        const secondAccount = {...bankAccountProps, text: 'Bank account 2', onSelected: jest.fn()};
+        const props = {isVisible: true, onClose: () => {}, anchorPosition, anchorRef};
+        const {rerender} = render(
+            <PopoverMenu
+                {...props}
+                menuItems={[firstAccount, secondAccount]}
+            />,
+        );
+        const arrowDown = mockKeyboardShortcuts.get(CONST.KEYBOARD_SHORTCUTS.ARROW_DOWN.shortcutKey);
+        act(() => {
+            arrowDown?.callback();
+            arrowDown?.callback();
+        });
+
+        // When another option appears after the focused account and the user presses Enter
+        rerender(
+            <PopoverMenu
+                {...props}
+                menuItems={[firstAccount, secondAccount, {text: 'Pay elsewhere', sentryLabel}]}
+            />,
+        );
+        act(() => mockKeyboardShortcuts.get(CONST.KEYBOARD_SHORTCUTS.ENTER.shortcutKey)?.callback());
+
+        // Then the second account stays focused despite having the same key as the first
+        expect(secondAccount.onSelected).toHaveBeenCalledTimes(1);
+        expect(firstAccount.onSelected).not.toHaveBeenCalled();
+    });
+
     it('lets the activated row handle Enter when its non-searchable popover does not synchronize the focused index', () => {
         const selectFirstItem = jest.fn();
         const selectSecondItem = jest.fn();
