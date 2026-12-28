@@ -1,28 +1,34 @@
-import {useIsReportLoadPending} from '@hooks/useInFlightRequests';
-import useIsAnonymousUser from '@hooks/useIsAnonymousUser';
+/** Whether the report's composer is unavailable. The footer and the message list share it so the list only makes room for a visible composer. */
 import useNetwork from '@hooks/useNetwork';
-import useOnyx from '@hooks/useOnyx';
-import useReportIsArchived from '@hooks/useReportIsArchived';
+import useOnyxState from '@hooks/useOnyxState';
 
-import {canUserPerformWriteAction, isPublicRoom, isResolvedSupportTicket, isSupportTicket} from '@libs/ReportUtils';
+import {isTransactionThread} from '@libs/ReportActionsUtils';
+import {canUserPerformWriteAction, isArchivedReport, isExpenseOrBillReport, isPolicyAdmin, isResolvedSupportTicket, isSupportTicket} from '@libs/ReportUtils';
 
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
 import {isBlockedFromChatSelector} from '@selectors/BlockedFromChat';
+import {getParentReportActionSelector} from '@selectors/ReportAction';
+import {isAnonymousSessionSelector} from '@selectors/Session';
 
 function useShouldHideComposer(reportID: string | undefined) {
     const {isOffline} = useNetwork();
-    const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
-    const isReportArchived = useReportIsArchived(report?.reportID);
-    const isAnonymousUser = useIsAnonymousUser();
-    const [isBlockedFromChat] = useOnyx(ONYXKEYS.NVP_BLOCKED_FROM_CHAT, {
-        selector: isBlockedFromChatSelector,
-    });
-    const isLoadingInitialReportActions = useIsReportLoadPending(reportID);
 
-    const shouldShowComposerOptimistically = !isAnonymousUser && isPublicRoom(report) && !!isLoadingInitialReportActions;
-    const canPerformWriteAction = canUserPerformWriteAction(report, isReportArchived) ?? shouldShowComposerOptimistically;
-    return !canPerformWriteAction || (isBlockedFromChat ?? false) || isResolvedSupportTicket(report) || (isOffline && isSupportTicket(report));
+    return useOnyxState((state) => {
+        const report = state[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`];
+        const parentReport = state[`${ONYXKEYS.COLLECTION.REPORT}${report?.parentReportID}`];
+        const parentReportAction = getParentReportActionSelector(state[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report?.parentReportID}`], report?.parentReportActionID);
+        const isExpenseThread = isExpenseOrBillReport(parentReport) && isTransactionThread(parentReportAction);
+        const canPerformWriteAction = canUserPerformWriteAction(
+            report,
+            isArchivedReport(state[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`]) && !isExpenseThread,
+            isPolicyAdmin(state[`${ONYXKEYS.COLLECTION.POLICY}${report?.policyID}`]),
+            isAnonymousSessionSelector(state[ONYXKEYS.SESSION]),
+            parentReportAction?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
+        );
+        return !canPerformWriteAction || isBlockedFromChatSelector(state[ONYXKEYS.NVP_BLOCKED_FROM_CHAT]) || isResolvedSupportTicket(report) || (isOffline && isSupportTicket(report));
+    });
 }
 
 export default useShouldHideComposer;
