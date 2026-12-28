@@ -6,20 +6,18 @@ import ONYXKEYS from '@src/ONYXKEYS';
 
 import Onyx from 'react-native-onyx';
 
+import {createRandomReport} from '../utils/collections/reports';
 import getOnyxValue from '../utils/getOnyxValue';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
-const GUIDE_ACCOUNT_ID = 8;
-const GUIDE_LOGIN = `guide@${CONST.EMAIL.GUIDES_DOMAIN}`;
+const CHAT_REPORT_KEY = `${ONYXKEYS.COLLECTION.REPORT}100` as const;
 
 describe('OnyxDerived with a value restored from disk', () => {
     it('should not rewrite a restored value when compute returns it unchanged', async () => {
-        // Given the login to accountID map and its personal details are already stored, as after an app restart
+        // Given the sent invoice flag and the reports it comes from are already stored, as after an app restart
         Onyx.init({keys: ONYXKEYS});
-        await Onyx.multiSet({
-            [ONYXKEYS.PERSONAL_DETAILS_LIST]: {[GUIDE_ACCOUNT_ID]: {accountID: GUIDE_ACCOUNT_ID, login: GUIDE_LOGIN}},
-            [ONYXKEYS.DERIVED.LOGIN_TO_ACCOUNT_ID_MAP]: {[GUIDE_LOGIN]: GUIDE_ACCOUNT_ID},
-        });
+        await Onyx.set(CHAT_REPORT_KEY, {...createRandomReport(100), type: CONST.REPORT.TYPE.CHAT, policyID: undefined});
+        await Onyx.set(ONYXKEYS.DERIVED.HAS_SENT_INVOICE_REPORT, false);
         await waitForBatchedUpdates();
         const setDerivedValueSpy = jest.spyOn(OnyxDerivedUtils, 'setDerivedValue');
 
@@ -28,8 +26,8 @@ describe('OnyxDerived with a value restored from disk', () => {
         await waitForBatchedUpdates();
 
         // Then the restored value is kept as it is, without another write
-        const loginMapWrites = setDerivedValueSpy.mock.calls.filter(([key]) => key === ONYXKEYS.DERIVED.LOGIN_TO_ACCOUNT_ID_MAP);
-        expect(loginMapWrites).toHaveLength(0);
-        expect(await getOnyxValue(ONYXKEYS.DERIVED.LOGIN_TO_ACCOUNT_ID_MAP)).toEqual({[GUIDE_LOGIN]: GUIDE_ACCOUNT_ID});
+        const hasSentInvoiceReportWrites = setDerivedValueSpy.mock.calls.filter(([key]) => key === ONYXKEYS.DERIVED.HAS_SENT_INVOICE_REPORT);
+        expect(hasSentInvoiceReportWrites).toHaveLength(0);
+        expect(await getOnyxValue(ONYXKEYS.DERIVED.HAS_SENT_INVOICE_REPORT)).toBe(false);
     });
 });

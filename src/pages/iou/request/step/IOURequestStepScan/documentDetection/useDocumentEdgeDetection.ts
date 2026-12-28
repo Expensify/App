@@ -7,15 +7,27 @@ import Log from '@libs/Log';
 import type {RefObject} from 'react';
 import type {CameraRef, Frame, PreviewView} from 'react-native-vision-camera';
 
-import {useFocusEffect} from '@react-navigation/native';
-import {useEffect, useState} from 'react';
+import {useIsFocused} from '@react-navigation/native';
+import {useEffect, useEffectEvent, useState} from 'react';
 import {useSharedValue} from 'react-native-reanimated';
 import {createSynchronizable, scheduleOnRN} from 'react-native-worklets';
 
+import type {AutoCaptureGate, AutoCaptureGuidance, AutoCaptureGuidanceState, AutoCapturePhase, ReceiptPresence} from './autoCaptureGate';
 import type {OneEuroState, ViewEdge} from './edgeGeometry';
 import type DocumentQuad from './types';
 import type {DocumentEdge, QuadPoint} from './types';
 
+import {
+    doesQuadOverlapArea,
+    getNextAutoCaptureGate,
+    getNextAutoCaptureGuidanceState,
+    getNextReceiptPresence,
+    getQuadCentre,
+    getVisiblePreviewArea,
+    IDLE_AUTO_CAPTURE_GATE,
+    INITIAL_AUTO_CAPTURE_GUIDANCE_STATE,
+    INITIAL_RECEIPT_PRESENCE,
+} from './autoCaptureGate';
 import {buildEdge, EDGE_POINT_COUNT, filterOneEuro, getEdgeShape, getViewEdgeAndCorners, hasLocalBendChange, resampleEdge} from './edgeGeometry';
 import getDocumentDetector from './getDocumentDetector';
 import documentReader from './readDocument';
@@ -28,6 +40,9 @@ const documentDetector = getDocumentDetector();
 const edgeGeometry = {EDGE_POINT_COUNT, buildEdge, filterOneEuro, getEdgeShape, getViewEdgeAndCorners, hasLocalBendChange, resampleEdge};
 
 const platformReader = {readDocument: documentReader.readDocument};
+
+const autoCaptureGate = {doesQuadOverlapArea, getNextAutoCaptureGate, getNextAutoCaptureGuidanceState, getNextReceiptPresence, getQuadCentre, getVisiblePreviewArea};
+const IDLE_PHASE = IDLE_AUTO_CAPTURE_GATE.phase;
 
 const FRAME_OUTPUT_OPTIONS = {
     targetResolution: documentReader.frameResolution,
@@ -119,6 +134,18 @@ type OutlineState = {
 type UseDocumentEdgeDetectionParams = {
     cameraRef: RefObject<CameraRef | null>;
     isEnabled: boolean;
+
+    /** Whether auto-capture may take a photo now; each time it turns on, the receipt has to hold still again */
+    canAutoCapture: boolean;
+
+    /** Called when the receipt's readiness for auto-capture changes, with the receipt's centre in preview view points */
+    onAutoCaptureGateChange?: (phase: AutoCapturePhase, centreX: number, centreY: number) => void;
+
+    /** Called when the hint telling the user what auto-capture is waiting for changes */
+    onAutoCaptureGuidanceChange?: (guidance: AutoCaptureGuidance | null) => void;
+
+    /** Called once no receipt has been found for a while, counted again from each screen focus */
+    onReceiptOutOfView?: () => void;
 };
 
 // Reanimated shared values block on the UI thread when read from the camera's runtime, so the frame worklet uses Synchronizables.
@@ -133,6 +160,11 @@ function createFrameState() {
         // The smoothed corners, bend and bend share behind the shown outline. Not fixedType, so written with setBlocking.
         outlineState: createSynchronizable<OutlineState | null>(null),
         shownEdge: createSynchronizable<DocumentEdge | null>(null),
+        autoCaptureGateState: createSynchronizable<AutoCaptureGate>(IDLE_AUTO_CAPTURE_GATE),
+        autoCaptureGuidanceState: createSynchronizable<AutoCaptureGuidanceState>(INITIAL_AUTO_CAPTURE_GUIDANCE_STATE),
+        receiptPresence: createSynchronizable<ReceiptPresence>(INITIAL_RECEIPT_PRESENCE),
+        // The preview and the container that clips it, so auto-capture only counts the part of the receipt the user can see.
+        previewSize: createSynchronizable({width: 0, height: 0, containerWidth: 0, containerHeight: 0}),
     };
 }
 
@@ -216,11 +248,27 @@ function getTimestamp(): number {
     return typeof performance === 'undefined' ? Date.now() : performance.now();
 }
 
-function useDocumentEdgeDetection({cameraRef, isEnabled}: UseDocumentEdgeDetectionParams) {
+function useDocumentEdgeDetection({cameraRef, isEnabled, canAutoCapture, onAutoCaptureGateChange, onAutoCaptureGuidanceChange, onReceiptOutOfView}: UseDocumentEdgeDetectionParams) {
     const edge = useSharedValue<DocumentEdge | null>(null);
     const isMoving = useSharedValue(false);
-    const [{lastAnalysisAt, loggedErrorCount, lastDetectedAt, lastPreviewCheckAt, skippedShapes, owner, outlineState, shownEdge}] = useState(createFrameState);
+    const [
+        {
+            lastAnalysisAt,
+            loggedErrorCount,
+            lastDetectedAt,
+            lastPreviewCheckAt,
+            skippedShapes,
+            owner,
+            outlineState,
+            shownEdge,
+            autoCaptureGateState,
+            autoCaptureGuidanceState,
+            receiptPresence,
+            previewSize,
+        },
+    ] = useState(createFrameState);
 
+    const isFocused = useIsFocused();
     const [preview, setPreview] = useState<PreviewView | undefined>(undefined);
     const syncPreview = () => {
         const currentPreview = cameraRef.current?.preview;
@@ -242,15 +290,43 @@ function useDocumentEdgeDetection({cameraRef, isEnabled}: UseDocumentEdgeDetecti
         };
     }, [owner]);
 
-    useFocusEffect(() => {
+    // An effect event keeps the reset off the parent's callback identity.
+    const resetAutoCaptureGate = useEffectEvent(() => {
+        onAutoCaptureGateChange?.(IDLE_PHASE, 0, 0);
+    });
+
+    const resetAutoCaptureGuidance = useEffectEvent(() => {
+        autoCaptureGuidanceState.setBlocking(INITIAL_AUTO_CAPTURE_GUIDANCE_STATE);
+        onAutoCaptureGuidanceChange?.(INITIAL_AUTO_CAPTURE_GUIDANCE_STATE.shown);
+    });
+
+    // Clears on focus and on blur only. useFocusEffect re-runs whenever its callback changes, and this hook renders on
+    // every gate change, so it would clear the outline and the gate each frame.
+    useEffect(() => {
         const clearOutline = () => {
             outlineState.setBlocking(null);
             shownEdge.setBlocking(null);
+            autoCaptureGateState.setBlocking(IDLE_AUTO_CAPTURE_GATE);
+            resetAutoCaptureGate();
+            resetAutoCaptureGuidance();
+            receiptPresence.setBlocking(INITIAL_RECEIPT_PRESENCE);
             edge.set(null);
         };
         clearOutline();
         return clearOutline;
-    });
+    }, [isFocused, outlineState, shownEdge, autoCaptureGateState, receiptPresence, edge]);
+
+    // A stretch that began while auto-capture was off, under a prompt or during processing, is spent. Starting over when it
+    // comes back lets a receipt that never moved fire after a fresh hold, instead of waiting for the user to move it.
+    useEffect(() => {
+        if (!canAutoCapture) {
+            return;
+        }
+        autoCaptureGateState.setBlocking(IDLE_AUTO_CAPTURE_GATE);
+        resetAutoCaptureGate();
+        // Frames stop while the app is in the background without a focus change, so the last hint would come back stale.
+        resetAutoCaptureGuidance();
+    }, [canAutoCapture, autoCaptureGateState]);
 
     const setOutline = (outline: DocumentEdge | null) => {
         'worklet';
@@ -259,7 +335,77 @@ function useDocumentEdgeDetection({cameraRef, isEnabled}: UseDocumentEdgeDetecti
         edge.set(outline);
     };
 
-    const updateOutline = (corners: DocumentQuad | null, detectedEdge: DocumentEdge | undefined, toCameraPoint: (point: QuadPoint) => QuadPoint, detectedAt: number) => {
+    const setPreviewSize = (width: number, height: number) => {
+        previewSize.setBlocking({...previewSize.getDirty(), width, height});
+    };
+
+    const setPreviewContainerSize = (containerWidth: number, containerHeight: number) => {
+        previewSize.setBlocking({...previewSize.getDirty(), containerWidth, containerHeight});
+    };
+
+    const updateAutoCaptureGate = (viewCorners: DocumentQuad | null, frameCorners: DocumentQuad | null, detectedAt: number, isShapeSkipped = false) => {
+        'worklet';
+
+        const previous = autoCaptureGateState.getDirty();
+        const {width, height, containerWidth, containerHeight} = previewSize.getDirty();
+        const visibleArea = autoCaptureGate.getVisiblePreviewArea(width, height, containerWidth, containerHeight);
+        const next = autoCaptureGate.getNextAutoCaptureGate(previous, viewCorners && frameCorners ? {viewCorners, frameCorners, visibleArea, detectedAt, isShapeSkipped} : null);
+        autoCaptureGateState.setBlocking(next);
+
+        const previousGuidance = autoCaptureGuidanceState.getDirty();
+        const nextGuidance = autoCaptureGate.getNextAutoCaptureGuidanceState(previousGuidance, next.guidance, detectedAt);
+        if (nextGuidance !== previousGuidance) {
+            autoCaptureGuidanceState.setBlocking(nextGuidance);
+        }
+        // Only a change of the shown hint goes to the JS thread, so the camera screen renders a few times per receipt, not on
+        // every detection.
+        if (nextGuidance.shown !== previousGuidance.shown && onAutoCaptureGuidanceChange) {
+            scheduleOnRN(onAutoCaptureGuidanceChange, nextGuidance.shown);
+        }
+
+        if (next.phase === previous.phase || !onAutoCaptureGateChange) {
+            return;
+        }
+        const centre = next.anchor ? autoCaptureGate.getQuadCentre(next.anchor) : {x: 0, y: 0};
+        scheduleOnRN(onAutoCaptureGateChange, next.phase, centre.x, centre.y);
+    };
+
+    /**
+     * Whether any of the shape is in the part of the preview the user can see. Before the preview is measured there is
+     * nothing to compare with, so the shape counts as visible.
+     */
+    const isShapeVisible = (viewCorners: DocumentQuad) => {
+        'worklet';
+
+        const {width, height, containerWidth, containerHeight} = previewSize.getDirty();
+        const visibleArea = autoCaptureGate.getVisiblePreviewArea(width, height, containerWidth, containerHeight);
+        if (visibleArea.width <= 0 || visibleArea.height <= 0) {
+            return true;
+        }
+        return autoCaptureGate.doesQuadOverlapArea(viewCorners, visibleArea);
+    };
+
+    const updateReceiptPresence = (hasReceipt: boolean, detectedAt: number) => {
+        'worklet';
+
+        const previous = receiptPresence.getDirty();
+        const next = autoCaptureGate.getNextReceiptPresence(previous, hasReceipt, detectedAt);
+        receiptPresence.setBlocking(next);
+        if (next.isOutOfView && !previous.isOutOfView && onReceiptOutOfView) {
+            scheduleOnRN(onReceiptOutOfView);
+        }
+    };
+
+    /**
+     * Moves the outline toward a detection and returns the detection's corners in view points, with whether the shape was
+     * skipped as unlikely, or null when there was no shape to measure
+     */
+    const updateOutline = (
+        corners: DocumentQuad | null,
+        detectedEdge: DocumentEdge | undefined,
+        toCameraPoint: (point: QuadPoint) => QuadPoint,
+        detectedAt: number,
+    ): {viewCorners: DocumentQuad; isShapeSkipped: boolean} | null => {
         'worklet';
 
         if (!corners || !preview) {
@@ -270,20 +416,20 @@ function useDocumentEdgeDetection({cameraRef, isEnabled}: UseDocumentEdgeDetecti
                 outlineState.setBlocking(null);
                 setOutline(null);
             }
-            return;
+            return null;
         }
         let view: ViewEdge;
         try {
             view = edgeGeometry.getViewEdgeAndCorners(corners, detectedEdge, (point) => preview.convertCameraPointToViewPoint(toCameraPoint(point)));
         } catch {
             // The preview throws until its first layout.
-            return;
+            return null;
         }
         // The position comes from the detector's corners whether or not it bent the edge, so the outline doesn't step each
         // time the bend comes or goes.
         const measured = edgeGeometry.getEdgeShape(view.edge, view.corners);
         if (!measured) {
-            return;
+            return null;
         }
         const previousShape = outlineState.getDirty();
         const measuredAngles = getCornerAngles(measured.corners);
@@ -309,7 +455,7 @@ function useDocumentEdgeDetection({cameraRef, isEnabled}: UseDocumentEdgeDetecti
                     isMoving.set(false);
                 }
             }
-            return;
+            return {viewCorners: measured.corners, isShapeSkipped: true};
         }
         skippedShapes.setDirty(0);
         lastDetectedAt.setDirty(detectedAt);
@@ -356,7 +502,7 @@ function useDocumentEdgeDetection({cameraRef, isEnabled}: UseDocumentEdgeDetecti
         for (let corner = 0; corner < measured.corners.length; corner++) {
             const point = measured.corners.at(corner);
             if (!point) {
-                return;
+                return null;
             }
             const heldX = corner === heldCorner ? previous?.corners.at(corner * 2) : undefined;
             const heldY = corner === heldCorner ? previous?.corners.at(corner * 2 + 1) : undefined;
@@ -475,6 +621,7 @@ function useDocumentEdgeDetection({cameraRef, isEnabled}: UseDocumentEdgeDetecti
             updatedAt: detectedAt,
         });
         setOutline(edgeGeometry.buildEdge(shownCorners, bend, bend.length > 0 ? bendShare : 0));
+        return {viewCorners: measured.corners, isShapeSkipped: false};
     };
 
     const logError = (message: string, stack: string | undefined) => {
@@ -494,6 +641,7 @@ function useDocumentEdgeDetection({cameraRef, isEnabled}: UseDocumentEdgeDetecti
         if (msSinceLastAnalysis > OUTLINE_HOLD_MS && outlineState.getDirty() !== null) {
             outlineState.setBlocking(null);
             setOutline(null);
+            updateAutoCaptureGate(null, null, startedAt);
         }
 
         const frameOwner = owner.getDirty();
@@ -507,7 +655,13 @@ function useDocumentEdgeDetection({cameraRef, isEnabled}: UseDocumentEdgeDetecti
             lastPreviewCheckAt.setDirty(detectedAt);
             scheduleOnRN(syncPreview);
         }
-        updateOutline(corners, detectedEdge, toCameraPoint, detectedAt);
+        const measured = updateOutline(corners, detectedEdge, toCameraPoint, detectedAt);
+        // A shape in the strip the container cuts off a portrait preview is out of the user's view, so it must not keep
+        // auto-capture waiting for the receipt to leave.
+        updateReceiptPresence(measured ? isShapeVisible(measured.viewCorners) : !!corners, detectedAt);
+        // The outline holds itself over a few missed or skipped detections, but the gate doesn't: auto-capture only fires on
+        // a receipt seen in every detection of the wait, so each miss or skipped shape restarts it.
+        updateAutoCaptureGate(measured?.viewCorners ?? null, corners, detectedAt, measured?.isShapeSkipped);
     };
 
     const frameOutput = useDisposableFrameOutput(FRAME_OUTPUT_OPTIONS, (frame: Frame) => {
@@ -518,6 +672,9 @@ function useDocumentEdgeDetection({cameraRef, isEnabled}: UseDocumentEdgeDetecti
                 if (shownEdge.getDirty() !== null) {
                     setOutline(null);
                 }
+                if (autoCaptureGateState.getDirty().phase !== IDLE_PHASE) {
+                    updateAutoCaptureGate(null, null, getTimestamp());
+                }
                 return;
             }
             processFrame(frame);
@@ -527,13 +684,16 @@ function useDocumentEdgeDetection({cameraRef, isEnabled}: UseDocumentEdgeDetecti
                 scheduleOnRN(logError, error instanceof Error ? error.message : String(error), error instanceof Error ? error.stack : undefined);
             }
             // A failed frame counts as a missed detection, so the hold timeout still clears the outline.
-            updateOutline(null, undefined, getUnchangedPoint, getTimestamp());
+            const failedAt = getTimestamp();
+            updateReceiptPresence(false, failedAt);
+            updateOutline(null, undefined, getUnchangedPoint, failedAt);
+            updateAutoCaptureGate(null, null, failedAt);
         } finally {
             frame.dispose();
         }
     });
 
-    return {frameOutput, edge, isMoving};
+    return {frameOutput, edge, isMoving, setPreviewSize, setPreviewContainerSize};
 }
 
 export default useDocumentEdgeDetection;

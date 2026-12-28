@@ -1,6 +1,7 @@
 /**
  * Gives a modal its own bar in the vertical bar of a foldable iPhone, since a modal covers the screen's bar items.
- * Offered only while the window has a vertical bar; drawn only once a header adds its back button.
+ * The context is always provided, so headers know they are in a modal. They can add a back button only while the
+ * window has room for the bar.
  */
 import useHasVerticalBar from '@hooks/useHasVerticalBar';
 import useSafeAreaInsets from '@hooks/useSafeAreaInsets';
@@ -42,7 +43,6 @@ function ModalVerticalBar({children, isClosing = false}: ModalVerticalBarProps) 
         setBackButtonOwners((owners) => [...owners, owner].sort((first, second) => first.order - second.order));
         return () => setBackButtonOwners((owners) => owners.filter((currentOwner) => currentOwner !== owner));
     };
-    const contextValue = {addBackButton};
 
     // Last header is the one on top.
     const currentOwner = backButtonOwners.at(-1);
@@ -53,11 +53,13 @@ function ModalVerticalBar({children, isClosing = false}: ModalVerticalBarProps) 
     if (shownOwner !== previousShownOwner) {
         setPreviousShownOwner(shownOwner);
     }
-    // No side inset means Split View, where content lies over the vertical bar and headers keep their own button.
+    // Without a side inset the content isn't next to the vertical bar, like in Split View or in onboarding's centered
+    // card, so headers keep their own button.
     const hasRoomForBar = hasVerticalBar && (insets.left > 0 || insets.right > 0);
+    const contextValue = {addBackButton: hasRoomForBar ? addBackButton : undefined};
 
     return (
-        <ModalVerticalBarContext.Provider value={hasRoomForBar ? contextValue : undefined}>
+        <ModalVerticalBarContext.Provider value={contextValue}>
             {children}
             {hasRoomForBar && !!shownOwner && <ModalVerticalBarStrip onBackButtonPress={currentOwner?.onPress ?? noop} />}
         </ModalVerticalBarContext.Provider>

@@ -36,7 +36,7 @@ Import settings control which accounting data is imported from DualEntry into Ex
 
 On the DualEntry integration, choose **Import** to configure:
 
-- **Chart of accounts** – Imports active expense (including cost of goods sold), current asset, and fixed asset accounts as categories. This setting is always enabled.
+- **Chart of accounts** – Imports active expense (including cost of goods sold), current asset, fixed asset, and other income accounts as categories. This setting is always enabled.
 - **Enable newly imported accounts** – Choose whether newly imported accounts arrive as enabled or disabled categories. This defaults to off, so new accounts import as disabled categories.
 - **Classifications** – Choose which DualEntry classifications to import as tags. Each available classification can be enabled independently, and all classifications are off by default.
 - **Tax rates** – Import active VAT or GST rates from DualEntry. This option only appears when tax rates are available in DualEntry, and is off by default.
@@ -98,7 +98,7 @@ On the DualEntry integration, choose **Advanced** to configure:
 
 ## Which DualEntry accounts import as categories?
 
-Only active expense (including cost of goods sold), current asset, and fixed asset accounts from your DualEntry chart of accounts import as categories.
+Only active expense (including cost of goods sold), current asset, fixed asset, and other income accounts from your DualEntry chart of accounts import as categories.
 
 The initial chart of accounts arrives enabled. After that, **Enable newly imported accounts** determines whether newly imported accounts arrive as enabled or disabled categories.
 

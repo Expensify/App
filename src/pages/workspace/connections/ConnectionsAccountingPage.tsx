@@ -15,6 +15,8 @@ import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useWorkspaceDocumentTitle from '@hooks/useWorkspaceDocumentTitle';
 
+import {isPolicyAdmin} from '@libs/PolicyUtils';
+
 import Navigation from '@navigation/Navigation';
 
 import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
@@ -64,6 +66,7 @@ function ConnectionsAccountingPage({policy}: ConnectionsAccountingPageProps) {
     const configurationRows = connectionDetails?.configurationRows ?? [];
     const entityPressProps = entityRow?.onPress ? {onPress: callIfAuthenticated(entityRow.onPress, session), sentryLabel: entityRow.sentryLabel} : {};
     const connectionHint = qboTokenExpiryHint ?? netSuiteOAuthMigrationHint;
+    const isWorkspaceAdmin = isPolicyAdmin(policy);
 
     return (
         <AccessOrNotFoundWrapper
@@ -164,7 +167,7 @@ function ConnectionsAccountingPage({policy}: ConnectionsAccountingPageProps) {
                                     </OfflineWithFeedback>
                                 );
                             })}
-                        {hasUnsupportedNDIntegration && hasSyncError && !!policyID && (
+                        {hasUnsupportedNDIntegration && !!policyID && isWorkspaceAdmin && hasSyncError && (
                             <FormHelpMessage
                                 isError
                                 style={[styles.menuItemError, styles.ph5]}
@@ -172,7 +175,7 @@ function ConnectionsAccountingPage({policy}: ConnectionsAccountingPageProps) {
                                 shouldRenderMessageAsHTML
                             />
                         )}
-                        {hasUnsupportedNDIntegration && !hasSyncError && !!policyID && (
+                        {hasUnsupportedNDIntegration && !!policyID && isWorkspaceAdmin && !hasSyncError && (
                             <FormHelpMessage
                                 shouldShowRedDotIndicator={false}
                                 style={styles.ph5}
@@ -189,6 +192,14 @@ function ConnectionsAccountingPage({policy}: ConnectionsAccountingPageProps) {
                                     </TextLink>
                                 </Text>
                             </FormHelpMessage>
+                        )}
+                        {hasUnsupportedNDIntegration && !!policyID && !isWorkspaceAdmin && (
+                            <FormHelpMessage
+                                isError={hasSyncError}
+                                shouldShowRedDotIndicator={hasSyncError}
+                                style={[hasSyncError && styles.menuItemError, styles.ph5]}
+                                message={translate(hasSyncError ? 'workspace.accounting.errorODIntegrationNonAdmin' : 'workspace.accounting.goToODToSettingsNonAdmin')}
+                            />
                         )}
                     </View>
                     {!hasUnsupportedNDIntegration && hasAccountingConnection && (

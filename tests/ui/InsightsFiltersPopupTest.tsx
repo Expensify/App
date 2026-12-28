@@ -4,6 +4,8 @@ import {PressableWithoutFeedback} from '@components/Pressable';
 import type {PopoverComponentProps} from '@components/Search/FilterDropdowns/FilterPopupButton';
 import Text from '@components/Text';
 
+import {close} from '@libs/actions/Modal';
+
 import InsightsFiltersButton from '@pages/Insights/controls/InsightsFiltersButton';
 import InsightsFiltersPopup from '@pages/Insights/controls/InsightsFiltersPopup';
 import DEFAULT_INSIGHTS_FILTERS from '@pages/Insights/insightsFilters';
@@ -75,6 +77,9 @@ jest.mock('@components/MenuItem/presets/MenuItemField', () => ({
 }));
 jest.mock('@components/Search/hooks/useFilterWorkspaceValue', () => () => '');
 jest.mock('@libs/SearchUIUtils', () => ({getDateDisplayValue: () => ''}));
+jest.mock('@libs/actions/Modal', () => ({close: jest.fn()}));
+let mockShouldUseNarrowLayout = false;
+jest.mock('@hooks/useResponsiveLayout', () => () => ({shouldUseNarrowLayout: mockShouldUseNarrowLayout}));
 jest.mock('@hooks/useLocalize', () => () => ({
     translate: (key: string) => key,
 }));
@@ -119,12 +124,13 @@ const FILTERS: InsightsFilters = {
     groupCurrency: CONST.CURRENCY.USD,
 };
 
-function renderPopup() {
+function renderPopup(filters: InsightsFilters = FILTERS, shouldUseNarrowLayout = false) {
+    mockShouldUseNarrowLayout = shouldUseNarrowLayout;
     const onChange = jest.fn();
     const setPopoverWidth = jest.fn();
     render(
         <InsightsFiltersPopup
-            filters={FILTERS}
+            filters={filters}
             defaultFilters={FILTERS}
             onChange={onChange}
             setPopoverWidth={setPopoverWidth}
@@ -185,6 +191,44 @@ describe('InsightsFiltersPopup', () => {
         // Then Workspace is not offered, while the other filters are
         expect(screen.queryByLabelText('workspace.common.workspace')).not.toBeOnTheScreen();
         expect(screen.getByLabelText('common.date')).toBeOnTheScreen();
+    });
+
+    it('hides Reset while every filter is at its default', () => {
+        // Given the filters match the dashboard's defaults, so there is nothing to reset
+        // When the mobile popup lists the filters
+        renderPopup(FILTERS, true);
+
+        // Then Reset isn't offered
+        expect(screen.queryByText('common.reset')).toBeNull();
+    });
+
+    it('leaves Reset to the chip on the wide layout', () => {
+        // Given a filter differs from the default, on the wide layout where the Reset chip already sits next to the Filters button, as on Reports
+        // When the popup lists the filters
+        renderPopup({...FILTERS, groupCurrency: 'EUR'});
+
+        // Then the list offers no Reset of its own
+        expect(screen.queryByText('common.reset')).toBeNull();
+    });
+
+    it('closes the menu, then resets every filter to its default', () => {
+        // Given a filter differs from the dashboard's default
+        const {onChange} = renderPopup({...FILTERS, groupCurrency: 'EUR', compare: undefined}, true);
+
+        // When Reset at the bottom of the list is pressed
+        fireEvent.press(screen.getByText('common.reset'));
+
+        // Then the menu is closed first, like the Display menu on Reports, and every filter, Compare included, goes back to the default in one update once it is hidden
+        expect(close).toHaveBeenCalledTimes(1);
+        expect(onChange).not.toHaveBeenCalled();
+        const [onModalClosed] = jest.mocked(close).mock.calls.at(0) ?? [];
+        onModalClosed?.();
+        expect(onChange).toHaveBeenCalledWith({
+            date: FILTERS.date,
+            policyIDs: FILTERS.policyIDs,
+            groupCurrency: FILTERS.groupCurrency,
+            compare: FILTERS.compare,
+        });
     });
 });
 

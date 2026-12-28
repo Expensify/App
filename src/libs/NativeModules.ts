@@ -4,7 +4,6 @@
  */
 import {NativeModules as ReactNativeModules} from 'react-native';
 
-import type {BootSplashModule} from './BootSplash/types';
 import type {EnvironmentCheckerModule} from './Environment/betaChecker/types';
 import type {NavBarButtonStyle, NavigationBarType} from './NavBarManager/types';
 import type {ShortcutManagerModule} from './ShortcutManager';
@@ -43,7 +42,6 @@ type PushNotificationBridge = {
 
 type AppNativeModules = {
     AppStateTracker: AppStateTrackerModule;
-    BootSplash: BootSplashModule;
     RNTextInputReset: RNTextInputResetModule;
     RNNavBarManager: RNNavBarManagerModule;
     GpsTripServiceModule: GpsTripServiceModule;

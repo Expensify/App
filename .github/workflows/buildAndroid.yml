@@ -130,8 +130,9 @@ jobs:
         uses: gradle/actions/setup-gradle@v6.1.0
 
       - name: Block compromised Java certificates
-        uses: Expensify/GitHub-Actions/block-compromised-java-certificates@b70c378d6cfae84f6844379eef3568cb33ea9680
+        uses: Expensify/GitHub-Actions/block-compromised-java-certificates@6295842df566f3d481275f3eb9af129437679216
         with:
+          remove-compromised-roots: 'true'
           restrict-gradle: 'true'
 
       - name: Setup 1Password CLI and certificates

@@ -27,6 +27,8 @@ module PatchedIOSArtifacts
     # Matches the resolver and Gradle, so one tag covers artifact logging on both platforms.
     LOG_PREFIX = '[PatchedArtifacts]'
 
+    ARCHIVE_CLASSIFIERS = JSON.parse(File.read(File.join(__dir__, 'archiveClassifiers.json')))
+
     def self.log(message, level = :info)
         return unless defined?(Pod::UI)
         level == :error ? Pod::UI.warn("#{LOG_PREFIX} #{message}") : Pod::UI.puts("#{LOG_PREFIX} #{message}")
@@ -229,14 +231,15 @@ module PatchedIOSArtifacts
 
     # Shared with stable_tarball_url, so the prefetch cannot miss a classifier the install asks for.
     def self.classifier(build_type, dsyms)
-        "reactnative-core-#{dsyms ? 'dSYM-' : ''}#{build_type}"
+        ARCHIVE_CLASSIFIERS.fetch(dsyms ? 'symbols' : 'frameworks').fetch(build_type.to_s)
     end
 
     def self.required_classifiers
-        build_types = [:debug, :release]
         # dSYMs only when asked for, matching ReactNativeCoreUtils' @@download_dsyms.
-        dsym_types = ENV['RCT_SYMBOLICATE_PREBUILT_FRAMEWORKS'] == '1' ? build_types : []
-        build_types.map { |type| classifier(type, false) } + dsym_types.map { |type| classifier(type, true) }
+        frameworks = ARCHIVE_CLASSIFIERS.fetch('frameworks').values
+        return frameworks unless ENV['RCT_SYMBOLICATE_PREBUILT_FRAMEWORKS'] == '1'
+
+        frameworks + ARCHIVE_CLASSIFIERS.fetch('symbols').values
     end
 
     def self.prefetched_path(tarball_url)

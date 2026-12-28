@@ -8,6 +8,7 @@ import ScreenWrapper from '@components/ScreenWrapper';
 import useApprovalWorkflows from '@hooks/useApprovalWorkflows';
 import useConfirmHiddenApprovalWorkflowRoutes from '@hooks/useConfirmHiddenApprovalWorkflowRoutes';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import useHasApprovalWorkflowRules from '@hooks/useHasApprovalWorkflowRules';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePressLoading from '@hooks/usePressLoading';
@@ -45,6 +46,7 @@ function MemberApprovalWorkflowPage({policy, route}: MemberApprovalWorkflowPageP
     const [approvalWorkflow] = useOnyx(ONYXKEYS.APPROVAL_WORKFLOW);
     const {rulesCollection, shouldUseApprovalWorkflowRules} = useApprovalWorkflows(policy);
     const {login = ''} = useCurrentUserPersonalDetails();
+    const hasApprovalWorkflowRules = useHasApprovalWorkflowRules(route.params.policyID);
     const {isLoading, startWithLoading} = usePressLoading();
     const formRef = useRef<ComponentRef<typeof ScrollView>>(null);
     const context = approvalWorkflow?.memberWorkflow;
@@ -54,7 +56,9 @@ function MemberApprovalWorkflowPage({policy, route}: MemberApprovalWorkflowPageP
     const hasUnsafeLegacyDestination = !shouldUseApprovalWorkflowRules && !!approvalWorkflow && hasUnsafeLegacyMemberWorkflowChanges(approvalWorkflow, policy);
     const isPermissionDenied =
         !!policy &&
-        (!canMemberWrite(policy, login, CONST.POLICY.POLICY_FEATURE.WORKFLOWS_APPROVALS) || isApprovalWorkflowLockedByIntegration(policy) || shouldHideDynamicExternalWorkflowPeople(policy));
+        (!canMemberWrite(policy, login, CONST.POLICY.POLICY_FEATURE.WORKFLOWS_APPROVALS) ||
+            isApprovalWorkflowLockedByIntegration(policy, hasApprovalWorkflowRules) ||
+            shouldHideDynamicExternalWorkflowPeople(policy));
     const shouldShowNotFoundView =
         !policy ||
         !context ||

@@ -129,7 +129,7 @@ const CAST_TO_SENTRY_LABEL_FILES = [
     'src/components/Button/Button.tsx',
     'src/components/MenuItem/MenuItem.tsx',
     'src/components/Pressable/PressableWithFeedback.tsx',
-    'src/components/PressableWithSecondaryInteraction/index.tsx',
+    'src/components/PressableWithSecondaryInteraction/index.web.tsx',
     'src/components/PressableWithSecondaryInteraction/index.native.tsx',
 ];
 const castToSentryLabelImportPatterns = [
@@ -497,21 +497,8 @@ export default await buildOxlintConfig({
                     {paths: restrictedImportPaths, patterns: [...typescriptRestrictedImportPatterns, ...restrictedHeaderImportPatterns, ...castToSentryLabelImportPatterns]},
                 ],
                 // Overrides are last-wins: keep this block above the later ones that re-set `no-restricted-imports`.
-                // StratifyNoDeprecated.ts drops tsgolint's findings on object literal keys, which typescript-eslint never reported.
+                // StratifyNoDeprecated.ts drops tsrs-lint's findings on object literal keys, which typescript-eslint never reported.
                 'typescript/no-deprecated': ['error', {allow: ['translateFn']}],
-                // tsgolint misses `<MenuItem />`; see config/oxlint/noDeprecatedSelfClosingJsx.mjs.
-                'hosted/no-deprecated-self-closing-jsx': [
-                    'error',
-                    {
-                        components: [
-                            {
-                                module: 'src/components/MenuItem',
-                                importName: 'default',
-                                reason: 'Compose `MenuItem.Root` with its leaves, or use a preset from `@components/MenuItem/presets/`, for new usages.',
-                            },
-                        ],
-                    },
-                ],
             },
         },
         {
@@ -587,7 +574,7 @@ export default await buildOxlintConfig({
         {
             files: ['scripts/**', '.github/**'],
             rules: {
-                // tsgolint's no-unsafe-* port is stricter than typescript-eslint's, and this loosely typed
+                // tsrs-lint's no-unsafe-* port is stricter than typescript-eslint's, and this loosely typed
                 // Actions glue is where it shows: hundreds of findings ESLint does not report.
                 'typescript/no-unsafe-assignment': 'off',
                 'typescript/no-unsafe-argument': 'off',

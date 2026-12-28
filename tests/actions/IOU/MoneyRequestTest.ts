@@ -11,7 +11,7 @@ import type {ReceiptFile} from '@pages/iou/request/step/IOURequestStepScan/types
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
-import type {Policy, PolicyTagLists, QuickAction, RecentWaypoint, ReportAction} from '@src/types/onyx';
+import type {Policy, PolicyTagLists, QuickAction, RecentWaypoint, ReportAction, ReportActions} from '@src/types/onyx';
 import type {Participant} from '@src/types/onyx/IOU';
 import type {SplitShares} from '@src/types/onyx/Transaction';
 
@@ -234,6 +234,35 @@ describe('MoneyRequest', () => {
                 iouType: CONST.IOU.TYPE.SEND,
             });
             expect(TrackExpense.planRequestMoney).toHaveBeenCalledWith(expect.objectContaining({conciergeChat}));
+        });
+
+        it('gives every receipt of one multi-scan the same flag scope, and the next multi-scan its own', () => {
+            // Given two receipts scanned together
+            const files = [
+                {...fakeReceiptFile, transactionID: '111'},
+                {...fakeReceiptFile, transactionID: '222'},
+            ];
+
+            // When their expenses are created, then the same is done again
+            createTransaction({getCurrencyDecimals: getCurrencyDecimalsLocal, ...baseParams, files, iouType: CONST.IOU.TYPE.SUBMIT});
+            createTransaction({getCurrencyDecimals: getCurrencyDecimalsLocal, ...baseParams, files, iouType: CONST.IOU.TYPE.SUBMIT});
+
+            // Then the two expenses of a scan share a scope, so the second one isn't highlighted because of the first, and nothing carries over to the next scan
+            const [firstScope, secondScope, nextScanScope] = jest.mocked(TrackExpense.planRequestMoney).mock.calls.map(([params]) => params.newTransactionFlagScope);
+            expect(firstScope).toBeInstanceOf(Map);
+            expect(secondScope).toBe(firstScope);
+            expect(nextScanScope).not.toBe(firstScope);
+        });
+
+        it('plans the expense with the given current user details', () => {
+            // Given current user details with a display name and avatar
+            const currentUserPersonalDetails = {accountID: currentUserAccountID, login: CURRENT_USER_EMAIL, displayName: 'Current User', avatar: 'https://example.com/current-user.png'};
+
+            // When an expense is created for another person
+            createTransaction({getCurrencyDecimals: getCurrencyDecimalsLocal, ...baseParams, currentUserPersonalDetails, iouType: CONST.IOU.TYPE.SUBMIT});
+
+            // Then the expense is planned with those current user details
+            expect(TrackExpense.planRequestMoney).toHaveBeenCalledWith(expect.objectContaining({currentUserPersonalDetails}));
         });
 
         it('should call requestMoney for non-TRACK (SEND) iouType', () => {
@@ -907,6 +936,7 @@ describe('MoneyRequest', () => {
             }),
             participantsPolicyTags: {},
             rules: undefined,
+            chatReportPreviewActions: undefined,
             existingTransactionDraft: undefined,
         };
         const splitShares: SplitShares = {
@@ -944,6 +974,7 @@ describe('MoneyRequest', () => {
                 draftTransactionIDs: [baseParams.transactionID],
                 delegateAccountID: undefined,
                 getCurrencySymbol: getCurrencySymbolLocal,
+                policyDraft: undefined,
             });
 
             expect(Navigation.goBack).toHaveBeenCalledWith(backTo);
@@ -957,6 +988,7 @@ describe('MoneyRequest', () => {
                 draftTransactionIDs: undefined,
                 delegateAccountID: undefined,
                 getCurrencySymbol: getCurrencySymbolLocal,
+                policyDraft: undefined,
             });
 
             expect(Navigation.goBack).toHaveBeenCalledWith(backTo);
@@ -978,6 +1010,7 @@ describe('MoneyRequest', () => {
                 draftTransactionIDs: [baseParams.transactionID],
                 delegateAccountID: undefined,
                 getCurrencySymbol: getCurrencySymbolLocal,
+                policyDraft: undefined,
             });
 
             expect(Split.resetSplitShares).toHaveBeenCalledWith(splitTransaction, undefined, undefined, 1, getCurrencyDecimalsLocal);
@@ -995,6 +1028,7 @@ describe('MoneyRequest', () => {
                 draftTransactionIDs: [baseParams.transactionID],
                 delegateAccountID: undefined,
                 getCurrencySymbol: getCurrencySymbolLocal,
+                policyDraft: undefined,
             });
 
             expect(TrackExpense.trackExpense).toHaveBeenCalledWith(expect.objectContaining({conciergeChat}));
@@ -1012,6 +1046,7 @@ describe('MoneyRequest', () => {
                 draftTransactionIDs: [baseParams.transactionID],
                 delegateAccountID: undefined,
                 getCurrencySymbol: getCurrencySymbolLocal,
+                policyDraft: undefined,
             });
 
             // Then trackExpense gets the caller's details instead of reading the current user from Onyx
@@ -1028,6 +1063,7 @@ describe('MoneyRequest', () => {
                 draftTransactionIDs: [baseParams.transactionID],
                 delegateAccountID: undefined,
                 getCurrencySymbol: getCurrencySymbolLocal,
+                policyDraft: undefined,
             });
 
             expect(Split.resetSplitShares).not.toHaveBeenCalled();
@@ -1078,6 +1114,7 @@ describe('MoneyRequest', () => {
                 draftTransactionIDs: [baseParams.transactionID],
                 delegateAccountID: undefined,
                 getCurrencySymbol: getCurrencySymbolLocal,
+                policyDraft: undefined,
             });
 
             const transactionParams = jest.mocked(Split.planDistanceRequest).mock.calls.at(-1)?.at(0)?.transactionParams;
@@ -1087,6 +1124,32 @@ describe('MoneyRequest', () => {
                 expect(transactionParams).not.toHaveProperty('modifiedAmount');
                 expect(transactionParams).not.toHaveProperty('modifiedMerchant');
             }
+        });
+
+        it('gives the plan the report preview actions of the report chat and none for the participant chat when skipping confirmation', () => {
+            // Given a distance expense that skips confirmation from a workspace chat, whose participant is built from that chat
+            const chatReportPreviewActions: ReportActions = {
+                workspaceChatPreview: createMock<ReportAction>({reportActionID: 'workspaceChatPreview', actionName: CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW}),
+            };
+
+            // When the distance step submits it
+            handleMoneyRequestStepDistanceNavigation({
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                ...baseParams,
+                chatReportPreviewActions,
+                manualDistance: 10,
+                shouldSkipConfirmation: true,
+                iouType: CONST.IOU.TYPE.SUBMIT,
+                draftTransactionIDs: [baseParams.transactionID],
+                delegateAccountID: undefined,
+                getCurrencySymbol: getCurrencySymbolLocal,
+                policyDraft: undefined,
+            });
+
+            // Then the planner looks up the report preview in that chat's actions. The expense can't land in another chat, so no participant chat actions are needed.
+            expect(Split.planDistanceRequest).toHaveBeenCalledWith(
+                expect.objectContaining({parentChatReportPreviewActions: chatReportPreviewActions, participantChatReportPreviewActions: undefined}),
+            );
         });
 
         it('should pass the existing tracked transaction ID (not the optimistic id) to cleanup for a move-from-track distance submission', async () => {
@@ -1117,6 +1180,7 @@ describe('MoneyRequest', () => {
                 draftTransactionIDs: [baseParams.transactionID],
                 delegateAccountID: undefined,
                 getCurrencySymbol: getCurrencySymbolLocal,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -1142,6 +1206,7 @@ describe('MoneyRequest', () => {
                 draftTransactionIDs: [baseParams.transactionID],
                 delegateAccountID: undefined,
                 getCurrencySymbol: getCurrencySymbolLocal,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -1170,6 +1235,7 @@ describe('MoneyRequest', () => {
                 draftTransactionIDs: [baseParams.transactionID],
                 delegateAccountID: undefined,
                 getCurrencySymbol: getCurrencySymbolLocal,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -1227,6 +1293,7 @@ describe('MoneyRequest', () => {
                 ],
                 delegateAccountID: undefined,
                 getCurrencySymbol: getCurrencySymbolLocal,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -1300,10 +1367,54 @@ describe('MoneyRequest', () => {
                 draftTransactionIDs: [baseParams.transactionID],
                 delegateAccountID: undefined,
                 getCurrencySymbol: getCurrencySymbolLocal,
+                policyDraft: undefined,
             });
 
             // Then the distance request is planned with that draft
             expect(Split.planDistanceRequest).toHaveBeenCalledWith(expect.objectContaining({existingTransactionDraft}));
+        });
+
+        it('plans the skip-confirm distance request with the given current user details', () => {
+            // Given current user details with a display name and avatar, and a submit distance expense that skips confirmation
+            const currentUserPersonalDetails = {...baseParams.currentUserPersonalDetails, displayName: 'Distance User', avatar: 'https://example.com/distance-user.png'};
+
+            // When the distance step submits it
+            handleMoneyRequestStepDistanceNavigation({
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                ...baseParams,
+                currentUserPersonalDetails,
+                shouldSkipConfirmation: true,
+                manualDistance: 20,
+                iouType: CONST.IOU.TYPE.SUBMIT,
+                draftTransactionIDs: [baseParams.transactionID],
+                delegateAccountID: undefined,
+                getCurrencySymbol: getCurrencySymbolLocal,
+                policyDraft: undefined,
+            });
+
+            // Then the distance request is planned with those current user details
+            expect(Split.planDistanceRequest).toHaveBeenCalledWith(expect.objectContaining({currentUserPersonalDetails}));
+        });
+
+        it('plans a split distance request with the given workspace draft when skipping confirmation', () => {
+            // Given a draft of the chat's workspace, which isn't saved yet
+            const policyDraft = createMock<Policy>({id: baseParams.report?.policyID, autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.INSTANT});
+
+            // When the distance step submits a split that skips confirmation
+            handleMoneyRequestStepDistanceNavigation({
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                ...baseParams,
+                shouldSkipConfirmation: true,
+                manualDistance: 20,
+                iouType: CONST.IOU.TYPE.SPLIT,
+                draftTransactionIDs: [baseParams.transactionID],
+                delegateAccountID: undefined,
+                getCurrencySymbol: getCurrencySymbolLocal,
+                policyDraft,
+            });
+
+            // Then the split is planned with that workspace draft, so a new expense report follows the workspace's settings
+            expect(Split.planDistanceRequest).toHaveBeenCalledWith(expect.objectContaining({iouType: CONST.IOU.TYPE.SPLIT, policyDraft}));
         });
 
         it('should plan a distance request for non-TRACK iouType when from manual distance step and skipping confirmation', async () => {
@@ -1318,6 +1429,7 @@ describe('MoneyRequest', () => {
                 draftTransactionIDs: [baseParams.transactionID],
                 delegateAccountID: undefined,
                 getCurrencySymbol: getCurrencySymbolLocal,
+                policyDraft: undefined,
             });
 
             // Then the request is planned with that distance and the transaction's details, and with none of the navigation flags the action used to take
@@ -1366,6 +1478,7 @@ describe('MoneyRequest', () => {
                 draftTransactionIDs: [baseParams.transactionID],
                 delegateAccountID: undefined,
                 getCurrencySymbol: getCurrencySymbolLocal,
+                policyDraft: undefined,
             });
 
             // Then the request is planned with no distance and the transaction's details, and with none of the navigation flags the action used to take
@@ -1411,6 +1524,7 @@ describe('MoneyRequest', () => {
                 draftTransactionIDs: [baseParams.transactionID],
                 delegateAccountID: undefined,
                 getCurrencySymbol: getCurrencySymbolLocal,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -1446,6 +1560,7 @@ describe('MoneyRequest', () => {
                 draftTransactionIDs: [baseParams.transactionID],
                 delegateAccountID: undefined,
                 getCurrencySymbol: getCurrencySymbolLocal,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -1493,6 +1608,7 @@ describe('MoneyRequest', () => {
                 draftTransactionIDs: [baseParams.transactionID],
                 delegateAccountID: undefined,
                 getCurrencySymbol: getCurrencySymbolLocal,
+                policyDraft: undefined,
             });
             await waitForBatchedUpdates();
 
@@ -1557,6 +1673,7 @@ describe('MoneyRequest', () => {
                 unit,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 getCurrencySymbol: getCurrencySymbolLocal,
+                policyDraft: undefined,
             });
             await waitForBatchedUpdates();
 
@@ -1622,6 +1739,7 @@ describe('MoneyRequest', () => {
                 unit: sourceUnit,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 getCurrencySymbol: getCurrencySymbolLocal,
+                policyDraft: undefined,
             });
             await waitForBatchedUpdates();
 
@@ -1656,6 +1774,7 @@ describe('MoneyRequest', () => {
                 draftTransactionIDs: [baseParams.transactionID],
                 delegateAccountID: undefined,
                 getCurrencySymbol: getCurrencySymbolLocal,
+                policyDraft: undefined,
             });
             await waitForBatchedUpdates();
 
@@ -1671,6 +1790,7 @@ describe('MoneyRequest', () => {
                 draftTransactionIDs: [baseParams.transactionID],
                 delegateAccountID: undefined,
                 getCurrencySymbol: getCurrencySymbolLocal,
+                policyDraft: undefined,
             });
 
             expect(Navigation.navigate).toHaveBeenCalledWith(
@@ -1696,6 +1816,7 @@ describe('MoneyRequest', () => {
                 amountOwed: 8010,
                 delegateAccountID: undefined,
                 getCurrencySymbol: getCurrencySymbolLocal,
+                policyDraft: undefined,
             });
 
             expect(Navigation.navigate).toHaveBeenCalledWith(
@@ -1723,6 +1844,7 @@ describe('MoneyRequest', () => {
                 ownerBillingGracePeriodEnd: pastDate,
                 delegateAccountID: undefined,
                 getCurrencySymbol: getCurrencySymbolLocal,
+                policyDraft: undefined,
             });
 
             expect(Navigation.navigate).toHaveBeenCalledWith(
@@ -1747,6 +1869,7 @@ describe('MoneyRequest', () => {
                 iouType: CONST.IOU.TYPE.CREATE,
                 delegateAccountID: undefined,
                 getCurrencySymbol: getCurrencySymbolLocal,
+                policyDraft: undefined,
             });
 
             const lastCallArgs = jest.mocked(shouldUseDefaultExpensePolicy).mock.calls.at(-1) ?? [];
@@ -1763,6 +1886,7 @@ describe('MoneyRequest', () => {
                 draftTransactionIDs: [baseParams.transactionID],
                 delegateAccountID: undefined,
                 getCurrencySymbol: getCurrencySymbolLocal,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -1785,6 +1909,7 @@ describe('MoneyRequest', () => {
                 },
                 delegateAccountID: undefined,
                 getCurrencySymbol: getCurrencySymbolLocal,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -1808,6 +1933,7 @@ describe('MoneyRequest', () => {
                 },
                 delegateAccountID: undefined,
                 getCurrencySymbol: getCurrencySymbolLocal,
+                policyDraft: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -1831,6 +1957,7 @@ describe('MoneyRequest', () => {
                 iouType: CONST.IOU.TYPE.TRACK,
                 draftTransactionIDs: [baseParams.transactionID],
                 getCurrencySymbol: getCurrencySymbolLocal,
+                policyDraft: undefined,
             });
 
             expect(Split.resetSplitShares).not.toHaveBeenCalled();
@@ -1854,6 +1981,7 @@ describe('MoneyRequest', () => {
                 iouType: CONST.IOU.TYPE.TRACK,
                 draftTransactionIDs: [baseParams.transactionID],
                 getCurrencySymbol: getCurrencySymbolLocal,
+                policyDraft: undefined,
             });
 
             // Then the original unit accompanies the readings rather than the destination unit
@@ -1889,6 +2017,7 @@ describe('MoneyRequest', () => {
                 iouType: CONST.IOU.TYPE.SUBMIT,
                 draftTransactionIDs: [baseParams.transactionID],
                 getCurrencySymbol: getCurrencySymbolLocal,
+                policyDraft: undefined,
             });
 
             // Then the create request retains the readings' unit so the backend can convert them
@@ -1917,6 +2046,7 @@ describe('MoneyRequest', () => {
                 iouType: CONST.IOU.TYPE.TRACK,
                 draftTransactionIDs: [baseParams.transactionID],
                 getCurrencySymbol: getCurrencySymbolLocal,
+                policyDraft: undefined,
             });
 
             expect(TrackExpense.trackExpense).toHaveBeenCalledWith(
@@ -1943,6 +2073,7 @@ describe('MoneyRequest', () => {
                 iouType: CONST.IOU.TYPE.SUBMIT,
                 draftTransactionIDs: [baseParams.transactionID],
                 getCurrencySymbol: getCurrencySymbolLocal,
+                policyDraft: undefined,
             });
 
             // Then the GPS distance and coordinates go into the plan, and the expense is not tracked instead
@@ -1967,6 +2098,7 @@ describe('MoneyRequest', () => {
                 iouType: CONST.IOU.TYPE.SUBMIT,
                 draftTransactionIDs: [baseParams.transactionID],
                 getCurrencySymbol: getCurrencySymbolLocal,
+                policyDraft: undefined,
             });
 
             expect(Navigation.navigate).toHaveBeenCalledWith(

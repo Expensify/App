@@ -57,6 +57,15 @@ describe('getInsightsItemColor', () => {
         expect(color).toBe(VictoryTheme.colors.getColor(2));
     });
 
+    it('uses the default color on a table, which draws every share bar in it', () => {
+        // Given a table of merchants, Uber having the second largest total
+        // When the color of Uber's Details panel is looked up
+        const color = getInsightsItemColor(MERCHANT_DATA, CONST.SEARCH.GROUP_BY.MERCHANT, CONST.SEARCH.VIEW.TABLE, undefined, 'Uber');
+
+        // Then it is the default color, matching its row's bar rather than its rank
+        expect(color).toBe(VictoryTheme.colors.default);
+    });
+
     it('falls back to the default color for an item the chart does not list', () => {
         // Given a merchant missing from the chart, e.g. opened from a link to a different Date range
         // When its color is looked up

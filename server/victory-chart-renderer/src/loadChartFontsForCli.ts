@@ -62,7 +62,7 @@ async function loadChartFontsForCli(): Promise<ChartFontsValue> {
         }
     }
 
-    return {typefaces, fontManager};
+    return {typefaces, fontManager, fallbackTypefaces: Object.values(supplementalTypefaces)};
 }
 
 export default loadChartFontsForCli;

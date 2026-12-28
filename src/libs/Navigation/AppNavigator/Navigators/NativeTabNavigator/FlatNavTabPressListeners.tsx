@@ -9,8 +9,10 @@ import MoreMenuPopover from '@components/Navigation/MoreMenu/MoreMenuPopover';
 import {useSearchSelectionActions} from '@components/Search/SearchContext';
 
 import useOnyx from '@hooks/useOnyx';
+import useReadIsMyReportsListed from '@hooks/useReadIsMyReportsListed';
 
 import interceptAnonymousUser from '@libs/interceptAnonymousUser';
+import Log from '@libs/Log';
 import FLAT_NAV from '@libs/Navigation/FlatNav/FLAT_NAV';
 import {getFlatNavSectionIDForSearchKey} from '@libs/Navigation/FlatNav/FlatNavUtils';
 import {findSearchTabRoute, getSearchTabSearchKey} from '@libs/Navigation/FlatNav/searchTabRouteUtils';
@@ -29,14 +31,15 @@ import type {FlatNavLastSearchKeyBySection} from '@src/types/onyx';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import {accountIDSelector, authTokenTypeSelector} from '@selectors/Session';
-import React, {useEffect, useRef, useState} from 'react';
+import React, {useContext, useEffect, useRef, useState} from 'react';
 import {Image} from 'react-native';
 
+import type {MoreMenuState} from './MoreMenuStateContext';
 import type {NativeTabLayoutProps} from './NativeTabLayout';
 
+import MoreMenuStateContext from './MoreMenuStateContext';
 import RememberedReportsTabPressListener from './RememberedReportsTabPressListener';
-
-type MoreMenuState = 'closed' | 'open' | 'closing';
+import {addCreateMenuOpenListener} from './useNativeTabBarCreateMenuState';
 
 const reportsLastSearchKeySelector = (lastSearchKeyBySection: OnyxEntry<FlatNavLastSearchKeyBySection>) => lastSearchKeyBySection?.[FLAT_NAV.SECTION.REPORTS];
 
@@ -50,13 +53,14 @@ function FlatNavTabPressListeners({state, descriptors}: Pick<NativeTabLayoutProp
     const [lastMyReportsSearchQuery] = useOnyx(ONYXKEYS.SEARCH_FILTERS, {selector: lastMyReportsSearchQuerySelector});
     const [accountID] = useOnyx(ONYXKEYS.SESSION, {selector: accountIDSelector});
     const [reportsLastSearchKey] = useOnyx(ONYXKEYS.FLAT_NAV_LAST_SEARCH_KEY_BY_SECTION, {selector: reportsLastSearchKeySelector});
-    // All reports and My reports are listed for every user, so only the other searches of the Reports section need the
-    // sections built to tell whether they can still be opened.
-    const isMyReportsRemembered = reportsLastSearchKey === CONST.SEARCH.SEARCH_KEYS.MY_REPORTS;
-    const rememberedReportsSearchKey = reportsLastSearchKey !== CONST.SEARCH.SEARCH_KEYS.REPORTS && !isMyReportsRemembered ? reportsLastSearchKey : undefined;
+    // All reports is listed for every user, and whether My reports is listed is read at the press. Only the other
+    // searches of the Reports section need the sections built to tell whether they can still be opened.
+    const isMyReportsKeyRemembered = reportsLastSearchKey === CONST.SEARCH.SEARCH_KEYS.MY_REPORTS;
+    const readIsMyReportsListed = useReadIsMyReportsListed();
+    const rememberedReportsSearchKey = reportsLastSearchKey !== CONST.SEARCH.SEARCH_KEYS.REPORTS && !isMyReportsKeyRemembered ? reportsLastSearchKey : undefined;
     const {clearSelectedTransactions} = useSearchSelectionActions();
     // The menu is mounted only while it is open or closing, so its data is not read the rest of the time.
-    const [moreMenuState, setMoreMenuState] = useState<MoreMenuState>('closed');
+    const [moreMenuState, setMoreMenuState] = useContext(MoreMenuStateContext);
     // Each opening gets values of its own, whose entry the menu runs as it mounts. A menu opened again while it animates
     // out is drawn afresh and plays its entrance again, and the end of the stopped exit, which native reports later, lands
     // on the values of the old menu.
@@ -139,51 +143,111 @@ function FlatNavTabPressListeners({state, descriptors}: Pick<NativeTabLayoutProp
 
     // The exit starts before the state changes: a bar press renders the tab it opens at the end of the press, together
     // with this state, and the native driver starts the exit on the UI thread without waiting for that render.
-    const closeMoreMenu = () => {
+    const exitMoreMenu = (closingState: Extract<MoreMenuState, 'closing' | 'closingAfterPick'>, openPickedItem?: () => Promise<void> | void) => {
         if (moreMenuState !== 'open') {
+            openPickedItem?.();
             return;
         }
+        // This can run after the menu was opened again, so it unmounts only the menu this exit closed.
+        const unmountClosedMoreMenu = () => setMoreMenuState((previousState) => (previousState === closingState ? 'closed' : previousState));
+        let pickedItemOpening: Promise<void> | void;
         startMoreMenuCardExit(moreMenuVisibility, ({finished}) => {
             if (!finished) {
                 return;
             }
-            // The end of a finished exit can arrive after the menu was opened again, so it unmounts only a closing menu.
-            setMoreMenuState((previousState) => (previousState === 'closing' ? 'closed' : previousState));
+            if (!pickedItemOpening) {
+                unmountClosedMoreMenu();
+                return;
+            }
+            // An entry that opens after a lookup can navigate after the exit has ended. The menu keeps the More item
+            // selected until then, or the selection would go back to the tab under the menu and return.
+            pickedItemOpening.finally(unmountClosedMoreMenu);
         });
-        setMoreMenuState('closing');
+        setMoreMenuState(closingState);
+        pickedItemOpening = openPickedItem?.();
     };
+    const closeMoreMenu = () => exitMoreMenu('closing');
 
     // The menu leaves the bar in view, so a tap on any other item closes it while the item does what it always does, and a
     // tap on More closes it as well.
     const otherTabNavigations = state.routes.filter((tabRoute) => !FLAT_NAV_PRESS_HANDLED_ROUTE_NAMES.has(tabRoute.name)).map((tabRoute) => descriptors[tabRoute.key]?.navigation);
 
+    const getIsReportsSectionOnScreen = () =>
+        !!searchNavigation?.isFocused() && getFlatNavSectionIDForSearchKey(getSearchTabSearchKey(getCurrentSearchTabRoute())) === FLAT_NAV.SECTION.REPORTS;
+
     // A press while Search shows a search of the Reports section opens all reports rather than the remembered search,
     // as the Reports row of the wide layout does.
     const openReportsSearch = (search: SpendTabSearch, lastSearchQuery: string | undefined) => {
         closeMoreMenu();
-        const isReportsSectionOnScreen = !!searchNavigation?.isFocused() && getFlatNavSectionIDForSearchKey(getSearchTabSearchKey(getCurrentSearchTabRoute())) === FLAT_NAV.SECTION.REPORTS;
-        if (isReportsSectionOnScreen) {
+        if (getIsReportsSectionOnScreen()) {
             openSpendTab(getSpendTabSearch(CONST.SEARCH.SEARCH_KEYS.REPORTS), lastReportsSearchQuery);
             return;
         }
         openSpendTab(search, lastSearchQuery);
     };
 
-    const openListedReportsSearch = () =>
-        isMyReportsRemembered && accountID
-            ? openReportsSearch({searchKey: CONST.SEARCH.SEARCH_KEYS.MY_REPORTS, searchQuery: buildMyReportsSearchQuery(accountID)}, lastMyReportsSearchQuery)
-            : openReportsSearch(getSpendTabSearch(CONST.SEARCH.SEARCH_KEYS.REPORTS), lastReportsSearchQuery);
+    const openAllReportsSearch = () => openReportsSearch(getSpendTabSearch(CONST.SEARCH.SEARCH_KEYS.REPORTS), lastReportsSearchQuery);
+
+    // Counts the presses of the bar. Native can hand JS several presses in one batch while JS is busy, and the read below
+    // finishes only after all of them, so a Reports press that a later press followed doesn't pull the user back to Search.
+    const barPressCount = useRef(0);
+    const countBarPress = (onPress: () => void) => () => {
+        barPressCount.current += 1;
+        onPress();
+    };
+
+    // A remembered My reports the user can no longer see opens all reports
+    const openListedReportsSearch = async (isLatestBarPress: () => boolean) => {
+        // With the Reports section on screen the press opens all reports whatever the role, so the role isn't read
+        if (!isMyReportsKeyRemembered || !accountID || getIsReportsSectionOnScreen()) {
+            openAllReportsSearch();
+            return;
+        }
+        // A failed read opens all reports, as the user would otherwise be left on the tab they pressed from
+        let isMyReportsListed = false;
+        try {
+            isMyReportsListed = await readIsMyReportsListed();
+        } catch (error) {
+            Log.warn('[FlatNavTabPressListeners] Failed to read whether My reports is listed', {error});
+        }
+        if (!isLatestBarPress()) {
+            return;
+        }
+        if (!isMyReportsListed) {
+            openAllReportsSearch();
+            return;
+        }
+        openReportsSearch({searchKey: CONST.SEARCH.SEARCH_KEYS.MY_REPORTS, searchQuery: buildMyReportsSearchQuery(accountID)}, lastMyReportsSearchQuery);
+    };
 
     useEffect(() => {
         const removeListeners = [
-            expensesNavigation?.addListener('tabPress', () => {
-                closeMoreMenu();
-                openSpendTab(getSpendTabSearch(CONST.SEARCH.SEARCH_KEYS.EXPENSES), lastExpensesSearchQuery);
-            }),
+            expensesNavigation?.addListener(
+                'tabPress',
+                countBarPress(() => {
+                    closeMoreMenu();
+                    openSpendTab(getSpendTabSearch(CONST.SEARCH.SEARCH_KEYS.EXPENSES), lastExpensesSearchQuery);
+                }),
+            ),
             // A remembered Reports search is resolved and opened by the listener that mounts for it below.
-            rememberedReportsSearchKey ? undefined : reportsNavigation?.addListener('tabPress', openListedReportsSearch),
-            moreNavigation?.addListener('tabPress', () => interceptAnonymousUser(() => (moreMenuState === 'open' ? closeMoreMenu() : openMoreMenu()), session)),
-            ...otherTabNavigations.map((tabNavigation) => tabNavigation?.addListener('tabPress', closeMoreMenu)),
+            rememberedReportsSearchKey
+                ? undefined
+                : reportsNavigation?.addListener(
+                      'tabPress',
+                      countBarPress(() => {
+                          const pressCount = barPressCount.current;
+                          const isLatestBarPress = () => barPressCount.current === pressCount;
+                          // A navigation that throws after the read is only logged, as falling back would navigate a second time
+                          openListedReportsSearch(isLatestBarPress).catch((error: unknown) => {
+                              Log.warn('[FlatNavTabPressListeners] Failed to open the Reports search', {error});
+                          });
+                      }),
+                  ),
+            moreNavigation?.addListener(
+                'tabPress',
+                countBarPress(() => interceptAnonymousUser(() => (moreMenuState === 'open' ? closeMoreMenu() : openMoreMenu()), session)),
+            ),
+            ...otherTabNavigations.map((tabNavigation) => tabNavigation?.addListener('tabPress', countBarPress(closeMoreMenu))),
         ];
         return () => {
             for (const removeListener of removeListeners) {
@@ -197,6 +261,7 @@ function FlatNavTabPressListeners({state, descriptors}: Pick<NativeTabLayoutProp
         otherTabNavigations,
         openSpendTab,
         openListedReportsSearch,
+        countBarPress,
         closeMoreMenu,
         openMoreMenu,
         moreMenuState,
@@ -223,6 +288,10 @@ function FlatNavTabPressListeners({state, descriptors}: Pick<NativeTabLayoutProp
     // goes to that screen rather than to the hidden menu.
     useEffect(() => moreNavigation?.getParent()?.addListener('blur', closeMoreMenu), [moreNavigation, closeMoreMenu]);
 
+    // The create button of a vertical bar sits outside the area whose press closes the menu, so the menu closes when the
+    // create menu opens instead.
+    useEffect(() => addCreateMenuOpenListener(closeMoreMenu), [closeMoreMenu]);
+
     // Both selection states of an icon are drawn at one width, so either tells how wide the bar draws the item.
     const getTabBarItemIconWidths = () =>
         state.routes.flatMap((tabRoute) => {
@@ -246,6 +315,7 @@ function FlatNavTabPressListeners({state, descriptors}: Pick<NativeTabLayoutProp
                     key={moreMenuOpeningCount}
                     isVisible={moreMenuState === 'open'}
                     onClose={closeMoreMenu}
+                    onItemPicked={(openItem) => exitMoreMenu('closingAfterPick', openItem)}
                     visibility={moreMenuVisibility}
                     focusedTabRouteName={moreMenuFocusedTabRouteName}
                     tabBarItemIconWidths={getTabBarItemIconWidths()}

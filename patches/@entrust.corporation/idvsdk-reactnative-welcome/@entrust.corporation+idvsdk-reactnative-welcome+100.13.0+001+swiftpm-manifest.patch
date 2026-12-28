@@ -1,0 +1,41 @@
+diff --git a/node_modules/@entrust.corporation/idvsdk-reactnative-welcome/Package.swift b/node_modules/@entrust.corporation/idvsdk-reactnative-welcome/Package.swift
+new file mode 100644
+index 0000000..aafc44b
+--- /dev/null
++++ b/node_modules/@entrust.corporation/idvsdk-reactnative-welcome/Package.swift
+@@ -0,0 +1,22 @@
++// swift-tools-version: 6.0
++
++// Swift Package Manager manifest, used by React Native's SwiftPM autolinking
++// (React Native 0.88 and newer). CocoaPods builds use the podspec instead.
++//
++// This package has no sources: it brings the podspec's vendored_frameworks
++// into the app. The target names are prefixed with "Entrust", because target
++// names have to be unique among all packages of an app and the framework
++// names are common words. The module names are those of the frameworks.
++
++import PackageDescription
++
++let package = Package(
++    name: "RNEntrustIDVWelcome",
++    platforms: [.iOS(.v15)],
++    products: [
++        .library(name: "RNEntrustIDVWelcome", targets: ["EntrustWelcome"]),
++    ],
++    targets: [
++        .binaryTarget(name: "EntrustWelcome", path: "Frameworks/Welcome.xcframework"),
++    ]
++)
+diff --git a/node_modules/@entrust.corporation/idvsdk-reactnative-welcome/package.json b/node_modules/@entrust.corporation/idvsdk-reactnative-welcome/package.json
+index d012e4c..e8d7514 100644
+--- a/node_modules/@entrust.corporation/idvsdk-reactnative-welcome/package.json
++++ b/node_modules/@entrust.corporation/idvsdk-reactnative-welcome/package.json
+@@ -32,5 +32,8 @@
+     "@entrust.corporation/idvsdk-reactnative": "*",
+     "react": "*",
+     "react-native": "*"
++  },
++  "swiftpmConfig": {
++    "name": "RNEntrustIDVWelcome"
+   }
+ }

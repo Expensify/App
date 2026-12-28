@@ -44,7 +44,7 @@ function useMergeSyncResultsPage(policyID: string, connectionName?: HRConnection
     // A mount that finds a finished sync already in Onyx never saw the run, therefore it opens nothing.
     const didWatchSyncRunRef = useRef(false);
     // Only a modal opening on top holds the results back. `isVisible` stays on for as long as an RHP is open, so it would keep the HR panel from ever opening them.
-    const [isModalOpenOnTop] = useOnyx(ONYXKEYS.MODAL, {selector: willAlertModalBecomeVisibleSelector});
+    const [isModalOpenOnTop] = useOnyx(ONYXKEYS.RAM_ONLY_MODAL, {selector: willAlertModalBecomeVisibleSelector});
 
     const syncConnectionName = connectionSyncProgress?.connectionName;
     const openSyncResultsScreen = useEffectEvent((syncResult: PolicyConnectionSyncProgress['result'], syncedConnectionName: PolicyConnectionSyncProgress['connectionName']) => {
