@@ -73,7 +73,8 @@ On the Campfire connection, select **Advanced** to configure:
   - **Cash** exports out-of-pocket expenses when they are paid.
 - **Auto-create vendors** – Automatically create a vendor in Campfire using the report submitter's name and email when no matching vendor exists during a reimbursable export. Disabled by default.
 - **Sync reimbursed reports** – When a report is paid via ACH, Expensify creates a bill payment in Campfire. Choose the **Bill payment account** that Campfire credits.
-- **Sync Expensify Card settlements** – Create the Expensify Card settlement payment in Campfire. Choose the **Expensify Card settlement account** the settlement is paid from. This option only appears when the Expensify Card is set up on the workspace.
+- **Sync Expensify Card settlements** – Create US Expensify Card settlement payments in Campfire. Choose the **Expensify Card settlement account** the settlement is paid from. This option appears when a US Expensify Card program is set up or US settlement syncing is already enabled.
+- **Sync GBP Expensify Card settlements** and **Sync EUR Expensify Card settlements** – Sync UK/EU Expensify Card settlements as journal entries in Campfire for each available currency. Choose the **GBP settlement account** and **GBP Expensify Card account**, or the **EUR settlement account** and **EUR Expensify Card account**, before enabling sync for that currency. The two accounts must be different and match the settlement currency; you can enable GBP and EUR sync independently.
 - **Sync Consolidated Travel Billing settlements** – Create Consolidated Travel Billing settlement payments in Campfire. Choose a **Consolidated Travel Billing settlement account** and a **Consolidated Travel Billing payable account**. This option only appears when Consolidated Travel Billing is turned on.
 
 ---
@@ -111,4 +112,4 @@ You need a **Bill payment account** only when **Sync reimbursed reports** is on.
 
 ## Why don't I see Sync Expensify Card settlements?
 
-**Sync Expensify Card settlements** only appears when the Expensify Card is set up on the workspace.
+**Sync Expensify Card settlements** appears when a US Expensify Card program is set up or US settlement syncing is already enabled. For UK/EU cards, look for **Sync GBP Expensify Card settlements** or **Sync EUR Expensify Card settlements** for your card program's settlement currency.
