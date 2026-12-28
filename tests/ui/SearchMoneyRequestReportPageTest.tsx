@@ -276,7 +276,7 @@ describe('SearchMoneyRequestReportPage (legacy transaction self-heal)', () => {
         await Onyx.clear();
     });
 
-    it('refetches the open expense report when it moves to an uncached workspace', async () => {
+    it('refreshes the open expense report when it moves to an uncached workspace', async () => {
         // Given an open expense report with a real thread so there is no thread creation to trigger a reload
         const transaction = buildTransaction('moved-expense', REPORT_ID);
         const action = buildIOUAction('moved-expense-action', transaction.transactionID);
