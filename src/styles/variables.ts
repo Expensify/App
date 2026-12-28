@@ -21,6 +21,12 @@ const spacing2 = 8;
 
 const checkboxSize = 16;
 
+/** The margin a Search row's wrapper keeps on each side, from its `mh5` styling. */
+const searchTableRowMarginHorizontal = 20;
+
+/** The padding a Search row keeps on each side, from its `ph3` styling. */
+const searchTableRowPaddingHorizontal = 12;
+
 const avatarSizes = {
     avatarSizeXxxxSmall: 12,
     avatarSizeXxxSmall: 16,
@@ -770,8 +776,12 @@ export default {
     // Search table chrome, shared by the dynamic column sizing and the horizontal scroller.
     // The gap a row renders between two adjacent columns, matching its `gap3` styling.
     searchTableColumnGap: 12,
-    // The margin and padding each row sits inside on both sides, from `mh5` on its wrapper and `ph3` on the row.
-    searchTableRowChromeWidth: (20 + 12) * 2,
+    // The margin and padding each row sits inside on both sides.
+    searchTableRowChromeWidth: (searchTableRowMarginHorizontal + searchTableRowPaddingHorizontal) * 2,
+    // The table scrolls only right of the wrapper's left margin.
+    searchTableRowMarginHorizontal,
+    // A pinned group covers the row's left padding before its first column.
+    searchTableRowPaddingHorizontal,
     // What the status badge spends around its label, from `condensedBadge`'s horizontal padding and `defaultBadge`'s border.
     statusBadgeChromeWidth: 6 * 2 + 1 * 2,
     // Padding on every side of an editable cell. The edit button sits at this same inset.

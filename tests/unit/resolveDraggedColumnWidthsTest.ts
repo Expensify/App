@@ -11,6 +11,26 @@ function contentColumn(key: string, minWidth = 0, maxWidth = Number.POSITIVE_INF
 }
 
 describe('resolveDraggedColumnWidths', () => {
+    it("leaves a capped group's columns to the group and lets the columns after it absorb only the group's net change", () => {
+        // Given a 600px row whose first three columns form a capped group, followed by an auto-sized column
+        const columns = ['a', 'b', 'c', 'd'].map((key) => contentColumn(key));
+        const startWidths = {a: 100, b: 100, c: 100, d: 300};
+
+        // When the group resolves its middle column 30px wider and the column after it 20px narrower
+        const columnWidths = resolveDraggedColumnWidths({
+            columns,
+            startWidths,
+            resizedColumnKeys: [],
+            availableColumnsWidth: 600,
+            columnKey: 'b',
+            width: 130,
+            resizedGroupWidths: {b: 130, c: 80},
+        });
+
+        // Then the group's columns keep the widths it gave them and the column after the group gives up the 10px the group grew
+        expect(columnWidths).toEqual({b: 130, c: 80, d: 290});
+    });
+
     it('takes a widened column out of the content-sized columns after it, equally', () => {
         // Given a 600px row with a fixed status column and a headless arrow among the columns after the first
         const columns = [contentColumn('name'), {...contentColumn('status'), declaredWidth: 80}, contentColumn('email'), contentColumn('role'), {...contentColumn('arrow'), label: ''}];

@@ -23,7 +23,14 @@ import {
 } from '@libs/getSearchColumnContentToMeasure';
 import {canMeasureText} from '@libs/measureTextWidth';
 import createWidestTextMeasurer from '@libs/measureTextWidth/widestTextMeasurer';
-import {getSearchTableDataColumns, getSearchTableRowChromeWidths, getSearchTableRowInsetWidth, isSearchTableRowSlot, SEARCH_TABLE_ROW_SLOT_WIDTHS} from '@libs/SearchUIUtils';
+import {
+    getSearchTableDataColumns,
+    getSearchTablePinnedColumnGroup,
+    getSearchTableRowChromeWidths,
+    getSearchTableRowInsetWidth,
+    isSearchTableRowSlot,
+    SEARCH_TABLE_ROW_SLOT_WIDTHS,
+} from '@libs/SearchUIUtils';
 
 import type {GetReportTableColumnStylesParams} from '@styles/utils';
 
@@ -91,6 +98,9 @@ type UseSearchColumnWidthsParams<TRow> = {
 
     /** Room the pinned group keeps after its last column, 0 while pins don't hold. The row spends it like a gap. */
     pinnedGroupTrailingInset?: number;
+
+    /** Pinned columns while pins hold, empty otherwise. */
+    pinnedColumns?: SearchColumnType[];
 };
 
 type SearchColumnWidthsResult = {
@@ -126,6 +136,7 @@ function useSearchColumnWidths<TRow>({
     isColumnResizingEnabled,
     storedTableColumnWidths,
     pinnedGroupTrailingInset = 0,
+    pinnedColumns = [],
 }: UseSearchColumnWidthsParams<TRow>): SearchColumnWidthsResult {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
@@ -309,6 +320,7 @@ function useSearchColumnWidths<TRow>({
             storedTableColumnWidths,
             tableWidth,
             rowChromeWidths,
+            cappedColumnGroup: getSearchTablePinnedColumnGroup(columns, pinnedColumns, tableWidth, pinnedGroupTrailingInset),
         }),
     };
 }
