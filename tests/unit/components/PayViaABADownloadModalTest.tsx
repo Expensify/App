@@ -71,7 +71,7 @@ describe('PayViaABADownloadModal', () => {
         expect(saveTextFile).toHaveBeenCalledWith(abaFile);
         expect(screen.getByText('iou.successABAFile')).toBeOnTheScreen();
         expect(screen.getByText('iou.submittersMissingABADepositAccount', {exact: false})).toBeOnTheScreen();
-        expect(screen.getByText('bulkAction.viewFailedReports')).toBeOnTheScreen();
+        expect(screen.getByText('common.viewReports')).toBeOnTheScreen();
     });
 
     it('tells the user when some reports had nothing to pay, alongside any submitters without an AUD bank account', async () => {
@@ -90,7 +90,7 @@ describe('PayViaABADownloadModal', () => {
         // Then the user is told about both, so they know why each report was left out of the file, and only the reports missing a deposit account are linked since those are the ones the admin can act on
         expect(screen.getByText('iou.submittersMissingABADepositAccount', {exact: false})).toBeOnTheScreen();
         expect(screen.getByText('iou.reportsWithNothingToPayViaABA')).toBeOnTheScreen();
-        expect(screen.getAllByText('bulkAction.viewFailedReports')).toHaveLength(1);
+        expect(screen.getAllByText('common.viewReports')).toHaveLength(1);
     });
 
     it("still tells the user about reports left out of the file for a reason the app doesn't know", async () => {

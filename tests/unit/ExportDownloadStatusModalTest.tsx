@@ -448,7 +448,7 @@ describe('ExportDownloadStatusModal', () => {
         expect(screen.getByText('exportDownload.readyTitle')).toBeTruthy();
         expect(screen.getByText('iou.submittersMissingABADepositAccount', {exact: false})).toBeTruthy();
         expect(screen.getByText('iou.reportsWithNothingToPayViaABA')).toBeTruthy();
-        expect(screen.getAllByText('bulkAction.viewFailedReports')).toHaveLength(1);
+        expect(screen.getAllByText('common.viewReports')).toHaveLength(1);
         expect(screen.getByText('exportDownload.readyBody')).toBeTruthy();
     });
 
@@ -466,7 +466,7 @@ describe('ExportDownloadStatusModal', () => {
         await waitForBatchedUpdatesWithAct();
 
         // When the link after the missing deposit account reason is pressed
-        const [missingDepositAccountLink] = screen.getAllByText('bulkAction.viewFailedReports');
+        const [missingDepositAccountLink] = screen.getAllByText('common.viewReports');
         fireEvent.press(missingDepositAccountLink, {preventDefault: jest.fn()});
 
         // Then the modal closes and Search opens on only the report left out for that reason

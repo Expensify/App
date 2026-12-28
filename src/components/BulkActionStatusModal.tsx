@@ -227,7 +227,7 @@ function BulkActionDone({action, total, failedReportIDs, skippedReportIDs, isBan
                             onPress={viewUnpaidReports}
                             style={[styles.w100, styles.mb3]}
                         >
-                            <Button.Text>{translate('bulkAction.viewFailedReports')}</Button.Text>
+                            <Button.Text>{translate('common.viewReports')}</Button.Text>
                         </Button>
                     )}
                     {hasUnreportedExpenses && (

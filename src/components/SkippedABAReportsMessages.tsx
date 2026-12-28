@@ -30,7 +30,7 @@ function SkippedABAReportsMessages({skippedReportIDs}: SkippedABAReportsMessages
     // The modal showing these messages would cover Search, so it closes before Search opens
     const viewReports = (reportIDs: string[]) => close(() => Navigation.navigate(ROUTES.SEARCH_ROOT.getRoute({query: buildExpenseReportsSearchQuery(reportIDs)})));
 
-    const viewReportsText = translate('bulkAction.viewFailedReports');
+    const viewReportsText = translate('common.viewReports');
 
     return getSkippedABAReportsMessages(skippedReportIDs, translate).map(({message, reportIDs}) => (
         <Text key={message}>
