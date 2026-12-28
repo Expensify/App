@@ -1,4 +1,6 @@
-type KeyDownPressCallback = (event: KeyboardEvent) => void;
+import type {WebKeyboardEvent} from '@src/types/utils/PlatformTypes';
+
+type KeyDownPressCallback = (event: WebKeyboardEvent) => void;
 
 type AddKeyDownPressListener = (callbackFunction: KeyDownPressCallback) => void;
 type RemoveKeyDownPressListener = (callbackFunction: KeyDownPressCallback) => void;

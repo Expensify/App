@@ -41,7 +41,6 @@ const BILLING_FUND_ID = 1234;
 
 let mockCurrentUserLogin = CURRENT_USER_EMAIL;
 let mockIsNativeApp = false;
-let mockPressPrimaryContactRow: (() => void) | undefined;
 
 jest.mock('@react-navigation/native', () => ({
     ...jest.requireActual<typeof ReactNavigationNative>('@react-navigation/native'),
@@ -64,12 +63,6 @@ jest.mock('@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute', () =
 jest.mock('@hooks/useConfirmModal', () => jest.requireActual<typeof ConfirmModalMock>('../utils/mockUseConfirmModal').default);
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => jest.fn(() => ({login: mockCurrentUserLogin})));
 jest.mock('@pages/domain/BaseDomainSettingsPage', () => jest.fn(({children}: PropsWithChildren) => children));
-jest.mock('@components/MenuItem/presets/MenuItemField', () =>
-    jest.fn(({onPress}: {onPress: () => void}) => {
-        mockPressPrimaryContactRow = onPress;
-        return null;
-    }),
-);
 jest.mock('@components/RenderHTML', () => () => null);
 jest.mock('@userActions/Domain', () => ({
     toggleConsolidatedDomainBilling: jest.fn(),
@@ -117,7 +110,7 @@ async function renderPage() {
 
 async function renderPageAndPressPrimaryContactRow() {
     await renderPage();
-    act(() => mockPressPrimaryContactRow?.());
+    fireEvent.press(screen.getByText(TestHelper.translateLocal('domain.admins.primaryContact')), {nativeEvent: {}, preventDefault: jest.fn()});
     await waitForBatchedUpdatesWithAct();
 }
 
@@ -141,7 +134,6 @@ describe('DomainAdminsSettingsPage', () => {
         resetMockConfirmModal();
         mockCurrentUserLogin = CURRENT_USER_EMAIL;
         mockIsNativeApp = false;
-        mockPressPrimaryContactRow = undefined;
         await act(async () => {
             await Onyx.set(ONYXKEYS.NVP_PREFERRED_LOCALE, CONST.LOCALES.EN);
         });
@@ -360,5 +352,36 @@ describe('DomainAdminsSettingsPage', () => {
         // Then the primary contact picker opens, because the admin can add a card after picking themselves.
         expect(mockShowConfirmModal).not.toHaveBeenCalled();
         expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.DOMAIN_ADD_PRIMARY_CONTACT.getRoute(DOMAIN_ACCOUNT_ID));
+    });
+
+    it('shows the domain bill pay forwarding address hint text under primary contact', async () => {
+        // Given a domain with a domain name and a primary contact.
+        await seedDomain(PRIMARY_CONTACT_EMAIL);
+
+        // When the domain admins settings page renders.
+        await renderPage();
+
+        // Then the primary contact row shows the domain bill pay forwarding address hint text and includes it in its accessible name.
+        const expectedDescription = TestHelper.translateLocal('domain.admins.primaryContactDescription', {
+            domainName: DOMAIN_NAME,
+            billPayAddress: `${DOMAIN_NAME}${CONST.EMAIL.EXPENSIFY_CASH_EMAIL_DOMAIN}`,
+        });
+        expect(screen.getByText(expectedDescription)).toBeOnTheScreen();
+        expect(screen.getByLabelText([TestHelper.translateLocal('domain.admins.primaryContact'), PRIMARY_CONTACT_EMAIL, expectedDescription].join(', '))).toBeOnTheScreen();
+    });
+
+    it('hides the primary contact forwarding address hint text when the domain name is missing', async () => {
+        // Given a domain without an email so domainName is undefined.
+        await act(async () => {
+            await Onyx.merge(DOMAIN_KEY, {accountID: DOMAIN_ACCOUNT_ID});
+            await Onyx.merge(DOMAIN_MEMBER_KEY, {settings: {technicalContactEmail: PRIMARY_CONTACT_EMAIL, useTechnicalContactBillingCard: false}});
+        });
+
+        // When the domain admins settings page renders.
+        await renderPage();
+
+        // Then no bill pay forwarding address hint text renders and the accessible name contains only the label and email.
+        expect(screen.queryByText(new RegExp(CONST.EMAIL.EXPENSIFY_CASH_EMAIL_DOMAIN))).toBeNull();
+        expect(screen.getByLabelText([TestHelper.translateLocal('domain.admins.primaryContact'), PRIMARY_CONTACT_EMAIL].join(', '))).toBeOnTheScreen();
     });
 });

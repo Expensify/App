@@ -1,8 +1,13 @@
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import appSetup from '@src/setup';
 import platformSetup from '@src/setup/platformSetup';
 
 import Onyx from 'react-native-onyx';
+import StorageMock from 'react-native-onyx/dist/storage';
+
+import getOnyxValue from '../utils/getOnyxValue';
+import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 const mockRegisterReportActionsPagination = jest.fn(() => Promise.resolve());
 
@@ -33,6 +38,30 @@ describe('app setup', () => {
         const [platformSetupOrder] = jest.mocked(platformSetup).mock.invocationCallOrder;
         expect(onyxInitOrder).toBeLessThan(paginationRegistrationOrder);
         expect(paginationRegistrationOrder).toBeLessThan(platformSetupOrder);
+    });
+
+    it('ignores stored modal visibility flags on startup', async () => {
+        // Given stale stored modal state, which must not be restored into the tab-local modal state
+        await waitForBatchedUpdates();
+        await StorageMock.setItem(ONYXKEYS.RAM_ONLY_MODAL, {
+            isVisible: true,
+            isModalComponentVisible: true,
+            willAlertModalBecomeVisible: true,
+            type: CONST.MODAL.MODAL_TYPE.POPOVER,
+        });
+
+        // When the app starts
+        appSetup();
+        await waitForBatchedUpdates();
+
+        // Then no modal is reported as visible, because a flag that stays set would stop background tabs from freezing
+        expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_MODAL)).toEqual(
+            expect.objectContaining({
+                isVisible: false,
+                isModalComponentVisible: false,
+                willAlertModalBecomeVisible: false,
+            }),
+        );
     });
 
     it('keeps the report attributes deferral flag out of the sync between tabs', () => {

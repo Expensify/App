@@ -342,6 +342,21 @@ describe('FlatNavigationBar', () => {
         expect(within(getRow('John Doe, My settings')).getByText('John Doe')).toBeOnTheScreen();
     });
 
+    it('labels the Account row with the formatted phone number for an SMS login', async () => {
+        // Given a phone signup that uses the login as the display name until the user adds a name
+        const login = '+15857527441@expensify.sms';
+        await Onyx.set(ONYXKEYS.COUNTRY_CODE, 1);
+        await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {[ACCOUNT_ID]: {accountID: ACCOUNT_ID, firstName: '', lastName: '', displayName: login, login}});
+
+        // When the bar renders
+        renderBar(NAVIGATION_TABS.HOME);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the visible and accessible labels use the same number without the internal SMS domain
+        const row = getRow(`(585) 752-7441, My settings. ${REVIEW_REQUIRED_SUFFIX}`);
+        expect(within(row).getByText('(585) 752-7441')).toBeOnTheScreen();
+    });
+
     it('shows the emoji status on the right of the Account row', async () => {
         // Given a user with an emoji status
         await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {
