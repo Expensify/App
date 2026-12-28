@@ -11,6 +11,7 @@ import type {Attachment, AttachmentSource} from '@components/Attachments/types';
 import Text from '@components/Text';
 import {useFullScreenState} from '@components/VideoPlayerContexts/FullScreenContextProvider';
 
+import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useSafeAreaInsets from '@hooks/useSafeAreaInsets';
 import useWindowDimensions from '@hooks/useWindowDimensions';
 
@@ -100,6 +101,7 @@ describe('AttachmentCarouselView web', () => {
         jest.clearAllMocks();
         pagerState = null;
         pagerActions = null;
+        jest.mocked(useResponsiveLayout).mockReturnValue(createMock<ReturnType<typeof useResponsiveLayout>>({shouldUseNarrowLayout: true}));
         jest.mocked(useSafeAreaInsets).mockReturnValue({left: 0, right: 0, top: 0, bottom: 0});
         jest.mocked(useWindowDimensions).mockReturnValue(createMock<ReturnType<typeof useWindowDimensions>>({windowWidth: 780, windowHeight: 400}));
         jest.mocked(canUseTouchScreen).mockReturnValue(true);
@@ -221,6 +223,31 @@ describe('AttachmentCarouselView web', () => {
         act(() => releaseSecond());
         expect(jest.mocked(CarouselButtons).mock.calls.at(-1)?.[0].shouldShowArrows).toBe(true);
         expect(props.setShouldShowArrows).not.toHaveBeenCalled();
+    });
+
+    it('keeps the arrows during password entry on wide layouts and hides them when the layout becomes narrow', () => {
+        // Given a wide layout, where the arrows sit beside the password form instead of covering it
+        jest.mocked(useResponsiveLayout).mockReturnValue(createMock<ReturnType<typeof useResponsiveLayout>>({shouldUseNarrowLayout: false}));
+        const {props, rerender} = renderCarousel();
+        const register = pagerActions?.registerPasswordEntry;
+        if (!register) {
+            throw new Error('Expected password entry registration');
+        }
+
+        // When the user opens the password form
+        act(() => {
+            register();
+        });
+
+        // Then the arrows stay, so the user can still move between attachments with the mouse
+        expect(jest.mocked(CarouselButtons).mock.calls.at(-1)?.[0].shouldShowArrows).toBe(true);
+
+        // When the window shrinks to a narrow layout while the form is still open
+        jest.mocked(useResponsiveLayout).mockReturnValue(createMock<ReturnType<typeof useResponsiveLayout>>({shouldUseNarrowLayout: true}));
+        rerender(<AttachmentCarouselView {...props} />);
+
+        // Then the arrows are hidden, because they would cover the form
+        expect(jest.mocked(CarouselButtons).mock.calls.at(-1)?.[0].shouldShowArrows).toBe(false);
     });
 
     it.each([

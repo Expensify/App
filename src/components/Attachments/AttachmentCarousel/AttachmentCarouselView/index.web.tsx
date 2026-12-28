@@ -287,10 +287,11 @@ function AttachmentCarouselView({
                 />
             ) : (
                 <>
+                    {/* On wide layouts the arrows sit beside the password form, so only narrow layouts need to hide them. */}
                     <CarouselButtons
                         page={page}
                         attachments={attachments}
-                        shouldShowArrows={shouldShowArrows && passwordEntryToken === null}
+                        shouldShowArrows={shouldShowArrows && !(shouldUseNarrowLayout && passwordEntryToken !== null)}
                         onBack={() => cycleThroughAttachments(-1)}
                         onForward={() => cycleThroughAttachments(1)}
                         autoHideArrow={autoHideArrows}
