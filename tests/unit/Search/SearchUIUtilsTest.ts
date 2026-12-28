@@ -8606,7 +8606,7 @@ describe('SearchUIUtils', () => {
             });
 
             it('should show a submitted and closed bill under the Done filter', () => {
-                // Given a bill that closed after its payment was canceled.
+                // Given a bill that closed after its payment was canceled, for a user with the newDotBillPay beta.
                 const data = makeReportFilterTestData({
                     stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
                     statusNum: CONST.REPORT.STATUS_NUM.CLOSED,
@@ -8617,6 +8617,7 @@ describe('SearchUIUtils', () => {
                 const [sections] = callGetReportSections(data, {
                     queryJSON: makeBillQueryJSON([CONST.SEARCH.STATUS.EXPENSE.DONE]),
                     type: CONST.SEARCH.DATA_TYPES.BILL,
+                    isBillPayBetaEnabled: true,
                 });
 
                 // Then the bill remains visible in the results.
