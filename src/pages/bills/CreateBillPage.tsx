@@ -30,6 +30,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import {createBill} from '@libs/actions/BillPay';
 import {convertToBackendAmount} from '@libs/CurrencyUtils';
+import isSearchTopmostFullScreenRoute from '@libs/Navigation/helpers/isSearchTopmostFullScreenRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import {getMerchantError, getMerchantErrorMessage, isValidDate, isValidEmailWithTLD} from '@libs/ValidationUtils';
 
@@ -140,6 +141,12 @@ function CreateBillPageContent({receiverEmail}: CreateBillPageContentProps) {
             receiverAccountID,
             file: attachment,
         });
+
+        // Opening the bill report would switch to Inbox, so a bill created from Spend only closes the form and keeps the user on Spend.
+        if (isSearchTopmostFullScreenRoute()) {
+            Navigation.dismissModal();
+            return;
+        }
         Navigation.dismissModalWithReport({reportID});
     };
 
