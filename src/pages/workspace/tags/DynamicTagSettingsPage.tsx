@@ -65,7 +65,7 @@ import CONST from '@src/CONST';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 
-import React, {useEffect} from 'react';
+import React, {useEffect, useRef} from 'react';
 import {Keyboard, View} from 'react-native';
 
 import TagApproverDropdown from './TagApproverDropdown';
@@ -108,6 +108,19 @@ function DynamicTagSettingsPage({route, navigation}: DynamicTagSettingsPageProps
         }
         navigation.setParams({tagName: currentPolicyTag?.name});
     }, [tagName, currentPolicyTag, navigation]);
+
+    // The delete confirmation blurs a name input that is still being edited, which renames the tag after the Delete
+    // press has already run. So the delete is read from the latest render once the user confirms, not from that press.
+    const deleteCurrentTagRef = useRef(() => {});
+    useEffect(() => {
+        deleteCurrentTagRef.current = () => {
+            if (!currentPolicyTag?.name) {
+                return;
+            }
+            deletePolicyTags(policyData, [currentPolicyTag.name], isVendorMatchingBetaEnabled, getReviewWorkspaceSettingsTaskCompletion());
+            Navigation.goBack(isQuickSettingsFlow ? backPath : undefined);
+        };
+    });
 
     if (!currentPolicyTag) {
         return <NotFoundPage />;
@@ -351,6 +364,7 @@ function DynamicTagSettingsPage({route, navigation}: DynamicTagSettingsPageProps
                                     });
                                     return;
                                 }
+                                saveFocusedInput();
                                 const {action} = await showConfirmModal({
                                     title: translate('workspace.tags.deleteTag'),
                                     prompt: translate('workspace.tags.deleteTagConfirmation'),
@@ -359,11 +373,7 @@ function DynamicTagSettingsPage({route, navigation}: DynamicTagSettingsPageProps
                                     buttonVariant: CONST.BUTTON_VARIANT.DANGER,
                                 });
                                 if (action === ModalActions.CONFIRM) {
-                                    if (!currentPolicyTag?.name) {
-                                        return;
-                                    }
-                                    deletePolicyTags(policyData, [currentPolicyTag.name], isVendorMatchingBetaEnabled, getReviewWorkspaceSettingsTaskCompletion());
-                                    Navigation.goBack(isQuickSettingsFlow ? backPath : undefined);
+                                    deleteCurrentTagRef.current();
                                 }
                             }}
                         />

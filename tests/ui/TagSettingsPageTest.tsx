@@ -276,6 +276,48 @@ describe('DynamicTagSettingsPage inline fields', () => {
         expect(navigate).toHaveBeenCalledWith(ROUTES.WORKSPACE_UPGRADE.getRoute(policy.id, CONST.UPGRADE_FEATURE_INTRO_MAPPING.glCodes.alias, tagSettingsRoute));
     });
 
+    it('comes back to the settings after upgrading from the Approver row on a Collect workspace', async () => {
+        // Given a tag on a Collect workspace with rules on, which cannot pick an approver without upgrading, opened at a
+        // known route
+        const tagSettingsRoute = 'workspaces/1/tags/0/tag/Project%20Alpha';
+        jest.spyOn(Navigation, 'getActiveRoute').mockReturnValue(tagSettingsRoute);
+        const navigate = jest.spyOn(Navigation, 'navigate').mockImplementation(jest.fn());
+        const {policy} = await openTagSettings({isControl: false});
+
+        // When the Approver row is pressed
+        fireEvent.press(screen.getByRole('button', {name: new RegExp(`^${approverLabel}`)}), {nativeEvent: {}});
+
+        // Then it opens the upgrade page with the settings as the page to return to, because after the upgrade the
+        // approver is picked on the settings and not on a page of its own
+        expect(navigate).toHaveBeenCalledTimes(1);
+        expect(navigate).toHaveBeenCalledWith(ROUTES.WORKSPACE_UPGRADE.getRoute(policy.id, CONST.UPGRADE_FEATURE_INTRO_MAPPING.rules.alias, tagSettingsRoute), {forceReplace: false});
+    });
+
+    it('deletes the renamed tag when Delete is confirmed while the name was still being edited', async () => {
+        // Given the settings of a tag whose name is being edited, with the input still focused
+        const deletePolicyTags = jest.spyOn(TagActions, 'deletePolicyTags').mockImplementation(jest.fn());
+        jest.spyOn(Navigation, 'goBack').mockImplementation(jest.fn());
+        await openTagSettings();
+        const nameInput = screen.getByLabelText(nameLabel);
+        fireEvent(nameInput, 'focus');
+        fireEvent.changeText(nameInput, 'Project Gamma');
+
+        // When Delete is pressed, the confirmation takes focus from the input, which saves the new name, and the user
+        // then confirms
+        fireEvent.press(screen.getByText(TestHelper.translateLocal('common.delete')), {nativeEvent: {}});
+        await waitForBatchedUpdatesWithAct();
+        fireEvent(nameInput, 'blur');
+        await waitForBatchedUpdatesWithAct();
+        const deleteLabels = screen.getAllByText(TestHelper.translateLocal('common.delete'));
+        fireEvent.press(deleteLabels.at(-1) ?? nameInput);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the tag is deleted under its new name, because the old name no longer exists once the rename has run,
+        // and deleting it would leave the renamed tag behind
+        expect(deletePolicyTags).toHaveBeenCalledTimes(1);
+        expect(deletePolicyTags).toHaveBeenCalledWith(expect.anything(), ['Project Gamma'], expect.anything(), expect.anything());
+    });
+
     it('saves the approver picked in the Approver list without leaving the settings', async () => {
         // Given the settings of a tag on a workspace with approvals on
         const setPolicyTagApprover = jest.spyOn(TagActions, 'setPolicyTagApprover').mockImplementation(jest.fn());
