@@ -732,6 +732,7 @@ describe('usePolicyIndicatorChecks', () => {
         });
 
         it('returns HAS_PENDING_DOMAIN_ACCOUNT_MERGE_REQUESTS when a domain admin has a reviewable merge request and the beta is on', async () => {
+            // Given a domain the current user administers that carries a reviewable merge request, with the merge beta on
             const domainWithAdmin: Domain = {
                 validated: true,
                 accountID: domainAccountID,
@@ -751,13 +752,16 @@ describe('usePolicyIndicatorChecks', () => {
                 await waitForBatchedUpdatesWithAct();
             });
 
+            // When the indicator checks run for that admin
             const {result} = renderHook(() => usePolicyIndicatorChecks(), {wrapper: BetasWrapper});
             await waitForBatchedUpdatesWithAct();
 
+            // Then the workspaces-tab info status reports the pending merge approval, so its green dot shows
             expect(result.current.domainInfoStatus).toBe(CONST.INDICATOR_STATUS.HAS_PENDING_DOMAIN_ACCOUNT_MERGE_REQUESTS);
         });
 
         it('does not return a merge indicator when the beta is off even if a reviewable merge request exists', async () => {
+            // Given the same administered domain and reviewable merge request but without the merge beta
             const domainWithAdmin: Domain = {
                 validated: true,
                 accountID: domainAccountID,
@@ -776,9 +780,11 @@ describe('usePolicyIndicatorChecks', () => {
                 await waitForBatchedUpdatesWithAct();
             });
 
+            // When the indicator checks run with the beta gated off
             const {result} = renderHook(() => usePolicyIndicatorChecks(), {wrapper: BetasWrapper});
             await waitForBatchedUpdatesWithAct();
 
+            // Then no merge info status is reported, so the beta gates the indicator
             expect(result.current.domainInfoStatus).toBeUndefined();
         });
     });

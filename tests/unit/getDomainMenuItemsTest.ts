@@ -113,6 +113,7 @@ describe('getDomainMenuItems', () => {
 
     it('shows an INFO indicator on the Members item when there are pending account merge requests', () => {
         // Given a domain with reviewable merge requests awaiting approval and no errors
+        // When the menu is built with pending merge requests flagged
         const items = getDomainMenuItems({domainAccountID, hasPendingMergeRequests: true, icons});
 
         // Then the Members section carries a green indicator so the approval path is surfaced
@@ -122,6 +123,8 @@ describe('getDomainMenuItems', () => {
     it('shows an ERROR indicator on the Members item when a denial failure and a pending merge request coexist', () => {
         // Given a still-reviewable denial failure alongside pending merge requests on the same domain
         const domainErrors: DomainErrors = {errors: {}, accountMergeRequestErrors: {merge1: {errors: {timestamp1: 'Denial failed'}}}};
+
+        // When the menu is built with both that reviewable denial error and pending merge requests
         const items = getDomainMenuItems({domainAccountID, domainErrors, reviewableMergeRequestIDs: ['merge1'], hasPendingMergeRequests: true, icons});
 
         // Then the error wins over the pending-request info, so the Members section shows red
@@ -130,6 +133,7 @@ describe('getDomainMenuItems', () => {
 
     it('shows no indicator on the Members item when hasPendingMergeRequests is omitted', () => {
         // Given a domain with no member errors and no pending merge requests
+        // When the menu is built without the pending merge requests flag
         const items = getDomainMenuItems({domainAccountID, icons});
 
         // Then the Members section has no indicator
