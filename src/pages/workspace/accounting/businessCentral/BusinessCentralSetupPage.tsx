@@ -39,8 +39,10 @@ function normalizeCredentials(values: BusinessCentralCredentials): BusinessCentr
     // The client secret must reach the connection action exactly as entered.
     return {
         ...values,
-        tenantID: values.tenantID?.trim() ?? '',
-        clientID: values.clientID?.trim() ?? '',
+        // eslint-disable-next-line rulesdir/no-default-id-values -- Unset credential inputs must normalize to empty strings for required-field validation.
+        tenantID: StringUtils.removeInvisibleCharacters(values.tenantID ?? '').trim(),
+        // eslint-disable-next-line rulesdir/no-default-id-values -- Unset credential inputs must normalize to empty strings for required-field validation.
+        clientID: StringUtils.removeInvisibleCharacters(values.clientID ?? '').trim(),
         environmentName: StringUtils.removeInvisibleCharacters(values.environmentName ?? ''),
     };
 }

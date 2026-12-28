@@ -162,6 +162,20 @@ describe.each(['initial connection', 'credential repair'])('Business Central %s'
         },
     );
 
+    it.each([INPUT_IDS.TENANT_ID, INPUT_IDS.CLIENT_ID])('removes invisible characters from %s without modifying the secret', async (field) => {
+        // Given a pasted GUID contains zero-width spaces and padding, while the secret must remain verbatim.
+        await renderSetupPage();
+        const clientSecret = '  \u200Btest~secret\u200B  ';
+        fillCredentials({[field]: `\u200B  ${GUID.slice(0, 8)}\u200B${GUID.slice(8)}  \u200B`, clientSecret});
+
+        // When the admin confirms credentials in either the initial connection or repair flow.
+        await confirm();
+
+        // Then validation accepts the normalized GUID and submits the original secret unchanged.
+        expect(connectToBusinessCentral).toHaveBeenCalledWith(POLICY_ID, {tenantID: GUID, clientID: GUID, environmentName: 'Production', clientSecret});
+        expect(Navigation.dismissModal).toHaveBeenCalledTimes(1);
+    });
+
     it('clears format guidance when a malformed ID is corrected', async () => {
         // Given a failed confirmation has marked the malformed field as touched.
         await renderSetupPage();
