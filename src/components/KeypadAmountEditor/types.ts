@@ -1,5 +1,5 @@
 import type {AmountSignFlipButtonProps} from '@components/AmountActionButtons';
-import type {AmountEditingKeyPressEvent, AmountEditingRef, AmountInputChangeHandler} from '@components/AmountEditingController/types';
+import type {AmountEditingKeyPressEvent, AmountEditingRef} from '@components/AmountEditingController/types';
 import type {BaseTextInputProps, BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 
 import type {ForwardedRef, ReactNode} from 'react';
@@ -10,7 +10,10 @@ type KeypadAmountEditorProps = {
     value?: string;
 
     /** Called with the canonical signed value when a composed primitive changes it. */
-    onInputChange?: AmountInputChangeHandler;
+    onInputChange?: (value: string) => void;
+
+    /** Called instead of `onInputChange` when the field itself drops the decimals because their number changed, which is not an edit */
+    onDecimalsDropped?: (value: string) => void;
 
     /** Whether negative values are allowed. The canonical value always stores its sign. */
     allowNegative?: boolean;

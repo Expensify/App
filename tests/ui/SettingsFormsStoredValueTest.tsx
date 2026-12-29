@@ -131,6 +131,7 @@ const VISA_FEED = `${VISA}${CONST.COMPANY_CARD.FEED_KEY_SEPARATOR}${FUND_ID}`;
 const AGENT_ACCOUNT_ID = 900;
 const MEMBER_ACCOUNT_ID = 1;
 const MEMBER_LOGIN = 'test@user.com';
+const BANK_ACCOUNT_ID = '7';
 const FIELD_ID = 'field_cost_center';
 
 const GL_CODE = 'GL Code';
@@ -509,8 +510,8 @@ const forms: FormCase[] = [
         name: 'NetSuite custom list',
         Page: NetSuiteImportCustomFieldEdit,
         params: {importCustomField: CONST.NETSUITE_CONFIG.IMPORT_CUSTOM_FIELDS.CUSTOM_LISTS, valueIndex: '0', fieldName: 'transactionFieldID'},
-        before: customList('custcol_1'),
-        after: customList('custcol_2'),
+        before: customList('field_1'),
+        after: customList('field_2'),
     },
     {name: 'AI rule', Page: EditAgentRulePage, params: {ruleID: 'RULE1'}, before: agentRule('No alcohol'), after: agentRule('No alcohol before 6 pm')},
     {name: 'display name', Page: DisplayNamePage, before: person({firstName: 'Alex', lastName: ''}), after: person({lastName: 'Carter'})},
@@ -524,9 +525,9 @@ const forms: FormCase[] = [
     {
         name: 'bank account nickname',
         Page: EditBankAccountNicknamePage,
-        params: {bankAccountID: '7'},
-        before: {[ONYXKEYS.BANK_ACCOUNT_LIST]: {7: {title: 'Checking', accountData: {state: CONST.BANK_ACCOUNT.STATE.OPEN, bankAccountID: 7}}}},
-        after: {[ONYXKEYS.BANK_ACCOUNT_LIST]: {7: {title: 'Savings'}}},
+        params: {bankAccountID: BANK_ACCOUNT_ID},
+        before: {[ONYXKEYS.BANK_ACCOUNT_LIST]: {[BANK_ACCOUNT_ID]: {title: 'Checking', accountData: {state: CONST.BANK_ACCOUNT.STATE.OPEN, bankAccountID: 7}}}},
+        after: {[ONYXKEYS.BANK_ACCOUNT_LIST]: {[BANK_ACCOUNT_ID]: {title: 'Savings'}}},
     },
     {name: 'spend rule', Page: EditSpendRulePage, params: {ruleID: 'RULE1'}, before: spendRule('100.00'), after: spendRule('250.00')},
     {
@@ -1213,7 +1214,7 @@ describe('settings forms opened before their stored value has arrived', () => {
     it('company address: a zip that arrives after the user has edited the city is not saved as empty', async () => {
         // Given only the street and country of the address, in a country where the zip can be empty, and a user who fills in the city
         await openForm({Page: WorkspaceOverviewAddressPage, before: policy({address: {addressStreet: '1 Main Street', country: 'AE'}})});
-        fireEvent.changeText(screen.getByLabelText('City'), 'Abu Dhabi');
+        fireEvent.changeText(screen.getByLabelText('City'), 'Harbour City');
         await waitForBatchedUpdatesWithAct();
 
         // When the rest of the address arrives and the user saves
@@ -1222,6 +1223,6 @@ describe('settings forms opened before their stored value has arrived', () => {
 
         // Then the new city is sent with the stored zip, because the user never touched the zip
         expect(writeSpy).toHaveBeenCalledTimes(1);
-        expect(writeSpy.mock.calls.at(0)?.at(1)).toEqual(expect.objectContaining({city: 'Abu Dhabi', zipCode: '12345'}));
+        expect(writeSpy.mock.calls.at(0)?.at(1)).toEqual(expect.objectContaining({city: 'Harbour City', zipCode: '12345'}));
     });
 });

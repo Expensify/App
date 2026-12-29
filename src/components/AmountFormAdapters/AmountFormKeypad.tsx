@@ -31,6 +31,7 @@ function AmountFormKeypad({
             ref={numberFormRef}
             value={value ?? ''}
             onInputChange={onInputChange}
+            onDecimalsDropped={(newValue) => onInputChange?.(newValue, undefined, false)}
             decimals={decimals}
             maxLength={amountMaxLength}
             shouldFollowExternalValue

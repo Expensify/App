@@ -1,4 +1,4 @@
-import type {AmountEditingSelection, AmountInputChangeHandler} from '@components/AmountEditingController/types';
+import type {AmountEditingSelection} from '@components/AmountEditingController/types';
 import {normalizeAmountInput, toCanonicalValueDefault, toDisplayTextDefault} from '@components/AmountEditingController/utils';
 
 import useLocalize from '@hooks/useLocalize';
@@ -12,7 +12,10 @@ import useAmountSelection from './useAmountSelection';
 type UseAmountEditingControllerParams = {
     value?: string;
 
-    onInputChange?: AmountInputChangeHandler;
+    onInputChange?: (value: string) => void;
+
+    /** Called instead of `onInputChange` when the field itself drops the decimals because their number changed, which is not an edit */
+    onDecimalsDropped?: (value: string) => void;
 
     allowNegative?: boolean;
 
@@ -51,6 +54,7 @@ function useDecimalsChangeEffect(decimals: number, sanitizeForDecimals: (decimal
 function useAmountEditingController({
     value: externalValueProp,
     onInputChange,
+    onDecimalsDropped = onInputChange,
     allowNegative = false,
     decimals = 0,
     maxLength,
@@ -87,14 +91,14 @@ function useAmountEditingController({
     }
 
     // Commits a canonical value and returns the previously committed value.
-    const applyValue = (nextValue: string, {notify = true, isUserEdit = true}: {notify?: boolean; isUserEdit?: boolean} = {}) => {
+    const applyValue = (nextValue: string, {notify = true, onChange = onInputChange}: {notify?: boolean; onChange?: (value: string) => void} = {}) => {
         const previousValue = committedValueRef.current;
 
         committedValueRef.current = nextValue;
         setCurrentValue(nextValue);
 
         if (notify && nextValue !== previousValue) {
-            onInputChange?.(nextValue, undefined, isUserEdit);
+            onChange?.(nextValue);
         }
 
         return previousValue;
@@ -158,7 +162,7 @@ function useAmountEditingController({
 
         // Preserve the canonical sign because text conversion treats a full selection as a replacement.
         const nextValue = stripDecimalsFromAmount(currentValue);
-        const previousValue = applyValue(nextValue, {isUserEdit: false});
+        const previousValue = applyValue(nextValue, {onChange: onDecimalsDropped});
 
         syncAfterEdit({previousText: toDisplayText(previousValue), nextText: toDisplayText(nextValue)});
     });
