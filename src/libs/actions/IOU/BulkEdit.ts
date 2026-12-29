@@ -247,6 +247,21 @@ function updateMultipleMoneyRequests({
         return iouActionsByTransactionID.get(transactionID);
     };
 
+    // Expenses in a bulk edit can belong to different workspaces, each with its own tag rules.
+    const tagChecksByPolicyID = new Map<string | undefined, {hasDependentTags: boolean; enabledTagsByListName: Map<string, boolean>}>();
+    const getTagChecks = (transactionPolicy: OnyxEntry<OnyxTypes.Policy>, transactionPolicyTagList: OnyxEntry<OnyxTypes.PolicyTagLists>) => {
+        let tagChecks = tagChecksByPolicyID.get(transactionPolicy?.id);
+        if (!tagChecks) {
+            const policyHasDependentTags = hasDependentTags(transactionPolicy, transactionPolicyTagList);
+            tagChecks = {
+                hasDependentTags: policyHasDependentTags,
+                enabledTagsByListName: ViolationsUtils.getEnabledTagsByListName(transactionPolicyTagList, policyHasDependentTags),
+            };
+            tagChecksByPolicyID.set(transactionPolicy?.id, tagChecks);
+        }
+        return tagChecks;
+    };
+
     // The bulk edit page treats an empty description as "leave unchanged". Only table edit mode (changesByTransactionID) can clear one.
     const isDescriptionEdit = (comment: string | undefined): comment is string => comment !== undefined && (!!changesByTransactionID || !!comment);
 
@@ -382,7 +397,7 @@ function updateMultipleMoneyRequests({
         if (editedTagIndexes.length > 0 && supportsExpenseFields && canEditField(CONST.EDIT_REQUEST_FIELD.TAG)) {
             // Rebuild from each transaction's own tag to keep the unchanged levels. Apply each edited level in order.
             const transactionPolicyTagList = policyTags?.[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${transactionPolicy?.id}`];
-            const transactionHasDependentTags = hasDependentTags(transactionPolicy, transactionPolicyTagList);
+            const {hasDependentTags: transactionHasDependentTags} = getTagChecks(transactionPolicy, transactionPolicyTagList);
             const transactionHasMultipleTagLists = transactionPolicy?.hasMultipleTagLists ?? false;
             // A partially loaded tag collection can hold fewer tag lists than the policy, so only drop values for removed
             // tag lists once this policy's tags have fully loaded
@@ -624,7 +639,7 @@ function updateMultipleMoneyRequests({
                 policy: transactionPolicy,
                 policyTagList: transactionPolicyTagList,
                 policyCategories: transactionPolicyCategories,
-                hasDependentTags: hasDependentTags(transactionPolicy, transactionPolicyTagList),
+                ...getTagChecks(transactionPolicy, transactionPolicyTagList),
                 isInvoiceTransaction: isInvoiceReportReportUtils(iouReport),
                 isSelfDM: isSelfDM(iouReport),
                 iouReport,

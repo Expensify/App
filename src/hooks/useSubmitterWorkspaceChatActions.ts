@@ -1,4 +1,5 @@
-import {isPolicyExpenseChat, isThread} from '@libs/ReportUtils';
+import {isThread} from '@libs/ReportTypeAndStatus';
+import {isPolicyExpenseChat} from '@libs/ReportUtils';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {ReportActions} from '@src/types/onyx';

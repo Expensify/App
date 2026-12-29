@@ -154,6 +154,7 @@ import {
 } from './ReportActionsUtils';
 import {buildReportIDToNameMap, getMentionedReportIDsInReportActions} from './ReportIDToNameMapUtils';
 import {buildReportNameFromParticipantNames, getGroupChatName, getInvoiceReportName, getInvoicesChatName, getMoneyRequestReportName, getPolicyExpenseChatName} from './ReportNameUtils';
+import {isThread} from './ReportTypeAndStatus';
 import {
     formatReportLastMessageText,
     getDisplayNameForParticipant,
@@ -183,7 +184,6 @@ import {
     isSelfDM,
     isSupportTicket,
     isTaskReport,
-    isThread,
     isTripRoom,
     isUserCreatedPolicyRoom,
     parseMovedTransactionReportIDs,
@@ -317,7 +317,7 @@ function computeReportNameBasedOnReportAction({
     }
     if (isActionOfType(parentReportAction, CONST.REPORT.ACTIONS.TYPE.EXPORTED_TO_INTEGRATION)) {
         const integrationName = getOriginalMessage(parentReportAction)?.label;
-        return getExportIntegrationLastMessageText(translate, parentReportAction, integrationName);
+        return getExportIntegrationLastMessageText(translate, parentReportAction, integrationName, parentReport);
     }
     if (parentReportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.UNHOLD) {
         return translate('iou.unheldExpense');
@@ -412,10 +412,10 @@ function computeReportNameBasedOnReportAction({
         return getPolicyWorkArrangementMessage(translate, parentReportAction);
     }
     if (parentReportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_MEMBER_WORK_ARRANGEMENT) {
-        return getUpdatedMemberWorkArrangementMessage(translate, parentReportAction);
+        return getUpdatedMemberWorkArrangementMessage(translate, formatPhoneNumber, parentReportAction);
     }
     if (parentReportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_MEMBER_TRAVEL_ACCESS) {
-        return getUpdatedMemberTravelAccessMessage(translate, parentReportAction);
+        return getUpdatedMemberTravelAccessMessage(translate, formatPhoneNumber, parentReportAction);
     }
     if (parentReportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_OFFICE_LOCATION) {
         return getAddedOfficeLocationMessage(translate, parentReportAction);
@@ -430,7 +430,7 @@ function computeReportNameBasedOnReportAction({
         return getDeletedOfficeLocationMessage(translate, parentReportAction);
     }
     if (parentReportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_EMPLOYEE_OFFICE_LOCATION) {
-        return getUpdatedEmployeeOfficeLocationMessage(translate, parentReportAction);
+        return getUpdatedEmployeeOfficeLocationMessage(translate, formatPhoneNumber, parentReportAction);
     }
     if (parentReportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_REPORT_FIELD) {
         return getWorkspaceReportFieldAddMessage(translate, parentReportAction);
@@ -510,21 +510,21 @@ function computeReportNameBasedOnReportAction({
         return getMccGroupCategoryMessage(translate, parentReportAction);
     }
     if (isActionOfType(parentReportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_DEFAULT_APPROVER)) {
-        return getDefaultApproverUpdateMessage(translate, parentReportAction);
+        return getDefaultApproverUpdateMessage(translate, formatPhoneNumber, parentReportAction);
     }
     if (isActionOfType(parentReportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_SUBMITS_TO)) {
-        return getSubmitsToUpdateMessage(translate, parentReportAction);
+        return getSubmitsToUpdateMessage(translate, formatPhoneNumber, parentReportAction);
     }
     if (isActionOfType(parentReportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_FORWARDS_TO)) {
-        return getForwardsToUpdateMessage(translate, parentReportAction);
+        return getForwardsToUpdateMessage(translate, formatPhoneNumber, parentReportAction);
     }
     if (isActionOfType(parentReportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_OVER_LIMIT_FORWARDS_TO)) {
         // Non-React call path: pass the standalone util until this file's own convertToDisplayString threading PR.
-        return getOverLimitForwardsToUpdateMessage(translate, parentReportAction, convertToDisplayString);
+        return getOverLimitForwardsToUpdateMessage(translate, formatPhoneNumber, parentReportAction, convertToDisplayString);
     }
     if (isActionOfType(parentReportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_APPROVAL_LIMIT)) {
         // Non-React call path: pass the standalone util until this file's own convertToDisplayString threading PR.
-        return getApprovalLimitUpdateMessage(translate, parentReportAction, convertToDisplayString);
+        return getApprovalLimitUpdateMessage(translate, formatPhoneNumber, parentReportAction, convertToDisplayString);
     }
     if (isActionOfType(parentReportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_INVOICE_COMPANY_NAME)) {
         return getInvoiceCompanyNameUpdateMessage(translate, parentReportAction);
@@ -533,7 +533,7 @@ function computeReportNameBasedOnReportAction({
         return getInvoiceCompanyWebsiteUpdateMessage(translate, parentReportAction);
     }
     if (isActionOfType(parentReportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_REIMBURSER)) {
-        return getReimburserUpdateMessage(translate, parentReportAction);
+        return getReimburserUpdateMessage(translate, formatPhoneNumber, parentReportAction);
     }
 
     if (parentReportAction?.actionName && isCategoryModificationAction(parentReportAction.actionName)) {
