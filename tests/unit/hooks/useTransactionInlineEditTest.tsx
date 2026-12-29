@@ -190,6 +190,27 @@ describe('useTransactionInlineEdit', () => {
         expect(mockEditTransactionCategoryInline).toHaveBeenCalledWith(expect.objectContaining({parentReportNameValuePairs: liveNVP}), 'Food');
     });
 
+    it('should pass the next step to the edit action without re-rendering the row for it', async () => {
+        // Given a row on an expense report
+        await setUpExpenseReport(buildTitleNVP(CONST.REPORT_FIELD_TYPES.TEXT));
+        const {result, getRenderCount} = renderInlineEditHook();
+        await waitForBatchedUpdates();
+        const rendersBeforeWrite = getRenderCount();
+
+        // When the report gets a next step and the user then edits the category
+        const nextStep = {messageKey: CONST.NEXT_STEP.MESSAGE_KEY.WAITING_TO_SUBMIT, icon: CONST.NEXT_STEP.ICONS.HOURGLASS};
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${EXPENSE_REPORT_ID}`, {nextStep});
+        });
+        expect(getRenderCount()).toBe(rendersBeforeWrite);
+        await act(async () => {
+            await result.current.onEditCategory('Food');
+        });
+
+        // Then the edit still gets that next step, since a failed save puts it back on the report
+        expect(mockEditTransactionCategoryInline).toHaveBeenCalledWith(expect.objectContaining({parentReport: {...expenseReport, nextStep}}), 'Food');
+    });
+
     it('should validate a newly created category with the categories supplied by the picker', async () => {
         // Given a mounted row whose subscribed categories do not include the category being created
         const {result} = renderInlineEditHook();
