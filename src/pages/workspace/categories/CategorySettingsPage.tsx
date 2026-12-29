@@ -1,3 +1,4 @@
+import FormFields from '@components/Form/FormFields';
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import MenuItem from '@components/MenuItem';
 import MenuItemAction from '@components/MenuItem/presets/MenuItemAction';
@@ -5,6 +6,7 @@ import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import MenuItemFieldHTML from '@components/MenuItem/presets/MenuItemFieldHTML';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
+import SaveOnBlurTextInput from '@components/SaveOnBlurTextInput';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
 import Switch from '@components/Switch';
@@ -32,13 +34,22 @@ import useScreenBoundDynamicRoute from '@hooks/useScreenBoundDynamicRoute';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import getCategoryContextualRules from '@libs/CategoryContextualRulesUtils';
-import {getCategoryApproverRule, getDecodedCategoryName, getMembersWithoutVisibleCategories, isCategoryVisibleToMember} from '@libs/CategoryUtils';
+import {
+    getCategoryApproverRule,
+    getCategoryNameError,
+    getCategoryNameErrorMessage,
+    getDecodedCategoryName,
+    getMembersWithoutVisibleCategories,
+    isCategoryVisibleToMember,
+} from '@libs/CategoryUtils';
+import ComposerFocusManager from '@libs/ComposerFocusManager';
 import {getLatestErrorMessageField} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import {isDisablingOrDeletingLastEnabledCategory} from '@libs/OptionsListUtils';
 import Parser from '@libs/Parser';
 import {arePolicyRulesEnabled, getWorkflowApprovalsUnavailable, hasTags, isControlPolicy, tryNavigateToControlPolicyUpgrade} from '@libs/PolicyUtils';
+import StringUtils from '@libs/StringUtils';
 import {startSpan} from '@libs/telemetry/activeSpans';
 
 import type {SettingsNavigatorParamList} from '@navigation/types';
@@ -48,7 +59,14 @@ import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
 
 import FontUtils from '@styles/utils/FontUtils';
 
-import {clearCategoryErrors, deleteWorkspaceCategories, setWorkspaceCategoryEnabled} from '@userActions/Policy/Category';
+import {
+    clearCategoryErrors,
+    deleteWorkspaceCategories,
+    renamePolicyCategory,
+    setPolicyCategoryGLCode,
+    setPolicyCategoryPayrollCode,
+    setWorkspaceCategoryEnabled,
+} from '@userActions/Policy/Category';
 import {callIfAuthenticated} from '@userActions/Session';
 
 import CONST from '@src/CONST';
@@ -58,8 +76,8 @@ import SCREENS from '@src/SCREENS';
 import {authTokenTypeSelector} from '@src/selectors/Session';
 
 import {useIsFocused} from '@react-navigation/native';
-import React, {useEffect} from 'react';
-import {View} from 'react-native';
+import React, {useEffect, useRef} from 'react';
+import {Keyboard, View} from 'react-native';
 
 type CategorySettingsPageProps =
     | PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.DYNAMIC_CATEGORY_SETTINGS>
@@ -67,7 +85,6 @@ type CategorySettingsPageProps =
 
 function CategorySettingsPage({route: {params, name}, navigation}: CategorySettingsPageProps) {
     const {policyID, categoryName} = params;
-    const backTo = 'backTo' in params && typeof params.backTo === 'string' ? params.backTo : undefined;
     const styles = useThemeStyles();
     const {translate, formatPhoneNumber} = useLocalize();
     const {isBetaEnabledOrUnknown} = usePermissions();
@@ -192,11 +209,15 @@ function CategorySettingsPage({route: {params, name}, navigation}: CategorySetti
         });
     };
 
-    const navigateToEditCategory = () => {
-        Navigation.navigate(isQuickSettingsFlow ? buildDynamicRoute(DYNAMIC_ROUTES.SETTINGS_CATEGORY_EDIT.path) : buildDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_CATEGORY_EDIT.path));
+    // Blurring saves the input being typed in. A press on a row leaves the input focused in the native apps, and leaving
+    // the page with an unsaved edit in a focused input asks to discard it.
+    const saveFocusedInput = () => {
+        ComposerFocusManager.blurActiveInput();
+        Keyboard.dismiss();
     };
 
     const navigateToVisibleTo = () => {
+        saveFocusedInput();
         startSpan(CONST.TELEMETRY.SPAN_OPEN_CATEGORY_VISIBLE_TO, {
             name: CONST.TELEMETRY.SPAN_OPEN_CATEGORY_VISIBLE_TO,
             op: CONST.TELEMETRY.SPAN_OPEN_CATEGORY_VISIBLE_TO,
@@ -207,7 +228,7 @@ function CategorySettingsPage({route: {params, name}, navigation}: CategorySetti
     const deleteCategory = () => {
         deleteWorkspaceCategories(
             policyData,
-            [categoryName],
+            [policyCategory?.name ?? categoryName],
             isSetupCategoryTaskParentReportArchived,
             setupCategoryTaskReport,
             setupCategoryTaskParentReport,
@@ -220,12 +241,19 @@ function CategorySettingsPage({route: {params, name}, navigation}: CategorySetti
         navigateBack();
     };
 
+    // The delete prompt stays open across renders, and saving a new name while it does changes which category to delete.
+    const deleteCategoryRef = useRef(deleteCategory);
+    useEffect(() => {
+        deleteCategoryRef.current = deleteCategory;
+    });
+
     const isThereAnyAccountingConnection = Object.keys(policy?.connections ?? {}).length !== 0;
     const workflowApprovalsUnavailable = getWorkflowApprovalsUnavailable(policy);
     const approverDisabled = !policy?.areWorkflowsEnabled || workflowApprovalsUnavailable;
 
     /** Collect sees this section but every destination is Control-only, so upgrade instead of hitting Not Found. */
     const navigateToCategoryRule = (dynamicRouteSuffix: string) => {
+        saveFocusedInput();
         const ruleRoute = buildDynamicRoute(dynamicRouteSuffix);
         if (tryNavigateToControlPolicyUpgrade(policy, CONST.UPGRADE_FEATURE_INTRO_MAPPING.rules.alias, ruleRoute)) {
             return;
@@ -237,12 +265,26 @@ function CategorySettingsPage({route: {params, name}, navigation}: CategorySetti
         return <NotFoundPage />;
     }
 
-    const glCodeRoute = isQuickSettingsFlow
-        ? ROUTES.SETTINGS_CATEGORY_GL_CODE.getRoute(policyID, policyCategory.name, backTo)
-        : buildDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_CATEGORY_GL_CODE.path);
-    const payrollCodeRoute = isQuickSettingsFlow
-        ? ROUTES.SETTINGS_CATEGORY_PAYROLL_CODE.getRoute(policyID, policyCategory.name, backTo)
-        : buildDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_CATEGORY_PAYROLL_CODE.path);
+    // The codes need the Control plan. After the upgrade they are edited on these settings, so the upgrade page comes back here.
+    const canEditCodes = canWriteCategories && isControlPolicy(policy);
+    const navigateToCodesUpgrade = () => {
+        saveFocusedInput();
+        Navigation.navigate(ROUTES.WORKSPACE_UPGRADE.getRoute(policyID, CONST.UPGRADE_FEATURE_INTRO_MAPPING.glAndPayrollCodes.alias, Navigation.getActiveRoute()));
+    };
+
+    // The category name is a single-line value, so it is validated and saved with any pasted line breaks turned into spaces.
+    const getCategoryNameToSave = (typedName: string) => StringUtils.sanitizeName(StringUtils.lineBreaksToSpaces(typedName));
+
+    const getCategoryNameErrorText = (newName: string) => {
+        const nameError = getCategoryNameError(policyCategories, newName, decodedCategoryName);
+        return nameError ? getCategoryNameErrorMessage(translate, nameError, newName) : undefined;
+    };
+
+    const renameCategory = (newName: string) => {
+        renamePolicyCategory(policyData, {oldName: policyCategory.name, newName}, isVendorMatchingBetaEnabled, getReviewWorkspaceSettingsTaskCompletion());
+    };
+
+    const getCodeErrorText = (code: string) => (code.length > CONST.MAX_LENGTH_256 ? translate('common.error.characterLimitExceedCounter', code.length, CONST.MAX_LENGTH_256) : undefined);
 
     // A missing visibleTo means every member can use the category. visibleTo can still hold removed members, members pending
     // removal and optimistic invite IDs, so only current members are counted, which matches the checked rows on the Visible to page.
@@ -268,6 +310,8 @@ function CategorySettingsPage({route: {params, name}, navigation}: CategorySetti
                 <ScrollView
                     contentContainerStyle={[styles.flexGrow1]}
                     addBottomSafeAreaPadding
+                    // Without this, the first tap outside a focused input only closes the keyboard.
+                    keyboardShouldPersistTaps="handled"
                 >
                     <OfflineWithFeedback
                         errors={getLatestErrorMessageField(policyCategory)}
@@ -296,14 +340,27 @@ function CategorySettingsPage({route: {params, name}, navigation}: CategorySetti
                             </View>
                         </View>
                     </OfflineWithFeedback>
+                    {/* Members who can't edit the category keep the read-only rows, so every value on the page looks the same to them. */}
                     <OfflineWithFeedback pendingAction={policyCategory.pendingFields?.name}>
-                        <MenuItemField
-                            sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.CATEGORIES.SETTINGS_NAME}
-                            name={translate('common.name')}
-                            onPress={canWriteCategories ? navigateToEditCategory : undefined}
-                            linkRoute={isQuickSettingsFlow ? buildDynamicRoute(DYNAMIC_ROUTES.SETTINGS_CATEGORY_EDIT.path) : buildDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_CATEGORY_EDIT.path)}
-                            value={decodedCategoryName}
-                        />
+                        {canWriteCategories ? (
+                            <View style={[styles.mh5, styles.mb3]}>
+                                <SaveOnBlurTextInput
+                                    label={translate('common.name')}
+                                    accessibilityLabel={translate('common.name')}
+                                    value={decodedCategoryName}
+                                    onSave={renameCategory}
+                                    getValueToSave={getCategoryNameToSave}
+                                    getErrorMessage={getCategoryNameErrorText}
+                                    sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.CATEGORIES.SETTINGS_NAME}
+                                />
+                            </View>
+                        ) : (
+                            <MenuItemField
+                                sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.CATEGORIES.SETTINGS_NAME}
+                                name={translate('common.name')}
+                                value={decodedCategoryName}
+                            />
+                        )}
                     </OfflineWithFeedback>
                     {isControlPolicy(policy) && (
                         <OfflineWithFeedback pendingAction={policyCategory.pendingFields?.visibleTo}>
@@ -317,50 +374,51 @@ function CategorySettingsPage({route: {params, name}, navigation}: CategorySetti
                             />
                         </OfflineWithFeedback>
                     )}
-                    <OfflineWithFeedback pendingAction={policyCategory.pendingFields?.['GL Code']}>
-                        <MenuItemField
-                            sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.CATEGORIES.SETTINGS_GL_CODE}
-                            name={translate('workspace.categories.glCode')}
-                            onPress={
-                                canWriteCategories
-                                    ? () => {
-                                          if (!isControlPolicy(policy)) {
-                                              Navigation.navigate(ROUTES.WORKSPACE_UPGRADE.getRoute(policyID, CONST.UPGRADE_FEATURE_INTRO_MAPPING.glAndPayrollCodes.alias, glCodeRoute));
-                                              return;
-                                          }
-                                          Navigation.navigate(glCodeRoute);
-                                      }
-                                    : undefined
-                            }
-                            linkRoute={isControlPolicy(policy) ? glCodeRoute : undefined}
-                            value={policyCategory['GL Code']}
-                        />
-                    </OfflineWithFeedback>
-                    <OfflineWithFeedback pendingAction={policyCategory.pendingFields?.['Payroll Code']}>
-                        <MenuItemField
-                            sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.CATEGORIES.SETTINGS_PAYROLL_CODE}
-                            name={translate('workspace.categories.payrollCode')}
-                            onPress={
-                                canWriteCategories
-                                    ? () => {
-                                          if (!isControlPolicy(policy)) {
-                                              Navigation.navigate(
-                                                  ROUTES.WORKSPACE_UPGRADE.getRoute(
-                                                      policyID,
-                                                      CONST.UPGRADE_FEATURE_INTRO_MAPPING.glAndPayrollCodes.alias,
-                                                      buildDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_CATEGORY_PAYROLL_CODE.path),
-                                                  ),
-                                              );
-                                              return;
-                                          }
-                                          Navigation.navigate(payrollCodeRoute);
-                                      }
-                                    : undefined
-                            }
-                            linkRoute={isControlPolicy(policy) ? payrollCodeRoute : undefined}
-                            value={policyCategory['Payroll Code']}
-                        />
-                    </OfflineWithFeedback>
+                    {canEditCodes ? (
+                        <View style={[styles.mh5, styles.mv3]}>
+                            <FormFields>
+                                <OfflineWithFeedback pendingAction={policyCategory.pendingFields?.['GL Code']}>
+                                    <SaveOnBlurTextInput
+                                        label={translate('workspace.categories.glCode')}
+                                        accessibilityLabel={translate('workspace.categories.glCode')}
+                                        value={policyCategory['GL Code'] ?? ''}
+                                        onSave={(glCode) => setPolicyCategoryGLCode(policyID, policyCategory.name, glCode, policyCategories)}
+                                        getErrorMessage={getCodeErrorText}
+                                        sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.CATEGORIES.SETTINGS_GL_CODE}
+                                    />
+                                </OfflineWithFeedback>
+                                <OfflineWithFeedback pendingAction={policyCategory.pendingFields?.['Payroll Code']}>
+                                    <SaveOnBlurTextInput
+                                        label={translate('workspace.categories.payrollCode')}
+                                        accessibilityLabel={translate('workspace.categories.payrollCode')}
+                                        value={policyCategory['Payroll Code'] ?? ''}
+                                        onSave={(payrollCode) => setPolicyCategoryPayrollCode(policyID, policyCategory.name, payrollCode, policyCategories)}
+                                        getErrorMessage={getCodeErrorText}
+                                        sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.CATEGORIES.SETTINGS_PAYROLL_CODE}
+                                    />
+                                </OfflineWithFeedback>
+                            </FormFields>
+                        </View>
+                    ) : (
+                        <>
+                            <OfflineWithFeedback pendingAction={policyCategory.pendingFields?.['GL Code']}>
+                                <MenuItemField
+                                    sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.CATEGORIES.SETTINGS_GL_CODE}
+                                    name={translate('workspace.categories.glCode')}
+                                    onPress={canWriteCategories ? navigateToCodesUpgrade : undefined}
+                                    value={policyCategory['GL Code']}
+                                />
+                            </OfflineWithFeedback>
+                            <OfflineWithFeedback pendingAction={policyCategory.pendingFields?.['Payroll Code']}>
+                                <MenuItemField
+                                    sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.CATEGORIES.SETTINGS_PAYROLL_CODE}
+                                    name={translate('workspace.categories.payrollCode')}
+                                    onPress={canWriteCategories ? navigateToCodesUpgrade : undefined}
+                                    value={policyCategory['Payroll Code']}
+                                />
+                            </OfflineWithFeedback>
+                        </>
+                    )}
                     {categoryRulesEnabled && (
                         <>
                             <OfflineWithFeedback pendingAction={policyCategory.pendingFields?.commentHint}>
@@ -404,6 +462,8 @@ function CategorySettingsPage({route: {params, name}, navigation}: CategorySetti
                             icon={expensifyIcons.Trashcan}
                             title={translate('workspace.categories.deleteCategory')}
                             onPress={async () => {
+                                // Saved before the prompt, so the input holds no unsaved edit that would ask to discard it when the page closes.
+                                saveFocusedInput();
                                 if (shouldPreventDisableOrDelete) {
                                     showCannotDeleteOrDisableLastCategoryModal();
                                     return;
@@ -416,7 +476,7 @@ function CategorySettingsPage({route: {params, name}, navigation}: CategorySetti
                                     buttonVariant: CONST.BUTTON_VARIANT.DANGER,
                                 });
                                 if (action === ModalActions.CONFIRM) {
-                                    deleteCategory();
+                                    deleteCategoryRef.current();
                                 }
                             }}
                         />
