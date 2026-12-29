@@ -285,4 +285,37 @@ describe('getTableColumnWidths', () => {
         expect(columnWidths.at(1)).toBeGreaterThanOrEqual(date.widthToFontSizeRatio * variables.fontSizeNormal + variables.htmlTableCellSpacing);
         expect(columnWidths.at(2)).toBeGreaterThanOrEqual(amount.widthToFontSizeRatio * variables.fontSizeNormal + variables.htmlTableCellSpacing);
     });
+
+    it('keeps short amounts whole on native', () => {
+        // Given a platform that can't measure text (native), and short amounts whose currency makes up much of their
+        // width, with the widths they render at relative to the font size
+        mockCanMeasure = false;
+        const amounts = [
+            {value: '$600', widthToFontSizeRatio: 2.4},
+            {value: 'MX$600', widthToFontSizeRatio: 3.88},
+        ];
+
+        for (const amount of amounts) {
+            // When each is laid out next to a long merchant name, which leaves it no spare room, under a header label too
+            // short to make its column wider
+            const {columnWidths} = getTableColumnWidths(table(['Merchant', 'Date', 'Tax'], [[LONG_MERCHANT, '2026-11-19', amount.value]]), NARROW_VIEWPORT_WIDTH, CHEVRON_WIDTH);
+
+            // Then the amount column is at least as wide as its text, so the amount isn't truncated
+            expect(columnWidths.at(2)).toBeGreaterThanOrEqual(amount.widthToFontSizeRatio * variables.fontSizeNormal + variables.htmlTableCellSpacing);
+        }
+    });
+
+    it('shows a merchant name in capitals in full on native while there is room for it', () => {
+        // Given a platform that can't measure text (native), and a merchant name in capitals, as card transactions often
+        // have, with the width it renders at relative to the font size
+        mockCanMeasure = false;
+        const merchant = {value: 'HOME DEPOT', widthToFontSizeRatio: 6.49};
+
+        // When it is laid out in a message with room for every value
+        const {columnWidths, contentWidth} = getTableColumnWidths(table(EXPENSE_HEADERS, [[merchant.value, '2026-11-19', '$14']]), NATIVE_VIEWPORT_WIDTH, CHEVRON_WIDTH);
+
+        // Then the merchant column is at least as wide as the name, so it isn't truncated, and the table doesn't scroll
+        expect(columnWidths.at(0)).toBeGreaterThanOrEqual(merchant.widthToFontSizeRatio * variables.fontSizeNormal + variables.htmlTableCellSpacing);
+        expect(contentWidth).toBe(NATIVE_VIEWPORT_WIDTH);
+    });
 });

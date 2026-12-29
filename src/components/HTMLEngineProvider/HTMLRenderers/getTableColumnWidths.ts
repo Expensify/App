@@ -17,10 +17,19 @@ import {getElementChildren} from './TableChildrenRenderer';
 import {getTextContent} from './TableRowLink';
 
 /**
- * Native can't measure text synchronously, so there a cell's width is estimated from its character count. This is just
- * above the average for dates and amounts, including ones like `MX$600.00`, so the estimate doesn't cut them off.
+ * Native can't measure text synchronously, so there a cell's width is estimated from its character count. This is wide
+ * enough for a date, whose digits are wider than most lowercase letters.
  */
-const ESTIMATED_CHARACTER_WIDTH_TO_FONT_SIZE_RATIO = 0.59;
+const ESTIMATED_CHARACTER_WIDTH_TO_FONT_SIZE_RATIO = 0.55;
+
+/**
+ * Extra width estimated for each capital letter and currency symbol, which are wider than digits. Without it the
+ * estimate cuts off merchant names in capitals (e.g. `HOME DEPOT`) and short amounts (e.g. `$600` or `MX$600`).
+ */
+const ESTIMATED_WIDE_CHARACTER_EXTRA_WIDTH_TO_FONT_SIZE_RATIO = 0.3;
+
+/** Matches capital letters and currency symbols. */
+const WIDE_CHARACTER_PATTERN = /[\p{Lu}\p{Sc}]/gu;
 
 /**
  * Matches a word of four or more letters, in any script. Dates and amounts have none, even with a currency code or a
@@ -36,6 +45,11 @@ type TableColumnWidths = {
     contentWidth: number;
 };
 
+function estimateTextWidth(text: string, fontSize: number): number {
+    const wideCharacterCount = text.match(WIDE_CHARACTER_PATTERN)?.length ?? 0;
+    return (text.length * ESTIMATED_CHARACTER_WIDTH_TO_FONT_SIZE_RATIO + wideCharacterCount * ESTIMATED_WIDE_CHARACTER_EXTRA_WIDTH_TO_FONT_SIZE_RATIO) * fontSize;
+}
+
 function measureColumn(cells: TNode[]) {
     const measurer = createWidestTextMeasurer();
     let estimatedWidth = 0;
@@ -48,7 +62,7 @@ function measureColumn(cells: TNode[]) {
         const {fontFamily, fontSize, fontWeight} = isHeaderCell ? textVariants.microStrong : textVariants.textStrong;
 
         measurer.add(text, {fontFamily, fontSize, fontWeight: String(fontWeight)});
-        estimatedWidth = Math.max(estimatedWidth, text.length * fontSize * ESTIMATED_CHARACTER_WIDTH_TO_FONT_SIZE_RATIO);
+        estimatedWidth = Math.max(estimatedWidth, estimateTextWidth(text, fontSize));
         hasText = hasText || (!isHeaderCell && WORD_PATTERN.test(text));
     }
 
