@@ -408,6 +408,7 @@
     "follow-redirects": "1.15.6",
     "fast-xml-parser": "5.11.1",
     "express": "4.20.0",
+    "domutils": "4.1.2",
     "elliptic": "6.5.7",
     "fast-json-patch": "3.1.1",
     "image-size": "2.0.4",

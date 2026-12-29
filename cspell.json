@@ -722,6 +722,7 @@
         "domainpadding",
         "domelementtype",
         "domhandler",
+        "domutils",
         "domparser",
         "dont",
         "DONTWAIT",
