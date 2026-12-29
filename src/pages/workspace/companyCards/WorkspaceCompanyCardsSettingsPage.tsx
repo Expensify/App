@@ -42,7 +42,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
-import type {CompanyCardFeedWithDomainID} from '@src/types/onyx';
+import ObjectUtils from '@src/types/utils/ObjectUtils';
 
 import React from 'react';
 import {View} from 'react-native';
@@ -112,7 +112,7 @@ function WorkspaceCompanyCardsSettingsPage({
                 }
                 const {cardList, ...cards} = cardsList ?? {};
                 const cardIDs = Object.keys(cards);
-                const feedToOpen = (Object.keys(companyFeeds) as CompanyCardFeedWithDomainID[]).find(
+                const feedToOpen = ObjectUtils.typedKeys(companyFeeds).find(
                     (feedWithDomainID) => feedWithDomainID !== selectedFeed && companyFeeds[feedWithDomainID]?.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
                 );
                 deleteWorkspaceCompanyCardFeed(policyID, domainOrWorkspaceAccountID, feed, cardIDs, feedToOpen);

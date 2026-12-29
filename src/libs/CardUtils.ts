@@ -1025,7 +1025,11 @@ function getOriginalCompanyFeeds(cardFeeds: OnyxEntry<CardFeeds>, feedKeysWithCa
     );
 }
 
-function getCompanyFeeds(cardFeeds: OnyxEntry<CombinedCardFeeds>, shouldFilterOutRemovedFeeds = false, shouldFilterOutPendingFeeds = false): CombinedCardFeeds {
+function getCompanyFeeds(
+    cardFeeds: OnyxEntry<CombinedCardFeeds>,
+    shouldFilterOutRemovedFeeds = false,
+    shouldFilterOutPendingFeeds = false,
+): Record<CompanyCardFeedWithDomainID, CombinedCardFeed> {
     return Object.fromEntries(
         Object.entries(cardFeeds ?? {}).filter(([, value]) => {
             if (shouldFilterOutRemovedFeeds && value.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE) {
@@ -1326,7 +1330,7 @@ function getCorrectStepForPlaidSelectedBank(selectedBank: BankName) {
 
 function getSelectedFeed(lastSelectedFeed: OnyxEntry<CompanyCardFeedWithDomainID>, cardFeeds: OnyxEntry<CombinedCardFeeds>): CompanyCardFeedWithDomainID | undefined {
     const availableFeeds = getCompanyFeeds(cardFeeds, true);
-    const defaultFeed = Object.keys(availableFeeds).at(0) as CompanyCardFeedWithDomainID | undefined;
+    const defaultFeed = ObjectUtils.typedKeys(availableFeeds).at(0);
     const isValidLastFeed = !!lastSelectedFeed && lastSelectedFeed.includes(CONST.COMPANY_CARD.FEED_KEY_SEPARATOR) && availableFeeds[lastSelectedFeed];
 
     return isValidLastFeed ? lastSelectedFeed : defaultFeed;
@@ -1369,6 +1373,7 @@ function splitCardFeedWithDomainID(feedName: CardFeedWithNumber | CardFeedWithDo
         return;
     }
 
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Splitting loses the feed type. Checking the domain does not validate the feed name.
     return {feedName: feedNamePart as CompanyCardFeedWithNumber, domainID};
 }
 
@@ -1682,6 +1687,7 @@ function getCardAssignmentStartDate(isEditing: boolean | undefined, existingStar
 
 function checkIfNewFeedConnected(prevFeedsData: CombinedCardFeeds, currentFeedsData: CombinedCardFeeds, plaidBank?: string) {
     const prevFeeds = Object.keys(prevFeedsData);
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Bank connection expects a company feed, but filtering the combined keys could change which new feed it selects.
     const currentFeeds = Object.keys(currentFeedsData) as CompanyCardFeedWithDomainID[];
     const newFeed = currentFeeds.find((feed) => !prevFeeds.includes(feed));
 
@@ -2402,9 +2408,11 @@ function getCardFeedWithoutDomainID(feedWithDomainID: string): string {
 /** Extract feed from feed with domainID */
 function getCompanyCardFeed(feedWithDomainID: CardFeedWithNumber | CardFeedWithDomainID | undefined): CompanyCardFeedWithNumber {
     if (!feedWithDomainID) {
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- The empty fallback is outside the feed type shared by 23 calls in 20 files.
         return '' as CompanyCardFeedWithNumber;
     }
 
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Removing the domain can leave a non-company bank name. Changing the result type affects 23 calls in 20 files.
     return getCardFeedWithoutDomainID(feedWithDomainID) as CompanyCardFeedWithNumber;
 }
 
