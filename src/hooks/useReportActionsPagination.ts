@@ -1,6 +1,6 @@
 import {getReportPreviewReportAction} from '@libs/actions/IOU/MoneyRequestBuilder';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
-import isUnreadStateIncomplete from '@libs/isUnreadStateIncomplete';
+import isUnreadStateIncomplete, {isLocallyCreatedReport} from '@libs/isUnreadStateIncomplete';
 import {getOriginalMessage} from '@libs/ReportActionMessageUtils';
 import {getCombinedReportActions, getFilteredReportActionsForReportView, isCreatedAction, isSentMoneyReportAction, isTransactionThread} from '@libs/ReportActionsUtils';
 import {isConciergeChatReport, isInvoiceReport, isMoneyRequestReport, isReportTransactionThread as isReportTransactionThreadUtil} from '@libs/ReportUtils';
@@ -35,6 +35,7 @@ type UseReportActionsPaginationResult = {
     sortedAllReportActions: ReportAction[] | undefined;
     oldestUnreadReportAction: ReportAction | undefined;
     isMissingUnreadState: boolean;
+    isLocallyCreatedReport: boolean;
     transactionThreadReportID: string | undefined;
     transactionThreadReport: OnyxEntry<Report>;
     parentReportActionForTransactionThread: ReportAction | undefined;
@@ -121,6 +122,7 @@ function useReportActionsPagination(reportID: string | undefined, reportActionID
         sortedAllReportActions,
         oldestUnreadReportAction,
         isMissingUnreadState,
+        isLocallyCreatedReport: isLocallyCreatedReport(unfilteredReportActions),
         transactionThreadReportID: thread.transactionThreadReportID,
         transactionThreadReport: thread.transactionThreadReport,
         parentReportActionForTransactionThread: thread.parentReportActionForTransactionThread,

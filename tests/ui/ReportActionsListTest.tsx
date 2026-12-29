@@ -2025,7 +2025,7 @@ describe('ReportActionsList (body)', () => {
 
             // Then the "New" line and the read wait for the read time, because without it every comment of the thread would count as unread
             expect(lastUnreadMarkerParams()?.shouldWaitForFirstLoad).toBe(true);
-            expect(lastMarkAsReadParams()?.hasNewerActions).toBe(true);
+            expect(lastMarkAsReadParams()?.shouldWaitForFirstLoad).toBe(true);
         });
 
         it.each([
@@ -2048,13 +2048,13 @@ describe('ReportActionsList (body)', () => {
             await renderOneExpenseReport(threadReport, {isOffline: true});
 
             // Then the report is not marked as read, because the user has not seen the comments of its expense
-            expect(lastMarkAsReadParams()?.hasNewerActions).toBe(true);
+            expect(lastMarkAsReadParams()?.shouldWaitForFirstLoad).toBe(true);
         });
 
         it.each([
-            ['the stored thread has its read time', false, '2023-01-05 00:00:00.000'],
-            ['OpenReport has succeeded without bringing a read time', true, undefined],
-        ] as const)('does not hold the read back when %s', async (_name, hasOnceLoadedReportActions, lastReadTime) => {
+            ['the first load can still bring a comment', false, '2023-01-05 00:00:00.000', true],
+            ['OpenReport has succeeded without bringing a read time', true, undefined, false],
+        ] as const)('places the "New" line from the stored thread when %s', async (_name, hasOnceLoadedReportActions, lastReadTime, isReadHeld) => {
             // Given a read one-expense report whose thread is stored
             mockUseIsReportLoadPending.mockReturnValue(!hasOnceLoadedReportActions);
 
@@ -2070,9 +2070,16 @@ describe('ReportActionsList (body)', () => {
                 {hasOnceLoadedReportActions},
             );
 
-            // Then the "New" line and the read behave as on any read report, because there is no read time left to wait for
+            // Then the "New" line does not wait, and the read waits only for the first load of this session
             expect(lastUnreadMarkerParams()?.shouldWaitForFirstLoad).toBe(false);
-            expect(lastMarkAsReadParams()?.hasNewerActions).toBe(false);
+            expect(lastMarkAsReadParams()?.shouldWaitForFirstLoad).toBe(isReadHeld);
+
+            // When the user presses the button that jumps to the latest message
+            const markAsReadResult = mockUseMarkAsRead.mock.results.at(-1)?.value as ReturnType<typeof useMarkAsRead> | undefined;
+            mockUseReportActionsScrollBehavior.mock.lastCall?.at(0)?.markNewestActionAsRead();
+
+            // Then that read waits for the first load too
+            expect(markAsReadResult?.markNewestActionAsRead).toHaveBeenCalledTimes(isReadHeld ? 0 : 1);
         });
     });
 });

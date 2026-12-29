@@ -9,12 +9,16 @@ import type {OnyxEntry} from 'react-native-onyx';
 
 import {isCreatedAction} from './ReportActionsUtils';
 
+/** A report the user just created on this device has nothing on the server that could be missing here */
+function isLocallyCreatedReport(reportActions: ReportAction[]): boolean {
+    return reportActions.some((action) => isCreatedAction(action) && action.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD);
+}
+
 /**
  * @param expenseReport - The report that shows the comments of this thread, when it has one expense. Reading it moves only its own read time.
  */
 function isUnreadStateIncomplete(report: OnyxEntry<Report>, reportActions: ReportAction[], expenseReport?: OnyxEntry<Report>): boolean {
-    // A report the user just created on this device has nothing on the server that could be missing here
-    if (reportActions.some((action) => isCreatedAction(action) && action.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD)) {
+    if (isLocallyCreatedReport(reportActions)) {
         return false;
     }
     const ownReadTime = report?.lastReadTime ?? '';
@@ -38,3 +42,4 @@ function isUnreadStateIncomplete(report: OnyxEntry<Report>, reportActions: Repor
 }
 
 export default isUnreadStateIncomplete;
+export {isLocallyCreatedReport};

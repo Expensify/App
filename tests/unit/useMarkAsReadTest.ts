@@ -803,6 +803,166 @@ describe('useMarkAsRead', () => {
         expect(readNewestAction).not.toHaveBeenCalled();
     });
 
+    describe('before the first load of the session', () => {
+        type FirstLoadProps = {shouldWaitForFirstLoad: boolean; hasNewerActions?: boolean; isScrolledToEnd?: boolean; report?: OnyxTypes.Report};
+
+        function renderBeforeFirstLoad(initialProps: FirstLoadProps, shouldRequireScreenFocus = false) {
+            return renderHook(
+                (props: FirstLoadProps) =>
+                    useMarkAsRead({
+                        reportID: REPORT_ID,
+                        report: props.report ?? REPORT,
+                        transactionThreadReport: undefined,
+                        sortedVisibleReportActions: [],
+                        isScrolledToEnd: props.isScrolledToEnd ?? true,
+                        hasNewerActions: props.hasNewerActions ?? false,
+                        shouldWaitForFirstLoad: props.shouldWaitForFirstLoad,
+                        shouldRequireScreenFocus,
+                    }),
+                {initialProps},
+            );
+        }
+
+        beforeEach(() => {
+            jest.useFakeTimers();
+            jest.setSystemTime(new Date('2023-01-02T10:00:00.000Z'));
+        });
+
+        afterEach(() => {
+            jest.useRealTimers();
+        });
+
+        it('reads a report longer than the panel up to its opening once the load and the newer pages after it are in', () => {
+            // Given an unread report opened from stored data, whose end turns out to be out of view once it is laid out
+            const {rerender} = renderBeforeFirstLoad({shouldWaitForFirstLoad: true});
+            rerender({shouldWaitForFirstLoad: true, isScrolledToEnd: false});
+
+            // When the first load succeeds later but newer pages are still missing
+            jest.setSystemTime(new Date('2023-01-02T10:30:00.000Z'));
+            rerender({shouldWaitForFirstLoad: false, hasNewerActions: true, isScrolledToEnd: false});
+
+            // Then the read still waits, because it would also cover the comments of those pages
+            expect(readNewestAction).not.toHaveBeenCalled();
+
+            // When the last newer page comes in
+            rerender({shouldWaitForFirstLoad: false, hasNewerActions: false, isScrolledToEnd: false});
+
+            // Then the report is read as of its opening, so a comment written after that stays unread below the fold
+            expect(readNewestAction).toHaveBeenCalledTimes(1);
+            expect(readNewestAction).toHaveBeenCalledWith(REPORT_ID, true, false, getDBTimeWithSkew('2023-01-02T10:00:00.000Z'));
+        });
+
+        it('reads the newest comment when the user is at the end after the load', () => {
+            // Given an unread report opened from stored data that fits on the screen
+            const {rerender} = renderBeforeFirstLoad({shouldWaitForFirstLoad: true});
+
+            // When the first load succeeds
+            rerender({shouldWaitForFirstLoad: false});
+
+            // Then the report is read once, up to now, because everything the load brought is on screen
+            expect(readNewestAction).toHaveBeenCalledTimes(1);
+            expect(readNewestAction).toHaveBeenCalledWith(REPORT_ID, true);
+        });
+
+        it.each([
+            [
+                'in another window',
+                () => {
+                    mockHasFocus = false;
+                },
+                () => {
+                    mockHasFocus = true;
+                    mockTriggerAppFocus?.();
+                },
+            ],
+            [
+                'on another screen',
+                () => {
+                    mockIsFocused = false;
+                },
+                () => {
+                    mockIsFocused = true;
+                },
+            ],
+        ])('reads the report when the user is back, if the load finished while the user was %s', (_name, leave, comeBack) => {
+            // Given an unread report opened from stored data, with its end out of view
+            const {rerender} = renderBeforeFirstLoad({shouldWaitForFirstLoad: true}, true);
+            rerender({shouldWaitForFirstLoad: true, isScrolledToEnd: false});
+
+            // When the user leaves and the first load succeeds meanwhile
+            leave();
+            rerender({shouldWaitForFirstLoad: false, isScrolledToEnd: false});
+
+            // Then nothing is read, because the user is not looking
+            expect(readNewestAction).not.toHaveBeenCalled();
+
+            // When the user comes back
+            act(() => comeBack());
+            rerender({shouldWaitForFirstLoad: false, isScrolledToEnd: false});
+
+            // Then the held read is done, because nothing else would do it before the user scrolls to the end
+            expect(readNewestAction).toHaveBeenCalledTimes(1);
+        });
+
+        it('reads a report that was opened under another screen and then shown before the load', () => {
+            // Given an unread report mounted under another screen
+            mockIsFocused = false;
+            const {rerender} = renderBeforeFirstLoad({shouldWaitForFirstLoad: true}, true);
+
+            // When the user closes that screen and then the first load succeeds
+            mockIsFocused = true;
+            rerender({shouldWaitForFirstLoad: true});
+            rerender({shouldWaitForFirstLoad: false});
+
+            // Then the report is read
+            expect(readNewestAction).toHaveBeenCalledTimes(1);
+        });
+
+        it('keeps a report opened at an older comment unread when the newer pages come in', () => {
+            // Given an unread report opened from a link to an older comment, with the newer pages missing
+            const {rerender} = renderBeforeFirstLoad({shouldWaitForFirstLoad: true, hasNewerActions: true});
+            rerender({shouldWaitForFirstLoad: true, hasNewerActions: true, isScrolledToEnd: false});
+
+            // When the first load succeeds and then the last newer page comes in
+            rerender({shouldWaitForFirstLoad: false, hasNewerActions: true, isScrolledToEnd: false});
+            rerender({shouldWaitForFirstLoad: false, hasNewerActions: false, isScrolledToEnd: false});
+
+            // Then the report stays unread, because the user is still at the older comment
+            expect(readNewestAction).not.toHaveBeenCalled();
+        });
+
+        it('keeps a report that looked read unread when the load brings a comment below the fold', () => {
+            // Given a report that is read as far as this device knows, with its end out of view
+            mockIsUnread = false;
+            const {rerender} = renderBeforeFirstLoad({shouldWaitForFirstLoad: true});
+            rerender({shouldWaitForFirstLoad: true, isScrolledToEnd: false});
+
+            // When the first load brings a newer comment
+            mockIsUnread = true;
+            const reportWithNewComment = {...REPORT, lastVisibleActionCreated: '2023-01-01 12:00:00.000'};
+            rerender({shouldWaitForFirstLoad: true, isScrolledToEnd: false, report: reportWithNewComment});
+            rerender({shouldWaitForFirstLoad: false, isScrolledToEnd: false, report: reportWithNewComment});
+
+            // Then the report stays unread, because opening it had nothing to read and the user has not reached the comment
+            expect(readNewestAction).not.toHaveBeenCalled();
+        });
+
+        it('does not finish the held read after the user marked a comment as unread', () => {
+            // Given an unread report opened from stored data, with its end out of view
+            const {rerender} = renderBeforeFirstLoad({shouldWaitForFirstLoad: true});
+            rerender({shouldWaitForFirstLoad: true, isScrolledToEnd: false});
+
+            // When the user marks a comment as unread before the first load succeeds
+            act(() => {
+                DeviceEventEmitter.emit(`unreadAction_${REPORT_ID}`, '2023-01-01 10:30:00.000');
+            });
+            rerender({shouldWaitForFirstLoad: false, isScrolledToEnd: false});
+
+            // Then the report stays unread, because that is what the user chose
+            expect(readNewestAction).not.toHaveBeenCalled();
+        });
+    });
+
     describe('when a page saved on an earlier visit still claims the newest end', () => {
         // Newest first, as the list sorts them. Only READ_ACTION is older than REPORT.lastReadTime.
         const READ_ACTION = {...createRandomReportAction(10), reportActionID: '10', created: '2023-01-01 09:00:00.000'};

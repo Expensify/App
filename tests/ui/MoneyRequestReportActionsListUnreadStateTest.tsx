@@ -189,7 +189,7 @@ describe('MoneyRequestReportActionsList unread state before the first load', () 
         await openReport();
 
         // Then the read and the "New" line wait
-        expect(mockUseMarkAsRead).toHaveBeenLastCalledWith(expect.objectContaining({hasNewerActions: true}));
+        expect(mockUseMarkAsRead).toHaveBeenLastCalledWith(expect.objectContaining({shouldWaitForFirstLoad: true}));
         expect(mockUseUnreadMarker).toHaveBeenLastCalledWith(expect.objectContaining({shouldWaitForFirstLoad: true}));
         mockUseUnreadMarker.mockClear();
 
@@ -197,7 +197,7 @@ describe('MoneyRequestReportActionsList unread state before the first load', () 
         await setLoadingState(true);
 
         // Then both go ahead, and the comments it brought count as unread history
-        expect(mockUseMarkAsRead).toHaveBeenLastCalledWith(expect.objectContaining({hasNewerActions: false}));
+        expect(mockUseMarkAsRead).toHaveBeenLastCalledWith(expect.objectContaining({shouldWaitForFirstLoad: false}));
         expect(mockUseUnreadMarker).toHaveBeenCalledWith(expect.objectContaining({shouldWaitForFirstLoad: false, isScrolledOverThreshold: true}));
     });
 
@@ -209,7 +209,7 @@ describe('MoneyRequestReportActionsList unread state before the first load', () 
         await setLoadingState(false);
 
         // Then the report is still not marked as read
-        expect(mockUseMarkAsRead).toHaveBeenLastCalledWith(expect.objectContaining({hasNewerActions: true}));
+        expect(mockUseMarkAsRead).toHaveBeenLastCalledWith(expect.objectContaining({shouldWaitForFirstLoad: true}));
     });
 
     it('keeps waiting while offline', async () => {
@@ -220,87 +220,58 @@ describe('MoneyRequestReportActionsList unread state before the first load', () 
         await openReport();
 
         // Then the report is not marked as read
-        expect(mockUseMarkAsRead).toHaveBeenLastCalledWith(expect.objectContaining({hasNewerActions: true}));
+        expect(mockUseMarkAsRead).toHaveBeenLastCalledWith(expect.objectContaining({shouldWaitForFirstLoad: true}));
     });
 
-    it('does not wait when the unread comments are stored', async () => {
+    it('holds only the read when the unread comments are stored', async () => {
         // Given an unread report with all its actions stored
         await openReport({lastReadTime: '2026-08-02 00:00:00.000', lastVisibleActionCreated: '2026-08-02 00:00:01.000'});
 
-        // Then it is marked as read on opening and the "New" line is placed at once
-        expect(mockUseMarkAsRead).not.toHaveBeenCalledWith(expect.objectContaining({hasNewerActions: true}));
+        // Then the "New" line is placed at once, but the read waits, because the first load can bring a comment this device doesn't know about
         expect(mockUseUnreadMarker).toHaveBeenLastCalledWith(expect.objectContaining({shouldWaitForFirstLoad: false}));
+        expect(mockUseMarkAsRead).toHaveBeenLastCalledWith(expect.objectContaining({shouldWaitForFirstLoad: true}));
     });
 
-    it('marks a report longer than the panel as read when the first load succeeds', async () => {
-        // Given an unread report whose newest comment is not stored and whose end is out of view
-        await openReport();
-        const scrollOptions = mockUseMoneyRequestReportScroll.mock.calls.at(-1)?.at(0);
-        act(() => {
-            scrollOptions?.onScrolledOverThresholdChange(true);
+    it('does not wait for a report created on this device', async () => {
+        // Given a report created offline, whose first action is still pending
+        mockUsePaginatedReportActions.mockReturnValue({
+            ...mockUsePaginatedReportActions(REPORT_ID),
+            reportActions: [
+                buildSystemAction('created', {
+                    reportID: REPORT_ID,
+                    actorAccountID: ACCOUNT_ID,
+                    actionName: CONST.REPORT.ACTIONS.TYPE.CREATED,
+                    created: '2026-08-02 00:00:01.000',
+                    pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
+                }),
+            ],
         });
-        await waitForBatchedUpdatesWithAct();
-        mockUseMarkAsRead.mockClear();
+        await openReport();
 
-        // When the first load succeeds
-        await setLoadingState(true);
-
-        // Then the held read can happen, as it would have on opening
-        expect(mockUseMarkAsRead).toHaveBeenCalledWith(expect.objectContaining({hasNewerActions: false, isScrolledToEnd: true}));
+        // Then nothing waits, because the server has no comment that could be missing here
+        expect(mockUseMarkAsRead).not.toHaveBeenCalledWith(expect.objectContaining({shouldWaitForFirstLoad: true}));
+        expect(mockUseUnreadMarker).not.toHaveBeenCalledWith(expect.objectContaining({shouldWaitForFirstLoad: true}));
     });
 
-    it('marks a report longer than the panel as read when the newest comments come in pages after the first load', async () => {
-        // Given an unread report whose newest comment is not stored and whose end is out of view
+    it('counts the comments of every newer page after the first load as unread history', async () => {
+        // Given an unread report whose newest comment is not stored
         const storedPage = mockUsePaginatedReportActions(REPORT_ID);
         await openReport();
-        const scrollOptions = mockUseMoneyRequestReportScroll.mock.calls.at(-1)?.at(0);
-        act(() => {
-            scrollOptions?.onScrolledOverThresholdChange(true);
-        });
-        await waitForBatchedUpdatesWithAct();
 
         // When the first load succeeds but newer pages are still missing
         mockUsePaginatedReportActions.mockReturnValue({...storedPage, hasNewerActions: true});
         await setLoadingState(true);
+        mockUseUnreadMarker.mockClear();
 
-        // Then the read is still held, because the user has not been shown the newest comments
-        expect(mockUseMarkAsRead).toHaveBeenLastCalledWith(expect.objectContaining({hasNewerActions: true}));
-        mockUseMarkAsRead.mockClear();
-
-        // When the last newer page comes in
+        // And the last newer page comes in
         mockUsePaginatedReportActions.mockReturnValue({...storedPage, hasNewerActions: false});
         await act(async () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {lastReadTime: '2026-08-02 00:00:03.000'});
         });
         await waitForBatchedUpdatesWithAct();
 
-        // Then the held read can happen, as it would have on opening
-        expect(mockUseMarkAsRead).toHaveBeenCalledWith(expect.objectContaining({hasNewerActions: false, isScrolledToEnd: true}));
-    });
-
-    it('does not count a report opened at an older comment as scrolled to its end when the newer pages come in', async () => {
-        // Given an unread report opened at an older comment, with the newer pages missing and its end out of view
-        const storedPage = mockUsePaginatedReportActions(REPORT_ID);
-        mockUsePaginatedReportActions.mockReturnValue({...storedPage, hasNewerActions: true});
-        await openReport();
-        const scrollOptions = mockUseMoneyRequestReportScroll.mock.calls.at(-1)?.at(0);
-        act(() => {
-            scrollOptions?.onScrolledOverThresholdChange(true);
-        });
-        await waitForBatchedUpdatesWithAct();
-        mockUseMarkAsRead.mockClear();
-
-        // When the first load succeeds and then the last newer page comes in
-        await setLoadingState(true);
-        mockUsePaginatedReportActions.mockReturnValue({...storedPage, hasNewerActions: false});
-        await act(async () => {
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {lastReadTime: '2026-08-02 00:00:03.000'});
-        });
-        await waitForBatchedUpdatesWithAct();
-
-        // Then the report is not marked as read, because the user is still at the older comment
-        expect(mockUseMarkAsRead).toHaveBeenLastCalledWith(expect.objectContaining({hasNewerActions: false}));
-        expect(mockUseMarkAsRead).not.toHaveBeenCalledWith(expect.objectContaining({isScrolledToEnd: true}));
+        // Then its comments get the "New" line, because the user did not see them arrive
+        expect(mockUseUnreadMarker).toHaveBeenCalledWith(expect.objectContaining({shouldWaitForFirstLoad: false, isScrolledOverThreshold: true}));
     });
 
     it('does not mark the report as read when a jump to the latest message lands before the first load', async () => {

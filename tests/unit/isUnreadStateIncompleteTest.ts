@@ -47,7 +47,7 @@ describe('isUnreadStateIncomplete', () => {
         // When the report is about to show before OpenReport answers
         const isIncomplete = isUnreadStateIncomplete(report, reportActions);
 
-        // Then nothing has to wait, so reading stored comments works offline as before
+        // Then the "New" line can be placed at once, also offline
         expect(isIncomplete).toBe(false);
     });
 

@@ -17,7 +17,7 @@ import useUnreadMarker from '@hooks/useUnreadMarker';
 import {isBillPayReport, shouldKeepBillPayActorHeader} from '@libs/BillPayReportActionUtils';
 import {isConsecutiveChronosAutomaticTimerAction} from '@libs/ChronosUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
-import isUnreadStateIncomplete from '@libs/isUnreadStateIncomplete';
+import isUnreadStateIncomplete, {isLocallyCreatedReport} from '@libs/isUnreadStateIncomplete';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackRouteProp} from '@libs/Navigation/PlatformStackNavigation/types';
 import REPORT_LINK_ROUTE_PARAMS from '@libs/Navigation/reportLinkRouteParams';
@@ -128,8 +128,8 @@ function MoneyRequestReportActionsListContent({reportIDFromRoute, onLayout, newT
     );
     const showReportActionsLoadingState = reportLoadingState?.isLoadingInitialReportActions && !reportLoadingState?.hasOnceLoadedReportActions;
     const isInitialReportLoadPending = !isOffline && isReportLoadPending && !reportLoadingState?.hasOnceLoadedReportActions;
-    // A stored report opens before its first load. The loading state is read directly, because a failed load doesn't bring the read time or the missing comments.
-    const shouldWaitForFirstLoad = !reportLoadingState?.hasOnceLoadedReportActions && isUnreadStateIncomplete(report, unfilteredReportActions);
+    // A stored report opens before its first load, which can bring comments this device doesn't know about. The loading state is read directly, because a failed load doesn't bring them.
+    const shouldWaitForFirstLoad = !reportLoadingState?.hasOnceLoadedReportActions && !isLocallyCreatedReport(unfilteredReportActions);
     // The first load can bring only a part of the missing comments, so the hold lasts until the newest page is in
     const [isHeldForFirstLoad, setIsHeldForFirstLoad] = useState(shouldWaitForFirstLoad);
     const shouldHoldForFirstLoad = shouldWaitForFirstLoad || (isHeldForFirstLoad && hasNewerActions);
@@ -137,8 +137,6 @@ function MoneyRequestReportActionsListContent({reportIDFromRoute, onLayout, newT
         setIsHeldForFirstLoad(shouldHoldForFirstLoad);
     }
     const wasHeldForFirstLoad = usePrevious(isHeldForFirstLoad);
-    // False when newer pages were already missing on opening, for example from a link to an older comment. Then only reaching the end reads the report.
-    const [wasOpenedAtNewest] = useState(!hasNewerActions);
     const [chatReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(report?.chatReportID)}`);
 
     // Set when the report is opened from an "X Replies" link, which should land on the latest message
@@ -214,7 +212,7 @@ function MoneyRequestReportActionsListContent({reportIDFromRoute, onLayout, newT
         // Comments that come with the first load, or with the newer pages after it, are unread history, not messages the user saw arrive
         isScrolledOverThreshold: hasScrolledOverThreshold || wasHeldForFirstLoad,
         hasOnceLoadedReportActions: !!reportLoadingState?.hasOnceLoadedReportActions,
-        shouldWaitForFirstLoad,
+        shouldWaitForFirstLoad: shouldWaitForFirstLoad && isUnreadStateIncomplete(report, unfilteredReportActions),
     });
 
     const {
@@ -237,10 +235,9 @@ function MoneyRequestReportActionsListContent({reportIDFromRoute, onLayout, newT
         transactionThreadReport,
         sortedVisibleReportActions: visibleReportActionsNewestFirst,
         sortedReportActions: reportActions,
-        // A read held back for the first load is done once the newest comments are in, as it would have been on opening, even when the report is longer than the panel
-        isScrolledToEnd: !hasScrolledOverThreshold || (wasOpenedAtNewest && wasHeldForFirstLoad),
-        // A read before the first load would also cover the comments that load brings, which the user has not seen
-        hasNewerActions: hasNewerActions || shouldWaitForFirstLoad,
+        isScrolledToEnd: !hasScrolledOverThreshold,
+        hasNewerActions,
+        shouldWaitForFirstLoad,
         scopeKey: 'moneyRequestReport',
         shouldRequireScreenFocus: true,
     });
