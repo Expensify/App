@@ -212,7 +212,7 @@
     "react-native-nitro-image": "0.15.2",
     "react-native-nitro-modules": "0.37.2",
     "react-native-nitro-sqlite": "10.5.0",
-    "react-native-onyx": "git+https://github.com/Expensify/react-native-onyx.git#6a04caf7c489bcc4806d718482fbfe3b27a7deb2",
+    "react-native-onyx": "git+https://github.com/Expensify/react-native-onyx.git#dbb965b1ce97e84f31fbe433ad132b034a1a100c",
     "react-native-pager-view": "10.0.3",
     "react-native-pdf": "7.0.2",
     "react-native-permissions": "^5.7.0",
