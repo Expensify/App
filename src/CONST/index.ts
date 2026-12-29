@@ -4380,6 +4380,8 @@ const CONST = {
             LOCATIONS: 'locations',
             CUSTOMERS: 'customers',
             PROJECTS: 'projects',
+            TASKS: 'tasks',
+            COST_TYPES: 'costTypes',
         },
         SYNC_ITEMS: 'syncItems',
         TAX: 'tax',

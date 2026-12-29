@@ -2775,6 +2775,8 @@ const SENTRY_LABEL = {
                 IMPORT_LOCATIONS_SWITCH: 'WorkspaceAccountingSageIntacct-ImportMappingSwitch-Locations',
                 IMPORT_CUSTOMERS_SWITCH: 'WorkspaceAccountingSageIntacct-ImportMappingSwitch-Customers',
                 IMPORT_PROJECTS_SWITCH: 'WorkspaceAccountingSageIntacct-ImportMappingSwitch-Projects',
+                IMPORT_TASKS_SWITCH: 'WorkspaceAccountingSageIntacct-ImportMappingSwitch-Tasks',
+                IMPORT_COST_TYPES_SWITCH: 'WorkspaceAccountingSageIntacct-ImportMappingSwitch-CostTypes',
                 INVITE_EMPLOYEES_SWITCH: 'WorkspaceAccountingSageIntacct-InviteEmployeesSwitch',
                 SYNC_REIMBURSED_REPORTS_SWITCH: 'WorkspaceAccountingSageIntacct-SyncReimbursedReportsSwitch',
                 EXPORT_ROW: {
@@ -2799,6 +2801,8 @@ const SENTRY_LABEL = {
                     LOCATIONS: 'WorkspaceAccountingSageIntacct-ImportMappingRow-Locations',
                     CUSTOMERS: 'WorkspaceAccountingSageIntacct-ImportMappingRow-Customers',
                     PROJECTS: 'WorkspaceAccountingSageIntacct-ImportMappingRow-Projects',
+                    TASKS: 'WorkspaceAccountingSageIntacct-ImportMappingRow-Tasks',
+                    COST_TYPES: 'WorkspaceAccountingSageIntacct-ImportMappingRow-CostTypes',
                 },
                 USER_DIMENSIONS_INSTRUCTIONS_LINK: 'WorkspaceAccountingSageIntacct-UserDimensionsInstructionsLink',
             },

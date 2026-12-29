@@ -25,7 +25,7 @@ import {getCardsCustomExportPendingAction, areCardsCustomExportInErrorFields} fr
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import {canUseTaxNetSuite} from '@libs/NetSuiteUtils';
 import {hasKey} from '@libs/ObjectUtils';
-import {getConnectedIntegration, getCurrentConnectionName} from '@libs/PolicyUtils';
+import {getConnectedIntegration, getCurrentConnectionName, isSageIntacctMappingAvailable} from '@libs/PolicyUtils';
 import {getRilletSettlementStreamFeedbackKey, getRilletSettlementStreamKey} from '@libs/RilletUtils';
 
 import Navigation from '@navigation/Navigation';
@@ -378,7 +378,9 @@ function getAccountingIntegrationData(
                 onImportPagePress: () => Navigation.navigate(ROUTES.POLICY_ACCOUNTING_SAGE_INTACCT_IMPORT.getRoute(policyID)),
                 subscribedImportSettings: [
                     CONST.SAGE_INTACCT_CONFIG.SYNC_ITEMS,
-                    ...Object.values(CONST.SAGE_INTACCT_CONFIG.MAPPINGS),
+                    // The Import page hides the mappings the company can't use, so their errors would leave a dot that
+                    // admins can't clear
+                    ...Object.values(CONST.SAGE_INTACCT_CONFIG.MAPPINGS).filter((mapping) => isSageIntacctMappingAvailable(policy, mapping)),
                     CONST.SAGE_INTACCT_CONFIG.TAX,
                     ...(policy?.connections?.intacct?.config?.mappings?.dimensions ?? []).map((dimension) => `${CONST.SAGE_INTACCT_CONFIG.DIMENSION_PREFIX}${dimension.dimension}`),
                 ],

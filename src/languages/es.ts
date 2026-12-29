@@ -7098,6 +7098,11 @@ ${amount} para ${merchant} - ${date}`,
             displayedAsTagDescription: 'Se podrá seleccionar el departamento para cada gasto individual en el informe de un empleado.',
             displayedAsReportFieldDescription: 'La selección de departamento se aplicará a todos los gastos que figuren en el informe de un empleado.',
             toggleImportTitle: (mappingTitle) => `Elija cómo gestionar Sage Intacct <strong>${mappingTitle}</strong> en Expensify.`,
+            tasksDescription: 'Tus proyectos y tareas de Sage Intacct se importarán en Expensify como una única lista combinada de etiquetas, en lugar de una lista de proyectos.',
+            tasksRequireProjects: 'Para importar tareas, primero importa los proyectos como etiquetas.',
+            costTypesDescription:
+                'Tus proyectos, tareas y tipos de coste de Sage Intacct se importarán en Expensify como una única lista combinada de etiquetas, en lugar de una lista de proyectos y tareas.',
+            costTypesRequireTasks: 'Para importar tipos de coste, primero importa las tareas.',
             expenseTypes: 'Tipos de gastos',
             expenseTypesDescription: 'Los tipos de gastos de Sage Intacct se importan a Expensify como categorías.',
             accountTypesDescription: 'Su plan de cuentas de Sage Intacct se importará a Expensify como categorías.',
@@ -7128,6 +7133,10 @@ ${amount} para ${merchant} - ${date}`,
                         return 'clientes';
                     case CONST.SAGE_INTACCT_CONFIG.MAPPINGS.PROJECTS:
                         return 'proyectos (empleos)';
+                    case CONST.SAGE_INTACCT_CONFIG.MAPPINGS.TASKS:
+                        return 'tareas';
+                    case CONST.SAGE_INTACCT_CONFIG.MAPPINGS.COST_TYPES:
+                        return 'tipos de coste';
                     default:
                         return 'asignaciones';
                 }

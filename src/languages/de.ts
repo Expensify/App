@@ -7169,6 +7169,11 @@ _Für ausführlichere Anweisungen [besuchen Sie unsere Hilfeseite](${CONST.NETSU
             displayedAsTagDescription: 'Die Abteilung kann für jede einzelne Ausgabe im Bericht eines Mitarbeitenden ausgewählt werden.',
             displayedAsReportFieldDescription: 'Die Abteilungsauswahl wird auf alle Ausgaben im Bericht einer*s Mitarbeitenden angewendet.',
             toggleImportTitle: (mappingTitle: string) => `Wähle aus, wie Sage Intacct-<strong>${mappingTitle}</strong> in Expensify behandelt werden soll.`,
+            tasksDescription: 'Ihre Sage Intacct-Projekte und -Aufgaben werden als eine kombinierte Tag-Liste in Expensify importiert, anstatt als eine Liste von Projekten.',
+            tasksRequireProjects: 'Um Aufgaben zu importieren, importieren Sie zuerst Projekte als Tags.',
+            costTypesDescription:
+                'Ihre Sage Intacct-Projekte, -Aufgaben und -Kostenarten werden in Expensify als eine kombinierte Tag-Liste importiert, anstatt als eine Liste von Projekten und Aufgaben.',
+            costTypesRequireTasks: 'Um Kostenarten zu importieren, importieren Sie zuerst Aufgaben.',
             expenseTypes: 'Ausgabenarten',
             expenseTypesDescription: 'Ihre Sage Intacct-Spesenarten werden in Expensify als Kategorien importiert.',
             accountTypesDescription: 'Ihr Sage Intacct-Kontenplan wird in Expensify als Kategorien importiert.',
@@ -7199,6 +7204,10 @@ _Für ausführlichere Anweisungen [besuchen Sie unsere Hilfeseite](${CONST.NETSU
                         return 'Kund:innen';
                     case CONST.SAGE_INTACCT_CONFIG.MAPPINGS.PROJECTS:
                         return 'Projekte (Jobs)';
+                    case CONST.SAGE_INTACCT_CONFIG.MAPPINGS.TASKS:
+                        return 'Aufgaben';
+                    case CONST.SAGE_INTACCT_CONFIG.MAPPINGS.COST_TYPES:
+                        return 'Kostenarten';
                     default:
                         return 'Zuordnungen';
                 }

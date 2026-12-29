@@ -1331,6 +1331,12 @@ type SageIntacctConnectionData = {
     journals: SageIntacctDataElementWithValue[];
     items: SageIntacctDataElement[];
     taxSolutionIDs: string[];
+
+    /** Optional dimensions the company uses in Sage Intacct, missing until a sync has checked them */
+    availableDimensions?: {
+        tasks: boolean;
+        costTypes: boolean;
+    };
 };
 
 /** Mapping value for Sage Intacct */
@@ -1360,6 +1366,12 @@ type SageIntacctMappingType = {
     locations: SageIntacctMappingValue;
     customers: SageIntacctMappingValue;
     projects: SageIntacctMappingValue;
+
+    /** Missing until an admin turns it on. Only TAG and NONE are supported, and TAG needs projects to be TAG. */
+    tasks?: SageIntacctMappingValue;
+
+    /** Missing until an admin turns it on. Only TAG and NONE are supported, and TAG needs tasks to be TAG. */
+    costTypes?: SageIntacctMappingValue;
 
     /** User defined dimension type for Sage Intacct */
     dimensions: SageIntacctDimension[];

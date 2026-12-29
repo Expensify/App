@@ -11,7 +11,7 @@ import {getLatestErrorField} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
-import {settingsPendingAction} from '@libs/PolicyUtils';
+import {getRequiredSageIntacctMapping, settingsPendingAction} from '@libs/PolicyUtils';
 
 import {clearSageIntacctErrorField} from '@userActions/Policy/Policy';
 
@@ -67,7 +67,7 @@ function SageIntacctMappingsTypePage({route}: SageIntacctMappingsTypePageProps) 
     const selectionOptions: Array<SelectorType<SageIntacctMappingValue>> = mappingOptions;
 
     const updateMapping = ({value}: SelectorType<SageIntacctMappingValue>) => {
-        updateSageIntacctMappingValue(policyID, mappingName, value, mappings?.[mappingName]);
+        updateSageIntacctMappingValue(policyID, mappingName, value, mappings);
         Navigation.goBack(ROUTES.POLICY_ACCOUNTING_SAGE_INTACCT_TOGGLE_MAPPINGS.getRoute(policyID, mappingName));
     };
 
@@ -79,6 +79,8 @@ function SageIntacctMappingsTypePage({route}: SageIntacctMappingsTypePageProps) 
             accessVariants={[CONST.POLICY.ACCESS_VARIANTS.ADMIN, CONST.POLICY.ACCESS_VARIANTS.PAID]}
             featureName={CONST.POLICY.MORE_FEATURES.ARE_CONNECTIONS_ENABLED}
             displayName="SageIntacctMappingsTypePage"
+            // Mappings that require another one can only be imported as tags, so there's nothing to choose
+            shouldBeBlocked={!!getRequiredSageIntacctMapping(mappingName)}
             data={draft.data}
             connectionName={CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT}
             onSelectRow={draft.selectRow}
