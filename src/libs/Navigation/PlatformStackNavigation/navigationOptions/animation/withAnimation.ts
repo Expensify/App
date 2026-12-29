@@ -1,7 +1,4 @@
-import type {PlatformStackNavigationOptions} from '@libs/Navigation/PlatformStackNavigation/types';
-
-import type {NativeStackNavigationOptions} from '@react-navigation/native-stack';
-import type {StackNavigationOptions} from '@react-navigation/stack';
+import type {PlatformSpecificNavigationOptions, PlatformStackNavigationOptions} from '@libs/Navigation/PlatformStackNavigation/types';
 
 import fade from './fade';
 import Animations from './index';
@@ -10,29 +7,26 @@ import slideFromBottom from './slideFromBottom';
 import slideFromLeft from './slideFromLeft';
 import slideFromRight from './slideFromRight';
 
-function withAnimation<PlatformSpecificNavigationOptions extends StackNavigationOptions | NativeStackNavigationOptions>(
-    screenOptions: PlatformStackNavigationOptions,
-): PlatformSpecificNavigationOptions {
+function getAnimationPreset(screenOptions: PlatformStackNavigationOptions): PlatformSpecificNavigationOptions {
     switch (screenOptions?.animation) {
         case Animations.SLIDE_FROM_LEFT:
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the animation presets are typed for both platforms, but the caller picks one platform's options type
-            return slideFromLeft as PlatformSpecificNavigationOptions;
+            return slideFromLeft;
         case Animations.SLIDE_FROM_RIGHT:
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the animation presets are typed for both platforms, but the caller picks one platform's options type
-            return slideFromRight as PlatformSpecificNavigationOptions;
+            return slideFromRight;
         case Animations.SLIDE_FROM_BOTTOM:
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the animation presets are typed for both platforms, but the caller picks one platform's options type
-            return slideFromBottom as PlatformSpecificNavigationOptions;
+            return slideFromBottom;
         case Animations.NONE:
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the animation presets are typed for both platforms, but the caller picks one platform's options type
-            return none as PlatformSpecificNavigationOptions;
+            return none;
         case Animations.FADE:
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the animation presets are typed for both platforms, but the caller picks one platform's options type
-            return fade as PlatformSpecificNavigationOptions;
+            return fade;
         default:
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the animation presets are typed for both platforms, but the caller picks one platform's options type
-            return {} as PlatformSpecificNavigationOptions;
+            return {};
     }
+}
+
+function withAnimation<NavigationOptions extends PlatformSpecificNavigationOptions>(screenOptions: PlatformStackNavigationOptions): NavigationOptions {
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- The build picks web, iOS or Android preset files. TypeScript can't tie their shared type to the caller's platform.
+    return getAnimationPreset(screenOptions) as NavigationOptions;
 }
 
 export default withAnimation;
