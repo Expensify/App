@@ -711,7 +711,7 @@ function getCleanUpTransactionThreadReportOnyxData({
     transactionThreadID?: string;
     shouldDeleteTransactionThread: boolean;
     isChatIOUReportArchived?: boolean;
-    updatedReportPreviewAction?: ReportAction;
+    updatedReportPreviewAction?: Partial<ReportAction>;
     shouldAddUpdatedReportPreviewActionToOnyxData?: boolean;
     currentUserAccountID: number;
     transactionThread?: OnyxEntry<OnyxTypes.Report>;
@@ -847,7 +847,7 @@ function getCleanUpTransactionThreadReportOnyxData({
             childCommenterCount,
             childLastVisibleActionCreated,
             childOldestFourAccountIDs,
-        } as ReportAction;
+        };
     }
 
     return {
