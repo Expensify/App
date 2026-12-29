@@ -15,7 +15,7 @@ jest.mock('@libs/Accessibility', () => ({
     __esModule: true,
     default: {
         useScreenReaderStatus: () => false,
-        useScreenReaderState: () => 'disabled',
+        useScreenReaderEffect: () => {},
         useAutoHitSlop: () => [undefined, jest.fn()],
     },
 }));
