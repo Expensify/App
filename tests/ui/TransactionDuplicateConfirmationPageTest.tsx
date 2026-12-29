@@ -314,6 +314,34 @@ describe('Confirming the details kept from duplicate expenses', () => {
             expect(screen.queryByText('Confirm')).not.toBeOnTheScreen();
         });
 
+        it('shows Not Found when a pending deletion removes the kept expense and its entire report', async () => {
+            // Given the review is open on a different report and sees the kept expense pending deletion
+            const keptActionsKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${KEPT_REPORT_ID}` as const;
+            const action = LHNTestUtils.getFakeReportAction();
+            await Onyx.set(keptActionsKey, {[action.reportActionID]: action});
+            await renderPageAs(SUBMITTER_ACCOUNT_ID);
+            expect(screen.getByText('Confirm')).toBeOnTheScreen();
+
+            await act(async () => {
+                await Onyx.merge(KEPT_TRANSACTION_KEY, {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE});
+            });
+            expect(screen.queryByTestId('FullPageNotFoundView')).not.toBeOnTheScreen();
+            expect(screen.queryByText('Confirm')).not.toBeOnTheScreen();
+
+            // When deleting the last expense removes the report and leaves no deletion action
+            await act(async () => {
+                await Onyx.multiSet({
+                    [KEPT_TRANSACTION_KEY]: null,
+                    [`${ONYXKEYS.COLLECTION.REPORT}${KEPT_REPORT_ID}`]: null,
+                    [keptActionsKey]: null,
+                });
+            });
+
+            // Then the pending deletion the page saw is enough to distinguish deletion from loading
+            expect(screen.getByTestId('FullPageNotFoundView')).toBeOnTheScreen();
+            expect(screen.queryByText('Confirm')).not.toBeOnTheScreen();
+        });
+
         it('waits for a pending source deletion and resumes the review if it fails', async () => {
             // Given another tab starts deleting the expense that opened this review
             await renderPageAs(SUBMITTER_ACCOUNT_ID);
