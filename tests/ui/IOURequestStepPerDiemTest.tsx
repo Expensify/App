@@ -278,6 +278,32 @@ describe('IOURequestStepPerDiem', () => {
         });
     });
 
+    it('moves a track draft rebuilt in a chat of a workspace with per diem turned off onto the only per diem workspace', async () => {
+        // Given a workspace with per diem turned off that still has a per diem unit, and a track draft the tab switch
+        // rebuilt on that workspace's chat with that unit, as happens after Report > None
+        const disabledUnitID = 'disabled-per-diem-unit';
+        const selfDMReport: Report = {reportID: SELF_DM_REPORT_ID, chatType: CONST.REPORT.CHAT_TYPE.SELF_DM, type: CONST.REPORT.TYPE.CHAT};
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.SELF_DM_REPORT_ID, SELF_DM_REPORT_ID);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${SELF_DM_REPORT_ID}`, selfDMReport);
+        });
+        const report = {...createRandomReport(1, undefined), reportID: REPORT_ID, policyID: OTHER_POLICY_ID};
+        const transaction = createDraft({
+            comment: {customUnit: {customUnitID: disabledUnitID, name: CONST.CUSTOM_UNITS.NAME_PER_DIEM_INTERNATIONAL}},
+            participants: [{policyID: OTHER_POLICY_ID, isPolicyExpenseChat: true, selected: true}],
+        });
+
+        // When the per diem tab opens with the only per diem workspace
+        renderPage({transaction, report, explicitPolicyID: POLICY_ID, iouType: CONST.IOU.TYPE.TRACK});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the draft is unreported and carries the per diem workspace's unit, because the form shows that workspace's
+        // rates and the other unit has none to pick a destination from
+        expect(setTransactionReport).toHaveBeenCalledWith(TRANSACTION_ID, {reportID: CONST.REPORT.UNREPORTED_REPORT_ID}, true);
+        expect(setCustomUnitID).toHaveBeenCalledWith(TRANSACTION_ID, CUSTOM_UNIT_ID);
+        expect(screen.queryByText(/^confirmation:/)).toBeNull();
+    });
+
     it('fetches the rates of the workspace picked in the "To" row instead of the one the flow started from', async () => {
         // Given the real rates gate, and a second per diem workspace with no rates in Onyx
         jest.mocked(PerDiemRatesGate).mockImplementation(jest.requireActual<{default: typeof PerDiemRatesGate}>('@pages/iou/request/step/PerDiemRatesGate').default);

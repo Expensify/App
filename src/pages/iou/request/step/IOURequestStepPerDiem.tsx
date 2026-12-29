@@ -68,7 +68,10 @@ function IOURequestStepPerDiem({report, route, navigation, transaction, explicit
     // A draft started from global create carries no custom unit yet, and one started from a chat whose rates had not
     // loaded carries the placeholder, so either one still has to be pointed at the workspace.
     const draftCustomUnitID = transaction?.comment?.customUnit?.customUnitID;
-    const isDraftReady = isPerDiemRequest(transaction) && !!draftCustomUnitID && draftCustomUnitID !== CONST.CUSTOM_UNITS.FAKE_P2P_ID;
+    // A draft rebuilt in a chat whose workspace has per diem turned off carries that workspace's unused unit, so with a
+    // single per diem workspace the draft has to carry that workspace's unit.
+    const isDraftOnExplicitPolicy = !explicitPolicyID || !perDiemUnit || draftCustomUnitID === perDiemUnit.customUnitID;
+    const isDraftReady = isPerDiemRequest(transaction) && !!draftCustomUnitID && draftCustomUnitID !== CONST.CUSTOM_UNITS.FAKE_P2P_ID && isDraftOnExplicitPolicy;
 
     useEffect(() => {
         // Wait for the tab switch to rebuild the draft as a per diem request. Writing to the previous draft would be
