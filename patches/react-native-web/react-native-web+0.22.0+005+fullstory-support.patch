@@ -1,0 +1,110 @@
+diff --git a/node_modules/react-native-web/dist/exports/Text/index.js b/node_modules/react-native-web/dist/exports/Text/index.js
+index c8f100a..a56215e 100644
+--- a/node_modules/react-native-web/dist/exports/Text/index.js
++++ b/node_modules/react-native-web/dist/exports/Text/index.js
+@@ -34,7 +34,12 @@ const forwardPropsList = new Set([
+ 	"disabled",
+ 	"href",
+ 	"lang",
+-	"pointerEvents"
++	"pointerEvents",
++	// Fullstory props
++	"fsClass",
++	"dataComponent",
++	"dataElement",
++	"dataSourceFile"
+ ]);
+ const Text = (props) => {
+ 	const { ellipsizeMode, hrefAttrs, numberOfLines, onClick, onLayout, onPress, onMoveShouldSetResponder, onMoveShouldSetResponderCapture, onResponderEnd, onResponderGrant, onResponderMove, onResponderReject, onResponderRelease, onResponderStart, onResponderTerminate, onResponderTerminationRequest, onScrollShouldSetResponder, onScrollShouldSetResponderCapture, onSelectionChangeShouldSetResponder, onSelectionChangeShouldSetResponderCapture, onStartShouldSetResponder, onStartShouldSetResponderCapture, onTextLayout, ref, selectable, unstable_type } = props;
+diff --git a/node_modules/react-native-web/dist/exports/TextInput/index.js b/node_modules/react-native-web/dist/exports/TextInput/index.js
+index fada7bc..8d8ad1c 100644
+--- a/node_modules/react-native-web/dist/exports/TextInput/index.js
++++ b/node_modules/react-native-web/dist/exports/TextInput/index.js
+@@ -71,7 +71,12 @@ const forwardPropsList = new Set([
+ 	"rows",
+ 	"spellCheck",
+ 	"type",
+-	"value"
++	"value",
++	// Fullstory props
++	"fsClass",
++	"dataComponent",
++	"dataElement",
++	"dataSourceFile"
+ ]);
+ function isEventComposing(nativeEvent) {
+ 	return nativeEvent.isComposing || nativeEvent.keyCode === 229;
+diff --git a/node_modules/react-native-web/dist/exports/TouchableWithoutFeedback/index.js b/node_modules/react-native-web/dist/exports/TouchableWithoutFeedback/index.js
+index 7854703..f90e6ab 100644
+--- a/node_modules/react-native-web/dist/exports/TouchableWithoutFeedback/index.js
++++ b/node_modules/react-native-web/dist/exports/TouchableWithoutFeedback/index.js
+@@ -25,7 +25,12 @@ const forwardPropsList = new Set([
+ 	"onFocus",
+ 	"onLayout",
+ 	"testID",
+-	"title"
++	"title",
++	// Fullstory props
++	"fsClass",
++	"dataComponent",
++	"dataElement",
++	"dataSourceFile"
+ ]);
+ function TouchableWithoutFeedback(props) {
+ 	const { delayPressIn, delayPressOut, delayLongPress, disabled, focusable, onLongPress, onPress, onPressIn, onPressOut, ref, rejectResponderTermination, type } = props;
+diff --git a/node_modules/react-native-web/dist/exports/View/index.js b/node_modules/react-native-web/dist/exports/View/index.js
+index 06a5b3d..9e1682c 100644
+--- a/node_modules/react-native-web/dist/exports/View/index.js
++++ b/node_modules/react-native-web/dist/exports/View/index.js
+@@ -34,7 +34,12 @@ const forwardPropsList = new Set([
+ 	"lang",
+ 	"onScroll",
+ 	"onWheel",
+-	"pointerEvents"
++	"pointerEvents",
++	// Fullstory props
++	"fsClass",
++	"dataComponent",
++	"dataElement",
++	"dataSourceFile"
+ ]);
+ const View = (props) => {
+ 	const { hrefAttrs, onLayout, onMoveShouldSetResponder, onMoveShouldSetResponderCapture, onResponderEnd, onResponderGrant, onResponderMove, onResponderReject, onResponderRelease, onResponderStart, onResponderTerminate, onResponderTerminationRequest, onScrollShouldSetResponder, onScrollShouldSetResponderCapture, onSelectionChangeShouldSetResponder, onSelectionChangeShouldSetResponderCapture, onStartShouldSetResponder, onStartShouldSetResponderCapture, ref, unstable_type } = props;
+diff --git a/node_modules/react-native-web/dist/modules/createDOMProps/index.js b/node_modules/react-native-web/dist/modules/createDOMProps/index.js
+index e796dda..ffecbf6 100644
+--- a/node_modules/react-native-web/dist/modules/createDOMProps/index.js
++++ b/node_modules/react-native-web/dist/modules/createDOMProps/index.js
+@@ -22,7 +22,7 @@ const createDOMProps = (elementType, props, options) => {
+ 	if (!props) {
+ 		props = emptyObject;
+ 	}
+-	const { "aria-disabled": ariaDisabled, "aria-hidden": ariaHidden, dataSet, disabled, focusable, id, nativeID, pointerEvents, style, tabIndex, testID, accessibilityHint, accessibilityLabel, accessibilityLabelledBy, accessibilityLiveRegion, accessibilityState: _accessibilityState, accessibilityValue: _accessibilityValue, accessibilityActions, accessibilityRole, onAccessibilityAction, role: _role, ...domProps } = props;
++	const { "aria-disabled": ariaDisabled, "aria-hidden": ariaHidden, dataSet, disabled, focusable, id, nativeID, pointerEvents, style, tabIndex, testID, fsClass, dataComponent, dataElement, dataSourceFile, accessibilityHint, accessibilityLabel, accessibilityLabelledBy, accessibilityLiveRegion, accessibilityState: _accessibilityState, accessibilityValue: _accessibilityValue, accessibilityActions, accessibilityRole, onAccessibilityAction, role: _role, ...domProps } = props;
+ 	const accessibilityState = _accessibilityState ?? emptyObject;
+ 	const accessibilityValue = _accessibilityValue ?? emptyObject;
+ 	if (domProps["aria-busy"] == null && accessibilityState.busy != null) {
+@@ -122,6 +122,24 @@ const createDOMProps = (elementType, props, options) => {
+ 	if (domProps.type == null && elementType === "button") {
+ 		domProps.type = "button";
+ 	}
++	// Fullstory props
++	if (fsClass != null) {
++		// Appended to `class` so Fullstory can identify which elements to mask/unmask.
++		if (domProps.className) {
++			domProps.className = domProps.className + " " + fsClass;
++		} else {
++			domProps.className = fsClass;
++		}
++	}
++	if (dataComponent != null) {
++		domProps["data-component"] = dataComponent;
++	}
++	if (dataElement != null) {
++		domProps["data-element"] = dataElement;
++	}
++	if (dataSourceFile != null) {
++		domProps["data-source-file"] = dataSourceFile;
++	}
+ 	return domProps;
+ };
+ 

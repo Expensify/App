@@ -165,11 +165,13 @@ describe('BillPaymentButton', () => {
         await Onyx.merge(ONYXKEYS.NETWORK, {shouldForceOffline: true});
         const offlineResult = await renderOptions(pendingBill);
 
-        // Then Pay is disabled in both states, and only shows a loading spinner while online
+        // Then Pay is disabled with no payment options in both states, and only shows a loading spinner while online
         expect(onlineResult.isDisabled).toBe(true);
         expect(onlineResult.isLoading).toBe(true);
+        expect(onlineResult.options).toEqual([]);
         expect(offlineResult.isDisabled).toBe(true);
         expect(offlineResult.isLoading).toBe(false);
+        expect(offlineResult.options).toEqual([]);
     });
 
     it('only offers Mark as paid on a bill that is not in USD', async () => {
@@ -287,5 +289,24 @@ describe('BillPaymentButton', () => {
         expect(payBill).not.toHaveBeenCalled();
         expect(navigateSpy).toHaveBeenCalledWith(ROUTES.RESTRICTED_ACTION.getRoute('policy1'));
         navigateSpy.mockRestore();
+    });
+
+    it('uses the short Pay label and small size when rendered in a narrow cell', async () => {
+        // Given a bill row button rendered with the short form and small size
+        render(
+            <BillPaymentButton
+                report={makeBill(CONST.CURRENCY.USD)}
+                size={CONST.BUTTON_SIZE.SMALL}
+            />,
+        );
+        await waitForBatchedUpdates();
+
+        // When the dropdown button renders
+        const props = jest.mocked(ButtonWithDropdownMenu).mock.calls.at(-1)?.at(0);
+
+        // Then it shows Pay without the amount and forwards the small size, so it does not truncate in the Search Action cell
+        expect(props?.customText).toBe('Pay');
+        expect(props?.shouldUseShortForm).toBe(true);
+        expect(props?.size).toBe(CONST.BUTTON_SIZE.SMALL);
     });
 });

@@ -3,11 +3,6 @@ import cardScarf from '@assets/images/card-scarf.svg';
 
 import Button from '@components/Button';
 import CardPreview from '@components/CardPreview';
-import Header from '@components/Header';
-import HTMLSubtitle from '@components/MultifactorAuthentication/components/OutcomeScreen/HTMLSubtitle';
-import ScreenWrapper from '@components/ScreenWrapper';
-import ScrollView from '@components/ScrollView';
-import Text from '@components/Text';
 
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -15,7 +10,8 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import CONST from '@src/CONST';
 
 import React from 'react';
-import {View} from 'react-native';
+
+import FraudReportOutcomeScreen from './FraudReportOutcomeScreen';
 
 type FrozenCardOutcomeScreenProps = {
     /** Opens the frozen card's page, the "Unfreeze card" button is hidden when not passed */
@@ -30,25 +26,21 @@ function FrozenCardOutcomeScreen({onUnfreezePress, onClose}: FrozenCardOutcomeSc
     const {translate} = useLocalize();
 
     return (
-        <ScreenWrapper testID={FrozenCardOutcomeScreen.displayName}>
-            <Header>
-                <Header.BackButton onPress={onClose} />
-                <Header.Title title={translate('multifactorAuthentication.fraudReview.frozenCard')} />
-            </Header>
-            <ScrollView
-                style={styles.flex1}
-                contentContainerStyle={[styles.flexGrow1, styles.justifyContentCenter, styles.alignItemsCenter, styles.ph5]}
+        <FraudReportOutcomeScreen
+            title={translate('multifactorAuthentication.fraudReview.frozenCard')}
+            onClose={onClose}
+            testID={FrozenCardOutcomeScreen.displayName}
+        >
+            <FraudReportOutcomeScreen.Content
+                heading={translate('multifactorAuthentication.fraudReview.yourCardHasBeenFrozen')}
+                subtitleHTML={translate('multifactorAuthentication.fraudReview.weFrozeYourCard')}
             >
-                <View style={styles.mb5}>
-                    <CardPreview
-                        overlayImage={cardScarf}
-                        overlayContainerStyle={styles.cardScarfOverlay}
-                    />
-                </View>
-                <Text style={[styles.notFoundTextHeader, styles.mb2]}>{translate('multifactorAuthentication.fraudReview.yourCardHasBeenFrozen')}</Text>
-                <HTMLSubtitle htmlString={translate('multifactorAuthentication.fraudReview.weFrozeYourCard')} />
-            </ScrollView>
-            <View style={[styles.m5, styles.mt0, styles.gap3]}>
+                <CardPreview
+                    overlayImage={cardScarf}
+                    overlayContainerStyle={styles.cardScarfOverlay}
+                />
+            </FraudReportOutcomeScreen.Content>
+            <FraudReportOutcomeScreen.Footer onConfirm={onClose}>
                 {!!onUnfreezePress && (
                     <Button
                         size={CONST.BUTTON_SIZE.LARGE}
@@ -58,16 +50,8 @@ function FrozenCardOutcomeScreen({onUnfreezePress, onClose}: FrozenCardOutcomeSc
                         <Button.Text>{translate('cardPage.unfreezeCard')}</Button.Text>
                     </Button>
                 )}
-                <Button
-                    size={CONST.BUTTON_SIZE.LARGE}
-                    variant={CONST.BUTTON_VARIANT.SUCCESS}
-                    onPress={onClose}
-                    sentryLabel={CONST.SENTRY_LABEL.MULTIFACTOR_AUTHENTICATION.REVIEW_TRANSACTION_OUTCOME_CONFIRM}
-                >
-                    <Button.Text>{translate('common.buttonConfirm')}</Button.Text>
-                </Button>
-            </View>
-        </ScreenWrapper>
+            </FraudReportOutcomeScreen.Footer>
+        </FraudReportOutcomeScreen>
     );
 }
 

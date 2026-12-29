@@ -45,10 +45,13 @@ function WithPolicyAndFullscreenLoadingImpl<TProps extends WithPolicyAndFullscre
 
     return (
         <WrappedComponent
+            // TypeScript cannot prove that the rest of TProps plus the four props set below is TProps when TProps is generic
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
             {...(rest as unknown as TProps)}
             isLoadingReportData={isLoadingReportData}
             policy={policy}
             policyDraft={policyDraft}
+            isLoadingPolicy={isLoadingPolicy}
         />
     );
 }

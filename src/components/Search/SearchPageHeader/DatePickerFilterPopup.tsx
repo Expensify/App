@@ -1,3 +1,4 @@
+import RangeDateInputs from '@components/Search/FilterComponents/RangeDateInputs';
 import DateSelectPopup from '@components/Search/FilterDropdowns/DateSelectPopup';
 import type {PopoverComponentProps} from '@components/Search/FilterDropdowns/FilterPopupButton';
 import type {ReportFieldTextKey, SearchDateFilterKeys} from '@components/Search/types';
@@ -35,6 +36,7 @@ function DatePickerFilterPopup({closeOverlay, setPopoverWidth, baseFilterKey, va
             closeOverlay={closeOverlay}
             setPopoverWidth={setPopoverWidth}
             presets={getDatePresets(baseFilterKey, hasFeed)}
+            RangePicker={RangeDateInputs}
             applySentryLabel={FILTER_VIEW_MAP[baseFilterKey].applySentryLabel}
         />
     );

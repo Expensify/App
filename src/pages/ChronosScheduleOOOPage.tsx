@@ -4,7 +4,7 @@ import DatePicker from '@components/DatePicker';
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import PercentageForm from '@components/PercentageForm';
 import ScreenWrapper from '@components/ScreenWrapper';
@@ -191,7 +191,9 @@ function ChronosScheduleOOOPage({route}: ChronosScheduleOOOPageProps) {
         }
 
         const percentage = values[INPUT_IDS.WORKING_PERCENTAGE]?.replaceAll('%', '').trim();
-        if (percentage && !/^\d+(\.\d+)?$/.test(replaceCommasWithPeriod(percentage))) {
+        if (!percentage) {
+            addErrorMessage(errors, INPUT_IDS.WORKING_PERCENTAGE, translate('chronos.workingPercentageRequired'));
+        } else if (!/^\d+(\.\d+)?$/.test(replaceCommasWithPeriod(percentage))) {
             addErrorMessage(errors, INPUT_IDS.WORKING_PERCENTAGE, translate('chronos.enterANumber'));
         }
 
@@ -229,10 +231,7 @@ function ChronosScheduleOOOPage({route}: ChronosScheduleOOOPageProps) {
             includeSafeAreaPaddingBottom
             testID="ChronosScheduleOOOPage"
         >
-            <HeaderWithBackButton
-                title={translate('chronos.scheduleOOOTitle')}
-                onBackButtonPress={Navigation.goBack}
-            />
+            <HeaderWithBackButtonAndTitle title={translate('chronos.scheduleOOOTitle')} />
             <FormProvider
                 style={[styles.flexGrow1, styles.ph5]}
                 formID={ONYXKEYS.FORMS.CHRONOS_SCHEDULE_OOO_FORM}
@@ -339,6 +338,8 @@ function ChronosScheduleOOOPage({route}: ChronosScheduleOOOPageProps) {
                         InputComponent={PercentageForm}
                         inputID={INPUT_IDS.WORKING_PERCENTAGE}
                         label={translate('chronos.workingPercentage')}
+                        // The default "0" placeholder looks like 0% is already set, but the field is required
+                        placeholder=""
                         allowDecimal
                         role={CONST.ROLE.PRESENTATION}
                     />

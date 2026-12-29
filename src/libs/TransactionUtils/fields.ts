@@ -80,7 +80,7 @@ function isOdometerDistanceRequest(transaction: OnyxEntry<Transaction>): boolean
     return transaction?.iouRequestType === CONST.IOU.REQUEST_TYPE.DISTANCE_ODOMETER;
 }
 
-function isPerDiemRequest(transaction: OnyxEntry<Transaction>): boolean {
+function isPerDiemRequest(transaction: OnyxEntry<Pick<Transaction, 'iouRequestType' | 'comment'>>): boolean {
     if (transaction?.iouRequestType === CONST.IOU.REQUEST_TYPE.PER_DIEM) {
         return true;
     }

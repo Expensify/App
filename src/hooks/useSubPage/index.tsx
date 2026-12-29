@@ -8,6 +8,11 @@ import {useEffect} from 'react';
 
 import type {SubPageProps, UseSubPageProps} from './types';
 
+// Fallback when pages is empty while skipPages is not, so CurrentPage is always a valid component
+function EmptySubPage() {
+    return null;
+}
+
 /**
  * Non-generic implementation so OXC's React Compiler can memoize the hook.
  * OXC bails on type params inside hooks ("Unsupported declaration type for hoisting").
@@ -118,9 +123,7 @@ function useSubPageImpl({pages, onFinished, startFrom = 0, skipPages = [], onPag
     const currentPage = pages.at(pageIndex);
 
     return {
-        // Type assertion for component type - pageIndex defaults to 0 via findPageIndex, so currentPage should exist for non-empty pages array
-        // eslint-disable-next-line @typescript-eslint/non-nullable-type-assertion-style
-        CurrentPage: currentPage?.component as ComponentType<SubPageProps>,
+        CurrentPage: currentPage?.component ?? EmptySubPage,
         isEditing,
         currentPageName,
         pageIndex,

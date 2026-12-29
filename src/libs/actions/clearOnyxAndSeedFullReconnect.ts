@@ -2,6 +2,7 @@ import DateUtils from '@libs/DateUtils';
 import clearPrefetchOnAppStart from '@libs/Prefetch/clearPrefetchOnAppStart';
 
 import ONYXKEYS from '@src/ONYXKEYS';
+import ObjectUtils from '@src/types/utils/ObjectUtils';
 
 import type {OnyxKey, OnyxMultiSetInput} from 'react-native-onyx';
 
@@ -32,7 +33,7 @@ async function clearOnyxAndSeedFullReconnect(keysToPreserve: OnyxKey[], extraSee
         [ONYXKEYS.LAST_FULL_RECONNECT_TIME]: DateUtils.getDBTime(),
     };
     await Onyx.multiSet(seeds);
-    await Onyx.clear([...keysToPreserve, ...(Object.keys(seeds) as OnyxKey[])]);
+    await Onyx.clear([...keysToPreserve, ...ObjectUtils.typedKeys(seeds)]);
 
     // A request can be processed between the initial cleanup and the Onyx reset. Clear the queue again after the old credentials are gone.
     await clearPrefetchOnAppStart();

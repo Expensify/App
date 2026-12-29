@@ -10,6 +10,7 @@ import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useViewportOffsetTop from '@hooks/useViewportOffsetTop';
 import useWindowDimensions from '@hooks/useWindowDimensions';
+import useWindowHeightWhileTyping from '@hooks/useWindowHeightWhileTyping';
 
 import getModalKeyboardPadding from '@libs/getModalKeyboardPadding';
 import isTablet from '@libs/isTablet';
@@ -89,7 +90,8 @@ function FilterPopupButton({
     // The modal's avoidKeyboard pads from a modal-local frame and falls short when the modal window is inset, so on phones the sheet pads itself and drops the landscape height cap that would clip it.
     const shouldPadForKeyboard = isSmallScreenWidth && !isTablet();
     const {height: keyboardOffset} = useReanimatedKeyboardAnimation();
-    const {windowHeight} = useWindowDimensions();
+    const {windowHeight: currentWindowHeight} = useWindowDimensions();
+    const windowHeight = useWindowHeightWhileTyping(currentWindowHeight);
     const viewportOffsetTop = useViewportOffsetTop();
     const modalWindowHeight = Dimensions.get('window').height;
     const keyboardRoomStyle = useAnimatedStyle(() => ({
@@ -104,9 +106,7 @@ function FilterPopupButton({
     const triggerRef = useRef<ComponentRef<typeof View> | null>(null);
     const anchorRef = useRef<ComponentRef<typeof View> | null>(null);
     const [isOverlayVisible, setIsOverlayVisible] = useState(false);
-    // Defer mounting the (potentially heavy) popover content until the dropdown is first opened, then keep it
-    // mounted so the close animation and reopening stay instant. The content is otherwise mounted eagerly on
-    // screen focus even while hidden, which runs each filter selector's expensive option-building on page load.
+    // Even a closed popover mounts a modal, so it is mounted on the first opening. It then stays mounted for its closing animation.
     const [hasEverExpanded, setHasEverExpanded] = useState(false);
     const [customPopoverWidth, setCustomPopoverWidth] = useState<number | undefined>(undefined);
     const {calculatePopoverPosition} = usePopoverPosition();
@@ -116,7 +116,7 @@ function FilterPopupButton({
         vertical: 0,
     });
 
-    const [willAlertModalBecomeVisible] = useOnyx(ONYXKEYS.MODAL, {selector: willAlertModalBecomeVisibleSelector});
+    const [willAlertModalBecomeVisible] = useOnyx(ONYXKEYS.RAM_ONLY_MODAL, {selector: willAlertModalBecomeVisibleSelector});
 
     const popoverAnchorAlignment = popoverAnchorAlignmentProp ?? ANCHOR_ORIGIN;
 
@@ -158,10 +158,7 @@ function FilterPopupButton({
             ref={anchorRef}
             style={wrapperStyle}
         >
-            {/* Dropdown Trigger */}
             {renderButton({ref: triggerRef, onPress: isInLandscapeMode && onLandscapePress ? onLandscapePress : calculatePopoverPositionAndToggleOverlay, isExpanded: isOverlayVisible})}
-            {/* Dropdown overlay. Gated on hasEverExpanded so the (potentially heavy) content subtree isn't mounted
-                until the dropdown is first opened — PopoverWithMeasuredContentBase mounts children even while hidden. */}
             {isFocused && hasEverExpanded && (
                 <PopoverWithMeasuredContent
                     anchorRef={triggerRef}
@@ -185,7 +182,6 @@ function FilterPopupButton({
                         width: actualPopoverWidth,
                         height: CONST.POPOVER_DROPDOWN_MIN_HEIGHT,
                     }}
-                    shouldSkipRemeasurement
                     shouldDisplayBelowModals
                     shouldWrapModalChildrenInScrollViewIfBottomDockedInLandscapeMode={false}
                     enableEdgeToEdgeBottomSafeAreaPadding

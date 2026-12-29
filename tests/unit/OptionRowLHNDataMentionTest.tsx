@@ -23,12 +23,14 @@ import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 import wrapOnyxWithWaitForBatchedUpdates from '../utils/wrapOnyxWithWaitForBatchedUpdates';
 
 const mockOnRowRender = jest.fn<void, [string | undefined]>();
+const mockOnRowIcons = jest.fn<void, [OptionRowLHNProps['optionItem']['icons']]>();
 
 // Record the preview text each row computes instead of rendering the full row UI.
 jest.mock('@components/LHNOptionsList/OptionRowLHN/OptionRowLHN', () => ({
     __esModule: true,
     default: ({optionItem}: OptionRowLHNProps) => {
         mockOnRowRender(optionItem.alternateText);
+        mockOnRowIcons(optionItem.icons);
         return null;
     },
 }));
@@ -107,11 +109,11 @@ const transaction: Transaction = {
     comment: {comment: `<mention-user accountID="${MENTIONED_ACCOUNT_ID}"></mention-user> lunch`},
 };
 
-function renderRow() {
+function renderRow(reportID = dmChat.reportID) {
     render(
         <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, CurrentReportIDContextProvider]}>
             <OptionRowLHNData
-                reportID={dmChat.reportID}
+                reportID={reportID}
                 testID={0}
             />
         </ComposeProviders>,
@@ -145,6 +147,106 @@ describe('OptionRowLHNData mentions', () => {
         await act(async () => {
             await Onyx.clear();
         });
+    });
+
+    it.each([
+        {name: 'a bill', type: CONST.REPORT.TYPE.BILL, billID: undefined},
+        {name: 'an invoice linked to a bill', type: CONST.REPORT.TYPE.INVOICE, billID: 9878},
+    ])('shows the processor on the inbox icon of a thread on $name submission', async ({type, billID}) => {
+        // Given a thread on a submission whose processor is named only on the parent's creation action and is not in the thread
+        const parentReportID = '600';
+        const created: ReportAction = {
+            ...LHNTestUtils.getFakeReportAction(),
+            reportActionID: '601',
+            actionName: CONST.REPORT.ACTIONS.TYPE.CREATED,
+            created: '2026-01-01 10:00:00.000',
+            originalMessage: {processor: MENTIONED_ACCOUNT_ID},
+        };
+        const submitted: ReportAction = {
+            ...LHNTestUtils.getFakeReportAction(),
+            reportActionID: '602',
+            actionName: CONST.REPORT.ACTIONS.TYPE.SUBMITTED,
+            actorAccountID: PAYEE_ACCOUNT_ID,
+            created: '2026-01-01 10:01:00.000',
+            originalMessage: {submittedTo: CURRENT_USER_ACCOUNT_ID, amount: 1000, currency: CONST.CURRENCY.USD},
+        };
+        const thread: Report = {
+            ...LHNTestUtils.getFakeReport([CURRENT_USER_ACCOUNT_ID]),
+            reportID: '700',
+            type: CONST.REPORT.TYPE.CHAT,
+            parentReportID,
+            parentReportActionID: submitted.reportActionID,
+        };
+        await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+            [CURRENT_USER_ACCOUNT_ID]: LHNTestUtils.fakePersonalDetails[CURRENT_USER_ACCOUNT_ID],
+            [PAYEE_ACCOUNT_ID]: LHNTestUtils.fakePersonalDetails[PAYEE_ACCOUNT_ID],
+            [MENTIONED_ACCOUNT_ID]: {...LHNTestUtils.fakePersonalDetails[MENTIONED_ACCOUNT_ID], avatar: 'https://example.com/processor.png'},
+        });
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${parentReportID}`, {reportID: parentReportID, type, ownerAccountID: CURRENT_USER_ACCOUNT_ID, managerID: CURRENT_USER_ACCOUNT_ID});
+        if (billID) {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${parentReportID}`, {billID});
+        }
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${parentReportID}`, {[created.reportActionID]: created, [submitted.reportActionID]: submitted});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${thread.reportID}`, thread);
+
+        // When the thread's inbox row renders
+        renderRow(thread.reportID);
+        await act(waitForBatchedUpdates);
+
+        // Then its icon is the processor's own photo, like the thread header, rather than the submitter or a default avatar
+        expect(mockOnRowIcons).toHaveBeenLastCalledWith([expect.objectContaining({id: MENTIONED_ACCOUNT_ID, source: 'https://example.com/processor.png'})]);
+    });
+
+    it('shows the bill message without guessing an author before the bill creation loads', async () => {
+        // Given a bill whose submission is loaded but whose creation action, which names the processor, is not
+        const bill: Report = {reportID: dmChat.reportID, type: CONST.REPORT.TYPE.BILL, ownerAccountID: CURRENT_USER_ACCOUNT_ID};
+        const submitted: ReportAction = {
+            ...LHNTestUtils.getFakeReportAction(),
+            reportActionID: '602',
+            actionName: CONST.REPORT.ACTIONS.TYPE.SUBMITTED,
+            actorAccountID: CURRENT_USER_ACCOUNT_ID,
+            created: '2026-01-01 10:01:00.000',
+            originalMessage: {submittedTo: PAYEE_ACCOUNT_ID, amount: 1000, currency: CONST.CURRENCY.USD},
+        };
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${bill.reportID}`, bill);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${bill.reportID}`, {[submitted.reportActionID]: submitted});
+
+        // When the bill's inbox row renders
+        renderRow();
+        await act(waitForBatchedUpdates);
+
+        // Then it shows the bill message, and credits neither Concierge nor the receiver who is stored as the submitter
+        expect(mockOnRowRender).toHaveBeenLastCalledWith('sent this bill to Email Two');
+    });
+
+    it('shows the processor and receiver in a linked invoice preview', async () => {
+        // Given intake stores the submission under the vendor and only the creation names the processor
+        const invoice: Report = {reportID: dmChat.reportID, type: CONST.REPORT.TYPE.INVOICE, ownerAccountID: CURRENT_USER_ACCOUNT_ID, managerID: PAYEE_ACCOUNT_ID};
+        const created: ReportAction = {
+            ...LHNTestUtils.getFakeReportAction(),
+            reportActionID: '601',
+            actionName: CONST.REPORT.ACTIONS.TYPE.CREATED,
+            created: '2026-01-01 10:00:00.000',
+            originalMessage: {processor: MENTIONED_ACCOUNT_ID},
+        };
+        const submitted: ReportAction = {
+            ...LHNTestUtils.getFakeReportAction(),
+            reportActionID: '602',
+            actionName: CONST.REPORT.ACTIONS.TYPE.SUBMITTED,
+            actorAccountID: CURRENT_USER_ACCOUNT_ID,
+            created: '2026-01-01 10:01:00.000',
+            originalMessage: {submittedTo: PAYEE_ACCOUNT_ID, amount: 1000, currency: CONST.CURRENCY.USD},
+        };
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${invoice.reportID}`, invoice);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${invoice.reportID}`, {billID: 9878});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${invoice.reportID}`, {[created.reportActionID]: created, [submitted.reportActionID]: submitted});
+
+        // When the vendor sees the invoice in the inbox before anyone comments
+        renderRow();
+        await act(waitForBatchedUpdates);
+
+        // Then the preview names the processor even though they are not an invoice participant
+        expect(mockOnRowRender).toHaveBeenLastCalledWith('Three: sent this invoice to Email Two');
     });
 
     it('shows the mentioned user in the preview of a chat whose last action is a report preview', async () => {

@@ -21,8 +21,8 @@ import Onyx from 'react-native-onyx';
 
 import waitForBatchedUpdatesWithAct from '../../utils/waitForBatchedUpdatesWithAct';
 
-const DISPLAY_CHANGED_INDICATOR_TEST_ID = 'SearchDisplayChangedIndicator';
-const DISPLAY_CHANGED_INDICATOR_DOT_TEST_ID = 'SearchDisplayChangedIndicatorDot';
+const DISPLAY_CHANGED_INDICATOR_TEST_ID = 'DisplaySettingsChangedIndicator';
+const DISPLAY_CHANGED_INDICATOR_DOT_TEST_ID = 'DisplaySettingsChangedIndicatorDot';
 
 let mockLayout: Pick<ReturnType<typeof ResponsiveLayout.default>, 'shouldUseNarrowLayout' | 'isMediumScreenWidth' | 'isSmallScreenWidth' | 'isLargeScreenWidth'>;
 
