@@ -1681,6 +1681,7 @@ function getReportTableColumnLayout(styles: ThemeStyles, columnName: string, opt
             alignment = CONST.SEARCH.TABLE_COLUMN_ALIGNMENT.CENTER;
             break;
         case CONST.SEARCH.TABLE_COLUMNS.PAID_STATUS:
+        case CONST.SEARCH.TABLE_COLUMNS.APPROVAL_CHANGE:
             columnWidth = {...getWidthStyle(variables.w130)};
             break;
         case CONST.SEARCH.TABLE_COLUMNS.GROUP_WITHDRAWAL_STATUS:
@@ -2038,9 +2039,9 @@ const createStyleUtils = (theme: ThemeColors, styles: ThemeStyles) => ({
     getButtonBackgroundColorStyle: (buttonState: ButtonStateName = CONST.BUTTON_STATES.DEFAULT, isMenuItem = false): ViewStyle => {
         switch (buttonState) {
             case CONST.BUTTON_STATES.PRESSED:
-                return isMenuItem ? {backgroundColor: theme.buttonHoveredBG} : {backgroundColor: theme.buttonPressedBG};
+                return isMenuItem ? {backgroundColor: theme.activeComponentBG} : {backgroundColor: theme.buttonPressedBG};
             case CONST.BUTTON_STATES.ACTIVE:
-                return isMenuItem ? {backgroundColor: theme.border} : {backgroundColor: theme.buttonHoveredBG};
+                return isMenuItem ? {backgroundColor: theme.hoverComponentBG} : {backgroundColor: theme.buttonHoveredBG};
             case CONST.BUTTON_STATES.DISABLED:
             case CONST.BUTTON_STATES.DEFAULT:
             default:
@@ -2376,11 +2377,6 @@ const createStyleUtils = (theme: ThemeColors, styles: ThemeStyles) => ({
     getFullscreenCenteredContentStyles: () => [StyleSheet.absoluteFill, styles.justifyContentCenter, styles.alignItemsCenter],
 
     /**
-     * Returns the styles for the Tools modal
-     */
-    getTestToolsModalStyle: (windowWidth: number): ViewStyle[] => [styles.settingsPageBody, styles.p5, {width: windowWidth * 0.9}],
-
-    /**
      * When adding a new prefix character, adjust this method to add expected character width.
      * This is because character width isn't known before it's rendered to the screen, and once it's rendered,
      * it's too late to calculate it's width because the change in padding would cause a visible jump.
@@ -2432,26 +2428,6 @@ const createStyleUtils = (theme: ThemeColors, styles: ThemeStyles) => ({
             styleObj[key] = null;
             return styleObj;
         }, {} as Nullable<K>) as K,
-    getFeatureTrainingCarouselDotStyle: (size: number, color: string, isActive: boolean): ViewStyle => ({
-        width: size,
-        height: size,
-        borderRadius: size / 2,
-        marginHorizontal: size,
-        backgroundColor: color,
-        opacity: isActive ? 1 : 0.3,
-    }),
-
-    getFeatureTrainingCarouselCloseButtonContainerStyle: (padding: number): ViewStyle => ({
-        position: 'absolute',
-        top: padding,
-        right: padding,
-        zIndex: 1,
-    }),
-
-    getFeatureTrainingCarouselDotsContainerStyle: (bottomOffset: number): ViewStyle => ({
-        bottom: bottomOffset,
-    }),
-
     getScrollableFeatureTrainingModalStyles: (
         insets: EdgeInsets,
         isKeyboardOpen = false,

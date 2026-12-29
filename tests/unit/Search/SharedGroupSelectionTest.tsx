@@ -505,6 +505,28 @@ describe('Selecting violation groups that share an expense', () => {
         expect(getMissingCategoryCheckboxState(result.current.selectedTransactions)).toEqual({isSelectAllChecked: true, isIndeterminate: false});
     });
 
+    it('stops leaving out an expense unchecked out of a collapsed group once it leaves the search after another expense joined', async () => {
+        // Given Missing category checked while collapsed with a third expense, and X unchecked under Receipt required, which is collapsed again
+        missingCategoryCount = 3;
+        const {result, rerender} = await checkMissingCategoryAndUncheckX();
+        await refresh(rerender, {isMissingCategoryLoaded: false, isReceiptRequiredLoaded: false});
+
+        // When a fourth expense joins Missing category, so its count rises to 4 while X is still in it
+        missingCategoryCount = 4;
+        await refresh(rerender, {isMissingCategoryLoaded: false, isReceiptRequiredLoaded: false});
+
+        // When X then leaves the search, so Receipt required goes and Missing category's count falls back to 3, the count X was unchecked at
+        missingCategoryCount = 3;
+        hasReceiptRequiredGroup = false;
+        await refresh(rerender, {isMissingCategoryLoaded: false, isReceiptRequiredLoaded: false});
+
+        // Then Missing category no longer leaves X out, since the count it compares with rose with the group, so all three of its expenses stay selected
+        const entry = result.current.selectedTransactions[MISSING_CATEGORY_KEY];
+        expect(entry).toEqual(expect.objectContaining({isSelected: true}));
+        expect(entry?.uncheckedRows).toBeUndefined();
+        expect(getCheckedGroupCount(missingCategoryCount, entry)).toBe(3);
+    });
+
     it('puts an expense back into a collapsed group when it is checked again', async () => {
         // Given Missing category checked while collapsed and X then unchecked under Receipt required
         const {result} = await checkMissingCategoryAndUncheckX();

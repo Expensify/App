@@ -87,7 +87,7 @@ function DynamicDetailsReviewPage({route}: DynamicDetailsReviewPageProps) {
             sourceTransactionPolicy,
         );
         setMergeTransactionKey(transactionID, mergeableData);
-        conflictFields = detectedConflictFields as MergeFieldKey[];
+        conflictFields = detectedConflictFields;
     }
 
     // Handle selection

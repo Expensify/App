@@ -22,11 +22,11 @@
         "README.md"
     ],
     "scripts": {
-        "postinstall": "tsc || exit 0;",
-        "typecheck": "tsc --noEmit",
+        "postinstall": "tsrs || true",
+        "typecheck": "tsrs --noEmit",
         "clean": " rm -rf android/build node_modules/**/android/build lib",
-        "specs-debug": "npm run --filter=\"**\" typescript && npx nitrogen --logLevel=\"debug\"",
-        "typescript": "tsc --noEmit false",
+        "specs-debug": "npm run typescript && npx nitrogen --logLevel=\"debug\"",
+        "typescript": "tsrs --noEmit false",
         "specs": "npx nitrogen"
     },
     "author": "Expensify",

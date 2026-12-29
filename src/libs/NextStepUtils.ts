@@ -228,7 +228,6 @@ function buildOptimisticNextStep(params: BuildOptimisticNextStepParams): ReportN
     const isInstantSubmitEnabled = autoReportingFrequency === CONST.POLICY.AUTO_REPORTING_FREQUENCIES.INSTANT;
     const shouldShowFixMessage = hasViolations && isInstantSubmitEnabled && !isASAPSubmitBetaEnabled;
     const hasTransactions = doesReportContainTransactions(report);
-    const reimburserAccountID = getReimburserAccountID(policy);
     const {reimbursableSpend} = getMoneyRequestSpendBreakdown(report);
 
     const nextStepFixOrPayExpense: ReportNextStep = {
@@ -401,7 +400,7 @@ function buildOptimisticNextStep(params: BuildOptimisticNextStepParams): ReportN
             nextStep = {
                 messageKey: CONST.NEXT_STEP.MESSAGE_KEY.WAITING_TO_PAY,
                 icon: CONST.NEXT_STEP.ICONS.HOURGLASS,
-                actorAccountID: reimburserAccountID,
+                actorAccountID: getReimburserAccountID(policy, personalDetailsByLogins ?? {}),
             };
             break;
         }
