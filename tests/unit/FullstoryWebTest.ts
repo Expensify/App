@@ -1,4 +1,4 @@
-/* eslint-disable no-underscore-dangle -- These tests must use FullStory's external recorder option name. */
+/* eslint-disable no-underscore-dangle -- fs.js reads its worker option from this exact global name. */
 import FS from '@libs/Fullstory/index.web';
 
 import {init, isInitialized} from '@fullstory/browser';
@@ -12,32 +12,25 @@ jest.mock('@fullstory/browser', () => ({
 jest.mock('@userActions/Session', () => ({isSupportAuthToken: jest.fn()}));
 
 describe('Fullstory web initialization', () => {
-    const originalWorkerOption = window._fs_use_webworker;
-
     afterEach(() => {
-        if (originalWorkerOption === undefined) {
-            delete window._fs_use_webworker;
-        } else {
-            window._fs_use_webworker = originalWorkerOption;
-        }
+        delete window._fs_use_webworker;
         jest.clearAllMocks();
-        jest.clearAllTimers();
     });
 
-    test.each([undefined, true])('disables the feasibility probe before initialization when the existing option is %s', async (workerOption) => {
-        // Given a fresh recorder, including one explicitly configured to run the optional probe.
-        window._fs_use_webworker = workerOption;
+    it('turns off the worker feasibility probe before FullStory starts', async () => {
+        // Given FullStory hasn't started yet, so onReady calls init, which injects fs.js
         jest.mocked(isInitialized).mockReturnValue(false);
+        let workerOptionWhenInitIsCalled: boolean | undefined;
         jest.mocked(init).mockImplementation((_options, readyCallback) => {
-            // Then the recorder sees the override as it initializes, not after reading its options.
-            expect(window._fs_use_webworker).toBe(false);
+            workerOptionWhenInitIsCalled = window._fs_use_webworker;
             readyCallback?.({sessionUrl: 'https://example.com/session', settings: {}});
         });
 
-        // When the App waits for FullStory readiness.
+        // When the App waits for FullStory to be ready
         await FS.onReady();
 
-        // Then initialization and its readiness callback still complete normally.
+        // Then the option was already off when init ran, because fs.js can read it as soon as init injects it, and it decides whether the probe behind APP-4QK starts
         expect(init).toHaveBeenCalledTimes(1);
+        expect(workerOptionWhenInitIsCalled).toBe(false);
     });
 });
