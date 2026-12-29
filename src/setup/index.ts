@@ -219,7 +219,7 @@ export default function () {
 
     ReceiptStorage.sweepLeftovers();
 
-    // Runs before anything can read the carousel, so the first screen already sees a restored Home review list
+    // Runs before anything can read the carousel, so the first screen already has the restored Home "Review X expenses" list
     resetActiveTransactionIDsAfterReload();
 
     restoreHomeTodoReview();

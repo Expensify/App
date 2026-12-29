@@ -207,14 +207,6 @@ describe('TransactionThreadNavigation carousel ownership', () => {
 
             expect(shouldRefreshActiveTransactionIDs(SEARCH_SOURCE, SPEND_PAGE_IDS)).toBe(true);
         });
-
-        it('ignores a carousel in Onyx that has no recorded owner', async () => {
-            // Ownership is recorded in module state only, so there is nothing to defer to and the visible list wins.
-            await Onyx.set(ONYXKEYS.RAM_ONLY_TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS, SPEND_PAGE_IDS);
-            await waitForBatchedUpdates();
-
-            expect(shouldRefreshActiveTransactionIDs(SEARCH_SOURCE, SEEDED_IDS)).toBe(true);
-        });
     });
 
     /**
@@ -389,7 +381,7 @@ describe('TransactionThreadNavigation carousel ownership', () => {
             // When the app resets the carousel on startup
             resetActiveTransactionIDsAfterReload();
 
-            // Then nothing is restored, because no mounted screen owns the Spend page's list anymore
+            // Then nothing is restored, because only the Home review keeps a copy for a page refresh
             expect((await readCarouselFromOnyx()).ids).toBeUndefined();
         });
 

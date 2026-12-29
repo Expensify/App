@@ -22,7 +22,7 @@ import Onyx from 'react-native-onyx';
  * list, a report's own transaction list, the Home "Recently added" widget, duplicate review). To keep those
  * writers from clobbering each other, every writer stamps the list with a `source` that identifies it, and
  * only ever refreshes or clears a carousel it still owns. Ownership lives in module state rather than Onyx
- * because it only ever arbitrates writes within a single JS session.
+ * because writers check it synchronously and nothing renders from it.
  */
 
 /**
@@ -198,11 +198,8 @@ function isTransactionIDList(value: unknown): value is string[] {
 }
 
 /**
- * Restores the Home "Review X expenses" carousel after a page refresh. Every other carousel lives only in memory, so a
- * reload drops it.
- *
- * Its tab keeps a copy in session storage until the user is back on Home, so a refresh in the middle of the review
- * keeps the arrows working.
+ * Brings back the Home "Review X expenses" carousel after a page refresh, from the copy this tab keeps in session
+ * storage while that carousel is active. Every other carousel lives only in memory, so a refresh drops it.
  */
 function resetActiveTransactionIDsAfterReload() {
     const savedHomeReviewFlaggedTransactionIDs = getJSONFromSessionStorage(CONST.SESSION_STORAGE_KEYS.HOME_REVIEW_FLAGGED_TRANSACTION_IDS, isTransactionIDList);

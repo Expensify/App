@@ -19,7 +19,7 @@ const TRANSACTION_ID = '11111';
 const SIBLING_TRANSACTION_ID = '22222';
 
 // Inlined because a `jest.mock` factory may only close over locals initialized with a literal.
-const TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS_KEY = 'transactionThreadNavigationTransactionIDs';
+const TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS_KEY = 'ramOnlyTransactionThreadNavigationTransactionIDs';
 
 const mockNavigate = jest.fn();
 

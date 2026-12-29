@@ -56,6 +56,12 @@ const onyxKeysToRemove = new Set<ValueOf<typeof ONYXKEYS> | ValueOf<typeof ONYXK
     ONYXKEYS.LEGACY_PERSONAL_AND_WORKSPACE_CARD_LIST,
     // eslint-disable-next-line @typescript-eslint/no-deprecated -- same leftover as above, for the old spend data signature
     ONYXKEYS.LEGACY_SPEND_DATA_SIGNATURE,
+    // eslint-disable-next-line @typescript-eslint/no-deprecated -- same leftover as above, for the old expense navigation list
+    ONYXKEYS.LEGACY_TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS,
+    // eslint-disable-next-line @typescript-eslint/no-deprecated -- same leftover as above, for the old expense navigation list
+    ONYXKEYS.LEGACY_TRANSACTION_THREAD_NAVIGATION_SNAPSHOT_HASH,
+    // eslint-disable-next-line @typescript-eslint/no-deprecated -- same leftover as above, for the old expense navigation list
+    ONYXKEYS.LEGACY_TRANSACTION_THREAD_NAVIGATION_THREAD_REPORT_IDS,
 ]);
 
 // Insights explanations cached by older app versions can contain private spending details.
