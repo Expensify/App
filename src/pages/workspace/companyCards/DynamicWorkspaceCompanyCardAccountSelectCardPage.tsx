@@ -94,6 +94,7 @@ function DynamicWorkspaceCompanyCardAccountSelectCardPage({route}: DynamicWorksp
 
     const updateExportAccount = ({value}: SelectorType) => {
         if (!exportMenuItem?.exportType) {
+            // Returning false tells useAccountingSelectionDraft nothing was saved, so it keeps the staged choice
             return false;
         }
         const isDefaultSelected = value === defaultCard || value === defaultVendor || value === defaultAccount;

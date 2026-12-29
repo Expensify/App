@@ -160,13 +160,13 @@ describe('Campfire settings Save', () => {
         // Then: the empty value, previous account and actual feed key are preserved.
         expect(actions.updateCampfireCardProgramAccount).toHaveBeenCalledWith('1', CONST.COMPANY_CARD.FEED_BANK_NAME.VISA, '', '2');
     });
-    it('preserves empty-string vendor clearing', () => {
+    it('sends an empty vendor when None is saved', () => {
         // Given: a configured default vendor.
         open('export/CampfireDefaultCompanyCardVendorPage');
         // When: None is staged and saved.
         select(getScreen().data.findIndex((row) => row.value === ''));
         save();
-        // Then: the original clear payload reaches the existing action.
+        // Then: the vendor is updated with an empty value.
         expect(actions.updateCampfireDefaultVendor).toHaveBeenCalledWith('1', '', '1');
     });
 });
