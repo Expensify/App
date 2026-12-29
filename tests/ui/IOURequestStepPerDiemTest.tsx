@@ -74,6 +74,7 @@ const POLICY_ID = 'policy-1';
 const OTHER_POLICY_ID = 'policy-2';
 const CUSTOM_UNIT_ID = 'per-diem-unit';
 const DEFAULT_CATEGORY = 'Travel';
+const SELF_DM_REPORT_ID = 'self-dm';
 
 function createPerDiemPolicy(id = POLICY_ID): Policy {
     return {
@@ -240,6 +241,41 @@ describe('IOURequestStepPerDiem', () => {
         // Then the form tracks the expense, while the create route keeps its iouType for the manual and scan tabs
         expect(screen.getByText(`confirmation:${CONST.IOU.TYPE.TRACK}`)).toBeTruthy();
         expect(mockSetParams).not.toHaveBeenCalled();
+    });
+
+    describe('self DM of a track draft', () => {
+        const selfDMReport: Report = {reportID: SELF_DM_REPORT_ID, chatType: CONST.REPORT.CHAT_TYPE.SELF_DM, type: CONST.REPORT.TYPE.CHAT};
+        const workspaceChat: Report = {...createRandomReport(1, undefined), reportID: REPORT_ID, policyID: POLICY_ID};
+
+        it('tracks the draft on the self DM named by the stored ID', async () => {
+            // Given a stored self DM report ID and its report
+            await act(async () => {
+                await Onyx.set(ONYXKEYS.SELF_DM_REPORT_ID, SELF_DM_REPORT_ID);
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${SELF_DM_REPORT_ID}`, selfDMReport);
+            });
+
+            // When the per diem tab opens for a track draft
+            renderPage({transaction: createDraft(), report: workspaceChat, iouType: CONST.IOU.TYPE.TRACK});
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the draft is unreported and its participant is the self DM
+            expect(setTransactionReport).toHaveBeenCalledWith(TRANSACTION_ID, {reportID: CONST.REPORT.UNREPORTED_REPORT_ID}, true);
+            expect(setMoneyRequestParticipantsFromReport).toHaveBeenCalledWith(TRANSACTION_ID, expect.objectContaining({reportID: SELF_DM_REPORT_ID}), ACCOUNT_ID, false);
+        });
+
+        it('tracks the draft on the self DM found in the reports when no ID is stored', async () => {
+            // Given no stored self DM report ID, but a self DM in the loaded reports
+            await act(async () => {
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${SELF_DM_REPORT_ID}`, selfDMReport);
+            });
+
+            // When the per diem tab opens for a track draft
+            renderPage({transaction: createDraft(), report: workspaceChat, iouType: CONST.IOU.TYPE.TRACK});
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the self DM found in the reports is used, as before
+            expect(setMoneyRequestParticipantsFromReport).toHaveBeenCalledWith(TRANSACTION_ID, expect.objectContaining({reportID: SELF_DM_REPORT_ID}), ACCOUNT_ID, false);
+        });
     });
 
     it('fetches the rates of the workspace picked in the "To" row instead of the one the flow started from', async () => {

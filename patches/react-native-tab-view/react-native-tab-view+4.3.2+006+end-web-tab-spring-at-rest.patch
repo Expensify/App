@@ -1,0 +1,17 @@
+diff --git a/node_modules/react-native-tab-view/lib/module/PanResponderAdapter.js b/node_modules/react-native-tab-view/lib/module/PanResponderAdapter.js
+index 7ae690b..6fd61d4 100644
+--- a/node_modules/react-native-tab-view/lib/module/PanResponderAdapter.js
++++ b/node_modules/react-native-tab-view/lib/module/PanResponderAdapter.js
+@@ -11,7 +11,11 @@ const DefaultTransitionSpec = {
+   stiffness: 1000,
+   damping: 500,
+   mass: 3,
+-  overshootClamping: true
++  overshootClamping: true,
++  // End the spring once the slide is visually settled, like @react-navigation/stack's TransitionIOSSpec.
++  // Without these, React Native's 0.001 defaults keep it running ~0.5s longer and delay onTabSelect.
++  restDisplacementThreshold: 10,
++  restSpeedThreshold: 10
+ };
+ export function PanResponderAdapter({
+   layout,

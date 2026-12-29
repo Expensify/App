@@ -1,0 +1,103 @@
+diff --git a/node_modules/react-freeze/dist/index.js b/node_modules/react-freeze/dist/index.js
+--- a/node_modules/react-freeze/dist/index.js
++++ b/node_modules/react-freeze/dist/index.js
+@@ -3,21 +3,17 @@ function _interopDefault (ex) { return (ex && (typeof ex === 'object') && 'defau
+ var React = require('react');
+ var React__default = _interopDefault(React);
+ 
++var infiniteThenable = {
++  then: function then() {}
++};
++
+ function Suspender(_ref) {
+   var freeze = _ref.freeze,
+       children = _ref.children;
+-  var promiseCache = React.useRef({}).current;
+ 
+-  if (freeze && !promiseCache.promise) {
+-    promiseCache.promise = new Promise(function (resolve) {
+-      promiseCache.resolve = resolve;
+-    });
+-    throw promiseCache.promise;
+-  } else if (freeze) {
+-    throw promiseCache.promise;
+-  } else if (promiseCache.promise) {
+-    promiseCache.resolve();
+-    promiseCache.promise = undefined;
++  if (freeze) {
++    if (React.use) React.use(infiniteThenable);
++    throw infiniteThenable;
+   }
+ 
+   return React__default.createElement(React.Fragment, null, children);
+diff --git a/node_modules/react-freeze/dist/index.modern.js b/node_modules/react-freeze/dist/index.modern.js
+--- a/node_modules/react-freeze/dist/index.modern.js
++++ b/node_modules/react-freeze/dist/index.modern.js
+@@ -1,20 +1,16 @@
+-import React, { Suspense, useRef, Fragment } from 'react';
++import React, { Suspense, Fragment } from 'react';
++
++var infiniteThenable = {
++  then: function then() {}
++};
+ 
+ function Suspender(_ref) {
+   var freeze = _ref.freeze,
+       children = _ref.children;
+-  var promiseCache = useRef({}).current;
+ 
+-  if (freeze && !promiseCache.promise) {
+-    promiseCache.promise = new Promise(function (resolve) {
+-      promiseCache.resolve = resolve;
+-    });
+-    throw promiseCache.promise;
+-  } else if (freeze) {
+-    throw promiseCache.promise;
+-  } else if (promiseCache.promise) {
+-    promiseCache.resolve();
+-    promiseCache.promise = undefined;
++  if (freeze) {
++    if (React.use) React.use(infiniteThenable);
++    throw infiniteThenable;
+   }
+ 
+   return React.createElement(Fragment, null, children);
+diff --git a/node_modules/react-freeze/src/index.tsx b/node_modules/react-freeze/src/index.tsx
+--- a/node_modules/react-freeze/src/index.tsx
++++ b/node_modules/react-freeze/src/index.tsx
+@@ -1,9 +1,9 @@
+-import React, { useRef, Suspense, Fragment } from "react";
++import React, { Suspense, Fragment } from "react";
+ 
+-interface StorageRef {
+-  promise?: Promise<void>;
+-  resolve?: (value: void | PromiseLike<void>) => void;
+-}
++// React 19.1+ keeps retrying a boundary suspended by a thrown promise, which loops on a frozen screen.
++// Suspending through use() schedules no retry. React 17/18 have no use() and keep the old throw.
++const infiniteThenable = { then() {} };
++const use = (React as unknown as { use?: (thenable: typeof infiniteThenable) => void }).use;
+ 
+ function Suspender({
+   freeze,
+@@ -12,17 +12,9 @@ function Suspender({
+   freeze: boolean;
+   children: React.ReactNode;
+ }) {
+-  const promiseCache = useRef<StorageRef>({}).current;
+-  if (freeze && !promiseCache.promise) {
+-    promiseCache.promise = new Promise((resolve) => {
+-      promiseCache.resolve = resolve;
+-    });
+-    throw promiseCache.promise;
+-  } else if (freeze) {
+-    throw promiseCache.promise;
+-  } else if (promiseCache.promise) {
+-    promiseCache.resolve!();
+-    promiseCache.promise = undefined;
++  if (freeze) {
++    if (use) use(infiniteThenable);
++    throw infiniteThenable;
+   }
+ 
+   return <Fragment>{children}</Fragment>;

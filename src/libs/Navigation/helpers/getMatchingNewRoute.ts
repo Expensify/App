@@ -29,6 +29,19 @@ function patternToRegex(pattern: string): RegExp {
     return new RegExp(regexStr);
 }
 
+type CompiledOldRoute = {pattern: string; regex: RegExp; replacement: string};
+
+let compiledOldRoutes: CompiledOldRoute[] | undefined;
+
+/**
+ * Every navigation matches the path against all `oldRoutes` patterns, often more than once, so each pattern is
+ * compiled to a RegExp only once, on first use, instead of on every call.
+ */
+function getCompiledOldRoutes(): CompiledOldRoute[] {
+    compiledOldRoutes ??= Object.entries(oldRoutes).map(([pattern, replacement]) => ({pattern, regex: patternToRegex(pattern), replacement}));
+    return compiledOldRoutes;
+}
+
 /**
  * Maps an old route path to its corresponding new route based on the `oldRoutes` map.
  * It finds the best matching pattern (with wildcard `*` support) and replaces the matched
@@ -50,25 +63,19 @@ function getMatchingNewRoute(path: string) {
     // the query and the redirect's own params land inside it. Match on the path only and
     // re-append the original query, merging it with any query the redirect template adds.
     const [pathOnly, query] = path.split('?');
-    let bestMatch: string | undefined;
-    let bestRegex: RegExp | undefined;
-    let maxLength = -1;
+    let bestMatch: CompiledOldRoute | undefined;
 
-    for (const pattern of Object.keys(oldRoutes)) {
-        const regex = patternToRegex(pattern);
-
-        if (regex.test(pathOnly) && pattern.length > maxLength) {
-            bestMatch = pattern;
-            bestRegex = regex;
-            maxLength = pattern.length;
+    for (const compiledRoute of getCompiledOldRoutes()) {
+        if (compiledRoute.pattern.length > (bestMatch?.pattern.length ?? -1) && compiledRoute.regex.test(pathOnly)) {
+            bestMatch = compiledRoute;
         }
     }
 
-    if (!bestMatch || !bestRegex) {
+    if (!bestMatch) {
         return undefined;
     }
 
-    const replaced = pathOnly.replace(bestRegex, oldRoutes[bestMatch]);
+    const replaced = pathOnly.replace(bestMatch.regex, bestMatch.replacement);
     if (!query) {
         return replaced;
     }

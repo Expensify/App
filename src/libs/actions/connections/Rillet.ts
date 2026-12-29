@@ -17,6 +17,8 @@ import type {
     UpdateRilletReimbursableExpensesExportDestinationParams,
     UpdateRilletReimbursementAccountParams,
     UpdateRilletSettlementsAccountParams,
+    UpdateRilletSettlementStreamBankAccountParams,
+    UpdateRilletSettlementStreamEnabledParams,
     UpdateRilletSubsidiaryParams,
     UpdateRilletSyncExpensifyCardSettlementsParams,
     UpdateRilletSyncReimbursedReportsParams,
@@ -26,10 +28,22 @@ import type {
 } from '@libs/API/parameters';
 import {WRITE_COMMANDS} from '@libs/API/types';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
+import {getRilletSettlementStreamFeedbackKey} from '@libs/RilletUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {RilletAccount, RilletAutoSync, RilletCoding, RilletConnectionsConfig, RilletExport, RilletExportReimbursable, RilletSync} from '@src/types/onyx/Policy';
+import type {
+    RilletAccount,
+    RilletAutoSync,
+    RilletBankAccount,
+    RilletCoding,
+    RilletConnectionsConfig,
+    RilletExport,
+    RilletExportReimbursable,
+    RilletSettlementStream,
+    RilletSettlementStreamKey,
+    RilletSync,
+} from '@src/types/onyx/Policy';
 
 import type {OnyxUpdate} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
@@ -514,6 +528,92 @@ function prepareRilletSyncOnyxData<TSettingName extends keyof RilletSync>(
     return {optimisticData, successData, failureData};
 }
 
+function prepareRilletSettlementStreamOnyxData<TSettingName extends keyof RilletSettlementStream>(
+    policyID: string,
+    streamKey: RilletSettlementStreamKey,
+    settingName: TSettingName,
+    settingValue: RilletSettlementStream[TSettingName],
+    oldSettingValue: RilletSettlementStream[TSettingName] | null,
+) {
+    const offlineFeedbackKey = getRilletSettlementStreamFeedbackKey(streamKey, settingName);
+
+    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
+            value: {
+                connections: {
+                    rillet: {
+                        config: {
+                            sync: {
+                                settlementStreams: {
+                                    [streamKey]: {
+                                        [settingName]: settingValue ?? null,
+                                    },
+                                },
+                            },
+                            pendingFields: {
+                                [offlineFeedbackKey]: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
+                            },
+                            errorFields: {
+                                [offlineFeedbackKey]: null,
+                            },
+                        },
+                    },
+                },
+            },
+        },
+    ];
+
+    const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
+            value: {
+                connections: {
+                    rillet: {
+                        config: {
+                            pendingFields: {
+                                [offlineFeedbackKey]: null,
+                            },
+                        },
+                    },
+                },
+            },
+        },
+    ];
+
+    const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
+            value: {
+                connections: {
+                    rillet: {
+                        config: {
+                            sync: {
+                                settlementStreams: {
+                                    [streamKey]: {
+                                        [settingName]: oldSettingValue ?? null,
+                                    },
+                                },
+                            },
+                            pendingFields: {
+                                [offlineFeedbackKey]: null,
+                            },
+                            errorFields: {
+                                [offlineFeedbackKey]: getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage'),
+                            },
+                        },
+                    },
+                },
+            },
+        },
+    ];
+
+    return {optimisticData, successData, failureData};
+}
+
 function prepareRilletCardProgramAccountOnyxData(
     policyID: string,
     feedKey: keyof RilletExport['cardProgramAccounts'],
@@ -772,6 +872,26 @@ function updateRilletSettlementsAccount(
     write(WRITE_COMMANDS.UPDATE_RILLET_SETTLEMENTS_ACCOUNT, parameters, onyxData);
 }
 
+function updateRilletSettlementStreamEnabled(policyID: string, streamKey: RilletSettlementStreamKey, enabled: boolean, oldEnabled?: boolean) {
+    const onyxData = prepareRilletSettlementStreamOnyxData(policyID, streamKey, CONST.RILLET_SETTLEMENT_STREAM_SETTING.ENABLED, enabled, oldEnabled ?? null);
+    const parameters: UpdateRilletSettlementStreamEnabledParams = {
+        policyID,
+        settlementStream: streamKey,
+        enabled,
+    };
+    write(WRITE_COMMANDS.UPDATE_RILLET_SETTLEMENT_STREAM_ENABLED, parameters, onyxData);
+}
+
+function updateRilletSettlementStreamBankAccount(policyID: string, streamKey: RilletSettlementStreamKey, bankAccountID: RilletBankAccount['id'], oldBankAccountID?: RilletBankAccount['id']) {
+    const onyxData = prepareRilletSettlementStreamOnyxData(policyID, streamKey, CONST.RILLET_SETTLEMENT_STREAM_SETTING.BANK_ACCOUNT_ID, bankAccountID, oldBankAccountID ?? null);
+    const parameters: UpdateRilletSettlementStreamBankAccountParams = {
+        policyID,
+        settlementStream: streamKey,
+        settlementsBankAccountID: bankAccountID,
+    };
+    write(WRITE_COMMANDS.UPDATE_RILLET_SETTLEMENT_STREAM_BANK_ACCOUNT, parameters, onyxData);
+}
+
 function updateRilletSyncTravelBillingSettlements(policyID: string, enabled: RilletSync['syncTravelInvoicingSettlements'], oldEnabled?: RilletSync['syncTravelInvoicingSettlements']) {
     const onyxData = prepareRilletSyncOnyxData(policyID, CONST.RILLET_CONFIG.SYNC_TRAVEL_BILLING_SETTLEMENTS, enabled, oldEnabled ?? null);
     const parameters: UpdateRilletSyncTravelBillingSettlementsParams = {
@@ -844,6 +964,8 @@ export {
     updateRilletFxExpenseAccount,
     updateRilletSyncExpensifyCardSettlements,
     updateRilletSettlementsAccount,
+    updateRilletSettlementStreamEnabled,
+    updateRilletSettlementStreamBankAccount,
     updateRilletSyncTravelBillingSettlements,
     updateRilletTravelBillingSettlementsAccount,
     updateRilletExportToMultipleAccounts,

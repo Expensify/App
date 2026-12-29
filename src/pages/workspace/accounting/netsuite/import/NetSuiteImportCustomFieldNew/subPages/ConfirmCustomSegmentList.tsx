@@ -11,7 +11,6 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import type {CustomFieldSubPageWithPolicy} from '@pages/workspace/accounting/netsuite/types';
 
 import CONST from '@src/CONST';
-import type {TranslationPaths} from '@src/languages/types';
 import INPUT_IDS from '@src/types/form/NetSuiteCustomFieldForm';
 
 import React from 'react';
@@ -40,6 +39,8 @@ function ConfirmCustomSegmentStep({onMove, customSegmentType, netSuiteCustomFiel
         );
     }
 
+    const mappingLabel = translate(`workspace.netsuite.import.importTypes.${values.mapping}.label`);
+
     return (
         <View style={[styles.flex1, bottomSafeAreaPaddingStyle]}>
             <Text style={[styles.textHeadlineLineHeightXXL, styles.ph5, styles.mb3]}>{translate('workspace.common.letsDoubleCheck')}</Text>
@@ -47,14 +48,12 @@ function ConfirmCustomSegmentStep({onMove, customSegmentType, netSuiteCustomFiel
                 <MenuItemField
                     sentryLabel={ROW_SENTRY_LABELS[fieldName]}
                     key={fieldName}
-                    name={translate(
-                        `workspace.netsuite.import.importCustomFields.customSegments.fields.${
-                            fieldName === INPUT_IDS.SCRIPT_ID && customSegmentType === CONST.NETSUITE_CUSTOM_RECORD_TYPES.CUSTOM_RECORD
-                                ? `${CONST.NETSUITE_CUSTOM_RECORD_TYPES.CUSTOM_RECORD}ScriptID`
-                                : `${fieldName}`
-                        }` as TranslationPaths,
-                    )}
-                    value={fieldName === INPUT_IDS.MAPPING ? translate(`workspace.netsuite.import.importTypes.${values[fieldName]}.label` as TranslationPaths) : values[fieldName]}
+                    name={
+                        fieldName === INPUT_IDS.SCRIPT_ID && customSegmentType === CONST.NETSUITE_CUSTOM_RECORD_TYPES.CUSTOM_RECORD
+                            ? translate('workspace.netsuite.import.importCustomFields.customSegments.fields.customRecordScriptID')
+                            : translate(`workspace.netsuite.import.importCustomFields.customSegments.fields.${fieldName}`)
+                    }
+                    value={fieldName === INPUT_IDS.MAPPING ? mappingLabel : values[fieldName]}
                     onPress={() => {
                         onMove(index + 1);
                     }}

@@ -22,6 +22,7 @@ function stripDynamicRouteSuffixFromPath(path: string, dynamicRouteSuffix: Dynam
         return getPathWithoutDynamicSuffix(match.pathUsedForMatching, match.actualSuffix, match.pattern);
     }
 
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the path comes from the caller as a string; Route is a union of literal routes and nothing checks a string against it at runtime
     return pathWithoutLeadingSlash as Route;
 }
 

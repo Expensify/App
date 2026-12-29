@@ -66,7 +66,7 @@ For a client that covers update `100`, these are the normal outcomes:
 | `80` | `100` | The server payload is already covered. Skip its server data. |
 | `120` | `130` | Defer the payload, fetch the missing range from `100` through `120`, then replay the payload ending at `130`. |
 
-Skipping an old HTTPS payload does not skip the request's local `successData`, `failureData`, or `finallyData`. `OpenApp` and a full `ReconnectApp` also bypass the old-payload check because they establish the app's base state.
+Skipping an old HTTPS payload does not skip the request's local `successData`, `failureData`, or `finallyData`. The request's `responseStoredData`, which `OnyxUpdates.apply` writes in a separate write once a successful response's data is stored, is skipped with that data, so `apply` writes the request's failure values for the same keys instead, and a caller waiting for a result such as `OpenReport`'s stops waiting. `OpenApp` and a full `ReconnectApp` also bypass the old-payload check because they establish the app's base state.
 
 ### Applied IDs and updates still in progress
 
@@ -121,6 +121,8 @@ Suffix to replay:  140 -> 150, 150 -> 160
 ```
 
 The validator applies the prefix, then asks for the missing range after `110` through `140`. That fetch covers the intermediate payload ending at `130`, so the validator keeps only the suffix for replay. It repeats validation after the fetch because more updates may have arrived while the request was in flight. If that fetch's response gets queued behind staged WRITE updates, the validator stops and resolves with the remaining deferred updates instead, and the manager replays them after the queue flushes, the same way it does for the first fetch (see [recovery branches and safeguards](#recovery-branches-and-safeguards)).
+
+A catch-up can cover a deferred HTTPS response before it is replayed, for example when its update was held back behind staged WRITE updates. If that response's request carries `successData`, `failureData`, or `finallyData`, the validator still passes it to `applyUpdates`, and `OnyxUpdates.apply` applies only that local data, as it does for any old HTTPS payload. Otherwise an optimistic pending state would never clear.
 
 A `previousUpdateID` already covered by the client is not a new gap. Requiring exact equality here would refetch an already-applied range and can cause the recursive loop discussed in [#47429](https://github.com/Expensify/App/pull/47429).
 

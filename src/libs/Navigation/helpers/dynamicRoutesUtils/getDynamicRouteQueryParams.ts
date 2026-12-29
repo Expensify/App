@@ -9,13 +9,8 @@ import {DYNAMIC_ROUTES} from '@src/ROUTES';
  * @returns The list of query param keys to strip, or undefined if no match or no queryParams config
  */
 function getDynamicRouteQueryParams(dynamicSuffix: string): readonly string[] | undefined {
-    const keys = Object.keys(DYNAMIC_ROUTES) as Array<keyof typeof DYNAMIC_ROUTES>;
-    const match = keys.find((key) => DYNAMIC_ROUTES[key].path === dynamicSuffix);
-    if (!match) {
-        return undefined;
-    }
-    const config = DYNAMIC_ROUTES[match];
-    if (!('queryParams' in config)) {
+    const config = Object.values(DYNAMIC_ROUTES).find((route) => route.path === dynamicSuffix);
+    if (!config || !('queryParams' in config)) {
         return undefined;
     }
     return config.queryParams;

@@ -112,7 +112,7 @@ function getCalendarNamePatterns(
                 return {label: 'EEE', shortLabel: 'EEE', seriesLabel: CONST.DATE.MONTH_DAY_YEAR_ABBR_FORMAT};
             }
             if (isSameMonth(periodStart, periodEnd)) {
-                return {label: 'do', shortLabel: 'do', seriesLabel: 'LLLL yyyy'};
+                return {label: 'do', shortLabel: 'do', seriesLabel: DateUtils.formatToMonthYear};
             }
             return periodEnd < addYears(periodStart, 1) ? {label: DateUtils.formatToMonthDay, shortLabel: DateUtils.formatToMonthDay, seriesLabel: 'yyyy'} : undefined;
         case CONST.SEARCH.GROUP_BY.MONTH:
@@ -200,7 +200,7 @@ function formatDates({start, end}: ChartPeriod, dateFnsLocale: LocaleContextProp
         return format(startDate, 'QQQ yyyy', {locale: dateFnsLocale});
     }
     if (isWholeUnit(startOfMonth, endOfMonth)) {
-        return format(startDate, 'LLLL yyyy', {locale: dateFnsLocale});
+        return DateUtils.formatToMonthYear(startDate, dateFnsLocale);
     }
     return DateUtils.getFormattedDateRangeForSearch(start, end, dateFnsLocale);
 }

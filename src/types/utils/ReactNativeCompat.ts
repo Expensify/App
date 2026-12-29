@@ -1,16 +1,14 @@
 /**
  * Stand-ins for type exports the RN Strict TypeScript API removes or hides behind deep imports.
- * Each one is derived from a public prop or API signature so the same alias typechecks on 0.86 and the Strict API.
+ * Each one is derived from a public prop or API signature.
  * The FlatList generic is phantom under the Strict API: VirtualizedListProps is not generic there (`Item = any`),
- * so `T` is ignored and `viewableItems[].item` widens from `unknown` to `any` after the flip.
+ * so `T` is ignored and `viewableItems[].item` is `any`.
  */
 import type {BackHandler, FlatListProps, ImageRequireSource, ImageURISource, TextInputProps, ViewProps} from 'react-native';
 
 type ViewableItemsChanged = NonNullable<FlatListProps<unknown>['onViewableItemsChanged']>;
 
 type ViewToken = Parameters<ViewableItemsChanged>[0]['viewableItems'][number];
-
-type ViewabilityConfig = NonNullable<FlatListProps<unknown>['viewabilityConfig']>;
 
 type CellRendererProps<T> = NonNullable<FlatListProps<T>['CellRendererComponent']> extends React.ComponentType<infer P> ? P : never;
 
@@ -32,4 +30,4 @@ type ViewClickEvent = Parameters<NonNullable<ViewProps['onClick']>>[0];
 
 type ViewMouseLeaveEvent = Parameters<NonNullable<ViewProps['onMouseLeave']>>[0];
 
-export type {CellRendererProps, HardwareBackPressEvent, SingleImageSource, TextInputScrollEvent, ViewabilityConfig, ViewClickEvent, ViewKeyDownEvent, ViewMouseLeaveEvent, ViewToken};
+export type {CellRendererProps, HardwareBackPressEvent, SingleImageSource, TextInputScrollEvent, ViewClickEvent, ViewKeyDownEvent, ViewMouseLeaveEvent, ViewToken};

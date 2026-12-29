@@ -1,5 +1,4 @@
 import type {deleteMoneyRequest} from '@libs/actions/IOU/DeleteMoneyRequest';
-import type {createExpenseByType, duplicateExpenseTransaction} from '@libs/actions/IOU/Duplicate';
 import type {initMoneyRequest} from '@libs/actions/IOU/MoneyRequest';
 import type {payMoneyRequest} from '@libs/actions/IOU/PayMoneyRequest';
 import type * as PerDiemActions from '@libs/actions/IOU/PerDiem';
@@ -82,7 +81,7 @@ const RETURNING_EXPORTS_BY_MODULE = {
     SendMoney: true satisfies Exhaustive<ReturningExports<typeof SendMoneyActions>, never>,
     PerDiem: true satisfies Exhaustive<
         ReturningExports<typeof PerDiemActions>,
-        'computePerDiemExpenseAmount' | 'getPerDiemExpenseInformation' | 'getPerDiemExpensePolicyID' | 'hasCompletePerDiemCustomUnit' | 'isValidPerDiemExpenseAmount' | 'submitPerDiemExpense'
+        'computePerDiemExpenseAmount' | 'getPerDiemExpenseInformation' | 'getPerDiemExpensePolicyID' | 'hasCompletePerDiemCustomUnit' | 'isValidPerDiemExpenseAmount' | 'planPerDiemExpense'
     >,
     TrackExpense: true satisfies Exhaustive<
         ReturningExports<typeof TrackExpenseActions>,
@@ -92,7 +91,7 @@ const RETURNING_EXPORTS_BY_MODULE = {
         | 'getTrackExpenseInformation'
         | 'hasManualDistanceOverride'
         | 'planRequestMoney'
-        | 'trackExpense'
+        | 'planTrackExpense'
     >,
 };
 
@@ -101,20 +100,15 @@ const MIGRATED_ACTION_FILES = Object.keys(RETURNING_EXPORTS_BY_MODULE).map((modu
 
 /**
  * Write-performing actions under `actions/IOU` that still hand a payload back. The list is kept by hand, so it covers only the actions named here. Each entry fails once its action returns
- * nothing, and the fix is to delete the entry. The first two give back the optimistic IOU report that the duplicate batch merges the next expense into, and createExpenseByType and
- * duplicateExpenseTransaction pass it on. initMoneyRequest returns the draft transaction it created. The rest hand the caller a route or report ID to navigate with.
+ * nothing, and the fix is to delete the entry. initMoneyRequest returns the draft transaction it created. The rest hand the caller a route or report ID to navigate with.
  */
 const PAYLOAD_RETURNING_ACTIONS = {
-    trackExpense: true satisfies HasPayload<(typeof TrackExpenseActions)['trackExpense']>,
-    submitPerDiemExpense: true satisfies HasPayload<(typeof PerDiemActions)['submitPerDiemExpense']>,
     deleteMoneyRequest: true satisfies HasPayload<typeof deleteMoneyRequest>,
     deleteTrackExpense: true satisfies HasPayload<(typeof TrackExpenseActions)['deleteTrackExpense']>,
     rejectMoneyRequest: true satisfies HasPayload<typeof rejectMoneyRequest>,
     payMoneyRequest: true satisfies HasPayload<typeof payMoneyRequest>,
     approveMoneyRequest: true satisfies HasPayload<typeof approveMoneyRequest>,
     initMoneyRequest: true satisfies HasPayload<typeof initMoneyRequest>,
-    createExpenseByType: true satisfies HasPayload<typeof createExpenseByType>,
-    duplicateExpenseTransaction: true satisfies HasPayload<typeof duplicateExpenseTransaction>,
 };
 
 function collectSourceFiles(dir: string): string[] {

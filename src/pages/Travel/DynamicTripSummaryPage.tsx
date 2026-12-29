@@ -1,5 +1,5 @@
 import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import {ReservationView} from '@components/ReportActionItem/TripDetailsView';
 import ScreenWrapper from '@components/ScreenWrapper';
@@ -8,12 +8,14 @@ import ScrollView from '@components/ScrollView';
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import usePermissions from '@hooks/usePermissions';
 
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import Navigation from '@libs/Navigation/Navigation';
 import type {TravelNavigatorParamList} from '@libs/Navigation/types';
 
 import CONFIG from '@src/CONFIG';
+import CONST from '@src/CONST';
 import * as TripReservationUtils from '@src/libs/TripReservationUtils';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
@@ -27,12 +29,19 @@ type DynamicTripSummaryPageProps = StackScreenProps<TravelNavigatorParamList, ty
 
 function DynamicTripSummaryPage({route}: DynamicTripSummaryPageProps) {
     const {translate} = useLocalize();
+    const {isBetaEnabled} = usePermissions();
     const backPath = useDynamicBackPath(DYNAMIC_ROUTES.TRAVEL_TRIP_SUMMARY.path);
 
     const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${route.params.reportID}`);
     const [reportNameValuePairs] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${route.params.reportID}`);
     const [transaction] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION}${getNonEmptyStringOnyxID(route.params.transactionID)}`);
-    const reservationsData: TripReservationUtils.ReservationData[] = TripReservationUtils.getReservationsFromTripReport(report, reportNameValuePairs, transaction ? [transaction] : []);
+    // Built like the trip details page builds them, so the sequence index each row links with opens the same reservation there
+    const reservationsData: TripReservationUtils.ReservationData[] = TripReservationUtils.getReservationsFromTripReport(
+        report,
+        reportNameValuePairs,
+        transaction ? [transaction] : [],
+        isBetaEnabled(CONST.BETAS.TRAVEL_APPROVAL),
+    );
 
     return (
         <ScreenWrapper
@@ -46,9 +55,8 @@ function DynamicTripSummaryPage({route}: DynamicTripSummaryPageProps) {
                 shouldForceFullScreen
                 shouldShow={reservationsData.length === 0 || !CONFIG.IS_HYBRID_APP}
             >
-                <HeaderWithBackButton
+                <HeaderWithBackButtonAndTitle
                     title={translate(`travel.tripDetails`)}
-                    shouldShowBackButton
                     onBackButtonPress={() => Navigation.goBack(backPath)}
                 />
                 <ScrollView>

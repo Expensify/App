@@ -5,7 +5,6 @@ import {useSearchQueryContext, useSearchResultsContext, useSearchSelectionAction
 import type {SearchGroupBy, SearchQueryJSON, SearchSortBy, SortOrder} from '@components/Search/types';
 import SelectionList from '@components/SelectionList';
 import SingleSelectListItem from '@components/SelectionList/ListItem/SingleSelectListItem';
-import type {ListItem} from '@components/SelectionList/types';
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useIsVendorColumnAvailable from '@hooks/useIsVendorColumnAvailable';
@@ -29,7 +28,7 @@ import type {SearchResults} from '@src/types/onyx';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
-import React, {useState} from 'react';
+import React from 'react';
 import {View} from 'react-native';
 
 import BasePopup from './BasePopup';
@@ -39,6 +38,8 @@ const DIVIDER_HEIGHT = 25;
 type SortByPopupProps = {
     searchResults: OnyxEntry<SearchResults>;
     queryJSON: SearchQueryJSON;
+    selectedSortBy: SearchSortBy;
+    setSelectedSortBy: (sortBy: SearchSortBy) => void;
     groupBy: SingleSelectItem<SearchGroupBy> | null;
     onSort: () => void;
     onSortOrderPress: () => void;
@@ -47,7 +48,18 @@ type SortByPopupProps = {
     shouldShowResetButton: boolean;
 };
 
-function SortByPopup({searchResults, queryJSON, groupBy, shouldShowResetButton, onSort, onSortOrderPress, onBackButtonPress, closeOverlay}: SortByPopupProps) {
+function SortByPopup({
+    searchResults,
+    queryJSON,
+    selectedSortBy,
+    setSelectedSortBy,
+    groupBy,
+    shouldShowResetButton,
+    onSort,
+    onSortOrderPress,
+    onBackButtonPress,
+    closeOverlay,
+}: SortByPopupProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
     const {accountID} = useCurrentUserPersonalDetails();
@@ -76,12 +88,10 @@ function SortByPopup({searchResults, queryJSON, groupBy, shouldShowResetButton, 
     const sortableColumns = getSortByOptions(currentColumns, translate, searchDataType);
     const sortOrder = queryJSON.sortOrder;
 
-    const [selectedItem, setSelectedItem] = useState(queryJSON.sortBy);
-
     const options = sortableColumns.map((item) => ({
         text: item.text,
         keyForList: item.value,
-        isSelected: item.value === selectedItem,
+        isSelected: item.value === selectedSortBy,
     }));
 
     const onSortChange = (column: SearchSortBy, newSortOrder: SortOrder) => {
@@ -94,12 +104,12 @@ function SortByPopup({searchResults, queryJSON, groupBy, shouldShowResetButton, 
         });
     };
 
-    const updateSelectedItem = (item: ListItem) => {
-        setSelectedItem(item.keyForList as SearchSortBy);
+    const updateSelectedItem = (item: {keyForList: SearchSortBy}) => {
+        setSelectedSortBy(item.keyForList);
     };
 
     const applyChanges = () => {
-        onSortChange(selectedItem, sortOrder);
+        onSortChange(selectedSortBy, sortOrder);
         closeOverlay();
     };
 

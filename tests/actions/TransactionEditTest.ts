@@ -11,6 +11,7 @@ import initOnyxDerivedValues from '@userActions/OnyxDerived';
 import CONST from '@src/CONST';
 import * as SequentialQueue from '@src/libs/Network/SequentialQueue';
 import ONYXKEYS from '@src/ONYXKEYS';
+import {validTransactionDraftIDsSelector, validTransactionDraftsSelector} from '@src/selectors/TransactionDraft';
 
 import Onyx from 'react-native-onyx';
 
@@ -192,6 +193,48 @@ describe('actions/TransactionEdit', () => {
     });
 
     describe('removeDraftTransactionsByIDs', () => {
+        it.each([false, true])('removes incomplete drafts selected by collection key with optimistic exclusion %s', async (shouldExcludeInitialTransaction) => {
+            // Given a leftover draft containing only split shares and a new optimistic draft
+            const partialDraftID = '123';
+            const participantAccountID = 1;
+            const partialDraftKey = `${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${partialDraftID}` as const;
+            const optimisticDraftKey = `${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_TRANSACTION_ID}` as const;
+            const optimisticTransaction = {...createRandomTransaction(4), transactionID: CONST.IOU.OPTIMISTIC_TRANSACTION_ID};
+            await Onyx.merge(partialDraftKey, {splitShares: {[participantAccountID]: {amount: 100}}});
+            await Onyx.set(optimisticDraftKey, optimisticTransaction);
+            await waitForBatchedUpdates();
+
+            // When a new flow cleans up the IDs selected from the stored drafts
+            const drafts = await getOnyxValue(ONYXKEYS.COLLECTION.TRANSACTION_DRAFT);
+            const draftIDs = validTransactionDraftIDsSelector(drafts);
+            expect(draftIDs).toEqual(expect.arrayContaining([partialDraftID, CONST.IOU.OPTIMISTIC_TRANSACTION_ID]));
+            removeDraftTransactionsByIDs(draftIDs, shouldExcludeInitialTransaction);
+            await waitForBatchedUpdates();
+
+            // Then incomplete drafts are removed without changing the optimistic draft exclusion
+            expect(await getOnyxValue(partialDraftKey)).toBeUndefined();
+            expect(await getOnyxValue(optimisticDraftKey)).toEqual(shouldExcludeInitialTransaction ? optimisticTransaction : undefined);
+        });
+
+        it('removes incomplete drafts selected by the keys of the drafts map', async () => {
+            // Given a leftover draft containing only split shares, so it has no transactionID
+            const partialDraftID = '123';
+            const participantAccountID = 1;
+            const partialDraftKey = `${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${partialDraftID}` as const;
+            await Onyx.merge(partialDraftKey, {splitShares: {[participantAccountID]: {amount: 100}}});
+            await waitForBatchedUpdates();
+
+            // When a flow that reads the drafts map, such as More > Add expense on a report, cleans up the IDs it is keyed by
+            const drafts = await getOnyxValue(ONYXKEYS.COLLECTION.TRANSACTION_DRAFT);
+            const draftIDs = Object.keys(validTransactionDraftsSelector(drafts));
+            expect(draftIDs).toEqual([partialDraftID]);
+            removeDraftTransactionsByIDs(draftIDs);
+            await waitForBatchedUpdates();
+
+            // Then the leftover draft is removed
+            expect(await getOnyxValue(partialDraftKey)).toBeUndefined();
+        });
+
         it('should remove draft transactions for the given IDs', async () => {
             const transaction1 = createRandomTransaction(1);
             const transaction2 = createRandomTransaction(2);

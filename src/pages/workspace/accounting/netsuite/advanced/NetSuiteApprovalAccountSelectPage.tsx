@@ -3,8 +3,10 @@ import type {SelectorType} from '@components/SelectionScreen';
 import SelectionScreen from '@components/SelectionScreen';
 import Text from '@components/Text';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
+import useSelectionListSearch from '@hooks/useSelectionListSearch';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {updateNetSuiteApprovalAccount} from '@libs/actions/connections/NetSuiteCommands';
@@ -37,6 +39,7 @@ function NetSuiteApprovalAccountSelectPage({policy}: WithPolicyConnectionsProps)
     const netsuiteApprovalAccountOptions: SelectorType[] = getNetSuiteApprovalAccountOptions(policy ?? undefined, config?.approvalAccount, translate);
 
     const initiallyFocusedOptionKey = netsuiteApprovalAccountOptions?.find((mode) => mode.isSelected)?.keyForList;
+    const {filteredData, textInputOptions} = useSelectionListSearch(netsuiteApprovalAccountOptions, translate('common.noResultsFound'), false, true);
 
     const updateCollectionAccount = ({value}: SelectorType) => {
         if (config?.approvalAccount !== value && policyID) {
@@ -62,6 +65,8 @@ function NetSuiteApprovalAccountSelectPage({policy}: WithPolicyConnectionsProps)
         </View>
     );
 
+    const draft = useAccountingSelectionDraft(filteredData, updateCollectionAccount, netsuiteApprovalAccountOptions);
+
     return (
         <SelectionScreen
             policyID={policyID}
@@ -70,8 +75,12 @@ function NetSuiteApprovalAccountSelectPage({policy}: WithPolicyConnectionsProps)
             displayName="NetSuiteApprovalAccountSelectPage"
             headerContent={headerContent}
             titleNumberOfLines={2}
-            data={netsuiteApprovalAccountOptions}
-            onSelectRow={updateCollectionAccount}
+            data={draft.data}
+            textInputOptions={textInputOptions}
+            shouldShowListEmptyContent={!textInputOptions.value}
+            shouldSingleExecuteRowSelect
+            onSelectRow={draft.selectRow}
+            confirmButtonOptions={draft.confirmButtonOptions}
             initiallyFocusedOptionKey={initiallyFocusedOptionKey}
             onBackButtonPress={() => Navigation.goBack(ROUTES.POLICY_ACCOUNTING_NETSUITE_ADVANCED.getRoute(policyID))}
             title="workspace.netsuite.advancedConfig.approvalAccount"

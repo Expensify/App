@@ -69,12 +69,14 @@ function StateSelectorModal({isVisible, currentState, onStateSelected, onClose, 
             onClose={onClose}
             onModalHide={onClose}
             onBackdropPress={onBackdropPress}
+            forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
         >
             <ScreenWrapper
                 style={[styles.pb0]}
                 includePaddingTop={false}
                 includeSafeAreaPaddingBottom={false}
                 testID="StateSelectorModal"
+                forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
             >
                 <HeaderWithBackButton
                     title={label}

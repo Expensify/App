@@ -1,18 +1,20 @@
-import {fireEvent, render, screen} from '@testing-library/react-native';
+import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
+import ActivityIndicator from '@components/ActivityIndicator';
 import ComposeProviders from '@components/ComposeProviders';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
+import {setHasRadio} from '@libs/NetworkState';
 
 import type {SettingsNavigatorParamList} from '@navigation/types';
 
 import DynamicWorkspaceOwnerChangeWrapperPage from '@pages/workspace/members/DynamicWorkspaceOwnerChangeWrapperPage';
 
 import {addSubscriptionPaymentCard} from '@userActions/PaymentMethods';
-import {checkBulkTransferPolicyBillingOwner, queueBulkTransferPolicyBillingOwner, requestWorkspaceOwnerChange, skipBulkTransferPolicyBillingOwnerCheck} from '@userActions/Policy/Member';
+import {checkBulkTransferPolicyBillingOwner, clearWorkspaceOwnerChangeFlow, queueBulkTransferPolicyBillingOwner, requestWorkspaceOwnerChange} from '@userActions/Policy/Member';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -41,8 +43,6 @@ jest.mock('@hooks/useDynamicBackPath', () => jest.fn(() => ''));
 jest.mock('@hooks/useScreenBoundDynamicRoute', () => jest.fn(() => (path: string) => path));
 jest.mock('@hooks/useNavigateToCardAuthenticationOnLink', () => jest.fn());
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => () => ({accountID: 1, login: 'admin@example.com'}));
-let mockIsOffline = false;
-jest.mock('@hooks/useNetwork', () => () => ({isOffline: mockIsOffline}));
 jest.mock(
     '@pages/workspace/AccessOrNotFoundWrapper',
     () =>
@@ -60,7 +60,6 @@ jest.mock('@userActions/PaymentMethods', () => ({
 }));
 jest.mock('@userActions/Policy/Member', () => ({
     checkBulkTransferPolicyBillingOwner: jest.fn(),
-    skipBulkTransferPolicyBillingOwnerCheck: jest.fn(),
     queueBulkTransferPolicyBillingOwner: jest.fn(),
     requestWorkspaceOwnerChange: jest.fn(),
     clearWorkspaceOwnerChangeFlow: jest.fn(),
@@ -69,12 +68,15 @@ jest.mock('@userActions/Policy/Member', () => ({
 type OwnerChangePageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.DYNAMIC_OWNER_CHANGE_CHECK>;
 
 const mockCheckBulkTransferPolicyBillingOwner = jest.mocked(checkBulkTransferPolicyBillingOwner);
-const mockSkipBulkTransferPolicyBillingOwnerCheck = jest.mocked(skipBulkTransferPolicyBillingOwnerCheck);
 
 const CURRENT_USER_ACCOUNT_ID = 1;
 const OWNER_ACCOUNT_ID = 2;
 const OWNER_EMAIL = 'owner@example.com';
 const SECOND_POLICY_ID = '2';
+
+function setOffline(isOffline: boolean) {
+    act(() => setHasRadio(!isOffline));
+}
 
 function createOwnerPolicy(id: string, overrides: Partial<Policy> = {}): Policy {
     return createMock<Policy>({
@@ -126,12 +128,9 @@ describe('DynamicWorkspaceOwnerChangeWrapperPage', () => {
         await Onyx.clear();
         await Onyx.set(ONYXKEYS.SESSION, {accountID: CURRENT_USER_ACCOUNT_ID, email: 'admin@example.com'});
         await Onyx.set(ONYXKEYS.HAS_LOADED_APP, true);
-        mockIsOffline = false;
+        setOffline(false);
         mockCheckBulkTransferPolicyBillingOwner.mockImplementation((policyIDs, checkID) => {
             Onyx.set(ONYXKEYS.BILLING_TAKEOVER_POLICIES, {checkID, isLoading: true});
-        });
-        mockSkipBulkTransferPolicyBillingOwnerCheck.mockImplementation((checkID) => {
-            Onyx.set(ONYXKEYS.BILLING_TAKEOVER_POLICIES, {checkID, policyIDs: [], isLoading: false});
         });
     });
 
@@ -293,19 +292,130 @@ describe('DynamicWorkspaceOwnerChangeWrapperPage', () => {
         expect(screen.queryByText('Yes, all 2')).not.toBeOnTheScreen();
     });
 
-    it('transfers this workspace only when the user is offline', async () => {
-        // Given the user is offline, so the check can't answer
-        mockIsOffline = true;
-        await setPolicies(createOwnerPolicy('1'), createOwnerPolicy('2'));
+    it.each([false, true])('shows the offline blocking view instead of a pending transfer spinner (has other workspaces: %s)', async (hasOtherWorkspaces) => {
+        // Given the user is offline and a queued transfer is still loading
+        setOffline(true);
+        await setPolicies(createOwnerPolicy('1', {isLoading: true}));
+        if (hasOtherWorkspaces) {
+            await setPolicies(createOwnerPolicy('2'));
+        }
 
         // When the user opens the transfer flow
         renderOwnerChangePage();
         await waitForBatchedUpdatesWithAct();
 
-        // Then the usual transfer starts without the check
+        // Then the offline message replaces the spinner without queuing another transfer
+        expect(screen.getByText('You appear to be offline.')).toBeOnTheScreen();
+        expect(screen.getByText('This feature requires an active internet connection.')).toBeOnTheScreen();
+        expect(screen.UNSAFE_queryByType(ActivityIndicator)).toBeNull();
         expect(mockCheckBulkTransferPolicyBillingOwner).not.toHaveBeenCalled();
-        expect(mockSkipBulkTransferPolicyBillingOwnerCheck).toHaveBeenCalled();
+        expect(requestWorkspaceOwnerChange).not.toHaveBeenCalled();
+
+        // When the user leaves the offline flow using the back button
+        jest.spyOn(Navigation, 'goBack').mockImplementation(() => {});
+        fireEvent.press(screen.getByLabelText('Back'));
+
+        // Then back navigation remains available outside the blocking view
+        expect(clearWorkspaceOwnerChangeFlow).toHaveBeenCalledWith('1');
+        expect(Navigation.goBack).toHaveBeenCalledWith('');
+    });
+
+    it.each([false, true])('waits for connectivity and any bulk question before requesting a transfer (has other workspaces: %s)', async (hasOtherWorkspaces) => {
+        // Given an offline visit must not queue a transfer
+        setOffline(true);
+        await setPolicies(createOwnerPolicy('1'));
+        if (hasOtherWorkspaces) {
+            await setPolicies(createOwnerPolicy('2'));
+        }
+        renderOwnerChangePage();
+        await waitForBatchedUpdatesWithAct();
+        expect(requestWorkspaceOwnerChange).not.toHaveBeenCalled();
+
+        // When connectivity returns while the user is still on the page
+        setOffline(false);
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}1`, {name: 'Workspace A'});
+        await waitForBatchedUpdatesWithAct();
+
+        if (hasOtherWorkspaces) {
+            // An offline visit must not bypass a question that the online check would offer
+            expect(requestWorkspaceOwnerChange).not.toHaveBeenCalled();
+            expect(mockCheckBulkTransferPolicyBillingOwner).toHaveBeenCalledTimes(1);
+            await answerCheck(['1', '2']);
+            expect(screen.getByText('Yes, all 2')).toBeOnTheScreen();
+            expect(requestWorkspaceOwnerChange).not.toHaveBeenCalled();
+            fireEvent.press(screen.getByText('No, just this one'));
+        }
+
+        // Then the deferred request starts exactly once, even when its result causes another render
+        expect(requestWorkspaceOwnerChange).toHaveBeenCalledTimes(1);
         expect(requestWorkspaceOwnerChange).toHaveBeenCalledWith(expect.objectContaining({id: '1'}), CURRENT_USER_ACCOUNT_ID, 'admin@example.com');
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}1`, {isLoading: true});
+        await waitForBatchedUpdatesWithAct();
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}1`, {isLoading: false, errorFields: {changeOwner: {[CONST.POLICY.OWNERSHIP_ERRORS.AMOUNT_OWED]: 'error'}}});
+        await waitForBatchedUpdatesWithAct();
+
+        expect(screen.queryByText('You appear to be offline.')).not.toBeOnTheScreen();
+        expect(screen.getByText('Outstanding balance')).toBeOnTheScreen();
+        expect(requestWorkspaceOwnerChange).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not request a transfer after leaving the offline page and reconnecting', async () => {
+        // Given the offline check would otherwise allow an automatic transfer
+        setOffline(true);
+        await setPolicies(createOwnerPolicy('1'), createOwnerPolicy('2'));
+        const {unmount} = renderOwnerChangePage();
+        await waitForBatchedUpdatesWithAct();
+        expect(mockCheckBulkTransferPolicyBillingOwner).not.toHaveBeenCalled();
+        expect(requestWorkspaceOwnerChange).not.toHaveBeenCalled();
+
+        // When the user leaves before connectivity returns
+        jest.spyOn(Navigation, 'goBack').mockImplementation(() => {});
+        fireEvent.press(screen.getByLabelText('Back'));
+        unmount();
+        setOffline(false);
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}1`, {isLoading: false});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then no ownership write was queued for reconnection to send
+        expect(requestWorkspaceOwnerChange).not.toHaveBeenCalled();
+    });
+
+    it.each([false, true])('does not bypass a pending bulk check after an offline interval (left page: %s)', async (shouldLeavePage) => {
+        // Given an online visit has started the bulk check but has not received an answer
+        await setPolicies(createOwnerPolicy('1'), createOwnerPolicy('2'));
+        const {unmount} = renderOwnerChangePage();
+        await waitForBatchedUpdatesWithAct();
+        const checkID = mockCheckBulkTransferPolicyBillingOwner.mock.calls.at(-1)?.[1];
+        expect(mockCheckBulkTransferPolicyBillingOwner).toHaveBeenCalledTimes(1);
+
+        // When connectivity drops before the server can answer
+        setOffline(true);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then going offline must not fabricate an empty answer or queue a transfer
+        expect(await Onyx.get(ONYXKEYS.BILLING_TAKEOVER_POLICIES)).toEqual({checkID, isLoading: true});
+        expect(requestWorkspaceOwnerChange).not.toHaveBeenCalled();
+        if (shouldLeavePage) {
+            jest.spyOn(Navigation, 'goBack').mockImplementation(() => {});
+            fireEvent.press(screen.getByLabelText('Back'));
+            unmount();
+        }
+
+        // When the connection returns and the original check answers with both workspaces
+        setOffline(false);
+        await waitForBatchedUpdatesWithAct();
+        expect(requestWorkspaceOwnerChange).not.toHaveBeenCalled();
+        await answerCheck(['1', '2']);
+
+        // Then a mounted visit still requires an explicit choice, and a closed visit does nothing
+        expect(requestWorkspaceOwnerChange).not.toHaveBeenCalled();
+        expect(queueBulkTransferPolicyBillingOwner).not.toHaveBeenCalled();
+        expect(Navigation.navigate).not.toHaveBeenCalled();
+        expect(mockCheckBulkTransferPolicyBillingOwner).toHaveBeenCalledTimes(1);
+        if (!shouldLeavePage) {
+            expect(screen.getByText('Yes, all 2')).toBeOnTheScreen();
+            expect(screen.getByText('No, just this one')).toBeOnTheScreen();
+        }
     });
 
     it('asks about all of the owner workspaces once the user saves a billing card', async () => {

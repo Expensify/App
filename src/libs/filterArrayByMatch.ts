@@ -2,8 +2,6 @@
  * This file is a slim version of match-sorter library (https://github.com/kentcdodds/match-sorter) adjusted to the needs.
    Use `threshold` option with one of the rankings defined below to control the strictness of the match.
 */
-import type {ValueOf} from 'type-fest';
-
 import StringUtils from './StringUtils';
 
 const MATCH_RANK = {
@@ -16,15 +14,13 @@ const MATCH_RANK = {
     NO_MATCH: 0,
 } as const;
 
-type Ranking = ValueOf<typeof MATCH_RANK>;
-
 /**
  * Gives a rankings score based on how well the two strings match.
  * @param testString - the string to test against
  * @param stringToRank - the string to rank
  * @returns the ranking for how well stringToRank matches testString
  */
-function getMatchRanking(testStringParam: string, stringToRankParam: string, keepDiacritics = false): Ranking {
+function getMatchRanking(testStringParam: string, stringToRankParam: string, keepDiacritics = false): number {
     const testString = keepDiacritics ? StringUtils.removeZeroWidthCharacters(testStringParam) : StringUtils.normalizeForMatch(testStringParam);
     const stringToRank = keepDiacritics ? StringUtils.removeZeroWidthCharacters(stringToRankParam) : StringUtils.normalizeForMatch(stringToRankParam);
     // too long
@@ -81,7 +77,7 @@ function getMatchRanking(testStringParam: string, stringToRankParam: string, kee
     const inOrderPercentage = matchingInOrderCharCount / stringToRank.length;
     const ranking = MATCH_RANK.MATCHES + inOrderPercentage * spreadPercentage;
 
-    return ranking as Ranking;
+    return ranking;
 }
 
 /**
@@ -95,7 +91,7 @@ function filterArrayByMatch<T = string>(items: readonly T[], searchValue: string
     const filteredItems = [];
     for (const item of items) {
         const valuesToRank = extractRankableValuesFromItem(item);
-        let itemRank: Ranking = MATCH_RANK.NO_MATCH;
+        let itemRank: number = MATCH_RANK.NO_MATCH;
         for (const value of valuesToRank) {
             const rank = getMatchRanking(value, searchValue);
             if (rank > itemRank) {

@@ -101,6 +101,7 @@ function SearchAutocompleteInput({
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const {isBetaEnabled} = usePermissions();
     const isTravelApprovalBetaEnabled = isBetaEnabled(CONST.BETAS.TRAVEL_APPROVAL);
+    const isBillPayBetaEnabled = isBetaEnabled(CONST.BETAS.NEW_DOT_BILL_PAY);
     const inputRef = useRef<BaseTextInputRef>(null);
     const inputEventTimeStampRef = useRef<number | undefined>(undefined);
     const autoFocusAfterNav = useFocusAfterNav(inputRef, shouldDelayFocus);
@@ -145,7 +146,14 @@ function SearchAutocompleteInput({
     const parser = (input: string) => {
         'worklet';
 
-        return parseForLiveMarkdown(input, currentUserDisplayName, substitutionMap, {userLogins, currencies, categories, tags, exportedTo}, isTravelApprovalBetaEnabled);
+        return parseForLiveMarkdown(
+            input,
+            currentUserDisplayName,
+            substitutionMap,
+            {userLogins, currencies, categories, tags, exportedTo},
+            isTravelApprovalBetaEnabled,
+            isBillPayBetaEnabled,
+        );
     };
 
     const clearInput = () => {

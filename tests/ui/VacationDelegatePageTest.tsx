@@ -48,12 +48,25 @@ jest.mock('@components/BaseVacationDelegateSelectionComponent', () => {
     const ReactMock = jest.requireActual<typeof React>('react');
     const {Pressable, Text} = jest.requireActual<{Pressable: typeof ReactNativePressable; Text: typeof ReactNativeText}>('react-native');
 
-    return ({onSelectRow, vacationDelegate}: {onSelectRow: (option: {login: string}) => void; vacationDelegate?: {delegate?: string}}) =>
+    return ({
+        onSelectRow,
+        onBackButtonPress,
+        vacationDelegate,
+        vacationerLogin,
+    }: {
+        onSelectRow: (option: {login?: string}) => void;
+        onBackButtonPress: () => void;
+        vacationDelegate?: {delegate?: string};
+        vacationerLogin?: string;
+    }) =>
         ReactMock.createElement(
             ReactMock.Fragment,
             null,
             ReactMock.createElement(Pressable, {testID: 'select-delegate-a', onPress: () => onSelectRow({login: 'delegateA@example.com'})}, ReactMock.createElement(Text, null, 'select-a')),
+            ReactMock.createElement(Pressable, {testID: 'select-without-login', onPress: () => onSelectRow({})}, ReactMock.createElement(Text, null, 'select-without-login')),
+            ReactMock.createElement(Pressable, {testID: 'back-button', onPress: onBackButtonPress}, ReactMock.createElement(Text, null, 'back')),
             ReactMock.createElement(Text, {testID: 'preselected-delegate'}, vacationDelegate?.delegate ?? 'none'),
+            ReactMock.createElement(Text, {testID: 'vacationer-login'}, vacationerLogin ?? 'none'),
         );
 });
 
@@ -190,5 +203,44 @@ describe('VacationDelegatePage', () => {
 
         // Then that delegate is preselected, so only expired delegates are hidden
         expect(screen.getByTestId('preselected-delegate')).toHaveTextContent(DELEGATE_A_EMAIL);
+    });
+
+    it('picks a delegate on behalf of the signed-in user', async () => {
+        // Given a signed-in user
+        // When the picker opens
+        renderPage();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the signed-in user is the vacationer, so the picker decides from their login whether to offer Expensify team accounts
+        expect(screen.getByTestId('vacationer-login')).toHaveTextContent(CREATOR_EMAIL);
+    });
+
+    it('ignores a pick without a login', async () => {
+        // Given an open picker
+        renderPage();
+        await waitForBatchedUpdatesWithAct();
+
+        // When a row that can't be resolved to a login is picked
+        fireEvent.press(screen.getByTestId('select-without-login'));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then nothing is stored and the picker stays open, since there is no login to save as the delegate
+        const draft = await getOnyxValue(ONYXKEYS.FORMS.VACATION_DELEGATE_FORM_DRAFT);
+        expect(draft?.delegate).toBeUndefined();
+        expect(Navigation.navigate).not.toHaveBeenCalled();
+        expect(Navigation.goBack).not.toHaveBeenCalled();
+    });
+
+    it('goes back when the back button is pressed', async () => {
+        // Given an open picker with no member picked
+        renderPage();
+        await waitForBatchedUpdatesWithAct();
+
+        // When the user leaves with the back button
+        fireEvent.press(screen.getByTestId('back-button'));
+
+        // Then the picker closes without opening the form, returning the user to the page they opened it from
+        expect(Navigation.navigate).not.toHaveBeenCalled();
+        expect(Navigation.goBack).toHaveBeenCalledWith();
     });
 });

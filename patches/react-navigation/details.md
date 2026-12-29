@@ -34,6 +34,14 @@
 - PR Introducing Patch: N/A
 - Note: Drop this patch once call sites handle the missing state explicitly (a guarded `getRootState()` helper in `src/libs/Navigation` would cover most of them). Until then, calling `getRootState()` before the container mounts logs react-navigation's `NOT_INITIALIZED_ERROR` and returns `undefined` at runtime while the type claims otherwise, same as before the upgrade.
 
+### [@react-navigation+core+7.22.1+004+static-segment-route-matching.patch](@react-navigation+core+7.22.1+004+static-segment-route-matching.patch)
+
+- Reason: `getStateFromPath` runs the regex of every route that shares the URL's first segment, and 446 of the 634 routes in `ROUTES.ts` start with `workspaces/`, so the first workspace page of a session compiles hundreds of regexes on web. This patch skips a route when any of its static segments doesn't match the URL.
+- Upstream PR/issue: https://github.com/react-navigation/react-navigation/pull/13348, https://github.com/react-navigation/react-navigation/issues/13347, merged as https://github.com/react-navigation/react-navigation/commit/4e372183cb277ffba2b077c6970c5aaf77254f86 and released in core 7.25.1
+- E/App issue: https://github.com/Expensify/App/issues/107027
+- PR Introducing Patch: https://github.com/Expensify/App/pull/107026
+- Note: This is the upstream commit applied to 7.22.1. Drop this patch when core is upgraded to 7.25.1 or later.
+
 ### [@react-navigation+native+7.4.1+001+initial.patch](@react-navigation+native+7.4.1+001+initial.patch)
 
 - Reason: Allows us to use some more advanced navigation actions without messing up the browser history
@@ -66,6 +74,14 @@
 - PR Updating Patch: [#33280](https://github.com/Expensify/App/pull/33280) [#37421](https://github.com/Expensify/App/pull/37421) [#49539](https://github.com/Expensify/App/pull/49539) [#64155](https://github.com/Expensify/App/pull/64155) [#65119](https://github.com/Expensify/App/issues/65119) [#101715](https://github.com/Expensify/App/issues/101715)
 - Note: Not fully covered by the public `detachPreviousScreen` option (this also forces `activityState`). v8 replaces `detachInactiveScreens`/`detachPreviousScreen`/`freezeOnBlur` with a single `inactiveBehavior` option — re-evaluate this patch then.
 - Note: Re-ported onto 7.11.2. `STATE_TRANSITIONING_OR_BELOW_TOP` is now a module-level constant upstream, so the patch no longer declares it. 7.11.2 (https://github.com/react-navigation/react-navigation/pull/13255) removed the `overflow: active ? undefined : 'hidden'` line from `CardA11yWrapper`, so the `zIndex` hunk was re-anchored on the line above it. The added lines are unchanged. With that `overflow: hidden` gone from `CardA11yWrapper`, the Safari case the `zIndex` part was added for may no longer happen. That has not been verified, so the `zIndex` part stays.
+
+### [@react-navigation+stack+7.11.2+005+rnw-022-no-interaction-manager.patch](@react-navigation+stack+7.11.2+005+rnw-022-no-interaction-manager.patch)
+
+- Reason: react-native-web 0.22.0 removed `InteractionManager`, so the web build fails with an `ESModulesLinkingError` on the web-only `views/InteractionManager.js`, which reads it from `react-native`. The patch exports `undefined` there instead. `Card` only calls it with optional chaining, so on web it skips the interaction handle. The native `InteractionManager.native.js` is not touched. **This patch can be removed on the upgrade to React Navigation v8**, which no longer uses `InteractionManager`.
+- Upstream PR/issue: not reported, because the v8 branch no longer uses `InteractionManager` and the fix only matters until the App moves to v8. Still present on the `7.x` branch as of 7.13.0.
+- E/App issue: [#110666](https://github.com/Expensify/App/issues/110666)
+- PR Introducing Patch: https://github.com/Expensify/App/pull/110944
+- PR Updating Patch: N/A
 
 ### [@react-navigation+bottom-tabs+7.19.2+002+active-indicator-color-precedence.patch](@react-navigation+bottom-tabs+7.19.2+002+active-indicator-color-precedence.patch)
 
@@ -125,6 +141,22 @@
 - Upstream PR/issue: not reported, because it builds on patch 003, which has no upstream counterpart.
 - E/App issue: [#105631](https://github.com/Expensify/App/issues/105631)
 - PR Introducing Patch: [#107108](https://github.com/Expensify/App/pull/107108)
+- PR Updating Patch: N/A
+
+### [@react-navigation+bottom-tabs+7.19.2+009+selected-item-over-current-tab.patch](@react-navigation+bottom-tabs+7.19.2+009+selected-item-over-current-tab.patch)
+
+- Reason: Adds a `tabBarSelectedItemRouteName` option to the native bottom tabs: the name of the visible tab whose item the bar shows as selected in place of the focused tab's, while the content of the focused tab stays on screen. The flat nav bar sets it to More while the More menu is open, so the iOS selection lens and the Android active indicator sit on More over the screen the user opened the menu from, and go back when the menu closes. The bar reads the option from the focused tab. It needs no new native code and reuses the two mechanisms of patch 008.
+  - A focused hidden route that names a host is treated as if it named that tab as its host, so the bar highlights the item the way it does when the route moves to that host. The route stays in the tab it is drawn in, as the named tab is only the item shown and not a host the route moved to.
+  - Any other focused route, which is a visible tab or a hidden route without a host drawn in the first tab, keeps its tab. On Android that tab trades places with the named tab and draws its item (`tabBarItemOrder`, react-native-screens patch 012). On iOS the named tab is selected and shows the native view of that tab (`hostedContentSourceScreenKey`, react-native-screens patch 014), so UIKit moves the selection as on any tab switch while the same content stays under it. For that, in a bar with hosted routes on iOS the whole content of every tab, its own screen and the hidden routes drawn in it, is now inside the one view with the `RNSTabsHostedContent` native ID, where patch 008 put only the hidden routes with a host. The bar shows its selection while the option is set even over a hidden route without a host, which otherwise hides it (patch 005).
+  - A tab shown under the item of a tab with its own selection disabled leaves a repeated selection of that item to its `tabPress` listener, as patch 006 does for a host.
+  - On Android the named tab draws the item of the tab left shown under it, and its own content is not the screen the user is on. Native selecting it at a tap on that item showed that content, an empty screen for More, until JS closed the menu and put the tabs back. The tap is prevented, so it only reaches the `tabPress` listener of the item and the tab under the menu stays selected.
+  - On iOS the view of the tab shown under the item sits over the own content of the named tab, which another tab can still show at a tap, such as Expenses showing a Search drawn in More. The hidden routes of the named tab stay laid out under that view, so such a tap shows them at once. Only a tab showing the hosted routes of another tab stops laying out its own.
+  - A pending item press of patch 008 goes before the option. Its `tabPress` is sent in a later task, so the render in between still has the option set by the menu the press is about to close. On Android the trade for the option would take the tab the hidden route of the press is drawn in, so that tab could not take the pressed item: it was selected under the item of the focused tab, with the hidden route not laid out. While a press is pending the option is ignored, so the bar shows the pressed item over the hidden route as it does without the menu.
+  - A `tabBarItemSelectedOverCurrentTabOnPress` option lets native select such an item itself at the user's tap. The flat nav bar sets it on More for a signed-in user. A prevented tap makes the iOS bar move its selection to the item and back, and then `tabBarSelectedItemRouteName` moves it there again. react-native-screens patch 013 keeps the tap away from the bar with a view over the item, but the floating bar of iPadOS 18 and later has no item views to cover. With the option, on iOS a tab with `tabBarSelectionEnabled: false` is not prevented: ahead of the tap it names the tab the focused route is drawn in as the view it shows (`hostedContentSourceScreenKey`), so native selects it over the same content, and the user's selection sends `tabPress` without navigating to the tab. The listener then sets `tabBarSelectedItemRouteName`, and JS asks for the selection native already has, over the same view. After a press whose listener does not set it, JS asks for the tab of the focused route again. Native puts the lent view over the tab's own content, so the hidden routes of that tab stay laid out for another tab that shows them. On Android, where the tabs trade places, and during a pending item press the tap stays prevented as before.
+  - Without the options nothing changes, and a bar without hosted routes keeps the view hierarchy it had.
+- Upstream PR/issue: not reported, because it builds on patch 003, which has no upstream counterpart.
+- E/App issue: [#105632](https://github.com/Expensify/App/issues/105632), [#107339](https://github.com/Expensify/App/issues/107339), [#110029](https://github.com/Expensify/App/issues/110029)
+- PR Introducing Patch: [#107991](https://github.com/Expensify/App/pull/107991)
 - PR Updating Patch: N/A
 
 ### Removed patches

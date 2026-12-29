@@ -276,13 +276,18 @@ type TodosReportsAndTransactions = ReturnType<typeof createTodosReportsAndTransa
 let lastTodosParams: CreateTodosReportsAndTransactionsParams | undefined;
 let lastTodos: TodosReportsAndTransactions | undefined;
 
+/** Whether every param is the same reference, which is what makes a classification result reusable. */
+function areTodosParamsEqual(params: CreateTodosReportsAndTransactionsParams, otherParams: CreateTodosReportsAndTransactionsParams): boolean {
+    const otherValues: Record<string, unknown> = otherParams;
+    const paramEntries = Object.entries(params);
+    return paramEntries.length === Object.keys(otherValues).length && paramEntries.every(([key, value]) => otherValues[key] === value);
+}
+
 /**
  * Returns the last result of `getTodosReportsAndTransactions` if every param is the same reference, without computing anything.
  */
 function peekTodosReportsAndTransactions(params: CreateTodosReportsAndTransactionsParams): TodosReportsAndTransactions | undefined {
-    const previousParams: Record<string, unknown> | undefined = lastTodosParams;
-    const paramEntries = Object.entries(params);
-    if (lastTodos && previousParams && paramEntries.length === Object.keys(previousParams).length && paramEntries.every(([key, value]) => previousParams[key] === value)) {
+    if (lastTodos && lastTodosParams && areTodosParamsEqual(params, lastTodosParams)) {
         return lastTodos;
     }
     return undefined;
@@ -368,6 +373,7 @@ export {
     getTodosReportsAndTransactions,
     isEmptySubmitReport,
     peekTodosReportsAndTransactions,
+    areTodosParamsEqual,
     sortTodoReportsBySearchOrder,
 };
 export type {CreateTodosReportsAndTransactionsParams};

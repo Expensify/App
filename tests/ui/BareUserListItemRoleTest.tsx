@@ -1,6 +1,7 @@
-import {render, screen} from '@testing-library/react-native';
+import {fireEvent, render, screen} from '@testing-library/react-native';
 
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
+import PressableWithoutFeedback from '@components/Pressable/PressableWithoutFeedback';
 import BareUserListItem from '@components/SelectionList/ListItem/BareUserListItem';
 import type {ListItem} from '@components/SelectionList/ListItem/types';
 import {ListItemOptionRoleContext} from '@components/SelectionList/ListItemContext';
@@ -48,5 +49,40 @@ describe('BareUserListItem role', () => {
 
         // Then it keeps the option role those lists rely on
         expect(screen.getByRole(CONST.ROLE.OPTION)).toBeOnTheScreen();
+    });
+
+    it('exposes the user and group action as separate buttons without labeling the outer row', () => {
+        // Given a New Chat result with a separate action to add the user to a group
+        const result = {...item, alternateText: 'audit@example.com', isSelected: false};
+        const selectUser = jest.fn();
+        const addToGroup = jest.fn();
+        render(
+            <OnyxListItemProvider>
+                <BareUserListItem
+                    item={{
+                        ...result,
+                        actionElement: (
+                            <PressableWithoutFeedback
+                                accessibilityLabel="Add Audit Tester to group"
+                                role={CONST.ROLE.BUTTON}
+                                onPress={addToGroup}
+                                sentryLabel={CONST.SENTRY_LABEL.NEW_CHAT.ADD_TO_GROUP_BUTTON}
+                            />
+                        ),
+                    }}
+                    showTooltip={false}
+                    onSelectRow={selectUser}
+                />
+            </OnyxListItemProvider>,
+        );
+
+        // When the user activates the result by its inner label
+        fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'common.select, Audit Tester, audit@example.com'}));
+
+        // Then it selects the row without pressing the separate group action or duplicating the row label
+        expect(selectUser).toHaveBeenCalledTimes(1);
+        expect(addToGroup).not.toHaveBeenCalled();
+        expect(screen.getByTestId(`${CONST.BASE_LIST_ITEM_TEST_ID}${item.keyForList}`)).not.toHaveProp('accessibilityLabel');
+        expect(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Add Audit Tester to group'})).toBeOnTheScreen();
     });
 });

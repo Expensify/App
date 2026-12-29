@@ -679,6 +679,13 @@ describe('no-unsafe-onyx-read allowed paths', () => {
                 code: `${ONYX_IMPORT} function useFoo() { const submit = async () => Onyx.get(ONYXKEYS.SESSION); return submit; }`,
                 filename: inRepo('src/hooks/useFoo.ts'),
             },
+            {
+                // Given a migration under src/libs/migrations
+                // When the rule checks the path
+                // Then migrations run once after Onyx.init() before anything subscribes, so the read is allowed
+                code: `${ONYX_IMPORT} export default async function Migrate() { return Onyx.get(ONYXKEYS.SESSION); }`,
+                filename: inRepo('src/libs/migrations/Migrate.ts'),
+            },
             {code: `${ONYX_IMPORT} export async function submit() { return Onyx.get(ONYXKEYS.SESSION); }`, filename: inRepo('tests/unit/FooTest.ts')},
             {code: `${ONYX_IMPORT} export async function submit() { return Onyx.get(ONYXKEYS.SESSION); }`, filename: 'file.ts'},
         ],

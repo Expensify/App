@@ -119,8 +119,9 @@ function WorkspaceCompanyCardsPage({route}: WorkspaceCompanyCardsPageProps) {
     });
 
     useEffect(() => {
+        // Removing the last cached feed must start the request that releases the table's initial-loading guard.
         loadPolicyCompanyCardsPageEvent();
-    }, []);
+    }, [hasFeedsLoaded]);
 
     const loadPolicyCompanyCardsFeed = () => {
         if (isLoading || !bankName || isFeedPending || isOffline) {

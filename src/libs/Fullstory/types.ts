@@ -113,6 +113,9 @@ type FullstoryEventPropertiesMap = {
         attachment_types?: string;
         upload_method?: string;
     };
+    Merge_reports_suggestion: {
+        outcome: ValueOf<typeof CONST.FULLSTORY.MERGE_REPORTS_SUGGESTION_OUTCOME>;
+    };
     Chatbot_response_received: {
         error_type?: string;
     };

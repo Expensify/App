@@ -6,16 +6,20 @@ import {openClassicSignOutAfter} from '@libs/ClassicSignIn';
 import DateUtils from '@libs/DateUtils';
 import {getLatestErrorField} from '@libs/ErrorUtils';
 import Log from '@libs/Log';
+import Navigation from '@libs/Navigation/Navigation';
 import * as SequentialQueue from '@libs/Network/SequentialQueue';
 import Pusher from '@libs/Pusher';
 import type {EventData} from '@libs/Pusher/types';
 import PusherUtils from '@libs/PusherUtils';
 import * as RequestModule from '@libs/Request';
+import playSound, {SOUNDS} from '@libs/Sound';
+import Visibility from '@libs/Visibility';
 
 import CONFIG from '@src/CONFIG';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {NewLogin} from '@src/types/onyx';
+import type {OnyxServerUpdate} from '@src/types/onyx/OnyxUpdatesFromServer';
 
 import {CONST as COMMON_CONST} from 'expensify-common';
 import Onyx from 'react-native-onyx';
@@ -34,6 +38,11 @@ import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 jest.mock('@libs/API');
 jest.mock('../../src/libs/actions/SignInRedirect');
 jest.mock('@libs/ClassicSignIn');
+jest.mock('@libs/Sound', () => ({
+    __esModule: true,
+    default: jest.fn(),
+    SOUNDS: {SUCCESS: 'success', ATTENTION: 'attention', RECEIVE: 'receive'},
+}));
 
 const mockAPI = jest.mocked(API);
 
@@ -612,67 +621,97 @@ describe('actions/User', () => {
     });
 
     describe('requestValidateCodeAction', () => {
-        it('should set lastValidateCodeRequestedAt optimistically and clear it on failure', () => {
-            // When requestValidateCodeAction is called
-            UserActions.requestValidateCodeAction();
+        it.each([null, COMMON_CONST.VALIDATE_CODE_REASONS.ADD_CONTACT_METHOD])('stores the request time and reason together and clears both on failure (%s)', (reasonCode) => {
+            // Given a security code request for a contact the caller provides.
+            const email = 'user@example.com';
 
-            return waitForBatchedUpdates().then(() => {
-                // Then API.write targets RESEND_VALIDATE_CODE, stamping a numeric request time optimistically
-                // (so the gate can de-duplicate reloads within the resend window) and reverting it to null on
-                // failure (so a failed request never suppresses the next send).
-                const onyxData = mockAPI.write.mock.calls.at(0)?.[2];
-                const optimisticUpdate = onyxData?.optimisticData?.find((update) => update.key === ONYXKEYS.VALIDATE_ACTION_CODE);
-                const failureUpdate = onyxData?.failureData?.find((update) => update.key === ONYXKEYS.VALIDATE_ACTION_CODE);
+            // When the caller requests a code.
+            UserActions.requestValidateCodeAction({email, reasonCode});
 
-                // expect.any(...) is typed as `any`; hold it in an `unknown` so the matcher can be used without an unsafe assignment.
-                const anyNumber: unknown = expect.any(Number);
+            // Then the resend cooldown tracks this request and a failure lets the user try again.
+            const [command, , onyxData] = mockAPI.write.mock.calls.at(0) ?? [];
+            const optimisticUpdate = onyxData?.optimisticData?.find((update) => update.key === ONYXKEYS.VALIDATE_ACTION_CODE);
+            const failureUpdate = onyxData?.failureData?.find((update) => update.key === ONYXKEYS.VALIDATE_ACTION_CODE);
+            const anyNumber: unknown = expect.any(Number);
 
-                expect(mockAPI.write.mock.calls.at(0)?.[0]).toBe(WRITE_COMMANDS.RESEND_VALIDATE_CODE);
-                expect(optimisticUpdate?.value).toEqual(expect.objectContaining({lastValidateCodeRequestedAt: anyNumber, lastValidateCodeReason: null}));
-                expect(failureUpdate?.value).toEqual(expect.objectContaining({lastValidateCodeRequestedAt: null, lastValidateCodeReason: null}));
-            });
+            expect(command).toBe(WRITE_COMMANDS.RESEND_VALIDATE_CODE);
+            expect(optimisticUpdate?.value).toEqual(expect.objectContaining({lastValidateCodeRequestedAt: anyNumber, lastValidateCodeReason: reasonCode}));
+            expect(failureUpdate?.value).toEqual(expect.objectContaining({lastValidateCodeRequestedAt: null, lastValidateCodeReason: null}));
         });
 
-        it('should store the reason atomically with the timestamp when a reasonCode is provided', () => {
-            UserActions.requestValidateCodeAction({reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.ADD_CONTACT_METHOD});
+        it.each([
+            {email: 'work@example.com', expectedEmail: 'work@example.com'},
+            {email: '', expectedEmail: undefined},
+        ])('handles the destination when the request has no reason ($email)', ({email, expectedEmail}) => {
+            // Given the caller has a contact or needs to fall back to the session login.
 
-            return waitForBatchedUpdates().then(() => {
-                const onyxData = mockAPI.write.mock.calls.at(0)?.[2];
-                const optimisticUpdate = onyxData?.optimisticData?.find((update) => update.key === ONYXKEYS.VALIDATE_ACTION_CODE);
-                const anyNumber: unknown = expect.any(Number);
+            // When the caller requests a code without a reason.
+            UserActions.requestValidateCodeAction({email, reasonCode: null});
 
-                expect(optimisticUpdate?.value).toEqual(
-                    expect.objectContaining({
-                        lastValidateCodeRequestedAt: anyNumber,
-                        lastValidateCodeReason: COMMON_CONST.VALIDATE_CODE_REASONS.ADD_CONTACT_METHOD,
-                    }),
-                );
-            });
+            // Then the request uses the supplied contact or lets the network use the session login.
+            expect(mockAPI.write.mock.calls.at(0)?.[0]).toBe(WRITE_COMMANDS.RESEND_VALIDATE_CODE);
+            expect(mockAPI.write.mock.calls.at(0)?.[1]).toStrictEqual({email: expectedEmail, reasonCode: null});
         });
 
-        it('should forward no reason to the backend when called without params (e.g. physical-card shipping)', () => {
-            // When requestValidateCodeAction is called with no params
-            UserActions.requestValidateCodeAction();
+        it('uses the supplied destination even when the stored logins differ', async () => {
+            // Given the caller supplies a contact that differs from the stored logins.
+            const email = 'user@example.com';
+            const reasonCode = COMMON_CONST.VALIDATE_CODE_REASONS.UPDATE_PERSONAL_DETAILS;
+            await Onyx.merge(ONYXKEYS.SESSION, {email: 'login@example.com'});
+            await Onyx.merge(ONYXKEYS.ACCOUNT, {primaryLogin: 'work@example.com'});
+            await waitForBatchedUpdates();
 
-            return waitForBatchedUpdates().then(() => {
-                // Then RESEND_VALIDATE_CODE is sent with a null payload, so the backend uses the generic email copy
-                expect(mockAPI.write.mock.calls.at(0)?.[0]).toBe(WRITE_COMMANDS.RESEND_VALIDATE_CODE);
-                expect(mockAPI.write.mock.calls.at(0)?.[1]).toBeNull();
-            });
+            // When the caller requests a code.
+            UserActions.requestValidateCodeAction({email, reasonCode});
+
+            // Then the request uses the supplied contact and keeps the reason for the code.
+            const [command, parameters] = mockAPI.write.mock.calls.at(0) ?? [];
+            expect(command).toBe(WRITE_COMMANDS.RESEND_VALIDATE_CODE);
+            expect(parameters).toEqual({email, reasonCode});
         });
 
-        it('should forward the reveal reason and card ID to the backend so the card-reveal email is sent', () => {
-            // Given a virtual card being revealed via the missing-personal-details flow
-            const reasonCardID = 885522;
+        it('keeps the card reason and ID when the network supplies the session login', () => {
+            // Given the caller supplies a card and leaves the destination blank.
+            const params = {reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.REVEAL_CARD_DETAILS, reasonCardID: 885522} as const;
 
-            // When requestValidateCodeAction is called with the reveal reason
-            UserActions.requestValidateCodeAction({reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.REVEAL_CARD_DETAILS, reasonCardID});
+            // When the user requests a code to reveal the card.
+            UserActions.requestValidateCodeAction({...params, email: ''});
 
-            return waitForBatchedUpdates().then(() => {
-                // Then RESEND_VALIDATE_CODE carries the reason/card ID the backend keys the templated email off
-                expect(mockAPI.write.mock.calls.at(0)?.[0]).toBe(WRITE_COMMANDS.RESEND_VALIDATE_CODE);
-                expect(mockAPI.write.mock.calls.at(0)?.[1]).toEqual({reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.REVEAL_CARD_DETAILS, reasonCardID});
-            });
+            // Then the request keeps the card fields and leaves the destination for the network to supply.
+            const [command, parameters] = mockAPI.write.mock.calls.at(0) ?? [];
+            expect(command).toBe(WRITE_COMMANDS.RESEND_VALIDATE_CODE);
+            expect(parameters).toStrictEqual({...params, email: undefined});
+        });
+
+        it.each([
+            {
+                flow: 'card details',
+                email: 'work@example.com',
+                expectedEmail: 'work@example.com',
+                params: {reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.REVEAL_CARD_DETAILS, reasonCardID: 885522},
+            },
+            {
+                flow: 'Copilot',
+                email: '+12025550123',
+                expectedEmail: `+12025550123${CONST.SMS.DOMAIN}`,
+                params: {reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.ADD_DELEGATE, reasonTargetEmail: 'copilot@example.com'},
+            },
+            {
+                flow: 'multifactor authentication',
+                email: 'work@example.com',
+                expectedEmail: 'work@example.com',
+                params: {reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.REGISTER_AUTHENTICATION_KEY},
+            },
+        ] as const)('normalizes the destination and keeps the reason fields for $flow', ({email, expectedEmail, params}) => {
+            // Given the caller supplies an email address or a phone number for the code.
+
+            // When the user requests a code for the protected action.
+            UserActions.requestValidateCodeAction({...params, email});
+
+            // Then the request uses a full login and keeps the fields for that action.
+            const [command, parameters] = mockAPI.write.mock.calls.at(0) ?? [];
+            expect(command).toBe(WRITE_COMMANDS.RESEND_VALIDATE_CODE);
+            expect(parameters).toEqual({...params, email: expectedEmail});
         });
     });
 
@@ -1762,6 +1801,57 @@ describe('actions/User', () => {
 
             // Then no updateIDFrom is passed, so reconnectApp still does a full reconnect to recover
             expect(reconnectAppMock).toHaveBeenCalledWith(undefined);
+        });
+    });
+
+    describe('subscribeToUserEvents notification sound', () => {
+        const REPORT_ID = '1001';
+        const ACCOUNT_ID = 1;
+        const TASK_ACTION_ID = '1';
+        const DELETED_ACTION_ID = '2';
+
+        beforeEach(async () => {
+            jest.spyOn(ActiveClientManager, 'isClientTheLeader').mockReturnValue(false);
+            jest.spyOn(Navigation, 'getTopmostReportId').mockReturnValue(REPORT_ID);
+            jest.spyOn(Visibility, 'isVisible').mockReturnValue(true);
+            jest.spyOn(Visibility, 'hasFocus').mockReturnValue(true);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {
+                reportID: REPORT_ID,
+                participants: {[ACCOUNT_ID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS}},
+            });
+            await waitForBatchedUpdates();
+            UserActions.subscribeToUserEvents(ACCOUNT_ID, 'test@example.com', () => undefined, formatPhoneNumber, undefined);
+            await waitForBatchedUpdates();
+        });
+
+        afterEach(() => {
+            jest.restoreAllMocks();
+        });
+
+        it.each([
+            {name: 'plays no sound for a push that holds only a deleted action', reportActions: {[DELETED_ACTION_ID]: null}, expectedSoundCalls: []},
+            {
+                name: 'still plays the task sound when a completed task comes before a deleted action',
+                reportActions: {[TASK_ACTION_ID]: {reportActionID: TASK_ACTION_ID, actionName: CONST.REPORT.ACTIONS.TYPE.TASK_COMPLETED}, [DELETED_ACTION_ID]: null},
+                expectedSoundCalls: [[SOUNDS.SUCCESS]],
+            },
+        ])('$name, and logs no parse error', async ({reportActions, expectedSoundCalls}) => {
+            // Given the user is looking at an unmuted report while the app is visible and focused, so a push to it can play a sound
+            const logSpy = jest.spyOn(Log, 'client');
+            const updates: Array<OnyxServerUpdate<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS>> = [
+                {onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, value: reportActions},
+            ];
+
+            // When a push for that report deletes an action (a null value), and the debounced sound check runs
+            await PusherUtils.triggerMultiEventHandler(Pusher.TYPE.MULTIPLE_EVENT_TYPE.ONYX_API_UPDATE, updates);
+            await new Promise((resolve) => {
+                setTimeout(resolve, CONST.TIMING.PLAY_SOUND_MESSAGE_DEBOUNCE_TIME + 100);
+            });
+            await waitForBatchedUpdates();
+
+            // Then the deleted action ends the check quietly: the sound depends only on the actions before it, and no parse error is logged
+            expect(jest.mocked(playSound).mock.calls).toEqual(expectedSoundCalls);
+            expect(logSpy).not.toHaveBeenCalledWith(expect.stringContaining('play a sound'));
         });
     });
 });

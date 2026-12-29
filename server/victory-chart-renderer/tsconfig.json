@@ -2,7 +2,12 @@
     "extends": "../../tsconfig.base.json",
     "compilerOptions": {
         "tsBuildInfoFile": "./tsconfig.ts7.tsbuildinfo",
-        "types": ["react-native", "react-native-web", "node"]
+        "types": ["react-native", "react-native-web", "node"],
+        // Bun resolves the bare file, so this program does too. It only falls back to `.web` for the web-only App
+        // files that types reach (they have no bare file): it never picks `.web` over an existing bare file.
+        "moduleSuffixes": ["", ".web"]
     },
-    "include": ["src", "tests", "scripts", "../../src/types"]
+    "include": ["src", "tests", "scripts", "../../src/types"],
+    // The renderer runs on a server with web types, so it must not load the native globals.
+    "exclude": ["node_modules", "../../src/types/native"]
 }
