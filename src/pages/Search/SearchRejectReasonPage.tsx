@@ -10,6 +10,7 @@ import useDelegateAccountID from '@hooks/useDelegateAccountID';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
+import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
 
 import {clearErrorFields, clearErrors} from '@libs/actions/FormActions';
 import {queueBulkExpenseAction, rejectExpenseReportsOnSearch, rejectMoneyRequestsOnSearch} from '@libs/actions/Search';
@@ -47,6 +48,7 @@ function SearchRejectReasonPage({route}: SearchRejectReasonPageProps) {
     const allReportsTransactionsAndViolations = useAllReportsTransactionsAndViolations();
     const {translate} = useLocalize();
     const {getCurrencyDecimals} = useCurrencyListActions();
+    const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
 
     const {isBetaEnabled} = usePermissions();
     const {accountID: currentUserAccountID, login: currentUserLogin, displayName: currentUserDisplayName, avatar: currentUserAvatar} = useCurrentUserPersonalDetails();
@@ -114,8 +116,12 @@ function SearchRejectReasonPage({route}: SearchRejectReasonPageProps) {
             return;
         }
 
-        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces a module-level Onyx.connect used only by handlers, never read a snapshot
-        const [allReportNameValuePairs, rules] = await Onyx.multiGet([ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS, ONYXKEYS.COLLECTION.RULE]);
+        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- Reject has always read the selected expenses and their reports from live Onyx, not the Search snapshot.
+        const [allReportNameValuePairs, rules, allTransactions] = await Onyx.multiGet([
+            ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS,
+            ONYXKEYS.COLLECTION.RULE,
+            ONYXKEYS.COLLECTION.TRANSACTION,
+        ]);
         const urlToNavigateBack = rejectMoneyRequestsOnSearch({
             hash: currentSearchHash,
             selectedTransactions: selectedTransactionsForReject,
@@ -129,7 +135,9 @@ function SearchRejectReasonPage({route}: SearchRejectReasonPageProps) {
             delegateAccountID,
             getCurrencyDecimals,
             allReportsTransactionsAndViolations,
+            allTransactions,
             rules,
+            personalDetailsByLogins: getPersonalDetailsByLogin(),
         });
         if (route.name === SCREENS.SEARCH.MONEY_REQUEST_REPORT_REJECT_TRANSACTIONS) {
             clearSelectedTransactions(true);

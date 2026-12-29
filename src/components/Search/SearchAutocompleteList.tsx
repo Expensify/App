@@ -8,6 +8,7 @@ import SelectionListWithSections from '@components/SelectionList/SelectionListWi
 import type {Section, SelectionListWithSectionsHandle} from '@components/SelectionList/SelectionListWithSections/types';
 
 import useAccountIDToNameMap from '@hooks/useAccountIDToNameMap';
+import useAllVisibleReportActions from '@hooks/useAllVisibleReportActions';
 import useAutocompleteSuggestions from '@hooks/useAutocompleteSuggestions';
 import useBottomSafeSafeAreaPaddingStyle from '@hooks/useBottomSafeSafeAreaPaddingStyle';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
@@ -223,6 +224,7 @@ function SearchAutocompleteList({
     // options below. Negating it makes it a primitive.
     const isDefaultRoomsBetaEnabled = !!isBetaEnabled(CONST.BETAS.DEFAULT_ROOMS);
     const isTravelApprovalBetaEnabled = !!isBetaEnabled(CONST.BETAS.TRAVEL_APPROVAL);
+    const isBillPayBetaEnabled = !!isBetaEnabled(CONST.BETAS.NEW_DOT_BILL_PAY);
     const feedKeysWithCards = useFeedKeysWithAssignedCards();
     const reportAttributes = useReportAttributes();
     const [draftComments] = useOnyx(ONYXKEYS.COLLECTION.REPORT_DRAFT_COMMENT);
@@ -233,7 +235,7 @@ function SearchAutocompleteList({
     });
     const [policies = getEmptyObject<NonNullable<OnyxCollection<Policy>>>()] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
     const [allPolicyTags] = useOnyx(ONYXKEYS.COLLECTION.POLICY_TAGS);
-    const [visibleReportActionsData] = useOnyx(ONYXKEYS.DERIVED.VISIBLE_REPORT_ACTIONS);
+    const visibleReportActionsData = useAllVisibleReportActions();
     const {activePolicyID} = useActivePolicyContext();
     const sortedReportActionsData = useSortedReportActionsData();
     const sortedActions = sortedReportActionsData?.sortedActions;
@@ -469,6 +471,7 @@ function SearchAutocompleteList({
         draftComments,
         isDefaultRoomsBetaEnabled,
         isTravelApprovalBetaEnabled,
+        isBillPayBetaEnabled,
         countryCode,
         loginList,
         policies,

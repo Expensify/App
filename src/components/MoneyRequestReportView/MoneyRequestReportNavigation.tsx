@@ -10,7 +10,6 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import openReportInPlace from '@libs/Navigation/helpers/openReportInPlace';
 
-import {saveLastSearchParams} from '@userActions/ReportNavigation';
 import {search} from '@userActions/Search';
 
 import CONST from '@src/CONST';
@@ -20,7 +19,6 @@ import type LastSearchParams from '@src/types/onyx/ReportNavigation';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
-import {useIsFocused} from '@react-navigation/native';
 import React, {useEffect, useState} from 'react';
 import {View} from 'react-native';
 
@@ -124,7 +122,6 @@ function MoneyRequestReportNavigationStandalone({onReportsChange}: MoneyRequestR
 function MoneyRequestReportNavigationContent({reportID, shouldDisplayNarrowVersion, contextReports}: MoneyRequestReportNavigationContentProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
-    const isFocused = useIsFocused();
 
     // Lightweight subscriptions only: the current search query and its loading flag. These never mount
     // the heavy useSearchSections subscription set, so the fast context path stays cheap.
@@ -158,43 +155,9 @@ function MoneyRequestReportNavigationContent({reportID, shouldDisplayNarrowVersi
     const effectiveAllReports = liveCurrentIndex === -1 && lastValidReports ? lastValidReports : allReports;
     const currentIndex = effectiveAllReports.indexOf(reportID);
 
-    const allReportsCount = lastSearchQuery?.previousLengthOfResults ?? 0;
     const hideNextButton = !lastSearchQuery?.hasMoreResults && currentIndex === effectiveAllReports.length - 1;
     const hidePrevButton = currentIndex === 0;
     const shouldDisplayNavigationArrows = effectiveAllReports.length > 1 && currentIndex !== -1 && !!lastSearchQuery?.queryJSON;
-
-    useEffect(() => {
-        if (!isFocused || !lastSearchQuery?.queryJSON) {
-            return;
-        }
-
-        if (lastSearchQuery.allowPostSearchRecount) {
-            saveLastSearchParams({
-                ...lastSearchQuery,
-                allowPostSearchRecount: false,
-                previousLengthOfResults: effectiveAllReports.length,
-            });
-            return;
-        }
-
-        // Update count when reports are added or removed (e.g., created offline)
-        if (effectiveAllReports.length !== allReportsCount) {
-            saveLastSearchParams({
-                ...lastSearchQuery,
-                previousLengthOfResults: effectiveAllReports.length,
-            });
-            return;
-        }
-
-        if (currentIndex < allReportsCount - 1) {
-            return;
-        }
-
-        saveLastSearchParams({
-            ...lastSearchQuery,
-            previousLengthOfResults: effectiveAllReports.length,
-        });
-    }, [isFocused, currentIndex, allReportsCount, effectiveAllReports.length, lastSearchQuery?.queryJSON, lastSearchQuery]);
 
     const goToReportId = (reportId?: string) => {
         if (!reportId) {
@@ -216,7 +179,6 @@ function MoneyRequestReportNavigationContent({reportID, shouldDisplayNarrowVersi
                 search({
                     queryJSON,
                     offset: newOffset,
-                    prevReportsLength: effectiveAllReports.length,
                     shouldCalculateTotals: false,
                     searchKey: lastSearchQuery.searchKey,
                     isLoading: isSearchLoading,
@@ -249,7 +211,7 @@ function MoneyRequestReportNavigationContent({reportID, shouldDisplayNarrowVersi
                     {!shouldDisplayNarrowVersion && (
                         <MoneyRequestReportNavigationCounter
                             current={currentIndex + 1}
-                            total={allReportsCount}
+                            total={effectiveAllReports.length}
                         />
                     )}
                     <PrevNextButtons

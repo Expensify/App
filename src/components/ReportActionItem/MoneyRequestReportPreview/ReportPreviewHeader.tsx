@@ -6,13 +6,11 @@ import Text from '@components/Text';
 
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
-import {useReportName} from '@hooks/useReportAttributes';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import Parser from '@libs/Parser';
-import {getReportStatusColorStyle, getReportStatusTooltipTranslation, getReportStatusTranslation} from '@libs/ReportUtils';
+import {getReportStatusColorStyle, getReportStatusTooltipTranslation} from '@libs/ReportUtils';
 
 import variables from '@styles/variables';
 
@@ -22,50 +20,31 @@ import React from 'react';
 import {View} from 'react-native';
 import Animated from 'react-native-reanimated';
 
-import {useReportPreviewActions, useReportPreviewCarouselState, useReportPreviewData, useReportPreviewUIState} from './MoneyRequestReportPreviewContext';
+import type {ReportPreviewSummary} from './useReportPreviewSummary';
+
+import {useReportPreviewActions, useReportPreviewCarouselState, useReportPreviewUIState} from './MoneyRequestReportPreviewContext';
+
+type ReportPreviewHeaderProps = {
+    /** Report values the card derives once and shares with its screen reader name */
+    summary: ReportPreviewSummary;
+};
 
 /**
  * Renders the top section of the money request report preview: the (animated) report name, the status badge with the
- * expense count, and the carousel navigation arrows. Reads everything from the preview context slices.
+ * expense count, and the carousel navigation arrows. Reads the report summary from its props and everything else from the
+ * preview context slices.
  */
-function ReportPreviewHeader() {
+function ReportPreviewHeader({summary}: ReportPreviewHeaderProps) {
     const theme = useTheme();
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
     const {translate} = useLocalize();
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['ArrowRight', 'BackArrow']);
-    const {iouReportID, iouReport, action, transactions} = useReportPreviewData();
-    const {previewMessageStyle, shouldShowSkeleton, showStatusAndSkeleton, shouldShowEmptyPlaceholder, shouldShowAccessPlaceHolder, shouldShowCarouselArrows} = useReportPreviewUIState();
+    const {previewMessageStyle, shouldShowCarouselArrows} = useReportPreviewUIState();
     const {isPreviousDisabled, isNextDisabled} = useReportPreviewCarouselState();
     const {goToPrevious, goToNext} = useReportPreviewActions();
-    const numberOfRequests = transactions.length;
-
-    const derivedReportName = useReportName(iouReportID);
-    const reportName = derivedReportName ?? iouReport?.reportName ?? '';
-    const formattedReportName = Parser.htmlToText(reportName || (action.childReportName ?? ''));
-
-    /*
-     Show subtitle if at least one of the expenses is not being smart scanned, and either:
-     - There is more than one expense – in this case, the "X expenses, Y scanning" subtitle is shown;
-     - There is only one expense, it has a receipt and is not being smart scanned – in this case, the expense merchant or description is shown;
-
-     * There is an edge case when there is only one distance expense with a pending route and amount = 0.
-       In this case, we don't want to show the merchant or description because it says: "Pending route...", which is already displayed in the amount field.
-     */
-    const expenseCount = translate('iou.expenseCount', {
-        count: numberOfRequests,
-    });
-
-    const reportStateNum = iouReport?.stateNum ?? action?.childStateNum;
-    const reportStatusNum = iouReport?.statusNum ?? action?.childStatusNum;
-
-    const reportStatus = getReportStatusTranslation({
-        stateNum: reportStateNum,
-        statusNum: reportStatusNum,
-        translate,
-    });
-
-    const shouldShowReportStatus = !!reportStatus && !!expenseCount;
+    const {formattedReportName, expenseCount, reportStateNum, reportStatusNum, reportStatus, shouldShowStatusSkeleton, shouldShowStatusRow, shouldShowReportStatus, shouldShowExpenseCount} =
+        summary;
 
     const reportStatusColorStyle = getReportStatusColorStyle(theme, reportStateNum, reportStatusNum);
 
@@ -89,11 +68,10 @@ function ReportPreviewHeader() {
                             </Text>
                         </Animated.View>
                     </View>
-                    {showStatusAndSkeleton && shouldShowSkeleton ? (
+                    {shouldShowStatusSkeleton ? (
                         <MoneyReportHeaderStatusBarSkeleton />
                     ) : (
-                        (!shouldShowEmptyPlaceholder || shouldShowAccessPlaceHolder) &&
-                        (shouldShowReportStatus || !shouldShowAccessPlaceHolder) && (
+                        shouldShowStatusRow && (
                             <View style={[styles.flexRow, styles.justifyContentStart, styles.alignItemsCenter]}>
                                 {shouldShowReportStatus && (
                                     <StatusBadge
@@ -104,7 +82,7 @@ function ReportPreviewHeader() {
                                         tooltipText={reportStatusTooltip}
                                     />
                                 )}
-                                {!shouldShowAccessPlaceHolder && <Text style={[styles.textLabelSupporting, styles.lh16]}>{expenseCount}</Text>}
+                                {shouldShowExpenseCount && <Text style={[styles.textLabelSupporting, styles.lh16]}>{expenseCount}</Text>}
                             </View>
                         )
                     )}
