@@ -332,7 +332,7 @@ type DuplicatePolicyDataOptions = {
     policyID?: string;
     targetPolicyID?: string;
     parts: Part[];
-    file?: File | CustomRNImageManipulatorResult;
+    file?: File;
     policyCategories?: PolicyCategories;
     policyTags?: PolicyTagLists;
     hasAcceptedTravelTerms?: boolean;
@@ -4204,8 +4204,7 @@ function buildDuplicatePolicyData(sourcePolicy: Policy, options: DuplicatePolicy
     }
 
     // We need to clone the file to prevent non-indexable errors.
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- createFile expects a File, but filtering out native image results would drop the avatar.
-    const clonedFile = file ? createFile(file as File) : undefined;
+    const clonedFile = file ? createFile(file) : undefined;
 
     const defaultDistanceRate = Object.values(PolicyUtils.getDistanceRateCustomUnit(newPolicy)?.rates ?? {})
         .filter((rate) => rate.enabled !== false)
