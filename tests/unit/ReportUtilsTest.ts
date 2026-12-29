@@ -16553,15 +16553,18 @@ describe('ReportUtils', () => {
         });
 
         it('should return true for a submitted report awaiting first-level approval', async () => {
-            // Given a policy with a basic approval workflow where the current user submits to themselves
+            // Given a policy with a basic approval workflow where the current user submits to an approver
+            const approverEmail = 'approver@test.com';
+            const approverAccountID = 123;
             const basicApprovalPolicy: Policy = {
                 ...createRandomPolicy(2963),
                 type: CONST.POLICY.TYPE.CORPORATE,
                 approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
                 employeeList: {
-                    [currentUserEmail]: {email: currentUserEmail, submitsTo: currentUserEmail},
+                    [currentUserEmail]: {email: currentUserEmail, submitsTo: approverEmail},
+                    [approverEmail]: {email: approverEmail},
                 },
-                approver: currentUserEmail,
+                approver: approverEmail,
             };
             const report: Report = {
                 ...createRandomReport(10003, undefined),
@@ -16570,9 +16573,9 @@ describe('ReportUtils', () => {
                 stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
                 policyID: basicApprovalPolicy.id,
                 ownerAccountID: currentUserAccountID,
-                managerID: currentUserAccountID,
+                managerID: approverAccountID,
             };
-            const createdAction: ReportAction = {...createRandomReportAction(124), actionName: CONST.REPORT.ACTIONS.TYPE.CREATED, originalMessage: {submittedTo: currentUserAccountID}};
+            const createdAction: ReportAction = {...createRandomReportAction(124), actionName: CONST.REPORT.ACTIONS.TYPE.CREATED, originalMessage: {submittedTo: approverAccountID}};
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`, report);
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.reportID}`, {[createdAction.reportActionID]: createdAction});
             await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${basicApprovalPolicy.id}`, basicApprovalPolicy);
@@ -16587,10 +16590,57 @@ describe('ReportUtils', () => {
 
             // When it's checked if the transactions can be added
             const {result: isReportArchived} = renderHook(() => useReportIsArchived(report?.reportID));
-            const result = canAddTransaction(report, currentUserEmail, undefined, isReportArchived.current);
+            const result = canAddTransaction(report, approverEmail, undefined, isReportArchived.current);
 
             // Then the result is true because the report has not moved past the first approver yet
             expect(result).toBe(true);
+        });
+
+        it('should return false for a submitted report that is no longer awaiting first-level approval', async () => {
+            // Given a submitted report the first approver has forwarded to a second approver
+            const approverEmail = 'approver@test.com';
+            const approverAccountID = 123;
+            const secondApproverEmail = 'second.approver@test.com';
+            const secondApproverAccountID = 456;
+            const basicApprovalPolicy: Policy = {
+                ...createRandomPolicy(2967),
+                type: CONST.POLICY.TYPE.CORPORATE,
+                approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
+                employeeList: {
+                    [currentUserEmail]: {email: currentUserEmail, submitsTo: approverEmail},
+                    [approverEmail]: {email: approverEmail, forwardsTo: secondApproverEmail},
+                    [secondApproverEmail]: {email: secondApproverEmail},
+                },
+                approver: approverEmail,
+            };
+            const report: Report = {
+                ...createRandomReport(10006, undefined),
+                type: CONST.REPORT.TYPE.EXPENSE,
+                statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                policyID: basicApprovalPolicy.id,
+                ownerAccountID: currentUserAccountID,
+                managerID: secondApproverAccountID,
+            };
+            const createdAction: ReportAction = {...createRandomReportAction(128), actionName: CONST.REPORT.ACTIONS.TYPE.CREATED, originalMessage: {submittedTo: approverAccountID}};
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`, report);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.reportID}`, {[createdAction.reportActionID]: createdAction});
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${basicApprovalPolicy.id}`, basicApprovalPolicy);
+            await Onyx.set(`${ONYXKEYS.PERSONAL_DETAILS_LIST}`, {
+                [currentUserAccountID]: {
+                    accountID: currentUserAccountID,
+                    login: currentUserEmail,
+                },
+            });
+
+            mockedPolicyUtils.isPaidGroupPolicy.mockReturnValue(true);
+
+            // When it's checked if the transactions can be added
+            const {result: isReportArchived} = renderHook(() => useReportIsArchived(report?.reportID));
+            const result = canAddTransaction(report, secondApproverEmail, undefined, isReportArchived.current);
+
+            // Then the result is false because the report has moved past the first approver
+            expect(result).toBe(false);
         });
 
         it('should return false for a submitted report on a policy with a Dynamic External Workflow', async () => {
@@ -16735,6 +16785,93 @@ describe('ReportUtils', () => {
 
             // Then the result is true
             expect(result).toBe(true);
+        });
+
+        it('should return true for a submitted report awaiting first-level approval', async () => {
+            // Given a policy with a basic approval workflow where the current user submits to an approver
+            const approverEmail = 'approver@test.com';
+            const approverAccountID = 123;
+            const basicApprovalPolicy: Policy = {
+                ...createRandomPolicy(2968),
+                type: CONST.POLICY.TYPE.CORPORATE,
+                approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
+                employeeList: {
+                    [currentUserEmail]: {email: currentUserEmail, submitsTo: approverEmail},
+                    [approverEmail]: {email: approverEmail},
+                },
+                approver: approverEmail,
+            };
+            const report: Report = {
+                ...createRandomReport(20004, undefined),
+                type: CONST.REPORT.TYPE.EXPENSE,
+                statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                policyID: basicApprovalPolicy.id,
+                ownerAccountID: currentUserAccountID,
+                managerID: approverAccountID,
+            };
+            const createdAction: ReportAction = {...createRandomReportAction(129), actionName: CONST.REPORT.ACTIONS.TYPE.CREATED, originalMessage: {submittedTo: approverAccountID}};
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`, report);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.reportID}`, {[createdAction.reportActionID]: createdAction});
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${basicApprovalPolicy.id}`, basicApprovalPolicy);
+            await Onyx.set(`${ONYXKEYS.PERSONAL_DETAILS_LIST}`, {
+                [currentUserAccountID]: {
+                    accountID: currentUserAccountID,
+                    login: currentUserEmail,
+                },
+            });
+
+            // When it's checked if the transactions can be deleted
+            const {result: isReportArchived} = renderHook(() => useReportIsArchived(report?.reportID));
+            const result = canDeleteTransaction(report, approverEmail, undefined, isReportArchived.current);
+
+            // Then the result is true because the report has not moved past the first approver yet
+            expect(result).toBe(true);
+        });
+
+        it('should return false for a submitted report that is no longer awaiting first-level approval', async () => {
+            // Given a submitted report the first approver has forwarded to a second approver
+            const approverEmail = 'approver@test.com';
+            const approverAccountID = 123;
+            const secondApproverEmail = 'second.approver@test.com';
+            const secondApproverAccountID = 456;
+            const basicApprovalPolicy: Policy = {
+                ...createRandomPolicy(2969),
+                type: CONST.POLICY.TYPE.CORPORATE,
+                approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
+                employeeList: {
+                    [currentUserEmail]: {email: currentUserEmail, submitsTo: approverEmail},
+                    [approverEmail]: {email: approverEmail, forwardsTo: secondApproverEmail},
+                    [secondApproverEmail]: {email: secondApproverEmail},
+                },
+                approver: approverEmail,
+            };
+            const report: Report = {
+                ...createRandomReport(20005, undefined),
+                type: CONST.REPORT.TYPE.EXPENSE,
+                statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                policyID: basicApprovalPolicy.id,
+                ownerAccountID: currentUserAccountID,
+                managerID: secondApproverAccountID,
+            };
+            const createdAction: ReportAction = {...createRandomReportAction(130), actionName: CONST.REPORT.ACTIONS.TYPE.CREATED, originalMessage: {submittedTo: approverAccountID}};
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`, report);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.reportID}`, {[createdAction.reportActionID]: createdAction});
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${basicApprovalPolicy.id}`, basicApprovalPolicy);
+            await Onyx.set(`${ONYXKEYS.PERSONAL_DETAILS_LIST}`, {
+                [currentUserAccountID]: {
+                    accountID: currentUserAccountID,
+                    login: currentUserEmail,
+                },
+            });
+
+            // When it's checked if the transactions can be deleted
+            const {result: isReportArchived} = renderHook(() => useReportIsArchived(report?.reportID));
+            const result = canDeleteTransaction(report, secondApproverEmail, undefined, isReportArchived.current);
+
+            // Then the result is false because the report has moved past the first approver
+            expect(result).toBe(false);
         });
 
         describe('with workflow disabled', () => {
