@@ -5,6 +5,7 @@ import * as API from '@libs/API';
 import {WRITE_COMMANDS} from '@libs/API/types';
 import {translate} from '@libs/Localize';
 import {canCreatePolicyVendor, findVendorByName, getVendorCreationIntegrationName} from '@libs/PolicyUtils';
+import reconcileFailureDataWithServerErrors from '@libs/reconcileFailureDataWithServerErrors';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -278,6 +279,33 @@ describe('Policy vendor creation', () => {
                     origin: CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT,
                 }),
             );
+        });
+
+        it('replaces generic failureData messages with the API rejection message on CreatePolicyVendor failure', () => {
+            // Given a CreatePolicyVendor request with both a policyVendors failure row and a transaction Vendor error field
+            const transaction = createRandomTransaction(2);
+            createPolicyVendor({
+                policyID: 'policy-intacct',
+                vendorName: 'Acme Supply',
+                failureMessage: 'We could not create "Acme Supply" in Sage Intacct.',
+                transactionID: transaction.transactionID,
+                transaction,
+            });
+            const failureData = writeSpy.mock.calls.at(0)?.[2]?.failureData ?? [];
+            const serverRejection = 'We couldn\'t create "Acme Supply" in Sage Intacct: Turn on automatic vendor numbering in Sage Intacct to create vendors from Expensify.';
+
+            // When reconciling failureData with a server rejection message
+            const reconciledWithServerMessage = reconcileFailureDataWithServerErrors(WRITE_COMMANDS.CREATE_POLICY_VENDOR, failureData, undefined, serverRejection);
+
+            // Then both the optimistic vendor row and the transaction Vendor error field show the server rejection message
+            expect(JSON.stringify(reconciledWithServerMessage)).toContain(serverRejection);
+            expect(JSON.stringify(reconciledWithServerMessage)).not.toContain('We could not create "Acme Supply" in Sage Intacct.');
+
+            // When reconciling failureData with no server message
+            const reconciledWithoutServerMessage = reconcileFailureDataWithServerErrors(WRITE_COMMANDS.CREATE_POLICY_VENDOR, failureData, undefined, '   ');
+
+            // Then the localized generic fallback message is preserved
+            expect(reconciledWithoutServerMessage).toEqual(failureData);
         });
     });
 });
