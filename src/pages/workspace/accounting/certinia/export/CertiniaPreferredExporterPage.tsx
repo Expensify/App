@@ -99,7 +99,6 @@ function CertiniaPreferredExporterPage({policy}: WithPolicyConnectionsProps) {
             headerContent={headerContent}
             onSelectRow={draft.selectRow}
             confirmButtonOptions={draft.confirmButtonOptions}
-            shouldSingleExecuteRowSelect
             initiallyFocusedOptionKey={selectedExporter}
             onBackButtonPress={() => Navigation.goBack(backPath)}
             connectionName={CONST.POLICY.CONNECTIONS.NAME.CERTINIA}

@@ -80,7 +80,6 @@ function CertiniaDefaultVendorPage({policy}: WithPolicyConnectionsProps) {
             data={draft.data}
             onSelectRow={draft.selectRow}
             confirmButtonOptions={draft.confirmButtonOptions}
-            shouldSingleExecuteRowSelect
             initiallyFocusedOptionKey={exportConfig?.vendorAccount}
             onBackButtonPress={() => Navigation.goBack(backPath)}
             title="workspace.accounting.defaultVendor"

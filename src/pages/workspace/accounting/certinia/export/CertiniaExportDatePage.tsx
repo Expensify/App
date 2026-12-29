@@ -59,7 +59,6 @@ function CertiniaExportDatePage({policy}: WithPolicyConnectionsProps) {
             data={draft.data}
             onSelectRow={draft.selectRow}
             confirmButtonOptions={draft.confirmButtonOptions}
-            shouldSingleExecuteRowSelect
             initiallyFocusedOptionKey={selectedExportDate}
             onBackButtonPress={() => Navigation.goBack(backPath)}
             title="workspace.certinia.exportDate.label"

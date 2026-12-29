@@ -73,7 +73,6 @@ function CertiniaCompanySelectorPage({policy}: WithPolicyConnectionsProps) {
             data={draft.data}
             onSelectRow={draft.selectRow}
             confirmButtonOptions={draft.confirmButtonOptions}
-            shouldSingleExecuteRowSelect
             initiallyFocusedOptionKey={companyID}
             onBackButtonPress={() => Navigation.goBack()}
             title="workspace.certinia.company"

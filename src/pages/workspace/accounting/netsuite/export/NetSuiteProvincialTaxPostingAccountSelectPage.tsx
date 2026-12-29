@@ -72,7 +72,6 @@ function NetSuiteProvincialTaxPostingAccountSelectPage({policy}: WithPolicyConne
             data={draft.data}
             textInputOptions={textInputOptions}
             shouldShowListEmptyContent={!textInputOptions.value}
-            shouldSingleExecuteRowSelect
             onSelectRow={draft.selectRow}
             confirmButtonOptions={draft.confirmButtonOptions}
             initiallyFocusedOptionKey={initiallyFocusedOptionKey}

@@ -60,7 +60,6 @@ function CertiniaExportStatusPage({policy}: WithPolicyConnectionsProps) {
             data={draft.data}
             onSelectRow={draft.selectRow}
             confirmButtonOptions={draft.confirmButtonOptions}
-            shouldSingleExecuteRowSelect
             initiallyFocusedOptionKey={normalizedSelectedExportStatus}
             onBackButtonPress={() => Navigation.goBack(backPath)}
             title="workspace.certinia.exportStatus.label"
