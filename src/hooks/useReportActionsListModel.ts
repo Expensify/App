@@ -111,6 +111,14 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
     const isMissingReportActions = sortedVisibleReportActions.length === 0;
     const isSingleExpenseReport = reportPreviewAction?.childMoneyRequestCount === 1;
 
+    // A single-expense report shows the comments of its expense's thread, so it needs the thread's read time too
+    const isReadTimeMissing = !report?.lastReadTime || (isSingleExpenseReport && !!transactionThreadReport && !transactionThreadReport.lastReadTime);
+    // The user can't have seen the comments of an expense thread while at most its created action is stored
+    const areThreadCommentsMissing = isReportTransactionThread && reportActions.length <= 1;
+    // The loading state is read directly, because a failed load and the actions cached offline don't bring the read time
+    const shouldWaitForLastReadTime =
+        (isReportTransactionThread || !shouldWaitForUnreadAnchor) && !reportLoadingState?.hasOnceLoadedReportActions && (isReadTimeMissing || areThreadCommentsMissing);
+
     // Readiness signals for the skeleton decision (some also read by the guard's effect hooks). Off the
     // context so their churn (loading, app-load, navigation) never re-renders the list.
     const readinessSignals = {
@@ -151,6 +159,7 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
         hasNewerActions,
         sortedAllReportActions,
         oldestUnreadReportAction,
+        shouldWaitForLastReadTime,
         transactionThreadReport,
         parentReportActionForTransactionThread,
         treatAsNoPaginationAnchor,

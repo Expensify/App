@@ -3492,7 +3492,11 @@ function createChildReport(
             delegateAccountID,
         });
     } else {
-        Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${childReportID}`, newChat);
+        Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${childReportID}`, {
+            ...newChat,
+            // An expense thread that is not on this device can have unread comments, so its times stay unset until OpenReport brings them
+            ...(ReportActionsUtils.isTransactionThread(parentReportAction) && {lastReadTime: undefined, lastVisibleActionCreated: undefined}),
+        });
     }
 
     return newChat;
@@ -10065,9 +10069,7 @@ function setOptimisticTransactionThread(reportID?: string, parentReportID?: stri
         parentReportActionID,
         chatReportID: parentReportID,
         type: CONST.REPORT.TYPE.CHAT,
-        // Add additional fields to ensure complete report structure
-        lastReadTime: DateUtils.getDBTime(),
-        lastVisibleActionCreated: DateUtils.getDBTime(),
+        // No read time or last action time here: OpenReport sends the stored read time and the server keeps it, so a made-up one would mark unread comments as read
     });
 }
 

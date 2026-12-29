@@ -195,6 +195,24 @@ describe('computeReportActionsSkeletonState', () => {
         expect(state.shouldShowLoadingSkeleton).toBe(true);
     });
 
+    it('shows an unread expense thread at once while its comments load', () => {
+        // Given an unread expense thread with only its created action stored
+        const signals = createReadinessSignals({
+            report: unreadReport,
+            shouldWaitForUnreadAnchor: false,
+            isReportTransactionThread: true,
+            isMissingReportActions: false,
+            reportActionsLength: 1,
+            isReportLoadPending: true,
+        });
+
+        // When its page opens before OpenReport answers
+        const state = computeReportActionsSkeletonState(signals);
+
+        // Then the expense shows without a skeleton, because the thread opens at the expense, which is already stored
+        expect(state.shouldShowLoadingSkeleton).toBe(false);
+    });
+
     it('releases a top-aligned unread initial load after a terminal OpenReport failure', () => {
         const state = computeReportActionsSkeletonState(
             createReadinessSignals({
