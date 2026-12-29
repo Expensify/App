@@ -2150,7 +2150,6 @@ export type {
     Decision,
     PolicyRulesModifiedFields,
     PersonalRulesModifiedFields,
-    JoinWorkspaceResolution,
     OriginalMessageModifiedExpense,
     OriginalMessageExportIntegration,
     OriginalMessageMergedReports,
