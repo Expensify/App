@@ -1025,11 +1025,7 @@ function getOriginalCompanyFeeds(cardFeeds: OnyxEntry<CardFeeds>, feedKeysWithCa
     );
 }
 
-function getCompanyFeeds(
-    cardFeeds: OnyxEntry<CombinedCardFeeds>,
-    shouldFilterOutRemovedFeeds = false,
-    shouldFilterOutPendingFeeds = false,
-): Record<CompanyCardFeedWithDomainID, CombinedCardFeed> {
+function getCompanyFeeds(cardFeeds: OnyxEntry<CombinedCardFeeds>, shouldFilterOutRemovedFeeds = false, shouldFilterOutPendingFeeds = false): CombinedCardFeeds {
     return Object.fromEntries(
         Object.entries(cardFeeds ?? {}).filter(([, value]) => {
             if (shouldFilterOutRemovedFeeds && value.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE) {
@@ -1330,7 +1326,8 @@ function getCorrectStepForPlaidSelectedBank(selectedBank: BankName) {
 
 function getSelectedFeed(lastSelectedFeed: OnyxEntry<CompanyCardFeedWithDomainID>, cardFeeds: OnyxEntry<CombinedCardFeeds>): CompanyCardFeedWithDomainID | undefined {
     const availableFeeds = getCompanyFeeds(cardFeeds, true);
-    const defaultFeed = ObjectUtils.typedKeys(availableFeeds).at(0);
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Server feeds can have commercial names such as cdfbmo that the company feed types do not cover.
+    const defaultFeed = Object.keys(availableFeeds).at(0) as CompanyCardFeedWithDomainID | undefined;
     const isValidLastFeed = !!lastSelectedFeed && lastSelectedFeed.includes(CONST.COMPANY_CARD.FEED_KEY_SEPARATOR) && availableFeeds[lastSelectedFeed];
 
     return isValidLastFeed ? lastSelectedFeed : defaultFeed;
@@ -1373,7 +1370,7 @@ function splitCardFeedWithDomainID(feedName: CardFeedWithNumber | CardFeedWithDo
         return;
     }
 
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Splitting loses the feed type. Checking the domain does not validate the feed name.
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Server feeds can have commercial names such as cdfbmo that the company feed types do not cover.
     return {feedName: feedNamePart as CompanyCardFeedWithNumber, domainID};
 }
 
@@ -2408,11 +2405,11 @@ function getCardFeedWithoutDomainID(feedWithDomainID: string): string {
 /** Extract feed from feed with domainID */
 function getCompanyCardFeed(feedWithDomainID: CardFeedWithNumber | CardFeedWithDomainID | undefined): CompanyCardFeedWithNumber {
     if (!feedWithDomainID) {
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- The empty fallback is outside the feed type shared by 23 calls in 20 files.
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- The empty fallback is outside the feed type shared by 23 production calls in 20 files.
         return '' as CompanyCardFeedWithNumber;
     }
 
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Removing the domain can leave a non-company bank name. Changing the result type affects 23 calls in 20 files.
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Server feeds can have commercial names such as cdfbmo that the company feed types do not cover.
     return getCardFeedWithoutDomainID(feedWithDomainID) as CompanyCardFeedWithNumber;
 }
 

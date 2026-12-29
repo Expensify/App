@@ -79,7 +79,7 @@ type DynamicWorkspaceCompanyCardDetailsPageProps = PlatformStackScreenProps<Sett
 function DynamicWorkspaceCompanyCardDetailsPage({route}: DynamicWorkspaceCompanyCardDetailsPageProps) {
     const {policyID, feed, cardID} = route.params;
     const backPath = useDynamicBackPath(DYNAMIC_ROUTES.WORKSPACE_COMPANY_CARD_DETAILS.path);
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- The feed separator can be URL-encoded. Decoding returns a string without validating the feed key.
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Server feeds can have commercial names such as cdfbmo that the company feed types do not cover.
     const feedName = decodeURIComponent(feed) as CompanyCardFeedWithDomainID;
     const bank = getCompanyCardFeed(feedName);
 
