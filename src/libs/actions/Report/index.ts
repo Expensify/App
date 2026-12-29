@@ -87,6 +87,7 @@ import type {LinkToOptions} from '@libs/Navigation/helpers/linkTo/types';
 import Navigation from '@libs/Navigation/Navigation';
 import REPORT_LINK_ROUTE_PARAMS from '@libs/Navigation/reportLinkRouteParams';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
+import buildDownloadFormData from '@libs/Network/buildDownloadFormData';
 import enhanceParameters from '@libs/Network/enhanceParameters';
 import {getDBTimeWithSkew, getIsOffline as isOfflineNetwork, getServerAnchoredDBTime} from '@libs/NetworkState';
 import {buildOptimisticNextStep} from '@libs/NextStepUtils';
@@ -440,6 +441,9 @@ type OpenReportActionBaseParams = {
 
     /** Whether the guided setup should create the "Review your workspace settings" task already completed */
     shouldAutoCompleteReviewWorkspaceSettingsTask?: boolean;
+
+    /** Records the result under this ID in OPEN_REPORT_RESULT, once the response is stored in Onyx or the request failed */
+    openReportResultID?: string;
 };
 
 type OpenReportActionParams = OpenReportActionBaseParams &
@@ -670,10 +674,21 @@ Onyx.connectWithoutView({
 // Far longer than a waiting tab needs, since `created` is when the request was made and it can sit in the offline queue before it runs
 const OPEN_REPORT_RESULT_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
-/** The result ID the leader will record for this OpenReport, read from its flush data */
+/** The result IDs the leader will record for this OpenReport, read from the updates it writes once the response is stored */
+function getExpectedOpenReportResultIDs(request: AnyRequest): string[] {
+    const resultIDs: string[] = [];
+    for (const update of request.responseStoredData ?? []) {
+        const value: unknown = update.value;
+        if (typeof update.key === 'string' && update.key.startsWith(ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT) && isRecord(value) && typeof value.id === 'string') {
+            resultIDs.push(value.id);
+        }
+    }
+    return resultIDs;
+}
+
+/** The result ID the leader will record for this OpenReport on a linked message, which records only one */
 function getExpectedOpenReportResultID(request: AnyRequest): string | undefined {
-    const value: unknown = request.queueFlushedData?.find((update) => typeof update.key === 'string' && update.key.startsWith(ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT))?.value;
-    return isRecord(value) && typeof value.id === 'string' ? value.id : undefined;
+    return getExpectedOpenReportResultIDs(request).at(0);
 }
 
 // In a tab that isn't the leader, the leader sends OpenReport and applies the response only in its own memory, so the
@@ -2028,6 +2043,7 @@ function openReport(params: OpenReportActionParams) {
         fullPolicySnapshot,
         delegateAccountID,
         shouldAutoCompleteReviewWorkspaceSettingsTask,
+        openReportResultID: requestedResultID,
     } = params;
     if (!reportID) {
         return;
@@ -2151,15 +2167,28 @@ function openReport(params: OpenReportActionParams) {
         },
     ];
 
-    // Lets a tab that isn't the leader stop waiting for a message that never comes. On success it lands once the leader's queue drains.
-    let queueFlushedData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT>> | undefined;
-    if (reportActionID) {
+    // A request for the newest page replaces a queued one, so it also has to record the results that the queued one's callers wait for. They can be in another tab.
+    const replacedRequest = reportActionID
+        ? undefined
+        : getAll().find((request) => request.command === WRITE_COMMANDS.OPEN_REPORT && request.data?.reportID === reportID && !request.data?.reportActionID);
+    const openReportResultIDs = replacedRequest ? getExpectedOpenReportResultIDs(replacedRequest) : [];
+    if (requestedResultID) {
+        openReportResultIDs.push(requestedResultID);
+    } else if (reportActionID) {
         // Keyed by the request, so a later write for another OpenReport of the same report can't overwrite this one's result
-        const openReportResultID = rand64();
-        const openReportResultKey = `${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}${openReportResultID}` as const;
+        openReportResultIDs.push(rand64());
+    }
+
+    // Lets a tab that isn't the leader stop waiting for a message that never comes. On success it lands after the response's data is stored.
+    let responseStoredData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT>> | undefined;
+    if (openReportResultIDs.length > 0) {
         const created = Date.now();
-        queueFlushedData = [{onyxMethod: Onyx.METHOD.SET, key: openReportResultKey, value: {id: openReportResultID, created}}];
-        failureData.push({onyxMethod: Onyx.METHOD.SET, key: openReportResultKey, value: {id: openReportResultID, created, hasFailed: true}});
+        responseStoredData = [];
+        for (const openReportResultID of openReportResultIDs) {
+            const openReportResultKey = `${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}${openReportResultID}` as const;
+            responseStoredData.push({onyxMethod: Onyx.METHOD.SET, key: openReportResultKey, value: {id: openReportResultID, created}});
+            failureData.push({onyxMethod: Onyx.METHOD.SET, key: openReportResultKey, value: {id: openReportResultID, created, hasFailed: true}});
+        }
     }
 
     if (isNewThread) {
@@ -2507,10 +2536,10 @@ function openReport(params: OpenReportActionParams) {
             value: false,
         });
 
-        API.paginate(CONST.API_REQUEST_TYPE.WRITE, WRITE_COMMANDS.OPEN_REPORT, parameters, {optimisticData, successData, failureData, finallyData, queueFlushedData}, paginationConfig);
+        API.paginate(CONST.API_REQUEST_TYPE.WRITE, WRITE_COMMANDS.OPEN_REPORT, parameters, {optimisticData, successData, failureData, finallyData, responseStoredData}, paginationConfig);
     } else {
         // eslint-disable-next-line rulesdir/no-multiple-api-calls
-        API.paginate(CONST.API_REQUEST_TYPE.WRITE, WRITE_COMMANDS.OPEN_REPORT, parameters, {optimisticData, successData, failureData, finallyData, queueFlushedData}, paginationConfig, {
+        API.paginate(CONST.API_REQUEST_TYPE.WRITE, WRITE_COMMANDS.OPEN_REPORT, parameters, {optimisticData, successData, failureData, finallyData, responseStoredData}, paginationConfig, {
             checkAndFixConflictingRequest: (persistedRequests) => resolveOpenReportDuplicationConflictAction(persistedRequests, parameters),
         });
     }
@@ -7958,14 +7987,7 @@ function exportReportToCSV({reportID, transactionIDList}: ExportReportCSVParams,
         transactionIDList,
     });
 
-    const formData = new FormData();
-    for (const [key, value] of Object.entries(finalParameters)) {
-        if (Array.isArray(value)) {
-            formData.append(key, value.join(','));
-        } else {
-            formData.append(key, String(value));
-        }
-    }
+    const formData = buildDownloadFormData(ApiUtils.getCommandURL({command: WRITE_COMMANDS.EXPORT_REPORT_TO_CSV}), finalParameters);
 
     fileDownload(
         translate,
@@ -9412,6 +9434,7 @@ function buildDistanceRatePolicyChangeData({
     const transactionIDToReportActionAndThreadData: Record<string, DistanceRateThreadData> = {};
     const iouActionsByTransactionID = ReportActionsUtils.getIOUActionsByTransactionID(reportActions, true);
     const policyHasDependentTags = hasDependentTags(policy, policyTagList);
+    const enabledTagsByListName = isDestinationGroupPolicy && transactions.length > 0 ? ViolationsUtils.getEnabledTagsByListName(policyTagList, policyHasDependentTags) : undefined;
     let hasFallbackDistanceRate = false;
     let hasRepricedTransaction = false;
     const updatedTransactions = transactions.map((transaction) => {
@@ -9477,6 +9500,7 @@ function buildDistanceRatePolicyChangeData({
                     policyTagList: policyTagList ?? {},
                     policyCategories: policyCategories ?? {},
                     hasDependentTags: policyHasDependentTags,
+                    enabledTagsByListName,
                     isInvoiceTransaction: false,
                     shouldRemoveRejectedExpenseViolation: true,
                     ownerLogin,

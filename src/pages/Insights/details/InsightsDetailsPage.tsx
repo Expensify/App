@@ -239,6 +239,7 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
                             {shouldShowTopExpenses && !(hasDetailsFailed && detailsQuery?.loadsTopExpenses) && (
                                 <InsightsTopExpenses
                                     expenses={topExpenses.expenses}
+                                    snapshotHash={topExpensesQueryJSON.hash}
                                     violationsByTransactionID={topExpenses.violationsByTransactionID}
                                     state={sectionStates.topExpenses}
                                     title={translate(isCompliance ? 'insightsPage.flaggedExpenses' : 'insightsPage.topExpenses')}
