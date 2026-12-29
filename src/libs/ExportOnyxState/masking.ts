@@ -895,6 +895,14 @@ const maskEmail = (email: string, emailMap: Map<string, string>) => {
 const isMaskableNode = (value: unknown): value is Record<string, unknown> | readonly unknown[] | null => value === null || Array.isArray(value) || isRecord(value);
 
 /**
+ * Queued requests carry copies of Onyx updates, so an update to a key we never export has to be dropped from them too.
+ */
+function isUpdateToRemovedKey(item: unknown): boolean {
+    const removedKeys: ReadonlySet<unknown> = onyxKeysToRemove;
+    return isRecord(item) && 'onyxMethod' in item && removedKeys.has(item.key);
+}
+
+/**
  * Beneficial owner form fields are stored as `beneficialOwner_<ownerID>_<fieldName>`, so they only match keysToMask by their field name.
  */
 function getFieldNameToMask(key: string): string {
@@ -912,12 +920,14 @@ function maskFragileData(data: Record<string, unknown> | readonly unknown[] | nu
     }
 
     if (!isRecord(data)) {
-        return data.map((item): unknown => {
-            if (typeof item === 'string' && Str.isValidEmail(item)) {
-                return maskEmail(item, emailMap);
-            }
-            return isMaskableNode(item) ? maskFragileData(item, emailMap, parentKey) : item;
-        });
+        return data
+            .filter((item) => !isUpdateToRemovedKey(item))
+            .map((item): unknown => {
+                if (typeof item === 'string' && Str.isValidEmail(item)) {
+                    return maskEmail(item, emailMap);
+                }
+                return isMaskableNode(item) ? maskFragileData(item, emailMap, parentKey) : item;
+            });
     }
 
     const maskedData: OnyxState = {};

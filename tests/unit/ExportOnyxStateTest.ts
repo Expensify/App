@@ -165,6 +165,21 @@ describe('maskOnyxState', () => {
         }
     });
 
+    it('removes updates to nvp_whatsAppPhones from queued and in-flight requests', () => {
+        // Given an offline WhatsApp disconnect, whose queued copies of the Onyx updates use the phone number as an object key
+        const phone = '+16475551234';
+        const loadingUpdate = {onyxMethod: 'merge', key: ONYXKEYS.IS_LOADING_REPORT_DATA, value: false};
+        const phoneUpdate = {onyxMethod: 'merge', key: ONYXKEYS.NVP_WHATSAPP_PHONES, value: {[phone]: true}};
+        const request = {command: 'SetContactMethodWhatsAppPreference', successData: [phoneUpdate, loadingUpdate], failureData: [phoneUpdate, loadingUpdate]};
+
+        // When the state is exported with masking on
+        const result = maskOnyxState({[ONYXKEYS.PERSISTED_REQUESTS]: [request], [ONYXKEYS.PERSISTED_ONGOING_REQUESTS]: request}, true);
+
+        // Then the phone number is gone, while the request and its other updates stay useful for debugging
+        const exportedRequest = {...request, successData: [loadingUpdate], failureData: [loadingUpdate]};
+        expect(result).toEqual({[ONYXKEYS.PERSISTED_REQUESTS]: [exportedRequest], [ONYXKEYS.PERSISTED_ONGOING_REQUESTS]: exportedRequest});
+    });
+
     const sensitiveAnswers: DynamicFormSensitiveAnswers = {[ONYXKEYS.FORMS.DYNAMIC_FORM_LIST_ITEM_FORM]: {ssn: 'private-social-security-number'}};
     const whatsAppPhone = '+16475551234';
     it.each([
