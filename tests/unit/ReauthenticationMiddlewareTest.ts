@@ -960,5 +960,80 @@ describe('Reauthentication middleware', () => {
                 expect(xhr).toHaveBeenCalledTimes(2);
             });
         });
+
+        describe('for the read of a page', () => {
+            const getPageRead = (): OnyxRequest<typeof ONYXKEYS.NETWORK> => ({
+                command: 'TestCommand',
+                data: {apiRequestType: CONST.API_REQUEST_TYPE.READ},
+                failureData: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.NETWORK, value: {shouldFailAllRequests: true}}],
+            });
+            let reconnectSpy: jest.SpyInstance;
+
+            beforeEach(() => {
+                Request.addMiddleware(SaveResponseInOnyx);
+                reconnectSpy = jest.spyOn(Reconnect, 'reconnect').mockImplementation(() => {});
+            });
+
+            afterEach(() => {
+                reconnectSpy.mockRestore();
+            });
+
+            test('sends it again and saves the answer, because ReconnectApp does not bring the data of that page', async () => {
+                // Given a page that asks for its data with an expired session, and a server that sends the data once the session is renewed
+                const xhr = jest
+                    .spyOn(HttpUtils, 'xhr')
+                    .mockResolvedValueOnce({jsonCode: CONST.JSON_CODE.NOT_AUTHENTICATED})
+                    .mockResolvedValue({
+                        jsonCode: CONST.JSON_CODE.SUCCESS,
+                        onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.NETWORK, value: {shouldForceOffline: false}}],
+                    });
+
+                // When the request is sent
+                await Request.processWithMiddleware(getPageRead());
+                await waitForBatchedUpdates();
+
+                // Then the page gets its data and no failure, and the account still catches up on what it missed
+                expect(xhr).toHaveBeenCalledTimes(2);
+                expect(reauthenticate).toHaveBeenCalledTimes(1);
+                expect(reconnectSpy).toHaveBeenCalledTimes(1);
+                expect(await Onyx.get(ONYXKEYS.NETWORK)).toEqual({shouldForceOffline: false});
+            });
+
+            test('sends it again with the new token when another request already renewed the session', async () => {
+                // Given a page that sends several reads, where the session is renewed for one of them before the 407 of another arrives
+                await Onyx.set(ONYXKEYS.SESSION, {accountID: 1, authToken: 'expiredToken'});
+                await waitForBatchedUpdates();
+                const xhr = jest
+                    .spyOn(HttpUtils, 'xhr')
+                    .mockImplementationOnce(() => {
+                        NetworkStore.setAuthToken('newToken');
+                        return Promise.resolve({jsonCode: CONST.JSON_CODE.NOT_AUTHENTICATED});
+                    })
+                    .mockResolvedValue({jsonCode: CONST.JSON_CODE.SUCCESS});
+
+                // When the late 407 is handled
+                const response = await Request.processWithMiddleware(getPageRead());
+
+                // Then that part of the page loads too, without renewing the session a second time
+                expect(response?.jsonCode).toBe(CONST.JSON_CODE.SUCCESS);
+                expect(reauthenticate).not.toHaveBeenCalled();
+                expect(xhr).toHaveBeenCalledTimes(2);
+                expect(xhr.mock.calls.at(1)?.at(1)).toEqual(expect.objectContaining({authToken: 'newToken'}));
+            });
+
+            test('runs its failure data when the server rejects it again', async () => {
+                // Given a server that keeps rejecting the request, even after the session is renewed
+                const xhr = jest.spyOn(HttpUtils, 'xhr').mockResolvedValue({jsonCode: CONST.JSON_CODE.NOT_AUTHENTICATED});
+
+                // When the request is sent
+                await Request.processWithMiddleware(getPageRead());
+                await waitForBatchedUpdates();
+
+                // Then the app stops after one more try and the page shows its normal failure, instead of asking forever
+                expect(xhr).toHaveBeenCalledTimes(2);
+                expect(reauthenticate).toHaveBeenCalledTimes(1);
+                expect(await Onyx.get(ONYXKEYS.NETWORK)).toEqual({shouldFailAllRequests: true});
+            });
+        });
     });
 });

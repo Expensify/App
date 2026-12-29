@@ -211,7 +211,7 @@ describe('NetworkTests', () => {
         expect(sessionState?.authToken).toBe(initialAuthToken);
     });
 
-    test('READ requests trigger reconnect after successful re-authentication', () => {
+    test('READ requests are sent again and trigger reconnect after successful re-authentication', () => {
         const TEST_USER_LOGIN = 'test@testguy.com';
         const TEST_USER_ACCOUNT_ID = 1;
 
@@ -254,10 +254,10 @@ describe('NetworkTests', () => {
                 return waitForBatchedUpdates();
             })
             .then(() => {
-                // Verify: 3 calls to the API, 1 authenticate call, and reconnect was triggered
+                // Verify: each of the 3 requests is sent once more after a single authenticate call, and reconnect was triggered
                 const callsToOpenPublicProfilePage = mockedXhr.mock.calls.filter(([command]) => command === 'OpenPublicProfilePage');
                 const callsToAuthenticate = mockedXhr.mock.calls.filter(([command]) => command === AUTHENTICATION_COMMAND);
-                expect(callsToOpenPublicProfilePage.length).toBe(3);
+                expect(callsToOpenPublicProfilePage.length).toBe(6);
                 expect(callsToAuthenticate.length).toBe(1);
                 expect(reconnectSpy).toHaveBeenCalled();
 

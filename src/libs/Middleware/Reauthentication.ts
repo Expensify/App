@@ -180,14 +180,12 @@ function retryWithCurrentSession<TKey extends OnyxKey>(
     apiRequestType: unknown,
     resend: () => Promise<Response<TKey> | void>,
 ): Promise<Response<TKey> | void> {
-    if (isFromSequentialQueue || apiRequestType === CONST.API_REQUEST_TYPE.MAKE_REQUEST_WITH_SIDE_EFFECTS) {
+    if (isFromSequentialQueue || apiRequestType) {
+        if (apiRequestType === CONST.API_REQUEST_TYPE.READ) {
+            // ReconnectApp brings the account changes the app missed, but not the data of the page that sent this request
+            reconnect();
+        }
         return resend();
-    }
-
-    if (apiRequestType === CONST.API_REQUEST_TYPE.READ) {
-        // READ requests are not replayed one by one. ReconnectApp loads their data again with the current session instead.
-        reconnect();
-        return Promise.resolve();
     }
 
     replayMainQueue(request);
@@ -291,7 +289,7 @@ function handleExpiredSession<TKey extends OnyxKey>(
                 return resolveRequestForChangedAccount(request, isFromSequentialQueue, data);
             }
 
-            if (isFromSequentialQueue || apiRequestType === CONST.API_REQUEST_TYPE.MAKE_REQUEST_WITH_SIDE_EFFECTS) {
+            if (isFromSequentialQueue || apiRequestType) {
                 requestsReplayedAfterReauth.add(request);
             }
             return retryWithCurrentSession(request, isFromSequentialQueue, apiRequestType, resend);
