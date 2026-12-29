@@ -64,9 +64,9 @@ function getOwnershipChecksDisplayText(
     let buttonText;
 
     const changeOwner = policy?.errorFields?.changeOwner;
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- server errorFields leaves changeOwner.subscription untyped, and validating ownerUserCount/totalUserCount would alter fallback error text
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- errorFields is a generic error map with no subscription payload type, and rejecting a partial object would drop whichever count the server supplied
     const subscription = changeOwner?.subscription as unknown as {ownerUserCount: number; totalUserCount: number};
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- server errorFields leaves changeOwner.ownerOwesAmount untyped, and validating ownerEmail/amount/currency would alter fallback error text
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- errorFields is a generic error map with no balance payload type, and the message passes ownerEmail separately while convertToDisplayString handles missing amount or currency
     const ownerOwesAmount = changeOwner?.ownerOwesAmount as unknown as {ownerEmail: string; amount: number; currency: string};
 
     switch (error) {
