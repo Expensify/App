@@ -46,7 +46,7 @@ import {
 } from '@libs/ReportActionsUtils';
 import {getReportName} from '@libs/ReportNameUtils';
 import {
-    chatIncludesChronosWithID,
+    chatIncludesChronos,
     getHarvestOriginalReportID,
     getReportNameValuePairsCollection,
     getAttachmentSourceURLFromReportAction,
@@ -295,7 +295,7 @@ function BaseReportActionContextMenu({
         !isArchivedNonExpenseReport(transactionThreadReportID ? childReport : parentReport, transactionThreadReportID ? isChildReportArchived : isParentReportArchived);
 
     const isArchivedRoom = isArchivedNonExpenseReport(originalReport, isOriginalReportArchived);
-    const isChronosReport = chatIncludesChronosWithID(originalReport);
+    const isChronosReport = chatIncludesChronos(originalReport);
     const isPinnedChat = !!report?.isPinned;
     const derivedIsEmptyReport = useDerivedIsEmptyReport(reportID);
     const isUnreadChat = isUnread(report, lhnOneTransactionThreadReport, isOriginalReportArchived, derivedIsEmptyReport);

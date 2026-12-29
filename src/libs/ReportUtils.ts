@@ -12235,15 +12235,6 @@ function chatIncludesChronos(report: OnyxInputOrEntry<Report>): boolean {
     return participantAccountIDs.includes(CONST.ACCOUNT_ID.CHRONOS);
 }
 
-function chatIncludesChronosWithID(reportOrID?: string | Report): boolean {
-    if (!reportOrID) {
-        return false;
-    }
-
-    const report = typeof reportOrID === 'string' ? getReport(reportOrID, deprecatedAllReports) : reportOrID;
-    return chatIncludesChronos(report);
-}
-
 /**
  * Can only flag if:
  *
@@ -12733,8 +12724,7 @@ function getCreationReportErrors(report: OnyxEntry<Report>): Errors | null | und
 /**
  * Return true if the expense report is marked for deletion.
  */
-function isMoneyRequestReportPendingDeletion(reportOrID: OnyxEntry<Report> | string): boolean {
-    const report = typeof reportOrID === 'string' ? getReport(reportOrID, deprecatedAllReports) : reportOrID;
+function isMoneyRequestReportPendingDeletion(report: OnyxEntry<Report>): boolean {
     if (!isMoneyRequestReport(report)) {
         return false;
     }
@@ -16703,7 +16693,6 @@ export {
     canUserInteractWithReport,
     canUserPerformWriteAction,
     chatIncludesChronos,
-    chatIncludesChronosWithID,
     chatIncludesConcierge,
     doesReportBelongToWorkspace,
     shouldEnableNegative,

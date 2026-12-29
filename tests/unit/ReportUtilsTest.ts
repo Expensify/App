@@ -97,7 +97,7 @@ import {
     canRequestMoney,
     canSeeDefaultRoom,
     canUserPerformWriteAction,
-    chatIncludesChronosWithID,
+    chatIncludesChronos,
     didCurrentUserPlaceHoldOnReportExpense,
     doesReportBelongToWorkspace,
     doReportsHaveMatchingReportFieldValues,
@@ -7211,7 +7211,7 @@ describe('ReportUtils', () => {
         });
     });
 
-    describe('chatIncludesChronosWithID', () => {
+    describe('chatIncludesChronos', () => {
         it('returns true for a report that has Chronos as a participant', () => {
             // Given a chat between the current user and Chronos
             const report: Report = {
@@ -7221,7 +7221,7 @@ describe('ReportUtils', () => {
 
             // When the report is checked for Chronos
             // Then it includes Chronos
-            expect(chatIncludesChronosWithID(report)).toBe(true);
+            expect(chatIncludesChronos(report)).toBe(true);
         });
 
         it('returns false for a report that does not have Chronos as a participant', () => {
@@ -7233,14 +7233,14 @@ describe('ReportUtils', () => {
 
             // When the report is checked for Chronos
             // Then it does not include Chronos
-            expect(chatIncludesChronosWithID(report)).toBe(false);
+            expect(chatIncludesChronos(report)).toBe(false);
         });
 
         it('returns false when there is no report', () => {
             // Given no report, as when the report hasn't loaded yet
             // When it is checked for Chronos
             // Then it does not include Chronos
-            expect(chatIncludesChronosWithID(undefined)).toBe(false);
+            expect(chatIncludesChronos(undefined)).toBe(false);
         });
     });
 
