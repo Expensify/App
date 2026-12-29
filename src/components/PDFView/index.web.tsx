@@ -189,6 +189,7 @@ function PDFView({
     const [authToken] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenSelector});
     const shouldUsePDFGestureZoom = isMobile() && !!isUsedInAttachmentModal && !isUsedAsChatAttachment;
     const containerRef = useRef<ComponentRef<typeof View>>(null);
+    const actions = useAttachmentCarouselPagerActions();
     // The chat has already stored a picture of page 1, so it can be read while the PDF loads. A narrow layout keeps the
     // spinner only: whole pages fit in it, and PDFPreviewer then centers a single page but starts a longer PDF at the
     // top, so without the page count the picture could stand in the wrong place.
@@ -302,6 +303,7 @@ function PDFView({
                                 isPasswordInvalid={isPasswordInvalid}
                                 onSubmit={onSubmit}
                                 onPasswordUpdated={onPasswordChange}
+                                onPasswordEntry={actions?.registerPasswordEntry}
                             />
                         )}
                     />
