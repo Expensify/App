@@ -168,17 +168,20 @@ describe('a config comment for the snapshot key rule', () => {
 describe('disables around Onyx.connectWithoutView', () => {
     const connection = 'Onyx.connectWithoutView({key: ONYXKEYS.SESSION, callback: () => {}});';
 
-    it.each(['// eslint-disable-next-line', '/* eslint-disable */', '// eslint-disable-next-line no-restricted-properties', `// eslint-disable-next-line -- ${REASON}`])(
-        'flags %s over a call',
-        (directive) => {
-            // Given a call under a disable that is blanket or gives no reason
-            const source = [directive, connection].join('\n');
+    it.each([
+        '// eslint-disable-next-line',
+        '/* eslint-disable */',
+        '// eslint-disable-next-line no-restricted-properties',
+        '// eslint-disable-next-line no-restricted-properties - todo',
+        `// eslint-disable-next-line -- ${REASON}`,
+    ])('flags %s over a call', (directive) => {
+        // Given a call under a disable that is blanket or gives no reason
+        const source = [directive, connection].join('\n');
 
-            // When the reason check scans it
-            // Then it is reported, because it silences the ban without telling the next reader why
-            expect(collectUnreasonedDisables(source, FILE, CONNECT_WITHOUT_VIEW_RULE)).toEqual([{file: FILE, line: 1}]);
-        },
-    );
+        // When the reason check scans it
+        // Then it is reported, because it silences the ban without telling the next reader why
+        expect(collectUnreasonedDisables(source, FILE, CONNECT_WITHOUT_VIEW_RULE)).toEqual([{file: FILE, line: 1}]);
+    });
 
     it('accepts a named disable with a reason', () => {
         // Given a call under a one-line disable that names the rule and explains itself

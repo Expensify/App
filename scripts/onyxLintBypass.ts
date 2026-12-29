@@ -625,7 +625,7 @@ function directiveTargetsBan(args: string, ban: Pick<BannedRule, 'id' | 'name'>)
     }
     return trimmed.split(',').some((part) => {
         // oxlint does not strip quotes, so `"rulesdir/x"` silences nothing; it still counts, as an attempt to name the ban
-        const rule = part.trim().replace(/^(['"])(.*)\1$/, '$2');
+        const rule = (part.trim().split(/\s/).at(0) ?? '').replace(/^(['"])(.*)\1$/, '$2');
         return rule === ban.id || rule === ban.name || rule.endsWith(`/${ban.name}`);
     });
 }
