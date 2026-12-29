@@ -517,6 +517,31 @@ describe('Changing the columns in Spend', () => {
         expect(storedResults?.data).toBeUndefined();
     });
 
+    it('says No for an expense that the answer of the server has no Rejected value for', async () => {
+        // Given the server answered for a table with Rejected, and an expense without that value, as one that was created since
+        const query = 'type:expense columns:merchant,declined,amount';
+
+        // When the table is opened
+        await openSpend(getSearchResults(query, 1), {q: query, searchKey: SEARCH_KEYS.EXPENSES});
+
+        // Then the cell isn't left empty, because no answer is on its way that would fill it in
+        expect(screen.getByText('No')).toBeOnTheScreen();
+    });
+
+    it('keeps the rows when the server once had none for the new columns', async () => {
+        // Given an old answer without any rows for other columns, and a table that has rows since, offline
+        const query = 'type:expense';
+        await storeSearchResults(getSearchResults(`${query} columns:merchant,amount`, 0));
+        setHasRadio(false);
+        await openSpend(getSearchResults(query), {q: query, searchKey: SEARCH_KEYS.EXPENSES});
+
+        // When those columns are saved
+        await saveColumns([TABLE_COLUMNS.MERCHANT, TABLE_COLUMNS.TOTAL_AMOUNT]);
+
+        // Then the rows stay, instead of making room for the offline message
+        expect(screen.getByText('3 rows: type, merchant, amount')).toBeOnTheScreen();
+    });
+
     it('says No in the Rejected column of a to-do list', async () => {
         // Given the Submit list, whose live reports never say whether they were rejected
         const query = `type:expense-report action:submit from:${ACCOUNT_ID}`;
@@ -529,6 +554,22 @@ describe('Changing the columns in Spend', () => {
 
         // Then the cell isn't left empty, because this list doesn't show the server's answer that would fill it in
         expect(screen.getByText('No')).toBeOnTheScreen();
+    });
+
+    it('keeps the scroll position of a to-do list with more than one page', async () => {
+        // Given the Submit list with more live reports than one page of a search holds
+        const query = `type:expense-report action:submit from:${ACCOUNT_ID}`;
+        const rowCount = CONST.SEARCH.RESULTS_PAGE_SIZE + 1;
+        const {data, search} = getSearchResults(query, rowCount);
+        await storeSubmitList(data);
+        await openSpend({data: createMock<SearchResults['data']>({}), search: {...search, offset: CONST.SEARCH.RESULTS_PAGE_SIZE}}, {q: query, searchKey: SEARCH_KEYS.SUBMIT});
+
+        // When other columns are saved
+        await saveColumns([TABLE_COLUMNS.DATE, TABLE_COLUMNS.TITLE, TABLE_COLUMNS.TOTAL]);
+
+        // Then the list doesn't move, because the server's first page doesn't replace its live rows
+        expect(screen.getByText(/ rows: date, title, total$/)).toBeOnTheScreen();
+        expect(mockScrollToOffset).not.toHaveBeenCalled();
     });
 
     it('keeps the table on screen when a column is hidden from the menu of its heading', async () => {
@@ -580,12 +621,12 @@ describe('Changing the columns in Spend', () => {
         });
 
         it.each([
-            {rowCount: CONST.SEARCH.RESULTS_PAGE_SIZE, result: 'stays', scrollCalls: []},
+            {rowCount: CONST.SEARCH.RESULTS_PAGE_SIZE, result: 'stays', isOffline: false, scrollCalls: []},
             // The answer only holds the first page, so the rows further down would disappear under the user
-            {rowCount: CONST.SEARCH.RESULTS_PAGE_SIZE + 1, result: 'goes back to the top', scrollCalls: [[{offset: 0, animated: false}]]},
+            {rowCount: CONST.SEARCH.RESULTS_PAGE_SIZE + 1, result: 'goes back to the top', isOffline: false, scrollCalls: [[{offset: 0, animated: false}]]},
             // No answer comes, so every row stays
             {rowCount: CONST.SEARCH.RESULTS_PAGE_SIZE + 1, result: 'stays', isOffline: true, scrollCalls: []},
-        ])('$result when a column is hidden with $rowCount rows loaded, offline: $isOffline', async ({rowCount, isOffline = false, scrollCalls}) => {
+        ])('$result when a column is hidden with $rowCount rows loaded, offline: $isOffline', async ({rowCount, isOffline, scrollCalls}) => {
             setHasRadio(!isOffline);
 
             // Given a table with its loaded rows

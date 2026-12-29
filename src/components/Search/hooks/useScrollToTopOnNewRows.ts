@@ -1,4 +1,5 @@
 /** Scrolls a Search list that stays mounted for another search back to the top, unless that search shows the same rows. */
+import {SearchShouldUseLiveDataContext} from '@components/Search/SearchContext';
 import type {SearchListItem} from '@components/Search/SearchList/ListItem/types';
 import type {SearchQueryJSON} from '@components/Search/types';
 
@@ -10,7 +11,7 @@ import CONST from '@src/CONST';
 import type {FlashListRef} from '@shopify/flash-list';
 import type {RefObject} from 'react';
 
-import {useLayoutEffect} from 'react';
+import {use, useLayoutEffect} from 'react';
 
 type UseScrollToTopOnNewRowsParams = {
     listRef: RefObject<FlashListRef<SearchListItem> | null>;
@@ -25,13 +26,14 @@ type UseScrollToTopOnNewRowsParams = {
 
 function useScrollToTopOnNewRows({listRef, queryJSON, resultsHash, rowCount}: UseScrollToTopOnNewRowsParams) {
     const {isOffline} = useNetwork();
+    const shouldUseLiveData = use(SearchShouldUseLiveDataContext);
     const previousQueryJSON = usePrevious(queryJSON);
     const previousResultsHash = usePrevious(resultsHash);
     const previousRowCount = usePrevious(rowCount);
     const hasSameSort = previousQueryJSON.sortBy === queryJSON.sortBy && previousQueryJSON.sortOrder === queryJSON.sortOrder;
     // A list only stays mounted for another sort or other columns. Other columns keep the rows and their order, so the list can stay where the user scrolled it.
-    // With more than one page loaded it can't, because the new search only answers with page one. Offline there is no answer that would shorten the list.
-    const canKeepScrollPosition = previousQueryJSON.hash !== queryJSON.hash && hasSameSort && (isOffline || previousRowCount <= CONST.SEARCH.RESULTS_PAGE_SIZE);
+    // With more than one page loaded it can't, because the new search only answers with page one. Offline there is no answer, and it doesn't replace live rows, so neither list gets shorter.
+    const canKeepScrollPosition = previousQueryJSON.hash !== queryJSON.hash && hasSameSort && (isOffline || shouldUseLiveData || previousRowCount <= CONST.SEARCH.RESULTS_PAGE_SIZE);
 
     useLayoutEffect(() => {
         if (canKeepScrollPosition || (previousQueryJSON.hash === queryJSON.hash && previousResultsHash === resultsHash)) {

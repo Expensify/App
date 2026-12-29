@@ -135,6 +135,7 @@ import type {ConnectionName} from '@src/types/onyx/Policy';
 import type {AnyOnyxUpdate, OnyxData} from '@src/types/onyx/Request';
 import type SearchFooterConversion from '@src/types/onyx/SearchFooterConversion';
 import type {SearchResultDataType, SearchTransactionAction} from '@src/types/onyx/SearchResults';
+import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import type Nullable from '@src/types/utils/Nullable';
 
 import type {NullishDeep, OnyxCollection, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
@@ -1019,8 +1020,8 @@ function copySearchResults(searchResults: SearchResults, queryJSON: Readonly<Sea
     const {hash, inputQuery, sortBy, sortOrder} = queryJSON;
     const snapshotKey = `${ONYXKEYS.COLLECTION.SNAPSHOT}${hash}` as const;
     const storedResults = getAllSnapshots()?.[snapshotKey];
-    // The server's own answer for these columns is kept, because some values are only sent when their column is shown. An earlier copy can be out of date, and stored data without a state is just a new expense.
-    if (!searchResults.data || (storedResults?.data && storedResults.search?.state && !storedResults.search.isCopy)) {
+    // The server's own answer for these columns is kept, because some values are only sent when their column is shown. An earlier copy or an answer without rows can be out of date, and stored data without a state is just a new expense.
+    if (!searchResults.data || (!isEmptyObject(storedResults?.data) && storedResults?.search?.state && !storedResults.search.isCopy)) {
         return;
     }
 
