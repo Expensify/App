@@ -85,6 +85,7 @@ function DebugTransactionViolationCreatePage({
     };
 
     const createTransactionViolation = () => {
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- The debug JSON validator accepts arrays without checking their entries. Stricter checks would reject existing drafts.
         const parsedTransactionViolation = DebugUtils.stringToOnyxData(draftTransactionViolation, 'object') as TransactionViolation;
         Debug.setDebugData(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transactionID}`, [...(transactionViolations ?? []), parsedTransactionViolation]);
         Navigation.navigate(ROUTES.DEBUG_TRANSACTION_TAB_VIOLATIONS.getRoute(transactionID));

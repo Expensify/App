@@ -41,6 +41,7 @@ function DebugTransactionViolationPage({
 
     const saveChanges = (data: Record<string, unknown>) => {
         const updatedTransactionViolations = [...(transactionViolations ?? [])];
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- The debug form checks individual fields but allows null values in violation data. Rejecting them would change what the form saves.
         updatedTransactionViolations.splice(Number(index), 1, data as TransactionViolation);
         Debug.setDebugData(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transactionID}`, updatedTransactionViolations);
     };
