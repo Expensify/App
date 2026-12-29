@@ -3,6 +3,7 @@ import SelectionScreen from '@components/SelectionScreen';
 import type {SelectorType} from '@components/SelectionScreen';
 import Text from '@components/Text';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useSelectionListSearch from '@hooks/useSelectionListSearch';
@@ -41,15 +42,15 @@ function NetSuiteSubsidiarySelector({policy}: WithPolicyConnectionsProps) {
         subsidiaryList.map((subsidiary: NetSuiteSubsidiary) => ({
             text: subsidiary.name,
             keyForList: subsidiary.internalID,
-            isSelected: subsidiary.name === currentSubsidiaryName,
+            isSelected: subsidiary.internalID === currentSubsidiaryID,
             value: subsidiary.name,
         })) ?? [];
 
     const {filteredData, textInputOptions} = useSelectionListSearch(subsidiaryListSections, translate('common.noResultsFound'));
 
     const updateSubsidiary = ({keyForList, value}: SelectorType) => {
-        if (!keyForList || keyForList === currentSubsidiaryID) {
-            return;
+        if (!keyForList) {
+            return false;
         }
 
         updateNetSuiteSubsidiary(
@@ -85,18 +86,21 @@ function NetSuiteSubsidiarySelector({policy}: WithPolicyConnectionsProps) {
         </View>
     );
 
+    const draft = useAccountingSelectionDraft(filteredData, updateSubsidiary, subsidiaryListSections);
+
     return (
         <SelectionScreen
             policyID={policyID}
             accessVariants={[CONST.POLICY.ACCESS_VARIANTS.ADMIN, CONST.POLICY.ACCESS_VARIANTS.CONTROL]}
             featureName={CONST.POLICY.MORE_FEATURES.ARE_CONNECTIONS_ENABLED}
             displayName="NetSuiteSubsidiarySelector"
-            data={filteredData}
+            data={draft.data}
             textInputOptions={textInputOptions}
             shouldShowListEmptyContent={!textInputOptions.value}
             shouldSingleExecuteRowSelect
             connectionName={CONST.POLICY.CONNECTIONS.NAME.NETSUITE}
-            onSelectRow={updateSubsidiary}
+            onSelectRow={draft.selectRow}
+            confirmButtonOptions={draft.confirmButtonOptions}
             initiallyFocusedOptionKey={netsuiteConfig?.subsidiaryID ?? subsidiaryListSections?.at(0)?.keyForList}
             headerContent={listHeaderComponent}
             onBackButtonPress={() => Navigation.goBack()}

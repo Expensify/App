@@ -50,6 +50,9 @@ type BaseModalProps = ForwardedFSClassProps &
 
         type?: ValueOf<typeof CONST.MODAL.MODAL_TYPE>;
 
+        /** The name screen readers use for a modal without a `HeaderTitle.Text`. A modal that has one is named by it. */
+        accessibilityLabel?: string;
+
         /** The anchor position of a popover modal. Has no effect on other modal types. */
         popoverAnchorPosition?: PopoverAnchorPosition;
 
