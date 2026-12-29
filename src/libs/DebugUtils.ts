@@ -1705,7 +1705,12 @@ function isValidViolationFilter(value: unknown): boolean {
             continue;
         }
 
-        if (!isRuleFilterComparison(node) || !node.left || (typeof node.right !== 'string' && !Number.isFinite(node.right) && !isViolationArray(node.right, 'string'))) {
+        if (!isRuleFilterComparison(node) || !node.left) {
+            return false;
+        }
+
+        const hasValidOperand = typeof node.right === 'string' || Number.isFinite(node.right) || isViolationArray(node.right, 'string');
+        if (!hasValidOperand) {
             return false;
         }
     }

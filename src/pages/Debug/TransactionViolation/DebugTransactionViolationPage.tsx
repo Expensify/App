@@ -38,8 +38,8 @@ function DebugTransactionViolationPage({
     const transactionViolation = transactionViolations?.[Number(index)];
 
     const styles = useThemeStyles();
-    // All debug editors share a form, so a failed save must stay with the violation being edited.
-    const violationKey = `${transactionID}:${index}`;
+    // Onyx can replace a violation at the same index while the editor is open. The replacement should not inherit the error.
+    const violationKey = `${transactionID}:${index}:${JSON.stringify(transactionViolation)}`;
     const [rejectedViolationKey, setRejectedViolationKey] = useState<string>();
 
     const saveChanges = (data: Record<string, unknown>) => {
