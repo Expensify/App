@@ -1417,7 +1417,8 @@ function getPolicyName(params: GetPolicyNameParams): string {
 
     // A caller that explicitly passes `policy` (e.g. a draft workspace's policy from getReportOption) can resolve a name
     // even for a user with no persisted policies, so don't bail in that case.
-    if ((!report?.policyName && !parentReport?.policyName && isEmptyObject(policy) && isEmptyObject(policies) && isEmptyObject(allPolicies)) || isEmptyObject(report)) {
+    // Check `policiesArray` because `isEmptyObject(allPolicies)` lists every policy key, which is too slow when sorting calls this for each comparison.
+    if ((!report?.policyName && !parentReport?.policyName && isEmptyObject(policy) && isEmptyObject(policies) && policiesArray.length === 0) || isEmptyObject(report)) {
         return noPolicyFound;
     }
     const finalPolicy = (() => {
@@ -5902,6 +5903,23 @@ function isTransactionFromExpenseReport(
 function getTransactionDisplayAmount(transaction: OnyxInputOrEntry<Transaction>, report: OnyxInputOrEntry<Report>, policy: OnyxInputOrEntry<Policy>): number {
     const {isFromExpenseReport, isFromTrackedExpense, allowNegative} = getTransactionDisplaySignFlags(transaction, report, policy);
     return getTransactionAmount(transaction, isFromExpenseReport, isFromTrackedExpense, allowNegative);
+}
+
+/** Returns the amount text an expense row shows: "Scanning...", nothing for a failed scan, or the signed amount */
+function getTransactionDisplayAmountText(
+    transaction: OnyxEntry<Transaction>,
+    report: OnyxInputOrEntry<Report>,
+    policy: OnyxInputOrEntry<Policy>,
+    translate: LocaleContextProps['translate'],
+    convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'],
+): string {
+    if (isScanning(transaction)) {
+        return translate('iou.receiptStatusTitle');
+    }
+    if (isFailedScanAmountPlaceholder(transaction, isSettled(report))) {
+        return '';
+    }
+    return convertToDisplayString(getTransactionDisplayAmount(transaction, report, policy), getCurrency(transaction));
 }
 
 /**
@@ -11141,7 +11159,7 @@ function buildOptimisticMoneyRequestEntities({
 /**
  * Check if the report is empty, meaning it has no visible messages (i.e. only a "created" report action).
  *
- * @param derivedIsEmptyReport Always prefer passing this flag for this report from the report attributes (`useDerivedIsEmptyReport`), i.e.
+ * @param derivedIsEmptyReport Always prefer passing this flag for this report from the report attributes (`useIsReportEmpty`), i.e.
  *                             `reportAttributes?.[reportID]?.isEmpty`.
  */
 function isEmptyReport(report: OnyxEntry<Report>, isReportArchived: boolean | undefined, derivedIsEmptyReport: boolean | undefined): boolean {
@@ -16848,6 +16866,7 @@ export {
     getTransactionCommentObject,
     getTransactionDetails,
     getTransactionDisplayAmount,
+    getTransactionDisplayAmountText,
     getTransactionPolicyConvertedDisplayAmount,
     getTransactionReportName,
     getDisplayedReportID,

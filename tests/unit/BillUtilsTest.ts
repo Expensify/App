@@ -97,11 +97,13 @@ describe('BillUtils', () => {
             {searchType: 'BILL', isBillPayBetaEnabled: false, expected: true},
             {searchType: CONST.SEARCH.DATA_TYPES.BILL, isBillPayBetaEnabled: true, expected: false},
             {searchType: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, isBillPayBetaEnabled: false, expected: false},
+            {searchType: [CONST.SEARCH.DATA_TYPES.EXPENSE, CONST.SEARCH.DATA_TYPES.INVOICE], isBillPayBetaEnabled: false, expected: false},
+            {searchType: [CONST.SEARCH.DATA_TYPES.BILL, CONST.SEARCH.DATA_TYPES.EXPENSE], isBillPayBetaEnabled: false, expected: false},
             {searchType: undefined, isBillPayBetaEnabled: false, expected: false},
         ])('returns $expected for $searchType when isBillPayBetaEnabled is $isBillPayBetaEnabled', ({searchType, isBillPayBetaEnabled, expected}) => {
             // Given a search type and the user's newDotBillPay beta state
             // When Search checks whether to hide a bill query
-            // Then only bill searches are hidden, and only from users without the beta
+            // Then only single bill searches are hidden, and only from users without the beta
             expect(shouldHideBillSearch(searchType, isBillPayBetaEnabled)).toBe(expected);
         });
     });
