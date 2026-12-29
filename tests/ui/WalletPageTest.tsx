@@ -373,6 +373,23 @@ describe('WalletPage event handlers', () => {
             const walletRowErrors = screen.UNSAFE_queryAllByType(OfflineWithFeedback).map(({props}: {props: OfflineWithFeedbackProps}) => props.errors);
             expect(walletRowErrors).toContainEqual(errors);
         });
+
+        it('keeps the cached Expensify Wallet visible while getPaymentMethods refreshes on revisit', async () => {
+            // Given an activated wallet already cached in Onyx while getPaymentMethods sets IS_LOADING_PAYMENT_METHODS = true on revisit
+            await Onyx.multiSet({
+                [ONYXKEYS.USER_WALLET]: {walletLinkedAccountID: DEFAULT_BANK_ACCOUNT_ID, tierName: CONST.WALLET.TIER_NAME.GOLD, currentBalance: 5000},
+                [ONYXKEYS.IS_LOADING_PAYMENT_METHODS]: true,
+            });
+
+            // When the user revisits Account > Wallet
+            await renderWalletPage();
+
+            // Then the Transfer Balance row remains rendered instead of disappearing behind a repeat loading spinner
+            const hasTransferBalanceRow = screen
+                .UNSAFE_queryAllByType(MenuItemSectionRoot)
+                .some(({props}: {props: Parameters<typeof MenuItemSectionRoot>[0]}) => props.sentryLabel === CONST.SENTRY_LABEL.SETTINGS_WALLET.TRANSFER_BALANCE);
+            expect(hasTransferBalanceRow).toBe(true);
+        });
     });
 
     describe('assigned cards', () => {

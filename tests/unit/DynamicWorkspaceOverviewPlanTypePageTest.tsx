@@ -86,3 +86,20 @@ it('locks annual Control without downgrade permission', () => {
     expect(mockSelection?.isDisabled).toBe(true);
     expect(screen.getByText('common.buttonConfirm')).toBeTruthy();
 });
+it('keeps the cached plan picker visible while OpenWorkspacePlanPage refreshes in the background', () => {
+    // Given a workspace whose plan type is already in Onyx while OpenWorkspacePlanPage sets policy.isLoading = true on revisit
+    mockPolicy = {...createRandomPolicy(1, CONST.POLICY.TYPE.TEAM), isLoading: true};
+    // When the user revisits the Plan Type page
+    render(<DynamicWorkspaceOverviewPlanTypePage route={createMock<React.ComponentProps<typeof DynamicWorkspaceOverviewPlanTypePage>['route']>({})} />);
+    // Then the cached plan options stay rendered instead of flashing a full-screen loading spinner
+    expect(mockSelection?.data.map((item) => item.value)).toEqual(['team', 'corporate']);
+});
+it('waits with a loading indicator on an annual Control workspace until canDowngrade is known', () => {
+    // Given an annual Control workspace on first open where policy.canDowngrade has not loaded yet
+    mockPolicy = {...createRandomPolicy(1, CONST.POLICY.TYPE.CORPORATE), isLoading: true, canDowngrade: undefined};
+    mockSubscription = {type: CONST.SUBSCRIPTION.TYPE.ANNUAL};
+    // When the page renders before OpenWorkspacePlanPage finishes
+    render(<DynamicWorkspaceOverviewPlanTypePage route={createMock<React.ComponentProps<typeof DynamicWorkspaceOverviewPlanTypePage>['route']>({})} />);
+    // Then the page shows the loading indicator rather than flashing an incorrect lock state
+    expect(mockSelection).toBeUndefined();
+});
