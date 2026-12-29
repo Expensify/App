@@ -3,7 +3,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import {accountIDsForLoginsSelector, personalDetailsForLoginsSelector, personalDetailsListSelector, personalDetailsSelector} from '@src/selectors/PersonalDetails';
 import type {PersonalDetails, PersonalDetailsList} from '@src/types/onyx';
 
-import type {OnyxEntry, UseOnyxResult} from 'react-native-onyx';
+import type {OnyxEntry, OnyxStateView, UseOnyxResult} from 'react-native-onyx';
 
 // We need direct access to useOnyx from react-native-onyx to read the live personal details list instead of the search snapshot
 // eslint-disable-next-line no-restricted-imports
@@ -58,6 +58,11 @@ function useAllPersonalDetails<TReturn>(selector?: (value: PersonalDetailsList |
     return useOnyx(ONYXKEYS.PERSONAL_DETAILS_LIST, {selector});
 }
 
+/** Keeps the personal details storage key here when a useOnyxState selector also depends on other keys. */
+function selectPersonalDetailsFromState<TReturn>(state: OnyxStateView, selector: (value: OnyxEntry<PersonalDetailsList>) => TReturn): TReturn {
+    return selector(state[ONYXKEYS.PERSONAL_DETAILS_LIST]);
+}
+
 // @hooks/useOnyx redirects this key to the search snapshot. Search surfaces need the live list.
 function useAllPersonalDetailsWithoutSnapshots(): UseOnyxResult<PersonalDetailsList | undefined>;
 function useAllPersonalDetailsWithoutSnapshots<TReturn>(selector: (value: PersonalDetailsList | undefined) => TReturn): UseOnyxResult<TReturn>;
@@ -74,4 +79,12 @@ function useAccountIDsForLogins(logins: Array<string | undefined>) {
     return useAllPersonalDetailsWithoutSnapshots(accountIDsForLoginsSelector(logins));
 }
 
-export {usePersonalDetail, usePersonalDetailsByIDs, useAllPersonalDetails, useAllPersonalDetailsWithoutSnapshots, usePersonalDetailsForLogins, useAccountIDsForLogins};
+export {
+    usePersonalDetail,
+    usePersonalDetailsByIDs,
+    useAllPersonalDetails,
+    useAllPersonalDetailsWithoutSnapshots,
+    usePersonalDetailsForLogins,
+    useAccountIDsForLogins,
+    selectPersonalDetailsFromState,
+};
