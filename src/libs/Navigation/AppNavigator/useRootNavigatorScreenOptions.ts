@@ -148,7 +148,7 @@ const useRootNavigatorScreenOptions = () => {
                 cardOverlayEnabled: shouldUseNarrowLayout,
                 // Keeps the screen as high as the window. Without it a tall attachment, for example a video, pushes the Send button below the edge.
                 cardStyle: StyleUtils.getNavigationModalCardStyle(),
-                cardStyleInterpolator: (props: StackCardInterpolationProps) => modalCardStyleInterpolator({props, enter: attachmentEnter}),
+                cardStyleInterpolator: (props: StackCardInterpolationProps) => modalCardStyleInterpolator({props, enter: attachmentEnter, isOpenedByContent: true}),
                 transitionSpec: getAttachmentTransitionSpec(shouldUseNarrowLayout),
             },
         },

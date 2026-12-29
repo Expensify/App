@@ -101,4 +101,30 @@ describe('useModalCardStyleInterpolator', () => {
         // Then the pinned card is padded by the panel's width scaled by how far it is docked, both read from CSS so a drag or slide never renders the card
         expect(style.cardStyle).toEqual({...pinnedCardStyle, paddingRight: `calc(var(--side-panel-dock-progress, 0) * var(--side-panel-width, ${SIDE_PANEL_WIDTH}px))`});
     });
+
+    it('moves a card that is opened by its content only when it closes', () => {
+        // Given a card whose content plays the opening animation, while the stack is still at the start of its own one
+        const stackProgress = new Animated.Value(0);
+        const closing = new Animated.Value(0);
+        const {result} = renderHook(() => useModalCardStyleInterpolator());
+        const style = result.current({
+            props: {
+                ...mockProps,
+                current: {progress: stackProgress.interpolate<number>({inputRange: [0, 1], outputRange: [0, 1]})},
+                closing: closing.interpolate<0 | 1>({inputRange: [0, 1], outputRange: [0, 1]}),
+            },
+            enter: {kind: 'slide-from-width'},
+            isOpenedByContent: true,
+        });
+        // Animated values turn into plain numbers when they are serialized
+        const getTranslateX = () => (JSON.parse(JSON.stringify(style.cardStyle)) as {transform: Array<{translateX: number}>}).transform.at(0)?.translateX;
+
+        // When the card opens, then it is already in its final place, because a second slide would end later than the one of the content
+        expect(getTranslateX()).toBe(0);
+
+        // When the card is closing and the stack is halfway, then the card follows the stack, so Back still slides the content out
+        closing.setValue(1);
+        stackProgress.setValue(0.5);
+        expect(getTranslateX()).toBe(SCREEN_WIDTH / 2);
+    });
 });

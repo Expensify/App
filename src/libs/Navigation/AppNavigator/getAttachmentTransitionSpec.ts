@@ -1,4 +1,7 @@
-/** Times the opening and closing of the attachment screens on web like the centered modals, instead of the slower default of the stack. */
+/**
+ * Times the closing of the attachment screens on web like the `Modal` component, instead of the slower default of the stack.
+ * The opening only dims the page behind the attachment, because the attachment moves in by itself (see useAttachmentEnterStyle).
+ */
 import {isMobileSafari} from '@libs/Browser';
 
 import CONST from '@src/CONST';
