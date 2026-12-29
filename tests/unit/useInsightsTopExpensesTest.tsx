@@ -19,6 +19,7 @@ import type {SearchResults} from '@src/types/onyx';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
+import createRandomCard from '../utils/collections/card';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 import currencyList from './currencyList.json';
 
@@ -141,6 +142,22 @@ describe('useInsightsTopExpenses', () => {
             // Then it lists the 10 largest remaining expenses in order, since optimistic writes can add rows beyond the limit
             expect(result.current.state).toBe(INSIGHTS_DETAILS_SECTION_STATE.READY);
             expect(result.current.expenses.map((expense) => expense.transactionID)).toEqual(['12', '10', '9', '8', '7', '6', '5', '4', '3', '2']);
+        });
+
+        it('identifies the cardholder for a pending unreported expense without an IOU action', async () => {
+            // Given a card expense with no report or IOU action to identify its owner.
+            const cardID = 1;
+            const data = buildSnapshotData(1);
+            data.transactions_1 = {...data.transactions_1, cardID, reportID: CONST.REPORT.UNREPORTED_REPORT_ID, status: CONST.TRANSACTION.STATUS.PENDING, managedCard: true};
+            await Onyx.set(ONYXKEYS.CARD_LIST, {[cardID]: {...createRandomCard(cardID), cardID, accountID: ACCOUNT_ID}});
+            await Onyx.set(SNAPSHOT_KEY, {data, search: buildSearchMetadata()});
+
+            // When Insights builds the row used to open the expense.
+            const {result} = renderTopExpenses();
+            await waitForBatchedUpdatesWithAct();
+
+            // Then opening the expense can use the current user's self-DM.
+            expect(result.current.expenses.at(0)?.from.accountID).toBe(ACCOUNT_ID);
         });
 
         it('lists expenses the Spend tab filters out, since it filters by its own query', async () => {

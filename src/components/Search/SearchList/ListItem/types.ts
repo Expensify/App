@@ -19,7 +19,7 @@ import type {
     TransactionViolation,
     TransactionViolations,
 } from '@src/types/onyx';
-import type {Errors, Icon} from '@src/types/onyx/OnyxCommon';
+import type {Icon} from '@src/types/onyx/OnyxCommon';
 import type {
     SearchApproverGroup,
     SearchViolationGroup,
@@ -711,7 +711,6 @@ type GroupChildrenContentProps = {
 type UnreportedExpenseListItemType = Transaction & {
     isDisabled: boolean;
     keyForList: string;
-    errors?: Errors;
 };
 
 export type {

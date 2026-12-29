@@ -389,6 +389,8 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             mockFetch.mockAPICommand(WRITE_COMMANDS.DELETE_MONEY_REQUEST, () => ({jsonCode: 400}));
             mockFetch.pause();
             updateMoneyRequestAmountAndCurrency({
+                iouReportTransactions: [],
+                parentReportNameValuePairs: undefined,
                 translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 rules: undefined,
@@ -864,6 +866,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             jest.advanceTimersByTime(10);
             if (transaction && createIOUAction) {
                 updateMoneyRequestAmountAndCurrency({
+                    parentReportNameValuePairs: undefined,
                     translate: translateLocal,
                     isVendorMatchingBetaEnabled: false,
                     transactionID: transaction.transactionID,
@@ -872,6 +875,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
                     transactionThreadReport: thread,
                     parentReport: iouReport,
                     iouReportOwnerLogin: undefined,
+                    iouReportTransactions: [],
                     transactionViolations: {},
                     reportPolicyTags: undefined,
                     amount: 20000,

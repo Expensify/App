@@ -1,0 +1,43 @@
+diff --git a/node_modules/react-pdf/dist/Page/Canvas.js b/node_modules/react-pdf/dist/Page/Canvas.js
+index 9230721..c432e49 100644
+--- a/node_modules/react-pdf/dist/Page/Canvas.js
++++ b/node_modules/react-pdf/dist/Page/Canvas.js
+@@ -1,6 +1,6 @@
+ 'use client';
+ import { jsx as _jsx } from "react/jsx-runtime";
+-import { useCallback, useEffect, useMemo, useRef } from 'react';
++import { useEffect, useMemo, useRef } from 'react';
+ import mergeRefs from 'merge-refs';
+ import * as pdfjs from 'pdfjs-dist';
+ import invariant from 'tiny-invariant';
+@@ -78,18 +78,20 @@ export default function Canvas(props) {
+             .catch(onRenderError);
+         return () => cancelRunningTask(runningTask);
+     }, [canvasBackground, page, renderForms, renderViewport, viewport]);
+-    const cleanup = useCallback(() => {
++    useEffect(() => {
++        // React clears the ref before the cleanup runs on unmount, so the canvas has to be read here.
+         const { current: canvas } = canvasElement;
+-        /**
+-         * Zeroing the width and height cause most browsers to release graphics
+-         * resources immediately, which can greatly reduce memory consumption.
+-         */
+-        if (canvas) {
+-            canvas.width = 0;
+-            canvas.height = 0;
+-        }
++        return () => {
++            /**
++             * Zeroing the width and height cause most browsers to release graphics
++             * resources immediately, which can greatly reduce memory consumption.
++             */
++            if (canvas) {
++                canvas.width = 0;
++                canvas.height = 0;
++            }
++        };
+     }, []);
+-    useEffect(() => cleanup, [cleanup]);
+     return (_jsx("canvas", { className: `${_className}__canvas`, dir: "ltr", ref: mergeRefs(canvasRef, canvasElement), style: {
+             display: 'block',
+             userSelect: 'none',

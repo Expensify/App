@@ -7,12 +7,12 @@ import getAPIAuthorizationHeader from '@libs/Network/getAPIAuthorizationHeader';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 
-import type {PDFDocumentProxy} from 'pdfjs-dist';
+import type {PDFDocumentProxy, PDFWorker} from 'pdfjs-dist';
 
 import {authTokenSelector} from '@selectors/Session';
 // eslint-disable-next-line import/extensions
 import pdfWorkerSource from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs';
-import React, {useState} from 'react';
+import React, {useEffect, useState} from 'react';
 import {View} from 'react-native';
 import {Document, pdfjs, Thumbnail} from 'react-pdf';
 
@@ -22,6 +22,57 @@ import PDF_DOCUMENT_OPTIONS from './pdfDocumentOptions';
 import PDFThumbnailError from './PDFThumbnailError';
 
 pdfjs.GlobalWorkerOptions.workerSrc = URL.createObjectURL(new Blob([pdfWorkerSource], {type: 'text/javascript'}));
+
+// The hook advances one file at a time. Keep the worker alive across documents until the batch ends.
+function PDFBatchValidation({previewSourceURL, style, onPassword, onLoadError, onLoadSuccess}: PDFThumbnailProps) {
+    const [options, setOptions] = useState<(typeof PDF_DOCUMENT_OPTIONS & {worker?: PDFWorker}) | undefined>();
+
+    useEffect(() => {
+        const worker = new pdfjs.PDFWorker();
+        async function prepareWorker() {
+            try {
+                await worker.promise;
+                if (!worker.destroyed) {
+                    setOptions({...PDF_DOCUMENT_OPTIONS, worker});
+                }
+            } catch {
+                if (worker.destroyed) {
+                    return;
+                }
+                // Release the failed worker before each Document starts its own.
+                worker.destroy();
+                setOptions(PDF_DOCUMENT_OPTIONS);
+            }
+        }
+
+        prepareWorker();
+        return () => {
+            if (worker.destroyed) {
+                return;
+            }
+            worker.destroy();
+        };
+    }, []);
+
+    if (!options) {
+        return null;
+    }
+
+    return (
+        <View style={style}>
+            <Document
+                key={previewSourceURL}
+                file={previewSourceURL}
+                options={options}
+                loading={null}
+                error={null}
+                onPassword={onPassword}
+                onLoadError={onLoadError}
+                onLoadSuccess={(pdf: PDFDocumentProxy) => onLoadSuccess?.(pdf.numPages)}
+            />
+        </View>
+    );
+}
 
 function PDFThumbnail({previewSourceURL, style, enabled = true, onPassword, onLoadError, onLoadSuccess}: PDFThumbnailProps) {
     const styles = useThemeStyles();
@@ -84,5 +135,5 @@ export default PDFThumbnail;
 
 // Re-exported so other PDF-rendering components reuse this file's worker setup
 // instead of importing pdfjs-dist/react-pdf directly.
-export {Document, Thumbnail, PDF_DOCUMENT_OPTIONS};
+export {Document, Thumbnail, PDF_DOCUMENT_OPTIONS, PDFBatchValidation};
 export type {PDFDocumentProxy};
