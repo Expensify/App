@@ -2,7 +2,7 @@ import {act, renderHook} from '@testing-library/react-native';
 
 import {SearchTabHoldContext} from '@hooks/useSearchTabHold';
 import type {SearchTabHold} from '@hooks/useSearchTabHold';
-import useSearchTransactions from '@hooks/useSearchTransactions';
+import useSearchTransactions, {usePreviousSearchTransactions} from '@hooks/useSearchTransactions';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Transaction} from '@src/types/onyx';
@@ -28,7 +28,8 @@ function renderSearchTransactions() {
     const rendered = renderHook(
         () => {
             renderCount++;
-            return useSearchTransactions();
+            const transactions = useSearchTransactions();
+            return {transactions, previousTransactions: usePreviousSearchTransactions(transactions)};
         },
         {wrapper: SearchTabWrapper},
     );
