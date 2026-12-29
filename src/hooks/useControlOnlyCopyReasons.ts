@@ -25,6 +25,10 @@ function useControlOnlyCopyReasons(sourcePolicy: Policy | undefined, parts: read
             const targetPolicy = state[`${ONYXKEYS.COLLECTION.POLICY}${policyID}`];
             return isCollectPolicy(targetPolicy) && targetPolicy ? [getCollectTarget(targetPolicy, sourceCurrency, isCurrencyCopied)] : [];
         });
+        // Without a Collect target nothing needs an upgrade, so the source's categories and tags are not read.
+        if (collectTargets.length === 0) {
+            return [];
+        }
         return getControlOnlyCopyReasons(
             {
                 policy: sourcePolicy,

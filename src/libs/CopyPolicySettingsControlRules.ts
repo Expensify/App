@@ -15,6 +15,7 @@ import type {Policy, PolicyCategories, PolicyTagLists} from '@src/types/onyx';
 import type {Part} from './actions/Policy/CopyPolicySettings';
 
 import {isIntuitEnterpriseSuiteConnection} from './AccountingUtils';
+import {isControlPolicyOnlyRole} from './PolicyUtils/permissions';
 
 type ControlOnlyCopyReason = {
     part: Part;
@@ -69,16 +70,6 @@ type PerTargetRule = ControlCopyRuleBase & {
 };
 
 type ControlCopyRule = SourceWideRule | PerTargetRule;
-
-const CORPORATE_ONLY_ROLES = new Set<string>([
-    CONST.POLICY.ROLE.AUDITOR,
-    CONST.POLICY.ROLE.CARD_ADMIN,
-    CONST.POLICY.ROLE.PEOPLE_ADMIN,
-    CONST.POLICY.ROLE.PAYMENTS_ADMIN,
-    CONST.POLICY.ROLE.INTEGRATION_ADMIN,
-    CONST.POLICY.ROLE.GUEST,
-    CONST.POLICY.ROLE.APPROVE_ONLY,
-]);
 
 const BILLCOM_ADDON_CONNECTION_NAME = 'billcomAddon';
 
@@ -222,7 +213,7 @@ function getCollectTarget(target: Policy, sourceCurrency: string, isCurrencyCopi
 
 function getCustomRoleTargets({policy, collectTargets, ruleBotEmail}: ControlRuleSource): readonly CollectTarget[] {
     const customRoleEmails = Object.entries(policy.employeeList ?? {}).flatMap(([email, employee]) =>
-        isActiveItem(employee) && CORPORATE_ONLY_ROLES.has(employee?.role ?? '') ? [email.toLowerCase()] : [],
+        isActiveItem(employee) && isControlPolicyOnlyRole(employee?.role) ? [email.toLowerCase()] : [],
     );
     if (customRoleEmails.length === 0) {
         return [];

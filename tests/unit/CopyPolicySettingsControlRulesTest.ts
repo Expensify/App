@@ -11,7 +11,7 @@ import type {Policy, PolicyCategories, PolicyTagLists} from '@src/types/onyx';
 import createRandomPolicy from '../utils/collections/policies';
 
 const usdTarget = {policyID: 'usd-target', currency: CONST.CURRENCY.USD, ownerEmail: 'target-owner@test.com'};
-const gbpTarget = {policyID: 'gbp-target', currency: 'GBP', ownerEmail: 'target-owner@test.com'};
+const gbpTarget = {policyID: 'gbp-target', currency: CONST.CURRENCY.GBP, ownerEmail: 'target-owner@test.com'};
 
 const ALL_PARTS: Part[] = ['members', 'workflows', 'rules', 'categories', 'tags', 'taxes', 'accounting'];
 
@@ -84,7 +84,10 @@ describe('getControlOnlyCopyReasons', () => {
         ['workflows.autoPay', makeSource({areWorkflowsEnabled: true, autoReimbursement: {limit: 10000}, achAccount: {bankAccountID: 1}})],
         [
             'workflows.autoPay',
-            {...makeSource({outputCurrency: 'GBP', areWorkflowsEnabled: true, autoReimbursement: {limit: 10000}, achAccount: {bankAccountID: 1}}), collectTargets: [usdTarget, gbpTarget]},
+            {
+                ...makeSource({outputCurrency: CONST.CURRENCY.GBP, areWorkflowsEnabled: true, autoReimbursement: {limit: 10000}, achAccount: {bankAccountID: 1}}),
+                collectTargets: [usdTarget, gbpTarget],
+            },
         ],
         ['categories.codes', makeSource({}, category({'GL Code': '6000'}))],
         ['categories.codes', makeSource({}, category({'Payroll Code': 'P1'}))],
@@ -229,7 +232,7 @@ describe('source data the copy sends', () => {
 });
 
 describe('auto-pay', () => {
-    const autoPaySource = {outputCurrency: 'USD', areWorkflowsEnabled: true, autoReimbursement: {limit: 10000}, achAccount: {bankAccountID: 1}};
+    const autoPaySource = {outputCurrency: CONST.CURRENCY.USD, areWorkflowsEnabled: true, autoReimbursement: {limit: 10000}, achAccount: {bankAccountID: 1}};
 
     it('is not reported when every Collect target is in another currency, because the copy skips it', () => {
         // Given a USD source with auto-pay and a GBP Collect target
@@ -242,7 +245,7 @@ describe('auto-pay', () => {
 
     it('is reported for a target in another currency when the currency is copied first', () => {
         // Given a GBP Collect target that receives the source currency in the same copy
-        const gbpPolicy = {...createRandomPolicy(2), type: CONST.POLICY.TYPE.TEAM, outputCurrency: 'GBP', owner: 'target-owner@test.com'};
+        const gbpPolicy = {...createRandomPolicy(2), type: CONST.POLICY.TYPE.TEAM, outputCurrency: CONST.CURRENCY.GBP, owner: 'target-owner@test.com'};
         const target = getCollectTarget(gbpPolicy, CONST.CURRENCY.USD, true);
 
         // When the reasons are collected
@@ -256,7 +259,7 @@ describe('auto-pay', () => {
         const linkedPolicy = {
             ...createRandomPolicy(3),
             type: CONST.POLICY.TYPE.TEAM,
-            outputCurrency: 'GBP',
+            outputCurrency: CONST.CURRENCY.GBP,
             achAccount: {bankAccountID: 5, accountNumber: '', routingNumber: '', addressName: '', bankName: '', reimburser: ''},
         };
         // Given a target with a linked withdrawal account, which blocks the currency change
@@ -281,7 +284,7 @@ describe('auto-pay', () => {
     it('upgrades only the Collect target in the source currency', () => {
         // Given a USD auto-pay source copied to a USD and a GBP Collect target, without copying the currency
         const usdPolicy = {...createRandomPolicy(6, CONST.POLICY.TYPE.TEAM), outputCurrency: CONST.CURRENCY.USD, owner: 'target-owner@test.com'};
-        const gbpPolicy = {...createRandomPolicy(7, CONST.POLICY.TYPE.TEAM), outputCurrency: 'GBP', owner: 'target-owner@test.com'};
+        const gbpPolicy = {...createRandomPolicy(7, CONST.POLICY.TYPE.TEAM), outputCurrency: CONST.CURRENCY.GBP, owner: 'target-owner@test.com'};
         const source = {...makeSource(autoPaySource), collectTargets: [getCollectTarget(gbpPolicy, CONST.CURRENCY.USD, false), getCollectTarget(usdPolicy, CONST.CURRENCY.USD, false)]};
 
         // When the reasons are collected and the targets to upgrade are chosen
