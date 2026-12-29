@@ -27,6 +27,7 @@ function createAppliedSearchCoordinator(storage: AppliedSearchTransport = Applie
     const listeners = new Set<() => void>();
     const accepted = new Map<string, AppliedSearchCommit>();
     const pendingOperations = new Map<string, number>();
+    const latestApplications = new Map<string, number>();
     let destination: SearchDestination | undefined;
     let generation = 0;
     let viewGeneration = 0;
@@ -81,11 +82,12 @@ function createAppliedSearchCoordinator(storage: AppliedSearchTransport = Applie
         }
         generation++;
         pendingOperations.clear();
+        latestApplications.clear();
         accepted.clear();
         notify();
     }
 
-    function isProjectionCurrent(projection: SearchProjection) {
+    function isViewCurrent(projection: SearchProjection) {
         const source = projection.source ?? projection.target;
         return (
             projection.generation === generation &&
@@ -94,9 +96,17 @@ function createAppliedSearchCoordinator(storage: AppliedSearchTransport = Applie
             destination.scope === source.scope &&
             destination.routeKey === source.routeKey &&
             destination.navigatorKey === source.navigatorKey &&
-            pendingOperations.get(projection.target.scope) === projection.operationID &&
             accepted.get(projection.target.scope)?.revision === projection.commit.revision
         );
+    }
+
+    function isProjectionCurrent(projection: SearchProjection) {
+        return isViewCurrent(projection) && pendingOperations.get(projection.target.scope) === projection.operationID;
+    }
+
+    /** Navigation adoption/acknowledgement does not supersede a durable Apply's completion. */
+    function isApplicationCurrent(projection: SearchProjection) {
+        return isViewCurrent(projection) && latestApplications.get(projection.target.scope) === projection.operationID;
     }
 
     /** An old navigation completion must not consume the acknowledgement of a newer, even identical, query. */
@@ -139,6 +149,7 @@ function createAppliedSearchCoordinator(storage: AppliedSearchTransport = Applie
             return undefined;
         }
         pendingOperations.set(target.scope, operationID);
+        latestApplications.set(target.scope, operationID);
         try {
             const commit = await storage.write(target.scope, {...query});
             if (capturedGeneration !== generation) {
@@ -146,7 +157,7 @@ function createAppliedSearchCoordinator(storage: AppliedSearchTransport = Applie
             }
             accept(commit);
             const projection = {operationID, generation: capturedGeneration, viewGeneration: capturedViewGeneration, target, source, commit};
-            return isProjectionCurrent(projection) ? projection : undefined;
+            return isApplicationCurrent(projection) ? projection : undefined;
         } catch (error) {
             if (pendingOperations.get(target.scope) === operationID) {
                 pendingOperations.delete(target.scope);
@@ -174,12 +185,13 @@ function createAppliedSearchCoordinator(storage: AppliedSearchTransport = Applie
     async function clear() {
         generation++;
         pendingOperations.clear();
+        latestApplications.clear();
         accepted.clear();
         notify();
         await storage.clear();
     }
 
-    return {subscribe, getCommit, refresh, setDestination, apply, project, isDestinationCurrent, isProjectionCurrent, acknowledge, listen, clear};
+    return {subscribe, getCommit, refresh, setDestination, apply, project, isDestinationCurrent, isProjectionCurrent, isApplicationCurrent, acknowledge, listen, clear};
 }
 
 export default createAppliedSearchCoordinator;

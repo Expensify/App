@@ -125,21 +125,23 @@ function useAppliedSearch(accountID: number, route: AppliedSearchRoute, supplied
             if (projection) {
                 expectedRevision = projection.commit.revision;
             }
-            if (!projection || !coordinator.isProjectionCurrent(projection) || !isCurrent()) {
+            if (!projection || !coordinator.isApplicationCurrent(projection) || !isCurrent()) {
                 return {status: 'superseded', isCurrent};
             }
             hasProjected = true;
-            Navigation.setParams(
-                {
-                    q: projection.commit.q,
-                    rawQuery: projection.commit.rawQuery,
-                    ...('searchKey' in query && {searchKey: query.searchKey}),
-                    appliedSearchOperation: `${projection.generation}:${projection.operationID}:${JSON.stringify([projection.commit.q, projection.commit.rawQuery ?? null])}`,
-                },
-                projection.target.routeKey,
-                projection.target.navigatorKey,
-            );
-            coordinator.acknowledge(projection);
+            if (coordinator.isProjectionCurrent(projection)) {
+                Navigation.setParams(
+                    {
+                        q: projection.commit.q,
+                        rawQuery: projection.commit.rawQuery,
+                        ...('searchKey' in query && {searchKey: query.searchKey}),
+                        appliedSearchOperation: `${projection.generation}:${projection.operationID}:${JSON.stringify([projection.commit.q, projection.commit.rawQuery ?? null])}`,
+                    },
+                    projection.target.routeKey,
+                    projection.target.navigatorKey,
+                );
+                coordinator.acknowledge(projection);
+            }
             return {status: 'applied', isCurrent};
         } catch {
             if (!isCurrent()) {

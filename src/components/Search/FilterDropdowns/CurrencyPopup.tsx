@@ -1,4 +1,5 @@
 import type {SingleSelectItem} from '@components/Search/FilterComponents/SingleSelect';
+import type {FilterUpdate} from '@components/Search/hooks/useFilterPopupSubmission';
 
 import {useCurrencyListActions, useCurrencyListState} from '@hooks/useCurrencyList';
 
@@ -18,7 +19,8 @@ type CurrencyPopupProps = {
     closeOverlay: () => void;
 
     /** Function to call when a currency is selected */
-    onChange: (item: SingleSelectItem<string> | undefined) => void;
+    onChange: FilterUpdate<SingleSelectItem<string> | undefined>;
+    isActive?: boolean;
 
     /** The currently selected currency code */
     value?: string;
@@ -59,6 +61,7 @@ function CurrencyPopup({
     shouldShowResetButton,
     applySentryLabel,
     resetSentryLabel,
+    isActive,
 }: CurrencyPopupProps) {
     const {currencyList} = useCurrencyListState();
     const {getCurrencySymbol} = useCurrencyListActions();
@@ -68,6 +71,7 @@ function CurrencyPopup({
 
     return (
         <SingleSelectPopup
+            isActive={isActive}
             items={currencyOptions}
             value={currencyValue}
             label={label}

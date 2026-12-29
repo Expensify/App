@@ -1,4 +1,6 @@
 import ListFilterWrapper from '@components/Search/FilterComponents/ListFilterViewWrapper';
+import useFilterPopupSubmission, {completeFilterUpdate} from '@components/Search/hooks/useFilterPopupSubmission';
+import type {FilterUpdate} from '@components/Search/hooks/useFilterPopupSubmission';
 import type {SearchGroupBy} from '@components/Search/types';
 import SingleSelectListItem from '@components/SelectionList/ListItem/SingleSelectListItem';
 import SelectionListWithSections from '@components/SelectionList/SelectionListWithSections';
@@ -27,14 +29,16 @@ type GroupByPopupProps = {
     defaultValue?: SearchGroupBy;
     onBackButtonPress: () => void;
     closeOverlay: () => void;
-    onChange: (value: SearchGroupBy | undefined) => void;
+    onChange: FilterUpdate<SearchGroupBy | undefined>;
+    isActive?: boolean;
     shouldShowResetButton: boolean;
 };
 
-function GroupByPopup({value, defaultValue, sections, shouldShowResetButton, onBackButtonPress, closeOverlay, onChange}: GroupByPopupProps) {
+function GroupByPopup({value, defaultValue, sections, shouldShowResetButton, onBackButtonPress, closeOverlay, onChange, isActive = true}: GroupByPopupProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
     const [selectedItem, setSelectedItem] = useState(value);
+    const {submit, markDraftChanged} = useFilterPopupSubmission(onChange, 'group-by', isActive);
 
     const allSelectableItems = sections.flatMap((section) => section.options);
 
@@ -55,6 +59,7 @@ function GroupByPopup({value, defaultValue, sections, shouldShowResetButton, onB
     const itemCount = Math.max(1, sectionItemCount);
 
     const updateSelectedItem = (item: ListItem) => {
+        markDraftChanged();
         if (item.keyForList === selectedItem?.value) {
             setSelectedItem(null);
             return;
@@ -64,20 +69,21 @@ function GroupByPopup({value, defaultValue, sections, shouldShowResetButton, onB
     };
 
     const applyChanges = () => {
-        onChange(selectedItem?.value);
-        closeOverlay();
+        completeFilterUpdate(submit(selectedItem?.value), closeOverlay);
     };
 
     const resetChanges = () => {
-        onChange(defaultValue);
-        closeOverlay();
+        completeFilterUpdate(submit(defaultValue), closeOverlay);
     };
 
     return (
         <BasePopup
             onReset={shouldShowResetButton ? resetChanges : undefined}
             onApply={applyChanges}
-            onBackButtonPress={onBackButtonPress}
+            onBackButtonPress={() => {
+                markDraftChanged();
+                onBackButtonPress();
+            }}
             label={translate('search.display.groupBy')}
             resetSentryLabel={CONST.SENTRY_LABEL.SEARCH.DISPLAY_POPUP_RESET.GROUP_BY}
             applySentryLabel={CONST.SENTRY_LABEL.SEARCH.DISPLAY_POPUP_APPLY.GROUP_BY}

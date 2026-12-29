@@ -1,7 +1,9 @@
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import ListFilterWrapper from '@components/Search/FilterComponents/ListFilterViewWrapper';
 import type {SingleSelectItem} from '@components/Search/FilterComponents/SingleSelect';
-import {useSearchQueryContext, useSearchResultsContext, useSearchSelectionActions} from '@components/Search/SearchContext';
+import useFilterPopupSubmission, {completeFilterUpdate} from '@components/Search/hooks/useFilterPopupSubmission';
+import useSearchSort from '@components/Search/hooks/useSearchSort';
+import {useSearchQueryContext, useSearchResultsContext} from '@components/Search/SearchContext';
 import type {SearchGroupBy, SearchQueryJSON, SearchSortBy, SortOrder} from '@components/Search/types';
 import SelectionList from '@components/SelectionList';
 import SingleSelectListItem from '@components/SelectionList/ListItem/SingleSelectListItem';
@@ -14,10 +16,8 @@ import useOnyx from '@hooks/useOnyx';
 import useShouldReturnTripRooms from '@hooks/useShouldReturnTripRooms';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {close} from '@libs/actions/Modal';
-import Navigation from '@libs/Navigation/Navigation';
 import {getDisplayDefaultSort} from '@libs/SearchDisplayUtils';
-import {buildSearchQueryString, getDisplayDefaultQueryJSON, queryHasViolationFilter} from '@libs/SearchQueryUtils';
+import {getDisplayDefaultQueryJSON, queryHasViolationFilter} from '@libs/SearchQueryUtils';
 import {getColumnsToShow, getSortByOptions} from '@libs/SearchUIUtils';
 
 import variables from '@styles/variables';
@@ -37,6 +37,7 @@ import BasePopup from './BasePopup';
 const DIVIDER_HEIGHT = 25;
 
 type SortByPopupProps = {
+    isActive?: boolean;
     searchResults: OnyxEntry<SearchResults>;
     queryJSON: SearchQueryJSON;
     selectedSortBy: SearchSortBy;
@@ -60,12 +61,14 @@ function SortByPopup({
     onSortOrderPress,
     onBackButtonPress,
     closeOverlay,
+    isActive = true,
 }: SortByPopupProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
     const {accountID} = useCurrentUserPersonalDetails();
     const {shouldUseLiveData} = useSearchResultsContext();
-    const {clearSelectedTransactions} = useSearchSelectionActions();
+    const {sort} = useSearchSort(queryJSON, onSort);
+    const {submit, markDraftChanged} = useFilterPopupSubmission(sort, 'sort-by', isActive);
     const {currentDefaultSearchQueryJSON} = useSearchQueryContext();
 
     const [visibleColumns] = useOnyx(ONYXKEYS.FORMS.SEARCH_ADVANCED_FILTERS_FORM, {selector: columnsSelector});
@@ -96,22 +99,16 @@ function SortByPopup({
     }));
 
     const onSortChange = (column: SearchSortBy, newSortOrder: SortOrder) => {
-        clearSelectedTransactions();
-        const newQuery = buildSearchQueryString({...queryJSON, sortBy: column, sortOrder: newSortOrder});
-        onSort();
-        // We want to explicitly clear stale rawQuery since it's only used for manually typed-in queries.
-        close(() => {
-            Navigation.setParams({q: newQuery, rawQuery: undefined});
-        });
+        completeFilterUpdate(submit({sortBy: column, sortOrder: newSortOrder}), closeOverlay);
     };
 
     const updateSelectedItem = (item: ListItem) => {
+        markDraftChanged();
         setSelectedSortBy(item.keyForList as SearchSortBy);
     };
 
     const applyChanges = () => {
         onSortChange(selectedSortBy, sortOrder);
-        closeOverlay();
     };
 
     const resetChanges = () => {
@@ -123,7 +120,6 @@ function SortByPopup({
         }
         const defaultSortOrder = defaultSort?.sortOrder ?? sortOrder;
         onSortChange(defaultSortBy, defaultSortOrder);
-        closeOverlay();
     };
 
     return (
@@ -131,7 +127,10 @@ function SortByPopup({
             label={translate('search.display.sortBy')}
             onReset={shouldShowResetButton ? resetChanges : undefined}
             onApply={applyChanges}
-            onBackButtonPress={onBackButtonPress}
+            onBackButtonPress={() => {
+                markDraftChanged();
+                onBackButtonPress();
+            }}
             resetSentryLabel={CONST.SENTRY_LABEL.SEARCH.DISPLAY_POPUP_RESET.SORT_BY}
             applySentryLabel={CONST.SENTRY_LABEL.SEARCH.DISPLAY_POPUP_APPLY.SORT_BY}
         >
@@ -143,7 +142,10 @@ function SortByPopup({
                 <MenuItemField
                     sentryLabel={CONST.SENTRY_LABEL.SEARCH.SORT_ORDER_FIELD}
                     name={translate('search.display.sortOrder')}
-                    onPress={onSortOrderPress}
+                    onPress={() => {
+                        markDraftChanged();
+                        onSortOrderPress();
+                    }}
                     value={sortOrder ? translate(`search.filters.sortOrder.${sortOrder}`) : undefined}
                 />
                 <View style={styles.dividerLine} />

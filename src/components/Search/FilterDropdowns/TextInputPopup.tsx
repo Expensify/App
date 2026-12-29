@@ -1,4 +1,6 @@
 import useFilterPopupFocusWithoutPan from '@components/Search/hooks/useFilterPopupFocusWithoutPan';
+import useFilterPopupSubmission, {completeFilterUpdate} from '@components/Search/hooks/useFilterPopupSubmission';
+import type {FilterUpdate} from '@components/Search/hooks/useFilterPopupSubmission';
 import TextInput from '@components/TextInput';
 import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 
@@ -28,7 +30,8 @@ type TextInputPopupProps = {
     style?: StyleProp<ViewStyle>;
     onBackButtonPress?: () => void;
     closeOverlay: () => void;
-    onChange: (value: string) => void;
+    onChange: FilterUpdate<string>;
+    isActive?: boolean;
 };
 
 function TextInputPopup({
@@ -43,21 +46,21 @@ function TextInputPopup({
     onChange,
     applySentryLabel,
     resetSentryLabel,
+    isActive = true,
 }: TextInputPopupProps) {
     const styles = useThemeStyles();
     const [value, setValue] = useState(initialValue);
+    const {submit, markDraftChanged} = useFilterPopupSubmission(onChange, 'text-input', isActive);
 
     const inputRef = useRef<BaseTextInputRef>(null);
     useFilterPopupFocusWithoutPan(inputRef);
 
     const applyChanges = () => {
-        onChange(value);
-        closeOverlay();
+        completeFilterUpdate(submit(value), closeOverlay);
     };
 
     const resetChanges = () => {
-        onChange(defaultValue);
-        closeOverlay();
+        completeFilterUpdate(submit(defaultValue), closeOverlay);
     };
 
     return (
@@ -65,7 +68,14 @@ function TextInputPopup({
             label={label}
             onReset={shouldShowResetButton ? resetChanges : undefined}
             onApply={applyChanges}
-            onBackButtonPress={onBackButtonPress}
+            onBackButtonPress={
+                onBackButtonPress
+                    ? () => {
+                          markDraftChanged();
+                          onBackButtonPress();
+                      }
+                    : undefined
+            }
             resetSentryLabel={resetSentryLabel}
             applySentryLabel={applySentryLabel}
             shouldSubmitOnEnter
@@ -75,7 +85,10 @@ function TextInputPopup({
                 ref={inputRef}
                 placeholder={placeholder}
                 value={value}
-                onChangeText={setValue}
+                onChangeText={(next) => {
+                    markDraftChanged();
+                    setValue(next);
+                }}
                 accessibilityLabel={placeholder}
                 role={CONST.ROLE.PRESENTATION}
                 containerStyles={[styles.ph5, styles.mb2]}

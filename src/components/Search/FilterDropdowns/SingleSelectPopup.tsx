@@ -1,6 +1,8 @@
 import {ListFilterHeightContextProvider} from '@components/Search/FilterComponents/ListFilterHeightContext';
 import type {SingleSelectItem} from '@components/Search/FilterComponents/SingleSelect';
 import SingleSelect from '@components/Search/FilterComponents/SingleSelect';
+import useFilterPopupSubmission, {completeFilterUpdate} from '@components/Search/hooks/useFilterPopupSubmission';
+import type {FilterUpdate} from '@components/Search/hooks/useFilterPopupSubmission';
 import type {SelectionListStyle} from '@components/SelectionList/types';
 
 import type {SentryLabel} from '@src/types/utils/SentryLabel';
@@ -21,7 +23,8 @@ type SingleSelectPopupProps<T> = {
     value: SingleSelectItem<T> | undefined;
     onBackButtonPress?: () => void;
     closeOverlay: () => void;
-    onChange: (item: SingleSelectItem<T> | undefined) => void;
+    onChange: FilterUpdate<SingleSelectItem<T> | undefined>;
+    isActive?: boolean;
 
     /** Whether the search input should be displayed */
     isSearchable?: boolean;
@@ -65,6 +68,7 @@ function SingleSelectPopup<T extends string>({
     itemHeight,
     showLabel,
     shouldShowList = true,
+    isActive = true,
     shouldUseFixedPopoverHeight,
     allowDeselect,
     shouldShowResetButton = true,
@@ -72,15 +76,14 @@ function SingleSelectPopup<T extends string>({
     resetSentryLabel,
 }: SingleSelectPopupProps<T>) {
     const [selectedItem, setSelectedItem] = useState(value);
+    const {submit, markDraftChanged} = useFilterPopupSubmission(onChange, 'single-select', shouldShowList && isActive);
 
     const applyChanges = () => {
-        onChange(selectedItem);
-        closeOverlay();
+        completeFilterUpdate(submit(selectedItem), closeOverlay);
     };
 
     const resetChanges = () => {
-        onChange(items.find((item) => item.value === defaultValue));
-        closeOverlay();
+        completeFilterUpdate(submit(items.find((item) => item.value === defaultValue)), closeOverlay);
     };
 
     return (
@@ -89,7 +92,14 @@ function SingleSelectPopup<T extends string>({
             showLabel={showLabel}
             onReset={shouldShowResetButton ? resetChanges : undefined}
             onApply={applyChanges}
-            onBackButtonPress={onBackButtonPress}
+            onBackButtonPress={
+                onBackButtonPress
+                    ? () => {
+                          markDraftChanged();
+                          onBackButtonPress();
+                      }
+                    : undefined
+            }
             resetSentryLabel={resetSentryLabel}
             applySentryLabel={applySentryLabel}
             style={[style]}
@@ -97,8 +107,11 @@ function SingleSelectPopup<T extends string>({
             <ListFilterHeightContextProvider>
                 <SingleSelect
                     items={items}
-                    value={value}
-                    onChange={setSelectedItem}
+                    value={selectedItem}
+                    onChange={(next) => {
+                        markDraftChanged();
+                        setSelectedItem(next);
+                    }}
                     hasHeader={!!onBackButtonPress}
                     hasTitle={!!label}
                     isSearchable={isSearchable}

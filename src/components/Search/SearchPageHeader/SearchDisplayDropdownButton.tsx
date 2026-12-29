@@ -5,6 +5,7 @@ import {ListFilterHeightContextProvider} from '@components/Search/FilterComponen
 import DisplayPopup from '@components/Search/FilterDropdowns/DisplayPopup';
 import DropdownButton from '@components/Search/FilterDropdowns/DropdownButton';
 import FilterPopupButton from '@components/Search/FilterDropdowns/FilterPopupButton';
+import type {PopoverComponentProps} from '@components/Search/FilterDropdowns/FilterPopupButton';
 import {useSearchQueryContext} from '@components/Search/SearchContext';
 import type {SearchQueryJSON} from '@components/Search/types';
 
@@ -49,9 +50,10 @@ function SearchDisplayDropdownButton({queryJSON, searchResults, onSort}: SearchD
         return null;
     }
 
-    const displayPopup = ({closeOverlay}: {closeOverlay: () => void}) => (
+    const displayPopup = ({closeOverlay, isExpanded}: PopoverComponentProps) => (
         <ListFilterHeightContextProvider>
             <DisplayPopup
+                isExpanded={isExpanded}
                 queryJSON={queryJSON}
                 searchResults={searchResults}
                 closeOverlay={closeOverlay}

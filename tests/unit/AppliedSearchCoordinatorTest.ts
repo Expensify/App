@@ -39,6 +39,30 @@ function createTransport() {
 }
 
 describe('applied Search coordinator', () => {
+    it('keeps durable Apply current when a subscriber projects and acknowledges it before Apply returns', async () => {
+        // Given synchronous adoption during the accepted-commit notification
+        const {transport} = createTransport();
+        const coordinator = createAppliedSearchCoordinator(transport);
+        coordinator.setDestination(expenses);
+        coordinator.subscribe(() => {
+            const projection = coordinator.project();
+            if (projection) {
+                coordinator.acknowledge(projection);
+            }
+        });
+        // When persistence notifies adoption before the Apply continuation
+        const application = await coordinator.apply({q: 'type:expense amount:10'});
+        if (!application) {
+            throw new Error('Expected a durable Apply result');
+        }
+        // Then acknowledgement consumed only navigation bookkeeping, not the application result
+        expect(coordinator.isApplicationCurrent(application)).toBe(true);
+        expect(coordinator.isProjectionCurrent(application)).toBe(false);
+        expect(transport.write).toHaveBeenCalledTimes(1);
+        // A newer durable application must still supersede it
+        await coordinator.apply({q: 'type:expense amount:20'});
+        expect(coordinator.isApplicationCurrent(application)).toBe(false);
+    });
     it('does not resurrect an older projection while a newer Apply is pending', async () => {
         // Given an older write that settles after a second Apply has already started.
         const {transport} = createTransport();

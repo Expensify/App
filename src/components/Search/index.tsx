@@ -45,7 +45,6 @@ import Log from '@libs/Log';
 import isSearchTopmostFullScreenRoute from '@libs/Navigation/helpers/isSearchTopmostFullScreenRoute';
 import openInternalRouteInNewTab, {isModifiedMousePress} from '@libs/Navigation/helpers/openInternalRouteInNewTab';
 import type {ModifiedMouseEvent} from '@libs/Navigation/helpers/openInternalRouteInNewTab';
-import type {PlatformStackNavigationProp} from '@libs/Navigation/PlatformStackNavigation/types';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
 import type {CancelHandle} from '@libs/Navigation/TransitionTracker';
 import {flushPendingSearchWrite, hasPendingSearchWrite} from '@libs/pendingSearchWrite';
@@ -88,7 +87,6 @@ import {cancelSubmitFollowUpActionSpan, getPendingSubmitFollowUpAction} from '@l
 import {isDeletedTransaction, isTransactionPendingDelete, shouldShowAttendees} from '@libs/TransactionUtils';
 
 import Navigation, {navigationRef} from '@navigation/Navigation';
-import type {SearchFullscreenNavigatorParamList} from '@navigation/types';
 
 import EmptySearchView from '@pages/Search/EmptySearchView';
 
@@ -112,7 +110,7 @@ import type {NativeScrollEvent, NativeSyntheticEvent, StyleProp, ViewStyle} from
 import type {OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
-import {findFocusedRoute, useFocusEffect, useIsFocused, useNavigation} from '@react-navigation/native';
+import {findFocusedRoute, useFocusEffect, useIsFocused} from '@react-navigation/native';
 import * as Sentry from '@sentry/react-native';
 import React, {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {View} from 'react-native';
@@ -127,10 +125,12 @@ import ChatSearchView from './ChatSearchView';
 import ExpenseFlatSearchView from './ExpenseFlatSearchView';
 import ExpenseGroupedSearchView from './ExpenseGroupedSearchView';
 import ExpenseReportSearchView from './ExpenseReportSearchView';
+import useFilterPopupSubmission from './hooks/useFilterPopupSubmission';
 import useLiveRowLimit from './hooks/useLiveRowLimit';
 import usePinSearchColumn from './hooks/usePinSearchColumn';
 import useSearchColumnEditing from './hooks/useSearchColumnEditing';
 import useSearchSnapshot from './hooks/useSearchSnapshot';
+import useSearchSort from './hooks/useSearchSort';
 import useShouldShowBulkActionBar from './hooks/useShouldShowBulkActionBar';
 import SearchChartView from './SearchChartView';
 import SearchChartWrapper from './SearchChartWrapper';
@@ -193,7 +193,6 @@ function Search({
     const chartTabRootScrollProps = useTabRootScrollProps(styles.flexGrow1, {fillsVisibleArea: true});
     const chartScrollLockStyle = useSearchListScrollLockStyle();
     const chartScrollViewRef = useRegisterSearchScrollView();
-    const navigation = useNavigation<PlatformStackNavigationProp<SearchFullscreenNavigatorParamList>>();
     const isFocused = useIsFocused();
 
     const {markReportRHPWidth} = useWideRHPActions();
@@ -1462,18 +1461,13 @@ function Search({
         ],
     );
 
+    const {sort: persistSort} = useSearchSort(currentSearchQueryJSON, onSortPressedCallback);
+    const {submit: submitSort} = useFilterPopupSubmission(persistSort, 'table-sort');
     const onSortPress = useCallback(
         (column: SearchSortBy, order: SortOrder) => {
-            clearSelectedTransactions();
-            const newQuery = buildSearchQueryString({
-                ...currentSearchQueryJSON,
-                sortBy: column,
-                sortOrder: order,
-            });
-            onSortPressedCallback?.();
-            navigation.setParams({q: newQuery, rawQuery: undefined});
+            submitSort({sortBy: column, sortOrder: order});
         },
-        [clearSelectedTransactions, currentSearchQueryJSON, onSortPressedCallback, navigation],
+        [submitSort],
     );
 
     // When heavy work is deferred (e.g. during the RHP dismiss animation after

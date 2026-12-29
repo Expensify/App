@@ -10,7 +10,7 @@ import type {AppliedSearchResult} from '@libs/AppliedSearch/types';
 import CONST from '@src/CONST';
 
 import {NavigationContainer} from '@react-navigation/native';
-import React, {createRef} from 'react';
+import React, {createRef, useImperativeHandle} from 'react';
 
 jest.mock('@hooks/useLocalize', () => ({__esModule: true, default: () => ({translate: (key: string) => key})}));
 jest.mock('@components/Search/FilterComponents/DatePresetFilterBase', () => ({
@@ -36,10 +36,10 @@ it('retains a nested date editor on failure, supports retry, and rejects complet
             }),
     );
     const goBack = jest.fn();
-    let markEdit = () => {};
+    const editRef = createRef<{markEdit: () => void}>();
     function Harness() {
         const {submit, markDraftChanged} = useFilterPopupSubmission(onSubmit, 'date');
-        markEdit = markDraftChanged;
+        useImperativeHandle(editRef, () => ({markEdit: markDraftChanged}), [markDraftChanged]);
         return (
             <NavigationContainer>
                 <SearchFilterDraftContext value={markDraftChanged}>
@@ -78,7 +78,7 @@ it('retains a nested date editor on failure, supports retry, and rejects complet
     goBack.mockClear();
     act(() => {
         editor.current?.save();
-        markEdit();
+        editRef.current?.markEdit();
     });
     await act(async () => {
         finish[2]({status: 'applied', isCurrent: () => true});

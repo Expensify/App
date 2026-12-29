@@ -34,11 +34,35 @@ function setup() {
     const coordinator = createAppliedSearchCoordinator(transport);
     const route = {q: 'type:expense', searchKey: 'expenses', routeKey: 'search', navigatorKey: 'navigator'};
     const rendered = renderHook(({accountID, searchRoute}) => useAppliedSearch(accountID, searchRoute, coordinator), {initialProps: {accountID: 1, searchRoute: route}});
-    return {...rendered, pending, route};
+    return {...rendered, pending, route, coordinator};
 }
 
 describe('applied Search persistence completion', () => {
     beforeEach(() => jest.clearAllMocks());
+
+    it('returns applied when its accepted commit was already projected and acknowledged before Apply resumes', async () => {
+        // Given a subscriber that consumes projection bookkeeping synchronously during acceptance
+        const {result, pending, coordinator} = setup();
+        coordinator.subscribe(() => {
+            const projection = coordinator.project();
+            if (projection) {
+                coordinator.acknowledge(projection);
+            }
+        });
+        let completion!: ReturnType<typeof result.current.applySearchQuery>;
+        act(() => {
+            completion = result.current.applySearchQuery({q: 'type:expense merchant:Accepted'});
+        });
+        // When storage completes and adoption runs before the awaiting caller resumes
+        await act(async () => {
+            pending[0].resolve({scope: '1:["","view:expenses"]', q: 'type:expense merchant:Accepted', revision: 1});
+            await completion;
+        });
+        // Then popup callers receive successful/current completion instead of retaining a successfully applied draft
+        await expect(completion).resolves.toMatchObject({status: 'applied'});
+        expect((await completion).isCurrent()).toBe(true);
+        expect(Growl.error).not.toHaveBeenCalled();
+    });
 
     it('allows overlapping type transitions without changing the visible destination while writes are pending', async () => {
         // Given two submissions from Expenses into the Reports scope
