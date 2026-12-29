@@ -40,6 +40,7 @@ type ChatListProps = {
     hasHost: boolean;
     isMenuShown?: boolean;
     onHoverChange?: (isHovered: boolean) => void;
+    onSecondaryInteraction?: (event: MouseEvent) => void;
 };
 
 /** A chat row with its menu, plus the list's host when the list has one */
@@ -51,7 +52,7 @@ function ChatList(props: ChatListProps) {
     );
 }
 
-function ChatListContent({hasHost, isMenuShown = true, onHoverChange}: ChatListProps) {
+function ChatListContent({hasHost, isMenuShown = true, onHoverChange, onSecondaryInteraction}: ChatListProps) {
     const {addPortal, removePortal} = usePortal(HOST_NAME);
     const hostState = useMemo(() => ({hostElement, portal: {addPortal, removePortal}}), [addPortal, removePortal]);
     const row = (
@@ -64,6 +65,7 @@ function ChatListContent({hasHost, isMenuShown = true, onHoverChange}: ChatListP
                     anchor={anchor}
                     isVisible
                     onHoverChange={onHoverChange}
+                    onSecondaryInteraction={onSecondaryInteraction}
                 />
             )}
         </View>
@@ -127,6 +129,26 @@ describe('MiniReportActionContextMenu host', () => {
 
         // Then the row stops counting the menu as hovered, or it would keep showing a menu nobody points at
         expect(onHoverChange).toHaveBeenLastCalledWith(false);
+    });
+
+    it('opens the row context menu on a right-click on the floating menu', () => {
+        // Given a menu rendered into the host, outside the row's DOM element, which listens for right-clicks on the row and everything inside it
+        const onSecondaryInteraction = jest.fn();
+        render(
+            <ChatList
+                hasHost
+                onSecondaryInteraction={onSecondaryInteraction}
+            />,
+        );
+
+        // When the user right-clicks the menu
+        const nativeEvent = new MouseEvent('contextmenu');
+        const preventDefault = jest.fn();
+        fireEvent(screen.getByText('menu'), 'contextMenu', {nativeEvent, preventDefault, stopPropagation: jest.fn()});
+
+        // Then the row's context menu opens at the pointer instead of the browser's own menu, as when the menu rendered inside the row
+        expect(onSecondaryInteraction).toHaveBeenCalledWith(nativeEvent);
+        expect(preventDefault).toHaveBeenCalled();
     });
 
     it('stops following the row every frame once the menu hides', () => {

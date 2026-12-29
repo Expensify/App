@@ -663,6 +663,7 @@ function ReportActionItem({
                                                     disabledActions={disabledActions}
                                                     isVisible={hovered}
                                                     onHoverChange={setIsMiniContextMenuHovered}
+                                                    onSecondaryInteraction={showPopover}
                                                     isThreadReportParentAction={isThreadReportParentAction}
                                                     isInSidePanel={isInSidePanel}
                                                     checkIfContextMenuActive={toggleContextMenuFromActiveReportAction}

@@ -6,6 +6,9 @@ type MiniReportActionContextMenuProps = Omit<BaseReportActionContextMenuProps, '
 
     /** Called when the pointer enters or leaves the menu while it floats outside its row */
     onHoverChange?: (isHovered: boolean) => void;
+
+    /** Called on a right-click on the menu while it floats outside its row */
+    onSecondaryInteraction?: (event: MouseEvent) => void;
 };
 
 export default MiniReportActionContextMenuProps;

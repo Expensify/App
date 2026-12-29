@@ -16,7 +16,7 @@ import {MiniReportActionContextMenuHostStateContext} from '@pages/inbox/report/C
 
 import CONST from '@src/CONST';
 
-import type {ComponentRef} from 'react';
+import type {ComponentRef, MouseEvent} from 'react';
 
 import React, {useContext, useEffect, useRef} from 'react';
 import {View} from 'react-native';
@@ -27,7 +27,7 @@ import type MiniReportActionContextMenuProps from './types';
 import FocusGuard from './FocusGuard.web';
 import getFocusTargetFromGuard from './getFocusTargetFromGuard.web';
 
-function MiniReportActionContextMenu({displayAsGroup = false, onHoverChange, ...rest}: MiniReportActionContextMenuProps) {
+function MiniReportActionContextMenu({displayAsGroup = false, onHoverChange, onSecondaryInteraction, ...rest}: MiniReportActionContextMenuProps) {
     const StyleUtils = useStyleUtils();
     const host = useContext(MiniReportActionContextMenuHostStateContext);
     const menuRef = useRef<ComponentRef<typeof View>>(null);
@@ -40,12 +40,23 @@ function MiniReportActionContextMenu({displayAsGroup = false, onHoverChange, ...
     });
     useEffect(() => () => onHoverChangeRef.current?.(false), []);
 
+    // Inside the row, a right-click on the menu reaches the row's own listener. From the host it has to be handed to the row the same way.
+    const showRowContextMenu = (event: MouseEvent<HTMLElement>) => {
+        if (!onSecondaryInteraction) {
+            return;
+        }
+        event.stopPropagation();
+        event.preventDefault();
+        onSecondaryInteraction(event.nativeEvent);
+    };
+
     const menu = (
         <View
             ref={menuRef}
             style={StyleUtils.getMiniReportActionContextMenuWrapperStyle(displayAsGroup)}
             dataSet={{[CONST.SELECTION_SCRAPER_HIDDEN_ELEMENT]: rest.isVisible ?? false}}
             onKeyDown={moveMiniToolbarFocusWithArrowKey}
+            onContextMenu={host ? showRowContextMenu : undefined}
         >
             <BaseReportActionContextMenu
                 isMini
