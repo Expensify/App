@@ -17,7 +17,7 @@ function EmptySubPage() {
  * @param pages - array of objects with pageName and component to display in each page
  * @param onFinished - callback triggered after finishing the last page
  * @param startFrom - index of the page to start from (used when no subPage param in URL)
- * @param onPageChange - callback triggered after finishing each page
+ * @param onPageChange - callback called before Next moves to another page, except in edit mode
  * @param skipPages - array of page names to skip
  * @param buildRoute - function that returns the route for a given page name and optional action
  * @param shouldReplaceRoute - when true, page changes replace the current route instead of pushing a new one
