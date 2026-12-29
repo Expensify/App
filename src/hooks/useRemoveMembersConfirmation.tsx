@@ -49,7 +49,8 @@ function useRemoveMembersConfirmation(policy: OnyxEntry<Policy>, policyMemberEma
     const [blockedMemberRemoval] = useOnyx(ONYXKEYS.BLOCKED_MEMBER_REMOVAL);
     const wasRemovingMembers = usePrevious(isRemovingMembers);
 
-    const isWaitingForRemovalRef = useRef(false);
+    // The modal that stays open with a spinner until the server responds
+    const waitingModalIDRef = useRef<string | undefined>(undefined);
     const pendingRemovalEmailsRef = useRef<string[]>([]);
     const pendingOnMembersRemovedRef = useRef<RemoveMembersConfirmationCallbacks['onMembersRemoved']>(undefined);
     const latestOnMembersRemovedRef = useRef(onMembersRemoved);
@@ -117,12 +118,13 @@ function useRemoveMembersConfirmation(policy: OnyxEntry<Policy>, policyMemberEma
             onPendingMembersRemoved?.(removedEmails);
         }
 
-        if (!isWaitingForRemovalRef.current) {
+        const waitingModalID = waitingModalIDRef.current;
+        waitingModalIDRef.current = undefined;
+        if (!waitingModalID) {
             return;
         }
-        isWaitingForRemovalRef.current = false;
+        closeModalByID(waitingModalID);
 
-        closeModalByID(REMOVE_MEMBERS_MODAL_ID);
         const blockedEmails = blockedMemberRemoval?.policyID === policy?.id ? (blockedMemberRemoval?.emails ?? []) : [];
         if (blockedEmails.length > 0) {
             showSubmitAndRemoveConfirmation(blockedEmails);
@@ -158,7 +160,7 @@ function useRemoveMembersConfirmation(policy: OnyxEntry<Policy>, policyMemberEma
             removeSelectedMembers();
             return;
         }
-        isWaitingForRemovalRef.current = true;
+        waitingModalIDRef.current = REMOVE_MEMBERS_MODAL_ID;
         pendingRemovalEmailsRef.current = memberEmails;
         // Kept from before the removal, since the workspace will have changed by the time the server responds
         pendingOnMembersRemovedRef.current = onMembersRemoved;
