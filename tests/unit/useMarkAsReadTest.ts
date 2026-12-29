@@ -777,6 +777,32 @@ describe('useMarkAsRead', () => {
         expect(readNewestAction).toHaveBeenCalledTimes(1);
     });
 
+    it('does not complete a read held back while the first load was pending once that load shows the report is read', () => {
+        // Given a report shown before its first load, for example from the search results, without a read time, so it looks unread
+        // and its read is held back until the load finishes
+        const reportBeforeLoad: OnyxTypes.Report = {reportID: REPORT_ID};
+        const {rerender} = renderHook(
+            (props: {hasNewerActions: boolean; report: OnyxTypes.Report}) =>
+                useMarkAsRead({
+                    reportID: REPORT_ID,
+                    report: props.report,
+                    transactionThreadReport: undefined,
+                    sortedVisibleReportActions: [],
+                    isScrolledToEnd: true,
+                    hasNewerActions: props.hasNewerActions,
+                }),
+            {initialProps: {hasNewerActions: true, report: reportBeforeLoad}},
+        );
+        expect(readNewestAction).not.toHaveBeenCalled();
+
+        // When the load finishes and brings the read time, which shows the report was already read
+        mockIsUnread = false;
+        rerender({hasNewerActions: false, report: REPORT});
+
+        // Then no read is sent, since a read now would only hold back the next request
+        expect(readNewestAction).not.toHaveBeenCalled();
+    });
+
     describe('when a page saved on an earlier visit still claims the newest end', () => {
         // Newest first, as the list sorts them. Only READ_ACTION is older than REPORT.lastReadTime.
         const READ_ACTION = {...createRandomReportAction(10), reportActionID: '10', created: '2023-01-01 09:00:00.000'};

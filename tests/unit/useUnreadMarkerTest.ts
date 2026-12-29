@@ -370,4 +370,85 @@ describe('useUnreadMarker', () => {
         expect(newestFirstResult.current.unreadMarkerReportActionID).toBe('unread');
         expect(oldestFirstResult.current.unreadMarkerReportActionID).toBe('unread');
     });
+
+    describe('a report shown before its first load brought its read time', () => {
+        // The search results hold the expenses and approvals of a report, but not its read time
+        const approval = makeAction('approval', {actionName: CONST.REPORT.ACTIONS.TYPE.APPROVED, created: '2023-01-01 08:00:00.000'});
+
+        function renderShownBeforeLoad(initialProps: {actions: OnyxTypes.ReportAction[]; isLoaded: boolean}) {
+            return renderHook(
+                ({actions, isLoaded}: {actions: OnyxTypes.ReportAction[]; isLoaded: boolean}) =>
+                    useUnreadMarker({
+                        reportID: REPORT_ID,
+                        sortedVisibleReportActions: actions,
+                        sortedReportActions: actions,
+                        isReversed: true,
+                        oldestUnreadReportActionID: undefined,
+                        isScrolledOverThreshold: true,
+                        hasOnceLoadedReportActions: isLoaded,
+                        shouldWaitForLastReadTime: !isLoaded,
+                    }),
+                {initialProps},
+            );
+        }
+
+        beforeEach(() => {
+            mockLastReadTime = '';
+        });
+
+        it('shows no "New" line on a read report, before or after the load', () => {
+            // Given a read report shown before its first load, so its read time is still empty
+            const {result, rerender} = renderShownBeforeLoad({actions: [approval], isLoaded: false});
+
+            // Then no action is taken as unread, as every action would be without a read time
+            expect(result.current.unreadMarkerReportActionID).toBeNull();
+
+            // When the load brings the read time, with an older comment by another person
+            mockLastReadTime = LAST_READ_TIME;
+            const oldComment = makeAction('old-comment', {created: '2023-01-01 09:00:00.000'});
+            rerender({actions: [approval, oldComment], isLoaded: true});
+
+            // Then the report still shows no "New" line, as when it is opened after the load
+            expect(result.current.unreadMarkerReportActionID).toBeNull();
+        });
+
+        it('puts the "New" line above the unread comment the load brings and keeps it after the report is marked as read', () => {
+            // Given a report shown before its first load
+            const {result, rerender} = renderShownBeforeLoad({actions: [approval], isLoaded: false});
+            expect(result.current.unreadMarkerReportActionID).toBeNull();
+
+            // When the load brings the read time and a newer comment by another person
+            mockLastReadTime = LAST_READ_TIME;
+            const unreadComment = makeAction('unread-comment', {created: '2023-01-01 11:00:00.000'});
+            rerender({actions: [approval, unreadComment], isLoaded: true});
+
+            // Then the line sits above that comment
+            expect(result.current.unreadMarkerReportActionID).toBe('unread-comment');
+
+            // When the report is marked as read on that answer
+            mockLastReadTime = '2023-01-01 12:00:00.000';
+            rerender({actions: [approval, unreadComment], isLoaded: true});
+
+            // Then the line stays where it was, as it does for a report opened after the load
+            expect(result.current.unreadMarkerReportActionID).toBe('unread-comment');
+        });
+
+        it('keeps the "New" line of a report that was never read', () => {
+            // Given a report shown before its first load
+            const {result, rerender} = renderShownBeforeLoad({actions: [approval], isLoaded: false});
+
+            // When the load says the report was never read
+            rerender({actions: [approval], isLoaded: true});
+
+            // Then the line sits above its first action by another person
+            expect(result.current.unreadMarkerReportActionID).toBe('approval');
+
+            // When the report is marked as read
+            mockLastReadTime = '2023-01-01 12:00:00.000';
+            rerender({actions: [approval], isLoaded: true});
+
+            // Then the line stays
+            expect(result.current.unreadMarkerReportActionID).toBe('approval');
+        });
+    });
 });

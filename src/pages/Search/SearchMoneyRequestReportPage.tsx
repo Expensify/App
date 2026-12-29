@@ -15,7 +15,7 @@ import useHomeTodoReportTransition from '@hooks/useHomeTodoReportTransition';
 import useIsReportReadyToDisplay from '@hooks/useIsReportReadyToDisplay';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
-import useOptimisticTransactionThreadOffline from '@hooks/useOptimisticTransactionThreadOffline';
+import useOptimisticTransactionThread from '@hooks/useOptimisticTransactionThread';
 import useParentReportAction from '@hooks/useParentReportAction';
 import usePermissions from '@hooks/usePermissions';
 import usePrevious from '@hooks/usePrevious';
@@ -257,7 +257,7 @@ function SearchMoneyRequestReportPage({route}: SearchMoneyRequestPageProps) {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [reportIDFromRoute, transactionThreadReportID, oneTransactionID]);
 
-    useOptimisticTransactionThreadOffline(report, reportActions, transactionThreadReportID);
+    useOptimisticTransactionThread(report, reportActions, transactionThreadReportID);
 
     useEffect(() => {
         hasCreatedLegacyThreadRef.current = false;
