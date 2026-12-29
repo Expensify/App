@@ -503,6 +503,7 @@ function buildIOUReportPolicyChangeData({
         reportTotalsValue,
         // The moved expenses that are not queued for deletion, for callers that need to count them
         activeTransactionCount: negatedTransactions.length,
+        isEveryTransactionLoaded,
         distanceRateUpdatedReportActionID,
         transactionIDToReportActionAndThreadData,
     };

@@ -7216,12 +7216,12 @@ describe('actions/Report', () => {
             it.each([
                 {name: 'missing count', transactionCount: undefined, deleted: false, requiresCategory: false, scheduled: false, expected: CONST.NEXT_STEP.MESSAGE_KEY.WAITING_TO_SUBMIT},
                 {
-                    name: 'cached count with partial expenses',
+                    name: 'cached count with unloaded expenses',
                     transactionCount: 3,
                     deleted: true,
                     requiresCategory: false,
                     scheduled: false,
-                    expected: CONST.NEXT_STEP.MESSAGE_KEY.WAITING_TO_SUBMIT,
+                    expected: undefined,
                 },
                 {
                     name: 'explicit zero count',
@@ -7329,11 +7329,18 @@ describe('actions/Report', () => {
                 const result = Report.convertIOUReportToExpenseReport(iouReport, policy, policy.id, 'expenseChat', undefined, 1, 'owner@example.com', undefined, expenseData, transactions);
                 await Onyx.update(result.optimisticData);
 
-                // Then the immediate next step uses the active expenses and the destination violations, not the paid IOU state
                 const convertedReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`);
+                expect(convertedReport?.transactionCount).toBe(transactionCount);
+                if (expected === undefined) {
+                    // Then no next step is guessed while expenses are missing, since an unloaded one could carry a violation; OpenReport supplies it
+                    expect(convertedReport?.nextStep).toBeUndefined();
+                    expect(convertedReport?.pendingFields?.nextStep).toBeFalsy();
+                    return;
+                }
+
+                // Then the immediate next step uses the active expenses and the destination violations, not the paid IOU state
                 expect(convertedReport?.nextStep?.messageKey).toBe(expected);
                 expect(convertedReport?.pendingFields?.nextStep).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
-                expect(convertedReport?.transactionCount).toBe(transactionCount);
 
                 // A response that omits nextStep must retain the optimistic message
                 await Onyx.update(result.successData);
@@ -7366,8 +7373,19 @@ describe('actions/Report', () => {
                     jest.mocked(buildOptimisticNextStep).mockImplementationOnce(jest.requireActual<typeof NextStepUtils>('@libs/NextStepUtils').buildOptimisticNextStep);
                     await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`, iouReport);
 
+                    const transaction: OnyxTypes.Transaction = {
+                        transactionID: 'iouNextStepRollbackExpense',
+                        reportID: iouReport.reportID,
+                        amount: 1000,
+                        currency: CONST.CURRENCY.USD,
+                        created: '2026-12-01',
+                        merchant: 'Lunch',
+                    };
+
                     // When the move writes a new next step and then fails
-                    const result = Report.convertIOUReportToExpenseReport(iouReport, policy, policy.id, 'expenseChat', undefined, 1, undefined, undefined, emptyMoveIOUReportExpenseData);
+                    const result = Report.convertIOUReportToExpenseReport(iouReport, policy, policy.id, 'expenseChat', undefined, 1, undefined, undefined, emptyMoveIOUReportExpenseData, [
+                        transaction,
+                    ]);
                     await Onyx.update(result.optimisticData);
                     expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`))?.nextStep?.messageKey).toBe(CONST.NEXT_STEP.MESSAGE_KEY.WAITING_TO_SUBMIT);
                     await Onyx.update(result.failureData);

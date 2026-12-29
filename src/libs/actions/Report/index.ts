@@ -8936,6 +8936,7 @@ function convertIOUReportToExpenseReport(
         failureData: distanceRateFailureData,
         reportTotalsValue,
         activeTransactionCount,
+        isEveryTransactionLoaded,
         distanceRateUpdatedReportActionID,
         transactionIDToReportActionAndThreadData,
     } = buildIOUReportPolicyChangeData({
@@ -8965,40 +8966,49 @@ function convertIOUReportToExpenseReport(
         expenseReport.reportName = computedName;
     }
 
+    // Search can hold only some of a report's expenses. A next step built from part of them could call the report ready to submit while an
+    // unloaded expense has a violation, so when the cached count says expenses are missing the step is left for OpenReport to supply.
+    const hasUnloadedExpenses = iouReport.transactionCount !== undefined && !isEveryTransactionLoaded;
     // Use the destination's recalculated violations, since a paid DM expense may not have needed a category before the move.
     const optimisticTransactionViolations = distanceRateOptimisticData.flatMap((update) =>
         update.key.startsWith(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS) && Array.isArray(update.value) ? update.value : [],
     );
-    const optimisticNextStep = buildOptimisticNextStep({
-        report: {...expenseReport, transactionCount: expenseReport.transactionCount ?? activeTransactionCount},
-        predictedNextStatus: CONST.REPORT.STATUS_NUM.OPEN,
-        policy,
-        currentUserAccountIDParam: currentUserAccountID,
-        hasViolations: optimisticTransactionViolations.some((violation) => violation.type === CONST.VIOLATION_TYPES.VIOLATION),
-        // A failed scan or a missing route blocks submission like a missing category does, as on the expense creation and edit paths
-        shouldFixViolations:
-            optimisticTransactionViolations.some((violation) => violation.name === CONST.VIOLATIONS.MISSING_CATEGORY) ||
-            hasSubmissionBlockingViolationInList(optimisticTransactionViolations),
-        isASAPSubmitBetaEnabled: expenseData.isASAPSubmitBetaEnabled,
-        isTrackIntentUser: expenseData.isTrackIntentUser,
-        rules,
-        personalDetailsByLogins: undefined,
-    });
+    const optimisticNextStep = hasUnloadedExpenses
+        ? undefined
+        : buildOptimisticNextStep({
+              report: {...expenseReport, transactionCount: expenseReport.transactionCount ?? activeTransactionCount},
+              predictedNextStatus: CONST.REPORT.STATUS_NUM.OPEN,
+              policy,
+              currentUserAccountIDParam: currentUserAccountID,
+              hasViolations: optimisticTransactionViolations.some((violation) => violation.type === CONST.VIOLATION_TYPES.VIOLATION),
+              // A failed scan or a missing route blocks submission like a missing category does, as on the expense creation and edit paths
+              shouldFixViolations:
+                  optimisticTransactionViolations.some((violation) => violation.name === CONST.VIOLATIONS.MISSING_CATEGORY) ||
+                  hasSubmissionBlockingViolationInList(optimisticTransactionViolations),
+              isASAPSubmitBetaEnabled: expenseData.isASAPSubmitBetaEnabled,
+              isTrackIntentUser: expenseData.isTrackIntentUser,
+              rules,
+              personalDetailsByLogins: undefined,
+          });
 
     optimisticData.push({
         onyxMethod: Onyx.METHOD.MERGE,
         key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`,
-        value: {
-            ...expenseReport,
-            nextStep: optimisticNextStep,
-            pendingFields: {...expenseReport.pendingFields, nextStep: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
-        },
+        value: hasUnloadedExpenses
+            ? expenseReport
+            : {
+                  ...expenseReport,
+                  nextStep: optimisticNextStep,
+                  pendingFields: {...expenseReport.pendingFields, nextStep: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+              },
     });
-    successData.push({
-        onyxMethod: Onyx.METHOD.MERGE,
-        key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`,
-        value: {pendingFields: {nextStep: null}},
-    });
+    if (!hasUnloadedExpenses) {
+        successData.push({
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`,
+            value: {pendingFields: {nextStep: null}},
+        });
+    }
     const reportTotalsRollbackValue = getReportTotalsRollbackValue(iouReport);
     failureData.push({
         onyxMethod: Onyx.METHOD.MERGE,
@@ -9006,12 +9016,16 @@ function convertIOUReportToExpenseReport(
         value: {
             ...iouReport,
             ...reportTotalsRollbackValue,
-            // Clear the optimistic object so fields absent from the old next step do not survive a deep merge.
-            nextStep: null,
-            pendingFields: {...reportTotalsRollbackValue.pendingFields, nextStep: iouReport.pendingFields?.nextStep ?? null},
+            ...(hasUnloadedExpenses
+                ? {}
+                : {
+                      // Clear the optimistic object so fields absent from the old next step do not survive a deep merge.
+                      nextStep: null,
+                      pendingFields: {...reportTotalsRollbackValue.pendingFields, nextStep: iouReport.pendingFields?.nextStep ?? null},
+                  }),
         },
     });
-    if (iouReport.nextStep) {
+    if (!hasUnloadedExpenses && iouReport.nextStep) {
         failureData.push({onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`, value: {nextStep: iouReport.nextStep}});
     }
 
