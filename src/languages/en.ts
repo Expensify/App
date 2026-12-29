@@ -10332,6 +10332,10 @@ const translations = {
                 one: 'Are you sure you want to delete this rate?',
                 other: 'Are you sure you want to delete these rates?',
             }),
+            areYouSureDeleteGovernmentRate: () => ({
+                one: 'Deleting this rate will turn off auto-update for government rates. Are you sure?',
+                other: 'Deleting these rates will turn off auto-update for government rates. Are you sure?',
+            }),
             amountPerUnit: (unit: string) => `Amount per ${unit}`,
             startDate: 'Start date',
             endDate: 'End date',
@@ -11618,6 +11622,7 @@ const translations = {
                 findSuggestion: 'Find a rule',
                 emptySuggestionsTitle: 'No suggestions available',
                 emptySuggestionsSubtitle: 'Try writing your own rule.',
+                noMatchingSuggestions: `<muted-text-label>We couldn't find a matching rule. <a>Create your own</a>.</muted-text-label>`,
                 gotIt: 'Got it',
             },
         },
@@ -12873,6 +12878,13 @@ const translations = {
                 [CONST.SEARCH.TRAVEL_PLATFORM.BCD_TRAVEL]: 'BCD Travel',
                 [CONST.SEARCH.TRAVEL_PLATFORM.PERK]: 'Perk',
                 [CONST.SEARCH.TRAVEL_PLATFORM.OTHER]: 'Other',
+            },
+            approvalChange: {
+                label: 'Approval change',
+                [CONST.SEARCH.APPROVAL_CHANGE.BYPASS]: 'Bypass',
+                [CONST.SEARCH.APPROVAL_CHANGE.ADD]: 'Add',
+                [CONST.SEARCH.APPROVAL_CHANGE.REASSIGN]: 'Reassign',
+                [CONST.SEARCH.APPROVAL_CHANGE.NONE]: 'None',
             },
             withdrawalType: {
                 [CONST.SEARCH.WITHDRAWAL_TYPE.EXPENSIFY_CARD]: 'Expensify Card',

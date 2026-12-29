@@ -2994,8 +2994,6 @@ PODS:
   - RNFBApp (22.2.1):
     - Firebase/CoreOnly (= 11.13.0)
     - React-Core
-  - RNFS (2.20.0):
-    - React-Core
   - RNGestureHandler (3.5.0):
     - hermes-engine
     - RCTRequired
@@ -3744,7 +3742,6 @@ DEPENDENCIES:
   - "RNEntrustIDVWelcome (from `../node_modules/@entrust.corporation/idvsdk-reactnative-welcome`)"
   - "RNFBAnalytics (from `../node_modules/@react-native-firebase/analytics`)"
   - "RNFBApp (from `../node_modules/@react-native-firebase/app`)"
-  - RNFS (from `../node_modules/react-native-fs`)
   - RNGestureHandler (from `../node_modules/react-native-gesture-handler`)
   - "RNGoogleSignin (from `../node_modules/@react-native-google-signin/google-signin`)"
   - "RNLiveMarkdown (from `../node_modules/@expensify/react-native-live-markdown`)"
@@ -4112,8 +4109,6 @@ EXTERNAL SOURCES:
     :path: "../node_modules/@react-native-firebase/analytics"
   RNFBApp:
     :path: "../node_modules/@react-native-firebase/app"
-  RNFS:
-    :path: "../node_modules/react-native-fs"
   RNGestureHandler:
     :path: "../node_modules/react-native-gesture-handler"
   RNGoogleSignin:
@@ -4340,7 +4335,6 @@ SPEC CHECKSUMS:
   RNEntrustIDVWelcome: 616eeb7c8969ca8061fb7cad7467ed240fc188bc
   RNFBAnalytics: 2f451df50833a890974d55a93557da878a85b29e
   RNFBApp: db9c2e6d36fe579ab19b82c0a4a417ff7569db7e
-  RNFS: 89de7d7f4c0f6bafa05343c578f61118c8282ed8
   RNGestureHandler: e11840399a9e42f90b6a69699a5b232bddb417d5
   RNGoogleSignin: e51f34000941d6fca9fd14734d36a7846cfa18a9
   RNLiveMarkdown: a72dd059e492e6fcc0f3bac536497f8f40101c4a

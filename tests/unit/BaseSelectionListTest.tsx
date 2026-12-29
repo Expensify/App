@@ -519,7 +519,7 @@ describe('BaseSelectionList', () => {
         }
 
         function getListboxes() {
-            return screen.UNSAFE_queryAllByProps({role: CONST.ROLE.LISTBOX}).filter((element) => typeof element.type === 'string');
+            return screen.UNSAFE_queryAllByProps({accessibilityRole: CONST.ROLE.LISTBOX}).filter((element) => typeof element.type === 'string');
         }
 
         function getRowRoles() {

@@ -44,6 +44,9 @@ type BaseImageProps = {
     /** Identity of the picture, so an attachment can keep its last frame while its source changes from local to remote.
      *  Defaults to a key derived from the source. */
     recyclingKey?: string;
+
+    /** Whether the image keeps its colors when the device's Smart Invert setting inverts the screen. iOS only. */
+    accessibilityIgnoresInvertColors?: boolean;
 };
 
 type ImageOwnProps = BaseImageProps & {
