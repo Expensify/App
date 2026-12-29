@@ -100,7 +100,7 @@ import {getCustomColumns, getSortByForColumn, isColumnAvailableForViolationFilte
 import {TODO_SEARCH_KEYS} from './SearchKeyUtils';
 import {parse as parseSearchQuery} from './SearchParser/searchParser';
 import {getPinnedColumns, getPinsOnSavedColumns} from './SearchPinnedColumnsUtils';
-import {getExcludedViolationsSegment, sanitizeFilterValue, sanitizeSearchValue, sanitizeTagParentValue} from './SearchQueryValueUtils';
+import {getExcludedViolationsSegment, getSearchBoxReportReferences, isKeywordReadAsReportID, sanitizeFilterValue, sanitizeSearchValue, sanitizeTagParentValue} from './SearchQueryValueUtils';
 import {getTravelPlatformDisplayName, getTravelTypeDisplayName, isTravelPlatformValue, isTravelTypeValue, normalizeTravelPlatformValue, normalizeTravelTypeValue} from './SearchTravelUtils';
 import StringUtils from './StringUtils';
 import {hashText} from './UserUtils';
@@ -347,18 +347,6 @@ const userFriendlyValuesByKey = new Map(Object.entries(CONST.SEARCH.SEARCH_USER_
 /** Converts a value to its user-friendly spelling only for keys that read that spelling back, so a merchant named `drafts` stays `drafts` */
 function getUserFriendlyValueForKey(key: string, value: string): string {
     return userFriendlyValuesByKey.get(key)?.has(value) ? getUserFriendlyValue(value) : value;
-}
-
-function getKeywordQueryForSearchInput(keywords: string[]) {
-    const keywordQuery = keywords.map(sanitizeSearchValue).join(' ');
-
-    // An unmatched opening quote is a literal keyword character, not a phrase delimiter.
-    // Show it as entered only when there is no later quote that could close it on resubmission.
-    if (keywords.at(0)?.startsWith('"') && keywordQuery.startsWith('\\"') && !keywordQuery.slice(2).includes('"')) {
-        return keywordQuery.slice(1);
-    }
-
-    return keywordQuery;
 }
 
 function sanitizeSearchValuePreservingEscapes(str: string) {
@@ -750,7 +738,7 @@ function buildAmountFilterQuery(filterKey: SearchAmountFilterKeys, filterValues:
  * @private
  * Returns string of correctly formatted filter values from QueryFilters object.
  */
-function buildFilterValuesString(filterName: string, queryFilters: QueryFilter[]) {
+function buildFilterValuesString(filterName: string, queryFilters: QueryFilter[], searchType?: SearchQueryJSON['type']) {
     const delimiter = filterName === CONST.SEARCH.SYNTAX_FILTER_KEYS.KEYWORD ? ' ' : ',';
     const allowedOps = new Set<string>([CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, CONST.SEARCH.SYNTAX_OPERATORS.NOT_EQUAL_TO]);
     if (filterName === CONST.SEARCH.SYNTAX_FILTER_KEYS.MERCHANT) {
@@ -763,7 +751,9 @@ function buildFilterValuesString(filterName: string, queryFilters: QueryFilter[]
         const nextValueHasSameOp = allowedOps.has(queryFilter.operator) && queryFilters?.at(index + 1)?.operator === queryFilter.operator;
 
         // If the previous queryFilter has the same operator and that operator supports comma-delimited values, append the current value
-        if (filterName === CONST.SEARCH.SYNTAX_FILTER_KEYS.KEYWORD) {
+        if (filterName === CONST.SEARCH.SYNTAX_FILTER_KEYS.KEYWORD && isKeywordReadAsReportID(queryFilter.value.toString(), searchType)) {
+            filterValueString += `${delimiter}${CONST.SEARCH.SYNTAX_FILTER_KEYS.KEYWORD}:${queryFilter.value.toString()}`;
+        } else if (filterName === CONST.SEARCH.SYNTAX_FILTER_KEYS.KEYWORD) {
             filterValueString += `${delimiter}${escapeKeyword(sanitizeSearchValue(queryFilter.value.toString()))}`;
         } else if (index !== 0 && (previousValueHasSameOp || nextValueHasSameOp)) {
             filterValueString += `${delimiter}${sanitizeFilterValue(queryFilter.value.toString())}`;
@@ -899,9 +889,14 @@ function getQueryJSONWithoutTripGroupBy(queryJSON: SearchQueryJSON | undefined, 
  * The query the Spend footer's selections produce, built from the query the footer is showing. Only `footerTotal`
  * changes what the backend returns. The other two ride along so the selection is restored with the search.
  */
-/** The count a footer with no selection shows: reports on the Reports search, expenses everywhere else. */
+/** Returns whether the search lists reports, one row per report. Bills use the expense report table. */
+function isReportSearchType(type?: SearchDataTypes): boolean {
+    return type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT || type === CONST.SEARCH.DATA_TYPES.BILL;
+}
+
+/** The count a footer with no selection shows: reports on expense-report and bill searches, expenses everywhere else. */
 function getDefaultFooterCount(type: SearchDataTypes | undefined): SearchFooterCount {
-    return type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT ? CONST.SEARCH.FOOTER_COUNT.REPORTS : CONST.SEARCH.FOOTER_COUNT.EXPENSES;
+    return isReportSearchType(type) ? CONST.SEARCH.FOOTER_COUNT.REPORTS : CONST.SEARCH.FOOTER_COUNT.EXPENSES;
 }
 
 function getQueryWithFooterSelection(
@@ -1282,6 +1277,12 @@ function getQueryHashes(query: SearchQueryJSON) {
     return {primaryHash, recentSearchHash, similarSearchHash};
 }
 
+/** Wide, flat expense sorts share a mounted list; scoped Insights snapshots keep their negative hashes. */
+function getWideSearchResultsKey(query: SearchQueryJSON): number {
+    const shouldReuseList = query.type === CONST.SEARCH.DATA_TYPES.EXPENSE && !query.groupBy && query.hash >= 0;
+    return shouldReuseList ? getQueryHashes({...query, sortBy: CONST.SEARCH.TABLE_COLUMNS.DATE, sortOrder: CONST.SEARCH.SORT_ORDER.DESC}).primaryHash : query.hash;
+}
+
 /**
  * Returns whether a given string is a date preset (e.g. Last month)
  */
@@ -1450,17 +1451,17 @@ function getSearchQueryError(
     queryJSON: Readonly<SearchQueryJSON>,
     search?: Pick<SearchResultsInfo, 'hash' | 'responseJsonCode' | 'errorTranslationKey'>,
     shouldReturnTripRooms = false,
+    isBillPayBetaEnabled = true,
 ): TranslationPaths | undefined {
     if (search?.hash === queryJSON.hash && search.responseJsonCode === CONST.JSON_CODE.INVALID_SEARCH_QUERY) {
         return search.errorTranslationKey ?? 'errorPage.wrongTypeSubtitle';
     }
 
-    // The parser can return an array for `type:expense,invoice`, but Auth requires one search type.
-    if (typeof queryJSON.type !== 'string') {
+    // The parser can return an array for `type:expense,invoice`, but Auth requires one search type. Bill searches are invalid without the newDotBillPay beta.
+    const type = typeof queryJSON.type === 'string' ? queryJSON.type.toLowerCase() : undefined;
+    if (!type || (type === CONST.SEARCH.DATA_TYPES.BILL && !isBillPayBetaEnabled)) {
         return 'errorPage.wrongTypeSubtitle';
     }
-
-    const type = queryJSON.type.toLowerCase();
     // Auth only groups expense, invoice and trip searches. Insights-only group-bys are skipped because the Search
     // action drops them from the request, so Auth never sees them.
     if (queryJSON.groupBy && isGroupBySupportedBySearch(queryJSON.groupBy) && !SEARCH_TYPES_SUPPORTING_GROUP_BY.has(type)) {
@@ -1532,7 +1533,7 @@ function buildSearchQueryString(queryJSON?: SearchQueryJSON | Readonly<SearchQue
     const filters = queryJSON.flatFilters;
 
     for (const filter of filters) {
-        const filterValueString = buildFilterValuesString(filter.key, filter.filters).trim();
+        const filterValueString = buildFilterValuesString(filter.key, filter.filters, queryJSON.type).trim();
         queryParts.push(filterValueString);
     }
 
@@ -2460,7 +2461,9 @@ function buildFilterFormValuesFromQuery(
         if (filterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.KEYWORD) {
             filtersForm[filterKey] = filterValues
                 ?.map((filter) => {
-                    if (filter.includes(' ')) {
+                    // A short report reference is quoted too, since the parser reads a bare one in an expense search as a report filter,
+                    // and the form can switch the search to expenses before it is saved
+                    if (filter.includes(' ') || isKeywordReadAsReportID(filter, CONST.SEARCH.DATA_TYPES.EXPENSE)) {
                         return `"${filter}"`;
                     }
                     return filter;
@@ -3086,7 +3089,7 @@ function buildUserReadableQueryString({
                 continue;
             }
 
-            const segment = buildFilterValuesString(getUserFriendlyKey(rawFilter.key), displayQueryFilters).trim();
+            const segment = buildFilterValuesString(getUserFriendlyKey(rawFilter.key), displayQueryFilters, type).trim();
 
             if (segment) {
                 segments.push(segment);
@@ -3150,7 +3153,7 @@ function buildUserReadableQueryString({
             continue;
         }
 
-        title += buildFilterValuesString(getUserFriendlyKey(key), displayQueryFilters);
+        title += buildFilterValuesString(getUserFriendlyKey(key), displayQueryFilters, type);
     }
 
     if (limit !== undefined) {
@@ -3257,7 +3260,12 @@ function traverseAndUpdatedQuery(
 }
 
 function getKeywordQueryWithCurrentSearchContext(queryString: SearchQueryString, currentQueryJSON: Readonly<SearchQueryJSON>): SearchQueryString {
-    const currentFiltersWithoutKeywords = currentQueryJSON.flatFilters.filter((filter) => filter.key !== CONST.SEARCH.SYNTAX_FILTER_KEYS.KEYWORD);
+    // The search box shows the report references it turned into a report filter, so the typed text replaces them too
+    const ownedKeys = new Set<string>([
+        CONST.SEARCH.SYNTAX_FILTER_KEYS.KEYWORD,
+        ...(getSearchBoxReportReferences(currentQueryJSON).length ? [CONST.SEARCH.SYNTAX_FILTER_KEYS.REPORT_ID] : []),
+    ]);
+    const currentFiltersWithoutKeywords = currentQueryJSON.flatFilters.filter((filter) => !ownedKeys.has(filter.key));
     const currentQueryString = buildSearchQueryString({...currentQueryJSON, flatFilters: currentFiltersWithoutKeywords});
     return `${currentQueryString} ${escapeKeyword(queryString)}`;
 }
@@ -3899,6 +3907,7 @@ export {
     getRangeQueryValue,
     getQueryHashWithoutFilters,
     getQueryHashes,
+    getWideSearchResultsKey,
     getDefaultFooterCount,
     getFooterSelectionFromQuery,
     getQueryWithFooterSelection,
@@ -3912,6 +3921,7 @@ export {
     getDateFilterRange,
     isSearchBeforeViolationsSnapshotStarted,
     isFilterSupported,
+    isReportSearchType,
     buildSearchQueryJSON,
     getSearchQueryError,
     buildSearchQueryString,
@@ -3931,7 +3941,6 @@ export {
     sanitizeSearchValue,
     sanitizeFilterValue,
     sanitizeTagParentValue,
-    getKeywordQueryForSearchInput,
     getQueryWithUpdatedValues,
     getQueryWithPreservedSort,
     getKeywordQueryWithCurrentSearchContext,

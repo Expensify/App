@@ -55,8 +55,9 @@ function Nationality({onNext, isEditing, isUserEnteringHisOwnData, ownerBeingMod
             </Text>
             <InputWrapper
                 InputComponent={PushRowWithModal}
+                valueType="string"
                 optionsList={CONST.ALL_COUNTRIES}
-                onValueChange={(value) => setSelectedCountry(value as string)}
+                onValueChange={(value) => setSelectedCountry(value)}
                 description={translate('common.country')}
                 modalHeaderTitle={translate('countryStep.selectCountry')}
                 searchInputTitle={translate('countryStep.findCountry')}

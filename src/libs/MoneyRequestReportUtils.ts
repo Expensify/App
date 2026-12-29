@@ -11,6 +11,7 @@ import type {ValueOf} from 'type-fest';
 
 import {getStableReportSelector} from '@selectors/Report';
 
+import {isBillReport} from './BillUtils';
 import {getCategoryGLCode, hasAnyCategoryGLCode} from './CategoryUtils';
 import {getLatestErrorField} from './ErrorUtils';
 import {hasPendingSubmitWriteForReport} from './pendingSubmitWrite';
@@ -19,6 +20,7 @@ import {getIOUActionsByTransactionID, getOriginalMessage, isDeletedAction, isDel
 import {
     getMoneyRequestSpendBreakdown,
     getNonHeldAndFullAmount,
+    getReimbursableTotal,
     hasHeldExpenses as hasHeldExpensesReportUtils,
     hasOnlyHeldExpenses as hasOnlyHeldExpensesReportUtils,
     hasOnlyNonReimbursableTransactions,
@@ -37,6 +39,22 @@ import {getSupersededPendingCardTransactionIDs, getVisibleTransactionViolations,
  */
 function getTransactionRejectErrorKey(transaction: OnyxEntry<Transaction>): string | undefined {
     return Object.keys(getLatestErrorField(transaction, 'reject')).at(0);
+}
+
+/**
+ * Whether a transaction's only error is a receipt scan that never started. The expense itself moved, so this message is
+ * informational: it must not dim the row or be tracked as an expense-creation failure the way a real error is.
+ */
+function isTransactionShowingScanErrorOnly(transaction: OnyxEntry<Transaction>): boolean {
+    if (isEmptyObject(transaction?.errorFields?.scan ?? {})) {
+        return false;
+    }
+    return (
+        isEmptyObject(transaction?.errors ?? {}) &&
+        isEmptyObject(transaction?.errorFields?.route ?? {}) &&
+        isEmptyObject(transaction?.errorFields?.waypoints ?? {}) &&
+        isEmptyObject(transaction?.errorFields?.reject ?? {})
+    );
 }
 
 /** Whether a row can be selected. A click, Select All and a shift+click range all use this, so they agree on which rows are selectable. */
@@ -251,6 +269,11 @@ const getTotalAmountForIOUReportPreviewButton = (
     transactions: Transaction[],
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'],
 ) => {
+    // Bills are paid in full including held expenses, so use the bill's reimbursable total directly.
+    if (reportPreviewAction === CONST.REPORT.REPORT_PREVIEW_ACTIONS.PAY && isBillReport(report)) {
+        return convertToDisplayString(Math.abs(getReimbursableTotal(report)), report?.currency);
+    }
+
     // Determine whether the non-held amount is appropriate to display for the PAY button.
     const {nonHeldAmount, hasValidNonHeldAmount} = getNonHeldAndFullAmount(report, reportPreviewAction === CONST.REPORT.REPORT_PREVIEW_ACTIONS.PAY, transactions, convertToDisplayString);
     const hasOnlyHeldExpenses = hasOnlyHeldExpensesReportUtils(transactions);
@@ -365,6 +388,7 @@ export {
     shouldWaitForTransactions,
     isBillableEnabledOnPolicy,
     getTransactionRejectErrorKey,
+    isTransactionShowingScanErrorOnly,
     isSelectableReportTransaction,
     isEveryReportTransactionSelected,
     getSelectedReportTransactionCountUpTo,

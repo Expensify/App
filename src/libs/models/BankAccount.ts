@@ -2,22 +2,7 @@ import CONST from '@src/CONST';
 import type {BankAccountAdditionalData} from '@src/types/onyx/BankAccount';
 import type BankAccountJSON from '@src/types/onyx/BankAccount';
 
-import type {ValueOf} from 'type-fest';
-
 import {Str} from 'expensify-common';
-
-type State = ValueOf<typeof CONST.BANK_ACCOUNT.STATE>;
-
-type ACHData = {
-    routingNumber: string;
-    accountNumber: string;
-    addressName: string;
-    isSavings: boolean;
-    bankAccountID: number;
-    state: State;
-    validateCodeExpectedDate: string;
-    needsToUpgrade: boolean;
-};
 
 class BankAccount {
     json: BankAccountJSON;
@@ -195,23 +180,6 @@ class BankAccount {
      */
     getPendingAction() {
         return this.json.pendingAction ?? '';
-    }
-
-    /**
-     * Return a map needed to set up a withdrawal account
-     */
-    toACHData(): Partial<ACHData> {
-        return {
-            routingNumber: this.getRoutingNumber(),
-            accountNumber: this.getMaskedAccountNumber(),
-            addressName: this.getAddressName(),
-            isSavings: this.json.isSavings,
-            bankAccountID: this.getID(),
-            state: this.getState(),
-            validateCodeExpectedDate: this.getValidateCodeExpectedDate(),
-            needsToUpgrade: this.needsToUpgrade(),
-            ...this.getAdditionalData(),
-        } as ACHData;
     }
 
     /**

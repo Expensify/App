@@ -47,11 +47,11 @@ const ANCHOR_ALIGNMENT = {
 
 function SubmitActionButton() {
     const {iouReportID} = useReportPreviewData();
-    const {startSubmittingAnimation} = useReportPreviewActions();
+    const {startSubmittedAnimation} = useReportPreviewActions();
     return (
         <ReportSubmitToPopoverAnchor
             reportID={iouReportID}
-            onSubmitSuccess={startSubmittingAnimation}
+            onSubmitSuccess={startSubmittedAnimation}
             anchorAlignment={ANCHOR_ALIGNMENT}
         >
             <SubmitActionButtonContent />
@@ -72,7 +72,7 @@ function SubmitActionButtonContent() {
 
     const {iouReportID, transactions} = useReportPreviewData();
     const {isSubmittingAnimationRunning} = useReportPreviewAnimationState();
-    const {stopAnimation, startSubmittingAnimation} = useReportPreviewActions();
+    const {stopAnimation, startSubmittedAnimation} = useReportPreviewActions();
 
     const {
         iouReport,
@@ -178,7 +178,7 @@ function SubmitActionButtonContent() {
                 userBillingGracePeriodEnds,
                 amountOwed,
                 shouldResolveAcknowledgedViolations,
-                onSubmitted: startSubmittingAnimation,
+                onSubmitted: startSubmittedAnimation,
                 ownerBillingGracePeriodEnd,
                 delegateAccountID,
                 submitterLogin,

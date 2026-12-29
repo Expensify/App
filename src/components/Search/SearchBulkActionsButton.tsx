@@ -22,7 +22,7 @@ import useVerifyAccountAndResume from '@hooks/useVerifyAccountAndResume';
 import {handleBulkPayItemSelected} from '@libs/actions/Search';
 import Navigation from '@libs/Navigation/Navigation';
 import {isExpenseReport} from '@libs/ReportUtils';
-import {isGroupEntry} from '@libs/SearchUIUtils';
+import {isGroupEntry, isReportSearchType} from '@libs/SearchUIUtils';
 import shouldPopoverUseScrollView from '@libs/shouldPopoverUseScrollView';
 
 import CONST from '@src/CONST';
@@ -101,7 +101,7 @@ function SearchBulkActionsButton({queryJSON}: SearchBulkActionsButtonProps) {
 
     const selectedTransactionsKeys = Object.keys(selectedTransactions ?? {});
     const isExpenseType = queryJSON.type === CONST.SEARCH.DATA_TYPES.EXPENSE;
-    const isExpenseReportType = queryJSON.type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT;
+    const isExpenseReportType = isReportSearchType(queryJSON.type);
 
     const popoverUseScrollView = shouldPopoverUseScrollView(dropdownButtonsOptions);
     const getItemsCount = (transactionsToCount: typeof selectedTransactions, cashBackCount: number) => {
