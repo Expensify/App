@@ -106,6 +106,10 @@ let mockFlashListProps: Array<MockFlashListProps<unknown>> = [];
 let mockFlashListMeasurementTargetIndexes: number[] = [];
 let mockShouldUseNarrowLayout = false;
 
+// A row's checkbox is named after the row, e.g. "common.select, Apple", since translate returns the key here
+const ROW_CHECKBOX_LABEL_PREFIX = 'common.select, ';
+const ROW_CHECKBOX_LABEL = new RegExp(`^${ROW_CHECKBOX_LABEL_PREFIX}`);
+
 jest.mock('@hooks/useMobileSelectionMenuModal', () => ({__esModule: true, default: jest.fn()}));
 jest.mock('@hooks/useMobileSelectionMode', () => ({__esModule: true, default: jest.fn(() => false)}));
 jest.mock('@libs/actions/MobileSelectionMode', () => ({turnOnMobileSelectionMode: jest.fn(), turnOffMobileSelectionMode: jest.fn()}));
@@ -1692,8 +1696,8 @@ describe('Table', () => {
                     .some((node) => node.props.disabled === true && node.props.tabIndex === -1),
             ).toBe(true);
             expect(
-                within(measurementDataRow)
-                    .UNSAFE_getAllByProps({accessibilityLabel: 'common.select'})
+                measurementDataRow
+                    .findAll((node) => typeof node.props.accessibilityLabel === 'string' && node.props.accessibilityLabel.startsWith(ROW_CHECKBOX_LABEL_PREFIX))
                     .some((node) => node.props.disabled === true && node.props.tabIndex === -1),
             ).toBe(true);
 
@@ -1991,6 +1995,37 @@ describe('Table', () => {
                 index: 1,
                 animated: false,
             });
+        });
+
+        it('should ignore ref scroll calls while the empty state replaces the list', () => {
+            // Given a table with no rows, so it shows its empty state and no list is mounted.
+            const props = createDefaultProps();
+            const tableRef = React.createRef<TableHandle<TestItem, TestColumnKey>>();
+            render(
+                <Table<TestItem, TestColumnKey>
+                    ref={tableRef}
+                    data={[]}
+                    columns={props.columns}
+                    renderItem={props.renderItem}
+                    keyExtractor={props.keyExtractor}
+                >
+                    <Table.EmptyState title="No items yet" />
+                    <Table.Header />
+                    <Table.Body />
+                </Table>,
+            );
+            expect(screen.queryByTestId('flash-list')).toBeNull();
+            expect(tableRef.current).not.toBeNull();
+
+            // When a caller scrolls through the table ref, by row or by offset (the Workspaces page scrolls to the top by offset).
+            const indexResult = tableRef.current?.scrollToIndex({index: 0, animated: false});
+            const offsetResult = tableRef.current?.scrollToOffset({offset: 0, animated: false});
+
+            // Then nothing scrolls and neither call throws, since there is no list to scroll yet.
+            expect(indexResult).toBeUndefined();
+            expect(offsetResult).toBeUndefined();
+            expect(mockFlashListScrollToIndex).not.toHaveBeenCalled();
+            expect(mockFlashListScrollToOffset).not.toHaveBeenCalled();
         });
 
         it('should defer sticky table header activation when the declared header returns', () => {
@@ -4133,7 +4168,7 @@ describe('Table', () => {
         }
 
         const pressRow = (index: number, shiftKey = false) => {
-            const checkbox = screen.getAllByLabelText('common.select').at(index);
+            const checkbox = screen.getAllByLabelText(ROW_CHECKBOX_LABEL).at(index);
             if (!checkbox) {
                 throw new Error(`No selectable row at index ${index}`);
             }
@@ -4163,7 +4198,7 @@ describe('Table', () => {
             render(<ControlledSelectableTable />);
 
             pressRow(0);
-            const checkbox = screen.getAllByLabelText('common.select').at(3);
+            const checkbox = screen.getAllByLabelText(ROW_CHECKBOX_LABEL).at(3);
             if (!checkbox) {
                 throw new Error('No selectable row at index 3');
             }

@@ -13,14 +13,7 @@ import React, {useContext, useEffect, useState} from 'react';
 
 import type AttachmentModalContainerProps from './types';
 
-function AttachmentModalContainer<Screen extends AttachmentModalScreenType>({
-    navigation,
-    contentProps,
-    modalType,
-    onShow,
-    onClose,
-    shouldHandleNavigationBack,
-}: AttachmentModalContainerProps<Screen>) {
+function AttachmentModalContainer<Screen extends AttachmentModalScreenType>({contentProps, onShow, onClose, shouldHandleNavigationBack}: AttachmentModalContainerProps<Screen>) {
     const [isVisible, setIsVisible] = useState(true);
     const attachmentsContext = useContext(AttachmentModalContext);
 
@@ -43,13 +36,10 @@ function AttachmentModalContainer<Screen extends AttachmentModalScreenType>({
         };
     }, [resetAttachmentModalAndClose, onShow]);
 
-    // Back only removes this screen, not the modal drawn above it. Hide the modal as soon as the screen starts to close, like the close button does, so it does not stay on top until the screen's animation ends.
-    useEffect(() => navigation.addListener('transitionStart', ({data}) => setIsVisible(!data.closing)), [navigation]);
-
     return (
         <Modal
             isVisible={isVisible}
-            type={modalType ?? CONST.MODAL.MODAL_TYPE.CENTERED_UNSWIPEABLE}
+            type={CONST.MODAL.MODAL_TYPE.CENTERED_UNSWIPEABLE}
             initialFocus={() => {
                 if (!contentProps.submitRef?.current) {
                     return false;
