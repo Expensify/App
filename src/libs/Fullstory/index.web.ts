@@ -34,6 +34,10 @@ const FS: Fullstory = {
     onReady: async () =>
         new Promise((resolve) => {
             if (!isInitialized()) {
+                // Avoid FullStory's optional worker probe, whose cleanup removes error handlers before terminating the worker.
+                // This undocumented recorder option does not disable session recording.
+                // eslint-disable-next-line no-underscore-dangle -- FullStory reads this external option name before starting its recorder.
+                window._fs_use_webworker = false;
                 init({orgId: 'o-1WN56P-na1'}, resolve);
 
                 // FS init function might have a race condition with the head snippet. If the head snipped is loaded first,
