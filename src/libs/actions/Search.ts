@@ -68,6 +68,7 @@ import {
     isSubmitAndClose,
     isSubmitPolicy,
 } from '@libs/PolicyUtils';
+import {createIOUActionForReportIDLookup} from '@libs/ReportActionsUtils';
 import type {OptimisticExportIntegrationAction} from '@libs/ReportUtils';
 import {
     buildOptimisticExportIntegrationAction,
@@ -2349,6 +2350,7 @@ function rejectMoneyRequestInBulk(
             rejectedCommentReportActionID: string;
         }
     > = {};
+    const getIOUAction = createIOUActionForReportIDLookup();
     for (const transactionID of transactionIDs) {
         const data = prepareRejectMoneyRequestData({
             transactionID,
@@ -2367,6 +2369,7 @@ function rejectMoneyRequestInBulk(
             reportTransactionsCollection,
             isChatReportArchived,
             allReports,
+            getIOUAction,
         });
         if (data) {
             optimisticData.push(...data.optimisticData);
@@ -2449,6 +2452,7 @@ function rejectMoneyRequestsOnSearch({
     }, {});
 
     const isSingleReport = Object.keys(transactionsByReport).length === 1;
+    const getIOUAction = createIOUActionForReportIDLookup();
     let urlToNavigateBack;
     for (const [reportID, selectedTransactionIDs] of Object.entries(transactionsByReport)) {
         const report = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`];
@@ -2513,6 +2517,7 @@ function rejectMoneyRequestsOnSearch({
                     reportTransactionsCollection,
                     isChatReportArchived,
                     allReports,
+                    getIOUAction,
                 });
             }
         }

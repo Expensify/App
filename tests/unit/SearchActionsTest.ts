@@ -680,6 +680,85 @@ describe('SearchActions', () => {
                 expect.anything(),
             );
         });
+
+        it('shares a single pre-indexed IOU action lookup across sequentially rejected expenses on Search', () => {
+            const tx1 = {...createRandomTransaction(1), transactionID: 'tx1', reportID};
+            const tx2 = {...createRandomTransaction(2), transactionID: 'tx2', reportID};
+            const tx3 = {...createRandomTransaction(3), transactionID: 'tx3', reportID};
+            const allTransactions = {
+                [`${ONYXKEYS.COLLECTION.TRANSACTION}${tx1.transactionID}`]: tx1,
+                [`${ONYXKEYS.COLLECTION.TRANSACTION}${tx2.transactionID}`]: tx2,
+                [`${ONYXKEYS.COLLECTION.TRANSACTION}${tx3.transactionID}`]: tx3,
+            };
+            const report: Report = {...baseReport, transactionCount: 3};
+
+            rejectMoneyRequestsOnSearch({
+                hash: 123,
+                selectedTransactions: {tx1: {reportID}, tx2: {reportID}},
+                comment: 'rejecting',
+                allPolicies: {},
+                allReports: {[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`]: report},
+                allReportNameValuePairs: {},
+                currentUserAccountIDParam: 1,
+                currentUserLogin: 'test@example.com',
+                isASAPSubmitBetaEnabled: false,
+                delegateAccountID: undefined,
+                getCurrencyDecimals: jest.fn(() => 2),
+                allReportsTransactionsAndViolations: {[reportID]: {transactions: allTransactions, violations: {}}},
+                allTransactions,
+                rules: undefined,
+                personalDetailsByLogins: {},
+            });
+
+            expect(jest.mocked(rejectMoneyRequest)).toHaveBeenCalledTimes(2);
+            const firstLookup = jest.mocked(rejectMoneyRequest).mock.calls.at(0)?.[0]?.getIOUAction;
+            const secondLookup = jest.mocked(rejectMoneyRequest).mock.calls.at(1)?.[0]?.getIOUAction;
+            expect(typeof firstLookup).toBe('function');
+            expect(secondLookup).toBe(firstLookup);
+        });
+
+        it('shares a single pre-indexed IOU action lookup across expenses in rejectMoneyRequestInBulk', () => {
+            const policy: Policy = {...createRandomPolicy(1), autoReporting: true, autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.WEEKLY};
+            const report: Report = {...baseReport, policyID: policy.id, transactionCount: 2};
+            const tx1 = {...createRandomTransaction(1), transactionID: 'tx1', reportID};
+            const tx2 = {...createRandomTransaction(2), transactionID: 'tx2', reportID};
+            const allTransactions = {
+                [`${ONYXKEYS.COLLECTION.TRANSACTION}${tx1.transactionID}`]: tx1,
+                [`${ONYXKEYS.COLLECTION.TRANSACTION}${tx2.transactionID}`]: tx2,
+            };
+
+            jest.mocked(prepareRejectMoneyRequestData).mockImplementation(({transactionID}) => ({
+                optimisticData: [],
+                successData: [],
+                failureData: [],
+                parameters: {transactionID, reportID, comment: 'rejecting', rejectedActionReportActionID: `rej_${transactionID}`, rejectedCommentReportActionID: `cmt_${transactionID}`},
+                urlToNavigateBack: undefined,
+            }));
+
+            rejectMoneyRequestsOnSearch({
+                hash: 123,
+                selectedTransactions: {tx1: {reportID}, tx2: {reportID}},
+                comment: 'rejecting',
+                allPolicies: {[`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`]: policy},
+                allReports: {[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`]: report},
+                allReportNameValuePairs: {},
+                currentUserAccountIDParam: 1,
+                currentUserLogin: 'test@example.com',
+                isASAPSubmitBetaEnabled: false,
+                delegateAccountID: undefined,
+                getCurrencyDecimals: jest.fn(() => 2),
+                allReportsTransactionsAndViolations: {[reportID]: {transactions: allTransactions, violations: {}}},
+                allTransactions,
+                rules: undefined,
+                personalDetailsByLogins: {},
+            });
+
+            expect(jest.mocked(prepareRejectMoneyRequestData)).toHaveBeenCalledTimes(2);
+            const firstLookup = jest.mocked(prepareRejectMoneyRequestData).mock.calls.at(0)?.[0]?.getIOUAction;
+            const secondLookup = jest.mocked(prepareRejectMoneyRequestData).mock.calls.at(1)?.[0]?.getIOUAction;
+            expect(typeof firstLookup).toBe('function');
+            expect(secondLookup).toBe(firstLookup);
+        });
     });
 
     describe('rejectExpenseReportsOnSearch', () => {

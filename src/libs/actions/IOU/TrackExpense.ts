@@ -28,6 +28,7 @@ import {addSMSDomainIfPhoneNumber} from '@libs/PhoneNumber';
 import {getDistanceRateCustomUnit, getMemberAccountIDsForWorkspace} from '@libs/PolicyUtils';
 import {
     getAllReportActions,
+    getIOUActionsByTransactionID,
     getLastVisibleAction,
     getLastVisibleMessage,
     getOriginalMessage,
@@ -2256,6 +2257,22 @@ function convertBulkTrackedExpensesToIOU({
         return;
     }
 
+    if (transactions.length === 0) {
+        return;
+    }
+
+    const selfDMReportActionsList = Object.values(selfDMReportActions ?? {});
+    // Index selfDM actions once before looping so each transaction resolves its IOU action and actionable whisper in O(1)
+    const iouActionByTransactionID = getIOUActionsByTransactionID(selfDMReportActionsList);
+    // Keep the first whisper per transaction, like getTrackExpenseActionableWhisper does
+    const actionableWhisperByTransactionID = new Map<string, OnyxTypes.ReportAction>();
+    for (const action of selfDMReportActionsList) {
+        const whisperTransactionID = isActionableTrackExpense(action) ? getOriginalMessage(action)?.transactionID : undefined;
+        if (whisperTransactionID && !actionableWhisperByTransactionID.has(whisperTransactionID)) {
+            actionableWhisperByTransactionID.set(whisperTransactionID, action);
+        }
+    }
+
     const newTransactionFlagScope: NewTransactionFlagScope = new Map();
     for (const transaction of transactions) {
         const transactionID = transaction.transactionID;
@@ -2264,32 +2281,26 @@ function convertBulkTrackedExpensesToIOU({
             continue;
         }
 
-        const linkedTrackedExpenseReportAction = Object.values(selfDMReportActions ?? {}).find((action) => {
-            if (!isMoneyRequestAction(action)) {
-                return false;
-            }
-            const originalMessage = getOriginalMessage(action);
-            return originalMessage?.IOUTransactionID === transactionID;
-        });
+        const linkedTrackedExpenseReportAction = iouActionByTransactionID.get(transactionID);
 
         if (!linkedTrackedExpenseReportAction) {
             Log.warn('[convertBulkTrackedExpensesToIOU] Tracked expense IOU action not found', {transactionID});
             continue;
         }
 
-        const actionableWhisperReportActionID = getTrackExpenseActionableWhisper(transactionID, selfDMReportID, selfDMReportActions)?.reportActionID;
+        const actionableWhisperReportActionID = actionableWhisperByTransactionID.get(transactionID)?.reportActionID;
 
         const commentText = typeof transaction.comment === 'string' ? transaction.comment : (transaction.comment?.comment ?? '');
         const parsedComment = getParsedComment(Parser.htmlToMarkdown(commentText, {accountIDToName}));
 
         const attendees = transaction.comment?.attendees;
 
-        const transactionThreadReportID = (linkedTrackedExpenseReportAction as OnyxTypes.ReportAction).childReportID;
+        const transactionThreadReportID = linkedTrackedExpenseReportAction.childReportID;
 
         if (!transactionThreadReportID) {
             Log.warn('[convertBulkTrackedExpensesToIOU] No transaction thread found for tracked expense, skipping', {
                 transactionID,
-                actionReportActionID: (linkedTrackedExpenseReportAction as OnyxTypes.ReportAction).reportActionID,
+                actionReportActionID: linkedTrackedExpenseReportAction.reportActionID,
             });
             continue;
         }

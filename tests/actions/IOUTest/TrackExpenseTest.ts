@@ -4083,6 +4083,134 @@ describe('actions/IOU/TrackExpense', () => {
                 });
             }
         });
+
+        it('should index selfDMReportActions once instead of scanning them per transaction when converting multiple tracked expenses', async () => {
+            const currentUserAccountID = 510;
+            const currentUserEmail = 'bulk@test.com';
+            const payerAccountID = 520;
+            const payerEmail = 'bulk-payer@test.com';
+            const selfDMReportID = 'selfDM510';
+            const targetReportID = 'iouReport510';
+            const chatReportID = 'chatReport510';
+            const created = DateUtils.getDBTime();
+            const participants = {
+                [currentUserAccountID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS},
+                [payerAccountID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS},
+            };
+
+            const selfDMReport: Report = {
+                reportID: selfDMReportID,
+                type: CONST.REPORT.TYPE.CHAT,
+                chatType: CONST.REPORT.CHAT_TYPE.SELF_DM,
+                ownerAccountID: currentUserAccountID,
+                participants: {[currentUserAccountID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS}},
+            };
+            const iouReport: Report = {
+                reportID: targetReportID,
+                type: CONST.REPORT.TYPE.IOU,
+                chatReportID,
+                ownerAccountID: currentUserAccountID,
+                managerID: payerAccountID,
+                stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+                currency: 'USD',
+                total: 0,
+                participants,
+            };
+            const chatReport: Report = {
+                reportID: chatReportID,
+                type: CONST.REPORT.TYPE.CHAT,
+                iouReportID: targetReportID,
+                participants,
+            };
+
+            const transactions: Transaction[] = ['txnBulk1', 'txnBulk2', 'txnBulk3'].map((id) => ({
+                transactionID: id,
+                reportID: selfDMReportID,
+                amount: 1000,
+                currency: 'USD',
+                merchant: `Merchant ${id}`,
+                created,
+                comment: {comment: ''},
+            }));
+
+            const selfDMReportActions: ReportActions = {
+                iou1: {
+                    reportActionID: 'iou1',
+                    actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                    created,
+                    childReportID: 'thread1',
+                    originalMessage: {IOUTransactionID: 'txnBulk1', type: CONST.IOU.REPORT_ACTION_TYPE.TRACK, amount: 1000, currency: 'USD'},
+                },
+                whisper1: {
+                    reportActionID: 'whisper1',
+                    actionName: CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_TRACK_EXPENSE_WHISPER,
+                    created,
+                    originalMessage: {transactionID: 'txnBulk1'},
+                },
+                iou2: {
+                    reportActionID: 'iou2',
+                    actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                    created,
+                    childReportID: 'thread2',
+                    originalMessage: {IOUTransactionID: 'txnBulk2', type: CONST.IOU.REPORT_ACTION_TYPE.TRACK, amount: 1000, currency: 'USD'},
+                },
+                whisper2: {
+                    reportActionID: 'whisper2',
+                    actionName: CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_TRACK_EXPENSE_WHISPER,
+                    created,
+                    originalMessage: {transactionID: 'txnBulk2'},
+                },
+                iou3: {
+                    reportActionID: 'iou3',
+                    actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                    created,
+                    childReportID: 'thread3',
+                    originalMessage: {IOUTransactionID: 'txnBulk3', type: CONST.IOU.REPORT_ACTION_TYPE.TRACK, amount: 1000, currency: 'USD'},
+                },
+                whisper3: {
+                    reportActionID: 'whisper3',
+                    actionName: CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_TRACK_EXPENSE_WHISPER,
+                    created,
+                    originalMessage: {transactionID: 'txnBulk3'},
+                },
+            };
+
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${selfDMReportID}`, selfDMReport);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${targetReportID}`, iouReport);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${chatReportID}`, chatReport);
+            await waitForBatchedUpdates();
+
+            const valuesSpy = jest.spyOn(Object, 'values');
+
+            convertBulkTrackedExpensesToIOU({
+                isVendorMatchingBetaEnabled: false,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                transactions,
+                iouReport,
+                chatReport,
+                isASAPSubmitBetaEnabled: false,
+                currentUserAccountIDParam: currentUserAccountID,
+                currentUserEmailParam: currentUserEmail,
+                transactionViolations: {},
+                policyRecentlyUsedCurrencies: [],
+                quickAction: undefined,
+                personalDetails: {[payerAccountID]: {accountID: payerAccountID, login: payerEmail}},
+                policyTagList: undefined,
+                selfDMReportActions,
+                delegateAccountID: undefined,
+                isTrackIntentUser: false,
+                formatPhoneNumber,
+                rules: undefined,
+                chatReportActions: undefined,
+                currentUserPersonalDetails: {accountID: currentUserAccountID, login: currentUserEmail},
+            });
+
+            const selfDMScans = valuesSpy.mock.calls.filter(([arg]) => arg === selfDMReportActions).length;
+            valuesSpy.mockRestore();
+
+            expect(selfDMScans).toBe(1);
+        });
     });
 
     describe('hasManualDistanceOverride', () => {

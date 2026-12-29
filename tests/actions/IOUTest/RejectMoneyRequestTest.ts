@@ -2,9 +2,11 @@ import type {PersonalDetailsByLogin} from '@components/PersonalDetailsByLoginPro
 
 import {markRejectViolationAsResolved, rejectExpenseReport, rejectMoneyRequest} from '@libs/actions/IOU/RejectMoneyRequest';
 import initOnyxDerivedValues from '@libs/actions/OnyxDerived';
+import {rejectMoneyRequestsOnSearch} from '@libs/actions/Search';
 import {clearError} from '@libs/actions/Transaction';
 import {WRITE_COMMANDS} from '@libs/API/types';
-import {getParsedComment} from '@libs/ReportUtils';
+import {getAllReportActions} from '@libs/ReportActionsUtils';
+import {buildOptimisticIOUReportAction, getParsedComment} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
 import OnyxUpdateManager from '@src/libs/actions/OnyxUpdateManager';
@@ -1285,6 +1287,103 @@ describe('actions/IOU/RejectMoneyRequest', () => {
                 expect(notifyNewAction).toHaveBeenCalledWith(threadReportID, undefined, true);
                 writeSpy.mockRestore();
             });
+        });
+
+        it('indexes report actions once per report during bulk reject from Search', async () => {
+            const bulkPolicy: Policy = {
+                ...createRandomPolicy(99),
+                autoReporting: true,
+                autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.WEEKLY,
+            };
+            const bulkChatReport: Report = {
+                ...createRandomReport(901, CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT),
+                policyID: bulkPolicy.id,
+                type: CONST.REPORT.TYPE.CHAT,
+            };
+            const bulkExpenseReport: Report = {
+                ...createRandomReport(902, undefined),
+                type: CONST.REPORT.TYPE.EXPENSE,
+                chatReportID: bulkChatReport.reportID,
+                policyID: bulkPolicy.id,
+                ownerAccountID: 1,
+                managerID: 2,
+                transactionCount: 3,
+            };
+            const txList = ['bulkRejTx1', 'bulkRejTx2', 'bulkRejTx3'].map((id, idx) => ({
+                ...createRandomTransaction(910 + idx),
+                transactionID: id,
+                reportID: bulkExpenseReport.reportID,
+                amount: 1000,
+                currency: 'USD',
+            }));
+            const reportActions: Record<string, ReportAction> = {};
+            const allTransactions: OnyxCollection<Transaction> = {};
+            const reportTransactionsCollection: Record<string, Transaction> = {};
+            for (const tx of txList) {
+                allTransactions[`${ONYXKEYS.COLLECTION.TRANSACTION}${tx.transactionID}`] = tx;
+                reportTransactionsCollection[`${ONYXKEYS.COLLECTION.TRANSACTION}${tx.transactionID}`] = tx;
+                const action = buildOptimisticIOUReportAction({
+                    type: CONST.IOU.REPORT_ACTION_TYPE.CREATE,
+                    amount: tx.amount,
+                    currency: tx.currency,
+                    comment: '',
+                    participants: [],
+                    transactionID: tx.transactionID,
+                    iouReportID: bulkExpenseReport.reportID,
+                    getCurrencyDecimals: getCurrencyDecimalsLocal,
+                });
+                action.childReportID = `thread_${tx.transactionID}`;
+                reportActions[action.reportActionID] = action;
+            }
+
+            await Onyx.multiSet({
+                [`${ONYXKEYS.COLLECTION.POLICY}${bulkPolicy.id}`]: bulkPolicy,
+                [`${ONYXKEYS.COLLECTION.REPORT}${bulkChatReport.reportID}`]: bulkChatReport,
+                [`${ONYXKEYS.COLLECTION.REPORT}${bulkExpenseReport.reportID}`]: bulkExpenseReport,
+                [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${bulkExpenseReport.reportID}`]: reportActions,
+                ...allTransactions,
+            });
+            await waitForBatchedUpdates();
+
+            const storedReportActions = getAllReportActions(bulkExpenseReport.reportID);
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls
+            const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
+            const valuesSpy = jest.spyOn(Object, 'values');
+            try {
+                rejectMoneyRequestsOnSearch({
+                    hash: 777,
+                    selectedTransactions: {
+                        bulkRejTx1: {reportID: bulkExpenseReport.reportID},
+                        bulkRejTx2: {reportID: bulkExpenseReport.reportID},
+                        bulkRejTx3: {reportID: bulkExpenseReport.reportID},
+                    },
+                    comment: 'bulk reject test',
+                    allPolicies: {[`${ONYXKEYS.COLLECTION.POLICY}${bulkPolicy.id}`]: bulkPolicy},
+                    allReports: {
+                        [`${ONYXKEYS.COLLECTION.REPORT}${bulkChatReport.reportID}`]: bulkChatReport,
+                        [`${ONYXKEYS.COLLECTION.REPORT}${bulkExpenseReport.reportID}`]: bulkExpenseReport,
+                    },
+                    allReportNameValuePairs: {},
+                    currentUserAccountIDParam: 2,
+                    currentUserLogin: 'manager@email.com',
+                    isASAPSubmitBetaEnabled: false,
+                    delegateAccountID: undefined,
+                    getCurrencyDecimals: getCurrencyDecimalsLocal,
+                    allReportsTransactionsAndViolations: {
+                        [bulkExpenseReport.reportID]: {transactions: reportTransactionsCollection, violations: {}},
+                    },
+                    allTransactions,
+                    rules: undefined,
+                    personalDetailsByLogins: {},
+                });
+
+                const scansForReport = valuesSpy.mock.calls.filter(([arg]) => arg === storedReportActions).length;
+                expect(scansForReport).toBe(1);
+                expect(writeSpy).toHaveBeenCalledWith(WRITE_COMMANDS.REJECT_MONEY_REQUEST_IN_BULK, expect.objectContaining({reportID: bulkExpenseReport.reportID}), expect.anything());
+            } finally {
+                valuesSpy.mockRestore();
+                writeSpy.mockRestore();
+            }
         });
     });
 });

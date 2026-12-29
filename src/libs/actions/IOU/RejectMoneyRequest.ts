@@ -137,6 +137,9 @@ type PrepareRejectMoneyRequestDataParams = {
 
     /** Needed in full, not just the expense report, to find an open report the rejected expense can move to */
     allReports: OnyxCollection<OnyxTypes.Report>;
+
+    /** Pre-indexed IOU action lookup (e.g. from createIOUActionForReportIDLookup) used by bulk reject to avoid scanning report actions per expense */
+    getIOUAction?: typeof getIOUActionForReportID;
 };
 
 function prepareRejectMoneyRequestData({
@@ -157,6 +160,7 @@ function prepareRejectMoneyRequestData({
     reportTransactionsCollection,
     isChatReportArchived,
     allReports,
+    getIOUAction = getIOUActionForReportID,
 }: PrepareRejectMoneyRequestDataParams): RejectMoneyRequestData | undefined {
     // TODO: https://github.com/Expensify/App/issues/66512
     // eslint-disable-next-line @typescript-eslint/no-deprecated
@@ -176,7 +180,7 @@ function prepareRejectMoneyRequestData({
         return undefined;
     }
 
-    const reportAction = getIOUActionForReportID(reportID, transactionID);
+    const reportAction = getIOUAction(reportID, transactionID);
     const childReportID = reportAction?.childReportID;
     const transactionThreadReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${childReportID}`];
 

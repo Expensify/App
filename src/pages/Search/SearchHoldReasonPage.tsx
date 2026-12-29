@@ -17,7 +17,7 @@ import {putOnHold, putTransactionsOnHold} from '@libs/actions/IOU/Hold';
 import {queueBulkExpenseAction} from '@libs/actions/Search';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
-import {getIOUActionsByTransactionID} from '@libs/ReportActionsUtils';
+import {createIOUActionForReportIDLookup, getIOUActionsByTransactionID} from '@libs/ReportActionsUtils';
 import {getAllMatchingExpenseActionQuery} from '@libs/SearchUIUtils';
 import {getFieldRequiredErrors} from '@libs/ValidationUtils';
 
@@ -128,6 +128,7 @@ function SearchHoldReasonPage({route}: SearchHoldReasonPageProps) {
             clearSelectedTransactions(true);
         } else {
             const transactionIDs = Object.keys(selectedTransactions);
+            const getIOUAction = createIOUActionForReportIDLookup();
             // relevantReports is a render snapshot, so each hold starts from the totals the previous hold on the same
             // report returned. Otherwise every hold subtracts from the original totals and the last one overwrites the others.
             const updatedReports = new Map<string, Report>();
@@ -154,6 +155,7 @@ function SearchHoldReasonPage({route}: SearchHoldReasonPageProps) {
                     delegateAccountID,
                     rules,
                     ancestors,
+                    getIOUAction,
                 });
                 if (updatedReport) {
                     updatedReports.set(transactionReportKey, updatedReport);

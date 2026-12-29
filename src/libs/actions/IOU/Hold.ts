@@ -12,7 +12,7 @@ import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/crea
 import Navigation from '@libs/Navigation/Navigation';
 import {buildOptimisticNextStep} from '@libs/NextStepUtils';
 import * as NumberUtils from '@libs/NumberUtils';
-import {getAllReportActions, getIOUActionForReportID, getIOUActionsByTransactionID, getOriginalMessage, isMoneyRequestAction} from '@libs/ReportActionsUtils';
+import {createIOUActionForReportIDLookup, getAllReportActions, getIOUActionForReportID, getOriginalMessage, isMoneyRequestAction} from '@libs/ReportActionsUtils';
 import type {Ancestor} from '@libs/ReportUtils';
 import {
     buildOptimisticCreatedReportAction,
@@ -69,6 +69,7 @@ function putOnHold({
     delegateAccountID,
     rules,
     ancestors = [],
+    getIOUAction = getIOUActionForReportID,
 }: {
     transactionID: string;
     transaction: OnyxEntry<OnyxTypes.Transaction>;
@@ -85,6 +86,9 @@ function putOnHold({
     delegateAccountID: number | undefined;
     rules: OnyxCollection<OnyxTypes.Rule>;
     ancestors?: Ancestor[];
+
+    /** Pre-indexed IOU action lookup (e.g. from createIOUActionForReportIDLookup) used by bulk hold to avoid scanning report actions per expense */
+    getIOUAction?: typeof getIOUActionForReportID;
 }) {
     const currentTime = DateUtils.getDBTime();
     const reportID = initialReportID ?? generateReportID();
@@ -92,7 +96,7 @@ function putOnHold({
     const createdReportActionComment = buildOptimisticHoldReportActionComment(comment, delegateAccountID, DateUtils.addMillisecondsFromDateTime(currentTime, 1));
     const newViolation = {name: CONST.VIOLATIONS.HOLD, type: CONST.VIOLATION_TYPES.VIOLATION, showInReview: true};
     const updatedViolations = [...(transactionViolations ?? []), newViolation];
-    const iouAction = getIOUActionForReportID(transaction?.reportID, transactionID);
+    const iouAction = initialReportID ? undefined : getIOUAction(transaction?.reportID, transactionID);
     let createdThread: OnyxTypes.Report | undefined;
 
     // If there is no existing transaction thread report, we should create one
@@ -406,13 +410,13 @@ function putTransactionsOnHold({
     ancestors?: Ancestor[];
 }) {
     const transactionsByID = new Map(transactions.map((t) => [t.transactionID, t]));
-    const iouActionsByTransactionID = reportID ? getIOUActionsByTransactionID(getAllReportActions(reportID)) : undefined;
+    const getIOUAction = createIOUActionForReportIDLookup();
     // allReports was read before the loop, so each hold starts from the totals the previous hold on the same report
     // returned. Otherwise every hold subtracts from the original totals and the last one overwrites the others.
     const updatedReports = new Map<string, OnyxTypes.Report>();
 
     for (const transactionID of transactionsID) {
-        const {childReportID} = iouActionsByTransactionID?.get(transactionID) ?? {};
+        const {childReportID} = getIOUAction(reportID, transactionID) ?? {};
         const transactionViolations = allTransactionViolations?.[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transactionID}`];
         const transaction = transactionsByID.get(transactionID);
         const transactionReportKey = `${ONYXKEYS.COLLECTION.REPORT}${transaction?.reportID}`;
@@ -433,6 +437,7 @@ function putTransactionsOnHold({
             delegateAccountID,
             rules,
             ancestors,
+            getIOUAction,
         });
         if (updatedReport) {
             updatedReports.set(transactionReportKey, updatedReport);

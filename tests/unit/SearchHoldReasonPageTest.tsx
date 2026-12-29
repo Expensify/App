@@ -235,4 +235,21 @@ describe('SearchHoldReasonPage', () => {
         // Then the form still works offline, since each selected expense is updated optimistically
         expect(mockEnabledWhenOffline).toBe(true);
     });
+
+    it('shares a single pre-indexed IOU action lookup across all selected expenses held from Search', async () => {
+        mockSelectedTransactions = {
+            tx1: {reportID: 'report1', transaction: createMock<Transaction>({transactionID: 'tx1', reportID: 'report1'})},
+            tx2: {reportID: 'report1', transaction: createMock<Transaction>({transactionID: 'tx2', reportID: 'report1'})},
+        };
+        renderPage(false);
+        await waitForBatchedUpdatesWithAct();
+
+        await submitHoldReason('needs a receipt');
+
+        expect(putOnHold).toHaveBeenCalledTimes(2);
+        const firstLookup = jest.mocked(putOnHold).mock.calls.at(0)?.[0]?.getIOUAction;
+        const secondLookup = jest.mocked(putOnHold).mock.calls.at(1)?.[0]?.getIOUAction;
+        expect(typeof firstLookup).toBe('function');
+        expect(secondLookup).toBe(firstLookup);
+    });
 });

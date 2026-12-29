@@ -8,7 +8,7 @@ import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/crea
 import * as SequentialQueue from '@libs/Network/SequentialQueue';
 // eslint-disable-next-line no-restricted-imports -- namespace import only types jest.requireActual for the PolicyUtils mock, so there is no runtime use of the billing helper
 import type * as PolicyUtils from '@libs/PolicyUtils';
-import {getOriginalMessage, getReportActionMessage, getSortedReportActions} from '@libs/ReportActionsUtils';
+import {getAllReportActions, getOriginalMessage, getReportActionMessage, getSortedReportActions} from '@libs/ReportActionsUtils';
 import {buildOptimisticCreatedReportAction, buildOptimisticIOUReport, buildOptimisticIOUReportAction, buildTransactionThread} from '@libs/ReportUtils';
 import {buildOptimisticTransaction} from '@libs/TransactionUtils';
 
@@ -1045,6 +1045,71 @@ describe('actions/IOU/Hold', () => {
             // while the second expense, which that list lacks, is announced on its own thread
             expect(notifyNewAction).toHaveBeenNthCalledWith(1, iouReport.reportID, undefined, true);
             expect(notifyNewAction).toHaveBeenNthCalledWith(2, otherExpense.transactionThread.reportID, undefined, true);
+        });
+
+        test('indexes report actions once across all held expenses instead of rescanning per expense', async () => {
+            // Given a report with three expenses that do not have transaction threads yet, so putOnHold must resolve each IOU action to create and link its thread
+            const iouReport = buildOptimisticIOUReport(1, 2, 300, '1', 'USD', getCurrencyDecimalsLocal);
+            const transactions = [1, 2, 3].map((index) =>
+                buildOptimisticTransaction({
+                    transactionParams: {
+                        amount: 100 * index,
+                        currency: 'USD',
+                        reportID: iouReport.reportID,
+                    },
+                }),
+            );
+            const reportActions: ReportActions = {};
+            for (const transaction of transactions) {
+                const action = buildOptimisticIOUReportAction({
+                    type: CONST.IOU.REPORT_ACTION_TYPE.CREATE,
+                    amount: transaction.amount,
+                    currency: transaction.currency,
+                    comment: '',
+                    participants: [],
+                    transactionID: transaction.transactionID,
+                    getCurrencyDecimals: getCurrencyDecimalsLocal,
+                });
+                reportActions[action.reportActionID] = action;
+            }
+            await Onyx.multiSet({
+                [`${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`]: iouReport,
+                [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${iouReport.reportID}`]: reportActions,
+            });
+            await waitForBatchedUpdates();
+
+            const storedReportActions = getAllReportActions(iouReport.reportID);
+            const requestSpy = jest.spyOn(jest.requireActual<{write: typeof write}>('@libs/API'), 'write').mockResolvedValue(undefined);
+            const valuesSpy = jest.spyOn(Object, 'values');
+            try {
+                putTransactionsOnHold({
+                    transactionsID: transactions.map((transaction) => transaction.transactionID),
+                    allReports: {[`${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`]: iouReport},
+                    comment: 'bulk hold reason',
+                    reportID: iouReport.reportID,
+                    reportActions,
+                    isOffline: true,
+                    currentUserLogin: RORY_EMAIL,
+                    currentUserAccountID: RORY_ACCOUNT_ID,
+                    allTransactionViolations: undefined,
+                    transactions,
+                    isTrackIntentUser: false,
+                    delegateAccountID: undefined,
+                    rules: undefined,
+                });
+
+                const scansForReport = valuesSpy.mock.calls.filter(([arg]) => arg === storedReportActions).length;
+                expect(scansForReport).toBe(1);
+                expect(requestSpy).toHaveBeenCalledTimes(3);
+                for (const call of requestSpy.mock.calls) {
+                    const optimisticData = call[2]?.optimisticData ?? [];
+                    const linksParentAction = optimisticData.some((update) => update.key === `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${iouReport.reportID}`);
+                    expect(linksParentAction).toBe(true);
+                }
+            } finally {
+                valuesSpy.mockRestore();
+                requestSpy.mockRestore();
+            }
         });
     });
 
