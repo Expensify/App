@@ -15,10 +15,7 @@ function SidePanel({navigation}: Pick<ExtraContentProps, 'navigation'>) {
     const reportID = useSidePanelReportID();
     const {closeSidePanel} = useSidePanelActions();
 
-    // Hide side panel once animation ends
-    // This hook synchronizes the side panel visibility with the browser history when it is displayed as RHP.
-    // This means when you open or close the side panel, an entry connected with it is added to or removed from the browser history,
-    // allowing this modal to be toggled using browser's "go back" and "go forward" buttons.
+    // Lets the browser's Back and Forward buttons close and open the panel when it covers the page.
     useSyncSidePanelWithHistory();
 
     // Side panel can't be displayed if NVP is undefined
@@ -32,7 +29,6 @@ function SidePanel({navigation}: Pick<ExtraContentProps, 'navigation'>) {
 
     return (
         <SidePanelModal
-            shouldHideSidePanel={shouldHideSidePanel}
             sidePanelTranslateX={sidePanelTranslateX}
             closeSidePanel={closeSidePanel}
             shouldHideSidePanelBackdrop={shouldHideSidePanelBackdrop}
