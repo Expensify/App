@@ -202,8 +202,8 @@ If you'd like to list all available `.apk`s to install them on your device you c
 - **NewDot:** `find android/app/build/outputs -name "*.apk` 
 ### Build HybridApp in the `release` configuration
 If you'd like to build HybridApp in `release` configuration you need to adjust one thing in the code, and run the build manually from the terminal. 
-1. open `./Mobile-Expensify/Android/build.gradle` file
-2. change `signingConfig signingConfigs.release` line to `signingConfig signingConfigs.debug`
+1. open `./Mobile-Expensify/Android/build.gradle.kts` file
+2. change `signingConfig = signingConfigs.getByName("release")` line to `signingConfig = signingConfigs.getByName("debug")`
 3. cd  to `Mobile-Expensify/Android`
 4. run `./gradlew installRelease`
 ### How to see native logs in Android Studio?
@@ -241,6 +241,12 @@ This might also appear when trying to clean build folder.
     3. `rm -rf NewExpensify.xcodeproj/project.xcworkspace/xcuserdata`
     4. `rm -rf NewExpensify.xcodeproj/project.xcworkspace/xcshareddata`
 4. Restart your Mac
+
+### Error: `duplicate symbol '_OBJC_CLASS_$_ReactNativeHybridApp'`
+A HybridApp build with Swift Package Manager needs the `IS_HYBRID_APP=true` environment variable. Without it, the `@expensify/react-native-hybrid-app` stub is linked next to OldDot's own `ReactNativeHybridApp` class. `npm run ios` sets the variable, but Xcode opened from the Dock or Finder does not have it. To fix it:
+1. quit Xcode
+2. from the root of the project, run `open --env IS_HYBRID_APP=true Mobile-Expensify/iOS/Expensify.xcworkspace`
+3. clean the build folder (`Product` > `Clean Build Folder`) and rebuild
 
 ### How to build a `release` iOS app?
 If you'd like to build HybridApp in `release` configuration, the best way to do it is to:

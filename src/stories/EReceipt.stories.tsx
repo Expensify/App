@@ -1,19 +1,24 @@
 import type {EReceiptProps} from '@components/EReceipt';
 import EReceipt from '@components/EReceipt';
 
+import type CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
 import type {OnyxMergeCollectionInput} from 'react-native-onyx';
 /* eslint-disable @typescript-eslint/naming-convention, rulesdir/prefer-actions-set-data */
 import type {Meta, StoryFn} from 'storybook-react-rsbuild';
+import type {ValueOf} from 'type-fest';
 
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
 type EReceiptStory = StoryFn<typeof EReceipt>;
 
-const transactionData = {
-    [`${ONYXKEYS.COLLECTION.TRANSACTION}FAKE_1`]: {
+// eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- story intentionally passes an invalid MCC group to render the fallback eReceipt
+const INVALID_MCC_GROUP = 'invalidMCC' as ValueOf<typeof CONST.MCC_GROUPS>;
+
+const transactionData: OnyxMergeCollectionInput<typeof ONYXKEYS.COLLECTION.TRANSACTION> = {
+    [`${ONYXKEYS.COLLECTION.TRANSACTION}FAKE_1` as const]: {
         transactionID: 'FAKE_1',
         amount: 1000,
         currency: 'USD',
@@ -23,7 +28,7 @@ const transactionData = {
         created: '2023-07-24 13:46:20',
         hasEReceipt: true,
     },
-    [`${ONYXKEYS.COLLECTION.TRANSACTION}FAKE_2`]: {
+    [`${ONYXKEYS.COLLECTION.TRANSACTION}FAKE_2` as const]: {
         transactionID: 'FAKE_2',
         amount: 1000,
         currency: 'USD',
@@ -33,7 +38,7 @@ const transactionData = {
         created: '2023-07-24 13:46:20',
         hasEReceipt: true,
     },
-    [`${ONYXKEYS.COLLECTION.TRANSACTION}FAKE_3`]: {
+    [`${ONYXKEYS.COLLECTION.TRANSACTION}FAKE_3` as const]: {
         transactionID: 'FAKE_3',
         amount: 1000,
         currency: 'USD',
@@ -44,8 +49,16 @@ const transactionData = {
         created: '2023-07-24 13:46:20',
         hasEReceipt: true,
     },
-    [`${ONYXKEYS.COLLECTION.TRANSACTION}FAKE_4`]: {transactionID: 'FAKE_4', amount: 444444, currency: 'USD', cardID: 4, merchant: 'Chevron', mccGroup: 'Gas', created: '2023-07-24 13:46:20'},
-    [`${ONYXKEYS.COLLECTION.TRANSACTION}FAKE_5`]: {
+    [`${ONYXKEYS.COLLECTION.TRANSACTION}FAKE_4` as const]: {
+        transactionID: 'FAKE_4',
+        amount: 444444,
+        currency: 'USD',
+        cardID: 4,
+        merchant: 'Chevron',
+        mccGroup: 'Gas',
+        created: '2023-07-24 13:46:20',
+    },
+    [`${ONYXKEYS.COLLECTION.TRANSACTION}FAKE_5` as const]: {
         transactionID: 'FAKE_5',
         amount: 230440,
         currency: 'USD',
@@ -55,7 +68,7 @@ const transactionData = {
         created: '2022-03-21 13:46:20',
         hasEReceipt: true,
     },
-    [`${ONYXKEYS.COLLECTION.TRANSACTION}FAKE_6`]: {
+    [`${ONYXKEYS.COLLECTION.TRANSACTION}FAKE_6` as const]: {
         transactionID: 'FAKE_6',
         amount: 333333,
         currency: 'USD',
@@ -65,7 +78,7 @@ const transactionData = {
         created: '2023-12-24 13:46:20',
         hasEReceipt: true,
     },
-    [`${ONYXKEYS.COLLECTION.TRANSACTION}FAKE_7`]: {
+    [`${ONYXKEYS.COLLECTION.TRANSACTION}FAKE_7` as const]: {
         transactionID: 'FAKE_7',
         amount: 1000,
         currency: 'USD',
@@ -75,7 +88,7 @@ const transactionData = {
         created: '2023-03-24 13:46:20',
         hasEReceipt: true,
     },
-    [`${ONYXKEYS.COLLECTION.TRANSACTION}FAKE_8`]: {
+    [`${ONYXKEYS.COLLECTION.TRANSACTION}FAKE_8` as const]: {
         transactionID: 'FAKE_8',
         amount: 2000,
         currency: 'USD',
@@ -85,7 +98,7 @@ const transactionData = {
         created: '2023-09-24 13:46:20',
         hasEReceipt: true,
     },
-    [`${ONYXKEYS.COLLECTION.TRANSACTION}FAKE_9`]: {
+    [`${ONYXKEYS.COLLECTION.TRANSACTION}FAKE_9` as const]: {
         transactionID: 'FAKE_9',
         amount: 40884002,
         currency: 'USD',
@@ -95,7 +108,7 @@ const transactionData = {
         created: '2023-07-24 13:46:20',
         hasEReceipt: true,
     },
-    [`${ONYXKEYS.COLLECTION.TRANSACTION}FAKE_10`]: {
+    [`${ONYXKEYS.COLLECTION.TRANSACTION}FAKE_10` as const]: {
         transactionID: 'FAKE_10',
         amount: 300000,
         currency: 'USD',
@@ -105,7 +118,7 @@ const transactionData = {
         created: '2023-07-24 13:46:20',
         hasEReceipt: true,
     },
-    [`${ONYXKEYS.COLLECTION.TRANSACTION}FAKE_11`]: {
+    [`${ONYXKEYS.COLLECTION.TRANSACTION}FAKE_11` as const]: {
         transactionID: 'FAKE_11',
         amount: 1000,
         currency: 'USD',
@@ -115,8 +128,16 @@ const transactionData = {
         created: '2023-07-24 13:46:20',
         hasEReceipt: true,
     },
-    [`${ONYXKEYS.COLLECTION.TRANSACTION}FAKE_12`]: {transactionID: 'FAKE_12', amount: 1000, currency: 'USD', cardID: 4, merchant: 'Uber', mccGroup: 'Taxi', created: '2023-07-24 13:46:20'},
-    [`${ONYXKEYS.COLLECTION.TRANSACTION}FAKE_13`]: {
+    [`${ONYXKEYS.COLLECTION.TRANSACTION}FAKE_12` as const]: {
+        transactionID: 'FAKE_12',
+        amount: 1000,
+        currency: 'USD',
+        cardID: 4,
+        merchant: 'Uber',
+        mccGroup: 'Taxi',
+        created: '2023-07-24 13:46:20',
+    },
+    [`${ONYXKEYS.COLLECTION.TRANSACTION}FAKE_13` as const]: {
         transactionID: 'FAKE_13',
         amount: 11230,
         currency: 'USD',
@@ -126,7 +147,7 @@ const transactionData = {
         created: '2023-10-31 13:46:20',
         hasEReceipt: true,
     },
-    [`${ONYXKEYS.COLLECTION.TRANSACTION}FAKE_14`]: {
+    [`${ONYXKEYS.COLLECTION.TRANSACTION}FAKE_14` as const]: {
         transactionID: 'FAKE_14',
         amount: 21500,
         currency: 'GBP',
@@ -135,27 +156,27 @@ const transactionData = {
         mccGroup: 'Utilities',
         created: '2023-06-24 13:46:20',
     },
-    [`${ONYXKEYS.COLLECTION.TRANSACTION}FAKE_15`]: {
+    [`${ONYXKEYS.COLLECTION.TRANSACTION}FAKE_15` as const]: {
         transactionID: 'FAKE_15',
         amount: 200,
         currency: 'USD',
         cardID: 4,
         merchant: 'Invalid MCC',
-        mccGroup: 'invalidMCC',
+        mccGroup: INVALID_MCC_GROUP,
         created: '2023-01-11 13:46:20',
         hasEReceipt: true,
     },
-    [`${ONYXKEYS.COLLECTION.TRANSACTION}FAKE_16`]: {
+    [`${ONYXKEYS.COLLECTION.TRANSACTION}FAKE_16` as const]: {
         transactionID: 'FAKE_16',
         amount: 200,
         currency: 'USD',
         cardID: 4,
         merchant: 'This is a very very very very very very very very long merchant name, why would you ever shop at a store with a sign this long?',
-        mccGroup: 'invalidMCC',
+        mccGroup: INVALID_MCC_GROUP,
         created: '2023-01-11 13:46:20',
         hasEReceipt: true,
     },
-} as OnyxMergeCollectionInput<typeof ONYXKEYS.COLLECTION.TRANSACTION>;
+};
 
 Onyx.mergeCollection(ONYXKEYS.COLLECTION.TRANSACTION, transactionData);
 Onyx.merge('cardList', {

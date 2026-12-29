@@ -14,6 +14,7 @@ import type {Route as ExpensifyRoute, Route as Routes} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 import type {ConnectionName} from '@src/types/onyx/Policy';
 import type {FileObject} from '@src/types/utils/Attachment';
+import type {WebDataTransferItem} from '@src/types/utils/PlatformTypes';
 
 import type {CommonActions, NavigationContainerRefWithCurrent, NavigationState, NavigatorScreenParams, ParamListBase, PartialRoute, PartialState, Route} from '@react-navigation/native';
 import type {ValueOf} from 'type-fest';
@@ -228,6 +229,7 @@ type RoomMembersNavigatorParamList = {
 };
 
 type MoneyRequestNavigatorParamList = {
+    [SCREENS.MONEY_REQUEST.CREATE_BILL]: undefined;
     [SCREENS.MONEY_REQUEST.DYNAMIC_STEP_SEND_FROM]: {
         action: IOUAction;
         iouType: IOUType;
@@ -1452,7 +1454,7 @@ type AttachmentModalScreensParamList = {
         attachmentID?: string;
         source?: AvatarSource;
         file?: FileObject | FileObject[];
-        dataTransferItems?: DataTransferItem[];
+        dataTransferItems?: WebDataTransferItem[];
         type?: ValueOf<typeof CONST.ATTACHMENT_TYPE>;
         isAuthTokenRequired?: boolean;
         originalFileName?: string;
@@ -1582,6 +1584,7 @@ type SearchFullscreenNavigatorParamList = {
         name?: string;
         groupBy?: string;
         searchKey?: SearchKey;
+        resolveCardFeed?: 'true';
     };
     [SCREENS.SEARCH.SAVED_EMPTY]: undefined;
 };

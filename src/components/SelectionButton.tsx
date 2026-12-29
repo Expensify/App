@@ -10,11 +10,12 @@ import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 import type ChildrenProps from '@src/types/utils/ChildrenProps';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 import type {ViewKeyDownEvent} from '@src/types/utils/ReactNativeCompat';
 import type {WithRequiredSentryLabel} from '@src/types/utils/SentryLabel';
 
 import type {ComponentRef, ForwardedRef, MouseEventHandler} from 'react';
-import type {GestureResponderEvent, StyleProp, ViewStyle} from 'react-native';
+import type {StyleProp, ViewStyle} from 'react-native';
 
 import React from 'react';
 import {View} from 'react-native';
@@ -29,7 +30,7 @@ type BaseSelectionButtonProps = Partial<ChildrenProps> &
     WithRequiredSentryLabel &
     ForwardedFSClassProps & {
         /** A function that is called when the button is pressed */
-        onPress: (event?: GestureResponderEvent | KeyboardEvent) => void;
+        onPress: (event?: PressEvent) => void;
 
         /** Should the input be styled for errors  */
         hasError?: boolean;
@@ -193,7 +194,7 @@ function SelectionButton({
         onPress(keyboardEvent);
     };
 
-    const firePressHandlerOnClick = (event?: GestureResponderEvent | KeyboardEvent) => {
+    const firePressHandlerOnClick = (event?: PressEvent) => {
         // Enter on the focused button is already handled on key down, so the key up press must not toggle it a second time.
         if (event?.type === 'keyup') {
             return;

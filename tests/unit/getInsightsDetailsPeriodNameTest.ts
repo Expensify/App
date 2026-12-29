@@ -3,6 +3,9 @@ import getInsightsDetailsPeriodName from '@pages/Insights/details/getInsightsDet
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
 
+import {de} from 'date-fns/locale/de';
+import {ja} from 'date-fns/locale/ja';
+
 import {translateLocal} from '../utils/TestHelper';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
@@ -26,6 +29,18 @@ describe('getInsightsDetailsPeriodName', () => {
         const name = getInsightsDetailsPeriodName(groupBy, start, shouldIncludeYear, undefined, translateLocal);
 
         // Then it reads like the rest of Insights, with the year only when it isn't the current one
+        expect(name).toBe(expected);
+    });
+
+    it.each([
+        {locale: de, expected: 'September 2026'},
+        {locale: ja, expected: '2026年9月'},
+    ])('localizes a month with its year in $locale.code', ({locale, expected}) => {
+        // Given a monthly history row whose caller explicitly includes its year
+        // When Insights names that row
+        const name = getInsightsDetailsPeriodName(CONST.SEARCH.GROUP_BY.MONTH, '2026-09-01', true, locale, translateLocal);
+
+        // Then the year follows the language's ordering rather than always following the month
         expect(name).toBe(expected);
     });
 

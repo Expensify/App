@@ -9,6 +9,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import {isMobileSafari} from '@libs/Browser';
 import {canUseTouchScreen as canUseTouchScreenUtil} from '@libs/DeviceCapabilities';
 import getOperatingSystem from '@libs/getOperatingSystem';
+import isHTMLElement from '@libs/isHTMLElement';
 import {
     addLeadingZero,
     handleNegativeAmountFlipping,
@@ -222,6 +223,7 @@ function NumberWithSymbolForm({
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
     const {toLocaleDigit, numberFormat, translate} = useLocalize();
+    const flipButtonAccessibilityLabel = `${translate('iou.flip')}, ${translate('iou.amount')}`;
 
     const textInput = useRef<BaseTextInputRef | null>(null);
     const numberRef = useRef<string | undefined>(undefined);
@@ -272,8 +274,9 @@ function NumberWithSymbolForm({
      * Event occurs when a user presses a mouse button over an DOM element.
      */
     const focusTextInput = (event: React.MouseEvent, ids: string[]) => {
-        const relatedTargetId = (event.nativeEvent?.target as HTMLElement)?.id;
-        if (!ids.includes(relatedTargetId)) {
+        const target = event.nativeEvent?.target;
+        const relatedTargetId = isHTMLElement(target) ? target.id : undefined;
+        if (relatedTargetId === undefined || !ids.includes(relatedTargetId)) {
             return;
         }
 
@@ -517,7 +520,7 @@ function NumberWithSymbolForm({
                     onPress={handleFlipPress}
                     onMouseDown={(e) => e.preventDefault()}
                     contentContainerStyle={styles.justifyContentCenter}
-                    accessibilityLabel={translate('iou.flip')}
+                    accessibilityLabel={flipButtonAccessibilityLabel}
                     isDisabled={disabled}
                 >
                     <Button.Icon
@@ -687,7 +690,7 @@ function NumberWithSymbolForm({
                                     onPress={toggleNegative}
                                     style={styles.minWidth18}
                                     contentContainerStyle={styles.justifyContentCenter}
-                                    accessibilityLabel={translate('iou.flip')}
+                                    accessibilityLabel={flipButtonAccessibilityLabel}
                                 >
                                     <Button.Icon
                                         src={icons.PlusMinus}
@@ -805,7 +808,7 @@ function NumberWithSymbolForm({
                         onPress={toggleNegative}
                         style={styles.minWidth18}
                         contentContainerStyle={styles.justifyContentCenter}
-                        accessibilityLabel={translate('iou.flip')}
+                        accessibilityLabel={flipButtonAccessibilityLabel}
                     >
                         <Button.Icon
                             src={icons.PlusMinus}

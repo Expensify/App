@@ -20,10 +20,11 @@ import {getShiftKeyFromEvent} from '@libs/shiftRangeSelection';
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 import type WithSentryLabel from '@src/types/utils/SentryLabel';
 import type {WithRequiredSentryLabel} from '@src/types/utils/SentryLabel';
 
-import type {GestureResponderEvent, PressableStateCallbackType, ViewStyle} from 'react-native';
+import type {PressableStateCallbackType, ViewStyle} from 'react-native';
 
 import React, {useContext, useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
@@ -254,7 +255,7 @@ export default function TableRow({
         return children;
     };
 
-    const handleCheckboxPress = (event?: GestureResponderEvent | KeyboardEvent | undefined) => {
+    const handleCheckboxPress = (event?: PressEvent | undefined) => {
         if (getShiftKeyFromEvent(event)) {
             tableMethods.handleMultipleRowSelection(item.keyForList);
             return;
@@ -274,7 +275,7 @@ export default function TableRow({
                 wrapperStyle={isTableSemanticsEnabled ? undefined : selectionCellPaddingBleedStyle}
                 isChecked={!!item.selected}
                 disabled={isAccessibilityHidden || !!item.disabled || !!item.isSelectionDisabled}
-                accessibilityLabel={translate('common.select')}
+                accessibilityLabel={[translate('common.select'), accessibilityLabel].filter(Boolean).join(', ')}
                 onPress={(event) => handleCheckboxPress(event)}
                 tabIndex={isAccessibilityHidden ? -1 : undefined}
             />
@@ -299,7 +300,7 @@ export default function TableRow({
         );
     };
 
-    const handleRowPress = (event?: GestureResponderEvent | KeyboardEvent | undefined) => {
+    const handleRowPress = (event?: PressEvent | undefined) => {
         // Consume the tap that dismissed an editing cell. A second tap will activate the row.
         // We check the ref rather than isEditingCell because blur fires before onPress and resets the state.
         if (wasEditingOnMouseDownRef.current) {

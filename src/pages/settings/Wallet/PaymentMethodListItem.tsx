@@ -37,9 +37,10 @@ import type {Errors} from '@src/types/onyx/OnyxCommon';
 import type PaymentMethod from '@src/types/onyx/PaymentMethod';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import type IconAsset from '@src/types/utils/IconAsset';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
 import type {ComponentProps} from 'react';
-import type {GestureResponderEvent, StyleProp, ViewStyle} from 'react-native';
+import type {StyleProp, ViewStyle} from 'react-native';
 import type {ValueOf} from 'type-fest';
 
 import React, {useRef} from 'react';
@@ -68,7 +69,7 @@ type PaymentMethodItem = PaymentMethod & {
     key?: string;
     title?: string;
     description: string;
-    onPress?: (e: GestureResponderEvent | KeyboardEvent | undefined) => void;
+    onPress?: (e: PressEvent | undefined) => void;
 
     /** Renders the row as a link to this route on web, so it can be opened in a new tab */
     linkRoute?: Route;
@@ -86,7 +87,7 @@ type PaymentMethodItem = PaymentMethod & {
     isInactive?: boolean;
     cardID?: number;
     plaidUrl?: string;
-    onThreeDotsMenuPress?: (e: GestureResponderEvent | KeyboardEvent | undefined) => void;
+    onThreeDotsMenuPress?: (e: PressEvent | undefined) => void;
     isCardFrozen?: boolean;
     /** Whether the personal bank account is missing required personal info (name, address, phone) */
     isMissingPersonalInfo?: boolean;
@@ -128,7 +129,7 @@ type PaymentMethodListItemProps = {
     shouldShowDefaultBadge: boolean;
 
     threeDotsMenuItems?: PopoverMenuItem[];
-    onThreeDotsMenuPress?: (e: GestureResponderEvent | KeyboardEvent | undefined) => void;
+    onThreeDotsMenuPress?: (e: PressEvent | undefined) => void;
     listItemStyle?: StyleProp<ViewStyle>;
 };
 
@@ -195,7 +196,7 @@ function PaymentMethodListItem({item, shouldShowDefaultBadge, threeDotsMenuItems
         item.accountData?.additionalData?.bankName?.toLowerCase() === CONST.BANK_NAMES.CHASE &&
         !!(item.accountData?.additionalData?.plaidAccountID ?? item.accountData?.plaidAccountID);
 
-    const handleRowPress = (e: GestureResponderEvent | KeyboardEvent | undefined) => {
+    const handleRowPress = (e: PressEvent | undefined) => {
         if (isInLockedState) {
             if (item.onThreeDotsMenuPress) {
                 item.onThreeDotsMenuPress(e);
@@ -230,18 +231,21 @@ function PaymentMethodListItem({item, shouldShowDefaultBadge, threeDotsMenuItems
 
     // Card state pills (below title, next to description)
     let descriptionAddon;
+    let statePillText: string | undefined;
     if (isNeedingAction && shouldShowDefaultBadge) {
+        statePillText = translate('paymentMethodList.defaultPaymentMethod');
         descriptionAddon = (
             <Badge
-                text={translate('paymentMethodList.defaultPaymentMethod')}
+                text={statePillText}
                 isCondensed
                 badgeStyles={[styles.ml0]}
             />
         );
     } else if (item.isCardFrozen) {
+        statePillText = translate('cardPage.frozen');
         descriptionAddon = (
             <Badge
-                text={translate('cardPage.frozen')}
+                text={statePillText}
                 icon={icons.FreezeCard}
                 isCondensed
                 badgeStyles={[styles.ml0]}
@@ -249,17 +253,19 @@ function PaymentMethodListItem({item, shouldShowDefaultBadge, threeDotsMenuItems
             />
         );
     } else if (item.connectionStatus) {
+        statePillText = item.connectionStatus.statusText;
         descriptionAddon = (
             <ConnectionStatusBadge
-                text={item.connectionStatus.statusText}
+                text={statePillText}
                 tone={item.connectionStatus.statusBadgeTone ?? item.connectionStatus.statusTone}
                 tooltipText={item.connectionStatus.tooltipText}
             />
         );
     } else if (item.isInactive) {
+        statePillText = translate('walletPage.cardInactive');
         descriptionAddon = (
             <Badge
-                text={translate('walletPage.cardInactive')}
+                text={statePillText}
                 isCondensed
                 badgeStyles={[styles.ml0]}
             />
@@ -286,6 +292,7 @@ function PaymentMethodListItem({item, shouldShowDefaultBadge, threeDotsMenuItems
             <ThreeDotsMenu
                 sentryLabel={CONST.SENTRY_LABEL.PAYMENT_METHOD_LIST_ITEM.THREE_DOTS_MENU}
                 shouldSelfPosition
+                accessibilityLabel={item.title ? [translate('common.more'), item.title, item.description].filter(Boolean).join(', ') : undefined}
                 onIconPress={item.onThreeDotsMenuPress ?? item.onPress}
                 menuItems={threeDotsMenuItems}
                 anchorAlignment={{horizontal: CONST.MODAL.ANCHOR_ORIGIN_HORIZONTAL.RIGHT, vertical: CONST.MODAL.ANCHOR_ORIGIN_VERTICAL.TOP}}
@@ -318,10 +325,10 @@ function PaymentMethodListItem({item, shouldShowDefaultBadge, threeDotsMenuItems
             linkRoute={item.linkRoute}
             sentryLabel={CONST.SENTRY_LABEL.PAYMENT_METHOD_LIST_ITEM.ROW}
             isDisabled={item.disabled}
-            // The globe sits inside the row's button, so screen readers only hear it through the row's label
-            accessibilityLabel={
-                item.isGlobalReimbursementsEnabled ? [item.title, item.description, translate('walletPage.globalReimbursementsEnabled')].filter(Boolean).join(', ') : undefined
-            }
+            // The globe and the status pills sit inside the row's button, so screen readers only hear them through the row's label
+            accessibilityLabel={[item.title, item.description, statePillText, badgeText, item.isGlobalReimbursementsEnabled ? translate('walletPage.globalReimbursementsEnabled') : undefined]
+                .filter(Boolean)
+                .join(', ')}
             style={[styles.paymentMethod, listItemStyle]}
         >
             <MenuItem.Row>

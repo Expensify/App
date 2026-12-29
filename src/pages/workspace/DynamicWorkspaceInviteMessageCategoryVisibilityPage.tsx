@@ -13,6 +13,7 @@ import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {clearWorkspaceInviteCategoryVisibilityDraft, setWorkspaceInviteCategoryVisibilityDraft} from '@libs/actions/Policy/Member';
+import {getDecodedCategoryName} from '@libs/CategoryUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
@@ -31,7 +32,7 @@ import {View} from 'react-native';
 import type {WithPolicyAndFullscreenLoadingProps} from './withPolicyAndFullscreenLoading';
 
 import AccessOrNotFoundWrapper from './AccessOrNotFoundWrapper';
-import CategoryVisibilitySelectionList from './members/CategoryVisibilitySelectionList';
+import MemberVisibilitySelectionList from './members/MemberVisibilitySelectionList';
 import withPolicyAndFullscreenLoading from './withPolicyAndFullscreenLoading';
 
 type DynamicWorkspaceInviteMessageCategoryVisibilityPageProps = WithPolicyAndFullscreenLoadingProps &
@@ -92,10 +93,12 @@ function DynamicWorkspaceInviteMessageCategoryVisibilityPage({policy, route}: Dy
                         <ActivityIndicator size={CONST.ACTIVITY_INDICATOR_SIZE.LARGE} />
                     </View>
                 ) : (
-                    <CategoryVisibilitySelectionList
-                        categories={categories}
-                        initialSelectedCategoryNames={initialSelectedCategoryNames}
+                    <MemberVisibilitySelectionList
+                        options={categories.map((category) => ({value: category.name, text: getDecodedCategoryName(category.name)}))}
+                        initialSelectedValues={initialSelectedCategoryNames}
                         onSave={saveCategoryVisibility}
+                        requiredModalTitle={translate('workspace.people.categoryVisibilityRequiredModal.title')}
+                        requiredModalDescription={translate('workspace.people.categoryVisibilityRequiredModal.description')}
                         sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.INVITE_MESSAGE_CATEGORY_VISIBILITY_SAVE}
                     />
                 )}

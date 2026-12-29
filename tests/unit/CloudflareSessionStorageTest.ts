@@ -1,4 +1,4 @@
-import type * as CloudflareSessionStorageModule from '@userActions/CloudflareSessionStorage/index.ts';
+import type * as CloudflareSessionStorageModule from '@userActions/CloudflareSessionStorage/index.web.ts';
 
 import CONST from '@src/CONST';
 import type CloudflareSession from '@src/types/onyx/CloudflareSession';
@@ -6,7 +6,9 @@ import type CloudflareSession from '@src/types/onyx/CloudflareSession';
 const mockLogAlert = jest.fn();
 jest.mock('@libs/Log', () => ({__esModule: true, default: {alert: mockLogAlert}}));
 
-const {readCloudflareSession, removeCloudflareSession, saveCloudflareSession} = jest.requireActual<typeof CloudflareSessionStorageModule>('@userActions/CloudflareSessionStorage/index.ts');
+const {readCloudflareSession, removeCloudflareSession, saveCloudflareSession} = jest.requireActual<typeof CloudflareSessionStorageModule>(
+    '@userActions/CloudflareSessionStorage/index.web.ts',
+);
 
 const STORAGE_KEY = CONST.LOCAL_STORAGE_KEYS.QA_AUTH_SESSION;
 const SESSION: CloudflareSession = {accessToken: 'oauth:access', refreshToken: 'oauth:refresh', expiresAt: 1_700_000_000_000};

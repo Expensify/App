@@ -2,10 +2,12 @@ import type IconAsset from '@src/types/utils/IconAsset';
 
 import type ExpensifyIcons from './chunks/expensify-icons.chunk';
 
+import {getBundledExpensifyIconsChunk} from './bundledChunks';
+
 type ExpensifyIconsChunk = {
     getExpensifyIcon: (iconName: ExpensifyIconName) => IconAsset | undefined;
     AVAILABLE_EXPENSIFY_ICONS: ExpensifyIconName[];
-} & Record<string, IconAsset>;
+};
 
 type ExpensifyIconName = keyof typeof ExpensifyIcons;
 
@@ -16,8 +18,9 @@ let chunkLoadingPromise: Promise<ExpensifyIconsChunk> | null = null;
  * Load the ExpensifyIcons chunk eagerly
  */
 function loadExpensifyIconsChunk(): Promise<ExpensifyIconsChunk> {
-    if (expensifyIconsChunk) {
-        return Promise.resolve(expensifyIconsChunk);
+    const cachedChunk = getExpensifyIconsChunk();
+    if (cachedChunk) {
+        return Promise.resolve(cachedChunk);
     }
 
     if (chunkLoadingPromise) {
@@ -30,9 +33,8 @@ function loadExpensifyIconsChunk(): Promise<ExpensifyIconsChunk> {
         './chunks/expensify-icons.chunk'
     )
         .then((chunk) => {
-            const typedChunk = chunk as unknown as ExpensifyIconsChunk;
-            expensifyIconsChunk = typedChunk;
-            return typedChunk;
+            expensifyIconsChunk = chunk;
+            return chunk;
         })
         .catch((error) => {
             chunkLoadingPromise = null; // Reset on error to allow retry
@@ -73,13 +75,14 @@ function loadExpensifyIcon(iconName: ExpensifyIconName): {default: IconAsset} | 
 
 /**
  * Get the cached ExpensifyIcons chunk synchronously
- * Returns null if the chunk hasn't been loaded yet
+ * Returns null if the chunk hasn't been loaded yet, which only happens on web
  * Use this to avoid Promise microtask delay when chunk is already loaded
  */
 function getExpensifyIconsChunk(): ExpensifyIconsChunk | null {
+    expensifyIconsChunk ??= getBundledExpensifyIconsChunk();
     return expensifyIconsChunk;
 }
 
 export {loadExpensifyIcon, loadExpensifyIconsChunk, getExpensifyIconsChunk};
 
-export type {ExpensifyIconName};
+export type {ExpensifyIconsChunk, ExpensifyIconName};

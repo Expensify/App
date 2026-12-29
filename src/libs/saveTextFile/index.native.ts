@@ -1,4 +1,4 @@
-import RNFS from 'react-native-fs';
+import ReactNativeBlobUtil from 'react-native-blob-util';
 import Share from 'react-native-share';
 
 import type SaveTextFile from './types';
@@ -6,9 +6,9 @@ import type SaveTextFile from './types';
 import saveFileToDevice from './saveFileToDevice';
 
 const saveTextFile: SaveTextFile = async ({fileName, content, shouldShare = true}) => {
-    const path = `${RNFS.CachesDirectoryPath}/${fileName}`;
+    const path = `${ReactNativeBlobUtil.fs.dirs.CacheDir}/${fileName}`;
     try {
-        await RNFS.writeFile(path, content, 'utf8');
+        await ReactNativeBlobUtil.fs.writeFile(path, content, 'utf8');
         if (!shouldShare) {
             await saveFileToDevice(path, fileName);
             return;
@@ -18,7 +18,7 @@ const saveTextFile: SaveTextFile = async ({fileName, content, shouldShare = true
             failOnCancel: false,
         });
     } finally {
-        await RNFS.unlink(path).catch(() => {
+        await ReactNativeBlobUtil.fs.unlink(path).catch(() => {
             // A leftover cache file is harmless because the operating system can reclaim it.
         });
     }

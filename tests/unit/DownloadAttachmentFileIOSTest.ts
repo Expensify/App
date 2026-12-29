@@ -57,7 +57,7 @@ describe('downloadAttachmentFile on iOS', () => {
 
     it('hides the growl of the download right before the share sheet opens', async () => {
         // Given an attachment that downloads fine
-        mockFetch(Promise.resolve({}));
+        mockFetch(Promise.resolve({ok: true}));
 
         // When it is downloaded
         await download('https://example.com/video.mp4');
