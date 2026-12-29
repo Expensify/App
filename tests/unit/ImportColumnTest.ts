@@ -130,16 +130,23 @@ describe('getColumnPreview', () => {
         expect(getColumnPreview(column, false)).toBe('Coffee Shop, Taxi');
     });
 
-    it('stops after the values the preview can show, so a large file is not joined into one string', () => {
-        // Given a column with far more rows than the two visible preview lines can show
-        const column = ['Merchant', ...Array.from({length: 20000}, (_, index) => `Merchant ${index}`)];
+    it('stops at the length limit, so a large file is not joined into one string', () => {
+        // Given a column with far more one-character values than two preview lines can show
+        const values = Array.from({length: 20000}, (_, index) => String(index % 10));
 
         // When the preview is built
-        const previewValues = getColumnPreview(column, true).split(', ');
+        const preview = getColumnPreview(['Digit', ...values], true);
 
-        // Then it holds only the first values, because laying out the whole column froze the mapping screen
-        expect(previewValues).toHaveLength(CONST.IMPORT_SPREADSHEET.COLUMN_PREVIEW_VALUE_COUNT);
-        expect(previewValues.at(0)).toBe('Merchant 0');
-        expect(previewValues.at(-1)).toBe(`Merchant ${CONST.IMPORT_SPREADSHEET.COLUMN_PREVIEW_VALUE_COUNT - 1}`);
+        // Then it is the start of the full text up to the limit, because laying out the whole column froze the mapping screen
+        expect(preview).toBe(values.join(', ').slice(0, CONST.IMPORT_SPREADSHEET.COLUMN_PREVIEW_MAX_LENGTH));
+    });
+
+    it('cuts a single value longer than the limit', () => {
+        // Given a column with one very long cell
+        const column = ['Description', 'a'.repeat(CONST.IMPORT_SPREADSHEET.COLUMN_PREVIEW_MAX_LENGTH * 2)];
+
+        // When the preview is built
+        // Then the cell is cut too, because one long cell is as slow to lay out as many short ones
+        expect(getColumnPreview(column, true)).toHaveLength(CONST.IMPORT_SPREADSHEET.COLUMN_PREVIEW_MAX_LENGTH);
     });
 });

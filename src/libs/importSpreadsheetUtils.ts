@@ -328,19 +328,17 @@ function isEmptySpreadsheetColumn(column: string[]): boolean {
     return column.every((cell) => cell.trim() === '');
 }
 
-/**
- * The text of a column's preview on the mapping screen: its first non-blank values, without the header row.
- * It reads only as many values as the preview shows, so its cost doesn't grow with the number of rows in the file.
- */
+/** The first non-blank values of a column for the mapping screen, capped because laying out a whole column freezes the app. */
 function getColumnPreview(column: string[], containsHeader: boolean): string {
-    const previewValues: string[] = [];
-    for (let rowIndex = containsHeader ? 1 : 0; rowIndex < column.length && previewValues.length < CONST.IMPORT_SPREADSHEET.COLUMN_PREVIEW_VALUE_COUNT; rowIndex++) {
+    const maxLength = CONST.IMPORT_SPREADSHEET.COLUMN_PREVIEW_MAX_LENGTH;
+    let preview = '';
+    for (let rowIndex = containsHeader ? 1 : 0; rowIndex < column.length && preview.length < maxLength; rowIndex++) {
         const value = String(column.at(rowIndex) ?? '');
         if (value.trim() !== '') {
-            previewValues.push(value);
+            preview += preview ? `, ${value}` : value;
         }
     }
-    return previewValues.join(', ');
+    return preview.slice(0, maxLength);
 }
 
 /**

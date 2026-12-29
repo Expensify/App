@@ -10995,9 +10995,8 @@ const CONST = {
         // How many approvers the members import reads for each member
         MAX_APPROVERS: 10,
 
-        // How many values of a column the mapping screen joins into its preview. The preview is cut off after two lines,
-        // so this only has to be enough to fill them.
-        COLUMN_PREVIEW_VALUE_COUNT: 30,
+        // Enough characters to fill the two preview lines on the widest tablet, even with the narrowest letters
+        COLUMN_PREVIEW_MAX_LENGTH: 750,
 
         // What an approver's approval type column holds in the members import and export. Over limit approvers only get the
         // reports over their limit, and an empty approval type means Always.
