@@ -1,5 +1,6 @@
 import {useIsReportLoadPending} from '@hooks/useInFlightRequests';
 import useIsInSidePanel from '@hooks/useIsInSidePanel';
+import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import type useReportScrollManager from '@hooks/useReportScrollManager';
 
@@ -72,6 +73,7 @@ function useReportActionsNewActionLiveTail({
 }: UseReportActionsNewActionLiveTailParams) {
     const navigation = useNavigation<PlatformStackNavigationProp<ReportsSplitNavigatorParamList, typeof SCREENS.REPORT>>();
     const isInSidePanel = useIsInSidePanel();
+    const network = useNetwork();
     const [policyID] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {selector: getReportPolicyID});
     const [reportActionPages] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS_PAGES}${getNonEmptyStringOnyxID(reportID)}`);
     const isReportLoadPending = useIsReportLoadPending(reportID);
@@ -231,7 +233,7 @@ function useReportActionsNewActionLiveTail({
     });
 
     // An effect event so `navigation` stays out of the caller's dependency list.
-    const showCachedNewestMessagesAfterFailedJump = useEffectEvent(showCachedNewestMessages);
+    const showCachedNewestMessagesInsteadOfJump = useEffectEvent(showCachedNewestMessages);
 
     const cancelLiveTailJump = useEffectEvent(() => {
         if (liveTailJumpRef.current.stage !== 'open_report') {
@@ -251,13 +253,21 @@ function useReportActionsNewActionLiveTail({
     }, [linkedReportActionID]);
 
     useEffect(() => {
+        // The pill's request cannot finish offline, so show the cached newest messages, as a press offline does. A later result finds the jump idle.
+        if (!network.isOffline || liveTailJumpRef.current.stage !== 'open_report' || !liveTailJumpRef.current.isFromPill) {
+            return;
+        }
+        showCachedNewestMessagesInsteadOfJump();
+    }, [network.isOffline]);
+
+    useEffect(() => {
         if (liveTailJumpRef.current.stage !== 'open_report' || !newestPageResult) {
             return;
         }
 
         if (newestPageResult.hasFailed) {
             if (liveTailJumpRef.current.isFromPill) {
-                showCachedNewestMessagesAfterFailedJump();
+                showCachedNewestMessagesInsteadOfJump();
                 return;
             }
             // The newest page never arrived, so stay on the linked message and let the next send request it again.
