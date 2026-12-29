@@ -4,6 +4,7 @@ import ImageLoadEventContext from '@components/ImageLoadEventContext';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
 import ReceiptCropView from '@components/ReceiptCropView';
 import type {CropRect} from '@components/ReceiptCropView';
+import ReceiptPagePager from '@components/ReceiptPagePager';
 import ReceiptScanningLine from '@components/ReceiptScanningLine';
 import ReceiptPageNavigatorOverlay from '@components/ReportActionItem/ReceiptPageNavigatorOverlay';
 import ScrollView from '@components/ScrollView';
@@ -32,6 +33,7 @@ import {removeMoneyRequestOdometerImage, setMoneyRequestOdometerImage} from '@li
 import {showOriginalReceipt} from '@libs/actions/ReceiptTranslation';
 import {openReport} from '@libs/actions/Report';
 import {isDelegateSession, isExpiredSession} from '@libs/actions/Session';
+import canSwipeBetweenReceiptPages from '@libs/canSwipeBetweenReceiptPages';
 import cropOrRotateImage from '@libs/cropOrRotateImage';
 import type {CustomRNImageManipulatorResult} from '@libs/cropOrRotateImage/types';
 import fetchImage from '@libs/fetchImage';
@@ -875,6 +877,18 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
                 imageUri={displayedImageUri}
                 isAuthTokenRequired={sourceUri ? false : isAuthTokenRequired}
                 onLoad={() => setLoadedScanningImageUri(displayedImageUri)}
+            />
+        );
+    } else if (!isCropping && isMultiPageDraftReceipt && canSwipeBetweenReceiptPages()) {
+        customAttachmentContent = (
+            <ReceiptPagePager
+                // Deleting a page shifts the ones after it, so the pager starts over on the page that is shown next
+                key={receiptPages.length}
+                pages={receiptPages}
+                page={pageIndex + 1}
+                isLoading={isRotating || isCropSaving}
+                onChangePage={(page) => setSelectedPageIndex(page - 1)}
+                transactionID={transaction?.transactionID}
             />
         );
     } else if (!isCropping || typeof displayedImageUri !== 'string' || !displayedImageUri) {

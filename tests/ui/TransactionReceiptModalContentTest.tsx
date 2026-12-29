@@ -2,11 +2,14 @@ import {fireEvent, render, screen, waitFor} from '@testing-library/react-native'
 
 import type {ButtonProps} from '@components/Button';
 import ReceiptCropView from '@components/ReceiptCropView';
+import ReceiptPagePager from '@components/ReceiptPagePager';
+import ReceiptPageNavigatorOverlay from '@components/ReportActionItem/ReceiptPageNavigatorOverlay';
 
 import useAllTransactions from '@hooks/useAllTransactions';
 import type useOnyx from '@hooks/useOnyx';
 
 import {replaceReceipt, setMoneyRequestReceipt} from '@libs/actions/IOU/Receipt';
+import canSwipeBetweenReceiptPages from '@libs/canSwipeBetweenReceiptPages';
 import cropOrRotateImage from '@libs/cropOrRotateImage';
 import type {CustomRNImageManipulatorResult} from '@libs/cropOrRotateImage/types';
 import fetchImage from '@libs/fetchImage';
@@ -36,6 +39,9 @@ import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct'
 jest.mock('@libs/cropOrRotateImage', () => ({__esModule: true, default: jest.fn()}));
 jest.mock('@libs/fetchImage', () => ({__esModule: true, default: jest.fn()}));
 jest.mock('@components/ReceiptCropView', () => ({__esModule: true, default: () => null}));
+jest.mock('@components/ReceiptPagePager', () => ({__esModule: true, default: () => null}));
+jest.mock('@components/ReportActionItem/ReceiptPageNavigatorOverlay', () => ({__esModule: true, default: () => null}));
+jest.mock('@libs/canSwipeBetweenReceiptPages', () => ({__esModule: true, default: jest.fn(() => false)}));
 jest.mock('@libs/actions/IOU/Receipt', () => ({
     detachReceipt: jest.fn(),
     navigateToStartStepIfScanFileCannotBeRead: jest.fn(),
@@ -94,7 +100,7 @@ jest.mock('@pages/media/AttachmentModalScreen/AttachmentModalContainer', () => {
     const {View} = jest.requireActual<typeof ReactNative>('react-native');
     const {Children} = jest.requireActual<typeof React>('react');
     function ReceiptContainer({contentProps}: AttachmentModalContainerProps<typeof SCREENS.TRANSACTION_RECEIPT>) {
-        return <View>{Children.toArray([contentProps.customAttachmentContent, contentProps.footerActionButtons])}</View>;
+        return <View>{Children.toArray([contentProps.customAttachmentContent, contentProps.attachmentOverlay, contentProps.footerActionButtons])}</View>;
     }
     return {__esModule: true, default: ReceiptContainer};
 });
@@ -121,6 +127,7 @@ describe('TransactionReceiptModalContent', () => {
         jest.mocked(ReceiptStorage.adopt).mockResolvedValue('durable.jpeg');
         jest.mocked(ReceiptStorage.toLocalUri).mockReturnValue(durableUri);
         jest.mocked(ReceiptStorage.resolve).mockImplementation((source) => (typeof source === 'string' ? source : undefined));
+        jest.mocked(canSwipeBetweenReceiptPages).mockReturnValue(false);
     });
 
     it('preserves native receipt data and blocks cancellation while saving a crop', async () => {
@@ -183,6 +190,79 @@ describe('TransactionReceiptModalContent', () => {
             expect(draft?.receipt?.source).toBe(durableUri);
             expect(draft?.receipt?.cameraMode).toBe(CONST.RECEIPT.CAMERA_MODE.MANUAL);
             expect(setMoneyRequestReceipt).not.toHaveBeenCalled();
+        });
+
+        describe('taken over several photos', () => {
+            const pageUris = [1, 2, 3].map((page) => `file:///receipts/page_${page}.jpeg`);
+
+            async function renderMultiPageDraft() {
+                await Onyx.set(
+                    draftKey,
+                    createMock<Transaction>({
+                        transactionID,
+                        reportID,
+                        receipt: {
+                            source: pageUris.at(0),
+                            filename: receiptName,
+                            type: CONST.IMAGE_FILE_FORMAT.JPEG,
+                            cameraMode: CONST.RECEIPT.CAMERA_MODE.MANUAL,
+                            pages: pageUris.map((source) => ({source, filename: receiptName, type: CONST.IMAGE_FILE_FORMAT.JPEG})),
+                        },
+                    }),
+                );
+                render(
+                    <TransactionReceiptModalContent
+                        navigation={createMock<ReceiptScreenProps['navigation']>({goBack: jest.fn()})}
+                        route={{key: 'receipt', name: SCREENS.TRANSACTION_RECEIPT, params: {reportID, transactionID, action: CONST.IOU.ACTION.CREATE, iouType: CONST.IOU.TYPE.SUBMIT}}}
+                    />,
+                );
+                await waitForBatchedUpdatesWithAct();
+            }
+
+            it('moves the page counter and the edit buttons to the page a swipe lands on', async () => {
+                // Given a three-photo draft receipt on a phone, where swiping is supported
+                jest.mocked(canSwipeBetweenReceiptPages).mockReturnValue(true);
+                jest.mocked(cropOrRotateImage).mockReturnValue(new Promise(() => {}));
+                await renderMultiPageDraft();
+                expect(screen.UNSAFE_getByType(ReceiptPagePager).props.page).toBe(1);
+
+                // When the user swipes to the second page
+                fireEvent(screen.UNSAFE_getByType(ReceiptPagePager), 'changePage', 2);
+
+                // Then the counter shows page 2, and Rotate turns that page rather than the first one
+                expect(screen.UNSAFE_getByType(ReceiptPageNavigatorOverlay).props.page).toBe(2);
+                expect(screen.UNSAFE_getByType(ReceiptPagePager).props.page).toBe(2);
+                fireEvent.press(screen.getByText('common.rotate'));
+                expect(jest.mocked(cropOrRotateImage).mock.calls.at(0)?.at(0)).toBe(pageUris.at(1));
+
+                // And swiping stays off until the rotated page is saved, the same as the page arrows
+                expect(screen.UNSAFE_getByType(ReceiptPagePager).props.isLoading).toBe(true);
+            });
+
+            it('gives the drag to the crop frame while cropping', async () => {
+                // Given a three-photo draft receipt on a phone
+                jest.mocked(canSwipeBetweenReceiptPages).mockReturnValue(true);
+                await renderMultiPageDraft();
+
+                // When the user opens Crop
+                fireEvent.press(screen.getByText('receipt.crop'));
+
+                // Then the crop frame replaces the pager, so a drag moves the frame instead of changing pages
+                expect(screen.UNSAFE_queryByType(ReceiptPagePager)).toBeNull();
+                expect(screen.UNSAFE_getByType(ReceiptCropView)).toBeTruthy();
+            });
+
+            it('keeps the page arrows as the only way to change pages on web', async () => {
+                // Given a three-photo draft receipt where swiping isn't supported
+                jest.mocked(canSwipeBetweenReceiptPages).mockReturnValue(false);
+
+                // When the receipt opens
+                await renderMultiPageDraft();
+
+                // Then the page is shown without the pager, and the counter still offers the arrows
+                expect(screen.UNSAFE_queryByType(ReceiptPagePager)).toBeNull();
+                expect(screen.UNSAFE_getByType(ReceiptPageNavigatorOverlay).props.pageCount).toBe(3);
+            });
         });
 
         it('saves a rotated photo from the gallery as a plain receipt', async () => {

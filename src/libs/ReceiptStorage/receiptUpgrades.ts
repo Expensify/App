@@ -71,6 +71,14 @@ function getUpgradeCount(durableName: string): number {
     return upgradeCounts.get(durableName) ?? 0;
 }
 
+/** Reads the count for a receipt's URI, ignoring the folder, fragment and query that views add to it. */
+function getUpgradeCountForSource(sourceUri: unknown): number {
+    if (typeof sourceUri !== 'string') {
+        return 0;
+    }
+    return getUpgradeCount(sourceUri.split('/').pop()?.split('#').at(0)?.split('?').at(0) ?? '');
+}
+
 function isClaimedForRead(durableName: string): boolean {
     return upgradesInFlight.get(durableName)?.isClaimed ?? false;
 }
@@ -94,4 +102,4 @@ function removeUpgradeFragment(uri: string): string {
     return fragmentStart === -1 ? uri : uri.slice(0, fragmentStart);
 }
 
-export {start, finish, recordUpgrade, claimForRead, isClaimedForRead, getUpgradeCount, subscribe, addUpgradeFragment, removeUpgradeFragment};
+export {start, finish, recordUpgrade, claimForRead, isClaimedForRead, getUpgradeCount, getUpgradeCountForSource, subscribe, addUpgradeFragment, removeUpgradeFragment};
