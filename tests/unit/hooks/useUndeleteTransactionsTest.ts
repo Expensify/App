@@ -1,5 +1,7 @@
 import {act, renderHook} from '@testing-library/react-native';
 
+import type * as SearchContext from '@components/Search/SearchContext';
+
 import useUndeleteTransactions from '@hooks/useUndeleteTransactions';
 
 import {undeleteTransactions} from '@libs/actions/Transaction';
@@ -20,9 +22,14 @@ jest.mock('@hooks/useCurrencyList', () => ({useCurrencyListActions: jest.fn(() =
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => jest.fn(() => ({accountID: 1, email: 'me@example.com'})));
 jest.mock('@hooks/useDelegateAccountID', () => jest.fn(() => undefined));
 jest.mock('@hooks/usePermissions', () => jest.fn(() => ({isBetaEnabled: jest.fn(() => false), isBetaEnabledOrUnknown: jest.fn(() => false)})));
+jest.mock('@components/Search/SearchContext', () => ({
+    ...jest.requireActual<typeof SearchContext>('@components/Search/SearchContext'),
+    useSearchQueryContext: jest.fn(() => ({currentSearchHash: 42})),
+}));
 jest.mock('@hooks/usePersonalDetailByLogin', () => ({useGetPersonalDetailsByLogin: jest.fn(() => () => ({}))}));
 
 const POLICY_ID = 'policy1';
+const SEARCH_HASH = 42;
 
 describe('useUndeleteTransactions', () => {
     beforeEach(async () => {
@@ -56,6 +63,37 @@ describe('useUndeleteTransactions', () => {
         // Then the stored values still reach the undelete instead of empty ones
         expect(undeleteTransactions).toHaveBeenCalledWith(
             expect.objectContaining({transactionIDs: ['txn1'], policyTagList, cardList, isTrackIntentUser: true, rules: {[`${ONYXKEYS.COLLECTION.RULE}rule1`]: rule}}),
+        );
+    });
+
+    it('passes live reports and violations, and the Search ones when live data has none', async () => {
+        // Given Search results with an outdated copy of a loaded report, and a report and a violation that were never loaded
+        const loadedReportKey = `${ONYXKEYS.COLLECTION.REPORT}loaded` as const;
+        const searchOnlyReportKey = `${ONYXKEYS.COLLECTION.REPORT}searchOnly` as const;
+        const violationsKey = `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}txn1` as const;
+        const loadedReport = createMock<OnyxTypes.Report>({reportID: 'loaded', total: 200});
+        const searchOnlyReport = createMock<OnyxTypes.Report>({reportID: 'searchOnly', total: 300});
+        const violations = [createMock<OnyxTypes.TransactionViolation>({name: CONST.VIOLATIONS.MISSING_CATEGORY, type: CONST.VIOLATION_TYPES.VIOLATION})];
+        await Onyx.multiSet({
+            [loadedReportKey]: loadedReport,
+            [`${ONYXKEYS.COLLECTION.SNAPSHOT}${SEARCH_HASH}` as const]: createMock<OnyxTypes.SearchResults>({
+                data: {[loadedReportKey]: {...loadedReport, total: 100}, [searchOnlyReportKey]: searchOnlyReport, [violationsKey]: violations},
+            }),
+        });
+        const {result} = renderHook(() => useUndeleteTransactions());
+        await waitForBatchedUpdates();
+
+        // When the deleted expense is restored
+        await act(async () => {
+            await result.current([createMock<OnyxTypes.Transaction>({transactionID: 'txn1'})]);
+        });
+
+        // Then the live report wins, because the undelete rolls back live data, and the rest comes from the Search results
+        expect(undeleteTransactions).toHaveBeenCalledWith(
+            expect.objectContaining({
+                reports: {[loadedReportKey]: loadedReport, [searchOnlyReportKey]: searchOnlyReport},
+                allTransactionViolation: {[violationsKey]: violations},
+            }),
         );
     });
 });
