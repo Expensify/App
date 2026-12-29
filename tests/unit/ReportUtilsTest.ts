@@ -7213,12 +7213,14 @@ describe('ReportUtils', () => {
     describe('rejectMoneyRequestReason', () => {
         const moneyRequestReportID = '9201';
         const transactionID = '9202';
-        const expenseAction = {
+        const expenseAction: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU> = {
             ...createRandomReportAction(1),
             reportID: moneyRequestReportID,
             actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+            message: [{type: CONST.REPORT.MESSAGE.TYPE.TEXT, text: ''}],
+            previousMessage: undefined,
             originalMessage: {type: CONST.IOU.REPORT_ACTION_TYPE.CREATE, IOUTransactionID: transactionID, IOUReportID: moneyRequestReportID, amount: 100, currency: CONST.CURRENCY.USD},
-        } as ReportAction;
+        };
 
         beforeEach(() => {
             jest.mocked(Navigation.navigate).mockClear();
