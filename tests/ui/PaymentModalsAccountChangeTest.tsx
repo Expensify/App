@@ -218,6 +218,7 @@ describe('payment modals', () => {
         const paymentData = Promise.withResolvers<typeof mockPay>();
         mockSubmitHoldMenu.mockReturnValue(paymentData.promise);
         await openAndPressPay(holdMenu);
+        // This does nothing, because the menu stays open until the data has arrived. Without it, the test would also pass if the menu hid too early.
         act(() => mockReanimatedModalProps?.onModalHide?.());
         await waitForBatchedUpdatesWithAct();
 

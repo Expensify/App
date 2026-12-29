@@ -2,28 +2,20 @@ import type {HoldMenuModalWrapperProps} from '@components/Modal/Global/HoldMenuM
 import HoldMenuModalWrapper from '@components/Modal/Global/HoldMenuModalWrapper';
 import type {ModalProps} from '@components/Modal/Global/ModalContext';
 import {useModal} from '@components/Modal/Global/ModalContext';
-
-import type {RunPayOrApprove} from './useHoldMenuSubmit';
+import runChoiceAfterAnswer from '@components/Modal/Global/runChoiceAfterAnswer';
 
 type HoldMenuOptions = Omit<HoldMenuModalWrapperProps, keyof ModalProps | 'saveChoice'>;
 
 const useHoldMenuModal = () => {
     const context = useModal();
 
-    const showHoldMenu = async (options: HoldMenuOptions) => {
-        const choice: {runPayOrApprove?: RunPayOrApprove} = {};
-        const answer = await context.showModal({
-            component: HoldMenuModalWrapper,
-            props: {
-                ...options,
-                saveChoice: (runPayOrApprove) => {
-                    choice.runPayOrApprove = runPayOrApprove;
-                },
-            },
-        });
-        choice.runPayOrApprove?.();
-        return answer;
-    };
+    const showHoldMenu = (options: HoldMenuOptions) =>
+        runChoiceAfterAnswer((saveChoice) =>
+            context.showModal({
+                component: HoldMenuModalWrapper,
+                props: {...options, saveChoice},
+            }),
+        );
 
     return {showHoldMenu};
 };
