@@ -7,7 +7,6 @@ import {useWideRHPActions} from '@components/WideRHPContextProvider';
 import useActionLoadingReportIDs from '@hooks/useActionLoadingReportIDs';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
-import useDeferredWhileRHPOpen from '@hooks/useDeferredWhileRHPOpen';
 import useDelegateAccountID from '@hooks/useDelegateAccountID';
 import useIsInPreloadedTab from '@hooks/useIsInPreloadedTab';
 import useLoadSearchCardData from '@hooks/useLoadSearchCardData';
@@ -25,7 +24,7 @@ import useSaveSortedReportIDs from '@hooks/useSaveSortedReportIDs';
 import useSearchAutoRefetch, {getPolicyIDsFromSearchResults} from '@hooks/useSearchAutoRefetch';
 import useSearchListContentContainerStyle from '@hooks/useSearchListContentContainerStyle';
 import useSearchShouldCalculateTotals, {getSearchRequestOffsetForMissingAllMatchingCount} from '@hooks/useSearchShouldCalculateTotals';
-import useSearchTransactions, {usePreviousSearchTransactions} from '@hooks/useSearchTransactions';
+import useSearchTransactions from '@hooks/useSearchTransactions';
 import useShouldReturnTripRooms from '@hooks/useShouldReturnTripRooms';
 import useStableArrayReference from '@hooks/useStableArrayReference';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -105,13 +104,13 @@ import SCREENS from '@src/SCREENS';
 import {hasCompletedGuidedSetupFlowSelector, hasSeenTourSelector} from '@src/selectors/Onboarding';
 import {createMemberCustomFieldsSelector, fullPolicySnapshotLastModifiedByPolicyIDSelector} from '@src/selectors/Policy';
 import {isUnnamedSavedSearch} from '@src/selectors/SavedSearches';
-import type {PersonalDetailsList, ReportActions, SaveSearch, Transaction} from '@src/types/onyx';
+import type {PersonalDetailsList, SaveSearch} from '@src/types/onyx';
 import type SearchResults from '@src/types/onyx/SearchResults';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import getEmptyArray from '@src/types/utils/getEmptyArray';
 
 import type {NativeScrollEvent, NativeSyntheticEvent, StyleProp, ViewStyle} from 'react-native';
-import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
+import type {OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
 import {findFocusedRoute, useFocusEffect, useIsFocused, useNavigation} from '@react-navigation/native';
@@ -174,14 +173,6 @@ type SearchProps = {
     onDestinationVisible?: (wasListEmpty: boolean, source: 'focus' | 'layout') => void;
 };
 
-type SearchLiveData = {
-    /** The transactions in Onyx, which Search shows over the ones in its results. */
-    transactions: OnyxCollection<Transaction>;
-
-    /** The report actions in Onyx, by report. */
-    reportActions: OnyxCollection<ReportActions>;
-};
-
 function Search({
     shownQueryJSON,
     currentSearchQueryJSON,
@@ -195,9 +186,7 @@ function Search({
     onContentReady,
     registerSearchMount,
     onDestinationVisible,
-    transactions,
-    reportActions,
-}: SearchProps & SearchLiveData) {
+}: SearchProps) {
     const {type, sortBy, sortOrder, hash, similarSearchHash, groupBy, view} = shownQueryJSON;
 
     useLayoutEffect(() => registerSearchMount?.(shownQueryJSON), [registerSearchMount, shownQueryJSON]);
@@ -241,7 +230,7 @@ function Search({
     const [livePageOffset, setLivePageOffset] = useState(() => (isLivePageRunningAtMount() ? searchResults?.search?.offset : undefined));
     const [isLivePageAdopted, setIsLivePageAdopted] = useState(isLivePageRunningAtMount);
 
-    const previousTransactions = usePreviousSearchTransactions(transactions);
+    const {transactions, previousTransactions} = useSearchTransactions();
     const [isLoadingApp] = useOnyx(ONYXKEYS.IS_LOADING_APP);
     const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
     const [isSelfTourViewed] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {
@@ -253,6 +242,7 @@ function Search({
     const [fullPolicySnapshotLastModifiedByPolicyID] = useOnyx(ONYXKEYS.COLLECTION.RAM_ONLY_FULL_POLICY_SNAPSHOT, {
         selector: fullPolicySnapshotLastModifiedByPolicyIDSelector,
     });
+    const [reportActions] = useOnyx(ONYXKEYS.COLLECTION.REPORT_ACTIONS);
     const {accountID, email} = useCurrentUserPersonalDetails();
     const isActionLoadingSet = useActionLoadingReportIDs();
     const nonPersonalAndWorkspaceCards = useNonPersonalAndWorkspaceCardList();
@@ -1847,22 +1837,7 @@ function Search({
 
 Search.displayName = 'Search';
 
-/** Subscribes above `Search`, so a write renders it once, with the deferred values, instead of once more for the write itself. */
-function SearchWithLiveData(props: SearchProps) {
-    const transactions = useDeferredWhileRHPOpen(useSearchTransactions());
-    const [latestReportActions] = useOnyx(ONYXKEYS.COLLECTION.REPORT_ACTIONS);
-    const reportActions = useDeferredWhileRHPOpen(latestReportActions);
-
-    return (
-        <Search
-            {...props}
-            transactions={transactions}
-            reportActions={reportActions}
-        />
-    );
-}
-
-const WrappedSearch = Sentry.withProfiler(SearchWithLiveData);
+const WrappedSearch = Sentry.withProfiler(Search);
 WrappedSearch.displayName = 'Search';
 
 export default WrappedSearch;
