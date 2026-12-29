@@ -16,10 +16,12 @@ import useDelegateAccountID from '@hooks/useDelegateAccountID';
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import useOnyxState from '@hooks/useOnyxState';
 import useParentReportAction from '@hooks/useParentReportAction';
 import usePreviousDefined from '@hooks/usePreviousDefined';
 import useReportTransactionsCollection from '@hooks/useReportTransactionsCollection';
 import useRootNavigationState from '@hooks/useRootNavigationState';
+import useSelfDMReportID from '@hooks/useSelfDMReportID';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useTransactionsByID from '@hooks/useTransactionsByID';
 import useTransactionThreadReportIDs from '@hooks/useTransactionThreadReportIDs';
@@ -27,6 +29,7 @@ import useTransactionThreadReportIDs from '@hooks/useTransactionThreadReportIDs'
 import {mergeDuplicates, resolveDuplicates} from '@libs/actions/IOU/Duplicate';
 import {setDeleteTransactionNavigateBackUrl} from '@libs/actions/Report';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
+import {isMergeSourceDeleted} from '@libs/MergeTransactionUtils';
 import isSearchTopmostFullScreenRoute from '@libs/Navigation/helpers/isSearchTopmostFullScreenRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackRouteProp} from '@libs/Navigation/PlatformStackNavigation/types';
@@ -74,18 +77,20 @@ function DynamicConfirmationPage() {
     const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${route.params.reportID}`);
     const parentReportAction = useParentReportAction(report);
     const transactionID = ReportActionsUtils.getLinkedTransactionID(parentReportAction);
-    const [reportLoadingState] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${route.params.reportID}`);
-    const [parentReportLoadingState] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${report?.parentReportID}`);
     const [allTransactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
     const [reviewDuplicatesReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reviewDuplicates?.reportID}`);
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${report?.policyID}`);
     const [duplicatedTransactionPolicy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(reviewDuplicatesReport?.policyID)}`);
     const [iouReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${newTransaction?.reportID}`);
-    const [reportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${newTransaction?.reportID}`);
+    const selfDMReportID = useSelfDMReportID();
+    // The review still identifies the report after a delete removes the transaction. Unreported expenses live in the self DM.
+    const reviewReportID = reviewDuplicates?.reportID === CONST.REPORT.UNREPORTED_REPORT_ID ? selfDMReportID : reviewDuplicates?.reportID;
+    const [reportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(newTransaction?.reportID ?? reviewReportID)}`);
     const [allReportActions] = useOnyx(ONYXKEYS.COLLECTION.REPORT_ACTIONS);
     const [allReports] = useOnyx(ONYXKEYS.COLLECTION.REPORT);
     const [allReportNameValuePairs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS);
-    const reportAction = Object.values(reportActions ?? {}).find(
+    const keptReportActions = Object.values(reportActions ?? {});
+    const reportAction = keptReportActions.find(
         (action) => ReportActionsUtils.isMoneyRequestAction(action) && ReportActionsUtils.getOriginalMessage(action)?.IOUTransactionID === reviewDuplicates?.transactionID,
     );
     const {superWideRHPRouteKeys} = useWideRHPState();
@@ -229,25 +234,41 @@ function DynamicConfirmationPage() {
     const doesTransactionBelongToReport = reviewDuplicates?.transactionID === transactionID || (transactionID && reviewDuplicates?.duplicates.includes(transactionID));
 
     const [isDismissing, setIsDismissing] = useState(false);
-    // DeleteMoneyRequest removes the expense on success and clears its pending action on failure.
-    // A cold link can also have no expense, but it never saw a delete for this ID.
-    const lastKeptExpense = usePreviousDefined(duplicatedTransaction, reviewDuplicates?.transactionID);
-    const wasKeptExpenseDeleted = duplicatedTransaction ? TransactionUtils.isDeletedTransaction(duplicatedTransaction) : TransactionUtils.isTransactionPendingDelete(lastKeptExpense);
-    const {wasParentActionDeleted} = getParentReportActionDeletionStatus({
-        parentReportID: report?.parentReportID,
-        parentReportActionID: report?.parentReportActionID,
-        parentReportAction,
-        parentReportLoadingState,
+    const isRouteDeleted = useOnyxState((state) => {
+        const {wasParentActionDeleted} = getParentReportActionDeletionStatus({
+            parentReportID: report?.parentReportID,
+            parentReportActionID: report?.parentReportActionID,
+            parentReportAction,
+            parentReportLoadingState: state[`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${report?.parentReportID}`],
+        });
+        const reportLoadingState = state[`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${route.params.reportID}`];
+        return ReportUtils.isReportNotFound(report) || isThreadReportDeleted(report, reportLoadingState) || wasParentActionDeleted;
     });
-    const isRouteDeleted = ReportUtils.isReportNotFound(report) || isThreadReportDeleted(report, reportLoadingState) || wasParentActionDeleted;
+    // The source thread can close optimistically even when the user kept a different expense. A failed delete restores it.
+    const isDeletePending =
+        TransactionUtils.isTransactionPendingDelete(duplicatedTransaction) ||
+        parentReportAction?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE ||
+        reportAction?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
 
-    const isDeletePending = TransactionUtils.isTransactionPendingDelete(duplicatedTransaction);
+    // Another tab can miss the pending delete. After a reload the report's deletion action still names the expense.
+    // If the entire report was removed, DeleteMoneyRequest also removes the pending transaction only on success.
+    const lastKeptExpense = usePreviousDefined(duplicatedTransaction, reviewDuplicates?.transactionID);
+    const wasKeptExpenseDeleted = duplicatedTransaction
+        ? TransactionUtils.isDeletedTransaction(duplicatedTransaction)
+        : TransactionUtils.isTransactionPendingDelete(lastKeptExpense) ||
+          (!!reviewDuplicates?.transactionID && !reportAction && isMergeSourceDeleted(reviewDuplicates.transactionID, false, keptReportActions));
+
     if (!isDismissing && !isDeletePending && (wasKeptExpenseDeleted || isRouteDeleted || (parentReportAction && !transactionID))) {
         return <FullPageNotFoundView shouldShow />;
     }
 
-    if (!newTransaction || !transactionsMergeParams || !transactionIDList || (!transactionID && !isDismissing) || isDeletePending) {
-        return <FullScreenLoadingIndicator onGoBack={() => Navigation.goBack(backPath, {compareParams: false})} />;
+    if (!newTransaction || !transactionsMergeParams || !transactionIDList || (!isDismissing && (!transactionID || isDeletePending))) {
+        return (
+            <FullScreenLoadingIndicator
+                shouldUseGoBackButton
+                onGoBack={() => Navigation.goBack(backPath, {compareParams: false})}
+            />
+        );
     }
 
     return (

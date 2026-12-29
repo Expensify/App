@@ -284,23 +284,53 @@ describe('Confirming the details kept from duplicate expenses', () => {
             jest.restoreAllMocks();
         });
 
-        it('shows Not Found when the other tab finishes deleting the kept expense while the source thread still exists', async () => {
-            // Given the review started on a different expense that will stay on screen
-            await renderPageAs(SUBMITTER_ACCOUNT_ID);
-            expect(screen.getByText('Confirm')).toBeOnTheScreen();
-            await act(async () => {
-                await Onyx.merge(KEPT_TRANSACTION_KEY, {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE});
-            });
+        it.each([true, false])('recognizes the confirmed deletion of the kept expense even if the page was already open: %s', async (wasOpen) => {
+            // Given the review started from another expense and the tab never saw the pending delete
+            if (wasOpen) {
+                await renderPageAs(SUBMITTER_ACCOUNT_ID);
+                expect(screen.getByText('Confirm')).toBeOnTheScreen();
+            }
 
-            // When deletion succeeds and the kept expense is removed
+            // When only the final deletion action remains on the kept expense's report
             await act(async () => {
                 await Onyx.set(KEPT_TRANSACTION_KEY, null);
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${KEPT_REPORT_ID}`, {
+                    [IOU_ACTION_ID]: {
+                        ...LHNTestUtils.getFakeReportAction(),
+                        reportActionID: IOU_ACTION_ID,
+                        reportID: KEPT_REPORT_ID,
+                        actionName: CONST.REPORT.ACTIONS.TYPE.DELETED_TRANSACTION,
+                        message: {transactionID: KEPT_TRANSACTION_ID},
+                    },
+                });
             });
+            if (!wasOpen) {
+                await renderPageAs(SUBMITTER_ACCOUNT_ID);
+            }
 
-            // Then the review fields alone cannot produce a preview or an active Confirm button
+            // Then neither a live tab nor a reload can confirm a preview built from the review fields alone
             expect(screen.getByTestId('FullPageNotFoundView')).toBeOnTheScreen();
             expect(screen.queryByTestId('money-request-view')).not.toBeOnTheScreen();
             expect(screen.queryByText('Confirm')).not.toBeOnTheScreen();
+        });
+
+        it('waits for a pending source deletion and resumes the review if it fails', async () => {
+            // Given another tab starts deleting the expense that opened this review
+            await renderPageAs(SUBMITTER_ACCOUNT_ID);
+            const sourceActionsKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${SOURCE_REPORT_ID}` as const;
+            await act(async () => {
+                await Onyx.merge(sourceActionsKey, {[SOURCE_IOU_ACTION_ID]: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}});
+            });
+            expect(screen.queryByTestId('FullPageNotFoundView')).not.toBeOnTheScreen();
+            expect(screen.queryByText('Confirm')).not.toBeOnTheScreen();
+
+            // When the failed delete restores the source action
+            await act(async () => {
+                await Onyx.merge(sourceActionsKey, {[SOURCE_IOU_ACTION_ID]: {pendingAction: null}});
+            });
+
+            // Then the user can still confirm the other expense
+            expect(screen.getByText('Confirm')).toBeOnTheScreen();
         });
 
         it.each([SUBMITTER_ACCOUNT_ID, ADMIN_ACCOUNT_ID])('does not show Not Found while dismissing after Confirm for account %s', async (accountID) => {
