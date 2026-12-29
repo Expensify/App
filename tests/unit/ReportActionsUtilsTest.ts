@@ -6951,28 +6951,28 @@ describe('ReportActionsUtils', () => {
 
         it('names the members turned off and counts the rest', () => {
             // Given an admin who turned off two named members, and another who turned off seven but only two are named
-            const twoMembers = buildAction({members: [{name: 'Member One'}, {email: 'two@example.com'}], count: 2});
-            const sevenMembers = buildAction({members: [{name: 'Member One'}, {email: 'two@example.com'}], count: 7});
+            const twoMembers = buildAction({members: [{name: 'Member One'}, {name: 'two@example.com'}], count: 2});
+            const sevenMembers = buildAction({members: [{name: 'Member One'}, {name: 'two@example.com'}], count: 7});
 
             // When the messages are built
             // Then the first lists both names, and the second counts the five members it doesn't name
-            expect(getTravelSetupMemberAccessMessage(translateLocal, formatPhoneNumber, twoMembers)).toBe(
-                translateLocal('workspaceActions.setUpTravelMemberAccess', {memberNames: formatList(['Member One', formatPhoneNumber('two@example.com')])}),
+            expect(getTravelSetupMemberAccessMessage(translateLocal, twoMembers)).toBe(
+                translateLocal('workspaceActions.setUpTravelMemberAccess', {memberNames: formatList(['Member One', 'two@example.com'])}),
             );
-            expect(getTravelSetupMemberAccessMessage(translateLocal, formatPhoneNumber, sevenMembers)).toBe(
+            expect(getTravelSetupMemberAccessMessage(translateLocal, sevenMembers)).toBe(
                 translateLocal('workspaceActions.setUpTravelMemberAccess', {
-                    memberNames: formatList(['Member One', formatPhoneNumber('two@example.com'), translateLocal('workspaceActions.travelSetupOtherMembers', {count: 5})]),
+                    memberNames: formatList(['Member One', 'two@example.com', translateLocal('workspaceActions.travelSetupOtherMembers', {count: 5})]),
                 }),
             );
         });
 
         it('falls back to the report action text when no member is named', () => {
-            // Given a malformed log without members
-            const action = buildAction({count: 3});
+            // Given a log that counts members it couldn't name, because their logins no longer have accounts
+            const action = buildAction({members: [], count: 3});
 
             // When the message is built
             // Then it falls back to the text the server sent
-            expect(getTravelSetupMemberAccessMessage(translateLocal, formatPhoneNumber, action)).toBe(ReportActionsUtils.getReportActionText(action));
+            expect(getTravelSetupMemberAccessMessage(translateLocal, action)).toBe(ReportActionsUtils.getReportActionText(action));
         });
     });
 

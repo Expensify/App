@@ -1005,7 +1005,7 @@ function getLastMessageTextForReport({
         lastMessageTextFromReport = getUpdatedMemberTravelAccessMessage(translate, formatPhoneNumber, lastReportAction);
     }
     if (isActionOfType(lastReportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.SET_UP_TRAVEL_MEMBER_ACCESS)) {
-        lastMessageTextFromReport = getTravelSetupMemberAccessMessage(translate, formatPhoneNumber, lastReportAction);
+        lastMessageTextFromReport = getTravelSetupMemberAccessMessage(translate, lastReportAction);
     }
     if (isActionOfType(lastReportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_OFFICE_LOCATION)) {
         lastMessageTextFromReport = getAddedOfficeLocationMessage(translate, lastReportAction);

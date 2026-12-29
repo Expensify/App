@@ -40,7 +40,7 @@ function getTravelMembersSelectionToSend(travelProvisioning: OnyxEntry<TravelPro
         return undefined;
     }
     return {
-        shouldEnableAllTravelMembers: !!travelProvisioning.shouldEnableAllTravelMembers,
+        shouldEnableAllTravelMembers: travelProvisioning.shouldEnableAllTravelMembers,
         travelMemberAccountIDs: travelProvisioning.travelMemberAccountIDs ?? [],
     };
 }

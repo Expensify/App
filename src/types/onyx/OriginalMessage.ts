@@ -1037,11 +1037,11 @@ type OriginalMessageTravelSetupMember = {
     /** Account ID of the member who was turned off */
     accountID?: number;
 
-    /** Login of the member, shown when they have no display name */
+    /** Login of the member */
     email?: string;
 
-    /** Display name of the member when the log was posted */
-    name?: string;
+    /** Display name of the member when the log was posted, or their login when they have none */
+    name: string;
 };
 
 /** Model of the change log posted when an admin sets up travel for chosen members, turning everyone else off */

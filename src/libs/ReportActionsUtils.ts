@@ -6056,15 +6056,14 @@ function getUpdatedMemberTravelAccessMessage(translate: LocalizedTranslate, form
     return translate('workspaceActions.updatedMemberTravelAccess', {displayName, canUseTravel: newValue});
 }
 
-function getTravelSetupMemberAccessMessage(translate: LocalizedTranslate, formatPhoneNumber: LocaleContextProps['formatPhoneNumber'], reportAction: OnyxEntry<ReportAction>): string {
+function getTravelSetupMemberAccessMessage(translate: LocalizedTranslate, reportAction: OnyxEntry<ReportAction>): string {
     if (!isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.SET_UP_TRAVEL_MEMBER_ACCESS)) {
         return getReportActionText(reportAction);
     }
     const {members = [], count = 0} = getOriginalMessage(reportAction) ?? {};
-    const names = members
-        .slice(0, CONST.TRAVEL.MAX_SETUP_CHANGE_LOG_NAMES_SHOWN)
-        .map(({name, email}) => name ?? (email ? formatPhoneNumber(email) : ''))
-        .filter((name) => !!name);
+    const names = members.slice(0, CONST.TRAVEL.MAX_SETUP_CHANGE_LOG_NAMES_SHOWN).map(({name}) => name);
+
+    // Members whose login no longer has an account are counted but not named, so the server's text covers a log naming none
     if (names.length === 0) {
         return getReportActionText(reportAction);
     }
