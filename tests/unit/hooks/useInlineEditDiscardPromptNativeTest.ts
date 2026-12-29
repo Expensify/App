@@ -1,7 +1,8 @@
 import {act, renderHook} from '@testing-library/react-native';
 
+import useInlineEditDiscardPrompt from '@components/ReportActionItem/MoneyRequestViewFields/useInlineEditDiscardPrompt';
+
 import type UseDiscardChangesConfirmationOptions from '@hooks/useDiscardChangesConfirmation/types';
-import useInlineEditDiscardPrompt from '@hooks/useInlineEditDiscardPrompt';
 
 import CONST from '@src/CONST';
 

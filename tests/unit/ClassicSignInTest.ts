@@ -6,8 +6,22 @@ import CONST from '@src/CONST';
 import interceptWindowNavigation from '../utils/interceptWindowNavigation';
 
 let mockIsSharedProductHost = true;
+
+// Stands in for the cookies of the domain both products share
+const mockSharedCookies = new Map<string, string>();
+const mockSharedCookieMaxAges = new Map<string, number>();
 jest.mock('@libs/ExperienceCookie', () => ({
     isSharedProductHost: () => mockIsSharedProductHost,
+    readCookie: (name: string) => mockSharedCookies.get(name),
+    writeSharedCookie: (name: string, value: string, maxAgeSeconds: number) => {
+        if (maxAgeSeconds > 0) {
+            mockSharedCookies.set(name, value);
+            mockSharedCookieMaxAges.set(name, maxAgeSeconds);
+            return;
+        }
+        mockSharedCookies.delete(name);
+        mockSharedCookieMaxAges.delete(name);
+    },
 }));
 
 let mockIsOffline = false;
@@ -27,7 +41,11 @@ const SIGN_OUT_URL = 'https://expensify.com.dev/signout';
 const ONE_MINUTE_MS = 60 * 1000;
 const SIGN_OUT_PAGE_LOAD_MS = 30 * 1000;
 const SIGN_IN_DESTINATION_MAX_AGE_MS = 60 * ONE_MINUTE_MS;
+const SIGN_IN_DESTINATION_COOKIE_MAX_AGE_SECONDS = 60 * 60;
 const REPORT_PATH = '/r/123';
+const OTHER_REPORT_PATH = '/r/456';
+const SIGN_IN_DESTINATION_COOKIE_NAME = 'newDotSignInDestination';
+const MAX_SIGN_IN_DESTINATION_COOKIE_LENGTH = 2048;
 
 /** Lets the cleanup promises settle */
 async function waitForPromises() {
@@ -102,6 +120,8 @@ beforeEach(() => {
     mockHmmm.mockClear();
     window.localStorage.clear();
     window.sessionStorage.clear();
+    mockSharedCookies.clear();
+    mockSharedCookieMaxAges.clear();
 
     // Every copy of the module listens to the window, so the listeners are tracked and removed after each test
     addEventListenerSpy = jest.spyOn(window, 'addEventListener');
@@ -574,9 +594,11 @@ describe('ClassicSignIn', () => {
                 // When it opens the Classic sign-in page
                 openSignInPageFrom(path);
 
-                // Then the link is stored for the page Classic returns to
+                // Then the link is stored for the page Classic returns to, and in the cookie Classic reads, which lives as long as the stored link
                 expect(mockReplace).toHaveBeenCalledWith(SIGN_IN_URL);
                 expect(getStoredDestinationPath()).toBe(path);
+                expect(mockSharedCookies.get(SIGN_IN_DESTINATION_COOKIE_NAME)).toBe(encodeURIComponent(path));
+                expect(mockSharedCookieMaxAges.get(SIGN_IN_DESTINATION_COOKIE_NAME)).toBe(SIGN_IN_DESTINATION_COOKIE_MAX_AGE_SECONDS);
             },
         );
 
@@ -606,6 +628,7 @@ describe('ClassicSignIn', () => {
             '/bank-connection-complete',
             '/sign-in-with-saml',
             `${REPORT_PATH}?secureKey=abc`,
+            `${REPORT_PATH}?secureKe%79=abc`,
         ])('does not remember %s', (path) => {
             // Given a signed-out page loaded with Home, a public screen or a secure link
             // When it opens the Classic sign-in page
@@ -614,6 +637,34 @@ describe('ClassicSignIn', () => {
             // Then nothing is stored, so the sign-in lands where it does today
             expect(mockReplace).toHaveBeenCalledWith(SIGN_IN_URL);
             expect(getStoredDestinationPath()).toBeNull();
+            expect(mockSharedCookies.has(SIGN_IN_DESTINATION_COOKIE_NAME)).toBe(false);
+        });
+
+        it('keeps a page that just fits the length limit in the cookie', () => {
+            // Given a link that is exactly as long as the limit once it's encoded
+            const pathStart = `${REPORT_PATH}?q=`;
+            const path = `${pathStart}${'a'.repeat(MAX_SIGN_IN_DESTINATION_COOKIE_LENGTH - encodeURIComponent(pathStart).length)}`;
+
+            // When its page opens the Classic sign-in page
+            openSignInPageFrom(path);
+
+            // Then the cookie holds the link
+            expect(mockSharedCookies.get(SIGN_IN_DESTINATION_COOKIE_NAME)).toBe(encodeURIComponent(path));
+        });
+
+        it('keeps a page over the length limit only in session storage', () => {
+            // Given a cookie left by a sign-in that was abandoned, and a link that is over the limit only once it's encoded
+            mockSharedCookies.set(SIGN_IN_DESTINATION_COOKIE_NAME, encodeURIComponent(OTHER_REPORT_PATH));
+            const path = `${REPORT_PATH}?q=${'%20'.repeat(MAX_SIGN_IN_DESTINATION_COOKIE_LENGTH / 4)}`;
+            expect(path.length).toBeLessThan(MAX_SIGN_IN_DESTINATION_COOKIE_LENGTH);
+
+            // When its page opens the Classic sign-in page
+            openSignInPageFrom(path);
+
+            // Then only this tab remembers the link, and the older cookie is gone so the sign-in doesn't end on the earlier page
+            expect(mockReplace).toHaveBeenCalledWith(SIGN_IN_URL);
+            expect(getStoredDestinationPath()).toBe(path);
+            expect(mockSharedCookies.has(SIGN_IN_DESTINATION_COOKIE_NAME)).toBe(false);
         });
 
         it('does not remember the page once it has had a signed-in session', () => {
@@ -627,6 +678,7 @@ describe('ClassicSignIn', () => {
 
             // Then nothing is stored, since the user didn't open the link to sign in
             expect(getStoredDestinationPath()).toBeNull();
+            expect(mockSharedCookies.has(SIGN_IN_DESTINATION_COOKIE_NAME)).toBe(false);
         });
 
         it('does not remember the page on other hosts', () => {
@@ -638,6 +690,7 @@ describe('ClassicSignIn', () => {
 
             // Then nothing is stored
             expect(getStoredDestinationPath()).toBeNull();
+            expect(mockSharedCookies.has(SIGN_IN_DESTINATION_COOKIE_NAME)).toBe(false);
         });
 
         it('returns the remembered page once after the sign-in brings the user back', () => {
@@ -653,16 +706,76 @@ describe('ClassicSignIn', () => {
             expect(takeClassicSignInDestination()).toBeUndefined();
         });
 
-        it('forgets the remembered page on the next page load', () => {
-            // Given a sign-in that was abandoned after storing a report link
+        it('returns the page from the cookie when the Classic sign-in page cleared session storage', () => {
+            // Given a page that left for a Classic sign-in page on this host, which clears session storage
             openSignInPageFrom(REPORT_PATH);
+            window.sessionStorage.clear();
 
-            // When the tab loads New Expensify again and then returns from a sign-in
-            setDocumentURL('https://expensify.com.dev/');
+            // When the page Classic returns to loads
+            const {takeClassicSignInDestination} = loadTransitionPage();
+
+            // Then the link comes from the cookie, which is deleted so Classic doesn't send a later sign-in back for it
+            expect(takeClassicSignInDestination()).toBe(REPORT_PATH);
+            expect(mockSharedCookies.has(SIGN_IN_DESTINATION_COOKIE_NAME)).toBe(false);
+            expect(takeClassicSignInDestination()).toBeUndefined();
+        });
+
+        it('returns the page from the cookie after another tab loaded a page that does not sign in', () => {
+            // Given a tab waiting on a Classic sign-in page on this host, which cleared session storage
+            openSignInPageFrom(REPORT_PATH);
+            window.sessionStorage.clear();
+
+            // When another tab loads a public page, and the sign-in then brings the first tab back
+            setDocumentURL('https://expensify.com.dev/bank-connection-complete');
             loadClassicSignIn();
             const {takeClassicSignInDestination} = loadTransitionPage();
 
-            // Then the old link isn't opened
+            // Then the first tab still opens its link, since only the page a sign-in returns to takes the cookie
+            expect(takeClassicSignInDestination()).toBe(REPORT_PATH);
+            expect(mockSharedCookies.has(SIGN_IN_DESTINATION_COOKIE_NAME)).toBe(false);
+        });
+
+        it('returns the page this tab remembered when the cookie holds the page of another tab', () => {
+            // Given a tab that stored a report link, and another tab that left for the sign-in page later with another link
+            storeDestination(REPORT_PATH);
+            mockSharedCookies.set(SIGN_IN_DESTINATION_COOKIE_NAME, encodeURIComponent(OTHER_REPORT_PATH));
+
+            // When the page Classic returns to loads in the first tab
+            const {takeClassicSignInDestination} = loadTransitionPage();
+
+            // Then the tab opens its own link, and the cookie is deleted so Classic doesn't send a later sign-in back for it
+            expect(takeClassicSignInDestination()).toBe(REPORT_PATH);
+            expect(mockSharedCookies.has(SIGN_IN_DESTINATION_COOKIE_NAME)).toBe(false);
+        });
+
+        it.each([
+            ['a sign-in page', encodeURIComponent('/signin')],
+            ['a link with a secure key', encodeURIComponent(`${REPORT_PATH}?secureKey=abc`)],
+            ['a link with a secure key whose name is encoded', encodeURIComponent(`${REPORT_PATH}?secureKe%79=abc`)],
+            ['another site', encodeURIComponent('https://example.com/r/123')],
+            ['a value that cannot be decoded', '%E0%A4%A'],
+        ])('does not return %s from the cookie', (_, cookieValue) => {
+            // Given a cookie whose value isn't a page to come back to
+            mockSharedCookies.set(SIGN_IN_DESTINATION_COOKIE_NAME, cookieValue);
+
+            // When the page Classic returns to loads
+            const {takeClassicSignInDestination} = loadTransitionPage();
+
+            // Then nothing opens and the cookie is deleted
+            expect(takeClassicSignInDestination()).toBeUndefined();
+            expect(mockSharedCookies.has(SIGN_IN_DESTINATION_COOKIE_NAME)).toBe(false);
+        });
+
+        it('forgets the remembered page when a later sign-in starts from a page that is not remembered', () => {
+            // Given a sign-in that was abandoned after storing a report link
+            openSignInPageFrom(REPORT_PATH);
+
+            // When the tab loads Home, which opens the sign-in page again, and then returns from that sign-in
+            openSignInPageFrom('/');
+            const {takeClassicSignInDestination} = loadTransitionPage();
+
+            // Then the old link isn't opened, and the cookie is gone so Classic doesn't send the sign-in back for it
+            expect(mockSharedCookies.has(SIGN_IN_DESTINATION_COOKIE_NAME)).toBe(false);
             expect(takeClassicSignInDestination()).toBeUndefined();
         });
 
@@ -671,6 +784,7 @@ describe('ClassicSignIn', () => {
             setDocumentURL('https://expensify.com.dev/');
             const {openClassicSignOutAfter} = loadClassicSignIn();
             storeDestination(REPORT_PATH);
+            mockSharedCookies.set(SIGN_IN_DESTINATION_COOKIE_NAME, encodeURIComponent(REPORT_PATH));
 
             // When it opens the Classic sign-out page
             openClassicSignOutAfter(Promise.resolve());
@@ -679,6 +793,7 @@ describe('ClassicSignIn', () => {
             // Then the destination is gone, since it belonged to the previous sign-in
             expect(mockReplace).toHaveBeenCalledWith(SIGN_OUT_URL);
             expect(getStoredDestinationPath()).toBeNull();
+            expect(mockSharedCookies.has(SIGN_IN_DESTINATION_COOKIE_NAME)).toBe(false);
         });
 
         it('does not return a page remembered an hour ago', () => {
@@ -735,16 +850,18 @@ describe('ClassicSignIn', () => {
             // Given a stored destination on a host that serves only New Expensify
             mockIsSharedProductHost = false;
             storeDestination(REPORT_PATH);
+            mockSharedCookies.set(SIGN_IN_DESTINATION_COOKIE_NAME, encodeURIComponent(REPORT_PATH));
 
             // When a page loads there
             const {takeClassicSignInDestination} = loadTransitionPage();
 
-            // Then nothing is returned and storage stays untouched
+            // Then nothing is returned, and storage and the cookie stay untouched
             expect(takeClassicSignInDestination()).toBeUndefined();
             expect(getStoredDestinationPath()).toBe(REPORT_PATH);
+            expect(mockSharedCookies.has(SIGN_IN_DESTINATION_COOKIE_NAME)).toBe(true);
         });
 
-        it('opens the Classic sign-in page without a destination when storage is unavailable', () => {
+        it('returns the page from the cookie when storage is unavailable', () => {
             // Given a browser whose storage throws
             jest.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
                 throw new Error('Storage is disabled');
@@ -757,9 +874,9 @@ describe('ClassicSignIn', () => {
             openSignInPageFrom(REPORT_PATH);
             const {takeClassicSignInDestination} = loadTransitionPage();
 
-            // Then the sign-in page still opens and nothing is returned
+            // Then the sign-in page still opens and the link comes from the cookie
             expect(mockReplace).toHaveBeenCalledWith(SIGN_IN_URL);
-            expect(takeClassicSignInDestination()).toBeUndefined();
+            expect(takeClassicSignInDestination()).toBe(REPORT_PATH);
         });
     });
 
