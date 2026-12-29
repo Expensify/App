@@ -15,7 +15,7 @@ import HttpsError from '@libs/Errors/HttpsError';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import enhanceParameters from '@libs/Network/enhanceParameters';
-import getJWTAuthorizationHeader from '@libs/Network/getJWTAuthorizationHeader';
+import moveJWTAuthTokenToHeader from '@libs/Network/moveJWTAuthTokenToHeader';
 import {getIsOffline} from '@libs/NetworkState';
 import {buildOptimisticNextStep, buildOptimisticWaitingForPaymentNextStep} from '@libs/NextStepUtils';
 import {rand64} from '@libs/NumberUtils';
@@ -146,6 +146,7 @@ type PayMoneyRequestFunctionParams = {
     bankAccountList: OnyxEntry<OnyxTypes.BankAccountList>;
     rules: OnyxCollection<OnyxTypes.Rule>;
     isChatIOUReportArchived: boolean;
+    personalDetailsByLogins: PersonalDetailsByLogin;
 
     /** The Wise quote the admin confirmed */
     wiseQuoteID?: string;
@@ -198,6 +199,7 @@ function getPayMoneyRequestParams({
     rules,
     isWisePayment = false,
     isChatIOUReportArchived,
+    personalDetailsByLogins,
 }: {
     initialChatReport: OnyxTypes.Report;
     iouReport: OnyxEntry<OnyxTypes.Report>;
@@ -228,6 +230,7 @@ function getPayMoneyRequestParams({
     bankAccountList: OnyxEntry<OnyxTypes.BankAccountList>;
     rules: OnyxCollection<OnyxTypes.Rule>;
     isChatIOUReportArchived: boolean;
+    personalDetailsByLogins: PersonalDetailsByLogin | undefined;
 
     /** Whether the backend pays the report through Wise, which keeps the paid report waiting until the transfer completes */
     isWisePayment?: boolean;
@@ -582,6 +585,8 @@ function getPayMoneyRequestParams({
             shouldMoveHeldTransactions: !full,
             shouldMoveScanFailedTransactions,
             rules,
+            personalDetailsByLogins,
+            iouReportTransactions,
         });
 
         onyxData.optimisticData?.push(...holdReportOnyxData.optimisticData);
@@ -1087,6 +1092,7 @@ function payMoneyRequest(params: PayMoneyRequestFunctionParams) {
         isChatIOUReportArchived,
         wiseQuoteID,
         isPaidFromWiseQuote,
+        personalDetailsByLogins,
     } = params;
     const policyForBillingRestriction = chatReportPolicy ?? (policy?.id === chatReport.policyID ? policy : undefined);
     if (
@@ -1137,6 +1143,7 @@ function payMoneyRequest(params: PayMoneyRequestFunctionParams) {
         rules,
         isWisePayment: !!wiseQuoteID || shouldGetWiseQuote(paymentAccountParams),
         isChatIOUReportArchived,
+        personalDetailsByLogins,
     });
 
     // For now, we need to call the PayMoneyRequestWithWallet API since PayMoneyRequest was not updated to work with
@@ -1251,10 +1258,6 @@ async function payViaABA(params: PayViaABAFunctionParams): Promise<PayViaABAResu
     completePaymentOnboarding(CONST.IOU.PAYMENT_SELECTED.BBA, introSelected, isSelfTourViewed, currentUserAccountID, conciergeChat, delegateAccountID);
 
     const finalParameters = enhanceParameters(WRITE_COMMANDS.PAY_VIA_ABA, {reportIDList: reportIDs.join(','), shouldReimburseHeldTransactions});
-    const formData = new FormData();
-    for (const [key, value] of Object.entries(finalParameters)) {
-        formData.append(key, String(value));
-    }
 
     // Matches the file names Classic gives ABA files
     const fileName = reportIDs.length === 1 ? `ABA_Report_${reportIDs.at(0)}.aba` : `ABA_Report_Bulk_${format(new Date(), CONST.DATE.FNS_FORMAT_STRING)}.aba`;
@@ -1262,11 +1265,16 @@ async function payViaABA(params: PayViaABAFunctionParams): Promise<PayViaABAResu
     // The file download doesn't go through the write queue, so we wait for queued writes to reach the server first
     await API.waitForWrites(WRITE_COMMANDS.PAY_VIA_ABA);
     const url = getCommandURL({command: WRITE_COMMANDS.PAY_VIA_ABA});
+    const {payloadData, authorizationHeaders} = moveJWTAuthTokenToHeader(url, finalParameters);
+    const formData = new FormData();
+    for (const [key, value] of Object.entries(payloadData)) {
+        formData.append(key, String(value));
+    }
     const response = await fetch(url, {
         method: CONST.NETWORK.METHOD.POST,
         body: formData,
         credentials: 'same-origin',
-        headers: getJWTAuthorizationHeader(url, finalParameters.authToken),
+        headers: authorizationHeaders,
     });
     const {content, skippedReportIDs} = await parsePayViaABAResponse(response);
 
@@ -1568,6 +1576,8 @@ function payInvoice({
         getCurrencyDecimals,
         rules,
         isChatIOUReportArchived,
+        // An invoice is always paid in full, so no report is created for held expenses and personalDetailsByLogins isn't needed.
+        personalDetailsByLogins: undefined,
     });
 
     const paymentSelected = paymentMethodType === CONST.IOU.PAYMENT_TYPE.VBBA ? CONST.IOU.PAYMENT_SELECTED.BBA : CONST.IOU.PAYMENT_SELECTED.PBA;

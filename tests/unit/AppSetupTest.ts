@@ -1,5 +1,6 @@
 import {CAROUSEL_SOURCE, setActiveTransactionIDs} from '@libs/actions/TransactionThreadNavigation';
 
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import appSetup from '@src/setup';
 import platformSetup from '@src/setup/platformSetup';
@@ -7,7 +8,7 @@ import platformSetup from '@src/setup/platformSetup';
 import type {OnyxKey} from 'react-native-onyx';
 
 import Onyx from 'react-native-onyx';
-import Storage from 'react-native-onyx/dist/storage';
+import StorageMock from 'react-native-onyx/dist/storage';
 
 import createRandomTransaction from '../utils/collections/transaction';
 import getOnyxValue from '../utils/getOnyxValue';
@@ -46,7 +47,7 @@ describe('app setup', () => {
 
     it('keeps the list behind the expense arrows when Expensify starts in another tab', async () => {
         // Given an expense opened from a list of two, which is what shows the Previous and Next arrows in this tab.
-        const keepInstancesSyncSpy = jest.spyOn(Storage, 'keepInstancesSync');
+        const keepInstancesSyncSpy = jest.spyOn(StorageMock, 'keepInstancesSync');
         appSetup();
         await waitForBatchedUpdates();
         const transaction = createRandomTransaction(1);
@@ -71,5 +72,29 @@ describe('app setup', () => {
         expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS)).toEqual(transactionIDs);
         expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_TRANSACTION_THREAD_NAVIGATION_SNAPSHOT_HASH)).toBe(123);
         expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_TRANSACTION_THREAD_NAVIGATION_THREAD_REPORT_IDS)).toEqual(descriptors);
+    });
+
+    it('ignores stored modal visibility flags on startup', async () => {
+        // Given stale stored modal state, which must not be restored into the tab-local modal state
+        await waitForBatchedUpdates();
+        await StorageMock.setItem(ONYXKEYS.RAM_ONLY_MODAL, {
+            isVisible: true,
+            isModalComponentVisible: true,
+            willAlertModalBecomeVisible: true,
+            type: CONST.MODAL.MODAL_TYPE.POPOVER,
+        });
+
+        // When the app starts
+        appSetup();
+        await waitForBatchedUpdates();
+
+        // Then no modal is reported as visible, because a flag that stays set would stop background tabs from freezing
+        expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_MODAL)).toEqual(
+            expect.objectContaining({
+                isVisible: false,
+                isModalComponentVisible: false,
+                willAlertModalBecomeVisible: false,
+            }),
+        );
     });
 });
