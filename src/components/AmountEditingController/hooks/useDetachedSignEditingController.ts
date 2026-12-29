@@ -1,5 +1,5 @@
 import {getMagnitude, restoreSign} from '@components/AmountEditingController/signedMagnitude';
-import type {AmountEditingKeyPressEvent, AmountEditingSelection} from '@components/AmountEditingController/types';
+import type {AmountEditingKeyPressEvent, AmountEditingSelection, AmountInputChangeHandler} from '@components/AmountEditingController/types';
 
 import useAmountEditingController from './useAmountEditingController';
 
@@ -8,7 +8,7 @@ type UseDetachedSignEditingControllerParams = {
     value?: string;
 
     /** Called with the canonical signed value when an edit commits. */
-    onInputChange?: (value: string) => void;
+    onInputChange?: AmountInputChangeHandler;
 
     /** Whether negative values are allowed. The canonical value always stores its sign. */
     allowNegative?: boolean;

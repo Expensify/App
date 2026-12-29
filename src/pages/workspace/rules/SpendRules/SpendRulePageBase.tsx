@@ -50,7 +50,8 @@ import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Route} from '@src/ROUTES';
 import ROUTES from '@src/ROUTES';
-import type {SpendRuleCategory} from '@src/types/form/SpendRuleForm';
+import INPUT_IDS from '@src/types/form/SpendRuleForm';
+import type {SpendRuleCategory, SpendRuleForm} from '@src/types/form/SpendRuleForm';
 import type {GeneratedRuleValues} from '@src/types/onyx/GeneratedRule';
 import type IconAsset from '@src/types/utils/IconAsset';
 import type {SentryLabel} from '@src/types/utils/SentryLabel';
@@ -59,8 +60,10 @@ import type {ValueOf} from 'type-fest';
 
 import {authTokenTypeSelector} from '@selectors/Session';
 import {deepEqual} from 'fast-equals';
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useEffectEvent, useRef, useState} from 'react';
 import {View} from 'react-native';
+
+const SPEND_RULE_FIELDS = Object.values(INPUT_IDS);
 
 type SpendRulePageBaseProps = {
     policyID: string;
@@ -123,12 +126,31 @@ function SpendRulePageBase({policyID, ruleID, testID, upgradeBackTo}: SpendRuleP
         setEditedIsRestrictMerchantsOff(!hasSpendRuleMerchantRestrictions(draft));
     };
 
+    const storedRuleInDraftRef = useRef<SpendRuleForm | undefined>(undefined);
+    const putStoredRuleInDraft = useEffectEvent((storedRule: SpendRuleForm) => {
+        const previousRule = storedRuleInDraftRef.current;
+        storedRuleInDraftRef.current = storedRule;
+        const isEdited = (key: keyof SpendRuleForm) => !!previousRule && !!spendRuleForm && !deepEqual(spendRuleForm[key], previousRule[key]);
+        const areMerchantsEdited = isEdited(INPUT_IDS.MERCHANT_NAMES) || isEdited(INPUT_IDS.MERCHANT_MATCH_TYPES);
+
+        setDraftSpendRule({
+            ...storedRule,
+            ...(isEdited(INPUT_IDS.CARD_IDS) && {cardIDs: spendRuleForm?.cardIDs}),
+            ...(isEdited(INPUT_IDS.RESTRICTION_ACTION) && {restrictionAction: spendRuleForm?.restrictionAction}),
+            ...(areMerchantsEdited && {merchantNames: spendRuleForm?.merchantNames, merchantMatchTypes: spendRuleForm?.merchantMatchTypes}),
+            ...(isEdited(INPUT_IDS.CATEGORIES) && {categories: spendRuleForm?.categories}),
+            ...(isEdited(INPUT_IDS.CURRENCIES) && {currencies: spendRuleForm?.currencies}),
+            ...(isEdited(INPUT_IDS.MAX_AMOUNT) && {maxAmount: spendRuleForm?.maxAmount}),
+        });
+    });
+
     useEffect(() => {
         if (!isEditingRule || !existingFormValues) {
             return;
         }
 
-        setDraftSpendRule(existingFormValues);
+        // The stored rule can change while the user edits it, so only the parts they haven't edited follow it
+        putStoredRuleInDraft(existingFormValues);
     }, [existingFormValues, isEditingRule]);
 
     const cardIDs = spendRuleForm?.cardIDs;
@@ -245,7 +267,7 @@ function SpendRulePageBase({policyID, ruleID, testID, upgradeBackTo}: SpendRuleP
             merchantMatchTypes: !isRestrictMerchantsOff ? spendRuleForm.merchantMatchTypes : [],
         };
 
-        if (existingFormValues && deepEqual({...existingFormValues, ...updatedSpendRuleForm}, existingFormValues)) {
+        if (existingFormValues && SPEND_RULE_FIELDS.every((field) => deepEqual(updatedSpendRuleForm[field], existingFormValues[field]))) {
             Navigation.goBack();
             return;
         }

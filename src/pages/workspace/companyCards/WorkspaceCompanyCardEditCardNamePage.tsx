@@ -55,8 +55,9 @@ function WorkspaceCompanyCardEditCardNamePage({route, navigation}: WorkspaceComp
     });
 
     const submit = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.EDIT_WORKSPACE_COMPANY_CARD_NAME_FORM>) => {
-        if (values[INPUT_IDS.NAME] !== defaultValue) {
-            updateCompanyCardName(domainOrWorkspaceAccountID, cardID, StringUtils.sanitizeName(values[INPUT_IDS.NAME]), getCompanyCardFeed(feed), defaultValue);
+        const name = StringUtils.sanitizeName(values[INPUT_IDS.NAME]);
+        if (name !== defaultValue) {
+            updateCompanyCardName(domainOrWorkspaceAccountID, cardID, name, getCompanyCardFeed(feed), defaultValue);
         }
         goBackToCardDetails();
     };

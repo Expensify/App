@@ -178,6 +178,7 @@ function FormProvider({
     const touchedInputs = useRef<Record<string, boolean>>({});
     // Inputs that the user changed or the page reset, so a stored value that arrives later doesn't replace their value
     const editedInputs = useRef<Record<string, boolean>>({});
+    const followingInputs = useRef<Record<string, boolean>>({});
     const [inputValues, setInputValues] = useState<Form>(() => ({...draftValues}));
     const previousDraftValues = useRef(draftValues);
 
@@ -447,6 +448,7 @@ function FormProvider({
 
     const followStoredValue = useCallback<FollowStoredValue>(
         (inputID, storedValue, valueType) => {
+            followingInputs.current[inputID] = true;
             const newValue = storedValue ?? getInitialValueByType(valueType);
             if (editedInputs.current[inputID] || draftValues?.[inputID] !== undefined || deepEqual(inputValues[inputID], newValue)) {
                 return;
@@ -585,9 +587,11 @@ function FormProvider({
                         });
                     }
                 },
-                onInputChange: (value, key) => {
+                onInputChange: (value, key, isUserEdit = true) => {
                     const inputKey = key ?? inputID;
-                    editedInputs.current[inputKey] = true;
+                    if (isUserEdit) {
+                        editedInputs.current[inputKey] = true;
+                    }
                     setInputValues((prevState) => {
                         const newState: Form = {
                             ...prevState,
@@ -603,7 +607,10 @@ function FormProvider({
                     if (inputProps.shouldSaveDraft && !formID.includes('Draft')) {
                         setDraftValues(formID, {[inputKey]: value});
                     }
-                    inputProps.onValueChange?.(value, inputKey);
+                    // The page of an input that follows its stored value only hears about edits
+                    if (isUserEdit || !followingInputs.current[inputKey]) {
+                        inputProps.onValueChange?.(value, inputKey);
+                    }
                 },
             };
         },

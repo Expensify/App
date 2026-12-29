@@ -4,6 +4,9 @@ type AmountEditingRef = {
     getNumber: () => string;
 };
 
+/** Called with the canonical value. `isUserEdit` is false when the field itself dropped the decimals because the currency changed. */
+type AmountInputChangeHandler = (value: string, key?: string, isUserEdit?: boolean) => void;
+
 type AmountEditingKeyPressEvent = {
     nativeEvent: {
         key?: string;
@@ -16,4 +19,4 @@ type AmountEditingSelection = {
     end: number;
 };
 
-export type {AmountEditingKeyPressEvent, AmountEditingRef, AmountEditingSelection};
+export type {AmountInputChangeHandler, AmountEditingKeyPressEvent, AmountEditingRef, AmountEditingSelection};

@@ -1,4 +1,4 @@
-import type {AmountEditingKeyPressEvent, AmountEditingRef} from '@components/AmountEditingController/types';
+import type {AmountEditingKeyPressEvent, AmountEditingRef, AmountInputChangeHandler} from '@components/AmountEditingController/types';
 import type {BaseTextInputProps, BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 
 import type {ForwardedRef, ReactNode} from 'react';
@@ -11,7 +11,7 @@ type AmountFormFieldProps = {
     value?: string;
 
     /** Called with the canonical value whenever the user commits an edit. */
-    onInputChange?: (value: string) => void;
+    onInputChange?: AmountInputChangeHandler;
 
     /** Whether negative values are allowed; the canonical value always stores its sign. */
     allowNegative?: boolean;

@@ -1,4 +1,5 @@
 import type {AmountEditingRef} from '@components/AmountEditingController';
+import type {AmountInputChangeHandler} from '@components/AmountEditingController/types';
 import type {BaseTextInputProps, BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 
 import type {ForwardedRef} from 'react';
@@ -18,7 +19,7 @@ type AmountFormBaseProps = {
     errorText?: string;
 
     /** Callback to update the amount in the FormProvider */
-    onInputChange?: (value: string) => void;
+    onInputChange?: AmountInputChangeHandler;
 
     /** Custom max amount length. It defaults to CONST.IOU.AMOUNT_MAX_LENGTH */
     amountMaxLength?: number;

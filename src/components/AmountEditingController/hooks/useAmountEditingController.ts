@@ -1,4 +1,4 @@
-import type {AmountEditingSelection} from '@components/AmountEditingController/types';
+import type {AmountEditingSelection, AmountInputChangeHandler} from '@components/AmountEditingController/types';
 import {normalizeAmountInput, toCanonicalValueDefault, toDisplayTextDefault} from '@components/AmountEditingController/utils';
 
 import useLocalize from '@hooks/useLocalize';
@@ -12,7 +12,7 @@ import useAmountSelection from './useAmountSelection';
 type UseAmountEditingControllerParams = {
     value?: string;
 
-    onInputChange?: (value: string) => void;
+    onInputChange?: AmountInputChangeHandler;
 
     allowNegative?: boolean;
 
@@ -87,14 +87,14 @@ function useAmountEditingController({
     }
 
     // Commits a canonical value and returns the previously committed value.
-    const applyValue = (nextValue: string, {notify = true}: {notify?: boolean} = {}) => {
+    const applyValue = (nextValue: string, {notify = true, isUserEdit = true}: {notify?: boolean; isUserEdit?: boolean} = {}) => {
         const previousValue = committedValueRef.current;
 
         committedValueRef.current = nextValue;
         setCurrentValue(nextValue);
 
         if (notify && nextValue !== previousValue) {
-            onInputChange?.(nextValue);
+            onInputChange?.(nextValue, undefined, isUserEdit);
         }
 
         return previousValue;
@@ -158,7 +158,7 @@ function useAmountEditingController({
 
         // Preserve the canonical sign because text conversion treats a full selection as a replacement.
         const nextValue = stripDecimalsFromAmount(currentValue);
-        const previousValue = applyValue(nextValue);
+        const previousValue = applyValue(nextValue, {isUserEdit: false});
 
         syncAfterEdit({previousText: toDisplayText(previousValue), nextText: toDisplayText(nextValue)});
     });

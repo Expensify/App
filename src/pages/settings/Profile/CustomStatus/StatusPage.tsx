@@ -38,6 +38,7 @@ import INPUT_IDS from '@src/types/form/SettingsStatusSetForm';
 
 import type {ValueOf} from 'type-fest';
 
+import {deepEqual} from 'fast-equals';
 import React, {useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 
@@ -93,11 +94,15 @@ function StatusPage() {
             setBrickRoadIndicator(isValidClearAfterDate() ? undefined : CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR);
             return;
         }
-        updateCustomStatus(currentUserPersonalDetails.accountID, {
+        const newStatus = {
             text: statusText,
             emojiCode: !emojiCode && statusText ? initialEmoji : emojiCode,
             clearAfter: clearAfterTime !== CONST.CUSTOM_STATUS_TYPES.NEVER ? clearAfterTime : '',
-        });
+        };
+        const storedClearAfter = currentUserClearAfter !== CONST.CUSTOM_STATUS_TYPES.NEVER ? currentUserClearAfter : '';
+        if (!deepEqual(newStatus, {text: currentUserStatusText, emojiCode: currentUserEmojiCode, clearAfter: storedClearAfter})) {
+            updateCustomStatus(currentUserPersonalDetails.accountID, newStatus);
+        }
         Navigation.goBack(undefined, {afterTransition: () => clearDraftCustomStatus()});
     };
 
@@ -182,6 +187,7 @@ function StatusPage() {
                             accessibilityLabel={INPUT_IDS.EMOJI_CODE}
                             role={CONST.ROLE.PRESENTATION}
                             defaultValue={defaultEmoji}
+                            shouldFollowStoredValue
                             style={styles.mb3}
                             onModalHide={() => {
                                 // On mobile Chrome, the input will blur immediately upon focus if the focus function is called right after the modal closes, even though the modal has fully closed.
@@ -202,6 +208,7 @@ function StatusPage() {
                             role={CONST.ROLE.PRESENTATION}
                             label={translate('statusPage.message')}
                             defaultValue={defaultText}
+                            shouldFollowStoredValue
                         />
                     </View>
                     <MenuItemField

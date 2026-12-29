@@ -163,7 +163,7 @@ type InputComponentBaseProps<TValue extends ValueTypeKey = ValueTypeKey> = Input
     onBlur?: (event: FocusEvent) => void;
     onPressOut?: (event: GestureResponderEvent) => void;
     onPress?: (event: GestureResponderEvent) => void;
-    onInputChange?: (value: FormValue, key: string) => void;
+    onInputChange?: (value: FormValue, key: string, isUserEdit?: boolean) => void;
     onSubmitEditing?: (event: TextInputSubmitEditingEvent) => void;
     key?: Key;
     ref?: Ref<unknown>;

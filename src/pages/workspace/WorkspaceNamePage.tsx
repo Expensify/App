@@ -49,7 +49,7 @@ function WorkspaceNamePage({policy}: Props) {
         }
 
         const name = values.name.trim();
-        if (name !== policy.name) {
+        if (name !== policy.name?.trim()) {
             updateGeneralSettings(policy, name, policy.outputCurrency, getReviewWorkspaceSettingsTaskCompletion());
         }
         Keyboard.dismiss();

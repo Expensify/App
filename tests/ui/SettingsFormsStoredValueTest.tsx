@@ -2,6 +2,7 @@ import {act, fireEvent, render, screen, waitFor} from '@testing-library/react-na
 
 import ComposeProviders from '@components/ComposeProviders';
 import {CurrencyListContextProvider} from '@components/CurrencyListContextProvider';
+import {CurrentUserPersonalDetailsProvider} from '@components/CurrentUserPersonalDetailsProvider';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import {ModalProvider} from '@components/Modal/Global/ModalContext';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
@@ -13,8 +14,10 @@ import Navigation from '@libs/Navigation/Navigation';
 import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigator';
 import {buildSpendRuleAST} from '@libs/SpendRulesUtils';
 
+import DomainGroupEditNamePage from '@pages/domain/Groups/DomainGroupEditNamePage';
 import DynamicEditNamePage from '@pages/settings/Agents/Fields/DynamicEditNamePage';
 import DynamicEditPromptPage from '@pages/settings/Agents/Fields/DynamicEditPromptPage';
+import StatusPage from '@pages/settings/Profile/CustomStatus/StatusPage';
 import SageIntacctEditUserDimensionsPage from '@pages/workspace/accounting/intacct/import/SageIntacctEditUserDimensionsPage';
 import NetSuiteCustomFormIDPage from '@pages/workspace/accounting/netsuite/advanced/NetSuiteCustomFormIDPage';
 import CategoryGLCodePage from '@pages/workspace/categories/CategoryGLCodePage';
@@ -35,6 +38,7 @@ import DynamicExpensifyCardNamePage from '@pages/workspace/expensifyCard/Dynamic
 import WorkspaceInvoicingDetailsName from '@pages/workspace/invoices/WorkspaceInvoicingDetailsName';
 import WorkspaceInvoicingDetailsWebsite from '@pages/workspace/invoices/WorkspaceInvoicingDetailsWebsite';
 import WorkspaceMemberCustomFieldPage from '@pages/workspace/members/WorkspaceMemberCustomFieldPage';
+import EditPerDiemAmountPage from '@pages/workspace/perDiem/EditPerDiemAmountPage';
 import ReportFieldsInitialValuePage from '@pages/workspace/reports/ReportFieldsInitialValuePage';
 import ReportsDefaultTitle from '@pages/workspace/reports/ReportsDefaultTitle';
 import EditMerchantTypeRulePage from '@pages/workspace/rules/MerchantTypeRules/EditMerchantTypeRulePage';
@@ -85,6 +89,18 @@ jest.mock(
         ({children}: {children: React.ReactNode}) =>
             children,
 );
+
+// A date is picked in a calendar, which these tests replace with typing
+jest.mock('@components/DatePicker', () => {
+    const {TextInput} = jest.requireActual<{TextInput: ComponentType<{accessibilityLabel: string; value?: string; onChangeText?: (value: string) => void}>}>('react-native');
+    return ({label, value, onInputChange}: {label: string; value?: string; onInputChange?: (value: string) => void}) => (
+        <TextInput
+            accessibilityLabel={label}
+            value={value}
+            onChangeText={onInputChange}
+        />
+    );
+});
 
 // Jest can't build the HTML hint of the default report title page
 jest.mock('@components/RenderHTML', () => () => null);
@@ -507,7 +523,7 @@ const openForm = async ({Page, params, before}: Pick<FormCase, 'Page' | 'params'
     });
     await store(before);
     render(
-        <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, CurrentReportIDContextProvider, CurrencyListContextProvider]}>
+        <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, CurrentUserPersonalDetailsProvider, CurrentReportIDContextProvider, CurrencyListContextProvider]}>
             <PortalProvider>
                 <ModalProvider>
                     <NavigationContainer ref={navigationRef}>
@@ -767,6 +783,357 @@ describe('settings forms opened before their stored value has arrived', () => {
         await save();
 
         // Then nothing is sent, because the address would be a mix of the old and the new one
+        await waitFor(() => expect(closeForm).toHaveBeenCalled());
+        expect(writeSpy).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        {
+            Page: RulesAutoApproveReportsUnderPage,
+            fields: {autoApproval: {limit: 50000}},
+        },
+        {
+            Page: RulesMaxExpenseAmountPage,
+            fields: {maxExpenseAmount: 50000},
+        },
+        {
+            Page: DynamicCategoryFlagAmountsOverPage,
+            fields: {},
+        },
+        {
+            Page: RulesAutoPayReportsUnderPage,
+            fields: {autoReimbursement: {limit: 50000}},
+        },
+        {
+            Page: RulesRequireReceiptsPage,
+            fields: {maxExpenseAmountNoReceipt: 50000},
+        },
+        {
+            Page: RulesReceiptRequiredAmountPage,
+            fields: {maxExpenseAmountNoReceipt: 50000},
+        },
+        {
+            Page: RulesItemizedReceiptRequiredAmountPage,
+            fields: {maxExpenseAmountNoItemizedReceipt: 50000},
+        },
+        {
+            Page: WorkspaceTimeTrackingDefaultRatePage,
+            fields: {units: {time: {enabled: true, rate: 50}}},
+        },
+    ])('$Page.name preserves an untouched amount when currency precision changes', async ({Page, fields}) => {
+        // Given an open form with USD amounts and a known zero-decimal currency
+        await openForm({
+            Page,
+            params: {categoryName: 'Travel'},
+            before: {
+                ...category({maxExpenseAmount: 2500}),
+                ...policy({
+                    maxExpenseAmount: 2500,
+                    maxExpenseAmountNoReceipt: 2500,
+                    maxExpenseAmountNoItemizedReceipt: 75000,
+                    units: {time: {enabled: true, rate: 10}},
+                }),
+                [ONYXKEYS.CURRENCY_LIST]: {
+                    JPY: {decimals: 0, symbol: '¥'},
+                },
+            },
+        });
+
+        // When the actual currency and amount arrive before Save
+        await store({
+            ...policy({...fields, outputCurrency: 'JPY'}),
+            ...category({maxExpenseAmount: 50000}),
+        });
+        await save();
+
+        // Then automatic decimal removal must not count as a user edit
+        expect(writeSpy.mock.calls.map((call) => call[1])).toEqual([]);
+    });
+
+    it('does not restore an office that stopped being primary while open', async () => {
+        // Given office A is initially primary
+        const office = (isDefault: boolean) =>
+            policy({
+                officeLocations: {
+                    OFFICE1: {
+                        name: 'Main',
+                        isDefault,
+                        address: {
+                            country: 'US',
+                            addressStreet: '1 Main Street',
+                            city: 'Boston',
+                            state: 'MA',
+                            zipCode: '02101',
+                        },
+                    },
+                    OFFICE2: {
+                        name: 'Other',
+                        isDefault: !isDefault,
+                    },
+                },
+            });
+
+        await openForm({
+            Page: WorkspaceOfficeLocationEditPage,
+            params: {officeID: 'OFFICE1'},
+            before: office(true),
+        });
+
+        // When another administrator makes office B primary
+        await store(office(false));
+        await save();
+
+        // Then saving office A must leave that choice alone
+        expect(writeSpy.mock.calls.map((call) => call[1])).toEqual([]);
+    });
+
+    it('editing the city does not freeze an untouched ZIP', async () => {
+        // Given the user has edited only the city
+        await openForm({
+            Page: WorkspaceOverviewAddressPage,
+            before: address,
+        });
+
+        fireEvent.changeText(screen.getByDisplayValue('Boston'), 'Boston East');
+        await waitForBatchedUpdatesWithAct();
+
+        // When a newer ZIP arrives before Save
+        await store(policy({address: {zipCode: '02102'}}));
+        await save();
+
+        // Then the city edit must preserve the latest ZIP
+        expect(writeSpy.mock.calls.at(0)?.at(1)).toEqual(
+            expect.objectContaining({
+                zipCode: '02102',
+            }),
+        );
+    });
+
+    it('preserves a per diem amount that changes while the page is open', async () => {
+        // Given a cached lunch rate of $15
+        const data = (rate: number) =>
+            policy({
+                arePerDiemRatesEnabled: true,
+                customUnits: {
+                    U: {
+                        customUnitID: 'U',
+                        name: CONST.CUSTOM_UNITS.NAME_PER_DIEM_INTERNATIONAL,
+                        rates: {
+                            R: {
+                                customUnitRateID: 'R',
+                                name: 'Boston',
+                                currency: 'USD',
+                                subRates: [{id: 'S', name: 'Lunch', rate}],
+                            },
+                        },
+                    },
+                },
+            });
+
+        await openForm({
+            Page: EditPerDiemAmountPage,
+            params: {rateID: 'R', subRateID: 'S'},
+            before: data(1500),
+        });
+
+        // When the latest rate arrives before the user saves
+        await store(data(2500));
+        await save();
+
+        // Then the old amount must not replace the new one
+        expect(writeSpy.mock.calls.map((call) => call[1])).toEqual([]);
+    });
+
+    it('does not restore an outdated domain security group name', async () => {
+        // Given the user is a domain administrator looking at a cached name
+        const data = (name: string) => ({
+            [`${ONYXKEYS.COLLECTION.DOMAIN}${FUND_ID}`]: {
+                [`${CONST.DOMAIN.EXPENSIFY_ADMIN_ACCESS_PREFIX}${MEMBER_LOGIN}`]: MEMBER_ACCOUNT_ID,
+                [`${CONST.DOMAIN.DOMAIN_SECURITY_GROUP_PREFIX}1`]: {name},
+            },
+        });
+
+        await openForm({
+            Page: DomainGroupEditNamePage,
+            params: {domainAccountID: FUND_ID, groupID: '1'},
+            before: {
+                ...data('Sales'),
+                [ONYXKEYS.SESSION]: {accountID: MEMBER_ACCOUNT_ID},
+            },
+        });
+
+        // When the current group name arrives
+        await store(data('Marketing'));
+        await save();
+
+        // Then the old name must not be written back
+        expect(writeSpy.mock.calls.map((call) => call[1])).toEqual([]);
+    });
+
+    it('does not overwrite a more recent personal status', async () => {
+        // Given a signed-in user whose existing status is Busy
+        await openForm({
+            Page: StatusPage,
+            before: {
+                [ONYXKEYS.SESSION]: {accountID: MEMBER_ACCOUNT_ID},
+                [ONYXKEYS.PERSONAL_DETAILS_LIST]: {
+                    [MEMBER_ACCOUNT_ID]: {
+                        accountID: MEMBER_ACCOUNT_ID,
+                        status: {
+                            text: 'Busy',
+                            emojiCode: '💬',
+                            clearAfter: CONST.CUSTOM_STATUS_TYPES.NEVER,
+                        },
+                    },
+                },
+            },
+        });
+
+        expect(screen.getByDisplayValue('Busy')).toBeOnTheScreen();
+
+        // When another device changes the status while the page stays open
+        await store({
+            [ONYXKEYS.PERSONAL_DETAILS_LIST]: {
+                [MEMBER_ACCOUNT_ID]: {
+                    status: {
+                        text: 'Away',
+                        emojiCode: '💬',
+                        clearAfter: CONST.CUSTOM_STATUS_TYPES.NEVER,
+                    },
+                },
+            },
+        });
+        await save();
+
+        // Then Save must not replace Away with Busy
+        expect(writeSpy.mock.calls.map((call) => call[1])).toEqual([]);
+    });
+
+    it('keeps an unsaved spend-rule maximum through a stored refresh', async () => {
+        // Given an existing rule and an amount edited through its child form
+        await openForm({
+            Page: EditSpendRulePage,
+            params: {ruleID: 'RULE1'},
+            before: spendRule('100.00'),
+        });
+
+        await store({
+            [ONYXKEYS.FORMS.SPEND_RULE_FORM]: {
+                maxAmount: '175.00',
+            },
+        });
+
+        expect(screen.getByText(/175/)).toBeOnTheScreen();
+
+        // When the stored rule refreshes before the parent form is saved
+        await store(spendRule('250.00'));
+
+        // Then the user's pending edit must still be visible
+        expect(screen.getByText(/175/)).toBeOnTheScreen();
+    });
+
+    it.each([
+        {
+            Page: RulesMaxExpenseAmountPage,
+            removed: CONST.DISABLED_MAX_EXPENSE_VALUE,
+        },
+        {
+            Page: DynamicCategoryFlagAmountsOverPage,
+            removed: null,
+        },
+    ])('$Page.name allows explicitly clearing an existing zero limit', async ({Page, removed}) => {
+        // Given zero is a stored limit distinct from a disabled limit
+        await openForm({
+            Page,
+            params: {categoryName: 'Travel'},
+            before: {
+                ...category({
+                    maxExpenseAmount: 0,
+                    expenseLimitType: CONST.POLICY.EXPENSE_LIMIT_TYPES.EXPENSE,
+                }),
+                ...policy({maxExpenseAmount: 0}),
+            },
+        });
+
+        // When the user explicitly edits the amount and clears it
+        fireEvent.changeText(screen.getByLabelText('Amount'), '5');
+        await waitForBatchedUpdatesWithAct();
+
+        fireEvent.changeText(screen.getByDisplayValue('5'), '');
+        await waitForBatchedUpdatesWithAct();
+        await save();
+
+        // Then the zero limit must be removed
+        expect(writeSpy.mock.calls.at(0)?.at(1)).toEqual(expect.objectContaining({maxExpenseAmount: removed}));
+    });
+
+    it('keeps the receipt conflict visible when the displayed amounts still conflict', async () => {
+        // Given the user has created an invalid pair of displayed amounts
+        await openForm({
+            Page: RulesRequireReceiptsPage,
+            before: policy({
+                maxExpenseAmountNoReceipt: 2500,
+                maxExpenseAmountNoItemizedReceipt: 5000,
+            }),
+        });
+
+        fireEvent.changeText(screen.getByDisplayValue('25.00'), '75.00');
+        await waitForBatchedUpdatesWithAct();
+        await save();
+
+        const message = TestHelper.translateLocal('workspace.rules.requireReceipts.receiptAmountGreaterThanItemizedError');
+
+        expect(screen.getByText(message)).toBeOnTheScreen();
+
+        // When only the stored version of the edited input changes
+        await store(policy({maxExpenseAmountNoReceipt: 3000}));
+
+        // Then the displayed $75 and $50 still conflict
+        expect(screen.getByText(message)).toBeOnTheScreen();
+    });
+
+    it('does not normalize an untouched stored workspace name on Save', async () => {
+        // Given the name arrives in its original stored representation
+        await openForm({Page: WorkspaceNamePage});
+        await store(policy({name: 'Acme '}));
+
+        // When the user saves without editing
+        await save();
+
+        // Then trimming during submission must not create a rename
+        expect(writeSpy.mock.calls.map((call) => call[1])).toEqual([]);
+    });
+
+    it('Expensify Card limit type: an edited date is saved when another device turns the expiration off', async () => {
+        // Given an admin who changes the start date of a card that expires
+        const limit = {limitType: CONST.EXPENSIFY_CARD.LIMIT_TYPES.MONTHLY, isVirtual: true, unapprovedExpenseLimit: 50000};
+        await openForm({
+            Page: DynamicExpensifyCardLimitTypePage,
+            params: {cardID: CARD_ID},
+            before: card({...limit, validFrom: '2030-01-10 00:00:00', validThru: '2030-02-10 23:59:59', timeZone: {automatic: false, selected: 'UTC'}}),
+        });
+        fireEvent.changeText(screen.getByLabelText('Start date'), '2030-01-15');
+        await waitForBatchedUpdatesWithAct();
+
+        // When another admin removes the expiration
+        await store(card({validFrom: null, validThru: null}));
+
+        // Then the edited date stays, because it would otherwise disappear together with the switch
+        expect(screen.getByDisplayValue('2030-01-15')).toBeOnTheScreen();
+    });
+
+    it('require receipts: a currency without decimals that arrives with the requirement turned off is not an edit', async () => {
+        // Given the page opened with our defaults in a currency with decimals
+        await openForm({
+            Page: RulesRequireReceiptsPage,
+            before: {...policy({maxExpenseAmountNoReceipt: 2500, maxExpenseAmountNoItemizedReceipt: 7500}), [ONYXKEYS.CURRENCY_LIST]: {JPY: {decimals: 0, symbol: '¥'}}},
+        });
+
+        // When the stored settings arrive in a currency without decimals, with both requirements off
+        await store(policy({outputCurrency: 'JPY', maxExpenseAmountNoReceipt: CONST.DISABLED_MAX_EXPENSE_VALUE, maxExpenseAmountNoItemizedReceipt: CONST.DISABLED_MAX_EXPENSE_VALUE}));
+        await save();
+
+        // Then the form closes without a change, because the user didn't turn anything on
         await waitFor(() => expect(closeForm).toHaveBeenCalled());
         expect(writeSpy).not.toHaveBeenCalled();
     });

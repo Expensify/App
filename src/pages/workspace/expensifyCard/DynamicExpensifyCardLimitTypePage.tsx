@@ -303,6 +303,8 @@ function DynamicExpensifyCardLimitTypePage({route}: WorkspaceEditCardLimitTypePa
                                                 minDate={minDate}
                                                 defaultValue={validFromDefaultValue}
                                                 shouldFollowStoredValue
+                                                // Otherwise a stored change that turns the switch off would discard the date
+                                                onValueChange={() => setEditedExpirationToggle(true)}
                                             />
                                             <InputWrapper
                                                 InputComponent={DatePicker}
@@ -312,6 +314,7 @@ function DynamicExpensifyCardLimitTypePage({route}: WorkspaceEditCardLimitTypePa
                                                 minDate={minDate}
                                                 defaultValue={validThruDefaultValue}
                                                 shouldFollowStoredValue
+                                                onValueChange={() => setEditedExpirationToggle(true)}
                                             />
                                         </>
                                     )}

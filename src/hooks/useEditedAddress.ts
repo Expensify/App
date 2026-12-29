@@ -18,7 +18,7 @@ type AddressParts = {
  * arrive or change while the page is open, so that Save doesn't write an old part back.
  */
 function useEditedAddress(storedAddress: AddressParts) {
-    // A change of the country, state or city also empties the parts below it, which counts as an edit of those
+    // Another country or state also counts as an edit of the city and zip, so those of the stored address aren't combined with it
     const [editedParts, setEditedParts] = useState<AddressParts>({});
     const {country, state, city, zip} = {...storedAddress, ...editedParts};
 
@@ -38,7 +38,7 @@ function useEditedAddress(storedAddress: AddressParts) {
             return;
         }
         if (change.key === INPUT_IDS.CITY) {
-            setEditedParts((prevParts) => ({...prevParts, city: change.value, zip: ''}));
+            setEditedParts((prevParts) => ({...prevParts, city: change.value}));
             return;
         }
         setEditedParts((prevParts) => ({...prevParts, zip: change.value}));

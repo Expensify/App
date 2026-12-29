@@ -115,6 +115,7 @@ function WorkspaceOfficeLocationForm({officeLocation, isPrimary, isPrimaryLocked
                 label={translate('workspace.officeLocations.setAsPrimary')}
                 accessibilityLabel={translate('workspace.officeLocations.setAsPrimary')}
                 defaultValue={isPrimary}
+                shouldFollowStoredValue
                 disabled={isPrimaryLocked}
             />
         </AddressForm>
