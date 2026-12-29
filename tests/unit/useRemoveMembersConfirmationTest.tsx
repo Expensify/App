@@ -14,7 +14,7 @@ import Onyx from 'react-native-onyx';
 import createRandomPolicy from '../utils/collections/policies';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
-type ConfirmModalOptions = {onModalHide?: () => void};
+type ConfirmModalOptions = {id?: string};
 
 const mockShowConfirmModal = jest.fn<Promise<{action: string}>, [ConfirmModalOptions]>();
 const mockCloseModalByID = jest.fn();
@@ -42,7 +42,7 @@ const POLICY: Policy = {
 
 type HookProps = {currentPolicy: Policy; onMembersRemoved?: (removedEmails: string[]) => void};
 
-/** Opens the Remove modal for the given members, confirms it, and returns the hook and the modal's options */
+/** Opens the Remove modal for the given members, confirms it, and returns the hook */
 async function confirmRemoval(memberEmails: string[], initialProps: HookProps = {currentPolicy: POLICY}) {
     const hook = renderHook(({currentPolicy, onMembersRemoved}: HookProps) => useRemoveMembersConfirmation(currentPolicy, {[BLOCKED_EMAIL]: 2, [REMOVED_EMAIL]: 3}, {onMembersRemoved}), {
         wrapper: LocaleContextProvider,
@@ -57,7 +57,7 @@ async function confirmRemoval(memberEmails: string[], initialProps: HookProps = 
     });
     await waitForBatchedUpdatesWithAct();
 
-    return {hook, removeModalOptions: mockShowConfirmModal.mock.calls.at(0)?.at(0)};
+    return {hook};
 }
 
 /** Sends back the server's response saying the member couldn't be removed because of their Expensify Card expenses */
@@ -93,19 +93,6 @@ describe('useRemoveMembersConfirmation', () => {
         expect(mockShowConfirmModal).toHaveBeenCalledWith(expect.objectContaining({id: REMOVE_MEMBERS_MODAL_ID, shouldPreventDismissWhileLoading: true}));
         expect(mockCloseModalByID).toHaveBeenCalledWith(REMOVE_MEMBERS_MODAL_ID);
         expect(mockShowConfirmModal).toHaveBeenCalledTimes(2);
-    });
-
-    it("doesn't ask to submit and remove when the admin closed the Remove modal while it was waiting", async () => {
-        // Given the admin confirmed removing a member on a workspace with Expensify Cards
-        const {removeModalOptions} = await confirmRemoval([BLOCKED_EMAIL]);
-
-        // When the admin closes the Remove modal before the server says the removal was blocked
-        act(() => removeModalOptions?.onModalHide?.());
-        await respondWithBlockedMember();
-
-        // Then no other modal is closed and the admin isn't asked anything else, because they backed out
-        expect(mockCloseModalByID).not.toHaveBeenCalled();
-        expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
     });
 
     it('runs onMembersRemoved before removing the members when the removal cannot be blocked', async () => {

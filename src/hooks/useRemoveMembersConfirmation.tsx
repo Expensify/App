@@ -32,7 +32,7 @@ const REMOVE_MEMBERS_MODAL_ID = 'removeWorkspaceMembers';
 
 type RemoveMembersConfirmationOptions = Omit<
     Parameters<ReturnType<typeof useConfirmModal>['showConfirmModal']>[0],
-    'id' | 'isConfirmLoading' | 'shouldPreventDismissWhileLoading' | 'shouldDisableConfirmButtonWhenOffline' | 'onModalHide'
+    'id' | 'isConfirmLoading' | 'shouldPreventDismissWhileLoading' | 'shouldDisableConfirmButtonWhenOffline'
 >;
 
 type RemoveMembersConfirmationCallbacks = {
@@ -149,10 +149,6 @@ function useRemoveMembersConfirmation(policy: OnyxEntry<Policy>, policyMemberEma
             // Keeps the Remove modal open with a spinner after it's confirmed, until the server responds
             isConfirmLoading: canRemovalBeBlocked ? false : undefined,
             shouldPreventDismissWhileLoading: true,
-            // If the admin closes the modal while it's waiting, don't follow up with "Submit and remove"
-            onModalHide: () => {
-                isWaitingForRemovalRef.current = false;
-            },
         });
         if (action !== ModalActions.CONFIRM) {
             return;
